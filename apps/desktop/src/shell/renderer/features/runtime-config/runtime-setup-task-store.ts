@@ -4,7 +4,15 @@ import {
   resolveBrowserStorage,
   writeStorageJsonTo,
 } from '@nimiplatform/kit/core/storage-json';
-import { createNimiClientId } from '@nimiplatform/sdk/types';
+import {
+  createNimiClientId,
+  readNimiExecutionDiagnostic,
+  type NimiExecutionDiagnostic,
+} from '@nimiplatform/sdk/types';
+import {
+  parseNimiCloudModelTargetSource,
+  type NimiCloudModelTarget,
+} from '@nimiplatform/sdk/ai';
 import type { NimiJsonObject } from '@nimiplatform/sdk/contracts';
 
 /**
@@ -124,12 +132,7 @@ export type RuntimeSetupTaskDraft = {
 };
 
 export type RuntimeSetupCloudRecommendation = {
-  readonly implementation: {
-    readonly implementationId: string;
-    readonly driverId: string;
-    readonly driverDialect: string;
-  };
-  readonly providerModelTarget: Readonly<NimiJsonObject>;
+  readonly target: NimiCloudModelTarget;
 };
 
 export type RuntimeSetupTaskStage =
@@ -150,6 +153,7 @@ export type RuntimeSetupTaskFailure = {
   readonly stage: RuntimeSetupTaskStage;
   readonly reasonCode?: string;
   readonly message: string;
+  readonly diagnostic?: NimiExecutionDiagnostic;
   readonly retryAfterSeconds?: number;
   readonly machineSelected?: boolean;
   readonly ownerSaveState?: 'not-saved' | 'unknown';
@@ -374,10 +378,12 @@ function normalizeFailure(raw: unknown): RuntimeSetupTaskFailure | undefined {
     && record.retryAfterSeconds <= 86400
     ? record.retryAfterSeconds
     : undefined;
+  const diagnostic = readNimiExecutionDiagnostic(record.diagnostic);
   return {
     stage: normalizeText(record.stage) as RuntimeSetupTaskStage || 'restart-recovery',
     ...(normalizeText(record.reasonCode) ? { reasonCode: normalizeText(record.reasonCode) } : {}),
     message,
+    ...(diagnostic ? { diagnostic } : {}),
     ...(retryAfter !== undefined ? { retryAfterSeconds: retryAfter } : {}),
     ...(record.machineSelected === true ? { machineSelected: true } : {}),
     ...(record.ownerSaveState === 'not-saved' || record.ownerSaveState === 'unknown'
@@ -398,14 +404,23 @@ function normalizeDraftOptions(raw: unknown): Readonly<NimiJsonObject> | undefin
 function normalizeCloudRecommendation(raw: unknown): RuntimeSetupCloudRecommendation | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const record = raw as Record<string, unknown>;
-  if (!record.implementation || typeof record.implementation !== 'object') return undefined;
-  const identity = record.implementation as Record<string, unknown>;
-  const implementationId = normalizeText(identity.implementationId);
-  const driverId = normalizeText(identity.driverId);
-  const driverDialect = normalizeText(identity.driverDialect);
-  const providerModelTarget = normalizeDraftOptions(record.providerModelTarget);
-  if (!implementationId || !driverId || !driverDialect || !providerModelTarget) return undefined;
-  return { implementation: { implementationId, driverId, driverDialect }, providerModelTarget };
+  if (!record.target || typeof record.target !== 'object' || Array.isArray(record.target)) return undefined;
+  const rawTarget = record.target as Record<string, unknown>;
+  const provider = normalizeText(rawTarget.provider);
+  const modelId = normalizeText(rawTarget.modelId);
+  const wireDialect = normalizeText(rawTarget.wireDialect);
+  const targetSource = parseNimiCloudModelTargetSource(rawTarget.targetSource);
+  const providerBindingId = normalizeText(rawTarget.providerBindingId);
+  if (!provider || !modelId || !targetSource) return undefined;
+  return {
+    target: {
+      provider,
+      modelId,
+      wireDialect,
+      targetSource,
+      ...(providerBindingId ? { providerBindingId } : {}),
+    },
+  };
 }
 
 function normalizeDraftPendingAxes(raw: unknown): RuntimeSetupTaskPendingAxis[] {

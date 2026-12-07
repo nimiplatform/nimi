@@ -309,7 +309,7 @@ test('capability route counts expose local model counts and hover popovers for l
   const textGenerate = getCapabilityRouteDetails('text.generate');
   assert.deepEqual(
     textGenerate.localModels.map((model) => model.label),
-    ['Gemma 4 E2B IT', 'Domyn-Edge-SFT', 'Raon-1-mini-preview', 'Gemma 4 12B Unified'],
+    ['Gemma 4 E2B IT', 'Domyn-Edge-SFT', 'Raon-1-mini-preview'],
   );
   assert.ok(textGenerate.cloudServices.length >= 20);
   assert.ok(textGenerate.cloudServices.some((service) => service.label === 'OpenAI'));

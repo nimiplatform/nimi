@@ -32,8 +32,7 @@ function profile() {
       'text.generate': {
         route: 'cloud',
         requiredFeatures: [],
-        implementation: { implementationId: 'cloud.text', driverId: 'driver.openai', driverDialect: 'openai/v1', supportedFeatures: [] },
-        providerModelTarget: { provider: 'openai', providerModelId: 'gpt-5', remoteModelCatalogId: 'catalog:gpt-5' },
+        target: { provider: 'openai', modelId: 'gpt-5', wireDialect: 'openai.responses', targetSource: 'catalog' },
       },
       'text.embed': {
         route: 'local',
@@ -208,7 +207,7 @@ test('cloud Profile use retains the portable model recommendation without a conn
   assert.equal(intent.route, 'cloud');
   assert.equal(result[0]?.route, 'cloud');
   assert.deepEqual(result[0]?.cloudRecommendation, {
-    implementation: intent.implementation, providerModelTarget: intent.providerModelTarget,
+    target: intent.target,
   });
   assert.equal('connectorRef' in result[0]!.cloudRecommendation!, false);
 });

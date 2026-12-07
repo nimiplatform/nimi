@@ -318,10 +318,6 @@ export function getDesktopConnectorAdminClient() {
     listModelCatalogProviders: clients.accountProduct.connectors.listModelCatalogProviders,
     listCatalogProviderModels: clients.accountProduct.connectors.listCatalogProviderModels,
     getCatalogModelDetail: clients.accountProduct.connectors.getCatalogModelDetail,
-    upsertModelCatalogProvider: clients.accountProduct.connectors.upsertModelCatalogProvider,
-    deleteModelCatalogProvider: clients.accountProduct.connectors.deleteModelCatalogProvider,
-    upsertCatalogModelOverlay: clients.accountProduct.connectors.upsertCatalogModelOverlay,
-    deleteCatalogModelOverlay: clients.accountProduct.connectors.deleteCatalogModelOverlay,
     listConnectors: clients.accountProduct.connectors.listConnectors,
     createConnector: async (...args: Parameters<typeof connectorClient.createConnector>) => {
       assertDesktopRendererConnectorMutation(args[0]);

@@ -139,7 +139,7 @@ function job(jobId, status, overrides = {}) {
   return {
     jobId, scenarioType: 'text-annotate', status, progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0,
     reasonCode: '', reasonDetail: '', artifacts: [], traceId: `trace-${jobId}`, createdAt: null, updatedAt: null,
-    transcriptionText: '', ...overrides,
+    ...overrides,
   };
 }
 
@@ -239,7 +239,13 @@ test('speaker representation submits the chosen bytes and preserves its full vec
   });
   const result = await runLabCapability({ capabilityId: 'audio.speaker.embed', prompt: '', parameters: { audio: speakerAudio } }, ready(fake.client));
   assert.equal(result.ok, true, result.message);
-  assert.deepEqual(fake.calls.submit[0].spec, { type: 'audio-speaker-embed', mimeType: 'audio/wav', audioSource: { type: 'bytes', bytes: speakerAudio.bytes } });
+  assert.equal(fake.calls.upload.length, 1);
+  assert.deepEqual(fake.calls.upload[0], { bytes: speakerAudio.bytes, mimeType: 'audio/wav' });
+  assert.deepEqual(fake.calls.submit[0].spec, {
+    type: 'audio-speaker-embed',
+    mimeType: 'audio/wav',
+    inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'upload-1', displayName: 'speech.wav' } }],
+  });
   assert.ok(fake.calls.submit[0].options.clientSubmissionId);
   assert.deepEqual(result.output, { kind: 'speaker-embedding', jobId: 'speaker-job', vector, spaceId: 'opaque:encoder-a' });
   const record = createStudioRunHistoryRecord({ result, prompt: '', runId: 'speaker-run', createdAt: '2026-10-11T00:00:00.000Z' });
@@ -1498,7 +1504,36 @@ test('music request requirements are checked from resource facts before creating
   const { studioNonSuccessReasonUserMessage } = await load('ai-studio-core/non-success-presentation.js');
   for (const [lyricsMode, lyrics, key] of [['required', '', 'Music.lyricsRequired'], ['unsupported', 'a verse', 'Music.lyricsUnsupported']]) {
     const fake = fakeClient();
-    fake.client.aiConfig = { get: async () => ({ effectiveSelections: [{ capabilityContract: 'music.generate', state: 'ready', resource: { oneofKind: 'local', local: { musicInput: { generation: [{ scoreMode: 'unsupported', lyricsMode }] } } } }] }) };
+    fake.client.aiConfig = {
+      get: async () => ({
+        effectiveSelections: [{
+          capabilityContract: 'music.generate',
+          state: 'ready',
+          capabilityProfile: {
+            wireDialect: 'audiocpp.cli',
+            inputRoles: [],
+            silentIgnoreFields: [],
+            detail: {
+              oneofKind: 'music',
+              music: {
+                lyricsMode,
+                supportsSeed: false,
+                supportsInstrumental: true,
+                supportsGeneratedScore: false,
+                scoreMode: 'unsupported',
+                scoreFormats: [],
+                scoreConditioning: [],
+                transcriptionParts: [],
+                transcriptionOutputFormats: [],
+                supportsRange: false,
+                supportedOutputFormats: ['wav'],
+              },
+            },
+          },
+          resource: { oneofKind: 'local', local: {} },
+        }],
+      }),
+    };
     const result = await runLabCapability({ capabilityId: 'music.generate', prompt: 'acoustic song', parameters: { lyrics } }, ready(fake.client));
     assert.equal(result.ok, false);
     assert.equal(result.reason, 'input-invalid');
@@ -2388,7 +2423,25 @@ function conversationSession(conversation, storage, ai) {
   const session = conversation.createLabTextConversationController({
     storage, ai, now: () => '2026-10-01T09:00:00.000Z', createTurnId: () => `turn-${turn += 1}`,
     onState: (state) => states.push(state),
-    getAIConfig: async () => ({ effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready', textReplay: { acceptedCarriers: [{ kind: 'anthropic.messages.thinking', version: 1, executionModes: ['stream'] }] } }] }),
+    getAIConfig: async () => ({
+      effectiveSelections: [{
+        capabilityContract: 'text.generate',
+        state: 'ready',
+        capabilityProfile: {
+          wireDialect: 'anthropic.messages',
+          inputRoles: [],
+          silentIgnoreFields: [],
+          detail: {
+            oneofKind: 'text',
+            text: {
+              replay: { acceptedCarriers: [{ kind: 'anthropic.messages.thinking', version: 1, executionModes: ['stream'] }] },
+              supportsStreaming: true,
+              acceptedAttachmentMimes: [],
+            },
+          },
+        },
+      }],
+    }),
   });
   const until = async (predicate) => {
     for (let attempt = 0; attempt < 200 && !predicate(session.getState()); attempt += 1) {
@@ -2610,7 +2663,28 @@ test('model-switch reset persists before dispatch, preserves carriers and surviv
     assert.equal(input.messages[1].turnItems.some((item) => item.output?.type === 'reasoning-continuity'), false);
     return Object.assign(replyWith('Your mug is blue.')(), { cancel: async () => {} });
   } } };
-  const make = () => conversation.createLabTextConversationController({ storage, ai, now: () => at, createTurnId: () => `switch-${calls}`, onState: () => {}, getAIConfig: async () => ({ effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready', textReplay: { acceptedCarriers: compatible ? [{ kind: 'example.signed', version: 1, executionModes: ['stream'] }] : [] } }] }) });
+  const make = () => conversation.createLabTextConversationController({
+    storage, ai, now: () => at, createTurnId: () => `switch-${calls}`, onState: () => {},
+    getAIConfig: async () => ({
+      effectiveSelections: [{
+        capabilityContract: 'text.generate',
+        state: 'ready',
+        capabilityProfile: {
+          wireDialect: 'openai.responses',
+          inputRoles: [],
+          silentIgnoreFields: [],
+          detail: {
+            oneofKind: 'text',
+            text: {
+              replay: { acceptedCarriers: compatible ? [{ kind: 'example.signed', version: 1, executionModes: ['stream'] }] : [] },
+              supportsStreaming: true,
+              acceptedAttachmentMimes: [],
+            },
+          },
+        },
+      }],
+    }),
+  });
   const first = make(); await first.load(); await first.send('What color?');
   assert.equal(first.getState().conversation.contextStart, 2);
   assert.deepEqual(first.getState().conversation.messages[1].outputItems, outputItems);
@@ -2660,7 +2734,28 @@ test('a failed context checkpoint blocks every retry until the new boundary is d
     return Object.assign(replyWith('Still blue.')(), { cancel: async () => {} });
   } } };
   let compatible = false;
-  const makeController = () => conversation.createLabTextConversationController({ storage, ai, now: () => at, createTurnId: () => `retry-${writes}`, onState: () => {}, getAIConfig: async () => ({ effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready', textReplay: { acceptedCarriers: compatible ? [{ kind: 'example.signed', version: 1, executionModes: ['stream'] }] : [] } }] }) });
+  const makeController = () => conversation.createLabTextConversationController({
+    storage, ai, now: () => at, createTurnId: () => `retry-${writes}`, onState: () => {},
+    getAIConfig: async () => ({
+      effectiveSelections: [{
+        capabilityContract: 'text.generate',
+        state: 'ready',
+        capabilityProfile: {
+          wireDialect: 'openai.responses',
+          inputRoles: [],
+          silentIgnoreFields: [],
+          detail: {
+            oneofKind: 'text',
+            text: {
+              replay: { acceptedCarriers: compatible ? [{ kind: 'example.signed', version: 1, executionModes: ['stream'] }] : [] },
+              supportsStreaming: true,
+              acceptedAttachmentMimes: [],
+            },
+          },
+        },
+      }],
+    }),
+  });
   const controller = makeController();
   await controller.load();
   await controller.send('First attempt');
@@ -2697,7 +2792,25 @@ test('a failed New conversation save cannot bypass a pending checkpoint whose bo
     storage: { async readJson() { return { value: original }; }, async writeJson() { writes++; throw new Error('storage unavailable'); } },
     ai: { text: { async streamTurn() { calls++; throw new Error('must not dispatch'); } } },
     now: () => '2026-10-01T15:00:02Z', createTurnId: () => 'new-conversation', onState: () => {},
-    getAIConfig: async () => ({ effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready', textReplay: { acceptedCarriers: [] } }] }),
+    getAIConfig: async () => ({
+      effectiveSelections: [{
+        capabilityContract: 'text.generate',
+        state: 'ready',
+        capabilityProfile: {
+          wireDialect: 'openai.responses',
+          inputRoles: [],
+          silentIgnoreFields: [],
+          detail: {
+            oneofKind: 'text',
+            text: {
+              replay: { acceptedCarriers: [] },
+              supportsStreaming: true,
+              acceptedAttachmentMimes: [],
+            },
+          },
+        },
+      }],
+    }),
   });
   await controller.load();
   await controller.startOver();
@@ -3003,4 +3116,132 @@ test('untimed continuous interruption discards queued playback and records only 
   const summary=labRealtimeSessionSummary(session.getState());
   assert.equal(summary.audioUsage,undefined);
   assert.deepEqual(summary.closure,{localResourcesReleased:true,providerSessionClosed:false});
+});
+
+test('Lab: studioNonSuccessDiagnostics captures structured ExecutionDiagnostic and audio.transcribe forwards localOnly and inputs[]', async () => {
+  const { createNimiError } = await import('@nimiplatform/sdk/types');
+  const { studioNonSuccessDiagnostics } = await load('ai-studio-core/runtime.js');
+  const { studioVoiceRuntimeHandlers } = await load('studio-modules/studio-voice/runtime.js');
+
+  const diagnostic = {
+    layer: 'upstream_or_engine',
+    dialect: 'openai.audio_transcriptions',
+    field: 'local_only',
+    upstreamStatus: 400,
+    upstreamCode: 'unsupported_flag',
+    upstreamMessage: 'local_only rejected by upstream',
+    retryable: false,
+  };
+  const err = createNimiError({
+    message: 'Transcription failed',
+    reasonCode: 'AI_INPUT_INVALID',
+    source: 'runtime',
+    diagnostic,
+  });
+  const details = studioNonSuccessDiagnostics(err);
+  assert.equal(details?.reasonCode, 'AI_INPUT_INVALID');
+  assert.deepEqual(details?.diagnostic, diagnostic);
+
+  const transcribeCalls = [];
+  const result = await studioVoiceRuntimeHandlers['audio.transcribe']({
+    capability: { id: 'audio.transcribe', label: 'Speech Transcribe' },
+    prompt: 'https://example.com/sample.wav',
+    scenarioId: 'scenario-asr-1',
+    input: {
+      parameters: { localOnly: true, mimeType: 'audio/wav' },
+    },
+    host: {
+      appId: 'nimi.lab',
+      surfaceId: 'lab.test',
+      abortReason: 'aborted',
+      client: { ai: {} },
+      createScenarioJobClient: () => ({}),
+      runners: {
+        speechTranscribe: async (call) => {
+          transcribeCalls.push(call);
+          return {
+            ok: true,
+            message: 'ok',
+            output: { text: 'hello world', jobId: 'job-1', jobStatus: 'completed', artifactCount: 0 },
+            trace: { traceId: 'tr-asr-1' },
+          };
+        },
+      },
+      nonSuccess: () => { throw new Error('unexpected nonSuccess'); },
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.output.text, 'hello world');
+  assert.equal(transcribeCalls.length, 1);
+  assert.equal(transcribeCalls[0].localOnly, true);
+  assert.deepEqual(transcribeCalls[0].inputs, [{ role: 'source', mediaKind: 'audio', ref: { httpsUrl: 'https://example.com/sample.wav' } }]);
+  assert.equal(transcribeCalls[0].audioUrl, undefined);
+  assert.equal(transcribeCalls[0].audio, undefined);
+});
+
+test('P1-C09c/d streaming failure preserves diagnostic/traceId/interruption and text.tools does not gate submit on CapabilityProfile', async () => {
+  const { runLabCapability } = await load('lab/lab-runtime.js');
+  const { labTextExchangeParameters } = await load('lab/lab-only/text-exchange.js');
+  const diagnostic = {
+    layer: 'dialect_surface',
+    dialect: 'openai.responses',
+    field: 'tools',
+    upstreamStatus: 400,
+    upstreamCode: 'unsupported_tool_mode',
+    upstreamMessage: 'tools rejected on this model',
+    retryable: false,
+  };
+  const interruption = { cause: 'upstream-error', resubmitDisposition: 'outcome-uncertain' };
+
+  // text.tools allows submitting even when CapabilityProfile reports unavailable/unverified.
+  assert.equal(
+    labTextExchangeParameters.requiredInputIssue(
+      { scenario: 'tool-call', delivery: 'stream' },
+      {
+        capabilityContract: 'text.generate',
+        state: 'ready',
+        verificationState: 'unverified',
+        capabilityProfile: {
+          wireDialect: 'openai.responses',
+          inputRoles: [],
+          silentIgnoreFields: [],
+          detail: { oneofKind: 'text', text: { supportsStreaming: true, acceptedAttachmentMimes: [] } },
+        },
+        resource: { oneofKind: 'cloud', cloud: { target: {} } },
+        reasons: [],
+      },
+    ),
+    undefined,
+  );
+
+  // Streaming failure in text.tools preserves traceId and diagnostic.
+  const failedStream = fakeClient({
+    streamTurn: () => [
+      {
+        type: 'failed',
+        sequence: '1',
+        traceId: 'trace-stream-fail-1',
+        reasonCode: 'AI_TEXT_BEHAVIOR_UNSUPPORTED',
+        actionHint: 'retry_without_tools',
+        diagnostic,
+        interruption,
+      },
+    ],
+  });
+  const toolsRes = await runLabCapability(
+    { capabilityId: 'text.tools', prompt: 'Convert 10 cm.', parameters: { scenario: 'tool-call', delivery: 'stream' } },
+    ready(failedStream.client),
+  );
+  assert.equal(toolsRes.ok, false);
+  assert.equal(toolsRes.diagnostics?.traceId, 'trace-stream-fail-1');
+  assert.deepEqual(toolsRes.diagnostics?.diagnostic, diagnostic);
+
+  // Streaming failure in chat.stream also preserves traceId and diagnostic.
+  const chatRes = await runLabCapability(
+    { capabilityId: 'chat.stream', prompt: 'Hello stream' },
+    ready(failedStream.client),
+  );
+  assert.equal(chatRes.ok, false);
+  assert.equal(chatRes.diagnostics?.traceId, 'trace-stream-fail-1');
+  assert.deepEqual(chatRes.diagnostics?.diagnostic, diagnostic);
 });

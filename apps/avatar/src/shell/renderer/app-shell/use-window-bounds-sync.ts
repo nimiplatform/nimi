@@ -1,9 +1,9 @@
-// Wave 4 — React glue between window-bounds-policy and the live shell.
+// React glue between window-bounds-policy and the live shell.
 //
 // Wires the policy-driven recomputer (`window-bounds.ts`) to:
 //   - the active embodiment backend's intrinsic surface bounds (provided by
 //     caller via `getEmbodimentBounds`)
-//   - the per-avatar scale source (defaults to 1 until Wave 5 wires
+//   - the per-avatar scale source (defaults to 1 unless overridden by
 //     persistent wheel scale)
 //   - the avatar store's model.loadState / model.modelId (source of
 //     model_load + model_switch triggers)

@@ -335,8 +335,12 @@ test('restart retains partial completion and portable cloud recommendation', () 
   const store = makeStore(storage);
   const task = store.createTask({ capabilityContract: 'text.generate', source: SOURCE });
   const recommendation = {
-    implementation: { implementationId: 'cloud.text', driverId: 'driver.text', driverDialect: 'text/v1' },
-    providerModelTarget: { providerModelId: 'shared-model' },
+    target: {
+      provider: 'openai',
+      modelId: 'shared-model',
+      wireDialect: 'openai.responses',
+      targetSource: 'catalog' as const,
+    },
   };
   store.updateTask(task.taskId, () => ({
     status: 'failed',

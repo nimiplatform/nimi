@@ -1,4 +1,4 @@
-import type { NimiRuntimeVideoContentPart } from '@nimiplatform/sdk/features/generation';
+import type { NimiImageControlType, NimiMediaInputItem } from '@nimiplatform/sdk/ai';
 import {
   CLOUD_ONLY_STUDIO_PARAMETER,
   LOCAL_AND_CLOUD_STUDIO_PARAMETER,
@@ -61,7 +61,9 @@ export type StudioImageGenerationParameters = {
   quality?: string;
   style?: string;
   referenceImage?: string;
+  additionalReferenceImages?: string[];
   referenceImageArtifactId?: string;
+  additionalReferenceImageArtifactIds?: string[];
   mask?: string;
   maskArtifactId?: string;
   complexity?: '' | 'low' | 'medium' | 'high';
@@ -90,14 +92,14 @@ export type StudioVideoGenerationParameters = {
   seed?: number;
   generateAudio?: boolean;
   ratio?: string;
-  durationSec?: number;
+  durationSeconds?: number;
   fps?: number;
   cameraFixed?: boolean;
   watermark?: boolean;
   draft?: boolean;
   returnLastFrame?: boolean;
   serviceTier?: string;
-  executionExpiresAfterSec?: number;
+  executionExpiresAfterSeconds?: number;
 };
 
 export type StudioMusicGenerationParameters = {
@@ -232,10 +234,16 @@ export const studioImageGenerateParameters = defineStudioParameters<StudioImageG
   restoreRecordedParameters: (snapshot) => {
     if (!snapshot) return null;
     const strings = new Set(['negativePrompt', 'size', 'aspectRatio', 'quality', 'style', 'referenceImage', 'referenceImageArtifactId', 'mask', 'maskArtifactId', 'complexity', 'outputFormat', 'markup', 'markupArtifactId', 'controlImageArtifactId']);
+    const stringArrays = new Set(['additionalReferenceImages', 'additionalReferenceImageArtifactIds']);
     const numbers = new Set(['count', 'seed', 'frameCount', 'frameDurationMs', 'controlType', 'controlStrength']);
     const restored: Record<string, unknown> = {};
     for (const [key,value] of Object.entries(snapshot)) {
       if (value === undefined) continue;
+      if (stringArrays.has(key)) {
+        if (!Array.isArray(value) || value.some((item) => typeof item !== 'string')) return null;
+        restored[key] = [...value];
+        continue;
+      }
       if (strings.has(key) ? typeof value !== 'string' : numbers.has(key) ? typeof value !== 'number' || !Number.isFinite(value) : true) return null;
       restored[key] = value;
     }
@@ -250,7 +258,9 @@ export const studioImageGenerateParameters = defineStudioParameters<StudioImageG
     quality: CLOUD_ONLY_STUDIO_PARAMETER,
     style: CLOUD_ONLY_STUDIO_PARAMETER,
     referenceImage: CLOUD_ONLY_STUDIO_PARAMETER,
+    additionalReferenceImages: CLOUD_ONLY_STUDIO_PARAMETER,
     referenceImageArtifactId: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
+    additionalReferenceImageArtifactIds: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
     mask: CLOUD_ONLY_STUDIO_PARAMETER,
     maskArtifactId: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
     complexity: CLOUD_ONLY_STUDIO_PARAMETER,
@@ -265,48 +275,130 @@ export const studioImageGenerateParameters = defineStudioParameters<StudioImageG
   },
 });
 
+const IMAGE_CONTROL_TYPE_BY_INDEX: Readonly<Record<1 | 2 | 3 | 4 | 5 | 6 | 7 | 8, NimiImageControlType>> = Object.freeze({
+  1: 'openpose',
+  2: 'depth',
+  3: 'scribble',
+  4: 'canny',
+  5: 'normal',
+  6: 'segment',
+  7: 'tile',
+  8: 'repaint',
+});
+
+export function studioImageInputs(parameters: StudioImageGenerationParameters = {}): readonly NimiMediaInputItem[] {
+  const inputs: NimiMediaInputItem[] = [];
+  const referenceArtifactIds = [
+    ...(parameters.referenceImageArtifactId?.trim() ? [parameters.referenceImageArtifactId.trim()] : []),
+    ...(parameters.additionalReferenceImageArtifactIds ?? []).map((id) => id.trim()).filter(Boolean),
+  ];
+  for (const artifactId of referenceArtifactIds) {
+    inputs.push({
+      role: 'reference',
+      mediaKind: 'image',
+      ref: { artifactId },
+    });
+  }
+  const referenceUrls = [
+    ...(parameters.referenceImage?.trim() ? [parameters.referenceImage.trim()] : []),
+    ...(parameters.additionalReferenceImages ?? []).map((url) => url.trim()).filter(Boolean),
+  ];
+  for (const httpsUrl of referenceUrls) {
+    inputs.push({
+      role: 'reference',
+      mediaKind: 'image',
+      ref: { httpsUrl },
+    });
+  }
+  if (parameters.maskArtifactId?.trim()) {
+    inputs.push({
+      role: 'mask',
+      mediaKind: 'image',
+      ref: { artifactId: parameters.maskArtifactId.trim() },
+    });
+  } else if (parameters.mask?.trim()) {
+    inputs.push({
+      role: 'mask',
+      mediaKind: 'image',
+      ref: { httpsUrl: parameters.mask.trim() },
+    });
+  }
+  if (parameters.markupArtifactId?.trim()) {
+    inputs.push({
+      role: 'markup',
+      mediaKind: 'image',
+      ref: { artifactId: parameters.markupArtifactId.trim() },
+    });
+  } else if (parameters.markup?.trim()) {
+    inputs.push({
+      role: 'markup',
+      mediaKind: 'image',
+      ref: { httpsUrl: parameters.markup.trim() },
+    });
+  }
+  if (parameters.controlImageArtifactId?.trim() && parameters.controlType !== undefined) {
+    const controlType = IMAGE_CONTROL_TYPE_BY_INDEX[parameters.controlType];
+    if (controlType) {
+      inputs.push({
+        role: 'control',
+        mediaKind: 'image',
+        ref: { artifactId: parameters.controlImageArtifactId.trim() },
+        attributes: {
+          controlType,
+          ...(parameters.controlStrength === undefined ? {} : { strength: parameters.controlStrength }),
+        },
+      });
+    }
+  }
+  return inputs;
+}
+
 export function studioVideoInput(parameters: StudioVideoGenerationParameters = {}):
-  | { ok: true; content: readonly NimiRuntimeVideoContentPart[] }
+  | { ok: true; inputs: readonly NimiMediaInputItem[] }
   | { ok: false; issue: string } {
-  const content: NimiRuntimeVideoContentPart[] = [];
+  const inputs: NimiMediaInputItem[] = [];
   if (parameters.mode === 'i2v-first-frame' || parameters.mode === 'i2v-first-last') {
     const frames = [
-      { role: 'first-frame' as const, artifactId: parameters.firstFrameArtifactId, url: parameters.firstFrameImageUrl, issue: 'Studio.parameters.videoFirstFrameRequired' },
+      { role: 'first_frame' as const, artifactId: parameters.firstFrameArtifactId, url: parameters.firstFrameImageUrl, issue: 'Studio.parameters.videoFirstFrameRequired' },
       ...(parameters.mode === 'i2v-first-last'
-        ? [{ role: 'last-frame' as const, artifactId: parameters.lastFrameArtifactId, url: parameters.lastFrameImageUrl, issue: 'Studio.parameters.videoLastFrameRequired' }]
+        ? [{ role: 'last_frame' as const, artifactId: parameters.lastFrameArtifactId, url: parameters.lastFrameImageUrl, issue: 'Studio.parameters.videoLastFrameRequired' }]
         : []),
     ];
     for (const frame of frames) {
       const artifactId = frame.artifactId?.trim();
       const url = frame.url?.trim();
       if (Boolean(artifactId) === Boolean(url)) return { ok: false, issue: frame.issue };
-      content.push(artifactId ? { type: 'artifact-ref', role: frame.role, artifactId } : { type: 'image-url', role: frame.role, url: url! });
+      inputs.push({
+        role: frame.role,
+        mediaKind: 'image',
+        ref: artifactId ? { artifactId } : { httpsUrl: url! },
+      });
     }
   } else if (parameters.mode === 'i2v-reference') {
     const imageIds = [
       ...(parameters.referenceArtifactId?.trim() ? [parameters.referenceArtifactId] : []),
       ...(parameters.additionalReferenceArtifactIds ?? []),
     ];
-    content.push(
-      ...imageIds.map((artifactId) => ({ type: 'artifact-ref' as const, role: 'reference-image' as const, artifactId })),
-      ...(parameters.referenceVideoArtifactIds ?? []).map((artifactId) => ({ type: 'artifact-ref' as const, role: 'reference-video' as const, artifactId })),
-      ...(parameters.referenceVideoUrls ?? []).map((url) => ({ type: 'video-url' as const, role: 'reference-video' as const, url })),
-      ...(parameters.referenceAudioArtifactIds ?? []).map((artifactId) => ({ type: 'artifact-ref' as const, role: 'reference-audio' as const, artifactId })),
-      ...(parameters.referenceAudioUrls ?? []).map((url) => ({ type: 'audio-url' as const, role: 'reference-audio' as const, url })),
+    inputs.push(
+      ...imageIds.map((artifactId): NimiMediaInputItem => ({ role: 'reference', mediaKind: 'image', ref: { artifactId } })),
+      ...(parameters.referenceVideoArtifactIds ?? []).map((artifactId): NimiMediaInputItem => ({ role: 'reference', mediaKind: 'video', ref: { artifactId } })),
+      ...(parameters.referenceVideoUrls ?? []).map((httpsUrl): NimiMediaInputItem => ({ role: 'reference', mediaKind: 'video', ref: { httpsUrl } })),
+      ...(parameters.referenceAudioArtifactIds ?? []).map((artifactId): NimiMediaInputItem => ({ role: 'reference', mediaKind: 'audio', ref: { artifactId } })),
+      ...(parameters.referenceAudioUrls ?? []).map((httpsUrl): NimiMediaInputItem => ({ role: 'reference', mediaKind: 'audio', ref: { httpsUrl } })),
     );
-    if (!content.length || content.some((part) => {
-      const value = 'artifactId' in part ? part.artifactId : 'url' in part ? part.url : '';
+    if (!inputs.length || inputs.some((item) => {
+      const value = 'artifactId' in item.ref ? item.ref.artifactId : item.ref.httpsUrl;
       return typeof value !== 'string' || !value.trim();
     })) return { ok: false, issue: 'Studio.parameters.videoReferencesRequired' };
   }
-  return { ok: true, content };
+  return { ok: true, inputs };
 }
 
 export const studioVideoGenerateParameters = defineStudioParameters<StudioVideoGenerationParameters>({
 	initial: () => ({ mode: 't2v' }),
   hasAlternativeInput: (value) => {
     const input = studioVideoInput(value);
-    return input.ok && input.content.length > 0;
+    return input.ok && input.inputs.length > 0;
   },
   requiredInputIssue: (value) => {
     const input = studioVideoInput(value);
@@ -315,7 +407,7 @@ export const studioVideoGenerateParameters = defineStudioParameters<StudioVideoG
   restoreRecordedParameters: (snapshot) => {
     if (!snapshot) return null;
     const strings = new Set(['mode', 'firstFrameImageUrl', 'firstFrameArtifactId', 'lastFrameImageUrl', 'lastFrameArtifactId', 'referenceArtifactId', 'negativePrompt', 'resolution', 'ratio', 'serviceTier']);
-    const numbers = new Set(['frames', 'seed', 'durationSec', 'fps', 'executionExpiresAfterSec']);
+    const numbers = new Set(['frames', 'seed', 'durationSeconds', 'fps', 'executionExpiresAfterSeconds']);
     const booleans = new Set(['generateAudio', 'cameraFixed', 'watermark', 'draft', 'returnLastFrame']);
     const restored: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(snapshot)) {
@@ -354,14 +446,14 @@ export const studioVideoGenerateParameters = defineStudioParameters<StudioVideoG
     seed: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
     generateAudio: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
     ratio: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
-    durationSec: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
+    durationSeconds: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
     fps: { local: { kind: 'fixed', value: 24 }, cloud: SUPPORTED_STUDIO_PARAMETER },
     cameraFixed: CLOUD_ONLY_STUDIO_PARAMETER,
     watermark: CLOUD_ONLY_STUDIO_PARAMETER,
     draft: CLOUD_ONLY_STUDIO_PARAMETER,
     returnLastFrame: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
     serviceTier: LOCAL_APP_UNAVAILABLE,
-    executionExpiresAfterSec: LOCAL_APP_UNAVAILABLE,
+    executionExpiresAfterSeconds: LOCAL_APP_UNAVAILABLE,
   },
 });
 

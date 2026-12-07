@@ -219,8 +219,9 @@ test('uncertain cloud and local outcomes localize in zh without English fallback
       'AI_MODEL_NOT_FOUND',
       'AI_CONFIG_INVALID',
       'AI_CONNECTOR_CREDENTIAL_MISSING',
+      'SDK_AI_STREAM_CLEANUP_FAILED',
     ]) {
-      const deterministic = toChatUserFacingRuntimeError({ reasonCode, message: reasonCode }, '请求失败', i18n.t);
+      const deterministic = toChatUserFacingRuntimeError({ reasonCode, message: reasonCode, details: { route: 'local' } }, '请求失败', i18n.t);
       assert.equal(deterministic.canManualRetry, false, `expected ${reasonCode} to disallow manual retry`);
       assert.equal(deterministic.isOutcomeUncertain, undefined);
     }

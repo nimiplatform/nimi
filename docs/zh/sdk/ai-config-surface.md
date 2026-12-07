@@ -26,7 +26,7 @@ AIConfig 维护当前主体配置的完整快照。每次更新均通过版本�
 | 路由意图 (`route`) | 声明业务偏好的执行平面：本地 (`local`) 或云端 (`cloud`) |
 
 - **本地意图 (Local)**：仅携带轻量路径标记 `local: {}`，不耦合具体的模型文件或本地硬件标识。
-- **云端意图 (Cloud)**：必须包含从 Runtime 提供的安全候选列表中选取的 `connectorRef`、`implementation` 与 `providerModelTarget`。这些属于持久化的静态配置，而非临时的请求级覆盖。
+- **云端意图 (Cloud)**：包含 `connectorRef` 与 `CloudModelTarget`（`target`：`provider`、`modelId`、`wireDialect`、`targetSource` 以及可选的 `providerBindingId`），可从 Runtime 提供的安全候选列表中选取或针对兼容协议直接指定。这些属于持久化的静态配置，而非临时的请求级覆盖。
 
 在提交生成任务时，Runtime 会直接绑定本地选中的 Loadout 或配置的云端参数，不再发起临时的动态模型替换。当前账号下的所有 LocalAgent 共享一份统一的 Agent AIConfig，单个智能体不直接充当配置 Owner。
 

@@ -24,7 +24,7 @@ export const studioCreateModule = Object.freeze({
       descriptor: studioCreateDescriptors[1],
       icon: MessageSquareText,
       profile: {
-        studioTag: 'Chat', inputTitleKey: 'Studio.profiles.chatStream.inputTitle', inputPlaceholderKey: 'Studio.profiles.chatStream.inputPlaceholder', inputKind: 'prompt', supportsAttachments: false, controls: [], primaryLabelKey: 'Studio.profiles.chatStream.primaryLabel', primaryRunningLabelKey: 'Studio.profiles.chatStream.primaryRunningLabel', resultTitle: 'Streamed reply', emptyTitleKey: 'Studio.profiles.chatStream.emptyTitle', emptyHintKey: 'Studio.profiles.chatStream.emptyHint', resultKind: 'text', footnoteKey: 'Studio.profiles.chatStream.footnote',
+        studioTag: 'Chat', inputTitleKey: 'Studio.profiles.chatStream.inputTitle', inputPlaceholderKey: 'Studio.profiles.chatStream.inputPlaceholder', inputKind: 'prompt', supportsAttachments: true, controls: [], primaryLabelKey: 'Studio.profiles.chatStream.primaryLabel', primaryRunningLabelKey: 'Studio.profiles.chatStream.primaryRunningLabel', resultTitle: 'Streamed reply', emptyTitleKey: 'Studio.profiles.chatStream.emptyTitle', emptyHintKey: 'Studio.profiles.chatStream.emptyHint', resultKind: 'text', footnoteKey: 'Studio.profiles.chatStream.footnote',
       },
       preset: { id: 'stream-sample', label: 'Stream sample', prompt: 'Continue this conversation through the text.generate stream contract.' },
       runtimeMethod: 'runtime.ai.streamScenario:text_generate',

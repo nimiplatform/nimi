@@ -36,6 +36,13 @@ import { isPrimaryReply, materializeCanonicalConversationBundle } from './chat-a
 
 type Target = NonNullable<HomeDestination['partnerChat']>;
 type Reference = NimiLocalAppAgentReference;
+type FailedPartnerSendPayload = Readonly<{
+  value: string;
+  retryOfTurnId?: string;
+  artifactIds: readonly string[];
+  quotation: NonNullable<AgentPendingSubmission['quote']> | null;
+  quoteRevision: number;
+}>;
 
 function createDraft() {
   let text = '';
@@ -106,7 +113,13 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
   const current = useRef(false);
   const [projection, setProjection] = useState<CanonicalConversationProjection | null>(null);
   const [unavailable, setUnavailable] = useState(false);
-  const [error, setError] = useState<{ message: string; configuration: boolean } | null>(null);
+  const [error, setError] = useState<{
+    message: string;
+    configuration: boolean;
+    canManualRetry: boolean;
+    isOutcomeUncertain: boolean;
+  } | null>(null);
+  const [lastFailedSend, setLastFailedSend] = useState<FailedPartnerSendPayload | null>(null);
   const [mediaRevision, setMediaRevision] = useState(0);
   const observer = useRef<LocalAppConversationObservation | null>(null);
   const media = useRef<ReturnType<typeof createCanonicalConversationMediaReader> | null>(null);
@@ -121,12 +134,22 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
   const report = (reason: unknown) => {
     if (!current.current) return;
     const described = toChatUserFacingRuntimeError(reason, t('Chat.contactsActionFailed'), t, { localAgent: true });
-    setError({ message: described.message, configuration: localAgentConfigurationFailure(described.code) });
+    setError({
+      message: described.message,
+      configuration: localAgentConfigurationFailure(described.code),
+      canManualRetry: described.canManualRetry !== false,
+      isOutcomeUncertain: Boolean(described.isOutcomeUncertain),
+    });
   };
-  const updateDraft = useCallback((value: string) => { draft.current = value; setText(value); }, [draft]);
+  const updateDraft = useCallback((value: string) => {
+    draft.current = value;
+    setText(value);
+    setLastFailedSend(null);
+  }, [draft]);
   const isCurrent = useCallback(() => current.current, []);
   useEffect(() => {
     current.current = true;
+    setLastFailedSend(null);
     const access = store.getState().auth;
     const unsubscribe = store.subscribe(state => { if (state.auth.user?.id !== access.user?.id ||
       state.auth.authorizationRevision !== access.authorizationRevision || state.auth.user?.realmEnvironmentId !== access.user?.realmEnvironmentId) {
@@ -156,6 +179,11 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
   const accessDenied = unavailable;
   const quote = useLocalAppConversationQuote({ ...identity, scopeKey, conversation, accessDenied,
     onAccessDenied: reason => observer.current?.invalidateAccess(reason) });
+  useEffect(() => {
+    setLastFailedSend((currentFailed) => (
+      currentFailed && currentFailed.quoteRevision !== quote.revision ? null : currentFailed
+    ));
+  }, [quote.revision]);
   const history = useLocalAppConversationHistory({ ...identity, scopeKey, conversation, accessDenied,
     liveProjection: projection, capturePosition: () => position.current, onAccessDenied: reason => observer.current?.invalidateAccess(reason) });
   const readPosition = useChatReadPosition('partner:' + anchor, {
@@ -231,17 +259,32 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
   const run = async (action: () => Promise<void>, rethrow = false) => {
     if (locked.current || !current.current) return;
     locked.current = true;
-    setWorking(true); setError(null);
+    setWorking(true); setError(null); setLastFailedSend(null);
     try { await action(); } catch (reason) { report(reason); if (rethrow) throw reason; }
     finally { locked.current = false; if (current.current) setWorking(false); }
   };
-  const send = async (value: string, retryOfTurnId?: string) => {
+  const send = async (
+    value: string,
+    retryOfTurnId?: string,
+    explicitPayload?: Readonly<{
+      artifactIds: readonly string[];
+      quotation: NonNullable<AgentPendingSubmission['quote']> | null;
+    }>,
+  ) => {
     if (pending || unavailable) return;
     const requestId = crypto.randomUUID();
     const draftRevision = draft.revision;
     const quoteRevision = quote.revision;
-    const artifactIds = !retryOfTurnId && attachment ? [attachment.artifactId] : [];
-    const quotation = !retryOfTurnId ? quote.state.input : null;
+    const artifactIds = explicitPayload
+      ? [...explicitPayload.artifactIds]
+      : !retryOfTurnId && attachment
+        ? [attachment.artifactId]
+        : [];
+    const quotation = explicitPayload
+      ? explicitPayload.quotation
+      : !retryOfTurnId
+        ? quote.state.input
+        : null;
     const submission: AgentPendingSubmission = { requestId, conversationAnchorId: anchor, text: value.trim(), artifactIds,
       ...(retryOfTurnId ? { retryOfTurnId } : {}), ...(quotation ? { quote: quotation } : {}) };
     await persistence.prepare(submission, { textRevision: draftRevision, quoteRevision });
@@ -260,18 +303,32 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
         if (retained && !quote.draftRef.current) quote.draftRef.current = retained;
         await clearing;
       }
+      if (current.current) {
+        setLastFailedSend({
+          value,
+          ...(retryOfTurnId ? { retryOfTurnId } : {}),
+          artifactIds,
+          quotation,
+          quoteRevision: quote.revision,
+        });
+      }
       throw reason;
     }
     if (!current.current) return;
+    setLastFailedSend(null);
     if (!retryOfTurnId && draft.revision === draftRevision) updateDraft('');
     if (!retryOfTurnId && quote.revision === quoteRevision) quote.cancel();
     if (artifactIds.length) setAttachment(slot => slot && artifactIds.includes(slot.artifactId) ? null : slot);
     await persistence.acknowledge(requestId);
   };
-  const openProfile = (settings?: 'overview') => { void navigation.push({ id: 'contacts', contactView: 'partners',
-    partner: { localAgentRef: target.localAgentRef, settingsSection: settings } }); };
+  const openProfile = (settings?: 'overview') => {
+    setLastFailedSend(null);
+    void navigation.push({ id: 'contacts', contactView: 'partners',
+      partner: { localAgentRef: target.localAgentRef, settingsSection: settings } });
+  };
   const refresh = () => {
     setError(null);
+    setLastFailedSend(null);
     void observer.current?.refresh();
   };
   const openZhiyu = (initialComposerText?: string) => run(async () => {
@@ -286,6 +343,7 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
   const failedTarget = history.status === 'error' || Boolean(projection && target.turnId && !target.messageId && !located);
   const selectedTarget = toAgentReferenceTargetSummary(reference);
   const pickImage = async () => {
+    setLastFailedSend(null);
     if (!current.current || !projection) return [];
     const picked = await port.attachments.pickImage();
     if (!current.current) return [];
@@ -312,8 +370,25 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
     <CanonicalConversationPane selectedTarget={selectedTarget} chrome="transparent" viewMode="chat"
       onBackToTargets={() => {}} onViewModeChange={() => {}} stagePanel={null}
       topContent={error || failedTarget || history.returnPosition || history.status === 'history' ? <div className={railReserved ? 'space-y-2 pr-[76px]' : 'space-y-2'}>
-    {error ? <InlineAlert tone="warning" action={unavailable ? <Button size="sm" onClick={() => { refreshReference(); refresh(); }}>{t('Common.retry')}</Button> :
-      error.configuration ? <Button size="sm" onClick={() => openProfile('overview')}>{t('Chat.contactsManage')}</Button> : undefined}>{error.message}</InlineAlert> : null}
+    {error ? <InlineAlert
+      tone="warning"
+      data-outcome-uncertain={error.isOutcomeUncertain ? 'true' : 'false'}
+      data-can-manual-retry={error.canManualRetry ? 'true' : 'false'}
+      action={error.configuration
+        ? <Button size="sm" onClick={() => openProfile('overview')}>{t('Chat.contactsManage')}</Button>
+        : unavailable && error.canManualRetry
+          ? <Button size="sm" onClick={() => { refreshReference(); refresh(); }}>{t('Common.retry')}</Button>
+          : !pending && error.canManualRetry && lastFailedSend
+            ? <Button size="sm" data-testid="home-partner-retry" disabled={working} onClick={() => {
+                const failed = lastFailedSend;
+                if (!failed) return;
+                void run(() => send(failed.value, failed.retryOfTurnId, {
+                  artifactIds: failed.artifactIds,
+                  quotation: failed.quotation,
+                }));
+              }}>{t('Common.retry')}</Button>
+            : undefined}
+    >{error.message}</InlineAlert> : null}
     {failedTarget ? <InlineAlert tone="warning" action={<div className="flex flex-wrap gap-2">
       <Button size="sm" tone="ghost" onClick={() => { if (history.status === 'error') void history.retry(); else refresh(); }}>{t('Common.retry')}</Button>
       <Button size="sm" onClick={() => { history.returnToLatest(); void navigation.replace({ id: 'contacts', partnerChat: { localAgentRef: target.localAgentRef } }); }}>{t('Chat.contactsOpenConversation')}</Button></div>}>{t('Chat.contactsReplyUnavailable')}</InlineAlert> : null}
@@ -333,7 +408,8 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
       pendingFirstBeat={Boolean(projection?.state.textTurnId) && history.status !== 'history'}
       onStopGenerating={() => { const expectedTurnId = projection?.state.textTurnId; if (expectedTurnId) void run(async () => { await conversation().interruptTurn({ ...identity, expectedTurnId }); }); }}
       positionRequest={readPosition.positionRequest} onPositionChange={readPosition.onPositionChange} onUserNavigate={readPosition.onUserNavigate}
-      messageActions={{ scopeKey, playback, onLocateMessage: history.locate, onQuote: quote.prepare,
+      messageActions={{ scopeKey, playback, onLocateMessage: history.locate,
+        onQuote: (messageId) => { setLastFailedSend(null); quote.prepare(messageId); },
         canQuote: row => Boolean(row.metadata?.canonicalMessageCommitted && !row.metadata?.canonicalPartial && row.kind === 'text' && (row.role === 'user' || row.role === 'assistant')),
         onOpenVoiceSettings: () => openProfile('overview') }}
       renderMessageAccessory={row => {
@@ -358,7 +434,7 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
         onResolved={refresh} onRestore={value => { if (!draft.current) updateDraft(value); }}
         onAdmitted={submission => { setAttachment(slot => slot && submission.artifactIds.includes(slot.artifactId) ? null : slot); }} /> : null}
       <CanonicalComposer adapter={{ submit: ({ text: value }) => run(() => send(value), true) }} text={text} onTextChange={updateDraft}
-        attachments={attachment ? [attachment] : []} onAttachmentsChange={next => setAttachment(next[0] ?? null)}
+        attachments={attachment ? [attachment] : []} onAttachmentsChange={next => { setLastFailedSend(null); setAttachment(next[0] ?? null); }}
         attachmentAdapter={{ openPicker: pickImage, mergeAttachments: (_previous, incoming) => incoming,
           getKey: value => value.artifactId, getKind: () => 'image', getLabel: value => value.name }}
         attachLabel={t('Chat.contactsAttach')} onSubmitError={report}
@@ -369,7 +445,7 @@ function PartnerTranscript({ target, reference, anchor, scope, accountId, railRe
         leadingSlot={<ChatComposerLeadingAvatar kind="agent" agentHandle={reference.agentHandle}
           name={reference.displayName} imageUrl={reference.avatarUrl} />}
         voiceState={projection ? { status: recording ? 'recording' : 'idle', onToggle: toggleRecording,
-          onCancel: () => { setRecording(false); void port.voiceInput.cancel(); } } : undefined}
+          onCancel: () => { setLastFailedSend(null); setRecording(false); void port.voiceInput.cancel(); } } : undefined}
         trailingSlot={<div className="flex items-center gap-1">
           {regenerate ? <Button size="sm" tone="ghost" disabled={working || Boolean(pending || projection?.state.textTurnId)}
             onClick={() => void run(() => send('', regenerate.turnId))}>{t('Chat.contactsRegenerate')}</Button> : null}

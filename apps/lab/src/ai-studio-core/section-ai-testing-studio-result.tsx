@@ -20,7 +20,7 @@ import { formatStudioRunTimestamp } from './history.js';
 import { isStoppedDirectCall, studioNonSuccessNeedsTargetReselection, studioNonSuccessReasonUserAction, studioNonSuccessReasonUserMessage, studioTerminalStatusKey, type StudioTranslate } from './non-success-presentation.js';
 import { countStudioWords } from './studio-directives.js';
 import type { CapabilityStatus } from './section-ai-testing-admission.js';
-import { ArtifactMediaPreview, ArtifactMediaResult, EmbeddingResultBody, SpeakerEmbeddingResultBody, KnownJobNotice, RuntimeDiagnosticsActions, formatTypedOutput, formatNonSuccessOutput, resultPlainText, TextStudioOutputBody } from './section-ai-testing-output.js';
+import { ArtifactMediaPreview, ArtifactMediaResult, EmbeddingResultBody, ExecutionDiagnosticSummary, SpeakerEmbeddingResultBody, KnownJobNotice, RuntimeDiagnosticsActions, formatTypedOutput, formatNonSuccessOutput, resultPlainText, TextStudioOutputBody } from './section-ai-testing-output.js';
 
 // Readable body for a successful typed result (light surface), with structured
 // summaries for embedding / voice-catalog rather than raw JSON (which moves to
@@ -418,6 +418,7 @@ export function StudioResult({
         </div>
         <p>{studioNonSuccessReasonUserMessage(operationAborted.reason, t, capability.id)}</p>
         <p className="studio-result__hint">{studioNonSuccessReasonUserAction(operationAborted.reason, t, capability.id, operationAborted.diagnostics)}</p>
+        <ExecutionDiagnosticSummary diagnostic={operationAborted.diagnostics?.diagnostic} />
         <KnownJobNotice jobId={operationAborted.jobId} recoveryCleanupUnconfirmed={operationAborted.recoveryCleanupUnconfirmed} />
       </div>
     );
@@ -430,6 +431,7 @@ export function StudioResult({
         </div>
         <p>{studioNonSuccessReasonUserMessage(canceled.reason, t)}</p>
         <p className="studio-result__hint">{studioNonSuccessReasonUserAction(canceled.reason, t)}</p>
+        <ExecutionDiagnosticSummary diagnostic={canceled.diagnostics?.diagnostic} />
         <KnownJobNotice jobId={canceled.jobId} recoveryCleanupUnconfirmed={canceled.recoveryCleanupUnconfirmed} />
       </div>
     );
@@ -442,6 +444,7 @@ export function StudioResult({
         </div>
         <p>{studioNonSuccessReasonUserMessage(timedOut.reason, t)}</p>
         <p className="studio-result__hint">{studioNonSuccessReasonUserAction(timedOut.reason, t)}</p>
+        <ExecutionDiagnosticSummary diagnostic={timedOut.diagnostics?.diagnostic} />
         <KnownJobNotice jobId={timedOut.jobId} recoveryCleanupUnconfirmed={timedOut.recoveryCleanupUnconfirmed} />
       </div>
     );
@@ -454,6 +457,7 @@ export function StudioResult({
         </div>
         <p>{studioNonSuccessReasonUserMessage(blocked.reason, t, blocked.capabilityId, blocked.diagnostics, blocked.message)}</p>
         <p className="studio-result__hint">{studioNonSuccessReasonUserAction(blocked.reason, t, blocked.capabilityId, blocked.diagnostics)}</p>
+        <ExecutionDiagnosticSummary diagnostic={blocked.diagnostics?.diagnostic} />
         {onOpenIntentConfig && studioNonSuccessNeedsTargetReselection(blocked.diagnostics) ? (
           <Button
             type="button"

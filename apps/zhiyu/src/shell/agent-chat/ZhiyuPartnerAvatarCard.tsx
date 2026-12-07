@@ -120,7 +120,7 @@ function PartnerPreview({ agentHandle, name, avatarUrl, placement, readIntroduct
           {!image ? <Avatar src={avatarUrl} alt={name} size="md" /> : null}
           <h3>{name}</h3>
           {introduction?.era ? <p className="zhiyu-partner-preview__muted">{agentIntroductionDisplayText(introduction.era, 'zh-CN')}</p> : null}
-          {introduction?.voicePreviewUrl ? <VoicePreview key={introduction.voicePreviewUrl} src={introduction.voicePreviewUrl} duration={introduction.voiceSampleDurationSec} active={open} /> : null}
+          {introduction?.voicePreviewUrl ? <VoicePreview key={introduction.voicePreviewUrl} src={introduction.voicePreviewUrl} duration={introduction.voiceSampleDurationSeconds} active={open} /> : null}
           {introduction?.role ? <p className="zhiyu-partner-preview__intro">{agentIntroductionDisplayText(introduction.role, 'zh-CN')}</p> : null}
           {introduction?.worldName ? <p className="zhiyu-partner-preview__world"><Globe size={14} aria-hidden />{introduction.worldName}</p> : null}
           {topics.length ? <div className="zhiyu-partner-preview__topics"><ul>{topics.map(topic => <li key={`${topic.kind}:${topic.text}`}>{agentIntroductionDisplayText(topic.text, 'zh-CN')}</li>)}</ul></div> : null}

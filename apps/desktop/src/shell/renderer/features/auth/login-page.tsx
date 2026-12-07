@@ -11,7 +11,7 @@ export function LoginPage() {
   const authStatus = useAppStore((state) => state.auth.status);
 
   if (authStatus === 'authenticated') {
-    // Wave 1 route-admission single-point: LoginPage no longer self-redirects
+    // Route-admission single-point: LoginPage no longer self-redirects
     // when authStatus flips. AppRoutes owns the post-login `/login -> /`
     // handoff via a single useEffect, so a transient renderer/product-control
     // divergence can't drive `<Navigate>` in this component and trip the

@@ -10,6 +10,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import {
+  projectPlainCloudModelTarget,
   type NimiCapabilityAIConfig,
   type NimiAIProfileApplyPreview,
   type NimiAIProfileFeatureSubsetResult,
@@ -23,8 +24,9 @@ import type {
   NimiRuntimeLocalVerifiedAssetDescriptor,
   NimiRuntimeModelAssetRecord,
 } from '@nimiplatform/sdk/runtime';
+import type { ProviderCatalogEntry } from '@nimiplatform/sdk/runtime/wire-types';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
-import { Button, ConfirmDialog, InlineAlert, NimiTabs, ScrollShell, SearchField, SelectField, TextField, type SelectFieldOption } from '@nimiplatform/kit/ui';
+import { Button, ConfirmDialog, InlineAlert, NimiTabs, ScrollShell, SearchField, SelectField, StatusBadge, TextField, type SelectFieldOption } from '@nimiplatform/kit/ui';
 import { FIELD_FOCUS_CLASS_NAME } from '@nimiplatform/kit/ui/a11y';
 import { ArrowLeft } from 'lucide-react';
 import { useAppStore } from '../../app-shell/providers/app-store.js';
@@ -40,6 +42,7 @@ import { LoadoutSlotModelPickerBody } from './runtime-config-loadout-model-picke
 import { useRuntimeConfigLocalEnvironmentClient } from './runtime-config-local-environment-sdk-service.js';
 import { RuntimePageShell } from './runtime-config-page-shell.js';
 import { displayRuntimeConfigCapabilityLabel } from './runtime-config-capability-labels.js';
+import { isOpenAICompatibleProviderId } from './runtime-config-error-diagnostic.js';
 import {
   addRuntimeConfigAIProfileCapability,
   bindRuntimeConfigAIProfileCapabilitySlotAxis,
@@ -74,6 +77,7 @@ export type AIProfileAuthoringViewProps = {
   readonly projectionStatus: ProjectionStatus;
   readonly projectionTechnicalError: string;
   readonly recipes: readonly NimiLoadoutRecipe[];
+  readonly providerCatalog?: readonly ProviderCatalogEntry[];
   readonly loadouts?: readonly NimiMachineLoadout[];
   readonly assets?: readonly NimiRuntimeModelAssetRecord[];
   readonly verifiedAssets?: readonly NimiRuntimeLocalVerifiedAssetDescriptor[];
@@ -88,6 +92,7 @@ export function AIProfileAuthoringPage() {
   const sdk = useDesktopRendererSdk();
   const subjectUserId = useAppStore((state) => String(state.auth.user?.id ?? '').trim());
   const appAIConfig = useMemo(() => sdk.appProduct().aiConfig, [sdk]);
+  const connectors = useMemo(() => sdk.machineProduct().connectors, [sdk]);
   const loadouts = useMemo(() => sdk.machineProduct().local.loadouts, [sdk]);
   const localEnvironment = useRuntimeConfigLocalEnvironmentClient();
   const sharedAIConfig = useMemo(() => createRuntimeAgentAIConfigAdapter({
@@ -105,6 +110,7 @@ export function AIProfileAuthoringPage() {
     createRuntimeConfigAIProfileAuthoringState,
   );
   const [current, setCurrent] = useState<RuntimeConfigAIProfileAuthoringCurrentProjection | null>(null);
+  const [providerCatalog, setProviderCatalog] = useState<readonly ProviderCatalogEntry[]>([]);
   const [assets, setAssets] = useState<readonly NimiRuntimeModelAssetRecord[]>([]);
   const [verifiedAssets, setVerifiedAssets] = useState<readonly NimiRuntimeLocalVerifiedAssetDescriptor[]>([]);
   const [projectionStatus, setProjectionStatus] = useState<ProjectionStatus>('loading');
@@ -114,7 +120,7 @@ export function AIProfileAuthoringPage() {
     setProjectionStatus('loading');
     setProjectionTechnicalError('');
     try {
-      const [next, nextVerified] = await Promise.all([
+      const [next, nextVerified, nextProviderCatalog] = await Promise.all([
         loadRuntimeConfigAIProfileAuthoringCurrentProjection({
           appId: sdk.appId(),
           getAppAIConfig: () => readOptionalAIConfig(async () => (
@@ -128,8 +134,10 @@ export function AIProfileAuthoringPage() {
           getModelAssets: () => localEnvironment.listModelAssets(),
         }),
         localEnvironment.listVerifiedAssets(),
+        connectors.listProviderCatalog({}).then((res) => res.providers ?? []).catch(() => [] as ProviderCatalogEntry[]),
       ]);
       setCurrent({ ...next, verifiedAssets: nextVerified });
+      setProviderCatalog(nextProviderCatalog);
       setAssets(next.assets ?? []);
       setVerifiedAssets(nextVerified);
       dispatch({ type: 'recipes-loaded', recipes: next.recipes });
@@ -139,7 +147,7 @@ export function AIProfileAuthoringPage() {
       setProjectionStatus('failed');
       setProjectionTechnicalError(technicalErrorDetail(error));
     }
-  }, [appAIConfig, loadouts, localEnvironment, sdk, sharedAIConfig, subjectUserId]);
+  }, [appAIConfig, connectors, loadouts, localEnvironment, sdk, sharedAIConfig, subjectUserId]);
 
   useEffect(() => {
     void reloadProjection();
@@ -197,6 +205,7 @@ export function AIProfileAuthoringPage() {
       projectionStatus={projectionStatus}
       projectionTechnicalError={projectionTechnicalError}
       recipes={current?.recipes ?? []}
+      providerCatalog={providerCatalog}
       loadouts={current?.rawLoadouts ?? []}
       assets={assets}
       verifiedAssets={verifiedAssets}
@@ -436,6 +445,7 @@ export function AIProfileAuthoringView(props: AIProfileAuthoringViewProps) {
             index={props.state.draft.capabilities.indexOf(activeCapability)}
             draft={props.state.draft}
             recipes={props.recipes}
+            providerCatalog={props.providerCatalog ?? []}
             loadouts={props.loadouts ?? []}
             assets={props.assets ?? []}
             verifiedAssets={props.verifiedAssets ?? []}
@@ -539,6 +549,7 @@ function CapabilityAuthoringCard(props: {
   readonly index: number;
   readonly draft: RuntimeConfigAIProfileAuthoringDraft;
   readonly recipes: readonly NimiLoadoutRecipe[];
+  readonly providerCatalog: readonly ProviderCatalogEntry[];
   readonly loadouts: readonly NimiMachineLoadout[];
   readonly assets: readonly NimiRuntimeModelAssetRecord[];
   readonly verifiedAssets: readonly NimiRuntimeLocalVerifiedAssetDescriptor[];
@@ -679,6 +690,7 @@ function CapabilityAuthoringCard(props: {
       ) : (
         <CloudRecommendationFields
           capability={capability}
+          providerCatalog={props.providerCatalog}
           updateCapability={updateCapability}
           t={props.t}
         />
@@ -958,8 +970,43 @@ function LocalImplementationFields(props: {
     </div>
   );
 }
+function normalizeProviderCatalogKey(provider: string | undefined): string {
+  return (provider ?? '').trim().toLowerCase().replaceAll('-', '_');
+}
+
+export function selectableDialectsFromProviderCatalog(
+  providerCatalog: readonly ProviderCatalogEntry[],
+  capabilityContract: string,
+  provider?: string,
+): readonly string[] {
+  const normalizedCapability = capabilityContract.trim();
+  if (!normalizedCapability || providerCatalog.length === 0) return [];
+  const normalizedProvider = normalizeProviderCatalogKey(provider);
+  const matchedEntry = normalizedProvider
+    ? providerCatalog.find((entry) => normalizeProviderCatalogKey(entry.provider) === normalizedProvider)
+    : undefined;
+  const entries = matchedEntry ? [matchedEntry] : providerCatalog;
+  const ordered = new Set<string>();
+  for (const entry of entries) {
+    const defaultDialect = entry.defaultWireDialectByCapability?.[normalizedCapability]?.trim();
+    if (defaultDialect) ordered.add(defaultDialect);
+    for (const selectable of entry.selectableDialects ?? []) {
+      if (selectable.capabilityContract !== normalizedCapability) continue;
+      for (const dialect of selectable.wireDialects) {
+        const trimmed = dialect.trim();
+        if (trimmed) ordered.add(trimmed);
+      }
+    }
+  }
+  return [...ordered];
+}
+
+const PROFILE_CLOUD_WIRE_DIALECT_DEFAULT = '__capability_default__';
+const PROFILE_CLOUD_WIRE_DIALECT_CUSTOM = '__custom_dialect__';
+
 function CloudRecommendationFields(props: {
   readonly capability: RuntimeConfigAIProfileCapabilityDraft;
+  readonly providerCatalog: readonly ProviderCatalogEntry[];
   readonly updateCapability: (
     update: (current: RuntimeConfigAIProfileCapabilityDraft) => RuntimeConfigAIProfileCapabilityDraft,
   ) => void;
@@ -970,34 +1017,179 @@ function CloudRecommendationFields(props: {
     ...current,
     cloud: { ...current.cloud, ...next },
   }));
+  const dialectPresets = useMemo(
+    () => selectableDialectsFromProviderCatalog(
+      props.providerCatalog,
+      props.capability.capabilityContract,
+      cloud.provider,
+    ),
+    [props.providerCatalog, props.capability.capabilityContract, cloud.provider],
+  );
+  const trimmedDialect = cloud.wireDialect.trim();
+  const dialectSelectValue = !trimmedDialect
+    ? PROFILE_CLOUD_WIRE_DIALECT_DEFAULT
+    : dialectPresets.includes(trimmedDialect)
+      ? trimmedDialect
+      : PROFILE_CLOUD_WIRE_DIALECT_CUSTOM;
+  const targetSourceHintKey = cloud.targetSource === 'catalog'
+    ? 'runtimeConfig.profiles.authoring.cloudTargetSourceCatalogHint'
+    : cloud.targetSource === 'discovered'
+      ? 'runtimeConfig.profiles.authoring.cloudTargetSourceDiscoveredHint'
+      : 'runtimeConfig.profiles.authoring.cloudTargetSourceDirectHint';
+  const resolvedTarget = (() => {
+    if (!cloud.provider.trim() || !cloud.modelId.trim()) return null;
+    try {
+      return projectPlainCloudModelTarget({
+        provider: cloud.provider.trim(),
+        modelId: cloud.modelId.trim(),
+        wireDialect: trimmedDialect,
+        targetSource: cloud.targetSource,
+      });
+    } catch {
+      return null;
+    }
+  })();
+  const isExpandedWireProvider = isOpenAICompatibleProviderId(cloud.provider);
+  const [wireAdvancedOpen, setWireAdvancedOpen] = useState(
+    () => isExpandedWireProvider || Boolean(trimmedDialect),
+  );
+  useEffect(() => {
+    if (isExpandedWireProvider) {
+      setWireAdvancedOpen(true);
+    }
+  }, [isExpandedWireProvider]);
   return (
     <div
       className="space-y-4 border-t border-[var(--nimi-border-subtle)] pt-4"
       data-testid="ai-profile-authoring-cloud-section"
       data-authoring-account-fields="absent"
     >
-      <div>
-        <h5 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
-          {props.t('runtimeConfig.profiles.authoring.cloudRecommendationTitle')}
-        </h5>
-        <p className="mt-1 text-xs text-[var(--nimi-text-muted)]">
-          {props.t('runtimeConfig.profiles.authoring.cloudRecommendationBody')}
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h5 className="text-sm font-semibold text-[var(--nimi-text-primary)]">
+            {props.t('runtimeConfig.profiles.authoring.cloudRecommendationTitle')}
+          </h5>
+          <p className="mt-1 text-xs text-[var(--nimi-text-muted)]">
+            {props.t('runtimeConfig.profiles.authoring.cloudRecommendationBody')}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5" data-testid="ai-profile-authoring-cloud-target-posture">
+          <StatusBadge tone="neutral" shape="soft" data-cloud-target-source={cloud.targetSource}>
+            {props.t(cloud.targetSource === 'catalog'
+              ? 'runtimeConfig.cloudWorkspace.sourceCatalog'
+              : cloud.targetSource === 'discovered'
+                ? 'runtimeConfig.cloudWorkspace.sourceDiscovered'
+                : 'runtimeConfig.cloudWorkspace.sourceDirect')}
+          </StatusBadge>
+        </div>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        <AuthoringTextField
+          label={props.t('runtimeConfig.profiles.authoring.cloudProvider')}
+          value={cloud.provider}
+          field="cloud-provider"
+          placeholder={props.t('runtimeConfig.profiles.authoring.cloudProviderPlaceholder')}
+          onChange={(provider) => update({ provider })}
+        />
+        <AuthoringTextField
+          label={props.t('runtimeConfig.profiles.authoring.cloudModelId')}
+          value={cloud.modelId}
+          field="cloud-model-id"
+          placeholder="gpt-5.4"
+          onChange={(modelId) => update({ modelId })}
+        />
+        <div className="space-y-1.5" data-authoring-field="cloud-target-source">
+          <label className="block text-xs font-medium text-[var(--nimi-text-secondary)]">
+            {props.t('runtimeConfig.profiles.authoring.cloudTargetSource')}
+          </label>
+          <SelectField
+            aria-label={props.t('runtimeConfig.profiles.authoring.cloudTargetSource')}
+            value={cloud.targetSource}
+            onValueChange={(value) => {
+              if (value === 'catalog' || value === 'discovered' || value === 'direct') {
+                update({ targetSource: value });
+              }
+            }}
+            options={[
+              { value: 'catalog', label: props.t('runtimeConfig.cloudWorkspace.sourceCatalog') },
+              { value: 'discovered', label: props.t('runtimeConfig.cloudWorkspace.sourceDiscovered') },
+              { value: 'direct', label: props.t('runtimeConfig.cloudWorkspace.sourceDirect') },
+            ]}
+          />
+          <p className="text-[11px] text-[var(--nimi-text-muted)]">{props.t(targetSourceHintKey)}</p>
+        </div>
+        <div className="space-y-1.5" data-authoring-field="cloud-wire-dialect-preset">
+          <label className="block text-xs font-medium text-[var(--nimi-text-secondary)]">
+            {props.t('runtimeConfig.profiles.authoring.cloudWireDialectPresetLabel')}
+          </label>
+          <SelectField
+            aria-label={props.t('runtimeConfig.profiles.authoring.cloudWireDialectPresetLabel')}
+            value={dialectSelectValue}
+            onValueChange={(value) => {
+              if (value === PROFILE_CLOUD_WIRE_DIALECT_DEFAULT) {
+                update({ wireDialect: '' });
+              } else if (value !== PROFILE_CLOUD_WIRE_DIALECT_CUSTOM) {
+                update({ wireDialect: value });
+              }
+            }}
+            options={[
+              { value: PROFILE_CLOUD_WIRE_DIALECT_DEFAULT, label: props.t('runtimeConfig.profiles.authoring.cloudWireDialectDefault') },
+              ...dialectPresets.map((dialect) => ({ value: dialect, label: dialect })),
+              ...(dialectSelectValue === PROFILE_CLOUD_WIRE_DIALECT_CUSTOM
+                ? [{ value: PROFILE_CLOUD_WIRE_DIALECT_CUSTOM, label: `${props.t('runtimeConfig.profiles.authoring.cloudWireDialectCustom')}: ${trimmedDialect}` }]
+                : []),
+            ]}
+          />
+        </div>
+      </div>
+      <details
+        className="rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] p-3"
+        open={wireAdvancedOpen}
+        onToggle={(event) => setWireAdvancedOpen(event.currentTarget.open)}
+        data-testid="ai-profile-authoring-cloud-wire-advanced"
+      >
+        <summary className="cursor-pointer text-xs font-medium text-[var(--nimi-text-secondary)]">
+          {props.t('runtimeConfig.profiles.authoring.cloudWireDialect')}
+        </summary>
+        <div className="mt-3 grid gap-3">
+          <AuthoringTextField
+            label={props.t('runtimeConfig.profiles.authoring.cloudWireDialect')}
+            hint={props.t('runtimeConfig.profiles.authoring.cloudWireDialectHint')}
+            value={cloud.wireDialect}
+            field="cloud-wire-dialect"
+            placeholder={dialectPresets[0] ?? ''}
+            onChange={(wireDialect) => update({ wireDialect })}
+          />
+        </div>
+      </details>
+      {resolvedTarget ? (
+        <div
+          className="rounded-lg border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] px-3 py-2 text-xs text-[var(--nimi-text-secondary)]"
+          data-testid="ai-profile-authoring-cloud-target-summary"
+        >
+          <span className="font-medium text-[var(--nimi-text-primary)]">
+            {props.t('runtimeConfig.profiles.authoring.cloudTargetSummary')}:
+          </span>{' '}
+          <code className="font-mono">
+            {[
+              resolvedTarget.provider,
+              resolvedTarget.modelId,
+              resolvedTarget.wireDialect || 'default',
+              resolvedTarget.targetSource.toUpperCase(),
+            ].join(' · ')}
+          </code>
+        </div>
+      ) : (
+        <p className="text-xs text-[var(--nimi-text-muted)]" data-testid="ai-profile-authoring-cloud-target-incomplete">
+          {props.t('runtimeConfig.profiles.authoring.cloudTargetIncomplete')}
         </p>
-      </div>
-      <div className="grid gap-3 md:grid-cols-3">
-        <AuthoringTextField label={props.t('runtimeConfig.profiles.authoring.implementationId')} value={cloud.implementationId} field="cloud-implementation-id" onChange={(implementationId) => update({ implementationId })} />
-        <AuthoringTextField label={props.t('runtimeConfig.profiles.authoring.driverId')} value={cloud.driverId} field="cloud-driver-id" onChange={(driverId) => update({ driverId })} />
-        <AuthoringTextField label={props.t('runtimeConfig.profiles.authoring.driverDialect')} value={cloud.driverDialect} field="cloud-driver-dialect" onChange={(driverDialect) => update({ driverDialect })} />
-      </div>
-      <AuthoringTextField label={props.t('runtimeConfig.profiles.authoring.supportedFeatures')} hint={props.t('runtimeConfig.profiles.authoring.featuresHint')} value={cloud.supportedFeaturesText} field="cloud-supported-features" onChange={(supportedFeaturesText) => update({ supportedFeaturesText })} />
-      <AuthoringTextArea
-        label={props.t('runtimeConfig.profiles.authoring.providerModelTarget')}
-        hint={props.t('runtimeConfig.profiles.authoring.providerModelTargetHint')}
-        value={cloud.providerModelTargetJson}
-        field="cloud-provider-model-target"
-        rows={6}
-        placeholder={'{\n  "provider": "example",\n  "providerModelId": "model-v1",\n  "remoteModelCatalogId": "remote-model-catalog_..."\n}'}
-        onChange={(providerModelTargetJson) => update({ providerModelTargetJson })}
+      )}
+      <AuthoringTextField
+        label={props.t('runtimeConfig.profiles.authoring.supportedFeatures')}
+        hint={props.t('runtimeConfig.profiles.authoring.featuresHint')}
+        value={cloud.supportedFeaturesText}
+        field="cloud-supported-features"
+        onChange={(supportedFeaturesText) => update({ supportedFeaturesText })}
       />
     </div>
   );

@@ -126,7 +126,6 @@
       "emptyHint": "在“参数”中选择工具调用测试或结构化输出测试。",
       "footnote": "使用当前 text.generate 的 App AIConfig 运行。仅支持执行内置且无副作用的固定测试工具。",
       "scenario": "测试场景",
-      "unavailableCombination": "请选择当前模型支持的实验类型和输出方式。",
       "toolScenario": "工具调用并返回匹配的 ToolResult",
       "structuredScenario": "使用固定 JSON Schema 的结构化输出",
       "delivery": "返回方式",

@@ -497,20 +497,12 @@ export function projectHomeCommittedTextRoute(
   }
   if (textIntent?.route?.oneofKind === 'cloud') {
     const cloud = textIntent.route.cloud;
-    const fields = cloud.providerModelTarget?.fields;
-    let modelLabel: string | null = null;
-    for (const key of ['providerModelId', 'modelId', 'model', 'id', 'name']) {
-      const val = fields?.[key]?.kind;
-      if (val && val.oneofKind === 'stringValue' && val.stringValue.trim()) {
-        modelLabel = val.stringValue.trim();
-        break;
-      }
-    }
+    let modelLabel: string | null = cloud.target?.modelId?.trim() || null;
     if (!modelLabel && selection.resource?.oneofKind === 'cloud') {
       modelLabel = selection.resource.cloud.target.label.trim() || null;
     }
-    if (!modelLabel && cloud.implementation?.implementationId?.trim()) {
-      modelLabel = cloud.implementation.implementationId.trim();
+    if (!modelLabel && cloud.target?.provider?.trim()) {
+      modelLabel = cloud.target.provider.trim();
     }
     return { readyNonLocal: true, status: 'cloud', modelLabel, externalLocality: null };
   }

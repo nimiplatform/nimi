@@ -6,7 +6,7 @@ import { createNimiLocalAppRuntimeScenarioJobClient } from '@nimiplatform/sdk/ap
 import { runRuntimeSpeechTranscribe } from '@nimiplatform/kit/features/generation/runtime';
 import type { NimiElectronAppBusinessServices } from '@nimiplatform/kit/shell/electron/main';
 
-const audioTypes: Record<string, string> = { '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.ogg': 'audio/ogg', '.flac': 'audio/flac', '.webm': 'audio/webm' };
+const audioTypes: Record<string, 'audio/wav' | 'audio/mpeg' | 'audio/flac'> = { '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.flac': 'audio/flac' };
 const maxRecordingBytes = 32 * 1024 * 1024;
 
 /** A model receives a transcript only after the protected transcription Job completes. */
@@ -27,7 +27,7 @@ export function transcriptionTools(
       signal.throwIfAborted();
       if (!api.env) throw new Error('The session file environment is unavailable.');
       const mimeType = audioTypes[extname(path).toLowerCase()];
-      if (!mimeType) throw new Error('Choose a WAV, MP3, M4A, Ogg, FLAC or WebM audio file.');
+      if (!mimeType) throw new Error('Choose a WAV, MP3 or FLAC audio file.');
       const reader = getOrThrow(await api.env.openBinaryReader(resolve(resolveWorkspace(), path), undefined, context));
       let bytes: Uint8Array;
       try {
@@ -37,12 +37,19 @@ export function transcriptionTools(
         if (bytes.byteLength !== size) throw new Error('The recording changed while reading. Choose it again.');
       } finally { await reader.close(context); }
       signal.throwIfAborted();
-      // Published @nimiplatform/sdk@0.24.0-rc.10 binds audio.transcribe scenario jobs
-      // to the App's default AIConfig record (per-session configRef arrives in sdk 0.24.0-rc.11).
       void getConfigRef;
+      const uploaded = await ai.artifacts.upload(
+        mimeType === 'audio/flac'
+          ? { bytes, mimeType, audioPreparation: { profile: 'canonical-pcm-v1' } }
+          : { bytes, mimeType },
+      );
+      signal.throwIfAborted();
       const runtime = { ai: createNimiLocalAppRuntimeScenarioJobClient(ai) };
       const result = await runRuntimeSpeechTranscribe({ runtime, appId: 'ai.nimi.harness', surfaceId: 'harness.conversations',
-        scenarioId: `${sessionId}-${api.taskId}`, audio: { type: 'bytes', bytes, mimeType }, signal,
+        scenarioId: `${sessionId}-${api.taskId}`,
+        inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: uploaded.artifactId } }],
+        mimeType: uploaded.mimeType,
+        signal,
         abortReason: 'Harness transcription stopped.' });
       signal.throwIfAborted();
       if (!result.ok) throw new Error(`${result.error.reasonCode}: ${result.message}`);

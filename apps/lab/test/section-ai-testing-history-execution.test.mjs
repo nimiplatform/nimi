@@ -48,7 +48,7 @@ await build({
       export { createRunConfigSnapshot } from './src/ai-studio-core/section-ai-testing-run.ts';
       export { parseStudioRunHistory } from './src/ai-studio-core/history-policy.ts';
       export { studioVoiceRuntimeHandlers } from './src/studio-modules/studio-voice/runtime.ts';
-      export { SpeechAlignmentResultView } from './src/ai-studio-core/section-ai-testing-output.tsx';
+      export { ExecutionDiagnosticSummary, SpeechAlignmentResultView } from './src/ai-studio-core/section-ai-testing-output.tsx';
       export { restoreStudioCapabilityRunResult } from './src/ai-studio-core/history.ts';
       export { t as labTranslate } from './src/shell/i18n/index.ts';`,
     resolveDir:root, loader:'ts',
@@ -57,7 +57,7 @@ await build({
   platform:'node', format:'esm', target:'es2022', jsx:'automatic', logLevel:'silent',
 });
 const { runLabCapability, WorldTourActions, LabRendererProvider, SectionAITesting, TextStudioComposer, TextStudioResultState, StudioJobRecoveryPanel, StudioHistoryResultContext, textStudioMediaInputAvailable, AIStudioHostProvider, StudioCapabilityParameterContext, labStudioComposition, labTranslate } = await import(pathToFileURL(path.join(buildDir,'studio.mjs')).href);
-const { createStudioRunHistoryRecord, createRunConfigSnapshot, parseStudioRunHistory, studioVoiceRuntimeHandlers } = await import(pathToFileURL(path.join(buildDir,'studio.mjs')).href);
+const { createStudioRunHistoryRecord, createRunConfigSnapshot, parseStudioRunHistory, studioVoiceRuntimeHandlers, ExecutionDiagnosticSummary } = await import(pathToFileURL(path.join(buildDir,'studio.mjs')).href);
 
 test('a late private draft cannot replace a newer edit or another host view', async () => {
   const registration = labStudioComposition.getCapability('text.annotate');
@@ -245,9 +245,20 @@ test('streamed tools expose live text before completion and clear it after Stop'
     },
     sdk: { aiConfig: { getSnapshot: async () => ({ config: null, effectiveSelections: [{
       capabilityContract: 'text.generate', state: 'ready',
-      resource: { oneofKind: 'cloud', cloud: { target: { textBehaviors: [{
-        kind: 'tool-use', configurationState: 'configured', configuredToolUse: { supportsToolResultRoundTrip: true, supportsStream: true },
-      }] } } },
+      capabilityProfile: {
+        wireDialect: 'openai.chat_completions',
+        inputRoles: [],
+        silentIgnoreFields: [],
+        detail: {
+          oneofKind: 'text',
+          text: {
+            toolUse: { supportsToolResultRoundTrip: true, supportsStream: true, supportsSync: true },
+            supportsStreaming: true,
+            acceptedAttachmentMimes: [],
+          },
+        },
+      },
+      resource: { oneofKind: 'cloud', cloud: { target: {} } },
     }] }) }, runCapability(input) {
       const deferred = Promise.withResolvers(); calls.push({ input, ...deferred }); return deferred.promise;
     } },
@@ -930,7 +941,7 @@ for (const item of [
   const registration=labStudioComposition.getCapability(item.id), calls=[];let sourcePresent=true;
   const target={capabilityId:item.id,capabilityContract:item.id,section:'music',source:'local',status:'configured',canDispatch:true,intentLabel:'Local',detail:'configured',params:{},paramsSummary:[],profileOrigin:null};
   const record=savedReplayRecord(item.id,target,item.saved);let parameters={...item.live};
-  const host={appTitle:'Lab',translate:key=>key,locale:'en',clock:{now:()=>Date.now()},app:{projection:{ assetExportAction: () => 'reveal',promptDraft: async () =>({prompt:''}),projectRunTarget:()=>target,runStatusLabel:s=>s},events:{subscribeAIConfigRefresh:()=>()=>{}},commands:{ openAssetMediaUrl: unavailableMedia,savePromptDraft:async()=>{},copyText:async()=>({ok:true}),exportText:async()=>({ok:false})}},sdk:{aiConfig:{get:async()=>null,getSnapshot:async()=>({effectiveSelections:[{capabilityContract:item.id,state:'ready',resource:{oneofKind:'local',local:{musicInput:{transcription:[{parts:['note-events'],formats:['midi'],supportsRange:true,maxSourceBytes:536870912,maxDurationSeconds:600}]}}}}]})},assets:{stat:async path=>{if(!sourcePresent || path!=='owned/A.wav')throw Error('unexpected source');return {relativePath:path}}},runCapability:input=>{const d=Promise.withResolvers();calls.push({input,...d});return d.promise}}};
+  const host={appTitle:'Lab',translate:key=>key,locale:'en',clock:{now:()=>Date.now()},app:{projection:{ assetExportAction: () => 'reveal',promptDraft: async () =>({prompt:''}),projectRunTarget:()=>target,runStatusLabel:s=>s},events:{subscribeAIConfigRefresh:()=>()=>{}},commands:{ openAssetMediaUrl: unavailableMedia,savePromptDraft:async()=>{},copyText:async()=>({ok:true}),exportText:async()=>({ok:false})}},sdk:{aiConfig:{get:async()=>null,getSnapshot:async()=>({effectiveSelections:[{capabilityContract:item.id,state:'ready',capabilityProfile:{wireDialect:'audiocpp.cli',inputRoles:[{role:'source',mediaKind:'audio',minItems:1,maxItems:1,maxItemBytes:536870912,acceptedMimeTypes:['audio/wav'],carrierMode:'artifact_only'}],silentIgnoreFields:[],detail:{oneofKind:'music',music:{lyricsMode:'unsupported',maxDurationSeconds:600,supportsSeed:false,supportsInstrumental:false,supportsGeneratedScore:false,scoreMode:'unsupported',scoreFormats:[],scoreConditioning:[],transcriptionParts:['note-events'],transcriptionOutputFormats:['midi'],supportsRange:true,supportedOutputFormats:[]}}},resource:{oneofKind:'local',local:{}}}]})},assets:{stat:async path=>{if(!sourcePresent || path!=='owned/A.wav')throw Error('unexpected source');return {relativePath:path}}},runCapability:input=>{const d=Promise.withResolvers();calls.push({input,...d});return d.promise}}};
   const props={registration,registrations:[registration],runtime:{status:'connected',detail:'connected'},lastResult:null,history:{[item.id]:[record]},historySelectionRequest:{requestId:1,record},onSelectHistoryRun:()=>{},onResult:async()=>null,verboseConsole:false,draftPersistence:false};
   const container=document.getElementById('root'),renderer=createRoot(container);
   const render=()=>renderer.render(createElement(TooltipProvider,null,createElement(AIStudioHostProvider,{value:host},createElement(StudioCapabilityParameterContext.Provider,{value:{state:{[item.id]:parameters},setParameters:(_id,next)=>{parameters=next;render()}}},createElement(SectionAITesting,props)))));
@@ -1058,7 +1069,7 @@ test('parsed ASR URL history restores URL A and all saved controls while File B 
     await act(async()=>render()); assert.equal(regenerate().disabled,false);
     await act(async()=>regenerate().click());
     assert.equal(calls.length,1); assert.equal(calls[0].prompt,url); assert.deepEqual(calls[0].parameters,saved);
-    assert.equal(runnerCalls.length,1); assert.equal(runnerCalls[0].audioUrl,url); assert.equal(runnerCalls[0].audio,undefined);
+    assert.equal(runnerCalls.length,1); assert.deepEqual(runnerCalls[0].inputs,[{role:'source',mediaKind:'audio',ref:{httpsUrl:url}}]); assert.equal(runnerCalls[0].audioUrl,undefined); assert.equal(runnerCalls[0].audio,undefined);
     for (const [key,value] of Object.entries(saved)) assert.deepEqual(runnerCalls[0][key],value,key);
     assert.equal(calls[0].parameters.audioFile,undefined); assert.deepEqual(parameters,draft); assert.deepEqual(changes,[]);
     const variants = [
@@ -1086,7 +1097,7 @@ test('parsed ASR URL history restores URL A and all saved controls while File B 
       assert.equal(runnerCalls.length,runnerCount+(item.enabled?1:0),item.label);
       if (item.enabled) {
         assert.equal(calls.at(-1).prompt,item.prompt); assert.deepEqual(calls.at(-1).parameters,item.params);
-        assert.equal(runnerCalls.at(-1).audioUrl,item.prompt);
+        assert.deepEqual(runnerCalls.at(-1).inputs,[{role:'source',mediaKind:'audio',ref:{httpsUrl:item.prompt}}]); assert.equal(runnerCalls.at(-1).audioUrl,undefined);
         for (const [key,value] of Object.entries(item.params)) assert.deepEqual(runnerCalls.at(-1)[key],value,`${item.label}: ${key}`);
       }
       else assert.match(container.textContent,/StudioShell.historyInputsUnavailable/);
@@ -1187,8 +1198,7 @@ for(const item of [{id:'audio.separate',kind:'source'},{id:'audio.voice.convert'
   const registration=labStudioComposition.getCapability(item.id),writes=[],calls=[];const transfer=Promise.withResolvers();
   let parameters={sourceRelativePath:'owned/source-A.wav',sourceName:'source-A.wav',sourceMimeType:'audio/wav',...(item.id==='audio.voice.convert'?{targetKind:'reference-audio',targetRelativePath:'owned/target-A.wav',targetName:'target-A.wav',targetMimeType:'audio/wav',sourceStartSeconds:2,sourceEndSeconds:5,targetStartSeconds:1,targetEndSeconds:4}:{startSeconds:2,endSeconds:5,includeInstrumentParts:false})};
   const target={capabilityId:item.id,capabilityContract:item.id,section:'music',source:'local',status:'configured',canDispatch:true,intentLabel:'Local',detail:'configured',params:{},paramsSummary:[],profileOrigin:null};
-  const profile={sourceKinds:['singing'],targetKinds:['reference-audio'],maxSourceBytes:536870912,maxTargetBytes:536870912,maxSourceSeconds:600,maxTargetSeconds:25,supportsRange:true,supportsSemitoneShift:true,minSemitoneShift:-12,maxSemitoneShift:12};
-  const host={appTitle:'Lab',translate:key=>key,locale:'en',clock:{now:()=>Date.now()},app:{projection:{ assetExportAction: () => 'reveal',promptDraft: async () =>({prompt:''}),projectRunTarget:()=>target,runStatusLabel:s=>s},events:{subscribeAIConfigRefresh:()=>()=>{}},commands:{ openAssetMediaUrl: unavailableMedia,savePromptDraft:async()=>{},copyText:async()=>({ok:true}),exportText:async()=>({ok:false})}},sdk:{aiConfig:{get:async()=>null,getSnapshot:async()=>({effectiveSelections:[{capabilityContract:item.id,state:'ready',resource:{oneofKind:'local',local:{musicInput:{voiceConvert:[profile]}}}}]})},listLocalAppVoiceAssets:async()=>[],assets:{write:input=>{writes.push(input);return transfer.promise},remove:async()=>{throw Error('existing input assets must not be deleted')}},runCapability:input=>{calls.push(input);throw Error('a pending or failed replacement must not dispatch')}}};
+  const host={appTitle:'Lab',translate:key=>key,locale:'en',clock:{now:()=>Date.now()},app:{projection:{ assetExportAction: () => 'reveal',promptDraft: async () =>({prompt:''}),projectRunTarget:()=>target,runStatusLabel:s=>s},events:{subscribeAIConfigRefresh:()=>()=>{}},commands:{ openAssetMediaUrl: unavailableMedia,savePromptDraft:async()=>{},copyText:async()=>({ok:true}),exportText:async()=>({ok:false})}},sdk:{aiConfig:{get:async()=>null,getSnapshot:async()=>({effectiveSelections:[{capabilityContract:item.id,state:'ready',capabilityProfile:{wireDialect:'audiocpp.cli',inputRoles:[{role:'source',mediaKind:'audio',minItems:1,maxItems:1,maxItemBytes:536870912,acceptedMimeTypes:['audio/wav'],carrierMode:'artifact_only'},{role:'reference',mediaKind:'audio',minItems:0,maxItems:1,maxItemBytes:536870912,acceptedMimeTypes:['audio/wav'],carrierMode:'artifact_only'}],silentIgnoreFields:[],detail:{oneofKind:'speech',speech:{supportedAudioFormats:['wav'],supportedLanguages:[],supportsNativeStreaming:false,supportsLanguageSelection:false,supportsTimestamps:false,supportsDiarization:false,supportsVoiceCloning:false,supportsLocalOnly:true,supportedVoiceRefKinds:[],maxReferenceDurationSeconds:600,maxSourceDurationSeconds:600,supportsRange:true,supportsSemitoneShift:true,minSemitoneShift:-12,maxSemitoneShift:12}}},resource:{oneofKind:'local',local:{}}}]})},listLocalAppVoiceAssets:async()=>[],assets:{write:input=>{writes.push(input);return transfer.promise},remove:async()=>{throw Error('existing input assets must not be deleted')}},runCapability:input=>{calls.push(input);throw Error('a pending or failed replacement must not dispatch')}}};
   const props={registration,registrations:[registration],runtime:{status:'connected',detail:'connected'},lastResult:null,history:{},historySelectionRequest:null,onSelectHistoryRun:()=>{},onResult:async()=>null,verboseConsole:false,draftPersistence:false};
   const container=document.getElementById('root'),renderer=createRoot(container);
   const render=()=>renderer.render(createElement(TooltipProvider,null,createElement(AIStudioHostProvider,{value:host},createElement(StudioCapabilityParameterContext.Provider,{value:{state:{[item.id]:parameters},setParameters:(_id,next)=>{parameters=next;render()}}},createElement(SectionAITesting,props)))));
@@ -1463,4 +1473,169 @@ test('recovery records stay compact by default; folding only changes presentatio
     assert.equal(details.open, true); assert.ok(details.textContent.includes('Owner canceled original Job'));
     assert.ok(details.querySelector('summary').textContent.includes('Music.recoveryNeedsAttention'));
   } finally { await act(async () => renderer.unmount()); }
+});
+
+test('Lab: SectionAITesting displays VerificationState badge and structured ExecutionDiagnostic on failure', async () => {
+  const registration = labStudioComposition.getCapability('text.generate');
+  const target = {
+    capabilityId: 'text.generate',
+    capabilityContract: 'text.generate',
+    section: 'create',
+    source: 'cloud',
+    status: 'configured',
+    canDispatch: true,
+    intentLabel: 'Cloud',
+    detail: 'configured',
+    params: {},
+    paramsSummary: [],
+  };
+  const snapshot = {
+    config: null,
+    revision: 'rev-1',
+    effectiveSelections: [{
+      capabilityContract: 'text.generate',
+      state: 'ready',
+      verificationState: 'unverified',
+      resource: {
+        oneofKind: 'cloud',
+        cloud: {
+          connector: { connectorRef: 'conn_1', provider: 'openai_compatible', displayName: 'Custom Endpoint', state: 'ready', reasons: [] },
+          target: {
+            target: { modelId: 'custom/model', source: 'direct', wireDialect: 'openai.chat_completions' },
+            label: 'Custom Model',
+            supportedFeatures: ['input.image'],
+            state: 'ready',
+            verificationState: 'unverified',
+            reasons: [],
+          },
+        },
+      },
+      reasons: [],
+    }],
+  };
+  const host = {
+    appTitle: 'Lab',
+    translate: (key) => key,
+    locale: 'en',
+    clock: { now: () => Date.UTC(2026, 11, 5, 12, 0, 0) },
+    app: {
+      projection: {
+        assetExportAction: () => 'reveal',
+        promptDraft: async () => ({ prompt: 'Test prompt' }),
+        projectRunTarget: () => target,
+        runStatusLabel: (value) => value,
+      },
+      events: { subscribeAIConfigRefresh: () => () => {} },
+      commands: {
+        openAssetMediaUrl: unavailableMedia,
+        savePromptDraft: async () => {},
+        copyText: async () => ({ ok: true }),
+        exportText: async () => ({ ok: false }),
+      },
+    },
+    sdk: {
+      aiConfig: { getSnapshot: async () => snapshot },
+      runCapability: async () => ({
+        ok: false,
+        capabilityId: 'text.generate',
+        reason: 'runtime-call-failed',
+        message: 'Upstream rejected field.',
+        actionHint: 'Inspect diagnostic.',
+        diagnostics: {
+          reasonCode: 'AI_INPUT_INVALID',
+          diagnostic: {
+            layer: 'upstream_or_engine',
+            dialect: 'openai.chat_completions',
+            field: 'reasoning.effort',
+            upstreamStatus: 400,
+            upstreamCode: 'invalid_parameter',
+            upstreamMessage: 'reasoning.effort is unsupported for custom/model',
+            retryable: false,
+          },
+        },
+      }),
+    },
+  };
+  const container = document.getElementById('root');
+  const renderer = createRoot(container);
+  try {
+    await act(async () => renderer.render(createElement(
+      TooltipProvider,
+      null,
+      createElement(
+        AIStudioHostProvider,
+        { value: host },
+        createElement(SectionAITesting, {
+          registration,
+          registrations: [registration],
+          runtime: { status: 'connected', mode: 'local-app', detail: 'connected' },
+          lastResult: null,
+          history: {},
+          historySelectionRequest: null,
+          onSelectHistoryRun() {},
+          onResult: async () => null,
+          verboseConsole: false,
+          draftPersistence: false,
+        }),
+      ),
+    )));
+    const verificationBadge = container.querySelector('[data-testid="studio-target-verification-state"]');
+    assert.ok(verificationBadge, 'VerificationState badge must render in SectionAITesting header');
+    assert.equal(verificationBadge.textContent, 'StudioShell.verificationUnverified');
+
+    const submitButton = container.querySelector(`button[aria-label="${registration.profile.primaryLabelKey}"]`);
+    assert.ok(submitButton);
+    await act(async () => submitButton.click());
+
+    const diagnosticBlock = container.querySelector('[data-testid="studio-execution-diagnostic"]');
+    assert.ok(diagnosticBlock, 'Structured ExecutionDiagnostic block must render on failure');
+    assert.match(diagnosticBlock.textContent, /Studio\.result\.diagnostic\.layerUpstreamOrEngine/u);
+    assert.match(diagnosticBlock.textContent, /openai\.chat_completions/u);
+    assert.match(diagnosticBlock.textContent, /reasoning\.effort/u);
+    assert.match(diagnosticBlock.textContent, /400/u);
+    assert.match(diagnosticBlock.textContent, /invalid_parameter/u);
+    assert.match(diagnosticBlock.textContent, /reasoning\.effort is unsupported for custom\/model/u);
+    assert.match(diagnosticBlock.textContent, /Studio\.result\.diagnostic\.retryableNo/u);
+  } finally {
+    await act(async () => renderer.unmount());
+  }
+});
+
+test('P1-C09b ExecutionDiagnosticSummary maps all 6 canonical NimiRejectionLayer values', async () => {
+  const expectedLayers = [
+    ['config_or_routing', 'Studio.result.diagnostic.layerConfigOrRouting'],
+    ['custody_or_input', 'Studio.result.diagnostic.layerCustodyOrInput'],
+    ['dialect_surface', 'Studio.result.diagnostic.layerDialectSurface'],
+    ['upstream_or_engine', 'Studio.result.diagnostic.layerUpstreamOrEngine'],
+    ['wire_decode', 'Studio.result.diagnostic.layerWireDecode'],
+    ['transport', 'Studio.result.diagnostic.layerTransport'],
+  ];
+  const host = {
+    appTitle: 'Lab',
+    translate: (key) => key,
+    locale: 'en',
+    clock: { now: () => Date.now() },
+    app: {
+      projection: { assetExportAction: () => 'reveal', promptDraft: async () => ({ prompt: '' }), projectRunTarget: () => ({}), runStatusLabel: (s) => s },
+      events: { subscribeAIConfigRefresh: () => () => {} },
+      commands: { openAssetMediaUrl: unavailableMedia, savePromptDraft: async () => {}, copyText: async () => ({ ok: true }), exportText: async () => ({ ok: false }) },
+    },
+    sdk: { aiConfig: { getSnapshot: async () => ({ effectiveSelections: [] }) } },
+  };
+  const container = document.getElementById('root');
+  const renderer = createRoot(container);
+  try {
+    for (const [layer, key] of expectedLayers) {
+      await act(async () => renderer.render(
+        createElement(AIStudioHostProvider, { value: host },
+          createElement(ExecutionDiagnosticSummary, {
+            diagnostic: { layer, dialect: 'openai.responses', field: 'input', upstreamCode: '', upstreamMessage: '', retryable: false },
+          }),
+        ),
+      ));
+      assert.match(container.textContent, new RegExp(key.replaceAll('.', '\\.'), 'u'));
+    }
+  } finally {
+    await act(async () => renderer.unmount());
+  }
 });

@@ -42,7 +42,7 @@ vi.mock('@react-three/fiber', () => ({
   // inside <Canvas>, but the unit tests rely on the backend-local render state
   // state, not on RAF.
   useFrame: () => {},
-  // Wave 4 chunk 4-C: VrmRenderTargetCaptureLoop reads gl/scene/camera
+  // VrmRenderTargetCaptureLoop reads gl/scene/camera
   // through useThree for the per-tick capture(). Stubs are fine — the
   // capture is wrapped in try/catch, and the alpha-mask probe only
   // matters in real-WebGL builds.

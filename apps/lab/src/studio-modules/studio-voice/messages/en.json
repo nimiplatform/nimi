@@ -88,6 +88,7 @@
         "emotion": "Emotion",
         "timingMode": "Timing mode",
         "audioFile": "Local audio file",
+        "localOnly": "Local only (no outbound)",
         "mimeType": "MIME type",
         "timestamps": "Timestamps",
         "diarization": "Diarization",

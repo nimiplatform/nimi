@@ -112,9 +112,17 @@ function TextStudioShell({
   const displayingExecution = executingRun !== null && activeRun?.id === executingRun.id;
   const displayedRun = displayingExecution ? executingRun : activeRun;
   const expandedHistoryErrorRef = useRef<string | null>(null);
+  const textMediaCapability = capability.id === 'text.generate' || capability.id === 'chat.stream';
   const attachmentAdapter = useMemo(
-    () => createBrowserDataUrlAttachmentAdapter({ idPrefix: 'studio-attachment', ...((capability.id === 'vision.locate') ? { maxAttachments: 1, accept: ['image/png','image/jpeg','image/webp','image/gif'] } : capability.id === 'text.generate' ? { maxAttachments: 1, accept: [...STUDIO_TEXT_MEDIA_MIMES] } : {}) }),
-    [capability.id],
+    () => createBrowserDataUrlAttachmentAdapter({
+      idPrefix: 'studio-attachment',
+      ...(capability.id === 'vision.locate'
+        ? { maxAttachments: 1, accept: ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] }
+        : textMediaCapability
+          ? { maxAttachments: 8, accept: [...STUDIO_TEXT_MEDIA_MIMES] }
+          : {}),
+    }),
+    [capability.id, textMediaCapability],
   );
   const composerState = useChatComposer<BrowserDataUrlAttachment>({
     adapter: { submit: async () => {} },
@@ -139,19 +147,21 @@ function TextStudioShell({
     ?? displayedRun?.attachmentCount ?? (savedTextMedia ? 1 : 0);
   const textMediaReplayable = capability.id === 'vision.locate'
     ? Boolean(savedTextMedia) && displayedRun?.record?.status !== 'unavailable'
-    : capability.id !== 'text.generate' ||
+    : !textMediaCapability ||
     (displayedAttachmentCount === 0 && !savedTextMedia) ||
     (displayedAttachmentCount <= 1 && Boolean(savedTextMedia) && displayedRun?.record?.status !== 'unavailable');
   const runTarget = useStudioRunTargetSummary(registration, runtime);
   const admission = statusForCapability(registration, runTarget, null, t);
   const mediaInputState = runTarget.snapshot
-    ? (textStudioMediaInputAvailable(runTarget.snapshot, composerState.attachments[0]?.mimeType) ? 'supported' : 'unsupported')
+    ? (composerState.attachments.length > 0
+      ? (composerState.attachments.every((attachment) => textStudioMediaInputAvailable(runTarget.snapshot!, attachment.mimeType)) ? 'supported' : 'unsupported')
+      : (textStudioMediaInputAvailable(runTarget.snapshot) ? 'supported' : 'unsupported'))
     : (runTarget.configReadFailed ? 'unavailable' : 'checking');
   const canRetryPreparation = capability.execution === 'runtime-sdk'
     && (runTarget.status === 'checking' || runTarget.status === 'not-admitted' || runTarget.configReadFailed);
   const requiresPrompt = profile.inputKind !== 'none';
   const supportsMedia = profile.supportsAttachments;
-  const attachmentBlocked = capability.id === 'text.generate' && composerState.attachments.length > 0 && mediaInputState !== 'supported';
+  const attachmentBlocked = textMediaCapability && composerState.attachments.length > 0 && mediaInputState !== 'supported';
   const capabilityParameters = parameterStore?.state[capability.id] ?? registration.parameters.initial();
   const effectiveCapabilityParameters = useMemo(() => registration.parameters.project(
     runTarget.source,
@@ -293,7 +303,7 @@ function TextStudioShell({
     if (!replay && inputPreparationsRef.current.has(capability.id)) return;
     if (replay && !textMediaReplayable) return;
     if (replay && (!displayedRunReplayable || !replayAssetsAvailable)) return;
-    const replayTextMedia = replay && (capability.id === 'text.generate' || capability.id === 'vision.locate');
+    const replayTextMedia = replay && (textMediaCapability || capability.id === 'vision.locate');
     let runAttachments = replayTextMedia ? [] : [...composerState.attachments];
     const attachmentCount = supportsMedia ? (replayTextMedia ? (savedTextMedia ? 1 : displayedAttachmentCount) : runAttachments.length) : 0;
     const runParameters = runParametersFor(replay ? nextPrompt : null);
@@ -345,9 +355,7 @@ function TextStudioShell({
           const refreshedTargetRef = refreshedResource?.oneofKind === 'local'
             ? refreshedResource.local.loadoutRef
             : refreshedResource?.oneofKind === 'cloud'
-              ? (typeof refreshedResource.cloud.target.providerModelTarget.providerModelId === 'string'
-                  ? refreshedResource.cloud.target.providerModelTarget.providerModelId
-                  : undefined)
+              ? (refreshedResource.cloud.target.target.modelId || undefined)
               : refreshedResource?.oneofKind === 'external'
                 ? `${refreshedResource.external.executor.executorRef}:${refreshedResource.external.target.targetRef}`
                 : undefined;
@@ -416,8 +424,11 @@ function TextStudioShell({
         const emptyMediaPrompt = (capability.id === 'world.generate' || capability.id === 'video.generate')
           && runHasAlternativeInput && !displayPrompt && !nextContext.trim();
         const plainDocument = capability.id === 'text.embed' && !nextContext.trim();
-        if (capability.id === 'text.generate' && runAttachments.length > 0 &&
-            !textStudioMediaInputAvailable(await rendererHost.sdk.aiConfig.getSnapshot(), runAttachments[0]?.mimeType)) {
+        const mediaUnsupported = textMediaCapability && runAttachments.length > 0
+          && !(await rendererHost.sdk.aiConfig.getSnapshot().then((liveSnapshot) => (
+            runAttachments.every((attachment) => textStudioMediaInputAvailable(liveSnapshot, attachment.mimeType))
+          )));
+        if (mediaUnsupported) {
           result = {
             ok: false, capabilityId: capability.id, reason: 'input-invalid',
             message: t('Studio.profiles.textGenerate.imageTargetUnsupported'),
@@ -615,7 +626,7 @@ function TextStudioShell({
       intentLabel={textStudioRunTargetIntentSummary(runTarget, t)}
       running={running}
       attachments={composerState.attachments}
-      attachmentPickerEnabled={capability.id !== 'text.generate' || mediaInputState === 'supported'}
+      attachmentPickerEnabled={!textMediaCapability || mediaInputState === 'supported'}
       attachmentWarning={attachmentBlocked ? t(mediaInputState === 'checking'
         ? 'Studio.profiles.textGenerate.imageTargetChecking'
         : mediaInputState === 'unavailable'
@@ -701,6 +712,17 @@ function TextStudioShell({
                 <StatusBadge tone={admission.tone} shape="dot">
                   {t(registration.profile.statusLabelKey ?? ADMISSION_STATUS_LABEL_KEY[admission.label] ?? admission.label)}
                 </StatusBadge>
+                {runTarget.verificationState ? (
+                  <StatusBadge
+                    tone={runTarget.verificationState === 'verified' ? 'success' : 'warning'}
+                    shape="soft"
+                    data-testid="studio-target-verification-state"
+                  >
+                    {t(runTarget.verificationState === 'verified'
+                      ? 'StudioShell.verificationVerified'
+                      : 'StudioShell.verificationUnverified')}
+                  </StatusBadge>
+                ) : null}
                 {runTarget.configReadFailed && runtime?.status === 'connected' ? (
                   <span className="studio__runtime-state">{t('Studio.run.aiConfigLoadFailed')}</span>
                 ) : null}

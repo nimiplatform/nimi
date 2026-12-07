@@ -2,6 +2,7 @@ import type { NimiLocalAppAudioInfo, NimiLocalAppVoiceConvertTargetVoice } from 
 import { beginStudioJobRecovery, StudioRecoveryWriteUnconfirmed, cleanupRejectedStudioRecoveryEntry, createRecordedStudioScenarioJobSession, isDefiniteUninvokedRunnerRejection, recoverStudioJobId, readStudioJobRecovery, restoreSavedStudioJobResult, saveStudioJobRecoveryResult, studioJobRecoverySignal } from '../../ai-studio-core/job-recovery.js';
 import { createStudioScenarioJobClient, projectStudioArtifactRunnerResult, type StudioCapabilityRuntimeContext } from '../../ai-studio-core/runtime.js';
 import type { StudioManagedArtifact } from '../../ai-studio-core/runtime-types.js';
+import { projectStudioVoiceConvertProfiles } from './music-capability-profile.js';
 import type { StudioVoiceConvertParameters } from './parameters.js';
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.voice-conversion
@@ -29,14 +30,12 @@ export async function runVoiceConvert(context: StudioCapabilityRuntimeContext) {
     : targetKind === 'voice-asset' ? !voiceAssetId
     : true) return invalid();
   const semitoneShift = parameters.semitoneShift;
-  if (semitoneShift !== undefined && (!Number.isSafeInteger(semitoneShift) || semitoneShift < -12 || semitoneShift > 12)) return invalid();
+  if (semitoneShift !== undefined && !Number.isSafeInteger(semitoneShift)) return invalid();
   const snapshot = await client.aiConfig.get();
   const selection = snapshot.effectiveSelections.find(item => item.capabilityContract === 'audio.voice.convert');
-  const resource = selection?.resource;
-  const capabilities = resource?.oneofKind === 'local' ? resource.local.musicInput : undefined;
   const hasRange = parameters.sourceStartSeconds !== undefined || parameters.sourceEndSeconds !== undefined
     || parameters.targetStartSeconds !== undefined || parameters.targetEndSeconds !== undefined;
-  const profile = capabilities?.voiceConvert?.find(item => item.sourceKinds.includes('singing') && item.targetKinds.includes(targetKind)
+  const profile = projectStudioVoiceConvertProfiles(selection).find(item => item.sourceKinds.includes('singing') && item.targetKinds.includes(targetKind)
     && (semitoneShift === undefined || semitoneShift === 0 || (item.supportsSemitoneShift && semitoneShift >= item.minSemitoneShift && semitoneShift <= item.maxSemitoneShift))
     && (!hasRange || item.supportsRange));
   if (selection?.state !== 'ready' || !profile) return invalid();
@@ -56,6 +55,7 @@ export async function runVoiceConvert(context: StudioCapabilityRuntimeContext) {
   let preparedTarget: typeof preparedSource | undefined;
   let targetRange: { startFrame: number; endFrame: number } | undefined;
   if (targetKind === 'reference-audio') {
+    if (!profile.maxTargetBytes || !profile.maxTargetSeconds) return invalid();
     const originalTarget = await client.storage.assets.stat(parameters.targetRelativePath!);
     if (originalTarget.sizeBytes < 1 || originalTarget.sizeBytes > profile.maxTargetBytes || originalTarget.mediaType !== parameters.targetMimeType) return invalid();
     signal?.throwIfAborted();

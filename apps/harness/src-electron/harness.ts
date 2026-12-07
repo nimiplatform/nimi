@@ -531,11 +531,14 @@ export async function openHarness(
           const empty = { stage: 'idle', turn: 0, text: '', truncated: false };
           const snapshot = await readSession(id, empty, async (reader) => {
             const live = await reader.snapshot(LiveDoc, ROOT_CONVERSATION_ID, context);
+            const active = opened.get(id);
+            const pendingFetch = active ? (await active).pendingFetchDecision() : undefined;
+            const hasPendingFetch = pendingFetch?.state === 'review';
             if (live?.run) {
               const waitingSlot = live.tools?.find((slot) => slot.status === 'sleeping');
               const runningSlot = live.tools?.find((slot) => slot.status === 'running' || slot.status === 'pending');
-              const stage = waitingSlot ? 'waiting' : live.tools?.length ? 'tools' : 'generating';
-              const activeTool = waitingSlot?.name ?? runningSlot?.name;
+              const stage = (waitingSlot || hasPendingFetch) ? 'waiting' : live.tools?.length ? 'tools' : 'generating';
+              const activeTool = waitingSlot?.name ?? (hasPendingFetch ? 'web_fetch' : runningSlot?.name);
               const text = live.generation?.message?.content.flatMap((part) => part.type === 'text' ? [part.text] : []).join('') ?? '';
               return {
                 stage,
@@ -543,6 +546,14 @@ export async function openHarness(
                 ...progressText(text),
                 ...(activeTool ? { activeTool } : {}),
                 ...(stage === 'waiting' ? { hasPendingDecision: true } : {}),
+              };
+            }
+            if (hasPendingFetch) {
+              return {
+                ...empty,
+                stage: 'waiting',
+                activeTool: 'web_fetch',
+                hasPendingDecision: true,
               };
             }
             return reader.commit(async (tx) => {

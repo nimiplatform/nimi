@@ -1,7 +1,7 @@
 /**
  * @generated
- * Source: runtime/catalog/providers/local.yaml
- *   sha256: 87a476c2fe938ac9bedbb728af12de83b4f892f1c2626e88d8fb102a278c3abb
+ * Source: runtime/catalog/local/offers.yaml
+ *   sha256: 0bc650139357d00cc53d6244d928949ae90b04a989178d68171ee3e272a05bea
  * Generator: apps/web/scripts/generate-landing-data.mjs
  * DO NOT EDIT MANUALLY. Re-run generator (`pnpm prebuild` or
  * `node scripts/generate-landing-data.mjs` from apps/web/) to refresh.
@@ -139,7 +139,6 @@ export const LOCAL_MODEL_CATALOG: Readonly<Record<string, readonly LocalCapabili
     {"id":"gemma-4-e2b-it-local","label":"Gemma 4 E2B IT"},
     {"id":"domyn-edge-sft-local","label":"Domyn-Edge-SFT"},
     {"id":"raon-1-mini-preview-local","label":"Raon-1-mini-preview"},
-    {"id":"gemma-4-12b-unified-local","label":"Gemma 4 12B Unified"},
   ],
   "text.rerank": [
     {"id":"bge-reranker-v2-m3-gguf-local","label":"BGE multilingual document reranking"},

@@ -842,7 +842,7 @@ function ProfileUsePanel(props: {
             })();
             const description = capability?.route === 'local'
               ? localModelTitle
-              : capability?.implementation?.implementationId;
+              : capability?.target?.modelId || capability?.target?.provider;
             const needsAttention = plan.state !== 'ready' && !(owner && plan.state === 'cloud-requires-owner');
             const StatusIcon = plan.state === 'ready' ? CircleCheck : needsAttention ? CircleAlert : CircleHelp;
             return (

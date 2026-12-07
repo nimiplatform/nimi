@@ -12,6 +12,7 @@ import {
   type NimiRuntimeConnectorAuthOption,
   type NimiRuntimeConnectorClient,
   type NimiRuntimeConnectorModelInfo,
+  type NimiRuntimeConnectorModelListOptions,
   type NimiRuntimeConnectorCatalogEntry,
   type NimiRuntimeConnectorDeleteResult,
   type NimiRuntimeConnectorProjection,
@@ -50,7 +51,6 @@ export type RuntimeConfigConnectorSdkService = Readonly<{
     provider: string;
     endpoint: string;
     label: string;
-    apiKey?: string;
     credentialValue?: string;
     authMode?: 'api_key';
     mediaStorage?: ConnectorMediaStorageUpdate;
@@ -59,7 +59,6 @@ export type RuntimeConfigConnectorSdkService = Readonly<{
     connectorId: string;
     label?: string;
     endpoint?: string;
-    apiKey?: string;
     credentialValue?: string;
     authMode?: 'api_key';
     mediaStorage?: ConnectorMediaStorageUpdate;
@@ -69,11 +68,11 @@ export type RuntimeConfigConnectorSdkService = Readonly<{
   }): Promise<ApiConnector | null>;
   sdkDeleteConnector(connectorId: string): Promise<NimiRuntimeConnectorDeleteResult>;
   sdkTestConnector(connectorId: string): Promise<ApiConnector>;
-  sdkListConnectorModels(connectorId: string, forceRefresh?: boolean): Promise<string[]>;
-  sdkListConnectorCatalog(connectorId: string, bypassCache?: boolean): Promise<readonly NimiRuntimeConnectorCatalogEntry[]>;
+  sdkListConnectorModels(connectorId: string, options?: boolean | NimiRuntimeConnectorModelListOptions): Promise<string[]>;
+  sdkListConnectorCatalog(connectorId: string, options?: boolean | NimiRuntimeConnectorModelListOptions): Promise<readonly NimiRuntimeConnectorCatalogEntry[]>;
   sdkListConnectorModelDescriptors(
     connectorId: string,
-    forceRefresh?: boolean,
+    options?: boolean | NimiRuntimeConnectorModelListOptions,
   ): Promise<ConnectorModelInfo[]>;
 }>;
 
@@ -142,13 +141,13 @@ export function createRuntimeConfigConnectorSdkService(
     async sdkTestConnector(connectorId) {
       return runtimeConnectorProjectionToApiConnector(await inventory.testConnector(connectorId));
     },
-    async sdkListConnectorModels(connectorId, forceRefresh = false) {
-      return [...await inventory.listConnectorModels(connectorId, forceRefresh)];
+    async sdkListConnectorModels(connectorId, options = false) {
+      return [...await inventory.listConnectorModels(connectorId, options)];
     },
-    async sdkListConnectorModelDescriptors(connectorId, forceRefresh = false) {
-      return [...await inventory.listConnectorModelDescriptors(connectorId, forceRefresh)];
+    async sdkListConnectorModelDescriptors(connectorId, options = false) {
+      return [...await inventory.listConnectorModelDescriptors(connectorId, options)];
     },
-    sdkListConnectorCatalog: (connectorId, bypassCache = false) => inventory.listConnectorCatalog(connectorId, bypassCache),
+    sdkListConnectorCatalog: (connectorId, options = false) => inventory.listConnectorCatalog(connectorId, options),
   });
 }
 

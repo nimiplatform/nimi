@@ -1,8 +1,8 @@
 // Type bridge governed by .nimi/spec/avatar/embodiment-surface.authority.yaml.
 //
 // `three` does not ship .d.ts for its `examples/jsm/**` add-on modules and
-// we deliberately do not add a workspace-wide `@types/three` dependency at
-// this wave. The vrm-loader only needs the GLTFLoader constructor + a
+// we deliberately do not add a workspace-wide `@types/three` dependency
+// here. The vrm-loader only needs the GLTFLoader constructor + a
 // minimal `loadAsync` shape; richer typing is provided by `@pixiv/three-vrm`
 // which already declares its own dependency on three's types via
 // `skipLibCheck`. This shim is scoped to the apps/avatar VRM module surface
@@ -11,7 +11,7 @@
 // If a workspace-wide @types/three is ever admitted, this shim should be
 // deleted and the loader code typed against the real declarations.
 
-// Wave 2 chunk 2-E: opaque shim for the bare `three` module so the
+// Opaque shim for the bare `three` module so the
 // framing glue (vrm-framing.ts) can `import { Box3, Vector3 } from 'three'`
 // without `noImplicitAny` complaining. Mirrors the existing kit/ui shim
 // at `kit/ui/src/types/three-shim.d.ts` (which apps/avatar's tsconfig

@@ -4,20 +4,9 @@ import {
 } from '@nimiplatform/storefront-ui/core';
 
 export const DIRECTORY_ENDPOINT = '/.well-known/nimi-apps';
-const slugPattern = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const mediaNimiAiPattern =
-  /^https:\/\/media\.nimi\.ai\/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+\/[0-9a-f]{64}(?:\.(?:png|webp)|\.w(?:480|960)\.webp)$/u;
-
-export function isDirectorySlug(value: unknown): value is string {
-  return typeof value === 'string' && slugPattern.test(value);
-}
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-export function isDirectoryMediaUrl(value: unknown): value is string {
-  return typeof value === 'string' && mediaNimiAiPattern.test(value);
 }
 
 export function readProductSummary(value: unknown) {

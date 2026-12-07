@@ -2,7 +2,7 @@ import type {
   NimiPortableAppAIConfig,
   NimiPortableAppAIConfigIntent,
 } from '@nimiplatform/sdk/ai';
-import { runtimeAIConfigStructToJson } from '@nimiplatform/sdk/ai';
+import { projectPlainCloudModelTarget } from '@nimiplatform/sdk/ai';
 
 export type StudioAIConfigClient = {
   get(): Promise<NimiPortableAppAIConfig | null>;
@@ -91,15 +91,16 @@ export function studioCloudIntentHasExactTarget(
   if (intent.route.oneofKind !== 'cloud') return false;
   const route = intent.route;
   if (!('cloud' in route)) return false;
-  const target = runtimeAIConfigStructToJson(route.cloud.providerModelTarget);
   const exactText = (value: unknown): boolean => (
     typeof value === 'string' && value.length > 0 && value.trim() === value
   );
-  return exactText(route.cloud.connectorRef)
-    && !Object.hasOwn(target, 'model')
-    && exactText(target.provider)
-    && exactText(target.providerModelId)
-    && exactText(target.remoteModelCatalogId);
+  if (!exactText(route.cloud.connectorRef) || !route.cloud.target) return false;
+  try {
+    projectPlainCloudModelTarget(route.cloud.target);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function studioExternalIntentHasExactTarget(

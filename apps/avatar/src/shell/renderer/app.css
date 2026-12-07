@@ -4,7 +4,7 @@
 @import "@nimiplatform/kit/ui/themes/nimi-accent.css";
 @import "tailwindcss";
 
-/* Wave 2 — Avatar shell BEM-normalized stylesheet.
+/* Avatar shell BEM-normalized stylesheet.
  *
  * All visual values resolve through Nimi kit semantic tokens. Class names follow BEM:
  *   block: .avatar-root | .avatar-embodiment-stage | .avatar-degraded-surface

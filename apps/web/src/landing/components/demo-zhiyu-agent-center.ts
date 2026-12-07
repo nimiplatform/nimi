@@ -54,6 +54,14 @@ const DEMO_IMPLEMENTATION = Object.freeze({
   driverId: 'demo',
   driverDialect: 'demo/local/v1',
 });
+const DEMO_CLOUD_WIRE_DIALECTS: Readonly<Record<string, string>> = Object.freeze({
+  'text.generate': 'openai.chat_completions',
+  'text.embed': 'openai.embeddings',
+  'audio.transcribe': 'openai.audio_transcriptions',
+  'audio.synthesize': 'openai.audio_speech',
+  'realtime.interact': 'openai.realtime_ws',
+  'image.generate': 'openai.images',
+});
 
 /** Picker latency so the appearance and Resource Pack flows read as real host dialogs. */
 const HOST_PICKER_DELAY_MS = 450;
@@ -294,7 +302,6 @@ function localLoadout(capability: string, content: HeroDemoZhiyuPreview): LocalL
     implementation: DEMO_IMPLEMENTATION,
     implementationSupportedFeatures: [],
     configuredFeatures: [],
-    textBehaviors: [],
     state: 'ready',
     reasons: [],
   };
@@ -315,8 +322,12 @@ function cloudTarget(capability: string, content: HeroDemoZhiyuPreview): CloudTa
     connectorRef: DEMO_CLOUD_CONNECTOR_REF,
     label: content.demo.cloudTargetLabels[capability] ?? capability,
     capabilityContract: capability,
-    implementation: DEMO_IMPLEMENTATION,
-    providerModelTarget: { model: `demo-${capability}` },
+    target: {
+      provider: 'demo',
+      modelId: `demo-${capability}`,
+      wireDialect: DEMO_CLOUD_WIRE_DIALECTS[capability] ?? 'openai.chat_completions',
+      targetSource: 'catalog',
+    },
     supportedFeatures: [],
     state: 'ready',
     reasons: [],
@@ -329,7 +340,19 @@ function seedIntents(partner: HeroDemoZhiyuPartner): AIConfigIntent[] {
     requiredFeatures: [],
     route: entry.route === 'local'
       ? { oneofKind: 'local', local: {} }
-      : { oneofKind: 'cloud', cloud: { connectorRef: DEMO_CLOUD_CONNECTOR_REF } },
+      : {
+          oneofKind: 'cloud',
+          cloud: {
+            connectorRef: DEMO_CLOUD_CONNECTOR_REF,
+            target: {
+              provider: 'demo',
+              modelId: `demo-${entry.capability}`,
+              wireDialect: DEMO_CLOUD_WIRE_DIALECTS[entry.capability] ?? 'openai.chat_completions',
+              targetSource: 1, // CloudModelTargetSource.CATALOG
+              providerBindingId: '',
+            },
+          },
+        },
   }));
 }
 

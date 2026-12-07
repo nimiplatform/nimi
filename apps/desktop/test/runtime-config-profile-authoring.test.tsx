@@ -13,6 +13,7 @@ import {
   parseNimiPortableAIProfile,
   type NimiCapabilityAIConfig,
 } from '@nimiplatform/sdk/ai';
+import type { ProviderCatalogEntry } from '@nimiplatform/sdk/runtime/wire-types';
 import type { AIProfileAuthoringViewProps } from '../src/shell/renderer/features/runtime-config/runtime-config-page-profile-authoring.js';
 import {
   changeRuntimeConfigAIProfileCapabilityContract,
@@ -41,7 +42,7 @@ import {
 const browserDom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost', pretendToBeVisual: true });
 Object.defineProperty(globalThis, 'window', { configurable: true, writable: true, value: browserDom.window });
 Object.defineProperty(globalThis, 'document', { configurable: true, writable: true, value: browserDom.window.document });
-const { AIProfileAuthoringView } = await import('../src/shell/renderer/features/runtime-config/runtime-config-page-profile-authoring.js');
+const { AIProfileAuthoringView, selectableDialectsFromProviderCatalog } = await import('../src/shell/renderer/features/runtime-config/runtime-config-page-profile-authoring.js');
 
 const noop = () => undefined;
 
@@ -631,16 +632,18 @@ test('Cloud recommendation form has target fields but no account or credential i
       route: 'cloud' as const,
       requiredFeaturesText: '',
       cloud: {
-        implementationId: 'cloud.text.example',
-        driverId: 'nimi.runtime.driver.cloud-example',
-        driverDialect: 'example/text/v1',
+        provider: 'openai',
+        modelId: 'gpt-5.4',
+        wireDialect: 'openai.responses',
+        targetSource: 'catalog',
         supportedFeaturesText: '',
-        providerModelTargetJson: '{"provider":"example","providerModelId":"text-v1","remoteModelCatalogId":"catalog-text-v1"}',
       },
     })),
   };
   const html = renderAuthoring(stateWithDraft(cloudDraft));
-  assert.match(html, /cloud-provider-model-target/u);
+  assert.match(html, /cloud-provider/u);
+  assert.match(html, /cloud-model-id/u);
+  assert.match(html, /cloud-wire-dialect/u);
   assert.doesNotMatch(
     html,
     /data-authoring-field="(?:account|connector|grant|credential|api-key)/iu,
@@ -926,4 +929,125 @@ test('share-file import without provenance or license loads cleanly, rejects sec
       ['vision.adapter', `sha256:${'b'.repeat(64)}`],
     ],
   );
+});
+
+test('Profile authoring CloudModelTarget form supports CATALOG, DISCOVERED, and DIRECT round-trips and posture', () => {
+  for (const targetSource of ['catalog', 'discovered', 'direct'] as const) {
+    const base = validTextDraft();
+    const cloudDraft: RuntimeConfigAIProfileAuthoringDraft = {
+      ...base,
+      capabilities: [{
+        ...base.capabilities[0]!,
+        route: 'cloud',
+        cloud: {
+          provider: targetSource === 'direct' ? 'openai_compatible' : 'openai',
+          modelId: targetSource === 'direct' ? 'day0-unlisted-model' : 'gpt-5.4',
+          wireDialect: targetSource === 'catalog' ? 'openai.responses' : 'openai.chat_completions',
+          targetSource,
+          supportedFeaturesText: 'input.image',
+        },
+      }],
+    };
+    const exported = exportRuntimeConfigAIProfileAuthoring(cloudDraft, RECIPES);
+    const capability = exported.profile.capabilities['text.generate'];
+    assert.ok(capability?.route === 'cloud');
+    assert.equal(capability.target.targetSource, targetSource);
+    assert.equal(capability.target.modelId, cloudDraft.capabilities[0]!.cloud.modelId);
+    assert.equal(capability.target.wireDialect, cloudDraft.capabilities[0]!.cloud.wireDialect);
+
+    const reimported = importRuntimeConfigAIProfileAuthoring(exported.artifactJson, RECIPES);
+    assert.equal(reimported.capabilities[0]?.route, 'cloud');
+    assert.equal(reimported.capabilities[0]?.cloud.targetSource, targetSource);
+    assert.equal(reimported.capabilities[0]?.cloud.wireDialect, cloudDraft.capabilities[0]!.cloud.wireDialect);
+
+    const markup = renderAuthoring(stateWithDraft(cloudDraft));
+    assert.match(markup, new RegExp(`data-cloud-target-source="${targetSource}"`));
+    assert.match(markup, /data-testid="ai-profile-authoring-cloud-target-summary"/);
+    assert.match(markup, new RegExp(targetSource.toUpperCase()));
+    assert.doesNotMatch(
+      markup,
+      /runtimeConfig\.cloudWorkspace\.verificationVerified/,
+      'authored cloud draft must never draw catalog source as a fake Verified badge',
+    );
+  }
+});
+
+test('Profile authoring derives cloud wire dialect presets dynamically from Runtime providerCatalog selectableDialects', () => {
+  const providerCatalog = [
+    {
+      provider: 'elevenlabs',
+      defaultEndpoint: 'https://api.elevenlabs.io',
+      requiresExplicitEndpoint: false,
+      managedSupported: true,
+      supportsLiveDiscovery: true,
+      authProfiles: [],
+      defaultWireDialectByCapability: { 'voice.create': 'elevenlabs.voice', 'audio.sound_effect.generate': 'elevenlabs.sound_effects' },
+      selectableDialects: [
+        { capabilityContract: 'voice.create', wireDialects: ['elevenlabs.voice'] },
+        { capabilityContract: 'audio.sound_effect.generate', wireDialects: ['elevenlabs.sound_effects'] },
+      ],
+    },
+    {
+      provider: 'minimax',
+      defaultEndpoint: 'https://api.minimax.chat',
+      requiresExplicitEndpoint: false,
+      managedSupported: true,
+      supportsLiveDiscovery: false,
+      authProfiles: [],
+      defaultWireDialectByCapability: { 'music.generate': 'minimax.music' },
+      selectableDialects: [
+        { capabilityContract: 'music.generate', wireDialects: ['minimax.music'] },
+      ],
+    },
+    {
+      provider: 'worldlabs',
+      defaultEndpoint: 'https://api.worldlabs.ai',
+      requiresExplicitEndpoint: false,
+      managedSupported: true,
+      supportsLiveDiscovery: false,
+      authProfiles: [],
+      defaultWireDialectByCapability: { 'world.generate': 'worldlabs.worlds' },
+      selectableDialects: [
+        { capabilityContract: 'world.generate', wireDialects: ['worldlabs.worlds'] },
+      ],
+    },
+  ] as unknown as readonly ProviderCatalogEntry[];
+
+  assert.deepEqual(
+    selectableDialectsFromProviderCatalog(providerCatalog, 'voice.create', 'elevenlabs'),
+    ['elevenlabs.voice'],
+  );
+  assert.deepEqual(
+    selectableDialectsFromProviderCatalog(providerCatalog, 'music.generate'),
+    ['minimax.music'],
+  );
+  assert.deepEqual(
+    selectableDialectsFromProviderCatalog(providerCatalog, 'world.generate', 'worldlabs'),
+    ['worldlabs.worlds'],
+  );
+  assert.deepEqual(
+    selectableDialectsFromProviderCatalog(providerCatalog, 'audio.sound_effect.generate', 'minimax'),
+    [],
+    'matching provider scopes dialects to that provider rather than leaking unrelated providers',
+  );
+
+  const base = validTextDraft();
+  const draft: RuntimeConfigAIProfileAuthoringDraft = {
+    ...base,
+    capabilities: [{
+      ...base.capabilities[0]!,
+      capabilityContract: 'music.generate',
+      route: 'cloud',
+      cloud: {
+        provider: 'minimax',
+        modelId: 'music-2.5',
+        wireDialect: 'minimax.music',
+        targetSource: 'catalog',
+        supportedFeaturesText: '',
+      },
+    }],
+  };
+  const markup = renderAuthoring(stateWithDraft(draft), { providerCatalog });
+  assert.match(markup, /minimax\.music/);
+  assert.doesNotMatch(markup, /runtimeConfig\.cloudWorkspace\.verificationVerified/);
 });

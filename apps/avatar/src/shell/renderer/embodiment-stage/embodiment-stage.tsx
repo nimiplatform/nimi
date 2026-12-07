@@ -247,7 +247,7 @@ export function EmbodimentStage(props: EmbodimentStageProps) {
   const [longPressFeedback, setLongPressFeedback] = useState<AvatarLongPressFeedbackState>({
     active: false,
   });
-  // Wave 4 manual drag fallback state. macOS NSWindow with transparent +
+  // Manual drag fallback state. macOS NSWindow with transparent +
   // always_on_top + decorations(false) doesn't honor `start_dragging()`,
   // so we track screen-coord deltas during pointermove. The origin is read
   // once at pointerdown; move IPCs use absolute target positions derived from
@@ -583,7 +583,7 @@ export function EmbodimentStage(props: EmbodimentStageProps) {
           setClickThrough(false);
           return;
         }
-        // Wave 4 chunk 4-C: alpha-mask-aware click-through via the 60Hz
+        // Alpha-mask-aware click-through via the 60Hz
         // throttle. Same call from onPointerMove; placing it on enter
         // covers the case where the pointer enters at an opaque region. If
         // this flips to click-through, a global cursor poll keeps watching
@@ -594,7 +594,7 @@ export function EmbodimentStage(props: EmbodimentStageProps) {
       }}
       onPointerMove={(event) => {
         if (!interactive) return;
-        // Wave 4 manual drag: accumulate screen-coord deltas, flush once
+        // Manual drag: accumulate screen-coord deltas, flush once
         // per animation frame. macOS pointermove can fire 60–120 Hz; one
         // IPC per event makes drag feel laggy. Coalescing to RAF cadence
         // matches the compositor refresh and keeps the window glued to
@@ -628,7 +628,7 @@ export function EmbodimentStage(props: EmbodimentStageProps) {
           }
           return;
         }
-        // Wave 4 chunk 4-C: alpha-mask-aware click-through via the 60Hz
+        // Alpha-mask-aware click-through via the 60Hz
         // throttle. The throttle dedupes same-state calls (so rapid
         // pointermove inside an opaque region does not saturate the IPC
         // channel) and invokes the Host at most once per ~16.67ms. When the

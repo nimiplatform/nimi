@@ -94,6 +94,7 @@ const DETERMINISTIC_NON_RETRYABLE_CHAT_REASONS = new Set<string>([
   'AUTH_TOKEN_INVALID',
   'AUTH_TOKEN_EXPIRED',
   'SESSION_EXPIRED',
+  'SDK_AI_STREAM_CLEANUP_FAILED',
 ]);
 
 function canManuallyRetryChatReason(normalizedReason: string | undefined): boolean {

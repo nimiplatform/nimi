@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, SelectField } from '@nimiplatform/kit/ui';
-import type { NimiVoiceConvertInputProfile } from '@nimiplatform/sdk/ai';
 import { useAIStudioHost } from '../../ai-studio-core/host-context.js';
 import { StudioNumberParameter, StudioParameterField, StudioTextParameter, type StudioParameterPanelProps } from '../../ai-studio-core/parameter-fields.js';
+import { projectStudioVoiceConvertProfiles, type StudioVoiceConvertProfile } from './music-capability-profile.js';
 import type { StudioVoiceConvertParameters } from './parameters.js';
 
 type VoiceTargetKind = NonNullable<StudioVoiceConvertParameters['targetKind']>;
@@ -11,7 +11,7 @@ export function VoiceConvertFields(props: StudioParameterPanelProps) {
   const host = useAIStudioHost(); const { translate: t } = host;
   const parameters = props.parameters as StudioVoiceConvertParameters;
   const update = props.onChange as (next: StudioVoiceConvertParameters) => void;
-  const [profiles, setProfiles] = useState<readonly NimiVoiceConvertInputProfile[]>([]);
+  const [profiles, setProfiles] = useState<readonly StudioVoiceConvertProfile[]>([]);
   const [voices, setVoices] = useState<readonly { voiceAssetId: string; creationSource: string; status: string }[]>([]);
   const [busy, setBusy] = useState<'source' | 'target' | null>(null);
   const [error, setError] = useState('');
@@ -27,7 +27,7 @@ export function VoiceConvertFields(props: StudioParameterPanelProps) {
       void host.sdk.aiConfig.getSnapshot().then(snapshot => {
         if (!active || generation !== requestGeneration) return;
         const selected = snapshot.effectiveSelections.find(item => item.capabilityContract === 'audio.voice.convert');
-        setProfiles(selected?.state === 'ready' && selected.resource?.oneofKind === 'local' ? selected.resource.local.musicInput?.voiceConvert ?? [] : []);
+        setProfiles(projectStudioVoiceConvertProfiles(selected));
         setError('');
       }).catch((cause: unknown) => { if (active && generation === requestGeneration) { setProfiles([]); setError(String(cause)); } });
     };
@@ -35,7 +35,7 @@ export function VoiceConvertFields(props: StudioParameterPanelProps) {
     void host.sdk.listLocalAppVoiceAssets().then(assets => { if (active) setVoices(assets); }).catch(() => { if (active) setVoices([]); });
     return () => { active = false; unsubscribe(); };
   }, [host]);
-  const targetKind: VoiceTargetKind = parameters.targetKind ?? 'reference-audio';
+  const targetKind: VoiceTargetKind = parameters.targetKind ?? profiles[0]?.targetKinds[0] ?? 'reference-audio';
   const profile = profiles.find(item => item.targetKinds.includes(targetKind)) ?? profiles[0];
   const disabled = props.disabled || busy !== null;
   async function importAudio(file: File, kind: 'source' | 'target') {
@@ -69,13 +69,15 @@ export function VoiceConvertFields(props: StudioParameterPanelProps) {
   }
   function updateSemitone(next: StudioVoiceConvertParameters) {
     const value = next.semitoneShift;
-    if (value !== undefined && (!Number.isSafeInteger(value) || value < -12 || value > 12)) { setError(t('VoiceConvert.semitoneInvalid')); return; }
+    const min = profile?.minSemitoneShift ?? -12;
+    const max = profile?.maxSemitoneShift ?? 12;
+    if (value !== undefined && (!Number.isSafeInteger(value) || value < min || value > max)) { setError(t('VoiceConvert.semitoneInvalid')); return; }
     setError(''); update(next);
   }
   return <div className="space-y-4">
     {!profile ? <p>{t('VoiceConvert.configureInputs')}</p> : <p>{t('VoiceConvert.inputHint', {
       sourceSeconds: profile.maxSourceSeconds, sourceMib: Math.floor(profile.maxSourceBytes / 1048576),
-      targetSeconds: profile.maxTargetSeconds, targetMib: Math.floor(profile.maxTargetBytes / 1048576) })}</p>}
+      targetSeconds: profile.maxTargetSeconds ?? '—', targetMib: profile.maxTargetBytes ? Math.floor(profile.maxTargetBytes / 1048576) : '—' })}</p>}
     <fieldset className="studio-parameters__field">
       <legend className="studio-parameters__label">{t('VoiceConvert.source')}</legend>
       <input ref={sourceInput} hidden type="file" accept=".mp3,.wav,.flac" onChange={event => {

@@ -190,13 +190,7 @@ function buildDecisionMetadata(
     };
   }
   if (tool === 'web_fetch' && typeof args.url === 'string') {
-    const locality = args.locality === 'loopback' || args.locality === 'private-lan' ? args.locality : undefined;
-    const { title, summary } = describeWebFetchDecision(args.url, {
-      ...(typeof args.hostname === 'string' ? { hostname: args.hostname } : {}),
-      ...(typeof args.resolvedAddress === 'string' ? { resolvedAddress: args.resolvedAddress } : {}),
-      ...(locality ? { locality } : {}),
-      ...(args.isRedirect === true ? { isRedirect: true } : {}),
-    });
+    const { title, summary } = describeWebFetchDecision(args.url);
     return { title, summary, isControlPlane: false, isFreeShell: false, isPcOnlyOutbound: true };
   }
   if ((tool === 'invoke_nimi_integration' || tool === 'read_nimi_integration') && typeof args.operation === 'string') {

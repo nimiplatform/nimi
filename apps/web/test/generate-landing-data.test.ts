@@ -63,7 +63,7 @@ test('landing data generator treats local as an admitted capabilities-only provi
     new URL('src/landing/generated/local-model-catalog.ts', appRoot),
     'utf8',
   );
-  assert.match(localModelCatalog, /\* Source: runtime\/catalog\/providers\/local\.yaml/);
+  assert.match(localModelCatalog, /\* Source: runtime\/catalog\/local\/offers\.yaml/);
   assert.doesNotMatch(localModelCatalog, /[A-Za-z]:\\/);
   assert.match(localModelCatalog, /"vision\.locate": \[/);
   assert.match(localModelCatalog, /LocateAnything 3B/);

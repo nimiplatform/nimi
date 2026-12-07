@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  runtimeAIConfigStructToJson,
   type NimiAIConfigOverwriteInput,
   type NimiAIConfigSnapshot,
   type NimiPortableAppAIConfig,
@@ -43,8 +42,7 @@ export function desktopNimiTextIntentUsesChatGPTPlan(
   intent: NimiPortableAppAIConfigIntent | null,
 ): boolean {
   if (!intent || intent.route.oneofKind !== 'cloud') return false;
-  const target = runtimeAIConfigStructToJson(intent.route.cloud.providerModelTarget);
-  return nimiProviderUsesChatGPTPlan(typeof target.provider === 'string' ? target.provider : undefined);
+  return nimiProviderUsesChatGPTPlan(intent.route.cloud.target?.provider);
 }
 
 export async function readDesktopNimiAppAIConfig(

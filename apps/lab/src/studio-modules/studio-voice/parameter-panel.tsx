@@ -167,6 +167,7 @@ function SpeechTranscribeFields(props: StudioParameterPanelProps) {
   });
   const audioFileLabel = t('Studio.parameters.fields.audioFile');
   const fields: StudioParameterFieldDefinition[] = [
+    booleanField('localOnly', t('Studio.parameters.fields.localOnly')),
     textField('mimeType', t('Studio.parameters.fields.mimeType')),
     textField('language', t('Studio.parameters.fields.language')),
     booleanField('timestamps', t('Studio.parameters.fields.timestamps')),

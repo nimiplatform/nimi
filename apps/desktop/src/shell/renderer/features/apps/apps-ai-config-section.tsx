@@ -11,6 +11,11 @@ import { useDesktopNimiAppAIConfig, useOverwriteDesktopNimiAppAIConfig } from '.
 import { getRuntimeSetupTaskStore } from '../runtime-config/runtime-setup-task-store.js';
 import { openOrCreateRuntimeSetupTask } from '../runtime-config/runtime-setup-task-open.js';
 import { currentDesktopAccountIdForSetup } from '../runtime-config/runtime-setup-task-ports.js';
+import {
+  formatNimiErrorTechnicalDetail,
+  listLiveDiscoverySupportByProvider,
+  refreshLiveCloudTargetOptions,
+} from '../runtime-config/runtime-config-error-diagnostic.js';
 
 export const APPS_AI_CONFIG_APP_ACCESS_DOMAIN = 'runtime.consume';
 
@@ -295,8 +300,23 @@ function useAppsModelConfigCopy(appDisplayName: string): ModelConfigCopy {
       defaultValue: 'Choose a connector for this provider',
     }),
     cloudLoadFailed: t('Chat.settingsCloudChoicesLoadFailed', {
-      defaultValue: 'Cloud implementation, target, or Connector choices could not be loaded.',
+      defaultValue: 'Cloud service, model, or Connector choices could not be loaded.',
     }),
+    verificationVerifiedLabel: t('Chat.settingsVerificationVerified', { defaultValue: 'Catalog Verified' }),
+    verificationUnverifiedLabel: t('Chat.settingsVerificationUnverified', { defaultValue: 'Unverified' }),
+    cloudSourceCatalogLabel: t('Chat.settingsCloudSourceCatalog', { defaultValue: 'Catalog' }),
+    cloudSourceDiscoveredLabel: t('Chat.settingsCloudSourceDiscovered', { defaultValue: 'Live' }),
+    cloudSourceDirectLabel: t('Chat.settingsCloudSourceDirect', { defaultValue: 'Custom' }),
+    cloudRefreshLiveModelsLabel: t('Chat.settingsCloudRefreshLiveModels', { defaultValue: 'Refresh live models' }),
+    cloudRefreshingLiveModelsLabel: t('Chat.settingsCloudRefreshingLiveModels', { defaultValue: 'Refreshing live models…' }),
+    cloudLiveRefreshFailed: t('Chat.settingsCloudLiveRefreshFailed', { defaultValue: 'Live models could not be refreshed.' }),
+    cloudCustomModelSectionLabel: t('Chat.settingsCloudCustomModelSection', { defaultValue: 'Custom Model ID' }),
+    cloudCustomModelIdPlaceholder: t('Chat.settingsCloudCustomModelIdPlaceholder', { defaultValue: 'Enter model ID (e.g. gpt-5.4)' }),
+    cloudCustomModelApplyLabel: t('Chat.settingsCloudCustomModelApply', { defaultValue: 'Use custom model' }),
+    cloudWireDialectAdvancedLabel: t('Chat.settingsCloudWireDialectAdvanced', { defaultValue: 'Wire Dialect (Advanced)' }),
+    cloudWireDialectLabel: t('Chat.settingsCloudWireDialectLabel', { defaultValue: 'Wire Dialect' }),
+    cloudWireDialectDefaultLabel: t('Chat.settingsCloudWireDialectDefault', { defaultValue: 'Capability default' }),
+    cloudContextWindowLabel: t('Chat.settingsCloudContextWindow', { defaultValue: 'Context window' }),
     retryLabel: t('Common.retry', { defaultValue: 'Retry' }),
     loadFailed: t('Apps.aiConfig.loadFailed', {
       defaultValue: 'This app\'s AI configuration could not be loaded from Runtime.',
@@ -461,6 +481,19 @@ export function AppsAIConfigSection({
       returnFocus,
     });
   }, [activeConfigRef, appId, runtimeConfigNavigation, returnFocus]);
+  const [liveDiscoveryByProvider, setLiveDiscoveryByProvider] = useRecordState<ReadonlyMap<string, boolean>>(() => new Map());
+
+  useEffect(() => {
+    let active = true;
+    void listLiveDiscoverySupportByProvider(sdk.connectorAdmin())
+      .then((byProvider) => {
+        if (active) setLiveDiscoveryByProvider(byProvider);
+      })
+      .catch(() => {
+        // Keep conservative default (hidden) when provider catalog is unavailable.
+      });
+    return () => { active = false; };
+  }, [sdk]);
 
   return (
     <section data-testid={`apps-ai-config-${appId}`}>
@@ -487,6 +520,14 @@ export function AppsAIConfigSection({
         listOptions={(query) => (
           appId === sdk.appId() ? sdk.appProduct().aiConfig : sdk.accountProduct().appAIConfig(appId)
         ).listOptions(query)}
+        onRefreshLiveCloudModels={(input) => refreshLiveCloudTargetOptions({
+          connectors: sdk.connectorAdmin(),
+          connectorRef: input.connectorRef,
+          capabilityContract: input.capabilityContract,
+        })}
+        supportsLiveCloudDiscovery={(connector) => (
+          liveDiscoveryByProvider.get(connector.provider.trim().toLowerCase().replaceAll('-', '_')) === true
+        )}
         loading={appAIConfig.isPending}
         loadError={appAIConfig.isError ? copy.loadFailed : null}
         onRetry={() => { void appAIConfig.refetch(); }}
@@ -494,7 +535,7 @@ export function AppsAIConfigSection({
         onOpenMachineLoadout={openMachineLoadout}
         formatError={(error) => ({
           message: copy.saveFailed || 'Runtime could not save this app\'s AI configuration.',
-          technicalDetail: error instanceof Error ? error.message : String(error || ''),
+          technicalDetail: formatNimiErrorTechnicalDetail(error),
         })}
         copy={copy}
         language={i18n.resolvedLanguage || i18n.language}

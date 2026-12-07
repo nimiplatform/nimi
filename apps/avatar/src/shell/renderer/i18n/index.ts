@@ -1,4 +1,4 @@
-// Wave 2 — Avatar i18n bootstrap.
+// Avatar i18n bootstrap.
 // Synchronously initializes i18next + react-i18next with the resolved locale's
 // resource bundle BEFORE React mount, so every t() call from the very first
 // render is a real translation (no async fallback, no flash of English).

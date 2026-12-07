@@ -1,4 +1,4 @@
-// Wave 3 chunk 3-C — VrmProjectionAdapter tests.
+// VrmProjectionAdapter tests.
 //
 // Covers BackendProjection conformance:
 //   - applyActivity routes through resolver (motion / emotion /

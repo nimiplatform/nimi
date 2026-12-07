@@ -7,14 +7,12 @@ import {
 
 export const IMAGE_GENERATE_CAPABILITY = 'image.generate';
 export const TEXT_GENERATE_CAPABILITY = 'text.generate';
-export const TEXT_STREAM_CAPABILITY = 'text.stream';
 export const TEXT_EMBED_CAPABILITY = 'text.embed';
 export const AUDIO_SYNTHESIZE_CAPABILITY = 'audio.synthesize';
 
 const OPENAI_MODEL_CAPABILITIES = new Set([
   IMAGE_GENERATE_CAPABILITY,
   TEXT_GENERATE_CAPABILITY,
-  TEXT_STREAM_CAPABILITY,
   TEXT_EMBED_CAPABILITY,
   AUDIO_SYNTHESIZE_CAPABILITY,
 ]);

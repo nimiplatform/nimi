@@ -3,6 +3,7 @@ import {
   runtimeAIConfigStructToJson,
   type NimiAIConfigEffectiveSelection,
   type NimiAIConfigSnapshot,
+  type NimiVerificationState,
 } from '@nimiplatform/sdk/ai';
 
 import { findStudioCapabilityIntent } from './ai-config.js';
@@ -107,12 +108,25 @@ export type StudioTargetRefreshWaitResult =
   | { readonly waited: false }
   | { readonly waited: true; readonly snapshot: NimiAIConfigSnapshot | null };
 
+export function resolveStudioSelectionVerificationState(
+  selection: NimiAIConfigEffectiveSelection | undefined,
+): NimiVerificationState | undefined {
+  if (!selection) return undefined;
+  if (selection.verificationState) return selection.verificationState;
+  const resource = selection.resource;
+  if (resource?.oneofKind === 'cloud') return resource.cloud.target.verificationState;
+  if (resource?.oneofKind === 'local') return resource.local.verificationState;
+  if (resource?.oneofKind === 'external') return resource.external.target.verificationState;
+  return undefined;
+}
+
 export function useStudioRunTargetSummary(
   registration: StudioCapabilityRegistration,
   runtime: StudioRuntimeInspection | null,
 ): StudioRunTargetSummary & {
   readonly snapshot: NimiAIConfigSnapshot | null;
   readonly effectiveSelection: NimiAIConfigEffectiveSelection | undefined;
+  readonly verificationState: NimiVerificationState | undefined;
   readonly configReadFailed: boolean;
   readonly waitForTargetRefresh: (verifyLocalSelection: boolean) => Promise<StudioTargetRefreshWaitResult>;
 } {
@@ -203,6 +217,7 @@ export function useStudioRunTargetSummary(
     const readState = {
       snapshot,
       effectiveSelection,
+      verificationState: resolveStudioSelectionVerificationState(effectiveSelection),
       configReadFailed: projectionState === 'failed',
       waitForTargetRefresh,
     };
@@ -211,7 +226,7 @@ export function useStudioRunTargetSummary(
     const resource = selection?.resource;
     const intent = findStudioCapabilityIntent(config, target.capabilityContract);
     const configuredCloudModel = intent?.route.oneofKind === 'cloud'
-      ? runtimeAIConfigStructToJson(intent.route.cloud.providerModelTarget).providerModelId
+      ? intent.route.cloud.target?.modelId
       : undefined;
     const configuredExternalTarget = intent?.route.oneofKind === 'external'
       ? intent.route.external.targetRef

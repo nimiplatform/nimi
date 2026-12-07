@@ -97,7 +97,6 @@ test('runtime adapter runs the public SDK image helper with request identity and
     prompt: 'Song dynasty scholar portrait',
     count: 1,
     size: '1024x1024',
-    responseFormat: 'b64_json',
     requestId: 'request-image-1',
     idempotencyKey: 'openai-compatible:request-image-1',
     labels: {
@@ -241,6 +240,73 @@ test('runtime adapter passes through admitted output_format and rejects invalid 
     );
     assert.equal(rejected.status, 400);
     assert.equal((await rejected.json()).error.code, 'NIMI_GATEWAY_UNSUPPORTED_FEATURE');
+  }
+  assert.equal(sdkRuns.length, 1);
+});
+
+test('runtime adapter forwards canonical inputs: NimiMediaInputItem[] and fails closed on retired image spec fields', async () => {
+  const sdkRuns = [];
+  const runtimeClient = { ai: { kind: 'runtime-ai-client' } };
+  const adapter = createOpenAICompatibleRuntimeAdapter({
+    runtime: runtimeClient,
+    listImageGenerationModels: () => IMAGE_MODELS,
+    async runNimiRuntimeImageGeneration(input) {
+      sdkRuns.push(input);
+      return {
+        job: { jobId: 'job-image-inputs' },
+        artifacts: [{
+          artifactId: 'artifact-image-inputs',
+          mimeType: 'image/png',
+          bytes: Uint8Array.from([137, 80, 78, 71]),
+        }],
+      };
+    },
+  });
+
+  const canonicalInputs = [{
+    role: 'reference',
+    mediaKind: 'image',
+    ref: { artifactId: 'artifact-ref-1' },
+  }];
+  await adapter.runImageGenerationJob({
+    appId: 'nimi.gateway.openai-compatible',
+    subjectUserId: 'local-user',
+    requestId: 'request-image-inputs',
+    idempotencyKey: 'openai-compatible:request-image-inputs',
+    scenario: {
+      kind: 'image',
+      prompt: 'edit portrait',
+      inputs: canonicalInputs,
+      strength: 0.65,
+      complexity: 'medium',
+      outputFormat: 'png',
+    },
+  });
+  assert.equal(sdkRuns.length, 1);
+  assert.deepEqual(sdkRuns[0].inputs, canonicalInputs);
+  assert.equal(sdkRuns[0].strength, 0.65);
+  assert.equal(sdkRuns[0].complexity, 'medium');
+  assert.equal(sdkRuns[0].outputFormat, 'png');
+  assert.equal(Object.hasOwn(sdkRuns[0], 'referenceImages'), false);
+  assert.equal(Object.hasOwn(sdkRuns[0], 'mask'), false);
+  assert.equal(Object.hasOwn(sdkRuns[0], 'responseFormat'), false);
+
+  for (const retiredScenario of [
+    { kind: 'image', prompt: 'portrait', referenceImages: ['https://example.test/ref.png'] },
+    { kind: 'image', prompt: 'portrait', mask: 'https://example.test/mask.png' },
+    { kind: 'image', prompt: 'portrait', maskImage: 'https://example.test/mask.png' },
+    { kind: 'image', prompt: 'portrait', controlImage: { artifactId: 'art-1' } },
+    { kind: 'image', prompt: 'portrait', renderOptions: { mode: 'fast' } },
+  ]) {
+    await assert.rejects(
+      adapter.runImageGenerationJob({
+        appId: 'nimi.gateway.openai-compatible',
+        requestId: 'request-retired',
+        idempotencyKey: 'openai-compatible:request-retired',
+        scenario: retiredScenario,
+      }),
+      (error) => error?.code === 'NIMI_GATEWAY_REQUEST_INVALID' && error?.status === 400,
+    );
   }
   assert.equal(sdkRuns.length, 1);
 });

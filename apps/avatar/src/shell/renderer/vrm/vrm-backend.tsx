@@ -47,7 +47,7 @@ import {
 import type { VrmCapabilityProfile } from './vrm-capability-profile.js';
 import { loadEmbeddedWLipSyncProfile } from '../lip-sync-profile.js';
 
-// Wave 2 chunk 2-E: nominalBounds is the BOOT placeholder used by
+// nominalBounds is the BOOT placeholder used by
 // embodiment-stage for the very first window-resize tick (before VRM
 // scene bbox is known). Per rule.nimi.avatar.embodiment.r003 this is a
 // static field; post-load bounds flow through
@@ -268,7 +268,7 @@ export async function createVrmBackendBranch(
 
   const queuedProjection = createQueuedProjection();
 
-  // Wave 4 chunk 4-C: per-backend render target for alpha-mask hit-test
+  // Per-backend render target for alpha-mask hit-test
   // probing. The surface drives `capture()` from useFrame (throttled to
   // ~10Hz so the synchronous readPixels stall stays under the per-frame
   // budget). Tests pass a stub render target via `renderTargetOverride`.

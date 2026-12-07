@@ -150,7 +150,10 @@ export function boundLabTextConversation(document: LabTextConversationDocument):
 export function planLabTextConversation(document: LabTextConversationDocument, snapshot: NimiAIConfigSnapshot) {
   const selection = snapshot.effectiveSelections.find((entry) => entry.capabilityContract === 'text.generate');
   if (!selection || selection.state !== 'ready') throw new Error('The text model is unavailable. Review the model configuration.');
-  const plan = planConversationTextReplay({ history: labTextConversationHistory(document.messages), compatibility: selection.textReplay, contextStart: document.contextStart });
+  const textProfile = selection.capabilityProfile?.detail?.oneofKind === 'text'
+    ? selection.capabilityProfile.detail.text
+    : undefined;
+  const plan = planConversationTextReplay({ history: labTextConversationHistory(document.messages), compatibility: textProfile?.replay, contextStart: document.contextStart });
   return { ...plan, document: { ...document, contextStart: plan.contextStart } };
 }
 

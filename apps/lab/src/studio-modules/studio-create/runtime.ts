@@ -1,13 +1,16 @@
 import type { RuntimeAIConsumeRuntime } from '@nimiplatform/kit/features/generation/runtime';
 import type { NimiRuntimeAIScenarioClient } from '@nimiplatform/sdk/ai';
-import type { NimiLocalAppTextTurnEvent } from '@nimiplatform/sdk/app';
+import type { NimiLocalAppTextMessage, NimiLocalAppTextPart, NimiLocalAppTextTurnEvent } from '@nimiplatform/sdk/app';
 import { ExecutionMode, FinishReason, ScenarioType } from '@nimiplatform/sdk/runtime/generated';
+import { StreamEventType } from '@nimiplatform/sdk/runtime/wire-types';
+import type { BrowserDataUrlAttachment } from '@nimiplatform/kit/features/chat/headless';
 import type { StudioCapabilityRuntimeHandlers } from '../../ai-studio-core/runtime-dispatcher.js';
 import {
   isSupportedStudioTextMediaMime,
   studioTextMediaExtension,
+  type StudioTextMediaMime,
 } from '../../ai-studio-core/section-ai-testing-input.js';
-import type { StudioEmbeddingRetrieval } from '../../ai-studio-core/runtime-types.js';
+import type { StudioEmbeddingRetrieval, StudioManagedArtifact, StudioNonSuccess } from '../../ai-studio-core/runtime-types.js';
 import {
   projectStudioRunnerNonSuccess,
   studioAbortError,
@@ -32,39 +35,153 @@ export const studioCreateRuntimeHandlers: StudioCapabilityRuntimeHandlers = Obje
   'text.embed': runTextEmbed,
 });
 
+type UploadedStudioTextAttachment = {
+  readonly artifactId: string;
+  readonly mediaType: StudioTextMediaMime;
+  readonly displayName: string;
+  readonly bytes: Uint8Array;
+};
+
+async function uploadStudioTextAttachments(
+  context: StudioCapabilityRuntimeContext,
+  attachments: readonly BrowserDataUrlAttachment[],
+): Promise<
+  | { readonly ok: true; readonly items: readonly UploadedStudioTextAttachment[] }
+  | { readonly ok: false; readonly result: StudioNonSuccess }
+> {
+  const signal = studioRequestSignal(context);
+  const decoded: Array<{ readonly mediaType: StudioTextMediaMime; readonly displayName: string; readonly bytes: Uint8Array }> = [];
+  for (const attachment of attachments) {
+    if (!attachment || !isSupportedStudioTextMediaMime(attachment.mimeType)) {
+      return {
+        ok: false,
+        result: context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('Studio.profiles.textGenerate.imageInvalid')),
+      };
+    }
+    const mediaType = attachment.mimeType;
+    const prefix = `data:${mediaType};base64,`;
+    if (!attachment.dataUrl.startsWith(prefix) || attachment.dataUrl.length > prefix.length + 4 * Math.ceil(32 * 1024 * 1024 / 3)) {
+      return {
+        ok: false,
+        result: context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('Studio.profiles.textGenerate.imageTooLarge')),
+      };
+    }
+    if (signal?.aborted) {
+      return {
+        ok: false,
+        result: context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('Studio.profiles.textGenerate.imageStopped')),
+      };
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = Uint8Array.from(atob(attachment.dataUrl.slice(prefix.length)), (char) => char.charCodeAt(0));
+    } catch {
+      return {
+        ok: false,
+        result: context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('Studio.profiles.textGenerate.imageInvalid')),
+      };
+    }
+    if (bytes.byteLength === 0 || bytes.byteLength > 32 * 1024 * 1024) {
+      return {
+        ok: false,
+        result: context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('Studio.profiles.textGenerate.imageTooLarge')),
+      };
+    }
+    decoded.push({ mediaType, displayName: attachment.name, bytes });
+  }
+  const uploaded: UploadedStudioTextAttachment[] = [];
+  for (const item of decoded) {
+    if (signal?.aborted) {
+      return {
+        ok: false,
+        result: context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('Studio.profiles.textGenerate.imageStopped')),
+      };
+    }
+    const asset = await context.host.client.ai.artifacts.upload({
+      bytes: item.bytes,
+      mimeType: item.mediaType,
+    });
+    if (signal?.aborted) {
+      return {
+        ok: false,
+        result: context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('Studio.profiles.textGenerate.imageStopped')),
+      };
+    }
+    uploaded.push({
+      artifactId: asset.artifactId,
+      mediaType: item.mediaType,
+      displayName: item.displayName,
+      bytes: item.bytes,
+    });
+  }
+  return { ok: true, items: uploaded };
+}
+
+async function savePrimaryStudioTextSource(
+  context: StudioCapabilityRuntimeContext,
+  primary: UploadedStudioTextAttachment,
+): Promise<
+  | { readonly ok: true; readonly sourceImage?: StudioManagedArtifact; readonly saved: boolean }
+  | { readonly ok: false; readonly result: StudioNonSuccess }
+> {
+  const signal = studioRequestSignal(context);
+  const extension = studioTextMediaExtension(primary.mediaType);
+  const relativePath = `studio/text-generate-inputs/${crypto.randomUUID()}.${extension}`;
+  try {
+    const saved = await context.host.client.storage.assets.write({
+      relativePath,
+      body: primary.bytes,
+      mediaType: primary.mediaType,
+      overwrite: false,
+    });
+    if (signal?.aborted) {
+      await context.host.client.storage.assets.remove(relativePath).catch(() => undefined);
+      return {
+        ok: false,
+        result: context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('Studio.profiles.textGenerate.imageStopped')),
+      };
+    }
+    if (saved.relativePath !== relativePath || saved.sizeBytes !== primary.bytes.byteLength ||
+      !/^sha256:[0-9a-f]{64}$/u.test(saved.sha256)) {
+      await context.host.client.storage.assets.remove(relativePath).catch(() => undefined);
+      throw new Error('saved image identity mismatch');
+    }
+    return {
+      ok: true,
+      saved: true,
+      sourceImage: {
+        relativePath: saved.relativePath,
+        mediaType: primary.mediaType,
+        sizeBytes: saved.sizeBytes,
+        sha256: saved.sha256,
+        displayName: primary.displayName,
+        previewSource: 'managed-asset' as const,
+      },
+    };
+  } catch {
+    if (signal?.aborted) {
+      return {
+        ok: false,
+        result: context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('Studio.profiles.textGenerate.imageStopped')),
+      };
+    }
+    return { ok: true, saved: false };
+  }
+}
+
 async function runTextGenerate(context: StudioCapabilityRuntimeContext) {
   if (!context.prompt) return inputRequired(context);
   const parameters = context.input.parameters as StudioTextCandidateParameters | undefined;
   const attachments = context.input.attachments ?? [];
   if (attachments.length > 0) {
-    const image = attachments[0];
-    if (attachments.length !== 1 || !image || !isSupportedStudioTextMediaMime(image.mimeType)) {
-      return context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('Studio.profiles.textGenerate.imageInvalid'));
-    }
-    const mediaType = image.mimeType;
-    const prefix = `data:${mediaType};base64,`;
-    if (!image.dataUrl.startsWith(prefix) || image.dataUrl.length > prefix.length + 4 * Math.ceil(32 * 1024 * 1024 / 3)) {
-      return context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('Studio.profiles.textGenerate.imageTooLarge'));
-    }
-    if (studioRequestSignal(context)?.aborted) {
-      return context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('Studio.profiles.textGenerate.imageStopped'));
-    }
-    let bytes: Uint8Array;
-    try {
-      bytes = Uint8Array.from(atob(image.dataUrl.slice(prefix.length)), (char) => char.charCodeAt(0));
-    } catch {
-      return context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('Studio.profiles.textGenerate.imageInvalid'));
-    }
-    if (bytes.byteLength === 0 || bytes.byteLength > 32 * 1024 * 1024) {
-      return context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('Studio.profiles.textGenerate.imageTooLarge'));
-    }
-    const upload = await context.host.client.ai.artifacts.upload({
-      bytes,
-      mimeType: mediaType,
-    });
-    if (studioRequestSignal(context)?.aborted) {
-      return context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('Studio.profiles.textGenerate.imageStopped'));
-    }
+    const uploaded = await uploadStudioTextAttachments(context, attachments);
+    if (!uploaded.ok) return uploaded.result;
+    const artifactParts: NimiLocalAppTextPart[] = uploaded.items.map((item) => ({
+      type: 'artifact-ref',
+      artifactId: item.artifactId,
+      mediaType: item.mediaType,
+      displayName: item.displayName,
+    }));
     const response = await context.host.client.ai.scenario.execute({
       type: 'text-generate',
       messages: [{
@@ -72,7 +189,7 @@ async function runTextGenerate(context: StudioCapabilityRuntimeContext) {
         text: '',
         parts: [
           { type: 'text', text: context.prompt },
-          { type: 'artifact-ref', artifactId: upload.artifactId, mediaType, displayName: image.name },
+          ...artifactParts,
         ],
       }],
       ...textCandidateParameters(parameters),
@@ -80,40 +197,20 @@ async function runTextGenerate(context: StudioCapabilityRuntimeContext) {
     if (studioRequestSignal(context)?.aborted) {
       return context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('Studio.profiles.textGenerate.imageStopped'));
     }
-    // This one-turn image request has no follow-up turn to carry opaque state into.
+    // This one-turn media request has no follow-up turn to carry opaque state into.
     const items = response.output.type === 'text-generate'
       ? response.output.items.filter((item) => item.type !== 'reasoning-continuity') : [];
     const answer = items.length === 1 && items[0]?.type === 'text' ? items[0].text : '';
     if (response.output.type !== 'text-generate' || response.output.finishReason !== 'stop' || !answer.trim()) {
       return context.host.nonSuccess(context.capability, 'runtime-call-failed', context.host.translate('Studio.profiles.textGenerate.imageOutputInvalid'));
     }
-    const extension = studioTextMediaExtension(mediaType);
-    const relativePath = `studio/text-generate-inputs/${crypto.randomUUID()}.${extension}`;
-    let sourceImage;
-    let message = context.host.translate('Studio.profiles.textGenerate.imageCompleted');
-    try {
-      const saved = await context.host.client.storage.assets.write({
-        relativePath, body: bytes, mediaType: image.mimeType, overwrite: false,
-      });
-      if (studioRequestSignal(context)?.aborted) {
-        await context.host.client.storage.assets.remove(relativePath).catch(() => undefined);
-        return context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('Studio.profiles.textGenerate.imageStopped'));
-      }
-      if (saved.relativePath !== relativePath || saved.sizeBytes !== bytes.byteLength ||
-        !/^sha256:[0-9a-f]{64}$/u.test(saved.sha256)) {
-        await context.host.client.storage.assets.remove(relativePath).catch(() => undefined);
-        throw new Error('saved image identity mismatch');
-      }
-      sourceImage = {
-        relativePath: saved.relativePath, mediaType: image.mimeType, sizeBytes: saved.sizeBytes,
-        sha256: saved.sha256, displayName: image.name, previewSource: 'managed-asset' as const,
-      };
-    } catch {
-      if (studioRequestSignal(context)?.aborted) {
-        return context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('Studio.profiles.textGenerate.imageStopped'));
-      }
-      message = context.host.translate('Studio.profiles.textGenerate.imageCompletedWithoutSource');
-    }
+    const primarySave = uploaded.items[0]
+      ? await savePrimaryStudioTextSource(context, uploaded.items[0])
+      : { ok: true as const, saved: false, sourceImage: undefined };
+    if (!primarySave.ok) return primarySave.result;
+    const message = primarySave.saved
+      ? context.host.translate('Studio.profiles.textGenerate.imageCompleted')
+      : context.host.translate('Studio.profiles.textGenerate.imageCompletedWithoutSource');
     return {
       ok: true as const,
       capabilityId: context.capability.id,
@@ -124,7 +221,7 @@ async function runTextGenerate(context: StudioCapabilityRuntimeContext) {
         text: answer,
         finishReason: response.output.finishReason,
         streamed: false,
-        ...(sourceImage ? { sourceImage } : {}),
+        ...(primarySave.sourceImage ? { sourceImage: primarySave.sourceImage } : {}),
       },
       trace: response.traceId ? { traceId: response.traceId } : undefined,
     };
@@ -150,15 +247,22 @@ async function runTextGenerate(context: StudioCapabilityRuntimeContext) {
 
 async function runChatStream(context: StudioCapabilityRuntimeContext) {
   if (!context.prompt) return inputRequired(context);
-  if (context.input.attachments?.length) {
-    return context.host.nonSuccess(
-      context.capability,
-      'input-invalid',
-      'The protected Local App text stream currently accepts text messages only.',
-    );
+  const attachments = context.input.attachments ?? [];
+  let uploadedItems: readonly UploadedStudioTextAttachment[] = [];
+  let uploadedParts: readonly NimiLocalAppTextPart[] = [];
+  if (attachments.length > 0) {
+    const uploaded = await uploadStudioTextAttachments(context, attachments);
+    if (!uploaded.ok) return uploaded.result;
+    uploadedItems = uploaded.items;
+    uploadedParts = uploaded.items.map((item) => ({
+      type: 'artifact-ref',
+      artifactId: item.artifactId,
+      mediaType: item.mediaType,
+      displayName: item.displayName,
+    }));
   }
   const result = await context.host.runners.aiConsume({
-    runtime: createLocalAppTextScenarioRuntime(context),
+    runtime: createLocalAppTextScenarioRuntime(context, uploadedParts),
     appId: context.host.appId,
     capabilityId: 'chat.stream',
     prompt: context.prompt,
@@ -181,12 +285,18 @@ async function runChatStream(context: StudioCapabilityRuntimeContext) {
       'Runtime stream returned a non-text output.',
     );
   }
+  let sourceImage: StudioManagedArtifact | undefined;
+  if (uploadedItems.length === 1 && uploadedItems[0]) {
+    const primarySave = await savePrimaryStudioTextSource(context, uploadedItems[0]);
+    if (!primarySave.ok) return primarySave.result;
+    sourceImage = primarySave.sourceImage;
+  }
   return {
     ok: true as const,
     capabilityId: context.capability.id,
     capabilityLabel: context.capability.label,
     message: result.message,
-    output: { ...result.output },
+    output: { ...result.output, ...(sourceImage ? { sourceImage } : {}) },
     ...(result.trace?.traceId ? { trace: { traceId: result.trace.traceId } } : {}),
   };
 }
@@ -289,6 +399,7 @@ function inputRequired(context: StudioCapabilityRuntimeContext) {
 
 function createLocalAppTextScenarioRuntime(
   context: StudioCapabilityRuntimeContext,
+  uploadedParts: readonly NimiLocalAppTextPart[] = [],
 ): RuntimeAIConsumeRuntime {
   const ai: NimiRuntimeAIScenarioClient = {
     async executeScenario() {
@@ -297,7 +408,7 @@ function createLocalAppTextScenarioRuntime(
       });
     },
     streamScenario(request, options) {
-      return streamLocalAppTextEvents(context, request, options?.signal);
+      return streamLocalAppTextEvents(context, request, options?.signal, uploadedParts);
     },
   };
   return { ai };
@@ -307,6 +418,7 @@ async function* streamLocalAppTextEvents(
   context: StudioCapabilityRuntimeContext,
   request: Parameters<NimiRuntimeAIScenarioClient['streamScenario']>[0],
   signal?: AbortSignal,
+  uploadedParts: readonly NimiLocalAppTextPart[] = [],
 ): AsyncIterable<RuntimeStreamEvent> {
   const spec = request.spec?.spec;
   if (
@@ -329,9 +441,21 @@ async function* streamLocalAppTextEvents(
       reasonCode: 'SDK_AI_INPUT_INVALID',
     });
   }
-  const messages = [
+  const lastUserIndex = textSpec.input.length - 1;
+  const messages: NimiLocalAppTextMessage[] = [
     ...(textSpec.systemPrompt ? [{ role: 'system' as const, text: textSpec.systemPrompt }] : []),
-    ...textSpec.input.map((message) => ({ role: 'user' as const, text: message.content })),
+    ...textSpec.input.map((message, index): NimiLocalAppTextMessage => (
+      uploadedParts.length > 0 && index === lastUserIndex
+        ? {
+            role: 'user',
+            text: '',
+            parts: [
+              { type: 'text', text: message.content },
+              ...uploadedParts,
+            ],
+          }
+        : { role: 'user', text: message.content }
+    )),
   ];
   const seed = localTextSeed(textSpec.seed);
   if (signal?.aborted) throw studioAbortError();
@@ -369,9 +493,15 @@ async function* streamLocalAppTextEvents(
         continue;
       }
       if (event.type === 'failed') {
-        throw Object.assign(new Error(event.actionHint || 'Runtime Scenario stream failed.'), {
+        throw Object.assign(new Error(event.actionHint || event.reasonCode || 'Runtime Scenario stream failed.'), {
           reasonCode: event.reasonCode,
           actionHint: event.actionHint,
+          ...(event.traceId ? { traceId: event.traceId } : {}),
+          ...(event.diagnostic ? { diagnostic: event.diagnostic } : {}),
+          ...(event.interruption ? { interruption: event.interruption } : {}),
+          ...(event.diagnostic?.retryable !== undefined && event.interruption?.resubmitDisposition !== 'outcome-uncertain'
+            ? { retryable: event.diagnostic.retryable }
+            : {}),
         });
       }
       if (event.type === 'tool-call' || event.finishReason === 'tool-calls') {
@@ -383,7 +513,7 @@ async function* streamLocalAppTextEvents(
         yield localTextCompletionDeltaEvent(event);
       }
       yield {
-        eventType: 6,
+        eventType: StreamEventType.STREAM_EVENT_COMPLETED,
         sequence: event.sequence,
         traceId: event.traceId,
         payload: {
@@ -418,7 +548,7 @@ function localTextDeltaEvent(
   event: Extract<NimiLocalAppTextTurnEvent, { type: 'delta' }>,
 ): RuntimeStreamEvent {
   return {
-    eventType: 2,
+    eventType: StreamEventType.STREAM_EVENT_DELTA,
     sequence: event.sequence,
     traceId: event.traceId,
     payload: {
@@ -441,7 +571,7 @@ function localTextCompletionDeltaEvent(
   event: Extract<NimiLocalAppTextTurnEvent, { type: 'completed' }>,
 ): RuntimeStreamEvent {
   return {
-    eventType: 2,
+    eventType: StreamEventType.STREAM_EVENT_DELTA,
     sequence: event.sequence,
     traceId: event.traceId,
     payload: {

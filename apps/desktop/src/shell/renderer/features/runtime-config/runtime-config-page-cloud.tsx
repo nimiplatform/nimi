@@ -21,7 +21,6 @@ import {
 } from '../../components/desktop-unified-stage-shell.js';
 import { useDesktopRendererBindings } from '../../renderer/binding-context.js';
 import { DESKTOP_NIMI_APP_ID } from '../chat/chat-nimi-app-ai-config.js';
-import { CatalogOverridesDrawer } from './runtime-config-catalog-overrides-drawer';
 import { removeConnectorFromState, replaceConnectorsInState, updateConnectorField } from './runtime-config-connector-actions';
 import { RuntimeConfigConnectorCreateDialog } from './runtime-config-connector-create-form';
 import {
@@ -78,7 +77,6 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [configureEntry, setConfigureEntry] = useState<{ connectorId: string; entry: NimiRuntimeConnectorCatalogEntry } | null>(null);
   const [historyView, setHistoryView] = useState<{ connectorId?: string; days?: string } | null>(null);
-  const [catalogOverrideProviderId, setCatalogOverrideProviderId] = useState('');
   const [connectorListStatus, setConnectorListStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [autoChecking, setAutoChecking] = useState<ConnectorCheckIdentity | null>(null);
   const checkingConnector = model.checkingConnector ?? autoChecking;
@@ -238,10 +236,6 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
     () => providerCatalog.find((entry) => entry.provider === selectedConnector?.provider) || null,
     [providerCatalog, selectedConnector?.provider],
   );
-  const developerModeEnabled = bindings.app.projection.developerModeEnabled();
-  const canManageCatalogOverrides = developerModeEnabled
-    && Boolean(selectedConnector?.provider)
-    && selectedProviderCatalogEntry?.inventoryMode !== 'dynamic_endpoint';
   const managedProviderCatalog = useMemo(
     () => providerCatalog.filter((entry) => entry.managedSupported && entry.provider !== 'local'),
     [providerCatalog],
@@ -509,7 +503,6 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
             canEditCredentialMode={canEditCredentialMode}
             canEditVendor={canEditVendor}
             canStartManagedOAuth={canStartManagedOAuth}
-            canManageCatalogOverrides={canManageCatalogOverrides}
             managedOAuthBusy={managedOAuthBusy}
             managedOAuthPending={managedOAuthPending}
             connectorConfigurationLocked={managedOAuthBusy}
@@ -522,7 +515,6 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
             model={{ ...model, checkingConnector }}
             onAcquireManagedOAuth={onAcquireManagedOAuth}
             onCancelManagedOAuth={() => invalidateManagedOAuth('ChatGPT sign-in was canceled')}
-            onManageCatalogOverrides={() => setCatalogOverrideProviderId(selectedConnector?.provider || '')}
             onConnectorLabelDraftChange={(label) => {
               if (!managedOAuthBusy) {
                 setConnectorLabelDraft(label);
@@ -546,11 +538,6 @@ export function CloudServicesPage({ model, state }: CloudPageProps) {
           />
         ) : connectorListStatus === 'ready' ? <CloudEmptyState onAddConnector={onAddConnector} t={t} /> : null}
       </DesktopStageContent>
-      <CatalogOverridesDrawer
-        open={Boolean(catalogOverrideProviderId)}
-        providerId={catalogOverrideProviderId}
-        onClose={() => setCatalogOverrideProviderId('')}
-      />
       {configureEntry ? <CloudConnectorUseDialog key={configureEntry.connectorId} connectorId={configureEntry.connectorId} entry={configureEntry.entry} onClose={() => setConfigureEntry(null)} onOpenTask={model.onOpenSetupTask} /> : null}
       {historyView ? <CloudHistoryDialog connectorId={historyView.connectorId} initialDays={historyView.days} onClose={() => setHistoryView(null)} /> : null}
       <RuntimeConfigConnectorCreateDialog

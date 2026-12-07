@@ -276,6 +276,8 @@
     "statusNotAdmitted": "未准入",
     "statusSdkGap": "SDK 缺口",
     "statusChecking": "检查中",
+    "verificationVerified": "已验证目标",
+    "verificationUnverified": "未验证目标",
     "copyRuntimeDetails": "复制 Runtime 详情",
     "downloadRuntimeDetails": "下载 Runtime 详情",
     "expandImage": "展开图片",
@@ -464,7 +466,25 @@
       "createdFromDescription": "文字描述",
       "createdFromAudio": "参考音频",
       "generationMetrics": "生成指标",
-      "statStoppedDirect": "已停止"
+      "statStoppedDirect": "已停止",
+      "diagnostic": {
+        "title": "执行诊断",
+        "layer": "故障层级",
+        "layerConfigOrRouting": "配置或路由",
+        "layerCustodyOrInput": "输入或媒体托管",
+        "layerDialectSurface": "协议方言面",
+        "layerUpstreamOrEngine": "上游服务或引擎",
+        "layerWireDecode": "响应解码",
+        "layerTransport": "传输层",
+        "dialect": "协议方言",
+        "field": "字段",
+        "upstreamStatus": "上游状态码",
+        "upstreamCode": "上游错误码",
+        "upstreamMessage": "上游消息",
+        "retryable": "可重试",
+        "retryableYes": "是",
+        "retryableNo": "否"
+      }
     }
   },
   "StudioResults": {

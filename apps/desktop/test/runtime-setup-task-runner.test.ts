@@ -1272,11 +1272,11 @@ test('an account change blocks task writes before any Runtime mutation', async (
 });
 
 const CLOUD_TARGET = {
-  implementation: { implementationId: 'cloud.text', driverId: 'driver.openai', driverDialect: 'openai/v1' },
-  providerModelTarget: {
+  target: {
     provider: 'openai',
-    providerModelId: 'gpt-5',
-    remoteModelCatalogId: 'catalog:gpt-5',
+    modelId: 'gpt-5',
+    wireDialect: 'openai.responses',
+    targetSource: 'catalog',
   },
 } as const;
 

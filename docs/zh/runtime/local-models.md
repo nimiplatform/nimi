@@ -1,4 +1,4 @@
-<!-- nimi-docs: {"authority":["rule.nimi.runtime.local-compute.r067","rule.nimi.runtime.ai-provider.r064","rule.nimi.runtime.ai-provider.media-upscale-contract","rule.nimi.runtime.ai-provider.sdxl-controlnet-union","rule.nimi.runtime.ai-provider.minimax-h3-local-image","rule.nimi.runtime.ai-provider.hyperflow-h3-local-video"],"sources":["config/runtime-managed-image-backend-packages.yaml","runtime/catalog/source/providers/local"]} -->
+<!-- nimi-docs: {"authority":["rule.nimi.runtime.local-compute.r067","rule.nimi.runtime.ai-provider.r064","rule.nimi.runtime.ai-provider.media-upscale-contract","rule.nimi.runtime.ai-provider.dialect-local-diffusion"],"sources":["config/runtime-managed-image-backend-packages.yaml","runtime/catalog/local/offers.yaml","runtime/catalog/source/local"]} -->
 
 # 本地模型管理与运行方案（Loadout）
 
@@ -32,7 +32,7 @@ H3 Image 可以复用已安装且兼容的 H3 编码器。HyperFlow 可以复用
 
 媒体限制及类型化字段见[多模态指南](/zh/runtime/multimodal)，首次操作可按 [Lab 步骤](/zh/start/use-nimi-lab#实测本地图像与视频模型)进行。使用这些源码新增能力需要配套构建的 SDK、Kit 和 Runtime；不能据此认定此前发布的包已经包含相同实现。
 
-在 Apple M4 Max 原生开发环境中，ControlNet Canny 和 Tile 均生成了 1024×1024 PNG。RelayVSR 2x 和 4x 均完成图像和视频超分，两条视频保留原片全部 22 帧时间戳和 AAC 包内容。显式选用 Metal INT8 开发包后，H3 Image 完成 1024×1024 文生图和单参考图编辑。HyperFlow 六步路径也完成了两条 256×256、5 帧视频，均包含 32 kHz 双声道 AAC。FL2VA 使用原版 H3 视频 VAE，Ref2VA 使用 Sol-H3-VAE。SeedVR2 3B 和 7B Sharp 完成了小图、短视频样例，仍属实验性支持。已记录的 Apple Silicon macOS 安装候选包也通过了 ControlNet Canny/Tile（1024×1024）、H3 文生图（512×512）、RelayVSR 2x/4x 与 SeedVR2 3B/7B 图像/视频超分，以及 HyperFlow FL2VA/Ref2VA（含 2026-11-29 基于 `master-1147-3b0426f` 的 Ref2VA），但 256×256 的 H3 单参考图编辑在官方 CPU INT8 ConvRot 路径上达到 20 分钟执行上限超时失败。具体 Job、引擎包和限制见[验收矩阵](https://github.com/nimiplatform/nimi/blob/main/runtime/acceptance/model-matrix.yaml)。
+在 Apple M4 Max 原生开发环境中，ControlNet Canny 和 Tile 均生成了 1024×1024 PNG。RelayVSR 2x 和 4x 均完成图像和视频超分，两条视频保留原片全部 22 帧时间戳和 AAC 包内容。显式选用 Metal INT8 开发包后，H3 Image 完成 1024×1024 文生图和单参考图编辑。HyperFlow 六步路径也完成了两条 256×256、5 帧视频，均包含 32 kHz 双声道 AAC。FL2VA 使用原版 H3 视频 VAE，Ref2VA 使用 Sol-H3-VAE。SeedVR2 3B 和 7B Sharp 完成了小图、短视频样例，仍属实验性支持。已记录的 Apple Silicon macOS 安装候选包也通过了 ControlNet Canny/Tile（1024×1024）、H3 文生图（512×512）、RelayVSR 2x/4x 与 SeedVR2 3B/7B 图像/视频超分，以及 HyperFlow FL2VA/Ref2VA（含 2026-11-29 基于 `master-1147-3b0426f` 的 Ref2VA），但 256×256 的 H3 单参考图编辑在官方 CPU INT8 ConvRot 路径上达到 20 分钟执行上限超时失败。按需执行的实时一致性验证通过 `//go:build liveprobe` 套件（[`runtime/internal/services/ai/liveprobe_test.go`](https://github.com/nimiplatform/nimi/blob/main/runtime/internal/services/ai/liveprobe_test.go)）运行，并将 JSON 与 Markdown 报告写入 `.nimi/local/live-conformance/`；受管引擎包版本清单见 [`config/runtime-managed-image-backend-packages.yaml`](https://github.com/nimiplatform/nimi/blob/main/config/runtime-managed-image-backend-packages.yaml)。
 
 在 M4 Max 开发机上，原生 Lab 通过官方 `master-1147-3b0426f` 包复用已有权重，分别用文本提示和 Canny 控制图生成了 512×512 的 SDXL 图像。HyperFlow 的文生视频和参考图生视频各生成了一段 256×256、5 帧的立体声短片。同一版本的 Runtime 原生测试还验证了 RelayVSR 和 SeedVR2 对灰度 PNG 和 JPEG 的处理。
 
@@ -65,4 +65,5 @@ Runtime 会为各个阶段提供具体的诊断反馈，让开发者和高级用
 - [`.nimi/spec/runtime/rpc-foundations.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/rpc-foundations.authority.yaml)
 - [`.nimi/spec/runtime/ai-provider.authority.yaml`](https://github.com/nimiplatform/nimi/blob/main/.nimi/spec/runtime/ai-provider.authority.yaml)
 - [`config/runtime-managed-image-backend-packages.yaml`](https://github.com/nimiplatform/nimi/blob/main/config/runtime-managed-image-backend-packages.yaml)
-- [`runtime/catalog/source/providers/local`](https://github.com/nimiplatform/nimi/blob/main/runtime/catalog/source/providers/local)
+- [`runtime/catalog/local/offers.yaml`](https://github.com/nimiplatform/nimi/blob/main/runtime/catalog/local/offers.yaml)
+- [`runtime/catalog/source/local`](https://github.com/nimiplatform/nimi/blob/main/runtime/catalog/source/local)

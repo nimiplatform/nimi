@@ -283,7 +283,6 @@ test('lab never presents a saved Cloud intent as runnable for Local-only Lab ent
   const { createLabRunTargetSummary } = await importBehaviorModule('lab/lab-run-target.js');
   const { t } = await importBehaviorModule('shell/i18n/index.js');
   const runtime = { status: 'connected', mode: 'electron-local-app', detail: 'connected' };
-  const text = (value) => ({ kind: { oneofKind: 'stringValue', stringValue: value } });
   const cloudIntent = (capabilityContract) => ({
     capabilityContract,
     requiredFeatures: [],
@@ -291,8 +290,12 @@ test('lab never presents a saved Cloud intent as runnable for Local-only Lab ent
       oneofKind: 'cloud',
       cloud: {
         connectorRef: 'connector-cloud-test',
-        implementation: { implementationId: 'cloud.test', driverId: 'cloud.driver.test', driverDialect: 'test/v1' },
-        providerModelTarget: { fields: { provider: text('provider-test'), providerModelId: text('model-test'), remoteModelCatalogId: text('catalog-test') } },
+        target: {
+          provider: 'openai',
+          modelId: 'model-test',
+          wireDialect: 'openai.chat_completions',
+          targetSource: 'catalog',
+        },
       },
     },
   });
@@ -334,17 +337,11 @@ test('lab requires an exact Connector and provider-model target for Cloud execut
       oneofKind: 'cloud',
       cloud: {
         connectorRef: 'connector-cloud-image-test',
-        implementation: {
-          implementationId: 'cloud.image.test',
-          driverId: 'cloud.driver.test',
-          driverDialect: 'test/image/v1',
-        },
-        providerModelTarget: {
-          fields: {
-            provider: { kind: { oneofKind: 'stringValue', stringValue: 'provider-test' } },
-            providerModelId: { kind: { oneofKind: 'stringValue', stringValue: 'model-test' } },
-            remoteModelCatalogId: { kind: { oneofKind: 'stringValue', stringValue: 'catalog-test' } },
-          },
+        target: {
+          provider: 'openai',
+          modelId: 'gpt-image-1',
+          wireDialect: 'openai.images',
+          targetSource: 'catalog',
         },
       },
     },
@@ -357,6 +354,14 @@ test('lab requires an exact Connector and provider-model target for Cloud execut
   assert.match(configured.detail, /exact Cloud Connector and provider-model target/u);
   assert.doesNotMatch(JSON.stringify(cloudIntent), /custody|binding/iu);
 
+  const directIntent = structuredClone(cloudIntent);
+  directIntent.route.cloud.target.targetSource = 'direct';
+  directIntent.route.cloud.target.modelId = 'day0-custom-image-model';
+  const directConfigured = createLabRunTargetSummary({ capability, runtime, config: config(directIntent) });
+  assert.equal(directConfigured.status, 'configured');
+  assert.equal(directConfigured.source, 'cloud');
+  assert.equal(directConfigured.canDispatch, true);
+
   const missingConnector = structuredClone(cloudIntent);
   delete missingConnector.route.cloud.connectorRef;
   const missingConnectorResult = createLabRunTargetSummary({
@@ -368,7 +373,7 @@ test('lab requires an exact Connector and provider-model target for Cloud execut
   assert.equal(missingConnectorResult.canDispatch, false);
 
   const missingExactTarget = structuredClone(cloudIntent);
-  delete missingExactTarget.route.cloud.providerModelTarget.fields.remoteModelCatalogId;
+  delete missingExactTarget.route.cloud.target.modelId;
   const blocked = createLabRunTargetSummary({
     capability,
     runtime,
@@ -377,6 +382,17 @@ test('lab requires an exact Connector and provider-model target for Cloud execut
   assert.equal(blocked.status, 'blocked');
   assert.equal(blocked.canDispatch, false);
   assert.equal(blocked.intentLabel, 'Invalid configuration');
+
+  const retiredTarget = structuredClone(cloudIntent);
+  retiredTarget.route.cloud.target.remoteModelCatalogId = 'retired-catalog-id';
+  const retiredBlocked = createLabRunTargetSummary({
+    capability,
+    runtime,
+    config: config(retiredTarget),
+  });
+  assert.equal(retiredBlocked.status, 'blocked');
+  assert.equal(retiredBlocked.canDispatch, false);
+  assert.equal(retiredBlocked.intentLabel, 'Invalid configuration');
 });
 
 test('lab dispatches World Tour generation through the App AIConfig like every Runtime capability', async () => {

@@ -88,6 +88,7 @@
         "emotion": "情绪",
         "timingMode": "时间标记模式",
         "audioFile": "本地音频文件",
+        "localOnly": "仅限本机（禁止外发）",
         "mimeType": "MIME 类型",
         "timestamps": "时间戳",
         "diarization": "说话人分离",

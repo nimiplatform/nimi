@@ -342,7 +342,7 @@ test('AG1-07: ignores unavailable source records and omits filter.sourceRef when
   assert.deepEqual(listInputs[0]?.filter, { kind: 'activity' });
 });
 
-test('W2-07: follows nextPageToken to open quiescent existing session at record #51 with zero new events', async () => {
+test('follows nextPageToken to open quiescent existing session at record #51 with zero new events', async () => {
   const listInputs: NimiAppActivityListInput[] = [];
   const openedIds: string[] = [];
   let subscribeCalls = 0;
@@ -406,7 +406,7 @@ test('W2-07: follows nextPageToken to open quiescent existing session at record 
   assert.deepEqual(listInputs[1]?.filter, { kind: 'activity', sourceRef: 'src-harness' });
 });
 
-test('W2-07: scans past 20 pages to locate deep quiescent sessions, guards against cursor cycles, preserves page-1 baselineChangeSeq, and honors abort', async () => {
+test('scans past 20 pages to locate deep quiescent sessions, guards against cursor cycles, preserves page-1 baselineChangeSeq, and honors abort', async () => {
   // (a) Session beyond 20 pages (record #1,001 on page 21) is still located and opened cleanly.
   const deepListInputs: NimiAppActivityListInput[] = [];
   const deepOpenedIds: string[] = [];

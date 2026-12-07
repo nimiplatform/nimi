@@ -82,7 +82,7 @@ import { ModelConfigAIConfigSurface } from '@nimiplatform/kit/features/model-con
 先通过 `client.aiConfig.get()` 读取配置，再将配置、版本及有效选择传给面板，并把 `client.aiConfig.listOptions(query)` 和 `client.aiConfig.overwrite(input)` 接到相应回调。只有提供版本和读写回调后，面板才开放编辑；否则显示只读视图。
 
 - **本地能力 (Local)**：仅保存路由标记，复用 Runtime 主机为该能力选定的本地模型组 (Loadout)。
-- **云端能力 (Cloud)**：用户可从 Runtime 安全选项中为当前账号选择合规的 Connector 与授权目标模型，并将确切的 `connectorRef`、`implementation` 与 `providerModelTarget` 保存至 AIConfig。
+- **云端能力 (Cloud)**：用户可从 Runtime 安全选项中为当前账号选择合规的 Connector 与目标模型，并将确切的 `connectorRef` 与 `CloudModelTarget`（`target`）保存至 AIConfig。
 - **职责划分**：这是持久化的配置选择，而非每次推理执行时的动态覆盖；Runtime 会在提交时校验并固化输入配置，模型就绪状态与实际推理执行依然分别独立判定。详见 [AI 配置](/zh/sdk/ai-config-surface)。
 
 Agent Center 亦通过 `@nimiplatform/kit/features/agent-center/ui` 导出的 `AgentCenterAIConfigSection` 提供同款配置能力。

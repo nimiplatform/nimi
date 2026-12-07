@@ -113,7 +113,7 @@ export function createLocalAgentDemoData(locale: 'zh' | 'en'): HeroDemoAgent[] {
         voicePreviewUrl: excerpt.voiceUrl,
         voiceSampleContentHash: null,
         voiceSampleMimeType: 'audio/mpeg',
-        voiceSampleDurationSec: excerpt.voiceDuration,
+        voiceSampleDurationSeconds: excerpt.voiceDuration,
         questionTopics: [{ kind: 'role', text: role }],
       },
       messages: opening === null ? [] : [

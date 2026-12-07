@@ -38,20 +38,31 @@ test('catalog browsing searches translated capabilities, pages results, and reje
   store.setState(state => ({ auth: { ...state.auth, status: 'authenticated', user: { id: 'account-a' } } }));
   const i18n = createInstance();
   await i18n.init({ lng: 'en', resources: { en: { translation: { runtimeConfig: { capabilityLabels: { textGenerate: '文本生成', imageGenerate: '图像生成' } } } } } });
-  const reads: { id: string; resolve: (rows: readonly NimiRuntimeConnectorCatalogEntry[]) => void; reject: (error: Error) => void }[] = [];
+  const reads: { id: string; options: unknown; resolve: (rows: readonly NimiRuntimeConnectorCatalogEntry[]) => void; reject: (error: Error) => void }[] = [];
   let checks = 0;
   const configured: string[] = [];
   const service = {
-    sdkListConnectorCatalog: (id: string) => new Promise<readonly NimiRuntimeConnectorCatalogEntry[]>((resolve, reject) => reads.push({ id, resolve, reject })),
+    sdkListConnectorCatalog: (id: string, options?: unknown) => new Promise<readonly NimiRuntimeConnectorCatalogEntry[]>((resolve, reject) => reads.push({ id, options, resolve, reject })),
     sdkTestConnector: () => { checks++; throw Error('not a catalog operation'); },
   } as unknown as RuntimeConfigConnectorSdkService;
-  const render = (id: string) => act(async () => root.render(<AppStoreProvider store={store}><I18nextProvider i18n={i18n}><DesktopMotionProvider><RuntimeConfigConnectorSdkProvider service={service}>
-    <CloudConnectorCatalog connector={normalizeConnectorV11({ id, hasCredential: true, status: 'healthy', managementStatus: 'active', lastCheckedAt: '2026-10-26T00:00:00Z' })} onConfigure={entry => configured.push(entry.remoteModelCatalogId)} />
+  const render = (id: string, supportsLiveDiscovery = true) => act(async () => root.render(<AppStoreProvider store={store}><I18nextProvider i18n={i18n}><DesktopMotionProvider><RuntimeConfigConnectorSdkProvider service={service}>
+    <CloudConnectorCatalog connector={normalizeConnectorV11({ id, hasCredential: true, status: 'healthy', managementStatus: 'active', lastCheckedAt: '2026-10-26T00:00:00Z' })} supportsLiveDiscovery={supportsLiveDiscovery} onConfigure={entry => configured.push(entry.providerModelId)} />
   </RuntimeConfigConnectorSdkProvider></DesktopMotionProvider></I18nextProvider></AppStoreProvider>));
-  const row = (id: string): NimiRuntimeConnectorCatalogEntry => ({ modelLabel: id, providerModelId: id, remoteModelCatalogId: id, provider: 'test', capabilities: ['text.generate'], available: true });
+  const row = (id: string): NimiRuntimeConnectorCatalogEntry => ({
+    modelLabel: id,
+    providerModelId: id,
+    provider: 'test',
+    capabilities: ['text.generate'],
+    available: true,
+    targetSource: 'catalog',
+    verificationState: 'verified',
+    defaultWireDialectByCapability: { 'text.generate': 'openai.chat_completions' },
+    selectableDialects: [],
+  });
   try {
     await render('first');
     assert.equal(reads[0]!.id, 'first', 'historical success does not suppress catalog loading');
+    assert.deepEqual(reads[0]!.options, { mode: 'snapshot' }, 'initial catalog open uses passive SNAPSHOT mode');
     await render('second');
     await act(async () => reads[0]!.resolve([row('late-first')]));
     assert.doesNotMatch(dom.window.document.body.textContent!, /late-first/);
@@ -111,11 +122,25 @@ test('catalog browsing searches translated capabilities, pages results, and reje
     assert.equal(unavailable.disabled, true, 'unavailable models remain visible but cannot be configured');
     await act(async () => dom.window.document.querySelector<HTMLButtonElement>('[data-testid="cloud-model:second-model"] button')!.click());
     assert.deepEqual(configured, ['second-model'], 'the selected exact catalog entry reaches the consumer picker');
+    await act(async () => button('runtimeConfig.cloudWorkspace.reloadCatalog').click());
+    assert.deepEqual(reads[2]!.options, { mode: 'live', forceRefresh: true }, 'explicit reload triggers LIVE refresh');
+    await act(async () => reads[2]!.resolve(rows));
     await act(async () => store.setState(state => ({ auth: { ...state.auth, user: { id: 'account-b' } } })));
     assert.doesNotMatch(dom.window.document.body.textContent!, /second-model/, 'old account content clears synchronously');
-    await act(async () => reads[2]!.reject(new Error('private response secret=must-not-render')));
+    await act(async () => reads[3]!.reject(new Error('private response secret=must-not-render')));
     assert.ok(dom.window.document.querySelector('[role="alert"]'));
     assert.doesNotMatch(dom.window.document.body.textContent!, /must-not-render/);
+
+    // R2-P1-20: non-discovery provider never sends mode:'live' even on reload/error retry.
+    await render('no-live', false);
+    assert.deepEqual(reads[4]!.options, { mode: 'snapshot' });
+    await act(async () => reads[4]!.resolve([row('snapshot-only-model')]));
+    assert.equal(button('runtimeConfig.cloudWorkspace.reloadCatalog'), undefined, 'live reload button hidden when supportsLiveDiscovery is false');
+    await render('no-live-err', false);
+    await act(async () => reads[5]!.reject(new Error('snapshot failed')));
+    await act(async () => button('runtimeConfig.cloudWorkspace.reloadCatalog').click());
+    assert.deepEqual(reads[6]!.options, { mode: 'snapshot' }, 'retry on non-discovery provider stays on snapshot mode');
+    await act(async () => reads[6]!.resolve([row('recovered-snapshot-model')]));
     assert.equal(checks, 0);
   } finally {
     await act(async () => root.unmount());

@@ -120,4 +120,43 @@ test('external text.generate selections expose media inputs strictly from ready 
   assert.equal(textStudioMediaInputAvailable(readySnapshot), true);
   assert.equal(textStudioMediaInputAvailable(readySnapshot, 'image/png'), true);
   assert.equal(textStudioMediaInputAvailable(readySnapshot, 'audio/wav'), false);
+  assert.equal(textStudioMediaInputAvailable(readySnapshot, 'application/pdf'), false);
+
+  const pdfSnapshot = {
+    config: null,
+    revision: '2',
+    effectiveSelections: [{
+      capabilityContract: 'text.generate',
+      state: 'ready',
+      capabilityProfile: {
+        wireDialect: 'openai.responses',
+        inputRoles: [],
+        silentIgnoreFields: [],
+        detail: {
+          oneofKind: 'text',
+          text: {
+            supportsStreaming: true,
+            acceptedAttachmentMimes: ['image/png', 'application/pdf'],
+          },
+        },
+      },
+      resource: {
+        oneofKind: 'cloud',
+        cloud: {
+          connector: { connectorRef: 'conn_1', provider: 'openai', displayName: 'OpenAI', state: 'ready', reasons: [] },
+          target: {
+            target: { modelId: 'gpt-5', source: 'catalog' },
+            label: 'GPT-5',
+            supportedFeatures: ['input.image'],
+            state: 'ready',
+            reasons: [],
+          },
+        },
+      },
+      reasons: [],
+    }],
+  };
+  assert.equal(textStudioMediaInputAvailable(pdfSnapshot, 'application/pdf'), true);
+  assert.equal(textStudioMediaInputAvailable(pdfSnapshot, 'image/png'), true);
+  assert.equal(textStudioMediaInputAvailable(pdfSnapshot, 'audio/wav'), false);
 });

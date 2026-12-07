@@ -77,7 +77,8 @@ async function withDialog(run: (fixture: {
     hide = () => setVisible(false);
     return visible ? <CloudConnectorUseDialog connectorId="connection-test" entry={{
       provider: 'test', providerModelId: 'test-model', modelLabel: 'Test model',
-      remoteModelCatalogId: 'test-catalog', capabilities: ['text.generate'], available: true,
+      capabilities: ['text.generate'], available: true,
+      defaultWireDialectByCapability: { 'text.generate': 'openai.chat_completions' }, selectableDialects: [],
     }} onClose={() => { closed++; setVisible(false); }} onOpenTask={taskId => opened.push(taskId)} /> : null;
   }
   try {

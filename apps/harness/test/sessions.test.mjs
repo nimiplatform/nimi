@@ -24,7 +24,14 @@ test('reopening and running another session preserves a parked write', async () 
     },
     aiConfig: { async get() { return { record: {configRef:'main',name:'Default',revision:'1',isDefault:true}, effectiveSelections: [{
       capabilityContract: 'text.generate', state: 'ready',
-      contextWindowTokens: 8192,
+      verificationState: 'verified',
+      capabilityProfile: {
+        contextWindowTokens: 8192,
+        wireDialect: 'llama.openai_chat',
+        inputRoles: [],
+        silentIgnoreFields: [],
+        hints: {},
+      },
       resource: { oneofKind: 'local', local: {
         label: 'Test model', loadoutRef: 'loadout-a', implementation: { implementationId: 'test' }, configuredFeatures: [],
       } },

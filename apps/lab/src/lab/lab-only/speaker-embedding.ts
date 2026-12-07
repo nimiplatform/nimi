@@ -36,9 +36,18 @@ export async function runLabSpeakerEmbedding(context: StudioCapabilityRuntimeCon
       return host.nonSuccess(capability, 'input-invalid', host.translate('CapabilityTests.speakerEmbedding.inputInvalid'));
     }
     context.input.signal?.throwIfAborted();
+    const uploaded = await host.client.ai.artifacts.upload({
+      bytes: audio.bytes,
+      mimeType: audio.mimeType as (typeof LAB_SPEAKER_AUDIO_MIME_TYPES)[number],
+    });
+    context.input.signal?.throwIfAborted();
     const submitted = await submitStudioLocalJob(context, {
       type: 'audio-speaker-embed', mimeType: audio.mimeType,
-      audioSource: { type: 'bytes', bytes: audio.bytes },
+      inputs: [{
+        role: 'source',
+        mediaKind: 'audio',
+        ref: { artifactId: uploaded.artifactId, displayName: audio.name },
+      }],
     }, { scenarioType: ScenarioType.AUDIO_SPEAKER_EMBED });
     jobId = submitted.job.jobId;
   }

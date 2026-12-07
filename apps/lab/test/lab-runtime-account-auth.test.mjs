@@ -418,7 +418,6 @@ function localVoiceJob(status, source, overrides = {}) {
     traceId: `trace-${source}`,
     createdAt: null,
     updatedAt: null,
-    transcriptionText: '',
     ...overrides,
   };
 }
@@ -503,14 +502,45 @@ for (const [capabilityId, runnerName, mimeType, previewUrl, firstFrameCase] of [
       },
     });
     if (capabilityId === 'music.generate') {
-      client.aiConfig = { get: async () => ({ effectiveSelections: [{ capabilityContract: 'music.generate', state: 'ready', resource: { oneofKind: 'local', local: { musicInput: { generation: [{ scoreMode: 'unsupported' }] } } } }] }) };
+      client.aiConfig = {
+        get: async () => ({
+          effectiveSelections: [{
+            capabilityContract: 'music.generate',
+            state: 'ready',
+            capabilityProfile: {
+              wireDialect: 'audiocpp.cli',
+              inputRoles: [],
+              silentIgnoreFields: [],
+              detail: {
+                oneofKind: 'music',
+                music: {
+                  lyricsMode: 'required',
+                  maxDurationSeconds: 180,
+                  defaultDurationSeconds: 20,
+                  supportsSeed: true,
+                  supportsInstrumental: false,
+                  supportsGeneratedScore: false,
+                  scoreMode: 'unsupported',
+                  scoreFormats: [],
+                  scoreConditioning: [],
+                  transcriptionParts: [],
+                  transcriptionOutputFormats: [],
+                  supportsRange: false,
+                  supportedOutputFormats: ['wav'],
+                },
+              },
+            },
+            resource: { oneofKind: 'local', local: {} },
+          }],
+        }),
+      };
     }
     const jobClient = { marker: `job-client:${capabilityId}` };
     const calls = [];
     const parameters = capabilityId === 'image.generate'
       ? { negativePrompt: 'no fog', count: 2, size: '768x512', seed: 0, aspectRatio: '3:2', quality: 'hd', style: 'natural', referenceImageArtifactId: 'artifact-reference', mask: 'https://example.test/mask.png' }
       : capabilityId === 'video.generate'
-        ? { ...(firstFrameCase ? { mode: 'i2v-first-frame', firstFrameImageUrl: 'https://example.test/first-frame.png' } : { mode: 'i2v-reference', referenceArtifactId: 'artifact-reference' }), negativePrompt: 'no shake', resolution: '720p', frames: 49, seed: 0, generateAudio: false, ratio: '16:9', durationSec: 2, fps: 24, cameraFixed: false, watermark: true, draft: false, returnLastFrame: true, serviceTier: 'standard', executionExpiresAfterSec: 60 }
+        ? { ...(firstFrameCase ? { mode: 'i2v-first-frame', firstFrameImageUrl: 'https://example.test/first-frame.png' } : { mode: 'i2v-reference', referenceArtifactId: 'artifact-reference' }), negativePrompt: 'no shake', resolution: '720p', frames: 49, seed: 0, generateAudio: false, ratio: '16:9', durationSeconds: 2, fps: 24, cameraFixed: false, watermark: true, draft: false, returnLastFrame: true, serviceTier: 'standard', executionExpiresAfterSeconds: 60 }
         : capabilityId === 'music.generate'
           ? { lyrics: '[Verse]\nCity lights are waking.' }
           : { voiceKind: 'preset', voicePreset: 'voice-preset', language: 'en', audioFormat: 'mp3', sampleRateHz: 0, speed: 0, pitch: 0, volume: 0, emotion: 'calm', timingMode: 'word' };
@@ -553,16 +583,19 @@ for (const [capabilityId, runnerName, mimeType, previewUrl, firstFrameCase] of [
       assert.equal(calls[0].negativePrompt, 'no fog');
       assert.equal(calls[0].count, 2);
       assert.equal(calls[0].seed, 0);
-      assert.equal(calls[0].referenceImageArtifactId, 'artifact-reference');
-      assert.equal(calls[0].referenceImages, undefined);
-      assert.equal(calls[0].mask, 'https://example.test/mask.png');
+      assert.deepEqual(calls[0].inputs, [
+        { role: 'reference', mediaKind: 'image', ref: { artifactId: 'artifact-reference' } },
+        { role: 'mask', mediaKind: 'image', ref: { httpsUrl: 'https://example.test/mask.png' } },
+      ]);
     } else if (capabilityId === 'video.generate') {
       assert.equal(calls[0].mode, firstFrameCase ? 'i2v-first-frame' : 'i2v-reference');
-      assert.deepEqual(calls[0].content, firstFrameCase ? [{ type: 'image-url', role: 'first-frame', url: 'https://example.test/first-frame.png' }] : [{ type: 'artifact-ref', role: 'reference-image', artifactId: 'artifact-reference' }]);
+      assert.deepEqual(calls[0].inputs, firstFrameCase
+        ? [{ role: 'first_frame', mediaKind: 'image', ref: { httpsUrl: 'https://example.test/first-frame.png' } }]
+        : [{ role: 'reference', mediaKind: 'image', ref: { artifactId: 'artifact-reference' } }]);
       assert.deepEqual(calls[0].options, {
-        resolution: '720p', ratio: '16:9', durationSec: 2, frames: 49, fps: 24, seed: 0,
+        resolution: '720p', ratio: '16:9', durationSeconds: 2, frames: 49, fps: 24, seed: 0,
         cameraFixed: false, watermark: true, generateAudio: false, draft: false,
-        serviceTier: 'standard', executionExpiresAfterSec: 60, returnLastFrame: true,
+        returnLastFrame: true,
       });
     } else if (capabilityId === 'music.generate') {
       assert.equal(calls[0].prompt, 'run music.generate');
@@ -1269,7 +1302,9 @@ test('Lab audio.transcribe supplies inferred MIME and projects the Kit transcrip
     },
   }));
   assert.equal(calls[0].runtime.ai.marker, jobClient.marker);
-  assert.equal(calls[0].audioUrl, 'https://example.test/sample.wav');
+  assert.deepEqual(calls[0].inputs, [{ role: 'source', mediaKind: 'audio', ref: { httpsUrl: 'https://example.test/sample.wav' } }]);
+  assert.equal(calls[0].audioUrl, undefined);
+  assert.equal(calls[0].audio, undefined);
   assert.equal(calls[0].mimeType, 'audio/wav');
   assert.deepEqual(result.output, { kind: 'transcript', text: 'hello audio', jobId: 'job-stt', jobState: 'COMPLETED', artifactCount: 1,
     transcription: { status: 'transcribed', text: 'hello audio', language: 'en', words: [
@@ -1277,9 +1312,15 @@ test('Lab audio.transcribe supplies inferred MIME and projects the Kit transcrip
     ] } });
 });
 
-test('Lab audio.transcribe forwards local bytes and the complete transcription parameters', async () => {
+test('Lab audio.transcribe uploads local audio to unified artifact_id and forwards complete transcription parameters', async () => {
   const { runLabCapability } = await importLabRuntime();
-  const client = fakeLocalAppClient();
+  const uploads = [];
+  const client = fakeLocalAppClient({
+    async uploadArtifact(input) {
+      uploads.push(input);
+      return { artifactId: 'artifact-stt-1', sizeBytes: input.bytes.byteLength, mimeType: input.mimeType };
+    },
+  });
   const calls = [];
   const bytes = new Uint8Array([1, 2, 3]);
   const result = await runLabCapability({
@@ -1288,7 +1329,7 @@ test('Lab audio.transcribe forwards local bytes and the complete transcription p
     scenarioId: 'stt-bytes',
     parameters: {
       audioFile: { name: 'sample.wav', mimeType: 'audio/wav', sizeBytes: bytes.byteLength, bytes },
-      mimeType: 'audio/custom', language: 'zh', timestamps: false, diarization: true,
+      mimeType: 'audio/wav', language: 'zh', timestamps: false, diarization: true,
       speakerCount: 0, prompt: 'names', responseFormat: 'verbose_json',
     },
   }, readyRuntimeDependencies(client, {
@@ -1304,7 +1345,11 @@ test('Lab audio.transcribe forwards local bytes and the complete transcription p
     },
   }));
   assert.equal(result.ok, true, result.message);
-  assert.deepEqual(calls[0].audio, { type: 'bytes', bytes, mimeType: 'audio/custom' });
+  assert.equal(uploads.length, 1);
+  assert.deepEqual(uploads[0], { bytes, mimeType: 'audio/wav' });
+  assert.equal(calls[0].audio, undefined);
+  assert.deepEqual(calls[0].inputs, [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'artifact-stt-1' } }]);
+  assert.equal(calls[0].mimeType, 'audio/wav');
   assert.equal(calls[0].timestamps, false);
   assert.equal(calls[0].diarization, true);
   assert.equal(calls[0].speakerCount, 0);
@@ -1329,7 +1374,7 @@ test('Lab audio.transcribe rejects empty file bytes before submitting a Job', as
   assert.equal(submissions, 0);
 });
 
-test('Lab voice.create submits reference audio, waits for the Job, and verifies the VoiceAsset catalog projection', async () => {
+test('Lab voice.create uploads reference audio to unified artifact_id, waits for the Job, and verifies the VoiceAsset catalog projection', async () => {
   const { runLabCapability } = await importLabRuntime();
   const source = 'reference-audio';
   const asset = localVoiceAsset(source);
@@ -1337,6 +1382,10 @@ test('Lab voice.create submits reference audio, waits for the Job, and verifies 
   const completed = localVoiceJob('completed', source);
   const calls = [];
   const client = fakeLocalAppClient({
+    async uploadArtifact(input) {
+      calls.push(['upload', input]);
+      return { artifactId: 'artifact-voice-ref-1', sizeBytes: input.bytes.byteLength, mimeType: input.mimeType };
+    },
     async submitScenarioJob(spec) {
       calls.push(['submit', spec]);
       return { job: submitted };
@@ -1370,16 +1419,16 @@ test('Lab voice.create submits reference audio, waits for the Job, and verifies 
     },
   }, readyRuntimeDependencies(client));
   assert.equal(result.ok, true, result.message);
-  assert.deepEqual(calls[0], ['submit', {
+  assert.deepEqual(calls[0], ['upload', { bytes: new Uint8Array([1, 2, 3]), mimeType: 'audio/wav' }]);
+  assert.deepEqual(calls[1], ['submit', {
     type: 'voice-create',
     creationSource: source,
-    referenceAudio: { type: 'bytes', bytes: new Uint8Array([1, 2, 3]) },
-    referenceAudioMime: 'audio/wav',
+    inputs: [{ role: 'reference', mediaKind: 'audio', ref: { artifactId: 'artifact-voice-ref-1' } }],
     languageHints: ['zh', 'en'],
     preferredName: 'Nimi reference voice',
     text: '你好，欢迎来到 Nimi。',
   }]);
-  assert.deepEqual(calls.slice(1), [['get', submitted.jobId], ['subscribe', submitted.jobId], ['list', { pageSize: 100, pageToken: '' }]]);
+  assert.deepEqual(calls.slice(2), [['get', submitted.jobId], ['subscribe', submitted.jobId], ['list', { pageSize: 100, pageToken: '' }]]);
   assert.deepEqual(result.output, {
     kind: 'voice-asset', jobId: completed.jobId, jobState: 'completed', voiceAssetId: asset.voiceAssetId,
     creationSource: source, assetStatus: 'active', voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId },
@@ -1657,7 +1706,36 @@ test('Lab records the music author action before Submit and recovers it without 
   client.aiConfig = { get: async () => {
     configured += 1;
     if (configured > 1) throw new Error('Recovery must not resolve a fresh generation configuration');
-    return { effectiveSelections: [{ capabilityContract: 'music.generate', state: 'ready', resource: { oneofKind: 'local', local: { musicInput: { generation: [{ scoreMode: 'unsupported' }] } } } }] };
+    return {
+      effectiveSelections: [{
+        capabilityContract: 'music.generate',
+        state: 'ready',
+        capabilityProfile: {
+          wireDialect: 'audiocpp.cli',
+          inputRoles: [],
+          silentIgnoreFields: [],
+          detail: {
+            oneofKind: 'music',
+            music: {
+              lyricsMode: 'required',
+              maxDurationSeconds: 180,
+              defaultDurationSeconds: 20,
+              supportsSeed: true,
+              supportsInstrumental: false,
+              supportsGeneratedScore: false,
+              scoreMode: 'unsupported',
+              scoreFormats: [],
+              scoreConditioning: [],
+              transcriptionParts: [],
+              transcriptionOutputFormats: [],
+              supportsRange: false,
+              supportedOutputFormats: ['wav'],
+            },
+          },
+        },
+        resource: { oneofKind: 'local', local: {} },
+      }],
+    };
   } };
   client.ai.scenarioJobs.lookupSubmission = async (id) => {
     assert.equal(id, client.readRecoveryEntries('music.generate')[0].clientSubmissionId);
@@ -1720,7 +1798,37 @@ test('Lab transcription retains its canonical source and complete result across 
   client.storage.assets.stat = async path => client.adoptedAssetMetadata.get(path)
     ?? { relativePath: 'input/song.mp3', mediaType: 'audio/mpeg', sizeBytes: 1000 };
   client.ai.artifacts.upload = async input => { preparations++; assert.equal(preparations, 1); assert.deepEqual(input.audioPreparation, { profile: 'canonical-pcm-v1' }); return { artifactId: 'source-canonical', mimeType: 'audio/wav', sizeBytes: 7680058, audioInfo: metadata }; };
-  client.aiConfig = { get: async () => ({ effectiveSelections: [{ capabilityContract: 'music.transcribe', state: 'ready', resource: { oneofKind: 'local', local: { musicInput: { generation: [], transcription: [{ formats: ['abc','timeline'], parts: ['lead-sheet'], supportsRange: true, maxDurationSeconds: 600, maxSourceBytes: 536870912 }] } } } }] }) };
+  client.aiConfig = {
+    get: async () => ({
+      effectiveSelections: [{
+        capabilityContract: 'music.transcribe',
+        state: 'ready',
+        capabilityProfile: {
+          wireDialect: 'audiocpp.cli',
+          inputRoles: [{ role: 'source', mediaKind: 'audio', minItems: 1, maxItems: 1, maxItemBytes: 536870912, acceptedMimeTypes: ['audio/wav'], carrierMode: 'artifact_only' }],
+          silentIgnoreFields: [],
+          detail: {
+            oneofKind: 'music',
+            music: {
+              lyricsMode: 'unsupported',
+              maxDurationSeconds: 600,
+              supportsSeed: false,
+              supportsInstrumental: false,
+              supportsGeneratedScore: false,
+              scoreMode: 'unsupported',
+              scoreFormats: [],
+              scoreConditioning: [],
+              transcriptionParts: ['lead-sheet'],
+              transcriptionOutputFormats: ['abc', 'timeline'],
+              supportsRange: true,
+              supportedOutputFormats: [],
+            },
+          },
+        },
+        resource: { oneofKind: 'local', local: {} },
+      }],
+    }),
+  };
   client.ai.scenarioJobs.lookupSubmission = async () => ({ job: { jobId: 'original-transcription-job' } });
   const dependencies = readyRuntimeDependencies(client, {
     createScenarioJobClient(ai) { capturedAI = ai; return {}; },
@@ -1786,10 +1894,43 @@ test('Lab voice conversion retains its distinct inputs and complete result acros
       ? { artifactId: 'source-canonical', mimeType: 'audio/wav', sizeBytes: 7680058, audioInfo: sourceInfo }
       : { artifactId: 'target-canonical', mimeType: 'audio/wav', sizeBytes: 1920058, audioInfo: targetInfo };
   };
-  client.aiConfig = { get: async () => ({ effectiveSelections: [{ capabilityContract: 'audio.voice.convert', state: 'ready', resource: { oneofKind: 'local', local: { musicInput: { generation: [], voiceConvert: [{
-    sourceKinds: ['singing'], targetKinds: ['reference-audio', 'preset', 'voice-asset'], maxSourceSeconds: 600, maxTargetSeconds: 60,
-    supportsRange: true, supportsSemitoneShift: true, minSemitoneShift: -12, maxSemitoneShift: 12,
-    maxSourceBytes: 536870912, maxTargetBytes: 134217728 }] } } } }] }) };
+  client.aiConfig = {
+    get: async () => ({
+      effectiveSelections: [{
+        capabilityContract: 'audio.voice.convert',
+        state: 'ready',
+        capabilityProfile: {
+          wireDialect: 'audiocpp.cli',
+          inputRoles: [
+            { role: 'source', mediaKind: 'audio', minItems: 1, maxItems: 1, maxItemBytes: 536870912, acceptedMimeTypes: ['audio/wav'], carrierMode: 'artifact_only' },
+            { role: 'reference', mediaKind: 'audio', minItems: 0, maxItems: 1, maxItemBytes: 134217728, acceptedMimeTypes: ['audio/wav'], carrierMode: 'artifact_only' },
+          ],
+          silentIgnoreFields: [],
+          detail: {
+            oneofKind: 'speech',
+            speech: {
+              supportedAudioFormats: ['wav'],
+              supportedLanguages: [],
+              supportsNativeStreaming: false,
+              supportsLanguageSelection: false,
+              supportsTimestamps: false,
+              supportsDiarization: false,
+              supportsVoiceCloning: false,
+              supportsLocalOnly: true,
+              supportedVoiceRefKinds: ['preset', 'voice_asset'],
+              maxReferenceDurationSeconds: 600,
+              maxSourceDurationSeconds: 600,
+              supportsRange: true,
+              supportsSemitoneShift: true,
+              minSemitoneShift: -12,
+              maxSemitoneShift: 12,
+            },
+          },
+        },
+        resource: { oneofKind: 'local', local: {} },
+      }],
+    }),
+  };
   client.ai.scenarioJobs.lookupSubmission = async () => ({ job: { jobId: 'original-voice-convert-job' } });
   const dependencies = readyRuntimeDependencies(client, {
     createScenarioJobClient(ai) { capturedAI = ai; return {}; },
@@ -1837,10 +1978,41 @@ test('Lab voice conversion refuses to merge identical source and target recordin
   client.storage.assets.stat = async (relativePath) => ({ relativePath, mediaType: 'audio/wav', sizeBytes: 1000 });
   client.ai.artifacts.upload = async () => ({ artifactId: 'same-canonical', mimeType: 'audio/wav', sizeBytes: 44,
     audioInfo: { sampleRateHz: 48000, channels: 1, frameCount: 48000, durationMs: 1000 } });
-  client.aiConfig = { get: async () => ({ effectiveSelections: [{ capabilityContract: 'audio.voice.convert', state: 'ready', resource: { oneofKind: 'local', local: { musicInput: { generation: [], voiceConvert: [{
-    sourceKinds: ['singing'], targetKinds: ['reference-audio'], maxSourceSeconds: 600, maxTargetSeconds: 60,
-    supportsRange: false, supportsSemitoneShift: false, minSemitoneShift: 0, maxSemitoneShift: 0,
-    maxSourceBytes: 536870912, maxTargetBytes: 134217728 }] } } } }] }) };
+  client.aiConfig = {
+    get: async () => ({
+      effectiveSelections: [{
+        capabilityContract: 'audio.voice.convert',
+        state: 'ready',
+        capabilityProfile: {
+          wireDialect: 'audiocpp.cli',
+          inputRoles: [
+            { role: 'source', mediaKind: 'audio', minItems: 1, maxItems: 1, maxItemBytes: 536870912, acceptedMimeTypes: ['audio/wav'], carrierMode: 'artifact_only' },
+            { role: 'reference', mediaKind: 'audio', minItems: 0, maxItems: 1, maxItemBytes: 134217728, acceptedMimeTypes: ['audio/wav'], carrierMode: 'artifact_only' },
+          ],
+          silentIgnoreFields: [],
+          detail: {
+            oneofKind: 'speech',
+            speech: {
+              supportedAudioFormats: ['wav'],
+              supportedLanguages: [],
+              supportsNativeStreaming: false,
+              supportsLanguageSelection: false,
+              supportsTimestamps: false,
+              supportsDiarization: false,
+              supportsVoiceCloning: false,
+              supportsLocalOnly: true,
+              supportedVoiceRefKinds: [],
+              maxReferenceDurationSeconds: 600,
+              maxSourceDurationSeconds: 600,
+              supportsRange: false,
+              supportsSemitoneShift: false,
+            },
+          },
+        },
+        resource: { oneofKind: 'local', local: {} },
+      }],
+    }),
+  };
   const result = await runLabCapability({ capabilityId: 'audio.voice.convert', prompt: '', parameters: {
     sourceRelativePath: 'input/vocal.wav', sourceMimeType: 'audio/wav',
     targetKind: 'reference-audio', targetRelativePath: 'input/vocal-copy.wav', targetMimeType: 'audio/wav' } },
@@ -1921,7 +2093,12 @@ test('Lab audio separation persists and submits one client action identity and a
     runners: {
       async audioSeparate(input) {
         assert.equal(input.mimeType, 'audio/wav');
-        assert.deepEqual(input.sourceAudio, { artifactId: 'source-converted', range: { startFrame: 44100, endFrame: 441000 } });
+        assert.deepEqual(input.inputs, [{
+          role: 'source',
+          mediaKind: 'audio',
+          ref: { artifactId: 'source-converted' },
+          attributes: { audioRange: { startFrame: '44100', endFrame: '441000' } },
+        }]);
         assert.equal(input.includeInstrumentParts, true);
         assert.equal(input.appId, 'nimi.lab');
         await capturedAI.scenarioJobs.submit({ type: 'audio-separate' }, {});
@@ -2111,8 +2288,38 @@ for (const corruptRetainedAsset of [false, true]) {
       }
       return baseWrite(input);
     };
-    client.aiConfig = { get: async () => ({ effectiveSelections: [{ capabilityContract: 'music.generate', state: 'ready',
-      resource: { oneofKind: 'local', local: { musicInput: { generation: [{ scoreMode: 'unsupported' }] } } } }] }) };
+    client.aiConfig = {
+      get: async () => ({
+        effectiveSelections: [{
+          capabilityContract: 'music.generate',
+          state: 'ready',
+          capabilityProfile: {
+            wireDialect: 'audiocpp.cli',
+            inputRoles: [],
+            silentIgnoreFields: [],
+            detail: {
+              oneofKind: 'music',
+              music: {
+                lyricsMode: 'required',
+                maxDurationSeconds: 180,
+                defaultDurationSeconds: 20,
+                supportsSeed: true,
+                supportsInstrumental: false,
+                supportsGeneratedScore: false,
+                scoreMode: 'unsupported',
+                scoreFormats: [],
+                scoreConditioning: [],
+                transcriptionParts: [],
+                transcriptionOutputFormats: [],
+                supportsRange: false,
+                supportedOutputFormats: ['wav'],
+              },
+            },
+          },
+          resource: { oneofKind: 'local', local: {} },
+        }],
+      }),
+    };
     client.ai.scenarioJobs.lookupSubmission = async () => ({ job: { jobId: output.output.jobId } });
     const dependencies = readyRuntimeDependencies(client, {
       createScenarioJobClient() { return {}; },
@@ -2190,9 +2397,9 @@ test('Lab refuses Submit when the author action cannot be saved', async () => {
 test('Lab video preserves owned first/last frames and ordered reference images', async () => {
   const { runLabCapability } = await importLabRuntime();
   for (const entry of [
-    { parameters: { mode: 'i2v-first-frame', firstFrameArtifactId: 'first-owned' }, expected: [{ type: 'artifact-ref', role: 'first-frame', artifactId: 'first-owned' }] },
-    { parameters: { mode: 'i2v-first-last', firstFrameArtifactId: 'first-owned', lastFrameArtifactId: 'last-owned' }, expected: [{ type: 'artifact-ref', role: 'first-frame', artifactId: 'first-owned' }, { type: 'artifact-ref', role: 'last-frame', artifactId: 'last-owned' }] },
-    { parameters: { mode: 'i2v-reference', referenceArtifactId: 'one', additionalReferenceArtifactIds: ['two', 'three', 'four', 'five', 'six'] }, expected: ['one', 'two', 'three', 'four', 'five', 'six'].map((artifactId) => ({ type: 'artifact-ref', role: 'reference-image', artifactId })) },
+    { parameters: { mode: 'i2v-first-frame', firstFrameArtifactId: 'first-owned' }, expected: [{ role: 'first_frame', mediaKind: 'image', ref: { artifactId: 'first-owned' } }] },
+    { parameters: { mode: 'i2v-first-last', firstFrameArtifactId: 'first-owned', lastFrameArtifactId: 'last-owned' }, expected: [{ role: 'first_frame', mediaKind: 'image', ref: { artifactId: 'first-owned' } }, { role: 'last_frame', mediaKind: 'image', ref: { artifactId: 'last-owned' } }] },
+    { parameters: { mode: 'i2v-reference', referenceArtifactId: 'one', additionalReferenceArtifactIds: ['two', 'three', 'four', 'five', 'six'] }, expected: ['one', 'two', 'three', 'four', 'five', 'six'].map((artifactId) => ({ role: 'reference', mediaKind: 'image', ref: { artifactId } })) },
   ]) {
     const calls = [];
     const result = await runLabCapability({ capabilityId: 'video.generate', prompt: 'Animate the supplied images.', parameters: entry.parameters }, readyRuntimeDependencies(fakeLocalAppClient(), { runners: {
@@ -2201,7 +2408,7 @@ test('Lab video preserves owned first/last frames and ordered reference images',
     assert.equal(result.ok, false);
     assert.equal(calls.length, 1);
     assert.equal(calls[0].mode, entry.parameters.mode);
-    assert.deepEqual(calls[0].content, entry.expected);
+    assert.deepEqual(calls[0].inputs, entry.expected);
   }
   let calls = 0;
   for (const parameters of [
@@ -2219,20 +2426,20 @@ test('Lab video preserves owned first/last frames and ordered reference images',
 test('Lab video preserves promptless media, automatic duration and explicit false controls', async () => {
   const { runLabCapability } = await importLabRuntime();
   for (const entry of [
-    { parameters: { mode: 'i2v-first-frame', firstFrameArtifactId: 'owned' }, expected: [{ type: 'artifact-ref', role: 'first-frame', artifactId: 'owned' }] },
-    { parameters: { mode: 'i2v-reference', referenceVideoArtifactIds: ['owned-video'], referenceVideoUrls: ['https://example.test/clip.mp4'] }, expected: [{ type: 'artifact-ref', role: 'reference-video', artifactId: 'owned-video' }, { type: 'video-url', role: 'reference-video', url: 'https://example.test/clip.mp4' }] },
-    { parameters: { mode: 'i2v-reference', referenceAudioArtifactIds: ['voice-one', 'voice-two'], referenceAudioUrls: ['https://example.test/voice.wav'] }, expected: [{ type: 'artifact-ref', role: 'reference-audio', artifactId: 'voice-one' }, { type: 'artifact-ref', role: 'reference-audio', artifactId: 'voice-two' }, { type: 'audio-url', role: 'reference-audio', url: 'https://example.test/voice.wav' }] },
-    { parameters: { mode: 'i2v-reference', referenceVideoUrls: ['https://example.test/clip.mp4'], referenceAudioUrls: ['https://example.test/voice.wav'] }, expected: [{ type: 'video-url', role: 'reference-video', url: 'https://example.test/clip.mp4' }, { type: 'audio-url', role: 'reference-audio', url: 'https://example.test/voice.wav' }] },
+    { parameters: { mode: 'i2v-first-frame', firstFrameArtifactId: 'owned' }, expected: [{ role: 'first_frame', mediaKind: 'image', ref: { artifactId: 'owned' } }] },
+    { parameters: { mode: 'i2v-reference', referenceVideoArtifactIds: ['owned-video'], referenceVideoUrls: ['https://example.test/clip.mp4'] }, expected: [{ role: 'reference', mediaKind: 'video', ref: { artifactId: 'owned-video' } }, { role: 'reference', mediaKind: 'video', ref: { httpsUrl: 'https://example.test/clip.mp4' } }] },
+    { parameters: { mode: 'i2v-reference', referenceAudioArtifactIds: ['voice-one', 'voice-two'], referenceAudioUrls: ['https://example.test/voice.wav'] }, expected: [{ role: 'reference', mediaKind: 'audio', ref: { artifactId: 'voice-one' } }, { role: 'reference', mediaKind: 'audio', ref: { artifactId: 'voice-two' } }, { role: 'reference', mediaKind: 'audio', ref: { httpsUrl: 'https://example.test/voice.wav' } }] },
+    { parameters: { mode: 'i2v-reference', referenceVideoUrls: ['https://example.test/clip.mp4'], referenceAudioUrls: ['https://example.test/voice.wav'] }, expected: [{ role: 'reference', mediaKind: 'video', ref: { httpsUrl: 'https://example.test/clip.mp4' } }, { role: 'reference', mediaKind: 'audio', ref: { httpsUrl: 'https://example.test/voice.wav' } }] },
   ]) {
     const calls = [];
-    const result = await runLabCapability({ capabilityId: 'video.generate', prompt: '', parameters: { ...entry.parameters, durationSec: -1, generateAudio: false, watermark: false } }, readyRuntimeDependencies(fakeLocalAppClient(), { runners: {
+    const result = await runLabCapability({ capabilityId: 'video.generate', prompt: '', parameters: { ...entry.parameters, durationSeconds: -1, generateAudio: false, watermark: false } }, readyRuntimeDependencies(fakeLocalAppClient(), { runners: {
       async videoGenerate(input) { calls.push(input); throw new Error('Stop at the tested request boundary'); },
     } }));
     assert.equal(result.ok, false);
     assert.equal(calls.length, 1, result.message);
     assert.equal(calls[0].prompt, '');
-    assert.deepEqual(calls[0].content, entry.expected);
-    assert.equal(calls[0].options.durationSec, -1);
+    assert.deepEqual(calls[0].inputs, entry.expected);
+    assert.equal(calls[0].options.durationSeconds, -1);
     assert.equal(calls[0].options.generateAudio, false);
     assert.equal(calls[0].options.watermark, false);
   }
@@ -2253,4 +2460,544 @@ test('the explicit Web carrier never falls back to a previously constructed nati
   assert.equal((await projection.getRuntimePlatformProjection()).status, 'unavailable');
   assert.throws(() => platform.getLabLocalAppClient());
   platform.setLabRemoteRuntime(null);
+});
+
+test('Lab: image.generate forwards multi-image ordered MediaInputItem references', async () => {
+  const { runLabCapability } = await importLabRuntime();
+  const calls = [];
+  const result = await runLabCapability({
+    capabilityId: 'image.generate',
+    prompt: 'Combine the reference subjects in studio lighting.',
+    parameters: {
+      referenceImageArtifactId: 'art-ref-1',
+      additionalReferenceImageArtifactIds: ['art-ref-2', 'art-ref-3'],
+      referenceImage: 'https://example.test/ref-a.png',
+      additionalReferenceImages: ['https://example.test/ref-b.png'],
+    },
+  }, readyRuntimeDependencies(fakeLocalAppClient(), {
+    runners: {
+      async imageGenerate(input) {
+        calls.push(input);
+        throw new Error('stop after inspecting multi-image inputs');
+      },
+    },
+  }));
+  assert.equal(result.ok, false);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].inputs, [
+    { role: 'reference', mediaKind: 'image', ref: { artifactId: 'art-ref-1' } },
+    { role: 'reference', mediaKind: 'image', ref: { artifactId: 'art-ref-2' } },
+    { role: 'reference', mediaKind: 'image', ref: { artifactId: 'art-ref-3' } },
+    { role: 'reference', mediaKind: 'image', ref: { httpsUrl: 'https://example.test/ref-a.png' } },
+    { role: 'reference', mediaKind: 'image', ref: { httpsUrl: 'https://example.test/ref-b.png' } },
+  ]);
+});
+
+test('Lab: chat.stream and text.generate support ordered multi-attachment uploads including PDF', async () => {
+  const { runLabCapability } = await importLabRuntime();
+  const uploads = [];
+  const streamInputs = [];
+  const partials = [];
+  const client = fakeLocalAppClient({
+    async uploadArtifact(input) {
+      const id = `owned-stream-${uploads.length + 1}`;
+      uploads.push(input);
+      return { artifactId: id, sizeBytes: input.bytes.byteLength, mimeType: input.mimeType };
+    },
+    async streamTurn(input) {
+      streamInputs.push(input);
+      return localTextSubscription([
+        { type: 'delta', sequence: '1', traceId: 'trace-multi', text: 'Reviewed ' },
+        { type: 'delta', sequence: '2', traceId: 'trace-multi', text: 'image and PDF.' },
+        { type: 'completed', sequence: '3', traceId: 'trace-multi', finishReason: 'stop' },
+      ]);
+    },
+  });
+  const streamResult = await runLabCapability({
+    capabilityId: 'chat.stream',
+    prompt: 'Compare the diagram and PDF report.',
+    onPartial(text) { partials.push(text); },
+    attachments: [
+      { id: 'att-1', kind: 'image', name: 'diagram.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,AQID' },
+      { id: 'att-2', kind: 'pdf', name: 'report.pdf', mimeType: 'application/pdf', dataUrl: 'data:application/pdf;base64,JVBERi0=' },
+    ],
+  }, readyRuntimeDependencies(client));
+  assert.equal(streamResult.ok, true, streamResult.message);
+  assert.equal(streamResult.output.text, 'Reviewed image and PDF.');
+  assert.deepEqual(partials, ['Reviewed ', 'Reviewed image and PDF.']);
+  assert.deepEqual(uploads.map((item) => item.mimeType), ['image/png', 'application/pdf']);
+  assert.deepEqual(streamInputs[0].messages, [{
+    role: 'user',
+    text: '',
+    parts: [
+      { type: 'text', text: 'Compare the diagram and PDF report.' },
+      { type: 'artifact-ref', artifactId: 'owned-stream-1', mediaType: 'image/png', displayName: 'diagram.png' },
+      { type: 'artifact-ref', artifactId: 'owned-stream-2', mediaType: 'application/pdf', displayName: 'report.pdf' },
+    ],
+  }]);
+
+  const executeInputs = [];
+  const textClient = fakeLocalAppClient({
+    async uploadArtifact(input) {
+      return { artifactId: `owned-text-${input.mimeType}`, sizeBytes: input.bytes.byteLength, mimeType: input.mimeType };
+    },
+    async executeScenario(input) {
+      executeInputs.push(input);
+      return { output: { type: 'text-generate', finishReason: 'stop', items: [{ type: 'text', text: 'Both attachments read.' }] } };
+    },
+  });
+  const textResult = await runLabCapability({
+    capabilityId: 'text.generate',
+    prompt: 'Summarize both attachments.',
+    attachments: [
+      { id: 'img-1', kind: 'image', name: 'chart.png', mimeType: 'image/png', dataUrl: 'data:image/png;base64,AQID' },
+      { id: 'doc-1', kind: 'pdf', name: 'brief.pdf', mimeType: 'application/pdf', dataUrl: 'data:application/pdf;base64,JVBERi0=' },
+    ],
+  }, readyRuntimeDependencies(textClient));
+  assert.equal(textResult.ok, true, textResult.message);
+  assert.deepEqual(executeInputs[0].messages[0].parts, [
+    { type: 'text', text: 'Summarize both attachments.' },
+    { type: 'artifact-ref', artifactId: 'owned-text-image/png', mediaType: 'image/png', displayName: 'chart.png' },
+    { type: 'artifact-ref', artifactId: 'owned-text-application/pdf', mediaType: 'application/pdf', displayName: 'brief.pdf' },
+  ]);
+});
+
+test('Lab: music-capability-profile reads Seed-VC maxReferenceDurationSeconds (25s) and refuses to guess missing detail', async () => {
+  const {
+    projectStudioMusicCapabilities,
+    projectStudioMusicTranscriptionProfiles,
+    projectStudioVoiceConvertProfiles,
+  } = await import(pathToFileURL(path.join(buildModule(), 'studio-modules/studio-media/music-capability-profile.js')).href);
+
+  const missingDetailSelection = {
+    capabilityContract: 'music.generate',
+    state: 'ready',
+    capabilityProfile: {
+      wireDialect: 'audiocpp.cli',
+      inputRoles: [
+        { role: 'source', mediaKind: 'audio', minItems: 1, maxItems: 1, maxItemBytes: 536870912, acceptedMimeTypes: ['audio/wav'], carrierMode: 'artifact_only' },
+        { role: 'reference', mediaKind: 'audio', minItems: 1, maxItems: 1, maxItemBytes: 536870912, acceptedMimeTypes: ['audio/wav'], carrierMode: 'artifact_only' },
+        { role: 'score', mediaKind: 'score', minItems: 0, maxItems: 1, maxItemBytes: 1048576, acceptedMimeTypes: ['text/vnd.abc'], carrierMode: 'artifact_only' },
+      ],
+      silentIgnoreFields: [],
+    },
+    resource: { oneofKind: 'local', local: {} },
+  };
+  assert.equal(projectStudioMusicCapabilities(missingDetailSelection), null);
+  assert.deepEqual(projectStudioMusicTranscriptionProfiles(missingDetailSelection), []);
+  assert.deepEqual(projectStudioVoiceConvertProfiles(missingDetailSelection), []);
+
+  const seedVcSelection = {
+    capabilityContract: 'audio.voice.convert',
+    state: 'ready',
+    capabilityProfile: {
+      wireDialect: 'audiocpp.cli',
+      inputRoles: [
+        { role: 'source', mediaKind: 'audio', minItems: 1, maxItems: 1, maxItemBytes: 536870912, acceptedMimeTypes: ['audio/wav'], carrierMode: 'artifact_only' },
+        { role: 'reference', mediaKind: 'audio', minItems: 1, maxItems: 1, maxItemBytes: 536870912, acceptedMimeTypes: ['audio/wav'], carrierMode: 'artifact_only' },
+      ],
+      silentIgnoreFields: [],
+      detail: {
+        oneofKind: 'speech',
+        speech: {
+          supportedAudioFormats: ['wav'],
+          supportedLanguages: [],
+          supportsNativeStreaming: false,
+          supportsLanguageSelection: false,
+          supportsTimestamps: false,
+          supportsDiarization: false,
+          supportsVoiceCloning: false,
+          supportsLocalOnly: true,
+          supportedVoiceRefKinds: [],
+          maxReferenceBytes: 536870912,
+          maxReferenceDurationSeconds: 25,
+          maxSourceDurationSeconds: 600,
+          supportsSemitoneShift: true,
+          minSemitoneShift: -12,
+          maxSemitoneShift: 12,
+          supportsRange: true,
+        },
+      },
+    },
+    resource: { oneofKind: 'local', local: {} },
+  };
+  const seedVcProfiles = projectStudioVoiceConvertProfiles(seedVcSelection);
+  assert.equal(seedVcProfiles.length, 1);
+  assert.deepEqual(seedVcProfiles[0].targetKinds, ['reference-audio']);
+  assert.equal(seedVcProfiles[0].maxSourceSeconds, 600);
+  assert.equal(seedVcProfiles[0].maxTargetSeconds, 25);
+
+  // Omitting maxReferenceDurationSeconds must NOT fall back to 600s.
+  const withoutMaxRefDuration = structuredClone(seedVcSelection);
+  delete withoutMaxRefDuration.capabilityProfile.detail.speech.maxReferenceDurationSeconds;
+  assert.deepEqual(projectStudioVoiceConvertProfiles(withoutMaxRefDuration), []);
+
+  // Typed VoiceReferenceKind values ('preset', 'voice_asset', 'provider_voice_ref') project without guessing.
+  const typedRefsSelection = structuredClone(withoutMaxRefDuration);
+  typedRefsSelection.capabilityProfile.detail.speech.supportedVoiceRefKinds = ['preset', 'voice_asset', 'provider_voice_ref'];
+  const typedRefsProfiles = projectStudioVoiceConvertProfiles(typedRefsSelection);
+  assert.equal(typedRefsProfiles.length, 1);
+  assert.deepEqual(typedRefsProfiles[0].targetKinds, ['preset', 'voice-asset']);
+  assert.equal(typedRefsProfiles[0].maxTargetSeconds, undefined);
+
+  // Music scoreMode='optional' without declared scoreFormats/scoreConditioning must NOT fabricate defaults.
+  const incompleteScoreMusic = {
+    capabilityContract: 'music.generate',
+    state: 'ready',
+    capabilityProfile: {
+      wireDialect: 'audiocpp.cli',
+      inputRoles: [
+        { role: 'score', mediaKind: 'score', minItems: 0, maxItems: 1, maxItemBytes: 1048576, acceptedMimeTypes: ['text/vnd.abc'], carrierMode: 'artifact_only' },
+      ],
+      silentIgnoreFields: [],
+      detail: {
+        oneofKind: 'music',
+        music: {
+          lyricsMode: 'required',
+          maxDurationSeconds: 180,
+          defaultDurationSeconds: 20,
+          supportsSeed: true,
+          supportsInstrumental: false,
+          supportsGeneratedScore: false,
+          scoreMode: 'optional',
+          scoreFormats: [],
+          scoreConditioning: [],
+          transcriptionParts: [],
+          transcriptionOutputFormats: [],
+          supportsRange: false,
+          supportedOutputFormats: ['wav'],
+        },
+      },
+    },
+    resource: { oneofKind: 'local', local: {} },
+  };
+  const projectedMusic = projectStudioMusicCapabilities(incompleteScoreMusic);
+  assert.equal(projectedMusic?.generation.length, 1);
+  assert.equal(projectedMusic?.generation[0].scoreMode, 'unsupported');
+  assert.deepEqual(projectedMusic?.transcription, []);
+});
+
+test('Lab: audio.voice.convert enforces Seed-VC 25s maxReferenceDurationSeconds before submit', async () => {
+  const { runLabCapability } = await importLabRuntime();
+  let submits = 0;
+  let uploads = 0;
+  const client = fakeLocalAppClient({
+    async submitScenarioJob() { submits++; throw new Error('must not submit over-limit target'); },
+  });
+  client.storage.assets.stat = async (relativePath) => ({ relativePath, mediaType: 'audio/wav', sizeBytes: 1000 });
+  client.ai.artifacts.upload = async () => {
+    uploads += 1;
+    if (uploads === 1) {
+      return { artifactId: 'source-20s', mimeType: 'audio/wav', sizeBytes: 1000, audioInfo: { sampleRateHz: 48000, channels: 1, frameCount: 48000 * 20, durationMs: 20000 } };
+    }
+    return { artifactId: 'target-26s', mimeType: 'audio/wav', sizeBytes: 1000, audioInfo: { sampleRateHz: 48000, channels: 1, frameCount: 48000 * 26, durationMs: 26000 } };
+  };
+  client.aiConfig = {
+    get: async () => ({
+      effectiveSelections: [{
+        capabilityContract: 'audio.voice.convert',
+        state: 'ready',
+        capabilityProfile: {
+          wireDialect: 'audiocpp.cli',
+          inputRoles: [
+            { role: 'source', mediaKind: 'audio', minItems: 1, maxItems: 1, maxItemBytes: 536870912, acceptedMimeTypes: ['audio/wav'], carrierMode: 'artifact_only' },
+            { role: 'reference', mediaKind: 'audio', minItems: 1, maxItems: 1, maxItemBytes: 536870912, acceptedMimeTypes: ['audio/wav'], carrierMode: 'artifact_only' },
+          ],
+          silentIgnoreFields: [],
+          detail: {
+            oneofKind: 'speech',
+            speech: {
+              supportedAudioFormats: ['wav'],
+              supportedLanguages: [],
+              supportsNativeStreaming: false,
+              supportsLanguageSelection: false,
+              supportsTimestamps: false,
+              supportsDiarization: false,
+              supportsVoiceCloning: false,
+              supportsLocalOnly: true,
+              supportedVoiceRefKinds: [],
+              maxReferenceBytes: 536870912,
+              maxReferenceDurationSeconds: 25,
+              maxSourceDurationSeconds: 600,
+              supportsRange: true,
+              supportsSemitoneShift: true,
+              minSemitoneShift: -12,
+              maxSemitoneShift: 12,
+            },
+          },
+        },
+        resource: { oneofKind: 'local', local: {} },
+      }],
+    }),
+  };
+  const rejected = await runLabCapability({
+    capabilityId: 'audio.voice.convert',
+    prompt: '',
+    parameters: {
+      sourceRelativePath: 'input/vocal.wav',
+      sourceMimeType: 'audio/wav',
+      targetKind: 'reference-audio',
+      targetRelativePath: 'input/target-26s.wav',
+      targetMimeType: 'audio/wav',
+    },
+  }, readyRuntimeDependencies(client, {
+    createScenarioJobClient() { return {}; },
+    runners: { async voiceConvert() { throw new Error('must not dispatch over-limit Seed-VC target'); } },
+  }));
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.reason, 'input-invalid');
+  assert.equal(submits, 0);
+});
+
+test('Lab: voice.create HTTPS reference URI and audio.transcribe FLAC upload use canonical inputs[] rail', async () => {
+  const { runLabCapability } = await importLabRuntime();
+  const source = 'reference-audio';
+  const asset = localVoiceAsset(source);
+  const submitted = localVoiceJob('submitted', source);
+  const completed = localVoiceJob('completed', source);
+  const calls = [];
+  const client = fakeLocalAppClient({
+    async submitScenarioJob(spec) {
+      calls.push(['submit', spec]);
+      return { job: submitted };
+    },
+    async subscribeScenarioJob() {
+      return localScenarioJobSubscription([{ eventType: 'completed', sequence: '1', traceId: completed.traceId, timestamp: null, job: completed }]);
+    },
+    async getScenarioJob() {
+      return { job: completed, asset, voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId } };
+    },
+    async listVoiceAssets() {
+      return { assets: [asset], nextPageToken: '' };
+    },
+  });
+  const uriResult = await runLabCapability({
+    capabilityId: 'voice.create',
+    prompt: 'Reference voice transcript',
+    parameters: {
+      creationSource: source,
+      referenceAudioUri: 'https://media.example.test/ref.wav',
+      languageHints: 'en',
+      preferredName: 'URI voice',
+    },
+  }, readyRuntimeDependencies(client));
+  assert.equal(uriResult.ok, true, uriResult.message);
+  assert.deepEqual(calls[0], ['submit', {
+    type: 'voice-create',
+    creationSource: source,
+    inputs: [{ role: 'reference', mediaKind: 'audio', ref: { httpsUrl: 'https://media.example.test/ref.wav' } }],
+    languageHints: ['en'],
+    preferredName: 'URI voice',
+    text: 'Reference voice transcript',
+  }]);
+
+  const {
+    createNimiLocalAppAIConsumptionClient,
+    validateNimiLocalAppArtifactUploadResult,
+    validateNimiLocalAppArtifactUploadShellInput,
+  } = await import('@nimiplatform/sdk/app');
+  const transcribeCalls = [];
+  const flacBytes = new Uint8Array([0x66, 0x4c, 0x61, 0x43]);
+  const flacClient = fakeLocalAppClient({
+    async uploadArtifact(input) {
+      const validatedInput = validateNimiLocalAppArtifactUploadShellInput(input);
+      assert.deepEqual(validatedInput.audioPreparation, { profile: 'canonical-pcm-v1' });
+      return validateNimiLocalAppArtifactUploadResult({
+        artifactId: 'artifact-flac-1',
+        sizeBytes: 6444,
+        mimeType: 'audio/wav',
+        expiresAt: { seconds: '1800000000', nanos: 0 },
+        audioInfo: { sampleRateHz: 16000, channels: 1, frameCount: 1600, durationMs: 100 },
+      }, validatedInput);
+    },
+  });
+  const flacResult = await runLabCapability({
+    capabilityId: 'audio.transcribe',
+    prompt: '',
+    parameters: {
+      audioFile: { name: 'clip.flac', mimeType: 'audio/flac', sizeBytes: flacBytes.byteLength, bytes: flacBytes },
+      mimeType: 'audio/flac',
+    },
+  }, readyRuntimeDependencies(flacClient, {
+    createScenarioJobClient() { return {}; },
+    runners: {
+      async speechTranscribe(input) {
+        transcribeCalls.push(input);
+        return {
+          ok: true,
+          capabilityId: 'audio.transcribe',
+          message: 'transcribed',
+          output: { kind: 'transcript', text: 'flac text', jobId: 'job-flac', jobStatus: 'COMPLETED', artifactCount: 0 },
+        };
+      },
+    },
+  }));
+  assert.equal(flacResult.ok, true, flacResult.message);
+  assert.deepEqual(transcribeCalls[0].inputs, [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'artifact-flac-1' } }]);
+  assert.equal(transcribeCalls[0].mimeType, 'audio/wav');
+  assert.equal(transcribeCalls[0].audio, undefined);
+  assert.equal(transcribeCalls[0].audioUrl, undefined);
+
+  const badMime = await runLabCapability({
+    capabilityId: 'audio.transcribe',
+    prompt: '',
+    parameters: {
+      audioFile: { name: 'clip.webm', mimeType: 'audio/webm', sizeBytes: 4, bytes: flacBytes },
+      mimeType: 'audio/webm',
+    },
+  }, readyRuntimeDependencies(flacClient, {
+    runners: { async speechTranscribe() { throw new Error('must not dispatch unsupported upload MIME'); } },
+  }));
+  assert.equal(badMime.ok, false);
+  assert.equal(badMime.reason, 'input-invalid');
+});
+
+test('Lab studio-voice FLAC transcription and reference-voice creation pass real SDK canonical-pcm-v1 validation end-to-end', async () => {
+  const { runLabCapability } = await importLabRuntime();
+  const { createNimiLocalAppAIConsumptionClient } = await import('@nimiplatform/sdk/app');
+
+  const flacBytes = new Uint8Array([0x66, 0x4c, 0x61, 0x43, 0x00, 0x00, 0x00, 0x22]);
+  const shellUploads = [];
+  const submittedJobs = [];
+  const source = 'reference-audio';
+  const asset = localVoiceAsset(source);
+  const submitted = localVoiceJob('submitted', source, { jobId: 'job-flac-voice' });
+  const completed = localVoiceJob('completed', source, { jobId: 'job-flac-voice' });
+  const unavailable = () => async () => { throw new Error('unexpected shell call'); };
+
+  const realAi = createNimiLocalAppAIConsumptionClient({
+    text: { generateCandidate: unavailable(), streamTurn: unavailable() },
+    scenario: { execute: unavailable() },
+    scenarioJobs: {
+      async submit(spec) {
+        submittedJobs.push(spec);
+        return { job: submitted };
+      },
+      async get() {
+        return {
+          job: completed,
+          asset,
+          voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId },
+        };
+      },
+      async subscribe() {
+        return localScenarioJobSubscription([{
+          eventType: 'completed',
+          sequence: '1',
+          traceId: completed.traceId,
+          timestamp: null,
+          job: completed,
+        }]);
+      },
+      cancel: unavailable(),
+    },
+    artifacts: {
+      read: unavailable(),
+      async upload(shellInput) {
+        shellUploads.push(shellInput);
+        assert.equal(shellInput.mimeType, 'audio/flac');
+        assert.deepEqual(shellInput.audioPreparation, { profile: 'canonical-pcm-v1' });
+        return {
+          artifactId: `artifact-flac-canonical-${shellUploads.length}`,
+          sizeBytes: 6444,
+          mimeType: 'audio/wav',
+          expiresAt: { seconds: '1800000000', nanos: 0 },
+          audioInfo: { sampleRateHz: 16000, channels: 1, frameCount: 1600, durationMs: 100 },
+        };
+      },
+    },
+    voiceAssets: {
+      async list() {
+        return { assets: [asset], nextPageToken: '' };
+      },
+      delete: unavailable(),
+    },
+    videoSessions: {
+      open: unavailable(),
+      submitFrame: unavailable(),
+      read: unavailable(),
+      close: unavailable(),
+    },
+    realtime: {
+      open: unavailable(),
+      appendInput: unavailable(),
+      submitOwnerControl: unavailable(),
+      subscribe: unavailable(),
+      interruptOutput: unavailable(),
+      close: unavailable(),
+    },
+  });
+
+  // Prove the real SDK validator is active and rejects raw FLAC without canonical-pcm-v1 preparation.
+  await assert.rejects(
+    () => realAi.artifacts.upload({ bytes: flacBytes, mimeType: 'audio/flac' }),
+    /canonical audio preparation/u,
+  );
+  assert.equal(shellUploads.length, 0);
+
+  const client = {
+    ...fakeLocalAppClient(),
+    ai: realAi,
+  };
+
+  // 1. Speech transcription with real FLAC input through real SDK validation
+  const transcribeCalls = [];
+  const sttResult = await runLabCapability({
+    capabilityId: 'audio.transcribe',
+    prompt: '',
+    scenarioId: 'stt-flac-real-sdk',
+    parameters: {
+      audioFile: { name: 'recording.flac', mimeType: 'audio/flac', sizeBytes: flacBytes.byteLength, bytes: flacBytes },
+      mimeType: 'audio/flac',
+    },
+  }, readyRuntimeDependencies(client, {
+    createScenarioJobClient() { return {}; },
+    runners: {
+      async speechTranscribe(input) {
+        transcribeCalls.push(input);
+        return {
+          ok: true,
+          capabilityId: 'audio.transcribe',
+          message: 'transcribed',
+          output: { kind: 'transcript', text: 'canonical flac transcript', jobId: 'job-flac-stt', jobStatus: 'COMPLETED', artifactCount: 0 },
+        };
+      },
+    },
+  }));
+  assert.equal(sttResult.ok, true, sttResult.message);
+  assert.equal(shellUploads.length, 1);
+  assert.deepEqual(shellUploads[0].audioPreparation, { profile: 'canonical-pcm-v1' });
+  assert.equal(transcribeCalls.length, 1);
+  assert.equal(transcribeCalls[0].mimeType, 'audio/wav');
+  assert.deepEqual(transcribeCalls[0].inputs, [{
+    role: 'source',
+    mediaKind: 'audio',
+    ref: { artifactId: 'artifact-flac-canonical-1' },
+  }]);
+
+  // 2. Reference voice creation with real FLAC input through real SDK validation
+  const voiceResult = await runLabCapability({
+    capabilityId: 'voice.create',
+    prompt: 'FLAC reference voice sample.',
+    scenarioId: 'voice-flac-real-sdk',
+    parameters: {
+      creationSource: source,
+      referenceAudioFile: { name: 'reference.flac', mimeType: 'audio/flac', sizeBytes: flacBytes.byteLength, bytes: flacBytes },
+      languageHints: 'en',
+      preferredName: 'Canonical FLAC Voice',
+    },
+  }, readyRuntimeDependencies(client));
+  assert.equal(voiceResult.ok, true, voiceResult.message);
+  assert.equal(shellUploads.length, 2);
+  assert.deepEqual(shellUploads[1].audioPreparation, { profile: 'canonical-pcm-v1' });
+  assert.equal(submittedJobs.length, 1);
+  assert.deepEqual(submittedJobs[0], {
+    type: 'voice-create',
+    creationSource: source,
+    inputs: [{ role: 'reference', mediaKind: 'audio', ref: { artifactId: 'artifact-flac-canonical-2' } }],
+    languageHints: ['en'],
+    preferredName: 'Canonical FLAC Voice',
+    text: 'FLAC reference voice sample.',
+  });
+  assert.equal(voiceResult.output.voiceAssetId, asset.voiceAssetId);
 });

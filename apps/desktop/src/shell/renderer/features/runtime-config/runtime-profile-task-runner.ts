@@ -1,3 +1,4 @@
+import { parseNimiCloudModelTargetSource } from '@nimiplatform/sdk/ai';
 import {
   commitRuntimeSetupCloudUse,
   runRuntimeSetupPreparation,
@@ -94,16 +95,27 @@ export async function runRuntimeProfileTasks(input: {
         if (task.draft?.route === 'cloud') {
           if (input.mode === 'prepare-only') continue;
           const key: unknown = task.draft.cloudTargetKey ? JSON.parse(task.draft.cloudTargetKey) : null;
-          if (
-            !Array.isArray(key) ||
-            key.length !== 5 ||
-            !key.slice(0, 4).every((value) => typeof value === 'string')
-          )
+          if (!Array.isArray(key) || key.length !== 6 || !key.every((value): value is string => typeof value === 'string')) {
             throw new Error('Choose a cloud connection and model before using this setup.');
+          }
+          const connectorRef = key[0]!;
+          const provider = key[1]!;
+          const modelId = key[2]!;
+          const wireDialect = key[3]!;
+          const targetSource = parseNimiCloudModelTargetSource(key[4]);
+          const providerBindingId = key[5]!;
+          if (!connectorRef || !provider || !modelId || !targetSource) {
+            throw new Error('Choose a cloud connection and model before using this setup.');
+          }
           result = await commitRuntimeSetupCloudUse(input.store, taskId, input.ports, {
-            connectorRef: key[0],
-            implementation: { implementationId: key[1], driverId: key[2], driverDialect: key[3] },
-            providerModelTarget: key[4],
+            connectorRef,
+            target: {
+              provider,
+              modelId,
+              wireDialect,
+              targetSource,
+              ...(providerBindingId ? { providerBindingId } : {}),
+            },
             targetLabel: task.draft.cloudTargetLabel,
           });
         } else {

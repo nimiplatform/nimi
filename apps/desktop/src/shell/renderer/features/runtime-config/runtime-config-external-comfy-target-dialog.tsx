@@ -185,6 +185,7 @@ export function ExternalComfyTargetDialog(props: {
         capabilityContract: mode === 'edit' ? prev.capabilityContract : suggested.capabilityContract,
         apiPromptJson: rawJson,
         inputBindings: suggested.inputBindings,
+        preservedInputBindings: [],
         outputBinding: suggested.outputBinding,
       };
     });
@@ -223,6 +224,7 @@ export function ExternalComfyTargetDialog(props: {
       ...prev,
       capabilityContract: mode === 'edit' ? prev.capabilityContract : suggested.capabilityContract,
       inputBindings: suggested.inputBindings,
+      preservedInputBindings: [],
       outputBinding: suggested.outputBinding,
     }));
   };
@@ -493,7 +495,8 @@ export function ExternalComfyTargetDialog(props: {
                   const binding = draft.inputBindings[field];
                   const isPrompt = field === 'prompt';
                   const isSeed = field === 'seed';
-                  const isReference = field === 'reference_image';
+                  const isReference = field === 'reference.image.0';
+                  const fieldLocaleKey = comfyFieldLocaleKey(field);
                   const bindableInputs = listBindableInputsForNode(workflow, binding.nodeId);
                   const inputOptions = bindableInputs.map((item) => ({
                     value: item.key,
@@ -510,7 +513,7 @@ export function ExternalComfyTargetDialog(props: {
                         <div className="flex items-center gap-2">
                           {isPrompt ? (
                             <span className="text-xs font-semibold text-[var(--nimi-text-primary)]">
-                              {t(`runtimeConfig.externalExecutors.comfy.fields.${field}`)}
+                              {t(`runtimeConfig.externalExecutors.comfy.fields.${fieldLocaleKey}`)}
                             </span>
                           ) : (
                             <Checkbox
@@ -520,7 +523,7 @@ export function ExternalComfyTargetDialog(props: {
                                 ...current,
                                 enabled: event.target.checked,
                               }))}
-                              label={t(`runtimeConfig.externalExecutors.comfy.fields.${field}`)}
+                              label={t(`runtimeConfig.externalExecutors.comfy.fields.${fieldLocaleKey}`)}
                             />
                           )}
                           <StatusBadge tone={isPrompt ? 'info' : 'neutral'} shape="soft">
@@ -551,7 +554,7 @@ export function ExternalComfyTargetDialog(props: {
                             disabled={props.saving}
                             placeholder={t('runtimeConfig.externalExecutors.comfy.selectNodePlaceholder')}
                             ariaLabel={t('runtimeConfig.externalExecutors.comfy.selectNodeAria', {
-                              field: t(`runtimeConfig.externalExecutors.comfy.fields.${field}`),
+                              field: t(`runtimeConfig.externalExecutors.comfy.fields.${fieldLocaleKey}`),
                             })}
                             options={nodeOptions}
                           />
@@ -569,7 +572,7 @@ export function ExternalComfyTargetDialog(props: {
                                 : t('runtimeConfig.externalExecutors.comfy.selectInputKeyPlaceholder')
                             }
                             ariaLabel={t('runtimeConfig.externalExecutors.comfy.selectInputKeyAria', {
-                              field: t(`runtimeConfig.externalExecutors.comfy.fields.${field}`),
+                              field: t(`runtimeConfig.externalExecutors.comfy.fields.${fieldLocaleKey}`),
                             })}
                             options={inputOptions}
                           />
@@ -685,14 +688,23 @@ function translateParseError(
   }
 }
 
+function comfyFieldLocaleKey(field: ExternalComfyLogicalInputField): string {
+  return field === 'reference.image.0' ? 'reference_image' : field;
+}
+
 function translateValidationError(
   error: ComfyWorkflowValidationError,
   outputSlot: string,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): string {
-  const fieldLabel = error.field && (EXTERNAL_COMFY_INPUT_FIELDS as readonly string[]).includes(error.field)
-    ? t(`runtimeConfig.externalExecutors.comfy.fields.${error.field}`)
-    : '';
+  const fieldLabel = error.field
+    ? (EXTERNAL_COMFY_INPUT_FIELDS as readonly string[]).includes(error.field)
+      ? t(`runtimeConfig.externalExecutors.comfy.fields.${comfyFieldLocaleKey(error.field as ExternalComfyLogicalInputField)}`)
+      : error.field
+    : (error.detail ?? '');
+  const resolvedOutputSlot = error.field && error.field !== 'outputBinding'
+    ? error.field
+    : outputSlot;
   switch (error.code) {
     case 'display_name_required':
       return t('runtimeConfig.externalExecutors.comfy.validation.displayNameRequired');
@@ -715,7 +727,7 @@ function translateValidationError(
         slot: error.detail ?? '',
       });
     case 'output_node_required':
-      return t('runtimeConfig.externalExecutors.comfy.validation.outputNodeRequired', { outputSlot });
+      return t('runtimeConfig.externalExecutors.comfy.validation.outputNodeRequired', { outputSlot: resolvedOutputSlot });
     case 'output_node_missing':
       return t('runtimeConfig.externalExecutors.comfy.validation.outputNodeMissing');
     case 'output_key_required':

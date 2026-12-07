@@ -98,7 +98,7 @@ export type VrmCarrierSurfaceInput = {
     VrmRuntimeOptions,
     'loaderOverride' | 'setTimeoutFn' | 'clearTimeoutFn' | 'nowFn'
   >;
-  /** Wave 4 chunk 4-C: render target driving the alpha-mask probe. The
+  /** Render target driving the alpha-mask probe. The
    *  surface drives `capture()` from useFrame at ~10Hz throttle. */
   renderTarget: VrmRenderTarget;
 };

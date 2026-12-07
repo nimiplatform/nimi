@@ -66,15 +66,29 @@ function createMockEnv(namespace, streamTurnImpl) {
           effectiveSelections: [{
             capabilityContract: 'text.generate',
             state: 'ready',
-            contextWindowTokens: 32768,
-            reasoningInput: {
-              followsModelDefault: true,
-              supportsDisabled: true,
-              supportsRequired: true,
-              supportsAdaptive: true,
-              efforts: ['low', 'medium', 'high'],
-              supportsBudget: false,
-              presentations: ['summary', 'hidden'],
+            verificationState: 'verified',
+            capabilityProfile: {
+              contextWindowTokens: 32768,
+              wireDialect: 'llama.openai_chat',
+              inputRoles: [],
+              silentIgnoreFields: [],
+              detail: {
+                oneofKind: 'text',
+                text: {
+                  reasoning: {
+                    followsModelDefault: true,
+                    supportsDisabled: true,
+                    supportsRequired: true,
+                    supportsAdaptive: true,
+                    efforts: ['low', 'medium', 'high'],
+                    supportsBudget: false,
+                    presentations: ['summary', 'hidden'],
+                  },
+                  supportsStreaming: true,
+                  acceptedAttachmentMimes: [],
+                },
+              },
+              hints: {},
             },
             resource: {
               oneofKind: 'local',

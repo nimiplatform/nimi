@@ -877,3 +877,28 @@ test('explicit deletion and scoped clear protect artifacts another retained reco
  await historyPolicyModule.clearStudioHistoryWithPolicy({history,capabilityId:'audio.synthesize',...port});assert.deepEqual(removed,[]);assert.equal(history['audio.transcribe'][0].id,'b');
  await historyPolicyModule.clearStudioHistoryWithPolicy({history,capabilityId:null,...port});assert.deepEqual(removed,['media/shared.wav']);assert.deepEqual(history,{});
 });
+
+test('P1-C09a text history accepts application/pdf as the primary saved attachment', () => {
+  const pdfRecord = runRecord('text-pdf-only', '2026-12-06T00:00:00.000Z', {
+    capabilityId: 'text.generate',
+    result: {
+      ok: true,
+      kind: 'text',
+      summary: 'PDF summary',
+      body: 'Summarized PDF contents.',
+      charCount: 24,
+      finishReason: 'stop',
+      streamed: false,
+      sourceImage: {
+        relativePath: 'studio/text-generate-inputs/doc.pdf',
+        mediaType: 'application/pdf',
+        sizeBytes: 4096,
+        sha256: `sha256:${'a'.repeat(64)}`,
+        displayName: 'report.pdf',
+        previewSource: 'managed-asset',
+      },
+    },
+  });
+  const parsed = historyPolicyModule.parseStudioRunHistory({ 'text.generate': [pdfRecord] });
+  assert.equal(parsed['text.generate'][0].result.sourceImage.mediaType, 'application/pdf');
+});

@@ -42,15 +42,11 @@ test('Nimi Chat locates canonical text intent without owning its construction', 
     capabilityContract: 'text.generate',
     connectorRef: 'connector:text',
     requiredFeatures: ['tool.use'],
-    implementation: {
-      implementationId: 'openai',
-      driverId: 'nimillm',
-      driverDialect: 'openai',
-    },
-    providerModelTarget: {
+    target: {
       provider: 'openai',
-      providerModelId: 'gpt-test',
-      remoteModelCatalogId: 'remote-model-catalog-gpt-test',
+      modelId: 'gpt-test',
+      wireDialect: 'openai.chat_completions',
+      targetSource: 'catalog',
     },
   });
 
@@ -64,8 +60,7 @@ test('Nimi Chat recognizes a committed ChatGPT plan text route', () => {
   const cloudText = (provider: string) => createNimiCloudAIConfigCapabilityIntent({
     capabilityContract: 'text.generate',
     connectorRef: 'connector:text',
-    implementation: { implementationId: `${provider}.model.responses`, driverId: 'nimillm', driverDialect: 'openai-responses' },
-    providerModelTarget: { provider, providerModelId: 'gpt-6-luna', remoteModelCatalogId: 'remote-model-catalog-gpt-6-luna' },
+    target: { provider, modelId: 'gpt-6-luna', wireDialect: 'openai.responses', targetSource: 'catalog' },
   });
   assert.equal(desktopNimiTextIntentUsesChatGPTPlan(cloudText('openai_chatgpt_plan')), true);
   assert.equal(desktopNimiTextIntentUsesChatGPTPlan(cloudText('openai')), false);

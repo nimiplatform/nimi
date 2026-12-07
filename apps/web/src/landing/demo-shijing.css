@@ -5564,7 +5564,7 @@
 .shijing-liunian__empty { margin: 0; color: var(--shijing-text-muted); }
 
 /* ----- mingjing-events.css ----- */
-/* ── 历史事件验证 (Wave 2) ───────────────────────────────────────────────── */
+/* ── 历史事件验证 ────────────────────────────────────────────────────────── */
 
 /* Recorder: one composer bar — date picker and event input share a single
  * glass container; the add button docks at the trailing edge. */
@@ -5813,7 +5813,7 @@
 }
 
 /* ----- mingjing-reading.css ----- */
-/* ── AI 解读 (Wave 2) ─────────────────────────────────────────────────────── */
+/* ── AI 解读 ──────────────────────────────────────────────────────────────── */
 
 .shijing-mj-reading__head {
   display: flex;

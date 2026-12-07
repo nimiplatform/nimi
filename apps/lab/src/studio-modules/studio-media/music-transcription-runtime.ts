@@ -1,6 +1,7 @@
 import { beginStudioJobRecovery, StudioRecoveryWriteUnconfirmed, cleanupRejectedStudioRecoveryEntry, createRecordedStudioScenarioJobSession, isDefiniteUninvokedRunnerRejection, recoverStudioJobId, readStudioJobRecovery, restoreSavedStudioJobResult, saveStudioJobRecoveryResult, studioJobRecoverySignal } from '../../ai-studio-core/job-recovery.js';
 import { createStudioScenarioJobClient, projectStudioArtifactRunnerResult, type StudioCapabilityRuntimeContext } from '../../ai-studio-core/runtime.js';
 import type { StudioManagedArtifact } from '../../ai-studio-core/runtime-types.js';
+import { projectStudioMusicTranscriptionProfiles } from './music-capability-profile.js';
 import type { StudioMusicTranscriptionParameters } from './parameters.js';
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.music-transcription
@@ -22,11 +23,9 @@ export async function runMusicTranscribe(context: StudioCapabilityRuntimeContext
   if (!parameters?.sourceRelativePath || !parameters.sourceMimeType || !parameters.requestedFormats?.length || !parameters.requestedPart) return invalid();
   const snapshot = await client.aiConfig.get();
   const selection = snapshot.effectiveSelections.find(item => item.capabilityContract === 'music.transcribe');
-  const resource = selection?.resource;
-  const capabilities = resource?.oneofKind === 'local' ? resource.local.musicInput : undefined;
   const formats = parameters.requestedFormats; const part = parameters.requestedPart;
   const hasRange = parameters.startSeconds !== undefined || parameters.endSeconds !== undefined;
-  const profile = capabilities?.transcription?.find(item => formats.every(format => item.formats.includes(format)) && item.parts.includes(part) && (!hasRange || item.supportsRange));
+  const profile = projectStudioMusicTranscriptionProfiles(selection).find(item => formats.every(format => item.formats.includes(format)) && item.parts.includes(part) && (!hasRange || item.supportsRange));
   if (selection?.state !== 'ready' || !profile) return invalid();
   const original = await client.storage.assets.stat(parameters.sourceRelativePath);
   if (original.sizeBytes < 1 || original.sizeBytes > profile.maxSourceBytes || original.mediaType !== parameters.sourceMimeType) return invalid();

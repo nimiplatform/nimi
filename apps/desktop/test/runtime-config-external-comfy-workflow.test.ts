@@ -190,7 +190,7 @@ test('suggestComfyBindings and buildSaveExternalTargetRequest serialize txt2img 
   assert.equal(txtSuggested.inputBindings.height.nodeId, '5');
   assert.equal(txtSuggested.inputBindings.seed.nodeId, '3');
   assert.equal(txtSuggested.inputBindings.seed.randomizeWhenOmitted, true);
-  assert.equal(txtSuggested.inputBindings.reference_image.enabled, false);
+  assert.equal(txtSuggested.inputBindings['reference.image.0'].enabled, false);
   assert.equal(txtSuggested.outputBinding.nodeId, '9');
   assert.equal(txtSuggested.outputBinding.outputKey, 'images');
 
@@ -233,9 +233,9 @@ test('suggestComfyBindings and buildSaveExternalTargetRequest serialize txt2img 
   assert.equal(imgParsed.ok, true);
   if (!imgParsed.ok) return;
   const imgSuggested = suggestComfyBindings(imgParsed.workflow);
-  assert.equal(imgSuggested.inputBindings.reference_image.enabled, true);
-  assert.equal(imgSuggested.inputBindings.reference_image.nodeId, '1');
-  assert.equal(imgSuggested.inputBindings.reference_image.inputKey, 'image');
+  assert.equal(imgSuggested.inputBindings['reference.image.0'].enabled, true);
+  assert.equal(imgSuggested.inputBindings['reference.image.0'].nodeId, '1');
+  assert.equal(imgSuggested.inputBindings['reference.image.0'].inputKey, 'image');
 
   const imgBuild = buildSaveExternalTargetRequest({
     executorId: 'ext-comfy-1',
@@ -251,7 +251,7 @@ test('suggestComfyBindings and buildSaveExternalTargetRequest serialize txt2img 
   if (!imgBuild.ok) return;
   assert.deepEqual(imgBuild.request.supportedFeatures, [EXTERNAL_COMFY_FEATURE_INPUT_IMAGE]);
   if (imgBuild.request.spec.oneofKind === 'comfyWorkflow') {
-    const refBinding = imgBuild.request.spec.comfyWorkflow.inputBindings.find((b) => b.logicalField === 'reference_image');
+    const refBinding = imgBuild.request.spec.comfyWorkflow.inputBindings.find((b) => b.logicalField === 'reference.image.0');
     assert.equal(refBinding?.valueType, ExternalComfyValueType.IMAGE_REF);
     assert.equal(refBinding?.nodeId, '1');
     assert.equal(refBinding?.inputKey, 'image');
@@ -316,7 +316,7 @@ test('buildSaveExternalTargetRequest rejects linked slots, duplicate slots, and 
         apiPromptJson: SAMPLE_IMG2IMG_WORKFLOW_JSON,
         inputBindings: [
           { logicalField: 'prompt', nodeId: '6', inputKey: 'text', valueType: ExternalComfyValueType.STRING, required: true, randomizeWhenOmitted: false },
-          { logicalField: 'reference_image', nodeId: '1', inputKey: 'image', valueType: ExternalComfyValueType.IMAGE_REF, required: false, randomizeWhenOmitted: false },
+          { logicalField: 'reference.image.0', nodeId: '1', inputKey: 'image', valueType: ExternalComfyValueType.IMAGE_REF, required: false, randomizeWhenOmitted: false },
         ],
         outputBindings: [
           { outputSlot: EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_IMAGE, nodeId: '9', outputKey: 'images', expectedMimeType: 'image/png', required: true },
@@ -327,14 +327,14 @@ test('buildSaveExternalTargetRequest rejects linked slots, duplicate slots, and 
   };
   const hydrated = createDraftFromExternalTarget(existingTarget);
   assert.equal(hydrated.targetId, 'target-img2img-01');
-  assert.equal(hydrated.inputBindings.reference_image.enabled, true);
+  assert.equal(hydrated.inputBindings['reference.image.0'].enabled, true);
   assert.deepEqual(computeSupportedFeaturesForComfyDraft(hydrated, existingTarget.supportedFeatures), [EXTERNAL_COMFY_FEATURE_INPUT_IMAGE]);
 
   const toggledOffDraft = {
     ...hydrated,
     inputBindings: {
       ...hydrated.inputBindings,
-      reference_image: { ...hydrated.inputBindings.reference_image, enabled: false },
+      'reference.image.0': { ...hydrated.inputBindings['reference.image.0'], enabled: false },
     },
   };
   const updated = buildSaveExternalTargetRequest({
@@ -398,7 +398,7 @@ test('suggestComfyBindings and buildSaveExternalTargetRequest support video.gene
   assert.equal(suggestedSaveVideo.inputBindings.duration_sec.enabled, true);
   assert.equal(suggestedSaveVideo.inputBindings.duration_sec.nodeId, '9');
   assert.equal(suggestedSaveVideo.inputBindings.duration_sec.inputKey, 'duration');
-  assert.equal(suggestedSaveVideo.inputBindings.reference_image.enabled, true);
+  assert.equal(suggestedSaveVideo.inputBindings['reference.image.0'].enabled, true);
   assert.equal(suggestedSaveVideo.outputBinding.nodeId, '9');
   assert.equal(suggestedSaveVideo.outputBinding.outputKey, 'images');
   assert.equal(suggestedSaveVideo.outputBinding.expectedMimeType, 'video/mp4');
@@ -622,4 +622,257 @@ test('Home navigation validates externalExecutors runtime destinations strictly'
 
   assert.throws(() => validateHomeDestination({ id: 'runtime', runtime: { page: 'externalExecutors', section: 'models' } }));
   assert.throws(() => validateHomeDestination({ id: 'runtime', runtime: { page: 'aiSettings', executorId: 'ext-1' } }));
+});
+
+test('P1-4 Comfy rename roundtrip preserves canonical slots (reference.image.0..N, mask, control, first/last frame, audio/video) and same-name fan-out, and derives input.image + input.mask', () => {
+  const richWorkflowJson = JSON.stringify({
+    '1': { class_type: 'CLIPTextEncode', inputs: { text: 'primary prompt' } },
+    '2': { class_type: 'CLIPTextEncode', inputs: { text: 'secondary fan-out prompt' } },
+    '10': { class_type: 'LoadImage', inputs: { image: 'ref0_a.png' } },
+    '11': { class_type: 'LoadImage', inputs: { image: 'ref0_b.png' } },
+    '12': { class_type: 'LoadImage', inputs: { image: 'ref1.png' } },
+    '13': { class_type: 'LoadImage', inputs: { image: 'mask.png' } },
+    '14': { class_type: 'LoadImage', inputs: { image: 'control.png' } },
+    '15': { class_type: 'LoadImage', inputs: { image: 'first.png' } },
+    '16': { class_type: 'LoadImage', inputs: { image: 'last.png' } },
+    '17': { class_type: 'LoadAudio', inputs: { audio: 'guide.wav' } },
+    '18': { class_type: 'LoadVideo', inputs: { video: 'clip.mp4' } },
+    '20': { class_type: 'SaveImage', inputs: { images: ['1', 0] } },
+  });
+
+  const existingCanonicalBindings = [
+    { logicalField: 'prompt', nodeId: '1', inputKey: 'text', valueType: ExternalComfyValueType.STRING, required: true, randomizeWhenOmitted: false },
+    { logicalField: 'prompt', nodeId: '2', inputKey: 'text', valueType: ExternalComfyValueType.STRING, required: true, randomizeWhenOmitted: false },
+    { logicalField: 'reference.image.0', nodeId: '10', inputKey: 'image', valueType: ExternalComfyValueType.IMAGE_REF, required: true, randomizeWhenOmitted: false },
+    { logicalField: 'reference.image.0', nodeId: '11', inputKey: 'image', valueType: ExternalComfyValueType.IMAGE_REF, required: false, randomizeWhenOmitted: false },
+    { logicalField: 'reference.image.1', nodeId: '12', inputKey: 'image', valueType: ExternalComfyValueType.IMAGE_REF, required: false, randomizeWhenOmitted: false },
+    { logicalField: 'mask.image', nodeId: '13', inputKey: 'image', valueType: ExternalComfyValueType.IMAGE_REF, required: false, randomizeWhenOmitted: false },
+    { logicalField: 'control.image', nodeId: '14', inputKey: 'image', valueType: ExternalComfyValueType.IMAGE_REF, required: false, randomizeWhenOmitted: false },
+    { logicalField: 'first_frame.image', nodeId: '15', inputKey: 'image', valueType: ExternalComfyValueType.IMAGE_REF, required: false, randomizeWhenOmitted: false },
+    { logicalField: 'last_frame.image', nodeId: '16', inputKey: 'image', valueType: ExternalComfyValueType.IMAGE_REF, required: false, randomizeWhenOmitted: false },
+    { logicalField: 'reference.audio.0', nodeId: '17', inputKey: 'audio', valueType: ExternalComfyValueType.AUDIO_REF, required: false, randomizeWhenOmitted: false },
+    { logicalField: 'reference.video.0', nodeId: '18', inputKey: 'video', valueType: ExternalComfyValueType.VIDEO_REF, required: false, randomizeWhenOmitted: false },
+  ];
+
+  const existingOutputBindings = [
+    { outputSlot: EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_IMAGE, nodeId: '20', outputKey: 'images', expectedMimeType: 'image/png', required: true },
+    { outputSlot: 'preview', nodeId: '20', outputKey: 'preview_images', expectedMimeType: 'image/webp', required: false },
+  ];
+
+  const existingTarget: ExternalTarget = {
+    targetId: 'target-comfy-rich-1',
+    executorId: 'ext-comfy-v2',
+    displayName: 'Original Rich Comfy Workflow',
+    capabilityContract: EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE,
+    supportedFeatures: [EXTERNAL_COMFY_FEATURE_INPUT_IMAGE, 'input.mask'],
+    contentSha256: 'c'.repeat(64),
+    spec: {
+      oneofKind: 'comfyWorkflow',
+      comfyWorkflow: {
+        apiPromptJson: richWorkflowJson,
+        inputBindings: existingCanonicalBindings,
+        outputBindings: existingOutputBindings,
+        requiredNodeClasses: ['CLIPTextEncode', 'LoadAudio', 'LoadImage', 'LoadVideo', 'SaveImage'],
+      },
+    },
+  };
+
+  const draft = createDraftFromExternalTarget(existingTarget);
+  assert.equal(draft.inputBindings['reference.image.0'].enabled, true, 'canonical reference.image.0 hydrates directly into the canonical editor slot');
+  assert.equal(draft.inputBindings['reference.image.0'].required, true, 'scalar required constraint is preserved across hydration');
+  assert.deepEqual(
+    computeSupportedFeaturesForComfyDraft(draft, existingTarget.supportedFeatures),
+    ['input.image', 'input.mask'],
+  );
+
+  // Rename only -> all canonical slots, fan-out bindings, and secondary outputs must survive verbatim.
+  const renamed = buildSaveExternalTargetRequest({
+    executorId: 'ext-comfy-v2',
+    draft: {
+      ...draft,
+      displayName: 'Renamed Rich Comfy Workflow',
+    },
+    preservedFeatures: existingTarget.supportedFeatures,
+  });
+  assert.equal(renamed.ok, true);
+  if (!renamed.ok) return;
+  assert.equal(renamed.request.displayName, 'Renamed Rich Comfy Workflow');
+  assert.deepEqual(renamed.request.supportedFeatures, ['input.image', 'input.mask']);
+  assert.equal(renamed.request.spec.oneofKind, 'comfyWorkflow');
+  if (renamed.request.spec.oneofKind === 'comfyWorkflow') {
+    assert.deepEqual(renamed.request.spec.comfyWorkflow.inputBindings, existingCanonicalBindings);
+    assert.deepEqual(renamed.request.spec.comfyWorkflow.outputBindings, existingOutputBindings);
+  }
+});
+
+test('Comfy editor roundtrips unedited scalar constraints (required/min/max) and reports preserved slot names on validation errors', () => {
+  const workflowWithBounds = JSON.stringify({
+    '1': { class_type: 'CLIPTextEncode', inputs: { text: 'hello' } },
+    '2': { class_type: 'EmptyLatentImage', inputs: { width: 1024, height: 1024 } },
+    '3': { class_type: 'LoadImage', inputs: { image: 'control.png' } },
+    '9': { class_type: 'SaveImage', inputs: { images: ['1', 0] } },
+  });
+  const constrainedTarget: ExternalTarget = {
+    targetId: 'target-constrained-1',
+    executorId: 'ext-comfy-v2',
+    displayName: 'Constrained Workflow',
+    capabilityContract: EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE,
+    supportedFeatures: [EXTERNAL_COMFY_FEATURE_INPUT_IMAGE],
+    contentSha256: 'd'.repeat(64),
+    spec: {
+      oneofKind: 'comfyWorkflow',
+      comfyWorkflow: {
+        apiPromptJson: workflowWithBounds,
+        inputBindings: [
+          { logicalField: 'prompt', nodeId: '1', inputKey: 'text', valueType: ExternalComfyValueType.STRING, required: true, randomizeWhenOmitted: false },
+          { logicalField: 'width', nodeId: '2', inputKey: 'width', valueType: ExternalComfyValueType.INT64, required: true, minInt: '512', maxInt: '2048', randomizeWhenOmitted: false },
+          { logicalField: 'height', nodeId: '2', inputKey: 'height', valueType: ExternalComfyValueType.INT64, required: false, minFloat: 256, maxFloat: 4096, randomizeWhenOmitted: false },
+          { logicalField: 'control.image', nodeId: '3', inputKey: 'image', valueType: ExternalComfyValueType.IMAGE_REF, required: true, randomizeWhenOmitted: false },
+        ],
+        outputBindings: [
+          { outputSlot: EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_IMAGE, nodeId: '9', outputKey: 'images', expectedMimeType: 'image/png', required: true },
+        ],
+        requiredNodeClasses: ['CLIPTextEncode', 'EmptyLatentImage', 'LoadImage', 'SaveImage'],
+      },
+    },
+  };
+
+  const hydrated = createDraftFromExternalTarget(constrainedTarget);
+  const resaved = buildSaveExternalTargetRequest({
+    executorId: 'ext-comfy-v2',
+    draft: { ...hydrated, displayName: 'Constrained Workflow Renamed' },
+    preservedFeatures: constrainedTarget.supportedFeatures,
+  });
+  assert.equal(resaved.ok, true);
+  if (resaved.ok && resaved.request.spec.oneofKind === 'comfyWorkflow') {
+    const width = resaved.request.spec.comfyWorkflow.inputBindings.find((b) => b.logicalField === 'width');
+    const height = resaved.request.spec.comfyWorkflow.inputBindings.find((b) => b.logicalField === 'height');
+    assert.equal(width?.required, true);
+    assert.equal(width?.minInt, '512');
+    assert.equal(width?.maxInt, '2048');
+    assert.equal(height?.minFloat, 256);
+    assert.equal(height?.maxFloat, 4096);
+  }
+
+  // Replacing the workflow JSON without node '3' must report the exact preserved slot name 'control.image'.
+  const missingPreservedNode = buildSaveExternalTargetRequest({
+    executorId: 'ext-comfy-v2',
+    draft: {
+      ...hydrated,
+      apiPromptJson: JSON.stringify({
+        '1': { class_type: 'CLIPTextEncode', inputs: { text: 'hello' } },
+        '2': { class_type: 'EmptyLatentImage', inputs: { width: 1024, height: 1024 } },
+        '9': { class_type: 'SaveImage', inputs: { images: ['1', 0] } },
+      }),
+    },
+    preservedFeatures: constrainedTarget.supportedFeatures,
+  });
+  assert.equal(missingPreservedNode.ok, false);
+  if (!missingPreservedNode.ok) {
+    const err = missingPreservedNode.errors.find((item) => item.code === 'input_node_missing');
+    assert.equal(err?.field, 'control.image');
+  }
+});
+
+test('Comfy rename-only roundtrip losslessly preserves preview outputSlot, empty expectedMimeType (primary & secondary), and prompt.required=false while defaults apply only to new workflows', () => {
+  const workflowJson = JSON.stringify({
+    '1': { class_type: 'CLIPTextEncode', inputs: { text: 'optional prompt' } },
+    '8': { class_type: 'PreviewImage', inputs: { images: ['1', 0] } },
+    '9': { class_type: 'PreviewImage', inputs: { images: ['1', 0] } },
+  });
+  const originalComfySpec = {
+    apiPromptJson: workflowJson,
+    inputBindings: [
+      {
+        logicalField: 'prompt',
+        nodeId: '1',
+        inputKey: 'text',
+        valueType: ExternalComfyValueType.STRING,
+        required: false,
+        randomizeWhenOmitted: false,
+      },
+    ],
+    outputBindings: [
+      {
+        outputSlot: 'preview',
+        nodeId: '8',
+        outputKey: 'images',
+        expectedMimeType: '',
+        required: true,
+      },
+      {
+        outputSlot: 'preview_secondary',
+        nodeId: '9',
+        outputKey: 'images',
+        expectedMimeType: '',
+        required: false,
+      },
+    ],
+    requiredNodeClasses: ['CLIPTextEncode', 'PreviewImage'],
+  };
+  const existingTarget: ExternalTarget = {
+    targetId: 'target-comfy-lossless-1',
+    executorId: 'ext-comfy-v2',
+    displayName: 'Original Preview Workflow',
+    capabilityContract: EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE,
+    supportedFeatures: [],
+    contentSha256: 'e'.repeat(64),
+    spec: {
+      oneofKind: 'comfyWorkflow',
+      comfyWorkflow: originalComfySpec,
+    },
+  };
+
+  // Existing workflow: draft -> rename displayName only -> save MUST preserve the execution contract byte-for-byte.
+  const draft = createDraftFromExternalTarget(existingTarget);
+  assert.equal(draft.inputBindings.prompt.required, false);
+  assert.equal(draft.outputBinding.outputSlot, 'preview');
+  assert.equal(draft.outputBinding.expectedMimeType, '');
+  assert.equal(draft.preservedOutputBindings?.[0]?.expectedMimeType, '');
+
+  const renamed = buildSaveExternalTargetRequest({
+    executorId: 'ext-comfy-v2',
+    draft: {
+      ...draft,
+      displayName: 'Renamed Preview Workflow',
+    },
+    preservedFeatures: existingTarget.supportedFeatures,
+  });
+  assert.equal(renamed.ok, true);
+  if (!renamed.ok) return;
+  assert.equal(renamed.request.targetId, 'target-comfy-lossless-1');
+  assert.equal(renamed.request.displayName, 'Renamed Preview Workflow');
+  assert.equal(renamed.request.spec.oneofKind, 'comfyWorkflow');
+  if (renamed.request.spec.oneofKind === 'comfyWorkflow') {
+    assert.deepEqual(renamed.request.spec.comfyWorkflow, originalComfySpec);
+    assert.equal(
+      JSON.stringify(renamed.request.spec.comfyWorkflow),
+      JSON.stringify(originalComfySpec),
+    );
+  }
+
+  // New workflow (empty targetId): defaults STILL apply for outputSlot, empty expectedMimeType, and prompt.required=true.
+  const newWorkflow = buildSaveExternalTargetRequest({
+    executorId: 'ext-comfy-v2',
+    draft: {
+      ...createEmptyComfyTargetFormDraft(EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE),
+      displayName: 'Brand New Workflow',
+      apiPromptJson: workflowJson,
+      inputBindings: {
+        ...createEmptyComfyTargetFormDraft(EXTERNAL_COMFY_CAPABILITY_IMAGE_GENERATE).inputBindings,
+        prompt: { enabled: true, nodeId: '1', inputKey: 'text', randomizeWhenOmitted: false },
+      },
+      outputBinding: {
+        nodeId: '8',
+        outputKey: 'images',
+        expectedMimeType: '',
+      },
+    },
+  });
+  assert.equal(newWorkflow.ok, true);
+  if (newWorkflow.ok && newWorkflow.request.spec.oneofKind === 'comfyWorkflow') {
+    assert.equal(newWorkflow.request.spec.comfyWorkflow.inputBindings[0]?.required, true);
+    assert.equal(newWorkflow.request.spec.comfyWorkflow.outputBindings[0]?.outputSlot, EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_IMAGE);
+    assert.equal(newWorkflow.request.spec.comfyWorkflow.outputBindings[0]?.expectedMimeType, 'image/png');
+  }
 });

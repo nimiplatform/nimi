@@ -164,8 +164,6 @@ export const cloudModelCatalog: Readonly<Record<string, readonly DemoCloudModel[
     {"label":"eleven_english_sts_v2","id":"eleven_english_sts_v2","capabilities":["audio.synthesize","voice.create"]},
     {"label":"eleven_ttv_v3","id":"eleven_ttv_v3","capabilities":["audio.synthesize","voice.create"]},
     {"label":"eleven_multilingual_ttv_v2","id":"eleven_multilingual_ttv_v2","capabilities":["audio.synthesize","voice.create"]},
-    {"label":"scribe_v2","id":"scribe_v2","capabilities":["audio.transcribe"]},
-    {"label":"scribe_v2_realtime","id":"scribe_v2_realtime","capabilities":["audio.transcribe"]},
   ],
   "fireworks": [
     {"label":"accounts/fireworks/models/kimi-k3p1-pro","id":"accounts/fireworks/models/kimi-k3p1-pro","capabilities":["text.generate"]},
@@ -487,8 +485,6 @@ export const cloudModelCatalog: Readonly<Record<string, readonly DemoCloudModel[
     {"label":"step-1-256k","id":"step-1-256k","capabilities":["text.generate"]},
     {"label":"step-1o-turbo-vision","id":"step-1o-turbo-vision","capabilities":["text.generate"]},
     {"label":"step-tts-2","id":"step-tts-2","capabilities":["audio.synthesize","voice.create"]},
-    {"label":"step-1x-edit","id":"step-1x-edit","capabilities":["image.generate"]},
-    {"label":"step-2x-large","id":"step-2x-large","capabilities":["image.generate"]},
   ],
   "together": [
     {"label":"deepseek-ai/DeepSeek-V4-Pro-0813","id":"deepseek-ai/DeepSeek-V4-Pro-0813","capabilities":["text.generate"]},

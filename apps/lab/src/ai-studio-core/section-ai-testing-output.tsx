@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Button, Dialog, DialogContent, DialogTitle, IconButton, nimiToast, Tooltip } from '@nimiplatform/kit/ui';
 import { Copy as CopyIcon, Download as DownloadIcon, Maximize2, X } from 'lucide-react';
 import { useAIStudioHost, type AIStudioHostPort, type StudioTextExportResult } from './host-context.js';
+import type { NimiExecutionDiagnostic, NimiRejectionLayer } from '@nimiplatform/sdk/types';
 import type { StudioCapabilityRunResult, StudioEmbeddingRetrieval } from './runtime-types.js';
 import { studioNonSuccessReasonTitle, type StudioTranslate } from './non-success-presentation.js';
 import {
@@ -117,6 +118,68 @@ export function KnownJobNotice({ jobId, recoveryCleanupUnconfirmed }: {
   </>;
 }
 
+const DIAGNOSTIC_LAYER_LABEL_KEY: Readonly<Record<NimiRejectionLayer, string>> = Object.freeze({
+  config_or_routing: 'Studio.result.diagnostic.layerConfigOrRouting',
+  custody_or_input: 'Studio.result.diagnostic.layerCustodyOrInput',
+  dialect_surface: 'Studio.result.diagnostic.layerDialectSurface',
+  upstream_or_engine: 'Studio.result.diagnostic.layerUpstreamOrEngine',
+  wire_decode: 'Studio.result.diagnostic.layerWireDecode',
+  transport: 'Studio.result.diagnostic.layerTransport',
+});
+
+export function ExecutionDiagnosticSummary({ diagnostic }: {
+  readonly diagnostic?: NimiExecutionDiagnostic;
+}) {
+  const { translate: t } = useAIStudioHost();
+  if (!diagnostic) return null;
+  const layerLabelKey = DIAGNOSTIC_LAYER_LABEL_KEY[diagnostic.layer];
+  const layerText = layerLabelKey ? t(layerLabelKey) : diagnostic.layer;
+  return (
+    <dl className="studio-diag__grid" data-testid="studio-execution-diagnostic" aria-label={t('Studio.result.diagnostic.title')}>
+      <div>
+        <dt>{t('Studio.result.diagnostic.layer')}</dt>
+        <dd>{layerText}</dd>
+      </div>
+      {diagnostic.dialect ? (
+        <div>
+          <dt>{t('Studio.result.diagnostic.dialect')}</dt>
+          <dd><code>{diagnostic.dialect}</code></dd>
+        </div>
+      ) : null}
+      {diagnostic.field ? (
+        <div>
+          <dt>{t('Studio.result.diagnostic.field')}</dt>
+          <dd><code>{diagnostic.field}</code></dd>
+        </div>
+      ) : null}
+      {diagnostic.upstreamStatus !== undefined ? (
+        <div>
+          <dt>{t('Studio.result.diagnostic.upstreamStatus')}</dt>
+          <dd><code>{String(diagnostic.upstreamStatus)}</code></dd>
+        </div>
+      ) : null}
+      {diagnostic.upstreamCode ? (
+        <div>
+          <dt>{t('Studio.result.diagnostic.upstreamCode')}</dt>
+          <dd><code>{diagnostic.upstreamCode}</code></dd>
+        </div>
+      ) : null}
+      {diagnostic.upstreamMessage ? (
+        <div>
+          <dt>{t('Studio.result.diagnostic.upstreamMessage')}</dt>
+          <dd>{diagnostic.upstreamMessage}</dd>
+        </div>
+      ) : null}
+      {diagnostic.retryable !== undefined ? (
+        <div>
+          <dt>{t('Studio.result.diagnostic.retryable')}</dt>
+          <dd>{t(diagnostic.retryable ? 'Studio.result.diagnostic.retryableYes' : 'Studio.result.diagnostic.retryableNo')}</dd>
+        </div>
+      ) : null}
+    </dl>
+  );
+}
+
 export function EmbeddingResultBody({ spaceId, retrieval }: { readonly spaceId?: string; readonly retrieval?: StudioEmbeddingRetrieval }) {
   const { translate: t } = useAIStudioHost();
   return (
@@ -161,6 +224,12 @@ export function formatNonSuccessOutput(
     result.diagnostics?.traceId ? `Trace: ${result.diagnostics.traceId}` : '',
     result.diagnostics?.retryable !== undefined ? `Retryable: ${String(result.diagnostics.retryable)}` : '',
     result.diagnostics?.source ? `Source: ${result.diagnostics.source}` : '',
+    result.diagnostics?.diagnostic ? `Layer: ${result.diagnostics.diagnostic.layer}` : '',
+    result.diagnostics?.diagnostic?.dialect ? `Dialect: ${result.diagnostics.diagnostic.dialect}` : '',
+    result.diagnostics?.diagnostic?.field ? `Field: ${result.diagnostics.diagnostic.field}` : '',
+    result.diagnostics?.diagnostic?.upstreamStatus !== undefined ? `Upstream status: ${result.diagnostics.diagnostic.upstreamStatus}` : '',
+    result.diagnostics?.diagnostic?.upstreamCode ? `Upstream code: ${result.diagnostics.diagnostic.upstreamCode}` : '',
+    result.diagnostics?.diagnostic?.upstreamMessage ? `Upstream message: ${result.diagnostics.diagnostic.upstreamMessage}` : '',
   ].filter(Boolean).join('\n');
 }
 

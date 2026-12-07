@@ -150,7 +150,6 @@
       "emptyHint": "Choose the tool call or structured output test in Parameters.",
       "footnote": "Runs through the current text.generate App AIConfig. Only the fixed, side-effect-free test tool can run.",
       "scenario": "Test",
-      "unavailableCombination": "Choose a scenario and delivery mode supported by the selected model.",
       "toolScenario": "Tool call with a matching ToolResult",
       "structuredScenario": "Structured output with a fixed JSON Schema",
       "delivery": "Delivery",

@@ -21,7 +21,9 @@ import {
   projectStudioArtifactRunnerResult,
   type StudioCapabilityRuntimeContext,
 } from '../../ai-studio-core/runtime.js';
+import { projectStudioMusicCapabilities } from './music-capability-profile.js';
 import {
+  studioImageInputs,
   studioVideoInput,
   type StudioImageGenerationParameters,
   type StudioMusicGenerationParameters,
@@ -51,12 +53,10 @@ async function runImageGenerate(context: StudioCapabilityRuntimeContext) {
   }
   if (!context.prompt) return inputRequired(context);
   const parameters = context.input.parameters as StudioImageGenerationParameters | undefined;
-  if (parameters?.referenceImage?.trim() && parameters.referenceImageArtifactId?.trim()) {
-    return context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('Studio.parameters.imageReferenceExclusive'));
-  }
 	if ((parameters?.controlImageArtifactId || parameters?.controlType !== undefined || parameters?.controlStrength !== undefined) && (!parameters?.controlImageArtifactId || !parameters?.controlType)) {
 		return context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('Studio.parameters.controlImageRequired'));
 	}
+  const inputs = studioImageInputs(parameters);
   const result = await context.host.runners.imageGenerate({
     runtime: { ai: createStudioScenarioJobClient(context) },
     appId: context.host.appId,
@@ -68,19 +68,11 @@ async function runImageGenerate(context: StudioCapabilityRuntimeContext) {
     ...(parameters?.aspectRatio !== undefined ? { aspectRatio: parameters.aspectRatio } : {}),
     ...(parameters?.quality !== undefined ? { quality: parameters.quality } : {}),
     ...(parameters?.style !== undefined ? { style: parameters.style } : {}),
-    ...(parameters?.referenceImage !== undefined ? { referenceImages: [parameters.referenceImage] } : {}),
-    ...(parameters?.referenceImageArtifactId !== undefined ? { referenceImageArtifactId: parameters.referenceImageArtifactId } : {}),
-    ...(parameters?.mask !== undefined ? { mask: parameters.mask } : {}),
-    ...(parameters?.maskArtifactId !== undefined ? { maskArtifactId: parameters.maskArtifactId } : {}),
+    ...(inputs.length > 0 ? { inputs } : {}),
     ...(parameters?.complexity !== undefined ? { complexity: parameters.complexity } : {}),
     ...(parameters?.outputFormat !== undefined ? { outputFormat: parameters.outputFormat } : {}),
-    ...(parameters?.markup !== undefined ? { markup: parameters.markup } : {}),
-    ...(parameters?.markupArtifactId !== undefined ? { markupArtifactId: parameters.markupArtifactId } : {}),
     ...(parameters?.frameCount !== undefined ? { frameCount: parameters.frameCount } : {}),
     ...(parameters?.frameDurationMs !== undefined ? { frameDurationMs: parameters.frameDurationMs } : {}),
-    ...(parameters?.controlImageArtifactId && parameters.controlType ? {
-      controlImage: { imageArtifactId: parameters.controlImageArtifactId, type: parameters.controlType, ...(parameters.controlStrength === undefined ? {} : { strength: parameters.controlStrength }) },
-    } : {}),
     scenarioId: context.scenarioId,
     surfaceId: context.host.surfaceId,
     observationSignal: context.input.observationSignal,
@@ -111,8 +103,7 @@ async function runMusicGenerate(context: StudioCapabilityRuntimeContext) {
   if (!context.prompt) return inputRequired(context);
   const snapshot = await context.host.client.aiConfig.get();
   const selected = snapshot.effectiveSelections.find((item) => item.capabilityContract === 'music.generate');
-  const resource = selected?.resource;
-  const capabilities = resource?.oneofKind === 'local' ? resource.local.musicInput : resource?.oneofKind === 'cloud' ? resource.cloud.target?.musicInput : undefined;
+  const capabilities = projectStudioMusicCapabilities(selected);
   const profile = capabilities?.generation.find((item) => item.scoreMode === (parameters?.scoreRelativePath ? 'required' : 'unsupported'));
   if (selected?.state !== 'ready' || !profile) return context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('Music.configureInputs'));
   if (profile.lyricsMode === 'required' && !lyrics.trim()) return context.host.nonSuccess(context.capability, 'input-invalid', context.host.translate('Music.lyricsRequired'));
@@ -179,7 +170,7 @@ async function runVideoGenerate(context: StudioCapabilityRuntimeContext) {
     mode,
     prompt: context.prompt,
     ...(parameters?.negativePrompt !== undefined ? { negativePrompt: parameters.negativePrompt } : {}),
-    ...(input.content.length > 0 ? { content: input.content } : {}),
+    ...(input.inputs.length > 0 ? { inputs: input.inputs } : {}),
     options: videoGenerationOptions(parameters),
     scenarioId: context.scenarioId,
     surfaceId: context.host.surfaceId,
@@ -207,7 +198,7 @@ function videoGenerationOptions(parameters: StudioVideoGenerationParameters | un
   return {
     ...(parameters.resolution !== undefined ? { resolution: parameters.resolution } : {}),
     ...(parameters.ratio !== undefined ? { ratio: parameters.ratio } : {}),
-    ...(parameters.durationSec !== undefined ? { durationSec: parameters.durationSec } : {}),
+    ...(parameters.durationSeconds !== undefined ? { durationSeconds: parameters.durationSeconds } : {}),
     ...(parameters.frames !== undefined ? { frames: parameters.frames } : {}),
     ...(parameters.fps !== undefined ? { fps: parameters.fps } : {}),
     ...(parameters.seed !== undefined ? { seed: parameters.seed } : {}),
@@ -215,8 +206,6 @@ function videoGenerationOptions(parameters: StudioVideoGenerationParameters | un
     ...(parameters.watermark !== undefined ? { watermark: parameters.watermark } : {}),
     ...(parameters.generateAudio !== undefined ? { generateAudio: parameters.generateAudio } : {}),
     ...(parameters.draft !== undefined ? { draft: parameters.draft } : {}),
-    ...(parameters.serviceTier !== undefined ? { serviceTier: parameters.serviceTier } : {}),
-    ...(parameters.executionExpiresAfterSec !== undefined ? { executionExpiresAfterSec: parameters.executionExpiresAfterSec } : {}),
     ...(parameters.returnLastFrame !== undefined ? { returnLastFrame: parameters.returnLastFrame } : {}),
   };
 }

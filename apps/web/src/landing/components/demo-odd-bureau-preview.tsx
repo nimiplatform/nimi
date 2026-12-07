@@ -2195,6 +2195,9 @@ type AIConfigIntent = NonNullable<SurfaceProps['capabilities']>[number];
 type EffectiveSelection = NonNullable<SurfaceProps['effectiveSelections']>[number];
 type ListOptions = NonNullable<SurfaceProps['listOptions']>;
 type OptionsResult = Awaited<ReturnType<ListOptions>>;
+type LocalLoadoutOption = Extract<OptionsResult, { kind: 'local-loadouts' }>['options'][number];
+type CloudConnectorOption = Extract<OptionsResult, { kind: 'cloud-connectors' }>['options'][number];
+type CloudTargetOption = Extract<OptionsResult, { kind: 'cloud-targets' }>['options'][number];
 type Overwrite = NonNullable<SurfaceProps['onOverwrite']>;
 const CONTRACTS = ['vision.locate', 'text.generate', 'audio.synthesize'];
 const DEMO_CLOUD_CONNECTOR_REF = 'demo-connector:odd-bureau';
@@ -2203,6 +2206,11 @@ const DEMO_IMPLEMENTATION = {
   driverId: 'demo',
   driverDialect: 'demo/local/v1',
 } as const;
+const DEMO_CLOUD_WIRE_DIALECTS: Readonly<Record<string, string>> = {
+  'vision.locate': 'openai.chat_completions',
+  'text.generate': 'openai.chat_completions',
+  'audio.synthesize': 'openai.audio_speech',
+};
 const LOCAL_LABELS = (t: PreviewTranslate): Record<string, string> => ({
   'vision.locate': t('oddBureau.workspace.localVisualLocalization'),
   'text.generate': t('oddBureau.workspace.localTextModel'),
@@ -2213,32 +2221,35 @@ const CLOUD_LABELS = (t: PreviewTranslate): Record<string, string> => ({
   'text.generate': t('oddBureau.workspace.cloudTextModel'),
   'audio.synthesize': t('oddBureau.workspace.cloudSpeechSynthesis'),
 });
-const localLoadout = (capability: string, t: PreviewTranslate) => ({
+const localLoadout = (capability: string, t: PreviewTranslate): LocalLoadoutOption => ({
   loadoutRef: `demo-loadout:${capability}`,
   label: LOCAL_LABELS(t)[capability] ?? capability,
   capabilityContract: capability,
   implementation: DEMO_IMPLEMENTATION,
   implementationSupportedFeatures: [],
   configuredFeatures: [],
-  textBehaviors: [],
-  state: 'ready' as const,
+  state: 'ready',
   reasons: [],
 });
-const cloudConnector = (t: PreviewTranslate) => ({
+const cloudConnector = (t: PreviewTranslate): CloudConnectorOption => ({
   connectorRef: DEMO_CLOUD_CONNECTOR_REF,
   label: t('oddBureau.workspace.nimiCloud'),
   provider: 'demo',
-  state: 'ready' as const,
+  state: 'ready',
   reasons: [],
 });
-const cloudTarget = (capability: string, t: PreviewTranslate) => ({
+const cloudTarget = (capability: string, t: PreviewTranslate): CloudTargetOption => ({
   connectorRef: DEMO_CLOUD_CONNECTOR_REF,
   label: CLOUD_LABELS(t)[capability] ?? capability,
   capabilityContract: capability,
-  implementation: DEMO_IMPLEMENTATION,
-  providerModelTarget: { model: `demo-${capability}` },
+  target: {
+    provider: 'demo',
+    modelId: `demo-${capability}`,
+    wireDialect: DEMO_CLOUD_WIRE_DIALECTS[capability] ?? 'openai.chat_completions',
+    targetSource: 'catalog',
+  },
   supportedFeatures: [],
-  state: 'ready' as const,
+  state: 'ready',
   reasons: [],
 });
 const effectiveSelectionsFor = (

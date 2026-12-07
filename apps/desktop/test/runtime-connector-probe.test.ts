@@ -17,7 +17,7 @@ import {
 } from '../src/shell/renderer/infra/sdk/desktop-nimi-client-session';
 import { ReasonCode } from '@nimiplatform/sdk/types';
 import { Runtime } from '@nimiplatform/sdk/runtime';
-import { ConnectorAuthKind } from '@nimiplatform/sdk/runtime/generated';
+import { ConnectorAuthKind, ConnectorKind } from '@nimiplatform/sdk/runtime/generated';
 import { type ProviderCatalogEntry } from '@nimiplatform/sdk/runtime/wire-types';
 import {
   CreateConnectorResponse,
@@ -85,7 +85,7 @@ function createConnectorProbeResponse(provider = 'openai'): { responseBytesBase6
         hasCredential: true,
         ownerType: 0,
         ownerId: '',
-        kind: 2,
+        kind: ConnectorKind.REMOTE_MANAGED,
         status: 1,
         authKind: 1,
         providerAuthProfile: provider === 'openai_chatgpt_plan' ? 'openai_chatgpt_plan' : '',
@@ -201,12 +201,15 @@ const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     runtimePlane: 'cloud',
     executionModule: 'cloud',
     managedSupported: true,
-    inventoryMode: 'dynamic_endpoint',
     inlineSupported: true,
     supportsOssMediaStorage: false,
     supportsSvgAuthor: false,
     supportsAzureDeployments: false,
     supportsBedrockInvocations: false,
+    supportsLiveDiscovery: true,
+    supportsDirectModelId: true,
+    defaultWireDialectByCapability: { 'text.generate': 'openai.chat_completions' },
+    selectableDialects: [],
   },
   {
     provider: 'deepseek',
@@ -215,12 +218,15 @@ const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     runtimePlane: 'cloud',
     executionModule: 'cloud',
     managedSupported: true,
-    inventoryMode: 'static_source',
     inlineSupported: true,
     supportsOssMediaStorage: false,
     supportsSvgAuthor: false,
     supportsAzureDeployments: false,
     supportsBedrockInvocations: false,
+    supportsLiveDiscovery: false,
+    supportsDirectModelId: true,
+    defaultWireDialectByCapability: { 'text.generate': 'openai.chat_completions' },
+    selectableDialects: [],
   },
   {
     provider: 'gemini',
@@ -229,12 +235,15 @@ const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     runtimePlane: 'cloud',
     executionModule: 'cloud',
     managedSupported: true,
-    inventoryMode: 'static_source',
     inlineSupported: true,
     supportsOssMediaStorage: false,
     supportsSvgAuthor: false,
     supportsAzureDeployments: false,
     supportsBedrockInvocations: false,
+    supportsLiveDiscovery: false,
+    supportsDirectModelId: true,
+    defaultWireDialectByCapability: { 'text.generate': 'gemini.generate_content' },
+    selectableDialects: [],
   },
   {
     provider: 'openai_chatgpt_plan',
@@ -243,12 +252,15 @@ const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     runtimePlane: 'cloud',
     executionModule: 'cloud',
     managedSupported: true,
-    inventoryMode: 'static_source',
     inlineSupported: false,
     supportsOssMediaStorage: false,
     supportsSvgAuthor: false,
     supportsAzureDeployments: false,
     supportsBedrockInvocations: false,
+    supportsLiveDiscovery: false,
+    supportsDirectModelId: false,
+    defaultWireDialectByCapability: { 'text.generate': 'openai.responses' },
+    selectableDialects: [],
   },
 ];
 
@@ -463,14 +475,14 @@ test('sdkCreateConnector leaves Runtime app-session identity to the Electron hos
       provider: 'openai',
       endpoint: 'https://api.openai.com/v1',
       label: 'Connector A',
-      apiKey: 'sk-a',
+      credentialValue: 'sk-a',
     });
 
     await sdkCreateConnector({
       provider: 'openai',
       endpoint: 'https://api.openai.com/v1',
       label: 'Connector B',
-      apiKey: 'sk-b',
+      credentialValue: 'sk-b',
     });
 
     const unaryCalls = calls.filter((call) => (
@@ -524,7 +536,7 @@ test('sdkListConnectors discovers connectors via single-path vNext Runtime calls
               hasCredential: true,
               ownerType: 0,
               ownerId: '',
-              kind: 2,
+              kind: ConnectorKind.REMOTE_MANAGED,
               status: 1,
               authKind: 1,
               providerAuthProfile: '',
@@ -593,7 +605,7 @@ test('sdkListConnectors coalesces concurrent inventory reads and reuses a short-
               hasCredential: true,
               ownerType: 0,
               ownerId: '',
-              kind: 2,
+              kind: ConnectorKind.REMOTE_MANAGED,
               status: 1,
               authKind: 1,
               providerAuthProfile: '',
@@ -658,9 +670,10 @@ test('sdkListConnectorModelDescriptors coalesces concurrent model inventory read
               modelLabel: 'OpenRouter Auto',
               provider: 'openrouter',
               providerModelId: 'openrouter/auto',
-              remoteModelCatalogId: 'remote-model-catalog-openrouter-auto',
               available: true,
               capabilities: ['text', 'tools'],
+              defaultWireDialectByCapability: { 'text.generate': 'openai.chat_completions' },
+              selectableDialects: [],
             }],
           })));
         }
@@ -679,8 +692,9 @@ test('sdkListConnectorModelDescriptors coalesces concurrent model inventory read
       modelLabel: 'OpenRouter Auto',
       provider: 'openrouter',
       providerModelId: 'openrouter/auto',
-      remoteModelCatalogId: 'remote-model-catalog-openrouter-auto',
       capabilities: ['text', 'tools'],
+      defaultWireDialectByCapability: { 'text.generate': 'openai.chat_completions' },
+      selectableDialects: [],
     }]);
     assert.deepEqual(second, first);
 
@@ -691,8 +705,9 @@ test('sdkListConnectorModelDescriptors coalesces concurrent model inventory read
       modelLabel: 'OpenRouter Auto',
       provider: 'openrouter',
       providerModelId: 'openrouter/auto',
-      remoteModelCatalogId: 'remote-model-catalog-openrouter-auto',
       capabilities: ['text', 'tools'],
+      defaultWireDialectByCapability: { 'text.generate': 'openai.chat_completions' },
+      selectableDialects: [],
     }]);
 
     const modelCallsBeforeRefresh = calls.filter((call) => (

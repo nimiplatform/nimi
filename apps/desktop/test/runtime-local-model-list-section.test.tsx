@@ -149,8 +149,7 @@ function createFakeSdk(incompleteExamples = false, multipleVersions = false, sav
     accountProduct: () => ({ profiles: { list: async () => {
       if (!savedProfile) return [];
       const cloud = { route: 'cloud', requiredFeatures: [],
-        implementation: { implementationId: 'cloud.test', driverId: 'driver.test', driverDialect: 'test/v1', supportedFeatures: [] },
-        providerModelTarget: { provider: 'test', providerModelId: 'test-model', remoteModelCatalogId: 'catalog:test-model' } };
+        target: { provider: 'openai', modelId: 'test-model', wireDialect: 'openai.chat_completions', targetSource: 'catalog' } };
       const source = parseNimiPortableAIProfile({ profileId: 'saved-profile', title: 'Saved profile', capabilities: {
         'text.generate': cloud,
         'image.generate': cloud,

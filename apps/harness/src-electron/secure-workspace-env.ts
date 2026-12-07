@@ -129,11 +129,11 @@ const SUBCOMMAND_DENIED_LONG_FLAGS: Readonly<Record<string, readonly string[]>> 
   blame: ['--contents'],
   branch: [
     '--delete', '--move', '--copy', '--force', '--set-upstream-to', '--unset-upstream',
-    '--track', '--no-track', '--edit-description', '--create-reflog', '--recurse-submodules',
+    '--track', '--no-track', '--no-list', '--edit-description', '--create-reflog', '--recurse-submodules',
   ],
   tag: [
     '--delete', '--annotate', '--sign', '--local-user', '--force', '--message',
-    '--file', '--edit', '--verify', '--create-reflog', '--cleanup',
+    '--file', '--edit', '--verify', '--create-reflog', '--cleanup', '--no-list', '--trailer',
   ],
   reflog: [
     '--rewrite', '--updateref', '--stale-fix', '--expire', '--expire-unreachable',
@@ -144,16 +144,41 @@ const SUBCOMMAND_DENIED_SHORT_CHARS: Readonly<Record<string, readonly string[]>>
   grep: ['O', 'f'],
   'ls-files': ['X'],
   blame: ['S'],
-  diff: ['O'],
-  log: ['O'],
-  show: ['O'],
-  'diff-tree': ['O'],
-  'diff-files': ['O'],
-  'diff-index': ['O'],
-  reflog: ['O'],
+  diff: ['O', 'L'],
+  log: ['O', 'L'],
+  show: ['O', 'L'],
+  whatchanged: ['O', 'L'],
+  shortlog: ['O', 'L'],
+  'diff-tree': ['O', 'L'],
+  'diff-files': ['O', 'L'],
+  'diff-index': ['O', 'L'],
+  reflog: ['O', 'L'],
   branch: ['d', 'D', 'm', 'M', 'c', 'C', 'f', 'u', 't', 'l'],
   tag: ['d', 'a', 's', 'u', 'f', 'm', 'F', 'e', 'v'],
 };
+
+const BRANCH_READ_ONLY_BOOLEAN_FLAGS = new Set([
+  '--list', '--all', '--remotes', '--verbose', '--quiet', '--show-current',
+  '--no-abbrev', '--no-color', '--no-column', '--ignore-case', '--omit-empty',
+]);
+
+const BRANCH_READ_ONLY_INLINE_OPT_FLAGS = new Set([
+  '--color', '--column', '--abbrev',
+]);
+
+const TAG_READ_ONLY_BOOLEAN_FLAGS = new Set([
+  '--list', '--no-color', '--no-column', '--ignore-case', '--omit-empty',
+]);
+
+const TAG_READ_ONLY_INLINE_OPT_FLAGS = new Set([
+  '--color', '--column',
+]);
+
+const BRANCH_TAG_READ_ONLY_VALUE_FLAGS = new Set([
+  '--format', '--sort', '--contains', '--no-contains', '--merged', '--no-merged', '--points-at',
+]);
+
+const BRANCH_READ_ONLY_SHORT_CHARS = new Set(['a', 'r', 'v', 'q', 'i']);
 
 const DENIED_REFLOG_VERBS = new Set(['write', 'delete', 'drop', 'expire']);
 
@@ -237,7 +262,7 @@ function hasUnsafeGitArg(arg: string, subcommand: string): boolean {
       return true;
     }
   } else if (arg.startsWith('-') && arg.length > 1) {
-    // Inspect bundled short-flag clusters (e.g. `-iOsh`, `-f.env`, `-X/etc/passwd`, `-S.env`).
+    // Inspect bundled short-flag clusters (e.g. `-iOsh`, `-f.env`, `-X/etc/passwd`, `-S.env`, `-O.env`, `-L1,10:.env`).
     const subDeniedShort = SUBCOMMAND_DENIED_SHORT_CHARS[subcommand];
     if (subDeniedShort) {
       const cluster = arg.slice(1);
@@ -245,6 +270,7 @@ function hasUnsafeGitArg(arg: string, subcommand: string): boolean {
         if (cluster.includes(deniedChar)) return true;
       }
     }
+    if (arg.includes(':') && isSuspiciousGitPathToken(arg)) return true;
   }
 
   if (eqIndex > 0 && flagValue) {
@@ -256,47 +282,85 @@ function hasUnsafeGitArg(arg: string, subcommand: string): boolean {
 }
 
 function isReadOnlyBranchOrTagInvocation(subcommand: 'branch' | 'tag', args: readonly string[]): boolean {
-  const deniedLongFlags = SUBCOMMAND_DENIED_LONG_FLAGS[subcommand] ?? [];
-  const deniedShortChars = new Set(SUBCOMMAND_DENIED_SHORT_CHARS[subcommand] ?? []);
-  // Note: `--color` and `--column` ONLY accept `=<value>` in Git, NEVER a separate arg!
-  const flagsExpectingValue = new Set([
-    '--contains', '--no-contains', '--merged', '--no-merged', '--points-at',
-    '--sort', '--format', '-n',
-  ]);
+  const allowedBooleanFlags = subcommand === 'branch'
+    ? BRANCH_READ_ONLY_BOOLEAN_FLAGS
+    : TAG_READ_ONLY_BOOLEAN_FLAGS;
+  const allowedInlineOptFlags = subcommand === 'branch'
+    ? BRANCH_READ_ONLY_INLINE_OPT_FLAGS
+    : TAG_READ_ONLY_INLINE_OPT_FLAGS;
 
   let hasListFlag = false;
   let hasPositionalArg = false;
   let expectFlagValue = false;
+  let afterDoubleDash = false;
 
   for (const arg of args) {
-    if (arg === '--') {
+    if (expectFlagValue) {
+      // Value-taking flags ALWAYS consume the next token as their value, even if it
+      // starts with `-` (e.g. `--format --list evil` treats `--list` as the format
+      // string, never as `--list`). Reject `--` as an ambiguous flag value.
+      if (arg === '--') return false;
       expectFlagValue = false;
       continue;
     }
-    // Never let `expectFlagValue` skip flag inspection for any `-`-prefixed argument!
-    if (expectFlagValue && !arg.startsWith('-')) {
-      expectFlagValue = false;
+    if (!afterDoubleDash && arg === '--') {
+      afterDoubleDash = true;
       continue;
     }
-    expectFlagValue = false;
-    if (arg === '--list' || (subcommand === 'tag' && arg === '-l')) {
-      hasListFlag = true;
+    if (afterDoubleDash) {
+      // Everything after `--` is strictly positional in Git (never a flag).
+      hasPositionalArg = true;
       continue;
     }
     if (arg.startsWith('--')) {
       const eqIdx = arg.indexOf('=');
-      const head = (eqIdx > 0 ? arg.slice(0, eqIdx) : arg).toLowerCase();
-      if (matchesDeniedLongFlag(head, deniedLongFlags)) return false;
-      if (head === '--list') hasListFlag = true;
-      if (eqIdx < 0 && flagsExpectingValue.has(head)) expectFlagValue = true;
-      continue;
+      const head = eqIdx > 0 ? arg.slice(0, eqIdx) : arg;
+      if (allowedBooleanFlags.has(head)) {
+        if (eqIdx >= 0) return false;
+        if (head === '--list') hasListFlag = true;
+        continue;
+      }
+      if (allowedInlineOptFlags.has(head)) {
+        // `--color`, `--column`, and `--abbrev` only accept inline `=<value>` in Git, never a separate arg.
+        continue;
+      }
+      if (BRANCH_TAG_READ_ONLY_VALUE_FLAGS.has(head)) {
+        if (eqIdx < 0) expectFlagValue = true;
+        continue;
+      }
+      // Strict allowlist: reject all unknown flags, mutating flags, and prefix abbreviations (e.g. `--form`).
+      return false;
     }
     if (arg.startsWith('-') && arg.length > 1) {
-      for (const ch of arg.slice(1)) {
-        if (deniedShortChars.has(ch)) return false;
-        if (subcommand === 'tag' && ch === 'l') hasListFlag = true;
+      const cluster = arg.slice(1);
+      if (subcommand === 'branch') {
+        for (const ch of cluster) {
+          if (!BRANCH_READ_ONLY_SHORT_CHARS.has(ch)) return false;
+        }
+        continue;
       }
-      if (arg === '-n') expectFlagValue = true;
+      for (let i = 0; i < cluster.length; i++) {
+        const ch = cluster[i]!;
+        if (ch === 'l') {
+          hasListFlag = true;
+          continue;
+        }
+        if (ch === 'i') {
+          continue;
+        }
+        if (ch === 'n') {
+          const rest = cluster.slice(i + 1);
+          if (rest.length === 0) {
+            expectFlagValue = true;
+            break;
+          }
+          if (/^\d+$/.test(rest)) {
+            break;
+          }
+          return false;
+        }
+        return false;
+      }
       continue;
     }
     hasPositionalArg = true;

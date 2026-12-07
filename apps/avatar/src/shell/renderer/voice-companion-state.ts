@@ -30,7 +30,7 @@ export type VoiceCompanionState = {
   errorMessage: string | null;
   userCaption: VoiceCompanionCaption | null;
   assistantCaption: VoiceCompanionCaption | null;
-  // Wave 3 lipsync slice (runtime-driven, K-AGCORE-051)
+  // Lipsync slice (runtime-driven, K-AGCORE-051)
   lipsyncActive: boolean;
   currentMouthOpenY: number;
   audioArtifactId: string | null;

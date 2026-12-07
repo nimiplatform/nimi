@@ -98,15 +98,12 @@ async function runImageGenerationJob(config, request) {
     quality: normalizeText(request.scenario.quality) || undefined,
     style: normalizeText(request.scenario.style) || undefined,
     seed: request.scenario.seed,
-    referenceImages: Array.isArray(request.scenario.referenceImages) ? request.scenario.referenceImages : undefined,
-    mask: normalizeText(request.scenario.mask) || undefined,
+    inputs: Array.isArray(request.scenario.inputs) ? request.scenario.inputs : undefined,
+    complexity: normalizeText(request.scenario.complexity) || undefined,
     outputFormat: normalizeText(request.scenario.outputFormat) || undefined,
-    outputCompression: request.scenario.outputCompression,
-    background: normalizeText(request.scenario.background) || undefined,
-    moderation: normalizeText(request.scenario.moderation) || undefined,
-    partialImages: request.scenario.partialImages,
-    user: normalizeText(request.scenario.user) || undefined,
-    responseFormat: normalizeText(request.scenario.responseFormat) || undefined,
+    frameCount: request.scenario.frameCount,
+    frameDurationMs: request.scenario.frameDurationMs,
+    strength: request.scenario.strength,
     requestId: requiredText(request.requestId, 'Runtime adapter image generation requires requestId.'),
     idempotencyKey: requiredText(request.idempotencyKey, 'Runtime adapter image generation requires idempotencyKey.'),
     labels: request.labels,
@@ -136,6 +133,27 @@ async function runImageGenerationJob(config, request) {
 }
 
 function assertSdkImageScenarioPreservesFields(scenario) {
+  const retired = [
+    'referenceImages',
+    'mask',
+    'maskImage',
+    'controlImage',
+    'renderOptions',
+  ].filter((key) => scenario[key] !== undefined);
+  if (retired.length > 0) {
+    throw new OpenAICompatibleGatewayError(
+      'NIMI_GATEWAY_REQUEST_INVALID',
+      `Retired image scenario fields are not supported (${retired.join(', ')}); pass canonical inputs: NimiMediaInputItem[].`,
+      400,
+    );
+  }
+  if (scenario.inputs !== undefined && !Array.isArray(scenario.inputs)) {
+    throw new OpenAICompatibleGatewayError(
+      'NIMI_GATEWAY_REQUEST_INVALID',
+      'Image scenario inputs must be an array of NimiMediaInputItem.',
+      400,
+    );
+  }
   const unsupported = [
     'outputCompression',
     'background',

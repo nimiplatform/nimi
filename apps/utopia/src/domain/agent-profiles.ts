@@ -74,7 +74,7 @@ export async function loadCompanionIntroduction(
       greeting: intro.greeting,
       referenceImageUrl: intro.referenceImageUrl,
       voiceUrl: intro.voicePreviewUrl ?? intro.voiceSampleUrl,
-      voiceDurationSec: intro.voiceSampleDurationSec,
+      voiceDurationSec: intro.voiceSampleDurationSeconds,
       topics: intro.questionTopics.slice(0, 3).map((t) => t.text),
     });
   } catch {

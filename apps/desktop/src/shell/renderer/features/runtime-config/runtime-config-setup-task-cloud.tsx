@@ -1,15 +1,27 @@
 // @nimi-authority: rule.nimi.desktop.ai-consumption.r023
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type {
   NimiAIConfigCloudConnectorOption,
   NimiAIConfigCloudTargetOption,
 } from '@nimiplatform/sdk/ai';
-import { Button, InlineAlert, LoadingSkeleton, SearchField, StatusBadge } from '@nimiplatform/kit/ui';
-import { Check, Cloud, Plus } from 'lucide-react';
+import {
+  Button,
+  InlineAlert,
+  LoadingSkeleton,
+  SearchField,
+  SelectField,
+  StatusBadge,
+  TextField,
+} from '@nimiplatform/kit/ui';
+import { Check, Cloud, Plus, RefreshCw } from 'lucide-react';
 import { DesktopRecessedWell } from '../../components/desktop-unified-stage-shell.js';
 import { ProviderLogoTile } from '../../components/provider-logo-tile.js';
+import {
+  formatNimiErrorTechnicalDetail,
+  isOpenAICompatibleProviderId,
+} from './runtime-config-error-diagnostic.js';
 import {
   commitRuntimeSetupCloudUse,
   type RuntimeSetupRunnerPorts,
@@ -21,30 +33,31 @@ import type {
 } from './runtime-setup-task-store.js';
 import { RuntimeConfigConnectorCreateForm } from './runtime-config-connector-create-form.js';
 
-function canonicalCloudValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalCloudValue);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, entry]) => [key, canonicalCloudValue(entry)]));
-  }
-  return value;
-}
+const DEFAULT_WIRE_DIALECT_SENTINEL = '__capability_default__';
 
 function normalizedCloudTargetKey(key: string | undefined): string {
   if (!key) return '';
-  try { return JSON.stringify(canonicalCloudValue(JSON.parse(key))); } catch { return ''; }
+  try {
+    const parsed: unknown = JSON.parse(key);
+    return Array.isArray(parsed) && parsed.length === 6 && parsed.every((item) => typeof item === 'string')
+      ? JSON.stringify(parsed)
+      : '';
+  } catch {
+    return '';
+  }
 }
 
 /**
- * Stable identity for one exact cloud target: the Driver-owned implementation
- * plus the provider-model target under one connection.
+ * Stable identity for one exact cloud target: connector + CloudModelTarget fields.
  */
 export function runtimeSetupCloudTargetKey(target: NimiAIConfigCloudTargetOption): string {
   return JSON.stringify([
     target.connectorRef,
-    target.implementation.implementationId,
-    target.implementation.driverId,
-    target.implementation.driverDialect,
-    canonicalCloudValue(target.providerModelTarget),
+    target.target.provider,
+    target.target.modelId,
+    target.target.wireDialect,
+    target.target.targetSource,
+    target.target.providerBindingId ?? '',
   ]);
 }
 
@@ -52,17 +65,37 @@ export function matchesRuntimeSetupCloudRecommendation(
   target: NimiAIConfigCloudTargetOption,
   recommendation: RuntimeSetupCloudRecommendation,
 ): boolean {
-  return target.implementation.implementationId === recommendation.implementation.implementationId
-    && target.implementation.driverId === recommendation.implementation.driverId
-    && target.implementation.driverDialect === recommendation.implementation.driverDialect
-    && JSON.stringify(canonicalCloudValue(target.providerModelTarget)) === JSON.stringify(canonicalCloudValue(recommendation.providerModelTarget));
+  if (target.target.provider !== recommendation.target.provider) return false;
+  if (target.target.modelId !== recommendation.target.modelId) return false;
+  if (recommendation.target.wireDialect && target.target.wireDialect !== recommendation.target.wireDialect) {
+    return false;
+  }
+  if (
+    recommendation.target.providerBindingId
+    && (target.target.providerBindingId ?? '') !== recommendation.target.providerBindingId
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function targetSourceLabelKey(source: NimiAIConfigCloudTargetOption['target']['targetSource']): string {
+  switch (source) {
+    case 'catalog':
+      return 'runtimeConfig.cloudWorkspace.sourceCatalog';
+    case 'discovered':
+      return 'runtimeConfig.cloudWorkspace.sourceDiscovered';
+    case 'direct':
+      return 'runtimeConfig.cloudWorkspace.sourceDirect';
+  }
 }
 
 /**
  * Cloud branch of the setup task: pick one visible connection, then one exact
- * cloud target, then save the source owner's AIConfig route. Saving performs
- * no machine write. When no connection exists, the shared creation form is
- * embedded in place; probe/test results never claim inference success.
+ * cloud target (Catalog, explicit Live discovery, or Custom direct model ID),
+ * then save the source owner's AIConfig route. Saving performs no machine
+ * write. When no connection exists, the shared creation form is embedded in
+ * place; probe/test results never claim inference success.
  */
 export function RuntimeSetupTaskCloudPanel(props: {
   readonly task: RuntimeSetupTask;
@@ -81,15 +114,59 @@ export function RuntimeSetupTaskCloudPanel(props: {
   const [connectors, setConnectors] = useState<readonly NimiAIConfigCloudConnectorOption[] | null>(null);
   const [connectorsError, setConnectorsError] = useState('');
   const [targets, setTargets] = useState<readonly NimiAIConfigCloudTargetOption[] | null>(null);
+  const [liveTargets, setLiveTargets] = useState<readonly NimiAIConfigCloudTargetOption[]>([]);
+  const [customTarget, setCustomTarget] = useState<NimiAIConfigCloudTargetOption | null>(null);
   const [targetsError, setTargetsError] = useState('');
+  const [liveRefreshBusy, setLiveRefreshBusy] = useState(false);
+  const [liveRefreshError, setLiveRefreshError] = useState('');
   const [selectedConnectorRef, setSelectedConnectorRef] = useState(task.draft?.cloudConnectorRef ?? '');
   const [selectedTargetKey, setSelectedTargetKey] = useState(() => normalizedCloudTargetKey(task.draft?.cloudTargetKey));
   const [targetQuery, setTargetQuery] = useState(task.draft?.cloudTargetSearch ?? '');
+  const [customModelId, setCustomModelId] = useState('');
+  const [customWireDialect, setCustomWireDialect] = useState('');
+  const [wireDialectExpanded, setWireDialectExpanded] = useState(false);
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [blockedMessage, setBlockedMessage] = useState('');
   const [reloadNonce, setReloadNonce] = useState(0);
+  const [liveDiscoveryByProvider, setLiveDiscoveryByProvider] = useState<ReadonlyMap<string, boolean> | null>(null);
   const recommendation = task.draft?.cloudRecommendation;
+  const liveRefreshSeqRef = useRef(0);
+  const selectedConnectorRefRef = useRef(selectedConnectorRef);
+  selectedConnectorRefRef.current = selectedConnectorRef;
+
+  const selectedConnector = useMemo(
+    () => (connectors ?? []).find((option) => option.connectorRef === selectedConnectorRef) ?? null,
+    [connectors, selectedConnectorRef],
+  );
+
+  useEffect(() => {
+    liveRefreshSeqRef.current += 1;
+    setWireDialectExpanded(isOpenAICompatibleProviderId(selectedConnector?.provider));
+    setCustomWireDialect('');
+    setCustomModelId('');
+    setLiveRefreshBusy(false);
+    setLiveTargets([]);
+    setCustomTarget(null);
+    setLiveRefreshError('');
+  }, [selectedConnectorRef, selectedConnector?.provider, task.capabilityContract, reloadNonce]);
+
+  useEffect(() => {
+    const loader = props.ports.listLiveDiscoveryProviders;
+    if (!loader) {
+      setLiveDiscoveryByProvider(null);
+      return undefined;
+    }
+    let active = true;
+    void loader()
+      .then((byProvider) => {
+        if (active) setLiveDiscoveryByProvider(byProvider);
+      })
+      .catch(() => {
+        if (active) setLiveDiscoveryByProvider(new Map());
+      });
+    return () => { active = false; };
+  }, [props.ports]);
 
   useEffect(() => {
     if (!aiConfig) return undefined;
@@ -102,7 +179,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
       })
       .catch((error: unknown) => {
         if (!active) return;
-        setConnectorsError(error instanceof Error ? error.message : String(error || ''));
+        setConnectorsError(formatNimiErrorTechnicalDetail(error));
       });
     return () => {
       active = false;
@@ -129,21 +206,35 @@ export function RuntimeSetupTaskCloudPanel(props: {
     })
       .then((result) => {
         if (!active) return;
-        // Some catalog projections repeat the same exact target. One target
-        // must have one row/key; duplicate React keys leave stale rows behind
-        // when the user filters the list.
         setTargets(result.kind === 'cloud-targets'
           ? [...new Map(result.options.map((target) => [runtimeSetupCloudTargetKey(target), target])).values()]
           : []);
       })
       .catch((error: unknown) => {
         if (!active) return;
-        setTargetsError(error instanceof Error ? error.message : String(error || ''));
+        setTargetsError(formatNimiErrorTechnicalDetail(error));
       });
     return () => {
       active = false;
     };
   }, [aiConfig, connectors, reloadNonce, selectedConnectorRef, task.capabilityContract, t]);
+
+  const mergedTargets = useMemo(() => {
+    const byKey = new Map<string, NimiAIConfigCloudTargetOption>();
+    for (const target of targets ?? []) {
+      if (target.connectorRef !== selectedConnectorRef) continue;
+      byKey.set(runtimeSetupCloudTargetKey(target), target);
+    }
+    for (const target of liveTargets) {
+      if (target.connectorRef !== selectedConnectorRef) continue;
+      const key = runtimeSetupCloudTargetKey(target);
+      if (!byKey.has(key)) byKey.set(key, target);
+    }
+    if (customTarget && customTarget.connectorRef === selectedConnectorRef) {
+      byKey.set(runtimeSetupCloudTargetKey(customTarget), customTarget);
+    }
+    return [...byKey.values()];
+  }, [targets, liveTargets, customTarget, selectedConnectorRef]);
 
   // Prefill only after the user chooses a connection, and never replace an
   // explicit target selection with a late recommendation response.
@@ -192,18 +283,87 @@ export function RuntimeSetupTaskCloudPanel(props: {
     }));
   }, [props.store, props.task.taskId]);
 
-  const selectedTarget = (targets ?? []).find((target) => runtimeSetupCloudTargetKey(target) === selectedTargetKey) ?? null;
-  const visibleTargets = (targets ?? []).filter((target) => target.label.toLocaleLowerCase().includes(targetQuery.trim().toLocaleLowerCase()));
-  const selectedTargetReady = selectedTarget?.state === 'ready' && Boolean(connectors?.some(option => option.connectorRef === selectedConnectorRef));
+  const onRefreshLive = useCallback(() => {
+    if (!props.ports.refreshLiveCloudModels || !selectedConnectorRef || liveRefreshBusy) return;
+    const requestConnectorRef = selectedConnectorRef;
+    const requestSeq = liveRefreshSeqRef.current + 1;
+    liveRefreshSeqRef.current = requestSeq;
+    setLiveRefreshBusy(true);
+    setLiveRefreshError('');
+    void props.ports.refreshLiveCloudModels({
+      connectorRef: requestConnectorRef,
+      capabilityContract: task.capabilityContract,
+    }).then((discovered) => {
+      if (liveRefreshSeqRef.current !== requestSeq || selectedConnectorRefRef.current !== requestConnectorRef) {
+        return;
+      }
+      setLiveTargets(discovered.filter((entry) => entry.connectorRef === requestConnectorRef));
+    }).catch((error: unknown) => {
+      if (liveRefreshSeqRef.current !== requestSeq || selectedConnectorRefRef.current !== requestConnectorRef) {
+        return;
+      }
+      setLiveRefreshError(formatNimiErrorTechnicalDetail(error));
+    }).finally(() => {
+      if (liveRefreshSeqRef.current !== requestSeq) {
+        return;
+      }
+      setLiveRefreshBusy(false);
+    });
+  }, [liveRefreshBusy, props.ports, selectedConnectorRef, task.capabilityContract]);
+
+  const onApplyCustomDirectModel = useCallback(() => {
+    if (!selectedConnector) return;
+    const trimmedModelId = customModelId.trim();
+    if (!trimmedModelId || trimmedModelId.length > 256) return;
+    const directTarget: NimiAIConfigCloudTargetOption = {
+      connectorRef: selectedConnector.connectorRef,
+      label: trimmedModelId,
+      capabilityContract: task.capabilityContract,
+      target: {
+        provider: selectedConnector.provider,
+        modelId: trimmedModelId,
+        wireDialect: customWireDialect.trim(),
+        targetSource: 'direct',
+      },
+      supportedFeatures: [],
+      state: 'ready',
+      reasons: [],
+      verificationState: 'unverified',
+    };
+    setCustomTarget(directTarget);
+    onSelectTarget(directTarget);
+  }, [customModelId, customWireDialect, onSelectTarget, selectedConnector, task.capabilityContract]);
+
+  const selectedTarget = mergedTargets.find((target) => runtimeSetupCloudTargetKey(target) === selectedTargetKey) ?? null;
+  const visibleTargets = mergedTargets.filter((target) => (
+    `${target.label} ${target.target.modelId}`.toLocaleLowerCase().includes(targetQuery.trim().toLocaleLowerCase())
+  ));
+  const selectedTargetReady = selectedTarget?.state === 'ready'
+    && selectedTarget.connectorRef === selectedConnectorRef
+    && Boolean(connectors?.some((option) => option.connectorRef === selectedConnectorRef));
+  const connectorSelectableDialects = (selectedConnector?.selectableDialects ?? [])
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  const connectorObservedDialects = mergedTargets
+    .filter((target) => target.connectorRef === selectedConnectorRef)
+    .map((target) => target.target.wireDialect.trim())
+    .filter(Boolean);
+  const dialectChoices = selectedConnector
+    ? [...new Set(
+        connectorSelectableDialects.length > 0
+          ? connectorSelectableDialects
+          : connectorObservedDialects,
+      )]
+    : [];
+
   const onSave = useCallback(() => {
-    if (!selectedTarget || !selectedTargetReady) return;
+    if (!selectedTarget || !selectedTargetReady || selectedTarget.connectorRef !== selectedConnectorRef) return;
     setBusy(true);
     props.onBusyChange(true);
     setBlockedMessage('');
     void commitRuntimeSetupCloudUse(props.store, props.task.taskId, props.ports, {
       connectorRef: selectedTarget.connectorRef,
-      implementation: selectedTarget.implementation,
-      providerModelTarget: selectedTarget.providerModelTarget,
+      target: selectedTarget.target,
       ...(selectedTarget.label ? { targetLabel: selectedTarget.label } : {}),
     }).then((result) => {
       if (result.status === 'blocked') {
@@ -215,7 +375,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
       setBusy(false);
       props.onBusyChange(false);
     });
-  }, [props, selectedTarget, selectedTargetReady]);
+  }, [props, selectedConnectorRef, selectedTarget, selectedTargetReady]);
 
   if (!aiConfig) {
     return (
@@ -235,15 +395,14 @@ export function RuntimeSetupTaskCloudPanel(props: {
       {recommendation ? (
         <InlineAlert tone="info" data-testid="runtime-setup-cloud-recommendation">
           <div>{t('runtimeConfig.setupTask.cloud.profileRecommendation', {
-            defaultValue: "Shared setup recommendation: {{model}}. Choose your connection to check availability.",
-            model: typeof recommendation.providerModelTarget.providerModelId === 'string'
-              ? recommendation.providerModelTarget.providerModelId : recommendation.implementation.implementationId,
+            defaultValue: 'Shared setup recommendation: {{model}}. Choose your connection to check availability.',
+            model: recommendation.target.modelId || recommendation.target.provider,
           })}</div>
-          {targets && !targetsError && !targets.some((target) => target.state === 'ready' && matchesRuntimeSetupCloudRecommendation(target, recommendation)) ? (
-            <p className="mt-1">{t('runtimeConfig.setupTask.cloud.recommendationUnavailable', { defaultValue: "The recommended model is not available through this connection. You can choose another model below." })}</p>
+          {targets && !targetsError && !mergedTargets.some((target) => target.state === 'ready' && matchesRuntimeSetupCloudRecommendation(target, recommendation)) ? (
+            <p className="mt-1">{t('runtimeConfig.setupTask.cloud.recommendationUnavailable', { defaultValue: 'The recommended model is not available through this connection. You can choose another model below.' })}</p>
           ) : null}
           {selectedTarget && !matchesRuntimeSetupCloudRecommendation(selectedTarget, recommendation) ? (
-            <p className="mt-1">{t('runtimeConfig.setupTask.cloud.recommendationReplaced', { defaultValue: "Saving will use your selected model instead of the shared recommendation." })}</p>
+            <p className="mt-1">{t('runtimeConfig.setupTask.cloud.recommendationReplaced', { defaultValue: 'Saving will use your selected model instead of the shared recommendation.' })}</p>
           ) : null}
         </InlineAlert>
       ) : null}
@@ -257,7 +416,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
       {connectorsError ? (
         <InlineAlert tone="danger">
           <div>{t('runtimeConfig.setupTask.cloud.loadFailed', { defaultValue: 'Cloud options could not be loaded.' })}</div>
-          <div className="mt-1 text-xs">{connectorsError}</div>
+          <div className="mt-1 break-all font-mono text-xs">{connectorsError}</div>
           <Button size="sm" tone="secondary" className="mt-2" onClick={() => setReloadNonce((value) => value + 1)}>
             {t('Common.retry', { defaultValue: 'Retry' })}
           </Button>
@@ -307,7 +466,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
           {readyConnectors.length === 0 && blockedConnectors.length === 0 && !showCreateForm ? (
             <p className="text-[length:var(--nimi-type-body-sm-size)] text-[var(--nimi-text-muted)]">
               {t('runtimeConfig.setupTask.cloud.noConnectors', {
-                defaultValue: "No connection is available yet. Add one to continue.",
+                defaultValue: 'No connection is available yet. Add one to continue.',
               })}
             </p>
           ) : null}
@@ -334,23 +493,51 @@ export function RuntimeSetupTaskCloudPanel(props: {
       </DesktopRecessedWell>
       {selectedConnectorRef && connectors !== null ? (
         <DesktopRecessedWell as="section" padding="md" className="space-y-4" data-testid="runtime-setup-cloud-targets">
-          <h2 className="text-sm font-semibold">{t('runtimeConfig.setupTask.cloud.targetLabel', { defaultValue: 'Choose a model' })}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">{t('runtimeConfig.setupTask.cloud.targetLabel', { defaultValue: 'Choose a model' })}</h2>
+            {props.ports.refreshLiveCloudModels
+              && selectedConnector
+              && (typeof selectedConnector.supportsLiveDiscovery === 'boolean'
+                ? selectedConnector.supportsLiveDiscovery
+                : liveDiscoveryByProvider !== null
+                  && liveDiscoveryByProvider.get(selectedConnector.provider.trim().toLowerCase().replaceAll('-', '_')) === true) ? (
+              <Button
+                tone="ghost"
+                size="sm"
+                loading={liveRefreshBusy}
+                disabled={busy || liveRefreshBusy}
+                onClick={onRefreshLive}
+                data-testid="runtime-setup-cloud-refresh-live"
+              >
+                <RefreshCw size={14} aria-hidden="true" />
+                {t(liveRefreshBusy ? 'runtimeConfig.setupTask.cloud.refreshingLiveModels' : 'runtimeConfig.setupTask.cloud.refreshLiveModels', {
+                  defaultValue: liveRefreshBusy ? 'Refreshing live models…' : 'Refresh live models',
+                })}
+              </Button>
+            ) : null}
+          </div>
+          {liveRefreshError ? (
+            <InlineAlert tone="warning" data-testid="runtime-setup-cloud-live-refresh-error">
+              <div>{t('runtimeConfig.setupTask.cloud.liveRefreshFailed', { defaultValue: 'Live models could not be refreshed.' })}</div>
+              <div className="mt-1 break-all font-mono text-xs">{liveRefreshError}</div>
+            </InlineAlert>
+          ) : null}
           {targets === null && !targetsError ? <LoadingSkeleton className="h-16 w-full" /> : null}
           {targetsError ? (
             <InlineAlert tone="danger">
               <div>{t('runtimeConfig.setupTask.cloud.loadFailed', { defaultValue: 'Cloud options could not be loaded.' })}</div>
-              <div className="mt-1 text-xs">{targetsError}</div>
+              <div className="mt-1 break-all font-mono text-xs">{targetsError}</div>
               <Button tone="secondary" size="sm" className="mt-2" onClick={() => setReloadNonce((value) => value + 1)}>{t('Common.retry', { defaultValue: 'Retry' })}</Button>
             </InlineAlert>
           ) : null}
-          {targets !== null && targets.length === 0 ? (
+          {targets !== null && mergedTargets.length === 0 ? (
             <p className="text-[length:var(--nimi-type-body-sm-size)] text-[var(--nimi-text-muted)]">
               {t('runtimeConfig.setupTask.cloud.noTargets', {
-                defaultValue: "This connection has no available models for this capability.",
+                defaultValue: 'This connection has no available models for this capability.',
               })}
             </p>
           ) : null}
-          {targets && targets.length > 0 ? (
+          {mergedTargets.length > 0 ? (
             <SearchField
               value={targetQuery} onChange={(event) => setTargetQuery(event.currentTarget.value)}
               onClear={() => setTargetQuery('')} clearLabel={t('Common.clear')}
@@ -361,7 +548,7 @@ export function RuntimeSetupTaskCloudPanel(props: {
               data-testid="runtime-setup-cloud-search"
             />
           ) : null}
-          {targets && targets.length > 0 && visibleTargets.length === 0 ? (
+          {mergedTargets.length > 0 && visibleTargets.length === 0 ? (
             <p className="text-sm text-[var(--nimi-text-secondary)]">{t('runtimeConfig.setupTask.cloud.noSearchMatches', { defaultValue: 'No matching models. Try another name.' })}</p>
           ) : null}
           <div className="space-y-2.5" role="radiogroup" aria-label={t('runtimeConfig.setupTask.cloud.targetLabel')}>
@@ -369,6 +556,19 @@ export function RuntimeSetupTaskCloudPanel(props: {
             const key = runtimeSetupCloudTargetKey(target);
             const ready = target.state === 'ready';
             const selected = selectedTargetKey === key;
+            const verificationState = target.verificationState === 'verified' ? 'verified' : 'unverified';
+            const verified = verificationState === 'verified';
+            const contextWindowTokens = target.capabilityProfile?.contextWindowTokens;
+            const hasContextWindow = typeof contextWindowTokens === 'number'
+              && Number.isSafeInteger(contextWindowTokens)
+              && contextWindowTokens > 0;
+            const technicalParts = [
+              target.target.provider,
+              target.target.modelId,
+              target.target.wireDialect,
+              target.target.targetSource,
+              target.target.providerBindingId,
+            ].filter(Boolean);
             return (
               <div
                 key={key}
@@ -386,7 +586,20 @@ export function RuntimeSetupTaskCloudPanel(props: {
                 />
                 <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-surface-panel)] text-[var(--nimi-action-primary-bg)]"><Cloud size={20} strokeWidth={1.6} /></span>
                 <span className="min-w-0 flex-1">
-                  <span className="block break-words text-sm font-semibold text-[var(--nimi-text-primary)]">{target.label}</span>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="break-words text-sm font-semibold text-[var(--nimi-text-primary)]">{target.label}</span>
+                    <StatusBadge tone={verified ? 'success' : 'neutral'} shape="soft">
+                      {t(verified ? 'runtimeConfig.cloudWorkspace.verificationVerified' : 'runtimeConfig.cloudWorkspace.verificationUnverified')}
+                    </StatusBadge>
+                    <StatusBadge tone="neutral" shape="soft">
+                      {t(targetSourceLabelKey(target.target.targetSource))}
+                    </StatusBadge>
+                  </span>
+                  {hasContextWindow ? (
+                    <span className="mt-1 block text-xs text-[var(--nimi-text-muted)]">
+                      {t('runtimeConfig.cloudWorkspace.contextWindow', { count: contextWindowTokens })}
+                    </span>
+                  ) : null}
                   {target.reasons.length > 0 ? <span className="mt-1 block text-xs text-[var(--nimi-text-secondary)]">{target.reasons.join(', ')}</span> : null}
                   {recommendation && matchesRuntimeSetupCloudRecommendation(target, recommendation) ? <span className="mt-1 block text-xs text-[var(--nimi-text-secondary)]">{t('runtimeConfig.setupTask.cloud.recommendedTarget', { defaultValue: 'From shared setup' })}</span> : null}
                 </span>
@@ -401,12 +614,66 @@ export function RuntimeSetupTaskCloudPanel(props: {
                 </label>
                 <details className="px-4 pb-3 text-xs text-[var(--nimi-text-secondary)]">
                   <summary className="w-fit cursor-pointer">{t('runtimeConfig.profiles.technicalDetails', { defaultValue: 'Technical details' })}</summary>
-                  <p className="mt-2 break-all">{target.implementation.implementationId} · {target.implementation.driverId} · {target.implementation.driverDialect}</p>
+                  <p className="mt-2 break-all font-mono">{technicalParts.join(' · ')}</p>
                 </details>
               </div>
             );
           })}
           </div>
+          {selectedConnector ? (
+            <div className="space-y-3 border-t border-[var(--nimi-border-subtle)] pt-4" data-testid="runtime-setup-cloud-custom-direct">
+              <div className="text-xs font-semibold text-[var(--nimi-text-secondary)]">
+                {t('runtimeConfig.setupTask.cloud.customModelSection', { defaultValue: 'Custom Model ID' })}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <TextField
+                    value={customModelId}
+                    disabled={busy}
+                    maxLength={256}
+                    onChange={(event) => setCustomModelId(event.currentTarget.value)}
+                    aria-label={t('runtimeConfig.setupTask.cloud.customModelSection', { defaultValue: 'Custom Model ID' })}
+                    placeholder={t('runtimeConfig.setupTask.cloud.customModelIdPlaceholder', { defaultValue: 'Enter model ID (e.g. gpt-5.4)' })}
+                    data-testid="runtime-setup-cloud-custom-model-id"
+                  />
+                </div>
+                <Button
+                  tone="secondary"
+                  size="sm"
+                  disabled={busy || !customModelId.trim()}
+                  onClick={onApplyCustomDirectModel}
+                  data-testid="runtime-setup-cloud-custom-apply"
+                >
+                  {t('runtimeConfig.setupTask.cloud.customModelApply', { defaultValue: 'Use custom model' })}
+                </Button>
+              </div>
+              <details
+                open={wireDialectExpanded}
+                onToggle={(event) => setWireDialectExpanded(event.currentTarget.open)}
+                className="rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-card)] px-3 py-2 text-xs"
+                data-testid="runtime-setup-cloud-wire-dialect-advanced"
+              >
+                <summary className="cursor-pointer font-medium text-[var(--nimi-text-secondary)]">
+                  {t('runtimeConfig.setupTask.cloud.wireDialectAdvanced', { defaultValue: 'Wire Dialect (Advanced)' })}
+                </summary>
+                <div className="mt-2 space-y-1.5">
+                  <SelectField
+                    aria-label={t('runtimeConfig.setupTask.cloud.wireDialectLabel', { defaultValue: 'Wire Dialect' })}
+                    disabled={busy}
+                    value={customWireDialect || DEFAULT_WIRE_DIALECT_SENTINEL}
+                    onValueChange={(value) => setCustomWireDialect(value === DEFAULT_WIRE_DIALECT_SENTINEL ? '' : value)}
+                    options={[
+                      {
+                        value: DEFAULT_WIRE_DIALECT_SENTINEL,
+                        label: t('runtimeConfig.setupTask.cloud.wireDialectDefault', { defaultValue: 'Capability default' }),
+                      },
+                      ...dialectChoices.map((dialect) => ({ value: dialect, label: dialect })),
+                    ]}
+                  />
+                </div>
+              </details>
+            </div>
+          ) : null}
         </DesktopRecessedWell>
       ) : null}
       {blockedMessage ? <InlineAlert tone="warning">{blockedMessage}</InlineAlert> : null}

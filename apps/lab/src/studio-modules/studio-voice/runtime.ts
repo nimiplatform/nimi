@@ -1,4 +1,5 @@
 import { observeRuntimeSpeechSynthesize, observeRuntimeSpeechTranscribe, type RuntimeSpeechTranscribeResult, type RuntimeVoiceCatalogRuntime } from '@nimiplatform/kit/features/generation/runtime';
+import { toRuntimeMediaInputItem, type NimiMediaInputItem } from '@nimiplatform/sdk/ai';
 import { buildNimiRuntimeScenarioJobIdentity } from '@nimiplatform/sdk/features/generation';
 import { runNimiRuntimeScenarioJob, observeNimiRuntimeScenarioJob, type NimiRuntimeScenarioJobResult } from '@nimiplatform/sdk/runtime';
 import {
@@ -15,6 +16,7 @@ import {
   projectStudioArtifactRunnerResult,
   managedStudioAssetPath,
   projectStudioRunnerNonSuccess,
+  studioAbortError,
   type StudioCapabilityRuntimeContext,
 } from '../../ai-studio-core/runtime.js';
 import {
@@ -108,12 +110,42 @@ async function runSpeechTranscribe(context: StudioCapabilityRuntimeContext) {
       'Speech transcription requires an HTTPS audio URL with a MIME type or a local audio file up to 32 MiB.',
     );
   }
+  let inputs: readonly NimiMediaInputItem[];
+  let effectiveMimeType = mimeType;
+  if (parameters?.audioFile) {
+    if (!isDirectAudioArtifactUploadMime(mimeType)) {
+      return context.host.nonSuccess(
+        context.capability,
+        'input-invalid',
+        'Speech transcription local audio upload supports WAV, MP3, or FLAC audio files up to 32 MiB.',
+      );
+    }
+    if (context.input.signal?.aborted || context.input.observationSignal?.aborted) throw studioAbortError();
+    const uploaded = await uploadStudioAudioArtifact(
+      context.host.client,
+      parameters.audioFile.bytes,
+      mimeType,
+    );
+    if (context.input.signal?.aborted || context.input.observationSignal?.aborted) throw studioAbortError();
+    effectiveMimeType = uploaded.mimeType;
+    inputs = [{
+      role: 'source',
+      mediaKind: 'audio',
+      ref: { artifactId: uploaded.artifactId },
+    }];
+  } else {
+    inputs = [{
+      role: 'source',
+      mediaKind: 'audio',
+      ref: { httpsUrl: context.prompt },
+    }];
+  }
   const result = await context.host.runners.speechTranscribe({
     runtime: { ai: createStudioScenarioJobClient(context) },
     appId: context.host.appId,
-    ...(parameters?.audioFile ? {
-      audio: { type: 'bytes' as const, bytes: parameters.audioFile.bytes, mimeType },
-    } : { audioUrl: context.prompt, mimeType }),
+    inputs,
+    mimeType: effectiveMimeType,
+    ...(parameters?.localOnly !== undefined ? { localOnly: parameters.localOnly } : {}),
     ...(parameters?.language !== undefined ? { language: parameters.language } : {}),
     ...(parameters?.timestamps !== undefined ? { timestamps: parameters.timestamps } : {}),
     ...(parameters?.diarization !== undefined ? { diarization: parameters.diarization } : {}),
@@ -168,15 +200,55 @@ async function runVoiceCreate(context: StudioCapabilityRuntimeContext) {
   const uri = parameters?.referenceAudioUri?.trim() ?? '';
   const audio = parameters?.referenceAudioFile;
   if (creationSource === 'text-description' && !context.prompt) return inputRequired(context);
+  let referenceInput: NimiMediaInputItem | undefined;
   if (creationSource === 'reference-audio') {
-    if (Boolean(uri) === Boolean(audio) || (audio && (audio.sizeBytes === 0
-      || audio.sizeBytes > MAX_STUDIO_VOICE_REFERENCE_AUDIO_BYTES
-      || !audio.mimeType.startsWith('audio/')))) {
+    if (Boolean(uri) === Boolean(audio)) {
       return context.host.nonSuccess(
         context.capability,
         'input-invalid',
         context.host.translate('Studio.parameters.voiceReferenceUnsupported'),
       );
+    }
+    if (audio) {
+      if (audio.sizeBytes === 0 || audio.sizeBytes > MAX_STUDIO_VOICE_REFERENCE_AUDIO_BYTES) {
+        return context.host.nonSuccess(
+          context.capability,
+          'input-invalid',
+          context.host.translate('Studio.parameters.voiceReferenceUnsupported'),
+        );
+      }
+      if (!isDirectAudioArtifactUploadMime(audio.mimeType)) {
+        return context.host.nonSuccess(
+          context.capability,
+          'input-invalid',
+          context.host.translate('Studio.parameters.voiceReferenceMimeUnsupported'),
+        );
+      }
+      if (context.input.signal?.aborted || context.input.observationSignal?.aborted) throw studioAbortError();
+      const uploaded = await uploadStudioAudioArtifact(
+        context.host.client,
+        audio.bytes,
+        audio.mimeType,
+      );
+      if (context.input.signal?.aborted || context.input.observationSignal?.aborted) throw studioAbortError();
+      referenceInput = {
+        role: 'reference',
+        mediaKind: 'audio',
+        ref: { artifactId: uploaded.artifactId },
+      };
+    } else {
+      if (!isCredentialFreeHttpsUrl(uri)) {
+        return context.host.nonSuccess(
+          context.capability,
+          'input-invalid',
+          context.host.translate('Studio.parameters.voiceReferenceUriInvalid'),
+        );
+      }
+      referenceInput = {
+        role: 'reference',
+        mediaKind: 'audio',
+        ref: { httpsUrl: uri },
+      };
     }
   }
   const identity = buildNimiRuntimeScenarioJobIdentity({
@@ -195,24 +267,20 @@ async function runVoiceCreate(context: StudioCapabilityRuntimeContext) {
           ? {
               oneofKind: 'voiceCreate',
               voiceCreate: {
-                targetModelId: '',
                 source: {
                   oneofKind: 'referenceAudio',
                   referenceAudio: {
-                    referenceAudioBytes: audio?.bytes ?? new Uint8Array(),
-                    referenceAudioUri: uri,
-                    referenceAudioMime: audio?.mimeType ?? '',
                     languageHints: commaSeparatedTokens(parameters?.languageHints),
                     preferredName: parameters?.preferredName?.trim() ?? '',
                     text: context.prompt,
                   },
                 },
+                inputs: [toRuntimeMediaInputItem(referenceInput!)],
               },
             }
           : {
               oneofKind: 'voiceCreate',
               voiceCreate: {
-                targetModelId: '',
                 source: {
                   oneofKind: 'textDescription',
                   textDescription: {
@@ -222,6 +290,7 @@ async function runVoiceCreate(context: StudioCapabilityRuntimeContext) {
                     preferredName: parameters?.preferredName?.trim() ?? '',
                   },
                 },
+                inputs: [],
               },
             },
       },
@@ -384,4 +453,29 @@ function speechVoiceReference(parameters: StudioSpeechSynthesizeParameters | und
 
 function commaSeparatedTokens(value: string | undefined): string[] {
   return (value ?? '').split(',').map((token) => token.trim()).filter(Boolean);
+}
+
+function isDirectAudioArtifactUploadMime(value: string): value is 'audio/wav' | 'audio/mpeg' | 'audio/flac' {
+  return value === 'audio/wav' || value === 'audio/mpeg' || value === 'audio/flac';
+}
+
+function uploadStudioAudioArtifact(
+  client: StudioCapabilityRuntimeContext['host']['client'],
+  bytes: Uint8Array,
+  mimeType: 'audio/wav' | 'audio/mpeg' | 'audio/flac',
+) {
+  return client.ai.artifacts.upload(
+    mimeType === 'audio/flac'
+      ? { bytes, mimeType, audioPreparation: { profile: 'canonical-pcm-v1' } }
+      : { bytes, mimeType },
+  );
+}
+
+function isCredentialFreeHttpsUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password;
+  } catch {
+    return false;
+  }
 }

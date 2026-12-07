@@ -29,6 +29,7 @@ export type StudioAudioFile = {
 
 export type StudioSpeechTranscribeParameters = {
   audioFile?: StudioAudioFile;
+  localOnly?: boolean;
   mimeType?: string;
   language?: string;
   timestamps?: boolean;
@@ -97,7 +98,7 @@ export const studioSpeechTranscribeParameters = defineStudioParameters<StudioSpe
     const strings = new Set(['mimeType', 'language', 'prompt', 'responseFormat']);
     for (const [key, value] of Object.entries(snapshot)) {
       if (strings.has(key)) { if (typeof value !== 'string') return null; }
-      else if (key === 'timestamps' || key === 'diarization') { if (typeof value !== 'boolean') return null; }
+      else if (key === 'timestamps' || key === 'diarization' || key === 'localOnly') { if (typeof value !== 'boolean') return null; }
       else if (key === 'speakerCount') { if (!Number.isSafeInteger(value) || Number(value) < 0 || Number(value) > 32) return null; }
       else return null;
     }
@@ -106,6 +107,7 @@ export const studioSpeechTranscribeParameters = defineStudioParameters<StudioSpe
   },
   routeMatrix: {
     audioFile: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
+    localOnly: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
     mimeType: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
     language: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
     timestamps: LOCAL_AND_CLOUD_STUDIO_PARAMETER,
@@ -123,10 +125,43 @@ export const studioSpeechTranscribeParameters = defineStudioParameters<StudioSpe
   hasAlternativeInput: (parameters) => Boolean(parameters.audioFile),
 });
 
-export function voiceReferenceInput(selection?: import('@nimiplatform/sdk/ai').NimiAIConfigEffectiveSelection) {
+export type StudioVoiceReferenceInputSupport = {
+  readonly supportsBytes: boolean;
+  readonly supportsUri: boolean;
+  readonly textMode: 'optional' | 'required' | 'unsupported';
+  readonly mimeTypes: readonly string[];
+  readonly maxBytes?: number;
+};
+
+export function voiceReferenceInput(
+  selection?: import('@nimiplatform/sdk/ai').NimiAIConfigEffectiveSelection,
+): StudioVoiceReferenceInputSupport | undefined {
   const resource = selection?.resource;
-  return resource?.oneofKind === 'cloud' ? resource.cloud.target.referenceAudioInput
-    : resource?.oneofKind === 'local' ? resource.local.referenceAudioInput : undefined;
+  const profile = selection?.capabilityProfile
+    ?? (resource?.oneofKind === 'cloud'
+      ? resource.cloud.target.capabilityProfile
+      : resource?.oneofKind === 'local'
+        ? resource.local.capabilityProfile
+        : resource?.oneofKind === 'external'
+          ? resource.external.target.capabilityProfile
+          : undefined);
+  const audioRole = profile?.inputRoles.find(
+    (role) => (role.role === 'reference' || role.role === 'source') && role.mediaKind === 'audio',
+  );
+  if (!audioRole) return undefined;
+  const supportsBytes = audioRole.carrierMode === 'artifact_only' || audioRole.carrierMode === 'artifact_or_https_url';
+  const supportsUri = audioRole.carrierMode === 'https_url_only' || audioRole.carrierMode === 'artifact_or_https_url';
+  const rawTextMode = profile?.detail?.oneofKind === 'speech'
+    ? profile.detail.speech.referenceTextMode
+    : undefined;
+  const textMode = rawTextMode === 'required' || rawTextMode === 'unsupported' ? rawTextMode : 'optional';
+  return {
+    supportsBytes,
+    supportsUri,
+    textMode,
+    mimeTypes: audioRole.acceptedMimeTypes,
+    ...(audioRole.maxItemBytes !== undefined ? { maxBytes: audioRole.maxItemBytes } : {}),
+  };
 }
 
 export const studioVoiceCreateParameters = defineStudioParameters<StudioVoiceCreateParameters>({

@@ -6,7 +6,7 @@ import {
   type NimiPortableAIProfileLoadoutAxis,
 } from '@nimiplatform/sdk/ai';
 import type { NimiJsonObject } from '@nimiplatform/sdk/contracts';
-import { createNimiError, isNimiErrorLike } from '@nimiplatform/sdk/types';
+import { createNimiError, isNimiError } from '@nimiplatform/sdk/types';
 import type {
   NimiLoadoutRecipe,
   NimiMachineLoadout,
@@ -874,7 +874,7 @@ function errorMessage(error: unknown): string {
 }
 
 function runtimeConfigAIProfileAcquisitionReasonCode(error: unknown): string {
-  const reasonCode = isNimiErrorLike(error) ? error.reasonCode : '';
+  const reasonCode = isNimiError(error) ? error.reasonCode : '';
   return reasonCode === 'AI_LOCAL_DOWNLOAD_HASH_MISMATCH'
     || reasonCode === 'AI_PROFILE_MODEL_HASH_MISMATCH'
     ? 'AI_PROFILE_MODEL_HASH_MISMATCH'

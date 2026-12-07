@@ -162,7 +162,7 @@ test('World run and Resume cannot finalize A twice; a later B keeps its own unre
   });
   const job = { jobId: 'world-a', scenarioType: 'world-generate', status: 'completed', traceId: 'world-a-trace',
     reasonCode: '', reasonDetail: '', progressPercent: 100, progressCurrentStep: 1, progressTotalSteps: 1,
-    createdAt: null, updatedAt: null, transcriptionText: '', artifacts: [{ artifactId: 'archive-a', mimeType: 'application/vnd.nimi.world+zip', sizeBytes: 3, sha256: archiveSha.replace(/^sha256:/u, ''), bytes: [] }] };
+    createdAt: null, updatedAt: null, artifacts: [{ artifactId: 'archive-a', mimeType: 'application/vnd.nimi.world+zip', sizeBytes: 3, sha256: archiveSha.replace(/^sha256:/u, ''), bytes: [] }] };
   const client = { storage: {
     readJson: async path => { if (!documents.has(path)) throw { code: 'not-found' }; return { value: structuredClone(documents.get(path)) }; },
     writeJson: async (path, value) => { documents.set(path, structuredClone(value)); },

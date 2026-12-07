@@ -2,11 +2,11 @@
  * @generated
  * Sources:
  *   config/runtime-provider-catalog.yaml
- *     sha256: 639e1efe3ad8e9f7ee28104301e256f15e712f6c0dae9658e34703868a98427b
+ *     sha256: 5526578495a5f573f5b8bb0c35bfc18c56fafee03104702c2087c53e7a1dddc1
  *   config/runtime-provider-capabilities.yaml
- *     sha256: 01c6375ef163d0ce8cd5772632e72f6928b581909ba83d7e563d64d522173ca4
- *   runtime/catalog/providers/local.yaml
- *     sha256: 87a476c2fe938ac9bedbb728af12de83b4f892f1c2626e88d8fb102a278c3abb
+ *     sha256: 6da53aacd462285ffe17e17fba7395c0e169039e5a9c6a0fc085baa9b0c6001b
+ *   runtime/catalog/local/offers.yaml
+ *     sha256: 0bc650139357d00cc53d6244d928949ae90b04a989178d68171ee3e272a05bea
  * Generator: apps/web/scripts/generate-landing-data.mjs
  * DO NOT EDIT MANUALLY. Re-run generator (`pnpm prebuild` or
  * `node scripts/generate-landing-data.mjs` from apps/web/) to refresh.

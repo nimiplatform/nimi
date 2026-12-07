@@ -50,7 +50,7 @@ vi.mock('@react-three/fiber', () => ({
   // exercise tick chain wiring via integration tests that drive the
   // useFrame callback directly (not through R3F's RAF loop).
   useFrame: () => {},
-  // Wave 4 chunk 4-C: VrmRenderTargetCaptureLoop calls useThree to read
+  // VrmRenderTargetCaptureLoop calls useThree to read
   // gl/scene/camera. Stubs are fine — the alpha-mask capture is wrapped
   // in try/catch and the surface tests cover render recovery, not the probe.
   useThree: () => ({
@@ -166,7 +166,7 @@ function commonExtras(): {
     activityMapping: activityMappingStub(),
     setProjectionAdapter: () => {},
     resetProjectionAdapter: () => {},
-    // Wave 4 chunk 4-C: stub render target keeps the surface test fast +
+    // Stub render target keeps the surface test fast +
     // jsdom-friendly. Tier C (default in jsdom — no WebGL renderer string)
     // means the alpha-mask probe is skipped and the hit region is bbox-only.
     renderTarget: createVrmRenderTarget({ stubMode: true }),

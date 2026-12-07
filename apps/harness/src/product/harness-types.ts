@@ -119,7 +119,6 @@ export type HarnessView = {
   sessionAllowlist: string[];
   lastModelStepAt?: number;
   contextWindowTokens?: number;
-  requestCapacityFloorTokens?: number;
   running: boolean;
   needsResume: boolean;
   stopped: boolean;

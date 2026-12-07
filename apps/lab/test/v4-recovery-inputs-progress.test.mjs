@@ -702,18 +702,19 @@ test('vision.locate cleans up freshly adopted sourceImage on pre-submit abort an
   }
 });
 
-test('STUDIO_TEXT_MEDIA_MIMES and readStudioTextReplayMedia accept PNG/WebP/GIF with matching extensions and reject BMP', async () => {
+test('STUDIO_TEXT_MEDIA_MIMES and readStudioTextReplayMedia accept PNG/WebP/GIF/PDF with matching extensions and reject BMP', async () => {
   assert.deepEqual([...mod.STUDIO_TEXT_MEDIA_MIMES], [
-    'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'audio/wav', 'audio/mpeg', 'video/mp4',
+    'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'audio/wav', 'audio/mpeg', 'video/mp4', 'application/pdf',
   ]);
   assert.equal(mod.studioTextMediaExtension('image/png'), 'png');
   assert.equal(mod.studioTextMediaExtension('image/webp'), 'webp');
   assert.equal(mod.studioTextMediaExtension('image/gif'), 'gif');
   assert.equal(mod.studioTextMediaExtension('image/jpeg'), 'jpg');
+  assert.equal(mod.studioTextMediaExtension('application/pdf'), 'pdf');
   assert.equal(mod.isSupportedStudioTextMediaMime('image/bmp'), false);
 
   const fixture = createCasAssetFixture();
-  for (const [mimeType, ext] of [['image/png', 'png'], ['image/webp', 'webp'], ['image/gif', 'gif']]) {
+  for (const [mimeType, ext] of [['image/png', 'png'], ['image/webp', 'webp'], ['image/gif', 'gif'], ['application/pdf', 'pdf']]) {
     const bytes = Uint8Array.of(0x89, 0x50, 0x4e, 0x47);
     const saved = fixture.put(`studio/text-generate-inputs/sample.${ext}`, bytes, mimeType);
     const attachment = await mod.readStudioTextReplayMedia(
@@ -765,7 +766,25 @@ test('LabReasoningControls strictly validates budget drafts, blocks invalid subm
             return {
               config: null,
               revision: '1',
-              effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready', reasoningInput, resource: null, reasons: [] }],
+              effectiveSelections: [{
+                capabilityContract: 'text.generate',
+                state: 'ready',
+                capabilityProfile: {
+                  wireDialect: 'openai.responses',
+                  inputRoles: [],
+                  silentIgnoreFields: [],
+                  detail: {
+                    oneofKind: 'text',
+                    text: {
+                      reasoning: reasoningInput,
+                      supportsStreaming: true,
+                      acceptedAttachmentMimes: [],
+                    },
+                  },
+                },
+                resource: null,
+                reasons: [],
+              }],
             };
           },
         },
@@ -888,7 +907,6 @@ test('ImageFields distinguishes input support and StudioResult presents Job prog
                 implementation: { implementationId: 'local.image.generate.stable-diffusion-cpp', driverId: 'nimi.runtime.driver.stable-diffusion-cpp', driverDialect: 'stable-diffusion.cpp/image-generate/v5' },
                 implementationSupportedFeatures: ['input.image'],
                 configuredFeatures: [],
-                textBehaviors: [],
                 state: 'ready',
                 reasons: [],
               },
@@ -921,7 +939,6 @@ test('ImageFields distinguishes input support and StudioResult presents Job prog
                 implementation: { implementationId: 'local.image.generate.stable-diffusion-cpp', driverId: 'nimi.runtime.driver.stable-diffusion-cpp', driverDialect: 'stable-diffusion.cpp/image-generate/v5' },
                 implementationSupportedFeatures: [],
                 configuredFeatures: [],
-                textBehaviors: [],
                 state: 'ready',
                 reasons: [],
               },
@@ -1010,7 +1027,6 @@ test('SectionAITesting sessionScopeKey preserves snapshot on focus refresh and w
           implementation: { implementationId: 'local.image.generate.stable-diffusion-cpp', driverId: 'nimi.runtime.driver.stable-diffusion-cpp', driverDialect: 'stable-diffusion.cpp/image-generate/v5' },
           implementationSupportedFeatures: [],
           configuredFeatures: [],
-          textBehaviors: [],
           state: 'ready',
           reasons: [],
         },

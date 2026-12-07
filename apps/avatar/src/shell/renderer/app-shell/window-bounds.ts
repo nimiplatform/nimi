@@ -1,4 +1,4 @@
-// Wave 4 — Window bounds computer + recompute orchestrator.
+// Window bounds computer + recompute orchestrator.
 //
 // Implements `config/avatar-window-bounds-policy.yaml`:
 //   - composition.formula     → computeWindowBounds()
@@ -88,8 +88,8 @@ export type WindowBoundsRecomputerDeps = {
   // Read latest embodiment bounds. Returns null when no model is loaded
   // (recompute is skipped — placeholder size stays).
   getEmbodimentBounds: () => { width: number; height: number } | null;
-  // Read latest per-avatar scale. Wave 1 defaults to 1; Wave 5 wires this to
-  // wheel-driven persistent avatar instance scale.
+  // Read latest per-avatar scale (defaults to 1 unless overridden by
+  // wheel-driven persistent avatar instance scale).
   getAvatarScale?: () => number;
   // Apply the result to the OS window through the Desktop Host; in tests a spy.
   applySize: (size: { width: number; height: number }) => void | Promise<void>;

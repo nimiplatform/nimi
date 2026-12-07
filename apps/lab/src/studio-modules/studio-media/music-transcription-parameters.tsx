@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Checkbox, SelectField } from '@nimiplatform/kit/ui';
-import type { NimiMusicTranscriptionInputProfile } from '@nimiplatform/sdk/ai';
 import { useAIStudioHost } from '../../ai-studio-core/host-context.js';
 import { StudioNumberParameter, StudioParameterField, type StudioParameterPanelProps } from '../../ai-studio-core/parameter-fields.js';
+import { projectStudioMusicTranscriptionProfiles, type StudioMusicTranscriptionProfile } from './music-capability-profile.js';
 import type { StudioMusicTranscriptionParameters } from './parameters.js';
 
 export function MusicTranscriptionFields(props: StudioParameterPanelProps) {
   const host = useAIStudioHost(); const { translate: t } = host;
   const parameters = props.parameters as StudioMusicTranscriptionParameters;
   const update = props.onChange as (next: StudioMusicTranscriptionParameters) => void;
-  const [profiles, setProfiles] = useState<readonly NimiMusicTranscriptionInputProfile[]>([]);
+  const [profiles, setProfiles] = useState<readonly StudioMusicTranscriptionProfile[]>([]);
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -22,7 +22,7 @@ export function MusicTranscriptionFields(props: StudioParameterPanelProps) {
       void host.sdk.aiConfig.getSnapshot().then(snapshot => {
         if (!active || generation !== requestGeneration) return;
         const selected = snapshot.effectiveSelections.find(item => item.capabilityContract === 'music.transcribe');
-        setProfiles(selected?.state === 'ready' && selected.resource?.oneofKind === 'local' ? selected.resource.local.musicInput?.transcription ?? [] : []);
+        setProfiles(projectStudioMusicTranscriptionProfiles(selected));
         setError('');
       }).catch((cause: unknown) => { if (active && generation === requestGeneration) { setProfiles([]); setError(String(cause)); } });
     };

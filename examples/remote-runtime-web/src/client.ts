@@ -2,7 +2,7 @@ import { connectRemoteRuntime, type RemoteRuntimeConnection } from '@nimiplatfor
 import type { RuntimeClientSession, RuntimeClientIdentity } from '@nimiplatform/sdk/realm/runtime-client';
 import { createNimiClientId } from '@nimiplatform/sdk/types';
 import type { NimiLocalAppScenarioJob } from '@nimiplatform/sdk/app';
-import { createNimiCloudAIConfigCapabilityIntent, createNimiLocalAIConfigCapabilityIntent, runtimeAIConfigStructToJson,
+import { createNimiCloudAIConfigCapabilityIntent, createNimiLocalAIConfigCapabilityIntent, projectPlainCloudModelTarget,
   type NimiAIConfigSnapshot, type NimiAIConfigCloudTargetOption } from '@nimiplatform/sdk/ai';
 
 type SiteState = { user: { id: string; username: string; nimiAccountId: string | null } | null; context: string | null; nimi: RuntimeClientIdentity | null };
@@ -207,11 +207,13 @@ async function loadTargets(preserveSaved = false): Promise<void> {
   cloudTargets = result.options;
   selectOptions('target', result.options.map((item, index) => ({ value: String(index), label: item.label, disabled: item.state !== 'ready' })));
   const saved = preserveSaved ? savedCloudIntent() : undefined;
-  if (saved && saved.connectorRef === connectorRef) {
-    const target = runtimeAIConfigStructToJson(saved.providerModelTarget);
-    const index = result.options.findIndex(item => item.implementation.implementationId === saved.implementation?.implementationId
-      && item.implementation.driverId === saved.implementation?.driverId && item.implementation.driverDialect === saved.implementation?.driverDialect
-      && ['provider', 'providerModelId', 'remoteModelCatalogId'].every(key => item.providerModelTarget[key] === target[key]));
+  if (saved && saved.connectorRef === connectorRef && saved.target) {
+    const savedTarget = projectPlainCloudModelTarget(saved.target);
+    const index = result.options.findIndex(item => item.target.provider === savedTarget.provider
+      && item.target.modelId === savedTarget.modelId
+      && item.target.wireDialect === savedTarget.wireDialect
+      && item.target.targetSource === savedTarget.targetSource
+      && (item.target.providerBindingId ?? '') === (savedTarget.providerBindingId ?? ''));
     if (index >= 0) element<HTMLSelectElement>('target').value = String(index);
     else unavailableSelection('target', '已保存的模型当前不可用');
   }
@@ -225,8 +227,11 @@ action('save-config', async () => {
   if (element<HTMLSelectElement>('route').value === 'cloud') {
     const selected = element<HTMLSelectElement>('target').value, target = selected ? cloudTargets[Number(selected)] : undefined;
     if (!target || target.state !== 'ready') throw new Error('请先选择已配置的 Cloud Connector 和可用模型。');
-    intent = createNimiCloudAIConfigCapabilityIntent({ capabilityContract: 'text.generate', connectorRef: target.connectorRef,
-      implementation: target.implementation, providerModelTarget: target.providerModelTarget });
+    intent = createNimiCloudAIConfigCapabilityIntent({
+      capabilityContract: 'text.generate',
+      connectorRef: target.connectorRef,
+      target: target.target,
+    });
   }
   const result = await active.aiConfig.overwrite({ expectedRevision: snapshot.revision,
     capabilities: [...(snapshot.config?.capabilities ?? []).filter(item => item.capabilityContract !== 'text.generate'), intent] });

@@ -320,7 +320,7 @@ export function App() {
     };
   }, [bootstrapHandle, presentationRecovery, productCompositionReady]);
 
-  // ── Wave 3 lipsync state subscription ────────────────────────────────────────
+  // ── Lipsync state subscription ───────────────────────────────────────────────
   // The avatar-voice-lipsync pipeline (wired from carrier/avatar-carrier.ts)
   // publishes `activate / mouth_open_y / audio_playback_state / deactivate`
   // events into the shared bus; the audio playback controller publishes its
@@ -374,7 +374,7 @@ export function App() {
     launchContext,
   });
 
-  // ── Wave 4 dynamic window bounds sync ────────────────────────────────────────
+  // ── Dynamic window bounds sync ───────────────────────────────────────────────
   // The bounds source must be backend-owned, not the embodiment-stage DOM rect;
   // reading a window-sized DOM node here would feed set_size back into itself.
   useWindowBoundsSync({

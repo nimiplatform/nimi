@@ -45,6 +45,7 @@ import {
   isModelConflict,
   readSessionModel,
   readSubmission,
+  selectionContextWindowTokens,
   sessionDatabase,
   type SessionRuntimeMeta,
   workspaceLabelOf,
@@ -421,7 +422,20 @@ export async function openSession(opts: OpenSessionOptions) {
       models.setProvider(symbiosisProvider);
       bound = {
         label: resolvedLabel,
-        selection: { contextWindowTokens: budgetTokens } as NonNullable<Awaited<ReturnType<typeof readSessionModel>>>['selection'],
+        selection: {
+          capabilityContract: 'text.generate',
+          state: 'ready',
+          resource: null,
+          reasons: [],
+          ...(budgetTokens === undefined ? {} : {
+            capabilityProfile: {
+              contextWindowTokens: budgetTokens,
+              wireDialect: '',
+              inputRoles: [],
+              silentIgnoreFields: [],
+            },
+          }),
+        },
         modelId: logicalId,
         provider: symbiosisProvider,
         confirmation,
@@ -453,7 +467,7 @@ export async function openSession(opts: OpenSessionOptions) {
           await harness.commit(async (tx) => {
             await configure(tx, conversation.id, {
               model: { provider: 'nimi', modelId: initial.modelId },
-              compaction: compactionSettings(initial.selection.contextWindowTokens),
+              compaction: compactionSettings(selectionContextWindowTokens(initial.selection)),
             });
             Object.assign(await tx.doc(SessionModel, conversation.id), { configRef: initial.configRef, confirmation: initial.confirmation });
           }, context);
@@ -649,7 +663,7 @@ export async function openSession(opts: OpenSessionOptions) {
           if (live.run) throw new Error('Stop the active task before switching models.');
           await configure(tx, conversation.id, {
             model: { provider: 'nimi', modelId: next.modelId },
-            compaction: compactionSettings(next.selection.contextWindowTokens),
+            compaction: compactionSettings(selectionContextWindowTokens(next.selection)),
           });
           const selection = await tx.doc(SessionModel, conversation.id);
           Object.assign(selection, { configRef: next.configRef, confirmation: next.confirmation });
@@ -796,8 +810,7 @@ export async function openSession(opts: OpenSessionOptions) {
           permissionMode: currentPermissionMode,
           sessionAllowlist: [...sessionAllowlist],
           lastModelStepAt: lastMessage?.timestamp,
-          contextWindowTokens: effectiveContextBudgetTokens ?? bound?.selection.contextWindowTokens,
-          requestCapacityFloorTokens: bound?.selection.requestCapacityFloorTokens,
+          contextWindowTokens: effectiveContextBudgetTokens ?? selectionContextWindowTokens(bound?.selection),
           usage,
           running: Boolean(live?.run),
           failureReasonCode,

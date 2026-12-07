@@ -15,6 +15,7 @@ export const EXTERNAL_COMFY_CAPABILITY_CONTRACTS = [
 export type ExternalComfyCapabilityContract = typeof EXTERNAL_COMFY_CAPABILITY_CONTRACTS[number];
 
 export const EXTERNAL_COMFY_FEATURE_INPUT_IMAGE = 'input.image';
+export const EXTERNAL_COMFY_FEATURE_INPUT_MASK = 'input.mask';
 export const EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_IMAGE = 'result_image';
 export const EXTERNAL_COMFY_OUTPUT_SLOT_RESULT_VIDEO = 'result_video';
 export const EXTERNAL_COMFY_DEFAULT_OUTPUT_KEY = 'images';
@@ -31,7 +32,7 @@ export const EXTERNAL_COMFY_INPUT_FIELDS = [
   'fps',
   'duration_sec',
   'seed',
-  'reference_image',
+  'reference.image.0',
 ] as const;
 
 export const EXTERNAL_COMFY_IMAGE_INPUT_FIELDS = [
@@ -40,7 +41,7 @@ export const EXTERNAL_COMFY_IMAGE_INPUT_FIELDS = [
   'width',
   'height',
   'seed',
-  'reference_image',
+  'reference.image.0',
 ] as const;
 
 export type ExternalComfyLogicalInputField = typeof EXTERNAL_COMFY_INPUT_FIELDS[number];
@@ -119,12 +120,20 @@ export type ComfyInputBindingDraft = {
   readonly nodeId: string;
   readonly inputKey: string;
   readonly randomizeWhenOmitted: boolean;
+  /** Preserved scalar constraints from existing bindings across read -> edit -> save roundtrips. */
+  readonly required?: boolean;
+  readonly minInt?: string;
+  readonly maxInt?: string;
+  readonly minFloat?: number;
+  readonly maxFloat?: number;
 };
 
 export type ComfyOutputBindingDraft = {
+  readonly outputSlot?: string;
   readonly nodeId: string;
   readonly outputKey: string;
   readonly expectedMimeType: string;
+  readonly required?: boolean;
 };
 
 export type ComfyTargetFormDraft = {
@@ -133,7 +142,16 @@ export type ComfyTargetFormDraft = {
   readonly capabilityContract: string;
   readonly apiPromptJson: string;
   readonly inputBindings: Readonly<Record<ExternalComfyLogicalInputField, ComfyInputBindingDraft>>;
+  /**
+   * Canonical media slots (`reference.image.1..N`, `mask.image`, `control.image`,
+   * `markup.image`, `first_frame.image`, `last_frame.image`, audio/video slots),
+   * same-name fan-out bindings, and any other bindings outside the single-slot form
+   * fields, preserved losslessly across read -> edit -> save roundtrips.
+   */
+  readonly preservedInputBindings?: readonly ExternalComfyInputBinding[];
   readonly outputBinding: ComfyOutputBindingDraft;
+  /** Additional non-primary output bindings (e.g. `preview`), preserved losslessly across edit -> save roundtrips. */
+  readonly preservedOutputBindings?: readonly ExternalComfyOutputBinding[];
 };
 
 export type ComfyWorkflowValidationErrorCode =
@@ -150,7 +168,7 @@ export type ComfyWorkflowValidationErrorCode =
 
 export type ComfyWorkflowValidationError = {
   readonly code: ComfyWorkflowValidationErrorCode;
-  readonly field?: ExternalComfyLogicalInputField | 'displayName' | 'apiPromptJson' | 'outputBinding';
+  readonly field?: string;
   readonly detail?: string;
 };
 
@@ -167,7 +185,7 @@ const INPUT_FIELD_VALUE_TYPES: Readonly<Record<ExternalComfyLogicalInputField, E
   fps: ExternalComfyValueType.INT64,
   duration_sec: ExternalComfyValueType.INT64,
   seed: ExternalComfyValueType.INT64,
-  reference_image: ExternalComfyValueType.IMAGE_REF,
+  'reference.image.0': ExternalComfyValueType.IMAGE_REF,
 };
 
 const IMAGE_OUTPUT_NODE_CLASS_PRIORITY = [
@@ -335,7 +353,7 @@ export function createEmptyComfyInputBindings(): Record<ExternalComfyLogicalInpu
     fps: { enabled: false, nodeId: '', inputKey: '', randomizeWhenOmitted: false },
     duration_sec: { enabled: false, nodeId: '', inputKey: '', randomizeWhenOmitted: false },
     seed: { enabled: false, nodeId: '', inputKey: '', randomizeWhenOmitted: true },
-    reference_image: { enabled: false, nodeId: '', inputKey: '', randomizeWhenOmitted: false },
+    'reference.image.0': { enabled: false, nodeId: '', inputKey: '', randomizeWhenOmitted: false },
   };
 }
 
@@ -591,14 +609,14 @@ export function suggestComfyBindings(
     }
   }
 
-  // 4. Reference image (LoadImage)
+  // 4. Canonical primary reference image (`reference.image.0` on LoadImage)
   const loadImageNode = workflow.nodes.find(
     (node) =>
       node.classType === 'LoadImage'
       && Boolean(findLiteralInput(node, ['image'], ['string'])),
   ) ?? null;
   if (loadImageNode && claimSlot(loadImageNode.nodeId, 'image')) {
-    bindings.reference_image = {
+    bindings['reference.image.0'] = {
       enabled: true,
       nodeId: loadImageNode.nodeId,
       inputKey: 'image',
@@ -634,23 +652,81 @@ export function suggestComfyBindings(
   };
 }
 
+const COMFY_SINGLETON_IMAGE_ROLES = new Set([
+  'mask',
+  'control',
+  'markup',
+  'first_frame',
+  'last_frame',
+]);
+
+function classifyComfyMediaLogicalField(
+  logicalField: string,
+  valueType?: ExternalComfyValueType,
+): { readonly role: string; readonly mediaKind: 'image' | 'video' | 'audio' } | null {
+  const trimmed = logicalField.trim();
+  if (!trimmed) return null;
+  const parts = trimmed.split('.');
+  if (parts.length === 2 || parts.length === 3) {
+    const [role, kind, ordinal] = parts;
+    if (role === 'reference' && (kind === 'image' || kind === 'video' || kind === 'audio')) {
+      if (ordinal === undefined || /^(0|[1-9][0-9]*)$/.test(ordinal)) {
+        return { role, mediaKind: kind };
+      }
+    }
+    if (role && COMFY_SINGLETON_IMAGE_ROLES.has(role) && kind === 'image') {
+      if (ordinal === undefined || ordinal === '0') {
+        return { role, mediaKind: 'image' };
+      }
+    }
+  }
+  if (valueType === ExternalComfyValueType.IMAGE_REF) {
+    return { role: 'reference', mediaKind: 'image' };
+  }
+  if (valueType === ExternalComfyValueType.VIDEO_REF) {
+    return { role: 'reference', mediaKind: 'video' };
+  }
+  if (valueType === ExternalComfyValueType.AUDIO_REF) {
+    return { role: 'reference', mediaKind: 'audio' };
+  }
+  return null;
+}
+
 export function createDraftFromExternalTarget(target: ExternalTarget): ComfyTargetFormDraft {
   const capabilityContract = normalizeComfyCapabilityContract(target.capabilityContract);
   const base = createEmptyComfyTargetFormDraft(capabilityContract);
   const template = target.spec.oneofKind === 'comfyWorkflow' ? target.spec.comfyWorkflow : null;
   const inputBindings = createEmptyComfyInputBindings();
+  const activeEditableFields = new Set<string>(comfyInputFieldsForCapability(capabilityContract));
+  const claimedEditableFields = new Set<ExternalComfyLogicalInputField>();
+  const preservedInputBindings: ExternalComfyInputBinding[] = [];
 
   if (template) {
-    // Reset prompt enabled state cleanly based on saved template (prompt still defaults to enabled).
+    // First binding for an active form-editable field populates the form (retaining
+    // its scalar constraints); canonical multi-slot / mask / control / frame / audio /
+    // video bindings, same-name fan-out bindings, and non-editable bindings are
+    // preserved losslessly.
     for (const binding of template.inputBindings) {
-      if ((EXTERNAL_COMFY_INPUT_FIELDS as readonly string[]).includes(binding.logicalField)) {
-        const field = binding.logicalField as ExternalComfyLogicalInputField;
+      const trimmedField = binding.logicalField.trim();
+      if (
+        activeEditableFields.has(trimmedField)
+        && !claimedEditableFields.has(trimmedField as ExternalComfyLogicalInputField)
+      ) {
+        const field = trimmedField as ExternalComfyLogicalInputField;
+        claimedEditableFields.add(field);
         inputBindings[field] = {
           enabled: true,
           nodeId: binding.nodeId,
           inputKey: binding.inputKey,
           randomizeWhenOmitted: binding.randomizeWhenOmitted,
+          required: binding.required,
+          ...(binding.minInt !== undefined ? { minInt: binding.minInt } : {}),
+          ...(binding.maxInt !== undefined ? { maxInt: binding.maxInt } : {}),
+          ...(binding.minFloat !== undefined ? { minFloat: binding.minFloat } : {}),
+          ...(binding.maxFloat !== undefined ? { maxFloat: binding.maxFloat } : {}),
         };
+      } else {
+        preservedInputBindings.push({ ...binding });
       }
     }
   }
@@ -666,6 +742,9 @@ export function createDraftFromExternalTarget(target: ExternalTarget): ComfyTarg
     )
     ?? template?.outputBindings[0]
     ?? null;
+  const preservedOutputBindings = (template?.outputBindings ?? [])
+    .filter((item) => item !== primaryOutput)
+    .map((item) => ({ ...item }));
 
   return {
     ...base,
@@ -674,26 +753,84 @@ export function createDraftFromExternalTarget(target: ExternalTarget): ComfyTarg
     capabilityContract,
     apiPromptJson: template?.apiPromptJson ?? '',
     inputBindings,
-    outputBinding: {
-      nodeId: primaryOutput?.nodeId ?? '',
-      outputKey: primaryOutput?.outputKey || defaultOutput.outputKey,
-      expectedMimeType: primaryOutput?.expectedMimeType || defaultOutput.expectedMimeType,
-    },
+    preservedInputBindings,
+    outputBinding: primaryOutput !== null
+      ? {
+          outputSlot: primaryOutput.outputSlot,
+          nodeId: primaryOutput.nodeId,
+          outputKey: primaryOutput.outputKey,
+          expectedMimeType: primaryOutput.expectedMimeType,
+          required: primaryOutput.required,
+        }
+      : {
+          nodeId: '',
+          outputKey: defaultOutput.outputKey,
+          expectedMimeType: defaultOutput.expectedMimeType,
+        },
+    preservedOutputBindings,
   };
 }
 
+function activePreservedBindingsForDraft(
+  draft: Pick<ComfyTargetFormDraft, 'inputBindings' | 'preservedInputBindings'> & { readonly capabilityContract?: string },
+): readonly ExternalComfyInputBinding[] {
+  const preserved = draft.preservedInputBindings ?? [];
+  if (preserved.length === 0) return [];
+  const activeEditableFields = new Set<string>(
+    draft.capabilityContract
+      ? comfyInputFieldsForCapability(draft.capabilityContract)
+      : EXTERNAL_COMFY_INPUT_FIELDS,
+  );
+  return preserved.filter((binding) => {
+    const field = binding.logicalField.trim();
+    // If the user explicitly toggled off a form-editable field (e.g. reference.image.0),
+    // drop its secondary fan-out copies too; canonical/unedited slots are always preserved.
+    if (activeEditableFields.has(field)) {
+      const formBinding = draft.inputBindings[field as ExternalComfyLogicalInputField];
+      if (field !== 'prompt' && formBinding && !formBinding.enabled) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
 export function computeSupportedFeaturesForComfyDraft(
-  draft: Pick<ComfyTargetFormDraft, 'inputBindings'>,
+  draft: Pick<ComfyTargetFormDraft, 'inputBindings' | 'preservedInputBindings'> & { readonly capabilityContract?: string },
   preservedFeatures: readonly string[] = [],
 ): string[] {
   const next = new Set(
     preservedFeatures
       .map((feature) => feature.trim())
-      .filter((feature) => feature && feature !== EXTERNAL_COMFY_FEATURE_INPUT_IMAGE),
+      .filter(
+        (feature) =>
+          feature
+          && feature !== EXTERNAL_COMFY_FEATURE_INPUT_IMAGE
+          && feature !== EXTERNAL_COMFY_FEATURE_INPUT_MASK,
+      ),
   );
-  const reference = draft.inputBindings.reference_image;
+  let hasImageSlot = false;
+  let hasMaskSlot = false;
+  const reference = draft.inputBindings['reference.image.0'];
   if (reference.enabled && reference.nodeId.trim() && reference.inputKey.trim()) {
+    hasImageSlot = true;
+  }
+  for (const binding of activePreservedBindingsForDraft(draft)) {
+    if (!binding.nodeId.trim() || !binding.inputKey.trim()) continue;
+    const classified = classifyComfyMediaLogicalField(binding.logicalField, binding.valueType);
+    if (!classified) continue;
+    if (classified.mediaKind === 'image') {
+      hasImageSlot = true;
+      if (classified.role === 'mask') {
+        hasMaskSlot = true;
+      }
+    }
+  }
+  if (hasImageSlot) {
     next.add(EXTERNAL_COMFY_FEATURE_INPUT_IMAGE);
+  }
+  if (hasMaskSlot) {
+    next.add(EXTERNAL_COMFY_FEATURE_INPUT_MASK);
   }
   return [...next].sort(compareCodepoints);
 }
@@ -732,12 +869,62 @@ export function buildSaveExternalTargetRequest(input: {
   }
 
   const { workflow } = parsed;
+  const isExistingTarget = input.draft.targetId.trim().length > 0;
   const capabilityContract = normalizeComfyCapabilityContract(input.draft.capabilityContract);
   const activeFields = comfyInputFieldsForCapability(capabilityContract);
   const defaultOutput = comfyDefaultOutputForCapability(capabilityContract);
   const nodeMap = new Map(workflow.nodes.map((node) => [node.nodeId, node]));
   const seenSlots = new Set<string>();
   const compiledInputs: ExternalComfyInputBinding[] = [];
+  const activePreserved = activePreservedBindingsForDraft({
+    capabilityContract,
+    inputBindings: input.draft.inputBindings,
+    preservedInputBindings: input.draft.preservedInputBindings,
+  });
+  const emittedPreserved = new Set<number>();
+
+  const pushPreserved = (preserved: ExternalComfyInputBinding) => {
+    const logicalField = preserved.logicalField.trim();
+    const nodeId = preserved.nodeId.trim();
+    const inputKey = preserved.inputKey.trim();
+    if (!logicalField || !nodeId || !inputKey) {
+      errors.push({
+        code: !nodeId ? 'input_node_missing' : 'input_key_missing',
+        field: logicalField || undefined,
+        detail: logicalField || `${nodeId}.${inputKey}`,
+      });
+      return;
+    }
+    const node = nodeMap.get(nodeId);
+    if (!node) {
+      errors.push({ code: 'input_node_missing', field: logicalField, detail: `${logicalField}:${nodeId}` });
+      return;
+    }
+    const slot = node.inputs.find((item) => item.key === inputKey);
+    if (!slot) {
+      errors.push({ code: 'input_key_missing', field: logicalField, detail: `${nodeId}.${inputKey}` });
+      return;
+    }
+    if (slot.isLink) {
+      errors.push({ code: 'input_slot_linked', field: logicalField, detail: `${nodeId}.${inputKey}` });
+      return;
+    }
+    const slotSignature = `${nodeId}::${inputKey}`;
+    if (seenSlots.has(slotSignature)) {
+      errors.push({ code: 'duplicate_input_slot', field: logicalField, detail: `${nodeId}.${inputKey}` });
+      return;
+    }
+    seenSlots.add(slotSignature);
+    compiledInputs.push({
+      ...preserved,
+      logicalField,
+      nodeId,
+      inputKey,
+      valueType: preserved.valueType,
+      required: Boolean(preserved.required),
+      randomizeWhenOmitted: Boolean(preserved.randomizeWhenOmitted),
+    });
+  };
 
   for (const field of activeFields) {
     const binding = input.draft.inputBindings[field];
@@ -786,14 +973,35 @@ export function buildSaveExternalTargetRequest(input: {
       nodeId,
       inputKey,
       valueType: INPUT_FIELD_VALUE_TYPES[field],
-      required: isPrompt,
+      required: isPrompt
+        ? (isExistingTarget ? (binding.required ?? true) : true)
+        : Boolean(binding.required),
+      ...(binding.minInt !== undefined ? { minInt: binding.minInt } : {}),
+      ...(binding.maxInt !== undefined ? { maxInt: binding.maxInt } : {}),
+      ...(binding.minFloat !== undefined ? { minFloat: binding.minFloat } : {}),
+      ...(binding.maxFloat !== undefined ? { maxFloat: binding.maxFloat } : {}),
       randomizeWhenOmitted: field === 'seed' ? Boolean(binding.randomizeWhenOmitted) : false,
     });
+
+    for (let index = 0; index < activePreserved.length; index += 1) {
+      const preserved = activePreserved[index]!;
+      if (emittedPreserved.has(index) || preserved.logicalField.trim() !== field) continue;
+      emittedPreserved.add(index);
+      pushPreserved(preserved);
+    }
+  }
+
+  for (let index = 0; index < activePreserved.length; index += 1) {
+    if (emittedPreserved.has(index)) continue;
+    pushPreserved(activePreserved[index]!);
   }
 
   const outputNodeId = input.draft.outputBinding.nodeId.trim();
   const outputKey = input.draft.outputBinding.outputKey.trim();
-  const expectedMimeType = input.draft.outputBinding.expectedMimeType.trim() || defaultOutput.expectedMimeType;
+  const trimmedExpectedMimeType = input.draft.outputBinding.expectedMimeType.trim();
+  const expectedMimeType = isExistingTarget
+    ? trimmedExpectedMimeType
+    : (trimmedExpectedMimeType || defaultOutput.expectedMimeType);
 
   if (!outputNodeId) {
     errors.push({ code: 'output_node_required', field: 'outputBinding' });
@@ -804,19 +1012,47 @@ export function buildSaveExternalTargetRequest(input: {
     errors.push({ code: 'output_key_required', field: 'outputBinding' });
   }
 
-  if (errors.length > 0) {
-    return { ok: false, errors };
-  }
-
+  const primaryOutputSlot = (isExistingTarget ? input.draft.outputBinding.outputSlot?.trim() : '')
+    || comfyOutputSlotForCapability(capabilityContract);
   const compiledOutputs: ExternalComfyOutputBinding[] = [
     {
-      outputSlot: comfyOutputSlotForCapability(capabilityContract),
+      outputSlot: primaryOutputSlot,
       nodeId: outputNodeId,
       outputKey,
       expectedMimeType,
-      required: true,
+      required: input.draft.outputBinding.required ?? true,
     },
   ];
+  for (const preservedOutput of input.draft.preservedOutputBindings ?? []) {
+    const slot = preservedOutput.outputSlot.trim();
+    const preservedNodeId = preservedOutput.nodeId.trim();
+    const preservedKey = preservedOutput.outputKey.trim();
+    if (!slot || slot === primaryOutputSlot) continue;
+    if (!preservedNodeId) {
+      errors.push({ code: 'output_node_required', field: slot });
+      continue;
+    }
+    if (!nodeMap.has(preservedNodeId)) {
+      errors.push({ code: 'output_node_missing', field: slot, detail: preservedNodeId });
+      continue;
+    }
+    if (!preservedKey) {
+      errors.push({ code: 'output_key_required', field: slot });
+      continue;
+    }
+    compiledOutputs.push({
+      ...preservedOutput,
+      outputSlot: slot,
+      nodeId: preservedNodeId,
+      outputKey: preservedKey,
+      expectedMimeType: preservedOutput.expectedMimeType.trim(),
+      required: Boolean(preservedOutput.required),
+    });
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, errors };
+  }
 
   const supportedFeatures = computeSupportedFeaturesForComfyDraft(
     input.draft,

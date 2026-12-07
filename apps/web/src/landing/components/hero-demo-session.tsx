@@ -102,7 +102,7 @@ function useDemoSession(sourceDemo: HeroDemo, initialDestination: DemoDestinatio
         introduction: { worldName: character.worldName, era: null, role: character.meta ?? null,
           greeting: character.bio, referenceImageUrl: character.image, voiceSampleUrl: null,
           voicePreviewUrl: null, voiceSampleContentHash: null, voiceSampleMimeType: null,
-          voiceSampleDurationSec: null, questionTopics: [] },
+          voiceSampleDurationSeconds: null, questionTopics: [] },
       };
       return { ...previous, chat: { ...previous.chat, agents: [...previous.chat.agents, agent] },
         appPreview: { ...previous.appPreview, zhiyu: { ...previous.appPreview.zhiyu,

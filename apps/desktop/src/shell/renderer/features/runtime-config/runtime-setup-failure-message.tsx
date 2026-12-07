@@ -1,8 +1,9 @@
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { RuntimeSetupTaskFailure } from './runtime-setup-task-store.js';
+import { formatNimiExecutionDiagnosticSummary } from './runtime-config-error-diagnostic.js';
 
-export type RuntimeSetupFailureNotice = Pick<RuntimeSetupTaskFailure, 'message' | 'reasonCode' | 'retryAfterSeconds'>;
+export type RuntimeSetupFailureNotice = Pick<RuntimeSetupTaskFailure, 'message' | 'reasonCode' | 'diagnostic' | 'retryAfterSeconds'>;
 
 // Desktop's protected Runtime carrier reports only the typed reason, so a
 // Runtime failure's message is usually the bare reason code. Reasons a person
@@ -50,17 +51,30 @@ export function runtimeSetupFailureText(failure: RuntimeSetupFailureNotice, t: T
  */
 export function RuntimeSetupFailureMessage(props: { readonly failure: RuntimeSetupFailureNotice }) {
   const { t } = useTranslation();
-  const { message, reasonCode } = props.failure;
+  const { message, reasonCode, diagnostic } = props.failure;
   const guidance = setupFailureGuidance(props.failure, t);
+  const diagnosticSummary = formatNimiExecutionDiagnosticSummary(diagnostic);
   if (!guidance) {
-    return <div>{reasonCode && reasonCode !== message ? `${message} (${reasonCode})` : message}</div>;
+    const headline = reasonCode && reasonCode !== message ? `${message} (${reasonCode})` : message;
+    if (!diagnosticSummary) return <div>{headline}</div>;
+    return (
+      <>
+        <div>{headline}</div>
+        <details className="mt-1 text-xs">
+          <summary className="cursor-pointer">{t('runtimeConfig.profiles.technicalDetails', { defaultValue: 'Technical details' })}</summary>
+          <span className="break-all font-mono">{diagnosticSummary}</span>
+        </details>
+      </>
+    );
   }
   return (
     <>
       <div>{guidance}</div>
       <details className="mt-1 text-xs">
         <summary className="cursor-pointer">{t('runtimeConfig.profiles.technicalDetails', { defaultValue: 'Technical details' })}</summary>
-        <span className="break-all font-mono">{reasonCode}</span>
+        <span className="break-all font-mono">
+          {diagnosticSummary ? `${reasonCode} · ${diagnosticSummary}` : reasonCode}
+        </span>
       </details>
     </>
   );

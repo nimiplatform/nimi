@@ -7,7 +7,7 @@ Runtime manages cloud Connectors, provider catalogs, and low-level protocol exec
 | Layer | Responsibility | Security & Scope |
 | --- | --- | --- |
 | **Runtime Connector** | Third-party API keys, custom endpoints, retry and timeout policies | Credentials stored securely in protected local storage; hidden from renderers |
-| **AIConfig Cloud Route** | References to active connectors (`connectorRef`) and targets (`providerModelTarget`) | Persisted as application configuration using safe symbolic references |
+| **AIConfig Cloud Route** | References to active connectors (`connectorRef`) and targets (`CloudModelTarget`) | Persisted as application configuration using safe symbolic references |
 | **Application Layer** | High-level prompts, parameters, and business logic | Fully decoupled from wire protocols, HTTP headers, and credential handling |
 
 Centralizing sensitive credentials within Runtime prevents API key leaks and eliminates complex networking plumbing from client applications.

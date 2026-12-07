@@ -124,7 +124,6 @@ async function withDetailPanel(
                         canEditCredentialMode={false}
                         canEditVendor={false}
                         canStartManagedOAuth={false}
-                        canManageCatalogOverrides={false}
                         managedOAuthBusy={false}
                         managedOAuthPending={null}
                         connectorConfigurationLocked={false}
@@ -137,7 +136,6 @@ async function withDetailPanel(
                         model={model}
                         onAcquireManagedOAuth={() => {}}
                         onCancelManagedOAuth={() => {}}
-                        onManageCatalogOverrides={() => {}}
                         onConnectorLabelDraftChange={() => {}}
                         onChangeConnectorAuthOption={() => {}}
                         onChangeConnectorVendor={async () => {}}

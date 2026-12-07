@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { submitUpscale, submitCannyImage, retainMediaResult } from '../sdk/09-media-jobs.ts';
-import { ImageControlType } from '@nimiplatform/sdk/runtime/wire-types';
+import {
+  submitUpscale,
+  submitCannyImage,
+  submitReferenceImageEdit,
+  retainMediaResult,
+} from '../sdk/09-media-jobs.ts';
 
 test('media submission examples preserve an explicit zero and omit absent optional values', async () => {
   const requests = [];
@@ -17,13 +21,31 @@ test('media submission examples preserve an explicit zero and omit absent option
   });
   await submitCannyImage(client, 'saved-submission-3', new Uint8Array([3]), 'A yellow mug', 0);
   await submitCannyImage(client, 'saved-submission-4', new Uint8Array([4]), 'A yellow mug');
+  await submitReferenceImageEdit(client, 'saved-submission-5', new Uint8Array([5]), 'Warm afternoon light');
   assert.equal(requests[0].spec.seed, 0);
   assert.equal(requests[0].spec.sourceArtifactId, 'owned-source');
   assert.equal(Object.hasOwn(requests[1].spec, 'seed'), false);
-  assert.equal(requests[2].spec.controlImage.strength, 0);
-  assert.equal(requests[2].spec.controlImage.type, ImageControlType.CANNY);
-  assert.equal(Object.hasOwn(requests[3].spec.controlImage, 'strength'), false);
+  assert.equal(Object.hasOwn(requests[2].spec, 'controlImage'), false);
+  assert.deepEqual(requests[2].spec.inputs, [{
+    role: 'control',
+    mediaKind: 'image',
+    ref: { artifactId: 'owned-source' },
+    attributes: { controlType: 'canny', strength: 0 },
+  }]);
+  assert.deepEqual(requests[3].spec.inputs, [{
+    role: 'control',
+    mediaKind: 'image',
+    ref: { artifactId: 'owned-source' },
+    attributes: { controlType: 'canny' },
+  }]);
+  assert.equal(Object.hasOwn(requests[3].spec.inputs[0].attributes, 'strength'), false);
   assert.equal(requests[3].options.clientSubmissionId, 'saved-submission-4');
+  assert.deepEqual(requests[4].spec.inputs, [{
+    role: 'reference',
+    mediaKind: 'image',
+    ref: { artifactId: 'owned-source' },
+  }]);
+  assert.equal(requests[4].options.clientSubmissionId, 'saved-submission-5');
 });
 
 test('an observation problem never adopts a cached completed output', async () => {

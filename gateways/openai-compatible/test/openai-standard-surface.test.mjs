@@ -11,7 +11,7 @@ const MODELS = [
   {
     id: 'local/text-chat',
     supported: true,
-    capabilities: ['text.generate', 'text.stream'],
+    capabilities: ['text.generate'],
   },
   {
     id: 'local/z-image-turbo',
@@ -215,6 +215,51 @@ test('chat completions endpoint emits OpenAI SSE chunks for stream=true', async 
   assert.match(text, /"object":"chat\.completion\.chunk"/u);
   assert.match(text, /"content":"po"/u);
   assert.match(text, /data: \[DONE\]/u);
+});
+
+test('chat completions and models ignore retired text.stream and chat.generate capabilities', async () => {
+  const gateway = createGateway({
+    runtime: {
+      async listModels() {
+        return [
+          { id: 'retired/text-stream-only', supported: true, capabilities: ['text.stream'] },
+          { id: 'retired/chat-generate-only', supported: true, capabilities: ['chat.generate'] },
+        ];
+      },
+    },
+  });
+
+  const modelsRes = await fetchLoopback(
+    gateway,
+    new Request('http://127.0.0.1:43181/v1/models', {
+      headers: { authorization: 'Bearer nimi_local_test' },
+    }),
+  );
+  assert.equal(modelsRes.status, 200);
+  assert.deepEqual((await modelsRes.json()).data, []);
+
+  for (const [model, stream] of [
+    ['retired/text-stream-only', true],
+    ['retired/chat-generate-only', false],
+  ]) {
+    const res = await fetchLoopback(
+      gateway,
+      new Request('http://127.0.0.1:43181/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer nimi_local_test',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: 'user', content: 'ping' }],
+          stream,
+        }),
+      }),
+    );
+    assert.equal(res.status, 404);
+    assert.equal((await res.json()).error.code, 'NIMI_GATEWAY_MODEL_NOT_FOUND');
+  }
 });
 
 test('chat completions endpoint fails closed for official fields it cannot preserve', async () => {

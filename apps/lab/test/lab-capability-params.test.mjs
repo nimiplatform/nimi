@@ -31,9 +31,38 @@ test.after(async () => {
 
 test('URI-only voice clones require HTTPS and preserve the selected model transcript policy', () => {
   const parameters = labStudioComposition.getCapability('voice.create').parameters;
-  const selection = { resource: { oneofKind: 'cloud', cloud: { target: { referenceAudioInput: {
-    supportsUri: true, supportsBytes: false, textMode: 'unsupported', mimeTypes: [],
-  } } } } };
+  const selection = {
+    capabilityProfile: {
+      wireDialect: 'dashscope.voice',
+      inputRoles: [{
+        role: 'reference',
+        mediaKind: 'audio',
+        minItems: 1,
+        maxItems: 1,
+        acceptedMimeTypes: [],
+        carrierMode: 'https_url_only',
+      }],
+      silentIgnoreFields: [],
+      detail: {
+        oneofKind: 'speech',
+        speech: {
+          supportedAudioFormats: ['wav'],
+          supportedLanguages: [],
+          supportsNativeStreaming: false,
+          supportsLanguageSelection: false,
+          supportsTimestamps: false,
+          supportsDiarization: false,
+          supportsVoiceCloning: true,
+          supportsLocalOnly: false,
+          supportedVoiceRefKinds: ['provider_voice_ref'],
+          referenceTextMode: 'unsupported',
+          supportsSemitoneShift: false,
+          supportsRange: false,
+        },
+      },
+    },
+    resource: { oneofKind: 'cloud', cloud: { target: {} } },
+  };
   const input = { creationSource: 'reference-audio', referenceAudioUri: 'https://media.example/test.wav?token=example' };
   assert.equal(parameters.requiredInputIssue(input, selection, ''), undefined);
   assert.equal(parameters.requiredInputIssue(input, selection, 'stale description'), 'Studio.parameters.voiceReferenceClearText');
@@ -55,10 +84,10 @@ function project(capabilityId, source, parameters) {
 
 test('Local video disables Cloud-only fields and presents fps as fixed 24', () => {
   const local = states('video.generate', 'local');
-  for (const field of ['cameraFixed', 'watermark', 'draft', 'serviceTier', 'executionExpiresAfterSec']) {
+  for (const field of ['cameraFixed', 'watermark', 'draft', 'serviceTier', 'executionExpiresAfterSeconds']) {
     assert.equal(local.get(field)?.state, 'disabled', field);
   }
-  for (const field of ['negativePrompt', 'resolution', 'frames', 'durationSec', 'ratio', 'seed', 'generateAudio', 'returnLastFrame']) {
+  for (const field of ['negativePrompt', 'resolution', 'frames', 'durationSeconds', 'ratio', 'seed', 'generateAudio', 'returnLastFrame']) {
     assert.equal(local.get(field)?.state, 'enabled', field);
   }
   assert.deepEqual(local.get('fps'), { field: 'fps', state: 'fixed', fixedValue: 24 });
@@ -181,7 +210,7 @@ test('Cloud enables its carrier fields and disables Local-only controls', () => 
     'voice.create',
   ]) {
     for (const [field, item] of states(capabilityId, 'cloud')) {
-      if (capabilityId === 'video.generate' && ['serviceTier', 'executionExpiresAfterSec'].includes(field)) {
+      if (capabilityId === 'video.generate' && ['serviceTier', 'executionExpiresAfterSeconds'].includes(field)) {
         assert.deepEqual(item, { field, state: 'disabled', unavailableBecause: 'local-app-surface' });
       } else if (capabilityId === 'image.generate' && ['controlImageArtifactId', 'controlType', 'controlStrength'].includes(field)) {
         assert.deepEqual(item, { field, state: 'disabled', unavailableBecause: 'route' });
@@ -239,7 +268,7 @@ test('request projection drops disabled drafts and applies fixed route values', 
 
 test('video history restores ordered artifact references and exact options without changing the record', () => {
   const contract = labStudioComposition.getCapability('video.generate').parameters;
-  const snapshot = { mode: 'i2v-reference', referenceArtifactId: 'first', additionalReferenceArtifactIds: ['second', 'third'], referenceAudioArtifactIds: ['voice-one', 'voice-two'], referenceVideoArtifactIds: ['video-one'], resolution: '720p', durationSec: 3, generateAudio: false };
+  const snapshot = { mode: 'i2v-reference', referenceArtifactId: 'first', additionalReferenceArtifactIds: ['second', 'third'], referenceAudioArtifactIds: ['voice-one', 'voice-two'], referenceVideoArtifactIds: ['video-one'], resolution: '720p', durationSeconds: 3, generateAudio: false };
   const restored = contract.restoreRecordedParameters(snapshot);
   assert.deepEqual(restored, snapshot);
   restored.additionalReferenceArtifactIds.push('changed draft');

@@ -23,7 +23,7 @@ import {
   hostedWebAppsFromProducts,
   loadHostedWebApps,
 } from '../src/auth/account-overview.js';
-import { isDirectoryMediaUrl, readProductSummary } from '../src/pages/hosted-directory-data.js';
+import { readProductSummary } from '../src/pages/hosted-directory-data.js';
 import { AccountAvatar, AccountFrame } from '../src/auth/account-center-layout.js';
 import { AccountDownloadView } from '../src/auth/account-download.js';
 import { AccountRuntimeView } from '../src/auth/account-runtime.js';
@@ -1090,19 +1090,7 @@ test('AccountAvatar renders Scheme A deterministic mesh monogram without photo a
   assert.ok(photoHtml.includes('https://cdn.nimi.test/avatar.png'));
 });
 
-test('single-locale v2 summaries fall back via default_locale and media.nimi.ai URL validation rejects malformed appId segments', () => {
-  const hash = 'a'.repeat(64);
-  assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.shijing/${hash}.w480.webp`), true);
-  assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.odd-bureau/${hash}.w960.webp`), true);
-  assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.shijing/${hash}.png`), true);
-  assert.equal(isDirectoryMediaUrl('/.well-known/nimi-apps/media/legacy-icon'), false);
-  assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/-bad.app/${hash}.webp`), false);
-  assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.-bad/${hash}.webp`), false);
-  assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/nimi.bad-/${hash}.webp`), false);
-  assert.equal(isDirectoryMediaUrl(`https://media.nimi.ai/single/${hash}.webp`), false);
-  assert.equal(isDirectoryMediaUrl('https://media.nimi.ai/nimi.shijing/not-a-sha.webp'), false);
-  assert.equal(isDirectoryMediaUrl(`https://evil.example/nimi.shijing/${hash}.webp`), false);
-
+test('single-locale v2 summaries fall back via default_locale', () => {
   const singleLocaleCard = {
     app_id: 'nimi.odd-bureau',
     slug: 'odd-bureau',

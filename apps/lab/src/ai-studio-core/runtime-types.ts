@@ -3,6 +3,7 @@ import type { StudioParameterValue } from './parameters.js';
 import type { StudioRunConfigSnapshot, StudioRunHistoryRecord } from './history.js';
 import type { NimiLocalAppAudioInstrumentPartKind, NimiLocalAppVisionLocateResult, NimiLocalAppMusicGeneration, NimiLocalAppMusicTranscription, NimiLocalAppSpeechTranscript, NimiLocalAppTextAnnotationResult, NimiLocalAppVideoFaceSwapSummary, NimiLocalAppVoiceConversion } from '@nimiplatform/sdk/app';
 import type { NimiRuntimeScenarioJob, NimiRuntimeScenarioArtifact } from '@nimiplatform/sdk/runtime';
+import type { NimiExecutionDiagnostic } from '@nimiplatform/sdk/types';
 
 export type StudioRuntimeCapabilityDescriptor = {
   readonly id: string;
@@ -171,6 +172,7 @@ export type StudioNonSuccessDiagnostics = {
   readonly traceId?: string;
   readonly retryable?: boolean;
   readonly source?: string;
+  readonly diagnostic?: NimiExecutionDiagnostic;
 };
 
 export type StudioNonSuccess = {

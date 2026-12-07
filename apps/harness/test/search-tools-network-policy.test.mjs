@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { link, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import * as http from 'node:http';
 import * as https from 'node:https';
@@ -42,12 +42,25 @@ function startServer(server) {
   });
 }
 
+function resolveOpenSslBin() {
+  if (process.env.OPENSSL_BIN) return process.env.OPENSSL_BIN;
+  if (process.platform === 'win32') {
+    for (const candidate of [
+      'C:\\Program Files\\Git\\usr\\bin\\openssl.exe',
+      'C:\\Program Files (x86)\\Git\\usr\\bin\\openssl.exe',
+    ]) {
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return 'openssl';
+}
+
 function generateSelfSignedCert(commonName, sanEntry = `DNS:${commonName}`) {
   const dir = mkdtempSync(join(tmpdir(), 'harness-tls-test-'));
   const keyPath = join(dir, 'key.pem');
   const certPath = join(dir, 'cert.pem');
   try {
-    execFileSync('openssl', [
+    execFileSync(resolveOpenSslBin(), [
       'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1',
       '-nodes', '-keyout', keyPath, '-out', certPath, '-days', '1',
       '-subj', `/CN=${commonName}`,
@@ -618,7 +631,14 @@ function createHarnessMockServices(namespace, streamTurnImpl) {
           effectiveSelections: [{
             capabilityContract: 'text.generate',
             state: 'ready',
-            contextWindowTokens: 32768,
+            verificationState: 'verified',
+            capabilityProfile: {
+              contextWindowTokens: 32768,
+              wireDialect: 'llama.openai_chat',
+              inputRoles: [],
+              silentIgnoreFields: [],
+              hints: {},
+            },
             resource: {
               oneofKind: 'local',
               local: {
@@ -801,6 +821,13 @@ test('production Harness wires authorizeLocalOrPrivateFetch for approve, deny, r
   assert.equal(redirPending.state, 'review');
   assert.equal(redirPending.remoteApprovalAllowed, false);
   assert.match(redirPending.title, /redirect to localhost/i);
+
+  const redirProgressRaw = await harness.readProgress(sessionId, '', new AbortController().signal);
+  const redirProgress = JSON.parse(redirProgressRaw);
+  assert.equal(redirProgress.stage, 'waiting');
+  assert.equal(redirProgress.activeTool, 'web_fetch');
+  assert.equal(redirProgress.hasPendingDecision, true);
+  assert.equal(redirProgressRaw.includes('redirected-target'), false);
 
   // Approving the redirect decision completes the fetch against Server B.
   await harness.decide(sessionId, redirHop2Dec.id, true, undefined, false, redirHop2Dec.revision);

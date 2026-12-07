@@ -15,8 +15,7 @@ const snapshot: NimiAIConfigSnapshot = {
     createNimiLocalAIConfigCapabilityIntent({ capabilityContract: 'music.generate' }),
     createNimiLocalAIConfigCapabilityIntent({ capabilityContract: 'vision.locate' }),
     createNimiCloudAIConfigCapabilityIntent({ capabilityContract: 'realtime.interact', connectorRef: 'connection',
-      implementation: { implementationId: 'realtime', driverId: 'driver', driverDialect: 'realtime' },
-      providerModelTarget: { provider: 'provider', providerModelId: 'model', remoteModelCatalogId: 'stale' } }),
+      target: { provider: 'openai', modelId: 'gpt-realtime', wireDialect: 'openai.realtime_ws', targetSource: 'catalog' } }),
   ] }, effectiveSelections: [
     { capabilityContract: 'music.generate', state: 'ready', resource: null, reasons: [] },
     { capabilityContract: 'vision.locate', state: 'blocked', resource: null, reasons: ['AI_LOCAL_CONFIGURATION_NOT_CONFIGURED'] },

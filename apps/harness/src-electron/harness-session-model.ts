@@ -245,15 +245,20 @@ export async function readSessionModel(
       expectedLocalLoadoutRevision: selection.localLoadoutRevision,
     } : {}),
   };
+  const textProfile = selection.capabilityProfile?.detail?.oneofKind === 'text'
+    ? selection.capabilityProfile.detail.text
+    : undefined;
+  const reasoningCapabilities = textProfile?.reasoning;
+  const contextWindowTokens = selection.capabilityProfile?.contextWindowTokens;
   const provider = nimiProvider(
     services.ai,
     modelId,
     label,
-    Boolean(selection.reasoningInput),
+    Boolean(reasoningCapabilities),
     features.includes('input.image'),
-    selection.contextWindowTokens,
+    contextWindowTokens,
     guard,
-    () => buildReasoningOptions(selection.reasoningInput, getReasoningEffort()),
+    () => buildReasoningOptions(reasoningCapabilities, getReasoningEffort()),
   );
   const confirmation = createHash('sha256').update(JSON.stringify([modelId, guard])).digest('hex');
   return {
@@ -266,8 +271,14 @@ export async function readSessionModel(
     revision: config.record.revision,
     localLoadoutRef: guard.expectedLocalLoadoutRef,
     localLoadoutRevision: guard.expectedLocalLoadoutRevision,
-    reasoningChoices: projectReasoningChoices(selection.reasoningInput),
+    reasoningChoices: projectReasoningChoices(reasoningCapabilities),
   };
+}
+
+export function selectionContextWindowTokens(
+  selection: { readonly capabilityProfile?: { readonly contextWindowTokens?: number } } | undefined,
+): number | undefined {
+  return selection?.capabilityProfile?.contextWindowTokens;
 }
 
 export type ParsedBodyNewIntentPayload = {

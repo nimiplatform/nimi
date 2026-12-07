@@ -82,7 +82,7 @@ import { ModelConfigAIConfigSurface } from '@nimiplatform/kit/features/model-con
 Read the configuration with `client.aiConfig.get()`, pass its values, revision and effective selections to the panel, and supply `client.aiConfig.listOptions(query)` and `client.aiConfig.overwrite(input)` as callbacks. Editing requires the revision and both callbacks; without them, the panel is read-only.
 
 - **Local capabilities**: Saves route markers and adheres to the host machine's selected Loadout for that capability.
-- **Cloud capabilities**: Allows selecting an authorized connector and target model, persisting exact `connectorRef`, `implementation`, and `providerModelTarget` settings in AIConfig.
+- **Cloud capabilities**: Allows selecting an authorized connector and target model, persisting exact `connectorRef` and `CloudModelTarget` (`target`) settings in AIConfig.
 - **Clear boundaries**: These are persistent configuration preferences, not runtime execution overrides; Runtime validates and snapshots settings upon submission, while capability readiness and inference execution remain independent assessments. See [AI Config](/sdk/ai-config-surface).
 
 Agent Center surfaces equivalent configuration controls via `AgentCenterAIConfigSection` from `@nimiplatform/kit/features/agent-center/ui`.

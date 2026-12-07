@@ -241,18 +241,43 @@ test('a write that conflicts or fails after the drawer closed never reports read
   }
 });
 
-const voiceProfile = {
-  sourceKinds:['singing'], targetKinds:['reference-audio'], maxSourceSeconds:600, maxTargetSeconds:600, supportsRange:true,
-  supportsSemitoneShift:false, minSemitoneShift:0, maxSemitoneShift:0, maxSourceBytes:512 * 1024 * 1024, maxTargetBytes:512 * 1024 * 1024,
-};
 const voiceConfigured = {
   config:{
     owner:{ owner:{ oneofKind:'app', app:{ appId:'nimi.lab' } } },
     capabilities:[{ capabilityContract:'audio.voice.convert', requiredFeatures:[], route:{ oneofKind:'local', local:{} } }],
   },
   revision:'2',
-  effectiveSelections:[{ capabilityContract:'audio.voice.convert', state:'ready',
-    resource:{ oneofKind:'local', local:{ musicInput:{ generation:[], voiceConvert:[voiceProfile] } } } }],
+  effectiveSelections:[{
+    capabilityContract:'audio.voice.convert',
+    state:'ready',
+    capabilityProfile:{
+      wireDialect:'audiocpp.cli',
+      inputRoles:[
+        { role:'source', mediaKind:'audio', minItems:1, maxItems:1, maxItemBytes:512 * 1024 * 1024, acceptedMimeTypes:['audio/wav'], carrierMode:'artifact_only' },
+        { role:'reference', mediaKind:'audio', minItems:0, maxItems:1, maxItemBytes:512 * 1024 * 1024, acceptedMimeTypes:['audio/wav'], carrierMode:'artifact_only' },
+      ],
+      silentIgnoreFields:[],
+      detail:{
+        oneofKind:'speech',
+        speech:{
+          supportedAudioFormats:['wav'],
+          supportedLanguages:[],
+          supportsNativeStreaming:false,
+          supportsLanguageSelection:false,
+          supportsTimestamps:false,
+          supportsDiarization:false,
+          supportsVoiceCloning:false,
+          supportsLocalOnly:true,
+          supportedVoiceRefKinds:[],
+          maxReferenceDurationSeconds:600,
+          maxSourceDurationSeconds:600,
+          supportsRange:true,
+          supportsSemitoneShift:false,
+        },
+      },
+    },
+    resource:{ oneofKind:'local', local:{} },
+  }],
 };
 
 // The close read starts first and the commit read second; Runtime answers

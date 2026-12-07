@@ -87,12 +87,13 @@ export function labJobNonSuccess(
   input: Pick<Parameters<typeof observeLabScenarioJob>[0], 'capability' | 'nonSuccess' | 'jobId'>,
   reason: StudioNonSuccessReason,
   message: string,
-  job?: Pick<NimiLocalAppScenarioJob, 'reasonCode' | 'traceId'>,
+  job?: Pick<NimiLocalAppScenarioJob, 'reasonCode' | 'traceId' | 'diagnostic'>,
 ): { readonly kind: 'non-success'; readonly result: StudioNonSuccess } {
   const diagnostics = job ? studioNonSuccessDiagnostics({
     reasonCode: job.reasonCode,
     traceId: job.traceId,
     source: 'runtime',
+    ...(job.diagnostic ? { diagnostic: job.diagnostic } : {}),
   }) : undefined;
   return {
     kind: 'non-success',

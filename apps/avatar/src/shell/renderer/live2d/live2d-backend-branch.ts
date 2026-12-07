@@ -107,7 +107,7 @@ export async function createLive2DBackendBranch(
   });
 
   const nominalBounds = computeLive2DNominalBounds({ model: null });
-  // Wave 4 chunk 4-C: dynamic hit-region (alpha-mask on tier A/B,
+  // Dynamic hit-region (alpha-mask on tier A/B,
   // bbox-only fallback on tier C) is constructed inside the surface
   // adapter (`live2d-carrier-surface`), where the cubism canvas DOM
   // ref is available. The static `computeLive2DHitRegion` snapshot is

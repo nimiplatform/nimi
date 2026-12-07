@@ -1,6 +1,6 @@
 import { listNimiRuntimeConnectorAuthOptionsForProvider, nimiRuntimeConfigConnectorVendorLabel, providerToNimiRuntimeConnectorVendor } from '@nimiplatform/sdk/runtime';
 import type { ProviderCatalogEntry } from '@nimiplatform/sdk/runtime/wire-types';
-import { ADMITTED_PROVIDERS, PROVIDER_CAPABILITIES, type AdmittedCapability } from '../generated/index.js';
+import { ADMITTED_PROVIDERS, PROVIDER_CAPABILITIES, type AdmittedCapability, type AdmittedInventoryMode } from '../generated/index.js';
 import { cloudModelCatalog, type DemoCloudModel } from '../generated/cloud-model-catalog.js';
 import type { LandingLocale } from '../i18n/locale.js';
 import { APP_CATALOG, CAPABILITY_LABELS } from '../../pages/informational-content.js';
@@ -9,8 +9,8 @@ import type { HeroDemo } from './landing-content.js';
 export type CloudText = (zh: string, en: string) => string;
 export type CloudProvider = Pick<ProviderCatalogEntry,
   'provider' | 'defaultEndpoint' | 'requiresExplicitEndpoint' | 'runtimePlane'
-  | 'executionModule' | 'managedSupported' | 'inventoryMode' | 'inlineSupported'
-> & { name: string };
+  | 'executionModule' | 'managedSupported' | 'inlineSupported'
+> & { name: string; inventoryMode: AdmittedInventoryMode };
 export type DemoConnection = {
   id: string; provider: string; name: string; endpoint: string; auth: string;
   status: 'checked' | 'unchecked' | 'credential';

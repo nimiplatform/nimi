@@ -276,6 +276,8 @@
     "statusNotAdmitted": "Not admitted",
     "statusSdkGap": "SDK gap",
     "statusChecking": "Checking",
+    "verificationVerified": "Verified target",
+    "verificationUnverified": "Unverified target",
     "copyRuntimeDetails": "Copy Runtime details",
     "downloadRuntimeDetails": "Download Runtime details",
     "expandImage": "Expand image",
@@ -464,7 +466,25 @@
       "createdFromDescription": "Text description",
       "createdFromAudio": "Reference audio",
       "generationMetrics": "Generation metrics",
-      "statStoppedDirect": "Stopped"
+      "statStoppedDirect": "Stopped",
+      "diagnostic": {
+        "title": "Execution diagnostic",
+        "layer": "Layer",
+        "layerConfigOrRouting": "Configuration or routing",
+        "layerCustodyOrInput": "Custody or input",
+        "layerDialectSurface": "Dialect surface",
+        "layerUpstreamOrEngine": "Upstream or engine",
+        "layerWireDecode": "Wire decode",
+        "layerTransport": "Transport",
+        "dialect": "Wire dialect",
+        "field": "Field",
+        "upstreamStatus": "Upstream status",
+        "upstreamCode": "Upstream code",
+        "upstreamMessage": "Upstream message",
+        "retryable": "Retryable",
+        "retryableYes": "Yes",
+        "retryableNo": "No"
+      }
     }
   },
   "StudioResults": {

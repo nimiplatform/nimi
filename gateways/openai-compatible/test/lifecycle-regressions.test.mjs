@@ -50,7 +50,7 @@ test('SSE consumer demand bounds production and cancellation releases the iterat
   let finished = false;
   let signal;
   const gateway = createGateway({
-    listModels: () => [target('chat', 'text.stream')],
+    listModels: () => [target('chat', 'text.generate')],
     async *streamChatCompletion(request) {
       signal = request.signal;
       try { for (let i = 0; i < 300; i++) { produced++; yield { delta: { content: 'x' } }; } }
@@ -76,7 +76,7 @@ test('an aborted request interrupts a pending SSE read and closes its producer',
   let started;
   const ready = new Promise((resolve) => { started = resolve; });
   const gateway = createGateway({
-    listModels: () => [target('chat', 'text.stream')],
+    listModels: () => [target('chat', 'text.generate')],
     async *streamChatCompletion({ signal }) {
       try {
         started();

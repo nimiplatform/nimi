@@ -446,7 +446,7 @@ describe('EmbodimentStage — BackendBranch surface mount', () => {
   });
 });
 
-// Wave 4 chunk 4-C: pointer hit-test → throttled setIgnoreCursorEvents.
+// Pointer hit-test → throttled setIgnoreCursorEvents.
 describe('EmbodimentStage — pointermove click-through (chunk 4-C)', () => {
   beforeEach(() => {
     vi.useFakeTimers();

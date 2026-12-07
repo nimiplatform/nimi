@@ -40,6 +40,7 @@ import { useTranslation } from 'react-i18next';
 import { useDesktopRendererCommands, useDesktopRendererSdk } from '../../renderer/binding-context.js';
 import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
 import type { LocalAgentListItem } from '../agents/local-agent-list-model.js';
+import { toChatUserFacingRuntimeError } from '../chat/chat-runtime-error-message.js';
 import { PartnerAvatar } from './home-agent-card.js';
 import type { HomeRecentChatPartner } from './home-recent-conversations-model.js';
 import {
@@ -72,6 +73,25 @@ export type OmniHumanContactOption = Readonly<{
   contactId: string;
   displayName: string;
   handle?: string | null;
+}>;
+
+type OmniRetryPayload =
+  | Readonly<{
+    kind: 'route-submit';
+    text: string;
+    requestId: string;
+    selectedCandidateRef?: string;
+  }>
+  | Readonly<{
+    kind: 'split-light-qa';
+    requestId: string;
+  }>;
+
+type OmniSubmitError = Readonly<{
+  message: string;
+  isOutcomeUncertain: boolean;
+  canManualRetry: boolean;
+  retryPayload: OmniRetryPayload | null;
 }>;
 
 export type HomeOmniComposerProps = Readonly<{
@@ -146,9 +166,12 @@ export function HomeOmniComposer({
   const [plusMenuOpen, setPlusMenuOpen] = useState(false);
   const [partnerPickerOpen, setPartnerPickerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<OmniSubmitError | null>(null);
   const [disambiguation, setDisambiguation] = useState<OmniDisambiguationState | null>(null);
-  useEffect(() => { setDisambiguation(null); }, [attachments]);
+  useEffect(() => {
+    setDisambiguation(null);
+    setSubmitError(null);
+  }, [attachments]);
   const [lightQa, setLightQa] = useState<OmniLightQaCardState | null>(null);
   const [pinnedPartnerHandle, setPinnedPartnerHandle] = useState<string | null>(() =>
     readPinnedPartnerHandle(accountKey),
@@ -302,6 +325,7 @@ export function HomeOmniComposer({
 
   useEffect(() => {
     setDisambiguation(null);
+    setSubmitError(null);
     setPartnerPickerOpen(false);
   }, [target, pinnedPartnerHandle]);
 
@@ -391,6 +415,7 @@ export function HomeOmniComposer({
       requestId: string,
       agentHandle: string,
       agentDisplayName: string,
+      selectedCandidateRef?: string,
     ) => {
       if (isAmbiguousRouteOutcome(response)) {
         // Pure read-only preflight: preserve draft & exact requestId for low-entropy 1/2/3 choice (FT-02).
@@ -404,7 +429,17 @@ export function HomeOmniComposer({
 
       const queued = response.outcome === RouteAndSubmitOutcome.DEFERRED_BODY_OFFLINE;
       if (!response.resolvedWorkSessionRef || (response.outcome !== RouteAndSubmitOutcome.ACCEPTED && !queued)) {
-        setSubmitError(t('runtimeConfig.overview.omni.routeUnconfirmed'));
+        setSubmitError({
+          message: t('runtimeConfig.overview.omni.routeUnconfirmed'),
+          isOutcomeUncertain: true,
+          canManualRetry: true,
+          retryPayload: {
+            kind: 'route-submit',
+            text: submittedText,
+            requestId,
+            ...(selectedCandidateRef ? { selectedCandidateRef } : {}),
+          },
+        });
         return;
       }
       pendingSubmit.current = null;
@@ -495,7 +530,12 @@ export function HomeOmniComposer({
             : null;
 
       if (!resolvedPartner) {
-        setSubmitError(t('runtimeConfig.overview.omni.noPartnerConfigured'));
+        setSubmitError({
+          message: t('runtimeConfig.overview.omni.noPartnerConfigured'),
+          isOutcomeUncertain: false,
+          canManualRetry: false,
+          retryPayload: null,
+        });
         return;
       }
 
@@ -504,6 +544,7 @@ export function HomeOmniComposer({
       const capturedGeneration = accountGenerationRef.current;
       setSubmitting(true);
       setSubmitError(null);
+      let activeRequestId = options?.requestId ?? '';
       try {
         const request = buildRouteAndSubmitRequest({
           requestId: '',
@@ -516,16 +557,40 @@ export function HomeOmniComposer({
         });
         const key = JSON.stringify(request);
         const requestId = options?.requestId ?? (pendingSubmit.current?.key === key ? pendingSubmit.current.id : randomRequestId());
+        activeRequestId = requestId;
         pendingSubmit.current = { key, id: requestId };
         const response = await sdk.accountProduct().sessions.routeAndSubmitInput({ ...request, requestId });
         if (capturedGeneration !== accountGenerationRef.current) return;
-        handleRouteResponse(response, trimmed, requestId, resolvedPartner.handle, resolvedPartner.name);
+        handleRouteResponse(
+          response,
+          trimmed,
+          requestId,
+          resolvedPartner.handle,
+          resolvedPartner.name,
+          options?.selectedCandidateRef,
+        );
       } catch (error) {
         if (capturedGeneration !== accountGenerationRef.current) return;
-        const message = error instanceof Error && error.message.trim()
-          ? error.message
-          : t('runtimeConfig.overview.omni.submitFailed');
-        setSubmitError(message);
+        const described = toChatUserFacingRuntimeError(
+          error,
+          t('runtimeConfig.overview.omni.submitFailed'),
+          t,
+          { localAgent: true },
+        );
+        const canManualRetry = described.canManualRetry !== false;
+        setSubmitError({
+          message: described.message,
+          isOutcomeUncertain: Boolean(described.isOutcomeUncertain),
+          canManualRetry,
+          retryPayload: canManualRetry && activeRequestId
+            ? {
+              kind: 'route-submit',
+              text: trimmed,
+              requestId: activeRequestId,
+              ...(options?.selectedCandidateRef ? { selectedCandidateRef: options.selectedCandidateRef } : {}),
+            }
+            : null,
+        });
       } finally {
         if (capturedGeneration === accountGenerationRef.current) {
           submittingNow.current = false;
@@ -596,12 +661,13 @@ export function HomeOmniComposer({
       .catch(() => undefined);
   };
 
-  const handleSplitLightQaToTask = async () => {
+  const handleSplitLightQaToTask = async (explicitRequestId?: string) => {
     if (!lightQa || submittingNow.current) return;
     submittingNow.current = true;
     setSubmitting(true);
     const capturedGeneration = accountGenerationRef.current;
     setSubmitError(null);
+    let activeRequestId = explicitRequestId ?? '';
     try {
       const payload = {
         agentHandle: lightQa.agentHandle,
@@ -614,7 +680,8 @@ export function HomeOmniComposer({
         title: '',
       };
       const key = JSON.stringify(payload);
-      const id = pendingSubmit.current?.key === key ? pendingSubmit.current.id : randomRequestId();
+      const id = explicitRequestId ?? (pendingSubmit.current?.key === key ? pendingSubmit.current.id : randomRequestId());
+      activeRequestId = id;
       pendingSubmit.current = { key, id };
       const response = await sdk.accountProduct().sessions.splitOrRedirectInput({ ...payload, requestId: id });
       if (capturedGeneration !== accountGenerationRef.current) return;
@@ -628,7 +695,21 @@ export function HomeOmniComposer({
       onOpenHarness(response.targetWorkSessionRef);
     } catch (error) {
       if (capturedGeneration !== accountGenerationRef.current) return;
-      setSubmitError(error instanceof Error ? error.message : t('runtimeConfig.overview.omni.submitFailed'));
+      const described = toChatUserFacingRuntimeError(
+        error,
+        t('runtimeConfig.overview.omni.submitFailed'),
+        t,
+        { localAgent: true },
+      );
+      const canManualRetry = described.canManualRetry !== false;
+      setSubmitError({
+        message: described.message,
+        isOutcomeUncertain: Boolean(described.isOutcomeUncertain),
+        canManualRetry,
+        retryPayload: canManualRetry && activeRequestId
+          ? { kind: 'split-light-qa', requestId: activeRequestId }
+          : null,
+      });
     } finally {
       if (capturedGeneration === accountGenerationRef.current) {
         submittingNow.current = false;
@@ -692,9 +773,14 @@ export function HomeOmniComposer({
       }
     }
     if (droppedPaths.length === 0) {
-      setSubmitError(t('runtimeConfig.overview.omni.dropPathUnavailable', {
-        defaultValue: 'Could not read local file path from drag-and-drop. Use the + button to attach files.',
-      }));
+      setSubmitError({
+        message: t('runtimeConfig.overview.omni.dropPathUnavailable', {
+          defaultValue: 'Could not read local file path from drag-and-drop. Use the + button to attach files.',
+        }),
+        isOutcomeUncertain: false,
+        canManualRetry: false,
+        retryPayload: null,
+      });
       return;
     }
     setSubmitError(null);
@@ -1384,9 +1470,38 @@ export function HomeOmniComposer({
         ) : null}
 
         {submitError ? (
-          <p role="alert" data-testid="home-omni-error" className="px-5 pb-3 text-xs text-[var(--nimi-status-danger-soft-text)]">
-            {submitError}
-          </p>
+          <div
+            role="alert"
+            data-testid="home-omni-error"
+            data-outcome-uncertain={submitError.isOutcomeUncertain ? 'true' : 'false'}
+            data-can-manual-retry={submitError.canManualRetry ? 'true' : 'false'}
+            className="flex flex-wrap items-center justify-between gap-2 px-5 pb-3 text-xs text-[var(--nimi-status-danger-soft-text)]"
+          >
+            <span>{submitError.message}</span>
+            {submitError.canManualRetry && submitError.retryPayload ? (
+              <Button
+                type="button"
+                size="sm"
+                tone="ghost"
+                disabled={submitting}
+                data-testid="home-omni-retry"
+                onClick={() => {
+                  const payload = submitError.retryPayload;
+                  if (!payload) return;
+                  if (payload.kind === 'split-light-qa') {
+                    void handleSplitLightQaToTask(payload.requestId);
+                    return;
+                  }
+                  void submitToRuntime(payload.text, {
+                    requestId: payload.requestId,
+                    selectedCandidateRef: payload.selectedCandidateRef,
+                  });
+                }}
+              >
+                {t('Common.retry')}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
 
         {/* Symbol Trigger Autocomplete Popover (@ / ~ / #) */}

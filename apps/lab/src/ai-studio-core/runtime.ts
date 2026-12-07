@@ -13,6 +13,7 @@ import {
   type StudioJobRecoveryDetails,
 } from './job-recovery.js';
 import { getNimiRuntimeScenarioJobTerminalStatusFromError } from '@nimiplatform/sdk/runtime';
+import { extractNimiErrorFields, readNimiExecutionDiagnostic } from '@nimiplatform/sdk/types';
 import { ScenarioType } from '@nimiplatform/sdk/runtime/generated';
 import {
   runRuntimeAIConsumeCapability,
@@ -498,12 +499,14 @@ export function studioNonSuccessDiagnostics(error: unknown): StudioNonSuccessDia
   const source = record.source === 'runtime' || record.source === 'sdk' || record.source === 'realm'
     ? record.source
     : '';
+  const diagnostic = readNimiExecutionDiagnostic(error) ?? extractNimiErrorFields(error).diagnostic;
   return {
     reasonCode,
     ...(actionHint ? { actionHint } : {}),
     ...(traceId ? { traceId } : {}),
     ...(typeof record.retryable === 'boolean' ? { retryable: record.retryable } : {}),
     ...(source ? { source } : {}),
+    ...(diagnostic ? { diagnostic } : {}),
   };
 }
 

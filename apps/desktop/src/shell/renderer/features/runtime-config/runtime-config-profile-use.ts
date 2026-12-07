@@ -78,8 +78,7 @@ export function planRuntimeSetupProfileUse(input: {
         ...(defaults !== undefined ? { defaults } : {}),
         reasonCode: 'AI_PROFILE_CLOUD_REQUIRES_OWNER',
         cloudRecommendation: {
-          implementation: profileCapability.implementation,
-          providerModelTarget: profileCapability.providerModelTarget,
+          target: profileCapability.target,
         },
       }));
       continue;

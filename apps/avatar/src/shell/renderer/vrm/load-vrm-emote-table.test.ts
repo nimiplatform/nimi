@@ -1,4 +1,4 @@
-// Wave 3 chunk 3-A — load-vrm-emote-table tests.
+// load-vrm-emote-table tests.
 //
 // Covers: real YAML round-trip via Vite ?raw → all 11 bundles parsed;
 // snake_case → camelCase normalization; primary-cap rejection on invalid

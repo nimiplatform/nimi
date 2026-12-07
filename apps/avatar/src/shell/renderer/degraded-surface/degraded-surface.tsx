@@ -1,4 +1,4 @@
-// Wave 2: every label / summary / recovery / diagnostics row is i18n-driven
+// Every label / summary / recovery / diagnostics row is i18n-driven
 // via `Avatar.degraded.<state>.{badge,title,summary,recovery}`
 // keys declared in the app-owned i18n key catalog.
 

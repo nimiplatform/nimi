@@ -26,7 +26,7 @@ Each entry in the capability list consists of:
 | Route intent (`route`) | Explicit execution plane: local (`local`) or cloud (`cloud`) |
 
 - **Local intent**: Contains a lightweight route marker `local: {}` without coupling to specific local file paths or model IDs.
-- **Cloud intent**: Specifies `connectorRef`, `implementation`, and `providerModelTarget` selected from Runtime's validated options. These represent persistent configuration choices rather than per-request overrides.
+- **Cloud intent**: Specifies `connectorRef` and a `CloudModelTarget` (`target`: `provider`, `modelId`, `wireDialect`, `targetSource`, and optional `providerBindingId`) selected from Runtime's validated options or entered directly for compatible dialects. These represent persistent configuration choices rather than per-request overrides.
 
 When dispatching AI tasks, Runtime binds directly to the active Local Loadout or configured Cloud parameters without dynamic model swapping. All LocalAgents within an account share a common Agent AIConfig; individual agents do not own separate configurations.
 

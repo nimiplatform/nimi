@@ -179,16 +179,16 @@ describe('callerKindLabel', () => {
     assert.equal(callerKindLabel(1), 'Desktop Core');
   });
 
-  test('2 is retired', () => {
-    assert.equal(callerKindLabel(2), '-');
+  test('2 → Third-Party App', () => {
+    assert.equal(callerKindLabel(2), 'Third-Party App');
   });
 
-  test('3 → Third-Party App', () => {
-    assert.equal(callerKindLabel(3), 'Third-Party App');
+  test('3 → Third-Party Service', () => {
+    assert.equal(callerKindLabel(3), 'Third-Party Service');
   });
 
-  test('4 → Third-Party Service', () => {
-    assert.equal(callerKindLabel(4), 'Third-Party Service');
+  test('4 (out of range) → "-"', () => {
+    assert.equal(callerKindLabel(4), '-');
   });
 
   test('unknown → "-"', () => {

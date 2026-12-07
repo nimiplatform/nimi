@@ -365,24 +365,25 @@ export function LabTextExchangeParameterPanel(props: StudioParameterPanelProps) 
   const scenario = parameters.scenario === 'structured-output' || parameters.scenario === 'json-object' ? parameters.scenario : 'tool-call';
   const delivery = parameters.delivery === 'stream' ? 'stream' : 'sync';
   const resource = props.effectiveSelection?.resource;
-  const behaviors = resource?.oneofKind === 'local'
-    ? resource.local.textBehaviors
-    : resource?.oneofKind === 'cloud'
-      ? (resource.cloud.target.textBehaviors ?? [])
-      : resource?.oneofKind === 'external'
-        ? (resource.external.target.textBehaviors ?? [])
-        : [];
+  const textProfile = props.effectiveSelection?.capabilityProfile?.detail?.oneofKind === 'text'
+    ? props.effectiveSelection.capabilityProfile.detail.text
+    : undefined;
   const activeBehaviorKind = scenario === 'tool-call' ? 'tool-use' : 'structured-output';
-  const activeBehavior = behaviors.find((item) => item.kind === activeBehaviorKind);
-  const behaviorSummary = activeBehavior
-    ? t(`CapabilityTests.textTools.behaviorStatus.${activeBehavior.configurationState}`, {
+  const activeCombinationSupported = supportsLabTextExchange(props.effectiveSelection, scenario, delivery);
+  const behaviorState = textProfile
+    ? activeCombinationSupported
+      ? 'configured'
+      : props.effectiveSelection?.verificationState === 'unverified'
+        ? 'ambiguous'
+        : 'unavailable'
+    : resource
+      ? 'unobserved'
+      : '';
+  const behaviorSummary = behaviorState
+    ? t(`CapabilityTests.textTools.behaviorStatus.${behaviorState}`, {
         behavior: t(`CapabilityTests.textTools.behaviors.${activeBehaviorKind}`),
       })
-    : resource
-      ? t('CapabilityTests.textTools.behaviorStatus.unobserved', {
-          behavior: t(`CapabilityTests.textTools.behaviors.${activeBehaviorKind}`),
-        })
-      : '';
+    : '';
   const primary = (
     <div className="studio-parameters__stack">
       <StudioParameterField label={t('CapabilityTests.textTools.scenario')}>
@@ -390,9 +391,9 @@ export function LabTextExchangeParameterPanel(props: StudioParameterPanelProps) 
           value={scenario}
           disabled={props.disabled}
           options={[
-            { value: 'tool-call', disabled: !supportsLabTextExchange(props.effectiveSelection, 'tool-call', 'sync') && !supportsLabTextExchange(props.effectiveSelection, 'tool-call', 'stream'), label: t('CapabilityTests.textTools.toolScenario') },
-            { value: 'json-object', disabled: !supportsLabTextExchange(props.effectiveSelection, 'json-object', 'sync') && !supportsLabTextExchange(props.effectiveSelection, 'json-object', 'stream'), label: t('CapabilityTests.textTools.jsonObjectScenario') },
-            { value: 'structured-output', disabled: !supportsLabTextExchange(props.effectiveSelection, 'structured-output', 'sync') && !supportsLabTextExchange(props.effectiveSelection, 'structured-output', 'stream'), label: t('CapabilityTests.textTools.structuredScenario') },
+            { value: 'tool-call', label: t('CapabilityTests.textTools.toolScenario') },
+            { value: 'json-object', label: t('CapabilityTests.textTools.jsonObjectScenario') },
+            { value: 'structured-output', label: t('CapabilityTests.textTools.structuredScenario') },
           ]}
           onValueChange={(value) => props.onChange({ ...parameters, scenario: value === 'structured-output' || value === 'json-object' ? value : 'tool-call', delivery })}
         />
@@ -402,8 +403,8 @@ export function LabTextExchangeParameterPanel(props: StudioParameterPanelProps) 
           value={delivery}
           disabled={props.disabled}
           options={[
-            { value: 'sync', disabled: !supportsLabTextExchange(props.effectiveSelection, scenario, 'sync'), label: t('CapabilityTests.textTools.syncDelivery') },
-            { value: 'stream', disabled: !supportsLabTextExchange(props.effectiveSelection, scenario, 'stream'), label: t('CapabilityTests.textTools.streamDelivery') },
+            { value: 'sync', label: t('CapabilityTests.textTools.syncDelivery') },
+            { value: 'stream', label: t('CapabilityTests.textTools.streamDelivery') },
           ]}
           onValueChange={(value) => props.onChange({ ...parameters, scenario, delivery: value === 'stream' ? 'stream' : 'sync' })}
         />

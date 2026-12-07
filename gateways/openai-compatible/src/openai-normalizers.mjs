@@ -4,7 +4,6 @@ import {
   IMAGE_GENERATE_CAPABILITY,
   TEXT_EMBED_CAPABILITY,
   TEXT_GENERATE_CAPABILITY,
-  TEXT_STREAM_CAPABILITY,
   listSupportedImageGenerationModels,
   listSupportedOpenAIModels,
 } from './model-inventory.mjs';
@@ -204,7 +203,7 @@ export async function normalizeChatCompletionRequest(body, config) {
     }
   }
   const modelId = requireBodyText(body.model, 'chat.completions.model');
-  const model = await resolveOpenAIModel(config, modelId, stream ? TEXT_STREAM_CAPABILITY : TEXT_GENERATE_CAPABILITY);
+  const model = await resolveOpenAIModel(config, modelId, TEXT_GENERATE_CAPABILITY);
   if (!model) {
     throw modelNotFound(modelId);
   }

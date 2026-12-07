@@ -1,5 +1,9 @@
 import { matchesConnectorCheck } from './runtime-config-connector-test-command.js';
 import { humanizeConnectorError } from './runtime-config-connector-error-copy.js';
+import {
+  extractNimiExecutionDiagnostic,
+  formatNimiExecutionDiagnosticSummary,
+} from './runtime-config-error-diagnostic.js';
 import { CloudMediaStorage } from './runtime-config-media-storage.js';
 import { CloudSVGAuthor } from './runtime-config-svg-author.js';
 import { CloudAzureDeployments } from './runtime-config-azure-deployments.js';
@@ -59,7 +63,6 @@ type CloudConnectorDetailPanelProps = {
   canEditCredentialMode: boolean;
   canEditVendor: boolean;
   canStartManagedOAuth: boolean;
-  canManageCatalogOverrides: boolean;
   managedOAuthBusy: boolean;
   managedOAuthPending: ManagedOAuthPendingState | null;
   connectorConfigurationLocked: boolean;
@@ -72,7 +75,6 @@ type CloudConnectorDetailPanelProps = {
   model: RuntimeConfigPanelControllerModel;
   onAcquireManagedOAuth: () => void;
   onCancelManagedOAuth: () => void;
-  onManageCatalogOverrides: () => void;
   onConnectorLabelDraftChange: (label: string) => void;
   onChangeConnectorAuthOption: (nextValue: string) => void;
   onChangeConnectorVendor: (vendor: string) => Promise<void>;
@@ -100,7 +102,6 @@ export function CloudConnectorDetailPanel(props: CloudConnectorDetailPanelProps)
     canEditCredentialMode,
     canEditVendor,
     canStartManagedOAuth,
-    canManageCatalogOverrides,
     managedOAuthBusy,
     managedOAuthPending,
     connectorConfigurationLocked,
@@ -255,7 +256,7 @@ export function CloudConnectorDetailPanel(props: CloudConnectorDetailPanelProps)
       </DesktopRecessedWell>
 
       {selectedProviderCatalogEntry?.supportsOssMediaStorage && !isDraft ? <CloudMediaStorage key={selectedConnector.id} connector={selectedConnector} disabled={connectorConfigurationLocked || model.runtimeWritesDisabled || isSystemOwned || savingToken} t={t} onSaved={saved => { model.updateState(prev => ({ ...prev, connectors: prev.connectors.map(item => item.id === saved.id ? saved : item) })); model.onVaultChanged(); }} /> : null}
-      {selectedProviderCatalogEntry?.supportsSvgAuthor && !isDraft ? <CloudSVGAuthor key={selectedConnector.id} connector={selectedConnector} disabled={connectorConfigurationLocked || model.runtimeWritesDisabled || isSystemOwned || savingToken} t={t} onSaved={saved => { model.updateState(prev => ({ ...prev, connectors: prev.connectors.map(item => item.id === saved.id ? saved : item) })); model.onVaultChanged(); }} /> : null}
+      {selectedProviderCatalogEntry?.supportsSvgAuthor && !isDraft ? <CloudSVGAuthor key={selectedConnector.id} connector={selectedConnector} providerCatalogEntry={selectedProviderCatalogEntry} disabled={connectorConfigurationLocked || model.runtimeWritesDisabled || isSystemOwned || savingToken} t={t} onSaved={saved => { model.updateState(prev => ({ ...prev, connectors: prev.connectors.map(item => item.id === saved.id ? saved : item) })); model.onVaultChanged(); }} /> : null}
       {selectedProviderCatalogEntry?.supportsAzureDeployments && !isDraft ? <CloudAzureDeployments key={selectedConnector.id} connector={selectedConnector} disabled={connectorConfigurationLocked || model.runtimeWritesDisabled || isSystemOwned || savingToken} t={t} onSaved={saved => { model.updateState(prev => ({ ...prev, connectors: prev.connectors.map(item => item.id === saved.id ? saved : item) })); model.onVaultChanged(); }} /> : null}
       {selectedProviderCatalogEntry?.supportsBedrockInvocations && !isDraft ? <CloudBedrockInvocations key={selectedConnector.id} connector={selectedConnector} disabled={connectorConfigurationLocked || model.runtimeWritesDisabled || isSystemOwned || savingToken} t={t} onSaved={saved => { model.updateState(prev => ({ ...prev, connectors: prev.connectors.map(item => item.id === saved.id ? saved : item) })); model.onVaultChanged(); }} /> : null}
 
@@ -413,10 +414,10 @@ export function CloudConnectorDetailPanel(props: CloudConnectorDetailPanelProps)
                 </div>
               ) : null}
             </div>
-            {selectedProviderCatalogEntry?.inventoryMode === 'dynamic_endpoint' ? (
+            {selectedProviderCatalogEntry?.supportsLiveDiscovery ? (
               <p className="mt-3 text-xs text-[var(--nimi-text-muted)]">
                 {t('runtimeConfig.cloud.liveInventoryHint', {
-                  defaultValue: 'This provider loads its catalog from the connector endpoint. Runtime selects an admitted implementation when execution starts.',
+                  defaultValue: 'This provider supports live model discovery from the connector endpoint.',
                 })}
               </p>
             ) : null}
@@ -432,15 +433,6 @@ export function CloudConnectorDetailPanel(props: CloudConnectorDetailPanelProps)
                 onClick={() => { void props.onAcquireManagedOAuth(); }}
               >
                 {chatGPTPlanSignInLabel({ busy: managedOAuthBusy, isDraft, hasCredential: selectedConnector.hasCredential, t })}
-              </Button>
-            ) : null}
-            {canManageCatalogOverrides ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={props.onManageCatalogOverrides}
-              >
-                {t('runtimeConfig.catalogOverrides.manage', { defaultValue: 'Manage custom models' })}
               </Button>
             ) : null}
           </div>
@@ -472,11 +464,20 @@ export function CloudConnectorDetailPanel(props: CloudConnectorDetailPanelProps)
                   : t('runtimeConfig.cloud.apiKeySaved', { defaultValue: 'API Key saved successfully' })}
               </p>
             )}
-            {Boolean(tokenSaveError) && (
-              <div className="rounded-[var(--nimi-radius-md)] bg-[var(--nimi-status-danger-soft-bg)] px-3 py-2 text-sm text-[var(--nimi-status-danger-soft-text)]">
-                <p>{humanError}</p>
-              </div>
-            )}
+            {Boolean(tokenSaveError) && (() => {
+              const diagnosticSummary = formatNimiExecutionDiagnosticSummary(extractNimiExecutionDiagnostic(tokenSaveError));
+              return (
+                <div className="rounded-[var(--nimi-radius-md)] bg-[var(--nimi-status-danger-soft-bg)] px-3 py-2 text-sm text-[var(--nimi-status-danger-soft-text)]">
+                  <p>{humanError}</p>
+                  {diagnosticSummary ? (
+                    <details className="mt-1 text-xs">
+                      <summary className="cursor-pointer">{t('runtimeConfig.profiles.technicalDetails', { defaultValue: 'Technical details' })}</summary>
+                      <p className="mt-1 break-all font-mono">{diagnosticSummary}</p>
+                    </details>
+                  ) : null}
+                </div>
+              );
+            })()}
           </div>
         </ScrollShell>
         </OverlayShell>
@@ -497,7 +498,7 @@ export function CloudConnectorDetailPanel(props: CloudConnectorDetailPanelProps)
             }))}
           />
           <DesktopRecessedWell padding="none" className="overflow-hidden">
-            <div hidden={section !== 'models'} role="tabpanel" id={`${tabsId}-models-panel`} aria-labelledby={`${tabsId}-models`}><CloudConnectorCatalog connector={selectedConnector} onConfigure={props.onConfigure} /></div>
+            <div hidden={section !== 'models'} role="tabpanel" id={`${tabsId}-models-panel`} aria-labelledby={`${tabsId}-models`}><CloudConnectorCatalog connector={selectedConnector} supportsLiveDiscovery={Boolean(selectedProviderCatalogEntry?.supportsLiveDiscovery)} onConfigure={props.onConfigure} /></div>
             <div hidden={section !== 'references'} role="tabpanel" id={`${tabsId}-references-panel`} aria-labelledby={`${tabsId}-references`}><CloudConnectorReferences connectorId={selectedConnector.id} onOpenOwner={props.onOpenOwner} /></div>
             <div hidden={section !== 'usage'} role="tabpanel" id={`${tabsId}-usage-panel`} aria-labelledby={`${tabsId}-usage`}><CloudConnectorUsage connectorId={selectedConnector.id} onOpenHistory={props.onOpenHistory} /></div>
           </DesktopRecessedWell>

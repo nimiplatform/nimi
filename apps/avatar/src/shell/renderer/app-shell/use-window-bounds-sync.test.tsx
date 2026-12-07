@@ -1,4 +1,4 @@
-// Wave 4 chunk 4-D — verifies useWindowBoundsSync consumes
+// Verifies useWindowBoundsSync consumes
 // `BackendBranch.nominalBounds` and forwards the derived window size to the
 // Desktop-supervised shared-host `floatingWindow.setBounds` IPC.
 //

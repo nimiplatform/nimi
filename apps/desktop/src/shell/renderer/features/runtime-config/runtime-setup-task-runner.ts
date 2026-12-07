@@ -21,6 +21,7 @@ import type {
   NimiAIConfigOptionsResult,
   NimiAIConfigOverwriteResult,
   NimiAIConfigSnapshot,
+  NimiCloudModelTarget,
   NimiPortableAppAIConfigIntent,
 } from '@nimiplatform/sdk/ai';
 import {
@@ -29,6 +30,7 @@ import {
   runtimeAIConfigStructToJson,
 } from '@nimiplatform/sdk/ai';
 import { extractNimiErrorFields } from '@nimiplatform/sdk/types';
+import { extractNimiExecutionDiagnostic } from './runtime-config-error-diagnostic.js';
 import {
   deriveLoadoutDefaultDisplayName,
   LOADOUT_DISPLAY_NAME_SOURCE_PROVENANCE_KEY,
@@ -75,6 +77,13 @@ export type RuntimeSetupRunnerPorts = {
     & Partial<Pick<NimiRuntimeLocalEnvironmentClient, 'listVerifiedAssets'>>;
   /** null when the source has no consumer AIConfig route to save. */
   readonly aiConfigForSource: (source: RuntimeSetupTaskSource) => RuntimeSetupRunnerAIConfigPort | null;
+  /** Optional explicit live cloud discovery handler (never called passively on open). */
+  readonly refreshLiveCloudModels?: (input: {
+    readonly connectorRef: string;
+    readonly capabilityContract: string;
+  }) => Promise<readonly NimiAIConfigCloudTargetOption[]>;
+  /** Optional provider live-discovery capability map from Runtime provider catalog. */
+  readonly listLiveDiscoveryProviders?: () => Promise<ReadonlyMap<string, boolean>>;
   readonly account: { readonly currentAccountId: () => string | Promise<string> };
   readonly now: () => string;
   /** Test hook for the dependency-job polling wait; defaults to setTimeout. */
@@ -221,8 +230,15 @@ function errorMessage(error: unknown): string {
 
 function preparationFailure(stage: RuntimeSetupTaskStage, error: unknown): RuntimeSetupRunnerFailure {
   const reasonCode = errorReasonCode(error);
+  const diagnostic = extractNimiExecutionDiagnostic(error);
   const retryAfterSeconds = reasonCode === 'AI_PROVIDER_RATE_LIMITED' ? errorRetryAfterSeconds(error) : undefined;
-  return { stage, reasonCode, message: errorMessage(error), ...(retryAfterSeconds ? { retryAfterSeconds } : {}) };
+  return {
+    stage,
+    reasonCode,
+    message: errorMessage(error),
+    ...(diagnostic ? { diagnostic } : {}),
+    ...(retryAfterSeconds ? { retryAfterSeconds } : {}),
+  };
 }
 
 function isConditionConflict(error: unknown): boolean {
@@ -2097,8 +2113,7 @@ export type RuntimeSetupCloudTargetSelection = {
   readonly connectorRef: string;
   readonly connectorLabel?: string;
   readonly targetLabel?: string;
-  readonly implementation: NimiAIConfigCloudTargetOption['implementation'];
-  readonly providerModelTarget: NimiAIConfigCloudTargetOption['providerModelTarget'];
+  readonly target: NimiCloudModelTarget;
 };
 
 export type RuntimeSetupCloudUseValue = {
@@ -2126,8 +2141,7 @@ function buildCloudIntent(
     connectorRef: selection.connectorRef,
     ...(requiredFeatures ? { requiredFeatures } : {}),
     ...(defaults && Object.keys(defaults).length > 0 ? { defaults } : {}),
-    implementation: selection.implementation,
-    providerModelTarget: selection.providerModelTarget,
+    target: selection.target,
   });
 }
 

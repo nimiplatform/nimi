@@ -11,8 +11,33 @@ const root = path.resolve(import.meta.dirname, '..');
 const kitRequire = createRequire(path.resolve(root, '../../kit/package.json'));
 const { JSDOM } = kitRequire('jsdom');
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
-for (const key of ['window', 'document', 'HTMLElement', 'Element', 'Node', 'Event', 'CustomEvent', 'MutationObserver', 'getComputedStyle']) {
+for (const key of Object.getOwnPropertyNames(dom.window)) {
+  if (!(key in globalThis)) {
+    Object.defineProperty(globalThis, key, {
+      configurable: true,
+      writable: true,
+      value: dom.window[key],
+    });
+  }
+}
+for (const key of ['window', 'document', 'Event', 'CustomEvent']) {
   globalThis[key] = dom.window[key];
+}
+if (!globalThis.ResizeObserver) {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
+if (!globalThis.PointerEvent) {
+  globalThis.PointerEvent = dom.window.MouseEvent;
+}
+if (!dom.window.HTMLElement.prototype.scrollIntoView) {
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'scrollIntoView', {
+    configurable: true,
+    value: () => {},
+  });
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { createElement, act } = await import('react');
@@ -48,6 +73,21 @@ await build({
 const { LabAiConfigSettingsPanel, LabRendererProvider, STUDIO_AI_CONFIG_CHANGED_EVENT, observePanel } = await import(
   pathToFileURL(path.join(buildDir, 'panel.mjs')).href,
 );
+await build({
+  stdin: {
+    contents: `export { LabAiConfigSettingsPanel } from './src/lab/workbench/lab-ai-config-settings-panel.tsx';
+      export { LabRendererProvider } from './src/renderer/context.tsx';
+      export { i18n } from './src/shell/i18n/index.ts';`,
+    resolveDir: root, loader: 'ts',
+  },
+  outfile: path.join(buildDir, 'real-panel.mjs'), bundle: true, packages: 'external',
+  platform: 'node', format: 'esm', target: 'es2022', jsx: 'automatic', logLevel: 'silent',
+});
+const {
+  LabAiConfigSettingsPanel: RealLabAiConfigSettingsPanel,
+  LabRendererProvider: RealLabRendererProvider,
+  i18n: labI18n,
+} = await import(pathToFileURL(path.join(buildDir, 'real-panel.mjs')).href);
 test.after(async () => {
   dom.window.close();
   const resolved = path.resolve(buildDir);
@@ -187,4 +227,101 @@ test('unmount ignores late UI results but preserves the committed-write notifica
     assert.equal(panel.commits(), 1);
     assert.equal(source.reads.length, 2, 'the unmounted panel must not restart reads');
   } finally { await panel.close(); }
+});
+
+test('Lab settings panel hides Refresh live models and scopes Wire Dialect options to Runtime selectableDialects', async () => {
+  await labI18n.changeLanguage('en');
+  const node = document.createElement('div');
+  document.body.appendChild(node);
+  const renderer = createRoot(node);
+  const flush = async () => {
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  };
+  const bindings = {
+    sdk: {
+      aiConfig: {
+        async get() { return snapshot('1'); },
+        async overwrite() { return { outcome: 'committed', ...snapshot('2') }; },
+        async listOptions(query) {
+          if (query.kind === 'cloud-connectors') {
+            return {
+              kind: 'cloud-connectors',
+              options: [{
+                connectorRef: 'conn-openai-img',
+                label: 'OpenAI Official',
+                provider: 'openai',
+                state: 'ready',
+                reasons: [],
+                selectableDialects: ['openai.images', 'openai.images_json'],
+              }],
+              truncated: false,
+            };
+          }
+          return { kind: query.kind, options: [], truncated: false };
+        },
+      },
+    },
+  };
+  try {
+    await act(async () => {
+      renderer.render(createElement(RealLabRendererProvider, { bindings },
+        createElement(RealLabAiConfigSettingsPanel, {
+          runtime: null,
+          capabilityId: 'image.generate',
+          onCommitted() {},
+        })));
+    });
+    await flush();
+
+    const trigger = node.querySelector('[data-testid="model-config-model-trigger:image.generate"]');
+    assert.ok(trigger, 'expected model picker trigger for image.generate');
+    await act(async () => { trigger.click(); });
+    await flush();
+
+    const cloudTab = Array.from(document.body.querySelectorAll('button'))
+      .find((entry) => entry.textContent?.trim() === 'Cloud');
+    if (cloudTab) {
+      await act(async () => { cloudTab.click(); });
+      await flush();
+    }
+
+    const connectorTrigger = document.body.querySelector('[data-nimi-model-config-cloud-connector-picker="true"] button');
+    assert.ok(connectorTrigger, 'expected Cloud Connector picker button');
+    await act(async () => { connectorTrigger.click(); });
+    await flush();
+    const connectorOption = Array.from(document.body.querySelectorAll('[role="option"]'))
+      .find((entry) => entry.textContent?.includes('OpenAI Official'));
+    assert.ok(connectorOption, 'expected OpenAI Official connector option');
+    await act(async () => { connectorOption.click(); });
+    await flush();
+
+    // Lab does not provide onRefreshLiveCloudModels, so the Refresh live models button must NOT be rendered.
+    assert.equal(document.body.querySelector('[data-nimi-model-config-refresh-live-models="true"]'), null);
+
+    const wireToggle = document.body.querySelector('[data-nimi-model-config-wire-dialect-toggle="true"]');
+    assert.ok(wireToggle, 'expected Wire Dialect advanced toggle');
+    await act(async () => { wireToggle.click(); });
+    await flush();
+
+    const wireTrigger = document.body.querySelector('[data-nimi-model-config-wire-dialect-select="true"] button');
+    assert.ok(wireTrigger, 'expected Wire Dialect select button');
+    await act(async () => { wireTrigger.click(); });
+    await flush();
+
+    const listboxId = wireTrigger.getAttribute('aria-controls');
+    const listbox = listboxId ? document.getElementById(listboxId) : null;
+    assert.ok(listbox, 'expected Wire Dialect listbox');
+    const wireOptions = Array.from(listbox.querySelectorAll('[role="option"]'))
+      .map((entry) => entry.textContent?.trim() || '');
+    assert.deepEqual(wireOptions, ['Capability default', 'openai.images', 'openai.images_json']);
+    assert.equal(wireOptions.includes('gemini.images'), false);
+    assert.equal(wireOptions.includes('dashscope.images'), false);
+  } finally {
+    await act(async () => renderer.unmount());
+    node.remove();
+  }
 });

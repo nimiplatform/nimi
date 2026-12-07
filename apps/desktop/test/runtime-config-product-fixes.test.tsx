@@ -336,8 +336,7 @@ test('import reads a dropped, chosen or pasted setup into a preview and changes 
       capabilities: {
         'audio.synthesize': {
           route: 'cloud', requiredFeatures: [],
-          implementation: { implementationId: 'cloud.speech', driverId: 'driver.speech', driverDialect: 'speech/v1', supportedFeatures: [] },
-          providerModelTarget: { provider: 'example', providerModelId: 'voice-1', remoteModelCatalogId: 'catalog.voice-1' },
+          target: { provider: 'openai', modelId: 'gpt-4o-mini-tts', wireDialect: 'openai.audio_speech', targetSource: 'catalog' },
         },
         'text.generate': { route: 'local', requiredFeatures: [] },
       },
@@ -403,15 +402,46 @@ test('cloud recommendation waits for a connection, prefills exact identity and p
   await withRenderer(async (ui) => {
     const { RuntimeSetupTaskCloudPanel, matchesRuntimeSetupCloudRecommendation } = await import('../src/shell/renderer/features/runtime-config/runtime-config-setup-task-cloud.js');
     const store = createRuntimeSetupTaskStore({ storage: null });
-    const recommendation = { implementation: { implementationId: 'cloud.text', driverId: 'driver.text', driverDialect: 'text/v1' }, providerModelTarget: { provider: 'example', providerModelId: 'shared-model' } };
+    const recommendation = {
+      target: {
+        provider: 'openai',
+        modelId: 'shared-model',
+        wireDialect: 'openai.responses',
+        targetSource: 'catalog' as const,
+      },
+    };
     const task = store.createTask({ capabilityContract: 'text.generate', source: { kind: 'app', ownerAppId: 'chat', accountId: 'acct' } });
     store.updateTask(task.taskId, () => ({ draft: { route: 'cloud', cloudRecommendation: recommendation } }));
     const targets = [
-      { connectorRef: 'connection-1', label: 'Recommended model', state: 'ready', reasons: [], implementation: recommendation.implementation, providerModelTarget: { providerModelId: 'shared-model', provider: 'example' } },
-      { connectorRef: 'connection-1', label: 'Another model', state: 'ready', reasons: [], implementation: recommendation.implementation, providerModelTarget: { provider: 'example', providerModelId: 'alternative' } },
+      {
+        connectorRef: 'connection-1',
+        label: 'Recommended model',
+        capabilityContract: 'text.generate',
+        supportedFeatures: [],
+        state: 'ready',
+        reasons: [],
+        verificationState: 'verified',
+        target: { provider: 'openai', modelId: 'shared-model', wireDialect: 'openai.responses', targetSource: 'catalog' },
+      },
+      {
+        connectorRef: 'connection-1',
+        label: 'Another model',
+        capabilityContract: 'text.generate',
+        supportedFeatures: [],
+        state: 'ready',
+        reasons: [],
+        verificationState: 'unverified',
+        target: { provider: 'openai', modelId: 'alternative', wireDialect: 'openai.responses', targetSource: 'discovered' },
+      },
     ] as NimiAIConfigCloudTargetOption[];
-    assert.equal(matchesRuntimeSetupCloudRecommendation(targets[0]!, recommendation), true, 'JSON object order is not target identity');
-    assert.equal(matchesRuntimeSetupCloudRecommendation({ ...targets[0]!, implementation: { ...recommendation.implementation, driverDialect: 'text/v2' } }, recommendation), false);
+    assert.equal(matchesRuntimeSetupCloudRecommendation(targets[0]!, recommendation), true);
+    assert.equal(
+      matchesRuntimeSetupCloudRecommendation(
+        { ...targets[0]!, target: { ...recommendation.target, wireDialect: 'openai.chat_completions' } },
+        recommendation,
+      ),
+      false,
+    );
     let targetQueries = 0;
     const owner = {
       listOptions: async (query: { kind: string }) => {
@@ -447,9 +477,12 @@ test('cloud recommendation waits for a connection, prefills exact identity and p
     assert.equal(ui.document.querySelectorAll('[data-testid^="runtime-setup-cloud-target:"]').length, 0);
     assert.match(ui.document.body.textContent ?? '', /No matching models/);
     assert.match(ui.document.querySelector('[data-testid="runtime-setup-cloud-selected"]')?.textContent ?? '', /Another model/);
-    targets[1] = { ...targets[1]!, providerModelTarget: { providerModelId: 'alternative', provider: 'example' } };
+    targets[1] = {
+      ...targets[1]!,
+      target: { provider: 'openai', modelId: 'alternative', wireDialect: 'openai.responses', targetSource: 'discovered' },
+    };
     await ui.render(<Panel key="reopen" />);
-    assert.equal(ui.document.querySelector<HTMLInputElement>('[data-testid="runtime-setup-cloud-target:Another model"] input')?.checked, true, 'reopening preserves the selected target when RPC object keys change order');
+    assert.equal(ui.document.querySelector<HTMLInputElement>('[data-testid="runtime-setup-cloud-target:Another model"] input')?.checked, true, 'reopening preserves the selected target');
   });
 });
 

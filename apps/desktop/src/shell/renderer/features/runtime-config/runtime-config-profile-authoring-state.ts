@@ -18,6 +18,7 @@ import {
   type NimiAIProfileLocalConfigurationPreview,
   type NimiAIProfileSelectionMismatchPreview,
   type NimiCapabilityAIConfig,
+  type NimiCloudModelTargetSource,
   type NimiPortableAIProfile,
   type NimiPortableAIProfileImplementation,
   type NimiPortableAIProfileLoadoutAxis,
@@ -35,6 +36,7 @@ import type {
 } from '@nimiplatform/sdk/runtime';
 
 import { portableAxesFromSavedLoadout, resolvePortableProfileEntries, verifiedModelAssetEntry } from './runtime-config-ai-profile-transfer.js';
+import { formatNimiErrorTechnicalDetail } from './runtime-config-error-diagnostic.js';
 
 export type RuntimeConfigAIProfileCapabilityContract = string;
 
@@ -54,11 +56,11 @@ export type RuntimeConfigAIProfileLocalDraft = {
 };
 
 export type RuntimeConfigAIProfileCloudDraft = {
-  readonly implementationId: string;
-  readonly driverId: string;
-  readonly driverDialect: string;
+  readonly provider: string;
+  readonly modelId: string;
+  readonly wireDialect: string;
+  readonly targetSource: NimiCloudModelTargetSource;
   readonly supportedFeaturesText: string;
-  readonly providerModelTargetJson: string;
 };
 
 export type RuntimeConfigAIProfileCapabilityDraft = {
@@ -564,9 +566,8 @@ export async function loadRuntimeConfigAIProfileAuthoringCurrentProjection(input
 }
 
 export function technicalErrorDetail(error: unknown): string {
-  return error instanceof Error && error.message.trim()
-    ? error.message
-    : String(error || 'Unknown AIProfile authoring error');
+  const detail = formatNimiErrorTechnicalDetail(error).trim();
+  return detail || 'Unknown AIProfile authoring error';
 }
 
 function createCapabilityDraft(
@@ -585,11 +586,11 @@ function createCapabilityDraft(
       portableConfigJson: prettyJson(recipe.defaultOptions),
     },
     cloud: {
-      implementationId: '',
-      driverId: '',
-      driverDialect: '',
+      provider: '',
+      modelId: '',
+      wireDialect: '',
+      targetSource: 'catalog',
       supportedFeaturesText: '',
-      providerModelTargetJson: '',
     },
   };
 }
@@ -682,16 +683,13 @@ function authoringBuilderFromDraft(
       requiredFeatures,
       ...(defaults !== undefined ? { defaults } : {}),
       recommendation: {
-        implementation: {
-          implementationId: capability.cloud.implementationId,
-          driverId: capability.cloud.driverId,
-          driverDialect: capability.cloud.driverDialect,
+        target: {
+          provider: capability.cloud.provider,
+          modelId: capability.cloud.modelId,
+          ...(capability.cloud.wireDialect.trim() ? { wireDialect: capability.cloud.wireDialect.trim() } : {}),
+          targetSource: capability.cloud.targetSource,
         },
         supportedFeatures: parseFeatureText(capability.cloud.supportedFeaturesText),
-        providerModelTarget: parseJsonObject(
-          capability.cloud.providerModelTargetJson,
-          `${capability.capabilityContract} provider-model target`,
-        ),
       },
     });
   }
@@ -774,18 +772,18 @@ function draftFromProfile(
   ]) => {
     const cloud: RuntimeConfigAIProfileCloudDraft = capability.route === 'cloud'
       ? {
-        implementationId: capability.implementation.implementationId,
-        driverId: capability.implementation.driverId,
-        driverDialect: capability.implementation.driverDialect,
-        supportedFeaturesText: capability.implementation.supportedFeatures.join(', '),
-        providerModelTargetJson: prettyJson(capability.providerModelTarget),
+        provider: capability.target.provider,
+        modelId: capability.target.modelId,
+        wireDialect: capability.target.wireDialect,
+        targetSource: capability.target.targetSource,
+        supportedFeaturesText: (capability.supportedFeatures ?? []).join(', '),
       }
       : {
-        implementationId: '',
-        driverId: '',
-        driverDialect: '',
+        provider: '',
+        modelId: '',
+        wireDialect: '',
+        targetSource: 'catalog',
         supportedFeaturesText: '',
-        providerModelTargetJson: '',
       };
     if (capability.route === 'cloud' || !capability.implementation) {
       const localRecipe = capability.route === 'local'

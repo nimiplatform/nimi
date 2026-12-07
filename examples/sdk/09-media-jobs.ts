@@ -4,7 +4,6 @@
  * models nor choose provider/model IDs. See the bilingual multimodal guide.
  */
 import type { NimiLocalAppClient, NimiPortableAppAIConfigIntent } from '@nimiplatform/sdk';
-import { ImageControlType } from '@nimiplatform/sdk/runtime/wire-types';
 
 // #region configure
 export async function configureLocalMedia(
@@ -68,13 +67,19 @@ export async function submitCannyImage(
     type: 'image-generate',
     prompt,
     size: '1024x1024',
-    negativePrompt: '', aspectRatio: '', quality: '', style: '',
-    referenceImages: [], referenceImageArtifactId: '', mask: '', responseFormat: '',
-    controlImage: {
-      imageArtifactId: control.artifactId,
-      type: ImageControlType.CANNY,
-      ...(strength === undefined ? {} : { strength }),
-    },
+    negativePrompt: '',
+    aspectRatio: '',
+    quality: '',
+    style: '',
+    inputs: [{
+      role: 'control',
+      mediaKind: 'image',
+      ref: { artifactId: control.artifactId },
+      attributes: {
+        controlType: 'canny',
+        ...(strength === undefined ? {} : { strength }),
+      },
+    }],
   }, { clientSubmissionId });
 }
 // #endregion control
@@ -89,10 +94,18 @@ export async function submitReferenceImageEdit(
 ) {
   const reference = await client.ai.artifacts.upload({ bytes: sourcePng, mimeType: 'image/png' });
   return client.ai.scenarioJobs.submit({
-    type: 'image-generate', prompt, size: '1024x1024',
-    negativePrompt: '', aspectRatio: '', quality: '', style: '',
-    referenceImages: [], mask: '', responseFormat: '',
-    referenceImageArtifactId: reference.artifactId,
+    type: 'image-generate',
+    prompt,
+    size: '1024x1024',
+    negativePrompt: '',
+    aspectRatio: '',
+    quality: '',
+    style: '',
+    inputs: [{
+      role: 'reference',
+      mediaKind: 'image',
+      ref: { artifactId: reference.artifactId },
+    }],
   }, { clientSubmissionId });
 }
 // #endregion reference

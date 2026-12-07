@@ -53,7 +53,7 @@ function ImageLayerField(props: { parameters: StudioImageGenerationParameters; f
   </fieldset>;
 }
 
-// @nimi-authority: rule.nimi.runtime.ai-provider.openai-image26
+// @nimi-authority: rule.nimi.runtime.ai-provider.dialect-cloud-image
 function ImageFields(props: StudioParameterPanelProps) {
   const host = useAIStudioHost();
   const { translate: t } = useAIStudioHost();
@@ -63,17 +63,21 @@ function ImageFields(props: StudioParameterPanelProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
-  const [uploadedReference, setUploadedReference] = useState<{ artifactId: string; name: string } | null>(null);
+  const [uploadedReferences, setUploadedReferences] = useState<{ ids: string[]; names: string } | null>(null);
   const imageMimes = props.source === 'cloud' ? ['image/png', 'image/jpeg', 'image/webp'] : STUDIO_IMAGE_MIME_TYPES;
+  const activeReferenceArtifactIds = [
+    ...(parameters.referenceImageArtifactId ? [parameters.referenceImageArtifactId] : []),
+    ...(parameters.additionalReferenceImageArtifactIds ?? []),
+  ];
   async function selectReferenceImage(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0];
+    const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
-    if (!file) return;
-    if (file.size === 0 || file.size > MAX_STUDIO_ARTIFACT_UPLOAD_BYTES) {
+    if (!files.length) return;
+    if (files.some((file) => file.size === 0 || file.size > MAX_STUDIO_ARTIFACT_UPLOAD_BYTES)) {
       setUploadError(t('Studio.parameters.imageFileTooLarge'));
       return;
     }
-    if (!isStudioImageMimeType(file.type) || !imageMimes.includes(file.type as StudioImageMimeType)) {
+    if (files.some((file) => !isStudioImageMimeType(file.type) || !imageMimes.includes(file.type as StudioImageMimeType))) {
       setUploadError(t(props.source === 'cloud' ? 'Studio.parameters.cloudImageFileMimeUnsupported' : 'Studio.parameters.imageFileMimeUnsupported'));
       return;
     }
@@ -81,13 +85,21 @@ function ImageFields(props: StudioParameterPanelProps) {
     setUploading(true);
     setUploadError('');
     try {
-      const result = await host.sdk.uploadLocalAppArtifact({
-        bytes: new Uint8Array(await file.arrayBuffer()),
-        mimeType: file.type,
-      });
-      const next = { ...parameters, referenceImageArtifactId: result.artifactId };
-      delete next.referenceImage;
-      setUploadedReference({ artifactId: result.artifactId, name: file.name });
+      const ids: string[] = [];
+      for (const file of files) {
+        const result = await host.sdk.uploadLocalAppArtifact({
+          bytes: new Uint8Array(await file.arrayBuffer()),
+          mimeType: file.type as StudioImageMimeType,
+        });
+        ids.push(result.artifactId);
+      }
+      const next: StudioImageGenerationParameters = {
+        ...parameters,
+        referenceImageArtifactId: ids[0],
+      };
+      if (ids.length > 1) next.additionalReferenceImageArtifactIds = ids.slice(1);
+      else delete next.additionalReferenceImageArtifactIds;
+      setUploadedReferences({ ids, names: files.map((file) => file.name).join(', ') });
       update(next);
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : String(error));
@@ -96,16 +108,11 @@ function ImageFields(props: StudioParameterPanelProps) {
       finishPreparation?.();
     }
   }
-  const updateReferenceUrl = (next: StudioImageGenerationParameters) => {
-    const normalized = { ...next };
-    delete normalized.referenceImageArtifactId;
-    setUploadedReference(null);
-    update(normalized);
-  };
   const clearReferenceArtifact = () => {
     const normalized = { ...parameters };
     delete normalized.referenceImageArtifactId;
-    setUploadedReference(null);
+    delete normalized.additionalReferenceImageArtifactIds;
+    setUploadedReferences(null);
     setUploadError('');
     update(normalized);
   };
@@ -157,7 +164,29 @@ function ImageFields(props: StudioParameterPanelProps) {
     {
       field: 'referenceImage',
       label: t('Studio.parameters.fields.referenceImage'),
-      render: (routeDisabled) => <StudioTextParameter current={parameters} field="referenceImage" label={t('Studio.parameters.fields.referenceImage')} placeholder="https://…" onChange={updateReferenceUrl} disabled={props.disabled || routeDisabled || uploading} />,
+      render: (routeDisabled) => <StudioTextParameter current={parameters} field="referenceImage" label={t('Studio.parameters.fields.referenceImage')} placeholder="https://…" onChange={update} disabled={props.disabled || routeDisabled || uploading} />,
+    },
+    {
+      field: 'additionalReferenceImages',
+      label: t('Studio.parameters.fields.additionalReferenceImages'),
+      render: (routeDisabled) => (
+        <StudioParameterField label={t('Studio.parameters.fields.additionalReferenceImages')}>
+          <TextareaField
+            aria-label={t('Studio.parameters.fields.additionalReferenceImages')}
+            value={(parameters.additionalReferenceImages ?? []).join('\n')}
+            rows={2}
+            placeholder="https://…"
+            disabled={props.disabled || routeDisabled || uploading}
+            onChange={(event) => {
+              const values = event.currentTarget.value.split('\n').map((value) => value.trim()).filter(Boolean);
+              const next = { ...parameters };
+              if (values.length > 0) next.additionalReferenceImages = values;
+              else delete next.additionalReferenceImages;
+              update(next);
+            }}
+          />
+        </StudioParameterField>
+      ),
     },
     {
       field: 'referenceImageArtifactId',
@@ -165,13 +194,17 @@ function ImageFields(props: StudioParameterPanelProps) {
       render: (routeDisabled) => (
         <fieldset className="studio-parameters__field">
           <legend className="studio-parameters__label">{t('Studio.parameters.fields.referenceImageFile')}</legend>
-          <input ref={inputRef} aria-label={t('Studio.parameters.fields.referenceImageFile')} className="studio-parameters__file-input" type="file" accept={imageMimes.join(',')} disabled={props.disabled || routeDisabled || uploading} onChange={(event) => void selectReferenceImage(event)} />
+          <input ref={inputRef} aria-label={t('Studio.parameters.fields.referenceImageFile')} className="studio-parameters__file-input" type="file" multiple accept={imageMimes.join(',')} disabled={props.disabled || routeDisabled || uploading} onChange={(event) => void selectReferenceImage(event)} />
           <div className="studio-parameters__file-row">
             <Button type="button" tone="ghost" size="sm" disabled={props.disabled || routeDisabled || uploading} leadingIcon={<Upload size={14} aria-hidden="true" />} onClick={() => inputRef.current?.click()}>
               {uploading ? t('Studio.parameters.uploadingImage') : t('Studio.parameters.chooseImageFile')}
             </Button>
-            {uploadedReference && uploadedReference.artifactId === parameters.referenceImageArtifactId ? <span>{uploadedReference.name}</span> : null}
-            {parameters.referenceImageArtifactId ? (
+            {uploadedReferences
+              && uploadedReferences.ids.length === activeReferenceArtifactIds.length
+              && uploadedReferences.ids.every((id, index) => id === activeReferenceArtifactIds[index])
+              ? <span>{uploadedReferences.names}</span>
+              : null}
+            {activeReferenceArtifactIds.length > 0 ? (
               <Button type="button" tone="ghost" size="sm" disabled={props.disabled || routeDisabled || uploading} leadingIcon={<Trash2 size={14} aria-hidden="true" />} onClick={clearReferenceArtifact}>
                 {t('Studio.parameters.clearReferenceImage')}
               </Button>
@@ -180,6 +213,28 @@ function ImageFields(props: StudioParameterPanelProps) {
           {uploadError ? <small role="alert">{uploadError}</small> : null}
           <small>{t(props.source === 'cloud' ? 'Studio.parameters.cloudImageReferenceHint' : 'Studio.parameters.imageReferenceHint')}</small>
         </fieldset>
+      ),
+    },
+    {
+      field: 'additionalReferenceImageArtifactIds',
+      label: t('Studio.parameters.fields.additionalReferenceImageArtifactIds'),
+      render: (routeDisabled) => (
+        <StudioParameterField label={t('Studio.parameters.fields.additionalReferenceImageArtifactIds')}>
+          <TextareaField
+            aria-label={t('Studio.parameters.fields.additionalReferenceImageArtifactIds')}
+            value={(parameters.additionalReferenceImageArtifactIds ?? []).join('\n')}
+            rows={2}
+            placeholder="artifact_…"
+            disabled={props.disabled || routeDisabled || uploading}
+            onChange={(event) => {
+              const values = event.currentTarget.value.split('\n').map((value) => value.trim()).filter(Boolean);
+              const next = { ...parameters };
+              if (values.length > 0) next.additionalReferenceImageArtifactIds = values;
+              else delete next.additionalReferenceImageArtifactIds;
+              update(next);
+            }}
+          />
+        </StudioParameterField>
       ),
     },
     textField('mask', t('Studio.parameters.fields.mask'), 'https://…'),
@@ -284,7 +339,7 @@ function ControlImageField(props: {
 
 type VideoArtifactField = 'firstFrameArtifactId' | 'lastFrameArtifactId' | 'referenceArtifactId' | 'referenceAudioArtifactIds' | 'referenceVideoArtifactIds';
 
-// @nimi-authority: rule.nimi.runtime.ai-provider.alibaba-current-video
+// @nimi-authority: rule.nimi.runtime.ai-provider.dialect-cloud-video-music
 function VideoParameterPanel(props: StudioParameterPanelProps) {
   const host = useAIStudioHost();
   const { translate: t } = host;
@@ -437,8 +492,8 @@ function VideoParameterPanel(props: StudioParameterPanelProps) {
     numberField('seed', t('Studio.parameters.fields.seed')),
     booleanField('generateAudio', t('Studio.parameters.fields.generateAudio')),
     textField('ratio', t('Studio.parameters.fields.ratio')),
-    { field: 'durationSec', label: t('Studio.parameters.fields.durationSec'), render: (routeDisabled) => <>
-      <StudioNumberParameter current={parameters} field="durationSec" label={t('Studio.parameters.fields.durationSec')} onChange={update} disabled={props.disabled || routeDisabled || uploading} min={-1} step={1} />
+    { field: 'durationSeconds', label: t('Studio.parameters.fields.durationSeconds'), render: (routeDisabled) => <>
+      <StudioNumberParameter current={parameters} field="durationSeconds" label={t('Studio.parameters.fields.durationSeconds')} onChange={update} disabled={props.disabled || routeDisabled || uploading} min={-1} step={1} />
       <p className="studio-parameters__note">{t('Studio.parameters.videoDurationHint')}</p>
     </> },
     numberField('fps', t('Studio.parameters.fields.fps'), 1),
@@ -447,7 +502,7 @@ function VideoParameterPanel(props: StudioParameterPanelProps) {
     booleanField('draft', t('Studio.parameters.fields.draft')),
     booleanField('returnLastFrame', t('Studio.parameters.fields.returnLastFrame')),
     textField('serviceTier', t('Studio.parameters.fields.serviceTier')),
-    numberField('executionExpiresAfterSec', t('Studio.parameters.fields.executionExpiresAfterSec'), 0),
+    numberField('executionExpiresAfterSeconds', t('Studio.parameters.fields.executionExpiresAfterSeconds'), 0),
   ];
   return (
     <StudioParameterPanelFrame

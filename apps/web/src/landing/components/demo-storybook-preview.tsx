@@ -1407,6 +1407,9 @@ type AIConfigIntent = NonNullable<SurfaceProps['capabilities']>[number];
 type EffectiveSelection = NonNullable<SurfaceProps['effectiveSelections']>[number];
 type ListOptions = NonNullable<SurfaceProps['listOptions']>;
 type OptionsResult = Awaited<ReturnType<ListOptions>>;
+type LocalLoadoutOption = Extract<OptionsResult, { kind: 'local-loadouts' }>['options'][number];
+type CloudConnectorOption = Extract<OptionsResult, { kind: 'cloud-connectors' }>['options'][number];
+type CloudTargetOption = Extract<OptionsResult, { kind: 'cloud-targets' }>['options'][number];
 type Overwrite = NonNullable<SurfaceProps['onOverwrite']>;
 
 const TEXT_GENERATE = 'text.generate';
@@ -1472,7 +1475,7 @@ const createStorybookModelConfigCopy = (t: PreviewTranslate): ModelConfigCopy =>
       : fallback,
 });
 
-function localLoadout(content: HeroDemoStorybookPreview, t: PreviewTranslate) {
+function localLoadout(content: HeroDemoStorybookPreview, t: PreviewTranslate): LocalLoadoutOption {
   return {
     loadoutRef: `demo-loadout:${TEXT_GENERATE}`,
     label: t('storybook.settings.localModel', { model: content.settings.modelLabel }),
@@ -1480,31 +1483,34 @@ function localLoadout(content: HeroDemoStorybookPreview, t: PreviewTranslate) {
     implementation: DEMO_IMPLEMENTATION,
     implementationSupportedFeatures: [],
     configuredFeatures: [],
-    textBehaviors: [],
-    state: 'ready' as const,
+    state: 'ready',
     reasons: [],
   };
 }
 
-function cloudConnector(t: PreviewTranslate) {
+function cloudConnector(t: PreviewTranslate): CloudConnectorOption {
   return {
     connectorRef: DEMO_CLOUD_CONNECTOR_REF,
     label: t('storybook.cloudConnector.nimiCloud'),
     provider: 'demo',
-    state: 'ready' as const,
+    state: 'ready',
     reasons: [],
   };
 }
 
-function cloudTarget(content: HeroDemoStorybookPreview, t: PreviewTranslate) {
+function cloudTarget(content: HeroDemoStorybookPreview, t: PreviewTranslate): CloudTargetOption {
   return {
     connectorRef: DEMO_CLOUD_CONNECTOR_REF,
     label: t('storybook.settings.cloudModel', { model: content.settings.modelLabel }),
     capabilityContract: TEXT_GENERATE,
-    implementation: DEMO_IMPLEMENTATION,
-    providerModelTarget: { model: 'demo-text-generate' },
+    target: {
+      provider: 'demo',
+      modelId: 'demo-text-generate',
+      wireDialect: 'openai.chat_completions',
+      targetSource: 'catalog',
+    },
     supportedFeatures: [],
-    state: 'ready' as const,
+    state: 'ready',
     reasons: [],
   };
 }

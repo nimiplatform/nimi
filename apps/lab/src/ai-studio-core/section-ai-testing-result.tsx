@@ -17,7 +17,7 @@ import type { StudioCapabilityRegistration } from './module-registration.js';
 import { getStudioRunHistoryExportText, formatStudioRunTimestamp, getStudioRunConfigParamRows, getStudioRunPromptControlFacts, getStudioRunResultTags, getStudioRunStatusTone, type StudioRunConfigParamRow, type StudioRunHistoryRecord, type StudioRunHistoryResultSnapshot, type StudioRunPromptControlFact } from './history.js';
 import { studioNonSuccessReasonTitle, studioNonSuccessReasonUserAction, studioNonSuccessReasonUserMessage, studioTerminalStatusKey } from './non-success-presentation.js';
 import { ArtifactMediaPreview, ArtifactMediaResult, RuntimeDiagnosticsActions, StudioResult, TextStudioOutputBody, downloadTextFile, statusForCapability } from './section-ai-testing-surface.js';
-import { EmbeddingResultBody, SpeakerEmbeddingResultBody, KnownJobNotice, exportStudioAsset } from './section-ai-testing-output.js';
+import { EmbeddingResultBody, ExecutionDiagnosticSummary, SpeakerEmbeddingResultBody, KnownJobNotice, exportStudioAsset } from './section-ai-testing-output.js';
 import { studioConfiguredTargetLabel, type TextStudioActiveRun } from './section-ai-testing-run.js';
 
 function TextStudioPromptControlFacts({ facts }: { facts: readonly StudioRunPromptControlFact[] }) {
@@ -141,6 +141,12 @@ function historyNonSuccessDiagnosticsText(snapshot: Extract<StudioRunHistoryResu
     snapshot.diagnostics?.traceId ? `Trace: ${snapshot.diagnostics.traceId}` : '',
     snapshot.diagnostics?.retryable !== undefined ? `Retryable: ${String(snapshot.diagnostics.retryable)}` : '',
     snapshot.diagnostics?.source ? `Source: ${snapshot.diagnostics.source}` : '',
+    snapshot.diagnostics?.diagnostic ? `Layer: ${snapshot.diagnostics.diagnostic.layer}` : '',
+    snapshot.diagnostics?.diagnostic?.dialect ? `Dialect: ${snapshot.diagnostics.diagnostic.dialect}` : '',
+    snapshot.diagnostics?.diagnostic?.field ? `Field: ${snapshot.diagnostics.diagnostic.field}` : '',
+    snapshot.diagnostics?.diagnostic?.upstreamStatus !== undefined ? `Upstream status: ${snapshot.diagnostics.diagnostic.upstreamStatus}` : '',
+    snapshot.diagnostics?.diagnostic?.upstreamCode ? `Upstream code: ${snapshot.diagnostics.diagnostic.upstreamCode}` : '',
+    snapshot.diagnostics?.diagnostic?.upstreamMessage ? `Upstream message: ${snapshot.diagnostics.diagnostic.upstreamMessage}` : '',
   ].filter(Boolean).join('\n');
 }
 
@@ -237,6 +243,7 @@ function TextStudioHistoryRecordResult({
         </div>
         <p>{studioNonSuccessReasonUserMessage(snapshot.reason, t, record.capabilityId, snapshot.diagnostics, snapshot.message)}</p>
         <p className="studio-result__hint">{studioNonSuccessReasonUserAction(snapshot.reason, t, record.capabilityId, snapshot.diagnostics)}</p>
+        <ExecutionDiagnosticSummary diagnostic={snapshot.diagnostics?.diagnostic} />
         <KnownJobNotice jobId={snapshot.jobId} />
         <details className="studio-diag">
           <summary>{t('StudioShell.runtimeDetails')}</summary>

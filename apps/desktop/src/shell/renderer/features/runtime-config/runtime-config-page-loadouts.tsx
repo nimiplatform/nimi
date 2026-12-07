@@ -4,6 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useTranslation } from 'react-i18next';
 import { useQueryClient } from '@tanstack/react-query';
 import { isNimiError } from '@nimiplatform/sdk/types';
+import type {
+  NimiAIConfigLocalLoadoutOption,
+  NimiCapabilityProfile,
+  NimiVerificationState,
+} from '@nimiplatform/sdk/ai';
 import type { NimiJsonObject } from '@nimiplatform/sdk/contracts';
 import type {
   NimiLoadoutRecipe,
@@ -123,6 +128,7 @@ export function SavedConfigsView(props: {
   const [recipesLoadState, setRecipesLoadState] = useState<RecipesLoadState>('loading');
   const [assets, setAssets] = useState<readonly NimiRuntimeModelAssetRecord[]>([]);
   const [verifiedAssets, setVerifiedAssets] = useState<readonly NimiRuntimeLocalVerifiedAssetDescriptor[]>([]);
+  const [loadoutOptionProfiles, setLoadoutOptionProfiles] = useState<ReadonlyMap<string, NimiAIConfigLocalLoadoutOption>>(() => new Map());
   const [loading, setLoading] = useState(true);
   const [technicalError, setTechnicalError] = useState('');
   const [createFormError, setCreateFormError] = useState('');
@@ -249,6 +255,25 @@ export function SavedConfigsView(props: {
       return withSelection ?? withSaved ?? capabilities[0] ?? '';
     });
   }, [aggregate, capabilities, loadoutsByCapability]);
+
+  useEffect(() => {
+    if (!activeCapability) {
+      setLoadoutOptionProfiles(new Map());
+      return;
+    }
+    const listOptions = sdk.appProduct?.()?.aiConfig?.listOptions;
+    if (typeof listOptions !== 'function') return;
+    let active = true;
+    void listOptions({ kind: 'local-loadouts', capabilityContract: activeCapability })
+      .then((result) => {
+        if (!active || result.kind !== 'local-loadouts') return;
+        setLoadoutOptionProfiles(new Map(result.options.map((item) => [item.loadoutRef, item])));
+      })
+      .catch(() => {
+        if (active) setLoadoutOptionProfiles(new Map());
+      });
+    return () => { active = false; };
+  }, [activeCapability, aggregate, sdk]);
 
   const activeCapabilityLoadouts = loadoutsByCapability.get(activeCapability) ?? [];
   const activeCapabilityRecipes = recipes.filter((recipe) => recipe.capabilityContract === activeCapability);
@@ -869,6 +894,7 @@ export function SavedConfigsView(props: {
                 recipesLoadState={recipesLoadState}
                 assets={assets}
                 verifiedAssets={verifiedAssets}
+                loadoutOptionProfiles={loadoutOptionProfiles}
                 busy={Boolean(busy)}
                 onSelect={requestSelect}
                 onClear={requestClear}
@@ -916,6 +942,7 @@ export function SavedConfigsView(props: {
                 recipesLoadState={recipesLoadState}
                 assets={assets}
                 verifiedAssets={verifiedAssets}
+                loadoutOptionProfiles={loadoutOptionProfiles}
                 busy={Boolean(busy)}
                 onSelect={requestSelect}
                 onClear={requestClear}
@@ -1340,6 +1367,12 @@ export function SavedConfigsView(props: {
                 hasBoundMainModel={loadoutHasBoundMainModel(manageLoadout, manageRecipe)}
                 compact
               />
+              <RuntimeConfigLoadoutCapabilityProfile
+                loadout={manageLoadout}
+                capabilityProfile={loadoutOptionProfiles.get(manageLoadout.loadoutId)?.capabilityProfile}
+                verificationState={loadoutOptionProfiles.get(manageLoadout.loadoutId)?.verificationState}
+                compact
+              />
 
               {loadoutValidationMessages(manageLoadout, t).map((message) => (
                 <p key={message} className="text-sm text-[var(--nimi-status-warning)]">{message}</p>
@@ -1614,6 +1647,7 @@ function LoadoutGroup(props: {
   readonly recipesLoadState: RecipesLoadState;
   readonly assets: readonly NimiRuntimeModelAssetRecord[];
   readonly verifiedAssets: readonly NimiRuntimeLocalVerifiedAssetDescriptor[];
+  readonly loadoutOptionProfiles?: ReadonlyMap<string, NimiAIConfigLocalLoadoutOption>;
   readonly busy: boolean;
   readonly onSelect: (loadout: NimiMachineLoadout) => void;
   readonly onClear: (loadout: NimiMachineLoadout) => void;
@@ -1634,6 +1668,7 @@ function LoadoutGroup(props: {
           recipesLoadState={props.recipesLoadState}
           assets={props.assets}
           verifiedAssets={props.verifiedAssets}
+          optionProfile={props.loadoutOptionProfiles?.get(loadout.loadoutId)}
           selected={isSelected(props.aggregate, loadout)}
           busy={props.busy}
           onSelect={() => props.onSelect(loadout)}
@@ -1654,6 +1689,7 @@ function LoadoutCard(props: {
   readonly recipesLoadState: RecipesLoadState;
   readonly assets: readonly NimiRuntimeModelAssetRecord[];
   readonly verifiedAssets: readonly NimiRuntimeLocalVerifiedAssetDescriptor[];
+  readonly optionProfile?: NimiAIConfigLocalLoadoutOption;
   readonly selected: boolean;
   readonly busy: boolean;
   readonly onSelect: () => void;
@@ -1742,6 +1778,11 @@ function LoadoutCard(props: {
         behaviors={props.loadout.textBehaviors}
         hasBoundMainModel={loadoutHasBoundMainModel(props.loadout, props.recipe)}
       />
+      <RuntimeConfigLoadoutCapabilityProfile
+        loadout={props.loadout}
+        capabilityProfile={props.optionProfile?.capabilityProfile}
+        verificationState={props.optionProfile?.verificationState}
+      />
     </DesktopRecessedWell>
   );
 }
@@ -1826,6 +1867,137 @@ export function RuntimeConfigLoadoutTextBehaviors(props: {
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+function summarizeLoadoutCapabilityDetail(profile: NimiCapabilityProfile | undefined): readonly string[] {
+  const detail = profile?.detail;
+  if (!detail) return [];
+  switch (detail.oneofKind) {
+    case 'text':
+      return [
+        ...(detail.text.supportsStreaming ? ['stream'] : []),
+        ...(detail.text.toolUse && detail.text.toolUse.supportedToolSpecKinds.length > 0 ? ['tools'] : []),
+        ...(detail.text.structuredOutput?.strictJsonSchemaSync || detail.text.structuredOutput?.strictJsonSchemaStream ? ['json-schema'] : []),
+        ...(detail.text.reasoning && (detail.text.reasoning.supportsAdaptive || detail.text.reasoning.supportsRequired) ? ['reasoning'] : []),
+        ...(detail.text.acceptedAttachmentMimes.length > 0 ? [`attachments:${detail.text.acceptedAttachmentMimes.join(',')}`] : []),
+      ];
+    case 'image':
+      return [
+        ...(detail.image.supportedOutputFormats.length > 0 ? [`formats:${detail.image.supportedOutputFormats.join('/')}`] : []),
+        ...(detail.image.supportedSizes.length > 0 ? [`sizes:${detail.image.supportedSizes.slice(0, 4).join(',')}`] : []),
+        ...(detail.image.supportedControlTypes.length > 0 ? [`control:${detail.image.supportedControlTypes.join(',')}`] : []),
+        ...(detail.image.supportsStrength ? ['strength'] : []),
+      ];
+    case 'video':
+      return [
+        ...(detail.video.supportedModes.length > 0 ? [`modes:${detail.video.supportedModes.join('/')}`] : []),
+        ...(detail.video.supportedResolutions.length > 0 ? [`res:${detail.video.supportedResolutions.join(',')}`] : []),
+        ...(detail.video.supportedDurationSeconds.length > 0 ? [`dur:${detail.video.supportedDurationSeconds.join('/')}s`] : []),
+        ...(detail.video.supportsGenerateAudio ? ['audio'] : []),
+      ];
+    case 'embed':
+      return [
+        ...(detail.embed.outputDimension !== undefined ? [`${detail.embed.outputDimension}d`] : []),
+        ...(detail.embed.supportsCustomDimensions ? ['custom-dimensions'] : []),
+        ...(detail.embed.maxBatchSize !== undefined ? [`batch≤${detail.embed.maxBatchSize}`] : []),
+      ];
+    case 'speech':
+      return [
+        ...(detail.speech.supportedAudioFormats.length > 0 ? [`formats:${detail.speech.supportedAudioFormats.join('/')}`] : []),
+        ...(detail.speech.supportsTimestamps ? ['timestamps'] : []),
+        ...(detail.speech.supportsDiarization ? ['diarization'] : []),
+        ...(detail.speech.supportsVoiceCloning ? ['voice-cloning'] : []),
+        ...(detail.speech.supportsLocalOnly ? ['local-only'] : []),
+      ];
+    case 'realtime':
+      return [
+        ...(detail.realtime.supportedInteractionModes.length > 0 ? [`modes:${detail.realtime.supportedInteractionModes.join('/')}`] : []),
+        ...(detail.realtime.supportedInputCodecs.length > 0 ? [`in:${detail.realtime.supportedInputCodecs.join(',')}`] : []),
+        ...(detail.realtime.supportedOutputCodecs.length > 0 ? [`out:${detail.realtime.supportedOutputCodecs.join(',')}`] : []),
+      ];
+    case 'music':
+      return [
+        ...(detail.music.supportedOutputFormats.length > 0 ? [`formats:${detail.music.supportedOutputFormats.join('/')}`] : []),
+        ...(detail.music.lyricsMode ? [`lyrics:${detail.music.lyricsMode}`] : []),
+        ...(detail.music.scoreMode ? [`score:${detail.music.scoreMode}`] : []),
+        ...(detail.music.maxDurationSeconds !== undefined ? [`max:${detail.music.maxDurationSeconds}s`] : []),
+        ...(detail.music.supportsInstrumental ? ['instrumental'] : []),
+        ...(detail.music.supportsGeneratedScore ? ['generated-score'] : []),
+        ...(detail.music.transcriptionParts.length > 0 ? [`parts:${detail.music.transcriptionParts.join(',')}`] : []),
+      ];
+  }
+}
+
+export function RuntimeConfigLoadoutCapabilityProfile(props: {
+  readonly loadout: Pick<NimiMachineLoadout, 'loadoutId' | 'implementation' | 'configuredFeatures' | 'implementationSupportedFeatures'>;
+  readonly capabilityProfile?: NimiCapabilityProfile;
+  readonly verificationState?: NimiVerificationState;
+  readonly compact?: boolean;
+}) {
+  const { t } = useTranslation();
+  const profile = props.capabilityProfile;
+  const wireDialect = profile?.wireDialect || props.loadout.implementation.driverDialect;
+  const contextTokens = typeof profile?.contextWindowTokens === 'number'
+    && Number.isSafeInteger(profile.contextWindowTokens)
+    && profile.contextWindowTokens > 0
+    ? profile.contextWindowTokens
+    : undefined;
+  const detailFacts = summarizeLoadoutCapabilityDetail(profile);
+  const inputRoles = profile?.inputRoles ?? [];
+  const features = props.loadout.configuredFeatures.length > 0
+    ? props.loadout.configuredFeatures
+    : props.loadout.implementationSupportedFeatures;
+  if (!profile && features.length === 0 && !props.verificationState) return null;
+  return (
+    <div
+      className={props.compact ? 'grid gap-2' : 'grid gap-2 border-t border-[var(--nimi-border-subtle)] pt-3'}
+      data-testid={`loadout-capability-profile:${props.loadout.loadoutId}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h5 className="text-xs font-medium text-[var(--nimi-text-secondary)]">
+          {t('runtimeConfig.loadouts.capabilityProfile.title')}
+        </h5>
+        {props.verificationState ? (
+          <StatusBadge
+            tone={props.verificationState === 'verified' ? 'success' : 'warning'}
+            shape="soft"
+            data-testid={`loadout-verification:${props.loadout.loadoutId}`}
+          >
+            {t(props.verificationState === 'verified'
+              ? 'runtimeConfig.cloudWorkspace.verificationVerified'
+              : 'runtimeConfig.cloudWorkspace.verificationUnverified')}
+          </StatusBadge>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap gap-2 text-xs text-[var(--nimi-text-secondary)]">
+        {wireDialect ? (
+          <span className="rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-surface-card)] px-2 py-1 font-mono">
+            {t('runtimeConfig.loadouts.capabilityProfile.wireDialect')}: {wireDialect}
+          </span>
+        ) : null}
+        {contextTokens !== undefined ? (
+          <span className="rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-surface-card)] px-2 py-1">
+            {t('runtimeConfig.loadouts.capabilityProfile.contextWindow')}: {contextTokens.toLocaleString('en-US')}
+          </span>
+        ) : null}
+        {features.length > 0 ? (
+          <span className="rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-surface-card)] px-2 py-1">
+            {t('runtimeConfig.loadouts.capabilityProfile.features')}: {features.join(', ')}
+          </span>
+        ) : null}
+        {inputRoles.length > 0 ? (
+          <span className="rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-surface-card)] px-2 py-1">
+            {t('runtimeConfig.loadouts.capabilityProfile.inputRoles')}: {inputRoles.map((role) => `${role.role}:${role.mediaKind}${role.maxItems !== undefined && role.maxItems > 1 ? `×${role.maxItems}` : ''}`).join(', ')}
+          </span>
+        ) : null}
+        {detailFacts.length > 0 ? (
+          <span className="rounded-[var(--nimi-radius-sm)] bg-[var(--nimi-surface-card)] px-2 py-1">
+            {t('runtimeConfig.loadouts.capabilityProfile.detail')}: {detailFacts.join(' · ')}
+          </span>
+        ) : null}
       </div>
     </div>
   );

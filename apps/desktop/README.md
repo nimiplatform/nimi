@@ -28,17 +28,6 @@ When the same project has Web and Electron development registrations, Home’s *
 
 Connections & access opens `/account/runtime` on the official account site. When the admitted HTTPS manager is deployed separately from the login site, set `NIMI_RUNTIME_MANAGER_WEB_URL` to that manager's base URL; otherwise, it falls back to `NIMI_WEB_URL`. HTTP login-only deployments cannot be used as remote manager entries. Loopback URLs are labeled as local development previews and do not serve other devices. Configuring these URLs does not start a website, register a source, or grant access. Account security continues to use `NIMI_WEB_URL`.
 
-### Recover a retired Nimi Chat v2 backup
-
-Use a standalone SQLite backup. If the source has a journal or WAL, use SQLite's backup facility to capture the committed state into a separate file first. From the repository root, list the saved conversation IDs and titles with `pnpm --filter @nimiplatform/desktop exec tsx scripts/recover-chat-v2.ts --source /absolute/v2-backup.db --list`. Then choose one output:
-
-```bash
-pnpm --filter @nimiplatform/desktop exec tsx scripts/recover-chat-v2.ts --source /absolute/v2-backup.db --output /absolute/new-candidate.db
-pnpm --filter @nimiplatform/desktop exec tsx scripts/recover-chat-v2.ts --source /absolute/v2-backup.db --thread-id THREAD_ID --output /absolute/selected.nimi-chat.json
-```
-
-The first command writes a standalone v3 SQLite database containing the recovered threads and message rows (preserving IDs and parent relationships) for offline inspection or archiving. The second exports one completed text conversation (up to 1 MiB) as a portable `nimi.home-chat.v1` JSON transcript archive. The output path must be new. Neither command installs a live Home database or imports into Harness automatically. Both report how many relevant drafts remain in the source backup: v2 stored no draft owner, so the recovered output contains none of those drafts. Keep the original backup. Existing pre-GA v3 Home Chat databases (`chat-ai/main.db` under the selected data root) are likewise left untouched on disk without online UI or automated migration; inspect a standalone copy read-only with standard SQLite tools if needed.
-
 ### Validation & Testing
 
 Run workspace checks from the repository root:

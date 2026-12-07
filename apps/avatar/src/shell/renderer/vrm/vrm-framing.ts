@@ -17,7 +17,7 @@
 import type { VRM } from '@pixiv/three-vrm';
 // `three` is shimmed as opaque (any) at the workspace level via
 // kit/ui/src/types/three-shim.d.ts. We deliberately do NOT add a workspace
-// `@types/three` dependency at this wave — kit/auth/desktop-particle-*.tsx
+// `@types/three` dependency here — kit/auth/desktop-particle-*.tsx
 // also depends on the opaque shim. Box3 / Vector3 here therefore come
 // through as `any` at the type level; the runtime import resolves to the
 // real three.js classes from the `three` package (same one used by the

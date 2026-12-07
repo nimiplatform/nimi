@@ -38,7 +38,11 @@ export function LabReasoningControls(props: {
     const refresh = async () => {
       try {
         const snapshot = await client.aiConfig.get();
-        if (active) setSupport(snapshot.effectiveSelections.find((entry) => entry.capabilityContract === 'text.generate' && entry.state === 'ready')?.reasoningInput);
+        const selection = snapshot.effectiveSelections.find((entry) => entry.capabilityContract === 'text.generate' && entry.state === 'ready');
+        const reasoning = selection?.capabilityProfile?.detail?.oneofKind === 'text'
+          ? selection.capabilityProfile.detail.text.reasoning
+          : undefined;
+        if (active) setSupport(reasoning);
       } catch { if (active) setSupport(undefined); }
     };
     void refresh();

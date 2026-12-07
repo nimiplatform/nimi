@@ -218,6 +218,34 @@ export function validateStudioHistoryResult(value: unknown, path: string): void 
       if (value.diagnostics.retryable !== undefined && typeof value.diagnostics.retryable !== 'boolean') {
         historyError(`${path}.diagnostics.retryable`, 'requires a boolean');
       }
+      if (value.diagnostics.diagnostic !== undefined) {
+        if (!isJsonObject(value.diagnostics.diagnostic)) {
+          historyError(`${path}.diagnostics.diagnostic`, 'requires an object');
+        }
+        const layer = requiredString(value.diagnostics.diagnostic.layer, `${path}.diagnostics.diagnostic.layer`);
+        if (!['config_or_routing', 'custody_or_input', 'dialect_surface', 'upstream_or_engine', 'wire_decode', 'transport'].includes(layer)) {
+          historyError(`${path}.diagnostics.diagnostic.layer`, 'is invalid');
+        }
+        if (typeof value.diagnostics.diagnostic.dialect !== 'string') {
+          historyError(`${path}.diagnostics.diagnostic.dialect`, 'requires a string');
+        }
+        if (typeof value.diagnostics.diagnostic.field !== 'string') {
+          historyError(`${path}.diagnostics.diagnostic.field`, 'requires a string');
+        }
+        if (value.diagnostics.diagnostic.upstreamStatus !== undefined
+          && (typeof value.diagnostics.diagnostic.upstreamStatus !== 'number' || !Number.isInteger(value.diagnostics.diagnostic.upstreamStatus))) {
+          historyError(`${path}.diagnostics.diagnostic.upstreamStatus`, 'requires an integer');
+        }
+        if (typeof value.diagnostics.diagnostic.upstreamCode !== 'string') {
+          historyError(`${path}.diagnostics.diagnostic.upstreamCode`, 'requires a string');
+        }
+        if (typeof value.diagnostics.diagnostic.upstreamMessage !== 'string') {
+          historyError(`${path}.diagnostics.diagnostic.upstreamMessage`, 'requires a string');
+        }
+        if (typeof value.diagnostics.diagnostic.retryable !== 'boolean') {
+          historyError(`${path}.diagnostics.diagnostic.retryable`, 'requires a boolean');
+        }
+      }
     }
     return;
   }
@@ -245,7 +273,7 @@ export function validateStudioHistoryResult(value: unknown, path: string): void 
     nonNegativeNumber(value.charCount, `${path}.charCount`);
     if (value.sourceImage !== undefined) {
       validateManagedArtifact(value.sourceImage, `${path}.sourceImage`);
-      if (!isJsonObject(value.sourceImage) || !['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'audio/wav', 'audio/mpeg', 'video/mp4'].includes(String(value.sourceImage.mediaType))) {
+      if (!isJsonObject(value.sourceImage) || !['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'audio/wav', 'audio/mpeg', 'video/mp4', 'application/pdf'].includes(String(value.sourceImage.mediaType))) {
         historyError(`${path}.sourceImage`, 'requires a saved input media artifact');
       }
     }

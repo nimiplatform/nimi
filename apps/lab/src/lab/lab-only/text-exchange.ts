@@ -53,16 +53,14 @@ export function supportsLabTextExchange(
   delivery: LabTextExchangeDelivery,
 ): boolean {
   if (selection?.state !== 'ready') return false;
+  const textProfile = selection.capabilityProfile?.detail?.oneofKind === 'text'
+    ? selection.capabilityProfile.detail.text
+    : undefined;
   if (scenario === 'tool-call') {
-    const resource = selection.resource;
-    const behaviors = resource?.oneofKind === 'local' ? resource.local.textBehaviors
-      : resource?.oneofKind === 'cloud' ? resource.cloud.target.textBehaviors
-        : resource?.oneofKind === 'external' ? resource.external.target.textBehaviors
-          : undefined;
-    const tool = behaviors?.find(entry => entry.kind === 'tool-use' && entry.configurationState === 'configured')?.configuredToolUse;
+    const tool = textProfile?.toolUse;
     return Boolean(tool?.supportsToolResultRoundTrip && (delivery === 'sync' ? tool.supportsSync : tool.supportsStream));
   }
-  const formats = selection.structuredOutput;
+  const formats = textProfile?.structuredOutput;
   if (!formats) return false;
   if (scenario === 'json-object') return delivery === 'sync' ? formats.jsonObjectSync : formats.jsonObjectStream;
   return delivery === 'sync' ? formats.strictJsonSchemaSync : formats.strictJsonSchemaStream;
@@ -81,10 +79,12 @@ export const labTextExchangeParameters = defineStudioParameters<LabTextExchangeP
     ...(parameters.delivery !== undefined ? { delivery: parameters.delivery } : {}),
     ...(parameters.reasoning !== undefined ? { reasoning: parameters.reasoning } : {}),
   }),
-  requiredInputIssue: (parameters, selection) => {
+  requiredInputIssue: (parameters) => {
+    // CapabilityProfile is read-only UI metadata (r121) and never acts as an
+    // execution approval gate; users can still submit to verify refusal or
+    // observe actual Runtime behavior on unverified/community models.
     if (hasInvalidReasoningBudget(parameters)) return 'CapabilityTests.reasoning.budgetInvalid';
-    return supportsLabTextExchange(selection, parameters.scenario ?? 'tool-call', parameters.delivery ?? 'sync')
-      ? undefined : 'CapabilityTests.textTools.unavailableCombination';
+    return undefined;
   },
 });
 
@@ -214,7 +214,16 @@ async function streamLabTextStep(context: StudioCapabilityRuntimeContext, input:
       if (signal?.aborted) throw studioAbortError();
       traceId = event.traceId || traceId;
       if (event.type === 'failed') {
-        throw Object.assign(new Error(event.actionHint || event.reasonCode), { reasonCode: event.reasonCode, actionHint: event.actionHint });
+        throw Object.assign(new Error(event.actionHint || event.reasonCode || 'Runtime text stream failed.'), {
+          reasonCode: event.reasonCode,
+          actionHint: event.actionHint,
+          ...(event.traceId ? { traceId: event.traceId } : {}),
+          ...(event.diagnostic ? { diagnostic: event.diagnostic } : {}),
+          ...(event.interruption ? { interruption: event.interruption } : {}),
+          ...(event.diagnostic?.retryable !== undefined && event.interruption?.resubmitDisposition !== 'outcome-uncertain'
+            ? { retryable: event.diagnostic.retryable }
+            : {}),
+        });
       }
       if (event.type === 'completed') {
         return { output: { type: 'text-generate', items, finishReason: event.finishReason }, traceId };

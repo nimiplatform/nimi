@@ -274,7 +274,7 @@ export function DemoChatSurface({
           voicePreviewUrl: target.voiceUrl ?? null,
           voiceSampleContentHash: null,
           voiceSampleMimeType: target.voiceUrl ? 'audio/mpeg' : null,
-          voiceSampleDurationSec: target.voiceDuration ?? null,
+          voiceSampleDurationSeconds: target.voiceDuration ?? null,
           questionTopics: target.role
             ? [
                 { kind: 'role', text: target.role },

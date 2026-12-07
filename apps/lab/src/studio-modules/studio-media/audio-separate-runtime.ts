@@ -73,7 +73,22 @@ export async function runAudioSeparate(context: StudioCapabilityRuntimeContext) 
   const session = createRecordedStudioScenarioJobSession(context, clientSubmissionId, 'audio.separate');
   const result = await context.host.runners.audioSeparate({ runtime: { ai: session.client }, appId: context.host.appId,
       mimeType: separationInput.mimeType,
-      sourceAudio: { artifactId: separationInput.artifactId, ...(sourceRange ? { range: sourceRange } : {}) },
+      inputs: [{
+        role: 'source',
+        mediaKind: 'audio',
+        ref: {
+          artifactId: separationInput.artifactId,
+          ...(parameters.sourceName ? { displayName: parameters.sourceName } : {}),
+        },
+        ...(sourceRange ? {
+          attributes: {
+            audioRange: {
+              startFrame: String(sourceRange.startFrame),
+              endFrame: String(sourceRange.endFrame),
+            },
+          },
+        } : {}),
+      }],
       ...(parameters.includeInstrumentParts ? { includeInstrumentParts: true } : {}),
       scenarioId: context.scenarioId, surfaceId: context.host.surfaceId,
       signal, observationSignal: context.input.observationSignal, onObservation: context.input.onObservation, abortReason: context.host.abortReason,

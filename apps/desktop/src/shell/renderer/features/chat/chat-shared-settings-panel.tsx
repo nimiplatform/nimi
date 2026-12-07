@@ -1,5 +1,5 @@
 import { useHomeNavigation } from '../../app-shell/providers/app-store.js';
-import { useCallback, useEffect, useMemo, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { InlineAlert, Surface } from '@nimiplatform/kit/ui';
 import { ModelConfigAIConfigSurface, type ModelConfigCopy } from '@nimiplatform/kit/features/model-config';
@@ -12,6 +12,11 @@ import { emitFeedbackToast } from '../../ui/feedback/emit-feedback-toast.js';
 import { currentDesktopAccountIdForSetup } from '../runtime-config/runtime-setup-task-ports.js';
 import { resolveChatSettingsCapabilityDescription, resolveChatSettingsCapabilityLabel } from './chat-model-config-copy.js';
 import { toChatUserFacingRuntimeError } from './chat-runtime-error-message.js';
+import {
+  formatNimiErrorTechnicalDetail,
+  listLiveDiscoverySupportByProvider,
+  refreshLiveCloudTargetOptions,
+} from '../runtime-config/runtime-config-error-diagnostic.js';
 
 export type ChatSettingsPanelProps = {
   mode?: 'ai' | 'human';
@@ -171,8 +176,23 @@ function useNimiChatModelConfigCopy(): ModelConfigCopy {
       defaultValue: 'Choose a connector for this provider',
     }),
     cloudLoadFailed: t('Chat.settingsCloudChoicesLoadFailed', {
-      defaultValue: 'Cloud implementation, target, or Connector choices could not be loaded.',
+      defaultValue: 'Cloud service, model, or Connector choices could not be loaded.',
     }),
+    verificationVerifiedLabel: t('Chat.settingsVerificationVerified', { defaultValue: 'Catalog Verified' }),
+    verificationUnverifiedLabel: t('Chat.settingsVerificationUnverified', { defaultValue: 'Unverified' }),
+    cloudSourceCatalogLabel: t('Chat.settingsCloudSourceCatalog', { defaultValue: 'Catalog' }),
+    cloudSourceDiscoveredLabel: t('Chat.settingsCloudSourceDiscovered', { defaultValue: 'Live' }),
+    cloudSourceDirectLabel: t('Chat.settingsCloudSourceDirect', { defaultValue: 'Custom' }),
+    cloudRefreshLiveModelsLabel: t('Chat.settingsCloudRefreshLiveModels', { defaultValue: 'Refresh live models' }),
+    cloudRefreshingLiveModelsLabel: t('Chat.settingsCloudRefreshingLiveModels', { defaultValue: 'Refreshing live models…' }),
+    cloudLiveRefreshFailed: t('Chat.settingsCloudLiveRefreshFailed', { defaultValue: 'Live models could not be refreshed.' }),
+    cloudCustomModelSectionLabel: t('Chat.settingsCloudCustomModelSection', { defaultValue: 'Custom Model ID' }),
+    cloudCustomModelIdPlaceholder: t('Chat.settingsCloudCustomModelIdPlaceholder', { defaultValue: 'Enter model ID (e.g. gpt-5.4)' }),
+    cloudCustomModelApplyLabel: t('Chat.settingsCloudCustomModelApply', { defaultValue: 'Use custom model' }),
+    cloudWireDialectAdvancedLabel: t('Chat.settingsCloudWireDialectAdvanced', { defaultValue: 'Wire Dialect (Advanced)' }),
+    cloudWireDialectLabel: t('Chat.settingsCloudWireDialectLabel', { defaultValue: 'Wire Dialect' }),
+    cloudWireDialectDefaultLabel: t('Chat.settingsCloudWireDialectDefault', { defaultValue: 'Capability default' }),
+    cloudContextWindowLabel: t('Chat.settingsCloudContextWindow', { defaultValue: 'Context window' }),
     retryLabel: t('Common.retry', { defaultValue: 'Retry' }),
     loadFailed: t('Chat.settingsAppAIConfigUnavailable', {
       defaultValue: 'Nimi AI intent could not be loaded from Runtime.',
@@ -218,6 +238,19 @@ function AiModeSettings(props: {
 
   const appAIConfig = useDesktopNimiAppAIConfig(DESKTOP_NIMI_APP_ID);
   const overwriteAppAIConfig = useOverwriteDesktopNimiAppAIConfig(DESKTOP_NIMI_APP_ID);
+  const [liveDiscoveryByProvider, setLiveDiscoveryByProvider] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+
+  useEffect(() => {
+    let active = true;
+    void listLiveDiscoverySupportByProvider(sdk.connectorAdmin())
+      .then((byProvider) => {
+        if (active) setLiveDiscoveryByProvider(byProvider);
+      })
+      .catch(() => {
+        // Keep conservative default (hidden) when provider catalog is unavailable.
+      });
+    return () => { active = false; };
+  }, [sdk]);
 
   useEffect(() => {
     props.onDiagnosticsVisibilityChange?.(true);
@@ -265,6 +298,14 @@ function AiModeSettings(props: {
           revision={appAIConfig.data?.revision}
           effectiveSelections={appAIConfig.data?.effectiveSelections}
           listOptions={(query) => sdk.appProduct().aiConfig.listOptions(query)}
+          onRefreshLiveCloudModels={(input) => refreshLiveCloudTargetOptions({
+            connectors: sdk.connectorAdmin(),
+            connectorRef: input.connectorRef,
+            capabilityContract: input.capabilityContract,
+          })}
+          supportsLiveCloudDiscovery={(connector) => (
+            liveDiscoveryByProvider.get(connector.provider.trim().toLowerCase().replaceAll('-', '_')) === true
+          )}
           loading={appAIConfig.isPending}
           loadError={appAIConfig.isError ? copy.loadFailed : null}
           onRetry={() => { void appAIConfig.refetch(); }}
@@ -275,7 +316,7 @@ function AiModeSettings(props: {
             const userFacing = toChatUserFacingRuntimeError(error, fallback, t);
             return {
               message: userFacing.message,
-              technicalDetail: error instanceof Error ? error.message : String(error || ''),
+              technicalDetail: formatNimiErrorTechnicalDetail(error),
             };
           }}
           copy={copy}
