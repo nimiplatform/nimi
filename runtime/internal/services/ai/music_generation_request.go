@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
 )
@@ -24,8 +25,9 @@ func validateMusicGenerationRequest(spec *runtimev1.MusicGenerateScenarioSpec, e
 	if spec.GetInstrumental() && strings.TrimSpace(spec.GetLyrics()) != "" {
 		return invalid()
 	}
-	if score := spec.GetScore(); score != nil {
-		if !localAppBoundedIdentifier(score.GetArtifactId()) || (score.GetFormat() != runtimev1.MusicScoreFormat_MUSIC_SCORE_FORMAT_ABC && score.GetFormat() != runtimev1.MusicScoreFormat_MUSIC_SCORE_FORMAT_MIDI) {
+	if score := capabilitydriver.MusicSpecScoreInput(spec); score != nil {
+		scoreFmt := score.GetAttributes().GetScoreFormat()
+		if !localAppBoundedIdentifier(score.GetRef().GetArtifactId()) || (scoreFmt != runtimev1.MusicScoreFormat_MUSIC_SCORE_FORMAT_ABC && scoreFmt != runtimev1.MusicScoreFormat_MUSIC_SCORE_FORMAT_MIDI) {
 			return invalid()
 		}
 		if spec.GetScoreConditioning() != runtimev1.MusicScoreConditioning_MUSIC_SCORE_CONDITIONING_MELODY_ONLY && spec.GetScoreConditioning() != runtimev1.MusicScoreConditioning_MUSIC_SCORE_CONDITIONING_MELODY_AND_HARMONY {
@@ -34,15 +36,15 @@ func validateMusicGenerationRequest(spec *runtimev1.MusicGenerateScenarioSpec, e
 	} else if spec.GetScoreConditioning() != runtimev1.MusicScoreConditioning_MUSIC_SCORE_CONDITIONING_UNSPECIFIED {
 		return invalid()
 	}
-	if audio := spec.GetAudioReference(); audio != nil {
-		if !localAppBoundedIdentifier(audio.GetArtifactId()) {
+	if audio := capabilitydriver.MusicSpecAudioReferenceInput(spec); audio != nil {
+		if !localAppBoundedIdentifier(audio.GetRef().GetArtifactId()) {
 			return invalid()
 		}
-		if region := audio.GetRange(); region != nil && (region.GetEndFrame() <= region.GetStartFrame() || region.GetEndFrame() > 96000*600) {
+		if region := audio.GetAttributes().GetAudioRange(); region != nil && (region.GetEndFrame() <= region.GetStartFrame() || region.GetEndFrame() > 96000*600) {
 			return invalid()
 		}
 	}
-	if video := spec.GetVideoReference(); video != nil && !localAppBoundedIdentifier(video.GetArtifactId()) {
+	if video := capabilitydriver.MusicSpecVideoReferenceInput(spec); video != nil && !localAppBoundedIdentifier(video.GetRef().GetArtifactId()) {
 		return invalid()
 	}
 	for _, extension := range extensions {
@@ -63,11 +65,4 @@ func validMusicText(value string) bool {
 		}
 	}
 	return true
-}
-
-func validateCloudMusicGenerationFields(spec *runtimev1.MusicGenerateScenarioSpec, allowReference bool, allowVideo ...bool) error {
-	if spec != nil && (spec.GetScore() != nil || (!allowReference && spec.GetAudioReference() != nil) || (spec.GetVideoReference() != nil && (len(allowVideo) == 0 || !allowVideo[0])) || spec.GetReturnGeneratedScore() || spec.Seed != nil) {
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
-	}
-	return nil
 }

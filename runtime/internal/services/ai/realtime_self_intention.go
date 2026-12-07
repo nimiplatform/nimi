@@ -4,15 +4,15 @@ import (
 	"context"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
 	"github.com/oklog/ulid/v2"
 )
 
-func (s *Service) collectRealtimeSelfIntention(record *realtimeSessionRecord, source capabilitydriver.CloudRealtimeEvent) {
+func (s *Service) collectRealtimeSelfIntention(record *realtimeSessionRecord, source nimillm.RealtimeCodecEvent) {
 	record.mu.Lock()
 	defer record.mu.Unlock()
-	track := record.tracksByProvider[source.ProviderResponseID]
+	track := record.tracksByProvider[source.ResponseKey]
 	// One optional suggestion per turn. Repeated or late calls do not replace
 	// the first suggestion and never interrupt ordinary streamed speech.
 	if record.selfHandler == nil || record.selfUsed || record.selfPending != nil || track == nil ||
@@ -25,15 +25,15 @@ func (s *Service) collectRealtimeSelfIntention(record *realtimeSessionRecord, so
 
 // Returns handled=true for a response with a suggestion. Its native terminal is
 // real, but the original request remains open for one owner-result response.
-func (s *Service) completeRealtimeSelfIntention(record *realtimeSessionRecord, source capabilitydriver.CloudRealtimeEvent) (handled, terminal bool) {
+func (s *Service) completeRealtimeSelfIntention(record *realtimeSessionRecord, source nimillm.RealtimeCodecEvent) (handled, terminal bool) {
 	record.mu.Lock()
 	call := record.selfPending
-	if call == nil || call.ProviderResponseID != source.ProviderResponseID {
+	if call == nil || call.ResponseKey != source.ResponseKey {
 		record.mu.Unlock()
 		return false, false
 	}
-	track := record.tracksByProvider[source.ProviderResponseID]
-	if source.ResponseStatus != capabilitydriver.CloudRealtimeResponseStatusCompleted || track == nil || track.interrupted || track.requestTerminal {
+	track := record.tracksByProvider[source.ResponseKey]
+	if source.ResponseStatus != nimillm.RealtimeResponseStatusCompleted || track == nil || track.interrupted || track.requestTerminal {
 		record.selfPending = nil
 		record.mu.Unlock()
 		return false, false
@@ -49,7 +49,7 @@ func (s *Service) completeRealtimeSelfIntention(record *realtimeSessionRecord, s
 	if record.selfUsageObserver != nil && source.Usage != nil {
 		record.selfUsageObserver(track.requestID, source.Usage)
 	}
-	result, err := handler(ctx, call.Text)
+	result, err := handler(ctx, call.TextDelta)
 	cancel()
 	record.operationMu.Lock()
 	defer record.operationMu.Unlock()
@@ -64,12 +64,16 @@ func (s *Service) completeRealtimeSelfIntention(record *realtimeSessionRecord, s
 		s.terminalizeRealtimeSession(record, runtimev1.ReasonCode_AI_OUTPUT_INVALID, realtimecore.TerminalOwnerFailed)
 		return true, true
 	}
-	protocol, ok := record.driver.(capabilitydriver.CloudRealtimeSelfIntentionProtocol)
+	codec, ok := record.driver.(nimillm.RealtimeSelfIntentionCodec)
 	if !ok {
 		s.terminalizeRealtimeSession(record, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED, realtimecore.TerminalOwnerFailed)
 		return true, true
 	}
-	effect, err := protocol.SelfIntentionResult(ulid.Make().String(), call.CallID, result)
+	callID := ""
+	if call.ToolCall != nil {
+		callID = call.ToolCall.ID
+	}
+	effect, err := codec.EncodeSelfIntentionResult(ulid.Make().String(), callID, result)
 	if err == nil {
 		err = s.sendRealtimeEffect(record, effect)
 	}

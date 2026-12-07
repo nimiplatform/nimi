@@ -21,6 +21,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"github.com/oklog/ulid/v2"
@@ -40,7 +41,7 @@ type localSpeechEffectiveInputs struct {
 	effectiveInputIdentity *runtimev1.LoadoutEffectiveInputIdentity
 	driverIdentity         *runtimev1.CapabilityImplementationIdentity
 	portableConfig         *structpb.Struct
-	requirements           []*runtimev1.LocalCapabilityRequirement
+	requirements           []*capabilitydriver.LocalCapabilityRequirement
 	exactBindings          []capabilitydriver.InvocationExactBinding
 	contentIDs             []string
 	streamMode             capabilitydriver.SpeechStreamMode
@@ -50,6 +51,7 @@ type localSpeechEffectiveInputs struct {
 	stagingWAVPath         string
 	stagingPaths           []string
 	resolvedAssembly       *localResolvedAssembly
+	stagedInputs           []pendingJobBodyInput
 }
 
 func (input *localSpeechEffectiveInputs) modelResolved() string {
@@ -123,40 +125,37 @@ func (s *Service) captureLocalSpeechEffectiveInputs(ctx context.Context, head *r
 		if !ok {
 			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DRIVER_UNAVAILABLE)
 		}
-		if identity.DriverID == capabilitydriver.SpleeterDriverID && spec.GetSourceAudio() == nil {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		owned := capabilitydriver.AudioSeparateSourceInput(spec)
+		if owned == nil || !localAppBoundedIdentifier(owned.GetRef().GetArtifactId()) {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 		}
-		if owned := spec.GetSourceAudio(); owned != nil {
-			var packageInput capabilitydriver.AudioCppRuntimePackageInput
-			if identity.DriverID == capabilitydriver.HTDemucsDriverID {
-				var packageErr error
-				packageInput, packageErr = audioCppRuntimePackageInput(selected)
-				if packageErr != nil {
-					return nil, localSpeechInvocationError(packageErr)
-				}
+		var packageInput capabilitydriver.AudioCppRuntimePackageInput
+		if identity.DriverID == capabilitydriver.HTDemucsDriverID {
+			var packageErr error
+			packageInput, packageErr = audioCppRuntimePackageInput(selected)
+			if packageErr != nil {
+				return nil, localSpeechInvocationError(packageErr)
 			}
-			if captureErr := s.captureSeparationInput(ctx, head, spec, packageInput, portable, exactBindings, separationDriver, selected.RecipeID, invocationExactDependencySources(selected.ExactDependencySources), effective); captureErr != nil {
-				cleanupLocalSpeechStagingPaths(effective.stagingPaths)
-				return nil, captureErr
-			}
-		} else {
-			audioBytes, mimeType, _, sourceErr := nimillm.ResolveTranscriptionAudioSource(ctx, &runtimev1.SpeechTranscribeScenarioSpec{MimeType: spec.GetMimeType(), AudioSource: spec.GetAudioSource()})
-			if sourceErr != nil {
-				return nil, sourceErr
-			}
-			effective.separatePlan, err = separationDriver.PlanAudioSeparateInvocation(capabilitydriver.AudioSeparateInvocationInput{PortableConfig: portable, ExactBindings: exactBindings, Request: spec, AudioBytes: audioBytes, MIMEType: mimeType})
-			if err != nil {
-				return nil, localSpeechInvocationError(err)
-			}
+		}
+		if captureErr := s.captureSeparationInput(ctx, head, spec, packageInput, portable, exactBindings, separationDriver, selected.RecipeID, invocationExactDependencySources(selected.ExactDependencySources), effective); captureErr != nil {
+			cleanupLocalSpeechStagingPaths(effective.stagingPaths)
+			return nil, captureErr
 		}
 	case capabilitydriver.AudioSynthesizeContract:
 		spec, err := normalizeLocalSpeechSynthesizeRequest(request.GetSpec().GetSpeechSynthesize(), intent.Defaults)
 		if err != nil {
 			return nil, err
 		}
-		var referenceCapabilities *runtimev1.SpeechInputCapabilities
-		if projector, ok := driver.(capabilitydriver.SpeechInputProjector); ok {
-			referenceCapabilities = projector.SpeechInputCapabilities()
+		var referenceCapabilities *speechInputCapabilities
+		if projector, ok := driver.(capabilitydriver.CapabilityProfileProjector); ok {
+			if profileSpec, _, projReason := projector.ProjectCapabilityProfile(capabilitydriver.ProfileContext{
+				CapabilityContract: selected.CapabilityContract,
+				RecipeID:           selected.RecipeID,
+				PortableConfig:     portable,
+				ConfiguredFeatures: append([]string(nil), selected.ConfiguredFeatures...),
+			}); projReason == runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED && profileSpec != nil {
+				referenceCapabilities = speechInputCapabilitiesFromProfile(profileSpec)
+			}
 		}
 		references, referenceErr := s.captureSpeechReferences(ctx, head, spec, referenceCapabilities)
 		if referenceErr != nil {
@@ -243,12 +242,42 @@ func (s *Service) captureLocalSpeechEffectiveInputs(ctx context.Context, head *r
 		if err != nil {
 			return nil, err
 		}
-		audioBytes, mimeType, _, err := nimillm.ResolveTranscriptionAudioSource(ctx, spec)
+		if len(spec.GetInputs()) != 1 || spec.GetInputs()[0] == nil {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		item := spec.GetInputs()[0]
+		if item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED && item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_AUDIO {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		}
+		switch item.GetRole() {
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_UNSPECIFIED,
+			runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+			runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE:
+		default:
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		}
+		ref := item.GetRef()
+		if ref == nil {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		if strings.TrimSpace(ref.GetHttpsUrl()) != "" {
+			return nil, grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, grpcerr.ReasonOptions{
+				Message: "Local speech transcription requires an explicit Runtime Artifact reference",
+			})
+		}
+		artID := strings.TrimSpace(ref.GetArtifactId())
+		if artID == "" || artID != ref.GetArtifactId() {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
+		}
+		audioBytes, mimeType, err := s.resolveOwnedMediaArtifactBytes(ctx, head, artID, "audio/", maxLocalAppScenarioInlineAudioBytes)
 		if err != nil {
 			return nil, err
 		}
+		if strings.TrimSpace(spec.GetMimeType()) != "" {
+			mimeType = strings.TrimSpace(spec.GetMimeType())
+		}
 		captured, _ := proto.Clone(spec).(*runtimev1.SpeechTranscribeScenarioSpec)
-		captured.AudioSource = nil
+		captured.Inputs = nil
 		switch speechDriver := driver.(type) {
 		case capabilitydriver.AudioCppASRTranscribeInvocationDriver:
 			runtimeInput, runtimeErr := audioCppSpeechRuntimeInput(selected)
@@ -290,6 +319,8 @@ func (s *Service) captureLocalSpeechEffectiveInputs(ctx context.Context, head *r
 		cleanupLocalSpeechStagingPaths(effective.stagingPaths)
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "local speech ResolvedAssembly capture failed"})
 	}
+	effective.stagedInputs = buildLocalSpeechPendingInputs(effective.synthesizePlan, effective.transcribePlan, effective.separatePlan)
+	resolvedAssembly.Inputs = metadataCapturedInputsFromPending(effective.stagedInputs)
 	effectiveInputIdentity, err := projectResolvedAssemblyEffectiveInputIdentity(resolvedAssembly)
 	if err != nil {
 		cleanupLocalSpeechStagingPaths(effective.stagingPaths)
@@ -309,8 +340,8 @@ func (s *Service) captureLocalSpeechEffectiveInputs(ctx context.Context, head *r
 			return nil, localCanonicalCaptureError(err)
 		}
 		bodyID := job.JobId + "-capture-source"
-		slots := append([]runtimeartifact.JobBodySlot{{ArtifactID: bodyID, MaxBytes: size}}, localSpeechBodySlots(job.JobId, effective)...)
-		if err := s.admitPlannedLocalCapture(ctx, selected, resolvedAssembly, effectiveInputIdentity, slots); err != nil {
+		inputSlots := []runtimeartifact.JobBodySlot{{ArtifactID: bodyID, MaxBytes: size}}
+		if err := s.admitPlannedLocalCapture(ctx, selected, resolvedAssembly, effectiveInputIdentity, inputSlots); err != nil {
 			cleanupLocalSpeechStagingPaths(effective.stagingPaths)
 			return nil, err
 		}
@@ -323,7 +354,64 @@ func (s *Service) captureLocalSpeechEffectiveInputs(ctx context.Context, head *r
 	return effective, nil
 }
 
-func (s *Service) localSpeechEffectiveInputsFromResolvedAssembly(assembly *localResolvedAssembly) (*localSpeechEffectiveInputs, error) {
+func buildLocalSpeechPendingInputs(synthesize capabilitydriver.SpeechSynthesizePlan, transcribe capabilitydriver.SpeechTranscribePlan, separate *capabilitydriver.AudioSeparateInvocationPlan) []pendingJobBodyInput {
+	var items []pendingJobBodyInput
+	nonEmptyMIME := func(m, fallback string) string {
+		if trimmed := strings.TrimSpace(m); trimmed != "" {
+			return trimmed
+		}
+		return fallback
+	}
+	switch {
+	case separate != nil:
+		if separate.SourcePath() == "" && len(separate.AudioBytes()) > 0 {
+			items = append(items, newPendingBytesInput(
+				mediacustody.RoleSource, mediacustody.MediaKindAudio, 0,
+				"", nonEmptyMIME(separate.MIMEType(), "application/octet-stream"), separate.AudioBytes(),
+				0, 0, map[string]string{"speech_slot": "separate_audio"},
+			))
+		}
+	case synthesize != nil:
+		if exact, ok := synthesize.(*capabilitydriver.AudioCppTTSSynthesizePlan); ok && len(exact.ReferenceWAVBytes()) > 0 {
+			items = append(items, newPendingBytesInput(
+				mediacustody.RoleReference, mediacustody.MediaKindAudio, 0,
+				"", "audio/wav", exact.ReferenceWAVBytes(),
+				0, 0, map[string]string{"speech_slot": "reference_wav"},
+			))
+		}
+		if referenced, ok := synthesize.(interface {
+			References() *capabilitydriver.SpeechReferenceInputs
+		}); ok {
+			if refs := referenced.References(); refs != nil {
+				if len(refs.IdentityAudio) > 0 {
+					items = append(items, newPendingBytesInput(
+						mediacustody.RoleIdentity, mediacustody.MediaKindAudio, 0,
+						"", "audio/wav", refs.IdentityAudio,
+						0, 0, map[string]string{"speech_slot": "identity_audio"},
+					))
+				}
+				if len(refs.PerformanceAudio) > 0 {
+					items = append(items, newPendingBytesInput(
+						mediacustody.RolePerformance, mediacustody.MediaKindAudio, 0,
+						"", "audio/wav", refs.PerformanceAudio,
+						0, 0, map[string]string{"speech_slot": "performance_audio"},
+					))
+				}
+			}
+		}
+	case transcribe != nil:
+		if len(transcribe.AudioBytes()) > 0 {
+			items = append(items, newPendingBytesInput(
+				mediacustody.RoleSource, mediacustody.MediaKindAudio, 0,
+				"", nonEmptyMIME(transcribe.MIMEType(), "application/octet-stream"), transcribe.AudioBytes(),
+				0, 0, map[string]string{"speech_slot": "transcribe_audio"},
+			))
+		}
+	}
+	return items
+}
+
+func (s *Service) localSpeechEffectiveInputsFromResolvedAssembly(ctx context.Context, jobID string, assembly *localResolvedAssembly, ephemeral ...[]pendingJobBodyInput) (*localSpeechEffectiveInputs, error) {
 	if err := validateLocalResolvedAssembly(assembly); err != nil {
 		return nil, err
 	}
@@ -372,7 +460,14 @@ func (s *Service) localSpeechEffectiveInputsFromResolvedAssembly(assembly *local
 			}
 			var reference *capabilitydriver.AudioCppReferenceVoiceInput
 			if captured.ReferenceWAVPath != "" {
-				reference = &capabilitydriver.AudioCppReferenceVoiceInput{ProviderVoiceRef: request.GetVoiceRef().GetProviderVoiceRef(), WAVPath: captured.ReferenceWAVPath, WAVBytes: assembly.Request.BinaryInput, MIMEType: assembly.Request.MIMEType, ReferenceText: captured.ReferenceText}
+				var wavBytes []byte
+				if in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleReference, mediacustody.MediaKindAudio, 0); ok {
+					wavBytes, err = s.rehydrateLocalInputBytes(ctx, jobID, assembly, in, ephemeral...)
+					if err != nil {
+						return nil, fmt.Errorf("rehydrate local speech reference wav: %w", err)
+					}
+				}
+				reference = &capabilitydriver.AudioCppReferenceVoiceInput{ProviderVoiceRef: request.GetVoiceRef().GetProviderVoiceRef(), WAVPath: captured.ReferenceWAVPath, WAVBytes: wavBytes, MIMEType: assembly.Request.MIMEType, ReferenceText: captured.ReferenceText}
 			}
 			effective.synthesizePlan, err = speechDriver.PlanAudioCppTTSSynthesis(capabilitydriver.AudioCppTTSSynthesizeInvocationInput{LoadoutID: assembly.LoadoutID, RecipeID: assembly.RecipeID, PortableConfig: portable, ExactBindings: bindings, Runtime: runtimeInput, ReferenceVoice: reference, Request: request, StagingWAVPath: captured.StagingWAVPath})
 			effective.stagingWAVPath = captured.StagingWAVPath
@@ -399,7 +494,20 @@ func (s *Service) localSpeechEffectiveInputsFromResolvedAssembly(assembly *local
 			effective.stagingPaths = append(effective.stagingPaths, captured.StagingWAVPath)
 			effective.streamMode = speechDriver.SpeechStreamMode()
 		case capabilitydriver.SpeechSynthesizeInvocationDriver:
-			effective.synthesizePlan, err = speechDriver.PlanSpeechSynthesizeInvocation(capabilitydriver.SpeechSynthesizeInvocationInput{DependencySources: resolvedAssemblyExactDependencySources(assembly), RecipeID: assembly.RecipeID, PortableConfig: portable, ExactBindings: bindings, Request: request, References: &capabilitydriver.SpeechReferenceInputs{IdentityAudio: assembly.Request.BinaryInput, PerformanceAudio: assembly.Request.ReferenceInput}})
+			refs := &capabilitydriver.SpeechReferenceInputs{}
+			if in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleIdentity, mediacustody.MediaKindAudio, 0); ok {
+				refs.IdentityAudio, err = s.rehydrateLocalInputBytes(ctx, jobID, assembly, in, ephemeral...)
+				if err != nil {
+					return nil, fmt.Errorf("rehydrate local speech identity audio: %w", err)
+				}
+			}
+			if in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RolePerformance, mediacustody.MediaKindAudio, 0); ok {
+				refs.PerformanceAudio, err = s.rehydrateLocalInputBytes(ctx, jobID, assembly, in, ephemeral...)
+				if err != nil {
+					return nil, fmt.Errorf("rehydrate local speech performance audio: %w", err)
+				}
+			}
+			effective.synthesizePlan, err = speechDriver.PlanSpeechSynthesizeInvocation(capabilitydriver.SpeechSynthesizeInvocationInput{DependencySources: resolvedAssemblyExactDependencySources(assembly), RecipeID: assembly.RecipeID, PortableConfig: portable, ExactBindings: bindings, Request: request, References: refs})
 			effective.streamMode = speechDriver.SpeechStreamMode()
 		default:
 			return nil, fmt.Errorf("captured local speech synthesis Driver has no invocation contract")
@@ -433,7 +541,14 @@ func (s *Service) localSpeechEffectiveInputsFromResolvedAssembly(assembly *local
 				Package: packageInput, SourcePath: source.SourcePath, SourceInfo: source.SourceInfo, StagingDir: source.StagingDirectory})
 			effective.stagingPaths = append(effective.stagingPaths, source.SourcePath, filepath.Join(source.StagingDirectory, "stems"), source.StagingDirectory)
 		} else {
-			effective.separatePlan, err = separationDriver.PlanAudioSeparateInvocation(capabilitydriver.AudioSeparateInvocationInput{RecipeID: assembly.RecipeID, DependencySources: resolvedAssemblyExactDependencySources(assembly), PortableConfig: portable, ExactBindings: bindings, Request: request, AudioBytes: assembly.Request.BinaryInput, MIMEType: assembly.Request.MIMEType})
+			var audioBytes []byte
+			if in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleSource, mediacustody.MediaKindAudio, 0); ok {
+				audioBytes, err = s.rehydrateLocalInputBytes(ctx, jobID, assembly, in, ephemeral...)
+				if err != nil {
+					return nil, fmt.Errorf("rehydrate local audio separation source: %w", err)
+				}
+			}
+			effective.separatePlan, err = separationDriver.PlanAudioSeparateInvocation(capabilitydriver.AudioSeparateInvocationInput{RecipeID: assembly.RecipeID, DependencySources: resolvedAssemblyExactDependencySources(assembly), PortableConfig: portable, ExactBindings: bindings, Request: request, AudioBytes: audioBytes, MIMEType: assembly.Request.MIMEType})
 		}
 		effective.scenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SEPARATE
 	case "transcribe":
@@ -443,6 +558,13 @@ func (s *Service) localSpeechEffectiveInputsFromResolvedAssembly(assembly *local
 		request := &runtimev1.SpeechTranscribeScenarioSpec{}
 		if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(assembly.Request.Payload, request); err != nil {
 			return nil, fmt.Errorf("decode local speech transcription request: %w", err)
+		}
+		var audioBytes []byte
+		if in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleSource, mediacustody.MediaKindAudio, 0); ok {
+			audioBytes, err = s.rehydrateLocalInputBytes(ctx, jobID, assembly, in, ephemeral...)
+			if err != nil {
+				return nil, fmt.Errorf("rehydrate local speech transcription audio: %w", err)
+			}
 		}
 		switch speechDriver := driver.(type) {
 		case capabilitydriver.AudioCppASRTranscribeInvocationDriver:
@@ -458,10 +580,10 @@ func (s *Service) localSpeechEffectiveInputsFromResolvedAssembly(assembly *local
 			if runtimeErr != nil {
 				return nil, runtimeErr
 			}
-			effective.transcribePlan, err = speechDriver.PlanAudioCppASRTranscription(capabilitydriver.AudioCppASRTranscribeInvocationInput{LoadoutID: assembly.LoadoutID, RecipeID: assembly.RecipeID, PortableConfig: portable, ExactBindings: bindings, Runtime: runtimeInput, Request: request, AudioBytes: assembly.Request.BinaryInput, MIMEType: assembly.Request.MIMEType, StagingAudioPath: captured.StagingAudioPath, StagingTextOutPath: captured.StagingTextOutPath})
+			effective.transcribePlan, err = speechDriver.PlanAudioCppASRTranscription(capabilitydriver.AudioCppASRTranscribeInvocationInput{LoadoutID: assembly.LoadoutID, RecipeID: assembly.RecipeID, PortableConfig: portable, ExactBindings: bindings, Runtime: runtimeInput, Request: request, AudioBytes: audioBytes, MIMEType: assembly.Request.MIMEType, StagingAudioPath: captured.StagingAudioPath, StagingTextOutPath: captured.StagingTextOutPath})
 			effective.stagingPaths = append(effective.stagingPaths, captured.StagingAudioPath, captured.StagingTextOutPath)
 		case capabilitydriver.SpeechTranscribeInvocationDriver:
-			effective.transcribePlan, err = speechDriver.PlanSpeechTranscribeInvocation(capabilitydriver.SpeechTranscribeInvocationInput{DependencySources: resolvedAssemblyExactDependencySources(assembly), PortableConfig: portable, ExactBindings: bindings, Request: request, AudioBytes: append([]byte(nil), assembly.Request.BinaryInput...), MIMEType: assembly.Request.MIMEType})
+			effective.transcribePlan, err = speechDriver.PlanSpeechTranscribeInvocation(capabilitydriver.SpeechTranscribeInvocationInput{DependencySources: resolvedAssemblyExactDependencySources(assembly), PortableConfig: portable, ExactBindings: bindings, Request: request, AudioBytes: audioBytes, MIMEType: assembly.Request.MIMEType})
 		default:
 			return nil, fmt.Errorf("captured local speech transcription Driver has no invocation contract")
 		}
@@ -589,13 +711,8 @@ func cloneCapabilityImplementationIdentity(value *runtimev1.CapabilityImplementa
 	return cloned
 }
 
-func cloneLocalCapabilityRequirements(values []*runtimev1.LocalCapabilityRequirement) []*runtimev1.LocalCapabilityRequirement {
-	result := make([]*runtimev1.LocalCapabilityRequirement, 0, len(values))
-	for _, value := range values {
-		cloned, _ := proto.Clone(value).(*runtimev1.LocalCapabilityRequirement)
-		result = append(result, cloned)
-	}
-	return result
+func cloneLocalCapabilityRequirements(values []*capabilitydriver.LocalCapabilityRequirement) []*capabilitydriver.LocalCapabilityRequirement {
+	return capabilitydriver.CloneLocalCapabilityRequirements(values)
 }
 
 func normalizeLocalSpeechSynthesizeRequest(spec *runtimev1.SpeechSynthesizeScenarioSpec, defaults *structpb.Struct) (*runtimev1.SpeechSynthesizeScenarioSpec, error) {
@@ -957,6 +1074,48 @@ func validateLocalAudioCppWAV(result localexecution.SpeechSynthesisResult, plan 
 
 func validateLocalQwen3TTSAudioCppWAV(result localexecution.SpeechSynthesisResult, plan *capabilitydriver.Qwen3TTSAudioCppInvocationPlan) (validatedLocalQwen3TTSAudioCppWAV, error) {
 	return validateLocalAudioCppWAV(result, plan)
+}
+
+func speechInputCapabilitiesFromProfile(spec *capabilitydriver.CapabilityProfileSpec) *speechInputCapabilities {
+	if spec == nil {
+		return nil
+	}
+	var supportsIdentity, supportsPerformance bool
+	var maxBytes uint64
+	for _, role := range spec.InputRoles {
+		switch role.Role {
+		case capabilitydriver.MediaInputRoleIdentity:
+			supportsIdentity = true
+			if role.MaxItemBytes != nil && *role.MaxItemBytes > maxBytes {
+				maxBytes = *role.MaxItemBytes
+			}
+		case capabilitydriver.MediaInputRolePerformance:
+			supportsPerformance = true
+			if role.MaxItemBytes != nil && *role.MaxItemBytes > maxBytes {
+				maxBytes = *role.MaxItemBytes
+			}
+		}
+	}
+	if !supportsIdentity && !supportsPerformance {
+		return nil
+	}
+	caps := &speechInputCapabilities{
+		SupportsIdentityAudio:    supportsIdentity,
+		SupportsPerformanceAudio: supportsPerformance,
+		MaxReferenceBytes:        uint32(min(maxBytes, uint64(^uint32(0)))),
+	}
+	if spec.Speech != nil {
+		if spec.Speech.MaxReferenceBytes != nil && *spec.Speech.MaxReferenceBytes > 0 {
+			caps.MaxReferenceBytes = uint32(min(*spec.Speech.MaxReferenceBytes, uint64(^uint32(0))))
+		}
+		if spec.Speech.MaxReferenceDurationSeconds != nil && *spec.Speech.MaxReferenceDurationSeconds > 0 {
+			caps.MaxReferenceDurationSeconds = *spec.Speech.MaxReferenceDurationSeconds
+		}
+	}
+	if supportsPerformance {
+		caps.MaxPerformanceTextBytes = 4096
+	}
+	return caps
 }
 
 func localQwen3TTSAudioCppArtifactBody(wav validatedLocalQwen3TTSAudioCppWAV, loadoutID string) (*runtimev1.ScenarioArtifact, *capabilitydriver.ArtifactBody, error) {

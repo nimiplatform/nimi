@@ -15,17 +15,18 @@ import (
 )
 
 func (s *Service) submitLocalVideoFaceSwapJob(ctx context.Context, req *runtimev1.SubmitScenarioJobRequest, mode runtimev1.ExecutionMode, ignored []*runtimev1.IgnoredScenarioExtension) (*runtimev1.SubmitScenarioJobResponse, error) {
-	assembly, identity, displayName, err := s.captureLocalVideoFaceSwapInputs(ctx, req.Head, req.GetSpec().GetVideoFaceSwap())
+	assembly, identity, displayName, stagedInputs, err := s.captureLocalVideoFaceSwapInputs(ctx, req.Head, req.GetSpec().GetVideoFaceSwap())
 	if err != nil {
 		return nil, err
 	}
-	return s.submitCapturedLocalArtifactJob(ctx, req, mode, ignored, assembly, identity, displayName, s.runLocalVideoFaceSwapJob)
+	return s.submitCapturedLocalArtifactJob(ctx, req, mode, ignored, assembly, identity, displayName, stagedInputs, s.runLocalVideoFaceSwapJob)
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.face-swap-video-job
 func (s *Service) runLocalVideoFaceSwapJob(ctx context.Context, jobID string, ticket *localMediaSubmissionTicket) {
 	defer ticket.release()
 	if !s.scenarioJobs.startExecution(jobID) {
+		_ = s.releaseScenarioBodyCandidates(jobID)
 		return
 	}
 	defer s.finishScenarioJobExecution(jobID)
@@ -49,7 +50,7 @@ func (s *Service) runLocalVideoFaceSwapJob(ctx context.Context, jobID string, ti
 		fail(grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 		return
 	}
-	plan, err := videoFaceSwapPlanFromResolvedAssembly(assembly)
+	plan, err := s.videoFaceSwapPlanFromResolvedAssembly(ctx, jobID, assembly)
 	if err != nil {
 		fail(err)
 		return
@@ -111,7 +112,7 @@ func (s *Service) runLocalVideoFaceSwapJob(ctx context.Context, jobID string, ti
 		fail(err)
 		return
 	}
-	staged, err := s.stageFiniteMediaBodies(ctx, jobID, job.Head, slots, capabilitydriver.CloudMediaResult{Artifacts: []*runtimev1.ScenarioArtifact{artifact}, ArtifactBodies: map[string]*capabilitydriver.ArtifactBody{artifact.GetArtifactId(): body}})
+	staged, err := s.stageFiniteMediaBodies(ctx, jobID, job.Head, slots, finiteMediaResult{Artifacts: []*runtimev1.ScenarioArtifact{artifact}, ArtifactBodies: map[string]*capabilitydriver.ArtifactBody{artifact.GetArtifactId(): body}})
 	if err != nil {
 		fail(err)
 		return
@@ -128,7 +129,7 @@ func (s *Service) runLocalVideoFaceSwapJob(ctx context.Context, jobID string, ti
 
 		job.ProgressCurrentStep, job.ProgressTotalSteps, job.ProgressPercent = int32(result.Summary.TotalFrames+1), int32(result.Summary.TotalFrames+1), 100
 		job.ReasonCode, job.ReasonDetail = runtimev1.ReasonCode_ACTION_EXECUTED, ""
-		job.ReasonMetadata = nil
+		job.Diagnostic = nil
 		job.Usage = &runtimev1.UsageStats{ComputeMs: time.Since(started).Milliseconds()}
 	})
 	if err != nil {

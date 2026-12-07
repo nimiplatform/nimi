@@ -16,7 +16,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/ossmedia"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestWanOwnedAudioRequiresCapturedOSSAndCleanupJournalSurvivesRestart(t *testing.T) {
@@ -27,8 +26,7 @@ func TestWanOwnedAudioRequiresCapturedOSSAndCleanupJournalSurvivesRestart(t *tes
 		t.Fatal(err)
 	}
 	f.service.scenarioJobs = store
-	target, _ := structpb.NewStruct(map[string]any{"provider": "dashscope", "providerModelId": "wan3.0-video", "remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId()})
-	intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.video.generate.dashscope", DriverId: "nimi.runtime.driver.dashscope", DriverDialect: "provider/media-v1"}, ProviderModelTarget: target}}}
+	intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: cloudModelTargetForDescriptor(f.descriptor, "video.generate")}}}
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.oss", intent)); err != nil {
 		t.Fatal(err)
 	}
@@ -56,10 +54,10 @@ func TestWanOwnedAudioRequiresCapturedOSSAndCleanupJournalSurvivesRestart(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.LocalAppVideoGenerateJobSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE, Prompt: "Animate the image to this voice", Content: []*runtimev1.VideoContentItem{
-		{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE, ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: frame.ArtifactId}},
-		{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_AUDIO, ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: audio.ArtifactId}},
-	}, Options: &runtimev1.LocalAppVideoGenerationOptions{DurationSec: testInt32(3), Resolution: "720p"}}}}
+	request := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE, Prompt: "Animate the image to this voice", Inputs: []*runtimev1.MediaInputItem{
+		mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, frame.ArtifactId),
+		mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, audio.ArtifactId),
+	}, Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(3), Resolution: "720p"}}}}
 	if _, err := f.service.SubmitLocalAppScenarioJob(submit, request); err == nil {
 		t.Fatal("missing storage admitted")
 	} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_MEDIA_STORAGE_NOT_CONFIGURED {
@@ -82,11 +80,17 @@ func TestWanOwnedAudioRequiresCapturedOSSAndCleanupJournalSurvivesRestart(t *tes
 	<-host.started
 	id := response.Job.JobId
 	assembly, ok := store.cloudResolvedAssembly(id)
-	if !ok || assembly.Connector.MediaStorage == nil || len(assembly.VideoMediaReferences) != 2 {
+	videoRefs := cloudInputsForSlot(assembly, cloudSlotVideoMediaReference)
+	if !ok || assembly.Connector.MediaStorage == nil || len(videoRefs) != 2 || videoRefs[1].CustodyBodyID == "" {
 		t.Fatal("lost frozen storage or audio custody")
 	}
-	if got := readCapturedJobBodyBytesForTest(t, f.service, id, &assembly.VideoMediaReferences[1].Reference); !bytes.Equal(got, wav) {
-		t.Fatal("lost audio body custody")
+	media, err := f.service.openResolvedAssemblyMedia(id, "cloud", assembly.Inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotAudio, err := media.Bytes(context.Background(), videoRefs[1])
+	if err != nil || !bytes.Equal(gotAudio, wav) {
+		t.Fatal("lost frozen audio bytes", err)
 	}
 	result := nimillm.InputCleanupResult{State: "failed", Failed: 1, ReasonCode: runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED}
 	if err := store.recordInputCleanup(id, result); err != nil {
@@ -109,7 +113,7 @@ func TestWanOwnedAudioRequiresCapturedOSSAndCleanupJournalSurvivesRestart(t *tes
 		t.Fatal("cleanup disposition lost after restart", restored)
 	}
 	job, ok := reopened.get(id)
-	if !ok || job.GetReasonMetadata().GetFields()["oss_input_cleanup"].GetStringValue() != "failed" {
-		t.Fatal("cleanup failure hidden from Job read")
+	if !ok || job.GetInputCleanup().GetState() != runtimev1.InputCleanupState_INPUT_CLEANUP_STATE_FAILED {
+		t.Fatal("cleanup failure hidden from Job read", job.GetInputCleanup())
 	}
 }

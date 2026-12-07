@@ -33,7 +33,7 @@ func (s *Service) executeLocalRerank(ctx context.Context, req *runtimev1.Execute
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DRIVER_UNAVAILABLE)
 	}
 	request := req.Spec.GetTextRerank()
-	plan, err := d.Plan(selected.RecipeID, selected.PortableConfig, projectInvocationExactBindings(selected.ExactBindings), invocationExactDependencySources(selected.ExactDependencySources), request)
+	plan, err := d.PlanWithContextWindow(selected.RecipeID, selected.PortableConfig, selected.ModelContextWindowTokens, projectInvocationExactBindings(selected.ExactBindings), invocationExactDependencySources(selected.ExactDependencySources), request)
 	if err != nil {
 		return nil, err
 	}

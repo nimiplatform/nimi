@@ -12,7 +12,6 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestRetiredGoogleVeoKeepsConnectionAndRejectsExecution(t *testing.T) {
@@ -39,14 +38,13 @@ func TestRetiredGoogleVeoKeepsConnectionAndRejectsExecution(t *testing.T) {
 	}
 	for _, model := range []string{"veo-3.1-generate-preview", "veo-3.1-fast-generate-preview", "veo-3.1-lite-generate-preview"} {
 		t.Run(model, func(t *testing.T) {
-			target, _ := structpb.NewStruct(map[string]any{"provider": "google_veo", "providerModelId": model, "remoteModelCatalogId": "old-catalog"})
-			selection := svc.projectCloudEffectiveSelection(context.Background(), "user-001", "video.generate", &runtimev1.AIConfigCloudIntent{ConnectorRef: record.ConnectorID, Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "google_veo", DriverId: "nimillm", DriverDialect: "google_veo"}, ProviderModelTarget: target}, nil)
+			selection := svc.projectCloudEffectiveSelection(context.Background(), "user-001", "video.generate", &runtimev1.AIConfigCloudIntent{ConnectorRef: record.ConnectorID, Target: cloudModelTarget("google_veo", model, "video.generate")}, nil)
 			if selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED || selection.GetResource() != nil {
 				t.Fatalf("retired selection: %+v", selection)
 			}
 			callCtx := withCloudScenarioTestIntent(ctx, "video.generate", cloudScenarioTargetRef(record.ConnectorID, "old-catalog", model, "google_veo"))
-			_, err := svc.SubmitScenarioJob(callCtx, &runtimev1.SubmitScenarioJobRequest{Head: &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Options: &runtimev1.VideoGenerationOptions{DurationSec: testInt32(4)}, Content: []*runtimev1.VideoContentItem{{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT, Text: "A toy boat."}}}}}})
-			if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_CONFIG_INVALID {
+			_, err := svc.SubmitScenarioJob(callCtx, &runtimev1.SubmitScenarioJobRequest{Head: &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Prompt: "A toy boat.", Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(4)}}}}})
+			if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_CONNECTOR_INVALID {
 				t.Fatalf("retired dispatch: %v", err)
 			}
 		})

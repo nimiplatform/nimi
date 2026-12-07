@@ -10,9 +10,10 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	catalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeidentity"
@@ -26,39 +27,49 @@ import (
 )
 
 type cloudVoiceWorkflowEffectiveInputs struct {
-	implementation   *runtimev1.CapabilityImplementationIdentity
-	rawTarget        *structpb.Struct
-	target           capabilitydriver.CloudMediaTarget
-	catalogTarget    *nimillm.RemoteTarget
-	voiceTarget      *runtimeidentity.Target
-	connector        connector.ConnectorRecord
-	defaults         *structpb.Struct
-	request          *runtimev1.SubmitScenarioJobRequest
-	mapped           *capabilitydriver.CloudVoiceWorkflowMappedRequest
-	driver           capabilitydriver.CloudMediaDriver
-	resolution       catalog.ResolveVoiceWorkflowResult
-	traceID          string
-	appID            string
-	accountID        string
-	resolvedAssembly *cloudResolvedAssembly
+	implementation         *runtimev1.CapabilityImplementationIdentity
+	cloudTarget            *runtimev1.CloudModelTarget
+	target                 remoteexecution.CloudDialectTarget
+	wireDialect            string
+	targetSynthesisModelID string
+	voiceTarget            *runtimeidentity.Target
+	connector              connector.ConnectorRecord
+	defaults               *structpb.Struct
+	request                *runtimev1.SubmitScenarioJobRequest
+	extensions             *structpb.Struct
+	resolution             catalog.ResolveVoiceWorkflowResult
+	traceID                string
+	appID                  string
+	accountID              string
+	jobID                  string
+	resolvedAssembly       *cloudResolvedAssembly
+	capturedMedia          *mediacustody.CapturedSet
+	stagedInputs           []pendingJobBodyInput
 }
 
 func (input *cloudVoiceWorkflowEffectiveInputs) release() {
 	if input == nil {
 		return
 	}
+	if input.capturedMedia != nil {
+		_ = input.capturedMedia.Close()
+		input.capturedMedia = nil
+	}
 	input.implementation = nil
-	input.rawTarget = nil
-	input.target = capabilitydriver.CloudMediaTarget{}
-	input.catalogTarget = nil
+	input.cloudTarget = nil
+	input.target = remoteexecution.CloudDialectTarget{}
+	input.wireDialect = ""
+	input.targetSynthesisModelID = ""
 	input.voiceTarget = nil
 	input.connector = connector.ConnectorRecord{}
 	input.defaults = nil
 	input.request = nil
-	input.mapped = nil
-	input.driver = nil
+	input.extensions = nil
 	input.resolution = catalog.ResolveVoiceWorkflowResult{}
+	input.jobID = ""
 	input.resolvedAssembly = nil
+	releasePendingJobBodyInputs(input.stagedInputs)
+	input.stagedInputs = nil
 }
 
 func (input *cloudVoiceWorkflowEffectiveInputs) modelResolved() string {
@@ -73,18 +84,18 @@ func (input *cloudVoiceWorkflowEffectiveInputs) dispatchAudit() remoteexecution.
 		return remoteexecution.MediaDispatchAudit{}
 	}
 	return remoteexecution.MediaDispatchAudit{
-		AppID:                input.appID,
-		AccountID:            input.accountID,
-		TraceID:              input.traceID,
-		CapabilityContract:   input.target.CapabilityContract(),
-		ImplementationID:     input.implementation.GetImplementationId(),
-		DriverID:             input.implementation.GetDriverId(),
-		DriverDialect:        input.implementation.GetDriverDialect(),
-		ConnectorID:          input.connector.ConnectorID,
-		Provider:             input.target.Provider(),
-		ProviderModelID:      input.target.ProviderModelID(),
-		RemoteModelCatalogID: input.target.RemoteModelCatalogID(),
-		Region:               input.target.Region(),
+		AppID:              input.appID,
+		AccountID:          input.accountID,
+		TraceID:            input.traceID,
+		CapabilityContract: input.target.CapabilityContract(),
+		ImplementationID:   input.implementation.GetImplementationId(),
+		DriverID:           input.implementation.GetDriverId(),
+		DriverDialect:      input.implementation.GetDriverDialect(),
+		ConnectorID:        input.connector.ConnectorID,
+		Provider:           input.target.Provider(),
+		ProviderModelID:    input.target.ProviderModelID(),
+		WireDialect:        input.wireDialect,
+		Region:             input.target.Region(),
 	}
 }
 
@@ -92,7 +103,7 @@ func (s *Service) captureCloudVoiceWorkflowEffectiveInputs(
 	ctx context.Context,
 	req *runtimev1.SubmitScenarioJobRequest,
 ) (*cloudVoiceWorkflowEffectiveInputs, error) {
-	if s == nil || req == nil || req.GetHead() == nil || req.GetSpec() == nil || s.cloudMediaDrivers == nil {
+	if s == nil || req == nil || req.GetHead() == nil || req.GetSpec() == nil {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
 	capabilityContract := scenarioTargetCapability(req.GetScenarioType())
@@ -103,56 +114,48 @@ func (s *Service) captureCloudVoiceWorkflowEffectiveInputs(
 	if !intent.IsAIConfigCloud() {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
-	driver, target, err := s.cloudMediaDrivers.Resolve(
-		capabilitydriver.IdentityFromProto(intent.CloudImplementation),
-		intent.ProviderModelTarget,
-		capabilityContract,
-	)
-	if err != nil {
-		return nil, cloudMediaDriverError(capabilityContract, err)
-	}
 	accountID := scenarioTargetSubjectUserID(ctx, req.GetHead())
-	if target.RemoteModelCatalogID() == "" {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-	}
-	connectorRecord, binding, err := connector.ResolveExactAccountConnectorBinding(s.connStore, s.speechCatalog, accountID, connector.RemoteModelCatalogRef{
-		ConnectorID:          intent.ConnectorRef,
-		RemoteModelCatalogID: target.RemoteModelCatalogID(),
-		ProviderModelID:      target.ProviderModelID(),
-		Provider:             target.Provider(),
-	})
+	cloudResolution, err := connector.ResolveAccountCloudTarget(s.connStore, s.speechCatalog, accountID, capabilityContract, intent.ConnectorRef, intent.CloudModelTarget)
 	if err != nil {
 		return nil, err
 	}
-	safeTarget := &nimillm.RemoteTarget{
-		ProviderType:         target.Provider(),
-		ProviderModelID:      target.ProviderModelID(),
-		RemoteModelCatalogID: target.RemoteModelCatalogID(),
-		ConnectorID:          connectorRecord.ConnectorID,
-	}
-	if binding == nil {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-	}
-	if err := requireCloudRequiredFeatures(intent.RequiredFeatures, binding); err != nil {
+	if err := requireCloudRequiredFeatures(intent.RequiredFeatures, &cloudResolution); err != nil {
 		return nil, err
 	}
-	applyRemoteModelCatalogBinding(safeTarget, binding)
+	connectorRecord := cloudResolution.Record
+	provider := strings.TrimSpace(cloudResolution.Target.GetProvider())
+	modelID := strings.TrimSpace(cloudResolution.Target.GetModelId())
+	wireDialect := strings.TrimSpace(cloudResolution.Target.GetWireDialect())
+	providerBindingID := resolvedCloudProviderBindingID(cloudResolution)
+	voiceDialect, dialectErr := connector.CloudDialectRegistry().ResolveVoice(wireDialect)
+	if dialectErr != nil || voiceDialect == nil {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_VOICE_WORKFLOW_UNSUPPORTED)
+	}
+	policy := voiceDialect.HandlePolicy()
+	workflowType := workflowTypeFromScenarioSpec(req.GetSpec())
+	if (workflowType == "reference_audio" && !policy.SupportsReferenceAudio) ||
+		(workflowType == "text_description" && !policy.SupportsTextDescription) {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_WORKFLOW_UNSUPPORTED)
+	}
+	implementation := cloudImplementationIdentityForTarget(provider, capabilityContract)
+	cloudTarget, _ := proto.Clone(cloudResolution.Target).(*runtimev1.CloudModelTarget)
 	voiceTarget := &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
-		ConnectorID:          connectorRecord.ConnectorID,
-		RemoteModelCatalogID: target.RemoteModelCatalogID(),
-		ProviderModelID:      target.ProviderModelID(),
-		Provider:             target.Provider(),
+		ConnectorID:       connectorRecord.ConnectorID,
+		ProviderModelID:   modelID,
+		Provider:          provider,
+		ProviderBindingID: providerBindingID,
 	}}
 	if !voiceTarget.Valid() {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
-	if err := s.validateScenarioCapability(ctx, req, target.ProviderModelID(), safeTarget, s.cloudTextProvider); err != nil {
-		return nil, err
-	}
-	workflowType := workflowTypeFromScenarioSpec(req.GetSpec())
-	resolution, err := s.resolveVoiceWorkflow(ctx, target.Provider(), target.ProviderModelID(), workflowType)
-	if err != nil {
-		return nil, voiceWorkflowResolutionError(err)
+
+	resolution, resErr := s.resolveVoiceWorkflow(ctx, provider, modelID, workflowType)
+	if resErr != nil {
+		if !errors.Is(resErr, catalog.ErrModelNotFound) && !errors.Is(resErr, catalog.ErrVoiceWorkflowUnsupported) {
+			return nil, voiceWorkflowResolutionError(resErr)
+		}
+		// Unlisted or catalog-unconstrained voice model: synthesize lifecycle metadata from VoiceDialect.HandlePolicy.
+		resolution = voiceWorkflowResolutionFromPolicy(provider, modelID, workflowType, policy)
 	}
 	extensionPayload, err := resolveVoiceWorkflowExtensionPayload(req, resolution.Provider)
 	if err != nil {
@@ -165,46 +168,59 @@ func (s *Service) captureCloudVoiceWorkflowEffectiveInputs(
 			return nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID, err, grpcerr.ReasonOptions{})
 		}
 	}
-	effectiveRequest := s.normalizeVoiceWorkflowRequestTargetModelID(ctx, req, resolution)
-	effectiveRequest = cloneSubmitScenarioJobRequest(effectiveRequest)
+	targetSynthesisModelID := s.resolveVoiceTargetSynthesisModelID(ctx, req.GetHead(), resolution, modelID)
+	effectiveRequest := cloneSubmitScenarioJobRequest(req)
 	if effectiveRequest == nil {
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL)
 	}
 	effectiveRequest.Head = cloneScenarioHead(effectiveRequest.GetHead())
 	effectiveRequest.Head.SubjectUserId = accountID
 	effectiveRequest.ExecutionMode = runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB
+	if creation := effectiveRequest.GetSpec().GetVoiceCreate(); creation != nil && creation.GetSource() == nil && workflowType == "reference_audio" {
+		creation.Source = &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{}}
+	}
 	normalizeVoiceWorkflowPreferredName(effectiveRequest)
-	if err := validateVoiceWorkflowRequestAgainstMetadata(effectiveRequest, resolution); err != nil {
-		return nil, err
+
+	quirks := connector.DialectQuirksForTarget(provider, wireDialect, modelID)
+	var stagedInputs []pendingJobBodyInput
+	if workflowType == "reference_audio" {
+		var capErr error
+		stagedInputs, capErr = s.captureCloudVoiceReferenceInputs(ctx, effectiveRequest.GetHead(), effectiveRequest.GetSpec().GetVoiceCreate(), voiceDialect, quirks)
+		if capErr != nil {
+			return nil, capErr
+		}
 	}
-	mapped, err := driver.MapVoiceWorkflowRequest(target, effectiveRequest, intent.Defaults, capabilitydriver.CloudVoiceWorkflowConfig{
-		WorkflowType:    resolution.WorkflowType,
-		WorkflowModelID: resolution.WorkflowModelID,
-		CatalogModelID:  resolution.ModelID,
-		APIModelID:      resolution.APIModelID,
-		Extensions:      extensions,
-	})
-	if err != nil {
-		return nil, cloudMediaDriverError(capabilityContract, err)
+	if resErr == nil {
+		if err := validateVoiceWorkflowRequestAgainstMetadata(effectiveRequest, resolution, stagedInputs...); err != nil {
+			releasePendingJobBodyInputs(stagedInputs)
+			return nil, err
+		}
 	}
-	implementation, _ := proto.Clone(intent.CloudImplementation).(*runtimev1.CapabilityImplementationIdentity)
-	rawTarget, _ := proto.Clone(intent.ProviderModelTarget).(*structpb.Struct)
+	target := remoteexecution.CloudDialectTarget{
+		ProviderID:       provider,
+		ModelID:          modelID,
+		Dialect:          wireDialect,
+		BindingID:        providerBindingID,
+		Capability:       capabilityContract,
+		SynthesisModelID: targetSynthesisModelID,
+		Quirks:           quirks.Clone(),
+	}
 	defaults, _ := proto.Clone(intent.Defaults).(*structpb.Struct)
 	effective := &cloudVoiceWorkflowEffectiveInputs{
-		implementation: implementation,
-		rawTarget:      rawTarget,
-		target:         target,
-		catalogTarget:  safeTarget,
-		voiceTarget:    voiceTarget,
-		connector:      connectorRecord,
-		defaults:       defaults,
-		request:        effectiveRequest,
-		mapped:         mapped,
-		driver:         driver,
-		resolution:     resolution,
-		traceID:        ulid.Make().String(),
-		appID:          strings.TrimSpace(req.GetHead().GetAppId()),
-		accountID:      accountID,
+		implementation:         implementation,
+		cloudTarget:            cloudTarget,
+		target:                 target,
+		wireDialect:            wireDialect,
+		targetSynthesisModelID: targetSynthesisModelID,
+		voiceTarget:            voiceTarget,
+		connector:              connectorRecord,
+		defaults:               defaults,
+		request:                effectiveRequest,
+		extensions:             extensions,
+		resolution:             resolution,
+		traceID:                ulid.Make().String(),
+		appID:                  strings.TrimSpace(req.GetHead().GetAppId()),
+		accountID:              accountID,
 	}
 	voiceCapture := &cloudVoiceWorkflowCapture{
 		Provider: resolution.Provider, ModelID: resolution.ModelID, APIModelID: resolution.APIModelID,
@@ -212,30 +228,130 @@ func (s *Service) captureCloudVoiceWorkflowEffectiveInputs(
 		WorkflowFamily: resolution.WorkflowFamily, OutputPersistence: resolution.OutputPersistence,
 		HandlePolicyID: resolution.HandlePolicyID, HandlePolicyPersistence: resolution.HandlePolicyPersistence,
 		HandlePolicyScope: resolution.HandlePolicyScope, HandlePolicyDefaultTTL: resolution.HandlePolicyDefaultTTL,
-		HandlePolicyDeleteSemantics:   resolution.HandlePolicyDeleteSemantics,
-		RuntimeReconciliationRequired: resolution.RuntimeReconciliationRequired,
+		HandlePolicyDeleteSemantics:    resolution.HandlePolicyDeleteSemantics,
+		RuntimeReconciliationRequired:  resolution.RuntimeReconciliationRequired,
+		RequiresTargetSynthesisBinding: resolution.RequiresTargetSynthesisBinding,
 	}
 	if extensions != nil {
 		voiceCapture.Extensions, err = (protojson.MarshalOptions{UseProtoNames: true}).Marshal(extensions)
 		if err != nil {
+			releasePendingJobBodyInputs(stagedInputs)
 			effective.release()
 			return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})
 		}
 	}
 	effective.resolvedAssembly, err = newCloudResolvedAssembly(
-		cloudResolvedRequestVoiceWorkflow, capabilityContract, implementation, rawTarget, connectorRecord,
-		defaults, effectiveRequest, runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB, capabilitydriver.CloudMediaStreamNone,
+		cloudResolvedRequestVoiceWorkflow, capabilityContract, implementation, cloudTarget, connectorRecord,
+		defaults, effectiveRequest, runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB, cloudMediaStreamNone,
 		effective.traceID, effective.appID, effective.accountID, voiceCapture,
 	)
 	if err != nil {
+		releasePendingJobBodyInputs(stagedInputs)
 		effective.release()
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "Cloud voice ResolvedAssembly capture failed"})
+	}
+	effective.resolvedAssembly.TargetSynthesisModelID = targetSynthesisModelID
+	effective.resolvedAssembly.VerificationState = cloudResolution.VerificationState
+	effective.resolvedAssembly.Quirks = quirks.Clone()
+	effective.stagedInputs = stagedInputs
+	if len(stagedInputs) > 0 {
+		effective.resolvedAssembly.Inputs = metadataCapturedInputsFromPending(stagedInputs)
 	}
 	if err := s.auditCloudVoiceWorkflowCapture(effective); err != nil {
 		effective.release()
 		return nil, err
 	}
 	return effective, nil
+}
+
+func (s *Service) captureCloudVoiceReferenceInputs(
+	ctx context.Context,
+	head *runtimev1.ScenarioRequestHead,
+	creation *runtimev1.VoiceCreateScenarioSpec,
+	dialect nimillm.BaseDialect,
+	quirks *nimillm.DialectQuirks,
+) ([]pendingJobBodyInput, error) {
+	if creation == nil {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+	}
+	surface := dialect.Surface(quirks)
+	budget := dialect.CustodyBudget(quirks)
+	maxBytes := int64(maxVoiceWorkflowReferenceAudioBytes)
+	if budget.MaxTotalBytes > 0 && budget.MaxTotalBytes < maxBytes {
+		maxBytes = budget.MaxTotalBytes
+	}
+	if roleSurface, ok := surface.SupportedInputRoles[mediacustody.RoleReference]; ok && roleSurface.MaxBytes > 0 && roleSurface.MaxBytes < maxBytes {
+		maxBytes = roleSurface.MaxBytes
+	}
+	if budget.MaxTotalBytes <= 0 || budget.MaxTotalBytes > maxBytes {
+		budget.MaxTotalBytes = maxBytes
+	}
+	item, hasInput, err := voiceCreateAudioInputItem(creation)
+	if err != nil {
+		return nil, err
+	}
+	if !hasInput {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+	}
+	ref := item.GetRef()
+	if strings.TrimSpace(ref.GetHttpsUrl()) != "" {
+		if item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_AUDIO {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+		}
+		if !surface.AllowsRemoteHTTPS(mediacustody.RoleReference) {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		}
+	}
+	rawArtID := ref.GetArtifactId()
+	artID := strings.TrimSpace(rawArtID)
+	if rawArtID != "" && artID != rawArtID {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
+	}
+	set, capErr := mediacustody.Capture(ctx, s.mediaCustodyDeps(head, false), mediacustody.CaptureRequest{
+		Caller:  s.mediaCustodyCaller(ctx, head),
+		Dialect: dialect.ID(),
+		Budget:  budget,
+		Inputs: []mediacustody.CaptureInput{{
+			Role:       mediacustody.RoleReference,
+			MediaKind:  mediacustody.MediaKindAudio,
+			ArtifactID: artID,
+			RemoteURL:  ref.GetHttpsUrl(),
+			Attributes: map[string]string{"cloud_slot": cloudSlotVoiceReferenceAudio},
+		}},
+	})
+	if capErr != nil {
+		return nil, capErr
+	}
+	defer func() { _ = set.Close() }()
+	return pendingJobBodyInputsFromCapturedSet(ctx, set)
+}
+
+func voiceWorkflowResolutionFromPolicy(provider, modelID, workflowType string, policy nimillm.VoiceHandlePolicy) catalog.ResolveVoiceWorkflowResult {
+	outputPersistence := "provider_persistent"
+	if policy.Lifetime == nimillm.VoiceHandleLifetimeStateless ||
+		(policy.Lifetime == nimillm.VoiceHandleLifetimeEphemeral && !policy.SupportsDelete) {
+		outputPersistence = "session_ephemeral"
+	}
+	deleteSem := "local_only"
+	if policy.SupportsDelete {
+		deleteSem = "best_effort_provider_delete"
+	}
+	defaultTTL := ""
+	if policy.DefaultTTL > 0 {
+		defaultTTL = policy.DefaultTTL.String()
+	}
+	return catalog.ResolveVoiceWorkflowResult{
+		Provider:                      provider,
+		ModelID:                       modelID,
+		APIModelID:                    modelID,
+		WorkflowType:                  workflowType,
+		WorkflowModelID:               modelID,
+		OutputPersistence:             outputPersistence,
+		HandlePolicyPersistence:       outputPersistence,
+		HandlePolicyDefaultTTL:        defaultTTL,
+		HandlePolicyDeleteSemantics:   deleteSem,
+		RuntimeReconciliationRequired: policy.SupportsInspect,
+	}
 }
 
 func normalizeVoiceWorkflowPreferredName(req *runtimev1.SubmitScenarioJobRequest) {
@@ -257,7 +373,7 @@ func normalizeVoiceWorkflowPreferredName(req *runtimev1.SubmitScenarioJobRequest
 }
 
 func (s *Service) cloudVoiceWorkflowEffectiveInputsFromResolvedAssembly(assembly *cloudResolvedAssembly) (*cloudVoiceWorkflowEffectiveInputs, error) {
-	if s == nil || assembly == nil || assembly.RequestKind != cloudResolvedRequestVoiceWorkflow || s.cloudMediaDrivers == nil {
+	if s == nil || assembly == nil || assembly.RequestKind != cloudResolvedRequestVoiceWorkflow {
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 	}
 	if err := validateCloudResolvedAssembly(assembly); err != nil {
@@ -265,93 +381,105 @@ func (s *Service) cloudVoiceWorkflowEffectiveInputsFromResolvedAssembly(assembly
 	}
 	implementation, err := assembly.implementationProto()
 	if err != nil {
-		return nil, cloudMediaDriverError(assembly.CapabilityContract, err)
+		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})
 	}
-	rawTarget, err := assembly.providerTargetProto()
+	cloudTarget, err := assembly.cloudTargetProto()
 	if err != nil {
-		return nil, cloudMediaDriverError(assembly.CapabilityContract, err)
+		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})
 	}
 	defaults, err := assembly.defaultsProto()
 	if err != nil {
-		return nil, cloudMediaDriverError(assembly.CapabilityContract, err)
+		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})
 	}
 	request := &runtimev1.SubmitScenarioJobRequest{}
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(assembly.Request, request); err != nil {
-		return nil, cloudMediaDriverError(assembly.CapabilityContract, err)
+		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})
 	}
-	driver, target, err := s.cloudMediaDrivers.Resolve(capabilitydriver.IdentityFromProto(implementation), rawTarget, assembly.CapabilityContract)
-	if err != nil {
-		return nil, cloudMediaDriverError(assembly.CapabilityContract, err)
+	provider := strings.TrimSpace(cloudTarget.GetProvider())
+	modelID := strings.TrimSpace(cloudTarget.GetModelId())
+	wireDialect := strings.TrimSpace(cloudTarget.GetWireDialect())
+	if !connector.IsCloudDialect(aicapabilities.VoiceCreate, wireDialect) {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_VOICE_WORKFLOW_UNSUPPORTED)
 	}
 	var extensions *structpb.Struct
 	if len(assembly.VoiceWorkflow.Extensions) > 0 {
 		extensions = &structpb.Struct{}
 		if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(assembly.VoiceWorkflow.Extensions, extensions); err != nil {
-			return nil, cloudMediaDriverError(assembly.CapabilityContract, err)
+			return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})
 		}
 	}
 	resolution := assembly.VoiceWorkflow.resolution()
-	mapped, err := driver.MapVoiceWorkflowRequest(target, request, defaults, capabilitydriver.CloudVoiceWorkflowConfig{
-		WorkflowType: resolution.WorkflowType, WorkflowModelID: resolution.WorkflowModelID,
-		CatalogModelID: resolution.ModelID, APIModelID: resolution.APIModelID, Extensions: extensions,
-	})
-	if err != nil {
-		return nil, cloudMediaDriverError(assembly.CapabilityContract, err)
-	}
 	clonedAssembly, err := cloneCloudResolvedAssembly(assembly)
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})
 	}
+	providerBindingID := strings.TrimSpace(cloudTarget.GetProviderBindingId())
 	connectorRecord := connectorRecordWithCredentialCustody(cloneConnectorRecord(assembly.Connector), assembly.CredentialCustodyRef)
+	targetSynthesisModelID := strings.TrimSpace(assembly.TargetSynthesisModelID)
+	if targetSynthesisModelID == "" {
+		targetSynthesisModelID = strings.TrimSpace(resolution.APIModelID)
+		if targetSynthesisModelID == "" {
+			targetSynthesisModelID = modelID
+		}
+	}
+	target := remoteexecution.CloudDialectTarget{
+		ProviderID:       provider,
+		ModelID:          modelID,
+		Dialect:          wireDialect,
+		BindingID:        providerBindingID,
+		Capability:       assembly.CapabilityContract,
+		SynthesisModelID: targetSynthesisModelID,
+		Quirks:           clonedAssembly.Quirks.Clone(),
+	}
+	jobID, _ := connector.JobIDForCredentialCustodyRef(assembly.CredentialCustodyRef)
 	return &cloudVoiceWorkflowEffectiveInputs{
-		implementation: implementation, rawTarget: rawTarget, target: target,
-		catalogTarget: &nimillm.RemoteTarget{ProviderType: target.Provider(), ProviderModelID: target.ProviderModelID(), RemoteModelCatalogID: target.RemoteModelCatalogID(), ConnectorID: connectorRecord.ConnectorID},
-		voiceTarget:   &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{ConnectorID: connectorRecord.ConnectorID, RemoteModelCatalogID: target.RemoteModelCatalogID(), ProviderModelID: target.ProviderModelID(), Provider: target.Provider()}},
-		connector:     connectorRecord, defaults: defaults, request: request, mapped: mapped, driver: driver,
-		resolution: resolution, traceID: assembly.TraceID, appID: assembly.AppID, accountID: assembly.AccountID,
-		resolvedAssembly: clonedAssembly,
+		implementation:         implementation,
+		cloudTarget:            cloudTarget,
+		target:                 target,
+		wireDialect:            wireDialect,
+		targetSynthesisModelID: targetSynthesisModelID,
+		voiceTarget:            &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{ConnectorID: connectorRecord.ConnectorID, ProviderModelID: modelID, Provider: provider, ProviderBindingID: providerBindingID}},
+		connector:              connectorRecord,
+		defaults:               defaults,
+		request:                request,
+		extensions:             extensions,
+		resolution:             resolution,
+		traceID:                assembly.TraceID,
+		appID:                  assembly.AppID,
+		accountID:              assembly.AccountID,
+		jobID:                  jobID,
+		resolvedAssembly:       clonedAssembly,
 	}, nil
 }
 
-func (s *Service) normalizeVoiceWorkflowRequestTargetModelID(
+func (s *Service) resolveVoiceTargetSynthesisModelID(
 	ctx context.Context,
-	req *runtimev1.SubmitScenarioJobRequest,
+	head *runtimev1.ScenarioRequestHead,
 	resolution catalog.ResolveVoiceWorkflowResult,
-) *runtimev1.SubmitScenarioJobRequest {
-	if s == nil || s.speechCatalog == nil || req == nil || req.GetSpec() == nil {
-		return req
-	}
+	fallbackModelID string,
+) string {
 	provider := strings.TrimSpace(resolution.Provider)
-	if provider == "" {
-		return req
-	}
-	subjectUserID := scenarioTargetSubjectUserID(ctx, req.GetHead())
-	normalize := func(value string) string {
-		trimmed := strings.TrimSpace(value)
-		if trimmed == "" {
-			return ""
+	if s != nil && head != nil {
+		if _, synthIntent, err := s.captureScenarioExecutionIntent(ctx, head, aicapabilities.AudioSynthesize); err == nil &&
+			synthIntent.IsAIConfigCloud() &&
+			strings.EqualFold(strings.TrimSpace(synthIntent.Provider()), provider) {
+			if modelID := strings.TrimSpace(synthIntent.ModelID()); modelID != "" {
+				if s.speechCatalog != nil && provider != "" {
+					if resolved := strings.TrimSpace(s.speechCatalog.ResolveAPIModelID(provider, modelID)); resolved != "" {
+						return resolved
+					}
+				}
+				return modelID
+			}
 		}
-		resolved := strings.TrimSpace(s.speechCatalog.ResolveAPIModelIDForSubject(subjectUserID, provider, trimmed))
-		if resolved == "" {
-			return trimmed
-		}
-		return resolved
 	}
-	creation := req.GetSpec().GetVoiceCreate()
-	if creation == nil {
-		return req
+	if apiModelID := strings.TrimSpace(resolution.APIModelID); apiModelID != "" {
+		return apiModelID
 	}
-	current := strings.TrimSpace(creation.GetTargetModelId())
-	normalized := normalize(current)
-	if normalized == "" || normalized == current {
-		return req
+	if modelID := strings.TrimSpace(resolution.ModelID); modelID != "" {
+		return modelID
 	}
-	cloned := cloneSubmitScenarioJobRequest(req)
-	if cloned == nil || cloned.GetSpec().GetVoiceCreate() == nil {
-		return req
-	}
-	cloned.GetSpec().GetVoiceCreate().TargetModelId = normalized
-	return cloned
+	return strings.TrimSpace(fallbackModelID)
 }
 
 func voiceWorkflowResolutionError(err error) error {
@@ -367,22 +495,109 @@ func voiceWorkflowResolutionError(err error) error {
 	}
 }
 
-func (s *Service) executeCapturedCloudVoiceWorkflow(ctx context.Context, effective *cloudVoiceWorkflowEffectiveInputs) (capabilitydriver.CloudVoiceWorkflowResult, error) {
-	if s == nil || effective == nil || effective.driver == nil || s.remoteMediaHost == nil {
-		return capabilitydriver.CloudVoiceWorkflowResult{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+func buildCloudVoiceCreateDialectRequest(effective *cloudVoiceWorkflowEffectiveInputs) *nimillm.VoiceCreateRequest {
+	req := &nimillm.VoiceCreateRequest{
+		TargetSynthesisModelID: effective.targetSynthesisModelID,
 	}
-	response, err := s.remoteMediaHost.ExecuteVoiceWorkflow(ctx, effective.connector, effective.target, effective.mapped, effective.dispatchAudit())
-	// Known created handles stay private even when a later adapter, audit or
-	// normalization check fails; the publication owner must decide cleanup.
-	known := capabilitydriver.CloudVoiceWorkflowResult{ProviderVoiceRef: response.ProviderVoiceRef}
+	if effective.extensions != nil && len(effective.extensions.GetFields()) > 0 {
+		opts := make(map[string]string, len(effective.extensions.GetFields())+1)
+		for k, v := range effective.extensions.GetFields() {
+			if v != nil {
+				opts[k] = strings.TrimSpace(fmt.Sprint(v.AsInterface()))
+			}
+		}
+		if len(opts) > 0 {
+			req.Options = opts
+		}
+	}
+	if family := strings.TrimSpace(effective.resolution.WorkflowFamily); family != "" {
+		if req.Options == nil {
+			req.Options = map[string]string{}
+		}
+		if _, exists := req.Options["voice_contract"]; !exists {
+			req.Options["voice_contract"] = family
+		}
+	}
+	if creation := effective.request.GetSpec().GetVoiceCreate(); creation != nil {
+		switch src := creation.GetSource().(type) {
+		case *runtimev1.VoiceCreateScenarioSpec_ReferenceAudio:
+			req.WorkflowKind = nimillm.VoiceWorkflowReferenceAudio
+			if src.ReferenceAudio != nil {
+				req.DisplayName = src.ReferenceAudio.GetPreferredName()
+				req.PreviewText = src.ReferenceAudio.GetText()
+				if hints := src.ReferenceAudio.GetLanguageHints(); len(hints) > 0 {
+					req.Language = strings.TrimSpace(hints[0])
+				}
+			}
+		case *runtimev1.VoiceCreateScenarioSpec_TextDescription:
+			req.WorkflowKind = nimillm.VoiceWorkflowTextDescription
+			if src.TextDescription != nil {
+				req.DisplayName = src.TextDescription.GetPreferredName()
+				req.Description = src.TextDescription.GetInstructionText()
+				req.PreviewText = src.TextDescription.GetPreviewText()
+				req.Language = src.TextDescription.GetLanguage()
+			}
+		}
+	}
+	return req
+}
+
+func (s *Service) openCloudVoiceResolvedInputs(effective *cloudVoiceWorkflowEffectiveInputs) (mediacustody.ResolvedMedia, bool, error) {
+	if effective == nil {
+		return mediacustody.NewEmptyCapturedSet(), true, nil
+	}
+	if effective.capturedMedia != nil {
+		return effective.capturedMedia, false, nil
+	}
+	if effective.resolvedAssembly != nil && len(effective.resolvedAssembly.Inputs) > 0 {
+		jobID := strings.TrimSpace(effective.jobID)
+		if jobID == "" && strings.TrimSpace(effective.connector.CredentialCustodyRef) != "" {
+			if derived, err := connector.JobIDForCredentialCustodyRef(effective.connector.CredentialCustodyRef); err == nil {
+				jobID = derived
+			}
+		}
+		if jobID == "" {
+			for _, in := range effective.resolvedAssembly.Inputs {
+				if strings.TrimSpace(in.CustodyBodyID) != "" {
+					return nil, false, fmt.Errorf("Cloud voice job identity is missing for JobBodyStore rehydration")
+				}
+			}
+		}
+		owner := s.runtimeArtifactOwnerForJob(jobID, effective.request.GetHead())
+		media, err := s.openResolvedAssemblyMedia(jobID, effective.wireDialect, effective.resolvedAssembly.Inputs, owner)
+		if err != nil {
+			return nil, false, err
+		}
+		return media, true, nil
+	}
+	return mediacustody.NewEmptyCapturedSet(), true, nil
+}
+
+func (s *Service) executeCapturedCloudVoiceWorkflow(ctx context.Context, effective *cloudVoiceWorkflowEffectiveInputs) (remoteexecution.VoiceWorkflowResponse, error) {
+	if s == nil || effective == nil || s.remoteMediaHost == nil {
+		return remoteexecution.VoiceWorkflowResponse{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	voiceReq := buildCloudVoiceCreateDialectRequest(effective)
+	media, shouldClose, err := s.openCloudVoiceResolvedInputs(effective)
 	if err != nil {
-		return known, effective.driver.NormalizeReason(effective.target, err)
+		return remoteexecution.VoiceWorkflowResponse{}, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{
+			Message: "Cloud captured voice reference audio could not be rehydrated from JobBodyStore",
+		})
 	}
-	result, err := effective.driver.NormalizeVoiceWorkflowResponse(response)
+	if shouldClose {
+		defer func() { _ = media.Close() }()
+	}
+	response, err := s.remoteMediaHost.ExecuteVoiceWorkflow(ctx, effective.connector, effective.target, voiceReq, media, effective.dispatchAudit())
+	// Known created handles stay private even when a later audit/output check fails;
+	// the publication owner must decide cleanup.
+	known := remoteexecution.VoiceWorkflowResponse{ProviderVoiceRef: response.ProviderVoiceRef}
 	if err != nil {
-		return known, cloudMediaDriverError(effective.target.CapabilityContract(), err)
+		return known, err
 	}
-	return result, nil
+	if strings.TrimSpace(response.ProviderVoiceRef) == "" {
+		return known, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+	}
+	return response, nil
 }
 
 func (s *Service) auditCloudVoiceWorkflowCapture(effective *cloudVoiceWorkflowEffectiveInputs) error {
@@ -400,7 +615,8 @@ func (s *Service) auditCloudVoiceWorkflowCapture(effective *cloudVoiceWorkflowEf
 		"implementation_id":     effective.implementation.GetImplementationId(),
 		"driver_id":             effective.implementation.GetDriverId(),
 		"driver_dialect":        effective.implementation.GetDriverDialect(),
-		"provider_model_target": effective.rawTarget.AsMap(),
+		"wire_dialect":          effective.wireDialect,
+		"provider_model_target": cloudTargetAuditMap(effective.cloudTarget),
 		"connector_id":          effective.connector.ConnectorID,
 		"request_sha256":        "sha256:" + hex.EncodeToString(digest[:]),
 		"request_size_bytes":    len(raw),

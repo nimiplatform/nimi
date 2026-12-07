@@ -178,5 +178,5 @@ func (s *Service) reconcileUnpublishedVoiceDeletes(ctx context.Context, appID, s
 }
 
 func sameStagedVoiceResult(existing, draft *runtimev1.VoiceAsset, target, storedTarget *runtimeidentity.Target, binding, storedBinding *voiceAssetCloudBinding, handle string) bool {
-	return existing != nil && existing.GetStatus() == runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_UNSPECIFIED && existing.GetAppId() == draft.GetAppId() && existing.GetSubjectUserId() == draft.GetSubjectUserId() && existing.GetProviderVoiceRef() == handle && runtimeidentity.Equal(target, storedTarget) && binding != nil && storedBinding != nil && binding.ConnectorID == storedBinding.ConnectorID && proto.Equal(binding.Implementation, storedBinding.Implementation) && proto.Equal(binding.ProviderModelTarget, storedBinding.ProviderModelTarget)
+	return existing != nil && existing.GetStatus() == runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_UNSPECIFIED && existing.GetAppId() == draft.GetAppId() && existing.GetSubjectUserId() == draft.GetSubjectUserId() && existing.GetProviderVoiceRef() == handle && runtimeidentity.Equal(target, storedTarget) && binding != nil && storedBinding != nil && binding.ConnectorID == storedBinding.ConnectorID && proto.Equal(binding.Implementation, storedBinding.Implementation) && proto.Equal(binding.CloudTarget, storedBinding.CloudTarget)
 }

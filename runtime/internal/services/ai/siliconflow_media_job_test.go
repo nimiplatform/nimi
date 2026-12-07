@@ -12,11 +12,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
+	"strings"
 	"sync/atomic"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -32,7 +32,7 @@ func TestSiliconFlowFiniteMediaNativeJobs(t *testing.T) {
 	}
 	wav := mistralVoiceServiceWAV()
 	for _, tc := range []struct{ model, format string }{
-		{"OpenMOSS-Team/MOSS-Image", ""}, {"Qwen/Qwen-Image", ""}, {capabilitydriver.SiliconFlowImageEditModel, ""},
+		{"OpenMOSS-Team/MOSS-Image", ""}, {"Qwen/Qwen-Image", ""}, {"Qwen/Qwen-Image-Edit-2509", ""},
 		{"FunAudioLLM/CosyVoice2-0.5B", "wav"}, {"FunAudioLLM/CosyVoice2-0.5B", "mp3"},
 		{"fnlp/MOSS-TTSD-v0.5", "wav"}, {"fnlp/MOSS-TTSD-v0.5", "mp3"},
 		{"FunAudioLLM/SenseVoiceSmall", ""}, {"TeleAI/TeleSpeechASR", ""},
@@ -104,7 +104,7 @@ func TestSiliconFlowFiniteMediaNativeJobs(t *testing.T) {
 					if body["prompt"] != "A blue cup" || body["negative_prompt"] != "letters" || body["seed"] == nil || body["batch_size"] != nil || body["n"] != nil || body["response_format"] != nil {
 						t.Error("native image payload", body)
 					}
-					if tc.model == capabilitydriver.SiliconFlowImageEditModel {
+					if tc.model == "Qwen/Qwen-Image-Edit-2509" {
 						if body["image_size"] != nil || body["image"] != "https://example.com/1.png" || body["image2"] != "https://example.com/2.png" || body["image3"] != "https://example.com/3.png" {
 							t.Error("edit inputs", body)
 						}
@@ -130,22 +130,27 @@ func TestSiliconFlowFiniteMediaNativeJobs(t *testing.T) {
 			request := &runtimev1.SubmitScenarioJobRequest{Head: &runtimev1.ScenarioRequestHead{AppId: "app-1", SubjectUserId: "user-001"}}
 			capability := "image.generate"
 			switch {
-			case capabilitydriver.IsSiliconFlowImageModel(tc.model):
+			case strings.Contains(strings.ToLower(tc.model), "image") || strings.Contains(strings.ToLower(tc.model), "flux") || strings.Contains(strings.ToLower(tc.model), "kolors"):
 				request.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE
 				s := &runtimev1.ImageGenerateScenarioSpec{Prompt: "A blue cup", NegativePrompt: "letters", Size: "256x256", Seed: proto.Int64(123)}
-				if tc.model == capabilitydriver.SiliconFlowImageEditModel {
+				if tc.model == "Qwen/Qwen-Image-Edit-2509" {
 					s.Size = ""
-					s.ReferenceImages = []string{"https://example.com/1.png", "https://example.com/2.png", "https://example.com/3.png"}
+					s.Inputs = []*runtimev1.MediaInputItem{
+						mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/1.png"),
+						mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/2.png"),
+						mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/3.png"),
+					}
 				}
 				request.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{ImageGenerate: s}}
-			case capabilitydriver.IsSiliconFlowSpeechModel(tc.model):
+			case strings.Contains(strings.ToLower(tc.model), "cosyvoice") || strings.Contains(strings.ToLower(tc.model), "fish") || strings.Contains(strings.ToLower(tc.model), "tts") || strings.Contains(strings.ToLower(tc.model), "mochi"):
 				capability = "audio.synthesize"
 				request.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE
 				request.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechSynthesize{SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{Text: "  A short sentence.\n", AudioFormat: tc.format, SampleRateHz: proto.Int32(rate), Speed: proto.Float32(1.25), VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: tc.model + ":alex"}}}}}
 			default:
 				capability = "audio.transcribe"
 				request.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE
-				request.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: wav}}}}}
+				audioItem := seedAudioInputArtifactForTest(t, f.service, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, request.Head, "", "siliconflow-asr-wav", "audio/wav", wav)
+				request.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", Inputs: []*runtimev1.MediaInputItem{audioItem}}}}
 			}
 			bad := proto.Clone(request).(*runtimev1.SubmitScenarioJobRequest)
 			switch capability {
@@ -201,10 +206,9 @@ func TestSiliconFlowProtectedOwnedImageNativeRequest(t *testing.T) {
 	}))
 	defer server.Close()
 	endpoint = server.URL
-	f := newManagedCloudScenarioTestFixture(t, "siliconflow", capabilitydriver.SiliconFlowImageEditModel, endpoint+"/v1", Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "siliconflow", "Qwen/Qwen-Image-Edit-2509", endpoint+"/v1", Config{AllowLoopbackEndpoint: true})
 	intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 	intent.CapabilityContract = "image.generate"
-	intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.image.generate.siliconflow", DriverId: "nimi.runtime.driver.siliconflow", DriverDialect: "provider/media-v1"}
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("nimi.realm-persona-studio", intent)); err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +219,7 @@ func TestSiliconFlowProtectedOwnedImageNativeRequest(t *testing.T) {
 	foreign.RegisteredAppSubject = "other-app"
 	putImageArtifactRecordForTest(t, f.service, "foreign", &foreign, "image/png", picture)
 	request := func(id string) *runtimev1.SubmitLocalAppScenarioJobRequest {
-		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "a blue cup", ReferenceImageArtifactId: id}}}
+		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "a blue cup", Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, id)}}}}
 	}
 	if _, err := f.service.SubmitLocalAppScenarioJob(ctx, request("foreign")); err == nil {
 		t.Fatal("foreign image admitted")

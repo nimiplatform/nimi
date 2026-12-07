@@ -108,29 +108,36 @@ func (s *scenarioJobStore) admitMusicRecoveryLocked(extraBytes int64, jobSlot bo
 	return nil
 }
 
-// Inline execution payloads remain charged while their durable Job capture exists.
-// Cloud voice requests already contain the encoded reference; count those exact bytes.
+// Captured input custody bytes remain charged while their durable Job capture exists.
+// Cloud voice requests still carry the proto reference; count those exact bytes.
 func musicCapturedInputBytes(assembly *localResolvedAssembly, cloud *cloudResolvedAssembly) int64 {
 	var result int64
 	if assembly != nil && assembly.Request.Kind == "music.generate" {
-		result += int64((len(assembly.Request.BinaryInput) + 2) / 3 * 4)
-	}
-	if cloud != nil && cloud.MusicReference != nil {
-		if len(cloud.MusicReference.Bytes) > 0 {
-			result += int64((len(cloud.MusicReference.Bytes) + 2) / 3 * 4)
-		} else {
-			result += cloud.MusicReference.SizeBytes
+		for _, in := range assembly.Inputs {
+			if in.SizeBytes > 0 {
+				result += in.SizeBytes
+			}
 		}
 	}
-	if cloud != nil && cloud.MusicVideoReference != nil {
-		if len(cloud.MusicVideoReference.Bytes) > 0 {
-			result += int64((len(cloud.MusicVideoReference.Bytes) + 2) / 3 * 4)
-		} else {
-			result += cloud.MusicVideoReference.SizeBytes
+	if cloud != nil {
+		for _, in := range cloudInputsForSlot(cloud, cloudSlotMusicReference) {
+			if in.SizeBytes > 0 {
+				result += in.SizeBytes
+			}
 		}
-	}
-	if cloud != nil && cloud.RequestKind == cloudResolvedRequestVoiceWorkflow {
-		result += int64(len(cloud.Request))
+		for _, in := range cloudInputsForSlot(cloud, cloudSlotMusicVideoReference) {
+			if in.SizeBytes > 0 {
+				result += in.SizeBytes
+			}
+		}
+		if cloud.RequestKind == cloudResolvedRequestVoiceWorkflow {
+			result += int64(len(cloud.Request))
+			for _, in := range cloudInputsForSlot(cloud, cloudSlotVoiceReferenceAudio) {
+				if in.SizeBytes > 0 {
+					result += in.SizeBytes
+				}
+			}
+		}
 	}
 	return result
 }
@@ -141,6 +148,11 @@ func musicRecoveryOutputReservation(submission *localAppMusicSubmission, cloud *
 	bound := submission.ReservedBytes
 	if cloud != nil && cloud.RequestKind == cloudResolvedRequestVoiceWorkflow {
 		bound -= int64(len(cloud.Request))
+		for _, in := range cloudInputsForSlot(cloud, cloudSlotVoiceReferenceAudio) {
+			if in.SizeBytes > 0 {
+				bound -= in.SizeBytes
+			}
+		}
 	}
 	return max(int64(0), bound)
 }

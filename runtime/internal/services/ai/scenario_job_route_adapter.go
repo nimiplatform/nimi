@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
@@ -68,16 +69,11 @@ type scenarioJobRouteAdapter interface {
 	// UNKNOWN until explicit dispatch-intent / receipt persistence).
 	AcceptsExecutionOnRunning() bool
 
-	// ValidateNativeReceiptBind validates route ownership and receipt format when
-	// binding a live task receipt to record. Routes with keyless endpoints do not
-	// need to require a Cloud connector or API key custody reference.
-	ValidateNativeReceiptBind(record *scenarioJobRecord, receipt *nimillm.NativeTaskReceipt) error
-
 	// ValidatePersistedReceiptAndResult validates route-specific persisted
-	// receipt and staged native result invariants.
+	// receipt and staged async result invariants.
 	ValidatePersistedReceiptAndResult(record *scenarioJobRecord) error
 
-	// ValidateNativeResult validates a staged NativeTaskObservation for record.
+	// ValidateNativeResult validates a staged AsyncTaskObservation for record.
 	ValidateNativeResult(record *scenarioJobRecord) error
 
 	// HasRecoveryHandle reports whether record holds a remote execution handle
@@ -460,10 +456,6 @@ func (localScenarioJobRouteAdapter) AcceptsExecutionOnRunning() bool {
 	return true
 }
 
-func (localScenarioJobRouteAdapter) ValidateNativeReceiptBind(_ *scenarioJobRecord, _ *nimillm.NativeTaskReceipt) error {
-	return fmt.Errorf("native receipt is not supported for Local ScenarioJob")
-}
-
 func (localScenarioJobRouteAdapter) ValidatePersistedReceiptAndResult(record *scenarioJobRecord) error {
 	if record.nativeResult != nil {
 		return fmt.Errorf("native result is not supported for Local ScenarioJob")
@@ -542,7 +534,7 @@ func (cloudScenarioJobRouteAdapter) Submit(
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE:
 		return s.submitCloudVoiceWorkflowJob(ctx, req, ignored)
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE:
-		if req.GetSpec().GetImageGenerate().GetControlImage() != nil {
+		if len(capabilitydriver.ImageSpecControlInputs(req.GetSpec().GetImageGenerate())) > 0 {
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 		}
 		return s.submitScenarioAsyncJob(ctx, req, mode, ignored)
@@ -609,12 +601,12 @@ func (cloudScenarioJobRouteAdapter) AcceptsExecutionOnRunning() bool {
 	return false
 }
 
-func (cloudScenarioJobRouteAdapter) ValidateNativeReceiptBind(record *scenarioJobRecord, receipt *nimillm.NativeTaskReceipt) error {
-	if err := nimillm.ValidateNativeTaskReceipt(receipt); err != nil {
+func (cloudScenarioJobRouteAdapter) validateAsyncReceiptBind(record *scenarioJobRecord, receipt *nimillm.AsyncTaskReceipt) error {
+	if err := nimillm.ValidateAsyncTaskReceiptShape(receipt); err != nil {
 		return err
 	}
 	if record.job.GetExecutionMode() != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB || record.cloudAssembly == nil || record.cloudAssembly.CredentialCustodyRef == "" {
-		return fmt.Errorf("native receipt has no captured Cloud Job owner")
+		return fmt.Errorf("async receipt has no captured Cloud Job owner")
 	}
 	return nil
 }
@@ -626,11 +618,11 @@ func (cloudScenarioJobRouteAdapter) ValidatePersistedReceiptAndResult(record *sc
 	if record.nativeReceipt == nil || record.nativeReceiptPending {
 		return nil
 	}
-	if err := nimillm.ValidateNativeTaskReceipt(record.nativeReceipt); err != nil {
+	if err := nimillm.ValidateAsyncTaskReceiptShape(record.nativeReceipt); err != nil {
 		return err
 	}
 	if record.job.GetExecutionMode() != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB || record.cloudAssembly == nil {
-		return fmt.Errorf("native receipt has no captured Cloud Job owner")
+		return fmt.Errorf("async receipt has no captured Cloud Job owner")
 	}
 	return validatePersistedNativeReceiptDispatchFacts(record.job)
 }
@@ -664,7 +656,7 @@ func (cloudScenarioJobRouteAdapter) AfterCancel(ctx context.Context, s *Service,
 		return job
 	}
 	jobID := strings.TrimSpace(job.GetJobId())
-	if receipt := s.scenarioJobs.originalNativeReceipt(jobID); receipt != nil && receipt.Adapter == nimillm.AdapterGeminiOmniVideo {
+	if receipt := s.scenarioJobs.originalNativeReceipt(jobID); receipt != nil && receipt.DialectID == nimillm.DialectGeminiOmniVideo {
 		if cleanupErr := s.observeScenarioNativeJob(ctx, jobID); cleanupErr != nil && s.logger != nil {
 			s.logger.Warn("Gemini resource cleanup could not be admitted after cancellation", "job_id", jobID, "error", cleanupErr)
 		}

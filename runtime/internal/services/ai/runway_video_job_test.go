@@ -87,12 +87,8 @@ func TestRunwayProtectedVideoExactModesAndOwnedFrames(t *testing.T) {
 					} else if b["promptText"] != "A blue cup rotates." {
 						t.Error("prompt changed")
 					}
-					if tc.model == "gen4.5" {
-						if b["outputFormat"] != "mp4" {
-							t.Error("unrequested delivery format")
-						}
-					} else if b["outputFormat"] != nil {
-						t.Error("Turbo received unknown format control")
+					if b["outputFormat"] != nil {
+						t.Error("unrequested delivery format", b["outputFormat"])
 					}
 					if tc.image {
 						frames, ok := b["promptImage"].([]any)
@@ -131,28 +127,27 @@ func TestRunwayProtectedVideoExactModesAndOwnedFrames(t *testing.T) {
 			f.service.requireJobWorkAuthority = true
 			intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 			intent.CapabilityContract = "video.generate"
-			intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.video.generate.runway", DriverId: "nimi.runtime.driver.runway", DriverDialect: "provider/media-v1"}
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.runway", intent)); err != nil {
 				t.Fatal(err)
 			}
 			decision := func(op accountservice.LocalAppOperation, cap string) context.Context {
 				return accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.runway", RegisteredAppSubject: "runway-subject", Operation: op, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: cap})
 			}
-			s := &runtimev1.LocalAppVideoGenerateJobSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "A blue cup rotates.", Options: &runtimev1.LocalAppVideoGenerationOptions{DurationSec: proto.Int32(2), Ratio: "1280:720", Seed: proto.Int64(0)}}
+			s := &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "A blue cup rotates.", Options: &runtimev1.VideoGenerationOptions{DurationSeconds: proto.Int32(2), Ratio: "1280:720", Seed: proto.Int64(0)}}
 			if tc.emptyPrompt {
 				s.Prompt = ""
-				s.Options.DurationSec = nil
+				s.Options.DurationSeconds = nil
 			}
 			if tc.image {
 				s.Mode = runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME
 				if tc.url {
-					s.Content = []*runtimev1.VideoContentItem{{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_IMAGE_URL, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME, ImageUrl: &runtimev1.VideoContentImageURL{Url: "https://example.com/frame.png"}}}
+					s.Inputs = []*runtimev1.MediaInputItem{mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/frame.png")}
 				} else {
 					asset, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: picture.Bytes(), MimeType: "image/png"})
 					if err != nil {
 						t.Fatal(err)
 					}
-					s.Content = []*runtimev1.VideoContentItem{{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME, ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: asset.ArtifactId}}}
+					s.Inputs = []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, asset.ArtifactId)}
 				}
 			}
 			request := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: s}}
@@ -164,7 +159,12 @@ func TestRunwayProtectedVideoExactModesAndOwnedFrames(t *testing.T) {
 			}
 			bad = proto.Clone(request).(*runtimev1.SubmitLocalAppScenarioJobRequest)
 			bad.GetVideoGenerate().Options.Ratio = "not-a-ratio"
-			if _, err := f.service.SubmitLocalAppScenarioJob(submit, bad); err == nil || creates.Load() != 0 {
+			if badRes, err := f.service.SubmitLocalAppScenarioJob(submit, bad); err == nil {
+				badJob := waitForScenarioJobTerminalForLocalTextTest(t, f.service, badRes.GetJob().GetJobId())
+				if badJob.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED || creates.Load() != 0 {
+					t.Fatal("runway dialect dispatched an unknown ratio", badJob, creates.Load())
+				}
+			} else if creates.Load() != 0 {
 				t.Fatal("model matrix accepted an unknown ratio", err)
 			}
 			if tc.image && !tc.url {
@@ -173,7 +173,7 @@ func TestRunwayProtectedVideoExactModesAndOwnedFrames(t *testing.T) {
 					t.Fatal(err)
 				}
 				bad = proto.Clone(request).(*runtimev1.SubmitLocalAppScenarioJobRequest)
-				bad.GetVideoGenerate().Content[0].ArtifactRef.ArtifactId = oversized.ArtifactId
+				bad.GetVideoGenerate().Inputs[0].Ref.Source = &runtimev1.MediaInputRef_ArtifactId{ArtifactId: oversized.ArtifactId}
 				if _, err := f.service.SubmitLocalAppScenarioJob(submit, bad); err == nil {
 					t.Fatal("oversized encoded carrier admitted")
 				} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_ARTIFACT_TOO_LARGE {

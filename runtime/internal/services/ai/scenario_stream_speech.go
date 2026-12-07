@@ -7,8 +7,8 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/rpcctx"
 	"github.com/nimiplatform/nimi/runtime/internal/usagemetrics"
 	"google.golang.org/grpc"
@@ -143,18 +143,20 @@ func streamSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenarioReq
 				"error", projected,
 			)
 		}
+		reasonCode := reasonCodeFromStreamError(projected)
 		return send(&runtimev1.StreamScenarioEvent{
 			EventType: runtimev1.StreamEventType_STREAM_EVENT_FAILED,
 			Payload: &runtimev1.StreamScenarioEvent_Failed{Failed: &runtimev1.ScenarioStreamFailed{
-				ReasonCode:   reasonCodeFromStreamError(projected),
+				ReasonCode:   reasonCode,
 				ActionHint:   actionHintFromStreamError(projected),
 				Interruption: executionInterruptionFromError(projected),
+				Diagnostic:   scenarioJobDiagnostic(projected, reasonCode),
 			}},
 		})
 	}
 
 	voiceOutputMode := runtimev1.VoiceOutputMode_VOICE_OUTPUT_MODE_SIMULATED_STREAM
-	if effective.streamMode() == capabilitydriver.CloudMediaStreamNative {
+	if effective.streamMode() == cloudMediaStreamNative {
 		voiceOutputMode = runtimev1.VoiceOutputMode_VOICE_OUTPUT_MODE_NATIVE_STREAM
 	}
 	if err := send(&runtimev1.StreamScenarioEvent{
@@ -168,7 +170,7 @@ func streamSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenarioReq
 		return err
 	}
 
-	result, err := s.streamCapturedCloudSpeech(requestCtx, effective, func(chunk capabilitydriver.CloudMediaStreamChunk) error {
+	result, err := s.streamCapturedCloudSpeech(requestCtx, effective, func(chunk remoteexecution.MediaStreamChunk) error {
 		if firstPacketSeen.CompareAndSwap(false, true) {
 			markImmediatePartialOutput(requestCtx)
 		}
@@ -191,11 +193,8 @@ func streamSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenarioReq
 		return failAndStop(err)
 	}
 
-	if effective.streamMode() == capabilitydriver.CloudMediaStreamNative && !firstPacketSeen.Load() {
-		return failAndStop(grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
-	}
-	if effective.streamMode() == capabilitydriver.CloudMediaStreamSimulated {
-		if len(result.Artifacts) == 0 || result.Artifacts[0] == nil {
+	if !firstPacketSeen.Load() {
+		if len(result.Artifacts) == 0 || result.Artifacts[0] == nil || len(result.Artifacts[0].GetBytes()) == 0 {
 			return failAndStop(grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 		}
 		artifact := result.Artifacts[0]
@@ -205,10 +204,7 @@ func streamSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenarioReq
 			mimeType = "application/octet-stream"
 		}
 		for offset := 0; offset < len(payload); offset += defaultSpeechStreamChunkSize {
-			end := offset + defaultSpeechStreamChunkSize
-			if end > len(payload) {
-				end = len(payload)
-			}
+			end := min(offset+defaultSpeechStreamChunkSize, len(payload))
 			if firstPacketSeen.CompareAndSwap(false, true) {
 				markImmediatePartialOutput(requestCtx)
 			}
@@ -242,7 +238,7 @@ func streamSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenarioReq
 		Payload: &runtimev1.StreamScenarioEvent_Completed{Completed: &runtimev1.ScenarioStreamCompleted{
 			FinishReason:    finish,
 			Usage:           result.Usage,
-			StreamSimulated: effective.streamMode() == capabilitydriver.CloudMediaStreamSimulated,
+			StreamSimulated: effective.streamMode() == cloudMediaStreamSimulated,
 		}},
 	})
 }

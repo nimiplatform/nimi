@@ -17,7 +17,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
-	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -60,30 +59,17 @@ func TestCloudEmbedExecutionUsesCapturedAIConfigConnectorWithoutFallback(t *test
 		CloudProviders:        map[string]nimillm.ProviderCredentials{},
 		AllowLoopbackEndpoint: true,
 	})
-	catalog, err := aicatalog.NewResolver(aicatalog.ResolverConfig{CustomDir: t.TempDir()})
+	catalog, err := aicatalog.NewResolver(aicatalog.ResolverConfig{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	fixture.service.speechCatalog = catalog
 	fixture.connectorService.SetModelCatalogResolver(catalog)
-	target, err := structpb.NewStruct(map[string]any{
-		"provider":             "openai",
-		"providerModelId":      fixture.descriptor.GetProviderModelId(),
-		"remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	config := appAIConfig("app.embed", &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.embed",
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: fixture.connectorID,
-			Implementation: &runtimev1.CapabilityImplementationIdentity{
-				ImplementationId: "cloud.text.embed.openai",
-				DriverId:         "nimi.runtime.driver.openai",
-				DriverDialect:    "openai/embeddings/v1",
-			},
-			ProviderModelTarget: target,
+			Target:       cloudModelTargetForDescriptor(fixture.descriptor, "text.embed"),
 		}},
 	})
 	ctx := scenarioJobUserContext("app.embed", "user-001")
@@ -94,7 +80,7 @@ func TestCloudEmbedExecutionUsesCapturedAIConfigConnectorWithoutFallback(t *test
 		Head:          &runtimev1.ScenarioRequestHead{AppId: "app.embed", SubjectUserId: "user-001", TimeoutMs: 10_000},
 		ScenarioType:  runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED,
 		ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_SYNC,
-		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextEmbed{TextEmbed: &runtimev1.TextEmbedScenarioSpec{Purpose: runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_DOCUMENT,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextEmbed{TextEmbed: &runtimev1.TextEmbedScenarioSpec{
 			Inputs: []string{" first ", "second"},
 		}}},
 	}
@@ -117,69 +103,16 @@ func TestCloudEmbedExecutionUsesCapturedAIConfigConnectorWithoutFallback(t *test
 	}
 	spaceID := response.GetOutput().GetTextEmbed().GetSpaceId()
 
-	// Under RST-02, a chat-only catalog_version / overlay update must NOT
-	// invalidate an unrelated embedding target or change its embedding space.
-	_, err = fixture.connectorService.UpsertModelCatalogProvider(fixture.context, &runtimev1.UpsertModelCatalogProviderRequest{
-		Provider: "openai",
-		Yaml: `version: 1
-provider: openai
-catalog_version: chat-only-update
-models:
-  - provider: openai
-    model_id: additional-chat-model
-    model_type: chat
-    updated_at: "2026-09-13"
-    capabilities: [text.generate]
-    pricing:
-      unit: token
-      input: "unknown"
-      output: "unknown"
-      currency: USD
-      as_of: "2026-09-13"
-      notes: chat catalog fixture
-    source_ref:
-      url: https://example.com/chat-model
-      retrieved_at: "2026-09-13"
-      note: chat catalog fixture
-voices: []
-`,
-	})
-	if err != nil {
-		t.Fatalf("update chat catalog: %v", err)
-	}
-	descriptor := connectorModelDescriptorForAITest(t, fixture.connectorService, fixture.context, fixture.connectorID, "text-embedding-3-small")
-	if descriptor.GetRemoteModelCatalogId() != fixture.descriptor.GetRemoteModelCatalogId() {
-		t.Fatalf("chat-only catalog update changed remoteModelCatalogId: before=%q after=%q", fixture.descriptor.GetRemoteModelCatalogId(), descriptor.GetRemoteModelCatalogId())
-	}
-	response, err = fixture.service.ExecuteScenario(ctx, request)
-	if err != nil {
-		t.Fatalf("embed after chat-only catalog update: %v", err)
-	}
-	if got := response.GetOutput().GetTextEmbed().GetSpaceId(); got != spaceID {
-		t.Fatalf("chat-only catalog change invalidated embedding space: before=%q after=%q", spaceID, got)
-	}
-
-	// An actual connector endpoint change must still invalidate to AI_REMOTE_MODEL_CATALOG_STALE before dispatch.
-	if _, err := fixture.service.connStore.Update(fixture.connectorID, connector.ConnectorMutations{
-		Endpoint: proto.String(server.URL + "/v1"),
-	}); err != nil {
-		t.Fatalf("update connector endpoint: %v", err)
-	}
-	_, err = fixture.service.ExecuteScenario(ctx, request)
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE || calls.Load() != 2 {
-		t.Fatalf("endpoint-changed stale binding must fail before dispatch: calls=%d err=%v", calls.Load(), err)
-	}
-	descriptor = connectorModelDescriptorForAITest(t, fixture.connectorService, fixture.context, fixture.connectorID, "text-embedding-3-small")
-	target.Fields["remoteModelCatalogId"] = structpb.NewStringValue(descriptor.GetRemoteModelCatalogId())
+	// Recommitting the same canonical Cloud target preserves embedding space identity.
 	if err := overwriteAIConfigStoreForTest(ctx, fixture.service.aiConfigStore, "user-001", config); err != nil {
 		t.Fatalf("recommit embedding target: %v", err)
 	}
 	response, err = fixture.service.ExecuteScenario(ctx, request)
 	if err != nil {
-		t.Fatalf("embed after endpoint recommit: %v", err)
+		t.Fatalf("embed after recommit: %v", err)
 	}
-	if got := response.GetOutput().GetTextEmbed().GetSpaceId(); got == "" || got == spaceID {
-		t.Fatalf("endpoint change must produce a distinct embedding space: before=%q after=%q", spaceID, got)
+	if got := response.GetOutput().GetTextEmbed().GetSpaceId(); got != spaceID {
+		t.Fatalf("recommit invalidated embedding space: before=%q after=%q", spaceID, got)
 	}
 
 	failAuth.Store(true)
@@ -188,8 +121,8 @@ voices: []
 		t.Fatalf("embedding auth reason = %v present=%v err=%v", reason, ok, err)
 	}
 	failAuth.Store(false)
-	if calls.Load() != 4 {
-		t.Fatalf("provider calls = %d, want exactly four and no fallback dispatch", calls.Load())
+	if calls.Load() != 3 {
+		t.Fatalf("provider calls = %d, want exactly three and no fallback dispatch", calls.Load())
 	}
 }
 
@@ -225,10 +158,13 @@ func TestCloudEmbedNativeDimensionsCaptureOutputAndRestoreContract(t *testing.T)
 	}))
 	defer server.Close()
 	f := newManagedCloudScenarioTestFixture(t, "openai", "text-embedding-3-small", server.URL, Config{AllowLoopbackEndpoint: true})
-	target, _ := structpb.NewStruct(map[string]any{"provider": "openai", "providerModelId": f.descriptor.GetProviderModelId(), "remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId()})
-	config := appAIConfig("app.embed", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.embed", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-		ConnectorRef: f.connectorID, ProviderModelTarget: target,
-		Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.text.embed.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "openai/embeddings/v1"},
+	dimsDefault, err := structpb.NewStruct(map[string]any{"dimensions": 1536})
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := appAIConfig("app.embed", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.embed", Defaults: dimsDefault, Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+		ConnectorRef: f.connectorID,
+		Target:       cloudModelTargetForDescriptor(f.descriptor, "text.embed"),
 	}}})
 	ctx := scenarioJobUserContext("app.embed", "user-001")
 	if err := overwriteAIConfigStoreForTest(ctx, f.service.aiConfigStore, "user-001", config); err != nil {
@@ -324,7 +260,7 @@ func TestCloudEmbedNativeDimensionsCaptureOutputAndRestoreContract(t *testing.T)
 	f.service.speechCatalog = nil
 	restored, err := f.service.cloudEmbedEffectiveInputsFromResolvedAssembly(published)
 	f.service.speechCatalog = catalog
-	if err != nil || restored.dimension != 256 || *restored.mapped.Dimensions() != 256 {
+	if err != nil || restored.dimension != 256 || restored.request.GetDimensions() != 256 {
 		t.Fatalf("restore = %+v %v", restored, err)
 	}
 	tampered, err := cloneCloudResolvedAssembly(published)
@@ -350,7 +286,7 @@ func TestCloudEmbedNativeDimensionsCaptureOutputAndRestoreContract(t *testing.T)
 		OperationCapability: localappop.AppOperationIDScenarioExecute,
 	})
 	protectedRequest := &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{
-		TextEmbed: &runtimev1.LocalAppTextEmbedScenarioSpec{Inputs: []string{"hello"}, Dimensions: proto.Uint32(256)},
+		TextEmbed: &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"hello"}, Dimensions: proto.Uint32(256)},
 	}}
 	reportedUsage.Store(true)
 	response, err := f.service.ExecuteLocalAppScenario(protectedCtx, protectedRequest)
@@ -386,7 +322,7 @@ func TestTextEmbedLocalIntentExecutesSelectedLlamaDriver(t *testing.T) {
 		RecipeRevision:           "1",
 		DriverIdentity:           (&capabilitydriver.Identity{ImplementationID: capabilitydriver.LlamaEmbedImplementationID, DriverID: capabilitydriver.LlamaDriverID, DriverDialect: capabilitydriver.LlamaEmbedDriverDialect}).Proto(),
 		ModelContextWindowTokens: 8192, EmbeddingDimension: 2,
-		Requirements: []*runtimev1.LocalCapabilityRequirement{{
+		Requirements: []*capabilitydriver.LocalCapabilityRequirement{{
 			RequirementId: capabilitydriver.EmbeddingGGUFRequirementID,
 		}},
 		ExactBindings: []localexecution.ExactBinding{{EmbeddingInputProtocol: capabilitydriver.EmbeddingInputNativeV1,

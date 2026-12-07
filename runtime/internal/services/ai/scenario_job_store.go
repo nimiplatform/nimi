@@ -4,7 +4,6 @@ import (
 	"context"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -47,11 +46,6 @@ func (s *Service) SubmitScenarioJob(ctx context.Context, req *runtimev1.SubmitSc
 	}
 	defer releaseUnadoptedWork()
 	s.reconcileExpiredScenarioResources()
-	// Owner normalization cloned the request. Both Local and Cloud consume this
-	// canonical content before mode validation, idempotency and resource selection.
-	if video := req.GetSpec().GetVideoGenerate(); video != nil {
-		video.Content = capabilitydriver.VideoContentWithPrompt(video)
-	}
 	// Validate the route-neutral request before resolving any configured
 	// resource. An invalid request must not touch a Local Loadout or Cloud
 	// Connector merely to discover the error it already carries.
@@ -66,6 +60,11 @@ func (s *Service) SubmitScenarioJob(ctx context.Context, req *runtimev1.SubmitSc
 	ctx, intent, intentErr := s.resolveScenarioExecutionIntent(ctx, req.GetHead(), scenarioTargetCapability(req.GetScenarioType()))
 	if intentErr != nil {
 		return nil, intentErr
+	}
+	// Privacy redline: speech_transcribe.local_only = true must fail closed on
+	// non-Local targets before any capture or upstream dispatch (upstream_requests == 0).
+	if transcribe := req.GetSpec().GetSpeechTranscribe(); transcribe != nil && transcribe.GetLocalOnly() && !intent.IsLocal() {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
 	idempotencyScope, err := buildScenarioJobIdempotencyScope(ctx, req)
 	if err != nil {

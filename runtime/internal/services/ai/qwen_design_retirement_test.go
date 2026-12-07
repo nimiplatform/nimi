@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
-	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -34,7 +34,7 @@ func TestRetiredQwenTTSOptionsAndSavedConfigFailClosed(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, option := range options.GetCloudTargets().GetOptions() {
-				if option.GetProviderModelTarget().GetFields()["providerModelId"].GetStringValue() == model {
+				if option.GetTarget().GetModelId() == model {
 					t.Fatal("retired design is still offered by public AIConfig")
 				}
 			}
@@ -44,21 +44,40 @@ func TestRetiredQwenTTSOptionsAndSavedConfigFailClosed(t *testing.T) {
 				t.Fatal(err)
 			}
 			read, err := fixture.service.GetAppAIConfig(localAppAIConfigContext("user-001", appID, accountservice.LocalAppOperationAppAIConfigRead), &runtimev1.GetAppAIConfigRequest{})
-			if err != nil || len(read.GetEffectiveSelections()) != 1 || read.GetEffectiveSelections()[0].GetState() == runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
-				t.Fatalf("retired saved selection must not be ready: %v %v", read, err)
+			if err != nil || len(read.GetEffectiveSelections()) != 1 || read.GetEffectiveSelections()[0].GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
+				t.Fatalf("retired saved selection must project UNVERIFIED: %v %v", read, err)
 			}
 			ctx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{
 				AccountID: "user-001", AppID: appID, RegisteredAppSubject: "retired-design-principal", Operation: accountservice.LocalAppOperationScenarioJobSubmit,
 				AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDScenarioJobSubmit,
 			})
 			response, err := fixture.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{
-				Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VoiceCreate{VoiceCreate: &runtimev1.LocalAppVoiceCreateJobSpec{
-					Source: &runtimev1.LocalAppVoiceCreateJobSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator", PreviewText: "Hello from Nimi."}},
+				Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
+					Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator", PreviewText: "Hello from Nimi."}},
 				}},
 			})
-			assertLocalAppTextCandidateError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE)
-			if response != nil || calls.Load() != 0 {
-				t.Fatalf("retired selection published a job or reached provider: %v calls=%d", response, calls.Load())
+			if err != nil {
+				t.Fatalf("retired UNVERIFIED target must execute along wire dialect without catalog pre-block: %v", err)
+			}
+			getCtx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{
+				AccountID: "user-001", AppID: appID, RegisteredAppSubject: "retired-design-principal", Operation: accountservice.LocalAppOperationScenarioJobGet,
+				AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDScenarioJobGet,
+			})
+			var job *runtimev1.LocalAppScenarioJob
+			deadline := time.Now().Add(3 * time.Second)
+			for time.Now().Before(deadline) {
+				got, getErr := fixture.service.GetLocalAppScenarioJob(getCtx, &runtimev1.GetLocalAppScenarioJobRequest{JobId: response.GetJob().GetJobId()})
+				if getErr != nil {
+					t.Fatalf("GetLocalAppScenarioJob: %v", getErr)
+				}
+				job = got.GetJob()
+				if isTerminalScenarioJobStatus(job.GetStatus()) {
+					break
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			if job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED || calls.Load() != 1 {
+				t.Fatalf("expected provider HTTP 410 Gone failure without silent success: status=%s calls=%d", job.GetStatus(), calls.Load())
 			}
 		})
 	}
@@ -113,7 +132,6 @@ func retiredQwenTargetFixture(t *testing.T, model, endpoint string) managedCloud
 	t.Helper()
 	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.0-tts-plus", endpoint, Config{AllowLoopbackEndpoint: true})
 	fixture.descriptor.ProviderModelId = model
-	fixture.descriptor.RemoteModelCatalogId = "retired-dashscope-catalog-" + model
 	fixture.targetRef = cloudScenarioTargetRefForDescriptor(fixture.connectorID, fixture.descriptor)
 	return fixture
 }

@@ -2,9 +2,11 @@ package ai
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/color"
 	"image/png"
+	"strings"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -18,7 +20,7 @@ func TestOpenAISVGAuthorIsRequiredAndCapturedBeforeJob(t *testing.T) {
 	host := newControlledRemoteMediaHost(false)
 	f.service.remoteMediaHost = host
 	t.Cleanup(func() { closeOnce(host.release) })
-	request := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "A vector icon", OutputFormat: "svg"}}}
+	request := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "A vector icon", OutputFormat: "svg"}}}
 	if _, err := f.service.SubmitLocalAppScenarioJob(ctx, request); err == nil {
 		t.Fatal("missing author admitted")
 	}
@@ -32,14 +34,14 @@ func TestOpenAISVGAuthorIsRequiredAndCapturedBeforeJob(t *testing.T) {
 	var author *runtimev1.ConnectorSVGAuthor
 	for _, model := range models.Models {
 		if model.ProviderModelId == "gpt-6.1-sol" {
-			author = &runtimev1.ConnectorSVGAuthor{ProviderModelId: model.ProviderModelId, RemoteModelCatalogId: model.RemoteModelCatalogId}
+			author = &runtimev1.ConnectorSVGAuthor{ProviderModelId: model.ProviderModelId}
 		}
 	}
 	if author == nil {
 		t.Fatal("missing author candidate")
 	}
 	// Fixture setup: the Connector owner's independent test covers audited CRUD.
-	if _, err = f.service.connStore.Update(f.connectorID, connector.ConnectorMutations{ReplaceSVGAuthor: true, SVGAuthor: &connector.SVGAuthorConfig{ProviderModelID: author.ProviderModelId, RemoteModelCatalogID: author.RemoteModelCatalogId}}); err != nil {
+	if _, err = f.service.connStore.Update(f.connectorID, connector.ConnectorMutations{ReplaceSVGAuthor: true, SVGAuthor: &connector.SVGAuthorConfig{ProviderModelID: author.ProviderModelId}}); err != nil {
 		t.Fatal(err)
 	}
 	response, err := f.service.SubmitLocalAppScenarioJob(ctx, request)
@@ -103,7 +105,15 @@ func TestOpenAIImage26PublicMarkupCustody(t *testing.T) {
 	putImageArtifactRecordForTest(t, f.service, "wrong-size", owner, "image/png", encode(4, 4, false))
 	putImageArtifactRecordForTest(t, f.service, "opaque", owner, "image/png", source)
 	request := func(id string) *runtimev1.SubmitLocalAppScenarioJobRequest {
-		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "edit annotated area", ReferenceImageArtifactId: "source", MarkupArtifactId: id, Complexity: "medium", OutputFormat: "webp"}}}
+		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+			Prompt: "edit annotated area",
+			Inputs: []*runtimev1.MediaInputItem{
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "source"),
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MARKUP, runtimev1.MediaKind_MEDIA_KIND_IMAGE, id),
+			},
+			Complexity:   "medium",
+			OutputFormat: "webp",
+		}}}
 	}
 	for id, reason := range map[string]runtimev1.ReasonCode{"foreign-overlay": runtimev1.ReasonCode_ARTIFACT_FORBIDDEN, "wrong-size": runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID, "opaque": runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID} {
 		if _, err := f.service.SubmitLocalAppScenarioJob(ctx, request(id)); err == nil {
@@ -122,17 +132,40 @@ func TestOpenAIImage26PublicMarkupCustody(t *testing.T) {
 	<-host.started
 	id := response.GetJob().GetJobId()
 	assembly, ok := f.service.scenarioJobs.cloudResolvedAssembly(id)
-	if !ok || assembly.ImageMarkupReference == nil {
+	markups := cloudInputsForSlot(assembly, cloudSlotImageMarkup)
+	if !ok || len(markups) != 1 || markups[0].CustodyBodyID == "" {
 		t.Fatal("lost captured overlay")
 	}
-	if got := readCapturedJobBodyBytesForTest(t, f.service, id, assembly.ImageMarkupReference); !bytes.Equal(got, overlay) {
-		t.Fatal("captured overlay body custody mismatch")
+	media, err := f.service.openResolvedAssemblyMedia(id, "cloud", assembly.Inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotOverlay, err := media.Bytes(context.Background(), markups[0])
+	if err != nil || !bytes.Equal(gotOverlay, overlay) {
+		t.Fatal("lost captured overlay bytes", err)
 	}
 	retained, err := cloneCloudResolvedAssembly(assembly)
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained.ImageMarkupReference.SHA256 = "tampered"
+	for i := range retained.Inputs {
+		if retained.Inputs[i].Attributes["cloud_slot"] == cloudSlotImageMarkup {
+			retained.Inputs[i].SHA256 = strings.Repeat("0", 64)
+		}
+	}
+	tamperedMedia, err := f.service.openResolvedAssemblyMedia(id, "cloud", retained.Inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tamperedMarkup := cloudInputsForSlot(retained, cloudSlotImageMarkup)[0]
+	if _, err := tamperedMedia.Bytes(context.Background(), tamperedMarkup); err == nil {
+		t.Fatal("tampered overlay digest admitted")
+	}
+	for i := range retained.Inputs {
+		if retained.Inputs[i].Attributes["cloud_slot"] == cloudSlotImageMarkup {
+			retained.Inputs[i].ArtifactID = "tampered-overlay"
+		}
+	}
 	if err := validateCloudResolvedAssembly(retained); err == nil {
 		t.Fatal("tampered overlay admitted")
 	}

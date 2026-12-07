@@ -180,7 +180,6 @@ func TestConcurrentCloudVoiceIdempotentSubmissionsUseOnePrimaryJobAndProviderCal
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
 		IdempotencyKey: "concurrent-cloud-voice",
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
-			TargetModelId: "qwen-audio-3.0-tts-plus",
 			Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{
 				InstructionText: "warm narrator", PreviewText: "hello",
 			}},

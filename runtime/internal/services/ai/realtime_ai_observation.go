@@ -5,8 +5,9 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 )
 
 // @nimi-authority: rule.nimi.runtime.rpc-foundations.home-ai-accounting
@@ -17,7 +18,7 @@ func (s *Service) configureRealtimeAIObservation(ctx context.Context, record *re
 	record.aiObservation = s.aiObservation
 	record.aiObservationStarted = time.Now().UTC()
 	record.aiObservationFacts = s.aiObservationFacts(ctx, record.subjectUserID, record.appID, record.sessionID,
-		capabilitydriver.RealtimeInteractCapabilityContract,
+		aicapabilities.RealtimeInteract,
 		[]*runtimev1.DesktopAIExecutionModel{{ProviderId: providerID, ModelId: modelID}},
 		runtimev1.DesktopAIExecutionRoute_DESKTOP_AI_EXECUTION_ROUTE_CLOUD)
 	record.aiObservationFacts.ConnectorRef = connectorRef
@@ -53,7 +54,7 @@ func beginRealtimeAIObservationLocked(record *realtimeSessionRecord, providerRes
 	return attempt
 }
 
-func finishRealtimeAIObservation(record *realtimeSessionRecord, responseID string, usage *runtimev1.UsageStats, result capabilitydriver.CloudRealtimeResponseStatus) {
+func finishRealtimeAIObservation(record *realtimeSessionRecord, responseID string, usage *runtimev1.UsageStats, result nimillm.RealtimeResponseStatus) {
 	record.mu.Lock()
 	attempt := record.aiAttemptsByResponse[responseID]
 	if track := record.tracksByProvider[responseID]; attempt == nil && track != nil {
@@ -68,11 +69,11 @@ func finishRealtimeAIObservation(record *realtimeSessionRecord, responseID strin
 	outcome := runtimev1.DesktopAICloudAttemptOutcome_DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_UNKNOWN
 	reason := runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED
 	switch result {
-	case capabilitydriver.CloudRealtimeResponseStatusCompleted:
+	case nimillm.RealtimeResponseStatusCompleted:
 		outcome, reason = runtimev1.DesktopAICloudAttemptOutcome_DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_SUCCEEDED, runtimev1.ReasonCode_ACTION_EXECUTED
-	case capabilitydriver.CloudRealtimeResponseStatusFailed:
+	case nimillm.RealtimeResponseStatusFailed:
 		outcome, reason = runtimev1.DesktopAICloudAttemptOutcome_DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_FAILED, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL
-	case capabilitydriver.CloudRealtimeResponseStatusCancelled:
+	case nimillm.RealtimeResponseStatusCancelled:
 		outcome = runtimev1.DesktopAICloudAttemptOutcome_DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_CANCELLED
 	}
 	attempt.Complete(usage, outcome, reason)

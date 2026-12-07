@@ -305,7 +305,7 @@ func validateLocalAppScenarioExecuteRequest(req *runtimev1.ExecuteLocalAppScenar
 			return nil, 0, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 		}
 		if ids := spec.TextEmbed.GetImageArtifactIds(); len(ids) > 0 {
-			if len(ids) > capabilitydriver.CloudEmbedMaxInputsPerRequest || len(spec.TextEmbed.Inputs) > 0 {
+			if len(ids) > cloudEmbedMaxInputsPerRequest || len(spec.TextEmbed.Inputs) > 0 {
 				return nil, 0, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 			}
 			return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextEmbed{TextEmbed: &runtimev1.TextEmbedScenarioSpec{ImageArtifactIds: ids, Dimensions: spec.TextEmbed.Dimensions, Purpose: spec.TextEmbed.Purpose}}}, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED, nil
@@ -351,87 +351,77 @@ func validateLocalAppEmbedInputs(inputs []string) ([]string, error) {
 	return out, nil
 }
 
-func validateLocalAppImageGenerateSpec(spec *runtimev1.LocalAppImageGenerateScenarioSpec) (*runtimev1.ImageGenerateScenarioSpec, error) {
-	inputCount := 0
-	if spec != nil {
-		inputCount = len(spec.GetReferenceImages())
-		if spec.GetReferenceImageArtifactId() != "" {
-			inputCount++
-		}
-	}
+func validateLocalAppImageGenerateSpec(spec *runtimev1.ImageGenerateScenarioSpec) (*runtimev1.ImageGenerateScenarioSpec, error) {
 	if spec == nil || !localAppExactText(spec.GetPrompt(), maxLocalAppScenarioPromptBytes) ||
 		!localAppOptionalExactText(spec.GetNegativePrompt(), maxLocalAppScenarioPromptBytes) ||
 		!localAppOptionalExactText(spec.GetSize(), maxLocalAppScenarioOptionTextBytes) ||
 		!localAppOptionalExactText(spec.GetAspectRatio(), maxLocalAppScenarioOptionTextBytes) ||
 		!localAppOptionalExactText(spec.GetQuality(), maxLocalAppScenarioOptionTextBytes) ||
-		!localAppOptionalExactText(spec.GetStyle(), maxLocalAppScenarioOptionTextBytes) ||
-		inputCount > 1 {
+		!localAppOptionalExactText(spec.GetStyle(), maxLocalAppScenarioOptionTextBytes) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
 	if spec.N != nil && (spec.GetN() < 0 || spec.GetN() > 16) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
-	for _, reference := range spec.GetReferenceImages() {
-		if !localAppHTTPSURL(reference, maxLocalAppScenarioReferenceURIBytes) {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-		}
+	if spec.Strength != nil && (math.IsNaN(float64(spec.GetStrength())) || math.IsInf(float64(spec.GetStrength()), 0) || spec.GetStrength() < 0 || spec.GetStrength() > 2) {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
-	if ids := spec.GetReferenceImageArtifactIds(); len(ids) > 0 {
-		if len(ids) < 2 || len(ids) > 14 || inputCount != 0 {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+	if err := validateLocalAppMediaInputItems(spec.GetInputs(), 64, true); err != nil {
+		return nil, err
+	}
+	if !localAppOptionalExactText(spec.GetOutputFormat(), maxLocalAppScenarioOptionTextBytes) {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+	}
+	return proto.Clone(spec).(*runtimev1.ImageGenerateScenarioSpec), nil
+}
+
+func validateLocalAppMediaInputItems(items []*runtimev1.MediaInputItem, maxItems int, allowHTTPS bool) error {
+	if len(items) > maxItems {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+	}
+	for _, item := range items {
+		if item == nil {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 		}
-		for _, id := range ids {
-			if !localAppBoundedIdentifier(id) {
-				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
+		if item.GetRole() == runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_UNSPECIFIED {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		if _, ok := runtimev1.MediaInputRole_name[int32(item.GetRole())]; !ok {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		if _, ok := runtimev1.MediaKind_name[int32(item.GetMediaKind())]; !ok {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		ref := item.GetRef()
+		if ref == nil {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		if !localAppOptionalExactText(ref.GetDisplayName(), 256) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		switch src := ref.GetSource().(type) {
+		case *runtimev1.MediaInputRef_ArtifactId:
+			if !localAppBoundedIdentifier(src.ArtifactId) {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
+			}
+		case *runtimev1.MediaInputRef_HttpsUrl:
+			if !allowHTTPS || !localAppHTTPSURL(src.HttpsUrl, maxLocalAppScenarioReferenceURIBytes) {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+			}
+		default:
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		if attrs := item.GetAttributes(); attrs != nil {
+			if attrs.Strength != nil && (math.IsNaN(float64(attrs.GetStrength())) || math.IsInf(float64(attrs.GetStrength()), 0) || attrs.GetStrength() < 0 || attrs.GetStrength() > 2) {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+			}
+			if _, ok := runtimev1.ImageControlType_name[int32(attrs.GetControlType())]; !ok {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+			}
+			if !localAppOptionalExactText(attrs.GetTranscriptText(), maxLocalAppScenarioPromptBytes) {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 			}
 		}
 	}
-	if artifactID := spec.GetReferenceImageArtifactId(); artifactID != "" && !localAppBoundedIdentifier(artifactID) {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
-	}
-	if mask := spec.GetMask(); mask != "" && !localAppHTTPSURL(mask, maxLocalAppScenarioReferenceURIBytes) {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	if maskArtifactID := spec.GetMaskArtifactId(); maskArtifactID != "" && !localAppBoundedIdentifier(maskArtifactID) {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
-	}
-	if spec.GetMask() != "" && spec.GetMaskArtifactId() != "" {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	if spec.GetMaskArtifactId() != "" && spec.GetReferenceImageArtifactId() == "" {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	if spec.Strength != nil && (math.IsNaN(float64(spec.GetStrength())) || math.IsInf(float64(spec.GetStrength()), 0) || spec.GetReferenceImageArtifactId() == "") {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	format := spec.GetResponseFormat()
-	if format != "" && format != "b64_json" && format != "url" {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	return &runtimev1.ImageGenerateScenarioSpec{
-		ControlImage: cloneImageControlInput(spec.GetControlImage()),
-		Complexity:   spec.GetComplexity(), OutputFormat: spec.GetOutputFormat(), Markup: spec.GetMarkup(), MarkupArtifactId: spec.GetMarkupArtifactId(), FrameCount: localAppOptionalInt32(spec.FrameCount), FrameDurationMs: localAppOptionalInt32(spec.FrameDurationMs),
-		Prompt:                    spec.GetPrompt(),
-		NegativePrompt:            spec.GetNegativePrompt(),
-		N:                         localAppOptionalInt32(spec.N),
-		Size:                      spec.GetSize(),
-		AspectRatio:               spec.GetAspectRatio(),
-		Quality:                   spec.GetQuality(),
-		Style:                     spec.GetStyle(),
-		Seed:                      localAppOptionalInt64(spec.Seed),
-		ReferenceImages:           append([]string(nil), spec.GetReferenceImages()...),
-		ReferenceImageArtifactId:  spec.GetReferenceImageArtifactId(),
-		ReferenceImageArtifactIds: append([]string(nil), spec.GetReferenceImageArtifactIds()...),
-		Mask:                      spec.GetMask(),
-		MaskArtifactId:            spec.GetMaskArtifactId(),
-		Strength:                  localAppOptionalFloat32(spec.Strength),
-		ResponseFormat:            format,
-	}, nil
-}
-
-func cloneImageControlInput(input *runtimev1.ImageControlInput) *runtimev1.ImageControlInput {
-	if input == nil {
-		return nil
-	}
-	return proto.Clone(input).(*runtimev1.ImageControlInput)
+	return nil
 }

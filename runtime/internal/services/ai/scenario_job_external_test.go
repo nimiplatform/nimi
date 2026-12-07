@@ -4,6 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"log/slog"
 	"os"
@@ -241,7 +245,7 @@ func newExternalMediaTestFixture(t *testing.T, kind externalexec.AdapterKind, au
 		APIPromptJSON: testComfyI2IWorkflowJSON,
 		InputBindings: []externalexec.ComfyInputBinding{
 			{LogicalField: "prompt", NodeID: "6", InputKey: "text", ValueType: externalexec.ComfyValueString, Required: true},
-			{LogicalField: "reference_image", NodeID: "10", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
+			{LogicalField: "reference.image.0", NodeID: "10", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
 		},
 		OutputBindings: []externalexec.ComfyOutputBinding{
 			{OutputSlot: "primary_image", NodeID: "9", OutputKey: "images", ExpectedMimeType: "image/png", Required: true},
@@ -415,14 +419,16 @@ func TestExternalMediaJobSecurityFreezeAndRevocation(t *testing.T) {
 	// Seed an owned artifact and a foreign account's artifact.
 	ownedArtID := "art-owned-img"
 	foreignArtID := "art-foreign-img"
+	ownedPNG := encodeExternalTestPNG(t, 10, 20, 30)
+	foreignPNG := encodeExternalTestPNG(t, 40, 50, 60)
 	_ = f.svc.runtimeArtifacts.Put(ownedArtID, runtimeartifact.ArtifactRecord{
 		MimeType: "image/png",
-		Bytes:    []byte("\x89PNG\r\n\x1a\ninput-img"),
+		Bytes:    ownedPNG,
 		Owner:    &runtimeartifact.ArtifactOwner{AppID: "app.studio", SubjectUserID: "acct-media"},
 	})
 	_ = f.svc.runtimeArtifacts.Put(foreignArtID, runtimeartifact.ArtifactRecord{
 		MimeType: "image/png",
-		Bytes:    []byte("\x89PNG\r\n\x1a\nforeign-img"),
+		Bytes:    foreignPNG,
 		Owner:    &runtimeartifact.ArtifactOwner{AppID: "app.studio", SubjectUserID: "acct-other"},
 	})
 
@@ -432,8 +438,10 @@ func TestExternalMediaJobSecurityFreezeAndRevocation(t *testing.T) {
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
 			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
-				Prompt:          "cat",
-				ReferenceImages: []string{"http://169.254.169.254/latest"},
+				Prompt: "cat",
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "http://169.254.169.254/latest"),
+				},
 			},
 		}},
 	})
@@ -447,8 +455,10 @@ func TestExternalMediaJobSecurityFreezeAndRevocation(t *testing.T) {
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
 			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
-				Prompt:                   "cat",
-				ReferenceImageArtifactId: ownedArtID,
+				Prompt: "cat",
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, ownedArtID),
+				},
 			},
 		}},
 	})
@@ -462,8 +472,10 @@ func TestExternalMediaJobSecurityFreezeAndRevocation(t *testing.T) {
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
 			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
-				Prompt:                   "stylize",
-				ReferenceImageArtifactId: foreignArtID,
+				Prompt: "stylize",
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, foreignArtID),
+				},
 			},
 		}},
 	})
@@ -498,8 +510,10 @@ func TestExternalMediaJobSecurityFreezeAndRevocation(t *testing.T) {
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
 			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
-				Prompt:                   "stylize owned",
-				ReferenceImageArtifactId: ownedArtID,
+				Prompt: "stylize owned",
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, ownedArtID),
+				},
 			},
 		}},
 	})
@@ -507,8 +521,8 @@ func TestExternalMediaJobSecurityFreezeAndRevocation(t *testing.T) {
 		t.Fatalf("SubmitScenarioJob(i2i owned): %v", err)
 	}
 	waitForScenarioJobStatus(t, f.svc, ownerCtx, subI2I.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
-	if uploadedMime != "image/png" || !bytes.Equal(uploadedBytes, []byte("\x89PNG\r\n\x1a\ninput-img")) {
-		t.Fatalf("OpenInputArtifact streamed (%q, %q), want image/png exact bytes", uploadedMime, string(uploadedBytes))
+	if uploadedMime != "image/png" || !bytes.Equal(uploadedBytes, ownedPNG) {
+		t.Fatalf("OpenInputArtifact streamed (%q, len=%d), want image/png exact bytes (len=%d)", uploadedMime, len(uploadedBytes), len(ownedPNG))
 	}
 
 	// V03: prompt_id persisted via OnReceiptAccepted BEFORE fatal node_errors failure.
@@ -1121,7 +1135,7 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 		APIPromptJSON: videoI2VWorkflowJSON,
 		InputBindings: []externalexec.ComfyInputBinding{
 			{LogicalField: "prompt", NodeID: "6", InputKey: "text", ValueType: externalexec.ComfyValueString, Required: true},
-			{LogicalField: "reference_image", NodeID: "10", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
+			{LogicalField: "first_frame.image.0", NodeID: "10", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
 		},
 		OutputBindings: []externalexec.ComfyOutputBinding{
 			{OutputSlot: "result_video", NodeID: "9", OutputKey: "videos", ExpectedMimeType: "video/mp4", Required: true},
@@ -1165,9 +1179,10 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 
 	ownedImgID := "art-owned-video-ref"
 	ownedAudioID := "art-owned-audio-ref"
+	firstFramePNG := encodeExternalTestPNG(t, 70, 80, 90)
 	_ = f.svc.runtimeArtifacts.Put(ownedImgID, runtimeartifact.ArtifactRecord{
 		MimeType: "image/png",
-		Bytes:    []byte("\x89PNG\r\n\x1a\nfirst-frame"),
+		Bytes:    firstFramePNG,
 		Owner:    &runtimeartifact.ArtifactOwner{AppID: "app.studio", SubjectUserID: "acct-media"},
 	})
 	_ = f.svc.runtimeArtifacts.Put(ownedAudioID, runtimeartifact.ArtifactRecord{
@@ -1179,13 +1194,7 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 	i32 := func(v int32) *int32 { return &v }
 	i64 := func(v int64) *int64 { return &v }
 	boolPtr := func(v bool) *bool { return &v }
-	promptItem := func(text string) *runtimev1.VideoContentItem {
-		return &runtimev1.VideoContentItem{
-			Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT,
-			Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT,
-			Text: text,
-		}
-	}
+	mediaArtInput := mediaInputArtifact
 
 	// Fail-closed pre-dispatch rejection matrix (adapter.submitCalls MUST stay 0).
 	rejectCases := []struct {
@@ -1198,8 +1207,8 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "unbound_frames",
 			ctx:  minCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt:  "ocean",
 				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
-				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
 				Options: &runtimev1.VideoGenerationOptions{Frames: i32(33)},
 			},
 			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
@@ -1208,8 +1217,8 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "unbound_fps",
 			ctx:  minCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt:  "ocean",
 				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
-				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
 				Options: &runtimev1.VideoGenerationOptions{Fps: i32(24)},
 			},
 			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
@@ -1218,9 +1227,9 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "unbound_duration_sec",
 			ctx:  minCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt:  "ocean",
 				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
-				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
-				Options: &runtimev1.VideoGenerationOptions{DurationSec: i32(5)},
+				Options: &runtimev1.VideoGenerationOptions{DurationSeconds: i32(5)},
 			},
 			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
 		},
@@ -1228,8 +1237,8 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "unbound_seed",
 			ctx:  minCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt:  "ocean",
 				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
-				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
 				Options: &runtimev1.VideoGenerationOptions{Seed: i64(7)},
 			},
 			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
@@ -1238,8 +1247,8 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "unbound_resolution",
 			ctx:  minCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt:  "ocean",
 				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
-				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
 				Options: &runtimev1.VideoGenerationOptions{Resolution: "1280x720"},
 			},
 			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
@@ -1248,8 +1257,8 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "unbound_negative_prompt",
 			ctx:  minCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt:         "ocean",
 				Mode:           runtimev1.VideoMode_VIDEO_MODE_T2V,
-				Content:        []*runtimev1.VideoContentItem{promptItem("ocean")},
 				NegativePrompt: "blurry",
 				Options:        &runtimev1.VideoGenerationOptions{},
 			},
@@ -1259,8 +1268,8 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "unsupported_ratio",
 			ctx:  t2vCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt:  "ocean",
 				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
-				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
 				Options: &runtimev1.VideoGenerationOptions{Ratio: "16:9"},
 			},
 			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
@@ -1269,8 +1278,8 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "unsupported_generate_audio",
 			ctx:  t2vCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt:  "ocean",
 				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
-				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
 				Options: &runtimev1.VideoGenerationOptions{GenerateAudio: boolPtr(true)},
 			},
 			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
@@ -1279,8 +1288,8 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "unsupported_watermark",
 			ctx:  t2vCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt:  "ocean",
 				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
-				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
 				Options: &runtimev1.VideoGenerationOptions{Watermark: boolPtr(false)},
 			},
 			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
@@ -1289,8 +1298,8 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "unsupported_camera_fixed",
 			ctx:  t2vCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt:  "ocean",
 				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
-				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
 				Options: &runtimev1.VideoGenerationOptions{CameraFixed: boolPtr(true)},
 			},
 			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
@@ -1299,8 +1308,8 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "unsupported_return_last_frame",
 			ctx:  t2vCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt:  "ocean",
 				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
-				Content: []*runtimev1.VideoContentItem{promptItem("ocean")},
 				Options: &runtimev1.VideoGenerationOptions{ReturnLastFrame: boolPtr(true)},
 			},
 			wantReason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
@@ -1309,19 +1318,11 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "unsupported_mode_i2v_first_last",
 			ctx:  i2vCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
-				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST,
-				Content: []*runtimev1.VideoContentItem{
-					promptItem("ocean"),
-					{
-						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
-						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME,
-						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedImgID},
-					},
-					{
-						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
-						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_LAST_FRAME,
-						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedImgID},
-					},
+				Prompt: "ocean",
+				Mode:   runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST,
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaArtInput(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, ownedImgID),
+					mediaArtInput(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_LAST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, ownedImgID),
 				},
 				Options: &runtimev1.VideoGenerationOptions{},
 			},
@@ -1331,14 +1332,10 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "i2v_mode_on_t2v_only_target",
 			ctx:  t2vCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
-				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME,
-				Content: []*runtimev1.VideoContentItem{
-					promptItem("ocean"),
-					{
-						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
-						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME,
-						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedImgID},
-					},
+				Prompt: "ocean",
+				Mode:   runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME,
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaArtInput(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, ownedImgID),
 				},
 				Options: &runtimev1.VideoGenerationOptions{},
 			},
@@ -1348,14 +1345,10 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "unsupported_role_reference_video",
 			ctx:  i2vCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
-				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE,
-				Content: []*runtimev1.VideoContentItem{
-					promptItem("ocean"),
-					{
-						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
-						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_VIDEO,
-						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedImgID},
-					},
+				Prompt: "ocean",
+				Mode:   runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE,
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaArtInput(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_VIDEO, ownedImgID),
 				},
 				Options: &runtimev1.VideoGenerationOptions{},
 			},
@@ -1365,14 +1358,10 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "unsupported_role_reference_audio",
 			ctx:  i2vCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
-				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE,
-				Content: []*runtimev1.VideoContentItem{
-					promptItem("ocean"),
-					{
-						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
-						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_AUDIO,
-						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedAudioID},
-					},
+				Prompt: "ocean",
+				Mode:   runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE,
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaArtInput(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, ownedAudioID),
 				},
 				Options: &runtimev1.VideoGenerationOptions{},
 			},
@@ -1382,19 +1371,11 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "multiple_artifacts_unsupported",
 			ctx:  i2vCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
-				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE,
-				Content: []*runtimev1.VideoContentItem{
-					promptItem("ocean"),
-					{
-						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
-						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE,
-						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedImgID},
-					},
-					{
-						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
-						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE,
-						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedImgID},
-					},
+				Prompt: "ocean",
+				Mode:   runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE,
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaArtInput(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, ownedImgID),
+					mediaArtInput(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, ownedImgID),
 				},
 				Options: &runtimev1.VideoGenerationOptions{},
 			},
@@ -1404,14 +1385,10 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "raw_image_url_rejected",
 			ctx:  i2vCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
-				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME,
-				Content: []*runtimev1.VideoContentItem{
-					promptItem("ocean"),
-					{
-						Type:     runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_IMAGE_URL,
-						Role:     runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME,
-						ImageUrl: &runtimev1.VideoContentImageURL{Url: "https://example.com/frame.png"},
-					},
+				Prompt: "ocean",
+				Mode:   runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME,
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/frame.png"),
 				},
 				Options: &runtimev1.VideoGenerationOptions{},
 			},
@@ -1421,14 +1398,10 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			name: "non_image_artifact_mime_rejected",
 			ctx:  i2vCtx,
 			spec: &runtimev1.VideoGenerateScenarioSpec{
-				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME,
-				Content: []*runtimev1.VideoContentItem{
-					promptItem("ocean"),
-					{
-						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
-						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME,
-						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedAudioID},
-					},
+				Prompt: "ocean",
+				Mode:   runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME,
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaArtInput(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, ownedAudioID),
 				},
 				Options: &runtimev1.VideoGenerationOptions{},
 			},
@@ -1489,7 +1462,6 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 				Prompt:         "alpine train crossing bridge",
 				NegativePrompt: "flicker",
 				Mode:           runtimev1.VideoMode_VIDEO_MODE_T2V,
-				Content:        []*runtimev1.VideoContentItem{promptItem("alpine train crossing bridge")},
 				Options: &runtimev1.VideoGenerationOptions{
 					Resolution: "1280x720",
 					Frames:     i32(81),
@@ -1529,9 +1501,9 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{
 			VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt:  "sunset over lake",
 				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
-				Content: []*runtimev1.VideoContentItem{promptItem("sunset over lake")},
-				Options: &runtimev1.VideoGenerationOptions{DurationSec: i32(4)},
+				Options: &runtimev1.VideoGenerationOptions{DurationSeconds: i32(4)},
 			},
 		}},
 	})
@@ -1570,13 +1542,8 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 			VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
 				Prompt: "camera pans gently",
 				Mode:   runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME,
-				Content: []*runtimev1.VideoContentItem{
-					promptItem("camera pans gently"),
-					{
-						Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
-						Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME,
-						ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: ownedImgID},
-					},
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaArtInput(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, ownedImgID),
 				},
 				Options: &runtimev1.VideoGenerationOptions{},
 			},
@@ -1586,8 +1553,8 @@ func TestExternalVideoControlsValidationAndExecution(t *testing.T) {
 		t.Fatalf("SubmitScenarioJob(video i2v): %v", err)
 	}
 	waitForScenarioJobStatus(t, f.svc, ownerCtx, subI2V.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
-	if !bytes.Equal(i2vUploaded, []byte("\x89PNG\r\n\x1a\nfirst-frame")) {
-		t.Fatalf("I2V uploaded bytes = %q, want exact first-frame artifact", string(i2vUploaded))
+	if !bytes.Equal(i2vUploaded, firstFramePNG) {
+		t.Fatalf("I2V uploaded bytes len=%d, want exact first-frame artifact len=%d", len(i2vUploaded), len(firstFramePNG))
 	}
 }
 
@@ -1746,4 +1713,329 @@ func TestExternalMediaJobPhysicalSchedulerBucketing(t *testing.T) {
 			t.Fatalf("cloud ComfyUI max in-flight = %d, want >= 2", got)
 		}
 	})
+}
+
+func TestReleaseExternalCredentialCustodyPreservesActiveAndUnconfirmedCancel(t *testing.T) {
+	f := newExternalMediaTestFixture(t, externalexec.AdapterComfyUIServer, externalexec.AuthBearerToken)
+	enteredObserve := make(chan struct{})
+	releaseObserve := make(chan struct{})
+	f.adapter.observeFn = func(ctx context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobReceipt, _ externalexec.ProgressFunc) (externalexec.ExternalJobObservation, error) {
+		select {
+		case <-enteredObserve:
+		default:
+			close(enteredObserve)
+		}
+		select {
+		case <-releaseObserve:
+		case <-ctx.Done():
+			return externalexec.ExternalJobObservation{}, ctx.Err()
+		}
+		return externalexec.ExternalJobObservation{State: externalexec.ExternalJobStateCompleted}, nil
+	}
+	f.adapter.cancelFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, _ *externalexec.MediaJobCapture, _ externalexec.ExternalJobReceipt) (externalexec.ExternalCancelOutcome, error) {
+		return externalexec.ExternalCancelOutcome{
+			StopOutcome: runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED,
+			ReasonCode:  runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE,
+		}, nil
+	}
+
+	ownerCtx := scenarioJobUserContext("app.studio", "acct-media")
+	ctx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.ImageGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: f.execID,
+		ExternalTargetRef:   f.targetBasicID,
+	})
+	sub, err := f.svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "guard sealed creds"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob: %v", err)
+	}
+	jobID := sub.GetJob().GetJobId()
+
+	select {
+	case <-enteredObserve:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for external job to enter ObserveMediaJob")
+	}
+
+	assembly, ok := f.svc.scenarioJobs.externalResolvedAssembly(jobID)
+	if !ok || assembly == nil || assembly.Capture == nil || assembly.Capture.CredentialRef == "" {
+		t.Fatalf("expected sealed credential ref on active external job, got %+v", assembly)
+	}
+	credRef := assembly.Capture.CredentialRef
+
+	// 1. Active RUNNING job MUST NOT release sealed credentials.
+	if err := f.svc.releaseExternalCredentialCustodyForJobDurably(jobID); err != nil {
+		t.Fatalf("release during RUNNING: %v", err)
+	}
+	if _, err := f.extStore.OpenJobCredential("acct-media", f.execID, jobID, credRef, externalexec.AuthBearerToken); err != nil {
+		t.Fatalf("sealed credential was destroyed during active RUNNING job: %v", err)
+	}
+
+	// 2. Cancel with STOP_OUTCOME_UNCONFIRMED + remote recovery handle MUST retain sealed credentials.
+	if _, err := f.svc.CancelScenarioJob(ownerCtx, &runtimev1.CancelScenarioJobRequest{JobId: jobID, Reason: "cancel unconfirmed"}); err != nil {
+		t.Fatalf("CancelScenarioJob: %v", err)
+	}
+	close(releaseObserve)
+	waitScenarioJobWorkExit(t, f.svc.scenarioJobs, jobID)
+	canceled := waitForScenarioJobStatus(t, f.svc, ownerCtx, jobID, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED)
+	if canceled.GetJob().GetStopOutcome() != runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED {
+		t.Fatalf("StopOutcome = %v, want UNCONFIRMED", canceled.GetJob().GetStopOutcome())
+	}
+	if err := f.svc.releaseExternalCredentialCustodyForJobDurably(jobID); err != nil {
+		t.Fatalf("release during STOP_OUTCOME_UNCONFIRMED: %v", err)
+	}
+	if _, err := f.extStore.OpenJobCredential("acct-media", f.execID, jobID, credRef, externalexec.AuthBearerToken); err != nil {
+		t.Fatalf("sealed credential was destroyed during STOP_OUTCOME_UNCONFIRMED with recovery handle: %v", err)
+	}
+
+	// 3. Once StopOutcome becomes CONFIRMED, releaseExternalCredentialCustodyForJobDurably deletes sealed credentials.
+	f.svc.scenarioJobs.mu.Lock()
+	f.svc.scenarioJobs.jobs[jobID].job.StopOutcome = runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_CONFIRMED
+	f.svc.scenarioJobs.mu.Unlock()
+	if err := f.svc.releaseExternalCredentialCustodyForJobDurably(jobID); err != nil {
+		t.Fatalf("release after STOP_OUTCOME_CONFIRMED: %v", err)
+	}
+	if _, err := f.extStore.OpenJobCredential("acct-media", f.execID, jobID, credRef, externalexec.AuthBearerToken); err == nil {
+		t.Fatal("expected sealed credential to be released once cancel stop was confirmed")
+	}
+}
+
+func TestCollectExternalMediaPreservesStagedArtifactsWhenResultCandidateRetained(t *testing.T) {
+	f := newExternalMediaTestFixture(t, externalexec.AdapterComfyUIServer, externalexec.AuthBearerToken)
+	store, _ := newDurableScenarioJobStoreForFailureTest(t)
+	f.svc.scenarioJobs = store
+	bodies, err := runtimeartifact.NewDiskStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.SetRuntimeArtifactStore(bodies)
+
+	store.persistenceFailure = func(attempt scenarioJobPersistenceAttempt) error {
+		if attempt.Status == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
+			return io.ErrShortWrite
+		}
+		return nil
+	}
+
+	ownerCtx := scenarioJobUserContext("app.studio", "acct-media")
+	ctx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.ImageGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: f.execID,
+		ExternalTargetRef:   f.targetBasicID,
+	})
+	sub, err := f.svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "retain staged candidate"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob: %v", err)
+	}
+	jobID := sub.GetJob().GetJobId()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for !store.hasResultCandidate(jobID) {
+		if time.Now().After(deadline) {
+			j, _ := store.get(jobID)
+			t.Fatalf("timed out waiting for external resultCandidate: %+v", j)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	waitScenarioJobWorkExit(t, store, jobID)
+
+	// Clear injected persistence failure and verify retained staged artifact publishes cleanly on GetScenarioJob!
+	store.persistenceFailure = nil
+	recovered, err := f.svc.GetScenarioJob(ownerCtx, &runtimev1.GetScenarioJobRequest{JobId: jobID})
+	if err != nil {
+		t.Fatalf("GetScenarioJob recovery failed: %v", err)
+	}
+	if recovered.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
+		t.Fatalf("recovered status = %v, want COMPLETED", recovered.GetJob().GetStatus())
+	}
+	if len(recovered.GetJob().GetArtifacts()) != 1 {
+		t.Fatalf("recovered artifacts = %+v, want 1", recovered.GetJob().GetArtifacts())
+	}
+	artID := recovered.GetJob().GetArtifacts()[0].GetArtifactId()
+	if _, visible := bodies.Stat(artID); !visible {
+		t.Fatalf("staged artifact %q was prematurely deleted despite retained resultCandidate", artID)
+	}
+}
+
+func TestSubmitExternalMediaMaskFirstCustodyBindingOrder(t *testing.T) {
+	f := newExternalMediaTestFixture(t, externalexec.AdapterComfyUIServer, externalexec.AuthNone)
+	ownerCtx := scenarioJobUserContext("app.studio", "acct-media")
+
+	maskFirstWorkflowJSON := `{
+		"3": {"class_type": "KSampler", "inputs": {"seed": 7, "steps": 6, "positive": ["6", 0]}},
+		"6": {"class_type": "CLIPTextEncode", "inputs": {"text": "default"}},
+		"10": {"class_type": "LoadImage", "inputs": {"image": "ref0.png"}},
+		"11": {"class_type": "LoadImage", "inputs": {"image": "ref1.png"}},
+		"12": {"class_type": "LoadImage", "inputs": {"image": "mask0.png"}},
+		"9": {"class_type": "SaveImage", "inputs": {"images": ["3", 0]}}
+	}`
+	tpl := externalexec.ComfyWorkflowTemplate{
+		APIPromptJSON: maskFirstWorkflowJSON,
+		InputBindings: []externalexec.ComfyInputBinding{
+			{LogicalField: "prompt", NodeID: "6", InputKey: "text", ValueType: externalexec.ComfyValueString, Required: true},
+			{LogicalField: "reference.image.0", NodeID: "10", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
+			{LogicalField: "reference.image.1", NodeID: "11", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
+			{LogicalField: "mask.image.0", NodeID: "12", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
+		},
+		OutputBindings: []externalexec.ComfyOutputBinding{
+			{OutputSlot: "primary_image", NodeID: "9", OutputKey: "images", ExpectedMimeType: "image/png", Required: true},
+		},
+	}
+	validated, err := externalexec.ValidateComfyWorkflowTemplate(aicapabilities.ImageGenerate, nil, tpl)
+	if err != nil {
+		t.Fatalf("ValidateComfyWorkflowTemplate(mask-first): %v", err)
+	}
+	target, err := f.extStore.SaveTarget(externalexecservice.TargetRecord{
+		OwnerAccountID:     "acct-media",
+		ExecutorID:         f.execID,
+		DisplayName:        "Inpaint Multi-Ref",
+		CapabilityContract: aicapabilities.ImageGenerate,
+		SupportedFeatures:  validated.SupportedFeatures,
+		ContentSHA256:      validated.ContentSHA256,
+		ComfyWorkflow:      &validated.Template,
+	})
+	if err != nil {
+		t.Fatalf("SaveTarget(mask-first): %v", err)
+	}
+
+	maskPayload := encodeExternalTestPNG(t, 255, 0, 0)
+	ref0Payload := encodeExternalTestPNG(t, 0, 255, 0)
+	ref1Payload := encodeExternalTestPNG(t, 0, 0, 255)
+	owner := &runtimeartifact.ArtifactOwner{AppID: "app.studio", SubjectUserID: "acct-media"}
+	_ = f.svc.runtimeArtifacts.Put("art-mask-0", runtimeartifact.ArtifactRecord{MimeType: "image/png", Bytes: maskPayload, Owner: owner})
+	_ = f.svc.runtimeArtifacts.Put("art-ref-0", runtimeartifact.ArtifactRecord{MimeType: "image/png", Bytes: ref0Payload, Owner: owner})
+	_ = f.svc.runtimeArtifacts.Put("art-ref-1", runtimeartifact.ArtifactRecord{MimeType: "image/png", Bytes: ref1Payload, Owner: owner})
+
+	observedBySlot := make(map[string][]byte)
+	var observedMu sync.Mutex
+	f.adapter.submitFn = func(ctx context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.MediaJobCapture) (externalexec.ExternalJobReceipt, error) {
+		for _, ref := range cap.InputArtifacts {
+			openID := strings.TrimSpace(ref.CustodyBodyID)
+			if openID == "" {
+				return externalexec.ExternalJobReceipt{}, fmt.Errorf("missing CustodyBodyID for slot %s", ref.LogicalField)
+			}
+			rc, _, _, openErr := cap.OpenInputArtifact(ctx, openID)
+			if openErr != nil {
+				return externalexec.ExternalJobReceipt{}, openErr
+			}
+			data, readErr := io.ReadAll(rc)
+			_ = rc.Close()
+			if readErr != nil {
+				return externalexec.ExternalJobReceipt{}, readErr
+			}
+			observedMu.Lock()
+			observedBySlot[ref.LogicalField] = data
+			observedMu.Unlock()
+		}
+		_ = cap.OnDispatchPossible()
+		r := externalexec.ExternalJobReceipt{RemoteJobID: "prompt-mask-first", SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED}
+		_ = cap.OnReceiptAccepted(r)
+		return r, nil
+	}
+
+	ctx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.ImageGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: f.execID,
+		ExternalTargetRef:   target.TargetID,
+	})
+	// Submit MASK BEFORE the 2 REFERENCE images to verify CustodyBodyID binds by (role, media_kind, ordinal).
+	sub, err := f.svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt: "inpaint mask-first",
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "art-mask-0"),
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "art-ref-0"),
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "art-ref-1"),
+				},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob(mask-first): %v", err)
+	}
+	waitForScenarioJobStatus(t, f.svc, ownerCtx, sub.GetJob().GetJobId(), runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED)
+
+	observedMu.Lock()
+	defer observedMu.Unlock()
+	if !bytes.Equal(observedBySlot["mask.image"], maskPayload) {
+		t.Fatalf("mask.image bytes = %q, want %q", string(observedBySlot["mask.image"]), string(maskPayload))
+	}
+	if !bytes.Equal(observedBySlot["reference.image.0"], ref0Payload) {
+		t.Fatalf("reference.image.0 bytes = %q, want %q", string(observedBySlot["reference.image.0"]), string(ref0Payload))
+	}
+	if !bytes.Equal(observedBySlot["reference.image.1"], ref1Payload) {
+		t.Fatalf("reference.image.1 bytes = %q, want %q", string(observedBySlot["reference.image.1"]), string(ref1Payload))
+	}
+}
+
+func encodeExternalTestPNG(t *testing.T, r, g, b uint8) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	c := color.RGBA{R: r, G: g, B: b, A: 255}
+	for y := 0; y < 2; y++ {
+		for x := 0; x < 2; x++ {
+			img.SetRGBA(x, y, c)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encode test PNG: %v", err)
+	}
+	return buf.Bytes()
+}
+
+func TestSubmitExternalMediaRejectsSourceToReferenceRebinding(t *testing.T) {
+	f := newExternalMediaTestFixture(t, externalexec.AdapterComfyUIServer, externalexec.AuthNone)
+	ownerCtx := scenarioJobUserContext("app.studio", "acct-media")
+	i2iCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.ImageGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: f.execID,
+		ExternalTargetRef:   f.targetI2IID, // declares ONLY reference.image.0
+	})
+	_ = f.svc.runtimeArtifacts.Put("art-source-only", runtimeartifact.ArtifactRecord{
+		MimeType: "image/png",
+		Bytes:    encodeExternalTestPNG(t, 12, 34, 56),
+		Owner:    &runtimeartifact.ArtifactOwner{AppID: "app.studio", SubjectUserID: "acct-media"},
+	})
+
+	_, err := f.svc.SubmitScenarioJob(i2iCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.studio", SubjectUserId: "acct-media"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt: "must not rebind source to reference",
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "art-source-only"),
+				},
+			},
+		}},
+	})
+	if err == nil {
+		t.Fatal("expected SOURCE input against reference.image.0-only ComfyUI target to fail closed")
+	}
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
+		t.Fatalf("reason = %v (ok=%v err=%v), want AI_MEDIA_OPTION_UNSUPPORTED", reason, ok, err)
+	}
+	if f.adapter.submitCalls.Load() != 0 {
+		t.Fatalf("adapter submit calls = %d, want 0", f.adapter.submitCalls.Load())
+	}
 }

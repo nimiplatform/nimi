@@ -53,7 +53,8 @@ func (s *Service) captureLocalVoiceConvert(ctx context.Context, head *runtimev1.
 	if err != nil {
 		return nil, localMusicInvocationError(err)
 	}
-	source, err := s.openMusicInputSource(ctx, head, spec.GetSourceVocal().GetArtifactId())
+	sourceInput := capabilitydriver.VoiceConvertSourceInput(spec)
+	source, err := s.openMusicInputSource(ctx, head, sourceInput.GetRef().GetArtifactId())
 	if err != nil {
 		return nil, err
 	}
@@ -82,8 +83,9 @@ func (s *Service) captureLocalVoiceConvert(ctx context.Context, head *runtimev1.
 	var targetInfo *runtimev1.LocalAppAudioInfo
 	var targetRecord *runtimeartifact.ArtifactRecord
 	var targetStart, targetEnd uint64
-	if reference := spec.GetTargetVoice().GetReferenceAudio(); reference != nil {
-		opened, err := s.openMusicInputSource(ctx, head, reference.GetArtifactId())
+	referenceInput := capabilitydriver.VoiceConvertReferenceInput(spec)
+	if referenceInput != nil {
+		opened, err := s.openMusicInputSource(ctx, head, referenceInput.GetRef().GetArtifactId())
 		if err != nil {
 			return nil, err
 		}
@@ -96,7 +98,7 @@ func (s *Service) captureLocalVoiceConvert(ctx context.Context, head *runtimev1.
 		if targetCanonical.SampleRateHz != 0 {
 			targetInfo.DurationMs = int64(targetCanonical.FrameCount * 1000 / uint64(targetCanonical.SampleRateHz))
 		}
-		planTargetRange := reference.GetRange()
+		planTargetRange := referenceInput.GetAttributes().GetAudioRange()
 		if planTargetRange == nil {
 			planTargetRange = &runtimev1.AudioFrameRange{EndFrame: targetCanonical.FrameCount}
 		}
@@ -115,7 +117,7 @@ func (s *Service) captureLocalVoiceConvert(ctx context.Context, head *runtimev1.
 		return nil, localMusicInvocationError(err)
 	}
 	request := plan.VoiceConvertRequest()
-	sourceRange := request.GetSourceVocal().GetRange()
+	sourceRange := capabilitydriver.VoiceConvertSourceInput(request).GetAttributes().GetAudioRange()
 	assembly, err := localResolvedAssemblyForVoiceConvert(selected, plan)
 	if err != nil {
 		return nil, err
@@ -136,24 +138,23 @@ func (s *Service) captureLocalVoiceConvert(ctx context.Context, head *runtimev1.
 		return nil, err
 	}
 	sourceBodyID, targetBodyID := job.JobId+"-capture-source", job.JobId+"-capture-target"
-	slots := []runtimeartifact.JobBodySlot{{ArtifactID: sourceBodyID, MaxBytes: sourceBytes}}
+	inputSlots := []runtimeartifact.JobBodySlot{{ArtifactID: sourceBodyID, MaxBytes: sourceBytes}}
 	if targetRecord != nil {
 		size, err := audiomedia.CanonicalRangeSize(canonicalArtifactFacts(*targetRecord), targetStart, targetEnd)
 		if err != nil {
 			return nil, localCanonicalCaptureError(err)
 		}
-		slots = append(slots, runtimeartifact.JobBodySlot{ArtifactID: targetBodyID, MaxBytes: size})
+		inputSlots = append(inputSlots, runtimeartifact.JobBodySlot{ArtifactID: targetBodyID, MaxBytes: size})
 	}
-	slots = append(slots, localMusicTypedBodySlots(job.JobId, &localMusicEffectiveInputs{plan: plan, voiceConvertRequest: request})...)
-	if err := s.admitPlannedLocalCapture(ctx, selected, assembly, identity, slots); err != nil {
+	if err := s.admitPlannedLocalCapture(ctx, selected, assembly, identity, inputSlots); err != nil {
 		return nil, err
 	}
 	if targetRecord != nil {
-		if err := s.copyScenarioCanonicalCapture(ctx, head, spec.GetTargetVoice().GetReferenceAudio().GetArtifactId(), *targetRecord, targetStart, targetEnd, targetBodyID, targetPath); err != nil {
+		if err := s.copyScenarioCanonicalCapture(ctx, head, referenceInput.GetRef().GetArtifactId(), *targetRecord, targetStart, targetEnd, targetBodyID, targetPath); err != nil {
 			return nil, localCanonicalCaptureError(err)
 		}
 	}
-	if err := s.copyScenarioCanonicalCapture(ctx, head, spec.GetSourceVocal().GetArtifactId(), source.Record, sourceRange.GetStartFrame(), sourceRange.GetEndFrame(), sourceBodyID, plan.VoiceConvertSourcePath()); err != nil {
+	if err := s.copyScenarioCanonicalCapture(ctx, head, sourceInput.GetRef().GetArtifactId(), source.Record, sourceRange.GetStartFrame(), sourceRange.GetEndFrame(), sourceBodyID, plan.VoiceConvertSourcePath()); err != nil {
 		return nil, localCanonicalCaptureError(err)
 	}
 	keep = true

@@ -163,9 +163,8 @@ func localVideoL1Request(artifactID string) *runtimev1.SubmitScenarioJobRequest 
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
 			Prompt: "animate this frame",
 			Mode:   runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE,
-			Content: []*runtimev1.VideoContentItem{
-				{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT, Text: "animate this frame"},
-				{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE, ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: artifactID}},
+			Inputs: []*runtimev1.MediaInputItem{
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, artifactID),
 			},
 			Options: &runtimev1.VideoGenerationOptions{Resolution: "512x288", Frames: testInt32(22), Fps: testInt32(24), GenerateAudio: testBool(true)},
 		}}},

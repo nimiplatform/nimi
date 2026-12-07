@@ -18,16 +18,17 @@ func (s *Service) submitLocalUpscaleJob(ctx context.Context, req *runtimev1.Subm
 	if video {
 		spec = req.Spec.GetVideoUpscale()
 	}
-	assembly, identity, name, err := s.captureLocalUpscaleInputs(ctx, req.Head, spec, video)
+	assembly, identity, name, stagedInputs, err := s.captureLocalUpscaleInputs(ctx, req.Head, spec, video)
 	if err != nil {
 		return nil, err
 	}
-	return s.submitCapturedLocalArtifactJob(ctx, req, mode, ignored, assembly, identity, name, s.runLocalUpscaleJob)
+	return s.submitCapturedLocalArtifactJob(ctx, req, mode, ignored, assembly, identity, name, stagedInputs, s.runLocalUpscaleJob)
 }
 
 func (s *Service) runLocalUpscaleJob(ctx context.Context, jobID string, ticket *localMediaSubmissionTicket) {
 	defer ticket.release()
 	if !s.scenarioJobs.startExecution(jobID) {
+		_ = s.releaseScenarioBodyCandidates(jobID)
 		return
 	}
 	defer s.finishScenarioJobExecution(jobID)
@@ -46,7 +47,7 @@ func (s *Service) runLocalUpscaleJob(ctx context.Context, jobID string, ticket *
 		fail(grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 		return
 	}
-	plan, err := upscalePlanFromResolvedAssembly(assembly)
+	plan, err := s.upscalePlanForExecution(ctx, jobID, assembly)
 	if err != nil {
 		fail(err)
 		return
@@ -106,7 +107,7 @@ func (s *Service) runLocalUpscaleJob(ctx context.Context, jobID string, ticket *
 		fail(err)
 		return
 	}
-	staged, err := s.stageFiniteMediaBodies(ctx, jobID, job.Head, slots, capabilitydriver.CloudMediaResult{Artifacts: []*runtimev1.ScenarioArtifact{artifact}, ArtifactBodies: map[string]*capabilitydriver.ArtifactBody{artifact.ArtifactId: body}})
+	staged, err := s.stageFiniteMediaBodies(ctx, jobID, job.Head, slots, finiteMediaResult{Artifacts: []*runtimev1.ScenarioArtifact{artifact}, ArtifactBodies: map[string]*capabilitydriver.ArtifactBody{artifact.ArtifactId: body}})
 	if err != nil {
 		fail(err)
 		return
@@ -121,7 +122,7 @@ func (s *Service) runLocalUpscaleJob(ctx context.Context, jobID string, ticket *
 		job.Artifacts = artifacts
 		job.ProgressCurrentStep, job.ProgressTotalSteps, job.ProgressPercent = 1, 1, 100
 		job.ReasonCode, job.ReasonDetail = runtimev1.ReasonCode_ACTION_EXECUTED, ""
-		job.ReasonMetadata = nil
+		job.Diagnostic = nil
 		job.Usage = &runtimev1.UsageStats{ComputeMs: time.Since(started).Milliseconds()}
 	})
 	if err != nil {

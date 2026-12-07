@@ -2,13 +2,15 @@ package ai
 
 import (
 	"bytes"
+	"context"
+	"image"
+	"image/png"
+	"testing"
+
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/protobuf/proto"
-	"image"
-	"image/png"
-	"testing"
 )
 
 func TestStabilityProtectedImageCapturesOwnedSourceAndStrength(t *testing.T) {
@@ -27,7 +29,13 @@ func TestStabilityProtectedImageCapturesOwnedSourceAndStrength(t *testing.T) {
 			putImageArtifactRecordForTest(t, f.service, "source", owner, "image/png", encoded.Bytes())
 			putImageArtifactRecordForTest(t, f.service, "foreign", foreign, "image/png", encoded.Bytes())
 			request := func(id string) *runtimev1.SubmitLocalAppScenarioJobRequest {
-				return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "a lighthouse", ReferenceImageArtifactId: id, Strength: proto.Float32(.65), OutputFormat: "png"}}}
+				return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+					Prompt:       "a lighthouse",
+					Inputs:       []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, id)},
+					Strength:     proto.Float32(.65),
+					Seed:         proto.Int64(42),
+					OutputFormat: "png",
+				}}}
 			}
 			if _, err := f.service.SubmitLocalAppScenarioJob(ctx, request("foreign")); err == nil {
 				t.Fatal("foreign image accepted")
@@ -44,11 +52,17 @@ func TestStabilityProtectedImageCapturesOwnedSourceAndStrength(t *testing.T) {
 			<-host.started
 			jobID := response.GetJob().GetJobId()
 			assembly, ok := f.service.scenarioJobs.cloudResolvedAssembly(jobID)
-			if !ok || assembly.ImageReference == nil {
+			refs := cloudInputsForSlot(assembly, cloudSlotImageReference)
+			if !ok || len(refs) != 1 || refs[0].CustodyBodyID == "" {
 				t.Fatal("source not captured")
 			}
-			if got := readCapturedJobBodyBytesForTest(t, f.service, jobID, assembly.ImageReference); !bytes.Equal(got, encoded.Bytes()) {
-				t.Fatal("source body custody mismatch")
+			media, err := f.service.openResolvedAssemblyMedia(jobID, "cloud", assembly.Inputs, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			gotBytes, err := media.Bytes(context.Background(), refs[0])
+			if err != nil || !bytes.Equal(gotBytes, encoded.Bytes()) {
+				t.Fatal("source bytes mismatch", err)
 			}
 			if err := f.service.runtimeArtifacts.Delete("source"); err != nil {
 				t.Fatal(err)

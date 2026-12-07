@@ -27,8 +27,9 @@ func azureResponsesAppFixture(t *testing.T, model string, handler http.HandlerFu
 		t.Fatal(err)
 	}
 	f.descriptor = connectorModelDescriptorForAITest(t, f.connectorService, f.context, f.connectorID, model)
-	target, _ := structpb.NewStruct(map[string]any{"provider": "azure", "providerModelId": model, "remoteModelCatalogId": f.descriptor.RemoteModelCatalogId})
-	config := appAIConfig("app.azure", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "azure", DriverId: "nimillm", DriverDialect: "azure"}, ConnectorRef: f.connectorID, ProviderModelTarget: target}}})
+	target := cloudModelTargetForDescriptor(f.descriptor, "text.generate")
+	target.ProviderBindingId = "tenant-writing"
+	config := appAIConfig("app.azure", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: target}}})
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", config); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +57,7 @@ func writeAzureResponses(t *testing.T, w http.ResponseWriter, model string, outp
 }
 
 func TestAzureResponsesProtectedAppUsesDeploymentAndOpaqueRoundTrip(t *testing.T) {
-	for _, model := range azureResponsesReviewedTextTargets {
+	for _, model := range []string{"gpt-6-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna"} {
 		for _, streaming := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/stream=%v", model, streaming), func(t *testing.T) {
 				calls := 0
@@ -146,12 +147,25 @@ func TestAzureRebindingDoesNotRetargetInflightAndRequiresNewSelection(t *testing
 		if body["model"] != "tenant-writing" {
 			t.Error("inflight target changed")
 		}
-		if _, err := fixture.connectorService.UpdateConnector(fixture.context, &runtimev1.UpdateConnectorRequest{ConnectorId: fixture.connectorID, AzureDeployments: &runtimev1.ConnectorAzureDeployments{Deployments: []*runtimev1.ConnectorAzureDeployment{{ProviderModelId: "gpt-6.1-sol", DeploymentName: "replacement"}}}}); err != nil {
+		if _, err := fixture.connectorService.UpdateConnector(fixture.context, &runtimev1.UpdateConnectorRequest{ConnectorId: fixture.connectorID, AzureDeployments: &runtimev1.ConnectorAzureDeployments{Deployments: []*runtimev1.ConnectorAzureDeployment{{ProviderModelId: "gpt-6-luna", DeploymentName: "replacement"}}}}); err != nil {
 			t.Error(err)
 		}
 		writeAzureResponses(t, w, "gpt-6.1-sol", []map[string]any{openAIResponsesText("answer", "Original deployment result.")})
 	})
 	fixture = f
+	// Bind via Connector.azure_deployments fallback (no explicit target.provider_binding_id)
+	// so removing the model's deployment mapping blocks subsequent execution instead of guessing.
+	connectorBoundTarget := cloudModelTargetForDescriptor(f.descriptor, "text.generate")
+	connectorBoundTarget.ProviderBindingId = ""
+	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.azure", &runtimev1.AIConfigCapabilityIntent{
+		CapabilityContract: "text.generate",
+		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+			ConnectorRef: f.connectorID,
+			Target:       connectorBoundTarget,
+		}},
+	})); err != nil {
+		t.Fatal(err)
+	}
 	input := &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Reply."}}}}}
 	ctx := decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute)
 	r, err := f.service.ExecuteLocalAppScenario(ctx, input)

@@ -8,11 +8,14 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/agentintent"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
+	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/rpcctx"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
@@ -49,76 +52,107 @@ func (s *Service) OpenRealtimeSession(ctx context.Context, req *runtimev1.OpenRe
 		return nil, err
 	}
 	head := &runtimev1.ScenarioRequestHead{AppId: caller.appID}
-	capturedCtx, intent, err := s.captureScenarioExecutionIntent(ctx, head, capabilitydriver.RealtimeInteractCapabilityContract)
+	capturedCtx, intent, err := s.captureScenarioExecutionIntent(ctx, head, aicapabilities.RealtimeInteract)
 	if err != nil {
 		return nil, err
 	}
 	if intent.IsLocal() {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DRIVER_UNAVAILABLE)
 	}
-	if !intent.IsCloud() || s == nil || s.cloudRealtimeDrivers == nil || s.remoteRealtimeHost == nil || s.connStore == nil || s.speechCatalog == nil {
+	if !intent.IsCloud() || s == nil || s.remoteRealtimeHost == nil || s.connStore == nil {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
-	record, catalogBinding, err := connector.ValidateAIConfigCloudSelection(
-		s.connStore, s.speechCatalog, caller.accountNamespace, capabilitydriver.RealtimeInteractCapabilityContract,
-		intent.CloudImplementation,
-		connector.RemoteModelCatalogRef{
-			ConnectorID:          intent.ConnectorRef,
-			Provider:             intent.ProviderModelTarget.GetFields()["provider"].GetStringValue(),
-			ProviderModelID:      intent.ProviderModelTarget.GetFields()["providerModelId"].GetStringValue(),
-			RemoteModelCatalogID: intent.ProviderModelTarget.GetFields()["remoteModelCatalogId"].GetStringValue(),
-		},
+	resolution, credentialPayload, err := connector.ResolveAccountCloudTargetWithRealtimeCredential(
+		s.connStore, s.speechCatalog, caller.accountNamespace, aicapabilities.RealtimeInteract,
+		intent.ConnectorRef, intent.CloudModelTarget,
 	)
 	if err != nil {
 		return nil, err
 	}
+	capturedRecord := resolution.Record
+	providerID := strings.TrimSpace(resolution.Target.GetProvider())
+	providerModelID := strings.TrimSpace(resolution.Target.GetModelId())
+	wireDialect := strings.TrimSpace(resolution.Target.GetWireDialect())
+	providerBindingID := resolvedCloudProviderBindingID(resolution)
 	var contextMetadata agentintent.RealtimeContext
 	if agentintent.FromContext(ctx) != nil {
-		metadata, err := s.speechCatalog.ResolveRealtimeContextMetadataForSubject(caller.accountNamespace, catalogBinding.Provider, catalogBinding.ProviderModelID)
-		if err != nil {
-			return nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID, err, grpcerr.ReasonOptions{Message: "Realtime context metadata is unavailable"})
+		var metaErr error
+		if s.speechCatalog != nil && resolution.VerificationState == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
+			metadata, err := s.speechCatalog.ResolveRealtimeContextMetadata(providerID, providerModelID)
+			metaErr = err
+			if metaErr == nil {
+				contextMetadata = agentintent.RealtimeContext{
+					ModelID: metadata.ModelID, ProviderID: metadata.Provider, CatalogRevision: metadata.CatalogVersion,
+					ModelRevision: metadata.ModelRevision, ConnectorID: capturedRecord.ConnectorID, ContextWindowTokens: metadata.ContextWindowTokens,
+				}
+			}
+		} else {
+			metaErr = errors.New("catalog unavailable or unverified target")
 		}
-		contextMetadata = agentintent.RealtimeContext{
-			ModelID: metadata.ModelID, ProviderID: metadata.Provider, CatalogRevision: metadata.CatalogVersion,
-			ModelRevision: metadata.ModelRevision, ConnectorID: record.ConnectorID, ContextWindowTokens: metadata.ContextWindowTokens,
+		if metaErr != nil {
+			// UNVERIFIED / unlisted / custom-proxy / unverified-dialect targets carry
+			// unknown context window (0) so RuntimeAgent applies its own configurable
+			// history truncation budget without leaking official catalog window.
+			contextMetadata = agentintent.RealtimeContext{
+				ModelID: providerModelID, ProviderID: providerID, ConnectorID: capturedRecord.ConnectorID, ContextWindowTokens: 0,
+			}
 		}
 	}
-	capturedRecord, credentialPayload, err := s.connStore.CaptureRealtimeCredential(record.ConnectorID)
-	if err != nil || capturedRecord.ConnectorID != record.ConnectorID || capturedRecord.OwnerID != record.OwnerID ||
-		capturedRecord.Status != record.Status || capturedRecord.Provider != record.Provider {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+	dialect, err := connector.CloudDialectRegistry().ResolveRealtime(wireDialect)
+	if err != nil || dialect == nil {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
-	driver, target, err := s.cloudRealtimeDrivers.Resolve(capabilitydriver.IdentityFromProto(intent.CloudImplementation), intent.ProviderModelTarget)
+	quirks := connector.DialectQuirksForTarget(providerID, wireDialect, providerModelID)
+	dialectTarget := nimillm.DialectTarget{
+		Provider:          providerID,
+		ModelID:           providerModelID,
+		ProviderBindingID: providerBindingID,
+		Endpoint:          capturedRecord.Endpoint,
+		AllowLoopback:     s.allowLoopback,
+		ConnectorID:       capturedRecord.ConnectorID,
+		Quirks:            quirks.Clone(),
+	}
+	inputFormat, err = nimillm.NegotiateRealtimeInputAudio(wireDialect, dialectTarget, inputFormat)
 	if err != nil {
 		return nil, realtimeDriverError(err)
 	}
-	inputFormat, err = driver.NegotiateInputAudio(inputFormat)
+	// This immutable request belongs to this Open, never the shared Dialect.
+	audioOutputEnabled := req.GetAudioOutputEnabled()
+	sessionReq := &nimillm.RealtimeSessionRequest{
+		InteractionMode:    normalizedRealtimeInteractionMode(req.GetInteractionMode()),
+		InputAudio:         cloneRealtimeAudioFormat(inputFormat),
+		AudioOutput:        &audioOutputEnabled,
+		TurnDetection:      turnDetection,
+		SystemInstructions: req.GetInitialInstruction(),
+		SelfIntention:      agentintent.FromContext(ctx) != nil,
+	}
+	target := remoteexecution.CloudDialectTarget{
+		ProviderID: providerID,
+		ModelID:    providerModelID,
+		Dialect:    wireDialect,
+		BindingID:  providerBindingID,
+		Capability: aicapabilities.RealtimeInteract,
+		Quirks:     quirks.Clone(),
+	}
+	providerSession, codec, err := s.remoteRealtimeHost.OpenDialect(capturedCtx, caller.accountNamespace, capturedRecord, credentialPayload, target, dialect, sessionReq)
 	if err != nil {
 		return nil, realtimeDriverError(err)
 	}
-	// This immutable expectation belongs to this Open, never the shared registry Driver.
-	openExpectation := capabilitydriver.CloudRealtimeOpen{
-		InteractionMode: normalizedRealtimeInteractionMode(req.GetInteractionMode()),
-		InputAudio:      cloneRealtimeAudioFormat(inputFormat), AudioOutput: req.GetAudioOutputEnabled(), TurnDetection: turnDetection,
-		InitialInstruction: req.GetInitialInstruction(), SelfIntention: agentintent.FromContext(ctx) != nil,
-	}
-	protocol, err := driver.NewSession(target, openExpectation)
+	openFrames, err := codec.OpenFrames(ulid.Make().String())
 	if err != nil {
-		return nil, realtimeDriverError(err)
-	}
-	openWire, err := protocol.OpenWire(ulid.Make().String())
-	if err != nil {
-		return nil, realtimeDriverError(err)
-	}
-	providerSession, err := s.remoteRealtimeHost.Open(capturedCtx, caller.accountNamespace, capturedRecord, credentialPayload, target, protocol.Transport())
-	if err != nil {
-		return nil, err
-	}
-	if err := providerSession.Send(capturedCtx, openWire); err != nil {
 		_ = providerSession.Close()
-		return nil, err
+		codec.Close()
+		return nil, realtimeDriverError(err)
 	}
-	if err := waitRealtimeProviderReady(capturedCtx, providerSession, protocol, openExpectation); err != nil {
+	for _, frame := range openFrames {
+		if err := providerSession.Send(capturedCtx, frame); err != nil {
+			_ = providerSession.Close()
+			codec.Close()
+			return nil, err
+		}
+	}
+	if err := waitRealtimeProviderReady(capturedCtx, providerSession, codec); err != nil {
+		codec.Close()
 		return nil, err
 	}
 	sessionID, channelID, correlationID := ulid.Make().String(), ulid.Make().String(), ulid.Make().String()
@@ -128,34 +162,36 @@ func (s *Service) OpenRealtimeSession(ctx context.Context, req *runtimev1.OpenRe
 	})
 	if err != nil {
 		_ = providerSession.Close()
+		codec.Close()
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{})
 	}
 	_ = coreStream.Transition(1, realtimecore.LifecycleReady)
 	sessionCtx, cancel := context.WithCancel(context.Background())
 	realtime := &realtimeSessionRecord{
-		interactionMode:   openExpectation.InteractionMode,
+		interactionMode:   sessionReq.InteractionMode,
 		contextMetadata:   contextMetadata,
 		selfHandler:       agentintent.FromContext(ctx),
 		selfUsageObserver: agentintent.UsageFromContext(ctx),
 		sessionID:         sessionID, channelID: channelID, generation: 1,
 		appID: caller.appID, subjectUserID: caller.accountNamespace, correlationID: correlationID,
 		inputAudio: cloneRealtimeAudioFormat(inputFormat), outputAudio: cloneRealtimeAudioFormat(outputFormat), turnDetection: turnDetection,
-		stream: coreStream, driver: protocol, provider: providerSession, ctx: sessionCtx, cancel: cancel, openExpectation: openExpectation,
+		stream: coreStream, driver: codec, wireDialect: wireDialect, openReq: sessionReq, provider: providerSession, ctx: sessionCtx, cancel: cancel,
 		inputsByProvider: make(map[string]realtimeInputIdentity),
 		terminalInputs:   make(map[string]struct{}),
 		tracksByProvider: make(map[string]*realtimeOutputTrack), tracksByRuntime: make(map[string]*realtimeOutputTrack),
 	}
-	s.configureRealtimeAIObservation(capturedCtx, realtime, catalogBinding.Provider, catalogBinding.ProviderModelID, capturedRecord.ConnectorID)
+	s.configureRealtimeAIObservation(capturedCtx, realtime, providerID, providerModelID, capturedRecord.ConnectorID)
 	if decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx); ok {
 		realtime.ownerSessionID, realtime.ownerInvalidated = decision.SessionID, decision.SessionInvalidated
 	}
 	if !s.realtimeSessions.create(realtime) {
 		cancel()
 		_ = providerSession.Close()
+		codec.Close()
 		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL)
 	}
 	opened := &runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_Opened{Opened: &runtimev1.AiRealtimeSessionOpened{
-		InteractionMode: openExpectation.InteractionMode,
+		InteractionMode: sessionReq.InteractionMode,
 		InputAudio:      cloneRealtimeAudioFormat(inputFormat), OutputAudio: cloneRealtimeAudioFormat(outputFormat), TurnDetection: turnDetection,
 	}}}
 	if err := s.publishRealtimeEvent(realtime, opened); err != nil {
@@ -170,7 +206,7 @@ func (s *Service) OpenRealtimeSession(ctx context.Context, req *runtimev1.OpenRe
 	go s.runRealtimeProvider(realtime)
 	control := realtimeControl(realtime, runtimev1.RealtimeLifecycle_REALTIME_LIFECYCLE_READY, runtimev1.RealtimeTerminalReason_REALTIME_TERMINAL_REASON_UNSPECIFIED, "")
 	return &runtimev1.OpenRealtimeSessionResponse{
-		InteractionMode:   openExpectation.InteractionMode,
+		InteractionMode:   sessionReq.InteractionMode,
 		RealtimeSessionId: sessionID, ChannelId: channelID, Generation: 1,
 		NegotiatedInputAudio: cloneRealtimeAudioFormat(inputFormat), NegotiatedOutputAudio: cloneRealtimeAudioFormat(outputFormat), Control: control,
 	}, nil
@@ -221,7 +257,7 @@ func waitRealtimeProviderReady(ctx context.Context, session interface {
 	Events() <-chan []byte
 	Errors() <-chan error
 	Close() error
-}, driver capabilitydriver.CloudRealtimeProtocol, expected capabilitydriver.CloudRealtimeOpen) (readyErr error) {
+}, driver nimillm.RealtimeCodec) (readyErr error) {
 	defer func() {
 		if readyErr != nil {
 			_ = session.Close()
@@ -244,18 +280,37 @@ func waitRealtimeProviderReady(ctx context.Context, session interface {
 			if !ok {
 				return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 			}
-			events, err := driver.Normalize(raw)
+			events, err := driver.DecodeFrame(raw)
 			if err != nil {
 				return realtimeDriverError(err)
 			}
 			for _, event := range events {
-				if event.Kind == capabilitydriver.CloudRealtimeEventReady {
+				if event.Kind == nimillm.RealtimeEventSessionOpened {
 					return nil
 				}
-				if event.Kind == capabilitydriver.CloudRealtimeEventFailed && event.FailureReason != runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {
-					return grpcerr.WithReasonCode(codes.FailedPrecondition, event.FailureReason)
+				if event.Kind == nimillm.RealtimeEventError {
+					reason := event.FailureReason
+					if reason == runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+						reason = runtimev1.ReasonCode_AI_CONFIG_INVALID
+					}
+					diag := aidiagnostic.ExecutionDiagnostic{
+						Layer:           aidiagnostic.UpstreamOrEngine,
+						UpstreamMessage: "realtime provider reported failure",
+					}
+					if event.Diagnostic != nil {
+						diag = event.Diagnostic.Normalize()
+						if diag.Layer == aidiagnostic.RejectionLayerUnspecified {
+							diag.Layer = aidiagnostic.UpstreamOrEngine
+						}
+					}
+					return aidiagnostic.ToGRPCError(&aidiagnostic.Error{
+						Diagnostic: diag,
+						Code:       codes.FailedPrecondition,
+						ReasonCode: reason,
+						Message:    diag.UpstreamMessage,
+					})
 				}
-				if event.Kind == capabilitydriver.CloudRealtimeEventFailed || event.Kind == capabilitydriver.CloudRealtimeEventSessionClosed {
+				if event.Kind == nimillm.RealtimeEventSessionClosed {
 					return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 				}
 			}
@@ -296,7 +351,11 @@ func (s *Service) appendRealtimeInput(ctx context.Context, req *runtimev1.Append
 	if err != nil {
 		return nil, err
 	}
-	effect, err := record.driver.Input(ulid.Make().String(), wireRequest)
+	inputEncoder, ok := record.driver.(nimillm.RealtimeSessionInputEncoder)
+	if !ok {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	}
+	effect, err := inputEncoder.EncodeRealtimeInput(ulid.Make().String(), wireRequest)
 	if err != nil {
 		return nil, realtimeDriverError(err)
 	}
@@ -438,13 +497,15 @@ func (s *Service) SubmitRealtimeOwnerControl(ctx context.Context, req *runtimev1
 		}
 	}
 	if req.GetControl() == runtimev1.AiRealtimeOwnerControlKind_AI_REALTIME_OWNER_CONTROL_KIND_PAUSE_RESPONSE || req.GetControl() == runtimev1.AiRealtimeOwnerControlKind_AI_REALTIME_OWNER_CONTROL_KIND_CANCEL_RESPONSE {
-		if key := record.driver.CurrentResponseKey(); key != "" {
-			record.mu.Lock()
-			stopTrack = record.tracksByProvider[key]
-			valid := stopTrack != nil && !stopTrack.terminal && !stopTrack.interrupting && !stopTrack.requestTerminal
-			record.mu.Unlock()
-			if !valid {
-				return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_REALTIME_SESSION_NOT_FOUND)
+		if waiter, ok := record.driver.(nimillm.RealtimeStopWaiter); ok {
+			if key := waiter.CurrentResponseKey(); key != "" {
+				record.mu.Lock()
+				stopTrack = record.tracksByProvider[key]
+				valid := stopTrack != nil && !stopTrack.terminal && !stopTrack.interrupting && !stopTrack.requestTerminal
+				record.mu.Unlock()
+				if !valid {
+					return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_REALTIME_SESSION_NOT_FOUND)
+				}
 			}
 		}
 	}
@@ -453,7 +514,11 @@ func (s *Service) SubmitRealtimeOwnerControl(ctx context.Context, req *runtimev1
 			return nil, err
 		}
 	}
-	effect, err := record.driver.OwnerControl(ulid.Make().String(), req)
+	ctrlEncoder, ok := record.driver.(nimillm.RealtimeOwnerControlEncoder)
+	if !ok {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	}
+	effect, err := ctrlEncoder.EncodeOwnerControl(ulid.Make().String(), req)
 	if err != nil {
 		return nil, realtimeDriverError(err)
 	}
@@ -563,7 +628,7 @@ func (s *Service) InterruptRealtimeOutput(ctx context.Context, req *runtimev1.In
 	}
 	providerResponseID := track.providerResponseID
 	record.mu.Unlock()
-	effect, err := record.driver.Interrupt(ulid.Make().String(), providerResponseID)
+	effect, err := record.driver.EncodeInterrupt(ulid.Make().String(), providerResponseID)
 	if err != nil {
 		return nil, realtimeDriverError(err)
 	}
@@ -708,12 +773,47 @@ func (s *Service) drainRealtimeProviderEvents(record *realtimeSessionRecord) boo
 		}
 	}
 }
+func realtimeFailureDiagnostic(record *realtimeSessionRecord, source *aidiagnostic.ExecutionDiagnostic, fallbackMsg string) *runtimev1.ExecutionDiagnostic {
+	diag := aidiagnostic.ExecutionDiagnostic{
+		Layer:           aidiagnostic.UpstreamOrEngine,
+		UpstreamMessage: fallbackMsg,
+	}
+	if source != nil {
+		if source.Layer != aidiagnostic.RejectionLayerUnspecified {
+			diag.Layer = source.Layer
+		}
+		if d := strings.TrimSpace(source.Dialect); d != "" {
+			diag.Dialect = d
+		}
+		if c := aidiagnostic.SanitizeUpstreamText(source.UpstreamCode, 64); c != "" {
+			diag.UpstreamCode = c
+		}
+		if m := aidiagnostic.SanitizeUpstreamText(source.UpstreamMessage, aidiagnostic.MaxUpstreamMessageBytes); m != "" {
+			diag.UpstreamMessage = m
+		}
+	}
+	if diag.Dialect == "" && record != nil {
+		diag.Dialect = strings.TrimSpace(record.wireDialect)
+	}
+	diag.UpstreamMessage = aidiagnostic.SanitizeUpstreamText(diag.UpstreamMessage, aidiagnostic.MaxUpstreamMessageBytes)
+	return diag.ToProto()
+}
+
 func (s *Service) processRealtimeProviderWire(record *realtimeSessionRecord, raw []byte) bool {
-	events, err := record.driver.Normalize(raw)
+	events, err := record.driver.DecodeFrame(raw)
 	if err != nil {
 		if s.logger != nil {
-			s.logger.Warn("AI Realtime provider event rejected", "error", err)
+			s.logger.Warn("AI Realtime provider event rejected", "dialect", record.wireDialect, "error", err)
 		}
+		decodeDiag := &aidiagnostic.ExecutionDiagnostic{
+			Layer:           aidiagnostic.WireDecode,
+			Dialect:         strings.TrimSpace(record.wireDialect),
+			UpstreamMessage: aidiagnostic.SanitizeUpstreamText(err.Error(), aidiagnostic.MaxUpstreamMessageBytes),
+		}
+		_ = s.publishRealtimeEvent(record, &runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_Failure{Failure: &runtimev1.AiRealtimeFailure{
+			ReasonCode: runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+			Diagnostic: realtimeFailureDiagnostic(record, decodeDiag, "realtime provider frame decode failed"),
+		}}})
 		s.terminalizeRealtimeSession(record, runtimev1.ReasonCode_AI_OUTPUT_INVALID, realtimecore.TerminalOwnerFailed)
 		return true
 	}
@@ -725,14 +825,14 @@ func (s *Service) processRealtimeProviderWire(record *realtimeSessionRecord, raw
 	return false
 }
 
-func (s *Service) projectRealtimeProviderEvent(record *realtimeSessionRecord, source capabilitydriver.CloudRealtimeEvent) bool {
+func (s *Service) projectRealtimeProviderEvent(record *realtimeSessionRecord, source nimillm.RealtimeCodecEvent) bool {
 	if record.interactionMode == runtimev1.AiRealtimeInteractionMode_AI_REALTIME_INTERACTION_MODE_CONTINUOUS {
 		return s.projectContinuousRealtimeEvent(record, source)
 	}
-	if source.ProviderResponseID != "" {
+	if source.ResponseKey != "" {
 		record.mu.Lock()
-		_, known := record.requestsByResponse[source.ProviderResponseID]
-		valid := !record.responseKeysRequired || known || record.tracksByProvider[source.ProviderResponseID] != nil
+		_, known := record.requestsByResponse[source.ResponseKey]
+		valid := !record.responseKeysRequired || known || record.tracksByProvider[source.ResponseKey] != nil
 		record.mu.Unlock()
 		if !valid {
 			s.terminalizeRealtimeSession(record, runtimev1.ReasonCode_AI_OUTPUT_INVALID, realtimecore.TerminalOwnerFailed)
@@ -740,16 +840,16 @@ func (s *Service) projectRealtimeProviderEvent(record *realtimeSessionRecord, so
 		}
 	}
 	switch source.Kind {
-	case capabilitydriver.CloudRealtimeEventReady:
+	case nimillm.RealtimeEventSessionOpened:
 		return false
-	case capabilitydriver.CloudRealtimeEventInputCommitted:
+	case nimillm.RealtimeEventInputCommitted:
 		if !bindRealtimeInputIdentity(record, source.ProviderItemID) {
 			s.logRealtimeIdentityFailure(record, "input_committed", source.ProviderItemID, false)
 			s.terminalizeRealtimeSession(record, runtimev1.ReasonCode_AI_OUTPUT_INVALID, realtimecore.TerminalOwnerFailed)
 			return true
 		}
-	case capabilitydriver.CloudRealtimeEventSpeechStarted, capabilitydriver.CloudRealtimeEventSpeechStopped:
-		identity, ok := resolveRealtimeSpeechIdentity(record, source.ProviderItemID, source.Kind == capabilitydriver.CloudRealtimeEventSpeechStopped)
+	case nimillm.RealtimeEventSpeechStarted, nimillm.RealtimeEventSpeechStopped:
+		identity, ok := resolveRealtimeSpeechIdentity(record, source.ProviderItemID, source.Kind == nimillm.RealtimeEventSpeechStopped)
 		if !ok {
 			if isTerminalRealtimeInput(record, source.ProviderItemID) {
 				return false
@@ -759,12 +859,12 @@ func (s *Service) projectRealtimeProviderEvent(record *realtimeSessionRecord, so
 			return true
 		}
 		state := runtimev1.AiRealtimeSpeechState_AI_REALTIME_SPEECH_STATE_STARTED
-		if source.Kind == capabilitydriver.CloudRealtimeEventSpeechStopped {
+		if source.Kind == nimillm.RealtimeEventSpeechStopped {
 			state = runtimev1.AiRealtimeSpeechState_AI_REALTIME_SPEECH_STATE_STOPPED
 		}
 		_ = s.publishRealtimeEvent(record, &runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_SpeechStatus{SpeechStatus: &runtimev1.AiRealtimeSpeechStatus{InputTrackId: identity.inputTrackID, UtteranceId: identity.utteranceID, State: state}}})
-	case capabilitydriver.CloudRealtimeEventTranscriptPartial, capabilitydriver.CloudRealtimeEventTranscriptFinal:
-		final := source.Kind == capabilitydriver.CloudRealtimeEventTranscriptFinal
+	case nimillm.RealtimeEventTranscriptDelta, nimillm.RealtimeEventTranscriptFinal:
+		final := source.Kind == nimillm.RealtimeEventTranscriptFinal
 		identity, ok := resolveRealtimeTranscriptIdentity(record, source.ProviderItemID, final)
 		if !ok {
 			if isTerminalRealtimeInput(record, source.ProviderItemID) {
@@ -780,63 +880,74 @@ func (s *Service) projectRealtimeProviderEvent(record *realtimeSessionRecord, so
 			return true
 		}
 		_ = s.publishRealtimeEvent(record, &runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_Transcript{Transcript: &runtimev1.AiRealtimeTranscript{InputTrackId: identity.inputTrackID, UtteranceId: identity.utteranceID, Text: text, Final: final}}})
-	case capabilitydriver.CloudRealtimeEventInputTranscriptionFailed:
+	case nimillm.RealtimeEventInputTranscriptionFailed:
 		if s.logger != nil {
-			s.logger.Warn("AI Realtime input transcription failed", "provider_error_code", source.ErrorCode)
+			code := ""
+			if source.Diagnostic != nil {
+				code = source.Diagnostic.UpstreamCode
+			}
+			s.logger.Warn("AI Realtime input transcription failed", "dialect", record.wireDialect, "provider_error_code", code)
 		}
-		_ = s.publishRealtimeEvent(record, &runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_Failure{Failure: &runtimev1.AiRealtimeFailure{ReasonCode: runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID}}})
+		_ = s.publishRealtimeEvent(record, &runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_Failure{Failure: &runtimev1.AiRealtimeFailure{
+			ReasonCode: runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID,
+			Diagnostic: realtimeFailureDiagnostic(record, source.Diagnostic, "realtime input transcription failed"),
+		}}})
 		s.terminalizeRealtimeSession(record, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID, realtimecore.TerminalOwnerFailed)
 		return true
-	case capabilitydriver.CloudRealtimeEventSelfIntention:
+	case nimillm.RealtimeEventSelfIntention:
 		if s.logger != nil {
-			s.logger.Info("AI Realtime self-intention proposed", "response_id", source.ProviderResponseID, "call_id", source.CallID)
+			callID := ""
+			if source.ToolCall != nil {
+				callID = source.ToolCall.ID
+			}
+			s.logger.Info("AI Realtime self-intention proposed", "response_id", source.ResponseKey, "call_id", callID)
 		}
 		s.collectRealtimeSelfIntention(record, source)
-	case capabilitydriver.CloudRealtimeEventOutputStarted:
+	case nimillm.RealtimeEventOutputStarted:
 		if s.logger != nil {
-			s.logger.Info("AI Realtime response started", "response_id", source.ProviderResponseID)
+			s.logger.Info("AI Realtime response started", "response_id", source.ResponseKey)
 		}
 		record.mu.Lock()
 		record.selfWaiting = false
 		record.mu.Unlock()
-		track := ensureRealtimeOutputTrack(record, source.ProviderResponseID)
+		track := ensureRealtimeOutputTrack(record, source.ResponseKey)
 		_ = s.publishRealtimeEvent(record, realtimeOutputTrackEvent(track, runtimev1.AiRealtimeOutputTrackLifecycle_AI_REALTIME_OUTPUT_TRACK_LIFECYCLE_ACTIVE, 0))
-	case capabilitydriver.CloudRealtimeEventTextDelta, capabilitydriver.CloudRealtimeEventTextFinal:
-		track := ensureRealtimeOutputTrack(record, source.ProviderResponseID)
-		s.publishRealtimeTextOutput(record, track, source.Text, source.Kind == capabilitydriver.CloudRealtimeEventTextFinal)
-	case capabilitydriver.CloudRealtimeEventAudioDelta:
-		track := ensureRealtimeOutputTrack(record, source.ProviderResponseID)
+	case nimillm.RealtimeEventTextDelta, nimillm.RealtimeEventTextFinal:
+		track := ensureRealtimeOutputTrack(record, source.ResponseKey)
+		s.publishRealtimeTextOutput(record, track, source.TextDelta, source.Kind == nimillm.RealtimeEventTextFinal)
+	case nimillm.RealtimeEventAudioDelta:
+		track := ensureRealtimeOutputTrack(record, source.ResponseKey)
 		maximum := int(record.outputAudio.GetMaximumFrameBytes())
 		if maximum <= 0 {
 			s.terminalizeRealtimeSession(record, runtimev1.ReasonCode_AI_OUTPUT_INVALID, realtimecore.TerminalOwnerFailed)
 			return true
 		}
-		for offset := 0; offset < len(source.Audio); offset += maximum {
-			end := min(len(source.Audio), offset+maximum)
-			if !s.publishRealtimeAudioFrame(record, track, source.Audio[offset:end]) {
+		for offset := 0; offset < len(source.AudioBytes); offset += maximum {
+			end := min(len(source.AudioBytes), offset+maximum)
+			if !s.publishRealtimeAudioFrame(record, track, source.AudioBytes[offset:end]) {
 				break
 			}
 		}
-	case capabilitydriver.CloudRealtimeEventAudioDone:
+	case nimillm.RealtimeEventAudioDone:
 		// Audio completion is not a response terminal. response.done owns the
 		// single output-track/request decision so cancellation can still win.
-		_ = ensureRealtimeOutputTrack(record, source.ProviderResponseID)
-	case capabilitydriver.CloudRealtimeEventResponseDone:
+		_ = ensureRealtimeOutputTrack(record, source.ResponseKey)
+	case nimillm.RealtimeEventTurnCompleted:
 		// Count the actual Provider round once, before owner-intention usage is
 		// combined with the next response for the Conversation projection.
 		var track *realtimeOutputTrack
 		if !source.NoOutput {
-			track = ensureRealtimeOutputTrack(record, source.ProviderResponseID)
+			track = ensureRealtimeOutputTrack(record, source.ResponseKey)
 		}
-		finishRealtimeAIObservation(record, source.ProviderResponseID, source.Usage, source.ResponseStatus)
+		finishRealtimeAIObservation(record, source.ResponseKey, source.Usage, source.ResponseStatus)
 		if s.logger != nil {
-			s.logger.Info("AI Realtime response finished", "response_id", source.ProviderResponseID, "status", source.ResponseStatus, "output_types", source.OutputTypes)
+			s.logger.Info("AI Realtime response finished", "response_id", source.ResponseKey, "status", source.ResponseStatus, "output_types", source.OutputTypes)
 		}
 		if handled, terminal := s.completeRealtimeSelfIntention(record, source); handled {
 			return terminal
 		}
 		record.mu.Lock()
-		if track := record.tracksByProvider[source.ProviderResponseID]; track != nil && track.requestTerminal {
+		if track := record.tracksByProvider[source.ResponseKey]; track != nil && track.requestTerminal {
 			record.mu.Unlock()
 			return false
 		}
@@ -845,28 +956,35 @@ func (s *Service) projectRealtimeProviderEvent(record *realtimeSessionRecord, so
 		record.mu.Unlock()
 		if source.NoOutput {
 			record.mu.Lock()
-			requestID := record.requestsByResponse[source.ProviderResponseID]
+			requestID := record.requestsByResponse[source.ResponseKey]
 			if !record.responseKeysRequired {
 				requestID = record.pendingRequestID
 			}
 			if record.pendingRequestID == requestID {
 				record.pendingRequestID = ""
 			}
-			delete(record.requestsByResponse, source.ProviderResponseID)
+			delete(record.requestsByResponse, source.ResponseKey)
 			record.mu.Unlock()
 			_ = s.publishRealtimeEvent(record, &runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_RequestTerminal{RequestTerminal: &runtimev1.AiRealtimeRequestTerminal{RequestId: requestID, FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP, Usage: source.Usage, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}}})
 			return false
 		}
-		s.completeRealtimeResponse(record, track, source.ResponseStatus, source.Usage)
-	case capabilitydriver.CloudRealtimeEventFailed:
+		s.completeRealtimeResponseDetailed(record, track, source.ResponseStatus, source.Usage, source.FailureReason, source.Diagnostic)
+	case nimillm.RealtimeEventError:
 		if s.logger != nil {
-			s.logger.Warn("AI Realtime provider event failed", "provider_error_code", source.ErrorCode)
+			code := ""
+			if source.Diagnostic != nil {
+				code = source.Diagnostic.UpstreamCode
+			}
+			s.logger.Warn("AI Realtime provider event failed", "dialect", record.wireDialect, "provider_error_code", code)
 		}
 		reason := source.FailureReason
 		if reason == runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {
 			reason = runtimev1.ReasonCode_AI_PROVIDER_INTERNAL
 		}
-		_ = s.publishRealtimeEvent(record, &runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_Failure{Failure: &runtimev1.AiRealtimeFailure{ReasonCode: reason}}})
+		_ = s.publishRealtimeEvent(record, &runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_Failure{Failure: &runtimev1.AiRealtimeFailure{
+			ReasonCode: reason,
+			Diagnostic: realtimeFailureDiagnostic(record, source.Diagnostic, "realtime provider reported failure"),
+		}}})
 		s.terminalizeRealtimeSession(record, reason, realtimecore.TerminalOwnerFailed)
 		return true
 	}
@@ -875,17 +993,17 @@ func (s *Service) projectRealtimeProviderEvent(record *realtimeSessionRecord, so
 
 // The public partial transcript is a snapshot. Provider-native deltas stay
 // private and accumulate under their already bound input identity only.
-func realtimeTranscriptText(record *realtimeSessionRecord, source capabilitydriver.CloudRealtimeEvent, final bool) (string, bool) {
+func realtimeTranscriptText(record *realtimeSessionRecord, source nimillm.RealtimeCodecEvent, final bool) (string, bool) {
 	if final || !source.TranscriptTextDelta {
-		return source.Text, len(source.Text) <= aiRealtimeMaxTextBytes
+		return source.TextDelta, len(source.TextDelta) <= aiRealtimeMaxTextBytes
 	}
 	record.mu.Lock()
 	defer record.mu.Unlock()
 	identity, ok := record.inputsByProvider[source.ProviderItemID]
-	if !ok || len(identity.partialTranscript)+len(source.Text) > aiRealtimeMaxTextBytes {
+	if !ok || len(identity.partialTranscript)+len(source.TextDelta) > aiRealtimeMaxTextBytes {
 		return "", false
 	}
-	identity.partialTranscript += source.Text
+	identity.partialTranscript += source.TextDelta
 	record.inputsByProvider[source.ProviderItemID] = identity
 	return identity.partialTranscript, true
 }
@@ -1192,7 +1310,18 @@ func (s *Service) publishRealtimeAudioFrame(record *realtimeSessionRecord, track
 	return err == nil
 }
 
-func (s *Service) completeRealtimeResponse(record *realtimeSessionRecord, track *realtimeOutputTrack, providerStatus capabilitydriver.CloudRealtimeResponseStatus, usage *runtimev1.UsageStats) {
+func (s *Service) completeRealtimeResponse(record *realtimeSessionRecord, track *realtimeOutputTrack, providerStatus nimillm.RealtimeResponseStatus, usage *runtimev1.UsageStats) {
+	s.completeRealtimeResponseDetailed(record, track, providerStatus, usage, runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED, nil)
+}
+
+func (s *Service) completeRealtimeResponseDetailed(
+	record *realtimeSessionRecord,
+	track *realtimeOutputTrack,
+	providerStatus nimillm.RealtimeResponseStatus,
+	usage *runtimev1.UsageStats,
+	failureReason runtimev1.ReasonCode,
+	failureDiag *aidiagnostic.ExecutionDiagnostic,
+) {
 	if record == nil || track == nil {
 		return
 	}
@@ -1215,24 +1344,34 @@ func (s *Service) completeRealtimeResponse(record *realtimeSessionRecord, track 
 		}
 	}
 	switch providerStatus {
-	case capabilitydriver.CloudRealtimeResponseStatusCompleted:
+	case nimillm.RealtimeResponseStatusCompleted:
 		track.terminal = true
 		track.requestTerminal = true
 		publish(realtimeOutputTrackEvent(track, runtimev1.AiRealtimeOutputTrackLifecycle_AI_REALTIME_OUTPUT_TRACK_LIFECYCLE_COMPLETED, runtimev1.ReasonCode_ACTION_EXECUTED))
 		publish(&runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_RequestTerminal{RequestTerminal: &runtimev1.AiRealtimeRequestTerminal{
 			RequestId: track.requestID, FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP, Usage: usage, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED,
 		}}})
-	case capabilitydriver.CloudRealtimeResponseStatusCancelled:
+	case nimillm.RealtimeResponseStatusCancelled:
 		track.terminal, track.interrupted, track.requestTerminal = true, true, true
 		publish(realtimeOutputTrackEvent(track, runtimev1.AiRealtimeOutputTrackLifecycle_AI_REALTIME_OUTPUT_TRACK_LIFECYCLE_INTERRUPTED, runtimev1.ReasonCode_AI_STREAM_BROKEN))
 		publish(&runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_Failure{Failure: &runtimev1.AiRealtimeFailure{
 			RequestId: track.requestID, OutputTrackId: track.outputTrackID, ReasonCode: runtimev1.ReasonCode_AI_STREAM_BROKEN,
+			Diagnostic: realtimeFailureDiagnostic(record, &aidiagnostic.ExecutionDiagnostic{Layer: aidiagnostic.Transport, Dialect: record.wireDialect}, "realtime response cancelled unexpectedly"),
 		}}})
-	case capabilitydriver.CloudRealtimeResponseStatusFailed:
+	case nimillm.RealtimeResponseStatusFailed:
 		track.terminal, track.requestTerminal = true, true
-		publish(realtimeOutputTrackEvent(track, runtimev1.AiRealtimeOutputTrackLifecycle_AI_REALTIME_OUTPUT_TRACK_LIFECYCLE_FAILED, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL))
+		reason := failureReason
+		if reason == runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+			reason = runtimev1.ReasonCode_AI_PROVIDER_INTERNAL
+		}
+		diag := failureDiag
+		if diag == nil {
+			diag = &aidiagnostic.ExecutionDiagnostic{Layer: aidiagnostic.UpstreamOrEngine, Dialect: record.wireDialect}
+		}
+		publish(realtimeOutputTrackEvent(track, runtimev1.AiRealtimeOutputTrackLifecycle_AI_REALTIME_OUTPUT_TRACK_LIFECYCLE_FAILED, reason))
 		publish(&runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_Failure{Failure: &runtimev1.AiRealtimeFailure{
-			RequestId: track.requestID, OutputTrackId: track.outputTrackID, ReasonCode: runtimev1.ReasonCode_AI_PROVIDER_INTERNAL,
+			RequestId: track.requestID, OutputTrackId: track.outputTrackID, ReasonCode: reason,
+			Diagnostic: realtimeFailureDiagnostic(record, diag, "realtime response failed"),
 		}}})
 	default:
 		record.mu.Unlock()
@@ -1438,16 +1577,15 @@ func realtimeDriverError(err error) error {
 	if err == nil {
 		return nil
 	}
+	if diagErr, ok := aidiagnostic.FromError(err); ok {
+		return aidiagnostic.ToGRPCError(diagErr)
+	}
 	if _, typed := grpcerr.ExtractReasonCode(err); typed {
 		return err
 	}
-	var formatError *capabilitydriver.RealtimeInputFormatError
+	var formatError *nimillm.RealtimeInputFormatError
 	if errors.As(err, &formatError) && (formatError.ExpectedSampleRateHz == 16000 || formatError.ExpectedSampleRateHz == 24000) {
 		return grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED, err, grpcerr.ReasonOptions{Message: formatError.Error()})
-	}
-	var invocation *capabilitydriver.CloudInvocationError
-	if errors.As(err, &invocation) && invocation.Kind == capabilitydriver.CloudInvocationFailureResponse {
-		return grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})
 	}
 	return grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{})
 }

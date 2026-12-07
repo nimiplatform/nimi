@@ -50,7 +50,7 @@ func TestNativeCreateLostAcknowledgementStaysUnknownAndCancelable(t *testing.T) 
 			owner := scenarioJobUserContext("nimi.desktop", "user-001")
 			response, err := f.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, "video.generate", f.targetRef), &runtimev1.SubmitScenarioJobRequest{
 				Head: &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
-				Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "one create", Options: &runtimev1.VideoGenerationOptions{DurationSec: testInt32(4), Ratio: "16:9"}}}},
+				Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "one create", Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(4), Ratio: "16:9"}}}},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -126,7 +126,7 @@ func TestReceivedNativeReceiptSurvivesFailedWriteInLiveJobWithoutReplay(t *testi
 	owner := scenarioJobUserContext("nimi.desktop", "user-001")
 	response, err := f.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, "video.generate", f.targetRef), &runtimev1.SubmitScenarioJobRequest{
 		Head: &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
-		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "one original task", Options: &runtimev1.VideoGenerationOptions{DurationSec: testInt32(4), Ratio: "16:9"}}}},
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "one original task", Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(4), Ratio: "16:9"}}}},
 	})
 	if err != nil {
 		t.Fatal(err)

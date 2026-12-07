@@ -16,7 +16,6 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 type catalogProjectionSecretStore struct {
@@ -117,41 +116,32 @@ func TestListPresetVoicesFailsClosedForMissingCloudCompositionStages(t *testing.
 	_, err := service.ListPresetVoices(ctx, request)
 	assertVoiceCatalogReason(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_NOT_FOUND)
 
-	validTarget, _ := structpb.NewStruct(map[string]any{
-		"provider": "openai", "providerModelId": "gpt-4o-mini-tts", "remoteModelCatalogId": "missing-current-account-catalog",
-	})
-	missingImplementation := &runtimev1.AIConfigCapabilityIntent{
+	validTarget := cloudModelTarget("openai", "gpt-4o-mini-tts", capabilitydriver.AudioSynthesizeContract)
+	missingConnector := &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: capabilitydriver.AudioSynthesizeContract,
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-			ConnectorRef:        "connector:test",
-			ProviderModelTarget: validTarget,
+			Target: validTarget,
 		}},
 	}
-	if err := overwriteAIConfigStoreForTest(context.Background(), service.aiConfigStore, "user-001", appAIConfig("nimi.desktop", missingImplementation)); err == nil {
-		t.Fatal("AIConfig without CapabilityImplementation was committed")
+	if err := overwriteAIConfigStoreForTest(context.Background(), service.aiConfigStore, "user-001", appAIConfig("nimi.desktop", missingConnector)); err == nil {
+		t.Fatal("AIConfig without ConnectorRef was committed")
 	}
 
-	missingDriverTarget := &runtimev1.AIConfigCapabilityIntent{
+	missingTarget := &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: capabilitydriver.AudioSynthesizeContract,
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: "connector:test",
-			Implementation: &runtimev1.CapabilityImplementationIdentity{
-				ImplementationId: "cloud.audio.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "provider/media-v1",
-			},
 		}},
 	}
-	if err := overwriteAIConfigStoreForTest(context.Background(), service.aiConfigStore, "user-001", appAIConfig("nimi.desktop", missingDriverTarget)); err == nil {
-		t.Fatal("AIConfig without Driver target was committed")
+	if err := overwriteAIConfigStoreForTest(context.Background(), service.aiConfigStore, "user-001", appAIConfig("nimi.desktop", missingTarget)); err == nil {
+		t.Fatal("AIConfig without CloudModelTarget was committed")
 	}
 
 	commitAudioSynthesizeIntent(t, service, "user-001", "nimi.desktop", &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: capabilitydriver.AudioSynthesizeContract,
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: "connector:missing",
-			Implementation: &runtimev1.CapabilityImplementationIdentity{
-				ImplementationId: "cloud.audio.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "provider/media-v1",
-			},
-			ProviderModelTarget: validTarget,
+			Target:       validTarget,
 		}},
 	})
 	_, err = service.ListPresetVoices(ctx, request)
@@ -190,21 +180,11 @@ func TestListPresetVoicesRejectsRetiredCallerRouteWireFields(t *testing.T) {
 func commitCloudAudioSynthesizeAIConfig(t *testing.T, service *Service, accountID string, appID string, target *runtimeidentity.Target) {
 	t.Helper()
 	cloud := target.GetCloud()
-	rawTarget, err := structpb.NewStruct(map[string]any{
-		"provider": cloud.Provider, "providerModelId": cloud.ProviderModelID, "remoteModelCatalogId": cloud.RemoteModelCatalogID,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	commitAudioSynthesizeIntent(t, service, accountID, appID, &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: capabilitydriver.AudioSynthesizeContract,
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: cloud.ConnectorID,
-			Implementation: &runtimev1.CapabilityImplementationIdentity{
-				ImplementationId: "cloud.audio." + cloud.Provider,
-				DriverId:         "nimi.runtime.driver." + cloud.Provider, DriverDialect: "provider/media-v1",
-			},
-			ProviderModelTarget: rawTarget,
+			Target:       cloudModelTarget(cloud.Provider, cloud.ProviderModelID, capabilitydriver.AudioSynthesizeContract),
 		}},
 	})
 }

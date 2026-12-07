@@ -44,7 +44,7 @@ func (s *Service) stageLocalMusicTypedResult(ctx context.Context, jobID string, 
 	for i, a := range artifacts {
 		original[i] = a.GetArtifactId()
 	}
-	staged, err := s.stageFiniteMediaBodies(ctx, jobID, effective.head, localMusicTypedBodySlots(jobID, effective), capabilitydriver.CloudMediaResult{Artifacts: artifacts, ArtifactBodies: bodies})
+	staged, err := s.stageFiniteMediaBodies(ctx, jobID, effective.head, localMusicTypedBodySlots(jobID, effective), finiteMediaResult{Artifacts: artifacts, ArtifactBodies: bodies})
 	if err != nil {
 		return nil, nil, err
 	}

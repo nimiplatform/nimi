@@ -19,7 +19,6 @@ import (
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func localAppScenarioJobContext(operation accountservice.LocalAppOperation, capability string) context.Context {
@@ -34,33 +33,33 @@ func localAppScenarioJobContextForSubject(operation accountservice.LocalAppOpera
 }
 
 func TestLocalAppJobSpecsPreservePresenceAndOwnerClamps(t *testing.T) {
-	tts, err := validateLocalAppSpeechSynthesizeJobSpec(&runtimev1.LocalAppSpeechSynthesizeJobSpec{
+	tts, err := validateLocalAppSpeechSynthesizeJobSpec(&runtimev1.SpeechSynthesizeScenarioSpec{
 		Text: "hello", SampleRateHz: testInt32(0), Speed: testFloat32(4), Pitch: testFloat32(-24), Volume: testFloat32(4),
 	})
 	if err != nil || tts.SampleRateHz == nil || tts.Speed == nil || tts.Pitch == nil || tts.Volume == nil || tts.GetPitch() != -24 {
 		t.Fatalf("TTS carrier projection=%+v error=%v", tts, err)
 	}
-	if _, err := validateLocalAppSpeechSynthesizeJobSpec(&runtimev1.LocalAppSpeechSynthesizeJobSpec{
+	if _, err := validateLocalAppSpeechSynthesizeJobSpec(&runtimev1.SpeechSynthesizeScenarioSpec{
 		Text: "hello", Speed: testFloat32(4.1),
 	}); err == nil {
 		t.Fatal("TTS speed above owner clamp was accepted")
 	}
 
-	video, err := validateLocalAppVideoGenerationOptions(&runtimev1.LocalAppVideoGenerationOptions{
-		Ratio: "16:9", DurationSec: testInt32(2), ReturnLastFrame: testBool(true),
+	video, err := validateLocalAppVideoGenerationOptions(&runtimev1.VideoGenerationOptions{
+		Ratio: "16:9", DurationSeconds: testInt32(2), ReturnLastFrame: testBool(true),
 		Seed: testInt64(0), GenerateAudio: testBool(false), CameraFixed: testBool(false),
 	})
 	if err != nil || video.Seed == nil || video.GenerateAudio == nil || video.CameraFixed == nil ||
-		video.DurationSec == nil || video.ReturnLastFrame == nil || video.GetRatio() != "16:9" || video.GetDurationSec() != 2 ||
+		video.DurationSeconds == nil || video.ReturnLastFrame == nil || video.GetRatio() != "16:9" || video.GetDurationSeconds() != 2 ||
 		!video.GetReturnLastFrame() || video.GetGenerateAudio() {
 		t.Fatalf("video carrier projection=%+v error=%v", video, err)
 	}
 
-	stt, err := validateLocalAppSpeechTranscribeJobSpec(&runtimev1.LocalAppSpeechTranscribeJobSpec{
+	stt, err := validateLocalAppSpeechTranscribeJobSpec(&runtimev1.SpeechTranscribeScenarioSpec{
 		MimeType: "audio/wav", Timestamps: testBool(false), Diarization: testBool(false), SpeakerCount: testInt32(0),
-		AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: []byte("audio")}},
+		Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "audio-artifact-1")},
 	})
-	if err != nil || stt.Timestamps == nil || stt.Diarization == nil || stt.SpeakerCount == nil {
+	if err != nil || stt.Timestamps == nil || stt.Diarization == nil || stt.SpeakerCount == nil || len(stt.GetInputs()) != 1 {
 		t.Fatalf("STT carrier projection=%+v error=%v", stt, err)
 	}
 }
@@ -70,8 +69,8 @@ func TestLocalAppWorldJobUsesTextOnlyAndProjectsOnlyPortableArchive(t *testing.T
 		t.Fatalf("64-character world title rejected: %v", err)
 	}
 	spec, scenario, err := validateLocalAppScenarioJobRequest(&runtimev1.SubmitLocalAppScenarioJobRequest{
-		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_WorldGenerate{WorldGenerate: &runtimev1.LocalAppWorldGenerateJobSpec{
-			Prompt: "a botanical conservatory", DisplayName: "Garden",
+		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_WorldGenerate{WorldGenerate: &runtimev1.WorldGenerateScenarioSpec{
+			TextPrompt: "a botanical conservatory", DisplayName: "Garden",
 		}},
 	})
 	if err != nil || scenario != runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE || spec.GetWorldGenerate().GetTextPrompt() != "a botanical conservatory" {
@@ -89,66 +88,114 @@ func TestLocalAppWorldJobUsesTextOnlyAndProjectsOnlyPortableArchive(t *testing.T
 	}
 }
 
-func TestLocalAppSpeechTranscriptionPreservesOwnerCapAfterCarrierHeadroom(t *testing.T) {
-	exact, err := validateLocalAppSpeechTranscribeJobSpec(&runtimev1.LocalAppSpeechTranscribeJobSpec{
+func TestLocalAppSpeechTranscriptionEnforcesSingleAudioInputRail(t *testing.T) {
+	accepted, err := validateLocalAppSpeechTranscribeJobSpec(&runtimev1.SpeechTranscribeScenarioSpec{
 		MimeType: "audio/wav",
-		AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{
-			AudioBytes: make([]byte, maxLocalAppScenarioInlineAudioBytes),
-		}},
+		Inputs:   []*runtimev1.MediaInputItem{mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "https://assets.example.test/sample.wav")},
 	})
-	if err != nil || len(exact.GetAudioSource().GetAudioBytes()) != maxLocalAppScenarioInlineAudioBytes {
-		t.Fatalf("exact inline transcription cap rejected: size=%d err=%v", len(exact.GetAudioSource().GetAudioBytes()), err)
+	if err != nil || len(accepted.GetInputs()) != 1 || accepted.GetInputs()[0].GetRef().GetHttpsUrl() != "https://assets.example.test/sample.wav" {
+		t.Fatalf("https audio input rejected: got=%+v err=%v", accepted, err)
 	}
-	exact = nil
 
-	_, err = validateLocalAppSpeechTranscribeJobSpec(&runtimev1.LocalAppSpeechTranscribeJobSpec{
-		MimeType: "audio/wav",
-		AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{
-			AudioBytes: make([]byte, maxLocalAppScenarioInlineAudioBytes+1),
-		}},
-	})
-	assertLocalAppTextCandidateError(t, err, codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+	for _, bad := range []*runtimev1.SpeechTranscribeScenarioSpec{
+		{MimeType: "audio/wav"},
+		{
+			MimeType: "audio/wav",
+			Inputs: []*runtimev1.MediaInputItem{
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "a1"),
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "a2"),
+			},
+		},
+		{
+			MimeType: "audio/wav",
+			Inputs:   []*runtimev1.MediaInputItem{mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "http://insecure.example/sample.wav")},
+		},
+		{
+			MimeType: "audio/wav",
+			Inputs:   []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "not-audio")},
+		},
+	} {
+		if _, err := validateLocalAppSpeechTranscribeJobSpec(bad); err == nil {
+			t.Fatalf("invalid speech transcribe spec was accepted: %+v", bad)
+		}
+	}
 }
 
 func TestLocalAppVideoSeedUsesCanonicalRange(t *testing.T) {
-	video, err := validateLocalAppVideoGenerationOptions(&runtimev1.LocalAppVideoGenerationOptions{
+	video, err := validateLocalAppVideoGenerationOptions(&runtimev1.VideoGenerationOptions{
 		Seed: testInt64(-1),
 	})
 	if err != nil || video.GetSeed() != -1 {
 		t.Fatalf("random sentinel projection=%+v error=%v", video, err)
 	}
-	video, err = validateLocalAppVideoGenerationOptions(&runtimev1.LocalAppVideoGenerationOptions{
+	video, err = validateLocalAppVideoGenerationOptions(&runtimev1.VideoGenerationOptions{
 		Seed: testInt64(4_294_967_295),
 	})
 	if err != nil || video.GetSeed() != 4_294_967_295 {
 		t.Fatalf("maximum seed projection=%+v error=%v", video, err)
 	}
-	if _, err := validateLocalAppVideoGenerationOptions(&runtimev1.LocalAppVideoGenerationOptions{
+	if _, err := validateLocalAppVideoGenerationOptions(&runtimev1.VideoGenerationOptions{
 		Seed: testInt64(4_294_967_296),
 	}); err == nil {
 		t.Fatal("seed above canonical maximum was accepted")
 	}
 }
 
+// Category B sacred privacy redline: SpeechTranscribeScenarioSpec.local_only = true
+// rejects non-Local routes with AI_ROUTE_UNSUPPORTED and upstream_requests == 0 on
+// BOTH protected Local App and first-party SubmitScenarioJob entrances.
 func TestLocalSpeechTranscriptionRejectsConfiguredCloudRoute(t *testing.T) {
-	svc := newTestService(nil)
-	config := appAIConfig("nimi.realm-persona-studio", cloudAIConfigIntent(t, capabilitydriver.AudioTranscribeContract))
-	if err := overwriteAIConfigStoreForTest(context.Background(), svc.aiConfigStore, "account-1", config); err != nil {
+	var upstreamRequests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		upstreamRequests.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "whisper-1", server.URL, Config{AllowLoopbackEndpoint: true})
+	svc := fixture.service
+	cloudIntent := &runtimev1.AIConfigCapabilityIntent{
+		CapabilityContract: capabilitydriver.AudioTranscribeContract,
+		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+			ConnectorRef: fixture.connectorID,
+			Target:       cloudModelTargetForDescriptor(fixture.descriptor, capabilitydriver.AudioTranscribeContract),
+		}},
+	}
+	if err := overwriteAIConfigStoreForTest(context.Background(), svc.aiConfigStore, "user-001", appAIConfig("nimi.realm-persona-studio", cloudIntent)); err != nil {
 		t.Fatal(err)
 	}
-	ctx := localAppScenarioJobContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
-	request := &runtimev1.SubmitLocalAppScenarioJobRequest{
-		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_LocalSpeechTranscribe{
-			LocalSpeechTranscribe: &runtimev1.LocalAppSpeechTranscribeJobSpec{
-				MimeType: "audio/wav", AudioSource: &runtimev1.SpeechTranscriptionAudioSource{
-					Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: []byte("synthetic audio")},
-				},
-			},
+	spec := &runtimev1.SpeechTranscribeScenarioSpec{
+		LocalOnly: true,
+		MimeType:  "audio/wav",
+		Inputs: []*runtimev1.MediaInputItem{
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "local-only-audio"),
 		},
 	}
-	result, err := svc.SubmitLocalAppScenarioJob(ctx, request)
-	if result != nil || len(svc.scenarioJobs.jobs) != 0 {
-		t.Fatal("local-only submission created a Job on a Cloud route")
+
+	// 1. Protected Local App entrance.
+	protectedCtx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{
+		AccountID: "user-001", AppID: "nimi.realm-persona-studio", RegisteredAppSubject: "principal-1",
+		Operation: accountservice.LocalAppOperationScenarioJobSubmit, AuthorityClass: localappop.AuthorityClassAppAccess,
+		OperationCapability: localappop.AppOperationIDScenarioJobSubmit,
+	})
+	protectedRes, err := svc.SubmitLocalAppScenarioJob(protectedCtx, &runtimev1.SubmitLocalAppScenarioJobRequest{
+		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{SpeechTranscribe: spec},
+	})
+	if protectedRes != nil || len(svc.scenarioJobs.jobs) != 0 || upstreamRequests.Load() != 0 {
+		t.Fatalf("protected local_only submission leaked job or upstream request: res=%v jobs=%d upstream=%d", protectedRes, len(svc.scenarioJobs.jobs), upstreamRequests.Load())
+	}
+	assertLocalAppTextCandidateError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+
+	// 2. First-party entrance.
+	firstPartyCtx := scenarioJobUserContext("nimi.realm-persona-studio", "user-001")
+	firstPartyRes, err := svc.SubmitScenarioJob(firstPartyCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:          &runtimev1.ScenarioRequestHead{AppId: "nimi.realm-persona-studio", SubjectUserId: "user-001"},
+		ScenarioType:  runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
+		ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
+		Spec:          &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: spec}},
+	})
+	if firstPartyRes != nil || len(svc.scenarioJobs.jobs) != 0 || upstreamRequests.Load() != 0 {
+		t.Fatalf("first-party local_only submission leaked job or upstream request: res=%v jobs=%d upstream=%d", firstPartyRes, len(svc.scenarioJobs.jobs), upstreamRequests.Load())
 	}
 	assertLocalAppTextCandidateError(t, err, codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 }
@@ -157,7 +204,7 @@ func TestSubmitLocalAppScenarioJobRequiresExactDecision(t *testing.T) {
 	svc := &Service{}
 	request := &runtimev1.SubmitLocalAppScenarioJobRequest{
 		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
-			ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "a persona portrait"},
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "a persona portrait"},
 		},
 	}
 	_, err := svc.SubmitLocalAppScenarioJob(context.Background(), request)
@@ -173,36 +220,30 @@ func TestSubmitLocalAppScenarioJobRejectsOutOfClosedSetInput(t *testing.T) {
 	ctx := localAppScenarioJobContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
 	invalid := []*runtimev1.SubmitLocalAppScenarioJobRequest{
 		{},
-		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{}}},
-		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.LocalAppVideoGenerateJobSpec{}}},
-		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.LocalAppVideoGenerateJobSpec{
+		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{}}},
+		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{}}},
+		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
 			Prompt: "clip",
-			Content: []*runtimev1.VideoContentItem{{
-				Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_IMAGE_URL,
-				Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME,
-				ImageUrl: &runtimev1.VideoContentImageURL{
-					Url: "http://insecure.example/image.png",
-				},
-			}},
+			Inputs: []*runtimev1.MediaInputItem{mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "http://insecure.example/image.png")},
 		}}},
-		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechSynthesize{SpeechSynthesize: &runtimev1.LocalAppSpeechSynthesizeJobSpec{}}},
-		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechSynthesize{SpeechSynthesize: &runtimev1.LocalAppSpeechSynthesizeJobSpec{
+		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechSynthesize{SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{}}},
+		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechSynthesize{SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{
 			Text: "hello",
 			VoiceRef: &runtimev1.VoiceReference{
 				Kind:      runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF,
 				Reference: &runtimev1.VoiceReference_ProviderVoiceRef{ProviderVoiceRef: "provider-handle"},
 			},
 		}}},
-		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{SpeechTranscribe: &runtimev1.LocalAppSpeechTranscribeJobSpec{}}},
-		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{SpeechTranscribe: &runtimev1.LocalAppSpeechTranscribeJobSpec{
+		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{}}},
+		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{
 			MimeType: "audio/wav",
-			AudioSource: &runtimev1.SpeechTranscriptionAudioSource{
-				Source: &runtimev1.SpeechTranscriptionAudioSource_AudioChunks{AudioChunks: &runtimev1.AudioChunks{Chunks: [][]byte{[]byte("chunk")}}},
+			Inputs: []*runtimev1.MediaInputItem{
+				mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "http://insecure.example/audio.wav"),
 			},
 		}}},
-		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VoiceCreate{VoiceCreate: &runtimev1.LocalAppVoiceCreateJobSpec{}}},
-		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VoiceCreate{VoiceCreate: &runtimev1.LocalAppVoiceCreateJobSpec{
-			Source: &runtimev1.LocalAppVoiceCreateJobSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: strings.Repeat("x", maxLocalAppScenarioVideoContentText+1)}},
+		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{}}},
+		{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
+			Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: strings.Repeat("x", maxLocalAppScenarioVideoContentText+1)}},
 		}}},
 	}
 	for index, request := range invalid {
@@ -217,7 +258,7 @@ func TestSubmitLocalAppScenarioJobFailsClosedWithoutAIConfig(t *testing.T) {
 	svc := newTestService(nil)
 	request := &runtimev1.SubmitLocalAppScenarioJobRequest{
 		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
-			ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "a persona portrait"},
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "a persona portrait"},
 		},
 	}
 	response, err := svc.SubmitLocalAppScenarioJob(
@@ -259,7 +300,7 @@ func TestSubmitLocalAppSpeechJobAcceptsTypedVoiceSpecAndBindsOwner(t *testing.T)
 	)
 	response, err := svc.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{
 		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechSynthesize{
-			SpeechSynthesize: &runtimev1.LocalAppSpeechSynthesizeJobSpec{
+			SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{
 				Text:       "Synthesize a short Runtime acceptance sentence.",
 				TimingMode: runtimev1.SpeechTimingMode_SPEECH_TIMING_MODE_NONE,
 				VoiceRef: &runtimev1.VoiceReference{
@@ -306,8 +347,8 @@ func TestSubmitLocalAppScenarioJobVoiceWorkflowWithoutCurrentAccountConnectorFai
 	}
 	request := &runtimev1.SubmitLocalAppScenarioJobRequest{
 		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VoiceCreate{
-			VoiceCreate: &runtimev1.LocalAppVoiceCreateJobSpec{
-				Source: &runtimev1.LocalAppVoiceCreateJobSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator voice"}},
+			VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
+				Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator voice"}},
 			},
 		},
 	}
@@ -344,8 +385,8 @@ func TestSubmitLocalAppScenarioJobVoiceWorkflowMapsProviderUnauthorizedThroughRe
 	})
 	response, err := fixture.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{
 		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VoiceCreate{
-			VoiceCreate: &runtimev1.LocalAppVoiceCreateJobSpec{
-				Source: &runtimev1.LocalAppVoiceCreateJobSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{
+			VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
+				Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{
 					InstructionText: "warm narrator voice",
 					PreviewText:     "Hello from Nimi.",
 				}},
@@ -440,8 +481,8 @@ func TestSubmitLocalAppScenarioJobVoiceWorkflowUsesOneCapturedAIConfigSnapshot(t
 	request := &runtimev1.SubmitLocalAppScenarioJobRequest{
 		ClientSubmissionId: "voice-captured-action",
 		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VoiceCreate{
-			VoiceCreate: &runtimev1.LocalAppVoiceCreateJobSpec{
-				Source: &runtimev1.LocalAppVoiceCreateJobSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{
+			VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
+				Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{
 					InstructionText: "warm narrator voice",
 					PreviewText:     "Hello from the captured Cloud route.",
 				}},
@@ -483,24 +524,11 @@ func TestSubmitLocalAppScenarioJobVoiceWorkflowUsesOneCapturedAIConfigSnapshot(t
 
 func cloudVoiceAIConfigIntent(t *testing.T, connectorRef string, descriptor *runtimev1.ConnectorModelDescriptor) *runtimev1.AIConfigCapabilityIntent {
 	t.Helper()
-	target, err := structpb.NewStruct(map[string]any{
-		"provider":             descriptor.GetProvider(),
-		"providerModelId":      descriptor.GetProviderModelId(),
-		"remoteModelCatalogId": descriptor.GetRemoteModelCatalogId(),
-	})
-	if err != nil {
-		t.Fatalf("build Cloud voice target: %v", err)
-	}
 	return &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "voice.create",
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: connectorRef,
-			Implementation: &runtimev1.CapabilityImplementationIdentity{
-				ImplementationId: "cloud.voice.create.dashscope",
-				DriverId:         "nimi.runtime.driver.dashscope",
-				DriverDialect:    "provider/media-v1",
-			},
-			ProviderModelTarget: target,
+			Target:       cloudModelTargetForDescriptor(descriptor, "voice.create"),
 		}},
 	}
 }
@@ -515,8 +543,8 @@ func TestSubmitLocalAppScenarioJobLocalVoiceWorkflowRequiresSelectedImplementati
 	}
 	request := &runtimev1.SubmitLocalAppScenarioJobRequest{
 		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VoiceCreate{
-			VoiceCreate: &runtimev1.LocalAppVoiceCreateJobSpec{
-				Source: &runtimev1.LocalAppVoiceCreateJobSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator voice"}},
+			VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
+				Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator voice"}},
 			},
 		},
 	}
@@ -642,13 +670,17 @@ func TestLocalAppTranscriptionJobProjectsImmutableTextOnGetAndSubscribe(t *testi
 	svc.scenarioJobs.createOwned(&runtimev1.ScenarioJob{
 		JobId: "job-transcribe", Head: &runtimev1.ScenarioRequestHead{AppId: "producer-app", SubjectUserId: "account-1"},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
-		Status:       runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED, TranscriptionText: "hello from immutable state",
+		Status:       runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED,
+		Transcription: &runtimev1.SpeechTranscript{
+			Status: runtimev1.SpeechTranscriptStatus_SPEECH_TRANSCRIPT_STATUS_TRANSCRIBED,
+			Text:   "hello from immutable state",
+		},
 		Artifacts: []*runtimev1.ScenarioArtifact{{ArtifactId: "artifact-transcript", MimeType: "text/plain", SizeBytes: 26}},
 	}, nil, &localAppJobOwner{AccountID: "account-1", RegisteredAppSubject: "principal-1", ProducerAppID: "producer-app"})
 	response, err := svc.GetLocalAppScenarioJob(
 		localAppScenarioJobContext(accountservice.LocalAppOperationScenarioJobGet, localappop.AppOperationIDScenarioJobGet),
 		&runtimev1.GetLocalAppScenarioJobRequest{JobId: "job-transcribe"})
-	if err != nil || response.GetJob().GetTranscriptionText() != "hello from immutable state" ||
+	if err != nil || response.GetJob().GetTranscription().GetText() != "hello from immutable state" ||
 		len(response.GetJob().GetArtifacts()) != 1 || len(response.GetJob().GetArtifacts()[0].GetBytes()) != 0 {
 		t.Fatalf("get transcription projection=%+v err=%v", response, err)
 	}
@@ -658,7 +690,7 @@ func TestLocalAppTranscriptionJobProjectsImmutableTextOnGetAndSubscribe(t *testi
 	if err := svc.SubscribeLocalAppScenarioJobEvents(&runtimev1.SubscribeLocalAppScenarioJobEventsRequest{JobId: "job-transcribe"}, stream); err != nil {
 		t.Fatal(err)
 	}
-	if len(stream.events) != 1 || stream.events[0].GetJob().GetTranscriptionText() != "hello from immutable state" {
+	if len(stream.events) != 1 || stream.events[0].GetJob().GetTranscription().GetText() != "hello from immutable state" {
 		t.Fatalf("subscribe transcription projection=%+v", stream.events)
 	}
 }
@@ -741,13 +773,13 @@ func TestProjectLocalAppScenarioJobAdmitsCompletedMusicArtifact(t *testing.T) {
 }
 
 func TestLocalAppMusicDurationIsBoundedAndPreserved(t *testing.T) {
-	for _, seconds := range []uint32{0, 20, 120, 180, 240, 600, 601} {
-		result, err := validateLocalAppMusicGenerateJobSpec(&runtimev1.LocalAppMusicGenerateJobSpec{Prompt: "Synth pop", Lyrics: "City lights", DurationSeconds: seconds})
+	for _, seconds := range []int32{0, 20, 120, 180, 240, 600, 601} {
+		result, err := validateLocalAppMusicGenerateJobSpec(&runtimev1.MusicGenerateScenarioSpec{Prompt: "Synth pop", Lyrics: "City lights", DurationSeconds: seconds})
 		if seconds > 600 {
 			if err == nil {
 				t.Fatal("oversized music duration passed")
 			}
-		} else if err != nil || result.GetDurationSeconds() != int32(seconds) {
+		} else if err != nil || result.GetDurationSeconds() != seconds {
 			t.Fatalf("duration %d: result=%+v err=%v", seconds, result, err)
 		}
 	}

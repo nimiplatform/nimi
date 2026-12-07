@@ -1,11 +1,15 @@
 package ai
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"math"
 	"os"
 	"path/filepath"
@@ -264,43 +268,54 @@ func TestNormalizeLocalImageRequestRejectsInvalidAIConfigImageOptions(t *testing
 	}
 }
 
-func TestLocalImageLetsDriverOwnSupportedResponseFormats(t *testing.T) {
+func TestLocalImageLetsDriverOwnSupportedOutputFormats(t *testing.T) {
 	svc := newTestService(nil)
 	host := &localImageHostStub{entered: make(chan struct{})}
 	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selectedImageExecutionForTest(t, "image-format")})
 	svc.SetLocalImageExecutionHost(host)
 	request := localImageJobRequestForTest(1)
-	request.Spec.GetImageGenerate().ResponseFormat = "url"
+	request.Spec.GetImageGenerate().OutputFormat = "png"
 	if _, err := svc.SubmitScenarioJob(localImageIntentContext(context.Background(), nil), request); err != nil {
-		t.Fatalf("supported response_format url: %v", err)
+		t.Fatalf("supported output_format png: %v", err)
 	}
 	select {
 	case <-host.entered:
 	case <-time.After(time.Second):
-		t.Fatal("supported response_format did not reach selected image driver")
+		t.Fatal("supported output_format did not reach selected image driver")
 	}
 	host.mu.Lock()
 	defer host.mu.Unlock()
 	if len(host.plans) != 1 {
-		t.Fatalf("supported response_format dispatched %d plans", len(host.plans))
+		t.Fatalf("supported output_format dispatched %d plans", len(host.plans))
 	}
 }
 
-func TestLocalImageReportsUnsupportedDriverResponseFormat(t *testing.T) {
+func TestLocalImageReportsUnsupportedDriverOutputFormat(t *testing.T) {
 	svc := newTestService(nil)
 	host := &localImageHostStub{}
 	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selectedImageExecutionForTest(t, "image-format-invalid")})
 	svc.SetLocalImageExecutionHost(host)
+
+	// Valid canonical format not supported by the local png-only driver fails at driver planning.
 	request := localImageJobRequestForTest(1)
-	request.Spec.GetImageGenerate().ResponseFormat = "binary"
+	request.Spec.GetImageGenerate().OutputFormat = "jpeg"
 	_, err := svc.SubmitScenarioJob(localImageIntentContext(context.Background(), nil), request)
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
-		t.Fatalf("response_format error=%v reason=%v present=%v", err, reason, ok)
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED {
+		t.Fatalf("driver-unsupported output_format jpeg error=%v reason=%v present=%v", err, reason, ok)
 	}
+
+	// Non-canonical output_format token fails input validation before reaching the driver.
+	badReq := localImageJobRequestForTest(1)
+	badReq.Spec.GetImageGenerate().OutputFormat = "binary"
+	_, err = svc.SubmitScenarioJob(localImageIntentContext(context.Background(), nil), badReq)
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
+		t.Fatalf("invalid output_format binary error=%v reason=%v present=%v", err, reason, ok)
+	}
+
 	host.mu.Lock()
 	defer host.mu.Unlock()
 	if len(host.plans) != 0 {
-		t.Fatalf("unsupported response_format dispatched %d plans", len(host.plans))
+		t.Fatalf("unsupported output_format dispatched %d plans", len(host.plans))
 	}
 }
 
@@ -1007,7 +1022,7 @@ func TestLocalImageRequestFeatureMismatchFailsBeforeHost(t *testing.T) {
 	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selected})
 	svc.SetLocalImageExecutionHost(host)
 	request := localImageJobRequestForTest(1)
-	request.Spec.GetImageGenerate().ReferenceImages = []string{"artifact-input"}
+	request.Spec.GetImageGenerate().Inputs = []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "artifact-input")}
 	_, err := svc.SubmitScenarioJob(localImageIntentContext(context.Background(), nil), request)
 	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED {
 		t.Fatalf("feature mismatch = %v reason=%v ok=%v", err, reason, ok)
@@ -1032,7 +1047,7 @@ func TestLocalVideoExecutionWithoutSelectionFailsClosed(t *testing.T) {
 		ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
 			Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
-			Content: []*runtimev1.VideoContentItem{{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT, Text: "clip"}},
+			Prompt:  "clip",
 			Options: &runtimev1.VideoGenerationOptions{},
 		}}},
 	})
@@ -1162,13 +1177,29 @@ func serviceTestPNGBytes() []byte {
 	return []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 0, 'I', 'H', 'D', 'R'}
 }
 
+func localImageSolidPNGBytes(t *testing.T, width, height int) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, width, height))
+	fill := color.NRGBA{R: 0x33, G: 0x66, B: 0x99, A: 0xff}
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			img.SetNRGBA(x, y, fill)
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encode test png: %v", err)
+	}
+	return buf.Bytes()
+}
+
 func waitScenarioBodyCleanup(t *testing.T, svc *Service, id string) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		svc.scenarioJobs.mu.RLock()
 		r := svc.scenarioJobs.jobs[id]
-		done := r == nil || len(r.bodyArtifactIDs) == 0
+		done := r == nil || (len(r.inputBodyArtifactIDs) == 0 && len(r.outputBodyArtifactIDs) == 0)
 		svc.scenarioJobs.mu.RUnlock()
 		if done {
 			return
@@ -1309,7 +1340,7 @@ func TestUnifiedSDXLImageRequestFeaturesDistinguishReferenceAndMissingControlNet
 				DriverID:         capabilitydriver.StableDiffusionDriverID,
 				DriverDialect:    capabilitydriver.StableDiffusionDriverDialect,
 			}).Proto(),
-			Requirements: []*runtimev1.LocalCapabilityRequirement{
+			Requirements: []*capabilitydriver.LocalCapabilityRequirement{
 				{RequirementId: capabilitydriver.StableDiffusionMainRequirementID, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED},
 				{RequirementId: capabilitydriver.StableDiffusionControlNetRequirementID, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_OPTIONAL_CONDITIONAL, ConditionalFeatures: []string{aicapabilities.FeatureInputImage}},
 			},
@@ -1350,15 +1381,20 @@ func TestUnifiedSDXLImageRequestFeaturesDistinguishReferenceAndMissingControlNet
 	if _, err := svc.captureLocalImageEffectiveInputs(ctx, localImageExecuteRequestForTest(1).GetHead(), &runtimev1.ImageGenerateScenarioSpec{Prompt: "a mountain lake"}); err != nil {
 		t.Fatalf("single-file SDXL txt2img failed: %v", err)
 	}
-	// 2. Ordinary reference_image_artifact_id returns AI_MODALITY_NOT_SUPPORTED.
-	if _, err := svc.captureLocalImageEffectiveInputs(ctx, localImageExecuteRequestForTest(1).GetHead(), &runtimev1.ImageGenerateScenarioSpec{Prompt: "edit", ReferenceImageArtifactId: "art-1"}); err == nil {
+	// 2. Ordinary reference image returns AI_MODALITY_NOT_SUPPORTED.
+	if _, err := svc.captureLocalImageEffectiveInputs(ctx, localImageExecuteRequestForTest(1).GetHead(), &runtimev1.ImageGenerateScenarioSpec{Prompt: "edit", Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "art-1")}}); err == nil {
 		t.Fatal("single-file SDXL admitted reference_image_artifact_id")
 	} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED {
 		t.Fatalf("reference_image_artifact_id reason = %v, want AI_MODALITY_NOT_SUPPORTED", reason)
 	}
 	// 3. Explicit control_image without ControlNet returns AI_LOCAL_ASSET_SLOT_MISSING.
 	if _, err := svc.captureLocalImageEffectiveInputs(ctx, localImageExecuteRequestForTest(1).GetHead(), &runtimev1.ImageGenerateScenarioSpec{
-		Prompt: "canny", ControlImage: &runtimev1.ImageControlInput{ImageArtifactId: "art-1", Type: runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_CANNY},
+		Prompt: "canny", Inputs: []*runtimev1.MediaInputItem{{
+			Role:       runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_CONTROL,
+			MediaKind:  runtimev1.MediaKind_MEDIA_KIND_IMAGE,
+			Ref:        &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "art-1"}},
+			Attributes: &runtimev1.MediaInputAttributes{ControlType: runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_CANNY},
+		}},
 	}); err == nil {
 		t.Fatal("single-file SDXL admitted control_image without ControlNet")
 	} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_LOCAL_ASSET_SLOT_MISSING {
@@ -1371,9 +1407,154 @@ func TestUnifiedSDXLImageRequestFeaturesDistinguishReferenceAndMissingControlNet
 	if _, err := svc.captureLocalImageEffectiveInputs(ctx, localImageExecuteRequestForTest(1).GetHead(), &runtimev1.ImageGenerateScenarioSpec{Prompt: "plain txt2img with ControlNet bound"}); err != nil {
 		t.Fatalf("SDXL+ControlNet plain txt2img failed: %v", err)
 	}
-	if _, err := svc.captureLocalImageEffectiveInputs(ctx, localImageExecuteRequestForTest(1).GetHead(), &runtimev1.ImageGenerateScenarioSpec{Prompt: "edit", ReferenceImageArtifactId: "art-1"}); err == nil {
+	if _, err := svc.captureLocalImageEffectiveInputs(ctx, localImageExecuteRequestForTest(1).GetHead(), &runtimev1.ImageGenerateScenarioSpec{Prompt: "edit", Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "art-1")}}); err == nil {
 		t.Fatal("SDXL+ControlNet admitted reference_image_artifact_id")
 	} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED {
 		t.Fatalf("SDXL+ControlNet reference_image_artifact_id reason = %v, want AI_MODALITY_NOT_SUPPORTED", reason)
+	}
+}
+
+func TestP21GenericCheckpointControlNetAdmissionUsesDescriptorCapabilities(t *testing.T) {
+	dir := t.TempDir()
+	mainPath := filepath.Join(dir, "generic-checkpoint.safetensors")
+	cnPath := filepath.Join(dir, "generic-controlnet.safetensors")
+	tePath := filepath.Join(dir, "generic-te.gguf")
+	vaePath := filepath.Join(dir, "generic-vae.safetensors")
+	for _, f := range []struct {
+		path string
+		body string
+	}{
+		{mainPath, "generic-checkpoint"},
+		{cnPath, "generic-controlnet"},
+		{tePath, "generic-te"},
+		{vaePath, "generic-vae"},
+	} {
+		if err := os.WriteFile(f.path, []byte(f.body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	digestOf := func(s string) string {
+		sum := sha256.Sum256([]byte(s))
+		return hex.EncodeToString(sum[:])
+	}
+	mainDigest := digestOf("generic-checkpoint")
+	cnDigest := digestOf("generic-controlnet")
+	teDigest := digestOf("generic-te")
+	vaeDigest := digestOf("generic-vae")
+
+	makeGenericCheckpoint := func(withControlNet bool) *localexecution.SelectedLocalExecution {
+		selected := &localexecution.SelectedLocalExecution{
+			LoadoutID:          "generic-ckpt-loadout",
+			CapabilityContract: capabilitydriver.StableDiffusionCapabilityContract,
+			DisplayName:        "Generic Checkpoint",
+			RecipeID:           capabilitydriver.StableDiffusionGenericCheckpointRecipeID,
+			RecipeRevision:     "1",
+			DriverIdentity: (&capabilitydriver.Identity{
+				ImplementationID: capabilitydriver.StableDiffusionImplementationID,
+				DriverID:         capabilitydriver.StableDiffusionDriverID,
+				DriverDialect:    capabilitydriver.StableDiffusionDriverDialect,
+			}).Proto(),
+			Requirements: []*capabilitydriver.LocalCapabilityRequirement{
+				{RequirementId: capabilitydriver.StableDiffusionMainRequirementID, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED},
+				{RequirementId: capabilitydriver.StableDiffusionControlNetRequirementID, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_OPTIONAL_CONDITIONAL, ConditionalFeatures: []string{aicapabilities.FeatureInputImage}},
+			},
+			ExactBindings: []localexecution.ExactBinding{{
+				RequirementID:     capabilitydriver.StableDiffusionMainRequirementID,
+				ModelAssetID:      "generic-ckpt-main",
+				AbsolutePath:      mainPath,
+				VerifiedContentID: "sha256:" + mainDigest,
+				EntrySHA256:       mainDigest,
+			}},
+			ImplementationSupportedFeatures: []string{aicapabilities.FeatureInputImage},
+			Configured:                      true,
+		}
+		if withControlNet {
+			selected.ConfiguredFeatures = []string{aicapabilities.FeatureInputImage}
+			selected.ExactBindings = append(selected.ExactBindings, localexecution.ExactBinding{
+				RequirementID:     capabilitydriver.StableDiffusionControlNetRequirementID,
+				ModelAssetID:      "generic-ckpt-cn",
+				AbsolutePath:      cnPath,
+				VerifiedContentID: "sha256:" + cnDigest,
+				EntrySHA256:       cnDigest,
+			})
+		}
+		return selected
+	}
+
+	svc := newTestService(nil)
+	svc.SetLocalImageExecutionHost(&localImageHostStub{})
+	artifacts := runtimeartifact.NewMemoryStore()
+	svc.SetRuntimeArtifactStore(artifacts)
+	pngBytes := localImageSolidPNGBytes(t, 64, 64)
+	const uploadedArtifactID = "art-generic-ckpt-control-1"
+	head := &runtimev1.ScenarioRequestHead{AppId: "app.local-image", SubjectUserId: "user-001"}
+	if err := artifacts.Put(uploadedArtifactID, runtimeartifact.ArtifactRecord{
+		MimeType: "image/png",
+		Owner:    runtimeArtifactOwner(head),
+		Bytes:    pngBytes,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	controlSpec := &runtimev1.ImageGenerateScenarioSpec{
+		Prompt: "architecture lines",
+		Size:   "64x64",
+		Inputs: []*runtimev1.MediaInputItem{{
+			Role:       runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_CONTROL,
+			MediaKind:  runtimev1.MediaKind_MEDIA_KIND_IMAGE,
+			Ref:        &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: uploadedArtifactID}},
+			Attributes: &runtimev1.MediaInputAttributes{ControlType: runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_CANNY},
+		}},
+	}
+	ctx := localImageIntentContext(scenarioJobUserContext("app.local-image", "user-001"), nil)
+
+	// 1. sdcpp.checkpoint.generic WITH input.image + ControlNet slot MUST pass admission for CONTROL!
+	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: makeGenericCheckpoint(true)})
+	captured, err := svc.captureLocalImageEffectiveInputs(ctx, head, controlSpec)
+	if err != nil {
+		t.Fatalf("sdcpp.checkpoint.generic with ControlNet rejected CONTROL input: %v", err)
+	}
+	if captured.plan == nil || captured.resolvedAssembly == nil || captured.resolvedAssembly.LoadPlan.Image.Request.Kind != "control-image" {
+		t.Fatalf("unexpected captured control plan: %+v", captured)
+	}
+
+	// 2. sdcpp.checkpoint.generic WITHOUT ControlNet slot returns AI_LOCAL_ASSET_SLOT_MISSING.
+	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: makeGenericCheckpoint(false)})
+	if _, err := svc.captureLocalImageEffectiveInputs(ctx, head, controlSpec); err == nil {
+		t.Fatal("sdcpp.checkpoint.generic without ControlNet admitted CONTROL input")
+	} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_LOCAL_ASSET_SLOT_MISSING {
+		t.Fatalf("missing ControlNet reason = %v, want AI_LOCAL_ASSET_SLOT_MISSING", reason)
+	}
+
+	// 3. Recipe with supports_control: false (sdcpp.split.generic) MUST still reject CONTROL with AI_MODALITY_NOT_SUPPORTED.
+	splitSelected := &localexecution.SelectedLocalExecution{
+		LoadoutID:          "generic-split-loadout",
+		CapabilityContract: capabilitydriver.StableDiffusionCapabilityContract,
+		DisplayName:        "Generic Split",
+		RecipeID:           capabilitydriver.StableDiffusionGenericSplitRecipeID,
+		RecipeRevision:     "1",
+		DriverIdentity: (&capabilitydriver.Identity{
+			ImplementationID: capabilitydriver.StableDiffusionImplementationID,
+			DriverID:         capabilitydriver.StableDiffusionDriverID,
+			DriverDialect:    capabilitydriver.StableDiffusionDriverDialect,
+		}).Proto(),
+		Requirements: []*capabilitydriver.LocalCapabilityRequirement{
+			{RequirementId: capabilitydriver.StableDiffusionMainRequirementID, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED},
+			{RequirementId: capabilitydriver.StableDiffusionTextEncoderRequirementID, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED},
+			{RequirementId: capabilitydriver.StableDiffusionVAERequirementID, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED},
+		},
+		ExactBindings: []localexecution.ExactBinding{
+			{RequirementID: capabilitydriver.StableDiffusionMainRequirementID, ModelAssetID: "split-main", AbsolutePath: mainPath, VerifiedContentID: "sha256:" + mainDigest, EntrySHA256: mainDigest},
+			{RequirementID: capabilitydriver.StableDiffusionTextEncoderRequirementID, ModelAssetID: "split-te", AbsolutePath: tePath, VerifiedContentID: "sha256:" + teDigest, EntrySHA256: teDigest},
+			{RequirementID: capabilitydriver.StableDiffusionVAERequirementID, ModelAssetID: "split-vae", AbsolutePath: vaePath, VerifiedContentID: "sha256:" + vaeDigest, EntrySHA256: vaeDigest},
+		},
+		ImplementationSupportedFeatures: []string{aicapabilities.FeatureInputImage},
+		ConfiguredFeatures:              []string{aicapabilities.FeatureInputImage},
+		Configured:                      true,
+	}
+	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: splitSelected})
+	if _, err := svc.captureLocalImageEffectiveInputs(ctx, head, controlSpec); err == nil {
+		t.Fatal("sdcpp.split.generic (supports_control=false) admitted CONTROL input")
+	} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED {
+		t.Fatalf("sdcpp.split.generic CONTROL reason = %v, want AI_MODALITY_NOT_SUPPORTED", reason)
 	}
 }

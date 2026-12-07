@@ -11,6 +11,13 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/localappop"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -155,7 +162,12 @@ func TestValidateResolvedTextGenerateInput(t *testing.T) {
 	}
 }
 
-func TestResolveTextGenerateArtifactPathFromScenarioArtifacts(t *testing.T) {
+func TestResolveTextGenerateArtifactFromScenarioArtifacts(t *testing.T) {
+	temp := t.TempDir()
+	t.Setenv("TMP", temp)
+	t.Setenv("TEMP", temp)
+	t.Setenv("TMPDIR", temp)
+
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	svc := newTestService(logger)
 	head := &runtimev1.ScenarioRequestHead{AppId: "app", SubjectUserId: "user"}
@@ -181,47 +193,41 @@ func TestResolveTextGenerateArtifactPathFromScenarioArtifacts(t *testing.T) {
 		UpdatedAt: timestamppb.Now(),
 	}, func() {})
 
-	path, mimeType, cleanup, err := svc.resolveTextGenerateArtifactPath(
+	resolved, err := svc.resolveTextGenerateArtifact(
 		context.Background(),
 		head,
-		true,
 		&runtimev1.ChatContentArtifactRef{ArtifactId: "artifact-uri"},
 	)
 	if err != nil {
-		t.Fatalf("resolveTextGenerateArtifactPath(uri) error = %v", err)
+		t.Fatalf("resolveTextGenerateArtifact(uri) error = %v", err)
 	}
-	if path != "file:///tmp/prompt.png" || mimeType != "image/png" || cleanup != nil {
-		t.Fatalf("unexpected uri resolution: path=%q mime=%q cleanup=%v", path, mimeType, cleanup != nil)
+	if resolved.location != "file:///tmp/prompt.png" || resolved.mimeType != "image/png" || len(resolved.payload) != 0 {
+		t.Fatalf("unexpected uri resolution: %+v", resolved)
 	}
 
-	path, mimeType, cleanup, err = svc.resolveTextGenerateArtifactPath(
+	resolved, err = svc.resolveTextGenerateArtifact(
 		context.Background(),
 		head,
-		true,
 		&runtimev1.ChatContentArtifactRef{ArtifactId: "artifact-bytes"},
 	)
 	if err != nil {
-		t.Fatalf("resolveTextGenerateArtifactPath(bytes) error = %v", err)
+		t.Fatalf("resolveTextGenerateArtifact(bytes) error = %v", err)
 	}
-	if mimeType != "audio/wav" {
-		t.Fatalf("resolveTextGenerateArtifactPath(bytes) mime = %q", mimeType)
+	if resolved.mimeType != "audio/wav" || string(resolved.payload) != "wave" || resolved.location != "" {
+		t.Fatalf("resolveTextGenerateArtifact(bytes) = %+v", resolved)
 	}
-	if _, statErr := os.Stat(path); statErr != nil {
-		t.Fatalf("temp file should exist: %v", statErr)
-	}
-	cleanup()
-	if _, statErr := os.Stat(path); !os.IsNotExist(statErr) {
-		t.Fatalf("temp file should be removed after cleanup, got %v", statErr)
+	entries, readErr := os.ReadDir(temp)
+	if readErr != nil || len(entries) != 0 {
+		t.Fatalf("expected 0 temp files written during in-memory artifact resolution, got %v (err=%v)", entries, readErr)
 	}
 
-	_, _, _, err = svc.resolveTextGenerateArtifactPath(
+	_, err = svc.resolveTextGenerateArtifact(
 		context.Background(),
 		head,
-		true,
 		&runtimev1.ChatContentArtifactRef{ArtifactId: "artifact-data-uri"},
 	)
 	if err == nil {
-		t.Fatal("resolveTextGenerateArtifactPath(data-uri) should fail")
+		t.Fatal("resolveTextGenerateArtifact(data-uri) should fail")
 	}
 }
 
@@ -280,19 +286,14 @@ func TestResolveTextGenerateArtifactPartClassifiesMedia(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		part, cleanup, err := svc.resolveTextGenerateArtifactPart(
+		part, err := svc.resolveTextGenerateArtifactPart(
 			context.Background(),
 			head,
-			true,
 			tt.ref,
 		)
 		if err != nil {
 			t.Fatalf("%s: resolveTextGenerateArtifactPart() error = %v", tt.name, err)
 		}
-		if cleanup == nil {
-			t.Fatalf("%s: owned artifact staging has no cleanup", tt.name)
-		}
-		cleanup()
 		if part.GetType() != tt.wantType {
 			t.Fatalf("%s: part type = %v, want %v", tt.name, part.GetType(), tt.wantType)
 		}
@@ -300,6 +301,11 @@ func TestResolveTextGenerateArtifactPartClassifiesMedia(t *testing.T) {
 }
 
 func TestResolveTextGenerateArtifactPartInlinesImageForEngineTransport(t *testing.T) {
+	temp := t.TempDir()
+	t.Setenv("TMP", temp)
+	t.Setenv("TEMP", temp)
+	t.Setenv("TMPDIR", temp)
+
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	svc := newTestService(logger)
 	head := &runtimev1.ScenarioRequestHead{AppId: "app", SubjectUserId: "user"}
@@ -317,32 +323,34 @@ func TestResolveTextGenerateArtifactPartInlinesImageForEngineTransport(t *testin
 		UpdatedAt: timestamppb.Now(),
 	}, func() {})
 
-	for _, localText := range []bool{false, true} {
-		part, cleanup, err := svc.resolveTextGenerateArtifactPart(
-			context.Background(),
-			head,
-			localText,
-			&runtimev1.ChatContentArtifactRef{ArtifactId: "image-bytes"},
-		)
-		if err != nil {
-			t.Fatalf("resolveTextGenerateArtifactPart(local=%v) error = %v", localText, err)
-		}
-		if cleanup == nil {
-			t.Fatal("expected cleanup for temp artifact backing file")
-		}
-		if part.GetType() != runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_IMAGE_URL {
-			t.Fatalf("resolved part type = %v", part.GetType())
-		}
-		got := strings.TrimSpace(part.GetImageUrl().GetUrl())
-		wantPrefix := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("png-bytes"))
-		if got != wantPrefix {
-			t.Fatalf("resolved image url = %q, want %q", got, wantPrefix)
-		}
-		cleanup()
+	part, err := svc.resolveTextGenerateArtifactPart(
+		context.Background(),
+		head,
+		&runtimev1.ChatContentArtifactRef{ArtifactId: "image-bytes"},
+	)
+	if err != nil {
+		t.Fatalf("resolveTextGenerateArtifactPart() error = %v", err)
+	}
+	if part.GetType() != runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_IMAGE_URL {
+		t.Fatalf("resolved part type = %v", part.GetType())
+	}
+	got := strings.TrimSpace(part.GetImageUrl().GetUrl())
+	wantPrefix := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte("png-bytes"))
+	if got != wantPrefix {
+		t.Fatalf("resolved image url = %q, want %q", got, wantPrefix)
+	}
+	entries, readErr := os.ReadDir(temp)
+	if readErr != nil || len(entries) != 0 {
+		t.Fatalf("expected 0 temp files written, got %v (err=%v)", entries, readErr)
 	}
 }
 
-func TestResolveTextGenerateArtifactPartCleansUpUnsupportedTempArtifacts(t *testing.T) {
+func TestResolveTextGenerateArtifactPartRejectsUnsupportedAndPDFWithoutTempFiles(t *testing.T) {
+	temp := t.TempDir()
+	t.Setenv("TMP", temp)
+	t.Setenv("TEMP", temp)
+	t.Setenv("TMPDIR", temp)
+
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	svc := newTestService(logger)
 	head := &runtimev1.ScenarioRequestHead{AppId: "app", SubjectUserId: "user"}
@@ -355,49 +363,66 @@ func TestResolveTextGenerateArtifactPartCleansUpUnsupportedTempArtifacts(t *test
 			ArtifactId: "unsupported-binary",
 			MimeType:   "application/octet-stream",
 			Bytes:      []byte("payload"),
+		}, {
+			ArtifactId: "local-pdf",
+			MimeType:   "application/pdf",
+			Bytes:      []byte("%PDF-1.7\n"),
 		}},
 		CreatedAt: timestamppb.Now(),
 		UpdatedAt: timestamppb.Now(),
 	}, func() {})
 
-	_, _, err := svc.resolveTextGenerateArtifactPart(
+	_, err := svc.resolveTextGenerateArtifactPart(
 		context.Background(),
 		head,
-		true,
 		&runtimev1.ChatContentArtifactRef{ArtifactId: "unsupported-binary"},
 	)
 	if err == nil {
 		t.Fatal("resolveTextGenerateArtifactPart(unsupported mime) should fail")
 	}
+
+	_, err = svc.resolveTextGenerateArtifactPart(
+		context.Background(),
+		head,
+		&runtimev1.ChatContentArtifactRef{ArtifactId: "local-pdf", MimeType: "application/pdf"},
+	)
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED {
+		t.Fatalf("local PDF reason = %v (ok=%v err=%v), want AI_MODALITY_NOT_SUPPORTED", reason, ok, err)
+	}
+
+	_, err = svc.resolveTextGenerateArtifactPart(
+		context.Background(),
+		head,
+		&runtimev1.ChatContentArtifactRef{ArtifactId: "local-pdf"},
+	)
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED {
+		t.Fatalf("omitted-MIME local PDF reason = %v (ok=%v err=%v), want AI_MODALITY_NOT_SUPPORTED", reason, ok, err)
+	}
+
+	entries, readErr := os.ReadDir(temp)
+	if readErr != nil || len(entries) != 0 {
+		t.Fatalf("expected 0 temp files written, got %v (err=%v)", entries, readErr)
+	}
 }
 
-func TestResolveTextGenerateArtifactPathRejectsInvalidRefs(t *testing.T) {
+func TestResolveTextGenerateArtifactRejectsInvalidRefs(t *testing.T) {
 	t.Parallel()
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	svc := newTestService(logger)
 	head := &runtimev1.ScenarioRequestHead{AppId: "app", SubjectUserId: "user"}
 
-	if _, _, _, err := svc.resolveTextGenerateArtifactPath(context.Background(), head, true, nil); err == nil {
-		t.Fatal("resolveTextGenerateArtifactPath(nil) should fail")
+	if _, err := svc.resolveTextGenerateArtifact(context.Background(), head, nil); err == nil {
+		t.Fatal("resolveTextGenerateArtifact(nil) should fail")
 	}
-	if _, _, _, err := svc.resolveTextGenerateArtifactPath(
+	if _, err := svc.resolveTextGenerateArtifact(
 		context.Background(),
 		head,
-		false,
-		&runtimev1.ChatContentArtifactRef{LocalArtifactId: "local-artifact-1"},
+		&runtimev1.ChatContentArtifactRef{ArtifactId: "local-artifact-1"},
 	); err == nil {
-		t.Fatal("resolveTextGenerateArtifactPath(Cloud local artifact) should fail")
+		t.Fatal("resolveTextGenerateArtifact(missing artifact) should fail")
 	}
-	if _, _, _, err := svc.resolveTextGenerateArtifactPath(
-		context.Background(),
-		head,
-		true,
-		&runtimev1.ChatContentArtifactRef{LocalArtifactId: "local-artifact-2"},
-	); err == nil {
-		t.Fatal("resolveTextGenerateArtifactPath(local artifact without profile) should fail")
-	}
-	if _, _, err := svc.resolveTextGenerateArtifactPart(context.Background(), head, true, nil); err == nil {
+	if _, err := svc.resolveTextGenerateArtifactPart(context.Background(), head, nil); err == nil {
 		t.Fatal("resolveTextGenerateArtifactPart(nil) should fail")
 	}
 }
@@ -462,21 +487,12 @@ func TestTextGenerateArtifactHelpers(t *testing.T) {
 	if got := inferMimeTypeFromLocation("/tmp/prompt.unknown"); got != "" {
 		t.Fatalf("inferMimeTypeFromLocation(unknown) = %q", got)
 	}
-	if got := extensionForMimeType("image/png"); got != ".png" {
-		t.Fatalf("extensionForMimeType(image/png) = %q", got)
-	}
-	if got := extensionForMimeType("audio/ogg"); got != ".ogg" {
-		t.Fatalf("extensionForMimeType(audio/ogg) = %q", got)
-	}
-	if got := extensionForMimeType("application/octet-stream"); got != "" {
-		t.Fatalf("extensionForMimeType(unknown) = %q", got)
-	}
 	if got := firstNonEmpty("", "  ", "value", "fallback"); got != "value" {
 		t.Fatalf("firstNonEmpty() = %q", got)
 	}
 }
 
-func TestResolveTextGenerateScenarioResolvesArtifactRefsAndCleansUp(t *testing.T) {
+func TestResolveTextGenerateScenarioResolvesArtifactRefsWithoutTempFiles(t *testing.T) {
 	temp := t.TempDir()
 	t.Setenv("TMP", temp)
 	t.Setenv("TEMP", temp)
@@ -498,7 +514,7 @@ func TestResolveTextGenerateScenarioResolvesArtifactRefsAndCleansUp(t *testing.T
 		UpdatedAt: timestamppb.Now(),
 	}, func() {})
 
-	resolved, err := svc.resolveTextGenerateScenarioForRoute(
+	resolved, err := svc.resolveSelectedLocalTextGenerateScenario(
 		context.Background(),
 		head,
 		&runtimev1.TextGenerateScenarioSpec{
@@ -509,11 +525,11 @@ func TestResolveTextGenerateScenarioResolvesArtifactRefsAndCleansUp(t *testing.T
 				})},
 			}},
 		},
-		true,
 	)
 	if err != nil {
-		t.Fatalf("resolveTextGenerateScenario() error = %v", err)
+		t.Fatalf("resolveSelectedLocalTextGenerateScenario() error = %v", err)
 	}
+	defer resolved.release()
 	if len(resolved.spec.GetInput()) != 1 || len(resolved.spec.GetInput()[0].GetParts()) != 1 {
 		t.Fatalf("resolved scenario should preserve one chat part: %#v", resolved.spec)
 	}
@@ -524,69 +540,14 @@ func TestResolveTextGenerateScenarioResolvesArtifactRefsAndCleansUp(t *testing.T
 	if part.GetAudioUrl() != "data:audio/wav;base64,d2F2ZQ==" {
 		t.Fatal("owned audio was not inlined without exposing a filesystem path")
 	}
-	paths, err := filepath.Glob(filepath.Join(temp, "nimi-text-multimodal-*"))
-	if err != nil || len(paths) != 1 {
-		t.Fatalf("staging paths=%v err=%v", paths, err)
-	}
-	resolved.release()
-	if _, statErr := os.Stat(paths[0]); !os.IsNotExist(statErr) {
-		t.Fatalf("resolved temp artifact should be removed after release, got %v", statErr)
+	paths, err := filepath.Glob(filepath.Join(temp, "*"))
+	if err != nil || len(paths) != 0 {
+		t.Fatalf("expected 0 OS temp files for local text multimodal resolution, got paths=%v err=%v", paths, err)
 	}
 }
 
 func TestVoiceWorkflowHelperFunctions(t *testing.T) {
 	t.Parallel()
-
-	cloneSummary := voiceWorkflowInputSummary(&runtimev1.SubmitScenarioJobRequest{
-		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE,
-		Spec: &runtimev1.ScenarioSpec{
-			Spec: &runtimev1.ScenarioSpec_VoiceCreate{
-				VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
-					TargetModelId: "speech/qwen3tts",
-					Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{
-						ReferenceAudioUri:   "file:///tmp/reference.wav",
-						ReferenceAudioBytes: []byte("voice"),
-						Text:                "hello",
-						LanguageHints:       []string{"en", "zh"},
-						PreferredName:       "clone-name",
-					}},
-				},
-			},
-		},
-	})
-	if cloneSummary != "speech/qwen3tts|file:///tmp/reference.wav|5|hello|en,zh|clone-name" {
-		t.Fatalf("voiceWorkflowInputSummary(clone) = %q", cloneSummary)
-	}
-
-	designSummary := voiceWorkflowInputSummary(&runtimev1.SubmitScenarioJobRequest{
-		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE,
-		Spec: &runtimev1.ScenarioSpec{
-			Spec: &runtimev1.ScenarioSpec_VoiceCreate{
-				VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
-					TargetModelId: "speech/qwen3tts",
-					Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{
-						InstructionText: "warm narrator",
-						PreviewText:     "preview line",
-						Language:        "en",
-						PreferredName:   "design-name",
-					}},
-				},
-			},
-		},
-	})
-	if designSummary != "speech/qwen3tts|warm narrator|preview line|en|design-name" {
-		t.Fatalf("voiceWorkflowInputSummary(design) = %q", designSummary)
-	}
-
-	if got := voiceWorkflowInputSummary(nil); got != "" {
-		t.Fatalf("voiceWorkflowInputSummary(nil) = %q", got)
-	}
-	if got := voiceWorkflowInputSummary(&runtimev1.SubmitScenarioJobRequest{
-		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
-		Spec:         &runtimev1.ScenarioSpec{},
-	}); got != "" {
-		t.Fatalf("voiceWorkflowInputSummary(default) = %q", got)
-	}
 
 	clonePreferred := resolveVoiceWorkflowPreferredName(&runtimev1.SubmitScenarioJobRequest{
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE,
@@ -623,4 +584,106 @@ func TestVoiceWorkflowHelperFunctions(t *testing.T) {
 		t.Fatalf("resolveVoiceWorkflowPreferredName(nil) = %q", got)
 	}
 
+}
+
+func TestResolveCloudTextGenerateEnforcesSniffedPDFPolicyAndBlocksCrossAccountMIMEOracle(t *testing.T) {
+	svc := newTestService(nil)
+	store := runtimeartifact.NewMemoryStore()
+	svc.SetRuntimeArtifactStore(store)
+	svc.cloudPDFDocumentLimit = 32
+
+	owner := &runtimeartifact.ArtifactOwner{
+		AppID:                "app-pdf",
+		SubjectUserID:        "user-1",
+		RegisteredAppSubject: "subj-1",
+	}
+	smallPDF := []byte("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n")
+	largePDF := append(append([]byte(nil), smallPDF...), []byte(strings.Repeat("x", 64))...)
+	if err := store.Put("art-pdf-small", runtimeartifact.ArtifactRecord{
+		Bytes:    smallPDF,
+		MimeType: "application/pdf",
+		Owner:    owner,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put("art-pdf-non-local-app", runtimeartifact.ArtifactRecord{
+		Bytes:    smallPDF,
+		MimeType: "application/pdf",
+		Owner:    &runtimeartifact.ArtifactOwner{AppID: "app-pdf", SubjectUserID: "user-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put("art-pdf-large", runtimeartifact.ArtifactRecord{
+		Bytes:    largePDF,
+		MimeType: "application/pdf",
+		Owner:    owner,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Put("art-foreign-img", runtimeartifact.ArtifactRecord{
+		Bytes:    l1CarrierPNGBytes(t),
+		MimeType: "image/png",
+		Owner:    &runtimeartifact.ArtifactOwner{AppID: "app-pdf", SubjectUserID: "user-other"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	head := &runtimev1.ScenarioRequestHead{AppId: "app-pdf", SubjectUserId: "user-1"}
+	localAppCtx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{
+		AccountID:            "user-1",
+		AppID:                "app-pdf",
+		RegisteredAppSubject: "subj-1",
+		Operation:            accountservice.LocalAppOperationTextTurnStream,
+		AuthorityClass:       localappop.AuthorityClassAppAccess,
+		OperationCapability:  localappop.AppOperationIDTextTurnStream,
+	})
+	dialect := nimillm.NewOpenAIChatCompletionsDialect()
+
+	// 1. Omitted mime_type on a PDF artifact in an assistant message must be blocked via sniffed MIME.
+	_, err := svc.resolveCloudTextGenerateScenario(localAppCtx, head, &runtimev1.TextGenerateScenarioSpec{
+		Input: []*runtimev1.ChatMessage{{
+			Role:  "assistant",
+			Parts: []*runtimev1.ChatContentPart{artifactRefPart(&runtimev1.ChatContentArtifactRef{ArtifactId: "art-pdf-small"})},
+		}},
+	}, dialect, nil)
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
+		t.Fatalf("omitted-MIME assistant PDF error = %v (reason=%v), want AI_INPUT_INVALID", err, reason)
+	}
+
+	// 2. Omitted mime_type on a PDF artifact from a non-LocalApp caller must be blocked via sniffed MIME.
+	_, err = svc.resolveCloudTextGenerateScenario(context.Background(), head, &runtimev1.TextGenerateScenarioSpec{
+		Input: []*runtimev1.ChatMessage{{
+			Role:  "user",
+			Parts: []*runtimev1.ChatContentPart{artifactRefPart(&runtimev1.ChatContentArtifactRef{ArtifactId: "art-pdf-non-local-app"})},
+		}},
+	}, dialect, nil)
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
+		t.Fatalf("omitted-MIME non-LocalApp PDF error = %v (reason=%v), want AI_INPUT_INVALID", err, reason)
+	}
+
+	// 3. Omitted mime_type on a PDF artifact exceeding cloudPDFDocumentLimit must be blocked via sniffed MIME.
+	_, err = svc.resolveCloudTextGenerateScenario(localAppCtx, head, &runtimev1.TextGenerateScenarioSpec{
+		Input: []*runtimev1.ChatMessage{{
+			Role:  "user",
+			Parts: []*runtimev1.ChatContentPart{artifactRefPart(&runtimev1.ChatContentArtifactRef{ArtifactId: "art-pdf-large"})},
+		}},
+	}, dialect, nil)
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
+		t.Fatalf("omitted-MIME oversized PDF error = %v (reason=%v), want AI_INPUT_INVALID", err, reason)
+	}
+
+	// 4. Cross-account caller probing another account's artifact with a wrong declared mime_type
+	// must fail authorization (PermissionDenied / ARTIFACT_FORBIDDEN), NEVER leaking a MIME mismatch.
+	_, err = svc.resolveCloudTextGenerateScenario(context.Background(), head, &runtimev1.TextGenerateScenarioSpec{
+		Input: []*runtimev1.ChatMessage{{
+			Role:  "user",
+			Parts: []*runtimev1.ChatContentPart{artifactRefPart(&runtimev1.ChatContentArtifactRef{ArtifactId: "art-foreign-img", MimeType: "audio/wav"})},
+		}},
+	}, dialect, nil)
+	if status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("cross-account MIME probe code = %v (err=%v), want PermissionDenied", status.Code(err), err)
+	}
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_ARTIFACT_FORBIDDEN {
+		t.Fatalf("cross-account MIME probe reason = %v (ok=%v err=%v), want ARTIFACT_FORBIDDEN", reason, ok, err)
+	}
 }

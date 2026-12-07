@@ -41,9 +41,10 @@ func (s *Service) commitLocalMusicTranscription(ctx context.Context, jobID strin
 			}
 		}
 	}
+	sourceInput := capabilitydriver.MusicTranscribeSourceInput(request)
 	summary := &runtimev1.MusicTranscription{Origin: runtimev1.MusicScoreOrigin_MUSIC_SCORE_ORIGIN_TRANSCRIBED_ESTIMATE,
-		SourceArtifactId: request.GetSourceAudio().GetArtifactId(), SourceInfo: effective.plan.TranscriptionSourceInfo(),
-		InputRange: proto.Clone(request.GetSourceAudio().GetRange()).(*runtimev1.AudioFrameRange), Completeness: output.Completeness}
+		SourceArtifactId: sourceInput.GetRef().GetArtifactId(), SourceInfo: effective.plan.TranscriptionSourceInfo(),
+		InputRange: proto.Clone(sourceInput.GetAttributes().GetAudioRange()).(*runtimev1.AudioFrameRange), Completeness: output.Completeness}
 	var artifacts []*runtimev1.ScenarioArtifact
 	bodies := map[string]*capabilitydriver.ArtifactBody{}
 	defer capabilitydriver.CloseArtifactBodies(bodies)
@@ -216,7 +217,8 @@ func validateCapturedMusicTranscription(job *runtimev1.ScenarioJob, assembly *lo
 		return err
 	}
 	result := job.GetMusicTranscription()
-	if result.GetSourceArtifactId() != request.GetSourceAudio().GetArtifactId() || !proto.Equal(result.GetSourceInfo(), assembly.LoadPlan.Music.SourceInfo) || !proto.Equal(result.GetInputRange(), request.GetSourceAudio().GetRange()) {
+	sourceInput := capabilitydriver.MusicTranscribeSourceInput(request)
+	if result.GetSourceArtifactId() != sourceInput.GetRef().GetArtifactId() || !proto.Equal(result.GetSourceInfo(), assembly.LoadPlan.Music.SourceInfo) || !proto.Equal(result.GetInputRange(), sourceInput.GetAttributes().GetAudioRange()) {
 		return fmt.Errorf("music transcription differs from captured source facts")
 	}
 	expected := map[[2]int32]bool{}

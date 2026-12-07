@@ -110,7 +110,7 @@ func annotationPlanFromResolvedAssembly(assembly *localResolvedAssembly) (*capab
 		assembly.Request.Kind != capabilitydriver.TextAnnotateContract || assembly.DriverIdentity.DriverID != capabilitydriver.SpacyDriverID ||
 		assembly.DriverIdentity.ImplementationID != capabilitydriver.SpacyImplementationID ||
 		(assembly.DriverIdentity.DriverDialect != capabilitydriver.SpacyDriverDialect && assembly.DriverIdentity.DriverDialect != capabilitydriver.SpacyTrfDriverDialect) ||
-		len(assembly.RecipeCustody) != 0 || len(assembly.Request.BinaryInput) != 0 {
+		len(assembly.RecipeCustody) != 0 || len(assembly.Inputs) != 0 {
 		return nil, fmt.Errorf("captured annotation assembly is incomplete")
 	}
 	request := &runtimev1.TextAnnotateScenarioSpec{}

@@ -20,11 +20,9 @@ func openAIResponsesAppFixture(t *testing.T, modelID string, handler http.Handle
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	fixture := newManagedCloudScenarioTestFixture(t, "openai", modelID, server.URL, Config{AllowLoopbackEndpoint: true})
-	target, _ := structpb.NewStruct(map[string]any{"provider": "openai", "providerModelId": modelID, "remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId()})
 	config := appAIConfig("app.openai", &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-			Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "openai", DriverId: "nimillm", DriverDialect: "openai"},
-			ConnectorRef:   fixture.connectorID, ProviderModelTarget: target,
+			ConnectorRef: fixture.connectorID, Target: cloudModelTargetForDescriptor(fixture.descriptor, "text.generate"),
 		}},
 	})
 	if err := overwriteAIConfigStoreForTest(context.Background(), fixture.service.aiConfigStore, "user-001", config); err != nil {
@@ -278,13 +276,12 @@ func TestOpenAIResponsesAppAdmitsStandardControlsOnly(t *testing.T) {
 		t.Fatalf("structured output = %v err=%v requests=%d", structured, err, requests.Load())
 	}
 
-	temperature := float32(0.2)
 	carrier := &runtimev1.TextOutputItem{Item: &runtimev1.TextOutputItem_ReasoningContinuity{ReasoningContinuity: &runtimev1.ReasoningContinuityCarrier{
 		Kind: "openai_chatgpt_plan.responses.encrypted-reasoning", Version: 1, Payload: []byte(`{"type":"reasoning","id":"rs_x","encrypted_content":"plan","summary":[]}`),
 	}}}
 	for name, input := range map[string]*runtimev1.StreamLocalAppTextTurnRequest{
-		"unsupported off": {Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hi"}}, Reasoning: &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED}},
-		"sampling":        {Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hi"}}, Temperature: &temperature},
+		"unsupported stop":   {Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hi"}}, Stop: []string{"END"}},
+		"unsupported budget": {Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hi"}}, Reasoning: &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED, Intensity: &runtimev1.ReasoningConfig_ExactBudgetTokens{ExactBudgetTokens: 1024}}},
 		"plan carrier": {Messages: []*runtimev1.LocalAppTextCandidateMessage{
 			{Role: "user", Text: "Hi"},
 			{Role: "assistant", TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_Output{Output: carrier}}, {Item: &runtimev1.TextTurnItem_Output{Output: &runtimev1.TextOutputItem{Item: &runtimev1.TextOutputItem_Text{Text: &runtimev1.TextOutputText{Text: "Hello"}}}}}}},

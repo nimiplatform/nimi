@@ -616,8 +616,10 @@ func TestGenericAudioCppTTSAndASRScenarioJobsUseCapturedPlans(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		head := &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"}
+		putImageArtifactRecordForTest(t, svc, "citrinet-audio-1", runtimeArtifactOwner(head), "audio/wav", wav)
 		ctx := executionintent.WithIntent(scenarioJobUserContext("app.local", "anonymous"), executionintent.Intent{CapabilityContract: capabilitydriver.AudioTranscribeContract, LocalLoadoutRef: "audio-cpp-citrinet", Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL})
-		response, err := svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{Head: &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", Language: "en", ResponseFormat: "text", AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: wav}}}}}})
+		response, err := svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{Head: head, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", Language: "en", ResponseFormat: "text", Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "citrinet-audio-1")}}}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -625,7 +627,7 @@ func TestGenericAudioCppTTSAndASRScenarioJobsUseCapturedPlans(t *testing.T) {
 		host.mu.Lock()
 		plan, ok := host.transcribePlan.(*capabilitydriver.AudioCppASRTranscribePlan)
 		host.mu.Unlock()
-		if job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || job.GetTranscriptionText() != "captured transcript" || !ok || plan.Family() != "citrinet_asr" {
+		if job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || job.GetTranscription().GetText() != "captured transcript" || !ok || plan.Family() != "citrinet_asr" {
 			t.Fatalf("Citrinet Job=%+v plan=%+v", job, plan)
 		}
 		for _, path := range []string{plan.StagingAudioPath(), plan.StagingTextOutPath()} {
@@ -658,13 +660,13 @@ func selectedGenericAudioCppSpeechExecutionForTest(t *testing.T, contract, famil
 	}
 	audioRoot := filepath.Join(root, "audio-cpp")
 	cudaRoot := filepath.Join(root, "cuda13")
-	return &localexecution.SelectedLocalExecution{LoadoutID: "loadout-" + family, CapabilityContract: contract, DisplayName: registration.DisplayName, RecipeID: registration.RecipeID, RecipeRevision: "1", DriverIdentity: registration.Identity.Proto(), PortableConfig: &structpb.Struct{}, Requirements: requirements, ExactBindings: []localexecution.ExactBinding{{RequirementID: requirements[0].GetRequirementId(), RequirementRole: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN, ModelAssetID: "model-" + family, AbsolutePath: modelPath, BundleDir: root, DeclaredFiles: []string{filepath.Base(modelPath)}, VerifiedContentID: "content-" + family, EntrySHA256: "entry-" + family}}, ExactDependencySources: []localexecution.ExactDependencySource{{DependencyFamily: "native-engine-package.audio-cpp", DependencyID: "audio.cpp.package", ConsumerScope: registration.ConsumerID, SelectedSourceRecordID: "selected-audio", CanonicalRoot: audioRoot, Version: "release-" + engine.AudioCppPackageVersion + "@" + engine.AudioCppPackageCommit, VerifiedArtifacts: []string{filepath.Join(audioRoot, "audiocpp_cli.exe")}}, {DependencyFamily: "accelerator.cuda.runtime", DependencyID: capabilitydriver.AudioCppCUDA13RuntimeDependencyID, ConsumerScope: registration.ConsumerID, SelectedSourceRecordID: "selected-cuda13", CanonicalRoot: cudaRoot, Version: "cuda_major=13"}}, Configured: true}
+	return &localexecution.SelectedLocalExecution{LoadoutID: "loadout-" + family, CapabilityContract: contract, DisplayName: registration.DisplayName, RecipeID: registration.RecipeID, RecipeRevision: "1", DriverIdentity: registration.Identity.Proto(), PortableConfig: &structpb.Struct{}, Requirements: requirements, ExactBindings: []localexecution.ExactBinding{{RequirementID: requirements[0].GetRequirementId(), RequirementRole: capabilitydriver.LocalCapabilityRequirementRoleMain, ModelAssetID: "model-" + family, AbsolutePath: modelPath, BundleDir: root, DeclaredFiles: []string{filepath.Base(modelPath)}, VerifiedContentID: "content-" + family, EntrySHA256: "entry-" + family}}, ExactDependencySources: []localexecution.ExactDependencySource{{DependencyFamily: "native-engine-package.audio-cpp", DependencyID: "audio.cpp.package", ConsumerScope: registration.ConsumerID, SelectedSourceRecordID: "selected-audio", CanonicalRoot: audioRoot, Version: "release-" + engine.AudioCppPackageVersion + "@" + engine.AudioCppPackageCommit, VerifiedArtifacts: []string{filepath.Join(audioRoot, "audiocpp_cli.exe")}}, {DependencyFamily: "accelerator.cuda.runtime", DependencyID: capabilitydriver.AudioCppCUDA13RuntimeDependencyID, ConsumerScope: registration.ConsumerID, SelectedSourceRecordID: "selected-cuda13", CanonicalRoot: cudaRoot, Version: "cuda_major=13"}}, Configured: true}
 }
 
 func localQwen3TTSAudioCppPlanForTest(t *testing.T, stagingPath string) *capabilitydriver.Qwen3TTSAudioCppInvocationPlan {
 	t.Helper()
 	root := t.TempDir()
-	plan, err := (capabilitydriver.Qwen3TTSAudioCppDriver{}).PlanQwen3TTSAudioCppInvocation(capabilitydriver.Qwen3TTSAudioCppInvocationInput{LoadoutID: "loadout", RecipeID: capabilitydriver.Qwen3TTSAudioCppRecipeID, ExactBindings: []capabilitydriver.InvocationExactBinding{{RequirementID: capabilitydriver.Qwen3TTSAudioCppModelRequirementID, ModelAssetID: "model", AbsolutePath: filepath.Join(root, capabilitydriver.Qwen3TTSAudioCppModelRelativePath), BundleDir: root, DeclaredFiles: []string{capabilitydriver.Qwen3TTSAudioCppModelRelativePath}, VerifiedContentID: capabilitydriver.Qwen3TTSAudioCppVerifiedContentID, EntrySHA256: capabilitydriver.Qwen3TTSAudioCppVerifiedContentID}}, Package: capabilitydriver.AudioCppRuntimePackageInput{AudioCppPackageID: capabilitydriver.AudioCppWindowsCUDA13PackageID, AudioCppSelectedSourceRecordID: "package-source", AudioCppRoot: filepath.Join(root, "package"), AudioCppExecutablePath: filepath.Join(root, "package", "audiocpp_cli.exe"), CUDA13DependencyID: capabilitydriver.AudioCppCUDA13RuntimeDependencyID, CUDA13SelectedSourceRecordID: "cuda-source", CUDA13Root: filepath.Join(root, "cuda")}, Request: &runtimev1.SpeechSynthesizeScenarioSpec{Text: "hello", VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: capabilitydriver.Qwen3TTSAudioCppPresetVoiceVivian}}, Language: "en", AudioFormat: "wav"}, StagingWAVPath: stagingPath})
+	plan, err := (capabilitydriver.Qwen3TTSAudioCppDriver{}).PlanQwen3TTSAudioCppInvocation(capabilitydriver.Qwen3TTSAudioCppInvocationInput{LoadoutID: "loadout", RecipeID: capabilitydriver.Qwen3TTSAudioCppRecipeID, ExactBindings: []capabilitydriver.InvocationExactBinding{{RequirementID: capabilitydriver.Qwen3TTSAudioCppModelRequirementID, ModelAssetID: "model", AbsolutePath: filepath.Join(root, capabilitydriver.Qwen3TTSAudioCppModelRelativePath), BundleDir: root, DeclaredFiles: []string{capabilitydriver.Qwen3TTSAudioCppModelRelativePath}, VerifiedContentID: "sha256:" + strings.Repeat("3", 64), EntrySHA256: strings.Repeat("3", 64)}}, Package: capabilitydriver.AudioCppRuntimePackageInput{AudioCppPackageID: capabilitydriver.AudioCppWindowsCUDA13PackageID, AudioCppSelectedSourceRecordID: "package-source", AudioCppRoot: filepath.Join(root, "package"), AudioCppExecutablePath: filepath.Join(root, "package", "audiocpp_cli.exe"), CUDA13DependencyID: capabilitydriver.AudioCppCUDA13RuntimeDependencyID, CUDA13SelectedSourceRecordID: "cuda-source", CUDA13Root: filepath.Join(root, "cuda")}, Request: &runtimev1.SpeechSynthesizeScenarioSpec{Text: "hello", VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: capabilitydriver.Qwen3TTSAudioCppPresetVoiceVivian}}, Language: "en", AudioFormat: "wav"}, StagingWAVPath: stagingPath})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -688,7 +690,7 @@ func selectedQwen3TTSAudioCppExecutionForTest(t *testing.T) *localexecution.Sele
 	}
 	audioRoot := filepath.Join(root, "audio-cpp")
 	cudaRoot := filepath.Join(root, "cuda13")
-	return &localexecution.SelectedLocalExecution{LoadoutID: "loadout-qwen-audio-cpp", CapabilityContract: capabilitydriver.AudioSynthesizeContract, DisplayName: "Qwen3-TTS audio.cpp", RecipeID: capabilitydriver.Qwen3TTSAudioCppRecipeID, RecipeRevision: "1", DriverIdentity: (&capabilitydriver.Identity{ImplementationID: capabilitydriver.Qwen3TTSAudioCppImplementationID, DriverID: capabilitydriver.Qwen3TTSAudioCppDriverID, DriverDialect: capabilitydriver.Qwen3TTSAudioCppDriverDialect}).Proto(), PortableConfig: &structpb.Struct{}, Requirements: requirements, ExactBindings: []localexecution.ExactBinding{{RequirementID: capabilitydriver.Qwen3TTSAudioCppModelRequirementID, RequirementRole: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN, ModelAssetID: "model-qwen-audio-cpp", AbsolutePath: modelPath, BundleDir: root, DeclaredFiles: []string{capabilitydriver.Qwen3TTSAudioCppModelRelativePath}, VerifiedContentID: capabilitydriver.Qwen3TTSAudioCppVerifiedContentID, EntrySHA256: strings.TrimPrefix(capabilitydriver.Qwen3TTSAudioCppVerifiedContentID, "sha256:")}}, ExactDependencySources: []localexecution.ExactDependencySource{{DependencyFamily: "native-engine-package.audio-cpp", DependencyID: "audio.cpp.package", ConsumerScope: "audio.cpp.qwen3-tts.cuda", SelectedSourceRecordID: "selected-audio", CanonicalRoot: audioRoot, Version: "release-" + engine.AudioCppPackageVersion + "@" + engine.AudioCppPackageCommit, VerifiedArtifacts: []string{filepath.Join(audioRoot, "audiocpp_cli.exe")}}, {DependencyFamily: "accelerator.cuda.runtime", DependencyID: capabilitydriver.AudioCppCUDA13RuntimeDependencyID, ConsumerScope: "audio.cpp.qwen3-tts.cuda", SelectedSourceRecordID: "selected-cuda13", CanonicalRoot: cudaRoot, Version: "cuda_major=13"}}, Configured: true}
+	return &localexecution.SelectedLocalExecution{LoadoutID: "loadout-qwen-audio-cpp", CapabilityContract: capabilitydriver.AudioSynthesizeContract, DisplayName: "Qwen3-TTS audio.cpp", RecipeID: capabilitydriver.Qwen3TTSAudioCppRecipeID, RecipeRevision: "1", DriverIdentity: (&capabilitydriver.Identity{ImplementationID: capabilitydriver.Qwen3TTSAudioCppImplementationID, DriverID: capabilitydriver.Qwen3TTSAudioCppDriverID, DriverDialect: capabilitydriver.Qwen3TTSAudioCppDriverDialect}).Proto(), PortableConfig: &structpb.Struct{}, Requirements: requirements, ExactBindings: []localexecution.ExactBinding{{RequirementID: capabilitydriver.Qwen3TTSAudioCppModelRequirementID, RequirementRole: capabilitydriver.LocalCapabilityRequirementRoleMain, ModelAssetID: "model-qwen-audio-cpp", AbsolutePath: modelPath, BundleDir: root, DeclaredFiles: []string{capabilitydriver.Qwen3TTSAudioCppModelRelativePath}, VerifiedContentID: "sha256:" + strings.Repeat("3", 64), EntrySHA256: strings.Repeat("3", 64)}}, ExactDependencySources: []localexecution.ExactDependencySource{{DependencyFamily: "native-engine-package.audio-cpp", DependencyID: "audio.cpp.package", ConsumerScope: "audio.cpp.qwen3-tts", SelectedSourceRecordID: "selected-audio", CanonicalRoot: audioRoot, Version: "release-" + engine.AudioCppPackageVersion + "@" + engine.AudioCppPackageCommit, VerifiedArtifacts: []string{filepath.Join(audioRoot, "audiocpp_cli.exe")}}, {DependencyFamily: "accelerator.cuda.runtime", DependencyID: capabilitydriver.AudioCppCUDA13RuntimeDependencyID, ConsumerScope: "audio.cpp.qwen3-tts", SelectedSourceRecordID: "selected-cuda13", CanonicalRoot: cudaRoot, Version: "cuda_major=13"}}, Configured: true}
 }
 
 func TestLocalSpeechWithoutMachineSelectionFailsClosed(t *testing.T) {
@@ -713,9 +715,7 @@ func TestLocalSpeechWithoutMachineSelectionFailsClosed(t *testing.T) {
 			spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{
 				SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{
 					MimeType: "audio/wav",
-					AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{
-						AudioBytes: []byte("audio"),
-					}},
+					Inputs:   []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "missing-selection-audio")},
 				},
 			}},
 		},
@@ -789,9 +789,7 @@ func TestLocalSpeechJobsExecuteExactCapturedDriverPlans(t *testing.T) {
 			spec: func() *runtimev1.ScenarioSpec {
 				return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{
 					MimeType: "audio/wav",
-					AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{
-						AudioBytes: []byte("original-audio"),
-					}},
+					Inputs:   []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "stt-original-audio")},
 				}}}
 			},
 			assert: func(t *testing.T, svc *Service, host *localSpeechHostStub, job *runtimev1.ScenarioJob) {
@@ -799,14 +797,14 @@ func TestLocalSpeechJobsExecuteExactCapturedDriverPlans(t *testing.T) {
 				host.mu.Lock()
 				plan := host.transcribePlan
 				host.mu.Unlock()
-				if plan == nil || plan.ModelAssetID() != "speech-stt-model" || !reflect.DeepEqual(plan.AudioBytes(), []byte("original-audio")) || plan.Request().GetAudioSource() != nil {
+				if plan == nil || plan.ModelAssetID() != "speech-stt-model" || !reflect.DeepEqual(plan.AudioBytes(), []byte("original-audio")) {
 					t.Fatalf("captured transcription plan=%+v", plan)
 				}
 				if len(job.GetArtifacts()) != 1 || job.GetArtifacts()[0].GetMimeType() != "text/plain; charset=utf-8" || len(job.GetArtifacts()[0].GetBytes()) != 0 || job.GetArtifacts()[0].GetUri() != "" {
 					t.Fatalf("transcription artifacts=%+v", job.GetArtifacts())
 				}
-				if job.GetTranscriptionText() != "captured transcript" {
-					t.Fatalf("transcription text=%q", job.GetTranscriptionText())
+				if job.GetTranscription().GetText() != "captured transcript" {
+					t.Fatalf("transcription text=%q", job.GetTranscription().GetText())
 				}
 				assertRuntimeArtifactBody(t, svc, job.GetArtifacts()[0].GetArtifactId(), "captured transcript")
 			},
@@ -819,6 +817,10 @@ func TestLocalSpeechJobsExecuteExactCapturedDriverPlans(t *testing.T) {
 			host := &localSpeechHostStub{entered: make(chan struct{}), release: make(chan struct{})}
 			svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: test.selected(t)})
 			svc.SetLocalSpeechExecutionHost(host)
+			head := &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"}
+			if test.scenarioType == runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE {
+				putImageArtifactRecordForTest(t, svc, "stt-original-audio", runtimeArtifactOwner(head), "audio/wav", []byte("original-audio"))
+			}
 			ctx := executionintent.WithIntent(context.Background(), executionintent.Intent{
 				CapabilityContract: test.capabilityContract,
 				LocalLoadoutRef:    "test-loadout:" + test.capabilityContract,
@@ -826,7 +828,7 @@ func TestLocalSpeechJobsExecuteExactCapturedDriverPlans(t *testing.T) {
 			})
 			spec := test.spec()
 			response, err := svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
-				Head:          &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"},
+				Head:          head,
 				ScenarioType:  test.scenarioType,
 				ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
 				Spec:          spec,
@@ -835,7 +837,7 @@ func TestLocalSpeechJobsExecuteExactCapturedDriverPlans(t *testing.T) {
 				t.Fatalf("SubmitScenarioJob: %v", err)
 			}
 			if transcribe := spec.GetSpeechTranscribe(); transcribe != nil {
-				transcribe.AudioSource = &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: []byte("mutated")}}
+				transcribe.Inputs = []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "mutated")}
 			}
 			select {
 			case <-host.entered:
@@ -1110,5 +1112,25 @@ func waitLocalSpeechStagingRemoval(t *testing.T, path string) {
 			t.Fatalf("local speech staging %s remains: %v", path, err)
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestAudioCppNonCUDAPackageAssemblyAndDynamicResolution(t *testing.T) {
+	root := t.TempDir()
+	audioRoot := filepath.Join(root, "audio-cpp-macos")
+	exePath := filepath.Join(audioRoot, "audiocpp_cli")
+	pkgID := resolveAudioCppDynamicPackageID(localexecution.ExactDependencySource{
+		DependencyFamily:  "native-engine-package.audio-cpp",
+		CanonicalRoot:     audioRoot,
+		VerifiedArtifacts: []string{exePath},
+	}, engine.AudioCppPackageVersion, false)
+	if pkgID != capabilitydriver.AudioCppMacOSPackageID {
+		t.Fatalf("macOS package_id = %q, want %q", pkgID, capabilitydriver.AudioCppMacOSPackageID)
+	}
+	if audioCppPackageUsesCUDA(pkgID) {
+		t.Fatalf("macOS package %q unexpectedly requires CUDA", pkgID)
+	}
+	if !audioCppPackageUsesCUDA(capabilitydriver.AudioCppWindowsCUDA13PackageID) {
+		t.Fatal("Windows CUDA13 package should require CUDA")
 	}
 }

@@ -9,15 +9,13 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
-	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 type durableCaptureTextHost struct {
@@ -42,36 +40,38 @@ func (h *deleteConnectorBeforeTextHost) deleteConnector() error {
 func (h *deleteConnectorBeforeTextHost) ExecuteText(
 	ctx context.Context,
 	record connector.ConnectorRecord,
-	target capabilitydriver.CloudTextTarget,
-	request *capabilitydriver.CloudTextMappedRequest,
+	target remoteexecution.CloudDialectTarget,
+	request *nimillm.TextRequest,
+	media mediacustody.ResolvedMedia,
 	audit remoteexecution.TextDispatchAudit,
-) (capabilitydriver.CloudTextTransportResponse, error) {
+) (*nimillm.TextResponse, error) {
 	if err := h.deleteConnector(); err != nil {
-		return capabilitydriver.CloudTextTransportResponse{}, err
+		return nil, err
 	}
-	return h.delegate.ExecuteText(ctx, record, target, request, audit)
+	return h.delegate.ExecuteText(ctx, record, target, request, media, audit)
 }
 
 func (h *deleteConnectorBeforeTextHost) StreamText(
 	ctx context.Context,
 	record connector.ConnectorRecord,
-	target capabilitydriver.CloudTextTarget,
-	request *capabilitydriver.CloudTextMappedRequest,
-	onDelta func(textbehavior.OrderedDelta) error,
+	target remoteexecution.CloudDialectTarget,
+	request *nimillm.TextRequest,
+	media mediacustody.ResolvedMedia,
+	emit nimillm.TextStreamEmitter,
 	audit remoteexecution.TextDispatchAudit,
-) (capabilitydriver.CloudTextTransportResponse, error) {
+) error {
 	if err := h.deleteConnector(); err != nil {
-		return capabilitydriver.CloudTextTransportResponse{}, err
+		return err
 	}
-	return h.delegate.StreamText(ctx, record, target, request, onDelta, audit)
+	return h.delegate.StreamText(ctx, record, target, request, media, emit, audit)
 }
 
-func (h *durableCaptureTextHost) assertCapturedBeforeDispatch(record connector.ConnectorRecord, audit remoteexecution.TextDispatchAudit, request *capabilitydriver.CloudTextMappedRequest) error {
+func (h *durableCaptureTextHost) assertCapturedBeforeDispatch(record connector.ConnectorRecord, audit remoteexecution.TextDispatchAudit, request *nimillm.TextRequest) error {
 	if h == nil || h.store == nil || request == nil {
 		return fmt.Errorf("test Host has no captured request or store")
 	}
-	if request.Spec().GetInput()[0].GetContent() != h.wantRequest {
-		return fmt.Errorf("Host request = %+v, want captured input %q", request.Spec(), h.wantRequest)
+	if len(request.Messages) == 0 || len(request.Messages[0].Parts) == 0 || request.Messages[0].Parts[0].Text != h.wantRequest {
+		return fmt.Errorf("Host request = %+v, want captured input %q", request.Messages, h.wantRequest)
 	}
 	if record.CredentialCustodyRef == "" || audit.TraceID == "" {
 		return fmt.Errorf("Host started without in-memory captured custody ref or trace ID: ref=%q trace=%q", record.CredentialCustodyRef, audit.TraceID)
@@ -91,35 +91,35 @@ func (h *durableCaptureTextHost) assertCapturedBeforeDispatch(record connector.C
 func (h *durableCaptureTextHost) ExecuteText(
 	_ context.Context,
 	record connector.ConnectorRecord,
-	_ capabilitydriver.CloudTextTarget,
-	request *capabilitydriver.CloudTextMappedRequest,
+	_ remoteexecution.CloudDialectTarget,
+	request *nimillm.TextRequest,
+	_ mediacustody.ResolvedMedia,
 	audit remoteexecution.TextDispatchAudit,
-) (capabilitydriver.CloudTextTransportResponse, error) {
+) (*nimillm.TextResponse, error) {
 	if err := h.assertCapturedBeforeDispatch(record, audit, request); err != nil {
-		return capabilitydriver.CloudTextTransportResponse{}, err
+		return nil, err
 	}
-	return capabilitydriver.CloudTextTransportResponse{
-		Items: []textbehavior.OrderedItem{{Kind: textbehavior.OrderedItemText, Text: "sync result"}}, FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP,
+	return &nimillm.TextResponse{
+		Text: "sync result", FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP,
 	}, nil
 }
 
 func (h *durableCaptureTextHost) StreamText(
 	_ context.Context,
 	record connector.ConnectorRecord,
-	_ capabilitydriver.CloudTextTarget,
-	request *capabilitydriver.CloudTextMappedRequest,
-	onDelta func(textbehavior.OrderedDelta) error,
+	_ remoteexecution.CloudDialectTarget,
+	request *nimillm.TextRequest,
+	_ mediacustody.ResolvedMedia,
+	emit nimillm.TextStreamEmitter,
 	audit remoteexecution.TextDispatchAudit,
-) (capabilitydriver.CloudTextTransportResponse, error) {
+) error {
 	if err := h.assertCapturedBeforeDispatch(record, audit, request); err != nil {
-		return capabilitydriver.CloudTextTransportResponse{}, err
+		return err
 	}
-	if err := onDelta(textbehavior.OrderedDelta{Kind: textbehavior.OrderedItemText, Text: "stream result", ItemCompleted: true}); err != nil {
-		return capabilitydriver.CloudTextTransportResponse{}, err
+	if err := emit.Emit(nimillm.TextStreamDelta{TextDelta: "stream result", FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP}); err != nil {
+		return err
 	}
-	return capabilitydriver.CloudTextTransportResponse{
-		Items: []textbehavior.OrderedItem{{Kind: textbehavior.OrderedItemText, Text: "stream result"}}, FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP,
-	}, nil
+	return nil
 }
 
 func TestCloudTextImmediatePathsPersistExactAssemblyBeforeHost(t *testing.T) {
@@ -138,22 +138,12 @@ func TestCloudTextImmediatePathsPersistExactAssemblyBeforeHost(t *testing.T) {
 			fixture.service.scenarioJobs = store
 			const appID = "app.cloud.capture"
 			const input = "must be durable before remote Host"
-			target, err := structpb.NewStruct(map[string]any{
-				"provider": "openai", "providerModelId": fixture.descriptor.GetProviderModelId(),
-				"remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId(),
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
 			if err := overwriteAIConfigStoreForTest(scenarioJobUserContext(appID, "user-001"), fixture.service.aiConfigStore, "user-001", appAIConfig(appID,
 				&runtimev1.AIConfigCapabilityIntent{
 					CapabilityContract: "text.generate",
 					Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 						ConnectorRef: fixture.connectorID,
-						Implementation: &runtimev1.CapabilityImplementationIdentity{
-							ImplementationId: "cloud.text.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "openai/chat-completions/v1",
-						},
-						ProviderModelTarget: target,
+						Target:       cloudModelTargetForDescriptor(fixture.descriptor, "text.generate"),
 					}},
 				},
 			)); err != nil {
@@ -197,7 +187,7 @@ func TestCapturedCloudJobExecutesAfterConnectorDeletionWithoutPersistingCredenti
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
 		authorization = request.Header.Get("Authorization")
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"captured custody"},"finish_reason":"stop"}]}`))
+		_, _ = w.Write([]byte(`{"id":"resp_custody","status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"captured custody"}]}],"usage":{"input_tokens":4,"output_tokens":3}}`))
 	}))
 	defer server.Close()
 
@@ -246,31 +236,20 @@ func TestCloudTextStreamFallbackPersistsActualReturnedCause(t *testing.T) {
 	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", "https://api.openai.com/v1", Config{
 		CloudProviders: map[string]nimillm.ProviderCredentials{},
 	})
-	target, err := structpb.NewStruct(map[string]any{
-		"provider":             "openai",
-		"providerModelId":      fixture.descriptor.GetProviderModelId(),
-		"remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	const appID = "app.cloud.stream-cause"
 	if err := overwriteAIConfigStoreForTest(scenarioJobUserContext(appID, "user-001"), fixture.service.aiConfigStore, "user-001", appAIConfig(appID,
 		&runtimev1.AIConfigCapabilityIntent{
 			CapabilityContract: "text.generate",
 			Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 				ConnectorRef: fixture.connectorID,
-				Implementation: &runtimev1.CapabilityImplementationIdentity{
-					ImplementationId: "cloud.text.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "openai/chat-completions/v1",
-				},
-				ProviderModelTarget: target,
+				Target:       cloudModelTargetForDescriptor(fixture.descriptor, "text.generate"),
 			}},
 		},
 	)); err != nil {
 		t.Fatalf("store AIConfig: %v", err)
 	}
 	stream := &mockScenarioEventStream{ctx: scenarioJobUserContext(appID, "user-001")}
-	err = fixture.service.StreamScenario(&runtimev1.StreamScenarioRequest{
+	err := fixture.service.StreamScenario(&runtimev1.StreamScenarioRequest{
 		Head:          &runtimev1.ScenarioRequestHead{AppId: appID, SubjectUserId: "user-001", TimeoutMs: -1},
 		ScenarioType:  runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
 		ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_STREAM,
@@ -303,23 +282,13 @@ func TestCloudTextStartedSendFailurePersistsStreamBrokenWithoutCallingProvider(t
 	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", server.URL+"/v1", Config{
 		CloudProviders: map[string]nimillm.ProviderCredentials{},
 	})
-	target, err := structpb.NewStruct(map[string]any{
-		"provider": "openai", "providerModelId": fixture.descriptor.GetProviderModelId(),
-		"remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	const appID = "app.cloud.stream-delivery"
 	if err := overwriteAIConfigStoreForTest(scenarioJobUserContext(appID, "user-001"), fixture.service.aiConfigStore, "user-001", appAIConfig(appID,
 		&runtimev1.AIConfigCapabilityIntent{
 			CapabilityContract: "text.generate",
 			Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 				ConnectorRef: fixture.connectorID,
-				Implementation: &runtimev1.CapabilityImplementationIdentity{
-					ImplementationId: "cloud.text.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "openai/chat-completions/v1",
-				},
-				ProviderModelTarget: target,
+				Target:       cloudModelTargetForDescriptor(fixture.descriptor, "text.generate"),
 			}},
 		},
 	)); err != nil {
@@ -327,7 +296,7 @@ func TestCloudTextStartedSendFailurePersistsStreamBrokenWithoutCallingProvider(t
 	}
 	sendErr := status.Error(codes.Unavailable, "stream transport closed")
 	stream := &mockScenarioEventStream{ctx: scenarioJobUserContext(appID, "user-001"), failSendAt: 1, sendErr: sendErr}
-	err = fixture.service.StreamScenario(&runtimev1.StreamScenarioRequest{
+	err := fixture.service.StreamScenario(&runtimev1.StreamScenarioRequest{
 		Head:          &runtimev1.ScenarioRequestHead{AppId: appID, SubjectUserId: "user-001"},
 		ScenarioType:  runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
 		ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_STREAM,

@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeidentity"
@@ -23,37 +24,6 @@ func isRetiredAmbientLocalProvider(providerID string) bool {
 		return true
 	default:
 		return false
-	}
-}
-
-func scenarioModalFromType(scenarioType runtimev1.ScenarioType) runtimev1.Modal {
-	switch scenarioType {
-	case runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE:
-		return runtimev1.Modal_MODAL_TEXT
-	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP:
-		return runtimev1.Modal_MODAL_IMAGE
-	case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS, runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE:
-		return runtimev1.Modal_MODAL_VISION
-	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP, runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE:
-		return runtimev1.Modal_MODAL_IMAGE
-	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_FACE_SWAP, runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE:
-		return runtimev1.Modal_MODAL_VIDEO
-	case runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE:
-		return runtimev1.Modal_MODAL_TTS
-	case runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE:
-		return runtimev1.Modal_MODAL_STT
-	case runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE:
-		// Voice creation targets a synthesis model while remaining separate
-		// from the audio.synthesize contract.
-		return runtimev1.Modal_MODAL_TTS
-	case runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_TRANSCRIBE, runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_VOICE_CONVERT, runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SEPARATE:
-		return runtimev1.Modal_MODAL_MUSIC
-	case runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE:
-		return runtimev1.Modal_MODAL_SOUND_EFFECT
-	case runtimev1.ScenarioType_SCENARIO_TYPE_WORLD_GENERATE:
-		return runtimev1.Modal_MODAL_WORLD
-	default:
-		return runtimev1.Modal_MODAL_UNSPECIFIED
 	}
 }
 
@@ -91,6 +61,9 @@ func reasonCodeFromMediaError(err error) runtimev1.ReasonCode {
 
 func sanitizeScenarioJobReasonDetail(err error, reasonCode runtimev1.ReasonCode) string {
 	if reasonCode == runtimev1.ReasonCode_AI_PROVIDER_RATE_LIMITED {
+		if diag, ok := aidiagnostic.Extract(err); ok && diag.UpstreamStatus != nil && *diag.UpstreamStatus == 402 {
+			return "provider payment required (HTTP 402): check the provider API account billing and credit balance"
+		}
 		if metadata, ok := grpcerr.ExtractReasonMetadata(err); ok && metadata["provider_http_status"] == "402" {
 			return "provider payment required (HTTP 402): check the provider API account billing and credit balance"
 		}

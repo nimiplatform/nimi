@@ -189,8 +189,8 @@ func TestStreamCancellationTerminalReasonMatchesCanceledStatus(t *testing.T) {
 			if terminal.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED || terminal.GetReasonCode() != test.wantReason {
 				t.Fatalf("canceled stream terminal = status=%s reason=%s", terminal.GetStatus(), terminal.GetReasonCode())
 			}
-			if terminal.GetReasonMetadata() != nil {
-				t.Fatalf("canceled stream metadata = %v, want nil", terminal.GetReasonMetadata())
+			if terminal.GetDiagnostic() != nil {
+				t.Fatalf("canceled stream diagnostic = %+v, want nil", terminal.GetDiagnostic())
 			}
 		})
 	}

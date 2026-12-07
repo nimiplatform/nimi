@@ -100,11 +100,16 @@ func TestQwen3EmbeddingDialectAndOptionsSeparateVectorSpace(t *testing.T) {
 	}
 }
 
-func TestCloudEmbeddingSpaceTracksExecutionTargetNotCatalogRevision(t *testing.T) {
-	target, _ := structpb.NewStruct(map[string]any{"provider": "openai", "providerModelId": "embedding-a", "remoteModelCatalogId": "catalog-a"})
+func TestCloudEmbeddingSpaceTracksExecutionTargetNotTargetSource(t *testing.T) {
 	effective := &cloudEmbedEffectiveInputs{
 		implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud-embed", DriverId: "driver", DriverDialect: "embed/v1"},
-		rawTarget:      target, connector: connector.ConnectorRecord{
+		cloudTarget: &runtimev1.CloudModelTarget{
+			Provider:     "openai",
+			ModelId:      "embedding-a",
+			WireDialect:  "openai.embeddings",
+			TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+		},
+		connector: connector.ConnectorRecord{
 			ConnectorID: "connector-a", Provider: "openai", Endpoint: "https://embeddings.example.test",
 			AuthKind: runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY,
 		},
@@ -118,18 +123,15 @@ func TestCloudEmbeddingSpaceTracksExecutionTargetNotCatalogRevision(t *testing.T
 	effective.connector.Label = "Renamed"
 	effective.connector.UpdatedAt++
 	effective.connector.CredentialCustodyRef = "new-custody"
-	effective.rawTarget.Fields["remoteModelCatalogId"] = structpb.NewStringValue("catalog-b")
+	effective.cloudTarget.TargetSource = runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT
 	unchanged, err := cloudEmbeddingSpaceID(effective, vectors)
 	if err != nil || unchanged != first {
 		t.Fatalf("non-semantic changes invalidated the embedding space: %q %v", unchanged, err)
 	}
-	if effective.rawTarget.Fields["remoteModelCatalogId"].GetStringValue() != "catalog-b" {
-		t.Fatal("space projection mutated captured catalog admission")
-	}
 	for _, change := range []func(){
 		func() { effective.connector.ConnectorID = "connector-b" },
 		func() { effective.connector.Endpoint = "https://other-embeddings.example.test" },
-		func() { effective.rawTarget.Fields["providerModelId"] = structpb.NewStringValue("embedding-b") },
+		func() { effective.cloudTarget.ModelId = "embedding-b" },
 		func() { effective.implementation.DriverDialect = "embed/v2" },
 	} {
 		change()
@@ -156,23 +158,51 @@ func TestEmbeddingSpaceRequiresConsistentDimensions(t *testing.T) {
 	}
 }
 
-func TestAzureEmbeddingSpaceTracksOnlyItsCapturedDeployment(t *testing.T) {
-	target, _ := structpb.NewStruct(map[string]any{"provider": "azure", "providerModelId": "text-embedding-3-small", "remoteModelCatalogId": "catalog-a"})
-	effective := &cloudEmbedEffectiveInputs{implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "azure", DriverId: "nimillm", DriverDialect: "azure"}, rawTarget: target, connector: connector.ConnectorRecord{ConnectorID: "azure-connector", Provider: "azure", Endpoint: "https://tenant.example/openai/v1", AuthKind: runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY, AzureDeployments: &connector.AzureDeploymentsConfig{Deployments: []connector.AzureDeployment{{ProviderModelID: "text-embedding-3-small", DeploymentName: "index-a"}}}}}
+func TestAzureEmbeddingSpaceTracksOnlyItsEffectiveResolvedBinding(t *testing.T) {
+	effective := &cloudEmbedEffectiveInputs{
+		implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "azure", DriverId: "nimillm", DriverDialect: "azure"},
+		cloudTarget: &runtimev1.CloudModelTarget{
+			Provider:     "azure",
+			ModelId:      "text-embedding-3-small",
+			WireDialect:  "openai.embeddings",
+			TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+		},
+		connector: connector.ConnectorRecord{
+			ConnectorID: "azure-connector", Provider: "azure", Endpoint: "https://tenant.example/openai/v1",
+			AuthKind: runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY,
+			AzureDeployments: &connector.AzureDeploymentsConfig{
+				Deployments: []connector.AzureDeployment{{ProviderModelID: "text-embedding-3-small", DeploymentName: "index-a"}},
+			},
+		},
+	}
 	vectors := []*runtimev1.EmbeddingVector{{Values: []float64{.1, .2}}}
 	first, err := cloudEmbeddingSpaceID(effective, vectors)
 	if err != nil {
 		t.Fatal(err)
 	}
 	effective.connector.AzureDeployments.Deployments = append(effective.connector.AzureDeployments.Deployments, connector.AzureDeployment{ProviderModelID: "gpt-6.1-sol", DeploymentName: "writing"})
-	effective.rawTarget.Fields["remoteModelCatalogId"] = structpb.NewStringValue("catalog-b")
 	same, err := cloudEmbeddingSpaceID(effective, vectors)
 	if err != nil || same != first {
-		t.Fatal("unrelated binding or catalog invalidated embedding space", err)
+		t.Fatalf("unrelated deployment invalidated embedding space: %v", err)
 	}
 	effective.connector.AzureDeployments.Deployments[0].DeploymentName = "index-b"
 	next, err := cloudEmbeddingSpaceID(effective, vectors)
 	if err != nil || next == first {
-		t.Fatal("different deployment reused vector space", err)
+		t.Fatalf("different deployment reused vector space: %v", err)
+	}
+
+	// Explicit providerBindingID takes precedence over connector default map; mutating unused map entries must not change space ID.
+	effective.providerBindingID = "explicit-override-deployment"
+	explicitSpace, err := cloudEmbeddingSpaceID(effective, vectors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	effective.connector.AzureDeployments.Deployments[0].DeploymentName = "unused-changed-default"
+	effective.connector.BedrockInvocations = &connector.BedrockInvocationsConfig{
+		Invocations: []connector.BedrockInvocation{{ProviderModelID: "text-embedding-3-small", InvocationModelID: "arn:aws:bedrock:us-east-1:123456789012:inference-profile/unused"}},
+	}
+	stillExplicit, err := cloudEmbeddingSpaceID(effective, vectors)
+	if err != nil || stillExplicit != explicitSpace {
+		t.Fatalf("mutating unused connector default map changed explicit binding space: %q vs %q err=%v", stillExplicit, explicitSpace, err)
 	}
 }

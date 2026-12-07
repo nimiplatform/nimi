@@ -177,13 +177,16 @@ func TestQianfanProtectedEmbeddingFixedWidthAndInputIntegrity(t *testing.T) {
 	}))
 	defer server.Close()
 	f := newManagedCloudScenarioTestFixture(t, "qianfan", "embedding-v1", server.URL+"/proxy/anthropic/v2", Config{AllowLoopbackEndpoint: true})
-	target, _ := structpb.NewStruct(map[string]any{"provider": "qianfan", "providerModelId": "embedding-v1", "remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId()})
-	config := appAIConfig("app.embed", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.embed", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, ProviderModelTarget: target, Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "qianfan", DriverId: "nimillm", DriverDialect: "qianfan"}}}})
+	dimsDefault, err := structpb.NewStruct(map[string]any{"dimensions": 384})
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := appAIConfig("app.embed", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.embed", Defaults: dimsDefault, Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: cloudModelTargetForDescriptor(f.descriptor, "text.embed")}}})
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", config); err != nil {
 		t.Fatal(err)
 	}
 	ctx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.embed", RegisteredAppSubject: "embed-subject", Operation: accountservice.LocalAppOperationScenarioExecute, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDScenarioExecute})
-	spec := &runtimev1.LocalAppTextEmbedScenarioSpec{Inputs: []string{"原文  中\n😀", "cloud"}, Purpose: runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_DOCUMENT}
+	spec := &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"原文  中\n😀", "cloud"}}
 	req := &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: spec}}
 	out, err := f.service.ExecuteLocalAppScenario(ctx, req)
 	if err != nil {
@@ -193,12 +196,12 @@ func TestQianfanProtectedEmbeddingFixedWidthAndInputIntegrity(t *testing.T) {
 	if len(result.GetVectors()) != 2 || len(result.Vectors[0].Values) != 384 || result.Vectors[0].Values[0] != 1 || result.Vectors[1].Values[0] != 2 || result.GetUsage().GetInputTokens() != 8 {
 		t.Fatal(result)
 	}
-	spec.Purpose = runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_QUERY
-	query, err := f.service.ExecuteLocalAppScenario(ctx, req)
-	if err != nil || query.GetTextEmbed().GetSpaceId() != result.GetSpaceId() {
-		t.Fatal("query space", err)
-	}
 	before := calls.Load()
+	spec.Purpose = runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_QUERY
+	if _, err = f.service.ExecuteLocalAppScenario(ctx, req); textBehaviorReason(err) != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED || calls.Load() != before {
+		t.Fatal("unsupported purpose dispatched", err)
+	}
+	spec.Purpose = runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_UNSPECIFIED
 	spec.Dimensions = proto.Uint32(384)
 	if _, err = f.service.ExecuteLocalAppScenario(ctx, req); err == nil || calls.Load() != before {
 		t.Fatal("dimension override dispatched")

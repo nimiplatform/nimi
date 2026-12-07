@@ -33,9 +33,10 @@ func TestCloudCaptureStorageFailureRejectsBeforeSealingCredential(t *testing.T) 
 		}
 		return nil
 	}
+	audioItem := seedAudioInputArtifactForTest(t, f.service, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, head, "", "capture-capacity-wav", "audio/wav", mediaBudgetTestWAV())
 	response, err := f.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, "audio.transcribe", f.targetRef), &runtimev1.SubmitScenarioJobRequest{
 		Head: head, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
-		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: []byte("recording")}}, MimeType: "audio/wav"}}},
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{Inputs: []*runtimev1.MediaInputItem{audioItem}, MimeType: "audio/wav"}}},
 	})
 	if err == nil || response != nil || custodyBegins.Load() != 0 || calls.Load() != 0 {
 		t.Fatalf("failed capture write allowed custody/dispatch: response=%v err=%v custody=%d calls=%d", response, err, custodyBegins.Load(), calls.Load())

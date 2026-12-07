@@ -9,6 +9,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
@@ -398,7 +399,14 @@ func (s *Service) deleteProviderPersistentVoiceAsset(ctx context.Context, asset 
 		return voiceAssetDeleteFailure(result, fmt.Errorf("voice asset private cloud target is unavailable or inconsistent"))
 	}
 	provider := target.Cloud.Provider
-	if !capabilitydriver.CloudVoiceDeleteSupported(provider) {
+	wireDialect := strings.TrimSpace(target.Cloud.WireDialect)
+	if wireDialect == "" {
+		if resolved, ok := connector.ResolveProviderWireDialect(provider, aicapabilities.VoiceCreate, ""); ok {
+			wireDialect = resolved
+		}
+	}
+	voiceDialect, dialectErr := connector.CloudDialectRegistry().ResolveVoice(wireDialect)
+	if dialectErr != nil || voiceDialect == nil || !voiceDialect.HandlePolicy().SupportsDelete {
 		return result
 	}
 	result.RetryAttemptCount = nextVoiceAssetDeleteRetryAttempt(asset)
@@ -416,31 +424,26 @@ func (s *Service) deleteProviderPersistentVoiceAsset(ctx context.Context, asset 
 		}
 		bound.connector = connectorRecordWithCredentialCustody(assembly.Connector, assembly.CredentialCustodyRef)
 	}
-	privateIntent, driver, driverTarget, connectorRecord := bound.intent, bound.driver, bound.target, bound.connector
-	mapped, err := driver.MapVoiceDeleteRequest(driverTarget, providerVoiceRef, asset.GetMetadata().GetFields()["workflow_model_id"].GetStringValue())
-	if err != nil {
-		return fail(cloudMediaDriverError(privateIntent.CapabilityContract, err))
-	}
+	driverTarget, connectorRecord := bound.target, bound.connector
 	traceID := ulid.Make().String()
 	dispatchAudit := remoteexecution.MediaDispatchAudit{
 		AppID: asset.GetAppId(), AccountID: asset.GetSubjectUserId(), TraceID: traceID,
 		CapabilityContract: "voice_asset.delete",
-		ImplementationID:   privateIntent.CloudImplementation.GetImplementationId(),
-		DriverID:           privateIntent.CloudImplementation.GetDriverId(), DriverDialect: privateIntent.CloudImplementation.GetDriverDialect(),
+		ImplementationID:   bound.implementation.GetImplementationId(),
+		DriverID:           bound.implementation.GetDriverId(), DriverDialect: bound.implementation.GetDriverDialect(),
 		ConnectorID: connectorRecord.ConnectorID, Provider: driverTarget.Provider(), ProviderModelID: driverTarget.ProviderModelID(),
-		RemoteModelCatalogID: driverTarget.RemoteModelCatalogID(), Region: driverTarget.Region(),
+		WireDialect: driverTarget.WireDialect(), Region: driverTarget.Region(),
 	}
-	if err := s.auditCloudVoiceDeleteCapture(asset, privateIntent, connectorRecord, driverTarget, mapped, traceID); err != nil {
+	if err := s.auditCloudVoiceDeleteCapture(asset, bound, connectorRecord, driverTarget, traceID); err != nil {
 		return fail(err)
 	}
-	if err := s.remoteMediaHost.DeleteVoiceAsset(ctx, connectorRecord, driverTarget, mapped, dispatchAudit); err != nil {
-		normalized := driver.NormalizeVoiceDeleteReason(driverTarget, err)
-		result = fail(normalized)
+	if err := s.remoteMediaHost.DeleteVoiceAsset(ctx, connectorRecord, driverTarget, providerVoiceRef, dispatchAudit); err != nil {
+		result = fail(err)
 		if s.logger != nil {
 			s.logger.Warn("provider voice delete failed; local asset delete continues",
 				"provider", provider,
 				"voice_asset_id", strings.TrimSpace(asset.GetVoiceAssetId()),
-				"error", normalized,
+				"error", err,
 			)
 		}
 		return result
@@ -468,22 +471,31 @@ func voiceAssetDeleteFailure(result voiceAssetDeleteResult, err error) voiceAsse
 
 func (s *Service) auditCloudVoiceDeleteCapture(
 	asset *runtimev1.VoiceAsset,
-	intent executionintent.Intent,
+	bound *voiceAssetCloudLifecycle,
 	connectorRecord connector.ConnectorRecord,
-	target capabilitydriver.CloudMediaTarget,
-	mapped *capabilitydriver.CloudVoiceDeleteMappedRequest,
+	target remoteexecution.CloudDialectTarget,
 	traceID string,
 ) error {
-	if s == nil || s.audit == nil || asset == nil || mapped == nil {
+	if s == nil || s.audit == nil || asset == nil || bound == nil {
 		return nil
+	}
+	providerModelTarget := map[string]any{
+		"provider":     bound.cloudTarget.GetProvider(),
+		"modelId":      bound.cloudTarget.GetModelId(),
+		"wireDialect":  bound.cloudTarget.GetWireDialect(),
+		"targetSource": bound.cloudTarget.GetTargetSource().String(),
+	}
+	if bindingID := strings.TrimSpace(bound.cloudTarget.GetProviderBindingId()); bindingID != "" {
+		providerModelTarget["providerBindingId"] = bindingID
 	}
 	payload, err := structpb.NewStruct(map[string]any{
 		"ai_config_route": "cloud", "capability_contract": "voice_asset.delete",
-		"ai_config_source_capability_contract": intent.CapabilityContract,
-		"implementation_id":                    intent.CloudImplementation.GetImplementationId(), "driver_id": intent.CloudImplementation.GetDriverId(),
-		"driver_dialect": intent.CloudImplementation.GetDriverDialect(), "provider_model_target": intent.ProviderModelTarget.AsMap(),
-		"connector_id": connectorRecord.ConnectorID, "provider": target.Provider(), "provider_model_id": target.ProviderModelID(),
-		"remote_model_catalog_id": target.RemoteModelCatalogID(), "provider_region": target.Region(), "transport_adapter": mapped.Adapter(),
+		"ai_config_source_capability_contract": bound.intent.CapabilityContract,
+		"implementation_id":                    bound.implementation.GetImplementationId(), "driver_id": bound.implementation.GetDriverId(),
+		"driver_dialect": bound.implementation.GetDriverDialect(), "wire_dialect": target.WireDialect(),
+		"provider_model_target": providerModelTarget,
+		"connector_id":          connectorRecord.ConnectorID, "provider": target.Provider(), "provider_model_id": target.ProviderModelID(),
+		"provider_region": target.Region(), "transport_adapter": target.WireDialect(),
 		"voice_asset_id": strings.TrimSpace(asset.GetVoiceAssetId()), "remote_execution_host": remoteexecution.ProviderHTTPMediaHostID,
 		"remote_dispatch_state": "captured", "provider_voice_ref": "private", "secret_material": "absent",
 	})

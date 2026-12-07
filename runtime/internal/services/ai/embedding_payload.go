@@ -69,7 +69,7 @@ func validateScenarioJobPayloadWithRegistry(registry *scenarioJobRouteRegistry, 
 		}
 		clean := cloneScenarioJob(job)
 		stripEmbeddingFailureContent(clean)
-		if job.GetReasonDetail() != clean.GetReasonDetail() || !proto.Equal(job.GetReasonMetadata(), clean.GetReasonMetadata()) {
+		if job.GetReasonDetail() != clean.GetReasonDetail() || !proto.Equal(job.GetDiagnostic(), clean.GetDiagnostic()) {
 			return fmt.Errorf("disposed embedding Job retains noncanonical failure content")
 		}
 		return nil
@@ -250,9 +250,9 @@ func (s *Service) DisposeAgentMemoryEmbeddingPayloads(ctx context.Context, agent
 }
 
 func stripEmbeddingFailureContent(job *runtimev1.ScenarioJob) {
-	job.ReasonDetail, job.ReasonMetadata = "", nil
+	job.ReasonDetail, job.Diagnostic = "", nil
 	if job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED {
 		job.ReasonDetail = "embedding execution failed"
-		job.ReasonMetadata = defaultScenarioJobFailureMetadata(job.GetReasonCode())
+		job.Diagnostic = defaultScenarioJobFailureDiagnostic(job.GetReasonCode())
 	}
 }

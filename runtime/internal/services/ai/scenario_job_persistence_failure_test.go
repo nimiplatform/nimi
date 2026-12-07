@@ -106,8 +106,7 @@ func TestCloudVoiceRunningPersistenceFailureDoesNotCallProviderOrPublishAsset(t 
 		Head:         &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
-			TargetModelId: "qwen-audio-3.0-tts-plus",
-			Source:        &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator", PreviewText: "hello"}},
+			Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator", PreviewText: "hello"}},
 		}}},
 	})
 	if err != nil {
@@ -179,8 +178,7 @@ func TestCloudVoiceTerminalPersistenceFailureRetainsCompleteResultForGet(t *test
 		Head:         &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
-			TargetModelId: "qwen-audio-3.0-tts-plus",
-			Source:        &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator", PreviewText: "hello"}},
+			Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator", PreviewText: "hello"}},
 		}}},
 	})
 	if err != nil {
@@ -236,7 +234,7 @@ func TestCloudVoiceTerminalPersistenceFailureRetainsCompleteResultForGet(t *test
 		t.Fatal("voice became public before primary commit")
 	}
 	completed, err := restarted.GetScenarioJob(scenarioJobUserContext("nimi.desktop", "user-001"), &runtimev1.GetScenarioJobRequest{JobId: jobID})
-	if err != nil || completed.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || completed.GetAsset().GetProviderVoiceRef() != "must-remain-private" || completed.GetVoiceReference() == nil || len(completed.GetJob().GetArtifacts()) != 1 {
+	if err != nil || completed.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || completed.GetVoiceCreate().GetAsset().GetProviderVoiceRef() != "must-remain-private" || completed.GetVoiceCreate().GetVoiceReference() == nil || len(completed.GetJob().GetArtifacts()) != 1 {
 		t.Fatalf("recovery lost full voice result: %v %v", completed, err)
 	}
 	if _, visible := bodies.Stat(completed.GetJob().GetArtifacts()[0].GetArtifactId()); !visible {
@@ -619,7 +617,7 @@ func TestLocalImageFirstCandidateWriteFailureRecoversOnOriginalGet(t *testing.T)
 		t.Fatalf("failed storage published an uncommitted result: %v", snapshot)
 	}
 	store.mu.RLock()
-	ids := append([]string(nil), store.jobs[id].bodyArtifactIDs...)
+	ids := append([]string(nil), store.jobs[id].outputBodyArtifactIDs...)
 	store.mu.RUnlock()
 	if len(ids) != 2 {
 		t.Fatalf("complete output set was lost: %v", ids)

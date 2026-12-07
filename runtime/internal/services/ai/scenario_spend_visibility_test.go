@@ -29,7 +29,7 @@ func TestReportScenarioSpendDisclosureProjectsCloudUnknownCost(t *testing.T) {
 		CapabilityContract: "text.generate",
 		Route:              runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
 		CloudTarget: &runtimeidentity.CloudTarget{
-			ConnectorID: "connector-1", RemoteModelCatalogID: "catalog-1", ProviderModelID: "gemini-pro", Provider: "gemini",
+			ConnectorID: "connector-1", ProviderModelID: "gemini-pro", Provider: "gemini",
 		},
 	})
 	err := svc.reportScenarioSpendDisclosure(ctx, &runtimev1.ScenarioRequestHead{

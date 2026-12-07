@@ -16,7 +16,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/protobuf/proto"
@@ -51,7 +50,7 @@ func TestKlingProtectedMediaOriginalTasks(t *testing.T) {
 		{"kling-v3-omni", 0, false, false}, {"kling-v3-omni", 0, true, false},
 	} {
 		t.Run(tc.model+"/"+tc.mode.String()+map[bool]string{true: "/edit", false: ""}[tc.edit]+map[bool]string{true: "/failed", false: ""}[tc.failed], func(t *testing.T) {
-			imageModel := capabilitydriver.IsKlingImageModel(tc.model)
+			imageModel := tc.model == "kling-v3" || tc.model == "kling-v3-omni"
 			var creates, queries, downloads atomic.Int32
 			var endpoint string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -83,26 +82,13 @@ func TestKlingProtectedMediaOriginalTasks(t *testing.T) {
 					var data map[string]any
 					if imageModel {
 						path := "/proxy/anthropic/v1/images/generations"
-						if tc.model == "kling-v3-omni" {
-							path = "/proxy/anthropic/v1/images/omni-image"
-							if body["result_type"] != "single" {
-								t.Error("series selected")
-							}
-						}
 						if r.URL.Path != path || body["model_name"] != tc.model || body["n"] != float64(2) || body["resolution"] != "1k" || body["aspect_ratio"] != "16:9" || body["seed"] != nil {
 							t.Error("native image payload", r.URL.Path, body)
 						}
 						if tc.edit {
 							want := base64.StdEncoding.EncodeToString(pixels.Bytes())
-							if tc.model == "kling-v3" {
-								if body["image"] != want {
-									t.Error("owned source changed")
-								}
-							} else {
-								list, ok := body["image_list"].([]any)
-								if !ok || len(list) != 1 || list[0].(map[string]any)["image"] != want {
-									t.Error("owned omni source changed")
-								}
+							if body["image"] != want {
+								t.Error("owned source changed")
 							}
 						}
 						data = map[string]any{"task_id": "original-image", "task_status": "submitted"}
@@ -152,9 +138,6 @@ func TestKlingProtectedMediaOriginalTasks(t *testing.T) {
 				queries.Add(1)
 				if imageModel {
 					path := "/proxy/anthropic/v1/images/generations/original-image"
-					if tc.model == "kling-v3-omni" {
-						path = "/proxy/anthropic/v1/images/omni-image/original-image"
-					}
 					if r.URL.Path != path {
 						t.Error("wrong image task query", r.URL.Path)
 					}
@@ -177,9 +160,13 @@ func TestKlingProtectedMediaOriginalTasks(t *testing.T) {
 			if imageModel {
 				capability = "image.generate"
 			}
-			intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
-			intent.CapabilityContract = capability
-			intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud." + capability + ".kling", DriverId: "nimi.runtime.driver.kling", DriverDialect: "provider/media-v1"}
+			intent := &runtimev1.AIConfigCapabilityIntent{
+				CapabilityContract: capability,
+				Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+					ConnectorRef: f.connectorID,
+					Target:       cloudModelTargetForDescriptor(f.descriptor, capability),
+				}},
+			}
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.kling", intent)); err != nil {
 				t.Fatal(err)
 			}
@@ -189,28 +176,32 @@ func TestKlingProtectedMediaOriginalTasks(t *testing.T) {
 			ctx := decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
 			request := &runtimev1.SubmitLocalAppScenarioJobRequest{}
 			if imageModel {
-				s := &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "A blue cup", N: proto.Int32(2)}
+				s := &runtimev1.ImageGenerateScenarioSpec{Prompt: "A blue cup", N: proto.Int32(2), Size: "1k", AspectRatio: "16:9"}
 				if tc.edit {
 					uploaded, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{MimeType: "image/png", Bytes: pixels.Bytes()})
 					if err != nil {
 						t.Fatal(err)
 					}
-					s.ReferenceImageArtifactId = uploaded.GetArtifactId()
+					s.Inputs = []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploaded.GetArtifactId())}
 				}
 				request.Spec = &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: s}
 			} else {
-				s := &runtimev1.LocalAppVideoGenerateJobSpec{Mode: tc.mode, Prompt: "A blue cup", Options: &runtimev1.LocalAppVideoGenerationOptions{DurationSec: proto.Int32(3), Resolution: "720p"}}
+				opts := &runtimev1.VideoGenerationOptions{DurationSeconds: proto.Int32(3), Resolution: "720p"}
+				if tc.mode == runtimev1.VideoMode_VIDEO_MODE_T2V {
+					opts.Ratio = "16:9"
+				}
+				s := &runtimev1.VideoGenerateScenarioSpec{Mode: tc.mode, Prompt: "A blue cup", Options: opts}
 				if tc.mode != runtimev1.VideoMode_VIDEO_MODE_T2V {
 					uploaded, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{MimeType: "image/png", Bytes: pixels.Bytes()})
 					if err != nil {
 						t.Fatal(err)
 					}
-					roles := []runtimev1.VideoContentRole{runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME}
+					roles := []runtimev1.MediaInputRole{runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME}
 					if tc.mode == runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST {
-						roles = append([]runtimev1.VideoContentRole{runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_LAST_FRAME}, roles...)
+						roles = append([]runtimev1.MediaInputRole{runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_LAST_FRAME}, roles...)
 					}
 					for _, role := range roles {
-						s.Content = append(s.Content, &runtimev1.VideoContentItem{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF, Role: role, ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: uploaded.GetArtifactId()}})
+						s.Inputs = append(s.Inputs, mediaInputArtifact(role, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploaded.GetArtifactId()))
 					}
 				}
 				request.Spec = &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: s}

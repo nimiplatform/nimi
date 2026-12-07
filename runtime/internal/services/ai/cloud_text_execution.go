@@ -4,49 +4,53 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 type cloudTextEffectiveInputs struct {
-	implementation   *runtimev1.CapabilityImplementationIdentity
-	rawTarget        *structpb.Struct
-	target           capabilitydriver.CloudTextTarget
-	catalogTarget    *nimillm.RemoteTarget
-	connector        connector.ConnectorRecord
-	defaults         *structpb.Struct
-	request          *runtimev1.TextGenerateScenarioSpec
-	mapped           *capabilitydriver.CloudTextMappedRequest
-	driver           capabilitydriver.CloudTextDriver
-	behaviorAdapter  *resolvedTextBehaviorAdapter
-	traceID          string
-	appID            string
-	accountID        string
-	cleanup          func()
-	resolvedAssembly *cloudResolvedAssembly
+	implementation    *runtimev1.CapabilityImplementationIdentity
+	cloudTarget       *runtimev1.CloudModelTarget
+	wireDialect       string
+	providerBindingID string
+	quirks            *nimillm.DialectQuirks
+	connector         connector.ConnectorRecord
+	defaults          *structpb.Struct
+	request           *runtimev1.TextGenerateScenarioSpec
+	media             *mediacustody.CapturedSet
+	partMediaOrdinals map[textMediaPartKey]int
+	traceID           string
+	appID             string
+	accountID         string
+	cleanup           func()
+	resolvedAssembly  *cloudResolvedAssembly
 }
 
 func (input *cloudTextEffectiveInputs) release() {
-	if input != nil && input.cleanup != nil {
+	if input == nil {
+		return
+	}
+	if input.media != nil {
+		_ = input.media.Close()
+		input.media = nil
+	}
+	if input.cleanup != nil {
 		input.cleanup()
 	}
 }
@@ -55,7 +59,17 @@ func (input *cloudTextEffectiveInputs) modelResolved() string {
 	if input == nil {
 		return ""
 	}
-	return input.target.ProviderModelID()
+	return strings.TrimSpace(input.cloudTarget.GetModelId())
+}
+
+func (input *cloudTextEffectiveInputs) providerName() string {
+	if input == nil {
+		return ""
+	}
+	if p := strings.TrimSpace(input.cloudTarget.GetProvider()); p != "" {
+		return p
+	}
+	return strings.TrimSpace(input.connector.Provider)
 }
 
 func (input *cloudTextEffectiveInputs) dispatchAudit() remoteexecution.TextDispatchAudit {
@@ -63,18 +77,17 @@ func (input *cloudTextEffectiveInputs) dispatchAudit() remoteexecution.TextDispa
 		return remoteexecution.TextDispatchAudit{}
 	}
 	return remoteexecution.TextDispatchAudit{
-		AppID:                input.appID,
-		AccountID:            input.accountID,
-		TraceID:              input.traceID,
-		CapabilityContract:   capabilitydriver.LlamaCapabilityContract,
-		ImplementationID:     input.implementation.GetImplementationId(),
-		DriverID:             input.implementation.GetDriverId(),
-		DriverDialect:        input.implementation.GetDriverDialect(),
-		ConnectorID:          input.connector.ConnectorID,
-		Provider:             input.target.Provider(),
-		ProviderModelID:      input.target.ProviderModelID(),
-		RemoteModelCatalogID: input.target.RemoteModelCatalogID(),
-		Region:               input.target.Region(),
+		AppID:              input.appID,
+		AccountID:          input.accountID,
+		TraceID:            input.traceID,
+		CapabilityContract: aicapabilities.TextGenerate,
+		ImplementationID:   input.implementation.GetImplementationId(),
+		DriverID:           input.implementation.GetDriverId(),
+		DriverDialect:      input.implementation.GetDriverDialect(),
+		ConnectorID:        input.connector.ConnectorID,
+		Provider:           input.providerName(),
+		ProviderModelID:    input.modelResolved(),
+		WireDialect:        input.wireDialect,
 	}
 }
 
@@ -94,89 +107,76 @@ func (s *Service) captureCloudTextEffectiveInputs(
 	if err != nil {
 		return nil, err
 	}
-	if !intent.IsAIConfigCloud() || intent.CapabilityContract != capabilitydriver.LlamaCapabilityContract {
+	if !intent.IsAIConfigCloud() || intent.CapabilityContract != aicapabilities.TextGenerate {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-	}
-	if s.cloudTextDrivers == nil {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-	}
-	driver, target, err := s.cloudTextDrivers.Resolve(
-		capabilitydriver.IdentityFromProto(intent.CloudImplementation),
-		intent.ProviderModelTarget,
-	)
-	if err != nil {
-		return nil, cloudTextDriverError(err)
 	}
 	accountID := scenarioTargetSubjectUserID(ctx, head)
-	connectorRecord, binding, err := connector.ResolveExactAccountConnectorBinding(s.connStore, s.speechCatalog, accountID, connector.RemoteModelCatalogRef{
-		ConnectorID:          intent.ConnectorRef,
-		RemoteModelCatalogID: target.RemoteModelCatalogID(),
-		ProviderModelID:      target.ProviderModelID(),
-		Provider:             target.Provider(),
-	})
+	resolution, err := connector.ResolveAccountCloudTarget(
+		s.connStore,
+		s.speechCatalog,
+		accountID,
+		aicapabilities.TextGenerate,
+		intent.ConnectorRef,
+		intent.CloudModelTarget,
+	)
 	if err != nil {
 		return nil, err
 	}
+	if err := requireCloudRequiredFeatures(intent.RequiredFeatures, &resolution); err != nil {
+		return nil, err
+	}
+	connectorRecord := resolution.Record
+	provider := strings.TrimSpace(resolution.Target.GetProvider())
+	modelID := strings.TrimSpace(resolution.Target.GetModelId())
+	wireDialect := strings.TrimSpace(resolution.Target.GetWireDialect())
+	providerBindingID := resolvedCloudProviderBindingID(resolution)
 
-	if err := requireCloudRequiredFeatures(intent.RequiredFeatures, binding); err != nil {
+	baseDialect, dialectErr := connector.CloudDialectRegistry().ResolveText(wireDialect)
+	if dialectErr != nil || baseDialect == nil {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	}
+	quirks := connector.DialectQuirksForTarget(provider, wireDialect, modelID)
+	surface := baseDialect.Surface(quirks)
+
+	implementation := cloudImplementationIdentityForTarget(provider, aicapabilities.TextGenerate)
+
+	preSpec, _ := proto.Clone(request.GetSpec().GetTextGenerate()).(*runtimev1.TextGenerateScenarioSpec)
+	if preSpec == nil {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
+	if preSpec.GetIncludeRawChunks() {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
+	}
+	applyCloudTextDefaults(preSpec, intent.Defaults)
+	if err := validateReasoningConfig(preSpec); err != nil {
 		return nil, err
 	}
-	// Catalog identity, when the Driver target carries one, is validated only
-	// against the captured connector/config snapshot. It performs no probe.
-	safeRemoteTarget := &nimillm.RemoteTarget{
-		ProviderType:         target.Provider(),
-		ProviderModelID:      target.ProviderModelID(),
-		RemoteModelCatalogID: target.RemoteModelCatalogID(),
-		ConnectorID:          connectorRecord.ConnectorID,
-	}
-	if binding != nil {
-		applyRemoteModelCatalogBinding(safeRemoteTarget, binding)
-	}
-	selectedProvider := s.cloudTextProvider
-	if err := s.validateScenarioCapability(ctx, request, target.ProviderModelID(), safeRemoteTarget, selectedProvider); err != nil {
+	if err := validateTextBehaviorToolRequestShape(preSpec); err != nil {
 		return nil, err
 	}
-	if err := validateReasoningRequest(request.GetSpec().GetTextGenerate(), target.ProviderModelID(), safeRemoteTarget, selectedProvider, mode); err != nil {
+	if err := validateCloudReasoningContinuityReplay(provider, wireDialect, modelID, preSpec); err != nil {
 		return nil, err
 	}
-	// Select the exact captured hooks before materializing media. A dialect's
-	// budget is not inferred from an App label or a provider string here.
-	preAdapter, err := resolveTextBehaviorAdapter(s.textBehaviorAdapters, intent.CloudImplementation, target.Provider(), target.ProviderModelID(), mode, request.GetSpec().GetTextGenerate())
-	if err != nil {
-		return nil, err
+	if provider == "openai_chatgpt_plan" && stream && (len(preSpec.GetTools()) > 0 || preSpec.GetResponseFormat() != nil) {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
 	}
-	preHooks, err := preAdapter.runtimeAdapter()
-	if err != nil {
-		return nil, err
-	}
-	preMapped, err := driver.MapRequest(target, request.GetSpec().GetTextGenerate(), intent.Defaults, stream, preHooks)
-	if err != nil {
-		return nil, cloudTextDriverError(err)
-	}
-	preSpec := preMapped.Spec()
 	if err := s.checkTextInputRisk(preSpec); err != nil {
 		return nil, err
 	}
-	if slices.Contains(requiredTextGenerateFeatures(preSpec.GetInput()), aicapabilities.FeatureInputPDF) {
-		if preAdapter == nil || preAdapter.registration.PDFDocumentRequestLimit == 0 || !slices.Contains(binding.Features, aicapabilities.FeatureInputPDF) {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
-		}
-		// Charge every owned attachment's encoded bytes before opening it. The
-		// transport checks the final JSON envelope, including its model field.
-		budget, err := textbehavior.NewOwnedMediaInputBudget(preAdapter.registration.PDFDocumentRequestLimit, 0)
-		if err != nil {
-			return nil, err
-		}
-		ctx = textbehavior.WithOwnedMediaInputBudget(ctx, budget)
-	} else if preAdapter != nil && preAdapter.registration.MaterializationPlanner != nil {
-		var inputBudget *textbehavior.OwnedMediaInputBudget
-		preSpec, inputBudget, err = preAdapter.registration.MaterializationPlanner(ctx, preSpec, stream)
-		if err != nil {
-			return nil, err
-		}
-		ctx = textbehavior.WithOwnedMediaInputBudget(ctx, inputBudget)
+	resolveCtx := ctx
+	mediaLimit := baseDialect.CustodyBudget(quirks).MaxTotalBytes
+	if textSpecContainsPDF(preSpec) && s.cloudPDFDocumentLimit > 0 {
+		mediaLimit = s.cloudPDFDocumentLimit
 	}
-	resolved, err := s.resolveTextGenerateScenarioForRoute(ctx, head, preSpec, false)
+	if mediaLimit <= 0 {
+		mediaLimit = mediacustody.DefaultMaxTotalBytes
+	}
+	mediaBudget, budgetErr := textbehavior.NewOwnedMediaInputBudget(mediaLimit, 0)
+	if budgetErr != nil {
+		return nil, budgetErr
+	}
+	resolveCtx = textbehavior.WithOwnedMediaInputBudget(resolveCtx, mediaBudget)
+	resolved, err := s.resolveCloudTextGenerateScenario(resolveCtx, head, preSpec, baseDialect, quirks)
 	if err != nil {
 		return nil, err
 	}
@@ -184,66 +184,67 @@ func (s *Service) captureCloudTextEffectiveInputs(
 		resolved.release()
 		return nil, err
 	}
-	if err := s.validateTextGenerateInputParts(ctx, target.ProviderModelID(), safeRemoteTarget, selectedProvider, resolved.spec.GetInput()); err != nil {
-		return fail(err)
+	if resolved.spec.MaxTokens != nil && !surface.SupportsField("max_tokens") {
+		return fail(grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED))
 	}
-	behaviorAdapter, err := resolveTextBehaviorAdapter(
-		s.textBehaviorAdapters,
-		intent.CloudImplementation,
-		target.Provider(),
-		target.ProviderModelID(),
-		mode,
-		resolved.spec,
-	)
-	if err != nil {
-		return fail(err)
+	if resolved.spec.Temperature != nil && !surface.SupportsField("temperature") {
+		return fail(grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED))
 	}
-	// A Runtime-owned output budget becomes the provider limit only where this
-	// exact target accepts one; a caller max_tokens stays the hard limit.
-	budgeted := textbehavior.ApplyInternalOutputBudget(ctx, resolved.spec, behaviorAdapter.requestSerializer(), stream)
-	hooks, err := behaviorAdapter.runtimeAdapter()
-	if err != nil {
-		return fail(err)
+	if resolved.spec.TopP != nil && !surface.SupportsField("top_p") {
+		return fail(grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED))
 	}
-	mapped, err := driver.MapRequest(target, budgeted, intent.Defaults, stream, hooks)
-	if err != nil {
-		return fail(cloudTextDriverError(err))
+	if len(resolved.spec.GetStop()) > 0 && !surface.SupportsField("stop") {
+		return fail(grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED))
 	}
-	mapped, err = bindCloudTextBehavior(mapped, behaviorAdapter)
-	if err != nil {
-		return fail(err)
+	if resolved.spec.GetResponseFormat() != nil {
+		switch resolved.spec.GetResponseFormat().GetKind() {
+		case runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_OBJECT:
+			if !surface.SupportsStructuredOutput {
+				return fail(grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED))
+			}
+		case runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_SCHEMA:
+			if !surface.SupportsJSONSchema {
+				return fail(grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED))
+			}
+		}
 	}
-	implementation, _ := proto.Clone(intent.CloudImplementation).(*runtimev1.CapabilityImplementationIdentity)
-	rawTarget, _ := proto.Clone(intent.ProviderModelTarget).(*structpb.Struct)
+	if len(resolved.spec.GetTools()) > 0 && !surface.SupportsTools {
+		return fail(grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED))
+	}
+	var budgetSerializer textbehavior.RequestSerializer
+	if !surface.SupportsField("max_tokens") {
+		budgetSerializer = func(spec *runtimev1.TextGenerateScenarioSpec, _ bool) (textbehavior.SerializedRequest, error) {
+			if spec != nil && spec.MaxTokens != nil {
+				return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
+			}
+			return textbehavior.SerializedRequest{}, nil
+		}
+	}
+	effectiveRequest := textbehavior.ApplyInternalOutputBudget(ctx, resolved.spec, budgetSerializer, stream)
+	cloudTarget, _ := proto.Clone(resolution.Target).(*runtimev1.CloudModelTarget)
 	defaults, _ := proto.Clone(intent.Defaults).(*structpb.Struct)
-	effectiveRequest := mapped.Spec()
 	effective := &cloudTextEffectiveInputs{
-		implementation:  implementation,
-		rawTarget:       rawTarget,
-		target:          target,
-		catalogTarget:   safeRemoteTarget,
-		connector:       connectorRecord,
-		defaults:        defaults,
-		request:         effectiveRequest,
-		mapped:          mapped,
-		driver:          driver,
-		behaviorAdapter: behaviorAdapter,
-		traceID:         ulid.Make().String(),
-		appID:           strings.TrimSpace(head.GetAppId()),
-		accountID:       accountID,
-		cleanup:         resolved.release,
+		implementation:    implementation,
+		cloudTarget:       cloudTarget,
+		wireDialect:       wireDialect,
+		providerBindingID: providerBindingID,
+		quirks:            quirks.Clone(),
+		connector:         connectorRecord,
+		defaults:          defaults,
+		request:           effectiveRequest,
+		media:             resolved.media,
+		partMediaOrdinals: resolved.partMediaOrdinals,
+		traceID:           ulid.Make().String(),
+		appID:             strings.TrimSpace(head.GetAppId()),
+		accountID:         accountID,
+		cleanup:           resolved.cleanup,
 	}
-	effective.resolvedAssembly, err = newCloudResolvedAssembly(
-		cloudResolvedRequestText, capabilitydriver.LlamaCapabilityContract, implementation, rawTarget,
-		connectorRecord, defaults, effectiveRequest, mode, capabilitydriver.CloudMediaStreamNone,
-		effective.traceID, effective.appID, effective.accountID, nil,
+	effective.resolvedAssembly, err = newImmediateCloudTextAssembly(
+		cloudTarget, connectorRecord, resolution.VerificationState, resolvedCloudContextWindowTokens(resolution),
+		mode, effective.traceID, effective.appID, effective.accountID,
 	)
 	if err != nil {
-		return fail(grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "Cloud ResolvedAssembly capture failed"}))
-	}
-	effective.resolvedAssembly.TextBehaviorAdapter = behaviorAdapter.capture()
-	if err := validateCloudResolvedAssemblyDraft(effective.resolvedAssembly); err != nil {
-		return fail(grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "Cloud text behavior adapter capture failed"}))
+		return fail(grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "Cloud immediate text assembly capture failed"}))
 	}
 	if err := s.auditCloudTextCapture(effective, stream); err != nil {
 		return fail(err)
@@ -251,160 +252,78 @@ func (s *Service) captureCloudTextEffectiveInputs(
 	return effective, nil
 }
 
-func (s *Service) cloudTextEffectiveInputsFromResolvedAssembly(assembly *cloudResolvedAssembly) (*cloudTextEffectiveInputs, error) {
-	if s == nil || assembly == nil || assembly.RequestKind != cloudResolvedRequestText || s.cloudTextDrivers == nil {
-		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-	}
-	if err := validateCloudResolvedAssembly(assembly); err != nil {
-		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})
-	}
-	implementation, err := assembly.implementationProto()
-	if err != nil {
-		return nil, cloudTextDriverError(err)
-	}
-	rawTarget, err := assembly.providerTargetProto()
-	if err != nil {
-		return nil, cloudTextDriverError(err)
-	}
-	defaults, err := assembly.defaultsProto()
-	if err != nil {
-		return nil, cloudTextDriverError(err)
-	}
-	request := &runtimev1.TextGenerateScenarioSpec{}
-	if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(assembly.Request, request); err != nil {
-		return nil, cloudTextDriverError(err)
-	}
-	driver, target, err := s.cloudTextDrivers.Resolve(capabilitydriver.IdentityFromProto(implementation), rawTarget)
-	if err != nil {
-		return nil, cloudTextDriverError(err)
-	}
-	if err := validateReasoningConfig(request); err != nil {
-		return nil, err
-	}
-	behaviorAdapter, err := resolveTextBehaviorAdapter(
-		s.textBehaviorAdapters,
-		implementation,
-		target.Provider(),
-		target.ProviderModelID(),
-		assembly.ExecutionMode,
-		request,
-	)
-	if err != nil {
-		return nil, err
-	}
-	if !matchingTextBehaviorAdapterCapture(behaviorAdapter, assembly.TextBehaviorAdapter) {
-		return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-	}
-	hooks, err := behaviorAdapter.runtimeAdapter()
-	if err != nil {
-		return nil, err
-	}
-	mapped, err := driver.MapRequest(target, request, defaults, assembly.ExecutionMode == runtimev1.ExecutionMode_EXECUTION_MODE_STREAM, hooks)
-	if err != nil {
-		return nil, cloudTextDriverError(err)
-	}
-	mapped, err = bindCloudTextBehavior(mapped, behaviorAdapter)
-	if err != nil {
-		return nil, err
-	}
-	clonedAssembly, err := cloneCloudResolvedAssembly(assembly)
-	if err != nil {
-		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})
-	}
-	connectorRecord := connectorRecordWithCredentialCustody(cloneConnectorRecord(assembly.Connector), assembly.CredentialCustodyRef)
-	return &cloudTextEffectiveInputs{
-		implementation: implementation, rawTarget: rawTarget, target: target,
-		catalogTarget: &nimillm.RemoteTarget{ProviderType: target.Provider(), ProviderModelID: target.ProviderModelID(), RemoteModelCatalogID: target.RemoteModelCatalogID(), ConnectorID: connectorRecord.ConnectorID},
-		connector:     connectorRecord, defaults: defaults, request: mapped.Spec(), mapped: mapped, driver: driver, behaviorAdapter: behaviorAdapter,
-		traceID: assembly.TraceID, appID: assembly.AppID, accountID: assembly.AccountID, resolvedAssembly: clonedAssembly,
-	}, nil
-}
-
 func (s *Service) resolveCloudTextConsumerIntent(ctx context.Context, head *runtimev1.ScenarioRequestHead) (executionintent.Intent, error) {
 	if intent, ok := executionintent.FromContext(ctx); ok {
 		return intent, nil
 	}
-	_, intent, err := s.captureScenarioExecutionIntent(ctx, head, capabilitydriver.LlamaCapabilityContract)
+	_, intent, err := s.captureScenarioExecutionIntent(ctx, head, aicapabilities.TextGenerate)
 	return intent, err
 }
 
-func cloudTextDriverError(err error) error {
-	// Exact Driver controls can already carry a classified public contract
-	// rejection. It is not an unclassified provider/server failure.
-	if reason, ok := grpcerr.ExtractReasonCode(err); ok {
-		switch reason {
-		case runtimev1.ReasonCode_AI_INPUT_INVALID, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED,
-			runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED:
-			return err
+func (s *Service) executeCapturedCloudText(ctx context.Context, effective *cloudTextEffectiveInputs) (cloudTextResult, error) {
+	if s == nil || effective == nil || s.remoteTextHost == nil {
+		return cloudTextResult{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	if _, isProviderHost := s.remoteTextHost.(*remoteexecution.ProviderTextHost); !isProviderHost {
+		remoteexecution.NotifyImmediateDispatch(ctx)
+	}
+	textReq, media := buildCloudTextRequestWithMedia(effective.request, effective.media, effective.partMediaOrdinals)
+	dialectTarget := remoteexecution.CloudDialectTarget{
+		ProviderID: effective.providerName(),
+		ModelID:    effective.modelResolved(),
+		Dialect:    effective.wireDialect,
+		BindingID:  effective.providerBindingID,
+		Capability: aicapabilities.TextGenerate,
+		Quirks:     effective.quirks.Clone(),
+	}
+	resp, err := s.remoteTextHost.ExecuteText(ctx, effective.connector, dialectTarget, textReq, media, effective.dispatchAudit())
+	if err != nil {
+		return cloudTextResult{}, err
+	}
+	return cloudTextResultFromResponse(effective.request, effective.providerName(), effective.wireDialect, effective.modelResolved(), resp), nil
+}
+
+func (s *Service) streamCapturedCloudText(ctx context.Context, effective *cloudTextEffectiveInputs, onDelta func(textbehavior.OrderedDelta) error) (cloudTextResult, error) {
+	if s == nil || effective == nil || s.remoteTextHost == nil || onDelta == nil {
+		return cloudTextResult{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	if _, isProviderHost := s.remoteTextHost.(*remoteexecution.ProviderTextHost); !isProviderHost {
+		remoteexecution.NotifyImmediateDispatch(ctx)
+	}
+	textReq, media := buildCloudTextRequestWithMedia(effective.request, effective.media, effective.partMediaOrdinals)
+	dialectTarget := remoteexecution.CloudDialectTarget{
+		ProviderID: effective.providerName(),
+		ModelID:    effective.modelResolved(),
+		Dialect:    effective.wireDialect,
+		BindingID:  effective.providerBindingID,
+		Capability: aicapabilities.TextGenerate,
+		Quirks:     effective.quirks.Clone(),
+	}
+	acc := newCloudStreamAccumulator(ctx, effective.request, effective.providerName(), effective.wireDialect, effective.modelResolved(), onDelta)
+	if err := s.remoteTextHost.StreamText(ctx, effective.connector, dialectTarget, textReq, media, acc, effective.dispatchAudit()); err != nil {
+		return cloudTextResult{Usage: acc.usage}, err
+	}
+	return acc.finalize()
+}
+
+func textSpecContainsPDF(spec *runtimev1.TextGenerateScenarioSpec) bool {
+	if spec == nil {
+		return false
+	}
+	for _, msg := range spec.GetInput() {
+		if msg == nil {
+			continue
 		}
-	}
-	var driverErr *capabilitydriver.CloudInvocationError
-	if !errors.As(err, &driverErr) {
-		return grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{})
-	}
-	switch driverErr.Kind {
-	case capabilitydriver.CloudInvocationFailureTarget:
-		return grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID, err, grpcerr.ReasonOptions{})
-	case capabilitydriver.CloudInvocationFailureRequest:
-		return grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{})
-	case capabilitydriver.CloudInvocationFailureResponse:
-		return grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})
-	default:
-		return grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{})
-	}
-}
-
-func (s *Service) executeCapturedCloudText(ctx context.Context, effective *cloudTextEffectiveInputs) (capabilitydriver.CloudTextResult, error) {
-	if s == nil || effective == nil || effective.driver == nil || s.remoteTextHost == nil {
-		return capabilitydriver.CloudTextResult{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
-	}
-	if _, isProviderHost := s.remoteTextHost.(*remoteexecution.ProviderTextHost); !isProviderHost {
-		remoteexecution.NotifyImmediateDispatch(ctx)
-	}
-	transportResponse, err := s.remoteTextHost.ExecuteText(ctx, effective.connector, effective.target, effective.mapped, effective.dispatchAudit())
-	if err != nil {
-		return capabilitydriver.CloudTextResult{}, effective.driver.NormalizeReason(err)
-	}
-	result, err := effective.driver.NormalizeResponse(transportResponse)
-	if err != nil {
-		return capabilitydriver.CloudTextResult{}, cloudTextDriverError(err)
-	}
-	return result, nil
-}
-
-func (s *Service) streamCapturedCloudText(ctx context.Context, effective *cloudTextEffectiveInputs, onDelta func(textbehavior.OrderedDelta) error) (capabilitydriver.CloudTextResult, error) {
-	if s == nil || effective == nil || effective.driver == nil || s.remoteTextHost == nil || onDelta == nil {
-		return capabilitydriver.CloudTextResult{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
-	}
-	if _, isProviderHost := s.remoteTextHost.(*remoteexecution.ProviderTextHost); !isProviderHost {
-		remoteexecution.NotifyImmediateDispatch(ctx)
-	}
-	transportResponse, err := s.remoteTextHost.StreamText(ctx, effective.connector, effective.target, effective.mapped, func(delta textbehavior.OrderedDelta) error {
-		if delta.Kind == textbehavior.OrderedItemText {
-			text, err := effective.driver.NormalizeStreamDelta(delta.Text)
-			if err != nil {
-				return cloudTextDriverError(err)
+		for _, part := range msg.GetParts() {
+			if part == nil {
+				continue
 			}
-			delta.Text = text
+			if ref := part.GetArtifactRef(); ref != nil && strings.EqualFold(strings.TrimSpace(ref.GetMimeType()), "application/pdf") {
+				return true
+			}
 		}
-		return onDelta(delta)
-	}, effective.dispatchAudit())
-	if err != nil {
-		return capabilitydriver.CloudTextResult{Usage: transportResponse.Usage}, effective.driver.NormalizeReason(err)
 	}
-	result, err := effective.driver.NormalizeResponse(transportResponse)
-	if err != nil {
-		return capabilitydriver.CloudTextResult{Usage: transportResponse.Usage}, cloudTextDriverError(err)
-	}
-	return result, nil
-}
-
-func bindCloudTextBehavior(mapped *capabilitydriver.CloudTextMappedRequest, adapter *resolvedTextBehaviorAdapter) (*capabilitydriver.CloudTextMappedRequest, error) {
-	resolved, err := adapter.runtimeAdapter()
-	if err != nil {
-		return nil, err
-	}
-	return mapped.WithTextBehavior(resolved)
+	return false
 }
 
 func (s *Service) auditCloudTextCapture(effective *cloudTextEffectiveInputs, stream bool) error {
@@ -422,13 +341,10 @@ func (s *Service) auditCloudTextCapture(effective *cloudTextEffectiveInputs, str
 	if effective.defaults != nil {
 		defaults = effective.defaults.AsMap()
 	}
-	target := map[string]any{}
-	if effective.rawTarget != nil {
-		target = effective.rawTarget.AsMap()
-	}
+	target := cloudTargetAuditMap(effective.cloudTarget)
 	payload, err := structpb.NewStruct(map[string]any{
 		"ai_config_route":       "cloud",
-		"capability_contract":   capabilitydriver.LlamaCapabilityContract,
+		"capability_contract":   aicapabilities.TextGenerate,
 		"implementation_id":     effective.implementation.GetImplementationId(),
 		"driver_id":             effective.implementation.GetDriverId(),
 		"driver_dialect":        effective.implementation.GetDriverDialect(),
@@ -457,4 +373,14 @@ func (s *Service) auditCloudTextCapture(effective *cloudTextEffectiveInputs, str
 		return grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, fmt.Errorf("write cloud composition audit: %w", err), grpcerr.ReasonOptions{})
 	}
 	return nil
+}
+
+func cloudImplementationIdentityForTarget(provider, capability string) *runtimev1.CapabilityImplementationIdentity {
+	provider = strings.TrimSpace(provider)
+	capability = strings.TrimSpace(capability)
+	return &runtimev1.CapabilityImplementationIdentity{
+		ImplementationId: "cloud." + capability + "." + provider,
+		DriverId:         "nimi.runtime.driver." + provider,
+		DriverDialect:    provider + "/" + capability + "/v2",
+	}
 }

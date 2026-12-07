@@ -31,7 +31,7 @@ func TestConfiguredCloudRerankScenario(t *testing.T) {
 	}
 	selected := options[0]
 	ctx := scenarioJobUserContext(appID, userID)
-	cfg := appAIConfig(appID, &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.rerank", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Implementation: selected.Implementation, ProviderModelTarget: selected.ProviderTarget}}})
+	cfg := appAIConfig(appID, &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.rerank", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: selected.Target}}})
 	if err = overwriteAIConfigStoreForTest(ctx, f.service.aiConfigStore, userID, cfg); err != nil {
 		t.Fatal(err)
 	}

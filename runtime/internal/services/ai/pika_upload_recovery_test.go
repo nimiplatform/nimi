@@ -127,7 +127,6 @@ func pikaOwnedLifecycleFixture(t *testing.T, endpoint string) (managedCloudScena
 	f.service.scenarioJobs = store
 	intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 	intent.CapabilityContract = "video.generate"
-	intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.video.generate.pika", DriverId: "nimi.runtime.driver.pika", DriverDialect: "provider/media-v1"}
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.pika-owned", intent)); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +138,7 @@ func pikaOwnedLifecycleFixture(t *testing.T, endpoint string) (managedCloudScena
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.LocalAppVideoGenerateJobSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME, Prompt: "A blue cup", Content: []*runtimev1.VideoContentItem{{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME, ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: asset.ArtifactId}}}, Options: &runtimev1.LocalAppVideoGenerationOptions{DurationSec: proto.Int32(5), Resolution: "1080p"}}}}
+	request := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME, Prompt: "A blue cup", Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, asset.ArtifactId)}, Options: &runtimev1.VideoGenerationOptions{DurationSeconds: proto.Int32(5), Resolution: "1080p"}}}}
 	return f, request
 }
 func pikaTestUploadMint(t *testing.T, w http.ResponseWriter, r *http.Request, endpoint string) {

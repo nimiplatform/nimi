@@ -24,8 +24,11 @@ func TestBuildScenarioOutputFromArtifactsForImage(t *testing.T) {
 
 func TestBuildScenarioOutputFromArtifactsForSpeechTranscribe(t *testing.T) {
 	job := &runtimev1.ScenarioJob{
-		ScenarioType:      runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
-		TranscriptionText: "hello runtime",
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
+		Transcription: &runtimev1.SpeechTranscript{
+			Status: runtimev1.SpeechTranscriptStatus_SPEECH_TRANSCRIPT_STATUS_TRANSCRIBED,
+			Text:   "hello runtime",
+		},
 	}
 	artifacts := []*runtimev1.ScenarioArtifact{{ArtifactId: "stt-art-1"}}
 

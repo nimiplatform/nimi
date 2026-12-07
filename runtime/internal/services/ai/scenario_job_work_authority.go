@@ -111,7 +111,7 @@ func (s *scenarioJobStore) failJobWorkAuthority(jobID string, cause error, work 
 	_, _, err := s.transition(jobID, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED, runtimev1.ScenarioJobEventType_SCENARIO_JOB_EVENT_FAILED, func(job *runtimev1.ScenarioJob) {
 		job.ReasonCode = reason
 		job.ReasonDetail = "Job execution authority was withdrawn"
-		job.ReasonMetadata = nil
+		job.Diagnostic = scenarioJobDiagnostic(cause, reason)
 	}, work...)
 	if errors.Is(err, errNativeJobClaimLost) {
 		return

@@ -10,9 +10,9 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
 	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
@@ -35,9 +35,7 @@ func (s *Service) ResetRuntimeAgentRealtimeContext(ctx context.Context, accountI
 	if !idle {
 		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
-	driver, ok := record.driver.(interface {
-		ResetAgentContext(string) (capabilitydriver.CloudRealtimeEffect, error)
-	})
+	driver, ok := record.driver.(nimillm.RealtimeAgentContextResetter)
 	if !ok {
 		return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
@@ -73,9 +71,9 @@ func (s *Service) RuntimeAgentRealtimeContext(ctx context.Context, accountID, se
 	if err != nil {
 		return agentintent.RealtimeContext{}, err
 	}
-	if record.contextMetadata.ContextWindowTokens == 0 {
-		return agentintent.RealtimeContext{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-	}
+	// UNVERIFIED models may carry an unknown (0 / nil) context window.
+	// Return the metadata without failing so RuntimeAgent applies its own
+	// configurable history truncation budget instead of tearing down the session.
 	return record.contextMetadata, nil
 }
 func (s *Service) SubmitRuntimeAgentRealtimeControl(ctx context.Context, accountID string, req *runtimev1.SubmitRealtimeOwnerControlRequest) (*runtimev1.SubmitRealtimeOwnerControlResponse, error) {

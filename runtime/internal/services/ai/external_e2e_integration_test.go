@@ -25,6 +25,7 @@ import (
 	"github.com/gorilla/websocket"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/config"
@@ -38,6 +39,7 @@ import (
 	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/fieldmaskpb"
@@ -194,7 +196,7 @@ func e2eSaveI2IComfyTarget(t *testing.T, extSvc *externalexecservice.Service, de
 				InputBindings: []*runtimev1.ExternalComfyInputBinding{
 					{LogicalField: "prompt", NodeId: "6", InputKey: "text", ValueType: runtimev1.ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_STRING, Required: true},
 					{LogicalField: "seed", NodeId: "3", InputKey: "seed", ValueType: runtimev1.ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_INT64, RandomizeWhenOmitted: true},
-					{LogicalField: "reference_image", NodeId: "10", InputKey: "image", ValueType: runtimev1.ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_IMAGE_REF, Required: true},
+					{LogicalField: "reference.image.0", NodeId: "10", InputKey: "image", ValueType: runtimev1.ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_IMAGE_REF, Required: true},
 				},
 				OutputBindings: []*runtimev1.ExternalComfyOutputBinding{
 					{OutputSlot: "primary_image", NodeId: "9", OutputKey: "images", ExpectedMimeType: "image/png", Required: true},
@@ -387,7 +389,7 @@ func TestExternalE2E_V01_V02_ConfigIsolationFreezeRevocationAndRedaction(t *test
 		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.e2e", SubjectUserId: "acct-e2e"},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
-			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "bad", ReferenceImages: []string{"http://169.254.169.254/latest"}},
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "bad", Inputs: []*runtimev1.MediaInputItem{mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "http://169.254.169.254/latest")}},
 		}},
 	})
 	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
@@ -420,7 +422,7 @@ func TestExternalE2E_V01_V02_ConfigIsolationFreezeRevocationAndRedaction(t *test
 		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.e2e", SubjectUserId: "acct-e2e"},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
-			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "steal", ReferenceImageArtifactId: "art-other-acct"},
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "steal", Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "art-other-acct")}},
 		}},
 	})
 	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_ARTIFACT_FORBIDDEN {
@@ -1021,7 +1023,7 @@ func TestExternalE2E_V04_ComfyUIServerInputImageEmptyOutputAndWSFallback(t *test
 		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.v04", SubjectUserId: "acct-v04"},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
-			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "reject i2i", ReferenceImageArtifactId: refArtID},
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "reject i2i", Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, refArtID)}},
 		}},
 	})
 	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
@@ -1039,7 +1041,7 @@ func TestExternalE2E_V04_ComfyUIServerInputImageEmptyOutputAndWSFallback(t *test
 		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.v04", SubjectUserId: "acct-v04"},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
-			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "stylize", ReferenceImageArtifactId: refArtID},
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "stylize", Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, refArtID)}},
 		}},
 	})
 	if err != nil {
@@ -1074,7 +1076,7 @@ func TestExternalE2E_V04_ComfyUIServerInputImageEmptyOutputAndWSFallback(t *test
 		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.v04", SubjectUserId: "acct-v04"},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
-			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "empty outputs", ReferenceImageArtifactId: refArtID},
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "empty outputs", Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, refArtID)}},
 		}},
 	})
 	if err != nil {
@@ -1292,10 +1294,6 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 	if ollamaSel.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY || ollamaSel.GetExternal() == nil {
 		t.Fatalf("expected READY external text.generate selection, got %+v", ollamaSel)
 	}
-	if ollamaSel.ContextWindowTokens != nil || ollamaSel.RequestCapacityFloorTokens != nil {
-		t.Fatalf("external text.generate selection must not set local/cloud capacity fields: contextWindowTokens=%v requestCapacityFloorTokens=%v",
-			ollamaSel.ContextWindowTokens, ollamaSel.RequestCapacityFloorTokens)
-	}
 	if ollamaSel.GetExternal().GetTarget().GetContextLength() == 0 {
 		t.Fatalf("expected non-zero external target context_length, got %+v", ollamaSel.GetExternal().GetTarget())
 	}
@@ -1374,7 +1372,9 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 	if turnStream.events[len(turnStream.events)-1].GetEventType() != runtimev1.StreamEventType_STREAM_EVENT_COMPLETED {
 		t.Fatalf("expected COMPLETED for TurnItems stream, got %+v", turnStream.events)
 	}
-	// Non-tools target (plain-chat:latest) MUST keep rejecting tool_call, tool_result, tools, and vision inputs.
+	// Non-tools/non-thinking target (plain-chat:latest) MUST keep rejecting reasoning_summary,
+	// tool_call, tool_result, tools, and vision inputs, while invalid TurnItems shapes on
+	// custom-chat:latest (orphan tool_result, empty text item, mixed content + turn_items) fail closed.
 	plainChatCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
 		CapabilityContract:  aicapabilities.TextGenerate,
 		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
@@ -1388,15 +1388,15 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 		reason runtimev1.ReasonCode
 	}{
 		{
-			name: "reasoning_summary",
-			ctx:  chatCtx,
+			name: "non_thinking_reasoning_summary",
+			ctx:  plainChatCtx,
 			msg: &runtimev1.ChatMessage{
 				Role: "assistant",
 				TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_Output{Output: &runtimev1.TextOutputItem{
 					Item: &runtimev1.TextOutputItem_ReasoningSummary{ReasoningSummary: &runtimev1.ReasoningSummary{Text: "hmm"}},
 				}}}},
 			},
-			reason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+			reason: runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED,
 		},
 		{
 			name: "non_tools_tool_call",
@@ -1407,7 +1407,7 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 					Item: &runtimev1.TextOutputItem_ToolCall{ToolCall: &runtimev1.ToolCall{Id: "c1", Name: "lookup", ArgumentsJson: "{}"}},
 				}}}},
 			},
-			reason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+			reason: runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED,
 		},
 		{
 			name: "non_tools_tool_result",
@@ -1416,7 +1416,27 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 				Role:      "tool",
 				TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_ToolResult{ToolResult: &runtimev1.ToolResult{ToolCallId: "c1", ToolName: "lookup", Result: structpb.NewStringValue("ok")}}}},
 			},
-			reason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+			reason: runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED,
+		},
+		{
+			name: "orphan_tool_result",
+			ctx:  chatCtx,
+			msg: &runtimev1.ChatMessage{
+				Role:      "tool",
+				TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_ToolResult{ToolResult: &runtimev1.ToolResult{ToolCallId: "c1", ToolName: "lookup", Result: structpb.NewStringValue("ok")}}}},
+			},
+			reason: runtimev1.ReasonCode_AI_TOOL_CALL_INVALID,
+		},
+		{
+			name: "empty_text_turn_item",
+			ctx:  chatCtx,
+			msg: &runtimev1.ChatMessage{
+				Role: "assistant",
+				TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_Output{Output: &runtimev1.TextOutputItem{
+					Item: &runtimev1.TextOutputItem_Text{Text: &runtimev1.TextOutputText{Text: ""}},
+				}}}},
+			},
+			reason: runtimev1.ReasonCode_AI_INPUT_INVALID,
 		},
 		{
 			name: "mixed_content_and_turn_items",
@@ -1512,8 +1532,8 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 		}},
 	}); err == nil {
 		t.Fatal("expected plain-chat:latest to reject tools")
-	} else if gotReason, _ := grpcerr.ExtractReasonCode(err); gotReason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
-		t.Fatalf("non-tools reason = %v, want AI_MEDIA_OPTION_UNSUPPORTED", gotReason)
+	} else if gotReason, _ := grpcerr.ExtractReasonCode(err); gotReason != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED {
+		t.Fatalf("non-tools reason = %v, want AI_TEXT_BEHAVIOR_UNSUPPORTED", gotReason)
 	}
 	// Forced tool_choice (REQUIRED / TOOL) fails closed on custom-chat:latest.
 	for _, forced := range []struct {
@@ -1535,8 +1555,8 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 				},
 			}},
 		})
-		if gotReason, _ := grpcerr.ExtractReasonCode(err); gotReason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
-			t.Fatalf("forced tool_choice=%v reason=%v, want AI_MEDIA_OPTION_UNSUPPORTED", forced.mode, gotReason)
+		if gotReason, _ := grpcerr.ExtractReasonCode(err); gotReason != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED {
+			t.Fatalf("forced tool_choice=%v reason=%v, want AI_TEXT_BEHAVIOR_UNSUPPORTED", forced.mode, gotReason)
 		}
 	}
 	// Sync tool call -> fallback ID + FINISH_REASON_TOOL_CALL.
@@ -1558,8 +1578,7 @@ func TestExternalE2E_V05_V06_OllamaRealAdapterSyncStreamEmbedAndDigestSpaceID(t 
 		t.Fatalf("FinishReason = %v, want FINISH_REASON_TOOL_CALL", toolCallResp.GetFinishReason())
 	}
 	gotCalls := toolCallResp.GetOutput().GetTextGenerate().GetToolCalls()
-	if len(gotCalls) != 1 || !strings.HasPrefix(gotCalls[0].GetId(), "ollama_call_") || !strings.HasSuffix(gotCalls[0].GetId(), "_0") ||
-		len(gotCalls[0].GetId()) != len("ollama_call_")+16+len("_0") ||
+	if len(gotCalls) != 1 || gotCalls[0].GetId() != "call_0_0" ||
 		gotCalls[0].GetName() != "lookup" || gotCalls[0].GetArgumentsJson() != `{"city":"Tokyo"}` {
 		t.Fatalf("unexpected sync tool calls: %+v", gotCalls)
 	}
@@ -1853,7 +1872,7 @@ func TestExternalE2E_V07_ComfyAPIV2RealAdapterRedirectAntiReplayAndRestartRecove
 		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.v07", SubjectUserId: "acct-v07"},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{
-			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "v2 signed", ReferenceImageArtifactId: refArtID},
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "v2 signed", Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, refArtID)}},
 		}},
 	})
 	if err != nil {
@@ -2150,7 +2169,7 @@ func TestExternalE2E_ProtectedLocalAppWorkPermitAdoptionAndRevocation(t *testing
 	req := &runtimev1.SubmitLocalAppScenarioJobRequest{
 		ClientSubmissionId: "audit-render-action",
 		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
-			ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "adopt permit"},
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "adopt permit"},
 		},
 	}
 	ignoredControl := proto.Clone(req).(*runtimev1.SubmitLocalAppScenarioJobRequest)
@@ -2206,7 +2225,7 @@ func TestExternalE2E_ProtectedLocalAppWorkPermitAdoptionAndRevocation(t *testing
 	holdHistory.Store(true)
 	subRevoke, err := stack.aiSvc.SubmitLocalAppScenarioJob(submitCtx, &runtimev1.SubmitLocalAppScenarioJobRequest{
 		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
-			ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "revoke mid-flight"},
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "revoke mid-flight"},
 		},
 	})
 	if err != nil {
@@ -2477,5 +2496,132 @@ func TestExternalE2E_OllamaConsecutiveNoIDToolCalls(t *testing.T) {
 	}
 	if !strings.Contains(finalWire, call1.GetId()) || !strings.Contains(finalWire, call2.GetId()) {
 		t.Fatalf("turn 3 wire replay missing distinct tool call IDs (%q, %q): %s", call1.GetId(), call2.GetId(), finalWire)
+	}
+}
+
+func TestE2EOllamaExecuteScenarioPreservesTypedExecutionDiagnosticWithoutLeakingOriginOrSecret(t *testing.T) {
+	const secretToken = "ollama-diag-secret-tok-771"
+	ollamaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/tags":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"models":[{"name":"bad-json:latest","digest":"sha256:badjson"}]}`))
+		case "/api/show":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"capabilities":["completion"]}`))
+		case "/api/chat":
+			w.Header().Set("Content-Type", "application/json")
+			// Malformed JSON response triggers Ollama wireDecodeError(execute_text_sync.decode).
+			_, _ = w.Write([]byte(`{"model":"bad-json:latest","message":`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ollamaSrv.Close()
+
+	stack := newE2EStack(t, nil)
+	desktopCtx := e2eDesktopPrincipalContext("acct-ollama-diag")
+	ownerCtx := scenarioJobUserContext("app.ollama.diag", "acct-ollama-diag")
+
+	execResp, err := stack.extSvc.CreateExternalExecutor(desktopCtx, &runtimev1.CreateExternalExecutorRequest{
+		DisplayName: "E2E Ollama Invalid JSON",
+		AdapterKind: runtimev1.ExternalExecutorAdapterKind_EXTERNAL_EXECUTOR_ADAPTER_KIND_OLLAMA,
+		Locality:    runtimev1.ExternalExecutorLocality_EXTERNAL_EXECUTOR_LOCALITY_SAME_HOST,
+		BaseUrl:     ollamaSrv.URL,
+		AuthKind:    runtimev1.ExternalExecutorAuthKind_EXTERNAL_EXECUTOR_AUTH_KIND_BEARER_TOKEN,
+		BearerToken: secretToken,
+	})
+	if err != nil {
+		t.Fatalf("CreateExternalExecutor: %v", err)
+	}
+	execID := execResp.GetExecutor().GetExecutorId()
+
+	chatCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.TextGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: execID,
+		ExternalTargetRef:   "bad-json:latest",
+	})
+
+	_, err = stack.aiSvc.ExecuteScenario(chatCtx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ollama.diag", SubjectUserId: "acct-ollama-diag"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hi"}},
+			},
+		}},
+	})
+	if err == nil {
+		t.Fatal("expected ExecuteScenario to fail on malformed Ollama JSON")
+	}
+
+	reason, ok := grpcerr.ExtractReasonCode(err)
+	if !ok || reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
+		t.Fatalf("reason = %v (ok=%v), want AI_OUTPUT_INVALID (err=%v)", reason, ok, err)
+	}
+	diag, ok := aidiagnostic.Extract(err)
+	if !ok {
+		t.Fatalf("expected typed ExecutionDiagnostic on sanitized Ollama error, got none (err=%v)", err)
+	}
+	if diag.Layer != aidiagnostic.WireDecode || diag.Dialect != "ollama.chat" || diag.Field != "execute_text_sync.decode" {
+		t.Fatalf("unexpected ExecutionDiagnostic: %+v", diag)
+	}
+	st, ok := status.FromError(err)
+	if !ok {
+		t.Fatalf("expected gRPC status error, got %T", err)
+	}
+	var foundProtoDiag *runtimev1.ExecutionDiagnostic
+	for _, detail := range st.Details() {
+		if p, isDiag := detail.(*runtimev1.ExecutionDiagnostic); isDiag {
+			foundProtoDiag = p
+		}
+	}
+	if foundProtoDiag == nil ||
+		foundProtoDiag.GetLayer() != runtimev1.RejectionLayer_REJECTION_LAYER_WIRE_DECODE ||
+		foundProtoDiag.GetDialect() != "ollama.chat" ||
+		foundProtoDiag.GetField() != "execute_text_sync.decode" {
+		t.Fatalf("expected typed runtimev1.ExecutionDiagnostic proto detail, got %+v", foundProtoDiag)
+	}
+	for _, surface := range []string{err.Error(), st.Message(), diag.UpstreamMessage, foundProtoDiag.GetUpstreamMessage()} {
+		if strings.Contains(surface, ollamaSrv.URL) || strings.Contains(surface, "127.0.0.1") || strings.Contains(surface, secretToken) {
+			t.Fatalf("sanitized error leaked origin or token in %q", surface)
+		}
+	}
+
+	// Verify sanitizeExternalExecError scrubs sensitive UpstreamMessage while keeping structured diagnostic fields.
+	ep := externalexec.ResolvedEndpoint{
+		BaseURL:     "http://10.20.30.40:11434",
+		BearerToken: "secret-ep-tok-999",
+	}
+	rawDiagErr := aidiagnostic.New(
+		codes.Unavailable,
+		runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE,
+		aidiagnostic.ExecutionDiagnostic{
+			Layer:           aidiagnostic.UpstreamOrEngine,
+			Dialect:         "ollama.chat",
+			Field:           "execute_text_sync.http",
+			UpstreamStatus:  aidiagnostic.StatusPtr(502),
+			UpstreamCode:    "bad_gateway",
+			UpstreamMessage: "dial failed to http://10.20.30.40:11434 with secret-ep-tok-999",
+			Retryable:       true,
+		},
+		"upstream failed",
+	)
+	sanitized := sanitizeExternalExecError(rawDiagErr, ep)
+	sDiag, sOK := aidiagnostic.Extract(sanitized)
+	if !sOK {
+		t.Fatalf("expected diagnostic preserved after sanitization, got %v", sanitized)
+	}
+	if sDiag.Layer != aidiagnostic.UpstreamOrEngine ||
+		sDiag.Dialect != "ollama.chat" ||
+		sDiag.Field != "execute_text_sync.http" ||
+		sDiag.UpstreamStatus == nil || *sDiag.UpstreamStatus != 502 ||
+		sDiag.UpstreamCode != "bad_gateway" ||
+		!sDiag.Retryable {
+		t.Fatalf("unexpected sanitized diagnostic metadata: %+v", sDiag)
+	}
+	if sDiag.UpstreamMessage != "" {
+		t.Fatalf("expected secret/origin-bearing UpstreamMessage to be scrubbed, got %q", sDiag.UpstreamMessage)
 	}
 }

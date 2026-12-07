@@ -17,6 +17,7 @@ import (
 
 const jobBodyMachineBytes int64 = 512 << 30
 const jobBodyOwnerBytes int64 = 128 << 30
+const MaxJobBodySlots = 64
 
 var ErrJobBodyCapacity = errors.New("Runtime body custody capacity exhausted")
 var ErrJobBodyInUse = errors.New("Runtime body candidate is in use")
@@ -63,10 +64,8 @@ func jobBodyOwnerOf(owner *ArtifactOwner) jobBodyOwner {
 	return jobBodyOwner{owner.SubjectUserID, subject}
 }
 
-const maxJobBodyBatchSlots = 64
-
 func validateJobBodySlots(jobID string, owner *ArtifactOwner, slots []JobBodySlot) error {
-	if strings.TrimSpace(jobID) == "" || owner == nil || len(slots) == 0 || len(slots) > maxJobBodyBatchSlots {
+	if strings.TrimSpace(jobID) == "" || owner == nil || len(slots) == 0 || len(slots) > MaxJobBodySlots {
 		return ErrInvalidArtifactRecord
 	}
 	if _, err := normalizeArtifactOwner(*owner); err != nil {
@@ -478,9 +477,12 @@ func (s *DiskStore) DeleteJobBody(jobID, id string) error {
 	return s.deleteDiskRecordByRecordLocked(r)
 }
 
-// BorrowJobBodyFile pins a private complete input for an owned codec process.
-// The codec owns this borrow until it exits. Other artifacts remain usable.
+// BorrowJobBodyFile pins a complete body file for read-only consumption by an
+// owned executor without creating extra hardlinks. Other artifacts remain usable.
 func (s *DiskStore) BorrowJobBodyFile(ctx context.Context, jobID, id string) (string, func(), error) {
+	if ctx == nil || strings.TrimSpace(jobID) == "" || strings.TrimSpace(id) == "" {
+		return "", nil, ErrInvalidArtifactRecord
+	}
 	if err := ctx.Err(); err != nil {
 		return "", nil, err
 	}
@@ -498,6 +500,15 @@ func (s *DiskStore) BorrowJobBodyFile(ctx context.Context, jobID, id string) (st
 	var once sync.Once
 	release := func() { once.Do(func() { s.mu.Lock(); delete(s.activeJobBodies, id); s.mu.Unlock() }) }
 	path := filepath.Join(s.payloadsDir, r.PayloadFile)
+	info, err := os.Lstat(path)
+	if err != nil {
+		release()
+		return "", nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() != r.SizeBytes {
+		release()
+		return "", nil, ErrInvalidArtifactRecord
+	}
 	file, err := os.Open(path)
 	if err != nil {
 		release()
@@ -510,7 +521,7 @@ func (s *DiskStore) BorrowJobBodyFile(ctx context.Context, jobID, id string) (st
 		release()
 		return "", nil, err
 	}
-	if err != nil || size != r.SizeBytes || "sha256:"+hex.EncodeToString(hash.Sum(nil)) != r.ContentSHA256 {
+	if err != nil || size != r.SizeBytes || !strings.EqualFold(r.ContentSHA256, "sha256:"+hex.EncodeToString(hash.Sum(nil))) {
 		release()
 		return "", nil, ErrInvalidArtifactRecord
 	}

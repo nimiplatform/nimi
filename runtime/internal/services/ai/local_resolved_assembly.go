@@ -17,16 +17,18 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
-const localResolvedAssemblyVersion = 4
+const localResolvedAssemblyVersion = 5
 
 type localResolvedAssembly struct {
 	modelAssetUse                   *localexecution.ModelAssetUse
+	Inputs                          []mediacustody.CapturedInput            `json:"inputs,omitempty"`
 	EmbeddingDimension              int                                     `json:"embedding_dimension,omitempty"`
 	AIConfigRevision                uint64                                  `json:"ai_config_revision,omitempty"`
 	Version                         int                                     `json:"version"`
@@ -56,21 +58,21 @@ type localResolvedAssemblyDriverIdentity struct {
 }
 
 type localResolvedAssemblyModelAxis struct {
-	RequirementID          string                                       `json:"requirement_id"`
-	RequirementRole        runtimev1.LocalCapabilityRequirementRole     `json:"requirement_role"`
-	OccurrenceOrdinal      uint32                                       `json:"occurrence_ordinal"`
-	Presence               runtimev1.LocalCapabilityRequirementPresence `json:"presence"`
-	DisplayLabel           string                                       `json:"display_label,omitempty"`
-	ModelAssetID           string                                       `json:"model_asset_id"`
-	AbsolutePath           string                                       `json:"absolute_path"`
-	BundleDir              string                                       `json:"bundle_dir,omitempty"`
-	DeclaredFiles          []string                                     `json:"declared_files,omitempty"`
-	VerifiedContentID      string                                       `json:"verified_content_id"`
-	EntrySHA256            string                                       `json:"entry_sha256"`
-	TemplateIdentity       string                                       `json:"template_identity,omitempty"`
-	Architecture           string                                       `json:"architecture,omitempty"`
-	TokenizerFacts         capabilitydriver.LlamaTokenizerFacts         `json:"tokenizer_facts,omitempty"`
-	EmbeddingInputProtocol string                                       `json:"embedding_input_protocol,omitempty"`
+	RequirementID          string                                          `json:"requirement_id"`
+	RequirementRole        capabilitydriver.LocalCapabilityRequirementRole `json:"requirement_role"`
+	OccurrenceOrdinal      uint32                                          `json:"occurrence_ordinal"`
+	Presence               runtimev1.LocalCapabilityRequirementPresence    `json:"presence"`
+	DisplayLabel           string                                          `json:"display_label,omitempty"`
+	ModelAssetID           string                                          `json:"model_asset_id"`
+	AbsolutePath           string                                          `json:"absolute_path"`
+	BundleDir              string                                          `json:"bundle_dir,omitempty"`
+	DeclaredFiles          []string                                        `json:"declared_files,omitempty"`
+	VerifiedContentID      string                                          `json:"verified_content_id"`
+	EntrySHA256            string                                          `json:"entry_sha256"`
+	TemplateIdentity       string                                          `json:"template_identity,omitempty"`
+	Architecture           string                                          `json:"architecture,omitempty"`
+	TokenizerFacts         capabilitydriver.LlamaTokenizerFacts            `json:"tokenizer_facts,omitempty"`
+	EmbeddingInputProtocol string                                          `json:"embedding_input_protocol,omitempty"`
 }
 
 type localResolvedAssemblyDependencySource struct {
@@ -85,11 +87,9 @@ type localResolvedAssemblyDependencySource struct {
 }
 
 type localResolvedAssemblyRequest struct {
-	Kind           string          `json:"kind"`
-	Payload        json.RawMessage `json:"payload"`
-	BinaryInput    []byte          `json:"binary_input,omitempty"`
-	ReferenceInput []byte          `json:"reference_input,omitempty"`
-	MIMEType       string          `json:"mime_type,omitempty"`
+	Kind     string          `json:"kind"`
+	Payload  json.RawMessage `json:"payload"`
+	MIMEType string          `json:"mime_type,omitempty"`
 }
 
 type localResolvedAssemblyProcessIdentity struct {
@@ -323,7 +323,6 @@ type localResolvedAssemblyImageRequestPlan struct {
 	Sampler         string  `json:"sampler"`
 	Scheduler       string  `json:"scheduler"`
 	SourceIdentity  string  `json:"source_identity,omitempty"`
-	SourceImage     []byte  `json:"source_image,omitempty"`
 }
 
 type localResolvedAssemblyImageResult struct {
@@ -332,6 +331,11 @@ type localResolvedAssemblyImageResult struct {
 	Format        string `json:"format"`
 	Width         int    `json:"width"`
 	Height        int    `json:"height"`
+}
+
+type localResolvedAssemblyVideoReference struct {
+	Role           capabilitydriver.VideoInputRole `json:"role"`
+	SourceIdentity string                          `json:"source_identity"`
 }
 
 type localResolvedAssemblyVideoPlan struct {
@@ -353,7 +357,7 @@ type localResolvedAssemblyVideoPlan struct {
 	AudioRequired           bool                                     `json:"audio_required"`
 	ReturnLastFrame         bool                                     `json:"return_last_frame"`
 	ConditioningMode        string                                   `json:"conditioning_mode"`
-	ReferenceImage          *capabilitydriver.VideoResolvedInput     `json:"reference_image,omitempty"`
+	ReferenceImage          *localResolvedAssemblyVideoReference     `json:"reference_image,omitempty"`
 	CFGScale                float64                                  `json:"cfg_scale"`
 	FlowShift               float64                                  `json:"flow_shift"`
 	SampleMethod            string                                   `json:"sample_method"`
@@ -497,7 +501,7 @@ func newLocalResolvedAssembly(selected *localexecution.SelectedLocalExecution, r
 		if requirement == nil {
 			continue
 		}
-		raw, err := protojson.Marshal(requirement)
+		raw, err := json.Marshal(requirement)
 		if err != nil {
 			return nil, fmt.Errorf("marshal ResolvedAssembly requirement: %w", err)
 		}
@@ -630,7 +634,6 @@ func localResolvedAssemblyForEmbed(selected *localexecution.SelectedLocalExecuti
 func localResolvedAssemblyForSpeech(selected *localexecution.SelectedLocalExecution, synthesize capabilitydriver.SpeechSynthesizePlan, transcribe capabilitydriver.SpeechTranscribePlan, separate *capabilitydriver.AudioSeparateInvocationPlan) (*localResolvedAssembly, error) {
 	var request proto.Message
 	plan := &localResolvedAssemblySpeechPlan{}
-	var binaryInput []byte
 	var mimeType string
 	switch {
 	case separate != nil:
@@ -639,7 +642,7 @@ func localResolvedAssemblyForSpeech(selected *localexecution.SelectedLocalExecut
 		plan.DriverID = separate.DriverID()
 		plan.ModelAssetID = separate.ModelAssetID()
 		plan.ModelFiles = resolvedAssemblyInvocationBindings(separate.ModelFiles())
-		binaryInput, mimeType = separate.AudioBytes(), separate.MIMEType()
+		mimeType = separate.MIMEType()
 		if separate.SourcePath() != "" {
 			pkg := separate.NativeAudioCppPackage()
 			plan.SeparationSource = &localResolvedAssemblySeparationPlan{Python: separate.PythonExecution(), ProcessKey: separate.NativeProcessKey(), CLIArgs: separate.NativeCLIArgs(),
@@ -660,8 +663,7 @@ func localResolvedAssemblyForSpeech(selected *localexecution.SelectedLocalExecut
 			plan.Qwen3TTSAudioCpp = &localResolvedAssemblyQwen3TTSAudioCppPlan{ProcessKey: exact.ProcessKey(), AudioCppPackageID: exact.AudioCppPackageID(), AudioCppSelectedSourceRecordID: exact.AudioCppSelectedSourceRecordID(), AudioCppRoot: exact.AudioCppRoot(), AudioCppExecutablePath: exact.AudioCppExecutablePath(), CUDA13DependencyID: exact.CUDA13DependencyID(), CUDA13SelectedSourceRecordID: exact.CUDA13SelectedSourceRecordID(), CUDA13Root: exact.CUDA13Root(), ModelPath: exact.ModelPath(), Speaker: exact.Speaker(), Language: exact.Language(), DoSample: doSample, Temperature: temperature, TopK: topK, TopP: topP, RepetitionPenalty: repetition, MaxTokens: exact.MaxTokens(), TextChunkSize: exact.TextChunkSize(), Seed: exact.Seed(), MemorySaver: exact.MemorySaver(), StagingWAVPath: exact.StagingWAVPath(), ExpectedSampleRate: sampleRate, ExpectedChannels: channels, ExpectedBitsPerSample: bits}
 		} else if exact, ok := synthesize.(*capabilitydriver.AudioCppTTSSynthesizePlan); ok {
 			plan.AudioCpp = &localResolvedAssemblyAudioCppSpeechPlan{ProcessKey: exact.ProcessKey(), Family: exact.Family(), CLIArgs: exact.CLIArgs(), AudioCppPackageID: exact.AudioCppPackageID(), AudioCppSelectedSourceRecordID: exact.AudioCppSelectedSourceRecordID(), AudioCppRoot: exact.AudioCppRoot(), AudioCppExecutablePath: exact.AudioCppExecutablePath(), CUDA13DependencyID: exact.CUDA13DependencyID(), CUDA13SelectedSourceRecordID: exact.CUDA13SelectedSourceRecordID(), CUDA13Root: exact.CUDA13Root(), StagingWAVPath: exact.StagingWAVPath(), ReferenceWAVPath: exact.ReferenceWAVPath(), ReferenceText: exact.ReferenceText()}
-			binaryInput = exact.ReferenceWAVBytes()
-			if len(binaryInput) > 0 {
+			if len(exact.ReferenceWAVBytes()) > 0 {
 				mimeType = "audio/wav"
 			}
 		}
@@ -671,7 +673,6 @@ func localResolvedAssemblyForSpeech(selected *localexecution.SelectedLocalExecut
 		plan.DriverID = transcribe.DriverID()
 		plan.ModelAssetID = transcribe.ModelAssetID()
 		plan.ModelFiles = resolvedAssemblyInvocationBindings(transcribe.ModelFiles())
-		binaryInput = transcribe.AudioBytes()
 		mimeType = transcribe.MIMEType()
 		if captured, ok := transcribe.(interface {
 			MediaCodec() *capabilitydriver.MediaCodecInvocationPlan
@@ -692,13 +693,10 @@ func localResolvedAssemblyForSpeech(selected *localexecution.SelectedLocalExecut
 	if err != nil {
 		return nil, err
 	}
-	assembly.Request.BinaryInput = binaryInput
 	if referenced, ok := synthesize.(interface {
 		References() *capabilitydriver.SpeechReferenceInputs
 	}); ok {
 		if refs := referenced.References(); refs != nil {
-			assembly.Request.BinaryInput = refs.IdentityAudio
-			assembly.Request.ReferenceInput = refs.PerformanceAudio
 			if len(refs.IdentityAudio) > 0 || len(refs.PerformanceAudio) > 0 {
 				mimeType = "audio/wav"
 			}
@@ -724,7 +722,8 @@ func localResolvedAssemblyForVoiceCreate(selected *localexecution.SelectedLocalE
 	if request == nil || plan == nil {
 		return nil, fmt.Errorf("voice.create ResolvedAssembly plan is required")
 	}
-	raw, err := protojson.Marshal(request)
+	sanitized, _ := proto.Clone(request).(*runtimev1.VoiceCreateScenarioSpec)
+	raw, err := protojson.Marshal(sanitized)
 	if err != nil {
 		return nil, err
 	}
@@ -740,7 +739,7 @@ func localResolvedAssemblyForVoiceCreate(selected *localexecution.SelectedLocalE
 		speechPlan.AudioCppReferenceVoice = &localResolvedAssemblyAudioCppReferenceVoicePlan{Root: plan.AudioCppReferenceRoot(), ProviderVoiceRef: plan.AudioCppProviderVoiceRef()}
 	}
 	assembly.LoadPlan = localResolvedAssemblyLoadPlan{Kind: "speech", Speech: speechPlan}
-	assembly.AdmittedFeatures = localVoiceCreateRequestFeatures(request)
+	assembly.AdmittedFeatures = localVoiceCreateRequestFeatures(sanitized)
 	assembly.ProcessIdentity.DriverID = plan.DriverID()
 	assembly.ProcessIdentity.ModelAssetID = plan.ModelAssetID()
 	return assembly, nil
@@ -794,23 +793,26 @@ func localResolvedAssemblyForImage(selected *localexecution.SelectedLocalExecuti
 		imagePlan.Request.Kind = "text-to-image"
 	case capabilitydriver.StableDiffusionCPPInstructionEditRequestPlan:
 		imagePlan.Request.Kind = "instruction-edit"
-		assembly.AdmittedFeatures = append(assembly.AdmittedFeatures, "input.image")
+		if len(typed.ReferenceImages()) > 0 || localFeatureContains(assembly.ConfiguredFeatures, "input.image") {
+			assembly.AdmittedFeatures = append(assembly.AdmittedFeatures, "input.image")
+		}
 		source := typed.SourceImage()
 		imagePlan.Request.SourceIdentity = source.SourceIdentity
-		imagePlan.Request.SourceImage = source.ImageBytes
+		if _, hasMask := typed.MaskImage(); hasMask && localFeatureContains(assembly.ConfiguredFeatures, "input.mask") {
+			assembly.AdmittedFeatures = append(assembly.AdmittedFeatures, "input.mask")
+		}
 	case capabilitydriver.StableDiffusionCPPControlRequestPlan:
 		imagePlan.Request.Kind = "control-image"
 		assembly.AdmittedFeatures = append(assembly.AdmittedFeatures, "input.image")
 		control := typed.ControlImage()
 		imagePlan.Request.SourceIdentity = control.SourceIdentity
-		imagePlan.Request.SourceImage = control.ImageBytes
 		imagePlan.Request.ControlType = typed.ControlType()
 		imagePlan.Request.ControlStrength = typed.ControlStrength()
+		if _, hasMask := typed.MaskImage(); hasMask && localFeatureContains(assembly.ConfiguredFeatures, "input.mask") {
+			assembly.AdmittedFeatures = append(assembly.AdmittedFeatures, "input.mask")
+		}
 	default:
 		return nil, fmt.Errorf("unsupported image ResolvedAssembly request plan %T", requestPlan)
-	}
-	if strings.TrimSpace(request.GetMask()) != "" {
-		assembly.AdmittedFeatures = append(assembly.AdmittedFeatures, "input.mask")
 	}
 	assembly.AdmittedFeatures = normalizeLocalFeatureSet(assembly.AdmittedFeatures)
 	assembly.LoadPlan = localResolvedAssemblyLoadPlan{Kind: "image", Image: imagePlan}
@@ -819,7 +821,17 @@ func localResolvedAssemblyForImage(selected *localexecution.SelectedLocalExecuti
 }
 
 func localResolvedAssemblyForVideo(selected *localexecution.SelectedLocalExecution, request capabilitydriver.VideoInvocationRequest, plan *capabilitydriver.VideoInvocationPlan) (*localResolvedAssembly, error) {
-	raw, err := json.Marshal(request)
+	sanitizedRequest := request
+	if len(request.Inputs) > 0 {
+		sanitizedRequest.Inputs = make([]capabilitydriver.VideoResolvedInput, len(request.Inputs))
+		for i, in := range request.Inputs {
+			sanitizedRequest.Inputs[i] = capabilitydriver.VideoResolvedInput{
+				Role:           in.Role,
+				SourceIdentity: in.SourceIdentity,
+			}
+		}
+	}
+	raw, err := json.Marshal(sanitizedRequest)
 	if err != nil {
 		return nil, err
 	}
@@ -838,7 +850,10 @@ func localResolvedAssemblyForVideo(selected *localexecution.SelectedLocalExecuti
 		OffloadToCPU: plan.OffloadToCPU(), RNG: plan.RNG(),
 	}
 	if reference, present := plan.ReferenceImage(); present {
-		videoPlan.ReferenceImage = &reference
+		videoPlan.ReferenceImage = &localResolvedAssemblyVideoReference{
+			Role:           reference.Role,
+			SourceIdentity: reference.SourceIdentity,
+		}
 		assembly.AdmittedFeatures = []string{"input.image"}
 	}
 	assembly.LoadPlan = localResolvedAssemblyLoadPlan{Kind: "video", Video: videoPlan}
@@ -1041,6 +1056,9 @@ func validateLocalResolvedAssembly(assembly *localResolvedAssembly) error {
 	if strings.TrimSpace(assembly.Request.Kind) == "" || !json.Valid(assembly.Request.Payload) {
 		return fmt.Errorf("local ResolvedAssembly request is invalid")
 	}
+	if err := validateCapturedInputsMetadata(assembly.Inputs, false); err != nil {
+		return fmt.Errorf("local ResolvedAssembly captured inputs invalid: %w", err)
+	}
 	if assembly.LoadPlan.Kind != "text" && len(assembly.AdmittedTextBehaviors) != 0 {
 		return fmt.Errorf("non-text ResolvedAssembly carries admitted text behaviors")
 	}
@@ -1141,14 +1159,29 @@ func validateLocalResolvedAssembly(assembly *localResolvedAssembly) error {
 		if operation := strings.TrimSpace(assembly.LoadPlan.Speech.Operation); operation != "synthesize" && operation != "transcribe" && operation != "voice.create" && operation != "separate" {
 			return fmt.Errorf("local ResolvedAssembly speech operation %q is unsupported", operation)
 		}
+		if assembly.LoadPlan.Speech.Operation == "voice.create" {
+			payloadStr := string(assembly.Request.Payload)
+			if strings.Contains(payloadStr, `"referenceAudioBytes"`) || strings.Contains(payloadStr, `"reference_audio_bytes"`) {
+				return fmt.Errorf("local voice.create ResolvedAssembly must not persist raw referenceAudioBytes")
+			}
+		}
 		if assembly.DriverIdentity.DriverID == capabilitydriver.Qwen3TTSAudioCppDriverID {
 			plan := assembly.LoadPlan.Speech.Qwen3TTSAudioCpp
-			if plan == nil || strings.TrimSpace(plan.ProcessKey) == "" || strings.TrimSpace(plan.AudioCppSelectedSourceRecordID) == "" || strings.TrimSpace(plan.CUDA13SelectedSourceRecordID) == "" || strings.TrimSpace(plan.StagingWAVPath) == "" {
+			if plan == nil {
+				return fmt.Errorf("local Qwen3-TTS audio.cpp ResolvedAssembly plan is incomplete")
+			}
+			usesCUDA := audioCppPackageUsesCUDA(plan.AudioCppPackageID)
+			cudaValid := (usesCUDA && strings.TrimSpace(plan.CUDA13SelectedSourceRecordID) != "") ||
+				(!usesCUDA && strings.TrimSpace(plan.CUDA13SelectedSourceRecordID) == "")
+			if strings.TrimSpace(plan.ProcessKey) == "" || strings.TrimSpace(plan.AudioCppSelectedSourceRecordID) == "" || !cudaValid || strings.TrimSpace(plan.StagingWAVPath) == "" {
 				return fmt.Errorf("local Qwen3-TTS audio.cpp ResolvedAssembly plan is incomplete")
 			}
 		}
 		if plan := assembly.LoadPlan.Speech.AudioCpp; plan != nil {
-			if strings.TrimSpace(plan.ProcessKey) == "" || strings.TrimSpace(plan.Family) == "" || len(plan.CLIArgs) == 0 || strings.TrimSpace(plan.AudioCppSelectedSourceRecordID) == "" || strings.TrimSpace(plan.CUDA13SelectedSourceRecordID) == "" {
+			usesCUDA := audioCppPackageUsesCUDA(plan.AudioCppPackageID)
+			cudaValid := (usesCUDA && strings.TrimSpace(plan.CUDA13SelectedSourceRecordID) != "") ||
+				(!usesCUDA && strings.TrimSpace(plan.CUDA13SelectedSourceRecordID) == "")
+			if strings.TrimSpace(plan.ProcessKey) == "" || strings.TrimSpace(plan.Family) == "" || len(plan.CLIArgs) == 0 || strings.TrimSpace(plan.AudioCppSelectedSourceRecordID) == "" || !cudaValid {
 				return fmt.Errorf("local audio.cpp speech ResolvedAssembly plan is incomplete")
 			}
 			switch assembly.LoadPlan.Speech.Operation {
@@ -1188,9 +1221,65 @@ func validateLocalResolvedAssembly(assembly *localResolvedAssembly) error {
 		if assembly.LoadPlan.Image == nil || strings.TrimSpace(assembly.LoadPlan.Image.ProcessKey) == "" || strings.TrimSpace(assembly.LoadPlan.Image.Request.Kind) == "" {
 			return fmt.Errorf("local ResolvedAssembly image load plan is incomplete")
 		}
+		switch assembly.LoadPlan.Image.Request.Kind {
+		case "text-to-image":
+			if len(assembly.Inputs) != 0 {
+				return fmt.Errorf("local text-to-image ResolvedAssembly cannot carry media inputs")
+			}
+		case "instruction-edit":
+			hasPrimary := false
+			for _, in := range assembly.Inputs {
+				if in.MediaKind != mediacustody.MediaKindImage {
+					return fmt.Errorf("local instruction-edit ResolvedAssembly input must be an image")
+				}
+				switch in.Role {
+				case mediacustody.RoleSource, mediacustody.RoleReference:
+					hasPrimary = true
+				case mediacustody.RoleMask, mediacustody.RoleControl:
+				default:
+					return fmt.Errorf("local instruction-edit ResolvedAssembly input role %q is unsupported", in.Role)
+				}
+			}
+			if !hasPrimary {
+				return fmt.Errorf("local instruction-edit ResolvedAssembly requires captured source or reference image metadata")
+			}
+		case "control-image":
+			in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleControl, mediacustody.MediaKindImage, 0)
+			if !ok || (assembly.LoadPlan.Image.Request.SourceIdentity != "" && in.ArtifactID != assembly.LoadPlan.Image.Request.SourceIdentity) {
+				return fmt.Errorf("local control-image ResolvedAssembly requires captured control image metadata")
+			}
+			for _, item := range assembly.Inputs {
+				if item.MediaKind != mediacustody.MediaKindImage {
+					return fmt.Errorf("local control-image ResolvedAssembly input must be an image")
+				}
+				switch item.Role {
+				case mediacustody.RoleSource, mediacustody.RoleReference, mediacustody.RoleMask, mediacustody.RoleControl:
+				default:
+					return fmt.Errorf("local control-image ResolvedAssembly input role %q is unsupported", item.Role)
+				}
+			}
+		}
 	case "video":
 		if assembly.LoadPlan.Video == nil || strings.TrimSpace(assembly.LoadPlan.Video.ProcessKey) == "" {
 			return fmt.Errorf("local ResolvedAssembly video load plan is incomplete")
+		}
+		var req capabilitydriver.VideoInvocationRequest
+		if err := decodeScenarioJobStrictJSON(assembly.Request.Payload, &req); err != nil {
+			return fmt.Errorf("local video ResolvedAssembly request is invalid: %w", err)
+		}
+		for _, in := range req.Inputs {
+			if len(in.ImageBytes) != 0 {
+				return fmt.Errorf("local video ResolvedAssembly request payload cannot embed raw media bytes")
+			}
+		}
+		if len(assembly.Inputs) != len(req.Inputs) {
+			return fmt.Errorf("local video ResolvedAssembly captured inputs count mismatch")
+		}
+		for i, reqIn := range req.Inputs {
+			in := assembly.Inputs[i]
+			if in.Ordinal != i || in.MediaKind != mediacustody.MediaKindImage || in.ArtifactID != reqIn.SourceIdentity {
+				return fmt.Errorf("local video ResolvedAssembly captured input %d mismatch", i)
+			}
 		}
 	case "music", "music-transcription", "music-voice-convert":
 		if assembly.LoadPlan.Music == nil || strings.TrimSpace(assembly.LoadPlan.Music.ProcessKey) == "" {
@@ -1211,12 +1300,20 @@ func validateLocalResolvedAssembly(assembly *localResolvedAssembly) error {
 				m.Python != nil || m.AudioCppPackageID != "" || m.AudioCppSelectedSourceRecordID != "" || m.CUDA13DependencyID != "" || m.CUDA13SelectedSourceRecordID != "" {
 				return fmt.Errorf("ONNX Runtime music assembly substrate is invalid")
 			}
-		} else if assembly.LoadPlan.Music.AudioCppPackageID == capabilitydriver.AudioCppMacOSPackageID {
+		} else if assembly.LoadPlan.Music.AudioCppPackageID == capabilitydriver.AudioCppMacOSPackageID &&
+			assembly.LoadPlan.Kind == "music-voice-convert" &&
+			assembly.DriverIdentity.DriverID == capabilitydriver.VeVo2DriverID {
 			if err := validateMacVoiceConvertAssemblyPackage(assembly); err != nil {
 				return err
 			}
-		} else if assembly.LoadPlan.Music.AudioCppSelectedSourceRecordID == "" || assembly.LoadPlan.Music.CUDA13SelectedSourceRecordID == "" {
-			return fmt.Errorf("audio.cpp music package capture is incomplete")
+		} else {
+			m := assembly.LoadPlan.Music
+			usesCUDA := audioCppPackageUsesCUDA(m.AudioCppPackageID)
+			cudaValid := (usesCUDA && strings.TrimSpace(m.CUDA13SelectedSourceRecordID) != "") ||
+				(!usesCUDA && strings.TrimSpace(m.CUDA13SelectedSourceRecordID) == "" && strings.TrimSpace(m.CUDA13DependencyID) == "" && strings.TrimSpace(m.CUDA13Root) == "")
+			if strings.TrimSpace(m.AudioCppSelectedSourceRecordID) == "" || !cudaValid {
+				return fmt.Errorf("audio.cpp music package capture is incomplete")
+			}
 		}
 		if assembly.LoadPlan.Kind == "music" && strings.TrimSpace(assembly.LoadPlan.Music.StagingWAVPath) == "" {
 			return fmt.Errorf("music generation output path is missing")
@@ -1302,6 +1399,15 @@ func localTextBehaviorSetIsCanonical(values []runtimev1.TextBehaviorKind) bool {
 	return true
 }
 
+func localFeatureContains(values []string, target string) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
+}
+
 func localFeatureSubset(values, available []string) bool {
 	set := make(map[string]struct{}, len(available))
 	for _, value := range available {
@@ -1315,7 +1421,11 @@ func localFeatureSubset(values, available []string) bool {
 	return true
 }
 
-func localRequirementPresenceByID(requirements []*runtimev1.LocalCapabilityRequirement) map[string]runtimev1.LocalCapabilityRequirementPresence {
+func audioCppPackageUsesCUDA(packageID string) bool {
+	return strings.Contains(strings.ToLower(strings.TrimSpace(packageID)), "cuda")
+}
+
+func localRequirementPresenceByID(requirements []*capabilitydriver.LocalCapabilityRequirement) map[string]runtimev1.LocalCapabilityRequirementPresence {
 	result := make(map[string]runtimev1.LocalCapabilityRequirementPresence, len(requirements))
 	for _, requirement := range requirements {
 		if requirement == nil {

@@ -10,11 +10,11 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // @nimi-authority: rule.nimi.runtime.service-operations.r042
@@ -92,8 +92,12 @@ func prepareFailedScenarioJobProjection(job *runtimev1.ScenarioJob) error {
 		detail = "scenario job failed"
 	}
 	job.ReasonDetail = detail
-	if job.GetReasonMetadata() == nil || len(job.GetReasonMetadata().GetFields()) == 0 {
-		job.ReasonMetadata = defaultScenarioJobFailureMetadata(job.GetReasonCode())
+	if job.GetDiagnostic() == nil {
+		job.Diagnostic = defaultScenarioJobFailureDiagnostic(job.GetReasonCode())
+	}
+	if job.GetInterruption().GetResubmitDisposition() == runtimev1.ExecutionResubmitDisposition_EXECUTION_RESUBMIT_DISPOSITION_OUTCOME_UNCERTAIN {
+		job.Diagnostic = cloneExecutionDiagnostic(job.GetDiagnostic())
+		job.Diagnostic.Retryable = false
 	}
 	return validateFailedScenarioJobProjection(job)
 }
@@ -108,8 +112,91 @@ func runtimeRestartExecutionInterruption() *runtimev1.ExecutionInterruption {
 	}
 }
 
-func defaultScenarioJobFailureMetadata(reasonCode runtimev1.ReasonCode) *structpb.Struct {
-	return scenarioJobReasonMetadata(grpcerr.WithReasonCode(codes.Internal, reasonCode), reasonCode)
+func defaultScenarioJobFailureDiagnostic(reasonCode runtimev1.ReasonCode) *runtimev1.ExecutionDiagnostic {
+	return scenarioJobDiagnostic(grpcerr.WithReasonCode(codes.Internal, reasonCode), reasonCode)
+}
+
+func scenarioJobDiagnostic(err error, reasonCode runtimev1.ReasonCode) *runtimev1.ExecutionDiagnostic {
+	if diag := aidiagnostic.ExtractProto(err); diag != nil {
+		return diag
+	}
+	layer := rejectionLayerForReason(reasonCode)
+	diag := aidiagnostic.ExecutionDiagnostic{
+		Layer:     layer,
+		Retryable: reasonRetryableDefault(reasonCode),
+	}
+	if metadata, ok := grpcerr.ExtractReasonMetadata(err); ok {
+		if msg := strings.TrimSpace(metadata["upstream_message"]); msg != "" {
+			diag.UpstreamMessage = msg
+		} else if msg := strings.TrimSpace(metadata["provider_message"]); msg != "" {
+			diag.UpstreamMessage = msg
+		}
+		if code := strings.TrimSpace(metadata["upstream_code"]); code != "" {
+			diag.UpstreamCode = code
+		}
+		if retryable := strings.TrimSpace(metadata["retryable"]); retryable == "true" {
+			diag.Retryable = true
+		} else if retryable == "false" {
+			diag.Retryable = false
+		}
+	}
+	return diag.ToProto()
+}
+
+func rejectionLayerForReason(reason runtimev1.ReasonCode) aidiagnostic.RejectionLayer {
+	switch reason {
+	case runtimev1.ReasonCode_AI_CONFIG_INVALID,
+		runtimev1.ReasonCode_AI_CONFIG_NOT_FOUND,
+		runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND,
+		runtimev1.ReasonCode_AI_CONNECTOR_DISABLED,
+		runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING,
+		runtimev1.ReasonCode_AI_CONNECTOR_INVALID,
+		runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED,
+		runtimev1.ReasonCode_AI_LOCAL_SELECTION_NOT_FOUND,
+		runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED,
+		runtimev1.ReasonCode_AI_LOCAL_CAPABILITY_MISMATCH,
+		runtimev1.ReasonCode_AI_MODEL_NOT_FOUND:
+		return aidiagnostic.ConfigOrRouting
+	case runtimev1.ReasonCode_AI_INPUT_INVALID,
+		runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID,
+		runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT,
+		runtimev1.ReasonCode_ARTIFACT_NOT_FOUND,
+		runtimev1.ReasonCode_ARTIFACT_FORBIDDEN,
+		runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH,
+		runtimev1.ReasonCode_ARTIFACT_TOO_LARGE:
+		return aidiagnostic.CustodyOrInput
+	case runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED:
+		return aidiagnostic.DialectSurface
+	case runtimev1.ReasonCode_AI_OUTPUT_INVALID:
+		return aidiagnostic.WireDecode
+	case runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT,
+		runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE,
+		runtimev1.ReasonCode_AI_STREAM_BROKEN,
+		runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN:
+		return aidiagnostic.Transport
+	default:
+		return aidiagnostic.UpstreamOrEngine
+	}
+}
+
+func reasonRetryableDefault(reason runtimev1.ReasonCode) bool {
+	switch reason {
+	case runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT,
+		runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE,
+		runtimev1.ReasonCode_AI_PROVIDER_RATE_LIMITED,
+		runtimev1.ReasonCode_AI_STREAM_BROKEN,
+		runtimev1.ReasonCode_AI_EXECUTION_INTERRUPTED:
+		return true
+	default:
+		return false
+	}
+}
+
+func cloneExecutionDiagnostic(diag *runtimev1.ExecutionDiagnostic) *runtimev1.ExecutionDiagnostic {
+	if diag == nil {
+		return nil
+	}
+	return proto.Clone(diag).(*runtimev1.ExecutionDiagnostic)
 }
 
 func validateFailedScenarioJobProjection(job *runtimev1.ScenarioJob) error {
@@ -141,27 +228,12 @@ func validateFailedScenarioJobProjection(job *runtimev1.ScenarioJob) error {
 	if detail := strings.TrimSpace(job.GetReasonDetail()); detail == "" || detail != job.GetReasonDetail() {
 		return fmt.Errorf("failed ScenarioJob has no canonical reason detail")
 	}
-	metadata := job.GetReasonMetadata()
-	if metadata == nil || len(metadata.GetFields()) == 0 {
-		return fmt.Errorf("failed ScenarioJob has no reason metadata")
+	if job.GetDiagnostic() == nil || job.GetDiagnostic().GetLayer() == runtimev1.RejectionLayer_REJECTION_LAYER_UNSPECIFIED {
+		return fmt.Errorf("failed ScenarioJob has no canonical diagnostic")
 	}
-	for key, value := range metadata.GetFields() {
-		if value == nil {
-			return fmt.Errorf("failed ScenarioJob reason metadata %q has no value", key)
-		}
-		switch key {
-		case "action_hint", "failure_stage":
-			stringValue, ok := value.GetKind().(*structpb.Value_StringValue)
-			if !ok || safeScenarioReasonMetadataToken(stringValue.StringValue, maxScenarioJobReasonMetadataTokenLength) != stringValue.StringValue {
-				return fmt.Errorf("failed ScenarioJob reason metadata %q is not a safe token", key)
-			}
-		case "retryable":
-			if _, ok := value.GetKind().(*structpb.Value_BoolValue); !ok {
-				return fmt.Errorf("failed ScenarioJob reason metadata %q is not boolean", key)
-			}
-		default:
-			return fmt.Errorf("failed ScenarioJob reason metadata field %q is not allowed", key)
-		}
+	if job.GetInterruption().GetResubmitDisposition() == runtimev1.ExecutionResubmitDisposition_EXECUTION_RESUBMIT_DISPOSITION_OUTCOME_UNCERTAIN &&
+		job.GetDiagnostic().GetRetryable() {
+		return fmt.Errorf("OUTCOME_UNCERTAIN ScenarioJob failure cannot mark diagnostic retryable")
 	}
 	return nil
 }
@@ -245,11 +317,15 @@ func (s *Service) finishLocalTextScenarioJobFailureWithUsage(ctx context.Context
 		job.Interruption = nil
 		if reason == runtimev1.ReasonCode_AI_EXECUTION_INTERRUPTED {
 			job.ReasonDetail = interruptedCapturedAssemblyDetail(job)
-			job.ReasonMetadata = nil
+			job.Diagnostic = defaultScenarioJobFailureDiagnostic(reason)
 			job.Interruption = runtimeRestartExecutionInterruption()
 		} else {
 			job.ReasonDetail = sanitizeScenarioJobReasonDetail(err, reason)
-			job.ReasonMetadata = scenarioJobReasonMetadata(err, reason)
+			if jobStatus == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED {
+				job.Diagnostic = nil
+			} else {
+				job.Diagnostic = scenarioJobDiagnostic(err, reason)
+			}
 		}
 	})
 }
@@ -290,18 +366,19 @@ func (s *Service) finishCloudScenarioJobFailureWithUsage(ctx context.Context, jo
 		job.Interruption = nil
 		if reason == runtimev1.ReasonCode_AI_EXECUTION_INTERRUPTED {
 			job.ReasonDetail = interruptedCapturedAssemblyDetail(job)
-			job.ReasonMetadata = nil
+			job.Diagnostic = defaultScenarioJobFailureDiagnostic(reason)
 			interruption := runtimeRestartExecutionInterruption()
 			if dispatched {
 				interruption.ResubmitDisposition = runtimev1.ExecutionResubmitDisposition_EXECUTION_RESUBMIT_DISPOSITION_OUTCOME_UNCERTAIN
+				job.Diagnostic.Retryable = false
 			}
 			job.Interruption = interruption
 		} else {
 			job.ReasonDetail = sanitizeScenarioJobReasonDetail(err, reason)
 			if jobStatus == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED {
-				job.ReasonMetadata = nil
+				job.Diagnostic = nil
 			} else {
-				job.ReasonMetadata = scenarioJobReasonMetadata(err, reason)
+				job.Diagnostic = scenarioJobDiagnostic(err, reason)
 			}
 		}
 	})

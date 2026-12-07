@@ -13,7 +13,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // A protected App that runs a committed Cloud target which can no longer
@@ -32,16 +31,11 @@ func TestProtectedLocalAppCloudTargetFailuresKeepTypedReasons(t *testing.T) {
 		CloudProviders:        map[string]nimillm.ProviderCredentials{provider: {BaseURL: server.URL, APIKey: "test-key"}},
 	})
 	store := fixture.service.connStore
-	implementation := &runtimev1.CapabilityImplementationIdentity{ImplementationId: provider, DriverId: "nimillm", DriverDialect: provider}
-	commit := func(t *testing.T, capability string, connectorRef string, target map[string]any, impl *runtimev1.CapabilityImplementationIdentity) {
+	commit := func(t *testing.T, capability string, connectorRef string, target *runtimev1.CloudModelTarget) {
 		t.Helper()
-		providerTarget, err := structpb.NewStruct(target)
-		if err != nil {
-			t.Fatal(err)
-		}
 		config := appAIConfig("app.reasons", &runtimev1.AIConfigCapabilityIntent{
 			CapabilityContract: capability, Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-				Implementation: impl, ConnectorRef: connectorRef, ProviderModelTarget: providerTarget,
+				ConnectorRef: connectorRef, Target: target,
 			}},
 		})
 		if err := overwriteAIConfigStoreForTest(context.Background(), fixture.service.aiConfigStore, "user-001", config); err != nil {
@@ -67,7 +61,7 @@ func TestProtectedLocalAppCloudTargetFailuresKeepTypedReasons(t *testing.T) {
 		_, err := fixture.service.SubmitLocalAppScenarioJob(
 			decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit),
 			&runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
-				ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "A harbor at dawn."},
+				ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "A harbor at dawn."},
 			}},
 		)
 		return err
@@ -78,17 +72,18 @@ func TestProtectedLocalAppCloudTargetFailuresKeepTypedReasons(t *testing.T) {
 			t.Fatalf("reason=%v ok=%v err=%v, want %v", reason, ok, err, want)
 		}
 	}
-	currentTarget := map[string]any{"provider": provider, "providerModelId": model, "remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId()}
+	currentTarget := cloudModelTargetForDescriptor(fixture.descriptor, "text.generate")
 
-	t.Run("catalog changed after the target was committed", func(t *testing.T) {
-		commit(t, "text.generate", fixture.connectorID, map[string]any{
-			"provider": provider, "providerModelId": model, "remoteModelCatalogId": "remote-model-catalog-before-catalog-change",
-		}, implementation)
-		expect(t, runText(), runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE)
+	t.Run("invalid wire dialect fails before dispatch", func(t *testing.T) {
+		commit(t, "text.generate", fixture.connectorID, &runtimev1.CloudModelTarget{
+			Provider: provider, ModelId: model, WireDialect: "forged.wire.dialect",
+			TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+		})
+		expect(t, runText(), runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	})
 
 	t.Run("connector disabled", func(t *testing.T) {
-		commit(t, "text.generate", fixture.connectorID, currentTarget, implementation)
+		commit(t, "text.generate", fixture.connectorID, currentTarget)
 		disabled := runtimev1.ConnectorStatus_CONNECTOR_STATUS_DISABLED
 		if _, err := store.Update(fixture.connectorID, connector.ConnectorMutations{Status: &disabled}); err != nil {
 			t.Fatal(err)
@@ -112,9 +107,7 @@ func TestProtectedLocalAppCloudTargetFailuresKeepTypedReasons(t *testing.T) {
 			t.Fatal(err)
 		}
 		descriptor := connectorModelDescriptorForAITest(t, fixture.connectorService, fixture.context, keyless.ConnectorID, model)
-		commit(t, "text.generate", keyless.ConnectorID, map[string]any{
-			"provider": provider, "providerModelId": model, "remoteModelCatalogId": descriptor.GetRemoteModelCatalogId(),
-		}, implementation)
+		commit(t, "text.generate", keyless.ConnectorID, cloudModelTargetForDescriptor(descriptor, "text.generate"))
 		expect(t, runText(), runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
 	})
 
@@ -127,13 +120,12 @@ func TestProtectedLocalAppCloudTargetFailuresKeepTypedReasons(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		retiredImpl := &runtimev1.CapabilityImplementationIdentity{ImplementationId: "hunyuan", DriverId: "nimillm", DriverDialect: "hunyuan"}
-		commit(t, "image.generate", retired.ConnectorID, map[string]any{
-			"provider": "hunyuan", "providerModelId": "hunyuan-dit", "remoteModelCatalogId": "remote-model-catalog-before-retirement",
-		}, retiredImpl)
-		// The retired provider has no Driver, so admission rejects the committed
-		// implementation before any Connector or catalog binding is attempted.
-		expect(t, runImage(), runtimev1.ReasonCode_AI_CONFIG_INVALID)
+		commit(t, "image.generate", retired.ConnectorID, &runtimev1.CloudModelTarget{
+			Provider: "hunyuan", ModelId: "hunyuan-dit",
+			TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+		})
+		// The retired provider is not admitted, so admission rejects before dispatch.
+		expect(t, runImage(), runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
 	})
 
 	if got := requests.Load(); got != 0 {
@@ -141,27 +133,24 @@ func TestProtectedLocalAppCloudTargetFailuresKeepTypedReasons(t *testing.T) {
 	}
 }
 
-func TestProtectedLocalAppCommittedCloudEmbeddingWithoutFixedDimensionFailsBeforeDispatch(t *testing.T) {
+// Unlisted Cloud embedding models without a static catalog fixed dimension
+// project READY/UNVERIFIED and execute via dynamic vector-width validation
+// (Memory embeddings keep fixed-dimension enforcement in memory_embedding_execution_test.go).
+func TestProtectedLocalAppCommittedCloudEmbeddingWithoutFixedDimensionUsesDynamicWidth(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		requests.Add(1)
-		w.WriteHeader(http.StatusInternalServerError)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"embedding":{"values":[0.25,0.5,0.75]}}`))
 	}))
 	defer server.Close()
 	fixture := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-embedding-2-preview", server.URL, Config{AllowLoopbackEndpoint: true})
-	target, err := structpb.NewStruct(map[string]any{
-		"provider": "gemini", "providerModelId": fixture.descriptor.GetProviderModelId(),
-		"remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	const appID = "app.embed-width"
 	config := appAIConfig(appID, &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.embed",
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-			Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "gemini", DriverId: "nimillm", DriverDialect: "gemini"},
-			ConnectorRef:   fixture.connectorID, ProviderModelTarget: target,
+			ConnectorRef: fixture.connectorID,
+			Target:       cloudModelTargetForDescriptor(fixture.descriptor, "text.embed"),
 		}},
 	})
 	if err := overwriteAIConfigStoreForTest(context.Background(), fixture.service.aiConfigStore, "user-001", config); err != nil {
@@ -175,22 +164,25 @@ func TestProtectedLocalAppCommittedCloudEmbeddingWithoutFixedDimensionFailsBefor
 		t.Fatalf("committed Cloud embedding selection = %+v, %v", read, err)
 	}
 	selection := read.GetEffectiveSelections()[0]
-	if selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED ||
-		len(selection.GetReasons()) != 1 || selection.GetReasons()[0] != runtimev1.ReasonCode_CAPABILITY_CATALOG_MISMATCH.String() {
-		t.Fatalf("unverified-width committed selection = %+v", selection)
+	if selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY ||
+		selection.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
+		t.Fatalf("unverified-width committed selection = %+v, want READY/UNVERIFIED", selection)
 	}
 	ctx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{
 		AccountID: "user-001", AppID: appID, RegisteredAppSubject: "app-subject-embed-width",
 		Operation:      accountservice.LocalAppOperationScenarioExecute,
 		AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDScenarioExecute,
 	})
-	_, err = fixture.service.ExecuteLocalAppScenario(ctx, &runtimev1.ExecuteLocalAppScenarioRequest{
-		Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: &runtimev1.LocalAppTextEmbedScenarioSpec{Inputs: []string{"hello"}}},
+	resp, err := fixture.service.ExecuteLocalAppScenario(ctx, &runtimev1.ExecuteLocalAppScenarioRequest{
+		Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"hello"}}},
 	})
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_CAPABILITY_CATALOG_MISMATCH {
-		t.Fatalf("committed Cloud embedding reason=%v present=%v err=%v", reason, ok, err)
+	if err != nil {
+		t.Fatalf("unverified-width Cloud embedding failed: %v", err)
 	}
-	if requests.Load() != 0 {
-		t.Fatalf("unverified-width Cloud embedding dispatched %d provider requests", requests.Load())
+	if got := len(resp.GetTextEmbed().GetVectors()); got != 1 || len(resp.GetTextEmbed().GetVectors()[0].GetValues()) != 3 {
+		t.Fatalf("unexpected dynamic-width embedding output: %+v", resp.GetTextEmbed())
+	}
+	if requests.Load() != 1 {
+		t.Fatalf("unverified-width Cloud embedding dispatched %d provider requests, want 1", requests.Load())
 	}
 }

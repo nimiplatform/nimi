@@ -200,7 +200,7 @@ func (s *Service) completeImmediateScenarioJob(
 		func(job *runtimev1.ScenarioJob) {
 			job.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 			job.ReasonDetail = ""
-			job.ReasonMetadata = nil
+			job.Diagnostic = nil
 			job.ProgressPercent = 100
 			job.Artifacts = cloneScenarioArtifacts(artifacts)
 			job.Usage = usage

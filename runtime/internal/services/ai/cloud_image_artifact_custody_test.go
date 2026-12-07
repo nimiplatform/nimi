@@ -20,29 +20,10 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
-	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/codes"
 )
-
-func readCapturedJobBodyBytesForTest(t *testing.T, svc *Service, jobID string, ref *nimillm.CapturedMediaReference) []byte {
-	t.Helper()
-	if ref == nil {
-		t.Fatal("captured media reference is nil")
-	}
-	if len(ref.Bytes) != 0 {
-		t.Fatalf("captured media reference %q retained inline bytes (%d) instead of JobBodyStore metadata", ref.ArtifactID, len(ref.Bytes))
-	}
-	if ref.JobBodyID == "" {
-		t.Fatalf("captured media reference %q missing JobBodyID", ref.ArtifactID)
-	}
-	data, err := svc.openVerifiedCloudInputBody(context.Background(), jobID, ref.JobBodyID, ref.MIMEType, ref.SHA256, ref.SizeBytes)
-	if err != nil {
-		t.Fatalf("openVerifiedCloudInputBody(%q, %q): %v", jobID, ref.JobBodyID, err)
-	}
-	return data
-}
 
 func cloudImageArtifactFixture(t *testing.T) (managedCloudScenarioTestFixture, context.Context) {
 	return cloudImageArtifactProviderFixture(t, "gemini", "gemini-3.1-flash-image", "https://generativelanguage.googleapis.com/v1beta")
@@ -51,10 +32,12 @@ func cloudImageArtifactFixture(t *testing.T) (managedCloudScenarioTestFixture, c
 func cloudImageArtifactProviderFixture(t *testing.T, provider, model, endpoint string) (managedCloudScenarioTestFixture, context.Context) {
 	t.Helper()
 	f := newManagedCloudScenarioTestFixture(t, provider, model, endpoint, Config{})
-	intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
-	intent.CapabilityContract = "image.generate"
-	intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{
-		ImplementationId: "cloud.image.generate." + provider, DriverId: "nimi.runtime.driver." + provider, DriverDialect: "provider/media-v1",
+	intent := &runtimev1.AIConfigCapabilityIntent{
+		CapabilityContract: "image.generate",
+		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+			ConnectorRef: f.connectorID,
+			Target:       cloudModelTargetForDescriptor(f.descriptor, "image.generate"),
+		}},
 	}
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("nimi.realm-persona-studio", intent)); err != nil {
 		t.Fatal(err)
@@ -84,7 +67,10 @@ func TestCloudOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.
 			owner := &runtimeartifact.ArtifactOwner{SubjectUserID: "user-001", RegisteredAppSubject: "protected-app-principal", AppID: "nimi.realm-persona-studio"}
 			putImageArtifactRecordForTest(t, f.service, "owned-image", owner, "image/png", payload)
 			response, err := f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
-				ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "make the bag green", ReferenceImageArtifactId: "owned-image"},
+				ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+					Prompt: "make the bag green",
+					Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "owned-image")},
+				},
 			}})
 			if err != nil {
 				t.Fatal(err)
@@ -95,14 +81,20 @@ func TestCloudOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.
 			if !ok || assembly == nil {
 				t.Fatal("Job lacks durable Cloud capture")
 			}
-			if got := assembly.ImageReference; got == nil || got.ArtifactID != "owned-image" || len(got.Bytes) != 0 || got.JobBodyID == "" || got.SizeBytes != int64(len(payload)) || got.MIMEType != "image/png" {
-				t.Fatalf("image capture=%+v", got)
+			refs := cloudInputsForSlot(assembly, cloudSlotImageReference)
+			if len(refs) != 1 || refs[0].ArtifactID != "owned-image" || refs[0].MIMEType != "image/png" || refs[0].CustodyBodyID == "" {
+				t.Fatalf("image capture=%+v", refs)
 			}
-			if gotBytes := readCapturedJobBodyBytesForTest(t, f.service, jobID, assembly.ImageReference); string(gotBytes) != string(payload) {
-				t.Fatal("JobBodyStore image content mismatch")
+			media, err := f.service.openResolvedAssemblyMedia(jobID, "cloud", assembly.Inputs, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			capturedBytes, err := media.Bytes(context.Background(), refs[0])
+			if err != nil || string(capturedBytes) != string(payload) {
+				t.Fatalf("image capture bytes err=%v", err)
 			}
 			// The input custody store no longer has the original record. Rehydrating the
-			// execution must use the durable snapshot and private JobBodyStore, never look up mutable input truth.
+			// execution must use the durable JobBodyStore snapshot, never look up mutable input truth.
 			if err := f.service.runtimeArtifacts.Delete("owned-image"); err != nil {
 				t.Fatal(err)
 			}
@@ -115,15 +107,18 @@ func TestCloudOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(effective.resolvedAssembly.ImageReference.Bytes) != 0 || effective.resolvedAssembly.ImageReference.JobBodyID != assembly.ImageReference.JobBodyID {
-				t.Fatal("reopened metadata changed")
+			reopenedMedia, err := f.service.openResolvedAssemblyMedia(jobID, "cloud", effective.resolvedAssembly.Inputs, nil)
+			if err != nil {
+				t.Fatal(err)
 			}
-			if gotBytes := readCapturedJobBodyBytesForTest(t, f.service, jobID, effective.resolvedAssembly.ImageReference); string(gotBytes) != string(payload) {
-				t.Fatal("reopened JobBodyStore content changed")
+			gotBytes, err := reopenedMedia.Bytes(context.Background(), refs[0])
+			if err != nil || string(gotBytes) != string(payload) {
+				t.Fatalf("reopened content changed: err=%v", err)
 			}
-			effective.resolvedAssembly.ImageReference.JobBodyID = "tampered-body-id"
-			if retained.ImageReference.JobBodyID != assembly.ImageReference.JobBodyID {
-				t.Fatal("restored metadata aliases stored capture")
+			gotBytes[0] ^= 0xff
+			gotBytesAgain, err := reopenedMedia.Bytes(context.Background(), refs[0])
+			if err != nil || string(gotBytesAgain) != string(payload) {
+				t.Fatalf("restored content aliases stored capture: err=%v", err)
 			}
 			closeOnce(host.release)
 			terminal := waitForScenarioJobTerminalForLocalTextTest(t, f.service, response.GetJob().GetJobId())
@@ -155,7 +150,10 @@ func TestCloudOwnedImageRejectsForeignAndWrongMimeBeforeJob(t *testing.T) {
 				{"truncated-image", codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH},
 			} {
 				response, err := f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
-					ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "edit", ReferenceImageArtifactId: tc.id},
+					ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+						Prompt: "edit",
+						Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, tc.id)},
+					},
 				}})
 				if response != nil {
 					t.Fatalf("rejected image returned Job: %v", response)
@@ -202,7 +200,10 @@ func TestCloudActionLookupAvoidsRecaptureWithoutWholeRowReservation(t *testing.T
 	owner := &runtimeartifact.ArtifactOwner{SubjectUserID: "user-001", RegisteredAppSubject: "protected-app-principal", AppID: "nimi.realm-persona-studio"}
 	putImageArtifactRecordForTest(t, f.service, "owned-image", owner, "image/png", l1CarrierPNGBytes(t))
 	request := func(id string) *runtimev1.SubmitLocalAppScenarioJobRequest {
-		return &runtimev1.SubmitLocalAppScenarioJobRequest{ClientSubmissionId: id, Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "edit", ReferenceImageArtifactId: "owned-image"}}}
+		return &runtimev1.SubmitLocalAppScenarioJobRequest{ClientSubmissionId: id, Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+			Prompt: "edit",
+			Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "owned-image")},
+		}}}
 	}
 	first, err := f.service.SubmitLocalAppScenarioJob(ctx, request("first-action"))
 	if err != nil {
@@ -236,7 +237,13 @@ func TestCloudActionLookupAvoidsRecaptureWithoutWholeRowReservation(t *testing.T
 }
 
 func TestCloudOrderedOwnedImagesCaptureAndRecovery(t *testing.T) {
-	f, ctx := cloudImageArtifactFixture(t)
+	for _, model := range []string{"gemini-3.1-flash-image", "gemini-3-pro-image"} {
+		t.Run(model, func(t *testing.T) { testCloudOrderedOwnedImagesCaptureAndRecovery(t, model) })
+	}
+}
+
+func testCloudOrderedOwnedImagesCaptureAndRecovery(t *testing.T, model string) {
+	f, ctx := cloudImageArtifactProviderFixture(t, "gemini", model, "https://generativelanguage.googleapis.com/v1beta")
 	store, err := newScenarioJobStoreForLocalStatePath(filepath.Join(t.TempDir(), "jobs.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -247,16 +254,25 @@ func TestCloudOrderedOwnedImagesCaptureAndRecovery(t *testing.T) {
 	t.Cleanup(func() { closeOnce(host.release) })
 	owner := &runtimeartifact.ArtifactOwner{SubjectUserID: "user-001", RegisteredAppSubject: "protected-app-principal", AppID: "nimi.realm-persona-studio"}
 	payload := l1CarrierPNGBytes(t)
-	for _, id := range []string{"first", "second"} {
+	for _, id := range []string{"first", "second", "third"} {
 		putImageArtifactRecordForTest(t, f.service, id, owner, "image/png", payload)
 	}
 	foreign := *owner
 	foreign.RegisteredAppSubject = "other-app"
 	putImageArtifactRecordForTest(t, f.service, "foreign", &foreign, "image/png", payload)
+	gif, err := base64.StdEncoding.DecodeString("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	putImageArtifactRecordForTest(t, f.service, "gif-portrait", owner, "image/gif", gif)
 	submit := func(ids ...string) (*runtimev1.SubmitLocalAppScenarioJobResponse, error) {
+		inputs := make([]*runtimev1.MediaInputItem, 0, len(ids))
+		for _, id := range ids {
+			inputs = append(inputs, mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, id))
+		}
 		return f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{
-			Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{
-				Prompt: "combine both references", ReferenceImageArtifactIds: ids,
+			Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt: "combine both references", Inputs: inputs,
 			}},
 		})
 	}
@@ -265,17 +281,33 @@ func TestCloudOrderedOwnedImagesCaptureAndRecovery(t *testing.T) {
 		t.Fatal("foreign second reference produced a job")
 	}
 	assertLocalAppTextCandidateError(t, err, codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
-	response, err = submit("second", "first")
+	response, err = submit("gif-portrait", "second")
+	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+	if response != nil || len(store.jobs) != 0 {
+		t.Fatal("an unsupported GIF reference produced a Job")
+	}
+	tooMany := make([]string, 65)
+	for i := range tooMany {
+		tooMany[i] = "first"
+	}
+	response, err = submit(tooMany...)
+	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+	if response != nil || len(store.jobs) != 0 {
+		t.Fatal("excessive reference count published a Job")
+	}
+	order := []string{"third", "first", "second"}
+	response, err = submit(order...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	<-host.started
-	for _, id := range []string{"first", "second"} {
+	for _, id := range order {
 		if err := f.service.runtimeArtifacts.Delete(id); err != nil {
 			t.Fatal(err)
 		}
 	}
-	retained, ok := cloneScenarioJobStoreForReopenTest(t, store).cloudResolvedAssembly(response.GetJob().GetJobId())
+	jobID := response.GetJob().GetJobId()
+	retained, ok := cloneScenarioJobStoreForReopenTest(t, store).cloudResolvedAssembly(jobID)
 	if !ok {
 		t.Fatal("missing durable capture")
 	}
@@ -283,19 +315,29 @@ func TestCloudOrderedOwnedImagesCaptureAndRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	refs := effective.resolvedAssembly.OrderedImageReferences
-	if len(refs) != 2 || refs[0].ArtifactID != "second" || refs[1].ArtifactID != "first" || len(refs[1].Bytes) != 0 || refs[1].JobBodyID == "" {
-		t.Fatal("recovered images differ from the ordered inputs")
+	refs := cloudInputsForSlot(effective.resolvedAssembly, cloudSlotOrderedImageReference)
+	if len(refs) != len(order) {
+		t.Fatal("incomplete recovered references")
 	}
-	if gotBytes := readCapturedJobBodyBytesForTest(t, f.service, response.GetJob().GetJobId(), &refs[1]); string(gotBytes) != string(payload) {
-		t.Fatal("recovered JobBodyStore image bytes differ from input")
+	reopenedMedia, err := f.service.openResolvedAssemblyMedia(jobID, "cloud", effective.resolvedAssembly.Inputs, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	retained.OrderedImageReferences[0], retained.OrderedImageReferences[1] = retained.OrderedImageReferences[1], retained.OrderedImageReferences[0]
+	for idx, reference := range refs {
+		gotBytes, err := reopenedMedia.Bytes(context.Background(), reference)
+		if err != nil || reference.ArtifactID != order[idx] || string(gotBytes) != string(payload) {
+			t.Fatalf("recovered reference %d differs from the ordered input: err=%v", idx, err)
+		}
+	}
+	retained.Inputs[0], retained.Inputs[1] = retained.Inputs[1], retained.Inputs[0]
 	if _, err := f.service.cloudMediaEffectiveInputsFromResolvedAssembly(retained); err == nil {
 		t.Fatal("accepted reordered capture")
 	}
 	closeOnce(host.release)
-	waitForScenarioJobTerminalForLocalTextTest(t, f.service, response.GetJob().GetJobId())
+	if terminal := waitForScenarioJobTerminalForLocalTextTest(t, f.service, jobID); terminal.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
+		t.Fatalf("ordered image job failed: %v", terminal)
+	}
+	waitCompletedScenarioJobCleanup(t, f.service, jobID)
 }
 
 func distinctLargePNGForTest(t *testing.T, seed int64, side int) []byte {
@@ -401,10 +443,12 @@ func TestGemini14ImageAsyncJobUsesJobBodyStoreKeepsJournalTinyAndCleansUp(t *tes
 	t.Cleanup(func() { closeOnce(providerGate) })
 
 	f := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-3.1-flash-image", server.URL+"/v1beta", Config{AllowLoopbackEndpoint: true})
-	intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
-	intent.CapabilityContract = "image.generate"
-	intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{
-		ImplementationId: "cloud.image.generate.gemini", DriverId: "nimi.runtime.driver.gemini", DriverDialect: "provider/media-v1",
+	intent := &runtimev1.AIConfigCapabilityIntent{
+		CapabilityContract: "image.generate",
+		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+			ConnectorRef: f.connectorID,
+			Target:       cloudModelTargetForDescriptor(f.descriptor, "image.generate"),
+		}},
 	}
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("nimi.realm-persona-studio", intent)); err != nil {
 		t.Fatal(err)
@@ -430,16 +474,18 @@ func TestGemini14ImageAsyncJobUsesJobBodyStoreKeepsJournalTinyAndCleansUp(t *tes
 
 	owner := &runtimeartifact.ArtifactOwner{SubjectUserID: "user-001", RegisteredAppSubject: "protected-app-principal", AppID: "nimi.realm-persona-studio"}
 	inputIDs := make([]string, imageCount)
+	mediaInputs := make([]*runtimev1.MediaInputItem, 0, imageCount)
 	for i := 0; i < imageCount; i++ {
 		inputIDs[i] = "gemini-ref-" + string(rune('a'+i))
 		putImageArtifactRecordForTest(t, f.service, inputIDs[i], owner, "image/png", rawImages[i])
+		mediaInputs = append(mediaInputs, mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, inputIDs[i]))
 	}
 
 	resp, err := f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{
 		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
-			ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{
-				Prompt:                    "combine all 14 references",
-				ReferenceImageArtifactIds: inputIDs,
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt: "combine all 14 references",
+				Inputs: mediaInputs,
 			},
 		},
 	})
@@ -472,19 +518,20 @@ func TestGemini14ImageAsyncJobUsesJobBodyStoreKeepsJournalTinyAndCleansUp(t *tes
 
 	// 3. Verify metadata-only storage, private visibility, and Runtime restart survival.
 	assembly, ok := jobStore.cloudResolvedAssembly(jobID)
-	if !ok || len(assembly.OrderedImageReferences) != imageCount {
-		t.Fatalf("expected %d OrderedImageReferences, got %d", imageCount, len(assembly.OrderedImageReferences))
+	refs := cloudInputsForSlot(assembly, cloudSlotOrderedImageReference)
+	if !ok || len(refs) != imageCount {
+		t.Fatalf("expected %d ordered image references, got %d", imageCount, len(refs))
 	}
 	jobBodyIDs := make([]string, imageCount)
-	for i, ref := range assembly.OrderedImageReferences {
-		if len(ref.Bytes) != 0 || ref.JobBodyID == "" || ref.SizeBytes != int64(len(rawImages[i])) {
+	for i, ref := range refs {
+		if ref.CustodyBodyID == "" || ref.SizeBytes != int64(len(rawImages[i])) {
 			t.Fatalf("ref[%d] not stored via JobBodyStore metadata: %+v", i, ref)
 		}
-		jobBodyIDs[i] = ref.JobBodyID
+		jobBodyIDs[i] = ref.CustodyBodyID
 		// Private input bodies MUST NOT be publicly readable via Store.Open.
-		if src, visible := diskBodies.Open(context.Background(), ref.JobBodyID); visible {
+		if src, visible := diskBodies.Open(context.Background(), ref.CustodyBodyID); visible {
 			_ = src.Body.Close()
-			t.Fatalf("private input body %q leaked to public Store.Open", ref.JobBodyID)
+			t.Fatalf("private input body %q leaked to public Store.Open", ref.CustodyBodyID)
 		}
 	}
 
@@ -496,18 +543,22 @@ func TestGemini14ImageAsyncJobUsesJobBodyStoreKeepsJournalTinyAndCleansUp(t *tes
 	}
 	reopenedJobs := cloneScenarioJobStoreForReopenTest(t, jobStore)
 	reopenedAssembly, ok := reopenedJobs.cloudResolvedAssembly(jobID)
-	if !ok || len(reopenedAssembly.OrderedImageReferences) != imageCount {
-		t.Fatalf("reopened snapshot lost OrderedImageReferences: ok=%v", ok)
+	reopenedRefs := cloudInputsForSlot(reopenedAssembly, cloudSlotOrderedImageReference)
+	if !ok || len(reopenedRefs) != imageCount {
+		t.Fatalf("reopened snapshot lost ordered image references: ok=%v got=%d", ok, len(reopenedRefs))
 	}
 	reopenedSvc := &Service{
-		scenarioJobs:      reopenedJobs,
-		runtimeArtifacts:  reopenedDisk,
-		cloudMediaDrivers: f.service.cloudMediaDrivers,
+		scenarioJobs:     reopenedJobs,
+		runtimeArtifacts: reopenedDisk,
+	}
+	reopenedMedia, err := reopenedSvc.openResolvedAssemblyMedia(jobID, "cloud", reopenedAssembly.Inputs, nil)
+	if err != nil {
+		t.Fatalf("openResolvedAssemblyMedia(reopened): %v", err)
 	}
 	for i, bodyID := range jobBodyIDs {
-		got := readCapturedJobBodyBytesForTest(t, reopenedSvc, jobID, &reopenedAssembly.OrderedImageReferences[i])
-		if !bytes.Equal(got, rawImages[i]) {
-			t.Fatalf("reopened DiskStore input body %q bytes diverged after caller Delete", bodyID)
+		got, err := reopenedMedia.Bytes(context.Background(), reopenedRefs[i])
+		if err != nil || !bytes.Equal(got, rawImages[i]) {
+			t.Fatalf("reopened DiskStore input body %q bytes diverged after caller Delete: err=%v", bodyID, err)
 		}
 	}
 
@@ -568,9 +619,9 @@ func TestCloudJobBodyStoreTamperedInputFailsClosedAtDispatchAndReconcilesOrphans
 
 	resp, err := f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{
 		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
-			ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{
-				Prompt:                   "tamper test",
-				ReferenceImageArtifactId: "owned-image",
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt: "tamper test",
+				Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "owned-image")},
 			},
 		},
 	})
@@ -581,7 +632,8 @@ func TestCloudJobBodyStoreTamperedInputFailsClosedAtDispatchAndReconcilesOrphans
 	jobID := resp.GetJob().GetJobId()
 
 	assembly, ok := jobStore.cloudResolvedAssembly(jobID)
-	if !ok || assembly.ImageReference == nil || !assembly.ImageReference.HasJobBody() {
+	refs := cloudInputsForSlot(assembly, cloudSlotImageReference)
+	if !ok || len(refs) != 1 || refs[0].CustodyBodyID == "" {
 		t.Fatal("missing JobBodyStore image reference")
 	}
 	effective, err := f.service.cloudMediaEffectiveInputsFromResolvedAssembly(assembly)
@@ -617,7 +669,12 @@ func TestCloudJobBodyStoreTamperedInputFailsClosedAtDispatchAndReconcilesOrphans
 	}
 
 	// Materialization MUST fail closed on SHA-256 verification before dispatch!
-	if _, err := f.service.materializeCloudMediaInputReferences(context.Background(), effective); err == nil {
+	tamperedMedia, _, err := f.service.openCloudMediaResolvedInputs(effective)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tamperedMedia.Close() }()
+	if _, err := tamperedMedia.Bytes(context.Background(), effective.resolvedAssembly.Inputs[0]); err == nil {
 		t.Fatal("tampered JobBodyStore input passed SHA-256 verification at dispatch")
 	}
 

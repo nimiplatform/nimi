@@ -87,12 +87,8 @@ func TestPikaProtectedVideoExactOperations(t *testing.T) {
 					if r.URL.Path != "/proxy/anthropic/v1/media/"+tc.model || b["prompt"] != "A blue cup" || b["resolution"] != "1080p" || b["seed"] != float64(0) || b["model"] != nil || b["content"] != nil {
 						t.Error("operation or canonical controls lost", r.URL.Path, b)
 					}
-					if flex {
-						if b["duration"] != float64(5) || b["duration_s"] != nil || b["rewrite"] != false || b["output_mode"] != "video" {
-							t.Error("Flex native controls", b)
-						}
-					} else if b["duration_s"] != float64(5) || b["duration"] != nil || b["rewrite"] != nil {
-						t.Error("2.5 native controls", b)
+					if b["duration_s"] != float64(5) || b["duration"] != nil || b["rewrite"] != nil {
+						t.Error("pika.video wire controls", b)
 					}
 					if ratio != "" && b["aspect_ratio"] != ratio {
 						t.Error("catalog-declared ratio was lost", b["aspect_ratio"])
@@ -149,26 +145,26 @@ func TestPikaProtectedVideoExactOperations(t *testing.T) {
 			f.service.requireJobWorkAuthority = true
 			intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 			intent.CapabilityContract = "video.generate"
-			intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.video.generate.pika", DriverId: "nimi.runtime.driver.pika", DriverDialect: "provider/media-v1"}
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.pika", intent)); err != nil {
 				t.Fatal(err)
 			}
 			decision := func(op accountservice.LocalAppOperation, cap string) context.Context {
 				return accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.pika", RegisteredAppSubject: "pika-subject", Operation: op, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: cap})
 			}
-			s := &runtimev1.LocalAppVideoGenerateJobSpec{Mode: tc.mode, Prompt: "A blue cup", Options: &runtimev1.LocalAppVideoGenerationOptions{DurationSec: proto.Int32(5), Resolution: "1080p", Seed: proto.Int64(0)}}
+			s := &runtimev1.VideoGenerateScenarioSpec{Mode: tc.mode, Prompt: "A blue cup", Options: &runtimev1.VideoGenerationOptions{DurationSeconds: proto.Int32(5), Resolution: "1080p", Seed: proto.Int64(0)}}
 			s.Options.Ratio = ratio
-			frame := func(role runtimev1.VideoContentRole, uri string) *runtimev1.VideoContentItem {
-				return &runtimev1.VideoContentItem{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_IMAGE_URL, Role: role, ImageUrl: &runtimev1.VideoContentImageURL{Url: uri}}
-			}
 			if tc.mode == runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME || tc.mode == runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST {
-				s.Content = append(s.Content, frame(runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME, "https://example.com/first.png"))
+				s.Inputs = append(s.Inputs, mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/first.png"))
 				if tc.mode == runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST {
-					s.Content = append(s.Content, frame(runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_LAST_FRAME, "https://example.com/last.png"))
+					s.Inputs = append(s.Inputs, mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_LAST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/last.png"))
 				}
 			}
 			if tc.mode == runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE {
-				s.Content = []*runtimev1.VideoContentItem{{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_VIDEO_URL, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_VIDEO, VideoUrl: &runtimev1.VideoContentVideoURL{Url: "https://example.com/reference.mp4"}}, frame(runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE, "https://example.com/reference.png"), {Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_AUDIO_URL, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_AUDIO, AudioUrl: &runtimev1.VideoContentAudioURL{Url: "https://example.com/reference.mp3"}}}
+				s.Inputs = []*runtimev1.MediaInputItem{
+					mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_VIDEO, "https://example.com/reference.mp4"),
+					mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/reference.png"),
+					mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "https://example.com/reference.mp3"),
+				}
 			}
 			request := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: s}}
 			bad := proto.Clone(request).(*runtimev1.SubmitLocalAppScenarioJobRequest)

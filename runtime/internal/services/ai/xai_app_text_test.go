@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -19,14 +18,14 @@ func TestXAIProtectedTextUsesNativeResponsesAndOwnedImageToolRoundTrip(t *testin
 		t.Run(map[bool]string{false: "sync", true: "stream"}[stream], func(t *testing.T) {
 			calls := 0
 			source := l1CarrierPNGBytes(t)
-			f, decision := nativeReasoningAppFixture(t, "xai", capabilitydriver.XAIGrok47Model, func(w http.ResponseWriter, r *http.Request) {
+			f, decision := nativeReasoningAppFixture(t, "xai", "grok-4.7", func(w http.ResponseWriter, r *http.Request) {
 				calls++
 				var body map[string]any
 				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 					t.Error(err)
 					return
 				}
-				if r.URL.Path != "/v1/responses" || body["model"] != capabilitydriver.XAIGrok47Model || body["stream"] != true || body["store"] != false || body["max_output_tokens"] != nil {
+				if r.URL.Path != "/v1/responses" || body["model"] != "grok-4.7" || body["stream"] != true || body["store"] != false || body["max_output_tokens"] != nil {
 					t.Errorf("wrong xAI transport: %s %+v", r.URL.Path, body)
 				}
 				tool := body["tools"].([]any)[0].(map[string]any)
@@ -48,7 +47,7 @@ func TestXAIProtectedTextUsesNativeResponsesAndOwnedImageToolRoundTrip(t *testin
 				} else {
 					output = append(output, openAIResponsesText("answer", `{"answer":19}`))
 				}
-				writeAzureResponses(t, w, capabilitydriver.XAIGrok47Model, output)
+				writeAzureResponses(t, w, "grok-4.7", output)
 			})
 			uploaded, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{Bytes: source, MimeType: "image/png"})
 			if err != nil {
@@ -107,7 +106,7 @@ func TestXAIProtectedTextUsesNativeResponsesAndOwnedImageToolRoundTrip(t *testin
 			if calls != 2 || len(second) != 2 || second[1].GetText().GetText() != `{"answer":19}` {
 				t.Fatalf("round trip %v calls=%d", second, calls)
 			}
-			first[0].GetReasoningContinuity().Kind = capabilitydriver.OpenAIResponsesContinuityKind
+			first[0].GetReasoningContinuity().Kind = "openai.responses.encrypted-reasoning"
 			_, err = f.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: request}})
 			if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_REASONING_CONTINUITY_INVALID || calls != 2 {
 				t.Fatalf("foreign carrier dispatched: %v calls=%d", err, calls)

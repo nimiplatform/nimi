@@ -5,7 +5,8 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 )
 
 func TestScenarioRequiredCapabilitiesUseCanonicalTokens(t *testing.T) {
@@ -35,13 +36,13 @@ func TestScenarioRequiredCapabilitiesUseCanonicalTokens(t *testing.T) {
 }
 
 func TestCloudMediaDriverOwnsProviderCapabilityAndDialectResolution(t *testing.T) {
-	if got := capabilitydriver.ResolveCloudMediaAdapter("worldlabs", "world.generate"); got != capabilitydriver.CloudMediaAdapterWorldLabsNative {
-		t.Fatalf("worldlabs world Driver adapter=%q", got)
+	if got, ok := connector.ResolveProviderWireDialect("worldlabs", "world.generate", ""); !ok || got != nimillm.DialectWorldLabsWorlds {
+		t.Fatalf("worldlabs world dialect=(%q,%v)", got, ok)
 	}
-	if got := capabilitydriver.ResolveCloudMediaAdapter("dashscope", "audio.synthesize"); got != capabilitydriver.CloudMediaAdapterAlibabaNative {
-		t.Fatalf("dashscope TTS Driver adapter=%q", got)
+	if got, ok := connector.ResolveProviderWireDialect("dashscope", "audio.synthesize", ""); !ok || got != nimillm.DialectDashScopeTTS {
+		t.Fatalf("dashscope TTS dialect=(%q,%v)", got, ok)
 	}
-	if got := capabilitydriver.ResolveCloudMediaAdapter("anthropic", "image.generate"); got != "" {
-		t.Fatalf("unsupported media capability gained adapter=%q", got)
+	if got, ok := connector.ResolveProviderWireDialect("anthropic", "image.generate", ""); ok || got != "" {
+		t.Fatalf("unsupported media capability gained dialect=(%q,%v)", got, ok)
 	}
 }

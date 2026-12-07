@@ -5,7 +5,6 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func cloneInputCleanup(value *nimillm.InputCleanupResult) *nimillm.InputCleanupResult {
@@ -105,19 +104,27 @@ func validateInputCleanupRecord(record *scenarioJobRecord) error {
 
 func projectInputCleanup(job *runtimev1.ScenarioJob, record *scenarioJobRecord) {
 	value := record.inputCleanup
-	if value == nil {
+	if job == nil || value == nil {
 		return
 	}
-	if job.ReasonMetadata == nil {
-		job.ReasonMetadata = &structpb.Struct{Fields: map[string]*structpb.Value{}}
+	scope := "oss_input_cleanup"
+	if record.cloudAssembly != nil && record.cloudAssembly.Connector.Provider == "pika" {
+		scope = "provider_input_cleanup"
 	}
-	if job.ReasonMetadata.Fields == nil {
-		job.ReasonMetadata.Fields = map[string]*structpb.Value{}
+	var state runtimev1.InputCleanupState
+	switch value.State {
+	case "not_required":
+		state = runtimev1.InputCleanupState_INPUT_CLEANUP_STATE_NOT_REQUIRED
+	case "deleted":
+		state = runtimev1.InputCleanupState_INPUT_CLEANUP_STATE_DELETED
+	case "unconfirmed":
+		state = runtimev1.InputCleanupState_INPUT_CLEANUP_STATE_UNCONFIRMED
+	case "failed":
+		state = runtimev1.InputCleanupState_INPUT_CLEANUP_STATE_FAILED
 	}
-	prefix := "oss_input_cleanup"
-	if record.cloudAssembly.Connector.Provider == "pika" {
-		prefix = "provider_input_cleanup"
+	job.InputCleanup = &runtimev1.InputCleanupDisposition{
+		Scope:      scope,
+		State:      state,
+		ReasonCode: value.ReasonCode,
 	}
-	job.ReasonMetadata.Fields[prefix] = structpb.NewStringValue(value.State)
-	job.ReasonMetadata.Fields[prefix+"_reason"] = structpb.NewStringValue(value.ReasonCode.String())
 }

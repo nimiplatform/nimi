@@ -17,6 +17,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec/ollama"
@@ -403,17 +404,40 @@ func TestExternalTextEmbedAndDigestSpaceID(t *testing.T) {
 			TextEmbed: &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"alpha", "beta"}},
 		}},
 	}
-	for _, spec := range []*runtimev1.TextEmbedScenarioSpec{
-		{Inputs: []string{"x"}, Dimensions: proto.Uint32(2)},
-		{Inputs: []string{"x"}, Purpose: runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_QUERY},
-	} {
-		testReq := proto.Clone(req).(*runtimev1.ExecuteScenarioRequest)
-		testReq.Spec.GetTextEmbed().Dimensions = spec.Dimensions
-		testReq.Spec.GetTextEmbed().Purpose = spec.Purpose
-		if _, err := svc.ExecuteScenario(ctx, testReq); err == nil {
-			t.Fatal("unmapped embedding control accepted")
-		}
+	// Contract: Purpose stays unsupported, while explicit Dimensions is supported and propagated on EmbedCapture.
+	purposeReq := proto.Clone(req).(*runtimev1.ExecuteScenarioRequest)
+	purposeReq.Spec.GetTextEmbed().Purpose = runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_QUERY
+	if _, err := svc.ExecuteScenario(ctx, purposeReq); err == nil {
+		t.Fatal("unmapped embedding purpose accepted")
 	}
+
+	origEmbedFn := adapter.embedFn
+	var seenRequestedDims int
+	adapter.embedFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.EmbedCapture) (externalexec.EmbedOutcome, error) {
+		if cap.Dimensions != nil {
+			seenRequestedDims = *cap.Dimensions
+		}
+		if cap.ExpectedDimensions != 2 {
+			t.Errorf("explicit Dimensions ExpectedDimensions = %d, want 2", cap.ExpectedDimensions)
+		}
+		return externalexec.EmbedOutcome{
+			Vectors:       [][]float64{{0.1, 0.2}},
+			Dimensions:    2,
+			ModelResolved: cap.ModelName,
+			ModelDigest:   currentDigest,
+			Usage:         &runtimev1.UsageStats{InputTokens: 4},
+		}, nil
+	}
+	dimReq := proto.Clone(req).(*runtimev1.ExecuteScenarioRequest)
+	dimReq.Spec.GetTextEmbed().Inputs = []string{"x"}
+	dimReq.Spec.GetTextEmbed().Dimensions = proto.Uint32(2)
+	if _, err := svc.ExecuteScenario(ctx, dimReq); err != nil {
+		t.Fatalf("explicit Dimensions embed failed: %v", err)
+	}
+	if seenRequestedDims != 2 {
+		t.Fatalf("requested Dimensions = %d, want 2", seenRequestedDims)
+	}
+	adapter.embedFn = origEmbedFn
 	resp1, err := svc.ExecuteScenario(ctx, req)
 	if err != nil {
 		t.Fatalf("ExecuteScenario embed v1 failed: %v", err)
@@ -697,5 +721,198 @@ func TestExternalTextEmbed_SimultaneousDigestAndDimensionChangeSucceedsFirstRequ
 	}
 	if showCalls.Load() != 2 {
 		t.Fatalf("expected live re-discovery (/api/show count=2), got %d", showCalls.Load())
+	}
+}
+
+func TestExternalSyncStreamAssistantTurnItemToolResultFlushAndJSONObjectAndReasoningGuard(t *testing.T) {
+	ctxLen := uint64(8192)
+	adapter := &stubExternalTextEmbedAdapter{
+		discovered: []externalexec.DiscoveredTarget{
+			{
+				TargetID:           "tools-model:latest",
+				DisplayName:        "tools-model:latest",
+				CapabilityContract: aicapabilities.TextGenerate,
+				SupportedFeatures:  []string{"text.generate"},
+				OllamaModel: &externalexec.OllamaTargetMetadata{
+					ModelName:             "tools-model:latest",
+					Digest:                "sha256:toolsdigest1",
+					DeclaredCapabilities:  []string{"completion", "tools"},
+					SupportedCapabilities: []string{aicapabilities.TextGenerate},
+					ContextLength:         &ctxLen,
+				},
+				TextBehaviors: []*runtimev1.TextBehaviorCapabilityProjection{
+					{
+						Kind:                    runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_TOOL_USE,
+						ImplementationSupported: true,
+						ConfigurationState:      runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED,
+					},
+				},
+			},
+			{
+				TargetID:           "bare-model:latest",
+				DisplayName:        "bare-model:latest",
+				CapabilityContract: aicapabilities.TextGenerate,
+				SupportedFeatures:  []string{"text.generate"},
+				OllamaModel: &externalexec.OllamaTargetMetadata{
+					ModelName:             "bare-model:latest",
+					Digest:                "sha256:baredigest1",
+					DeclaredCapabilities:  nil, // Empty DeclaredCapabilities!
+					SupportedCapabilities: []string{aicapabilities.TextGenerate},
+					ContextLength:         &ctxLen,
+				},
+			},
+		},
+	}
+	svc, _, execID := newExternalSyncTestFixture(t, adapter)
+	baseCtx := scenarioJobUserContext("app.ext", "acct-ext-1")
+
+	// 1. P1-G05 + P1-G06: assistant TurnItems ToolCall + ToolResult flushes assistant + Role:"tool",
+	//    and RESPONSE_FORMAT_KIND_JSON_OBJECT maps to "json_object".
+	toolsCtx := executionintent.WithIntent(baseCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.TextGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: execID,
+		ExternalTargetRef:   "tools-model:latest",
+	})
+	schema, _ := structpb.NewStruct(map[string]any{"type": "object"})
+	var captured *externalexec.TextCapture
+	adapter.syncFn = func(_ context.Context, _ externalexec.ResolvedEndpoint, cap *externalexec.TextCapture) (externalexec.TextOutcome, error) {
+		captured = cap
+		return externalexec.TextOutcome{Text: `{"ok":true}`, FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP, ModelResolved: cap.ModelName}, nil
+	}
+	_, err := svc.ExecuteScenario(toolsCtx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-1"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Tools: []*runtimev1.ToolSpec{{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup", InputSchema: schema}},
+				Input: []*runtimev1.ChatMessage{
+					{Role: "user", Content: "check weather"},
+					{
+						Role: "assistant",
+						TurnItems: []*runtimev1.TextTurnItem{
+							{Item: &runtimev1.TextTurnItem_Output{Output: &runtimev1.TextOutputItem{
+								Item: &runtimev1.TextOutputItem_ToolCall{ToolCall: &runtimev1.ToolCall{Id: "call-1", Name: "lookup", ArgumentsJson: `{"city":"Paris"}`}},
+							}}},
+							{Item: &runtimev1.TextTurnItem_ToolResult{ToolResult: &runtimev1.ToolResult{
+								ToolCallId: "call-1",
+								ToolName:   "lookup",
+								Result:     structpb.NewStringValue("sunny"),
+							}}},
+						},
+					},
+				},
+				ResponseFormat: &runtimev1.ResponseFormat{Kind: runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_OBJECT},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("ExecuteScenario external tool result + json_object: %v", err)
+	}
+	if captured == nil {
+		t.Fatal("adapter did not receive TextCapture")
+	}
+	if captured.ResponseFormat != "json_object" {
+		t.Fatalf("ResponseFormat = %q, want %q", captured.ResponseFormat, "json_object")
+	}
+	if len(captured.Messages) != 3 ||
+		captured.Messages[1].Role != "assistant" || len(captured.Messages[1].ToolCalls) != 1 ||
+		captured.Messages[2].Role != "tool" || captured.Messages[2].ToolCallID != "call-1" {
+		t.Fatalf("assistant TurnItems ToolResult did not flush cleanly to Role:\"tool\": %+v", captured.Messages)
+	}
+
+	// 2. P1-G07 + P1-3: REASONING_ACTIVATION_REQUIRED rejected with AI_TEXT_BEHAVIOR_UNSUPPORTED +
+	//    ExecutionDiagnostic(DIALECT_SURFACE) EVEN WHEN DeclaredCapabilities is empty!
+	bareCtx := executionintent.WithIntent(baseCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.TextGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: execID,
+		ExternalTargetRef:   "bare-model:latest",
+	})
+	_, err = svc.ExecuteScenario(bareCtx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-1"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "think hard"}},
+				Reasoning: &runtimev1.ReasoningConfig{
+					Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED,
+					Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
+				},
+			},
+		}},
+	})
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED {
+		t.Fatalf("REASONING_ACTIVATION_REQUIRED on bare model: err=%v reason=%v, want AI_TEXT_BEHAVIOR_UNSUPPORTED", err, reason)
+	}
+	if diag, ok := aidiagnostic.Extract(err); !ok || diag.Layer != aidiagnostic.DialectSurface {
+		t.Fatalf("REASONING_ACTIVATION_REQUIRED diagnostic = %+v (ok=%v), want DialectSurface", diag, ok)
+	}
+
+	// 2b. REASONING_ACTIVATION_ADAPTIVE on non-reasoning model rejected with DIALECT_SURFACE.
+	_, err = svc.ExecuteScenario(bareCtx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-1"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "think adaptively"}},
+				Reasoning: &runtimev1.ReasoningConfig{
+					Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE,
+					Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
+				},
+			},
+		}},
+	})
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED {
+		t.Fatalf("REASONING_ACTIVATION_ADAPTIVE on bare model: err=%v reason=%v, want AI_TEXT_BEHAVIOR_UNSUPPORTED", err, reason)
+	}
+	if diag, ok := aidiagnostic.Extract(err); !ok || diag.Layer != aidiagnostic.DialectSurface {
+		t.Fatalf("REASONING_ACTIVATION_ADAPTIVE diagnostic = %+v (ok=%v), want DialectSurface", diag, ok)
+	}
+
+	// 2c. Exact reasoning token budget rejected with DIALECT_SURFACE (field="reasoning.budget").
+	_, err = svc.ExecuteScenario(toolsCtx, &runtimev1.ExecuteScenarioRequest{
+		Head:         &runtimev1.ScenarioRequestHead{AppId: "app.ext", SubjectUserId: "acct-ext-1"},
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{
+			TextGenerate: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "exact budget"}},
+				Reasoning: &runtimev1.ReasoningConfig{
+					Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED,
+					Intensity:    &runtimev1.ReasoningConfig_ExactBudgetTokens{ExactBudgetTokens: 1024},
+					Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_SUMMARY,
+				},
+			},
+		}},
+	})
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED {
+		t.Fatalf("ExactBudgetTokens on external model: err=%v reason=%v, want AI_TEXT_BEHAVIOR_UNSUPPORTED", err, reason)
+	}
+	if diag, ok := aidiagnostic.Extract(err); !ok || diag.Layer != aidiagnostic.DialectSurface || diag.Field != "reasoning.budget" {
+		t.Fatalf("ExactBudgetTokens diagnostic = %+v (ok=%v), want DialectSurface field=reasoning.budget", diag, ok)
+	}
+
+	// 3. P1-E06: ResolvePublicChatTextBinding + ResolvePublicChatTextContextMetadata support ROUTE_POLICY_EXTERNAL.
+	route, model, err := svc.ResolvePublicChatTextBinding(toolsCtx, runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL, "tools-model:latest")
+	if err != nil || route != runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL || model != "tools-model:latest" {
+		t.Fatalf("ResolvePublicChatTextBinding(external) = (%v, %q, %v)", route, model, err)
+	}
+	cw, catVer, modRev, prov, _, err := svc.ResolvePublicChatTextContextMetadata(toolsCtx, runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL, "tools-model:latest", nil)
+	if err != nil || cw != ctxLen || catVer == "" || modRev == "" || prov == "" {
+		t.Fatalf("ResolvePublicChatTextContextMetadata(external) = (cw=%d cat=%q rev=%q prov=%q err=%v)", cw, catVer, modRev, prov, err)
+	}
+
+	// 3b. R2-P1-14: ResolvePublicChatTextContextMetadata honors RuntimeAccountSubjectFromContext
+	// even on background contexts without authn.Identity.
+	bgCtx := executionintent.WithRuntimeAccountSubject(context.Background(), "acct-ext-1")
+	bgCtx = executionintent.WithIntent(bgCtx, executionintent.Intent{
+		CapabilityContract:  aicapabilities.TextGenerate,
+		Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExternalExecutorRef: execID,
+		ExternalTargetRef:   "tools-model:latest",
+	})
+	bgCW, bgCatVer, _, bgProv, _, err := svc.ResolvePublicChatTextContextMetadata(bgCtx, runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL, "tools-model:latest", nil)
+	if err != nil || bgCW != ctxLen || bgCatVer != "external" || bgProv != "ollama" {
+		t.Fatalf("ResolvePublicChatTextContextMetadata(background runtime account subject) = (cw=%d cat=%q prov=%q err=%v)", bgCW, bgCatVer, bgProv, err)
 	}
 }

@@ -78,28 +78,28 @@ type scenarioJobDiskSnapshot struct {
 }
 
 type scenarioJobDiskRecord struct {
-	DispatchPossible      *bool                          `json:"dispatch_possible,omitempty"`
-	ResultCandidate       *scenarioJobResultCandidate    `json:"result_candidate,omitempty"`
-	PublicEvicted         bool                           `json:"public_evicted,omitempty"`
-	NativeReceipt         *nimillm.NativeTaskReceipt     `json:"native_receipt,omitempty"`
-	NativeResult          *nimillm.NativeTaskObservation `json:"native_result,omitempty"`
-	InputCleanup          *nimillm.InputCleanupResult    `json:"input_cleanup,omitempty"`
-	PikaUploads           []nimillm.PikaInputUpload      `json:"pika_input_uploads,omitempty"`
-	BodyArtifactIDs       []string                       `json:"body_artifact_ids,omitempty"`
-	InputBodyArtifactIDs  []string                       `json:"input_body_artifact_ids,omitempty"`
-	Payload               *embeddingPayload              `json:"embedding_payload,omitempty"`
-	Job                   json.RawMessage                `json:"job"`
+	DispatchPossible         *bool                          `json:"dispatch_possible,omitempty"`
+	ResultCandidate          *scenarioJobResultCandidate    `json:"result_candidate,omitempty"`
+	PublicEvicted            bool                           `json:"public_evicted,omitempty"`
+	NativeReceipt            *nimillm.AsyncTaskReceipt     `json:"native_receipt,omitempty"`
+	NativeResult             *nimillm.AsyncTaskObservation `json:"native_result,omitempty"`
+	InputCleanup             *nimillm.InputCleanupResult    `json:"input_cleanup,omitempty"`
+	PikaUploads              []nimillm.PikaInputUpload      `json:"pika_input_uploads,omitempty"`
+	InputBodyArtifactIDs     []string                       `json:"input_body_artifact_ids,omitempty"`
+	OutputBodyArtifactIDs    []string                       `json:"output_body_artifact_ids,omitempty"`
+	Payload                  *embeddingPayload              `json:"embedding_payload,omitempty"`
+	Job                      json.RawMessage                `json:"job"`
 	ResolvedAssembly         json.RawMessage                `json:"resolved_assembly,omitempty"`
 	CloudResolvedAssembly    json.RawMessage                `json:"cloud_resolved_assembly,omitempty"`
 	ExternalResolvedAssembly json.RawMessage                `json:"external_resolved_assembly,omitempty"`
-	VoiceAsset            json.RawMessage                `json:"voice_asset,omitempty"`
-	VoiceReference        json.RawMessage                `json:"voice_reference,omitempty"`
-	VisionLocate          json.RawMessage                `json:"vision_locate,omitempty"`
-	Owner                 *localAppJobOwner              `json:"owner,omitempty"`
-	MusicSubmission       *localAppMusicSubmission       `json:"music_submission,omitempty"`
-	CreatedAt             time.Time                      `json:"created_at"`
-	UpdatedAt             time.Time                      `json:"updated_at"`
-	TerminalAt            time.Time                      `json:"terminal_at,omitempty"`
+	VoiceAsset               json.RawMessage                `json:"voice_asset,omitempty"`
+	VoiceReference           json.RawMessage                `json:"voice_reference,omitempty"`
+	VisionLocate             json.RawMessage                `json:"vision_locate,omitempty"`
+	Owner                    *localAppJobOwner              `json:"owner,omitempty"`
+	MusicSubmission          *localAppMusicSubmission       `json:"music_submission,omitempty"`
+	CreatedAt                time.Time                      `json:"created_at"`
+	UpdatedAt                time.Time                      `json:"updated_at"`
+	TerminalAt               time.Time                      `json:"terminal_at,omitempty"`
 }
 
 type scenarioJobDiskIdempotencyEntry struct {
@@ -196,23 +196,25 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 		if rowErr == nil && row.journalLine > 0 && jobID != row.key {
 			rowErr = fmt.Errorf("journal row for scenario job %q holds scenario job %q", row.key, jobID)
 		}
+		inputBodyIDs := append([]string(nil), item.InputBodyArtifactIDs...)
+		outputBodyIDs := append([]string(nil), item.OutputBodyArtifactIDs...)
 		loadedRecord := &scenarioJobRecord{
-			publicEvicted:    item.PublicEvicted,
-			job:              &job,
-			dispatchPossible: item.DispatchPossible,
-			nativeReceipt:    item.NativeReceipt,
-			nativeResult:     item.NativeResult,
-			inputCleanup:     cloneInputCleanup(item.InputCleanup),
-			pikaUploads:      append([]nimillm.PikaInputUpload(nil), item.PikaUploads...),
-			bodyArtifactIDs:      item.BodyArtifactIDs,
-			inputBodyArtifactIDs: item.InputBodyArtifactIDs,
-			resultCandidate:  item.ResultCandidate,
-			localAppOwner:    item.Owner,
-			musicSubmission:  item.MusicSubmission,
-			payload:          item.Payload,
-			createdAt:        item.CreatedAt,
-			updatedAt:        item.UpdatedAt,
-			terminalAt:       item.TerminalAt,
+			publicEvicted:         item.PublicEvicted,
+			job:                   &job,
+			dispatchPossible:      item.DispatchPossible,
+			nativeReceipt:         item.NativeReceipt,
+			nativeResult:          item.NativeResult,
+			inputCleanup:          cloneInputCleanup(item.InputCleanup),
+			pikaUploads:           append([]nimillm.PikaInputUpload(nil), item.PikaUploads...),
+			inputBodyArtifactIDs:  inputBodyIDs,
+			outputBodyArtifactIDs: outputBodyIDs,
+			resultCandidate:       item.ResultCandidate,
+			localAppOwner:         item.Owner,
+			musicSubmission:       item.MusicSubmission,
+			payload:               item.Payload,
+			createdAt:             item.CreatedAt,
+			updatedAt:             item.UpdatedAt,
+			terminalAt:            item.TerminalAt,
 		}
 		if rowErr == nil {
 			rowErr = registry.decodeDiskCaptures(&item, loadedRecord)
@@ -270,6 +272,9 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 			if rowErr == nil {
 				rowErr = validatePersistedNativeReceiptWithRegistry(registry, loadedRecord)
 			}
+			if rowErr == nil {
+				rowErr = validateRecordInputBodyLedgerBindings(loadedRecord)
+			}
 		}
 		if rowErr != nil {
 			quarantined = append(quarantined, scenarioJobQuarantinedRecord{
@@ -284,10 +289,11 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 			job.Status = runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED
 			job.ReasonCode = runtimev1.ReasonCode_AI_EXECUTION_INTERRUPTED
 			job.ReasonDetail = interruptedCapturedAssemblyDetail(&job)
-			job.ReasonMetadata = nil
+			job.Diagnostic = defaultScenarioJobFailureDiagnostic(runtimev1.ReasonCode_AI_EXECUTION_INTERRUPTED)
 			job.Interruption = runtimeRestartExecutionInterruption()
 			if job.GetExecutionMode() == runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB && job.GetSubmissionOutcome() != runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_NOT_DISPATCHED {
 				job.Interruption.ResubmitDisposition = runtimev1.ExecutionResubmitDisposition_EXECUTION_RESUBMIT_DISPOSITION_OUTCOME_UNCERTAIN
+				job.Diagnostic.Retryable = false
 			}
 			if projectionErr := prepareFailedScenarioJobProjection(&job); projectionErr != nil {
 				quarantined = append(quarantined, scenarioJobQuarantinedRecord{
@@ -301,9 +307,9 @@ func (s *scenarioJobStore) loadDurableJobs(prune bool) error {
 			s.markDurableJobChangedLocked(jobID)
 		}
 		loadedRecord.dispatchPossible = cloneScenarioDispatch(item.DispatchPossible)
-		loadedRecord.nativeResult = nimillm.CloneNativeTaskObservation(item.NativeResult)
-		loadedRecord.bodyArtifactIDs = append([]string(nil), item.BodyArtifactIDs...)
-		loadedRecord.inputBodyArtifactIDs = append([]string(nil), item.InputBodyArtifactIDs...)
+		loadedRecord.nativeResult = item.NativeResult.Clone()
+		loadedRecord.inputBodyArtifactIDs = append([]string(nil), loadedRecord.inputBodyArtifactIDs...)
+		loadedRecord.outputBodyArtifactIDs = append([]string(nil), loadedRecord.outputBodyArtifactIDs...)
 		loadedRecord.resultCandidate = cloneScenarioResultCandidate(item.ResultCandidate)
 		loadedRecord.payload = cloneEmbeddingPayload(item.Payload)
 		loadedRecord.job = cloneScenarioJob(&job)

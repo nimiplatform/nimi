@@ -7,29 +7,62 @@ import (
 	"testing"
 )
 
-func TestSelectedMusicResourceProjectsExactLegalInputCombinations(t *testing.T) {
-	svc := &Service{capabilityDrivers: capabilitydriver.NewProductionRegistry()}
-	option := localexecution.LoadoutOption{CapabilityContract: "music.generate", Implementation: (&capabilitydriver.Identity{ImplementationID: capabilitydriver.YuE2ImplementationID, DriverID: capabilitydriver.YuE2DriverID, DriverDialect: capabilitydriver.YuE2DriverDialect}).Proto()}
-	input := svc.projectLocalResourceProjection(option).GetMusicInput()
-	if input == nil || len(input.Generation) != 2 {
-		t.Fatalf("YuE2 input support lost: %v", input)
+func TestSelectedMusicResourceProjectsExactTypedMusicCapabilities(t *testing.T) {
+	registry := capabilitydriver.NewProductionRegistry()
+	svc := &Service{capabilityDrivers: registry}
+
+	yue2Option := localexecution.LoadoutOption{
+		CapabilityContract: "music.generate",
+		RecipeID:           capabilitydriver.YuE2RecipeID,
+		Implementation: (&capabilitydriver.Identity{
+			ImplementationID: capabilitydriver.YuE2ImplementationID,
+			DriverID:         capabilitydriver.YuE2DriverID,
+			DriverDialect:    capabilitydriver.YuE2DriverDialect,
+		}).Proto(),
 	}
-	text, score := input.Generation[0], input.Generation[1]
-	if text.ScoreMode != "unsupported" || !text.SupportsGeneratedScore || score.ScoreMode != "required" || score.SupportsGeneratedScore || len(score.ScoreFormats) != 1 || score.ScoreFormats[0] != "abc" || text.SupportsAudioReference || text.SupportsInstrumental {
-		t.Fatalf("invalid combination promises: %v", input)
+	yue2Proj := svc.projectLocalResourceProjection(yue2Option)
+	if yue2Proj == nil || yue2Proj.GetCapabilityProfile() == nil || yue2Proj.GetCapabilityProfile().GetMusic() == nil {
+		t.Fatalf("YuE2 local resource projection missing typed MusicCapabilityProfile: %+v", yue2Proj)
 	}
-	option.Implementation = (&capabilitydriver.Identity{ImplementationID: capabilitydriver.MiniMaxMusic3ImplementationID, DriverID: capabilitydriver.MiniMaxMusic3DriverID, DriverDialect: capabilitydriver.MiniMaxMusic3DriverDialect}).Proto()
-	music3 := svc.projectLocalResourceProjection(option).GetMusicInput()
-	if music3 == nil || len(music3.Generation) != 1 || music3.Generation[0].MaxDurationSeconds != 180 || music3.Generation[0].ScoreMode != "unsupported" {
-		t.Fatal("Music3 inherited another model's inputs")
+	yue2Music := yue2Proj.GetCapabilityProfile().GetMusic()
+	if yue2Music.GetLyricsMode() != runtimev1.CapabilityFieldMode_CAPABILITY_FIELD_MODE_REQUIRED || !yue2Music.GetSupportsGeneratedScore() || yue2Music.GetScoreMode() != runtimev1.CapabilityFieldMode_CAPABILITY_FIELD_MODE_OPTIONAL || yue2Music.GetSupportsInstrumental() || len(yue2Music.GetScoreFormats()) != 1 || yue2Music.GetScoreFormats()[0] != runtimev1.MusicScoreFormat_MUSIC_SCORE_FORMAT_ABC {
+		t.Fatalf("YuE2 typed MusicCapabilityProfile mismatch: %+v", yue2Music)
 	}
-	option.Implementation.DriverDialect = "unknown"
-	if svc.projectLocalResourceProjection(option).GetMusicInput() != nil {
-		t.Fatal("unknown dialect invented capabilities")
+
+	music3Option := localexecution.LoadoutOption{
+		CapabilityContract: "music.generate",
+		RecipeID:           capabilitydriver.MiniMaxMusic3RecipeID,
+		Implementation: (&capabilitydriver.Identity{
+			ImplementationID: capabilitydriver.MiniMaxMusic3ImplementationID,
+			DriverID:         capabilitydriver.MiniMaxMusic3DriverID,
+			DriverDialect:    capabilitydriver.MiniMaxMusic3DriverDialect,
+		}).Proto(),
 	}
-	option.CapabilityContract = "audio.synthesize"
-	option.Implementation = &runtimev1.CapabilityImplementationIdentity{}
-	if svc.projectLocalResourceProjection(option).GetMusicInput() != nil {
-		t.Fatal("music capabilities leaked into speech")
+	music3Proj := svc.projectLocalResourceProjection(music3Option)
+	if music3Proj == nil || music3Proj.GetCapabilityProfile() == nil || music3Proj.GetCapabilityProfile().GetMusic() == nil {
+		t.Fatalf("Music3 local resource projection missing typed MusicCapabilityProfile: %+v", music3Proj)
+	}
+	music3Music := music3Proj.GetCapabilityProfile().GetMusic()
+	if music3Music.GetMaxDurationSeconds() != 180 || music3Music.GetScoreMode() != runtimev1.CapabilityFieldMode_CAPABILITY_FIELD_MODE_UNSUPPORTED || music3Music.GetSupportsGeneratedScore() {
+		t.Fatalf("Music3 inherited another model's music capabilities: %+v", music3Music)
+	}
+
+	unknownOption := localexecution.LoadoutOption{
+		CapabilityContract: "music.generate",
+		Implementation: (&capabilitydriver.Identity{
+			ImplementationID: capabilitydriver.MiniMaxMusic3ImplementationID,
+			DriverID:         capabilitydriver.MiniMaxMusic3DriverID,
+			DriverDialect:    "unknown",
+		}).Proto(),
+	}
+	if proj := svc.projectLocalResourceProjection(unknownOption); proj != nil && proj.GetCapabilityProfile().GetMusic() != nil {
+		t.Fatalf("unknown dialect invented music capabilities: %+v", proj)
+	}
+	speechOption := localexecution.LoadoutOption{
+		CapabilityContract: "audio.synthesize",
+		Implementation:     &runtimev1.CapabilityImplementationIdentity{},
+	}
+	if proj := svc.projectLocalResourceProjection(speechOption); proj != nil && proj.GetCapabilityProfile().GetMusic() != nil {
+		t.Fatalf("music capabilities leaked into speech: %+v", proj)
 	}
 }

@@ -58,8 +58,8 @@ func validatePersistedScenarioJobWithRegistry(registry *scenarioJobRouteRegistry
 		return fmt.Errorf("persisted ScenarioJob status is invalid")
 	}
 	if (job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED ||
-		job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED) && job.GetReasonMetadata() != nil {
-		return fmt.Errorf("persisted completed or canceled ScenarioJob has reason metadata")
+		job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED) && job.GetDiagnostic() != nil {
+		return fmt.Errorf("persisted completed or canceled ScenarioJob has execution diagnostic")
 	}
 	if job.GetReasonCode() == runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {
 		return fmt.Errorf("persisted ScenarioJob reason code is unspecified")

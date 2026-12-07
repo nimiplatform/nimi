@@ -9,13 +9,14 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeidentity"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 type managedCloudScenarioTestFixture struct {
@@ -27,22 +28,78 @@ type managedCloudScenarioTestFixture struct {
 	targetRef        *runtimeidentity.Target
 }
 
-func cloudScenarioTargetRef(connectorID string, remoteModelCatalogID string, providerModelID string, provider string) *runtimeidentity.Target {
+func cloudScenarioTargetRef(connectorID string, _ string, providerModelID string, provider string) *runtimeidentity.Target {
 	return &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
-		ConnectorID:          connectorID,
-		RemoteModelCatalogID: remoteModelCatalogID,
-		ProviderModelID:      providerModelID,
-		Provider:             provider,
+		ConnectorID:     connectorID,
+		ProviderModelID: providerModelID,
+		Provider:        provider,
 	}}
 }
 
 func cloudScenarioTargetRefForDescriptor(connectorID string, descriptor *runtimev1.ConnectorModelDescriptor) *runtimeidentity.Target {
 	return cloudScenarioTargetRef(
 		connectorID,
-		descriptor.GetRemoteModelCatalogId(),
+		"",
 		descriptor.GetProviderModelId(),
 		descriptor.GetProvider(),
 	)
+}
+
+func cloudModelTargetForDescriptor(descriptor *runtimev1.ConnectorModelDescriptor, capabilityContract string) *runtimev1.CloudModelTarget {
+	if descriptor == nil {
+		return nil
+	}
+	source := descriptor.GetTargetSource()
+	if source == runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_UNSPECIFIED {
+		source = runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG
+	}
+	dialect := descriptor.GetDefaultWireDialectByCapability()[capabilityContract]
+	if dialect == "" && capabilityContract != "" {
+		if resolved, ok := connector.ResolveProviderWireDialect(descriptor.GetProvider(), capabilityContract, ""); ok {
+			dialect = resolved
+		}
+	}
+	return &runtimev1.CloudModelTarget{
+		Provider:     descriptor.GetProvider(),
+		ModelId:      descriptor.GetProviderModelId(),
+		WireDialect:  dialect,
+		TargetSource: source,
+	}
+}
+
+func cloudModelTarget(provider string, modelID string, capabilityContract string) *runtimev1.CloudModelTarget {
+	dialect := ""
+	if capabilityContract != "" {
+		if resolved, ok := connector.ResolveProviderWireDialect(provider, capabilityContract, ""); ok {
+			dialect = resolved
+		}
+	}
+	return &runtimev1.CloudModelTarget{
+		Provider:     provider,
+		ModelId:      modelID,
+		WireDialect:  dialect,
+		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+	}
+}
+
+func mediaInputArtifact(role runtimev1.MediaInputRole, kind runtimev1.MediaKind, artifactID string) *runtimev1.MediaInputItem {
+	return &runtimev1.MediaInputItem{
+		Role:      role,
+		MediaKind: kind,
+		Ref: &runtimev1.MediaInputRef{
+			Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: artifactID},
+		},
+	}
+}
+
+func mediaInputHTTPS(role runtimev1.MediaInputRole, kind runtimev1.MediaKind, rawURL string) *runtimev1.MediaInputItem {
+	return &runtimev1.MediaInputItem{
+		Role:      role,
+		MediaKind: kind,
+		Ref: &runtimev1.MediaInputRef{
+			Source: &runtimev1.MediaInputRef_HttpsUrl{HttpsUrl: rawURL},
+		},
+	}
 }
 
 func withCloudScenarioTestIntent(ctx context.Context, capabilityContract string, target *runtimeidentity.Target) context.Context {
@@ -54,27 +111,33 @@ func withCloudScenarioTestIntent(ctx context.Context, capabilityContract string,
 		CapabilityContract: capabilityContract,
 		Route:              runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
 	}
-	providerTarget := &structpb.Struct{}
-	providerID := "missing"
 	if cloud != nil {
 		intent.ConnectorRef = cloud.ConnectorID
-		providerTarget, _ = structpb.NewStruct(map[string]any{
-			"provider":             cloud.Provider,
-			"providerModelId":      cloud.ProviderModelID,
-			"remoteModelCatalogId": cloud.RemoteModelCatalogID,
-		})
-		providerID = cloud.Provider
+		dialect := cloud.WireDialect
+		if dialect == "" {
+			if resolver, err := aicatalog.NewResolver(aicatalog.ResolverConfig{}); err == nil && resolver != nil {
+				if detail, _, _, err := resolver.GetModelDetail(cloud.Provider, cloud.ProviderModelID); err == nil {
+					if resolved, ok := connector.ResolveCloudModelWireDialect(cloud.Provider, capabilityContract, "", &aicatalog.CatalogModelRecord{
+						Model: detail.Model,
+					}); ok {
+						dialect = resolved
+					}
+				}
+			}
+		}
+		if dialect == "" {
+			if resolved, ok := connector.ResolveProviderWireDialect(cloud.Provider, capabilityContract, ""); ok {
+				dialect = resolved
+			}
+		}
+		intent.CloudModelTarget = &runtimev1.CloudModelTarget{
+			Provider:          cloud.Provider,
+			ModelId:           cloud.ProviderModelID,
+			WireDialect:       dialect,
+			TargetSource:      runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+			ProviderBindingId: cloud.ProviderBindingID,
+		}
 	}
-	dialect := "provider/media-v1"
-	if capabilityContract == "text.generate" {
-		dialect = "provider/text-v1"
-	}
-	intent.CloudImplementation = &runtimev1.CapabilityImplementationIdentity{
-		ImplementationId: "cloud." + capabilityContract + "." + providerID,
-		DriverId:         "nimi.runtime.driver." + providerID,
-		DriverDialect:    dialect,
-	}
-	intent.ProviderModelTarget = providerTarget
 	return executionintent.WithIntent(ctx, intent)
 }
 
@@ -213,4 +276,33 @@ func describeScenarioStreamEvents(events []*runtimev1.StreamScenarioEvent) strin
 		parts = append(parts, part)
 	}
 	return strings.Join(parts, ",")
+}
+
+func seedAudioInputArtifactForTest(
+	t *testing.T,
+	svc *Service,
+	role runtimev1.MediaInputRole,
+	head *runtimev1.ScenarioRequestHead,
+	registeredSubject string,
+	artifactID string,
+	mimeType string,
+	data []byte,
+) *runtimev1.MediaInputItem {
+	t.Helper()
+	if svc.runtimeArtifacts == nil {
+		svc.SetRuntimeArtifactStore(runtimeartifact.NewMemoryStore())
+	}
+	owner := &runtimeartifact.ArtifactOwner{
+		AppID:                head.GetAppId(),
+		SubjectUserID:        head.GetSubjectUserId(),
+		RegisteredAppSubject: registeredSubject,
+	}
+	if err := svc.runtimeArtifacts.Put(artifactID, runtimeartifact.ArtifactRecord{
+		MimeType: mimeType,
+		Owner:    owner,
+		Bytes:    data,
+	}); err != nil {
+		t.Fatalf("seed audio artifact %q: %v", artifactID, err)
+	}
+	return mediaInputArtifact(role, runtimev1.MediaKind_MEDIA_KIND_AUDIO, artifactID)
 }

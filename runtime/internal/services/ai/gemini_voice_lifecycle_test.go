@@ -13,8 +13,9 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/protobuf/proto"
@@ -27,8 +28,8 @@ type heldKnownVoiceHost struct {
 	resume chan struct{}
 }
 
-func (h *heldKnownVoiceHost) ExecuteVoiceWorkflow(ctx context.Context, c connector.ConnectorRecord, target capabilitydriver.CloudMediaTarget, request *capabilitydriver.CloudVoiceWorkflowMappedRequest, audit remoteexecution.MediaDispatchAudit) (capabilitydriver.CloudVoiceWorkflowTransportResponse, error) {
-	result, err := h.MediaHost.ExecuteVoiceWorkflow(ctx, c, target, request, audit)
+func (h *heldKnownVoiceHost) ExecuteVoiceWorkflow(ctx context.Context, c connector.ConnectorRecord, target remoteexecution.CloudDialectTarget, request *nimillm.VoiceCreateRequest, media mediacustody.ResolvedMedia, audit remoteexecution.MediaDispatchAudit) (remoteexecution.VoiceWorkflowResponse, error) {
+	result, err := h.MediaHost.ExecuteVoiceWorkflow(ctx, c, target, request, media, audit)
 	close(h.known)
 	<-h.resume
 	return result, err
@@ -92,7 +93,7 @@ func TestGeminiKnownVoiceCancelCleansAndCommitFailureRetainsWholeResult(t *testi
 				}
 				svc.scenarioJobs.persistenceFailure = nil
 				completed, err := svc.GetScenarioJob(ctx, &runtimev1.GetScenarioJobRequest{JobId: id})
-				if err != nil || completed.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || completed.GetAsset().GetProviderVoiceRef() != "voice_unpublished" || len(completed.GetJob().GetArtifacts()) != 1 || deletes.Load() != 0 {
+				if err != nil || completed.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || completed.GetVoiceCreate().GetAsset().GetProviderVoiceRef() != "voice_unpublished" || len(completed.GetJob().GetArtifacts()) != 1 || deletes.Load() != 0 {
 					t.Fatalf("retained voice failed publication: %v %v", completed, err)
 				}
 				waitCompletedScenarioJobCleanup(t, svc, id)
@@ -189,7 +190,6 @@ func TestUnpublishedCleanupWithoutOriginalJobCustodyKeepsObligation(t *testing.T
 func geminiVoiceTestRequest() *runtimev1.SubmitScenarioJobRequest {
 	r := voiceTextDescriptionRequest()
 	r.Head.SubjectUserId = "user-001"
-	r.GetSpec().GetVoiceCreate().TargetModelId = "gemini-3.8-flash-tts"
 	r.GetSpec().GetVoiceCreate().GetTextDescription().PreviewText = ""
 	return r
 }
@@ -265,7 +265,7 @@ func TestGeminiVoicePublishesPreviewExpiryAndRefreshesProviderRenewal(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	asset := result.GetAsset()
+	asset := result.GetVoiceCreate().GetAsset()
 	if asset == nil || !asset.GetExpiresAt().AsTime().Equal(expires) {
 		t.Fatalf("provider expiry lost: %+v", asset)
 	}

@@ -27,9 +27,13 @@ func TestAzureImageProtectedAppCapturesOwnedMaskAndDeployment(t *testing.T) {
 	}
 	bind("original-image-deployment")
 	f.descriptor = connectorModelDescriptorForAITest(t, f.connectorService, f.context, f.connectorID, model)
-	intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
-	intent.CapabilityContract = "image.generate"
-	intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.image.generate.azure", DriverId: "nimi.runtime.driver.azure", DriverDialect: "provider/media-v1"}
+	intent := &runtimev1.AIConfigCapabilityIntent{
+		CapabilityContract: "image.generate",
+		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+			ConnectorRef: f.connectorID,
+			Target:       cloudModelTargetForDescriptor(f.descriptor, "image.generate"),
+		}},
+	}
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("nimi.realm-persona-studio", intent)); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +57,14 @@ func TestAzureImageProtectedAppCapturesOwnedMaskAndDeployment(t *testing.T) {
 	putImageArtifactRecordForTest(t, f.service, "mask", owner, "image/png", encoded.Bytes())
 	putImageArtifactRecordForTest(t, f.service, "foreign-mask", foreign, "image/png", encoded.Bytes())
 	request := func(mask string) *runtimev1.SubmitLocalAppScenarioJobRequest {
-		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "edit white region", ReferenceImageArtifactId: "source", MaskArtifactId: mask, OutputFormat: "png"}}}
+		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+			Prompt:       "edit white region",
+			OutputFormat: "png",
+			Inputs: []*runtimev1.MediaInputItem{
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "source"),
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, mask),
+			},
+		}}}
 	}
 	if _, err := f.service.SubmitLocalAppScenarioJob(ctx, request("foreign-mask")); err == nil {
 		t.Fatal("foreign mask admitted")
@@ -70,11 +81,17 @@ func TestAzureImageProtectedAppCapturesOwnedMaskAndDeployment(t *testing.T) {
 	<-host.started
 	jobID := response.GetJob().GetJobId()
 	assembly, ok := f.service.scenarioJobs.cloudResolvedAssembly(jobID)
-	if !ok || connector.AzureDeploymentForModel(assembly.Connector.AzureDeployments, model) != "original-image-deployment" || assembly.ImageMaskReference == nil {
+	masks := cloudInputsForSlot(assembly, cloudSlotImageMask)
+	if !ok || connector.AzureDeploymentForModel(assembly.Connector.AzureDeployments, model) != "original-image-deployment" || len(masks) != 1 || masks[0].CustodyBodyID == "" {
 		t.Fatal("image inputs or deployment not captured")
 	}
-	if got := readCapturedJobBodyBytesForTest(t, f.service, jobID, assembly.ImageMaskReference); !bytes.Equal(got, encoded.Bytes()) {
-		t.Fatal("image mask body custody mismatch")
+	media, err := f.service.openResolvedAssemblyMedia(jobID, "cloud", assembly.Inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	maskBytes, err := media.Bytes(context.Background(), masks[0])
+	if err != nil || !bytes.Equal(maskBytes, encoded.Bytes()) {
+		t.Fatal("captured mask bytes mismatch", err)
 	}
 	bind("replacement-image-deployment")
 	if err := f.service.runtimeArtifacts.Delete("mask"); err != nil {
@@ -84,8 +101,13 @@ func TestAzureImageProtectedAppCapturesOwnedMaskAndDeployment(t *testing.T) {
 	if err != nil || connector.AzureDeploymentForModel(effective.resolvedAssembly.Connector.AzureDeployments, model) != "original-image-deployment" {
 		t.Fatal("captured media retargeted or lost", err)
 	}
-	if got := readCapturedJobBodyBytesForTest(t, f.service, jobID, effective.resolvedAssembly.ImageMaskReference); !bytes.Equal(got, encoded.Bytes()) {
-		t.Fatal("captured mask body lost after original delete")
+	rehydratedMedia, err := f.service.openResolvedAssemblyMedia(jobID, "cloud", effective.resolvedAssembly.Inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rehydratedMask, err := rehydratedMedia.Bytes(context.Background(), masks[0])
+	if err != nil || !bytes.Equal(rehydratedMask, encoded.Bytes()) {
+		t.Fatal("captured mask bytes lost after original deletion", err)
 	}
 	if _, err := f.service.SubmitLocalAppScenarioJob(ctx, request("mask")); err == nil {
 		t.Fatal("stale deployment selection was admitted")

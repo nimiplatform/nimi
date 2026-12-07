@@ -6,7 +6,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
 )
 
@@ -25,7 +25,7 @@ func intentionTestRecord(t *testing.T) (*Service, *realtimeSessionRecord) {
 
 func TestRealtimeSelfIntentionDuplicateAndLateEventsCannotReplay(t *testing.T) {
 	s, r := intentionTestRecord(t)
-	call := capabilitydriver.CloudRealtimeEvent{Kind: capabilitydriver.CloudRealtimeEventSelfIntention, ProviderResponseID: "response", CallID: "call", Text: `{"action":"adopt","kind":"project","title":"Sketches"}`}
+	call := nimillm.RealtimeCodecEvent{Kind: nimillm.RealtimeEventSelfIntention, ResponseKey: "response", ToolCall: &nimillm.TextToolCall{ID: "call"}, TextDelta: `{"action":"adopt","kind":"project","title":"Sketches"}`}
 	s.collectRealtimeSelfIntention(r, call)
 	if r.selfPending == nil {
 		t.Fatal("valid call not retained")
@@ -36,25 +36,25 @@ func TestRealtimeSelfIntentionDuplicateAndLateEventsCannotReplay(t *testing.T) {
 	}
 	r.tracksByProvider["response"].terminal = true
 	late := call
-	late.CallID = "late"
+	late.ToolCall = &nimillm.TextToolCall{ID: "late"}
 	s.collectRealtimeSelfIntention(r, late)
-	if r.selfPending.CallID != "call" {
+	if r.selfPending.ToolCall.ID != "call" {
 		t.Fatal("late terminal response replayed")
 	}
 	changed := call
-	changed.Text = `{"action":"abandon","activity_ref":"other"}`
+	changed.TextDelta = `{"action":"abandon","activity_ref":"other"}`
 	s.collectRealtimeSelfIntention(r, changed)
-	if r.closed || r.selfPending.Text != call.Text {
+	if r.closed || r.selfPending.TextDelta != call.TextDelta {
 		t.Fatal("changed duplicate replaced the suggestion or interrupted the session")
 	}
 }
 
 func TestRealtimeSpeechAroundOptionalSuggestionKeepsStreaming(t *testing.T) {
 	s, r := intentionTestRecord(t)
-	for _, event := range []capabilitydriver.CloudRealtimeEvent{
-		{Kind: capabilitydriver.CloudRealtimeEventTextDelta, ProviderResponseID: "response", Text: "Let me think."},
-		{Kind: capabilitydriver.CloudRealtimeEventSelfIntention, ProviderResponseID: "response", CallID: "call", Text: `{"action":"adopt","kind":"project","title":"Sketches"}`},
-		{Kind: capabilitydriver.CloudRealtimeEventTextDelta, ProviderResponseID: "response", Text: "I like drawing."},
+	for _, event := range []nimillm.RealtimeCodecEvent{
+		{Kind: nimillm.RealtimeEventTextDelta, ResponseKey: "response", TextDelta: "Let me think."},
+		{Kind: nimillm.RealtimeEventSelfIntention, ResponseKey: "response", ToolCall: &nimillm.TextToolCall{ID: "call"}, TextDelta: `{"action":"adopt","kind":"project","title":"Sketches"}`},
+		{Kind: nimillm.RealtimeEventTextDelta, ResponseKey: "response", TextDelta: "I like drawing."},
 	} {
 		if s.projectRealtimeProviderEvent(r, event) || r.closed {
 			t.Fatal("optional suggestion interrupted ordinary speech")
@@ -80,9 +80,9 @@ func TestRealtimeSelfIntentionCancellationRetainsIncurredUsage(t *testing.T) {
 		}
 		return "", context.Canceled
 	}
-	call := capabilitydriver.CloudRealtimeEvent{Kind: capabilitydriver.CloudRealtimeEventSelfIntention, ProviderResponseID: "response", CallID: "call", Text: "{}"}
+	call := nimillm.RealtimeCodecEvent{Kind: nimillm.RealtimeEventSelfIntention, ResponseKey: "response", ToolCall: &nimillm.TextToolCall{ID: "call"}, TextDelta: "{}"}
 	s.collectRealtimeSelfIntention(r, call)
-	handled, terminal := s.completeRealtimeSelfIntention(r, capabilitydriver.CloudRealtimeEvent{Kind: capabilitydriver.CloudRealtimeEventResponseDone, ProviderResponseID: "response", ResponseStatus: capabilitydriver.CloudRealtimeResponseStatusCompleted, Usage: &runtimev1.UsageStats{InputTokens: 23, OutputTokens: 11}})
+	handled, terminal := s.completeRealtimeSelfIntention(r, nimillm.RealtimeCodecEvent{Kind: nimillm.RealtimeEventTurnCompleted, ResponseKey: "response", ResponseStatus: nimillm.RealtimeResponseStatusCompleted, Usage: &runtimev1.UsageStats{InputTokens: 23, OutputTokens: 11}})
 	if !handled || !terminal || recorded == nil || recorded.InputTokens != 23 || recorded.OutputTokens != 11 {
 		t.Fatal("cancelled owner lost incurred first-response usage")
 	}

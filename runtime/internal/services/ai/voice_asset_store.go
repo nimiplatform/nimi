@@ -17,10 +17,10 @@ const (
 )
 
 type voiceAssetCloudBinding struct {
-	CapabilityContract  string
-	Implementation      *runtimev1.CapabilityImplementationIdentity
-	ProviderModelTarget *structpb.Struct
-	ConnectorID         string
+	CapabilityContract string
+	Implementation     *runtimev1.CapabilityImplementationIdentity
+	CloudTarget        *runtimev1.CloudModelTarget
+	ConnectorID        string
 }
 
 func (b *voiceAssetCloudBinding) Clone() *voiceAssetCloudBinding {
@@ -28,10 +28,10 @@ func (b *voiceAssetCloudBinding) Clone() *voiceAssetCloudBinding {
 		return nil
 	}
 	implementation, _ := proto.Clone(b.Implementation).(*runtimev1.CapabilityImplementationIdentity)
-	target, _ := proto.Clone(b.ProviderModelTarget).(*structpb.Struct)
+	target, _ := proto.Clone(b.CloudTarget).(*runtimev1.CloudModelTarget)
 	return &voiceAssetCloudBinding{
 		CapabilityContract: strings.TrimSpace(b.CapabilityContract), Implementation: implementation,
-		ProviderModelTarget: target, ConnectorID: strings.TrimSpace(b.ConnectorID),
+		CloudTarget: target, ConnectorID: strings.TrimSpace(b.ConnectorID),
 	}
 }
 
@@ -42,7 +42,10 @@ func (b *voiceAssetCloudBinding) Valid() bool {
 		strings.TrimSpace(b.Implementation.GetImplementationId()) != "" &&
 		strings.TrimSpace(b.Implementation.GetDriverId()) != "" &&
 		strings.TrimSpace(b.Implementation.GetDriverDialect()) != "" &&
-		b.ProviderModelTarget != nil && len(b.ProviderModelTarget.GetFields()) > 0 &&
+		b.CloudTarget != nil &&
+		strings.TrimSpace(b.CloudTarget.GetProvider()) != "" &&
+		strings.TrimSpace(b.CloudTarget.GetModelId()) != "" &&
+		strings.TrimSpace(b.CloudTarget.GetWireDialect()) != "" &&
 		strings.TrimSpace(b.ConnectorID) != ""
 }
 
@@ -77,89 +80,6 @@ func newVoiceAssetStore() *voiceAssetStore {
 		pending:        make(map[string]bool),
 		deleteInFlight: make(map[string]bool),
 	}
-}
-
-// MigrateLegacyRemoteModelCatalogIDs rewrites persisted cloud VoiceAsset
-// remoteModelCatalogID references in lockstep across both targets and
-// cloudBindings using the fail-closed RST-02 migration rule.
-func (s *Service) MigrateLegacyRemoteModelCatalogIDs(
-	rewrite func(accountID, connectorID, provider, providerModelID, oldRemoteModelCatalogID string) (string, bool),
-) (int, error) {
-	if s == nil || s.voiceAssets == nil || rewrite == nil {
-		return 0, nil
-	}
-	return s.voiceAssets.migrateRemoteModelCatalogIDs(rewrite)
-}
-
-func (s *voiceAssetStore) migrateRemoteModelCatalogIDs(
-	rewrite func(accountID, connectorID, provider, providerModelID, oldRemoteModelCatalogID string) (string, bool),
-) (int, error) {
-	if s == nil || rewrite == nil {
-		return 0, nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	type prevState struct {
-		target  *runtimeidentity.Target
-		binding *voiceAssetCloudBinding
-	}
-	rollback := make(map[string]prevState)
-	migrated := 0
-	for id, target := range s.targets {
-		if target == nil || target.Cloud == nil || !target.Valid() {
-			continue
-		}
-		accountID := ""
-		if asset := s.assets[id]; asset != nil {
-			accountID = strings.TrimSpace(asset.GetSubjectUserId())
-		}
-		connectorID := strings.TrimSpace(target.Cloud.ConnectorID)
-		provider := strings.TrimSpace(target.Cloud.Provider)
-		providerModelID := strings.TrimSpace(target.Cloud.ProviderModelID)
-		oldID := strings.TrimSpace(target.Cloud.RemoteModelCatalogID)
-		nextID, ok := rewrite(accountID, connectorID, provider, providerModelID, oldID)
-		nextID = strings.TrimSpace(nextID)
-		if !ok || nextID == "" || nextID == oldID {
-			continue
-		}
-
-		binding := s.cloudBindings[id]
-		var nextBinding *voiceAssetCloudBinding
-		if binding != nil {
-			if strings.TrimSpace(binding.ConnectorID) != connectorID ||
-				binding.ProviderModelTarget == nil ||
-				binding.ProviderModelTarget.Fields == nil ||
-				strings.TrimSpace(binding.ProviderModelTarget.Fields["remoteModelCatalogId"].GetStringValue()) != oldID {
-				// Fail closed if target and cloudBinding already disagree.
-				continue
-			}
-			nextBinding = binding.Clone()
-			nextBinding.ProviderModelTarget.Fields["remoteModelCatalogId"] = structpb.NewStringValue(nextID)
-		}
-
-		nextTarget := target.Clone()
-		nextTarget.Cloud.RemoteModelCatalogID = nextID
-		rollback[id] = prevState{target: target, binding: binding}
-		s.targets[id] = nextTarget
-		if nextBinding != nil {
-			s.cloudBindings[id] = nextBinding
-		}
-		migrated++
-	}
-	if migrated == 0 {
-		return 0, nil
-	}
-	if err := s.persistDurableAssetsLocked(); err != nil {
-		for id, prev := range rollback {
-			s.targets[id] = prev.target
-			if prev.binding != nil {
-				s.cloudBindings[id] = prev.binding
-			}
-		}
-		return 0, err
-	}
-	return migrated, nil
 }
 
 func cloneVoiceAsset(input *runtimev1.VoiceAsset) *runtimev1.VoiceAsset {

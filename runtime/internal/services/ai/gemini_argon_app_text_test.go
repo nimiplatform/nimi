@@ -105,8 +105,9 @@ func TestGeminiArgonPublicAppToolRoundTrip(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 			fixture := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-4-argon", server.URL+"/v1beta/openai", Config{AllowLoopbackEndpoint: true})
-			target, _ := structpb.NewStruct(map[string]any{"provider": "gemini", "providerModelId": "gemini-4-argon", "remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId()})
-			config := appAIConfig("app.argon", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "gemini", DriverId: "nimillm", DriverDialect: "gemini"}, ConnectorRef: fixture.connectorID, ProviderModelTarget: target}}})
+			target := cloudModelTargetForDescriptor(fixture.descriptor, "text.generate")
+			target.WireDialect = "gemini.interactions"
+			config := appAIConfig("app.argon", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: fixture.connectorID, Target: target}}})
 			if err := overwriteAIConfigStoreForTest(context.Background(), fixture.service.aiConfigStore, "user-001", config); err != nil {
 				t.Fatal(err)
 			}

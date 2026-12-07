@@ -83,11 +83,22 @@ func TestProtectedLocalTextResponsesSeparateTokenCountsFromTiming(t *testing.T) 
 			}
 
 			svc.scenarioJobs.mu.RLock()
-			defer svc.scenarioJobs.mu.RUnlock()
-			for _, record := range svc.scenarioJobs.jobs {
-				if record.job.GetUsage() == nil || record.job.GetUsage().GetComputeMs() != tc.result.ComputeMS {
-					t.Fatalf("job lost observed usage: %v", record.job.GetUsage())
-				}
+			jobCount := len(svc.scenarioJobs.jobs)
+			svc.scenarioJobs.mu.RUnlock()
+			if jobCount != 0 {
+				t.Fatalf("immediate local text calls persisted %d scenario jobs, want 0", jobCount)
+			}
+
+			ownerCtx := localTextIntentContext(scenarioJobUserContext("nimi.realm-persona-studio", "account-1"), nil)
+			ownerReq := localTextExecuteRequestForTest()
+			ownerReq.Head.AppId = "nimi.realm-persona-studio"
+			ownerReq.Head.SubjectUserId = "account-1"
+			ownerResp, err := svc.ExecuteScenario(ownerCtx, ownerReq)
+			if err != nil {
+				t.Fatalf("owner ExecuteScenario: %v", err)
+			}
+			if ownerResp.GetUsage() == nil || ownerResp.GetUsage().GetComputeMs() != tc.result.ComputeMS {
+				t.Fatalf("owner response lost observed compute timing: got=%v want ComputeMs=%d", ownerResp.GetUsage(), tc.result.ComputeMS)
 			}
 		})
 	}

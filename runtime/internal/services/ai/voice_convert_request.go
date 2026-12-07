@@ -2,6 +2,7 @@ package ai
 
 import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
@@ -12,39 +13,37 @@ func validateVoiceConvertSpec(spec *runtimev1.AudioVoiceConvertScenarioSpec) err
 	invalid := func() error {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
-	if spec == nil || !localAppBoundedIdentifier(spec.GetSourceVocal().GetArtifactId()) {
+	sourceInput := capabilitydriver.VoiceConvertSourceInput(spec)
+	if spec == nil || !localAppBoundedIdentifier(sourceInput.GetRef().GetArtifactId()) {
 		return invalid()
 	}
 	if spec.GetSourceKind() != runtimev1.VoiceConvertSourceKind_VOICE_CONVERT_SOURCE_KIND_SINGING {
 		return invalid()
 	}
-	if r := spec.GetSourceVocal().GetRange(); r != nil && (r.GetEndFrame() <= r.GetStartFrame() || r.GetEndFrame() > 96000*600) {
+	if r := sourceInput.GetAttributes().GetAudioRange(); r != nil && (r.GetEndFrame() <= r.GetStartFrame() || r.GetEndFrame() > 96000*600) {
 		return invalid()
 	}
 	target := spec.GetTargetVoice()
-	if target == nil {
-		return invalid()
-	}
 	carriers := 0
-	if target.GetReferenceAudio() != nil {
+	if refInput := capabilitydriver.VoiceConvertReferenceInput(spec); refInput != nil {
 		carriers++
-		if !localAppBoundedIdentifier(target.GetReferenceAudio().GetArtifactId()) {
+		if !localAppBoundedIdentifier(refInput.GetRef().GetArtifactId()) {
 			return invalid()
 		}
-		if target.GetReferenceAudio().GetArtifactId() == spec.GetSourceVocal().GetArtifactId() {
+		if refInput.GetRef().GetArtifactId() == sourceInput.GetRef().GetArtifactId() {
 			return invalid()
 		}
-		if r := target.GetReferenceAudio().GetRange(); r != nil && (r.GetEndFrame() <= r.GetStartFrame() || r.GetEndFrame() > 96000*600) {
+		if r := refInput.GetAttributes().GetAudioRange(); r != nil && (r.GetEndFrame() <= r.GetStartFrame() || r.GetEndFrame() > 96000*600) {
 			return invalid()
 		}
 	}
-	if target.GetPresetVoiceId() != "" {
+	if target != nil && target.GetPresetVoiceId() != "" {
 		carriers++
 		if !localAppBoundedIdentifier(target.GetPresetVoiceId()) {
 			return invalid()
 		}
 	}
-	if target.GetVoiceAssetId() != "" {
+	if target != nil && target.GetVoiceAssetId() != "" {
 		carriers++
 		if !localAppBoundedIdentifier(target.GetVoiceAssetId()) {
 			return invalid()

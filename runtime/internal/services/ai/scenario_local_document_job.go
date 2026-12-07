@@ -2,14 +2,18 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -28,6 +32,7 @@ func (s *Service) submitLocalDocumentJob(ctx context.Context, req *runtimev1.Sub
 	if err != nil {
 		return nil, err
 	}
+	defer releasePendingJobBodyInputs(effective.stagedInputs)
 	jobCtx, cancel := context.WithCancel(newDetachedAsyncJobContext(ctx))
 	now := timestamppb.Now()
 	jobID := ulid.Make().String()
@@ -37,6 +42,15 @@ func (s *Service) submitLocalDocumentJob(ctx context.Context, req *runtimev1.Sub
 		RouteDecision: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL, ModelResolved: effective.displayName, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED,
 		EffectiveInputIdentity: effective.identity, IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored),
 	}
+	releaseInputs, stageErr := s.admitAndStageLocalJobInputs(ctx, job, effective.assembly, effective.stagedInputs)
+	if stageErr != nil {
+		cancel()
+		if errors.Is(stageErr, runtimeartifact.ErrJobBodyCapacity) {
+			return nil, jobCapacityError(stageErr)
+		}
+		return nil, scenarioJobSubmissionError(stageErr, "Document input custody could not be staged")
+	}
+	defer releaseInputs()
 	stored, created, err := s.scenarioJobs.createOwnedAndBindCapturedInputsChecked(job, cancel, localAppJobOwnerFromContext(ctx), scope, effective.assembly, nil, false, localAppMusicSubmissionFromContext(ctx))
 	if err != nil {
 		cancel()
@@ -54,6 +68,7 @@ func (s *Service) submitLocalDocumentJob(ctx context.Context, req *runtimev1.Sub
 func (s *Service) runLocalDocumentJob(ctx context.Context, jobID string, ticket *localMediaSubmissionTicket) {
 	defer ticket.release()
 	if !s.scenarioJobs.startExecution(jobID) {
+		_ = s.releaseScenarioBodyCandidates(jobID)
 		return
 	}
 	defer s.finishScenarioJobExecution(jobID)
@@ -71,7 +86,7 @@ func (s *Service) runLocalDocumentJob(ctx context.Context, jobID string, ticket 
 		s.finishLocalSpeechJobFailure(ctx, jobID, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 		return
 	}
-	plan, err := documentPlanFromAssembly(assembly)
+	plan, err := s.documentPlanForExecution(ctx, jobID, assembly)
 	if err != nil {
 		s.finishLocalSpeechJobFailure(ctx, jobID, err)
 		return
@@ -127,11 +142,53 @@ func (s *Service) runLocalDocumentJob(ctx context.Context, jobID string, ticket 
 }
 
 func (s *Service) completeDocumentJob(ctx context.Context, id string, layout *runtimev1.DocumentLayoutResult, ocr *runtimev1.DocumentOcrResult) error {
-	_, _, err := s.transitionScenarioJob(id, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED, runtimev1.ScenarioJobEventType_SCENARIO_JOB_EVENT_COMPLETED, func(job *runtimev1.ScenarioJob) {
-		job.DocumentLayout, job.DocumentOcr = layout, ocr
+	var layoutRaw, ocrRaw json.RawMessage
+	opts := protojson.MarshalOptions{UseProtoNames: true}
+	if layout != nil {
+		raw, err := opts.Marshal(layout)
+		if err != nil {
+			return err
+		}
+		layoutRaw = raw
+	}
+	if ocr != nil {
+		raw, err := opts.Marshal(ocr)
+		if err != nil {
+			return err
+		}
+		ocrRaw = raw
+	}
+	trimmedID := strings.TrimSpace(id)
+	_, transitioned, err := s.transitionScenarioJob(id, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED, runtimev1.ScenarioJobEventType_SCENARIO_JOB_EVENT_COMPLETED, func(job *runtimev1.ScenarioJob) {
+		if rec := s.scenarioJobs.jobs[trimmedID]; rec != nil && rec.resolvedAssembly != nil && rec.resolvedAssembly.LoadPlan.Document != nil {
+			rec.resolvedAssembly.LoadPlan.Document.LayoutResult = layoutRaw
+			rec.resolvedAssembly.LoadPlan.Document.OcrResult = ocrRaw
+		}
 		job.ProgressPercent = 100
 		job.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 		job.ReasonDetail = ""
 	}, ctx)
+	if err != nil || !transitioned {
+		s.scenarioJobs.mu.Lock()
+		if rec := s.scenarioJobs.jobs[trimmedID]; rec != nil && rec.job != nil && !isTerminalScenarioJobStatus(rec.job.GetStatus()) && rec.resolvedAssembly != nil && rec.resolvedAssembly.LoadPlan.Document != nil {
+			rec.resolvedAssembly.LoadPlan.Document.LayoutResult = nil
+			rec.resolvedAssembly.LoadPlan.Document.OcrResult = nil
+		}
+		s.scenarioJobs.mu.Unlock()
+	}
 	return err
+}
+
+func (s *scenarioJobStore) completedDocumentResult(jobID string) (*runtimev1.DocumentLayoutResult, *runtimev1.DocumentOcrResult, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	record := s.jobs[strings.TrimSpace(jobID)]
+	if record == nil || record.resolvedAssembly == nil || validateDocumentJobResult(record.job, record.resolvedAssembly) != nil {
+		return nil, nil, false
+	}
+	layout, ocr, err := decodeDocumentResultsFromAssembly(record.resolvedAssembly)
+	if err != nil || (layout == nil && ocr == nil) {
+		return nil, nil, false
+	}
+	return cloneDocumentLayoutResult(layout), cloneDocumentOcrResult(ocr), true
 }

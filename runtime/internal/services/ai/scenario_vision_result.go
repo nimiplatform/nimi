@@ -5,6 +5,7 @@ import (
 	"fmt"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
@@ -23,10 +24,11 @@ func validateScenarioJobTerminalResults(record *scenarioJobRecord) error {
 		if err != nil {
 			return err
 		}
-		width, height, err := localexecution.VisionLocateImageSize(plan.Source)
-		if err != nil {
-			return err
+		in, ok := findCapturedInputByRoleKindOrdinal(record.resolvedAssembly.Inputs, mediacustody.RoleSource, mediacustody.MediaKindImage, 0)
+		if !ok || in.Width <= 0 || in.Height <= 0 {
+			return fmt.Errorf("completed hand observation requires captured source dimensions")
 		}
+		width, height := uint32(in.Width), uint32(in.Height)
 		if len(job.GetArtifacts()) != 0 {
 			return fmt.Errorf("unexpected raster for hand observation")
 		}
@@ -40,10 +42,13 @@ func validateScenarioJobTerminalResults(record *scenarioJobRecord) error {
 		if record.resolvedAssembly == nil || len(job.GetArtifacts()) != 1 {
 			return fmt.Errorf("completed material normal map requires one captured image and one output")
 		}
-		width, height, err := localexecution.VisionLocateImageSize(record.resolvedAssembly.Request.BinaryInput)
 		artifact := job.GetArtifacts()[0]
-		if err != nil || artifact.GetMimeType() != "image/png" || artifact.GetSizeBytes() <= 0 ||
-			artifact.GetWidth() != int32(width) || artifact.GetHeight() != int32(height) {
+		in, ok := findCapturedInputByRoleKindOrdinal(record.resolvedAssembly.Inputs, mediacustody.RoleSource, mediacustody.MediaKindImage, 0)
+		if !ok || in.Width <= 0 || in.Height <= 0 {
+			return fmt.Errorf("completed material normal map requires captured source dimensions")
+		}
+		if artifact.GetMimeType() != "image/png" || artifact.GetSizeBytes() <= 0 ||
+			artifact.GetWidth() != in.Width || artifact.GetHeight() != in.Height {
 			return fmt.Errorf("material normal map must be a source-aligned PNG")
 		}
 	}

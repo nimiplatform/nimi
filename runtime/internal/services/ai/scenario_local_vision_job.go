@@ -2,11 +2,13 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -27,6 +29,7 @@ func (s *Service) submitLocalVisionScenarioJob(ctx context.Context, req *runtime
 	if err != nil {
 		return nil, err
 	}
+	defer releasePendingJobBodyInputs(effective.stagedInputs)
 	jobCtx, cancel := context.WithCancel(newDetachedAsyncJobContext(ctx))
 	now := timestamppb.Now()
 	jobID := ulid.Make().String()
@@ -36,6 +39,15 @@ func (s *Service) submitLocalVisionScenarioJob(ctx context.Context, req *runtime
 		RouteDecision: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL, ModelResolved: effective.displayName, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED,
 		EffectiveInputIdentity: effective.identity, IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored),
 	}
+	releaseInputs, stageErr := s.admitAndStageLocalJobInputs(ctx, job, effective.assembly, effective.stagedInputs)
+	if stageErr != nil {
+		cancel()
+		if errors.Is(stageErr, runtimeartifact.ErrJobBodyCapacity) {
+			return nil, jobCapacityError(stageErr)
+		}
+		return nil, scenarioJobSubmissionError(stageErr, "Locate input custody could not be staged")
+	}
+	defer releaseInputs()
 	stored, created, err := s.scenarioJobs.createOwnedAndBindCapturedInputsChecked(job, cancel, localAppJobOwnerFromContext(ctx), scope, effective.assembly, nil, false, localAppMusicSubmissionFromContext(ctx))
 	if err != nil {
 		cancel()
@@ -53,6 +65,7 @@ func (s *Service) submitLocalVisionScenarioJob(ctx context.Context, req *runtime
 func (s *Service) runLocalVisionScenarioJob(ctx context.Context, jobID string, ticket *localMediaSubmissionTicket) {
 	defer ticket.release()
 	if !s.scenarioJobs.startExecution(jobID) {
+		_ = s.releaseScenarioBodyCandidates(jobID)
 		return
 	}
 	defer s.finishScenarioJobExecution(jobID)
@@ -70,7 +83,7 @@ func (s *Service) runLocalVisionScenarioJob(ctx context.Context, jobID string, t
 		s.finishLocalSpeechJobFailure(ctx, jobID, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 		return
 	}
-	plan, err := visionPlanFromResolvedAssembly(assembly)
+	plan, err := s.visionPlanForExecution(ctx, jobID, assembly)
 	if err != nil {
 		s.finishLocalSpeechJobFailure(ctx, jobID, err)
 		return

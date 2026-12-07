@@ -54,26 +54,29 @@ func localAppScenarioExecuteContext() context.Context {
 func validLocalAppEmbedExecuteRequest() *runtimev1.ExecuteLocalAppScenarioRequest {
 	return &runtimev1.ExecuteLocalAppScenarioRequest{
 		Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{
-			TextEmbed: &runtimev1.LocalAppTextEmbedScenarioSpec{Inputs: []string{"embed this"}},
+			TextEmbed: &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"embed this"}},
 		},
 	}
 }
 
 func TestValidateLocalAppImageGenerateSpecPreservesBoundedParameters(t *testing.T) {
-	got, err := validateLocalAppImageGenerateSpec(&runtimev1.LocalAppImageGenerateScenarioSpec{
+	got, err := validateLocalAppImageGenerateSpec(&runtimev1.ImageGenerateScenarioSpec{
 		Prompt: "image", N: testInt32(0), Seed: testInt64(0),
-		ReferenceImages: []string{"https://example.com/reference.png"},
-		Mask:            "https://example.com/mask.png", ResponseFormat: "url",
+		Inputs: []*runtimev1.MediaInputItem{
+			mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/reference.png"),
+			mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/mask.png"),
+		},
+		OutputFormat: "png",
 	})
 	if err != nil {
 		t.Fatalf("validateLocalAppImageGenerateSpec: %v", err)
 	}
-	if got.N == nil || got.Seed == nil || len(got.GetReferenceImages()) != 1 ||
-		got.GetMask() != "https://example.com/mask.png" || got.GetResponseFormat() != "url" {
+	if got.N == nil || got.Seed == nil || len(got.GetInputs()) != 2 ||
+		got.GetInputs()[1].GetRef().GetHttpsUrl() != "https://example.com/mask.png" || got.GetOutputFormat() != "png" {
 		t.Fatalf("projected image spec = %+v", got)
 	}
-	if _, err := validateLocalAppImageGenerateSpec(&runtimev1.LocalAppImageGenerateScenarioSpec{
-		Prompt: "image", ReferenceImages: []string{"http://insecure.example/reference.png"},
+	if _, err := validateLocalAppImageGenerateSpec(&runtimev1.ImageGenerateScenarioSpec{
+		Prompt: "image", Inputs: []*runtimev1.MediaInputItem{mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "http://insecure.example/reference.png")},
 	}); err == nil {
 		t.Fatal("insecure reference image was accepted")
 	}
@@ -81,20 +84,28 @@ func TestValidateLocalAppImageGenerateSpecPreservesBoundedParameters(t *testing.
 
 func TestLocalAppImageControlInputPreservesOwnedTypedMap(t *testing.T) {
 	strength := float32(0.75)
-	input := &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "yellow cup", ControlImage: &runtimev1.ImageControlInput{ImageArtifactId: "control-map", Type: runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_CANNY, Strength: &strength}}
+	controlItem := &runtimev1.MediaInputItem{
+		Role:       runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_CONTROL,
+		MediaKind:  runtimev1.MediaKind_MEDIA_KIND_IMAGE,
+		Ref:        &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "control-map"}},
+		Attributes: &runtimev1.MediaInputAttributes{ControlType: runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_CANNY, Strength: &strength},
+	}
+	input := &runtimev1.ImageGenerateScenarioSpec{Prompt: "yellow cup", Inputs: []*runtimev1.MediaInputItem{controlItem}}
 	got, err := validateLocalAppImageGenerateSpec(input)
-	if err != nil || got.GetControlImage().GetImageArtifactId() != "control-map" || got.GetControlImage().GetType() != runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_CANNY || got.GetControlImage().GetStrength() != strength {
+	if err != nil || len(got.GetInputs()) != 1 || got.GetInputs()[0].GetRef().GetArtifactId() != "control-map" ||
+		got.GetInputs()[0].GetAttributes().GetControlType() != runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_CANNY ||
+		got.GetInputs()[0].GetAttributes().GetStrength() != strength {
 		t.Fatalf("typed control map was lost: %v %v", got, err)
 	}
-	input.ControlImage.ImageArtifactId = "changed"
-	if got.GetControlImage().GetImageArtifactId() != "control-map" {
+	input.Inputs[0].Ref.Source = &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "changed"}
+	if got.GetInputs()[0].GetRef().GetArtifactId() != "control-map" {
 		t.Fatal("control map alias escaped the request boundary")
 	}
 }
 
 func TestValidateLocalAppImageGenerateSpecPreservesRouteNeutralSeed(t *testing.T) {
 	for _, seed := range []int64{math.MinInt64, math.MaxInt64} {
-		got, err := validateLocalAppImageGenerateSpec(&runtimev1.LocalAppImageGenerateScenarioSpec{
+		got, err := validateLocalAppImageGenerateSpec(&runtimev1.ImageGenerateScenarioSpec{
 			Prompt: "image", Seed: testInt64(seed),
 		})
 		if err != nil || got == nil || got.Seed == nil || got.GetSeed() != seed {
@@ -115,7 +126,7 @@ func TestSubmitLocalAppImageJobReachesSelectedDriverWithFixedSeed(t *testing.T) 
 	response, err := svc.SubmitLocalAppScenarioJob(
 		localAppScenarioDecisionContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit),
 		&runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
-			ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "image", Seed: testInt64(0)},
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "image", Seed: testInt64(0)},
 		}},
 	)
 	if err != nil || response == nil || response.GetJob() == nil {
@@ -125,7 +136,7 @@ func TestSubmitLocalAppImageJobReachesSelectedDriverWithFixedSeed(t *testing.T) 
 	if !ok {
 		t.Fatal("captured local image assembly is unavailable")
 	}
-	if _, err := svc.localImageEffectiveInputsFromResolvedAssembly(captured); err != nil {
+	if _, err := svc.localImageEffectiveInputsFromResolvedAssembly(context.Background(), response.GetJob().GetJobId(), captured); err != nil {
 		t.Fatalf("rehydrate compact captured local image assembly: %v", err)
 	}
 	terminal := waitForScenarioJobTerminalForLocalTextTest(t, svc, response.GetJob().GetJobId())
@@ -145,7 +156,7 @@ func TestSubmitLocalAppImageJobReachesSelectedDriverWithFixedSeed(t *testing.T) 
 
 func TestValidateLocalAppImageGenerateSpecPreservesRouteNeutralCountOptions(t *testing.T) {
 	for _, count := range []int32{0, 5} {
-		got, err := validateLocalAppImageGenerateSpec(&runtimev1.LocalAppImageGenerateScenarioSpec{
+		got, err := validateLocalAppImageGenerateSpec(&runtimev1.ImageGenerateScenarioSpec{
 			Prompt: "image",
 			N:      testInt32(count),
 		})
@@ -178,7 +189,7 @@ func TestLocalAppImageOptionsUseResolvedLocalDriverClassificationBeforeWork(t *t
 			host := &localImageHostStub{}
 			svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selectedImageExecutionForTest(t, "local-app-image-option-"+option.name)})
 			svc.SetLocalImageExecutionHost(host)
-			spec := &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "image", N: option.n, Size: option.size, Seed: option.seed}
+			spec := &runtimev1.ImageGenerateScenarioSpec{Prompt: "image", N: option.n, Size: option.size, Seed: option.seed}
 
 			response, err := svc.SubmitLocalAppScenarioJob(
 				localAppScenarioDecisionContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit),
@@ -217,9 +228,9 @@ func TestExecuteLocalAppScenarioRejectsInvalidInput(t *testing.T) {
 	svc := &Service{}
 	invalid := []*runtimev1.ExecuteLocalAppScenarioRequest{
 		{},
-		{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: &runtimev1.LocalAppTextEmbedScenarioSpec{}}},
-		{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: &runtimev1.LocalAppTextEmbedScenarioSpec{Inputs: []string{" padded "}}}},
-		{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: &runtimev1.LocalAppTextEmbedScenarioSpec{Inputs: []string{strings.Repeat("x", maxLocalAppScenarioEmbedInputBytes+1)}}}},
+		{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: &runtimev1.TextEmbedScenarioSpec{}}},
+		{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: &runtimev1.TextEmbedScenarioSpec{Inputs: []string{" padded "}}}},
+		{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: &runtimev1.TextEmbedScenarioSpec{Inputs: []string{strings.Repeat("x", maxLocalAppScenarioEmbedInputBytes+1)}}}},
 	}
 	for index, request := range invalid {
 		_, err := svc.ExecuteLocalAppScenario(localAppScenarioExecuteContext(), request)

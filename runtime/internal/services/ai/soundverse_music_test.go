@@ -16,7 +16,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
@@ -122,14 +122,13 @@ func TestSoundverseProtectedOriginalSongAndInstrumentalMix(t *testing.T) {
 				f.service.SetRuntimeArtifactStore(bodies)
 				intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 				intent.CapabilityContract = "music.generate"
-				intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.music.generate.soundverse", DriverId: "nimi.runtime.driver.soundverse", DriverDialect: "provider/media-v1"}
 				if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.soundverse", intent)); err != nil {
 					t.Fatal(err)
 				}
 				decision := func(op accountservice.LocalAppOperation, cap string) context.Context {
 					return accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.soundverse", RegisteredAppSubject: "soundverse-subject", Operation: op, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: cap})
 				}
-				request := &runtimev1.SubmitLocalAppScenarioJobRequest{ClientSubmissionId: "soundverse-original", Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_MusicGenerate{MusicGenerate: &runtimev1.LocalAppMusicGenerateJobSpec{Prompt: "A calm cue.", Instrumental: instrumental}}}
+				request := &runtimev1.SubmitLocalAppScenarioJobRequest{ClientSubmissionId: "soundverse-original", Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_MusicGenerate{MusicGenerate: &runtimev1.MusicGenerateScenarioSpec{Prompt: "A calm cue.", Instrumental: instrumental}}}
 				if !instrumental {
 					request.GetMusicGenerate().Lyrics = "  风轻轻吹\n"
 				}
@@ -149,7 +148,7 @@ func TestSoundverseProtectedOriginalSongAndInstrumentalMix(t *testing.T) {
 					}
 					id := response.Job.JobId
 					waitNativeReceiptHandoff(t, f.service, id)
-					if receipt := store.originalNativeReceipt(id); receipt.Model != model || receipt.TaskID != "original-job" {
+					if receipt := store.originalNativeReceipt(id); receipt == nil || receipt.DialectID != nimillm.DialectSoundverseMusic || receipt.TaskID != "original-job" {
 						t.Fatal("original identity not durable", receipt)
 					}
 					expectedDownloads := downloads.Load()
@@ -204,11 +203,11 @@ func TestSoundverseProtectedOriginalSongAndInstrumentalMix(t *testing.T) {
 }
 
 func TestSoundverseMeasuredOutputUsesOnlyFixedUpperBudget(t *testing.T) {
-	if err := validateCloudMusicMeasuredDuration(capabilitydriver.CloudMediaAdapterSoundverseMusic, 600, 1000); err != nil {
+	if err := validateCloudMusicMeasuredDuration(nimillm.DialectSoundverseMusic, "soundverse", 600, 1000); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range [][2]int64{{30, 1000}, {600, 0}, {600, 600001}} {
-		if err := validateCloudMusicMeasuredDuration(capabilitydriver.CloudMediaAdapterSoundverseMusic, int32(tc[0]), tc[1]); err == nil {
+		if err := validateCloudMusicMeasuredDuration(nimillm.DialectSoundverseMusic, "soundverse", int32(tc[0]), tc[1]); err == nil {
 			t.Fatal("invalid measured budget", tc)
 		}
 	}

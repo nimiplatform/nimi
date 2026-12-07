@@ -50,7 +50,7 @@ func TestMusicVideoCaptureInspectsOriginalOwnedFileWithoutStagingCopy(t *testing
 	// A nonexistent staging root makes accidental copy creation observable.
 	svc.localMusicStagingRoot = filepath.Join(t.TempDir(), "must-not-be-created")
 	head := &runtimev1.ScenarioRequestHead{AppId: owner.AppID, SubjectUserId: owner.SubjectUserID}
-	reference, err := svc.captureMusicVideoReference(context.Background(), head, &runtimev1.MusicVideoReference{ArtifactId: "owned-video"}, 2)
+	reference, err := svc.captureMusicVideoReference(context.Background(), head, mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_VIDEO, "owned-video"), 2)
 	if err != nil || reference == nil || !bytes.Equal(reference.Bytes, data) {
 		t.Fatalf("borrowed actual video capture: %v", err)
 	}

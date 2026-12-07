@@ -16,6 +16,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
@@ -46,7 +47,26 @@ func validateImageAnalysisSpec(hand *runtimev1.HandLandmarksScenarioSpec, normal
 }
 
 func imageAnalysisPlan(assembly *localResolvedAssembly) (*capabilitydriver.ONNXImagePlan, error) {
-	if assembly == nil || assembly.Request.Kind != assembly.CapabilityContract || len(assembly.RecipeCustody) != 0 || len(assembly.Request.ReferenceInput) != 0 {
+	return imageAnalysisPlanWithSource(assembly, []byte{0})
+}
+
+func (s *Service) imageAnalysisPlanForExecution(ctx context.Context, jobID string, assembly *localResolvedAssembly) (*capabilitydriver.ONNXImagePlan, error) {
+	if assembly == nil {
+		return nil, fmt.Errorf("image analysis assembly is missing")
+	}
+	in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleSource, mediacustody.MediaKindImage, 0)
+	if !ok {
+		return nil, fmt.Errorf("captured image analysis metadata is missing")
+	}
+	source, err := s.rehydrateLocalInputBytes(ctx, jobID, assembly, in)
+	if err != nil {
+		return nil, fmt.Errorf("rehydrate image analysis source: %w", err)
+	}
+	return imageAnalysisPlanWithSource(assembly, source)
+}
+
+func imageAnalysisPlanWithSource(assembly *localResolvedAssembly, source []byte) (*capabilitydriver.ONNXImagePlan, error) {
+	if assembly == nil || assembly.Request.Kind != assembly.CapabilityContract || len(assembly.RecipeCustody) != 0 {
 		return nil, fmt.Errorf("incomplete image analysis capture")
 	}
 	key := assembly.CapabilityContract
@@ -72,16 +92,20 @@ func imageAnalysisPlan(assembly *localResolvedAssembly) (*capabilitydriver.ONNXI
 	if err := validateImageAnalysisSpec(hand, normal); err != nil {
 		return nil, err
 	}
+	id := hand.GetImageArtifactId()
+	if normal != nil {
+		id = normal.ImageArtifactId
+	}
+	in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleSource, mediacustody.MediaKindImage, 0)
+	if !ok || len(assembly.Inputs) != 1 || in.ArtifactID != id || in.SizeBytes <= 0 || in.SizeBytes > 32<<20 || in.Width <= 0 || in.Height <= 0 {
+		return nil, fmt.Errorf("incomplete image analysis input metadata")
+	}
 	selected, reason := capabilitydriver.NewProductionRegistry().Resolve(key, capabilitydriver.Identity{ImplementationID: assembly.DriverIdentity.ImplementationID, DriverID: assembly.DriverIdentity.DriverID, DriverDialect: assembly.DriverIdentity.DriverDialect})
 	driver, ok := selected.(capabilitydriver.ONNXImageDriver)
 	if !ok || reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		return nil, fmt.Errorf("unknown captured image analysis driver")
 	}
-	id := hand.GetImageArtifactId()
-	if normal != nil {
-		id = normal.ImageArtifactId
-	}
-	return driver.Plan(assembly.RecipeID, runtime.GOOS+"/"+runtime.GOARCH, id, normal, assembly.Request.BinaryInput, resolvedAssemblyExactBindings(assembly), resolvedAssemblyExactDependencySources(assembly))
+	return driver.Plan(assembly.RecipeID, runtime.GOOS+"/"+runtime.GOARCH, id, normal, source, resolvedAssemblyExactBindings(assembly), resolvedAssemblyExactDependencySources(assembly))
 }
 
 func (s *Service) submitImageAnalysisJob(ctx context.Context, req *runtimev1.SubmitScenarioJobRequest, mode runtimev1.ExecutionMode, ignored []*runtimev1.IgnoredScenarioExtension) (*runtimev1.SubmitScenarioJobResponse, error) {
@@ -115,9 +139,13 @@ func (s *Service) submitImageAnalysisJob(ctx context.Context, req *runtimev1.Sub
 	if selected == nil || !selected.Configured || selected.CapabilityContract != contract {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED)
 	}
-	input, err := s.resolveLocalImageArtifactInput(ctx, req.GetHead(), id, capabilitydriver.ImageResolvedInputRoleSource)
+	input, mime, err := s.resolveLocalImageArtifactInputWithMIME(ctx, req.GetHead(), id, capabilitydriver.ImageResolvedInputRoleSource)
 	if err != nil {
 		return nil, err
+	}
+	width, height, err := localexecution.VisionLocateImageSize(input.ImageBytes)
+	if err != nil {
+		return nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{})
 	}
 	raw, err := protojson.Marshal(payload)
 	if err != nil {
@@ -127,21 +155,26 @@ func (s *Service) submitImageAnalysisJob(ctx context.Context, req *runtimev1.Sub
 	if err != nil {
 		return nil, err
 	}
-	assembly.Request.BinaryInput = append([]byte(nil), input.ImageBytes...)
+	stagedInputs := []pendingJobBodyInput{newPendingBytesInput(
+		mediacustody.RoleSource, mediacustody.MediaKindImage, 0,
+		id, mime, input.ImageBytes, int32(width), int32(height), nil,
+	)}
+	assembly.Inputs = metadataCapturedInputsFromPending(stagedInputs)
 	assembly.LoadPlan = localResolvedAssemblyLoadPlan{Kind: contract}
-	if _, err := imageAnalysisPlan(assembly); err != nil {
+	if _, err := imageAnalysisPlanWithSource(assembly, input.ImageBytes); err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, err, grpcerr.ReasonOptions{})
 	}
 	idFacts, err := projectResolvedAssemblyEffectiveInputIdentity(assembly)
 	if err != nil {
 		return nil, err
 	}
-	return s.submitCapturedLocalArtifactJob(ctx, req, mode, ignored, assembly, idFacts, selected.DisplayName, s.runImageAnalysisJob)
+	return s.submitCapturedLocalArtifactJob(ctx, req, mode, ignored, assembly, idFacts, selected.DisplayName, stagedInputs, s.runImageAnalysisJob)
 }
 
 func (s *Service) runImageAnalysisJob(ctx context.Context, id string, ticket *localMediaSubmissionTicket) {
 	defer ticket.release()
 	if !s.scenarioJobs.startExecution(id) {
+		_ = s.releaseScenarioBodyCandidates(id)
 		return
 	}
 	defer s.finishScenarioJobExecution(id)
@@ -160,7 +193,7 @@ func (s *Service) runImageAnalysisJob(ctx context.Context, id string, ticket *lo
 		fail(fmt.Errorf("image analysis capture missing"))
 		return
 	}
-	plan, err := imageAnalysisPlan(assembly)
+	plan, err := s.imageAnalysisPlanForExecution(ctx, id, assembly)
 	if err != nil {
 		fail(err)
 		return
@@ -230,7 +263,7 @@ func (s *Service) runImageAnalysisJob(ctx context.Context, id string, ticket *lo
 			fail(err)
 			return
 		}
-		staged, err := s.stageFiniteMediaBodies(ctx, id, job.Head, slots, capabilitydriver.CloudMediaResult{Artifacts: []*runtimev1.ScenarioArtifact{artifact}, ArtifactBodies: map[string]*capabilitydriver.ArtifactBody{artifact.ArtifactId: body}})
+		staged, err := s.stageFiniteMediaBodies(ctx, id, job.Head, slots, finiteMediaResult{Artifacts: []*runtimev1.ScenarioArtifact{artifact}, ArtifactBodies: map[string]*capabilitydriver.ArtifactBody{artifact.ArtifactId: body}})
 		if err != nil {
 			fail(err)
 			return
@@ -248,7 +281,7 @@ func (s *Service) runImageAnalysisJob(ctx context.Context, id string, ticket *lo
 		job.ProgressCurrentStep, job.ProgressTotalSteps, job.ProgressPercent = 1, 1, 100
 		job.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 		job.ReasonDetail = ""
-		job.ReasonMetadata = nil
+		job.Diagnostic = nil
 	})
 	if err != nil {
 		if s.scenarioJobs.hasResultCandidate(id) {

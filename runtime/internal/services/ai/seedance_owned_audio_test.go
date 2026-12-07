@@ -13,12 +13,10 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestSeedanceLastFrameObservationFitsTheJobOutputSlots(t *testing.T) {
@@ -29,14 +27,16 @@ func TestSeedanceLastFrameObservationFitsTheJobOutputSlots(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": "original", "model": capabilitydriver.Seedance20VideoModel, "status": "succeeded", "content": map[string]any{"video_url": "https://media.example.test/video.mp4", "last_frame_url": "https://media.example.test/frame.jpg"}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "original", "model": "doubao-seedance-2-0-260128", "status": "succeeded", "content": map[string]any{"video_url": "https://media.example.test/video.mp4", "last_frame_url": "https://media.example.test/frame.jpg"}})
 	}))
 	defer server.Close()
-	receipt := &nimillm.NativeTaskReceipt{Version: 1, Adapter: nimillm.AdapterBytedanceARKTask, TaskID: "original", Model: capabilitydriver.Seedance20VideoModel, QueryPathTemplate: "/contents/generations/tasks/{task_id}", Artifact: &runtimev1.ScenarioArtifact{ArtifactId: "original-output", MimeType: "video/mp4"}}
-	observed, done, err := nimillm.ObserveNativeTask(context.Background(), nimillm.MediaAdapterConfig{BaseURL: server.URL, APIKey: "fixture", AllowLoopbackEndpoint: true}, receipt)
-	if err != nil || !done || len(observed.GetArtifacts()) != 2 {
-		t.Fatalf("observation=%v done=%v err=%v", observed, done, err)
+	origin, _ := nimillm.CanonicalEndpointOrigin(server.URL, true)
+	receipt := &nimillm.AsyncTaskReceipt{Version: nimillm.AsyncTaskReceiptVersion, DialectID: nimillm.DialectVolcengineArkVideo, Capability: "video.generate", TaskID: "original", EndpointOrigin: origin, BindingOwner: "conn-seedance", QueryPathTemplate: "/contents/generations/tasks/{task_id}"}
+	state, observed, err := nimillm.NewVolcengineArkVideoDialect().ObserveTask(context.Background(), nimillm.DialectTarget{Endpoint: server.URL, APIKey: "fixture", ModelID: "doubao-seedance-2-0-260128", ConnectorID: "conn-seedance", AllowLoopback: true}, receipt)
+	if err != nil || state != nimillm.AsyncTaskStateSucceeded || len(observed.GetArtifacts()) != 2 {
+		t.Fatalf("state=%s observation=%v err=%v", state, observed, err)
 	}
+	normalizeAsyncObservationArtifactIDs("original-job", observed)
 	record := &scenarioJobRecord{job: &runtimev1.ScenarioJob{JobId: "original-job"}, nativeReceipt: receipt, nativeResult: observed}
 	if err := validateNativeResult(record); err != nil {
 		t.Fatalf("native descriptors cannot enter existing Job custody: %v", err)
@@ -68,9 +68,8 @@ func TestSeedanceOwnedAudioPublicBoundaryCaptureAndRestoration(t *testing.T) {
 	}))
 	defer server.Close()
 	defer release()
-	f := newManagedCloudScenarioTestFixture(t, "volcengine", capabilitydriver.Seedance25VideoModel, server.URL, Config{AllowLoopbackEndpoint: true})
-	target, _ := structpb.NewStruct(map[string]any{"provider": "volcengine", "providerModelId": capabilitydriver.Seedance25VideoModel, "remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId()})
-	intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.video.generate.volcengine", DriverId: "nimi.runtime.driver.volcengine", DriverDialect: "provider/media-v1"}, ProviderModelTarget: target}}}
+	f := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seedance-2-5-260628", server.URL, Config{AllowLoopbackEndpoint: true})
+	intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: cloudModelTargetForDescriptor(f.descriptor, "video.generate")}}}
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.seedance", intent)); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +91,7 @@ func TestSeedanceOwnedAudioPublicBoundaryCaptureAndRestoration(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := func(id string) *runtimev1.SubmitLocalAppScenarioJobRequest {
-		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.LocalAppVideoGenerateJobSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE, Content: []*runtimev1.VideoContentItem{{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_AUDIO, ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: id}}}, Options: &runtimev1.LocalAppVideoGenerationOptions{DurationSec: testInt32(4), Resolution: "480p"}}}}
+		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE, Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, id)}, Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(4), Resolution: "480p"}}}}
 	}
 	for _, id := range []string{"missing", foreign.ArtifactId} {
 		_, err := f.service.SubmitLocalAppScenarioJob(submit, request(id))
@@ -134,7 +133,7 @@ func TestSeedanceOwnedAudioPublicBoundaryCaptureAndRestoration(t *testing.T) {
 		t.Fatal("restore reread current artifact inventory", err)
 	}
 	captured.release()
-	cloned.VideoMediaReferences[0].ContentIndex++
+	cloned.Inputs[0].Attributes["content_index"] = "99"
 	if validateCloudResolvedAssembly(cloned) == nil {
 		t.Fatal("changed content position survived restoration")
 	}

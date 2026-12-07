@@ -13,6 +13,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
@@ -35,7 +36,7 @@ func TestSpeakerEmbeddingUsesCommonActionIdentityAndOutcomePersistence(t *testin
 	assembly, _ := store.resolvedAssembly(original.JobId)
 	owner := &localAppJobOwner{AccountID: "account", RegisteredAppSubject: "registered-app", ProducerAppID: "app"}
 	request := &runtimev1.SubmitLocalAppScenarioJobRequest{ClientSubmissionId: "speaker-action-01", Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_AudioSpeakerEmbed{AudioSpeakerEmbed: &runtimev1.AudioSpeakerEmbedScenarioSpec{
-		MimeType: "audio/wav", AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: assembly.Request.BinaryInput}},
+		MimeType: "audio/wav", Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "explicit-fixture-audio")},
 	}}}
 	submission, err := captureLocalAppMusicSubmission(request)
 	if err != nil {
@@ -43,7 +44,16 @@ func TestSpeakerEmbeddingUsesCommonActionIdentityAndOutcomePersistence(t *testin
 	}
 	job := cloneScenarioJob(original)
 	job.JobId = "speaker-owned-action"
-	stored, created, err := store.createOwnedAndBindCapturedInputsChecked(job, nil, owner, "", assembly, nil, false, submission)
+	clonedAssembly, err := cloneLocalResolvedAssembly(assembly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clonedAssembly.Inputs[0].CustodyBodyID = job.JobId + "-in-0"
+	if store.captureRows == nil {
+		store.captureRows = map[string]*scenarioJobRecord{}
+	}
+	store.captureRows[job.JobId] = &scenarioJobRecord{inputBodyArtifactIDs: []string{clonedAssembly.Inputs[0].CustodyBodyID}}
+	stored, created, err := store.createOwnedAndBindCapturedInputsChecked(job, nil, owner, "", clonedAssembly, nil, false, submission)
 	if err != nil || !created || stored.GetSubmissionOutcome() != runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_NOT_DISPATCHED {
 		t.Fatalf("speaker action admission: %v", err)
 	}
@@ -96,7 +106,7 @@ func speakerEmbeddingJobFixture(t *testing.T) (*scenarioJobStore, *runtimev1.Sce
 		DriverIdentity:     &runtimev1.CapabilityImplementationIdentity{ImplementationId: capabilitydriver.SherpaSpeakerEmbedImplementationID, DriverId: capabilitydriver.SherpaSpeakerEmbedDriverID, DriverDialect: capabilitydriver.SherpaSpeakerEmbedDriverDialect},
 		EmbeddingDimension: 512,
 		Requirements:       requirements,
-		ExactBindings:      []localexecution.ExactBinding{{RequirementID: capabilitydriver.SpeakerEncoderSlot, RequirementRole: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN, ModelAssetID: "speakerEmbedding-model", AbsolutePath: filepath.Join(root, "config.cfg"), BundleDir: root, DeclaredFiles: []string{"config.cfg"}, VerifiedContentID: "sha256:" + strings.Repeat("b", 64), EntrySHA256: strings.Repeat("c", 64)}},
+		ExactBindings:      []localexecution.ExactBinding{{RequirementID: capabilitydriver.SpeakerEncoderSlot, RequirementRole: capabilitydriver.LocalCapabilityRequirementRoleMain, ModelAssetID: "speakerEmbedding-model", AbsolutePath: filepath.Join(root, "config.cfg"), BundleDir: root, DeclaredFiles: []string{"config.cfg"}, VerifiedContentID: "sha256:" + strings.Repeat("b", 64), EntrySHA256: strings.Repeat("c", 64)}},
 		ExactDependencySources: []localexecution.ExactDependencySource{
 			{
 				DependencyFamily: capabilitydriver.SherpaPackageDependencyFamily, DependencyID: capabilitydriver.SherpaPackageDependencyID,
@@ -121,8 +131,18 @@ func speakerEmbeddingJobFixture(t *testing.T) (*scenarioJobStore, *runtimev1.Sce
 	}
 	raw, _ := protojson.Marshal(spec)
 	assembly, err := newLocalResolvedAssembly(selected, capabilitydriver.SpeakerEmbedContract, raw)
+	bodyID := "speakerEmbedding-job-in-0"
 	if err == nil {
-		assembly.Request.BinaryInput = plan.AudioBytes
+		assembly.Inputs = []mediacustody.CapturedInput{{
+			Role:          mediacustody.RoleSource,
+			MediaKind:     mediacustody.MediaKindAudio,
+			Ordinal:       0,
+			SourceKind:    mediacustody.SourceKindArtifact,
+			CustodyBodyID: bodyID,
+			MIMEType:      "audio/wav",
+			SHA256:        sha256HexOf(plan.AudioBytes),
+			SizeBytes:     int64(len(plan.AudioBytes)),
+		}}
 		assembly.EmbeddingDimension = plan.Dimension
 		assembly.Request.MIMEType = "audio/wav"
 		assembly.LoadPlan = localResolvedAssemblyLoadPlan{Kind: "speaker-embedding", SpeakerEmbedding: speakerEmbeddingResolvedPlan(plan)}
@@ -136,6 +156,10 @@ func speakerEmbeddingJobFixture(t *testing.T) (*scenarioJobStore, *runtimev1.Sce
 		t.Fatal(err)
 	}
 	job := &runtimev1.ScenarioJob{JobId: "speakerEmbedding-job", Head: &runtimev1.ScenarioRequestHead{AppId: "app", SubjectUserId: "user"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SPEAKER_EMBED, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB, RouteDecision: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL, Status: runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_SUBMITTED, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED, TraceId: "speakerEmbedding-trace", EffectiveInputIdentity: identity}
+	if store.captureRows == nil {
+		store.captureRows = map[string]*scenarioJobRecord{}
+	}
+	store.captureRows[job.JobId] = &scenarioJobRecord{inputBodyArtifactIDs: []string{bodyID}}
 	if _, _, err := store.createOwnedAndBindAssemblyChecked(job, nil, nil, "", assembly); err != nil {
 		t.Fatal(err)
 	}

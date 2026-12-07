@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	catalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
 	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
@@ -23,6 +25,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/config"
+	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
@@ -108,11 +111,6 @@ type Service struct {
 	localSpeechStagingRoot                 string
 	localVideoMedia                        videomedia.Pipeline
 	capabilityDrivers                      *capabilitydriver.Registry
-	cloudTextDrivers                       *capabilitydriver.CloudTextRegistry
-	cloudEmbedDrivers                      *capabilitydriver.CloudEmbedRegistry
-	cloudDecideDrivers                     *capabilitydriver.CloudDecideRegistry
-	cloudMediaDrivers                      *capabilitydriver.CloudMediaRegistry
-	cloudRealtimeDrivers                   *capabilitydriver.CloudRealtimeRegistry
 	cloudProvider                          *nimillm.CloudProvider
 	cloudTextProvider                      provider
 	remoteTextHost                         remoteexecution.TextHost
@@ -130,7 +128,7 @@ type Service struct {
 	streamIdleTimeout                      time.Duration
 	voiceAssetDeleteReconciliationInterval time.Duration
 	runtimeRestarting                      atomic.Bool
-	textBehaviorAdapters                   []textBehaviorAdapterRegistration
+	cloudPDFDocumentLimit                  int64
 }
 
 type runtimeAccountProjectionProvider interface {
@@ -157,7 +155,7 @@ func New(logger *slog.Logger, auditStore *auditlog.Store, connStore *connector.C
 			effectiveCfg.CloudProviders[providerID] = creds
 		}
 	}
-	svc, err := newService(logger, auditStore, connStore, effectiveCfg, daemonCfg, strings.TrimSpace(daemonCfg.ModelCatalogCustomDir))
+	svc, err := newService(logger, auditStore, connStore, effectiveCfg, daemonCfg)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +179,7 @@ func NewProtected(logger *slog.Logger, auditStore *auditlog.Store, connStore *co
 	if daemonCfg.AIHTTPTimeoutSeconds > 0 {
 		effectiveCfg.AIHTTPTimeout = time.Duration(daemonCfg.AIHTTPTimeoutSeconds) * time.Second
 	}
-	svc, err := newService(logger, auditStore, connStore, effectiveCfg, daemonCfg, "")
+	svc, err := newService(logger, auditStore, connStore, effectiveCfg, daemonCfg)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +190,7 @@ func NewProtected(logger *slog.Logger, auditStore *auditlog.Store, connStore *co
 	return svc, nil
 }
 
-func newService(logger *slog.Logger, auditStore *auditlog.Store, connStore *connector.ConnectorStore, effectiveCfg Config, daemonCfg config.Config, customCatalogDir string) (*Service, error) {
+func newService(logger *slog.Logger, auditStore *auditlog.Store, connStore *connector.ConnectorStore, effectiveCfg Config, daemonCfg config.Config) (*Service, error) {
 	globalConc := daemonCfg.GlobalConcurrencyLimit
 	if globalConc <= 0 {
 		globalConc = 8
@@ -262,8 +260,7 @@ func newService(logger *slog.Logger, auditStore *auditlog.Store, connStore *conn
 		}
 	}
 	voiceCatalog, err := catalog.NewResolver(catalog.ResolverConfig{
-		Logger:    logger,
-		CustomDir: strings.TrimSpace(customCatalogDir),
+		Logger: logger,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("init catalog: %w", err)
@@ -309,11 +306,6 @@ func newFromProviderConfig(logger *slog.Logger, auditStore *auditlog.Store, conn
 		runtimeCustodyIssuer:                   capabilitydriver.NewRuntimeCustodyIssuer(),
 		aiConfigStore:                          aiconfig.NewMemoryStore(),
 		capabilityDrivers:                      capabilitydriver.NewProductionRegistry(),
-		cloudTextDrivers:                       capabilitydriver.NewProductionCloudTextRegistry(),
-		cloudEmbedDrivers:                      capabilitydriver.NewProductionCloudEmbedRegistry(),
-		cloudDecideDrivers:                     capabilitydriver.NewProductionCloudDecideRegistry(),
-		cloudMediaDrivers:                      capabilitydriver.NewProductionCloudMediaRegistry(),
-		cloudRealtimeDrivers:                   capabilitydriver.NewProductionCloudRealtimeRegistry(),
 		cloudProvider:                          cloudProvider,
 		cloudTextProvider:                      remoteCloudTransport,
 		remoteTextHost:                         remoteexecution.NewProviderTextHost(connStore, remoteCloudTransport, hostAudit, cfg.AllowLoopbackEndpoint),
@@ -327,7 +319,6 @@ func newFromProviderConfig(logger *slog.Logger, auditStore *auditlog.Store, conn
 		streamFirstPacketTimeout:               defaultStreamFirstTimeout,
 		streamIdleTimeout:                      defaultStreamIdleTimeout,
 		voiceAssetDeleteReconciliationInterval: defaultVoiceAssetDeleteReconciliationInterval,
-		textBehaviorAdapters:                   productionTextBehaviorAdapterRegistrations(),
 	}
 	svc.scenarioJobs.setMusicArtifactStore(svc.runtimeArtifacts)
 	voiceCatalog, err := catalog.NewResolver(catalog.ResolverConfig{Logger: logger})
@@ -551,6 +542,9 @@ func (s *Service) ResolvePublicChatTextBinding(
 	if rawModel == "" {
 		return runtimev1.RoutePolicy_ROUTE_POLICY_UNSPECIFIED, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
+	if routeHint == runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL {
+		return runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL, rawModel, nil
+	}
 	if routeHint != runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD {
 		return runtimev1.RoutePolicy_ROUTE_POLICY_UNSPECIFIED, "", missingAIConfigRouteError()
 	}
@@ -613,15 +607,21 @@ func (s *Service) resolvePublicChatTextContextMetadataLease(
 		}
 		return s.resolveSelectedLocalTextContextMetadata(ctx)
 	}
+	if route == runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL {
+		if targetRef != nil && targetRef.Valid() {
+			return publicChatTextContextMetadataResolution{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CAPABILITY_MISMATCH)
+		}
+		return s.resolveExternalTextContextMetadata(ctx, modelID)
+	}
 	if s == nil || s.speechCatalog == nil {
 		return publicChatTextContextMetadataResolution{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MODULE_CONFIG_INVALID)
 	}
 	provider := ""
 	resolvedModelID := strings.TrimSpace(modelID)
 	resolvedTargetRef := targetRef.Clone()
+	var cloud *runtimeidentity.CloudTarget
 	switch route {
 	case runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD:
-		var cloud *runtimeidentity.CloudTarget
 		if targetRef != nil {
 			cloud = targetRef.GetCloud()
 		}
@@ -641,19 +641,76 @@ func (s *Service) resolvePublicChatTextContextMetadataLease(
 		})
 	}
 	release := func() {}
-	releaseOnFailure := func(err error) (publicChatTextContextMetadataResolution, error) {
-		return publicChatTextContextMetadataResolution{}, err
+	unverifiedResult := func() publicChatTextContextMetadataResolution {
+		// UNVERIFIED / custom-proxy / unverified-dialect / unlisted targets carry
+		// unknown context window (0) rather than leaking official catalog window
+		// or fabricating 32768. RuntimeAgent applies its own configurable budget.
+		return publicChatTextContextMetadataResolution{
+			contextWindow:  0,
+			catalogVersion: "unverified",
+			modelRevision:  "unverified",
+			provider:       provider,
+			targetRef:      resolvedTargetRef,
+			release:        release,
+		}
 	}
-	metadata, catalogErr := s.speechCatalog.ResolveTextContextMetadataForSubject(
-		catalogSubjectUserIDFromContext(ctx),
+
+	// Resolve connector + target verification in ONE consistent step. Adopt
+	// official catalog ContextWindowTokens ONLY when VerificationState == VERIFIED.
+	connectorID := strings.TrimSpace(cloud.ConnectorID)
+	if s.connStore == nil || connectorID == "" {
+		return unverifiedResult(), nil
+	}
+	record, found, connErr := s.connStore.Get(connectorID)
+	if connErr != nil {
+		return publicChatTextContextMetadataResolution{}, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, connErr, grpcerr.ReasonOptions{
+			Message: "connector registry could not be read",
+		})
+	}
+	if !found || strings.TrimSpace(record.Provider) != provider {
+		return unverifiedResult(), nil
+	}
+	accountID := catalogSubjectUserIDFromContext(ctx)
+	if accountID == "" {
+		if runtimeSubject, ok := executionintent.RuntimeAccountSubjectFromContext(ctx); ok {
+			accountID = strings.TrimSpace(runtimeSubject)
+		}
+	}
+	if accountID != "" && strings.TrimSpace(record.OwnerID) != "" && strings.TrimSpace(record.OwnerID) != accountID {
+		return unverifiedResult(), nil
+	}
+	if accountID == "" {
+		accountID = strings.TrimSpace(record.OwnerID)
+	}
+	wireDialect := strings.TrimSpace(cloud.WireDialect)
+	if wireDialect == "" {
+		if intent, ok := executionintent.FromContext(ctx); ok && intent.IsCloud() && intent.CloudModelTarget != nil {
+			wireDialect = strings.TrimSpace(intent.CloudModelTarget.GetWireDialect())
+		}
+	}
+	verificationState, _ := connector.DeriveCloudVerificationState(
+		record,
+		s.speechCatalog,
+		accountID,
+		aicapabilities.TextGenerate,
+		resolvedModelID,
+		wireDialect,
+	)
+	if verificationState != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
+		return unverifiedResult(), nil
+	}
+	metadata, catalogErr := s.speechCatalog.ResolveTextContextMetadata(
 		provider,
 		resolvedModelID,
 	)
 	if catalogErr != nil {
-		return releaseOnFailure(grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MODULE_CONFIG_INVALID, catalogErr, grpcerr.ReasonOptions{
+		if errors.Is(catalogErr, catalog.ErrModelNotFound) || errors.Is(catalogErr, catalog.ErrModelContextWindowUnavailable) {
+			return unverifiedResult(), nil
+		}
+		return publicChatTextContextMetadataResolution{}, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MODULE_CONFIG_INVALID, catalogErr, grpcerr.ReasonOptions{
 			ActionHint: "add_model_context_window_to_runtime_catalog",
 			Message:    "runtime target catalog metadata could not be resolved",
-		}))
+		})
 	}
 	return publicChatTextContextMetadataResolution{
 		contextWindow:  metadata.ContextWindowTokens,
@@ -662,6 +719,56 @@ func (s *Service) resolvePublicChatTextContextMetadataLease(
 		provider:       metadata.Provider,
 		targetRef:      resolvedTargetRef,
 		release:        release,
+	}, nil
+}
+
+func (s *Service) resolveExternalTextContextMetadata(
+	ctx context.Context,
+	modelID string,
+) (publicChatTextContextMetadataResolution, error) {
+	resolvedModelID := strings.TrimSpace(modelID)
+	if resolvedModelID == "" {
+		return publicChatTextContextMetadataResolution{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+	provider := "external"
+	catalogVersion := "unverified"
+	modelRevision := "external"
+	var contextWindow uint64
+	if s != nil && s.externalExecSvc != nil {
+		if intent, ok := executionintent.FromContext(ctx); ok && intent.IsExternal() {
+			accountID := catalogSubjectUserIDFromContext(ctx)
+			if accountID == "" {
+				if runtimeSubject, ok := executionintent.RuntimeAccountSubjectFromContext(ctx); ok {
+					accountID = runtimeSubject
+				}
+			}
+			if accountID != "" {
+				extRes, _, _ := s.externalExecSvc.ProjectEffectiveSelection(
+					ctx,
+					accountID,
+					intent.ExternalExecutorRef,
+					intent.ExternalTargetRef,
+					aicapabilities.TextGenerate,
+				)
+				if extRes != nil {
+					if kind := extRes.GetExecutor().GetAdapterKind(); kind != runtimev1.ExternalExecutorAdapterKind_EXTERNAL_EXECUTOR_ADAPTER_KIND_UNSPECIFIED {
+						provider = strings.TrimPrefix(strings.ToLower(kind.String()), "external_executor_adapter_kind_")
+					}
+					if cw := extRes.GetTarget().GetCapabilityProfile().GetContextWindowTokens(); cw > 0 {
+						contextWindow = cw
+						catalogVersion = "external"
+					}
+				}
+			}
+		}
+	}
+	return publicChatTextContextMetadataResolution{
+		contextWindow:  contextWindow,
+		catalogVersion: catalogVersion,
+		modelRevision:  modelRevision,
+		provider:       provider,
+		targetRef:      nil,
+		release:        func() {},
 	}, nil
 }
 

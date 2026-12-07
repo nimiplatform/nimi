@@ -12,10 +12,8 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
-	"google.golang.org/protobuf/proto"
 )
 
 func TestGeminiOmniCleanupFollowsCompleteOwnedBodiesAndPreservesResultOnFailure(t *testing.T) {
@@ -26,13 +24,13 @@ func TestGeminiOmniCleanupFollowsCompleteOwnedBodiesAndPreservesResultOnFailure(
 		t.Run(test.name, func(t *testing.T) {
 			var creates, deletes atomic.Int32
 			var owned atomic.Bool
-			uri := "https://generativelanguage.googleapis.com/v1beta/files/video123:download?alt=media"
+			var uri string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch r.Method + " " + r.URL.Path {
 				case "POST /interactions":
 					creates.Add(1)
-					_ = json.NewEncoder(w).Encode(map[string]any{"id": "v1_original", "object": "interaction", "status": "completed", "model": capabilitydriver.GeminiOmniVideoModel,
+					_ = json.NewEncoder(w).Encode(map[string]any{"id": "v1_original", "object": "interaction", "status": "completed", "model": "gemini-omni-1.1-flash",
 						"steps": []any{map[string]any{"type": "model_output", "content": []any{map[string]any{"type": "video", "mime_type": "video/mp4", "uri": uri}}}}})
 				case "GET /files/video123":
 					_ = json.NewEncoder(w).Encode(map[string]any{"name": "files/video123", "state": "PROCESSING"})
@@ -52,14 +50,15 @@ func TestGeminiOmniCleanupFollowsCompleteOwnedBodiesAndPreservesResultOnFailure(
 				}
 			}))
 			defer server.Close()
-			f := newManagedCloudScenarioTestFixture(t, "gemini", capabilitydriver.GeminiOmniVideoModel, server.URL, Config{AllowLoopbackEndpoint: true})
+			uri = server.URL + "/v1beta/files/video123:download?alt=media"
+			f := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-omni-1.1-flash", server.URL, Config{AllowLoopbackEndpoint: true})
 			bodies := runtimeartifact.NewMemoryStore()
 			f.service.SetRuntimeArtifactStore(bodies)
 			owner := scenarioJobUserContext("nimi.desktop", "user-001")
 			head := &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"}
 			submitted, err := f.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, "video.generate", f.targetRef), &runtimev1.SubmitScenarioJobRequest{
 				Head: head, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
-				Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "A toy boat.", Options: &runtimev1.VideoGenerationOptions{DurationSec: testInt32(3), Resolution: "720p"}}}},
+				Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "A toy boat.", Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(3), Resolution: "720p"}}}},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -75,7 +74,7 @@ func TestGeminiOmniCleanupFollowsCompleteOwnedBodiesAndPreservesResultOnFailure(
 			}
 			waitScenarioJobWorkExit(t, f.service.scenarioJobs, id)
 			receipt := f.service.scenarioJobs.originalNativeReceipt(id)
-			if receipt == nil || receipt.GeminiInteractionID != "v1_original" {
+			if receipt == nil || receipt.Extra[nimillm.ReceiptExtraInteractionID] != "v1_original" {
 				t.Fatalf("original receipt=%v", receipt)
 			}
 			if _, err := f.service.GetScenarioJob(owner, &runtimev1.GetScenarioJobRequest{JobId: id}); err != nil {
@@ -93,9 +92,12 @@ func TestGeminiOmniCleanupFollowsCompleteOwnedBodiesAndPreservesResultOnFailure(
 			}
 			// Model a recovered transfer whose complete original body is already in
 			// Runtime custody. This tests cleanup ordering and publication, not codecs.
-			artifact := proto.Clone(receipt.Artifact).(*runtimev1.ScenarioArtifact)
-			artifact.Uri = uri
-			observation := &nimillm.NativeTaskObservation{Artifacts: []*runtimev1.ScenarioArtifact{artifact}}
+			artifact := &runtimev1.ScenarioArtifact{ArtifactId: id + "-result-1", MimeType: "video/mp4", Uri: uri}
+			observation := &nimillm.AsyncTaskObservation{
+				State:        nimillm.AsyncTaskStateSucceeded,
+				Artifacts:    []*runtimev1.ScenarioArtifact{artifact},
+				ArtifactURIs: map[string]string{artifact.ArtifactId: uri},
+			}
 			artifactOwner := f.service.runtimeArtifactOwnerForJob(id, head)
 			if err := bodies.PrepareJobBodies(id, artifactOwner, []runtimeartifact.JobBodySlot{{ArtifactID: artifact.ArtifactId, MaxBytes: runtimeartifact.MaxCustodyBytes}}); err != nil {
 				t.Fatal(err)

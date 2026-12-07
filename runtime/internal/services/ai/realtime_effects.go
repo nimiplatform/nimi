@@ -5,20 +5,20 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
 	"google.golang.org/grpc/codes"
 )
 
-func (s *Service) sendRealtimeEffect(record *realtimeSessionRecord, effect capabilitydriver.CloudRealtimeEffect) error {
-	for _, wire := range effect.Wires {
+func (s *Service) sendRealtimeEffect(record *realtimeSessionRecord, effect nimillm.RealtimeCodecEffect) error {
+	for _, wire := range effect.OutboundFrames {
 		if err := record.provider.Send(record.ctx, wire); err != nil {
 			return err
 		}
 	}
 	if effect.AwaitNativeStop && s.logger != nil {
-		s.logger.Info("AI Realtime native cancel sent", "realtime_session_id", record.sessionID, "response_key", effect.ResponseKey, "wires_sent", len(effect.Wires))
+		s.logger.Info("AI Realtime native cancel sent", "realtime_session_id", record.sessionID, "response_key", effect.ResponseKey, "wires_sent", len(effect.OutboundFrames))
 	}
 	if effect.BindInputKey != "" && !bindRealtimeInputIdentity(record, effect.BindInputKey) {
 		return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
@@ -31,12 +31,17 @@ func (s *Service) sendRealtimeEffect(record *realtimeSessionRecord, effect capab
 	return nil
 }
 
-// @nimi-authority: rule.nimi.runtime.ai-provider.gemini-live-owner-controls
+// @nimi-authority: rule.nimi.runtime.ai-provider.dialect-gemini-native
 // @nimi-authority: rule.nimi.runtime.ai-provider.r116
 func (s *Service) finishRealtimeNativeStop(ctx context.Context, record *realtimeSessionRecord, track *realtimeOutputTrack, key string) error {
 	waitCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	result, err := record.driver.WaitNativeStop(waitCtx, key)
+	stopWaiter, ok := record.driver.(nimillm.RealtimeStopWaiter)
+	if !ok {
+		s.terminalizeRealtimeSession(record, runtimev1.ReasonCode_AI_OUTPUT_INVALID, realtimecore.TerminalOwnerFailed)
+		return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+	}
+	result, err := stopWaiter.WaitNativeStop(waitCtx, key)
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Warn("AI Realtime native stop unconfirmed", "realtime_session_id", record.sessionID, "error", err)
@@ -47,7 +52,7 @@ func (s *Service) finishRealtimeNativeStop(ctx context.Context, record *realtime
 	if s.logger != nil {
 		s.logger.Info("AI Realtime native stop observed", "realtime_session_id", record.sessionID, "status", result.Status, "control_observation", result.Observation)
 	}
-	if result.Status == capabilitydriver.CloudRealtimeResponseStatusCompleted || result.Status == capabilitydriver.CloudRealtimeResponseStatusCancelled {
+	if result.Status == nimillm.RealtimeResponseStatusCompleted || result.Status == nimillm.RealtimeResponseStatusCancelled {
 		finishRealtimeAIObservation(record, key, result.Usage, result.Status)
 	}
 	record.mu.Lock()
@@ -61,12 +66,12 @@ func (s *Service) finishRealtimeNativeStop(ctx context.Context, record *realtime
 		record.selfUsageObserver(track.requestID, result.Usage)
 	}
 	track.interrupting = false
-	if result.Status == capabilitydriver.CloudRealtimeResponseStatusCompleted {
+	if result.Status == nimillm.RealtimeResponseStatusCompleted {
 		record.mu.Unlock()
 		s.completeRealtimeResponse(record, track, result.Status, result.Usage)
 		return grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_REALTIME_SESSION_NOT_FOUND)
 	}
-	if result.Status != capabilitydriver.CloudRealtimeResponseStatusCancelled {
+	if result.Status != nimillm.RealtimeResponseStatusCancelled {
 		record.mu.Unlock()
 		s.terminalizeRealtimeSession(record, runtimev1.ReasonCode_AI_OUTPUT_INVALID, realtimecore.TerminalOwnerFailed)
 		return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)

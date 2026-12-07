@@ -36,7 +36,8 @@ func validateSubmitScenarioAsyncJobRequest(req *runtimev1.SubmitScenarioJobReque
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 		}
 		spec := req.GetSpec().GetAudioSpeakerEmbed()
-		if spec == nil || (spec.AudioSource == nil) == (spec.SourceAudio == nil) {
+		source := capabilitydriver.AudioSpeakerEmbedSourceInput(spec)
+		if spec == nil || source == nil || !localAppBoundedIdentifier(source.GetRef().GetArtifactId()) {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 		}
 		return nil
@@ -166,20 +167,9 @@ func validateAudioSeparateScenarioSpec(spec *runtimev1.AudioSeparateScenarioSpec
 	if spec == nil {
 		return invalid()
 	}
-	hasInline := spec.GetAudioSource() != nil
-	hasOwned := spec.GetSourceAudio() != nil
-	if hasInline == hasOwned {
+	source := capabilitydriver.AudioSeparateSourceInput(spec)
+	if source == nil || !localAppBoundedIdentifier(source.GetRef().GetArtifactId()) {
 		return invalid()
-	}
-	if hasInline {
-		if !hasTranscriptionAudioSource(&runtimev1.SpeechTranscribeScenarioSpec{AudioSource: spec.GetAudioSource()}) {
-			return invalid()
-		}
-	} else if !localAppBoundedIdentifier(spec.GetSourceAudio().GetArtifactId()) {
-		return invalid()
-	}
-	if spec.GetIncludeInstrumentParts() && !hasOwned {
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
 	return nil
 }
@@ -196,52 +186,59 @@ func validateWorldGenerateScenarioSpec(spec *runtimev1.WorldGenerateScenarioSpec
 	}
 
 	textPrompt := strings.TrimSpace(spec.GetTextPrompt())
-	switch conditioning := spec.GetConditioning().(type) {
-	case nil:
+	inputs := spec.GetInputs()
+	if len(inputs) == 0 {
 		if textPrompt == "" {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 		}
-	case *runtimev1.WorldGenerateScenarioSpec_ImagePrompt:
-		if conditioning.ImagePrompt == nil || len(conditioning.ImagePrompt.ProtoReflect().GetUnknown()) != 0 ||
-			!localAppBoundedIdentifier(conditioning.ImagePrompt.GetContent().GetArtifactId()) ||
-			(conditioning.ImagePrompt.GetProjection() != runtimev1.WorldImageProjection_WORLD_IMAGE_PROJECTION_ORDINARY && conditioning.ImagePrompt.GetProjection() != runtimev1.WorldImageProjection_WORLD_IMAGE_PROJECTION_EQUIRECTANGULAR_360) {
+		return nil
+	}
+	sourceCount := 0
+	refCount := 0
+	for _, item := range inputs {
+		if item == nil || item.GetRef() == nil {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 		}
-	case *runtimev1.WorldGenerateScenarioSpec_MultiImagePrompt:
-		prompt := conditioning.MultiImagePrompt
-		if prompt == nil || len(prompt.GetImages()) == 0 {
+		artID := strings.TrimSpace(item.GetRef().GetArtifactId())
+		httpsURL := strings.TrimSpace(item.GetRef().GetHttpsUrl())
+		hasArt := artID != "" && artID == item.GetRef().GetArtifactId()
+		hasURL := httpsURL != ""
+		if hasArt == hasURL {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 		}
-		for _, image := range prompt.GetImages() {
-			if image == nil || validateWorldGenerateAssetSource(image.GetContent()) != nil {
+		if hasArt && !localAppBoundedIdentifier(artID) {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		}
+		switch item.GetRole() {
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE:
+			sourceCount++
+			if item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED && item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_IMAGE {
 				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 			}
-		}
-	case *runtimev1.WorldGenerateScenarioSpec_VideoPrompt:
-		if conditioning.VideoPrompt == nil || validateWorldGenerateAssetSource(conditioning.VideoPrompt.GetContent()) != nil {
+			if hasURL && item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_IMAGE {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+			}
+			if proj := item.GetAttributes().GetWorldProjection(); proj != runtimev1.WorldImageProjection_WORLD_IMAGE_PROJECTION_UNSPECIFIED &&
+				proj != runtimev1.WorldImageProjection_WORLD_IMAGE_PROJECTION_ORDINARY &&
+				proj != runtimev1.WorldImageProjection_WORLD_IMAGE_PROJECTION_EQUIRECTANGULAR_360 {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+			}
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE:
+			refCount++
+			switch item.GetMediaKind() {
+			case runtimev1.MediaKind_MEDIA_KIND_IMAGE, runtimev1.MediaKind_MEDIA_KIND_VIDEO:
+			case runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED:
+				if hasURL {
+					return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+				}
+			default:
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+			}
+		default:
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 		}
-	default:
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 	}
-
-	return nil
-}
-
-func validateWorldGenerateAssetSource(source *runtimev1.WorldGenerateAssetSource) error {
-	if source == nil {
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
-	}
-	switch typed := source.GetSource().(type) {
-	case *runtimev1.WorldGenerateAssetSource_Uri:
-		if strings.TrimSpace(typed.Uri) == "" {
-			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
-		}
-	case *runtimev1.WorldGenerateAssetSource_MediaAssetId:
-		if strings.TrimSpace(typed.MediaAssetId) == "" {
-			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
-		}
-	default:
+	if sourceCount > 1 || (sourceCount > 0 && refCount > 0) {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 	}
 	return nil
@@ -256,54 +253,54 @@ func validateVideoGenerateScenarioSpec(spec *runtimev1.VideoGenerateScenarioSpec
 	if mode == runtimev1.VideoMode_VIDEO_MODE_UNSPECIFIED {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 	}
-	content := spec.GetContent()
-	if len(content) == 0 {
+	inputs := spec.GetInputs()
+	textCount := 0
+	if strings.TrimSpace(spec.GetPrompt()) != "" {
+		textCount = 1
+	}
+	if textCount == 0 && len(inputs) == 0 {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 	}
 
-	textCount := 0
 	firstFrameCount := 0
 	lastFrameCount := 0
 	referenceImageCount := 0
 	referenceMediaCount := 0
-	for _, item := range content {
-		if item == nil {
+	for _, item := range inputs {
+		if item == nil || item.GetRef() == nil {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 		}
-		switch item.GetType() {
-		case runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT:
-			if strings.TrimSpace(item.GetText()) == "" || item.GetRole() != runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT {
+		artID := strings.TrimSpace(item.GetRef().GetArtifactId())
+		httpsURL := strings.TrimSpace(item.GetRef().GetHttpsUrl())
+		hasArt := artID != "" && artID == item.GetRef().GetArtifactId()
+		hasURL := httpsURL != ""
+		if hasArt == hasURL {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		}
+		if hasURL && item.GetMediaKind() == runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		}
+		switch item.GetRole() {
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME:
+			if item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED && item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_IMAGE {
 				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 			}
-			textCount++
-		case runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_IMAGE_URL:
-			if strings.TrimSpace(item.GetImageUrl().GetUrl()) == "" {
+			firstFrameCount++
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_LAST_FRAME:
+			if item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED && item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_IMAGE {
 				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 			}
-			if err := countVideoImageRole(item.GetRole(), &firstFrameCount, &lastFrameCount, &referenceImageCount); err != nil {
-				return err
-			}
-		case runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF:
-			if strings.TrimSpace(item.GetArtifactRef().GetArtifactId()) == "" {
-				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
-			}
-			if item.GetRole() == runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_AUDIO || item.GetRole() == runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_VIDEO {
+			lastFrameCount++
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE,
+			runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE:
+			switch item.GetMediaKind() {
+			case runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED, runtimev1.MediaKind_MEDIA_KIND_IMAGE:
+				referenceImageCount++
+			case runtimev1.MediaKind_MEDIA_KIND_AUDIO, runtimev1.MediaKind_MEDIA_KIND_VIDEO:
 				referenceMediaCount++
-			} else if err := countVideoImageRole(item.GetRole(), &firstFrameCount, &lastFrameCount, &referenceImageCount); err != nil {
-				return err
-			}
-		case runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_VIDEO_URL:
-			if strings.TrimSpace(item.GetVideoUrl().GetUrl()) == "" ||
-				item.GetRole() != runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_VIDEO {
+			default:
 				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 			}
-			referenceMediaCount++
-		case runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_AUDIO_URL:
-			if strings.TrimSpace(item.GetAudioUrl().GetUrl()) == "" ||
-				item.GetRole() != runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_AUDIO {
-				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
-			}
-			referenceMediaCount++
 		default:
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 		}
@@ -337,13 +334,13 @@ func validateVideoGenerateScenarioSpec(spec *runtimev1.VideoGenerateScenarioSpec
 	if options == nil {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 	}
-	if options.GetDurationSec() < -1 || options.GetDurationSec() > 600 {
+	if options.GetDurationSeconds() < -1 || options.GetDurationSeconds() > 600 {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
 	if options.GetFrames() < 0 || options.GetFrames() > 1200 {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
-	if options.GetDurationSec() != 0 && options.GetFrames() > 0 {
+	if options.GetDurationSeconds() != 0 && options.GetFrames() > 0 {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
 	if options.GetFps() < 0 || options.GetFps() > 120 {
@@ -363,42 +360,46 @@ func validateVideoGenerateScenarioSpec(spec *runtimev1.VideoGenerateScenarioSpec
 	return nil
 }
 
-func countVideoImageRole(role runtimev1.VideoContentRole, firstFrameCount, lastFrameCount, referenceImageCount *int) error {
-	switch role {
-	case runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME:
-		(*firstFrameCount)++
-	case runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_LAST_FRAME:
-		(*lastFrameCount)++
-	case runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE:
-		(*referenceImageCount)++
-	default:
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+func hasValidTranscriptionInputs(items []*runtimev1.MediaInputItem) bool {
+	if len(items) == 0 {
+		return false
 	}
-	return nil
+	for _, item := range items {
+		if item == nil {
+			return false
+		}
+		if item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED &&
+			item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_AUDIO {
+			return false
+		}
+		switch item.GetRole() {
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_UNSPECIFIED,
+			runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+			runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE:
+		default:
+			return false
+		}
+		ref := item.GetRef()
+		if ref == nil {
+			return false
+		}
+		hasArt := strings.TrimSpace(ref.GetArtifactId()) != "" && strings.TrimSpace(ref.GetArtifactId()) == ref.GetArtifactId()
+		hasURL := strings.TrimSpace(ref.GetHttpsUrl()) != ""
+		if hasArt == hasURL {
+			return false
+		}
+		if hasURL && item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_AUDIO {
+			return false
+		}
+	}
+	return true
 }
 
 func hasTranscriptionAudioSource(spec *runtimev1.SpeechTranscribeScenarioSpec) bool {
 	if spec == nil {
 		return false
 	}
-	if source := spec.GetAudioSource(); source != nil {
-		switch typed := source.GetSource().(type) {
-		case *runtimev1.SpeechTranscriptionAudioSource_AudioBytes:
-			return len(typed.AudioBytes) > 0
-		case *runtimev1.SpeechTranscriptionAudioSource_AudioUri:
-			return strings.TrimSpace(typed.AudioUri) != ""
-		case *runtimev1.SpeechTranscriptionAudioSource_AudioChunks:
-			if typed.AudioChunks == nil {
-				return false
-			}
-			for _, chunk := range typed.AudioChunks.GetChunks() {
-				if len(chunk) > 0 {
-					return true
-				}
-			}
-		}
-	}
-	return false
+	return hasValidTranscriptionInputs(spec.GetInputs())
 }
 
 func buildScenarioJobIdempotencyScope(ctx context.Context, req *runtimev1.SubmitScenarioJobRequest) (string, error) {

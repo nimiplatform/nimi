@@ -40,6 +40,7 @@ func (s *Service) submitLocalImageScenarioJob(ctx context.Context, req *runtimev
 	if err != nil {
 		return nil, err
 	}
+	defer releasePendingJobBodyInputs(effective.stagedInputs)
 	jobCtx := newDetachedAsyncJobContext(ctx)
 	if identity := authn.IdentityFromContext(ctx); identity != nil {
 		jobCtx = authn.WithIdentity(jobCtx, &authn.Identity{SubjectUserID: identity.SubjectUserID})
@@ -54,6 +55,15 @@ func (s *Service) submitLocalImageScenarioJob(ctx context.Context, req *runtimev
 		ExecutionMode: mode, Head: cloneScenarioHead(effective.head), TraceId: ulid.Make().String(),
 		IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored), EffectiveInputIdentity: cloneLoadoutEffectiveInputIdentity(effective.effectiveInputIdentity),
 	}
+	releaseInputs, stageErr := s.admitAndStageLocalJobInputs(ctx, job, effective.resolvedAssembly, effective.stagedInputs)
+	if stageErr != nil {
+		cancel()
+		if errors.Is(stageErr, runtimeartifact.ErrJobBodyCapacity) {
+			return nil, jobCapacityError(stageErr)
+		}
+		return nil, scenarioJobSubmissionError(stageErr, "ScenarioJob input custody could not be staged")
+	}
+	defer releaseInputs()
 	stored, created, persistErr := s.scenarioJobs.createOwnedAndBindCapturedInputsChecked(job, cancel, localAppJobOwnerFromContext(ctx), idempotencyScope, effective.resolvedAssembly, nil, false, localAppMusicSubmissionFromContext(ctx))
 	if persistErr != nil {
 		cancel()
@@ -77,6 +87,7 @@ func (s *Service) runLocalImageScenarioJob(ctx context.Context, jobID string, ti
 		defer ticket.release()
 	}
 	if !s.scenarioJobs.startExecution(jobID) {
+		_ = s.releaseScenarioBodyCandidates(jobID)
 		return
 	}
 	defer s.finishScenarioJobExecution(jobID)
@@ -103,7 +114,7 @@ func (s *Service) runLocalImageScenarioJob(ctx context.Context, jobID string, ti
 		s.finishLocalImageJobFailure(ctx, jobID, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 		return
 	}
-	effective, err := s.localImageEffectiveInputsFromResolvedAssembly(assembly)
+	effective, err := s.localImageEffectiveInputsFromResolvedAssembly(ctx, jobID, assembly)
 	if err != nil {
 		s.finishLocalImageJobFailure(ctx, jobID, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "captured local image assembly is invalid"}))
 		return
@@ -257,7 +268,7 @@ func (s *Service) runLocalImageScenarioJob(ctx context.Context, jobID string, ti
 		job.Usage = localImageUsage(result)
 		job.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 		job.ReasonDetail = ""
-		job.ReasonMetadata = nil
+		job.Diagnostic = nil
 	})
 }
 
@@ -282,7 +293,7 @@ func (s *Service) finishLocalImageJobFailure(ctx context.Context, jobID string, 
 	_, _, _ = s.transitionScenarioJob(jobID, jobStatus, eventType, func(job *runtimev1.ScenarioJob) {
 		job.ReasonCode = reason
 		job.ReasonDetail = sanitizeScenarioJobReasonDetail(err, reason)
-		job.ReasonMetadata = scenarioJobReasonMetadata(err, reason)
+		job.Diagnostic = scenarioJobDiagnostic(err, reason)
 		if job.ProgressPercent >= 100 {
 			job.ProgressPercent = 99
 		}

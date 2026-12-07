@@ -65,13 +65,13 @@ type scenarioJobRecord struct {
 	captureAborted          bool
 	pendingTerminal         *runtimev1.ScenarioJob
 	dispatchPossible        *bool
-	nativeReceipt           *nimillm.NativeTaskReceipt
+	nativeReceipt           *nimillm.AsyncTaskReceipt
 	nativeReceiptPending    bool
-	nativeResult            *nimillm.NativeTaskObservation
+	nativeResult            *nimillm.AsyncTaskObservation
 	inputCleanup            *nimillm.InputCleanupResult
 	pikaUploads             []nimillm.PikaInputUpload
-	bodyArtifactIDs         []string
 	inputBodyArtifactIDs    []string
+	outputBodyArtifactIDs   []string
 	resultCandidate         *scenarioJobResultCandidate
 	nativeObservation       bool
 	nativeWorkVersion       uint64
@@ -339,19 +339,19 @@ func (s *scenarioJobStore) createOwnedAndBindCapturedInputsWithCustodyModeChecke
 		return nil, false, err
 	}
 	record := &scenarioJobRecord{
-		payload:                 capturedPayload,
-		job:                     cloneScenarioJob(job),
-		resolvedAssembly:        capturedAssembly,
-		cloudAssembly:           capturedCloudAssembly,
-		externalAssembly:        capturedExternal,
-		localAppOwner:           cloneLocalAppJobOwner(owner),
-		musicSubmission:         cloneLocalAppMusicSubmission(submission),
-		events:                  make([]*runtimev1.ScenarioJobEvent, 0, 8),
-		subscribers:             make(map[uint64]chan *runtimev1.ScenarioJobEvent),
-		done:                    make(chan struct{}),
-		cancel:                  cancel,
-		createdAt:               nowTime,
-		updatedAt:               nowTime,
+		payload:          capturedPayload,
+		job:              cloneScenarioJob(job),
+		resolvedAssembly: capturedAssembly,
+		cloudAssembly:    capturedCloudAssembly,
+		externalAssembly: capturedExternal,
+		localAppOwner:    cloneLocalAppJobOwner(owner),
+		musicSubmission:  cloneLocalAppMusicSubmission(submission),
+		events:           make([]*runtimev1.ScenarioJobEvent, 0, 8),
+		subscribers:      make(map[uint64]chan *runtimev1.ScenarioJobEvent),
+		done:             make(chan struct{}),
+		cancel:           cancel,
+		createdAt:        nowTime,
+		updatedAt:        nowTime,
 	}
 	if job.GetExecutionMode() == runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
 		record.dispatchPossible = proto.Bool(job.GetSubmissionOutcome() == runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED)
@@ -431,8 +431,20 @@ func (s *scenarioJobStore) createOwnedAndBindCapturedInputsWithCustodyModeChecke
 		}
 	}
 	if capture := s.captureRows[id]; capture != nil {
-		record.bodyArtifactIDs = append([]string(nil), capture.bodyArtifactIDs...)
 		record.inputBodyArtifactIDs = append([]string(nil), capture.inputBodyArtifactIDs...)
+		record.outputBodyArtifactIDs = append([]string(nil), capture.outputBodyArtifactIDs...)
+	}
+	if err := validateScenarioBodyLedgers(record.inputBodyArtifactIDs, record.outputBodyArtifactIDs); err != nil {
+		s.mu.Unlock()
+		return nil, false, err
+	}
+	if err := validateRecordInputBodyLedgerBindings(record); err != nil {
+		s.mu.Unlock()
+		return nil, false, err
+	}
+	if (len(record.inputBodyArtifactIDs) > 0 || len(record.outputBodyArtifactIDs) > 0) && record.job.GetExecutionMode() != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
+		s.mu.Unlock()
+		return nil, false, fmt.Errorf("Job body candidates require an ASYNC_JOB owner")
 	}
 	if err := s.admitJobCapacityLocked(record); err != nil {
 		s.mu.Unlock()
@@ -604,6 +616,34 @@ func (s *scenarioJobStore) resolvedAssembly(jobID string) (*localResolvedAssembl
 	assembly, err := cloneLocalResolvedAssembly(record.resolvedAssembly)
 	s.mu.RUnlock()
 	return assembly, err == nil && assembly != nil
+}
+
+func (s *scenarioJobStore) inputBodyArtifactIDs(jobID string) []string {
+	id := strings.TrimSpace(jobID)
+	if id == "" {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	record := s.jobs[id]
+	if record == nil || len(record.inputBodyArtifactIDs) == 0 {
+		return nil
+	}
+	return append([]string(nil), record.inputBodyArtifactIDs...)
+}
+
+func (s *scenarioJobStore) outputBodyArtifactIDs(jobID string) []string {
+	id := strings.TrimSpace(jobID)
+	if id == "" {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	record := s.jobs[id]
+	if record == nil || len(record.outputBodyArtifactIDs) == 0 {
+		return nil
+	}
+	return append([]string(nil), record.outputBodyArtifactIDs...)
 }
 
 func (s *scenarioJobStore) cloudResolvedAssembly(jobID string) (*cloudResolvedAssembly, bool) {
@@ -807,7 +847,7 @@ func (s *scenarioJobStore) transitionWithResults(
 	if record.cancelRequested && status == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED {
 		record.job.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 		record.job.ReasonDetail = record.cancelReason
-		record.job.ReasonMetadata = nil
+		record.job.Diagnostic = nil
 	}
 	if status != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_UNSPECIFIED {
 		record.job.Status = status
@@ -816,7 +856,7 @@ func (s *scenarioJobStore) transitionWithResults(
 	applyScenarioDispatchFactsWithRegistry(s.routeRegistry(), record)
 	if record.job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED ||
 		record.job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED {
-		record.job.ReasonMetadata = nil
+		record.job.Diagnostic = nil
 		record.job.Interruption = nil
 	}
 	if err := prepareFailedScenarioJobProjection(record.job); err != nil {
@@ -907,23 +947,39 @@ func (s *scenarioJobStore) transitionWithResults(
 	var persistenceErr error
 	var ids []string
 	if status == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
-		for _, artifact := range record.job.GetArtifacts() {
-			for _, candidateID := range record.bodyArtifactIDs {
-				if candidateID == artifact.GetArtifactId() {
-					ids = append(ids, candidateID)
+		if len(record.inputBodyArtifactIDs) > 0 {
+			inputSet := make(map[string]struct{}, len(record.inputBodyArtifactIDs))
+			for _, inputID := range record.inputBodyArtifactIDs {
+				inputSet[inputID] = struct{}{}
+			}
+			for _, artifact := range record.job.GetArtifacts() {
+				if _, isInput := inputSet[artifact.GetArtifactId()]; isInput {
+					persistenceErr = fmt.Errorf("private input body %q cannot be published as a Job output", artifact.GetArtifactId())
 					break
 				}
 			}
 		}
-	}
-	if len(ids) > 0 {
-		if s.jobBodies == nil {
-			persistenceErr = fmt.Errorf("native result has no body custody owner")
-		} else {
-			persistenceErr = s.jobBodies.PublishJobBodies(id, ids, persist)
+		if persistenceErr == nil {
+			for _, artifact := range record.job.GetArtifacts() {
+				for _, candidateID := range record.outputBodyArtifactIDs {
+					if candidateID == artifact.GetArtifactId() {
+						ids = append(ids, candidateID)
+						break
+					}
+				}
+			}
 		}
-	} else {
-		persistenceErr = persist()
+	}
+	if persistenceErr == nil {
+		if len(ids) > 0 {
+			if s.jobBodies == nil {
+				persistenceErr = fmt.Errorf("native result has no body custody owner")
+			} else {
+				persistenceErr = s.jobBodies.PublishJobBodies(id, ids, persist)
+			}
+		} else {
+			persistenceErr = persist()
+		}
 	}
 	if err := persistenceErr; err != nil {
 		if isTerminalScenarioJobStatus(status) && status != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
@@ -1048,6 +1104,9 @@ func (s *Service) transitionScenarioJob(
 				if s.aiObservation != nil {
 					s.aiObservation.FinishOperation(jobID, job.GetUsage())
 				}
+				if cleanupErr := s.releaseScenarioBodyCandidates(jobID); cleanupErr != nil {
+					s.logScenarioJobPersistenceFailure("Job body cleanup remains pending", "job_id", jobID, "error", cleanupErr)
+				}
 				s.releaseRouteCredentialCustodyForJob(jobID)
 			}
 			return job, transitioned, nil
@@ -1143,7 +1202,7 @@ func (s *Service) failScenarioJobPersistencePrecondition(jobID string, reason st
 		func(job *runtimev1.ScenarioJob) {
 			job.ReasonCode = runtimev1.ReasonCode_AI_OUTPUT_INVALID
 			job.ReasonDetail = reason
-			job.ReasonMetadata = nil
+			job.Diagnostic = scenarioJobDiagnostic(cause, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 		},
 	)
 	if terminalErr != nil {
@@ -1432,7 +1491,7 @@ func (s *scenarioJobStore) requestCancel(jobID string, reason string) (*runtimev
 		applyScenarioDispatchFactsWithRegistry(s.routeRegistry(), record)
 		record.job.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 		record.job.ReasonDetail = record.cancelReason
-		record.job.ReasonMetadata, record.job.Interruption = nil, nil
+		record.job.Diagnostic, record.job.Interruption = nil, nil
 		now := time.Now().UTC()
 		record.updatedAt, record.terminalAt = now, now
 		record.job.UpdatedAt = timestamppb.New(now)
@@ -1478,7 +1537,7 @@ func (s *scenarioJobStore) requestCancel(jobID string, reason string) (*runtimev
 	record.cancelReason = strings.TrimSpace(reason)
 	record.job.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 	record.job.ReasonDetail = record.cancelReason
-	record.job.ReasonMetadata = nil
+	record.job.Diagnostic = nil
 	nowTime := time.Now().UTC()
 	record.updatedAt = nowTime
 	record.job.UpdatedAt = timestamppb.New(nowTime)
@@ -1527,7 +1586,7 @@ func (s *scenarioJobStore) finishExecution(jobID string) (bool, error) {
 		applyScenarioDispatchFactsWithRegistry(s.routeRegistry(), record)
 		record.job.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 		record.job.ReasonDetail = record.cancelReason
-		record.job.ReasonMetadata = nil
+		record.job.Diagnostic = nil
 		nowTime := time.Now().UTC()
 		record.updatedAt = nowTime
 		record.terminalAt = nowTime
@@ -1840,7 +1899,7 @@ func (s *scenarioJobStore) evictScenarioJobPubliclyLocked(id string, record *sce
 	s.markDurableJobChangedLocked(id)
 	// Closing observation does not destroy late-receipt, active-use or cleanup
 	// ownership. These private rows keep their original quota and timestamps.
-	if record.executionStarted || record.nativeResult != nil || record.resultCandidate != nil || len(record.bodyArtifactIDs) > 0 || len(record.inputBodyArtifactIDs) > 0 || len(record.modelAssetUses) > 0 ||
+	if record.executionStarted || record.nativeResult != nil || record.resultCandidate != nil || len(record.inputBodyArtifactIDs) > 0 || len(record.outputBodyArtifactIDs) > 0 || len(record.modelAssetUses) > 0 ||
 		s.routeRegistry().hasPrivateRetentionDuty(record) ||
 		(record.payload != nil && record.payload.State != "disposed") {
 		return

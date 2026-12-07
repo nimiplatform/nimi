@@ -11,92 +11,9 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeidentity"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
+	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/codes"
 )
-
-func TestStructuredOutputProjectionUsesExactGeminiAdapter(t *testing.T) {
-	registration := gemini38FlashSchemaBehaviorRegistration()
-	projection := projectStructuredOutput(&registration)
-	if projection == nil || !projection.StrictJsonSchemaSync || projection.StrictJsonSchemaStream || projection.JsonObjectSync || projection.JsonObjectStream {
-		t.Fatalf("unexpected Gemini structured output projection: %+v", projection)
-	}
-	if projectStructuredOutput(nil) != nil {
-		t.Fatal("unconfirmed adapter published a structured output projection")
-	}
-}
-
-func TestProjectCloudTextBehaviorsMatchesExactReviewedAdapters(t *testing.T) {
-	svc := newTestService(nil)
-
-	t.Run("streaming tool-use target (deepseek-v4-flash)", func(t *testing.T) {
-		facts := textBehaviorAdapterResolutionFacts{
-			ImplementationID: "deepseek",
-			DriverID:         "nimillm",
-			DriverDialect:    "deepseek",
-			CloudTarget:      &textBehaviorCloudTarget{Provider: "deepseek", ProviderModelID: "deepseek-v4-flash"},
-		}
-		behaviors := projectCloudTextBehaviors(svc.textBehaviorAdapters, facts, true)
-		if len(behaviors) != 3 {
-			t.Fatalf("len(behaviors) = %d, want 3", len(behaviors))
-		}
-		toolUse := behaviors[0]
-		if toolUse.GetKind() != runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_TOOL_USE ||
-			!toolUse.GetImplementationSupported() ||
-			toolUse.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
-			t.Fatalf("unexpected toolUse projection: %+v", toolUse)
-		}
-		if !toolUse.GetConfiguredToolUse().GetSupportsSync() || !toolUse.GetConfiguredToolUse().GetSupportsStream() {
-			t.Fatalf("expected sync+stream tool use, got %+v", toolUse.GetConfiguredToolUse())
-		}
-		if behaviors[1].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
-			t.Fatalf("expected reasoning configured, got %+v", behaviors[1])
-		}
-		if behaviors[2].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
-			t.Fatalf("expected structured_output configured, got %+v", behaviors[2])
-		}
-	})
-
-	t.Run("sync-only tool-use target (qwen3.8-flash)", func(t *testing.T) {
-		facts := textBehaviorAdapterResolutionFacts{
-			ImplementationID: "dashscope",
-			DriverID:         "nimillm",
-			DriverDialect:    "dashscope",
-			CloudTarget:      &textBehaviorCloudTarget{Provider: "dashscope", ProviderModelID: "qwen3.8-flash"},
-		}
-		behaviors := projectCloudTextBehaviors(svc.textBehaviorAdapters, facts, true)
-		if len(behaviors) != 3 {
-			t.Fatalf("len(behaviors) = %d, want 3", len(behaviors))
-		}
-		toolUse := behaviors[0]
-		if toolUse.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED ||
-			!toolUse.GetConfiguredToolUse().GetSupportsSync() ||
-			toolUse.GetConfiguredToolUse().GetSupportsStream() {
-			t.Fatalf("expected sync-only tool use for qwen3.8-flash, got %+v", toolUse)
-		}
-		if behaviors[1].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE {
-			t.Fatalf("expected reasoning unavailable for qwen3.8-flash, got %+v", behaviors[1])
-		}
-	})
-
-	t.Run("unregistered plain-text target (gpt-5.4-nano)", func(t *testing.T) {
-		facts := textBehaviorAdapterResolutionFacts{
-			ImplementationID: "openai",
-			DriverID:         "nimillm",
-			DriverDialect:    "openai",
-			CloudTarget:      &textBehaviorCloudTarget{Provider: "openai", ProviderModelID: "gpt-5.4-nano"},
-		}
-		behaviors := projectCloudTextBehaviors(svc.textBehaviorAdapters, facts, true)
-		if len(behaviors) != 3 {
-			t.Fatalf("len(behaviors) = %d, want 3", len(behaviors))
-		}
-		for _, behavior := range behaviors {
-			if behavior.GetImplementationSupported() ||
-				behavior.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE {
-				t.Fatalf("expected unavailable behavior for unregistered target, got %+v", behavior)
-			}
-		}
-	})
-}
 
 func TestListAppAIConfigCloudTargetsSeparateToolSupportFromConnectorReadiness(t *testing.T) {
 	const model = "deepseek-v4-flash"
@@ -116,30 +33,22 @@ func TestListAppAIConfigCloudTargetsSeparateToolSupportFromConnectorReadiness(t 
 			t.Fatal(err)
 		}
 		for _, target := range list.GetCloudTargets().GetOptions() {
-			if target.GetProviderModelTarget().GetFields()["providerModelId"].GetStringValue() != model {
+			if target.GetTarget().GetModelId() != model {
 				continue
 			}
-			for _, behavior := range target.GetTextBehaviors() {
-				if behavior.GetKind() != runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_TOOL_USE {
-					continue
-				}
-				if !behavior.GetImplementationSupported() || !behavior.GetImplementationToolUse().GetSupportsStream() {
-					t.Fatalf("target %s lost its exact implementation support: %v", ref, behavior)
-				}
-				if wantReady {
-					if target.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY ||
-						behavior.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED ||
-						!behavior.GetConfiguredToolUse().GetSupportsStream() {
-						t.Fatalf("ready target lost configured streaming Tool Use: %v", target)
-					}
-				} else if target.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED ||
-					len(target.GetReasons()) != 1 || target.GetReasons()[0] != wantReason.String() ||
-					behavior.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE ||
-					behavior.GetConfiguredToolUse() != nil {
-					t.Fatalf("blocked target projected incorrect readiness: %v", target)
-				}
-				return
+			toolUse := target.GetCapabilityProfile().GetText().GetToolUse()
+			if toolUse == nil || !toolUse.GetSupportsStream() {
+				t.Fatalf("target %s lost its exact streaming Tool Use support: %v", ref, target)
 			}
+			if wantReady {
+				if target.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
+					t.Fatalf("ready target lost readiness: %v", target)
+				}
+			} else if target.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED ||
+				len(target.GetReasons()) != 1 || target.GetReasons()[0] != wantReason.String() {
+				t.Fatalf("blocked target projected incorrect readiness: %v", target)
+			}
+			return
 		}
 		t.Fatalf("target %s or its Tool Use projection is missing", ref)
 	}
@@ -165,6 +74,8 @@ func TestListAppAIConfigCloudTargetsSeparateToolSupportFromConnectorReadiness(t 
 
 func TestSubmitLocalAppScenarioJobConfigRefSelectsNamedRecord(t *testing.T) {
 	svc := newTestService(nil)
+	artifacts := runtimeartifact.NewMemoryStore()
+	svc.SetRuntimeArtifactStore(artifacts)
 	host := &localSpeechHostStub{entered: make(chan struct{}), release: make(chan struct{})}
 	defer close(host.release)
 	selected := selectedSpeechExecutionForTest(t, capabilitydriver.AudioTranscribeContract, "speech-asr")
@@ -192,11 +103,19 @@ func TestSubmitLocalAppScenarioJobConfigRefSelectsNamedRecord(t *testing.T) {
 	namedRef := created.Record.ConfigRef
 
 	ctx := localAppScenarioJobContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
+	uploadCtx := localAppScenarioJobContext(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload)
+	uploaded, err := svc.UploadLocalAppArtifact(uploadCtx, &runtimev1.UploadLocalAppArtifactRequest{
+		MimeType: "audio/wav",
+		Bytes:    p12TestWAVBytes("CONFIG-REF-STT-"),
+	})
+	if err != nil {
+		t.Fatalf("UploadLocalAppArtifact: %v", err)
+	}
 	baseSpec := &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{
-		SpeechTranscribe: &runtimev1.LocalAppSpeechTranscribeJobSpec{
+		SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{
 			MimeType: "audio/wav",
-			AudioSource: &runtimev1.SpeechTranscriptionAudioSource{
-				Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: []byte("RIFF0000WAVEfmt ")},
+			Inputs: []*runtimev1.MediaInputItem{
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, uploaded.GetArtifactId()),
 			},
 		},
 	}

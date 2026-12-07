@@ -15,14 +15,17 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func TestDeepseekFlashPublicAppRejectsIgnoredSamplingBeforeDispatch(t *testing.T) {
+func TestDeepseekFlashPublicAppRejectsUnsupportedToolChoiceBeforeDispatch(t *testing.T) {
 	var calls atomic.Int32
 	fixture, decision := deepseekAppFixture(t, func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.WriteHeader(500) })
-	input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Reply with OK."}}, TopP: proto.Float32(.5)}
+	input := &runtimev1.StreamLocalAppTextTurnRequest{
+		Messages:   []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Reply with OK."}},
+		ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED,
+	}
 	_, err := fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
 	reason, _ := grpcerr.ExtractReasonCode(err)
-	if reason != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED || calls.Load() != 0 {
-		t.Fatalf("ignored sampling rejection changed: reason=%v calls=%d error=%v", reason, calls.Load(), err)
+	if reason != runtimev1.ReasonCode_AI_INPUT_INVALID && reason != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED || calls.Load() != 0 {
+		t.Fatalf("unsupported tool choice rejection changed: reason=%v calls=%d error=%v", reason, calls.Load(), err)
 	}
 }
 

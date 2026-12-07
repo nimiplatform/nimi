@@ -14,7 +14,6 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func worldPollSPZFixture(t *testing.T) []byte {
@@ -42,16 +41,9 @@ func worldPollServiceFixture(t *testing.T, provider, endpoint string, wait func(
 		model = "marble-1.1"
 	}
 	f := newManagedCloudScenarioTestFixture(t, provider, model, endpoint, Config{AllowLoopbackEndpoint: true, providerPollWait: wait})
-	target, err := structpb.NewStruct(map[string]any{
-		"provider": provider, "providerModelId": model, "remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	ctx := executionintent.WithIntent(f.context, executionintent.Intent{
 		CapabilityContract: "world.generate", Route: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD, ConnectorRef: f.connectorID,
-		CloudImplementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: provider, DriverId: "nimillm", DriverDialect: provider},
-		ProviderModelTarget: target,
+		CloudModelTarget: cloudModelTargetForDescriptor(f.descriptor, "world.generate"),
 	})
 	return f, ctx
 }

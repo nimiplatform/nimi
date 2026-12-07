@@ -158,25 +158,14 @@ func newSyncCloudWriteAuditHarness(t *testing.T, handler http.HandlerFunc) *sync
 	fixture.service.SetRuntimeArtifactStore(diskArtifacts)
 
 	const appID = "app.cloud.write-budget"
-	cloudTarget, err := structpb.NewStruct(map[string]any{
-		"provider":             "openai",
-		"providerModelId":      fixture.descriptor.GetProviderModelId(),
-		"remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	target := cloudModelTargetForDescriptor(fixture.descriptor, "text.generate")
+	target.WireDialect = nimillm.DialectOpenAIChatCompletions
 	aiCfg := appAIConfig(appID, &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.generate",
 		Defaults:           mustCloudDefaults(t, map[string]any{"maxTokens": 32}),
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: fixture.connectorID,
-			Implementation: &runtimev1.CapabilityImplementationIdentity{
-				ImplementationId: "cloud.text.openai",
-				DriverId:         "nimi.runtime.driver.openai",
-				DriverDialect:    "openai/chat-completions/v1",
-			},
-			ProviderModelTarget: cloudTarget,
+			Target:       target,
 		}},
 	})
 	if err := overwriteAIConfigStoreForTest(scenarioJobUserContext(appID, "user-001"), fixture.service.aiConfigStore, "user-001", aiCfg); err != nil {
@@ -422,7 +411,7 @@ func TestImmediateZeroWriteLocalTextAndFortyImageRetrievalAndDurableMemoryEmbedd
 			capability, provider, model string
 			imageCount                  int
 		}{
-			{"text.embed", "cohere", "embed-v5.0-pro", capabilitydriver.CloudEmbedMaxInputsPerRequest},
+			{"text.embed", "cohere", "embed-v5.0-pro", 16},
 			{"text.rerank", "dashscope", "qwen3-vl-rerank", 40},
 		} {
 			t.Run(row.capability, func(t *testing.T) {
@@ -530,11 +519,7 @@ func TestImmediateZeroWriteLocalTextAndFortyImageRetrievalAndDurableMemoryEmbedd
 		var storeWrites atomic.Int32
 		store.durable.contentWritten = func(int) { storeWrites.Add(1) }
 		f.service.scenarioJobs = store
-		target, err := structpb.NewStruct(map[string]any{
-			"provider":             "openai",
-			"providerModelId":      f.descriptor.GetProviderModelId(),
-			"remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId(),
-		})
+		dims1536, err := structpb.NewStruct(map[string]any{"dimensions": 1536})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -542,12 +527,10 @@ func TestImmediateZeroWriteLocalTextAndFortyImageRetrievalAndDurableMemoryEmbedd
 			Owner: aiconfig.LocalAgentSubsystemOwner(),
 			Capabilities: []*runtimev1.AIConfigCapabilityIntent{{
 				CapabilityContract: capabilitydriver.TextEmbedCapabilityContract,
+				Defaults:           dims1536,
 				Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 					ConnectorRef: f.connectorID,
-					Implementation: &runtimev1.CapabilityImplementationIdentity{
-						ImplementationId: "cloud.text.embed.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "openai/embeddings/v1",
-					},
-					ProviderModelTarget: target,
+					Target:       cloudModelTargetForDescriptor(f.descriptor, capabilitydriver.TextEmbedCapabilityContract),
 				}},
 			}},
 		}); err != nil {
@@ -598,7 +581,15 @@ func TestSynchronousCloudZeroWritesPreserveCustodyCancellationAndRestartOutcome(
 			errCh <- execErr
 		}()
 
-		time.Sleep(40 * time.Millisecond)
+		// Wait deterministically until beginImmediateCloudExecution has sealed
+		// ephemeral credential custody and entered scheduler admission.
+		deadline := time.Now().Add(3 * time.Second)
+		for h.fixture.service.connStore.EphemeralCustodyCount() == 0 {
+			if time.Now().After(deadline) {
+				t.Fatal("queued immediate request did not capture ephemeral credential custody before timeout")
+			}
+			time.Sleep(time.Millisecond)
+		}
 		cancel()
 
 		select {
@@ -614,6 +605,9 @@ func TestSynchronousCloudZeroWritesPreserveCustodyCancellationAndRestartOutcome(
 		}
 		if got := h.storeWrites.Load(); got != 0 {
 			t.Fatalf("pre-dispatch cancel writes = %d, want 0", got)
+		}
+		if remaining := h.fixture.service.connStore.EphemeralCustodyCount(); remaining != 0 {
+			t.Fatalf("pre-dispatch cancel leaked %d ephemeral credential custody entries", remaining)
 		}
 	})
 
@@ -808,6 +802,9 @@ func TestImmediateCloudEphemeralCustodyReleasedAcrossAllTerminationPaths(t *test
 		if secret, err := h.fixture.service.connStore.LoadCredentialCustody(session.custodyRef); err != nil || secret != "" {
 			t.Fatalf("ephemeral custody leaked after finish: secret=%q err=%v", secret, err)
 		}
+		if remaining := h.fixture.service.connStore.EphemeralCustodyCount(); remaining != 0 {
+			t.Fatalf("ephemeral custody count after finish = %d, want 0", remaining)
+		}
 		// Calling finish a second time must be idempotent.
 		session.finish(nil)
 	})
@@ -824,6 +821,9 @@ func TestImmediateCloudEphemeralCustodyReleasedAcrossAllTerminationPaths(t *test
 		}
 		if got := h.storeWrites.Load(); got != 0 {
 			t.Fatalf("runtimeStopping wrote scenario-jobs.json %d times, want 0", got)
+		}
+		if remaining := h.fixture.service.connStore.EphemeralCustodyCount(); remaining != 0 {
+			t.Fatalf("runtimeStopping leaked %d ephemeral custody entries", remaining)
 		}
 		if strings.TrimSpace(effective.resolvedAssembly.CredentialCustodyRef) != "" {
 			t.Fatalf("runtimeStopping left custody ref %q", effective.resolvedAssembly.CredentialCustodyRef)

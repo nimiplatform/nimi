@@ -12,8 +12,11 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 )
+
+type finiteMediaResult = remoteexecution.MediaResponse
 
 func requiredScenarioBodyCount(request *runtimev1.SubmitScenarioJobRequest) int {
 	count := 1
@@ -52,15 +55,15 @@ func (s *Service) prepareFiniteMediaBodies(ctx context.Context, jobID string, re
 	return slots, nil
 }
 
-func (s *Service) stageFiniteMediaBodies(ctx context.Context, jobID string, head *runtimev1.ScenarioRequestHead, slots []runtimeartifact.JobBodySlot, result capabilitydriver.CloudMediaResult, canonical ...map[string]*runtimeartifact.CanonicalAudioInfo) (capabilitydriver.CloudMediaResult, error) {
+func (s *Service) stageFiniteMediaBodies(ctx context.Context, jobID string, head *runtimev1.ScenarioRequestHead, slots []runtimeartifact.JobBodySlot, result finiteMediaResult, canonical ...map[string]*runtimeartifact.CanonicalAudioInfo) (finiteMediaResult, error) {
 	sourceBodies := result.ArtifactBodies
 	defer capabilitydriver.CloseArtifactBodies(sourceBodies)
 	if len(result.Artifacts) != len(slots) {
-		return capabilitydriver.CloudMediaResult{}, fmt.Errorf("finite media result did not contain its complete required set")
+		return finiteMediaResult{}, fmt.Errorf("finite media result did not contain its complete required set")
 	}
 	store, ok := s.runtimeArtifacts.(runtimeartifact.JobBodyStore)
 	if !ok {
-		return capabilitydriver.CloudMediaResult{}, fmt.Errorf("Job body custody owner unavailable")
+		return finiteMediaResult{}, fmt.Errorf("Job body custody owner unavailable")
 	}
 	owner := s.runtimeArtifactOwnerForJob(jobID, head)
 	result.ArtifactBodies = map[string]*capabilitydriver.ArtifactBody{}
@@ -73,7 +76,7 @@ func (s *Service) stageFiniteMediaBodies(ctx context.Context, jobID string, head
 		if body != nil {
 			if metadata, complete := store.JobBodyStat(jobID, slots[index].ArtifactID); complete {
 				if artifact.GetSizeBytes() <= 0 || metadata.SizeBytes != artifact.GetSizeBytes() || metadata.ContentSHA256 != scenarioArtifactDigest(artifact) || metadata.MimeType != artifact.GetMimeType() {
-					return capabilitydriver.CloudMediaResult{}, fmt.Errorf("complete result disagrees with its retained body")
+					return finiteMediaResult{}, fmt.Errorf("complete result disagrees with its retained body")
 				}
 				artifact.ArtifactId = slots[index].ArtifactID
 				projectCommittedArtifactMetadata(artifact, metadata)
@@ -84,7 +87,7 @@ func (s *Service) stageFiniteMediaBodies(ctx context.Context, jobID string, head
 			if metadata, complete := store.JobBodyStat(jobID, slots[index].ArtifactID); complete {
 				digest := sha256.Sum256(artifact.GetBytes())
 				if metadata.SizeBytes != int64(len(artifact.GetBytes())) || metadata.ContentSHA256 != fmt.Sprintf("sha256:%x", digest) || metadata.MimeType != artifact.GetMimeType() {
-					return capabilitydriver.CloudMediaResult{}, fmt.Errorf("codec result disagrees with its owned body")
+					return finiteMediaResult{}, fmt.Errorf("codec result disagrees with its owned body")
 				}
 				artifact.ArtifactId = slots[index].ArtifactID
 				projectCommittedArtifactMetadata(artifact, metadata)
@@ -104,7 +107,7 @@ func (s *Service) stageFiniteMediaBodies(ctx context.Context, jobID string, head
 			}
 		}
 		if source == nil {
-			return capabilitydriver.CloudMediaResult{}, fmt.Errorf("finite media result lacks an owned body")
+			return finiteMediaResult{}, fmt.Errorf("finite media result lacks an owned body")
 		}
 		var audio *runtimeartifact.CanonicalAudioInfo
 		if len(canonical) > 0 {
@@ -120,15 +123,15 @@ func (s *Service) stageFiniteMediaBodies(ctx context.Context, jobID string, head
 		}
 		if admissionErr != nil {
 			_ = source.Close()
-			return capabilitydriver.CloudMediaResult{}, admissionErr
+			return finiteMediaResult{}, admissionErr
 		}
 		defer release()
 		if err := store.StageJobBody(ctx, artifact.GetArtifactId(), runtimeartifact.ArtifactRecord{ProducerJobID: jobID, Owner: owner, MimeType: artifact.GetMimeType(), SizeBytes: artifact.GetSizeBytes(), ContentSHA256: scenarioArtifactDigest(artifact), CanonicalAudio: audio, MusicRecoveryUntil: until}, source); err != nil {
-			return capabilitydriver.CloudMediaResult{}, err
+			return finiteMediaResult{}, err
 		}
 		metadata, ok := store.JobBodyStat(jobID, artifact.GetArtifactId())
 		if !ok {
-			return capabilitydriver.CloudMediaResult{}, fmt.Errorf("finite media body completion unavailable")
+			return finiteMediaResult{}, fmt.Errorf("finite media body completion unavailable")
 		}
 		projectCommittedArtifactMetadata(artifact, metadata)
 	}
@@ -139,13 +142,13 @@ func (s *Service) stageFiniteMediaBodies(ctx context.Context, jobID string, head
 		source, ok := store.OpenJobBody(ctx, jobID, artifact.GetArtifactId())
 		if !ok {
 			capabilitydriver.CloseArtifactBodies(result.ArtifactBodies)
-			return capabilitydriver.CloudMediaResult{}, fmt.Errorf("finite media body integrity unavailable")
+			return finiteMediaResult{}, fmt.Errorf("finite media body integrity unavailable")
 		}
 		body, err := capabilitydriver.NewIncrementalArtifactBody(source.Body)
 		if err != nil {
 			_ = source.Body.Close()
 			capabilitydriver.CloseArtifactBodies(result.ArtifactBodies)
-			return capabilitydriver.CloudMediaResult{}, err
+			return finiteMediaResult{}, err
 		}
 		result.ArtifactBodies[artifact.GetArtifactId()] = body
 	}

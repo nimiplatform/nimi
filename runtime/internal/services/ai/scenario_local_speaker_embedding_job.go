@@ -8,6 +8,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -31,6 +32,7 @@ func (s *Service) submitLocalSpeakerEmbeddingScenarioJob(ctx context.Context, re
 	if err != nil {
 		return nil, err
 	}
+	defer releasePendingJobBodyInputs(effective.stagedInputs)
 	jobCtx, cancel := context.WithCancel(newDetachedAsyncJobContext(ctx))
 	now := timestamppb.Now()
 	jobID := ulid.Make().String()
@@ -40,6 +42,15 @@ func (s *Service) submitLocalSpeakerEmbeddingScenarioJob(ctx context.Context, re
 		RouteDecision: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL, ModelResolved: effective.displayName, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED,
 		EffectiveInputIdentity: effective.identity, IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored),
 	}
+	releaseInputs, stageErr := s.admitAndStageLocalJobInputs(ctx, job, effective.assembly, effective.stagedInputs)
+	if stageErr != nil {
+		cancel()
+		if errors.Is(stageErr, runtimeartifact.ErrJobBodyCapacity) {
+			return nil, jobCapacityError(stageErr)
+		}
+		return nil, scenarioJobSubmissionError(stageErr, "SpeakerEmbedding input custody could not be staged")
+	}
+	defer releaseInputs()
 	stored, created, err := s.scenarioJobs.createOwnedAndBindCapturedInputsChecked(job, cancel, localAppJobOwnerFromContext(ctx), scope, effective.assembly, nil, false, localAppMusicSubmissionFromContext(ctx))
 	if err != nil {
 		cancel()
@@ -57,6 +68,7 @@ func (s *Service) submitLocalSpeakerEmbeddingScenarioJob(ctx context.Context, re
 func (s *Service) runLocalSpeakerEmbeddingScenarioJob(ctx context.Context, jobID string, ticket *localSpeechSubmissionTicket) {
 	defer ticket.release()
 	if !s.scenarioJobs.startExecution(jobID) {
+		_ = s.releaseScenarioBodyCandidates(jobID)
 		return
 	}
 	defer s.finishScenarioJobExecution(jobID)
@@ -75,7 +87,7 @@ func (s *Service) runLocalSpeakerEmbeddingScenarioJob(ctx context.Context, jobID
 		s.finishLocalSpeechJobFailure(ctx, jobID, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 		return
 	}
-	plan, err := speakerEmbeddingPlanFromResolvedAssembly(assembly)
+	plan, err := s.speakerEmbeddingPlanForExecution(ctx, jobID, assembly)
 	if err != nil {
 		s.finishLocalSpeechJobFailure(ctx, jobID, err)
 		return

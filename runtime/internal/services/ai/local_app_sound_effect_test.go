@@ -38,7 +38,7 @@ func TestLocalAppSoundEffectReturnsOwnedAudio(t *testing.T) {
 		t.Fatalf("sound effect route options=%v error=%v", options, err)
 	}
 	intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: capability, Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-		ConnectorRef: f.connectorID, Implementation: options[0].Implementation, ProviderModelTarget: options[0].ProviderTarget,
+		ConnectorRef: f.connectorID, Target: options[0].Target,
 	}}}
 	const appID = "io.github.nimiplatform.open-design"
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig(appID, intent)); err != nil {

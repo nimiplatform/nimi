@@ -15,8 +15,9 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
-	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeidentity"
+	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -35,6 +36,7 @@ type localVoiceCreateEffectiveInputs struct {
 	displayName            string
 	effectiveInputIdentity *runtimev1.LoadoutEffectiveInputIdentity
 	resolvedAssembly       *localResolvedAssembly
+	stagedInputs           []pendingJobBodyInput
 }
 
 func (input *localVoiceCreateEffectiveInputs) modelResolved() string {
@@ -57,9 +59,6 @@ func (s *Service) captureLocalVoiceCreateEffectiveInputs(
 	}
 	if !intent.IsLocal() || intent.CapabilityContract != capabilitydriver.VoiceCreateContract {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CAPABILITY_MISMATCH)
-	}
-	if strings.TrimSpace(req.GetSpec().GetVoiceCreate().GetTargetModelId()) != "" {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_TARGET_MODEL_MISMATCH)
 	}
 	selected, err := s.resolveReferencedLocalExecution(ctx, intent)
 	if err != nil {
@@ -95,31 +94,47 @@ func (s *Service) captureLocalVoiceCreateEffectiveInputs(
 	if captured == nil {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
 	}
-	if reference := captured.GetReferenceAudio(); reference != nil && strings.TrimSpace(reference.GetReferenceAudioUri()) != "" {
-		audioBytes, detectedMIME, fetchErr := nimillm.FetchAudioFromURI(ctx, reference.GetReferenceAudioUri())
-		if fetchErr != nil {
-			return nil, fetchErr
+	var (
+		refAudioBytes      []byte
+		refAudioMIME       string
+		refAudioArtifactID string
+	)
+	if item, hasInput, inputErr := voiceCreateAudioInputItem(captured); inputErr != nil {
+		return nil, inputErr
+	} else if hasInput {
+		ref := item.GetRef()
+		if strings.TrimSpace(ref.GetHttpsUrl()) != "" {
+			return nil, grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, grpcerr.ReasonOptions{
+				Message: "Local voice creation does not fetch remote reference audio URLs",
+			})
 		}
-		if len(audioBytes) == 0 || len(audioBytes) > maxVoiceWorkflowReferenceAudioBytes {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+		refAudioArtifactID = strings.TrimSpace(ref.GetArtifactId())
+		payload, detectedMIME, readErr := s.resolveOwnedMediaArtifactBytes(ctx, req.GetHead(), refAudioArtifactID, "audio/", maxVoiceWorkflowReferenceAudioBytes)
+		if readErr != nil {
+			return nil, readErr
 		}
-		reference.ReferenceAudioBytes = append([]byte(nil), audioBytes...)
-		reference.ReferenceAudioUri = ""
-		if strings.TrimSpace(reference.GetReferenceAudioMime()) == "" {
-			reference.ReferenceAudioMime = strings.TrimSpace(detectedMIME)
+		refAudioBytes = payload
+		refAudioMIME = strings.TrimSpace(detectedMIME)
+		if refAudioMIME == "" {
+			refAudioMIME = "audio/wav"
 		}
-		if strings.TrimSpace(reference.GetReferenceAudioMime()) == "" {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+		if captured.GetReferenceAudio() == nil {
+			captured.Source = &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{}}
 		}
+		captured.Inputs = nil
+	} else if captured.GetReferenceAudio() != nil {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
 	}
 
 	exactBindings, _ := captureLocalSpeechBindings(selected.ExactBindings)
 	portable, _ := proto.Clone(selected.PortableConfig).(*structpb.Struct)
 	planInput := capabilitydriver.VoiceCreateInvocationInput{
-		PortableConfig:    portable,
-		ExactBindings:     append([]capabilitydriver.InvocationExactBinding(nil), exactBindings...),
-		SupportedFeatures: append([]string(nil), selected.ConfiguredFeatures...),
-		Request:           captured,
+		PortableConfig:      portable,
+		ExactBindings:       append([]capabilitydriver.InvocationExactBinding(nil), exactBindings...),
+		SupportedFeatures:   append([]string(nil), selected.ConfiguredFeatures...),
+		Request:             captured,
+		ReferenceAudioBytes: refAudioBytes,
+		ReferenceAudioMIME:  refAudioMIME,
 	}
 	if registered, ok := driver.(capabilitydriver.AudioCppSpeechRegisteredDriver); ok && registered.AudioCppSpeechRegistration().CapabilityContract == capabilitydriver.VoiceCreateContract {
 		root, rootErr := s.audioCppReferenceVoiceRoot()
@@ -136,9 +151,19 @@ func (s *Service) captureLocalVoiceCreateEffectiveInputs(
 	if plan == nil || strings.TrimSpace(plan.ModelAssetID()) == "" || strings.TrimSpace(plan.DriverID()) == "" {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DRIVER_UNAVAILABLE)
 	}
+	var stagedInputs []pendingJobBodyInput
+	if len(refAudioBytes) > 0 {
+		stagedInputs = append(stagedInputs, newPendingBytesInput(
+			mediacustody.RoleReference, mediacustody.MediaKindAudio, 0,
+			refAudioArtifactID, refAudioMIME, append([]byte(nil), refAudioBytes...), 0, 0, nil,
+		))
+	}
 	resolvedAssembly, err := localResolvedAssemblyForVoiceCreate(selected, captured, plan)
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "local voice.create ResolvedAssembly capture failed"})
+	}
+	if len(stagedInputs) > 0 {
+		resolvedAssembly.Inputs = metadataCapturedInputsFromPending(stagedInputs)
 	}
 	effectiveInputIdentity, err := projectResolvedAssemblyEffectiveInputIdentity(resolvedAssembly)
 	if err != nil {
@@ -150,6 +175,7 @@ func (s *Service) captureLocalVoiceCreateEffectiveInputs(
 		displayName:            strings.TrimSpace(selected.DisplayName),
 		effectiveInputIdentity: effectiveInputIdentity,
 		resolvedAssembly:       resolvedAssembly,
+		stagedInputs:           stagedInputs,
 	}, nil
 }
 
@@ -179,6 +205,7 @@ func (s *Service) submitLocalVoiceWorkflowJob(
 	if err != nil {
 		return nil, err
 	}
+	defer releasePendingJobBodyInputs(effective.stagedInputs)
 	jobCtx := newDetachedAsyncJobContext(ctx)
 	if identity := authn.IdentityFromContext(ctx); identity != nil {
 		jobCtx = authn.WithIdentity(jobCtx, &authn.Identity{SubjectUserID: identity.SubjectUserID})
@@ -203,6 +230,15 @@ func (s *Service) submitLocalVoiceWorkflowJob(
 		IgnoredExtensions:      cloneIgnoredScenarioExtensions(ignored),
 		EffectiveInputIdentity: cloneLoadoutEffectiveInputIdentity(effective.effectiveInputIdentity),
 	}
+	releaseInputs, stageErr := s.admitAndStageLocalJobInputs(ctx, job, effective.resolvedAssembly, effective.stagedInputs)
+	if stageErr != nil {
+		cancel()
+		if errors.Is(stageErr, runtimeartifact.ErrJobBodyCapacity) {
+			return nil, jobCapacityError(stageErr)
+		}
+		return nil, scenarioJobSubmissionError(stageErr, "Local voice.create input custody could not be staged")
+	}
+	defer releaseInputs()
 	stored, created, persistErr := s.scenarioJobs.createOwnedAndBindCapturedInputsChecked(job, cancel, localAppJobOwnerFromContext(ctx), idempotencyScope, effective.resolvedAssembly, nil, false, localAppMusicSubmissionFromContext(ctx))
 	if persistErr != nil {
 		cancel()
@@ -228,6 +264,9 @@ func (s *Service) executeCapturedLocalVoiceCreateJob(
 	jobID string,
 ) {
 	if s == nil || s.voiceAssets == nil || !s.scenarioJobs.startExecution(jobID) {
+		if s != nil {
+			_ = s.releaseScenarioBodyCandidates(jobID)
+		}
 		return
 	}
 	defer s.finishScenarioJobExecution(jobID)
@@ -249,7 +288,7 @@ func (s *Service) executeCapturedLocalVoiceCreateJob(
 		s.finishLocalVoiceCreateFailure(ctx, jobID, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 		return
 	}
-	request, plan, err := s.localVoiceCreatePlanFromResolvedAssembly(assembly)
+	request, plan, err := s.localVoiceCreatePlanFromResolvedAssembly(ctx, jobID, assembly)
 	if err != nil {
 		s.finishLocalVoiceCreateFailure(ctx, jobID, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "captured local voice.create assembly is invalid"}))
 		return
@@ -325,7 +364,7 @@ func (s *Service) executeCapturedLocalVoiceCreateJob(
 			job.ProviderJobId = ""
 			job.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 			job.ReasonDetail = ""
-			job.ReasonMetadata = nil
+			job.Diagnostic = nil
 			job.Usage = result.Usage
 			job.ProgressCurrentStep = 1
 			job.ProgressTotalSteps = 1
@@ -381,14 +420,14 @@ func (s *Service) finishLocalVoiceCreateFailure(ctx context.Context, jobID strin
 	_, _, _ = s.transitionScenarioJob(jobID, jobStatus, eventType, func(job *runtimev1.ScenarioJob) {
 		job.ReasonCode = reason
 		job.ReasonDetail = sanitizeScenarioJobReasonDetail(err, reason)
-		job.ReasonMetadata = scenarioJobReasonMetadata(err, reason)
+		job.Diagnostic = scenarioJobDiagnostic(err, reason)
 		if job.ProgressPercent >= 100 {
 			job.ProgressPercent = 99
 		}
 	})
 }
 
-func (s *Service) localVoiceCreatePlanFromResolvedAssembly(assembly *localResolvedAssembly) (*runtimev1.VoiceCreateScenarioSpec, *capabilitydriver.VoiceCreateInvocationPlan, error) {
+func (s *Service) localVoiceCreatePlanFromResolvedAssembly(ctx context.Context, jobID string, assembly *localResolvedAssembly) (*runtimev1.VoiceCreateScenarioSpec, *capabilitydriver.VoiceCreateInvocationPlan, error) {
 	if assembly == nil {
 		return nil, nil, fmt.Errorf("local voice.create ResolvedAssembly is required")
 	}
@@ -402,6 +441,22 @@ func (s *Service) localVoiceCreatePlanFromResolvedAssembly(assembly *localResolv
 	request := &runtimev1.VoiceCreateScenarioSpec{}
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(assembly.Request.Payload, request); err != nil {
 		return nil, nil, fmt.Errorf("decode local voice.create request: %w", err)
+	}
+	var refBytes []byte
+	var refMIME string
+	if in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleReference, mediacustody.MediaKindAudio, 0); ok {
+		rehydrated, err := s.rehydrateLocalInputBytes(ctx, jobID, assembly, in)
+		if err != nil {
+			return nil, nil, fmt.Errorf("rehydrate local voice.create reference audio: %w", err)
+		}
+		if request.GetReferenceAudio() == nil {
+			return nil, nil, fmt.Errorf("local voice.create reference audio slot is missing")
+		}
+		refBytes = rehydrated
+		refMIME = strings.TrimSpace(in.MIMEType)
+		if refMIME == "" {
+			refMIME = "audio/wav"
+		}
 	}
 	portable, err := resolvedAssemblyPortableConfig(assembly)
 	if err != nil {
@@ -425,6 +480,7 @@ func (s *Service) localVoiceCreatePlanFromResolvedAssembly(assembly *localResolv
 	planInput := capabilitydriver.VoiceCreateInvocationInput{
 		PortableConfig: portable, ExactBindings: resolvedAssemblyExactBindings(assembly),
 		SupportedFeatures: append([]string(nil), assembly.ConfiguredFeatures...), Request: request,
+		ReferenceAudioBytes: refBytes, ReferenceAudioMIME: refMIME,
 	}
 	if captured := assembly.LoadPlan.Speech.AudioCppReferenceVoice; captured != nil {
 		planInput.AudioCppReferenceRoot = captured.Root

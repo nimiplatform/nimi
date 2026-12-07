@@ -15,8 +15,8 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/protobuf/proto"
@@ -112,19 +112,23 @@ func TestLoudlyProtectedMusicOwnsMeasuredMixAndRejectsInvalidOutput(t *testing.T
 	f.service.SetRuntimeArtifactStore(bodies)
 	intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 	intent.CapabilityContract = "music.generate"
-	intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.music.generate.loudly", DriverId: "nimi.runtime.driver.loudly", DriverDialect: "provider/media-v1"}
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.loudly", intent)); err != nil {
 		t.Fatal(err)
 	}
 	decision := func(op accountservice.LocalAppOperation, cap string) context.Context {
 		return accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.loudly", RegisteredAppSubject: "loudly-subject", Operation: op, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: cap})
 	}
-	req := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_MusicGenerate{MusicGenerate: &runtimev1.LocalAppMusicGenerateJobSpec{Prompt: "A calm instrumental cue.", Instrumental: true}}}
+	req := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_MusicGenerate{MusicGenerate: &runtimev1.MusicGenerateScenarioSpec{Prompt: "A calm instrumental cue."}}}
 	submit := decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
 	bad := proto.Clone(req).(*runtimev1.SubmitLocalAppScenarioJobRequest)
 	bad.GetMusicGenerate().Seed = proto.Uint32(0)
 	if _, err := f.service.SubmitLocalAppScenarioJob(submit, bad); err == nil || creates.Load() != 0 {
 		t.Fatal("unsupported seed dispatched", err)
+	}
+	badInstrumental := proto.Clone(req).(*runtimev1.SubmitLocalAppScenarioJobRequest)
+	badInstrumental.GetMusicGenerate().Instrumental = true
+	if _, err := f.service.SubmitLocalAppScenarioJob(submit, badInstrumental); err == nil || creates.Load() != 0 {
+		t.Fatal("unsupported instrumental dispatched", err)
 	}
 	for _, outputMode := range []int32{0, 1, 2} {
 		mode.Store(outputMode)
@@ -179,11 +183,11 @@ func TestLoudlyProtectedMusicOwnsMeasuredMixAndRejectsInvalidOutput(t *testing.T
 }
 
 func TestLoudlyMeasuredDurationBudget(t *testing.T) {
-	if err := validateCloudMusicMeasuredDuration(capabilitydriver.CloudMediaAdapterLoudlyMusic, 30, 1000); err != nil {
+	if err := validateCloudMusicMeasuredDuration(nimillm.DialectLoudlyMusic, "loudly", 30, 1000); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range [][2]int64{{29, 1000}, {421, 1000}, {30, 0}, {30, 30001}} {
-		if err := validateCloudMusicMeasuredDuration(capabilitydriver.CloudMediaAdapterLoudlyMusic, int32(tc[0]), tc[1]); err == nil {
+		if err := validateCloudMusicMeasuredDuration(nimillm.DialectLoudlyMusic, "loudly", int32(tc[0]), tc[1]); err == nil {
 			t.Fatal("invalid measured budget accepted", tc)
 		}
 	}

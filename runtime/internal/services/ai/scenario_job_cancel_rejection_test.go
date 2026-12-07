@@ -46,7 +46,7 @@ func TestRejectedCancelLeavesOriginalExecutionAbleToComplete(t *testing.T) {
 	owner := scenarioJobUserContext("nimi.desktop", "user-001")
 	response, err := f.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, "image.generate", f.targetRef), &runtimev1.SubmitScenarioJobRequest{
 		Head: &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
-		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "one original image", N: testInt32(1), ResponseFormat: "base64"}}},
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "one original image", N: testInt32(1)}}},
 	})
 	if err != nil {
 		t.Fatal(err)

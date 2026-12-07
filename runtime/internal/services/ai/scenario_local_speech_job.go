@@ -11,6 +11,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -55,6 +56,7 @@ func (s *Service) submitLocalSpeechScenarioJob(ctx context.Context, req *runtime
 	if err != nil {
 		return nil, err
 	}
+	defer releasePendingJobBodyInputs(effective.stagedInputs)
 	jobCtx := newDetachedAsyncJobContext(ctx)
 	if identity := authn.IdentityFromContext(ctx); identity != nil {
 		jobCtx = authn.WithIdentity(jobCtx, &authn.Identity{SubjectUserID: identity.SubjectUserID})
@@ -64,6 +66,16 @@ func (s *Service) submitLocalSpeechScenarioJob(ctx context.Context, req *runtime
 	job.Head = cloneScenarioHead(effective.head)
 	job.ModelResolved = effective.modelResolved()
 	job.EffectiveInputIdentity = cloneLoadoutEffectiveInputIdentity(effective.effectiveInputIdentity)
+	releaseInputs, stageErr := s.admitAndStageLocalJobInputs(ctx, job, effective.resolvedAssembly, effective.stagedInputs)
+	if stageErr != nil {
+		cancel()
+		cleanupLocalSpeechStagingPaths(effective.stagingPaths)
+		if errors.Is(stageErr, runtimeartifact.ErrJobBodyCapacity) {
+			return nil, jobCapacityError(stageErr)
+		}
+		return nil, scenarioJobSubmissionError(stageErr, "ScenarioJob input custody could not be staged")
+	}
+	defer releaseInputs()
 	stored, created, persistErr := s.scenarioJobs.createOwnedAndBindCapturedInputsChecked(job, cancel, localAppJobOwnerFromContext(ctx), idempotencyScope, effective.resolvedAssembly, nil, false, localAppMusicSubmissionFromContext(ctx))
 	if persistErr != nil {
 		cancel()
@@ -119,7 +131,7 @@ func (s *Service) runLocalSpeechScenarioJob(ctx context.Context, jobID string, t
 		s.finishLocalSpeechJobFailure(ctx, jobID, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 		return
 	}
-	effective, err := s.localSpeechEffectiveInputsFromResolvedAssembly(assembly)
+	effective, err := s.localSpeechEffectiveInputsFromResolvedAssembly(ctx, jobID, assembly)
 	if err != nil {
 		s.finishLocalSpeechJobFailure(ctx, jobID, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "captured local speech assembly is invalid"}))
 		return
@@ -164,7 +176,7 @@ func (s *Service) runLocalSpeechScenarioJob(ctx context.Context, jobID string, t
 		capabilitydriver.CloseArtifactBodies(bodies)
 		return
 	}
-	staged, err := s.stageFiniteMediaBodies(ctx, jobID, effective.head, slots, capabilitydriver.CloudMediaResult{Artifacts: artifacts, ArtifactBodies: bodies, Usage: usage})
+	staged, err := s.stageFiniteMediaBodies(ctx, jobID, effective.head, slots, finiteMediaResult{Artifacts: artifacts, ArtifactBodies: bodies, Usage: usage})
 	if err != nil {
 		s.finishLocalSpeechJobFailure(ctx, jobID, err)
 		return
@@ -201,7 +213,6 @@ func (s *Service) runLocalSpeechScenarioJob(ctx context.Context, jobID string, t
 	capabilitydriver.CloseArtifactBodies(staged.ArtifactBodies)
 	if _, ok, transitionErr := s.transitionScenarioJob(jobID, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED, runtimev1.ScenarioJobEventType_SCENARIO_JOB_EVENT_COMPLETED, func(job *runtimev1.ScenarioJob) {
 		job.Artifacts = cloneScenarioArtifacts(bound)
-		job.TranscriptionText = transcription.GetText()
 		job.Transcription = transcription
 		job.AudioSeparation = separation
 		job.Usage = usage
@@ -210,7 +221,7 @@ func (s *Service) runLocalSpeechScenarioJob(ctx context.Context, jobID string, t
 		job.ProgressPercent = 100
 		job.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 		job.ReasonDetail = ""
-		job.ReasonMetadata = nil
+		job.Diagnostic = nil
 	}); !ok {
 		if s.scenarioJobs.hasResultCandidate(jobID) {
 			s.setNativeObservationIssue(jobID, 0, transitionErr)
@@ -315,9 +326,9 @@ func (s *Service) finishLocalSpeechJobFailure(ctx context.Context, jobID string,
 		job.ReasonCode = reason
 		job.ReasonDetail = sanitizeScenarioJobReasonDetail(err, reason)
 		if jobStatus == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED {
-			job.ReasonMetadata = nil
+			job.Diagnostic = nil
 		} else {
-			job.ReasonMetadata = scenarioJobReasonMetadata(err, reason)
+			job.Diagnostic = scenarioJobDiagnostic(err, reason)
 		}
 		if job.ProgressPercent >= 100 {
 			job.ProgressPercent = 99

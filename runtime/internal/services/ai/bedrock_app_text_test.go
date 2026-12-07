@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream"
@@ -29,8 +30,15 @@ func bedrockAppFixture(t *testing.T, model string, handler http.HandlerFunc) (ma
 		t.Fatal(err)
 	}
 	f.descriptor = connectorModelDescriptorForAITest(t, f.connectorService, f.context, f.connectorID, model)
-	target, _ := structpb.NewStruct(map[string]any{"provider": "bedrock", "providerModelId": model, "remoteModelCatalogId": f.descriptor.RemoteModelCatalogId})
-	config := appAIConfig("app.bedrock", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "bedrock", DriverId: "nimillm", DriverDialect: "bedrock"}, ConnectorRef: f.connectorID, ProviderModelTarget: target}}})
+	target := cloudModelTargetForDescriptor(f.descriptor, "text.generate")
+	switch {
+	case strings.HasPrefix(model, "anthropic."):
+		target.WireDialect = "anthropic.messages"
+	case strings.HasPrefix(model, "openai."):
+		target.WireDialect = "openai.responses"
+	}
+	target.ProviderBindingId = "us." + model
+	config := appAIConfig("app.bedrock", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: target}}})
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", config); err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +48,7 @@ func bedrockAppFixture(t *testing.T, model string, handler http.HandlerFunc) (ma
 }
 
 func TestBedrockProtectedAppCurrentClaudeSyncStreamAndOwnedImage(t *testing.T) {
-	for _, model := range bedrockClaudeTargets {
+	for _, model := range []string{"anthropic.claude-haiku-5-5", "anthropic.claude-sonnet-5-5", "anthropic.claude-opus-5-5", "anthropic.claude-fable-5-1"} {
 		for _, stream := range []bool{false, true} {
 			t.Run(model+map[bool]string{false: "/sync", true: "/stream"}[stream], func(t *testing.T) {
 				source := l1CarrierPNGBytes(t)
@@ -105,7 +113,7 @@ func TestBedrockProtectedAppCurrentClaudeSyncStreamAndOwnedImage(t *testing.T) {
 }
 
 func TestBedrockProtectedResponsesToolsKeepNativeContinuityInBothModes(t *testing.T) {
-	for _, model := range bedrockResponsesTargets {
+	for _, model := range []string{"openai.gpt-6-astra", "openai.gpt-6-luna", "openai.gpt-6.1-sol", "openai.gpt-6.1-terra"} {
 		for _, stream := range []bool{false, true} {
 			t.Run(model+map[bool]string{false: "/sync", true: "/stream"}[stream], func(t *testing.T) {
 				calls := 0

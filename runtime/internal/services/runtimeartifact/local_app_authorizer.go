@@ -50,6 +50,21 @@ func OpenAuthorizedLocalAppArtifact(
 	owner LocalAppArtifactOwner,
 	use LocalAppArtifactUse,
 ) (*ArtifactSource, error) {
+	return OpenAuthorizedLocalAppArtifactChecked(ctx, store, artifactID, owner, use, nil)
+}
+
+// OpenAuthorizedLocalAppArtifactChecked verifies LocalApp ownership and size
+// limits first, then invokes postAuthCheck on metadata before opening the
+// artifact body. Unauthorized callers always fail with
+// ErrLocalAppArtifactUnavailable before postAuthCheck runs.
+func OpenAuthorizedLocalAppArtifactChecked(
+	ctx context.Context,
+	store Store,
+	artifactID string,
+	owner LocalAppArtifactOwner,
+	use LocalAppArtifactUse,
+	postAuthCheck func(ArtifactRecord) error,
+) (*ArtifactSource, error) {
 	artifactID = strings.TrimSpace(artifactID)
 	owner.AccountID = strings.TrimSpace(owner.AccountID)
 	owner.RegisteredAppSubject = strings.TrimSpace(owner.RegisteredAppSubject)
@@ -58,6 +73,7 @@ func OpenAuthorizedLocalAppArtifact(
 		(use != LocalAppArtifactUseInlineRead && use != LocalAppArtifactUseScenarioInput && use != LocalAppArtifactUseAdoption && use != LocalAppArtifactUseAudioPreparation) {
 		return nil, ErrLocalAppArtifactUnavailable
 	}
+	var postAuthErr error
 	source, err := store.OpenChecked(ctx, artifactID, func(record ArtifactRecord) error {
 		if !localAppArtifactOwnerValid(record, owner) {
 			return ErrLocalAppArtifactUnavailable
@@ -65,8 +81,17 @@ func OpenAuthorizedLocalAppArtifact(
 		if use == LocalAppArtifactUseInlineRead && record.SizeBytes > MaxInlineBytes {
 			return ErrArtifactTooLarge
 		}
+		if postAuthCheck != nil {
+			if err := postAuthCheck(record); err != nil {
+				postAuthErr = err
+				return err
+			}
+		}
 		return nil
 	})
+	if postAuthErr != nil {
+		return nil, postAuthErr
+	}
 	if errors.Is(err, ErrArtifactTooLarge) {
 		return nil, ErrArtifactTooLarge
 	}

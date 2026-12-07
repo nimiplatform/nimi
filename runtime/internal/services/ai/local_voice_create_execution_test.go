@@ -18,6 +18,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeidentity"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -50,9 +51,9 @@ func TestLocalVoiceCreateTypedSourcesProduceReusableVoiceAssets(t *testing.T) {
 		source  runtimev1.VoiceCreationSource
 		request *runtimev1.VoiceCreateScenarioSpec
 	}{
-		{name: "reference-audio", feature: "input.audio", source: runtimev1.VoiceCreationSource_VOICE_CREATION_SOURCE_REFERENCE_AUDIO, request: &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{ReferenceAudioBytes: []byte("RIFF-reference"), ReferenceAudioMime: "audio/wav", Text: "hello"}}}},
+		{name: "reference-audio", feature: "input.audio", source: runtimev1.VoiceCreationSource_VOICE_CREATION_SOURCE_REFERENCE_AUDIO, request: &runtimev1.VoiceCreateScenarioSpec{Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "voice-ref-audio")}, Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{Text: "hello"}}}},
 		{name: "text-description", feature: "input.text", source: runtimev1.VoiceCreationSource_VOICE_CREATION_SOURCE_TEXT_DESCRIPTION, request: &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator", PreviewText: "hello"}}}},
-		{name: "library-reference", library: true, feature: "input.audio", source: runtimev1.VoiceCreationSource_VOICE_CREATION_SOURCE_REFERENCE_AUDIO, request: &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{ReferenceAudioBytes: []byte("RIFF-reference"), ReferenceAudioMime: "audio/wav", Text: "hello"}}}},
+		{name: "library-reference", library: true, feature: "input.audio", source: runtimev1.VoiceCreationSource_VOICE_CREATION_SOURCE_REFERENCE_AUDIO, request: &runtimev1.VoiceCreateScenarioSpec{Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "voice-ref-audio")}, Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{Text: "hello"}}}},
 		{name: "library-design", library: true, feature: "input.text", source: runtimev1.VoiceCreationSource_VOICE_CREATION_SOURCE_TEXT_DESCRIPTION, request: &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator", PreviewText: "hello"}}}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -71,7 +72,7 @@ func TestLocalVoiceCreateTypedSourcesProduceReusableVoiceAssets(t *testing.T) {
 				}
 				voiceSelection.ExactBindings[0].RequirementID = capabilitydriver.Qwen3VoiceLibraryBaseRequirementID
 				design.ExactBindings[0].RequirementID = capabilitydriver.Qwen3VoiceLibraryDesignRequirementID
-				design.ExactBindings[0].RequirementRole = runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION
+				design.ExactBindings[0].RequirementRole = capabilitydriver.LocalCapabilityRequirementRoleCompanion
 				voiceSelection.ExactBindings = append(voiceSelection.ExactBindings, design.ExactBindings...)
 			}
 			expectedVoiceIdentity := projectLoadoutEffectiveInputIdentity(voiceSelection, test.feature)
@@ -84,10 +85,14 @@ func TestLocalVoiceCreateTypedSourcesProduceReusableVoiceAssets(t *testing.T) {
 			}})
 			host := &localSpeechHostStub{voiceCreateResult: &localexecution.VoiceCreateResult{ProviderVoiceRef: "opaque-" + test.name, Usage: &runtimev1.UsageStats{ComputeMs: 7}}}
 			svc.SetLocalSpeechExecutionHost(host)
+			head := &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"}
+			if test.source == runtimev1.VoiceCreationSource_VOICE_CREATION_SOURCE_REFERENCE_AUDIO {
+				putImageArtifactRecordForTest(t, svc, "voice-ref-audio", runtimeArtifactOwner(head), "audio/wav", []byte("RIFF-reference"))
+			}
 			ownerCtx := scenarioJobUserContext("app.local", "anonymous")
 			voiceCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{CapabilityContract: capabilitydriver.VoiceCreateContract, LocalLoadoutRef: "test-loadout:voice.create", Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL, RequiredFeatures: []string{test.feature}})
 			response, err := svc.SubmitScenarioJob(voiceCtx, &runtimev1.SubmitScenarioJobRequest{
-				Head:          &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"},
+				Head:          head,
 				ScenarioType:  runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE,
 				ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
 				Spec:          &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VoiceCreate{VoiceCreate: test.request}},
@@ -109,15 +114,15 @@ func TestLocalVoiceCreateTypedSourcesProduceReusableVoiceAssets(t *testing.T) {
 			if err != nil {
 				t.Fatalf("GetScenarioJob voice.create terminal result: %v", err)
 			}
-			asset, _, ok := svc.voiceAssets.getAssetBinding(result.GetAsset().GetVoiceAssetId())
+			asset, _, ok := svc.voiceAssets.getAssetBinding(result.GetVoiceCreate().GetAsset().GetVoiceAssetId())
 			if !ok || asset.GetCreationSource() != test.source || asset.GetProvider() != "local" || asset.GetProviderVoiceRef() != "opaque-"+test.name || asset.GetPersistence() != runtimev1.VoiceAssetPersistence_VOICE_ASSET_PERSISTENCE_SESSION_EPHEMERAL {
 				t.Fatalf("voice asset=%+v found=%v", asset, ok)
 			}
 			if asset.GetVoiceAssetId() != job.GetJobId() {
 				t.Fatalf("local VoiceAsset id=%q, want canonical Job result id %q", asset.GetVoiceAssetId(), job.GetJobId())
 			}
-			if result.GetVoiceReference().GetVoiceAssetId() != asset.GetVoiceAssetId() {
-				t.Fatalf("voice reference=%+v asset=%+v", result.GetVoiceReference(), asset)
+			if result.GetVoiceCreate().GetVoiceReference().GetVoiceAssetId() != asset.GetVoiceAssetId() {
+				t.Fatalf("voice reference=%+v asset=%+v", result.GetVoiceCreate().GetVoiceReference(), asset)
 			}
 
 			synthCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{CapabilityContract: capabilitydriver.AudioSynthesizeContract, LocalLoadoutRef: "test-loadout:audio.synthesize", Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL})
@@ -173,9 +178,11 @@ func TestAudioCppReferenceVoiceCreatePublishesAndDeletesPrivateWAV(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+	head := &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"}
+	putImageArtifactRecordForTest(t, svc, "glm-voice-ref", runtimeArtifactOwner(head), "audio/wav", wav)
 	ownerCtx := scenarioJobUserContext("app.local", "anonymous")
 	ctx := executionintent.WithIntent(ownerCtx, executionintent.Intent{CapabilityContract: capabilitydriver.VoiceCreateContract, LocalLoadoutRef: "audio-cpp-glm-voice", Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL, RequiredFeatures: []string{"input.audio"}})
-	response, err := svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{Head: &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{ReferenceAudioBytes: wav, ReferenceAudioMime: "audio/wav", Text: "reference words"}}}}}})
+	response, err := svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{Head: head, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "glm-voice-ref")}, Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{Text: "reference words"}}}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,11 +242,13 @@ func TestAudioCppReferenceVoiceCreateDoesNotPublishAfterCancel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	head := &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"}
+	putImageArtifactRecordForTest(t, svc, "glm-voice-cancel-ref", runtimeArtifactOwner(head), "audio/wav", wav)
 	ownerCtx := scenarioJobUserContext("app.local", "anonymous")
 	ctx := executionintent.WithIntent(ownerCtx, executionintent.Intent{CapabilityContract: capabilitydriver.VoiceCreateContract, LocalLoadoutRef: "audio-cpp-glm-voice-timeout", Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL, RequiredFeatures: []string{"input.audio"}})
 	response, err := svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
-		Head: &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
-		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{ReferenceAudioBytes: wav, ReferenceAudioMime: "audio/wav", Text: "reference words"}}}}},
+		Head: head, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "glm-voice-cancel-ref")}, Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{Text: "reference words"}}}}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -355,7 +364,7 @@ func TestAudioCppReferenceVoiceStartupCleansPreviousSessionFiles(t *testing.T) {
 	base := t.TempDir()
 	localStatePath := filepath.Join(base, "local-state.json")
 	daemonConfig := runtimeconfig.Config{LocalStatePath: localStatePath}
-	first, err := newService(nil, nil, nil, Config{}.normalized(), daemonConfig, "")
+	first, err := newService(nil, nil, nil, Config{}.normalized(), daemonConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -402,7 +411,7 @@ func TestAudioCppReferenceVoiceStartupCleansPreviousSessionFiles(t *testing.T) {
 	symlinkPath := filepath.Join(root, "01HWWWWWWWWWWWWWWWWWWWWWWW.wav")
 	symlinkCreated := os.Symlink(outsidePath, symlinkPath) == nil
 
-	second, err := newService(nil, nil, nil, Config{}.normalized(), daemonConfig, "")
+	second, err := newService(nil, nil, nil, Config{}.normalized(), daemonConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -472,7 +481,7 @@ func selectedAudioCppReferenceVoiceExecutionForTest(t *testing.T, family string)
 	}
 	digest := sha256.Sum256(payload)
 	digestText := hex.EncodeToString(digest[:])
-	return &localexecution.SelectedLocalExecution{LoadoutID: "voice-" + family, CapabilityContract: capabilitydriver.VoiceCreateContract, DisplayName: registration.DisplayName, RecipeID: registration.RecipeID, RecipeRevision: "1", DriverIdentity: registration.Identity.Proto(), PortableConfig: &structpb.Struct{}, Requirements: requirements, ExactBindings: []localexecution.ExactBinding{{RequirementID: capabilitydriver.AudioCppTTSModelRequirementID, RequirementRole: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN, ModelAssetID: "model-" + family, AbsolutePath: path, BundleDir: root, DeclaredFiles: []string{filepath.Base(path)}, VerifiedContentID: "sha256:" + digestText, EntrySHA256: digestText}}, ImplementationSupportedFeatures: []string{"input.audio"}, ConfiguredFeatures: []string{"input.audio"}, ExecutionTarget: &runtimeidentity.Target{Local: &runtimeidentity.LocalTarget{ReadinessRef: "model-asset://model-" + family}}, Configured: true}
+	return &localexecution.SelectedLocalExecution{LoadoutID: "voice-" + family, CapabilityContract: capabilitydriver.VoiceCreateContract, DisplayName: registration.DisplayName, RecipeID: registration.RecipeID, RecipeRevision: "1", DriverIdentity: registration.Identity.Proto(), PortableConfig: &structpb.Struct{}, Requirements: requirements, ExactBindings: []localexecution.ExactBinding{{RequirementID: capabilitydriver.AudioCppTTSModelRequirementID, RequirementRole: capabilitydriver.LocalCapabilityRequirementRoleMain, ModelAssetID: "model-" + family, AbsolutePath: path, BundleDir: root, DeclaredFiles: []string{filepath.Base(path)}, VerifiedContentID: "sha256:" + digestText, EntrySHA256: digestText}}, ImplementationSupportedFeatures: []string{"input.audio"}, ConfiguredFeatures: []string{"input.audio"}, ExecutionTarget: &runtimeidentity.Target{Local: &runtimeidentity.LocalTarget{ReadinessRef: "model-asset://model-" + family}}, Configured: true}
 }
 
 func TestLocalVoiceCreateFailsClosedOnUnsupportedSelectedSource(t *testing.T) {
@@ -481,10 +490,12 @@ func TestLocalVoiceCreateFailsClosedOnUnsupportedSelectedSource(t *testing.T) {
 		capabilitydriver.VoiceCreateContract: selectedLocalVoiceCreateExecutionForTest(t, "voice-text-only", "input.text"),
 	}})
 	svc.SetLocalSpeechExecutionHost(&localSpeechHostStub{})
+	head := &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"}
+	putImageArtifactRecordForTest(t, svc, "unsupported-voice-ref", runtimeArtifactOwner(head), "audio/wav", []byte("audio"))
 	ctx := executionintent.WithIntent(scenarioJobUserContext("app.local", "anonymous"), executionintent.Intent{CapabilityContract: capabilitydriver.VoiceCreateContract, LocalLoadoutRef: "test-loadout:voice.create", Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL, RequiredFeatures: []string{"input.audio"}})
 	response, err := svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
-		Head: &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
-		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{ReferenceAudioBytes: []byte("audio"), ReferenceAudioMime: "audio/wav"}}}}},
+		Head: head, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "unsupported-voice-ref")}}}},
 	})
 	if response != nil {
 		t.Fatalf("unsupported source returned response=%+v", response)
@@ -547,3 +558,79 @@ func waitLocalVoiceJobTerminal(t *testing.T, svc *Service, jobID string) *runtim
 }
 
 var _ localexecution.Resolver = (*localVoiceExecutionResolver)(nil)
+
+func TestLocalVoiceCreateZeroRawBytesInResolvedAssemblyAndRehydratesFromJobBodyStore(t *testing.T) {
+	voiceSelection := selectedLocalVoiceCreateExecutionForTest(t, "voice-zero-bytes", "input.audio")
+	svc := newTestService(nil)
+	svc.SetLocalExecutionResolver(&localVoiceExecutionResolver{selections: map[string]*localexecution.SelectedLocalExecution{
+		capabilitydriver.VoiceCreateContract: voiceSelection,
+	}})
+
+	rawAudio := []byte("RIFF-zero-inline-bytes-reference-payload-1234567890") // pragma: allowlist secret -- synthetic audio test fixture
+	var observedBytes []byte
+	host := &localSpeechHostStub{voiceCreateResultFn: func(plan *capabilitydriver.VoiceCreateInvocationPlan) (localexecution.VoiceCreateResult, error) {
+		observedBytes = append([]byte(nil), plan.ReferenceAudioBytes()...)
+		return localexecution.VoiceCreateResult{ProviderVoiceRef: "opaque-rehydrated", Usage: &runtimev1.UsageStats{ComputeMs: 3}}, nil
+	}}
+	svc.SetLocalSpeechExecutionHost(host)
+
+	head := &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"}
+	putImageArtifactRecordForTest(t, svc, "rehydrate-voice-ref", runtimeArtifactOwner(head), "audio/wav", rawAudio)
+	ownerCtx := scenarioJobUserContext("app.local", "anonymous")
+	voiceCtx := executionintent.WithIntent(ownerCtx, executionintent.Intent{
+		CapabilityContract: capabilitydriver.VoiceCreateContract,
+		LocalLoadoutRef:    "test-loadout:voice.create",
+		Route:              runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL,
+		RequiredFeatures:   []string{"input.audio"},
+	})
+	resp, err := svc.SubmitScenarioJob(voiceCtx, &runtimev1.SubmitScenarioJobRequest{
+		Head:          head,
+		ScenarioType:  runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE,
+		ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VoiceCreate{
+			VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "rehydrate-voice-ref"),
+				},
+				Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{
+					ReferenceAudio: &runtimev1.VoiceV2VInput{
+						Text: "reference transcript",
+					},
+				},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob voice.create: %v", err)
+	}
+	jobID := resp.GetJob().GetJobId()
+
+	assembly, ok := svc.scenarioJobs.resolvedAssembly(jobID)
+	if !ok || assembly == nil {
+		t.Fatalf("expected captured localResolvedAssembly for %s", jobID)
+	}
+	if strings.Contains(string(assembly.Request.Payload), "referenceAudioBytes") {
+		t.Fatalf("P1-R06 violation: persisted voice.create ResolvedAssembly payload contains inline referenceAudioBytes: %s", string(assembly.Request.Payload))
+	}
+	if len(assembly.Inputs) != 1 || assembly.Inputs[0].Role != mediacustody.RoleReference || strings.TrimSpace(assembly.Inputs[0].CustodyBodyID) == "" {
+		t.Fatalf("expected JobBodyStore input entry for reference audio, got %+v", assembly.Inputs)
+	}
+
+	// validateLocalResolvedAssembly MUST fail closed if inline referenceAudioBytes appears in payload.
+	tampered, err := cloneLocalResolvedAssembly(assembly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tampered.Request.Payload = []byte(`{"referenceAudio":{"referenceAudioBytes":"UklGRg==","referenceAudioMime":"audio/wav"}}`)
+	if err := validateLocalResolvedAssembly(tampered); err == nil {
+		t.Fatal("validateLocalResolvedAssembly accepted inline referenceAudioBytes in payload")
+	}
+
+	job := waitLocalVoiceJobTerminal(t, svc, jobID)
+	if job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
+		t.Fatalf("voice.create job failed: status=%v reason=%v detail=%q", job.GetStatus(), job.GetReasonCode(), job.GetReasonDetail())
+	}
+	if !bytes.Equal(observedBytes, rawAudio) {
+		t.Fatalf("rehydrated reference audio bytes = %q, want %q", observedBytes, rawAudio)
+	}
+}

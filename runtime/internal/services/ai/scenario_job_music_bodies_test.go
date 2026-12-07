@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -67,7 +68,7 @@ func TestLocalMusicTranscriptionReadyResultKeepsOwnedScoreAndTypedFacts(t *testi
 	selected.Requirements, _ = (capabilitydriver.SheetSage2AudioCppDriver{}).ProjectRecipe(selected.RecipeID, nil, nil)
 	binding := selected.ExactBindings[0]
 	binding.RequirementID = capabilitydriver.SheetSage2RequirementID
-	binding.VerifiedContentID = capabilitydriver.SheetSage2VerifiedContentID
+	binding.VerifiedContentID = "sha256:" + strings.Repeat("4", 64)
 	binding.DeclaredFiles = []string{"model.gguf"}
 	binding.AbsolutePath = filepath.Join(binding.BundleDir, "model.gguf")
 	selected.ExactBindings = []localexecution.ExactBinding{binding}
@@ -197,7 +198,7 @@ func TestVoiceConversionCapturesWholeSourceTargetSetInBodyCustody(t *testing.T) 
 	selected.Requirements, _ = (capabilitydriver.VeVo2AudioCppDriver{}).ProjectRecipe(selected.RecipeID, nil, nil)
 	binding := selected.ExactBindings[0]
 	binding.RequirementID = capabilitydriver.VeVo2RequirementID
-	binding.VerifiedContentID = capabilitydriver.VeVo2VerifiedContentID
+	binding.VerifiedContentID = "sha256:" + strings.Repeat("5", 64)
 	binding.DeclaredFiles = []string{"vevo2-q8_0.gguf"}
 	binding.AbsolutePath = filepath.Join(binding.BundleDir, "vevo2-q8_0.gguf")
 	selected.ExactBindings = []localexecution.ExactBinding{binding}
@@ -233,7 +234,18 @@ func TestVoiceConversionCapturesWholeSourceTargetSetInBodyCustody(t *testing.T) 
 		}
 	}
 	ctx := executionintent.WithIntent(scenarioJobUserContext(head.AppId, head.SubjectUserId), executionintent.Intent{CapabilityContract: capabilitydriver.VoiceConvertCapabilityContract, LocalLoadoutRef: "voice-convert-test", Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL})
-	response, err := svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{Head: head, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_VOICE_CONVERT, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_AudioVoiceConvert{AudioVoiceConvert: &runtimev1.AudioVoiceConvertScenarioSpec{SourceVocal: &runtimev1.MusicAudioInput{ArtifactId: "source", Range: &runtimev1.AudioFrameRange{StartFrame: 48000, EndFrame: 144000}}, SourceKind: runtimev1.VoiceConvertSourceKind_VOICE_CONVERT_SOURCE_KIND_SINGING, TargetVoice: &runtimev1.VoiceConvertTargetVoice{Target: &runtimev1.VoiceConvertTargetVoice_ReferenceAudio{ReferenceAudio: &runtimev1.MusicAudioInput{ArtifactId: "target"}}}}}}})
+	response, err := svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{Head: head, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_VOICE_CONVERT, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_AudioVoiceConvert{AudioVoiceConvert: &runtimev1.AudioVoiceConvertScenarioSpec{
+		Inputs: []*runtimev1.MediaInputItem{
+			{
+				Role:       runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+				MediaKind:  runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+				Ref:        &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "source"}},
+				Attributes: &runtimev1.MediaInputAttributes{AudioRange: &runtimev1.AudioFrameRange{StartFrame: 48000, EndFrame: 144000}},
+			},
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "target"),
+		},
+		SourceKind: runtimev1.VoiceConvertSourceKind_VOICE_CONVERT_SOURCE_KIND_SINGING,
+	}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

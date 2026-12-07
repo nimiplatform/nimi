@@ -77,7 +77,7 @@ func buildScenarioOutputFromArtifacts(
 		return &runtimev1.ScenarioOutput{
 			Output: &runtimev1.ScenarioOutput_SpeechTranscribe{
 				SpeechTranscribe: &runtimev1.SpeechTranscribeResult{
-					Text:          job.GetTranscriptionText(),
+					Text:          job.GetTranscription().GetText(),
 					Artifacts:     clonedArtifacts,
 					Transcription: job.GetTranscription(),
 				},

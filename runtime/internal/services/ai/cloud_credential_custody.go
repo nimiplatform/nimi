@@ -89,7 +89,7 @@ func (s *Service) bindImmediateCloudCredentialCustody(ctx context.Context, opID 
 	}
 	assembly.Connector = record
 	assembly.CredentialCustodyRef = capturedRef
-	if err := validateCloudResolvedAssembly(assembly); err != nil {
+	if err := validateImmediateCloudAssembly(assembly); err != nil {
 		_ = s.releaseCloudCredentialCustody(ref)
 		assembly.CredentialCustodyRef = ""
 		return err
@@ -166,7 +166,7 @@ func (s *Service) releaseCloudCredentialCustodyForJobDurably(jobID string) error
 	}
 	if assembly.Connector.MediaStorage != nil && s.scenarioJobs.currentInputCleanup(jobID) == nil {
 		count := 0
-		for _, reference := range assembly.VideoMediaReferences {
+		for _, reference := range cloudVideoMediaMetadataRefs(assembly) {
 			if strings.HasPrefix(reference.Reference.MIMEType, "audio/") || strings.HasPrefix(reference.Reference.MIMEType, "video/") {
 				count++
 			}

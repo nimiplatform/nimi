@@ -25,7 +25,7 @@ func TestExecuteScenarioTextGenerateUsesExactPrivateProviderModelID(t *testing.T
 		}
 		providerModel = body.Model
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ready"},"finish_reason":"stop"}],"usage":{"prompt_tokens":2,"completion_tokens":1}}`))
+		_, _ = w.Write([]byte(`{"choices":[{"index":0,"message":{"content":"ready"},"finish_reason":"stop"}],"usage":{"prompt_tokens":2,"completion_tokens":1}}`))
 	}))
 	defer func() { server.Close() }()
 

@@ -132,7 +132,7 @@ func TestOwnedImageRetrieval(t *testing.T) {
 			})
 			protected := &runtimev1.ExecuteLocalAppScenarioRequest{}
 			if spec := req.Spec.GetTextEmbed(); spec != nil {
-				protected.Spec = &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: &runtimev1.LocalAppTextEmbedScenarioSpec{
+				protected.Spec = &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: &runtimev1.TextEmbedScenarioSpec{
 					ImageArtifactIds: ids, Purpose: spec.Purpose, Dimensions: spec.Dimensions,
 				}}
 			} else {

@@ -44,9 +44,6 @@ func (s *Service) SubmitLocalAppScenarioJob(ctx context.Context, req *runtimev1.
 	if err != nil {
 		return nil, err
 	}
-	if req != nil && req.GetTimeoutMs() != 0 {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
-	}
 	ownerSpec, scenarioType, err := validateLocalAppScenarioJobRequest(req)
 	if err != nil {
 		return nil, err
@@ -86,9 +83,8 @@ func (s *Service) SubmitLocalAppScenarioJob(ctx context.Context, req *runtimev1.
 	}
 	defer releaseCapture()
 	head := localAppScenarioHead(decision)
-	head.TimeoutMs = req.GetTimeoutMs()
 	submitCtx := ctx
-	if req.GetLocalSpeechTranscribe() != nil {
+	if transcribe := req.GetSpeechTranscribe(); transcribe != nil && transcribe.GetLocalOnly() {
 		capturedCtx, intent, err := s.resolveScenarioExecutionIntent(ctx, head, scenarioTargetCapability(scenarioType))
 		if err != nil {
 			return nil, err
@@ -104,16 +100,8 @@ func (s *Service) SubmitLocalAppScenarioJob(ctx context.Context, req *runtimev1.
 			return nil, err
 		}
 		submitCtx = capturedCtx
-		if creation := ownerSpec.GetVoiceCreate(); creation != nil {
-			if intent.IsLocal() {
-				creation.TargetModelId = ""
-			} else {
-				modelID := intent.ModelID()
-				if modelID == "" {
-					return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-				}
-				creation.TargetModelId = modelID
-			}
+		if !intent.IsLocal() && intent.ModelID() == "" {
+			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 		}
 	}
 	result, err := s.SubmitScenarioJob(localAppOwnerCallContext(submitCtx, decision), &runtimev1.SubmitScenarioJobRequest{
@@ -162,18 +150,34 @@ func (s *Service) GetLocalAppScenarioJob(ctx context.Context, req *runtimev1.Get
 	if result.GetObservationIssue() != nil {
 		response.ObservationIssue = proto.Clone(result.GetObservationIssue()).(*runtimev1.ScenarioJobObservationIssue)
 	}
-	response.DocumentLayout = result.GetDocumentLayout()
-	response.DocumentOcr = result.GetDocumentOcr()
-	response.VisionLocate = cloneVisionLocateResult(result.GetVisionLocate())
-	if result.GetAsset() != nil || result.GetVoiceReference() != nil {
-		asset, err := projectLocalAppVoiceAsset(result.GetAsset())
-		if err != nil || asset.GetStatus() != runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_ACTIVE ||
-			result.GetVoiceReference().GetKind() != runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_VOICE_ASSET ||
-			result.GetVoiceReference().GetVoiceAssetId() != asset.GetVoiceAssetId() {
-			return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+	switch res := result.GetResult().(type) {
+	case *runtimev1.GetScenarioJobResponse_DocumentLayout:
+		if res.DocumentLayout != nil {
+			response.Result = &runtimev1.GetLocalAppScenarioJobResponse_DocumentLayout{DocumentLayout: res.DocumentLayout}
 		}
-		response.Asset = asset
-		response.VoiceReference = voiceAssetReference(asset.GetVoiceAssetId())
+	case *runtimev1.GetScenarioJobResponse_DocumentOcr:
+		if res.DocumentOcr != nil {
+			response.Result = &runtimev1.GetLocalAppScenarioJobResponse_DocumentOcr{DocumentOcr: res.DocumentOcr}
+		}
+	case *runtimev1.GetScenarioJobResponse_VisionLocate:
+		if res.VisionLocate != nil {
+			response.Result = &runtimev1.GetLocalAppScenarioJobResponse_VisionLocate{VisionLocate: cloneVisionLocateResult(res.VisionLocate)}
+		}
+	case *runtimev1.GetScenarioJobResponse_VoiceCreate:
+		if res.VoiceCreate != nil {
+			asset, err := projectLocalAppVoiceAsset(res.VoiceCreate.GetAsset())
+			if err != nil || asset.GetStatus() != runtimev1.VoiceAssetStatus_VOICE_ASSET_STATUS_ACTIVE ||
+				res.VoiceCreate.GetVoiceReference().GetKind() != runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_VOICE_ASSET ||
+				res.VoiceCreate.GetVoiceReference().GetVoiceAssetId() != asset.GetVoiceAssetId() {
+				return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+			}
+			response.Result = &runtimev1.GetLocalAppScenarioJobResponse_VoiceCreate{
+				VoiceCreate: &runtimev1.LocalAppVoiceCreateJobResult{
+					Asset:          asset,
+					VoiceReference: voiceAssetReference(asset.GetVoiceAssetId()),
+				},
+			}
+		}
 	}
 	return response, nil
 }
@@ -307,11 +311,6 @@ func projectLocalAppScenarioJob(job *runtimev1.ScenarioJob) (*runtimev1.LocalApp
 	if !localAppOptionalExactText(job.GetTraceId(), maxLocalAppTraceIDBytes) {
 		return invalid()
 	}
-	transcriptionText := job.GetTranscriptionText()
-	if !localAppOptionalExactText(transcriptionText, maxLocalAppTranscriptionTextBytes) ||
-		(job.GetScenarioType() != runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE && transcriptionText != "") {
-		return invalid()
-	}
 	var hands *runtimev1.HandLandmarksResult
 	if job.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS && job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
 		observed := job.GetHandLandmarks()
@@ -334,7 +333,8 @@ func projectLocalAppScenarioJob(job *runtimev1.ScenarioJob) (*runtimev1.LocalApp
 	}
 	if job.GetTranscription() != nil {
 		if job.GetScenarioType() != runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE || job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED ||
-			localexecution.ValidateSpeechTranscript(job.GetTranscription(), false) != nil || job.GetTranscription().GetText() != transcriptionText {
+			localexecution.ValidateSpeechTranscript(job.GetTranscription(), false) != nil ||
+			!localAppOptionalExactText(job.GetTranscription().GetText(), maxLocalAppTranscriptionTextBytes) {
 			return invalid()
 		}
 		transcription = proto.Clone(job.GetTranscription()).(*runtimev1.SpeechTranscript)
@@ -429,10 +429,10 @@ func projectLocalAppScenarioJob(job *runtimev1.ScenarioJob) (*runtimev1.LocalApp
 		MusicGeneration:      cloneMusicGeneration(job.GetMusicGeneration()),
 		MusicTranscription:   cloneMusicTranscription(job.GetMusicTranscription()),
 		VoiceConversion:      cloneVoiceConversion(job.GetVoiceConversion()),
-		TranscriptionText:    transcriptionText,
 		Transcription:        transcription,
 		AudioSeparation:      separation,
 		Interruption:         interruption,
+		Diagnostic:           cloneExecutionDiagnostic(job.GetDiagnostic()),
 	}, nil
 }
 
@@ -492,8 +492,11 @@ func validateLocalAppScenarioJobRequest(req *runtimev1.SubmitLocalAppScenarioJob
 	switch spec := req.GetSpec().(type) {
 	case *runtimev1.SubmitLocalAppScenarioJobRequest_AudioSpeakerEmbed:
 		input := spec.AudioSpeakerEmbed
-		if input == nil || (input.AudioSource == nil) == (input.SourceAudio == nil) || !localAppOptionalExactText(input.MimeType, 128) {
+		if input == nil || len(input.GetInputs()) != 1 || !localAppOptionalExactText(input.GetMimeType(), 128) {
 			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		if err := validateLocalAppMediaInputItems(input.GetInputs(), 1, false); err != nil {
+			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, err
 		}
 		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_AudioSpeakerEmbed{AudioSpeakerEmbed: proto.Clone(input).(*runtimev1.AudioSpeakerEmbedScenarioSpec)}}, runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SPEAKER_EMBED, nil
 	case *runtimev1.SubmitLocalAppScenarioJobRequest_VideoFaceSwap:
@@ -549,20 +552,30 @@ func validateLocalAppScenarioJobRequest(req *runtimev1.SubmitLocalAppScenarioJob
 		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SoundEffectGenerate{SoundEffectGenerate: spec.SoundEffectGenerate}}, runtimev1.ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE, nil
 	case *runtimev1.SubmitLocalAppScenarioJobRequest_WorldGenerate:
 		world := spec.WorldGenerate
-		if world == nil || !localAppOptionalExactText(world.GetPrompt(), maxLocalAppScenarioPromptBytes) ||
-			(world.GetImage() == nil && strings.TrimSpace(world.GetPrompt()) == "") ||
+		if world == nil {
+			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		// Protected boundary redline: reject disallowed World fields (tags, seed,
+		// or any non-owned / HTTPS source).
+		if len(world.GetTags()) > 0 || world.GetSeed() != 0 {
+			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		}
+		if !localAppOptionalExactText(world.GetTextPrompt(), maxLocalAppScenarioPromptBytes) ||
 			!localAppOptionalExactText(world.GetDisplayName(), 256) {
 			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 		}
-		mapped := &runtimev1.WorldGenerateScenarioSpec{TextPrompt: world.GetPrompt(), DisplayName: world.GetDisplayName()}
-		if image := world.GetImage(); image != nil {
-			if len(image.ProtoReflect().GetUnknown()) != 0 || !localAppBoundedIdentifier(image.GetArtifactId()) {
+		if len(world.GetInputs()) > 0 {
+			if len(world.GetInputs()) > 1 {
 				return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 			}
-			mapped.Conditioning = &runtimev1.WorldGenerateScenarioSpec_ImagePrompt{ImagePrompt: &runtimev1.WorldGenerateImagePrompt{
-				Content: &runtimev1.WorldGenerateAssetSource{Source: &runtimev1.WorldGenerateAssetSource_ArtifactId{ArtifactId: image.GetArtifactId()}}, Projection: image.GetProjection(),
-			}}
+			if err := validateLocalAppMediaInputItems(world.GetInputs(), 1, false); err != nil {
+				return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, err
+			}
 		}
+		if len(world.GetInputs()) == 0 && strings.TrimSpace(world.GetTextPrompt()) == "" {
+			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		mapped := proto.Clone(world).(*runtimev1.WorldGenerateScenarioSpec)
 		if err := validateWorldGenerateScenarioSpec(mapped); err != nil {
 			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, err
 		}
@@ -591,12 +604,8 @@ func validateLocalAppScenarioJobRequest(req *runtimev1.SubmitLocalAppScenarioJob
 		return &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechSynthesize{
 			SpeechSynthesize: speech,
 		}}, runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE, nil
-	case *runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe, *runtimev1.SubmitLocalAppScenarioJobRequest_LocalSpeechTranscribe:
-		input := req.GetSpeechTranscribe()
-		if input == nil {
-			input = req.GetLocalSpeechTranscribe()
-		}
-		transcribe, err := validateLocalAppSpeechTranscribeJobSpec(input)
+	case *runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe:
+		transcribe, err := validateLocalAppSpeechTranscribeJobSpec(spec.SpeechTranscribe)
 		if err != nil {
 			return nil, runtimev1.ScenarioType_SCENARIO_TYPE_UNSPECIFIED, err
 		}
@@ -641,116 +650,77 @@ func validateLocalAppScenarioJobRequest(req *runtimev1.SubmitLocalAppScenarioJob
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.r109
-func validateLocalAppMusicGenerateJobSpec(spec *runtimev1.LocalAppMusicGenerateJobSpec) (*runtimev1.MusicGenerateScenarioSpec, error) {
+func validateLocalAppMusicGenerateJobSpec(spec *runtimev1.MusicGenerateScenarioSpec) (*runtimev1.MusicGenerateScenarioSpec, error) {
 	if spec == nil {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
-	if spec.GetDurationSeconds() > 600 {
+	// Protected boundary redline: reject disallowed Music fields (negative_prompt, style, title).
+	if spec.GetNegativePrompt() != "" || spec.GetStyle() != "" || spec.GetTitle() != "" {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
-	result := &runtimev1.MusicGenerateScenarioSpec{Prompt: spec.GetPrompt(), Lyrics: spec.GetLyrics(), DurationSeconds: int32(spec.GetDurationSeconds()), Instrumental: spec.GetInstrumental(), Seed: spec.Seed, Score: spec.GetScore(), ScoreConditioning: spec.GetScoreConditioning(), ReturnGeneratedScore: spec.GetReturnGeneratedScore(), AudioReference: spec.GetAudioReference(), VideoReference: spec.GetVideoReference()}
-	if err := validateMusicGenerationRequest(result, nil); err != nil {
+	if spec.GetDurationSeconds() < 0 || spec.GetDurationSeconds() > 600 {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	}
+	if err := validateLocalAppMediaInputItems(spec.GetInputs(), 16, false); err != nil {
 		return nil, err
 	}
-	return proto.Clone(result).(*runtimev1.MusicGenerateScenarioSpec), nil
+	cloned := proto.Clone(spec).(*runtimev1.MusicGenerateScenarioSpec)
+	if err := validateMusicGenerationRequest(cloned, nil); err != nil {
+		return nil, err
+	}
+	return cloned, nil
 }
 
-func validateLocalAppVideoGenerateJobSpec(spec *runtimev1.LocalAppVideoGenerateJobSpec) (*runtimev1.VideoGenerateScenarioSpec, error) {
+func validateLocalAppVideoGenerateJobSpec(spec *runtimev1.VideoGenerateScenarioSpec) (*runtimev1.VideoGenerateScenarioSpec, error) {
 	invalid := func() (*runtimev1.VideoGenerateScenarioSpec, error) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
 	if spec == nil || !localAppOptionalExactText(spec.GetPrompt(), maxLocalAppScenarioPromptBytes) ||
 		!localAppOptionalExactText(spec.GetNegativePrompt(), maxLocalAppScenarioPromptBytes) ||
-		len(spec.GetContent()) > maxLocalAppScenarioVideoContentItems {
+		len(spec.GetInputs()) > maxLocalAppScenarioVideoContentItems {
 		return invalid()
 	}
 	if _, ok := runtimev1.VideoMode_name[int32(spec.GetMode())]; !ok {
 		return invalid()
 	}
-	if spec.GetPrompt() == "" && len(spec.GetContent()) == 0 {
+	if spec.GetPrompt() == "" && len(spec.GetInputs()) == 0 {
 		return invalid()
 	}
-	for _, item := range spec.GetContent() {
-		if err := validateLocalAppVideoContentItem(item); err != nil {
-			return nil, err
-		}
+	if err := validateLocalAppMediaInputItems(spec.GetInputs(), maxLocalAppScenarioVideoContentItems, true); err != nil {
+		return nil, err
 	}
 	options, err := validateLocalAppVideoGenerationOptions(spec.GetOptions())
 	if err != nil {
 		return nil, err
 	}
-	return &runtimev1.VideoGenerateScenarioSpec{
-		Prompt:         spec.GetPrompt(),
-		NegativePrompt: spec.GetNegativePrompt(),
-		Mode:           spec.GetMode(),
-		Content:        spec.GetContent(),
-		Options:        options,
-	}, nil
+	cloned := proto.Clone(spec).(*runtimev1.VideoGenerateScenarioSpec)
+	cloned.Options = options
+	return cloned, nil
 }
 
-func validateLocalAppVideoContentItem(item *runtimev1.VideoContentItem) error {
-	invalid := grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	if item == nil {
-		return invalid
-	}
-	if _, ok := runtimev1.VideoContentType_name[int32(item.GetType())]; !ok {
-		return invalid
-	}
-	if _, ok := runtimev1.VideoContentRole_name[int32(item.GetRole())]; !ok {
-		return invalid
-	}
-	if !localAppOptionalExactText(item.GetText(), maxLocalAppScenarioVideoContentText) {
-		return invalid
-	}
-	for _, url := range []string{item.GetImageUrl().GetUrl(), item.GetVideoUrl().GetUrl(), item.GetAudioUrl().GetUrl()} {
-		if url == "" {
-			continue
-		}
-		if !localAppExactText(url, maxLocalAppScenarioReferenceURIBytes) || !strings.HasPrefix(url, "https://") {
-			return invalid
-		}
-	}
-	if item.GetArtifactRef() != nil && !localAppBoundedIdentifier(item.GetArtifactRef().GetArtifactId()) {
-		return invalid
-	}
-	if item.GetText() == "" && item.GetImageUrl().GetUrl() == "" && item.GetVideoUrl().GetUrl() == "" &&
-		item.GetAudioUrl().GetUrl() == "" && item.GetArtifactRef().GetArtifactId() == "" {
-		return invalid
-	}
-	return nil
-}
-
-func validateLocalAppVideoGenerationOptions(options *runtimev1.LocalAppVideoGenerationOptions) (*runtimev1.VideoGenerationOptions, error) {
+func validateLocalAppVideoGenerationOptions(options *runtimev1.VideoGenerationOptions) (*runtimev1.VideoGenerationOptions, error) {
 	if options == nil {
 		return nil, nil
+	}
+	// Protected boundary redline: reject disallowed Video options (service_tier, execution_expires_after_seconds).
+	if options.GetServiceTier() != "" || options.GetExecutionExpiresAfterSeconds() != 0 {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
 	invalid := func() (*runtimev1.VideoGenerationOptions, error) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
 	if !localAppOptionalExactText(options.GetResolution(), maxLocalAppScenarioVoiceHintBytes) ||
 		!localAppOptionalExactText(options.GetRatio(), maxLocalAppScenarioVoiceHintBytes) ||
-		options.GetDurationSec() < -1 || options.GetDurationSec() > 600 ||
+		options.GetDurationSeconds() < -1 || options.GetDurationSeconds() > 600 ||
 		options.GetFrames() < 0 || options.GetFrames() > 100000 ||
 		options.GetFps() < 0 || options.GetFps() > 120 ||
 		options.Seed != nil && (options.GetSeed() < -1 || options.GetSeed() > 4_294_967_295) {
 		return invalid()
 	}
-	return &runtimev1.VideoGenerationOptions{
-		Resolution:      options.GetResolution(),
-		Ratio:           options.GetRatio(),
-		DurationSec:     localAppOptionalInt32(options.DurationSec),
-		Frames:          localAppOptionalInt32(options.Frames),
-		Fps:             localAppOptionalInt32(options.Fps),
-		Seed:            localAppOptionalInt64(options.Seed),
-		CameraFixed:     localAppOptionalBool(options.CameraFixed),
-		Watermark:       localAppOptionalBool(options.Watermark),
-		GenerateAudio:   localAppOptionalBool(options.GenerateAudio),
-		Draft:           localAppOptionalBool(options.Draft),
-		ReturnLastFrame: localAppOptionalBool(options.ReturnLastFrame),
-	}, nil
+	return proto.Clone(options).(*runtimev1.VideoGenerationOptions), nil
 }
 
-func validateLocalAppSpeechSynthesizeJobSpec(spec *runtimev1.LocalAppSpeechSynthesizeJobSpec) (*runtimev1.SpeechSynthesizeScenarioSpec, error) {
+func validateLocalAppSpeechSynthesizeJobSpec(spec *runtimev1.SpeechSynthesizeScenarioSpec) (*runtimev1.SpeechSynthesizeScenarioSpec, error) {
 	invalid := func() (*runtimev1.SpeechSynthesizeScenarioSpec, error) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
@@ -780,20 +750,10 @@ func validateLocalAppSpeechSynthesizeJobSpec(spec *runtimev1.LocalAppSpeechSynth
 			}
 		}
 	}
-	return &runtimev1.SpeechSynthesizeScenarioSpec{
-		Text:             spec.GetText(),
-		Language:         spec.GetLanguage(),
-		AudioFormat:      spec.GetAudioFormat(),
-		SampleRateHz:     localAppOptionalInt32(spec.SampleRateHz),
-		Speed:            localAppOptionalFloat32(spec.Speed),
-		Pitch:            localAppOptionalFloat32(spec.Pitch),
-		Volume:           localAppOptionalFloat32(spec.Volume),
-		Emotion:          spec.GetEmotion(),
-		VoiceRef:         spec.GetVoiceRef(),
-		TimingMode:       spec.GetTimingMode(),
-		VoiceRenderHints: spec.GetVoiceRenderHints(),
-		IdentityAudio:    spec.GetIdentityAudio(), PerformanceAudio: spec.GetPerformanceAudio(),
-	}, nil
+	if err := validateLocalAppMediaInputItems(spec.GetInputs(), 8, false); err != nil {
+		return nil, err
+	}
+	return proto.Clone(spec).(*runtimev1.SpeechSynthesizeScenarioSpec), nil
 }
 
 // validateLocalAppVoiceReference admits only preset or voice-asset references.
@@ -820,7 +780,7 @@ func validateLocalAppVoiceReference(ref *runtimev1.VoiceReference) error {
 	}
 }
 
-func validateLocalAppSpeechTranscribeJobSpec(spec *runtimev1.LocalAppSpeechTranscribeJobSpec) (*runtimev1.SpeechTranscribeScenarioSpec, error) {
+func validateLocalAppSpeechTranscribeJobSpec(spec *runtimev1.SpeechTranscribeScenarioSpec) (*runtimev1.SpeechTranscribeScenarioSpec, error) {
 	invalid := func() (*runtimev1.SpeechTranscribeScenarioSpec, error) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
@@ -831,60 +791,41 @@ func validateLocalAppSpeechTranscribeJobSpec(spec *runtimev1.LocalAppSpeechTrans
 		spec.GetSpeakerCount() < 0 || spec.GetSpeakerCount() > 32 {
 		return invalid()
 	}
-	source := spec.GetAudioSource()
-	if source == nil || source.GetSource() == nil {
+	if len(spec.GetInputs()) != 1 {
 		return invalid()
 	}
-	switch audio := source.GetSource().(type) {
-	case *runtimev1.SpeechTranscriptionAudioSource_AudioBytes:
-		if len(audio.AudioBytes) > maxLocalAppScenarioInlineAudioBytes {
-			return nil, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
-		}
-		if len(audio.AudioBytes) == 0 || spec.GetMimeType() == "" {
-			return invalid()
-		}
-	case *runtimev1.SpeechTranscriptionAudioSource_AudioUri:
-		if !localAppExactText(audio.AudioUri, maxLocalAppScenarioReferenceURIBytes) ||
-			!strings.HasPrefix(audio.AudioUri, "https://") {
-			return invalid()
-		}
-	default:
+	item := spec.GetInputs()[0]
+	if item == nil {
 		return invalid()
 	}
-	return &runtimev1.SpeechTranscribeScenarioSpec{
-		MimeType:       spec.GetMimeType(),
-		Language:       spec.GetLanguage(),
-		Timestamps:     localAppOptionalBool(spec.Timestamps),
-		Diarization:    localAppOptionalBool(spec.Diarization),
-		SpeakerCount:   localAppOptionalInt32(spec.SpeakerCount),
-		Prompt:         spec.GetPrompt(),
-		AudioSource:    source,
-		ResponseFormat: spec.GetResponseFormat(),
-	}, nil
+	if role := item.GetRole(); role != runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_UNSPECIFIED && role != runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE {
+		return invalid()
+	}
+	if kind := item.GetMediaKind(); kind != runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED && kind != runtimev1.MediaKind_MEDIA_KIND_AUDIO {
+		return invalid()
+	}
+	if err := validateLocalAppMediaInputItems(spec.GetInputs(), 1, !spec.GetLocalOnly()); err != nil {
+		return nil, err
+	}
+	return proto.Clone(spec).(*runtimev1.SpeechTranscribeScenarioSpec), nil
 }
 
-func validateLocalAppVoiceCreateJobSpec(spec *runtimev1.LocalAppVoiceCreateJobSpec) (*runtimev1.VoiceCreateScenarioSpec, error) {
+func validateLocalAppVoiceCreateJobSpec(spec *runtimev1.VoiceCreateScenarioSpec) (*runtimev1.VoiceCreateScenarioSpec, error) {
 	invalid := func() (*runtimev1.VoiceCreateScenarioSpec, error) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
 	if spec == nil {
 		return invalid()
 	}
+	if len(spec.GetInputs()) > 0 {
+		if err := validateLocalAppMediaInputItems(spec.GetInputs(), 4, true); err != nil {
+			return nil, err
+		}
+	}
 	switch source := spec.GetSource().(type) {
-	case *runtimev1.LocalAppVoiceCreateJobSpec_ReferenceAudio:
+	case *runtimev1.VoiceCreateScenarioSpec_ReferenceAudio:
 		input := source.ReferenceAudio
-		if input == nil {
-			return invalid()
-		}
-		hasBytes := len(input.GetReferenceAudioBytes()) > 0
-		hasURI := strings.TrimSpace(input.GetReferenceAudioUri()) != ""
-		if hasBytes == hasURI {
-			return invalid()
-		}
-		if hasBytes && (len(input.GetReferenceAudioBytes()) > maxVoiceWorkflowReferenceAudioBytes || !localAppExactText(input.GetReferenceAudioMime(), maxLocalAppScenarioOptionTextBytes)) {
-			return invalid()
-		}
-		if hasURI && (!localAppExactText(input.GetReferenceAudioUri(), maxLocalAppScenarioReferenceURIBytes) || !strings.HasPrefix(input.GetReferenceAudioUri(), "https://")) {
+		if input == nil || len(spec.GetInputs()) == 0 {
 			return invalid()
 		}
 		if len(input.GetLanguageHints()) > maxLocalAppScenarioVoiceHintCount {
@@ -898,8 +839,8 @@ func validateLocalAppVoiceCreateJobSpec(spec *runtimev1.LocalAppVoiceCreateJobSp
 		if !localAppOptionalExactText(input.GetPreferredName(), maxLocalAppScenarioVoiceNameBytes) || !localAppOptionalExactText(input.GetText(), maxLocalAppScenarioPromptBytes) {
 			return invalid()
 		}
-		return &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: input}}, nil
-	case *runtimev1.LocalAppVoiceCreateJobSpec_TextDescription:
+		return proto.Clone(spec).(*runtimev1.VoiceCreateScenarioSpec), nil
+	case *runtimev1.VoiceCreateScenarioSpec_TextDescription:
 		input := source.TextDescription
 		if input == nil || !localAppExactText(input.GetInstructionText(), maxLocalAppScenarioVideoContentText) ||
 			!localAppOptionalExactText(input.GetPreviewText(), maxLocalAppScenarioVideoContentText) ||
@@ -907,8 +848,11 @@ func validateLocalAppVoiceCreateJobSpec(spec *runtimev1.LocalAppVoiceCreateJobSp
 			!localAppOptionalExactText(input.GetPreferredName(), maxLocalAppScenarioVoiceNameBytes) {
 			return invalid()
 		}
-		return &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: input}}, nil
+		return proto.Clone(spec).(*runtimev1.VoiceCreateScenarioSpec), nil
 	default:
+		if len(spec.GetInputs()) > 0 {
+			return proto.Clone(spec).(*runtimev1.VoiceCreateScenarioSpec), nil
+		}
 		return invalid()
 	}
 }

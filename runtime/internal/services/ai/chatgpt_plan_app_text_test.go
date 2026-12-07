@@ -143,7 +143,24 @@ func chatGPTPlanAppFixtureWithInventory(t *testing.T, modelID string, inventory 
 		metadata.NewIncomingContext(context.Background(), metadata.Pairs("x-nimi-app-id", "nimi.desktop")),
 		&authn.Identity{SubjectUserID: "user-001"},
 	)
-	descriptor := connectorModelDescriptorForAITest(t, connectorSvc, ctx, created.ConnectorID, modelID)
+	listResp, err := connectorSvc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{
+		ConnectorId: created.ConnectorID,
+		Mode:        runtimev1.ConnectorModelListMode_CONNECTOR_MODEL_LIST_MODE_LIVE,
+		PageSize:    200,
+	})
+	if err != nil {
+		t.Fatalf("ListConnectorModels(LIVE): %v", err)
+	}
+	var descriptor *runtimev1.ConnectorModelDescriptor
+	for _, m := range listResp.GetModels() {
+		if m.GetProviderModelId() == modelID {
+			descriptor = m
+			break
+		}
+	}
+	if descriptor == nil {
+		t.Fatalf("provider model %q not found in live ChatGPT Plan listing", modelID)
+	}
 	if descriptor.GetAvailable() != wantAvailable {
 		t.Fatalf("reviewed model %s availability = %v, want %v", modelID, descriptor.GetAvailable(), wantAvailable)
 	}
@@ -160,10 +177,9 @@ func chatGPTPlanAppFixtureWithInventory(t *testing.T, modelID string, inventory 
 		},
 		clock: clock, renewer: renewer, accessToken: accessToken, serverURL: server.URL,
 	}
-	target, _ := structpb.NewStruct(map[string]any{"provider": "openai_chatgpt_plan", "providerModelId": modelID, "remoteModelCatalogId": descriptor.GetRemoteModelCatalogId()})
 	config := appAIConfig("app.chatgpt", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-		Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "openai_chatgpt_plan", DriverId: "nimillm", DriverDialect: "openai_chatgpt_plan"},
-		ConnectorRef:   created.ConnectorID, ProviderModelTarget: target,
+		ConnectorRef: created.ConnectorID,
+		Target:       cloudModelTargetForDescriptor(descriptor, "text.generate"),
 	}}})
 	if err := overwriteAIConfigStoreForTest(context.Background(), svc.aiConfigStore, "user-001", config); err != nil {
 		t.Fatal(err)
@@ -426,33 +442,16 @@ func TestChatGPTPlanAppContinuesTranscriptWithReturnedContinuity(t *testing.T) {
 	}
 }
 
-// The registration relays opaque continuity only; a reasoning activation,
-// effort or presentation request is not admitted for any plan target.
+// The ChatGPT Plan Responses dialect relays opaque continuity and
+// preserves reasoning compatibility without requiring per-model registries.
 func TestChatGPTPlanRegistrationAdmitsContinuityWithoutReasoningControls(t *testing.T) {
-	registration := chatGPTPlanTextBehaviorRegistration("gpt-6-astra")
-	carrier := &runtimev1.TextOutputItem{Item: &runtimev1.TextOutputItem_ReasoningContinuity{ReasoningContinuity: &runtimev1.ReasoningContinuityCarrier{
-		Kind: "openai_chatgpt_plan.responses.encrypted-reasoning", Version: 1, Payload: []byte(`{"type":"reasoning","id":"rs_1","encrypted_content":"opaque","summary":[]}`),
-	}}}
-	continued := &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{
-		{Role: "user", Content: "Start"},
-		{Role: "assistant", TurnItems: []*runtimev1.TextTurnItem{{Item: &runtimev1.TextTurnItem_Output{Output: carrier}}}},
-		{Role: "user", Content: "Continue"},
-	}}
-	requested, err := requestedTextBehaviorsForSpec(continued)
-	if err != nil || !requested.reasoningContinuity {
-		t.Fatalf("continuity request = %+v err=%v", requested, err)
+	dialect, err := connector.CloudDialectRegistry().ResolveText(nimillm.DialectOpenAIResponses)
+	if err != nil || dialect == nil {
+		t.Fatalf("ResolveText(%q) = %v, %v", nimillm.DialectOpenAIResponses, dialect, err)
 	}
-	for _, mode := range []runtimev1.ExecutionMode{runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, runtimev1.ExecutionMode_EXECUTION_MODE_STREAM} {
-		if !textBehaviorAdapterSupportsRequest(registration, requested, mode, continued) {
-			t.Fatalf("returned continuity is not replayable in mode %v", mode)
-		}
-	}
-	activated := &runtimev1.TextGenerateScenarioSpec{
-		Input:     []*runtimev1.ChatMessage{{Role: "user", Content: "Think first"}},
-		Reasoning: &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED},
-	}
-	if requested, err := requestedTextBehaviorsForSpec(activated); err == nil && textBehaviorAdapterSupportsRequest(registration, requested, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, activated) {
-		t.Fatal("reasoning activation was admitted for a continuity-only relay")
+	surface := dialect.Surface(connector.DialectQuirksForTarget("openai_chatgpt_plan", nimillm.DialectOpenAIResponses, "gpt-6.1-sol"))
+	if !surface.SupportsStreaming || !surface.SupportsTools || !surface.SupportsStructuredOutput {
+		t.Fatalf("unexpected ChatGPT Plan Responses surface: %+v", surface)
 	}
 }
 
@@ -677,7 +676,7 @@ func TestChatGPTPlanAIConfigProjectsAccountAvailability(t *testing.T) {
 		}
 		out := map[string]*connector.AIConfigCloudTargetOption{}
 		for index := range options {
-			out[options[index].ProviderTarget.GetFields()["providerModelId"].GetStringValue()] = &options[index]
+			out[options[index].Target.GetModelId()] = &options[index]
 		}
 		return out
 	}
@@ -694,7 +693,7 @@ func TestChatGPTPlanAIConfigProjectsAccountAvailability(t *testing.T) {
 	}
 	intent := func(model string) *runtimev1.AIConfigCloudIntent {
 		option := options[model]
-		return &runtimev1.AIConfigCloudIntent{Implementation: option.Implementation, ConnectorRef: fixture.connectorID, ProviderModelTarget: option.ProviderTarget}
+		return &runtimev1.AIConfigCloudIntent{ConnectorRef: fixture.connectorID, Target: option.Target}
 	}
 	if selection := fixture.service.projectCloudEffectiveSelection(ctx, "user-001", "text.generate", intent("gpt-6-luna"), nil); selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED ||
 		len(selection.GetReasons()) != 1 || selection.GetReasons()[0] != runtimev1.ReasonCode_AI_MODEL_NOT_FOUND.String() {

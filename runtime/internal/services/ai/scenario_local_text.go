@@ -402,11 +402,13 @@ func streamLocalTextGenerateScenario(
 	if transportErr := currentDeliveryTransportError(); transportErr != nil {
 		return transportErr
 	}
+	reason := reasonCodeFromStreamError(err)
 	return send(&runtimev1.StreamScenarioEvent{
 		EventType: runtimev1.StreamEventType_STREAM_EVENT_FAILED,
 		Payload: &runtimev1.StreamScenarioEvent_Failed{Failed: &runtimev1.ScenarioStreamFailed{
-			ReasonCode: reasonCodeFromStreamError(err),
+			ReasonCode: reason,
 			ActionHint: actionHintFromStreamError(err),
+			Diagnostic: scenarioJobDiagnostic(err, reason),
 		}},
 	})
 }

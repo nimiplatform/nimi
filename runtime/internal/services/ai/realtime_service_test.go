@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"sync"
@@ -11,15 +13,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/agentintent"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
+	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestAiRealtimePublicWireIsNeutralAndClosed(t *testing.T) {
@@ -59,7 +67,7 @@ func TestAgentRealtimeHistoryDoesNotFillItsOwnEventQueue(t *testing.T) {
 				sessionID: "session", channelID: "channel", generation: 1,
 				appID: runtimeAgentRealtimePrivateAppID, subjectUserID: "account",
 				ctx: context.Background(), stream: stream, provider: provider,
-				driver: realtimeTestProtocol(t, driver, target, capabilitydriver.CloudRealtimeOpen{}),
+				driver: realtimeTestProtocol(t, driver, target, nimillm.RealtimeSessionRequest{}),
 			}
 			svc := &Service{realtimeSessions: newRealtimeSessionStore()}
 			svc.realtimeSessions.create(record)
@@ -278,10 +286,10 @@ func TestRealtimeLateTerminalInputEventsAreIgnoredWithoutSessionFailure(t *testi
 		terminalInputs:   map[string]struct{}{"provider-terminal": {}},
 	}
 	service := &Service{}
-	for _, event := range []capabilitydriver.CloudRealtimeEvent{
-		{Kind: capabilitydriver.CloudRealtimeEventSpeechStarted, ProviderItemID: "provider-terminal"},
-		{Kind: capabilitydriver.CloudRealtimeEventTranscriptPartial, ProviderItemID: "provider-terminal", Text: "late"},
-		{Kind: capabilitydriver.CloudRealtimeEventTranscriptFinal, ProviderItemID: "provider-terminal", Text: "late"},
+	for _, event := range []nimillm.RealtimeCodecEvent{
+		{Kind: nimillm.RealtimeEventSpeechStarted, ProviderItemID: "provider-terminal"},
+		{Kind: nimillm.RealtimeEventTranscriptDelta, ProviderItemID: "provider-terminal", TextDelta: "late"},
+		{Kind: nimillm.RealtimeEventTranscriptFinal, ProviderItemID: "provider-terminal", TextDelta: "late"},
 	} {
 		if terminal := service.projectRealtimeProviderEvent(record, event); terminal {
 			t.Fatalf("late terminal input event ended the session: %+v", event)
@@ -412,15 +420,15 @@ func TestProviderProjectionRejectsLateAudioAfterTrackInterrupt(t *testing.T) {
 	}
 	record := &realtimeSessionRecord{
 		sessionID: "session", channelID: "channel", generation: 1, appID: "app", subjectUserID: "account",
-		outputAudio: &runtimev1.AiRealtimeAudioFormat{MaximumFrameBytes: 4}, stream: stream, driver: realtimeTestProtocol(t, driver, target, capabilitydriver.CloudRealtimeOpen{}), provider: provider,
+		outputAudio: &runtimev1.AiRealtimeAudioFormat{MaximumFrameBytes: 4}, stream: stream, driver: realtimeTestProtocol(t, driver, target, nimillm.RealtimeSessionRequest{}), provider: provider,
 		tracksByProvider: make(map[string]*realtimeOutputTrack), tracksByRuntime: make(map[string]*realtimeOutputTrack),
 	}
 	svc := &Service{realtimeSessions: newRealtimeSessionStore()}
 	svc.realtimeSessions.create(record)
 	track := ensureRealtimeOutputTrack(record, "provider-response")
 	track.terminal, track.interrupted = true, true
-	if stopped := svc.projectRealtimeProviderEvent(record, capabilitydriver.CloudRealtimeEvent{
-		Kind: capabilitydriver.CloudRealtimeEventAudioDelta, ProviderResponseID: "provider-response", Audio: []byte{1, 2, 3, 4},
+	if stopped := svc.projectRealtimeProviderEvent(record, nimillm.RealtimeCodecEvent{
+		Kind: nimillm.RealtimeEventAudioDelta, ResponseKey: "provider-response", AudioBytes: []byte{1, 2, 3, 4},
 	}); stopped {
 		t.Fatal("late audio closed the session instead of being fenced")
 	}
@@ -443,8 +451,8 @@ func TestInterruptedProviderResponseDoesNotPublishSuccessTerminal(t *testing.T) 
 	track := ensureRealtimeOutputTrack(record, "provider-response")
 	track.terminal, track.interrupted = true, true
 	svc := &Service{}
-	if stopped := svc.projectRealtimeProviderEvent(record, capabilitydriver.CloudRealtimeEvent{
-		Kind: capabilitydriver.CloudRealtimeEventResponseDone, ProviderResponseID: "provider-response",
+	if stopped := svc.projectRealtimeProviderEvent(record, nimillm.RealtimeCodecEvent{
+		Kind: nimillm.RealtimeEventTurnCompleted, ResponseKey: "provider-response",
 	}); stopped {
 		t.Fatal("interrupted response closed the session")
 	}
@@ -462,8 +470,8 @@ func TestRealtimeInterruptWaitsForNativeTerminalAndReportsCompletionRace(t *test
 			if err != nil {
 				t.Fatal(err)
 			}
-			record := &realtimeSessionRecord{sessionID: "session", channelID: "channel", generation: 1, appID: "app", subjectUserID: "account", stream: stream, outputAudio: &runtimev1.AiRealtimeAudioFormat{MaximumFrameBytes: 4}, driver: realtimeTestProtocol(t, driver, target, capabilitydriver.CloudRealtimeOpen{}), provider: provider, ctx: context.Background(), pendingRequestID: "request", tracksByProvider: make(map[string]*realtimeOutputTrack), tracksByRuntime: make(map[string]*realtimeOutputTrack)}
-			if _, err := record.driver.Normalize([]byte(`{"type":"response.created","response":{"id":"provider-response"}}`)); err != nil {
+			record := &realtimeSessionRecord{sessionID: "session", channelID: "channel", generation: 1, appID: "app", subjectUserID: "account", stream: stream, outputAudio: &runtimev1.AiRealtimeAudioFormat{MaximumFrameBytes: 4}, driver: realtimeTestProtocol(t, driver, target, nimillm.RealtimeSessionRequest{}), provider: provider, ctx: context.Background(), pendingRequestID: "request", tracksByProvider: make(map[string]*realtimeOutputTrack), tracksByRuntime: make(map[string]*realtimeOutputTrack)}
+			if _, err := record.driver.DecodeFrame([]byte(`{"type":"response.created","response":{"id":"provider-response"}}`)); err != nil {
 				t.Fatal(err)
 			}
 			track := ensureRealtimeOutputTrack(record, "provider-response")
@@ -487,7 +495,7 @@ func TestRealtimeInterruptWaitsForNativeTerminalAndReportsCompletionRace(t *test
 			case <-time.After(20 * time.Millisecond):
 			}
 			raw := fmt.Sprintf(`{"type":"response.done","response":{"id":"provider-response","status":"%s"}}`, nativeStatus)
-			if events, err := record.driver.Normalize([]byte(raw)); err != nil || len(events) != 0 {
+			if events, err := record.driver.DecodeFrame([]byte(raw)); err != nil || len(events) != 0 {
 				t.Fatalf("native terminal bypassed waiting owner: %+v %v", events, err)
 			}
 			select {
@@ -528,7 +536,7 @@ func TestRealtimeInterruptWaitsForNativeTerminalAndReportsCompletionRace(t *test
 					t.Fatal("request completion missing")
 				}
 			}
-			svc.projectRealtimeProviderEvent(record, capabilitydriver.CloudRealtimeEvent{Kind: capabilitydriver.CloudRealtimeEventAudioDelta, ProviderResponseID: "provider-response", Audio: []byte{1, 2, 3, 4}})
+			svc.projectRealtimeProviderEvent(record, nimillm.RealtimeCodecEvent{Kind: nimillm.RealtimeEventAudioDelta, ResponseKey: "provider-response", AudioBytes: []byte{1, 2, 3, 4}})
 			if snapshot := stream.Snapshot(); snapshot.BufferedItems != 0 {
 				t.Fatalf("duplicate or late data escaped: %+v", snapshot)
 			}
@@ -549,7 +557,7 @@ func TestCancelledProviderResponsePublishesInterruptedTrackWithoutSuccessTermina
 	}
 	track := ensureRealtimeOutputTrack(record, "provider-response")
 	svc := &Service{}
-	svc.completeRealtimeResponse(record, track, capabilitydriver.CloudRealtimeResponseStatusCancelled, nil)
+	svc.completeRealtimeResponse(record, track, nimillm.RealtimeResponseStatusCancelled, nil)
 	reader, release, err := stream.ClaimReader()
 	if err != nil {
 		t.Fatal(err)
@@ -596,27 +604,22 @@ func TestRealtimeStaleGenerationTerminalIsProjectedAsClosed(t *testing.T) {
 
 func TestDashScopeResponseDonePreservesProviderTerminalStatus(t *testing.T) {
 	driver, target := realtimeTestDashScopeDriver(t)
-	events, err := realtimeTestProtocol(t, driver, target, capabilitydriver.CloudRealtimeOpen{}).Normalize([]byte(`{"type":"response.done","response":{"id":"response-1","status":"cancelled","usage":{"input_tokens":1,"output_tokens":2}}}`))
-	if err != nil || len(events) != 1 || events[0].ResponseStatus != capabilitydriver.CloudRealtimeResponseStatusCancelled {
+	events, err := realtimeTestProtocol(t, driver, target, nimillm.RealtimeSessionRequest{}).DecodeFrame([]byte(`{"type":"response.done","response":{"id":"response-1","status":"cancelled","usage":{"input_tokens":1,"output_tokens":2}}}`))
+	if err != nil || len(events) != 1 || events[0].ResponseStatus != nimillm.RealtimeResponseStatusCancelled {
 		t.Fatalf("cancelled response normalization events=%+v err=%v", events, err)
 	}
-	if _, err := realtimeTestProtocol(t, driver, target, capabilitydriver.CloudRealtimeOpen{}).Normalize([]byte(`{"type":"response.done","response":{"id":"response-1","status":""}}`)); err == nil {
+	if _, err := realtimeTestProtocol(t, driver, target, nimillm.RealtimeSessionRequest{}).DecodeFrame([]byte(`{"type":"response.done","response":{"id":"response-1","status":""}}`)); err == nil {
 		t.Fatal("response.done without a typed provider terminal status was admitted")
 	}
 }
 
-func realtimeTestDashScopeDriver(t *testing.T) (capabilitydriver.CloudRealtimeDriver, capabilitydriver.CloudRealtimeTarget) {
+func realtimeTestDashScopeDriver(t *testing.T) (nimillm.RealtimeDialect, nimillm.DialectTarget) {
 	t.Helper()
-	target, _ := structpb.NewStruct(map[string]any{
-		"provider": "dashscope", "providerModelId": "qwen3.5-omni-flash-realtime", "remoteModelCatalogId": "dashscope/realtime",
-	})
-	driver, resolved, err := capabilitydriver.NewProductionCloudRealtimeRegistry().Resolve(capabilitydriver.Identity{
-		ImplementationID: "cloud.realtime.interact.dashscope", DriverID: "nimi.runtime.driver.dashscope", DriverDialect: "dashscope/realtime/v1",
-	}, target)
+	dialect, err := connector.CloudDialectRegistry().ResolveRealtime(nimillm.DialectOpenAIRealtimeWS)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return driver, resolved
+	return dialect, nimillm.DialectTarget{Provider: "dashscope", ModelID: "qwen3.5-omni-flash-realtime"}
 }
 
 type realtimeTestProvider struct {
@@ -672,7 +675,7 @@ func TestRealtimePublicTypeNamesContainNoProviderProvenance(t *testing.T) {
 }
 
 func TestRealtimeInputFormatFailureExplainsOnlyTheRequiredPublicTuple(t *testing.T) {
-	err := realtimeDriverError(&capabilitydriver.RealtimeInputFormatError{ExpectedSampleRateHz: 24000})
+	err := realtimeDriverError(&nimillm.RealtimeInputFormatError{ExpectedSampleRateHz: 24000})
 	if status.Code(err) != codes.InvalidArgument || !strings.Contains(status.Convert(err).Message(), "24000 Hz mono PCM S16LE") || strings.Contains(status.Convert(err).Message(), "openai") {
 		t.Fatalf("unsafe or unhelpful format failure: %v", err)
 	}
@@ -680,23 +683,23 @@ func TestRealtimeInputFormatFailureExplainsOnlyTheRequiredPublicTuple(t *testing
 
 func TestRealtimeTranscriptDeltasBecomeBoundedSnapshotsForTheirOwnInput(t *testing.T) {
 	record := &realtimeSessionRecord{inputsByProvider: map[string]realtimeInputIdentity{"item-a": {inputTrackID: "track-a", utteranceID: "utterance-a"}, "item-b": {inputTrackID: "track-b", utteranceID: "utterance-b"}}}
-	text, ok := realtimeTranscriptText(record, capabilitydriver.CloudRealtimeEvent{ProviderItemID: "item-a", Text: "你好，", TranscriptTextDelta: true}, false)
+	text, ok := realtimeTranscriptText(record, nimillm.RealtimeCodecEvent{ProviderItemID: "item-a", TextDelta: "你好，", TranscriptTextDelta: true}, false)
 	if !ok || text != "你好，" {
 		t.Fatalf("first partial: %q %v", text, ok)
 	}
-	text, ok = realtimeTranscriptText(record, capabilitydriver.CloudRealtimeEvent{ProviderItemID: "item-a", Text: "Nimi", TranscriptTextDelta: true}, false)
+	text, ok = realtimeTranscriptText(record, nimillm.RealtimeCodecEvent{ProviderItemID: "item-a", TextDelta: "Nimi", TranscriptTextDelta: true}, false)
 	if !ok || text != "你好，Nimi" {
 		t.Fatalf("second partial: %q %v", text, ok)
 	}
-	text, ok = realtimeTranscriptText(record, capabilitydriver.CloudRealtimeEvent{ProviderItemID: "item-b", Text: "separate", TranscriptTextDelta: true}, false)
+	text, ok = realtimeTranscriptText(record, nimillm.RealtimeCodecEvent{ProviderItemID: "item-b", TextDelta: "separate", TranscriptTextDelta: true}, false)
 	if !ok || text != "separate" {
 		t.Fatal("partial crossed input identities")
 	}
-	text, ok = realtimeTranscriptText(record, capabilitydriver.CloudRealtimeEvent{ProviderItemID: "item-a", Text: "你好，Nimi。"}, true)
+	text, ok = realtimeTranscriptText(record, nimillm.RealtimeCodecEvent{ProviderItemID: "item-a", TextDelta: "你好，Nimi。"}, true)
 	if !ok || text != "你好，Nimi。" {
 		t.Fatal("final transcript was duplicated")
 	}
-	if _, ok := realtimeTranscriptText(record, capabilitydriver.CloudRealtimeEvent{ProviderItemID: "item-a", Text: strings.Repeat("x", aiRealtimeMaxTextBytes), TranscriptTextDelta: true}, false); ok {
+	if _, ok := realtimeTranscriptText(record, nimillm.RealtimeCodecEvent{ProviderItemID: "item-a", TextDelta: strings.Repeat("x", aiRealtimeMaxTextBytes), TranscriptTextDelta: true}, false); ok {
 		t.Fatal("unbounded transcript admitted")
 	}
 }
@@ -716,29 +719,26 @@ func readyProbe(raw []byte) *realtimeReadyProbe {
 	p.events <- raw
 	return p
 }
-func realtimeTestOpenAIDriver(t *testing.T) (capabilitydriver.CloudRealtimeDriver, capabilitydriver.CloudRealtimeTarget) {
+func realtimeTestOpenAIDriver(t *testing.T) (nimillm.RealtimeDialect, nimillm.DialectTarget) {
 	t.Helper()
-	raw, err := structpb.NewStruct(map[string]any{"provider": "openai", "providerModelId": "gpt-realtime-2.1", "remoteModelCatalogId": "test-catalog"})
+	dialect, err := connector.CloudDialectRegistry().ResolveRealtime(nimillm.DialectOpenAIRealtimeWS)
 	if err != nil {
 		t.Fatal(err)
 	}
-	driver, target, err := capabilitydriver.NewProductionCloudRealtimeRegistry().Resolve(capabilitydriver.Identity{ImplementationID: "cloud.realtime.interact.openai", DriverID: "nimi.runtime.driver.openai", DriverDialect: "openai/realtime/v1"}, raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return driver, target
+	return dialect, nimillm.DialectTarget{Provider: "openai", ModelID: "gpt-realtime-2.1"}
 }
-func realtimeTestOpenExpectation(audio bool, turn runtimev1.AiRealtimeTurnDetectionMode) capabilitydriver.CloudRealtimeOpen {
-	return capabilitydriver.CloudRealtimeOpen{InputAudio: &runtimev1.AiRealtimeAudioFormat{Codec: runtimev1.AiRealtimeAudioCodec_AI_REALTIME_AUDIO_CODEC_PCM_S16LE, SampleRateHz: 24000, ChannelCount: 1, FrameDurationMs: 20, MaximumFrameBytes: 960}, AudioOutput: audio, TurnDetection: turn}
+func realtimeTestOpenExpectation(audio bool, turn runtimev1.AiRealtimeTurnDetectionMode) nimillm.RealtimeSessionRequest {
+	audioOut := audio
+	return nimillm.RealtimeSessionRequest{InputAudio: &runtimev1.AiRealtimeAudioFormat{Codec: runtimev1.AiRealtimeAudioCodec_AI_REALTIME_AUDIO_CODEC_PCM_S16LE, SampleRateHz: 24000, ChannelCount: 1, FrameDurationMs: 20, MaximumFrameBytes: 960}, AudioOutput: &audioOut, TurnDetection: turn}
 }
-func realtimeReadyEcho(t *testing.T, driver capabilitydriver.CloudRealtimeDriver, target capabilitydriver.CloudRealtimeTarget, expected capabilitydriver.CloudRealtimeOpen) map[string]any {
+func realtimeReadyEcho(t *testing.T, driver nimillm.RealtimeDialect, target nimillm.DialectTarget, expected nimillm.RealtimeSessionRequest) map[string]any {
 	t.Helper()
-	wire, err := realtimeTestProtocol(t, driver, target, expected).OpenWire("open-test")
-	if err != nil {
-		t.Fatal(err)
+	frames, err := realtimeTestProtocol(t, driver, target, expected).OpenFrames("open-test")
+	if err != nil || len(frames) == 0 {
+		t.Fatalf("OpenFrames: %v", err)
 	}
 	var update map[string]any
-	if err := json.Unmarshal(wire, &update); err != nil {
+	if err := json.Unmarshal(frames[0], &update); err != nil {
 		t.Fatal(err)
 	}
 	return map[string]any{"type": "session.updated", "session": update["session"]}
@@ -752,7 +752,7 @@ func TestRealtimeReadyMatchesCapturedOpenAndClosesMismatchWithoutRetry(t *testin
 			expected := realtimeTestOpenExpectation(audio, turn)
 			raw, _ := json.Marshal(realtimeReadyEcho(t, driver, target, expected))
 			probe := readyProbe(raw)
-			if err := waitRealtimeProviderReady(context.Background(), probe, realtimeTestProtocol(t, driver, target, expected), expected); err != nil || probe.closes.Load() != 0 {
+			if err := waitRealtimeProviderReady(context.Background(), probe, realtimeTestProtocol(t, driver, target, expected)); err != nil || probe.closes.Load() != 0 {
 				t.Fatalf("matching Open audio=%v turn=%v: %v closes=%d", audio, turn, err, probe.closes.Load())
 			}
 		}
@@ -789,7 +789,7 @@ func TestRealtimeReadyMatchesCapturedOpenAndClosesMismatchWithoutRetry(t *testin
 			tc.mutate(echo["session"].(map[string]any))
 			raw, _ := json.Marshal(echo)
 			probe := readyProbe(raw)
-			err := waitRealtimeProviderReady(context.Background(), probe, realtimeTestProtocol(t, driver, target, expected), expected)
+			err := waitRealtimeProviderReady(context.Background(), probe, realtimeTestProtocol(t, driver, target, expected))
 			if err == nil || status.Code(err) != codes.Internal || probe.closes.Load() != 1 {
 				t.Fatalf("mismatch not rejected/closed: %v closes=%d", err, probe.closes.Load())
 			}
@@ -798,7 +798,7 @@ func TestRealtimeReadyMatchesCapturedOpenAndClosesMismatchWithoutRetry(t *testin
 }
 func TestRealtimeReadyExpectationsStayIsolatedWithOneSharedProductionDriver(t *testing.T) {
 	driver, target := realtimeTestOpenAIDriver(t)
-	expectations := []capabilitydriver.CloudRealtimeOpen{realtimeTestOpenExpectation(false, runtimev1.AiRealtimeTurnDetectionMode_AI_REALTIME_TURN_DETECTION_MODE_MANUAL), realtimeTestOpenExpectation(true, runtimev1.AiRealtimeTurnDetectionMode_AI_REALTIME_TURN_DETECTION_MODE_SERVER_VAD)}
+	expectations := []nimillm.RealtimeSessionRequest{realtimeTestOpenExpectation(false, runtimev1.AiRealtimeTurnDetectionMode_AI_REALTIME_TURN_DETECTION_MODE_MANUAL), realtimeTestOpenExpectation(true, runtimev1.AiRealtimeTurnDetectionMode_AI_REALTIME_TURN_DETECTION_MODE_SERVER_VAD)}
 	probes := make([]*realtimeReadyProbe, len(expectations))
 	// Both Opens are mapped before either acknowledgement, exposing a last-write
 	// shared Driver expectation deterministically as well as concurrent waits.
@@ -811,10 +811,10 @@ func TestRealtimeReadyExpectationsStayIsolatedWithOneSharedProductionDriver(t *t
 	start := make(chan struct{})
 	for i, expected := range expectations {
 		wg.Add(1)
-		go func(p *realtimeReadyProbe, e capabilitydriver.CloudRealtimeOpen) {
+		go func(p *realtimeReadyProbe, e nimillm.RealtimeSessionRequest) {
 			defer wg.Done()
 			<-start
-			errors <- waitRealtimeProviderReady(context.Background(), p, realtimeTestProtocol(t, driver, target, e), e)
+			errors <- waitRealtimeProviderReady(context.Background(), p, realtimeTestProtocol(t, driver, target, e))
 		}(probes[i], expected)
 	}
 	close(start)
@@ -832,11 +832,337 @@ func TestRealtimeReadyExpectationsStayIsolatedWithOneSharedProductionDriver(t *t
 	}
 }
 
-func realtimeTestProtocol(t *testing.T, driver capabilitydriver.CloudRealtimeDriver, target capabilitydriver.CloudRealtimeTarget, open capabilitydriver.CloudRealtimeOpen) capabilitydriver.CloudRealtimeProtocol {
+func realtimeTestProtocol(t *testing.T, driver nimillm.RealtimeDialect, target nimillm.DialectTarget, open nimillm.RealtimeSessionRequest) nimillm.RealtimeCodec {
 	t.Helper()
-	p, err := driver.NewSession(target, open)
+	if open.InputAudio == nil {
+		rate := uint32(24000)
+		maxBytes := uint32(960)
+		if strings.EqualFold(target.Provider, "dashscope") {
+			rate = 16000
+			maxBytes = 640
+		}
+		open.InputAudio = &runtimev1.AiRealtimeAudioFormat{
+			Codec:             runtimev1.AiRealtimeAudioCodec_AI_REALTIME_AUDIO_CODEC_PCM_S16LE,
+			SampleRateHz:      rate,
+			ChannelCount:      1,
+			FrameDurationMs:   20,
+			MaximumFrameBytes: maxBytes,
+		}
+	}
+	p, err := driver.NewSessionCodec(target, &open)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return p
+}
+
+type openAILiveFixtureHost struct {
+	t            *testing.T
+	wsBaseURL    string
+	openedTarget remoteexecution.CloudDialectTarget
+	openedPath   string
+}
+
+func (h *openAILiveFixtureHost) OpenDialect(ctx context.Context, _ string, record connector.ConnectorRecord, secret string, target remoteexecution.CloudDialectTarget, dialect nimillm.RealtimeDialect, req *nimillm.RealtimeSessionRequest) (remoteexecution.RealtimeSession, nimillm.RealtimeCodec, error) {
+	planTarget := nimillm.DialectTarget{
+		Provider:          target.Provider(),
+		ModelID:           target.ProviderModelID(),
+		ProviderBindingID: target.ProviderBindingID(),
+		Endpoint:          record.Endpoint,
+		ConnectorID:       record.ConnectorID,
+		Quirks:            connector.DialectQuirksForTarget(target.Provider(), dialect.ID(), target.ProviderModelID()),
+	}
+	plan, err := dialect.BuildConnectPlan(ctx, planTarget, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	codec, err := dialect.NewSessionCodec(planTarget, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	h.openedTarget = target
+	h.openedPath = plan.Path
+	wsURL := strings.Replace(h.wsBaseURL, "http://", "ws://", 1) + plan.Path
+	conn, _, err := websocket.DefaultDialer.DialContext(ctx, wsURL, http.Header{"Authorization": []string{"Bearer " + secret}})
+	if err != nil {
+		codec.Close()
+		return nil, nil, err
+	}
+	s := &xaiRealtimeFixtureSession{conn: conn, events: make(chan []byte, 32), errors: make(chan error, 1), done: make(chan struct{})}
+	go func() {
+		for {
+			_, raw, err := conn.ReadMessage()
+			if err != nil {
+				select {
+				case <-s.done:
+					return
+				default:
+					s.errors <- err
+					return
+				}
+			}
+			select {
+			case s.events <- raw:
+			case <-s.done:
+				return
+			}
+		}
+	}()
+	return s, codec, nil
+}
+
+func TestP22GPTLive1OptionOpensContinuousSessionWithoutUnsupportedError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/live/sessions" {
+			http.NotFound(w, r)
+			return
+		}
+		conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		if err != nil {
+			t.Errorf("upgrade ws: %v", err)
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		for {
+			_, raw, err := conn.ReadMessage()
+			if err != nil {
+				return
+			}
+			var msg map[string]any
+			if err := json.Unmarshal(raw, &msg); err != nil {
+				t.Errorf("decode live msg: %v", err)
+				return
+			}
+			if msg["type"] == "session.start" {
+				eventID, _ := msg["event_id"].(string)
+				started := map[string]any{
+					"type":            "session.started",
+					"client_event_id": eventID,
+					"session": map[string]any{
+						"id":         "live-sess-p22",
+						"model":      "gpt-live-1",
+						"status":     "active",
+						"expires_at": time.Now().Add(10 * time.Minute).Unix(),
+						"store":      false,
+						"audio": map[string]any{
+							"format": map[string]any{"type": "audio/pcm", "rate": 24000},
+							"output": map[string]any{"voice": "marin"},
+						},
+						"delegation": map[string]any{"type": "client"},
+					},
+				}
+				payload, _ := json.Marshal(started)
+				_ = conn.WriteMessage(websocket.TextMessage, payload)
+			}
+		}
+	}))
+	defer server.Close()
+
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-live-1", "https://api.openai.com/v1", Config{})
+	host := &openAILiveFixtureHost{t: t, wsBaseURL: server.URL}
+	f.service.remoteRealtimeHost = host
+
+	// 1. ListAIConfigOptions for openai + realtime.interact MUST return gpt-live-1 with wire_dialect="openai.live_ws".
+	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), f.service.connStore, f.service.speechCatalog, "user-001", aicapabilities.RealtimeInteract, f.connectorID, "gpt-live-1", 50)
+	if err != nil {
+		t.Fatalf("ListAIConfigCloudTargetOptions: %v", err)
+	}
+	var returnedTarget *runtimev1.CloudModelTarget
+	for _, opt := range options {
+		if opt.Target.GetModelId() == "gpt-live-1" {
+			returnedTarget = opt.Target
+			break
+		}
+	}
+	if returnedTarget == nil {
+		t.Fatal("gpt-live-1 option not found")
+	}
+	if returnedTarget.GetWireDialect() != nimillm.DialectOpenAILiveWS {
+		t.Fatalf("gpt-live-1 option wire_dialect = %q, want %q", returnedTarget.GetWireDialect(), nimillm.DialectOpenAILiveWS)
+	}
+
+	// 2. Save the exact returned option into AIConfig and open a CONTINUOUS session.
+	intent := &runtimev1.AIConfigCapabilityIntent{
+		CapabilityContract: aicapabilities.RealtimeInteract,
+		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+			ConnectorRef: f.connectorID,
+			Target:       returnedTarget,
+		}},
+	}
+	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("nimi.desktop", intent)); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(f.context, 10*time.Second)
+	defer cancel()
+	openResp, err := f.service.OpenRealtimeSession(ctx, &runtimev1.OpenRealtimeSessionRequest{
+		InteractionMode: runtimev1.AiRealtimeInteractionMode_AI_REALTIME_INTERACTION_MODE_CONTINUOUS,
+		InputAudio: &runtimev1.AiRealtimeAudioFormat{
+			Codec:             runtimev1.AiRealtimeAudioCodec_AI_REALTIME_AUDIO_CODEC_PCM_S16LE,
+			SampleRateHz:      24000,
+			ChannelCount:      1,
+			FrameDurationMs:   20,
+			MaximumFrameBytes: 960,
+		},
+		AudioOutputEnabled: true,
+		TurnDetection:      runtimev1.AiRealtimeTurnDetectionMode_AI_REALTIME_TURN_DETECTION_MODE_UNSPECIFIED,
+		InitialInstruction: "Stay concise.",
+	})
+	if err != nil {
+		t.Fatalf("OpenRealtimeSession(gpt-live-1 continuous) failed: %v", err)
+	}
+	defer func() {
+		_, _ = f.service.CloseRealtimeSession(context.WithoutCancel(f.context), &runtimev1.CloseRealtimeSessionRequest{
+			RealtimeSessionId: openResp.GetRealtimeSessionId(),
+			Generation:        openResp.GetControl().GetGeneration(),
+		})
+	}()
+	if host.openedTarget.WireDialect() != nimillm.DialectOpenAILiveWS || host.openedPath != "/v1/live/sessions" {
+		t.Fatalf("opened realtime host target=%v path=%q, want dialect=%q path=/v1/live/sessions", host.openedTarget, host.openedPath, nimillm.DialectOpenAILiveWS)
+	}
+	if openResp.GetInteractionMode() != runtimev1.AiRealtimeInteractionMode_AI_REALTIME_INTERACTION_MODE_CONTINUOUS {
+		t.Fatalf("opened interaction_mode = %v, want CONTINUOUS", openResp.GetInteractionMode())
+	}
+}
+
+func TestRealtimeDecodeAndUpstreamErrorFramesEmitSanitizedDialectDiagnostic(t *testing.T) {
+	driver, target := realtimeTestOpenAIDriver(t)
+	t.Run("decode_error_open_and_mid_session", func(t *testing.T) {
+		probe := readyProbe([]byte("{not-json"))
+		err := waitRealtimeProviderReady(context.Background(), probe, realtimeTestProtocol(t, driver, target, nimillm.RealtimeSessionRequest{}))
+		if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
+			t.Fatalf("expected AI_OUTPUT_INVALID on malformed frame, got %v", err)
+		}
+		diag, ok := aidiagnostic.Extract(err)
+		if !ok || diag.Layer != aidiagnostic.WireDecode || diag.Dialect != nimillm.DialectOpenAIRealtimeWS {
+			t.Fatalf("expected wire_decode diagnostic with dialect attribution, got ok=%v diag=%+v", ok, diag)
+		}
+	})
+
+	t.Run("upstream_error_sanitized_with_dialect", func(t *testing.T) {
+		frame := []byte(`{"type":"error","error":{"code":"invalid_api_key","message":"Rejected key sk-proj-supersecret1234567890"}}`)
+		probe := readyProbe(frame)
+		err := waitRealtimeProviderReady(context.Background(), probe, realtimeTestProtocol(t, driver, target, nimillm.RealtimeSessionRequest{}))
+		if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED {
+			t.Fatalf("expected AI_PROVIDER_AUTH_FAILED on upstream error, got %v", err)
+		}
+		diag, ok := aidiagnostic.Extract(err)
+		if !ok || diag.Layer != aidiagnostic.UpstreamOrEngine || diag.Dialect != nimillm.DialectOpenAIRealtimeWS ||
+			diag.UpstreamCode != "invalid_api_key" || strings.Contains(diag.UpstreamMessage, "sk-proj-") {
+			t.Fatalf("expected sanitized upstream diagnostic with dialect attribution, got ok=%v diag=%+v", ok, diag)
+		}
+	})
+
+	t.Run("response_failed_event_attaches_dialect", func(t *testing.T) {
+		stream, err := realtimecore.NewStream[*runtimev1.AiRealtimeEvent](realtimecore.Config{
+			RealtimeSessionID: "sess-resp", ChannelID: "ch", AdapterKind: "ai", Generation: 1, Capacity: 8,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = stream.Transition(1, realtimecore.LifecycleReady)
+		record := &realtimeSessionRecord{
+			sessionID: "sess-resp", channelID: "ch", generation: 1,
+			stream: stream, wireDialect: nimillm.DialectOpenAIRealtimeWS,
+			tracksByProvider: make(map[string]*realtimeOutputTrack), tracksByRuntime: make(map[string]*realtimeOutputTrack),
+		}
+		track := ensureRealtimeOutputTrack(record, "resp-fail")
+		svc := &Service{}
+		svc.completeRealtimeResponse(record, track, nimillm.RealtimeResponseStatusFailed, nil)
+		reader, release, err := stream.ClaimReader()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
+		<-reader // OutputTrack FAILED
+		ev := <-reader
+		fail := ev.GetFailure()
+		if fail == nil || fail.GetDiagnostic() == nil || fail.GetDiagnostic().GetDialect() != nimillm.DialectOpenAIRealtimeWS {
+			t.Fatalf("expected AiRealtimeFailure with dialect attribution, got %+v", ev)
+		}
+	})
+}
+
+func TestAgentRealtimeCustomEndpointDoesNotLeakOfficialContextWindow(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		for {
+			_, raw, err := conn.ReadMessage()
+			if err != nil {
+				return
+			}
+			var msg map[string]any
+			if json.Unmarshal(raw, &msg) == nil && msg["type"] == "session.update" {
+				payload, _ := json.Marshal(map[string]any{
+					"type":    "session.updated",
+					"session": msg["session"],
+				})
+				_ = conn.WriteMessage(websocket.TextMessage, payload)
+			}
+		}
+	}))
+	defer server.Close()
+
+	for _, tc := range []struct {
+		name            string
+		model           string
+		endpoint        string
+		wireDialect     string
+		wantPositiveWin bool
+	}{
+		{name: "official endpoint and audited dialect uses catalog context window", model: "gpt-realtime-2.1", endpoint: "https://api.openai.com/v1", wireDialect: nimillm.DialectOpenAIRealtimeWS, wantPositiveWin: true},
+		{name: "unofficial proxy endpoint sets context window 0", model: "gpt-realtime-2.1", endpoint: "https://proxy.example.test/v1", wireDialect: nimillm.DialectOpenAIRealtimeWS, wantPositiveWin: false},
+		{name: "official endpoint with unverified dialect sets context window 0", model: "gpt-live-1", endpoint: "https://api.openai.com/v1", wireDialect: nimillm.DialectOpenAIRealtimeWS, wantPositiveWin: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newManagedCloudScenarioTestFixture(t, "openai", tc.model, tc.endpoint, Config{})
+			f.service.remoteRealtimeHost = &openAILiveFixtureHost{t: t, wsBaseURL: server.URL}
+			target := cloudModelTargetForDescriptor(f.descriptor, aicapabilities.RealtimeInteract)
+			target.WireDialect = tc.wireDialect
+			intent := &runtimev1.AIConfigCapabilityIntent{
+				CapabilityContract: aicapabilities.RealtimeInteract,
+				Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+					ConnectorRef: f.connectorID,
+					Target:       target,
+				}},
+			}
+			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("nimi.desktop", intent)); err != nil {
+				t.Fatal(err)
+			}
+			agentCtx := agentintent.WithHandler(f.context, func(context.Context, string) (string, error) { return "", nil })
+			openCtx, cancel := context.WithTimeout(agentCtx, 5*time.Second)
+			defer cancel()
+			resp, err := f.service.OpenRealtimeSession(openCtx, &runtimev1.OpenRealtimeSessionRequest{
+				InteractionMode: runtimev1.AiRealtimeInteractionMode_AI_REALTIME_INTERACTION_MODE_OWNER_CONTROLLED,
+				InputAudio: &runtimev1.AiRealtimeAudioFormat{
+					Codec:        runtimev1.AiRealtimeAudioCodec_AI_REALTIME_AUDIO_CODEC_PCM_S16LE,
+					SampleRateHz: 24000, ChannelCount: 1, FrameDurationMs: 20, MaximumFrameBytes: 960,
+				},
+				AudioOutputEnabled: true,
+				TurnDetection:      runtimev1.AiRealtimeTurnDetectionMode_AI_REALTIME_TURN_DETECTION_MODE_MANUAL,
+			})
+			if err != nil {
+				t.Fatalf("OpenRealtimeSession(%s): %v", tc.name, err)
+			}
+			defer func() {
+				_, _ = f.service.CloseRealtimeSession(context.WithoutCancel(f.context), &runtimev1.CloseRealtimeSessionRequest{
+					RealtimeSessionId: resp.GetRealtimeSessionId(),
+					Generation:        resp.GetControl().GetGeneration(),
+				})
+			}()
+			rec, ok := f.service.realtimeSessions.get(resp.GetRealtimeSessionId())
+			if !ok {
+				t.Fatal("opened session missing from store")
+			}
+			if tc.wantPositiveWin && rec.contextMetadata.ContextWindowTokens == 0 {
+				t.Fatalf("official endpoint lost catalog ContextWindowTokens: %+v", rec.contextMetadata)
+			}
+			if !tc.wantPositiveWin && rec.contextMetadata.ContextWindowTokens != 0 {
+				t.Fatalf("unofficial endpoint leaked official ContextWindowTokens=%d", rec.contextMetadata.ContextWindowTokens)
+			}
+		})
+	}
 }

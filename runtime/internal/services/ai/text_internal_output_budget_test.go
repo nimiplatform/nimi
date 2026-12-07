@@ -22,16 +22,21 @@ func TestCloudTextSendsRuntimeOutputBudgetOnlyWhereTheTargetTakesALimit(t *testi
 	var sent []*int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			MaxTokens *int32 `json:"max_tokens"`
+			MaxTokens           *int32 `json:"max_tokens"`
+			MaxCompletionTokens *int32 `json:"max_completion_tokens"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Errorf("decode provider request: %v", err)
 		}
+		limit := body.MaxTokens
+		if limit == nil {
+			limit = body.MaxCompletionTokens
+		}
 		mu.Lock()
-		sent = append(sent, body.MaxTokens)
+		sent = append(sent, limit)
 		mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ready"},"finish_reason":"stop"}],"usage":{"prompt_tokens":2,"completion_tokens":1}}`))
+		_, _ = w.Write([]byte(`{"choices":[{"index":0,"message":{"content":"ready"},"finish_reason":"stop"}],"usage":{"prompt_tokens":2,"completion_tokens":1}}`))
 	}))
 	defer server.Close()
 	fixture := newManagedCloudScenarioTestFixture(t, "volcengine", "doubao-seed-2-0-pro-260215", server.URL, Config{

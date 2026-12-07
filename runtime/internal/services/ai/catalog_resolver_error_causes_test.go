@@ -12,7 +12,6 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
-	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -25,48 +24,6 @@ func TestCatalogResolverErrorsRetainModelNotFoundCause(t *testing.T) {
 		name string
 		run  func() error
 	}{
-		{
-			name: "scenario capability",
-			run: func() error {
-				return svc.validateScenarioCapability(
-					ctx,
-					&runtimev1.ExecuteScenarioRequest{ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE},
-					"unknown-model",
-					&nimillm.RemoteTarget{ProviderType: "openai"},
-					nil,
-				)
-			},
-		},
-		{
-			name: "video catalog validation",
-			run: func() error {
-				return svc.validateVideoGenerateAgainstCatalog(
-					ctx,
-					"openai",
-					"unknown-model",
-					&runtimev1.VideoGenerateScenarioSpec{},
-				)
-			},
-		},
-		{
-			name: "multimodal capability",
-			run: func() error {
-				return svc.validateRemoteTextGenerateInputCapabilities(
-					ctx,
-					"unknown-model",
-					&nimillm.RemoteTarget{ProviderType: "openai"},
-					nil,
-					[]*runtimev1.ChatMessage{{
-						Parts: []*runtimev1.ChatContentPart{{
-							Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_IMAGE_URL,
-							Content: &runtimev1.ChatContentPart_ImageUrl{
-								ImageUrl: &runtimev1.ChatContentImageURL{Url: "https://example.invalid/image.png"},
-							},
-						}},
-					}},
-				)
-			},
-		},
 		{
 			name: "speech voice catalog",
 			run: func() error {

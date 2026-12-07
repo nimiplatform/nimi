@@ -20,7 +20,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// @nimi-authority: rule.nimi.runtime.ai-provider.hyperflow-h3-local-video
+// @nimi-authority: rule.nimi.runtime.ai-provider.dialect-local-diffusion
 func localVideoExecutionBudget(goos, goarch, recipeID string, conditioning capabilitydriver.VideoConditioningMode) time.Duration {
 	if goos == "darwin" && goarch == "arm64" &&
 		recipeID == capabilitydriver.HyperFlowH3VideoRecipeID &&
@@ -54,6 +54,7 @@ func (s *Service) submitLocalVideoScenarioJob(
 	if err != nil {
 		return nil, err
 	}
+	defer releasePendingJobBodyInputs(effective.stagedInputs)
 	if s.localVideoHost == nil {
 		return nil, grpcerr.WithReasonCodeOptions(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, grpcerr.ReasonOptions{
 			Message: "local video execution host is unavailable",
@@ -86,6 +87,15 @@ func (s *Service) submitLocalVideoScenarioJob(
 		ProgressTotalSteps: int32(effective.plan.FrameCount() + 1), IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored),
 		EffectiveInputIdentity: cloneLoadoutEffectiveInputIdentity(effective.effectiveInputIdentity),
 	}
+	releaseInputs, stageErr := s.admitAndStageLocalJobInputs(ctx, job, effective.resolvedAssembly, effective.stagedInputs)
+	if stageErr != nil {
+		cancel()
+		if errors.Is(stageErr, runtimeartifact.ErrJobBodyCapacity) {
+			return nil, jobCapacityError(stageErr)
+		}
+		return nil, scenarioJobSubmissionError(stageErr, "ScenarioJob input custody could not be staged")
+	}
+	defer releaseInputs()
 	stored, created, persistErr := s.scenarioJobs.createOwnedAndBindCapturedInputsChecked(job, cancel, localAppJobOwnerFromContext(ctx), idempotencyScope, effective.resolvedAssembly, nil, false, localAppMusicSubmissionFromContext(ctx))
 	if persistErr != nil {
 		cancel()
@@ -109,6 +119,7 @@ func (s *Service) runLocalVideoScenarioJob(ctx context.Context, jobID string, ti
 		defer ticket.release()
 	}
 	if !s.scenarioJobs.startExecution(jobID) {
+		_ = s.releaseScenarioBodyCandidates(jobID)
 		return
 	}
 	defer s.finishScenarioJobExecution(jobID)
@@ -130,7 +141,7 @@ func (s *Service) runLocalVideoScenarioJob(ctx context.Context, jobID string, ti
 		s.finishLocalVideoJobFailure(ctx, jobID, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 		return
 	}
-	effective, err := s.localVideoEffectiveInputsFromResolvedAssembly(assembly)
+	effective, err := s.localVideoEffectiveInputsFromResolvedAssembly(ctx, jobID, assembly)
 	if err != nil {
 		s.finishLocalVideoJobFailure(ctx, jobID, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "captured local video assembly is invalid"}))
 		return
@@ -239,7 +250,7 @@ func (s *Service) runLocalVideoScenarioJob(ctx context.Context, jobID string, ti
 		s.finishLocalVideoJobFailure(ctx, jobID, localVideoMediaError(err))
 		return
 	}
-	staged, err := s.stageFiniteMediaBodies(ctx, jobID, effective.head, slots[:bodyCount], capabilitydriver.CloudMediaResult{Artifacts: artifacts})
+	staged, err := s.stageFiniteMediaBodies(ctx, jobID, effective.head, slots[:bodyCount], finiteMediaResult{Artifacts: artifacts})
 	if err != nil {
 		s.finishLocalVideoJobFailure(ctx, jobID, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{}))
 		return
@@ -258,7 +269,7 @@ func (s *Service) runLocalVideoScenarioJob(ctx context.Context, jobID string, ti
 		}
 		job.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 		job.ReasonDetail = ""
-		job.ReasonMetadata = nil
+		job.Diagnostic = nil
 	})
 	if err != nil {
 		if s.scenarioJobs.hasResultCandidate(jobID) {
@@ -292,7 +303,7 @@ func (s *Service) finishLocalVideoJobFailure(ctx context.Context, jobID string, 
 		job.Artifacts = nil
 		job.ReasonCode = reason
 		job.ReasonDetail = sanitizeScenarioJobReasonDetail(err, reason)
-		job.ReasonMetadata = scenarioJobReasonMetadata(err, reason)
+		job.Diagnostic = scenarioJobDiagnostic(err, reason)
 		if job.ProgressPercent >= 100 {
 			job.ProgressPercent = 99
 		}

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
@@ -43,8 +42,18 @@ func TestOpenSpeechProtectedFiniteSynthesisAndTranscription(t *testing.T) {
 		model, voice, format string
 		silent               bool
 	}{}
+	openSpeechVoices := func(model string) []string {
+		switch model {
+		case "seed-tts-2.0":
+			return []string{"zh_female_vv_uranus_bigtts", "zh_female_xiaohe_uranus_bigtts", "zh_male_m191_uranus_bigtts", "en_male_tim_uranus_bigtts", "en_female_dacey_uranus_bigtts"}
+		case "seed-tts-1.0":
+			return []string{"zh_female_shuangkuaisisi_moon_bigtts", "zh_male_jingqiangkanye_moon_bigtts"}
+		default:
+			return nil
+		}
+	}
 	for _, model := range []string{"seed-tts-1.0", "seed-tts-2.0"} {
-		for _, voice := range capabilitydriver.OpenSpeechVoices(model) {
+		for _, voice := range openSpeechVoices(model) {
 			cases = append(cases, struct {
 				model, voice, format string
 				silent               bool
@@ -54,19 +63,19 @@ func TestOpenSpeechProtectedFiniteSynthesisAndTranscription(t *testing.T) {
 	cases = append(cases, struct {
 		model, voice, format string
 		silent               bool
-	}{"seed-tts-2.0", capabilitydriver.OpenSpeechVoices("seed-tts-2.0")[0], "pcm", false}, struct {
+	}{"seed-tts-2.0", openSpeechVoices("seed-tts-2.0")[0], "pcm", false}, struct {
 		model, voice, format string
 		silent               bool
-	}{"seed-tts-2.0", capabilitydriver.OpenSpeechVoices("seed-tts-2.0")[0], "ogg_opus", false}, struct {
+	}{"seed-tts-2.0", openSpeechVoices("seed-tts-2.0")[0], "ogg_opus", false}, struct {
 		model, voice, format string
 		silent               bool
-	}{capabilitydriver.OpenSpeechFlashASR, "", "wav", false}, struct {
+	}{"volc.bigasr.auc_turbo", "", "wav", false}, struct {
 		model, voice, format string
 		silent               bool
-	}{capabilitydriver.OpenSpeechFlashASR, "", "mp3", false}, struct {
+	}{"volc.bigasr.auc_turbo", "", "mp3", false}, struct {
 		model, voice, format string
 		silent               bool
-	}{capabilitydriver.OpenSpeechFlashASR, "", "wav", true})
+	}{"volc.bigasr.auc_turbo", "", "wav", true})
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%s/%s/%s/%v", tc.model, tc.voice, tc.format, tc.silent), func(t *testing.T) {
 			tts := tc.voice != ""
@@ -143,7 +152,6 @@ func TestOpenSpeechProtectedFiniteSynthesisAndTranscription(t *testing.T) {
 			f.service.SetRuntimeArtifactStore(bodies)
 			intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 			intent.CapabilityContract = capability
-			intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud." + capability + ".volcengine_openspeech", DriverId: "nimi.runtime.driver.volcengine_openspeech", DriverDialect: "provider/media-v1"}
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.openspeech", intent)); err != nil {
 				t.Fatal(err)
 			}
@@ -152,9 +160,10 @@ func TestOpenSpeechProtectedFiniteSynthesisAndTranscription(t *testing.T) {
 			}
 			request := &runtimev1.SubmitLocalAppScenarioJobRequest{}
 			if tts {
-				request.Spec = &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechSynthesize{SpeechSynthesize: &runtimev1.LocalAppSpeechSynthesizeJobSpec{Text: "A short sentence.", AudioFormat: tc.format, SampleRateHz: proto.Int32(rate), Speed: proto.Float32(1.5), VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: tc.voice}}}}
+				request.Spec = &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechSynthesize{SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{Text: "A short sentence.", AudioFormat: tc.format, SampleRateHz: proto.Int32(rate), Speed: proto.Float32(1.5), VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: tc.voice}}}}
 			} else {
-				request.Spec = &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{SpeechTranscribe: &runtimev1.LocalAppSpeechTranscribeJobSpec{MimeType: mime, Language: "en-US", Timestamps: proto.Bool(true), AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: source}}}}
+				audioItem := seedAudioInputArtifactForTest(t, f.service, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, &runtimev1.ScenarioRequestHead{AppId: "app.openspeech", SubjectUserId: "user-001"}, "openspeech-subject", "openspeech-asr-audio", mime, source)
+				request.Spec = &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{MimeType: mime, Language: "en-US", Timestamps: proto.Bool(true), Inputs: []*runtimev1.MediaInputItem{audioItem}}}
 			}
 			bad := proto.Clone(request).(*runtimev1.SubmitLocalAppScenarioJobRequest)
 			if tts {

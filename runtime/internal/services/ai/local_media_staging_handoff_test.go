@@ -55,7 +55,7 @@ func TestLocalMediaStagingHandoffCleansEarlyExitAndKeepsActiveInput(t *testing.T
 					}
 					ctx := executionintent.WithIntent(scenarioJobUserContext(head.AppId, head.SubjectUserId), executionintent.Intent{CapabilityContract: capabilitydriver.AudioSeparateContract, LocalLoadoutRef: "test-loadout:audio.separate", Route: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL})
 					ctx = jobCaptureContextForTest(t, s, ctx, "staged-job", kind, head)
-					effective, err := s.captureLocalSpeechEffectiveInputs(ctx, head, &runtimev1.SubmitScenarioJobRequest{Head: head, ScenarioType: kind, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_AudioSeparate{AudioSeparate: &runtimev1.AudioSeparateScenarioSpec{MimeType: "audio/wav", SourceAudio: &runtimev1.MusicAudioInput{ArtifactId: "source"}}}}})
+					effective, err := s.captureLocalSpeechEffectiveInputs(ctx, head, &runtimev1.SubmitScenarioJobRequest{Head: head, ScenarioType: kind, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_AudioSeparate{AudioSeparate: &runtimev1.AudioSeparateScenarioSpec{MimeType: "audio/wav", Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "source")}}}}})
 					if err != nil {
 						t.Fatal(err)
 					}

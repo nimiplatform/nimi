@@ -84,7 +84,13 @@ func TestMusicScoreCaptureUsesOwnedExpiringCustody(t *testing.T) {
 	if upload.GetExpiresAt() == nil || time.Until(upload.GetExpiresAt().AsTime()) < 23*time.Hour || upload.GetAudioInfo() != nil {
 		t.Fatal("score lifetime or format missing")
 	}
-	spec := &runtimev1.MusicGenerateScenarioSpec{Score: &runtimev1.MusicScoreReference{ArtifactId: upload.GetArtifactId(), Format: runtimev1.MusicScoreFormat_MUSIC_SCORE_FORMAT_ABC}, ScoreConditioning: runtimev1.MusicScoreConditioning_MUSIC_SCORE_CONDITIONING_MELODY_ONLY}
+	scoreInput := &runtimev1.MediaInputItem{
+		Role:       runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SCORE,
+		MediaKind:  runtimev1.MediaKind_MEDIA_KIND_SCORE,
+		Ref:        &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: upload.GetArtifactId()}},
+		Attributes: &runtimev1.MediaInputAttributes{ScoreFormat: runtimev1.MusicScoreFormat_MUSIC_SCORE_FORMAT_ABC},
+	}
+	spec := &runtimev1.MusicGenerateScenarioSpec{Inputs: []*runtimev1.MediaInputItem{scoreInput}, ScoreConditioning: runtimev1.MusicScoreConditioning_MUSIC_SCORE_CONDITIONING_MELODY_ONLY}
 	captured, err := svc.captureMusicScore(localAppArtifactUploadContext(), nil, spec)
 	if err != nil || !bytes.Equal(captured, data) {
 		t.Fatalf("score capture: %q, %v", captured, err)
@@ -96,7 +102,7 @@ func TestMusicScoreCaptureUsesOwnedExpiringCustody(t *testing.T) {
 	if _, err := svc.captureMusicScore(context.Background(), &runtimev1.ScenarioRequestHead{AppId: "nimi.realm-persona-studio", SubjectUserId: "account-1"}, spec); err == nil {
 		t.Fatal("unprotected caller claimed protected score by AppID")
 	}
-	spec.Score.Format = runtimev1.MusicScoreFormat_MUSIC_SCORE_FORMAT_MIDI
+	scoreInput.Attributes.ScoreFormat = runtimev1.MusicScoreFormat_MUSIC_SCORE_FORMAT_MIDI
 	if _, err := svc.captureMusicScore(localAppArtifactUploadContext(), nil, spec); err == nil {
 		t.Fatal("MIDI silently interpreted as ABC")
 	}
@@ -167,7 +173,12 @@ func TestCapturedMusicAudioReferenceUsesCanonicalFrameCoordinates(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref := &runtimev1.MusicAudioInput{ArtifactId: upload.GetArtifactId(), Range: &runtimev1.AudioFrameRange{StartFrame: 1, EndFrame: 2}}
+	ref := &runtimev1.MediaInputItem{
+		Role:       runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE,
+		MediaKind:  runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+		Ref:        &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: upload.GetArtifactId()}},
+		Attributes: &runtimev1.MediaInputAttributes{AudioRange: &runtimev1.AudioFrameRange{StartFrame: 1, EndFrame: 2}},
+	}
 	captured, err := svc.captureCloudMusicReference(localAppArtifactUploadContext(), nil, ref)
 	if err != nil {
 		t.Fatal(err)
@@ -175,7 +186,7 @@ func TestCapturedMusicAudioReferenceUsesCanonicalFrameCoordinates(t *testing.T) 
 	if len(captured.Bytes) != 66 || !bytes.Equal(captured.Bytes[58:], source[len(source)-8:]) {
 		t.Fatal("canonical selection changed the selected samples")
 	}
-	ref.Range.EndFrame = 3
+	ref.Attributes.AudioRange.EndFrame = 3
 	if _, err := svc.captureCloudMusicReference(localAppArtifactUploadContext(), nil, ref); err == nil {
 		t.Fatal("out-of-range selection accepted")
 	}

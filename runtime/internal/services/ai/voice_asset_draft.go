@@ -12,6 +12,7 @@ type voiceWorkflowSubmitInput struct {
 	ScenarioType      runtimev1.ScenarioType
 	Spec              *runtimev1.ScenarioSpec
 	ModelResolved     string
+	TargetModelID     string
 	Provider          string
 	WorkflowModelID   string
 	WorkflowFamily    string
@@ -29,15 +30,18 @@ func newVoiceAssetDraft(input *voiceWorkflowSubmitInput, assetID string, now *ti
 		return nil
 	}
 	creationSource := runtimev1.VoiceCreationSource_VOICE_CREATION_SOURCE_UNSPECIFIED
-	targetModelID := ""
+	targetModelID := strings.TrimSpace(input.TargetModelID)
 	if input.ScenarioType == runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE && input.Spec.GetVoiceCreate() != nil {
 		creation := input.Spec.GetVoiceCreate()
-		targetModelID = strings.TrimSpace(creation.GetTargetModelId())
 		switch creation.GetSource().(type) {
 		case *runtimev1.VoiceCreateScenarioSpec_ReferenceAudio:
 			creationSource = runtimev1.VoiceCreationSource_VOICE_CREATION_SOURCE_REFERENCE_AUDIO
 		case *runtimev1.VoiceCreateScenarioSpec_TextDescription:
 			creationSource = runtimev1.VoiceCreationSource_VOICE_CREATION_SOURCE_TEXT_DESCRIPTION
+		default:
+			if len(creation.GetInputs()) > 0 {
+				creationSource = runtimev1.VoiceCreationSource_VOICE_CREATION_SOURCE_REFERENCE_AUDIO
+			}
 		}
 	}
 	persistence := runtimev1.VoiceAssetPersistence_VOICE_ASSET_PERSISTENCE_SESSION_EPHEMERAL

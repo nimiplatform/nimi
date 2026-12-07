@@ -35,9 +35,7 @@ func TestLocalSpeechJobsPersistCompleteEffectiveInputIdentity(t *testing.T) {
 			spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{
 				SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{
 					MimeType: "audio/wav",
-					AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{
-						AudioBytes: []byte("persist exact transcription assembly"),
-					}},
+					Inputs:   []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "persist-stt-audio")},
 				},
 			}},
 		},
@@ -56,13 +54,17 @@ func TestLocalSpeechJobsPersistCompleteEffectiveInputIdentity(t *testing.T) {
 			svc.scenarioJobs = store
 			svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selected})
 			svc.SetLocalSpeechExecutionHost(&localSpeechHostStub{})
+			head := &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"}
+			if test.typeID == runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE {
+				putImageArtifactRecordForTest(t, svc, "persist-stt-audio", runtimeArtifactOwner(head), "audio/wav", []byte("persist exact transcription assembly"))
+			}
 			ctx := executionintent.WithIntent(context.Background(), executionintent.Intent{
 				CapabilityContract: test.contract,
 				LocalLoadoutRef:    "test-loadout:" + test.contract,
 				Route:              runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL,
 			})
 			response, err := svc.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
-				Head:          &runtimev1.ScenarioRequestHead{AppId: "app.local", SubjectUserId: "anonymous"},
+				Head:          head,
 				ScenarioType:  test.typeID,
 				ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
 				Spec:          test.spec,

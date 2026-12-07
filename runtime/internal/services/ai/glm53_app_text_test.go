@@ -52,8 +52,7 @@ func nativeReasoningAppFixture(t *testing.T, provider, model string, handler htt
 		endpoint = server.URL + "/proxy/openai/v1"
 	}
 	fixture := newManagedCloudScenarioTestFixture(t, provider, model, endpoint, Config{AllowLoopbackEndpoint: true})
-	target, _ := structpb.NewStruct(map[string]any{"provider": provider, "providerModelId": model, "remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId()})
-	config := appAIConfig("app.glm53", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: provider, DriverId: "nimillm", DriverDialect: provider}, ConnectorRef: fixture.connectorID, ProviderModelTarget: target}}})
+	config := appAIConfig("app.glm53", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: fixture.connectorID, Target: cloudModelTargetForDescriptor(fixture.descriptor, "text.generate")}}})
 	if err := overwriteAIConfigStoreForTest(context.Background(), fixture.service.aiConfigStore, "user-001", config); err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +219,7 @@ func TestGLM53ProtectedOwnedImageAndUnsupportedOff(t *testing.T) {
 		t.Fatalf("owned result %v %v", r, err)
 	}
 	for _, mutate := range []func(*runtimev1.StreamLocalAppTextTurnRequest){func(s *runtimev1.StreamLocalAppTextTurnRequest) {
-		s.Reasoning = &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED}
+		s.ToolChoice = runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED
 	}, func(s *runtimev1.StreamLocalAppTextTurnRequest) {
 		s.Messages[0].Parts[1].GetArtifactRef().ArtifactId = "artifact_missing"
 	}} {

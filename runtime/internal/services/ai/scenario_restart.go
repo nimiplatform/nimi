@@ -11,6 +11,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/rpcctx"
@@ -251,6 +252,9 @@ func isUncertainCloudImmediateError(ctx context.Context, err error) bool {
 			return immediatePartialOutputObserved(ctx)
 		}
 	}
+	if diag, ok := aidiagnostic.Extract(err); ok && diag.UpstreamStatus != nil && *diag.UpstreamStatus >= 400 && *diag.UpstreamStatus < 500 {
+		return false
+	}
 	if rawStatus := strings.TrimSpace(metadata["provider_http_status"]); rawStatus != "" {
 		if httpStatus, parseErr := strconv.Atoi(rawStatus); parseErr == nil && httpStatus >= 400 && httpStatus < 500 {
 			return false
@@ -402,6 +406,7 @@ func (stream *runtimeRestartScenarioStream) finish(err error) error {
 			ReasonCode:   runtimev1.ReasonCode_AI_EXECUTION_INTERRUPTED,
 			ActionHint:   actionHintFromStreamError(interruptionErr),
 			Interruption: executionInterruptionFromError(interruptionErr),
+			Diagnostic:   scenarioJobDiagnostic(interruptionErr, runtimev1.ReasonCode_AI_EXECUTION_INTERRUPTED),
 		}},
 	}
 	if sendErr := stream.Send(failure); sendErr != nil {

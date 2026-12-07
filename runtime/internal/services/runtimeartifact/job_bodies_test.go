@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -372,5 +373,153 @@ func TestDiskJobBodyReaderAllowsOtherBodiesAndAppPublication(t *testing.T) {
 	_ = other.Body.Close()
 	if err := store.DeleteJobBody("job-a", "first"); !errors.Is(err, ErrJobBodyInUse) {
 		t.Fatalf("old close released a reader of the replacement: %v", err)
+	}
+}
+
+func TestValidateJobBodySlotsAllows64Rejects65(t *testing.T) {
+	owner := &ArtifactOwner{SubjectUserID: "account", RegisteredAppSubject: "subject", AppID: "app"}
+	makeSlots := func(prefix string, n int) []JobBodySlot {
+		slots := make([]JobBodySlot, n)
+		for i := range slots {
+			slots[i] = JobBodySlot{ArtifactID: fmt.Sprintf("%s-%02d", prefix, i), MaxBytes: 1024}
+		}
+		return slots
+	}
+
+	diskStore, err := NewDiskStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	slots64 := makeSlots("disk-in", 64)
+	if err := diskStore.PrepareJobBodies("job-64", owner, slots64); err != nil {
+		t.Fatalf("DiskStore rejected 64 slots: %v", err)
+	}
+	if err := diskStore.PrepareJobBodies("job-65", owner, makeSlots("disk-over", 65)); !errors.Is(err, ErrInvalidArtifactRecord) {
+		t.Fatalf("DiskStore admitted 65 slots: err=%v", err)
+	}
+	for _, slot := range slots64 {
+		if err := diskStore.StageJobBody(context.Background(), slot.ArtifactID, ArtifactRecord{ProducerJobID: "job-64", Owner: owner, MimeType: "image/png"}, io.NopCloser(bytes.NewBufferString(slot.ArtifactID))); err != nil {
+			t.Fatalf("stage %s: %v", slot.ArtifactID, err)
+		}
+	}
+	for _, slot := range slots64 {
+		if err := diskStore.DeleteJobBody("job-64", slot.ArtifactID); err != nil {
+			t.Fatalf("delete %s: %v", slot.ArtifactID, err)
+		}
+	}
+
+	memStore := NewMemoryStore()
+	if err := memStore.PrepareJobBodies("mem-64", owner, makeSlots("mem-in", 64)); err != nil {
+		t.Fatalf("MemoryStore rejected 64 slots: %v", err)
+	}
+	if err := memStore.PrepareJobBodies("mem-65", owner, makeSlots("mem-over", 65)); !errors.Is(err, ErrInvalidArtifactRecord) {
+		t.Fatalf("MemoryStore admitted 65 slots: err=%v", err)
+	}
+}
+
+func TestBorrowJobBodyFileReadOnlyNoHardlinksAndIndependentOfSourceDeletion(t *testing.T) {
+	store, err := NewDiskStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stagingRoot := t.TempDir()
+	store.SetJobStagingRoots([]string{stagingRoot})
+	owner := &ArtifactOwner{SubjectUserID: "account", RegisteredAppSubject: "subject", AppID: "app"}
+	pngBytes := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'}
+
+	// Store caller's source artifact first.
+	if err := store.Put("source-art-1", ArtifactRecord{
+		MimeType: "image/png",
+		Owner:    owner,
+		Bytes:    pngBytes,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Stage private job input body from the source artifact.
+	if err := store.PrepareJobBodies("job-img", owner, []JobBodySlot{{ArtifactID: "job-img-in-0", MaxBytes: int64(len(pngBytes))}}); err != nil {
+		t.Fatal(err)
+	}
+	src, ok := store.Open(context.Background(), "source-art-1")
+	if !ok {
+		t.Fatal("source artifact unavailable")
+	}
+	if err := store.StageJobBody(context.Background(), "job-img-in-0", ArtifactRecord{
+		ProducerJobID: "job-img",
+		Owner:         owner,
+		MimeType:      "image/png",
+	}, src.Body); err != nil {
+		t.Fatal(err)
+	}
+
+	// Delete the caller's source artifact after staging.
+	if err := store.Delete("source-art-1"); err != nil {
+		t.Fatalf("failed to delete source artifact: %v", err)
+	}
+	if _, visible := store.Stat("source-art-1"); visible {
+		t.Fatal("deleted source artifact remained visible")
+	}
+	if _, visible := store.Stat("job-img-in-0"); visible {
+		t.Fatal("private input body leaked to public Stat")
+	}
+
+	// WAV-dedicated LinkJobBodyFile contract rejects non-WAV bodies.
+	linkDir := filepath.Join(stagingRoot, "sub")
+	if err := os.MkdirAll(linkDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.LinkJobBodyFile(context.Background(), "job-img", "job-img-in-0", filepath.Join(linkDir, "source.wav")); !errors.Is(err, ErrInvalidArtifactRecord) {
+		t.Fatalf("LinkJobBodyFile accepted non-WAV body: %v", err)
+	}
+
+	// OpenJobBody succeeds after source deletion.
+	opened, ok := store.OpenJobBody(context.Background(), "job-img", "job-img-in-0")
+	if !ok {
+		t.Fatal("OpenJobBody failed after source artifact deletion")
+	}
+	openData, err := io.ReadAll(opened.Body)
+	_ = opened.Body.Close()
+	if err != nil || !bytes.Equal(openData, pngBytes) {
+		t.Fatalf("OpenJobBody bytes=%x err=%v", openData, err)
+	}
+
+	// BorrowJobBodyFile rejects nil context or wrong jobID.
+	if _, _, err := store.BorrowJobBodyFile(nil, "job-img", "job-img-in-0"); !errors.Is(err, ErrInvalidArtifactRecord) {
+		t.Fatalf("BorrowJobBodyFile accepted nil ctx: %v", err)
+	}
+	if _, _, err := store.BorrowJobBodyFile(context.Background(), "other-job", "job-img-in-0"); !errors.Is(err, ErrInvalidArtifactRecord) {
+		t.Fatalf("BorrowJobBodyFile accepted foreign jobID: %v", err)
+	}
+
+	// BorrowJobBodyFile returns verified immutable payload path without creating hardlinks.
+	borrowedPath, release, err := store.BorrowJobBodyFile(context.Background(), "job-img", "job-img-in-0")
+	if err != nil {
+		t.Fatalf("BorrowJobBodyFile failed after source deletion: %v", err)
+	}
+	wantPath := filepath.Join(store.payloadsDir, diskArtifactKey("job-img-in-0")+".bin")
+	if borrowedPath != wantPath {
+		t.Fatalf("borrowed path = %q, want direct payload path %q", borrowedPath, wantPath)
+	}
+	borrowedBytes, err := os.ReadFile(borrowedPath)
+	if err != nil || !bytes.Equal(borrowedBytes, pngBytes) {
+		t.Fatalf("borrowed bytes=%x err=%v", borrowedBytes, err)
+	}
+	store.mu.RLock()
+	diskRec, exists := store.readDiskRecordLocked("job-img-in-0")
+	store.mu.RUnlock()
+	if !exists || diskRec.JobCandidate == nil || len(diskRec.JobCandidate.StagingLinks) != 0 {
+		t.Fatalf("BorrowJobBodyFile unexpectedly created staging links: %+v", diskRec.JobCandidate)
+	}
+	if entries, err := os.ReadDir(linkDir); err != nil || len(entries) != 0 {
+		t.Fatalf("BorrowJobBodyFile created extra files in staging dir: %v %v", entries, err)
+	}
+
+	// Deletion is blocked while borrowed, then succeeds cleanly after release.
+	if err := store.DeleteJobBody("job-img", "job-img-in-0"); !errors.Is(err, ErrJobBodyInUse) {
+		t.Fatalf("DeleteJobBody succeeded while borrowed: %v", err)
+	}
+	release()
+	if err := store.DeleteJobBody("job-img", "job-img-in-0"); err != nil {
+		t.Fatalf("DeleteJobBody after release: %v", err)
 	}
 }

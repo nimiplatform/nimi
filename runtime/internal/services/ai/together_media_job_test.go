@@ -11,11 +11,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -31,7 +31,7 @@ func TestTogetherFiniteMediaNativeContracts(t *testing.T) {
 	}
 	for _, tc := range []struct{ model, format string }{
 		{"black-forest-labs/FLUX.2-dev", ""}, {"black-forest-labs/FLUX.2-pro", ""},
-		{capabilitydriver.TogetherSpeechModel, "wav"}, {capabilitydriver.TogetherSpeechModel, "mp3"}, {capabilitydriver.TogetherSpeechModel, "wav-8000"},
+		{"Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "wav"}, {"Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "mp3"}, {"Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice", "wav-8000"},
 		{"openai/whisper-large-v3", ""}, {"nvidia/parakeet-tdt-0.6b-v3", ""}, {"nvidia/nemotron-3.5-asr-streaming-0.6b", ""},
 	} {
 		t.Run(tc.model+"/"+tc.format, func(t *testing.T) {
@@ -124,11 +124,11 @@ func TestTogetherFiniteMediaNativeContracts(t *testing.T) {
 			capability := "image.generate"
 			wantArtifacts := 1
 			switch {
-			case capabilitydriver.IsTogetherImageModel(tc.model):
+			case strings.Contains(strings.ToLower(tc.model), "flux") || strings.Contains(strings.ToLower(tc.model), "image") || strings.Contains(strings.ToLower(tc.model), "imagen") || strings.Contains(strings.ToLower(tc.model), "ideogram"):
 				wantArtifacts = 2
 				request.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE
-				request.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "A blue cup", Size: "256x256", N: proto.Int32(2), ReferenceImages: []string{"https://example.com/owned-reference.png"}}}}
-			case tc.model == capabilitydriver.TogetherSpeechModel:
+				request.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "A blue cup", Size: "256x256", N: proto.Int32(2), Inputs: []*runtimev1.MediaInputItem{mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/owned-reference.png")}}}}
+			case tc.model == "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice":
 				capability = "audio.synthesize"
 				request.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE
 				request.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechSynthesize{SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{Text: "  A short sentence.\n", AudioFormat: encoding, VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: "ryan"}}}}}
@@ -138,7 +138,8 @@ func TestTogetherFiniteMediaNativeContracts(t *testing.T) {
 			default:
 				capability = "audio.transcribe"
 				request.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE
-				spec := &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: wav}}}
+				audioItem := seedAudioInputArtifactForTest(t, f.service, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, request.Head, "", "together-asr-wav", "audio/wav", wav)
+				spec := &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", Inputs: []*runtimev1.MediaInputItem{audioItem}}
 				if tc.model == "openai/whisper-large-v3" {
 					spec.Prompt = "  vocabulary\n"
 					spec.Timestamps = proto.Bool(true)

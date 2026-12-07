@@ -16,7 +16,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
@@ -54,17 +53,17 @@ func TestXAIProtectedFiniteSpeechAndTranscription(t *testing.T) {
 	}
 	cases := []sample{}
 	for _, format := range []string{"mp3", "wav", "pcm", "mulaw", "alaw"} {
-		cases = append(cases, sample{capabilitydriver.XAITTSOperation, format, false, false, false})
+		cases = append(cases, sample{"tts", format, false, false, false})
 	}
 	for _, format := range []string{"mp3", "wav"} {
 		for _, timing := range []bool{false, true} {
-			cases = append(cases, sample{capabilitydriver.XAITranscribeModel, format, timing, true, false})
+			cases = append(cases, sample{"grok-voice-transcribe-2.0", format, timing, true, false})
 		}
 	}
-	cases = append(cases, sample{capabilitydriver.XAITranscribeModel, "wav", true, true, true}, sample{capabilitydriver.XAITranscribeModel, "wav", true, false, false})
+	cases = append(cases, sample{"grok-voice-transcribe-2.0", "wav", true, true, true}, sample{"grok-voice-transcribe-2.0", "wav", true, false, false})
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%s/%s/timing%v/diarize%v/silent%v", tc.model, tc.format, tc.timing, tc.diarize, tc.silent), func(t *testing.T) {
-			tts := tc.model == capabilitydriver.XAITTSOperation
+			tts := tc.model == "tts"
 			capability := "audio.transcribe"
 			if tts {
 				capability = "audio.synthesize"
@@ -134,7 +133,7 @@ func TestXAIProtectedFiniteSpeechAndTranscription(t *testing.T) {
 						fields[last] = string(data)
 					}
 				}
-				if last != "file" || fields["model"] != capabilitydriver.XAITranscribeModel || fields["language"] != "zh" || fields["diarize"] != fmt.Sprint(tc.diarize) || fields["format"] != "false" || fields["multichannel"] != "false" || len(fields) != 5 {
+				if last != "file" || fields["model"] != "grok-voice-transcribe-2.0" || fields["language"] != "zh" || fields["diarize"] != fmt.Sprint(tc.diarize) || fields["format"] != "false" || fields["multichannel"] != "false" || len(fields) != 5 {
 					t.Error("native multipart fields", fields)
 				}
 				w.Header().Set("Content-Type", "application/json")
@@ -155,7 +154,6 @@ func TestXAIProtectedFiniteSpeechAndTranscription(t *testing.T) {
 			f.service.SetRuntimeArtifactStore(bodies)
 			intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 			intent.CapabilityContract = capability
-			intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud." + capability + ".xai", DriverId: "nimi.runtime.driver.xai", DriverDialect: "provider/media-v1"}
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.xai-audio", intent)); err != nil {
 				t.Fatal(err)
 			}
@@ -164,9 +162,11 @@ func TestXAIProtectedFiniteSpeechAndTranscription(t *testing.T) {
 			}
 			req := &runtimev1.SubmitLocalAppScenarioJobRequest{}
 			if tts {
-				req.Spec = &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechSynthesize{SpeechSynthesize: &runtimev1.LocalAppSpeechSynthesizeJobSpec{Text: "Hello. [pause] 你好。", AudioFormat: tc.format, Speed: proto.Float32(1.25), VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: "eve"}}}}
+				req.Spec = &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechSynthesize{SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{Text: "Hello. [pause] 你好。", AudioFormat: tc.format, Speed: proto.Float32(1.25), VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: "eve"}}}}
 			} else {
-				req.Spec = &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{SpeechTranscribe: &runtimev1.LocalAppSpeechTranscribeJobSpec{MimeType: map[string]string{"mp3": "audio/mpeg", "wav": "audio/wav"}[tc.format], Language: "zh", Timestamps: proto.Bool(tc.timing), Diarization: proto.Bool(tc.diarize), AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: audio[tc.format]}}}}
+				mime := map[string]string{"mp3": "audio/mpeg", "wav": "audio/wav"}[tc.format]
+				audioItem := seedAudioInputArtifactForTest(t, f.service, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, &runtimev1.ScenarioRequestHead{AppId: "app.xai-audio", SubjectUserId: "user-001"}, "xai-audio-subject", "xai-asr-audio-"+tc.format, mime, audio[tc.format])
+				req.Spec = &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{MimeType: mime, Language: "zh", Timestamps: proto.Bool(tc.timing), Diarization: proto.Bool(tc.diarize), Inputs: []*runtimev1.MediaInputItem{audioItem}}}
 			}
 			bad := proto.Clone(req).(*runtimev1.SubmitLocalAppScenarioJobRequest)
 			if tts {

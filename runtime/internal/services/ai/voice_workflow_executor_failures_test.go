@@ -12,9 +12,9 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	catalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -114,7 +114,6 @@ func TestExecuteVoiceWorkflowJobPersistsWorkflowFamilyAndHandlePolicyMetadata(t 
 	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.0-tts-plus", server.URL, Config{AllowLoopbackEndpoint: true})
 	svc := fixture.service
 	req := voiceReferenceAudioRequest()
-	req.GetSpec().GetVoiceCreate().TargetModelId = "qwen-audio-3.0-tts-plus"
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext(req.GetHead().GetAppId(), "user-001"), "voice.create", fixture.targetRef)
 	submitted, err := svc.SubmitScenarioJob(ctx, req)
 	if err != nil {
@@ -136,7 +135,7 @@ func TestExecuteVoiceWorkflowJobPersistsWorkflowFamilyAndHandlePolicyMetadata(t 
 	if err != nil {
 		t.Fatalf("GetScenarioJob terminal result: %v", err)
 	}
-	asset := terminal.GetAsset()
+	asset := terminal.GetVoiceCreate().GetAsset()
 	stored, ok := svc.voiceAssets.getAsset(asset.GetVoiceAssetId())
 	if !ok {
 		t.Fatalf("expected stored asset")
@@ -155,7 +154,6 @@ func TestExecuteVoiceWorkflowJobPersistsWorkflowFamilyAndHandlePolicyMetadata(t 
 func TestCloudVoiceResolvedAssemblyCapturesGeneratedPreferredNameBeforeWorkerRebuild(t *testing.T) {
 	fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "qwen-audio-3.0-tts-plus", "https://example.com", Config{})
 	req := voiceReferenceAudioRequest()
-	req.GetSpec().GetVoiceCreate().TargetModelId = "qwen-audio-3.0-tts-plus"
 	req.GetSpec().GetVoiceCreate().GetReferenceAudio().PreferredName = ""
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext(req.GetHead().GetAppId(), "user-001"), "voice.create", fixture.targetRef)
 	effective, err := fixture.service.captureCloudVoiceWorkflowEffectiveInputs(ctx, req)
@@ -163,12 +161,8 @@ func TestCloudVoiceResolvedAssemblyCapturesGeneratedPreferredNameBeforeWorkerReb
 		t.Fatalf("capture Cloud voice inputs: %v", err)
 	}
 	defer effective.release()
-	capturedPayload := effective.mapped.Payload()
-	input, ok := capturedPayload["input"].(map[string]any)
-	if !ok || strings.TrimSpace(nimillm.ValueAsString(input["preferred_name"])) == "" {
-		t.Fatalf("captured mapped payload has no generated preferred_name: %#v", capturedPayload)
-	}
-	if strings.TrimSpace(effective.request.GetSpec().GetVoiceCreate().GetReferenceAudio().GetPreferredName()) == "" {
+	preferredName := strings.TrimSpace(effective.request.GetSpec().GetVoiceCreate().GetReferenceAudio().GetPreferredName())
+	if preferredName == "" {
 		t.Fatal("generated preferred_name was not written into the durable request capture")
 	}
 	if err := fixture.service.bindCloudCredentialCustody(context.Background(), "job-voice-rebuild", effective.resolvedAssembly); err != nil {
@@ -185,8 +179,19 @@ func TestCloudVoiceResolvedAssemblyCapturesGeneratedPreferredNameBeforeWorkerReb
 		t.Fatalf("rebuild Cloud voice inputs: %v", err)
 	}
 	defer rebuilt.release()
-	if !reflect.DeepEqual(capturedPayload, rebuilt.mapped.Payload()) {
-		t.Fatalf("worker remapped invocation changed: captured=%#v rebuilt=%#v", capturedPayload, rebuilt.mapped.Payload())
+	capturedReq := buildCloudVoiceCreateDialectRequest(effective)
+	rebuiltReq := buildCloudVoiceCreateDialectRequest(rebuilt)
+	wantResolution := effective.resolvedAssembly.VoiceWorkflow.resolution()
+	if strings.TrimSpace(rebuilt.request.GetSpec().GetVoiceCreate().GetReferenceAudio().GetPreferredName()) != preferredName ||
+		rebuilt.wireDialect != effective.wireDialect ||
+		!reflect.DeepEqual(rebuilt.target, effective.target) ||
+		rebuilt.targetSynthesisModelID != effective.targetSynthesisModelID ||
+		rebuilt.resolution != wantResolution ||
+		!rebuilt.resolution.RequiresTargetSynthesisBinding ||
+		!reflect.DeepEqual(capturedReq, rebuiltReq) {
+		t.Fatalf("worker remapped invocation changed: captured=(%q,%q,%+v,%+v,%+v) rebuilt=(%q,%q,%+v,%+v,%+v)",
+			preferredName, effective.wireDialect, effective.target, wantResolution, capturedReq,
+			rebuilt.request.GetSpec().GetVoiceCreate().GetReferenceAudio().GetPreferredName(), rebuilt.wireDialect, rebuilt.target, rebuilt.resolution, rebuiltReq)
 	}
 }
 
@@ -262,11 +267,11 @@ func TestVoiceWorkflowRejectsLegacyExtensionKeys(t *testing.T) {
 
 func TestVoiceWorkflowRejectsOversizedReferenceAudio(t *testing.T) {
 	req := voiceReferenceAudioRequest()
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioBytes = make([]byte, maxVoiceWorkflowReferenceAudioBytes+1)
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioMime = "audio/wav"
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioUri = ""
+	req.Spec.GetVoiceCreate().Inputs = []*runtimev1.MediaInputItem{
+		mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "oversized-voice-art"),
+	}
 
-	_, err := executeVoiceWorkflowViaNimillm(
+	_, err := executeVoiceWorkflowViaNimillmWithMedia(
 		context.Background(),
 		"dashscope",
 		req,
@@ -277,6 +282,8 @@ func TestVoiceWorkflowRejectsOversizedReferenceAudio(t *testing.T) {
 			WorkflowModelID: "qwen-voice-enrollment",
 		},
 		nimillm.MediaAdapterConfig{BaseURL: "https://example.invalid", APIKey: "test-key"},
+		make([]byte, maxVoiceWorkflowReferenceAudioBytes+1),
+		"audio/wav",
 	)
 	if err == nil {
 		t.Fatalf("expected oversized reference audio rejection")
@@ -288,9 +295,9 @@ func TestVoiceWorkflowRejectsOversizedReferenceAudio(t *testing.T) {
 }
 
 func TestLocalVoiceWorkflowFailClose(t *testing.T) {
-	// local voice workflow must fail-close since there is no real local engine.
-	if capabilitydriver.ResolveCloudMediaAdapter("local", "voice.create") != "" {
-		t.Fatalf("local should NOT have a voice workflow adapter; local must fail-close")
+	// local voice workflow must fail-close since there is no Cloud voice dialect for local.
+	if dialect, ok := connector.ResolveProviderWireDialect("local", "voice.create", ""); ok && dialect != "" {
+		t.Fatalf("local should NOT have a voice workflow dialect; got %q", dialect)
 	}
 
 	_, err := executeVoiceWorkflowViaNimillm(
@@ -324,14 +331,14 @@ func voiceReferenceAudioRequest() *runtimev1.SubmitScenarioJobRequest {
 		ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
 		Spec: &runtimev1.ScenarioSpec{
 			Spec: &runtimev1.ScenarioSpec_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
-				TargetModelId: "qwen3-tts-vc",
 				Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{
-					ReferenceAudioUri:  "https://example.com/reference.wav",
-					ReferenceAudioMime: "audio/wav",
-					LanguageHints:      []string{"en", "zh"},
-					PreferredName:      "test-clone-voice",
-					Text:               "",
+					LanguageHints: []string{"en", "zh"},
+					PreferredName: "test-clone-voice",
+					Text:          "",
 				}},
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "https://example.com/reference.wav"),
+				},
 			}},
 		},
 	}
@@ -347,7 +354,6 @@ func voiceTextDescriptionRequest() *runtimev1.SubmitScenarioJobRequest {
 		ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
 		Spec: &runtimev1.ScenarioSpec{
 			Spec: &runtimev1.ScenarioSpec_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
-				TargetModelId: "eleven_ttv_v3",
 				Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{
 					InstructionText: "A warm, calm and natural female narrator voice.",
 					PreviewText:     "Hello from Nimi voice design.",

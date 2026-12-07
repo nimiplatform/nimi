@@ -9,7 +9,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/protocol/envelope"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // @nimi-authority: rule.nimi.runtime.rpc-foundations.home-ai-execution
@@ -49,7 +48,7 @@ func observedSource(ctx context.Context, appID, operationID string) aitelemetry.
 func (s *Service) aiObservationFacts(ctx context.Context, accountID, appID, operationID, capability string, models []*runtimev1.DesktopAIExecutionModel, route runtimev1.DesktopAIExecutionRoute) aitelemetry.Facts {
 	facts := aitelemetry.Facts{AccountID: accountID, OperationID: operationID, Source: observedSource(ctx, appID, operationID), Capability: capability, Models: models, Route: route}
 	if route == runtimev1.DesktopAIExecutionRoute_DESKTOP_AI_EXECUTION_ROUTE_CLOUD && len(models) == 1 && s.speechCatalog != nil {
-		if model, err := s.speechCatalog.ResolveModelEntryForSubject(accountID, models[0].GetProviderId(), models[0].GetModelId()); err == nil {
+		if model, err := s.speechCatalog.ResolveModelEntry(models[0].GetProviderId(), models[0].GetModelId()); err == nil {
 			price := model.Pricing
 			facts.Price = aitelemetry.Price{Unit: price.Unit, Input: price.Input, Output: price.Output, Currency: price.Currency, AsOf: price.AsOf}
 		}
@@ -125,10 +124,10 @@ func (s *Service) immediateObservationContext(
 		}
 	} else if cloudAsm != nil {
 		connectorRef = cloudAsm.Connector.ConnectorID
-		target := &structpb.Struct{}
-		if protojson.Unmarshal(cloudAsm.ProviderModelTarget, target) == nil {
-			provider := target.GetFields()["provider"].GetStringValue()
-			model := target.GetFields()["providerModelId"].GetStringValue()
+		target := &runtimev1.CloudModelTarget{}
+		if protojson.Unmarshal(cloudAsm.CloudTarget, target) == nil {
+			provider := strings.TrimSpace(target.GetProvider())
+			model := strings.TrimSpace(target.GetModelId())
 			if provider != "" && model != "" {
 				route = runtimev1.DesktopAIExecutionRoute_DESKTOP_AI_EXECUTION_ROUTE_CLOUD
 				models = []*runtimev1.DesktopAIExecutionModel{{ModelId: model, DisplayName: model, ProviderId: provider, Role: "primary"}}

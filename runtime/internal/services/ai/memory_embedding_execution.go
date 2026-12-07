@@ -5,15 +5,20 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
 	"reflect"
 	"strings"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
+	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
 	"google.golang.org/grpc/codes"
 )
 
@@ -33,13 +38,24 @@ type MemoryEmbeddingResult struct {
 	SpaceID   string
 }
 
+type externalMemoryEmbeddingSelection struct {
+	accountID           string
+	record              externalexecservice.ExecutorRecord
+	modelName           string
+	modelDigest         string
+	dimension           int
+	requestedDimensions *int
+	capture             *externalexec.ExternalExecutionCapture
+}
+
 type memoryEmbeddingSelection struct {
 	MemoryEmbeddingDescription
-	ctx    context.Context
-	head   *runtimev1.ScenarioRequestHead
-	intent executionintent.Intent
-	local  *localexecution.SelectedLocalExecution
-	cloud  *cloudEmbedEffectiveInputs
+	ctx      context.Context
+	head     *runtimev1.ScenarioRequestHead
+	intent   executionintent.Intent
+	local    *localexecution.SelectedLocalExecution
+	cloud    *cloudEmbedEffectiveInputs
+	external *externalMemoryEmbeddingSelection
 }
 
 type memoryEmbeddingExecution struct {
@@ -82,8 +98,21 @@ func (s *Service) resolveMemoryEmbeddingSelection(ctx context.Context) (*memoryE
 			return nil, err
 		}
 		dimension := selected.local.EmbeddingDimension
+		if dimension <= 0 && intent.Defaults != nil {
+			if rawDim, hasDim := intent.Defaults.GetFields()["dimensions"]; hasDim && rawDim != nil {
+				dim32, ok := defaultInt32(intent.Defaults.GetFields(), "dimensions")
+				if !ok || dim32 <= 0 {
+					return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+				}
+				dimension = int(dim32)
+				selected.local.EmbeddingDimension = dimension
+			}
+		}
 		if dimension <= 0 {
-			return nil, memoryEmbeddingUnavailable()
+			return nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_CAPABILITY_CATALOG_MISMATCH, grpcerr.ReasonOptions{
+				ActionHint: "configure_embedding_dimensions",
+				Message:    "embedding output dimensions are unknown for this local model; configure AIConfig defaults.dimensions",
+			})
 		}
 		selected.Dimension = int(dimension)
 		family, _, familyErr := capabilitydriver.EmbeddingRepresentation(selected.local.ExactBindings[0].EmbeddingInputProtocol, runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_DOCUMENT)
@@ -100,8 +129,21 @@ func (s *Service) resolveMemoryEmbeddingSelection(ctx context.Context) (*memoryE
 		if err != nil {
 			return nil, err
 		}
+		if selected.cloud.dimension <= 0 {
+			return nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_CAPABILITY_CATALOG_MISMATCH, grpcerr.ReasonOptions{
+				ActionHint: "configure_embedding_dimensions",
+				Message:    "embedding output dimensions are unknown for this model; configure AIConfig defaults.dimensions",
+			})
+		}
 		selected.Dimension = selected.cloud.dimension
 		selected.SpaceID, err = embeddingSpaceIDForDimensions("cloud", selected.cloud.connector.ConnectorID, selected.Dimension, cloudEmbeddingSpaceParts(selected.cloud)...)
+	} else if intent.IsExternal() {
+		selected.external, err = s.resolveExternalMemoryEmbeddingSelection(head.GetSubjectUserId(), intent)
+		if err != nil {
+			return nil, err
+		}
+		selected.Dimension = selected.external.dimension
+		selected.SpaceID, err = externalEmbeddingSpaceIDForDimensions(selected.external.capture, selected.external.modelDigest, selected.Dimension)
 	} else {
 		return nil, missingAIConfigRouteError()
 	}
@@ -158,6 +200,13 @@ func (s *Service) CaptureMemoryEmbedding(ctx context.Context, inputs []string, e
 			effective.resolvedAssembly.AIConfigRevision = selected.ConfigRevision
 			job, preparedCtx, err = s.prepareLocalScenarioJob(selected.ctx, selected.head, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED,
 				runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, effective.modelResolved(), nil, effective.effectiveInputIdentity, effective.resolvedAssembly, &embeddingPayload{Owner: owner, State: "retained"})
+		} else if selected.external != nil {
+			assembly, captureErr := bindExternalMemoryEmbedAssembly(selected.external, spec, selected.ConfigRevision)
+			if captureErr != nil {
+				return MemoryEmbeddingDescription{}, nil, captureErr
+			}
+			job, preparedCtx, err = s.prepareExternalScenarioJob(selected.ctx, selected.head, runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED,
+				runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, selected.external.modelName, nil, assembly, &embeddingPayload{Owner: owner, State: "retained"})
 		} else {
 			effective, captureErr := s.bindCloudEmbedRequest(selected.ctx, selected.cloud, spec)
 			if captureErr != nil {
@@ -255,7 +304,7 @@ func (s *Service) ExecuteMemoryEmbedding(ctx context.Context, raw []byte) (resul
 			if restoreErr != nil {
 				return MemoryEmbeddingResult{}, restoreErr
 			}
-			batch, _, runErr := s.runCapturedCloudEmbedJob(jobCtx, job, func(batch capabilitydriver.CloudEmbedResult) error {
+			batch, _, runErr := s.runCapturedCloudEmbedJob(jobCtx, job, func(batch cloudEmbedResult) error {
 				actual, err := cloudEmbeddingSpaceID(effective, batch.Vectors)
 				return requireMemoryEmbeddingSpace(execution.SpaceID, actual, err)
 			})
@@ -266,6 +315,20 @@ func (s *Service) ExecuteMemoryEmbedding(ctx context.Context, raw []byte) (resul
 			vectors = batch.Vectors
 			spaceID, err = cloudEmbeddingSpaceID(effective, vectors)
 			effective.release()
+		} else if job.GetRouteDecision() == runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL {
+			assembly, ok := s.scenarioJobs.externalResolvedAssembly(id)
+			if !ok || assembly.AIConfigRevision != execution.ConfigRevision || assembly.Capture == nil || assembly.Capture.Embed == nil {
+				return MemoryEmbeddingResult{}, memoryEmbeddingUnavailable()
+			}
+			batchVectors, observedDigest, runErr := s.runCapturedExternalEmbedJob(jobCtx, job, assembly, func(batchVectors []*runtimev1.EmbeddingVector, digest string) error {
+				actual, spaceErr := externalEmbeddingSpaceID(assembly.Capture, digest, batchVectors)
+				return requireMemoryEmbeddingSpace(execution.SpaceID, actual, spaceErr)
+			})
+			if runErr != nil {
+				return MemoryEmbeddingResult{}, runErr
+			}
+			vectors = batchVectors
+			spaceID, err = externalEmbeddingSpaceID(assembly.Capture, observedDigest, vectors)
 		} else {
 			return MemoryEmbeddingResult{}, memoryEmbeddingUnavailable()
 		}
@@ -313,7 +376,7 @@ func (s *Service) cancelUnstartedMemoryEmbedding(id string) {
 		_, _, _ = s.scenarioJobs.requestCancel(id, "Memory embedding context ended before execution")
 		s.finishScenarioJobExecution(id)
 		if job, found := s.scenarioJobs.get(id); found && isTerminalScenarioJobStatus(job.GetStatus()) {
-			s.releaseCloudCredentialCustodyForJob(id)
+			s.releaseRouteCredentialCustodyForJob(id)
 			if record.payload != nil {
 				if err := s.disposeEmbeddingJob(context.Background(), id, job.GetHead().GetSubjectUserId(), record.payload.Owner); err != nil {
 					s.logScenarioJobPersistenceFailure("embedding payload cleanup pending", "job_id", id, "error", err)
@@ -331,4 +394,229 @@ func requireMemoryEmbeddingSpace(expected, actual string, err error) error {
 		return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 	}
 	return nil
+}
+
+// resolveExternalMemoryEmbeddingSelection resolves External/Ollama memory
+// embedding identity strictly from local persisted state (0 outbound network
+// calls per D-08) via a single atomic (executor, snapshot) lookup verifying
+// exact snapshot.ExecutorGeneration == executor.Generation.
+func (s *Service) resolveExternalMemoryEmbeddingSelection(accountID string, intent executionintent.Intent) (*externalMemoryEmbeddingSelection, error) {
+	if s == nil || s.externalExecSvc == nil {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	registry := s.ExternalExecutorRegistry()
+	if registry == nil {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	accountID = strings.TrimSpace(accountID)
+	executorID := strings.TrimSpace(intent.ExternalExecutorRef)
+	modelName := strings.TrimSpace(intent.ExternalTargetRef)
+	if accountID == "" || executorID == "" || modelName == "" {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+	rec, snapshot, found, err := s.externalExecSvc.ResolveOllamaEmbeddingSnapshotAccess(accountID, executorID, modelName)
+	if err != nil {
+		return nil, sanitizeExternalExecError(err, externalexec.ResolvedEndpoint{})
+	}
+	if _, ok := registry.TextEmbed(rec.AdapterKind); !ok {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	}
+	digest := strings.TrimSpace(snapshot.Digest)
+	if !found || digest == "" || snapshot.ExecutorGeneration == 0 || snapshot.ExecutorGeneration != rec.Generation {
+		return nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_CAPABILITY_CATALOG_MISMATCH, grpcerr.ReasonOptions{
+			ActionHint: "configure_embedding_dimensions",
+			Message:    "persisted Ollama model snapshot is unavailable; refresh external models before using Cognition Memory",
+		})
+	}
+
+	var requestedDimensions *int
+	dimension := 0
+	if intent.Defaults != nil {
+		if rawDim, hasDim := intent.Defaults.GetFields()["dimensions"]; hasDim && rawDim != nil {
+			dim32, ok := defaultInt32(intent.Defaults.GetFields(), "dimensions")
+			if !ok || dim32 <= 0 {
+				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+			}
+			v := int(dim32)
+			requestedDimensions = &v
+			dimension = v
+		}
+	}
+	if dimension <= 0 && snapshot.EmbeddingLength > 0 {
+		dimension = int(snapshot.EmbeddingLength)
+	}
+	if dimension <= 0 {
+		return nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_CAPABILITY_CATALOG_MISMATCH, grpcerr.ReasonOptions{
+			ActionHint: "configure_embedding_dimensions",
+			Message:    "embedding output dimensions are unknown for this Ollama model; configure AIConfig defaults.dimensions",
+		})
+	}
+
+	resolvedModelName := strings.TrimSpace(snapshot.ModelName)
+	if resolvedModelName == "" {
+		resolvedModelName = modelName
+	}
+	resolvedOrigin := strings.TrimSpace(rec.BaseURL)
+	if resolvedOrigin == "" {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+	capture := &externalexec.ExternalExecutionCapture{
+		ExecutorID:         rec.ExecutorID,
+		ExecutorGeneration: rec.Generation,
+		ResolvedOrigin:     resolvedOrigin,
+		AdapterKind:        rec.AdapterKind,
+		Locality:           rec.Locality,
+		AuthKind:           rec.AuthKind,
+		TargetID:           modelName,
+		CapabilityContract: aicapabilities.TextEmbed,
+		DriverDialect:      rec.AdapterKind.DriverDialect(),
+		Embed: &externalexec.EmbedCapture{
+			ModelName:          resolvedModelName,
+			ModelDigest:        digest,
+			Truncate:           false,
+			ExpectedDimensions: dimension,
+			Dimensions:         requestedDimensions,
+		},
+	}
+	return &externalMemoryEmbeddingSelection{
+		accountID:           accountID,
+		record:              rec,
+		modelName:           resolvedModelName,
+		modelDigest:         digest,
+		dimension:           dimension,
+		requestedDimensions: requestedDimensions,
+		capture:             capture,
+	}, nil
+}
+
+func bindExternalMemoryEmbedAssembly(
+	selected *externalMemoryEmbeddingSelection,
+	spec *runtimev1.TextEmbedScenarioSpec,
+	configRevision uint64,
+) (*externalResolvedAssembly, error) {
+	if selected == nil || selected.capture == nil || spec == nil || len(spec.GetInputs()) == 0 {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+	}
+	// External/Ollama uses native representation across memory document/query retrieval.
+	switch spec.GetPurpose() {
+	case runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_UNSPECIFIED,
+		runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_DOCUMENT,
+		runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_QUERY:
+	default:
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	}
+	var reqDims *int
+	if selected.requestedDimensions != nil {
+		v := *selected.requestedDimensions
+		reqDims = &v
+	}
+	batchCapture := &externalexec.ExternalExecutionCapture{
+		ExecutorID:         selected.capture.ExecutorID,
+		ExecutorGeneration: selected.capture.ExecutorGeneration,
+		ResolvedOrigin:     selected.capture.ResolvedOrigin,
+		AdapterKind:        selected.capture.AdapterKind,
+		Locality:           selected.capture.Locality,
+		AuthKind:           selected.capture.AuthKind,
+		TargetID:           selected.capture.TargetID,
+		CapabilityContract: aicapabilities.TextEmbed,
+		DriverDialect:      selected.capture.DriverDialect,
+		CapturedAt:         time.Now().UTC(),
+		Embed: &externalexec.EmbedCapture{
+			ModelName:          selected.modelName,
+			ModelDigest:        selected.modelDigest,
+			Inputs:             append([]string(nil), spec.GetInputs()...),
+			Truncate:           false,
+			ExpectedDimensions: selected.dimension,
+			Dimensions:         reqDims,
+		},
+	}
+	return &externalResolvedAssembly{
+		Version:          externalResolvedAssemblyVersion,
+		AccountID:        selected.accountID,
+		AIConfigRevision: configRevision,
+		Capture:          batchCapture,
+	}, nil
+}
+
+func (s *Service) runCapturedExternalEmbedJob(
+	jobCtx context.Context,
+	job *runtimev1.ScenarioJob,
+	assembly *externalResolvedAssembly,
+	validate func([]*runtimev1.EmbeddingVector, string) error,
+) ([]*runtimev1.EmbeddingVector, string, error) {
+	head := job.GetHead()
+	jobID := job.GetJobId()
+	defer s.releaseRouteCredentialCustodyForJob(jobID)
+	defer s.finishScenarioJobExecution(jobID)
+
+	fail := func(err error) ([]*runtimev1.EmbeddingVector, string, error) {
+		s.finishLocalTextScenarioJobFailure(jobCtx, jobID, err)
+		return nil, "", err
+	}
+	if s.externalExecSvc == nil || s.ExternalExecutorRegistry() == nil {
+		return fail(grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE))
+	}
+	exec, ok := s.ExternalExecutorRegistry().TextEmbed(assembly.Capture.AdapterKind)
+	if !ok {
+		return fail(grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED))
+	}
+	if err := s.queueImmediateScenarioJob(jobID); err != nil {
+		return nil, "", err
+	}
+	endpointKey := scheduler.ExternalEndpointKey(string(assembly.Capture.Locality), assembly.Capture.ExecutorID)
+	admission, _ := scheduler.ExecutionAdmissionFromContext(jobCtx)
+	release, acquireResult, err := s.scheduler.AcquireForEndpoint(jobCtx, endpointKey, admission.Priority, admission.Preempt)
+	if err != nil {
+		return fail(schedulerAcquireError(err))
+	}
+	defer release()
+	s.attachQueueWaitUnary(jobCtx, acquireResult)
+	if err := s.startImmediateScenarioJob(jobID); err != nil {
+		return nil, "", err
+	}
+	requestCtx, cancel, err := withTimeout(jobCtx, head.GetTimeoutMs(), defaultEmbedTimeout)
+	if err != nil {
+		return fail(err)
+	}
+	defer cancel()
+
+	ep, err := s.openExternalJobEndpoint(jobID, assembly)
+	if err != nil {
+		return fail(sanitizeExternalExecError(err, externalexec.ResolvedEndpoint{}))
+	}
+	markImmediateCloudExecution(requestCtx)
+	markImmediateCloudDispatchPossible(requestCtx)
+
+	outcome, err := exec.ExecuteEmbed(s.externalIOContext(requestCtx, assembly.AccountID, assembly.Capture.ExecutorID, jobID), ep, assembly.Capture.Embed)
+	if err != nil {
+		return fail(sanitizeExternalExecError(err, ep))
+	}
+	if err := s.checkExternalAccess(assembly.AccountID, assembly.Capture.ExecutorID, jobID); err != nil {
+		return fail(sanitizeExternalExecError(err, ep))
+	}
+
+	capturedDigest := strings.TrimSpace(assembly.Capture.Embed.ModelDigest)
+	observedDigest := strings.TrimSpace(outcome.ModelDigest)
+	if capturedDigest == "" || observedDigest == "" || observedDigest != capturedDigest {
+		return fail(grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_OUTPUT_INVALID, grpcerr.ReasonOptions{
+			Message: "embedding model digest changed during execution",
+		}))
+	}
+
+	vectors := make([]*runtimev1.EmbeddingVector, 0, len(outcome.Vectors))
+	for _, row := range outcome.Vectors {
+		vectors = append(vectors, &runtimev1.EmbeddingVector{Values: append([]float64(nil), row...)})
+	}
+	if err := validateEmbeddingOutput(vectors, len(assembly.Capture.Embed.Inputs), assembly.Capture.Embed.ExpectedDimensions); err != nil {
+		return fail(err)
+	}
+	if validate != nil {
+		if err := validate(vectors, observedDigest); err != nil {
+			return fail(err)
+		}
+	}
+	if err := s.completeImmediateScenarioJob(jobID, nil, outcome.Usage); err != nil {
+		return fail(err)
+	}
+	return vectors, observedDigest, nil
 }

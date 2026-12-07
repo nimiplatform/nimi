@@ -47,7 +47,8 @@ func (s *Service) commitLocalVoiceConvert(ctx context.Context, jobID string, eff
 		return err
 	}
 	sourceInfo := effective.plan.VoiceConvertSourceInfo()
-	inputRange := proto.Clone(request.GetSourceVocal().GetRange()).(*runtimev1.AudioFrameRange)
+	sourceInput := capabilitydriver.VoiceConvertSourceInput(request)
+	inputRange := proto.Clone(sourceInput.GetAttributes().GetAudioRange()).(*runtimev1.AudioFrameRange)
 	vocalInfo := &runtimev1.LocalAppAudioInfo{SampleRateHz: uint32(wav.SampleRate), Channels: uint32(wav.Channels), FrameCount: wav.FrameCount, DurationMs: wav.DurationMS}
 	relation, deltaMs := voiceConversionLength(sourceInfo.GetSampleRateHz(), inputRange.GetEndFrame()-inputRange.GetStartFrame(), uint32(wav.SampleRate), wav.FrameCount)
 	artifact, body, err := localMusicArtifactBody(wav)
@@ -58,7 +59,7 @@ func (s *Service) commitLocalVoiceConvert(ctx context.Context, jobID string, eff
 	defer capabilitydriver.CloseArtifactBodies(bodies)
 	summary := &runtimev1.VoiceConversion{
 		VocalArtifactId:  artifact.ArtifactId,
-		SourceArtifactId: request.GetSourceVocal().GetArtifactId(),
+		SourceArtifactId: sourceInput.GetRef().GetArtifactId(),
 		SourceInfo:       sourceInfo,
 		InputRange:       inputRange,
 		VocalInfo:        vocalInfo,
@@ -161,7 +162,8 @@ func validateCapturedVoiceConvert(job *runtimev1.ScenarioJob, assembly *localRes
 		return err
 	}
 	result := job.GetVoiceConversion()
-	if result.GetSourceArtifactId() != request.GetSourceVocal().GetArtifactId() || !proto.Equal(result.GetSourceInfo(), assembly.LoadPlan.Music.SourceInfo) || !proto.Equal(result.GetInputRange(), request.GetSourceVocal().GetRange()) {
+	sourceInput := capabilitydriver.VoiceConvertSourceInput(request)
+	if result.GetSourceArtifactId() != sourceInput.GetRef().GetArtifactId() || !proto.Equal(result.GetSourceInfo(), assembly.LoadPlan.Music.SourceInfo) || !proto.Equal(result.GetInputRange(), sourceInput.GetAttributes().GetAudioRange()) {
 		return fmt.Errorf("voice conversion differs from captured source facts")
 	}
 	return nil

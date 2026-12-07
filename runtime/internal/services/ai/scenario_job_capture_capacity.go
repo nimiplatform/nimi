@@ -51,18 +51,44 @@ func (s *Service) admitPlannedLocalCapture(ctx context.Context, selected *locale
 	}
 	job.EffectiveInputIdentity = cloneLoadoutEffectiveInputIdentity(identity)
 	record := &scenarioJobRecord{job: job, resolvedAssembly: assembly, localAppOwner: cloneLocalAppJobOwner(localAppJobOwnerFromContext(ctx)), musicSubmission: cloneLocalAppMusicSubmission(localAppMusicSubmissionFromContext(ctx)), createdAt: job.GetCreatedAt().AsTime(), updatedAt: job.GetUpdatedAt().AsTime()}
-	var slots []runtimeartifact.JobBodySlot
+	var inputSlots, outputSlots []runtimeartifact.JobBodySlot
 	if len(bodySets) > 0 {
-		slots = bodySets[0]
-		for _, slot := range slots {
-			record.bodyArtifactIDs = append(record.bodyArtifactIDs, slot.ArtifactID)
+		inputSlots = bodySets[0]
+		for _, slot := range inputSlots {
+			record.inputBodyArtifactIDs = append(record.inputBodyArtifactIDs, slot.ArtifactID)
 		}
 	}
-	return s.admitScenarioCaptureRow(record, slots)
+	if len(bodySets) > 1 {
+		outputSlots = bodySets[1]
+		for _, slot := range outputSlots {
+			record.outputBodyArtifactIDs = append(record.outputBodyArtifactIDs, slot.ArtifactID)
+		}
+	}
+	return s.admitScenarioCaptureRow(record, inputSlots, outputSlots)
 }
 
-func (s *Service) admitScenarioCaptureRow(record *scenarioJobRecord, slots []runtimeartifact.JobBodySlot) error {
+func (s *Service) admitScenarioCaptureRow(record *scenarioJobRecord, inputSlots []runtimeartifact.JobBodySlot, outputSets ...[]runtimeartifact.JobBodySlot) error {
 	job := record.job
+	var outputSlots []runtimeartifact.JobBodySlot
+	if len(outputSets) > 0 {
+		outputSlots = outputSets[0]
+	}
+	if len(inputSlots) > 0 && len(record.inputBodyArtifactIDs) == 0 {
+		for _, slot := range inputSlots {
+			record.inputBodyArtifactIDs = append(record.inputBodyArtifactIDs, slot.ArtifactID)
+		}
+	}
+	if len(outputSlots) > 0 && len(record.outputBodyArtifactIDs) == 0 {
+		for _, slot := range outputSlots {
+			record.outputBodyArtifactIDs = append(record.outputBodyArtifactIDs, slot.ArtifactID)
+		}
+	}
+	if err := validateScenarioBodyLedgers(record.inputBodyArtifactIDs, record.outputBodyArtifactIDs); err != nil {
+		return err
+	}
+	if (len(record.inputBodyArtifactIDs) > 0 || len(record.outputBodyArtifactIDs) > 0) && job.GetExecutionMode() != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
+		return fmt.Errorf("Job body candidates require an ASYNC_JOB owner")
+	}
 	s.scenarioJobs.mu.Lock()
 	defer s.scenarioJobs.mu.Unlock()
 	store := s.scenarioJobs
@@ -77,10 +103,14 @@ func (s *Service) admitScenarioCaptureRow(record *scenarioJobRecord, slots []run
 	if err := store.admitJobCapacityLocked(record); err != nil {
 		return scenarioJobSubmissionError(err, "Capture row could not be admitted")
 	}
-	if store.captureRows == nil {
-		store.captureRows = map[string]*scenarioJobRecord{}
+	var owner runtimeartifact.JobBodyStore
+	if len(inputSlots) > 0 || len(outputSlots) > 0 {
+		var ok bool
+		owner, ok = s.runtimeArtifacts.(runtimeartifact.JobBodyStore)
+		if !ok {
+			return fmt.Errorf("capture body custody is unavailable")
+		}
 	}
-	store.captureRows[job.JobId] = record
 	if store.durablePath != "" && !store.durable.current {
 		// Establish the original writer before any pre-publication body exists.
 		// After a crash, absence from this complete baseline is usable evidence.
@@ -88,26 +118,52 @@ func (s *Service) admitScenarioCaptureRow(record *scenarioJobRecord, slots []run
 			return err
 		}
 	}
-	if len(slots) > 0 {
-		owner, ok := s.runtimeArtifacts.(runtimeartifact.JobBodyStore)
-		if !ok {
-			return fmt.Errorf("capture body custody is unavailable")
-		}
+	if owner != nil {
 		store.jobBodies = owner
-		if err := owner.PrepareJobBodies(job.JobId, s.runtimeArtifactOwnerForJobRecord(record), slots); err != nil {
-			if errors.Is(err, runtimeartifact.ErrJobBodyCapacity) {
-				return jobCapacityError(err)
+		artifactOwner := s.runtimeArtifactOwnerForJobRecord(record)
+		if len(inputSlots) > 0 {
+			if err := owner.PrepareJobBodies(job.JobId, artifactOwner, inputSlots); err != nil {
+				if errors.Is(err, runtimeartifact.ErrJobBodyCapacity) {
+					return jobCapacityError(err)
+				}
+				return err
 			}
-			return err
+		}
+		if len(outputSlots) > 0 {
+			if err := owner.PrepareJobBodies(job.JobId, artifactOwner, outputSlots); err != nil {
+				// Roll back already-prepared input slots so captureRows never leaks.
+				rollbackComplete := true
+				for _, slot := range inputSlots {
+					if delErr := owner.DeleteJobBody(job.JobId, slot.ArtifactID); delErr != nil {
+						rollbackComplete = false
+					}
+				}
+				if !rollbackComplete {
+					if store.captureRows == nil {
+						store.captureRows = map[string]*scenarioJobRecord{}
+					}
+					record.outputBodyArtifactIDs = nil
+					record.captureAborted = true
+					store.captureRows[job.JobId] = record
+				}
+				if errors.Is(err, runtimeartifact.ErrJobBodyCapacity) {
+					return jobCapacityError(err)
+				}
+				return err
+			}
 		}
 	}
+	if store.captureRows == nil {
+		store.captureRows = map[string]*scenarioJobRecord{}
+	}
+	store.captureRows[job.JobId] = record
 	return nil
 }
 
 // Cloud mapping fixes the current row before taking credential custody.
 // Include its deterministic custody identity in ordinary admission checks;
 // no future result or control allowance is promised.
-func (s *Service) admitPlannedCloudCapture(ctx context.Context, job *runtimev1.ScenarioJob, assembly *cloudResolvedAssembly, submission *localAppMusicSubmission, inputSlots ...runtimeartifact.JobBodySlot) (func(), error) {
+func (s *Service) admitPlannedCloudCapture(ctx context.Context, job *runtimev1.ScenarioJob, assembly *cloudResolvedAssembly, submission *localAppMusicSubmission, inputSets ...[]runtimeartifact.JobBodySlot) (func(), error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -127,8 +183,12 @@ func (s *Service) admitPlannedCloudCapture(ctx context.Context, job *runtimev1.S
 	}
 	planned.CredentialCustodyRef = ref
 	record := &scenarioJobRecord{job: cloneScenarioJob(job), cloudAssembly: planned, localAppOwner: cloneLocalAppJobOwner(localAppJobOwnerFromContext(ctx)), musicSubmission: cloneLocalAppMusicSubmission(submission), createdAt: job.GetCreatedAt().AsTime(), updatedAt: job.GetUpdatedAt().AsTime()}
-	for _, slot := range inputSlots {
-		record.inputBodyArtifactIDs = append(record.inputBodyArtifactIDs, slot.ArtifactID)
+	var inputSlots []runtimeartifact.JobBodySlot
+	if len(inputSets) > 0 {
+		inputSlots = inputSets[0]
+		for _, slot := range inputSlots {
+			record.inputBodyArtifactIDs = append(record.inputBodyArtifactIDs, slot.ArtifactID)
+		}
 	}
 	_, release := s.scenarioJobs.captureRowScope(ctx, job)
 	if err := s.admitScenarioCaptureRow(record, inputSlots); err != nil {
@@ -157,18 +217,18 @@ func localCanonicalCaptureError(err error) error {
 }
 
 func (s *scenarioJobStore) cleanupCaptureRowLocked(id string, r *scenarioJobRecord) bool {
-	if len(r.bodyArtifactIDs) == 0 && len(r.inputBodyArtifactIDs) == 0 {
+	if len(r.inputBodyArtifactIDs) == 0 && len(r.outputBodyArtifactIDs) == 0 {
 		return true
 	}
 	if s.jobBodies == nil {
 		return false
 	}
-	for _, body := range r.bodyArtifactIDs {
+	for _, body := range r.inputBodyArtifactIDs {
 		if err := s.jobBodies.DeleteJobBody(id, body); err != nil {
 			return false
 		}
 	}
-	for _, body := range r.inputBodyArtifactIDs {
+	for _, body := range r.outputBodyArtifactIDs {
 		if err := s.jobBodies.DeleteJobBody(id, body); err != nil {
 			return false
 		}

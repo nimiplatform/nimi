@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"context"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -103,6 +104,8 @@ func TestDiarizedWhisperV2MediaCodecResolvedAssemblyRoundTripAndTamperRejection(
 	if err != nil {
 		t.Fatalf("localResolvedAssemblyForSpeech: %v", err)
 	}
+	stagedInputs := buildLocalSpeechPendingInputs(nil, plan, nil)
+	assembly.Inputs = metadataCapturedInputsFromPending(stagedInputs)
 	if assembly.LoadPlan.Speech == nil || assembly.LoadPlan.Speech.MediaCodec == nil ||
 		assembly.LoadPlan.Speech.MediaCodec.FFmpegSHA256 != ffmpegSHA ||
 		assembly.LoadPlan.Speech.MediaCodec.FFprobeSHA256 != ffprobeSHA {
@@ -110,7 +113,7 @@ func TestDiarizedWhisperV2MediaCodecResolvedAssemblyRoundTripAndTamperRejection(
 	}
 
 	svc := &Service{capabilityDrivers: capabilitydriver.NewProductionRegistry()}
-	rebuilt, err := svc.localSpeechEffectiveInputsFromResolvedAssembly(assembly)
+	rebuilt, err := svc.localSpeechEffectiveInputsFromResolvedAssembly(context.Background(), "", assembly, stagedInputs)
 	if err != nil {
 		t.Fatalf("localSpeechEffectiveInputsFromResolvedAssembly: %v", err)
 	}
@@ -127,7 +130,7 @@ func TestDiarizedWhisperV2MediaCodecResolvedAssemblyRoundTripAndTamperRejection(
 		t.Fatal(err)
 	}
 	tampered.LoadPlan.Speech.MediaCodec.FFmpegSHA256 = strings.Repeat("9", 64)
-	if _, err := svc.localSpeechEffectiveInputsFromResolvedAssembly(tampered); err == nil {
+	if _, err := svc.localSpeechEffectiveInputsFromResolvedAssembly(context.Background(), "", tampered, stagedInputs); err == nil {
 		t.Fatal("tampered diarized v2 MediaCodec was accepted during rehydration")
 	}
 

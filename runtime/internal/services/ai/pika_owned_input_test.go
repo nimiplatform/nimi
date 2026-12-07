@@ -41,18 +41,21 @@ func TestPikaOwnedInputsAreDurableBeforePUTAndCleanedAfterOriginalCompletion(t *
 			var jobID atomic.Value
 			payloads := [][]byte{encoded.Bytes()}
 			mimes := []string{"image/png"}
-			roles := []runtimev1.VideoContentRole{runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME}
+			roles := []runtimev1.MediaInputRole{runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME}
+			kinds := []runtimev1.MediaKind{runtimev1.MediaKind_MEDIA_KIND_IMAGE}
 			mode := runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME
 			if model == "pika/pika-h3-flex/image-to-video" {
 				payloads = append(payloads, encoded.Bytes())
 				mimes = append(mimes, "image/png")
-				roles = append(roles, runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_LAST_FRAME)
+				roles = append(roles, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_LAST_FRAME)
+				kinds = append(kinds, runtimev1.MediaKind_MEDIA_KIND_IMAGE)
 				mode = runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST
 			}
 			if strings.HasSuffix(model, "/reference-to-video") {
 				payloads = [][]byte{wav, encoded.Bytes(), video}
 				mimes = []string{"audio/wav", "image/png", "video/mp4"}
-				roles = []runtimev1.VideoContentRole{runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_AUDIO, runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE, runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_VIDEO}
+				roles = []runtimev1.MediaInputRole{runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE}
+				kinds = []runtimev1.MediaKind{runtimev1.MediaKind_MEDIA_KIND_AUDIO, runtimev1.MediaKind_MEDIA_KIND_IMAGE, runtimev1.MediaKind_MEDIA_KIND_VIDEO}
 				mode = runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE
 			}
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -178,24 +181,23 @@ func TestPikaOwnedInputsAreDurableBeforePUTAndCleanedAfterOriginalCompletion(t *
 			f.service.scenarioJobs = store
 			intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 			intent.CapabilityContract = "video.generate"
-			intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.video.generate.pika", DriverId: "nimi.runtime.driver.pika", DriverDialect: "provider/media-v1"}
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.pika-owned", intent)); err != nil {
 				t.Fatal(err)
 			}
 			decision := func(op accountservice.LocalAppOperation, cap string) context.Context {
 				return accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.pika-owned", RegisteredAppSubject: "pika-owned-subject", Operation: op, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: cap})
 			}
-			s := &runtimev1.LocalAppVideoGenerateJobSpec{Mode: mode, Prompt: "A blue cup", Options: &runtimev1.LocalAppVideoGenerationOptions{DurationSec: proto.Int32(5), Resolution: "1080p"}}
+			s := &runtimev1.VideoGenerateScenarioSpec{Mode: mode, Prompt: "A blue cup", Options: &runtimev1.VideoGenerationOptions{DurationSeconds: proto.Int32(5), Resolution: "1080p"}}
 			for i, payload := range payloads {
 				asset, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{MimeType: mimes[i], Bytes: payload})
 				if err != nil {
 					t.Fatal(err)
 				}
-				s.Content = append(s.Content, &runtimev1.VideoContentItem{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF, Role: roles[i], ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: asset.ArtifactId}})
+				s.Inputs = append(s.Inputs, mediaInputArtifact(roles[i], kinds[i], asset.ArtifactId))
 			}
 			request := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: s}}
 			foreign := proto.Clone(request).(*runtimev1.SubmitLocalAppScenarioJobRequest)
-			foreign.GetVideoGenerate().Content[0].ArtifactRef.ArtifactId = "foreign"
+			foreign.GetVideoGenerate().Inputs[0].Ref.Source = &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "foreign"}
 			submit := decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
 			if _, err := f.service.SubmitLocalAppScenarioJob(submit, foreign); err == nil || mints.Load() != 0 {
 				t.Fatal("foreign source dispatched", err)

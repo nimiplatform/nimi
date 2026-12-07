@@ -56,7 +56,8 @@ func (s *Service) captureLocalMusicTranscription(ctx context.Context, head *runt
 			return nil, localMusicInvocationError(err)
 		}
 	}
-	source, err := s.openMusicInputSource(ctx, head, spec.GetSourceAudio().GetArtifactId())
+	sourceInput := capabilitydriver.MusicTranscribeSourceInput(spec)
+	source, err := s.openMusicInputSource(ctx, head, sourceInput.GetRef().GetArtifactId())
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +87,7 @@ func (s *Service) captureLocalMusicTranscription(ctx context.Context, head *runt
 		return nil, localMusicInvocationError(err)
 	}
 	request := plan.TranscriptionRequest()
-	sourceRange := request.GetSourceAudio().GetRange()
+	sourceRange := capabilitydriver.MusicTranscribeSourceInput(request).GetAttributes().GetAudioRange()
 	assembly, err := localResolvedAssemblyForMusicTranscription(selected, plan)
 	if err != nil {
 		return nil, err
@@ -109,11 +110,11 @@ func (s *Service) captureLocalMusicTranscription(ctx context.Context, head *runt
 		return nil, err
 	}
 	bodyID := job.JobId + "-capture-source"
-	slots := append([]runtimeartifact.JobBodySlot{{ArtifactID: bodyID, MaxBytes: size}}, localMusicTypedBodySlots(job.JobId, &localMusicEffectiveInputs{plan: plan, transcriptionRequest: request})...)
-	if err := s.admitPlannedLocalCapture(ctx, selected, assembly, identity, slots); err != nil {
+	inputSlots := []runtimeartifact.JobBodySlot{{ArtifactID: bodyID, MaxBytes: size}}
+	if err := s.admitPlannedLocalCapture(ctx, selected, assembly, identity, inputSlots); err != nil {
 		return nil, err
 	}
-	if err := s.copyScenarioCanonicalCapture(ctx, head, spec.GetSourceAudio().GetArtifactId(), source.Record, sourceRange.GetStartFrame(), sourceRange.GetEndFrame(), bodyID, plan.TranscriptionSourcePath()); err != nil {
+	if err := s.copyScenarioCanonicalCapture(ctx, head, sourceInput.GetRef().GetArtifactId(), source.Record, sourceRange.GetStartFrame(), sourceRange.GetEndFrame(), bodyID, plan.TranscriptionSourcePath()); err != nil {
 		return nil, localCanonicalCaptureError(err)
 	}
 	keep = true

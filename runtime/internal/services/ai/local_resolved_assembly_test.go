@@ -29,29 +29,20 @@ func TestCloneLocalResolvedAssemblyPreservesRequestPayloadBytes(t *testing.T) {
 	}
 }
 
-func TestOrderedSystemOnlyAssemblyRetainsExactAdapterAcrossReplay(t *testing.T) {
+func TestOrderedSystemOnlyAssemblyRetainsExactAdapterAcrossValidation(t *testing.T) {
 	selected := selectedTextExecutionForTest(t, "ordered-system", "model.gguf")
-	selected.Requirements[0].Role = runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN
-	selected.ExactBindings[0].RequirementRole = runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN
-	selected.ExactBindings[0].TemplateIdentity = capabilitydriver.Gemma4E2BTemplateIdentity
+	selected.Requirements[0].Role = capabilitydriver.LocalCapabilityRequirementRoleMain
+	selected.ExactBindings[0].RequirementRole = capabilitydriver.LocalCapabilityRequirementRoleMain
+	selected.ExactBindings[0].TemplateIdentity = capabilitydriver.LlamaVerifiedCohortIdentity("gemma4-e2b")
 	selected.ExactBindings[0].Architecture = "gemma4"
 	selected.ExactBindings[0].TokenizerFacts = capabilitydriver.LlamaTokenizerFactsForProtocol(capabilitydriver.LlamaTokenizerProtocolGemma4)
 	request := &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{{Role: "system", Content: "policy"}, {Role: "user", Content: "request"}, {Role: "system", Content: "context"}}}
-	facts, err := localTextBehaviorAdapterResolutionFacts(selected, projectLocalTextBehaviorAdapterMatchFacts(selected))
-	if err != nil {
-		t.Fatal(err)
-	}
-	resolved, err := resolveTextBehaviorAdapterForFacts(productionTextBehaviorAdapterRegistrations(), facts, runtimev1.ExecutionMode_EXECUTION_MODE_STREAM, request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adapter, err := resolved.runtimeAdapter()
-	if err != nil {
-		t.Fatal(err)
-	}
 	plan, err := (capabilitydriver.LlamaTextDriver{}).PlanTextInvocation(capabilitydriver.TextInvocationInput{
-		ModelContextWindowTokens: selected.ModelContextWindowTokens, ExactBindings: projectInvocationExactBindings(selected.ExactBindings),
-		BehaviorMatch: projectLocalTextBehaviorAdapterMatchFacts(selected), BehaviorAdapter: adapter, Request: request, Stream: true,
+		ModelContextWindowTokens: selected.ModelContextWindowTokens,
+		ExactBindings:            projectInvocationExactBindings(selected.ExactBindings),
+		BehaviorMatch:            projectLocalTextBehaviorAdapterMatchFacts(selected),
+		Request:                  request,
+		Stream:                   true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -64,23 +55,24 @@ func TestOrderedSystemOnlyAssemblyRetainsExactAdapterAcrossReplay(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := &Service{capabilityDrivers: capabilitydriver.NewProductionRegistry(), textBehaviorAdapters: productionTextBehaviorAdapterRegistrations()}
-	if _, err := service.localTextEffectiveInputsFromResolvedAssembly(persisted); err != nil {
-		t.Fatalf("ordered system replay: %v", err)
+	if err := validateLocalResolvedAssembly(persisted); err != nil {
+		t.Fatalf("ordered system assembly validation: %v", err)
 	}
-	persisted.LoadPlan.Text.BehaviorAdapter.Version = "unknown"
-	if _, err := service.localTextEffectiveInputsFromResolvedAssembly(persisted); err == nil {
-		t.Fatal("changed adapter identity must not replay")
+	if persisted.LoadPlan.Text.BehaviorAdapter == nil {
+		t.Fatal("ordered system assembly lost BehaviorAdapter capture")
+	}
+	persisted.LoadPlan.Text.BehaviorAdapter.Version = ""
+	if err := validateLocalResolvedAssembly(persisted); err == nil {
+		t.Fatal("invalid adapter identity must fail closed")
 	}
 }
 
 func TestValidateRehydratedResolvedAssemblyPlanRejectsCompleteRequestDrift(t *testing.T) {
 	captured := &localResolvedAssembly{
 		Request: localResolvedAssemblyRequest{
-			Kind:        "speech.transcribe",
-			Payload:     json.RawMessage(`{"language":"en"}`),
-			BinaryInput: []byte{1, 2, 3},
-			MIMEType:    "audio/wav",
+			Kind:     "speech.transcribe",
+			Payload:  json.RawMessage(`{"language":"en"}`),
+			MIMEType: "audio/wav",
 		},
 		LoadPlan:        localResolvedAssemblyLoadPlan{Kind: "speech", Speech: &localResolvedAssemblySpeechPlan{Operation: "transcribe", DriverID: "driver"}},
 		ProcessIdentity: localResolvedAssemblyProcessIdentity{ProcessKey: "process", DriverID: "driver"},
@@ -89,8 +81,8 @@ func TestValidateRehydratedResolvedAssemblyPlanRejectsCompleteRequestDrift(t *te
 		name   string
 		mutate func(*localResolvedAssembly)
 	}{
+		{name: "kind", mutate: func(value *localResolvedAssembly) { value.Request.Kind = "speech.synthesize" }},
 		{name: "payload", mutate: func(value *localResolvedAssembly) { value.Request.Payload = json.RawMessage(`{"language":"zh"}`) }},
-		{name: "binary input", mutate: func(value *localResolvedAssembly) { value.Request.BinaryInput = []byte{1, 2, 4} }},
 		{name: "MIME type", mutate: func(value *localResolvedAssembly) { value.Request.MIMEType = "audio/mpeg" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -124,20 +116,20 @@ func TestValidateLocalResolvedAssemblyRejectsImplementationOnlyAdmittedFeature(t
 	}
 }
 
-func TestLocalTextResolvedAssemblyPersistsTemplateIdentityAndRejectsReplayDrift(t *testing.T) {
+func TestLocalTextResolvedAssemblyPersistsTemplateIdentityAndRejectsDrift(t *testing.T) {
 	templateIdentity := "sha256:f24189f08c85a1eb19a737306c3a13e85462ee33d964f28108d64a2485fa2171"
 	selected := &localexecution.SelectedLocalExecution{
 		LoadoutID: "loadout-template", CapabilityContract: capabilitydriver.LlamaCapabilityContract,
 		RecipeID: capabilitydriver.LlamaGenericGGUFRecipeID, RecipeRevision: "test-revision",
 		DriverIdentity:           (&capabilitydriver.Identity{ImplementationID: capabilitydriver.LlamaImplementationID, DriverID: capabilitydriver.LlamaDriverID, DriverDialect: capabilitydriver.LlamaDriverDialect}).Proto(),
 		ModelContextWindowTokens: 32768,
-		Requirements: []*runtimev1.LocalCapabilityRequirement{{
+		Requirements: []*capabilitydriver.LocalCapabilityRequirement{{
 			RequirementId: capabilitydriver.MainGGUFRequirementID,
-			Role:          runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+			Role:          capabilitydriver.LocalCapabilityRequirementRoleMain,
 			Presence:      runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
 		}},
 		ExactBindings: []localexecution.ExactBinding{{
-			RequirementID: capabilitydriver.MainGGUFRequirementID, RequirementRole: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+			RequirementID: capabilitydriver.MainGGUFRequirementID, RequirementRole: capabilitydriver.LocalCapabilityRequirementRoleMain,
 			ModelAssetID: "asset-template", AbsolutePath: filepath.Join(t.TempDir(), "model.gguf"),
 			VerifiedContentID: "sha256:" + strings.Repeat("a", 64), EntrySHA256: strings.Repeat("b", 64), TemplateIdentity: templateIdentity,
 		}},
@@ -168,9 +160,8 @@ func TestLocalTextResolvedAssemblyPersistsTemplateIdentityAndRejectsReplayDrift(
 	if got := persisted.LoadPlan.Text.BehaviorMatch.TemplateIdentity; got != templateIdentity {
 		t.Fatalf("persisted behavior-match template identity = %q", got)
 	}
-	service := &Service{capabilityDrivers: capabilitydriver.NewProductionRegistry()}
-	if _, err := service.localTextEffectiveInputsFromResolvedAssembly(persisted); err != nil {
-		t.Fatalf("replay exact template identity: %v", err)
+	if err := validateLocalResolvedAssembly(persisted); err != nil {
+		t.Fatalf("validate exact template identity: %v", err)
 	}
 
 	drifted, err := cloneLocalResolvedAssembly(persisted)
@@ -178,12 +169,12 @@ func TestLocalTextResolvedAssemblyPersistsTemplateIdentityAndRejectsReplayDrift(
 		t.Fatal(err)
 	}
 	drifted.LoadPlan.Text.BehaviorMatch.TemplateIdentity = "sha256:" + strings.Repeat("c", 64)
-	if _, err := service.localTextEffectiveInputsFromResolvedAssembly(drifted); err == nil || !strings.Contains(err.Error(), "behavior match") {
-		t.Fatalf("replay template identity drift was not rejected: %v", err)
+	if err := validateLocalResolvedAssembly(drifted); err == nil || !strings.Contains(err.Error(), "behavior match") {
+		t.Fatalf("template identity drift was not rejected: %v", err)
 	}
 }
 
-func TestLocalTextResolvedAssemblyCapturesResolvedAdapterAndRejectsReplayMismatch(t *testing.T) {
+func TestLocalTextResolvedAssemblyCapturesResolvedAdapterAndRejectsMismatch(t *testing.T) {
 	templateIdentity := "sha256:" + strings.Repeat("c", 64)
 	selected := &localexecution.SelectedLocalExecution{
 		LoadoutID: "loadout-behavior", CapabilityContract: capabilitydriver.LlamaCapabilityContract,
@@ -192,37 +183,26 @@ func TestLocalTextResolvedAssemblyCapturesResolvedAdapterAndRejectsReplayMismatc
 			ImplementationID: capabilitydriver.LlamaImplementationID, DriverID: capabilitydriver.LlamaDriverID, DriverDialect: capabilitydriver.LlamaDriverDialect,
 		}).Proto(),
 		ModelContextWindowTokens: 32768,
-		Requirements: []*runtimev1.LocalCapabilityRequirement{{
+		Requirements: []*capabilitydriver.LocalCapabilityRequirement{{
 			RequirementId: capabilitydriver.MainGGUFRequirementID,
-			Role:          runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+			Role:          capabilitydriver.LocalCapabilityRequirementRoleMain,
 			Presence:      runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
 		}},
 		ExactBindings: []localexecution.ExactBinding{{
-			RequirementID: capabilitydriver.MainGGUFRequirementID, RequirementRole: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+			RequirementID: capabilitydriver.MainGGUFRequirementID, RequirementRole: capabilitydriver.LocalCapabilityRequirementRoleMain,
 			ModelAssetID: "asset-behavior", AbsolutePath: filepath.Join(t.TempDir(), "model.gguf"),
 			VerifiedContentID: "sha256:" + strings.Repeat("a", 64), EntrySHA256: strings.Repeat("b", 64), TemplateIdentity: templateIdentity,
 		}},
 		Configured: true,
 	}
 	match := projectLocalTextBehaviorAdapterMatchFacts(selected)
-	facts, err := localTextBehaviorAdapterResolutionFacts(selected, match)
-	if err != nil {
-		t.Fatal(err)
-	}
-	registration := testLocalToolAdapter(facts, "synthetic-local-tools")
 	request := testTextBehaviorToolSpec()
-	resolved, err := resolveTextBehaviorAdapterForFacts([]textBehaviorAdapterRegistration{registration}, facts, runtimev1.ExecutionMode_EXECUTION_MODE_SYNC, request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	runtimeAdapter, err := resolved.runtimeAdapter()
-	if err != nil {
-		t.Fatal(err)
-	}
+	request.Input = []*runtimev1.ChatMessage{{Role: "user", Content: "Use lookup"}}
 	plan, err := (capabilitydriver.LlamaTextDriver{}).PlanTextInvocation(capabilitydriver.TextInvocationInput{
 		ModelContextWindowTokens: selected.ModelContextWindowTokens,
-		ExactBindings:            projectInvocationExactBindings(selected.ExactBindings), BehaviorMatch: match,
-		BehaviorAdapter: runtimeAdapter, Request: request,
+		ExactBindings:            projectInvocationExactBindings(selected.ExactBindings),
+		BehaviorMatch:            match,
+		Request:                  request,
 	})
 	if err != nil {
 		t.Fatalf("PlanTextInvocation: %v", err)
@@ -236,24 +216,22 @@ func TestLocalTextResolvedAssemblyCapturesResolvedAdapterAndRejectsReplayMismatc
 		t.Fatal(err)
 	}
 	capture := persisted.LoadPlan.Text.BehaviorAdapter
-	if capture == nil || capture.AdapterID != "synthetic-local-tools" || capture.Version != "1" ||
-		capture.RequiredTemplateIdentity != templateIdentity || capture.ProcessIdentityImpact != "adapter_and_template" {
+	if capture == nil || capture.AdapterID != capabilitydriver.LlamaOpenAIChatWireDialect {
 		t.Fatalf("persisted behavior adapter capture = %+v", capture)
 	}
 	if !slices.Equal(persisted.AdmittedTextBehaviors, []runtimev1.TextBehaviorKind{runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_TOOL_USE}) {
 		t.Fatalf("persisted admitted text behaviors = %v", persisted.AdmittedTextBehaviors)
 	}
-	service := &Service{capabilityDrivers: capabilitydriver.NewProductionRegistry(), textBehaviorAdapters: []textBehaviorAdapterRegistration{registration}}
-	if _, err := service.localTextEffectiveInputsFromResolvedAssembly(persisted); err != nil {
-		t.Fatalf("replay exact behavior adapter: %v", err)
+	if err := validateLocalResolvedAssembly(persisted); err != nil {
+		t.Fatalf("validate exact behavior adapter: %v", err)
 	}
 
 	drifted, err := cloneLocalResolvedAssembly(persisted)
 	if err != nil {
 		t.Fatal(err)
 	}
-	drifted.LoadPlan.Text.BehaviorAdapter.AdapterID = "synthetic-local-tools-drifted"
-	if _, err := service.localTextEffectiveInputsFromResolvedAssembly(drifted); err == nil || !strings.Contains(err.Error(), "load_plan") {
-		t.Fatalf("replay adapter identity mismatch was not rejected: %v", err)
+	drifted.LoadPlan.Text.BehaviorAdapter.RequiredTemplateIdentity = "sha256:" + strings.Repeat("d", 64)
+	if err := validateLocalResolvedAssembly(drifted); err == nil || !strings.Contains(err.Error(), "behavior adapter") {
+		t.Fatalf("adapter template mismatch was not rejected: %v", err)
 	}
 }

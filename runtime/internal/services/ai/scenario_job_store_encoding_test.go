@@ -212,8 +212,9 @@ func TestScenarioJobEncodedRowsRefreshLateReceiptAndConfirmedCancelWithoutNewTim
 	store, _ := newDurableScenarioJobStoreForFailureTest(t)
 	job := completedScenarioJobForIsolationTest("late-encoded-receipt")
 	job.Status = runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_SUBMITTED
+	assembly := cloudAssemblyForIsolationTest(t, job)
 	beginCloudCredentialCustodyForTest(t, store, job.JobId)
-	if _, created, err := store.createOwnedAndBindCloudAssemblyChecked(job, nil, nil, "", cloudAssemblyForIsolationTest(t, job)); err != nil || !created {
+	if _, created, err := store.createOwnedAndBindCloudAssemblyChecked(job, nil, nil, "", assembly); err != nil || !created {
 		t.Fatal(err)
 	}
 	transitionScenarioJobForJournalTest(t, store, job.JobId, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_RUNNING)
@@ -225,7 +226,11 @@ func TestScenarioJobEncodedRowsRefreshLateReceiptAndConfirmedCancelWithoutNewTim
 	}
 	terminalAt := store.jobs[job.JobId].terminalAt
 	updatedAt := store.jobs[job.JobId].updatedAt
-	receipt := &nimillm.NativeTaskReceipt{Version: 1, Adapter: nimillm.AdapterAlibabaNative, TaskID: "original-cached-task", QueryPathTemplate: "/api/v1/tasks/{task_id}", Artifact: &runtimev1.ScenarioArtifact{ArtifactId: "original-cached-result", MimeType: "image/png"}}
+	origin, _ := nimillm.CanonicalEndpointOrigin(assembly.Connector.Endpoint, true)
+	if origin == "" {
+		origin = "https://dashscope.aliyuncs.com"
+	}
+	receipt := &nimillm.AsyncTaskReceipt{Version: nimillm.AsyncTaskReceiptVersion, DialectID: nimillm.DialectDashScopeImages, Capability: "image.generate", TaskID: "original-cached-task", EndpointOrigin: origin, BindingOwner: assembly.Connector.ConnectorID, QueryPathTemplate: "/api/v1/tasks/{task_id}"}
 	store.durable.fileIO = &scenarioJobFileIO{writeAt: func(_ *os.File, _ []byte, _ int64) (int, error) { return 0, errors.New("receipt append unavailable") }}
 	if err := store.bindNativeReceipt(job.JobId, receipt, true); err == nil {
 		t.Fatal("receipt failure was acknowledged")

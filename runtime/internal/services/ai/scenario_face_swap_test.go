@@ -2,6 +2,7 @@ package ai
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"image"
 	"image/png"
@@ -11,6 +12,8 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -128,7 +131,7 @@ func TestPersistedRetiredHyperSwapV1JobRecoversWithoutBlockingNewJobs(t *testing
 		return []localResolvedAssemblyModelAxis{
 			{
 				RequirementID:     capabilitydriver.FaceDetectorSlot,
-				RequirementRole:   runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION,
+				RequirementRole:   capabilitydriver.LocalCapabilityRequirementRoleCompanion,
 				Presence:          runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
 				ModelAssetID:      "asset-detector",
 				AbsolutePath:      filepath.Join(root, "det_10g.onnx"),
@@ -137,7 +140,7 @@ func TestPersistedRetiredHyperSwapV1JobRecoversWithoutBlockingNewJobs(t *testing
 			},
 			{
 				RequirementID:     capabilitydriver.FaceRecognizerSlot,
-				RequirementRole:   runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION,
+				RequirementRole:   capabilitydriver.LocalCapabilityRequirementRoleCompanion,
 				Presence:          runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
 				ModelAssetID:      "asset-recognizer",
 				AbsolutePath:      filepath.Join(root, "w600k_r50.onnx"),
@@ -146,7 +149,7 @@ func TestPersistedRetiredHyperSwapV1JobRecoversWithoutBlockingNewJobs(t *testing
 			},
 			{
 				RequirementID:     capabilitydriver.FaceSwapperSlot,
-				RequirementRole:   runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+				RequirementRole:   capabilitydriver.LocalCapabilityRequirementRoleMain,
 				Presence:          runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
 				ModelAssetID:      "asset-swapper",
 				AbsolutePath:      filepath.Join(root, "hyperswap_1a_256.onnx"),
@@ -172,7 +175,35 @@ func TestPersistedRetiredHyperSwapV1JobRecoversWithoutBlockingNewJobs(t *testing
 			DriverDialect:    "hyperswap/image-face-swap/v1",
 		},
 		ModelAxes: makeAxes(),
-		Request:   localResolvedAssemblyRequest{Kind: capabilitydriver.ImageFaceSwapContract, Payload: json.RawMessage(imagePayload), ReferenceInput: imgBytes, BinaryInput: imgBytes},
+		Request:   localResolvedAssemblyRequest{Kind: capabilitydriver.ImageFaceSwapContract, Payload: json.RawMessage(imagePayload)},
+		Inputs: []mediacustody.CapturedInput{
+			{
+				Role:          mediacustody.RoleReference,
+				MediaKind:     mediacustody.MediaKindImage,
+				Ordinal:       0,
+				SourceKind:    mediacustody.SourceKindArtifact,
+				ArtifactID:    "ref-1",
+				CustodyBodyID: "job-v1-img-done-in-0",
+				MIMEType:      "image/png",
+				SHA256:        sha256HexOf(imgBytes),
+				SizeBytes:     int64(len(imgBytes)),
+				Width:         16,
+				Height:        16,
+			},
+			{
+				Role:          mediacustody.RoleSource,
+				MediaKind:     mediacustody.MediaKindImage,
+				Ordinal:       0,
+				SourceKind:    mediacustody.SourceKindArtifact,
+				ArtifactID:    "tgt-1",
+				CustodyBodyID: "job-v1-img-done-in-1",
+				MIMEType:      "image/png",
+				SHA256:        sha256HexOf(imgBytes),
+				SizeBytes:     int64(len(imgBytes)),
+				Width:         16,
+				Height:        16,
+			},
+		},
 		LoadPlan: localResolvedAssemblyLoadPlan{
 			Kind: "image-face-swap",
 			FaceSwap: &localResolvedAssemblyFaceSwapPlan{
@@ -187,6 +218,7 @@ func TestPersistedRetiredHyperSwapV1JobRecoversWithoutBlockingNewJobs(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
+	mp4Bytes := []byte("mp4")
 	videoAssembly := &localResolvedAssembly{
 		Version:            localResolvedAssemblyVersion,
 		LoadoutID:          "loadout-v1-vid",
@@ -199,7 +231,33 @@ func TestPersistedRetiredHyperSwapV1JobRecoversWithoutBlockingNewJobs(t *testing
 			DriverDialect:    "hyperswap/video-face-swap/v1",
 		},
 		ModelAxes: makeAxes(),
-		Request:   localResolvedAssemblyRequest{Kind: capabilitydriver.VideoFaceSwapContract, Payload: json.RawMessage(videoPayload), ReferenceInput: imgBytes, BinaryInput: []byte("mp4"), MIMEType: "video/mp4"},
+		Request:   localResolvedAssemblyRequest{Kind: capabilitydriver.VideoFaceSwapContract, Payload: json.RawMessage(videoPayload), MIMEType: "video/mp4"},
+		Inputs: []mediacustody.CapturedInput{
+			{
+				Role:          mediacustody.RoleReference,
+				MediaKind:     mediacustody.MediaKindImage,
+				Ordinal:       0,
+				SourceKind:    mediacustody.SourceKindArtifact,
+				ArtifactID:    "ref-1",
+				CustodyBodyID: "job-v1-vid-running-in-0",
+				MIMEType:      "image/png",
+				SHA256:        sha256HexOf(imgBytes),
+				SizeBytes:     int64(len(imgBytes)),
+				Width:         16,
+				Height:        16,
+			},
+			{
+				Role:          mediacustody.RoleSource,
+				MediaKind:     mediacustody.MediaKindVideo,
+				Ordinal:       0,
+				SourceKind:    mediacustody.SourceKindArtifact,
+				ArtifactID:    "vid-1",
+				CustodyBodyID: "job-v1-vid-running-in-1",
+				MIMEType:      "video/mp4",
+				SHA256:        sha256HexOf(mp4Bytes),
+				SizeBytes:     int64(len(mp4Bytes)),
+			},
+		},
 		LoadPlan: localResolvedAssemblyLoadPlan{
 			Kind: "video-face-swap",
 			FaceSwap: &localResolvedAssemblyFaceSwapPlan{
@@ -245,6 +303,12 @@ func TestPersistedRetiredHyperSwapV1JobRecoversWithoutBlockingNewJobs(t *testing
 			rec.terminalAt = now
 			rec.doneClosed = true
 			close(rec.done)
+		} else {
+			for _, in := range entry.assembly.Inputs {
+				if in.CustodyBodyID != "" {
+					rec.inputBodyArtifactIDs = append(rec.inputBodyArtifactIDs, in.CustodyBodyID)
+				}
+			}
 		}
 		writer.jobs[entry.id] = rec
 		writer.markDurableJobChangedLocked(entry.id)
@@ -271,20 +335,40 @@ func TestPersistedRetiredHyperSwapV1JobRecoversWithoutBlockingNewJobs(t *testing
 		t.Fatalf("nonterminal v1 job not marked interrupted: ok=%v job=%+v", ok, got)
 	}
 	// Live execution re-planning must still reject the retired v1 dialect.
-	if _, err := faceSwapPlanFromResolvedAssembly(imageAssembly); err == nil {
+	svc := newTestService(nil)
+	owner := &runtimeartifact.ArtifactOwner{AppID: "nimi.home", SubjectUserID: "user-1"}
+	bodyStore := runtimeartifact.NewMemoryStore()
+	svc.SetRuntimeArtifactStore(bodyStore)
+	if err := bodyStore.PrepareJobBodies("job-v1-img-done", owner, []runtimeartifact.JobBodySlot{
+		{ArtifactID: "job-v1-img-done-in-0", MaxBytes: int64(len(imgBytes))},
+		{ArtifactID: "job-v1-img-done-in-1", MaxBytes: int64(len(imgBytes))},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := bodyStore.PrepareJobBodies("job-v1-vid-running", owner, []runtimeartifact.JobBodySlot{
+		{ArtifactID: "job-v1-vid-running-in-0", MaxBytes: int64(len(imgBytes))},
+		{ArtifactID: "job-v1-vid-running-in-1", MaxBytes: int64(len(mp4Bytes))},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stageBytesIntoJobBodyForTest(t, bodyStore, "job-v1-img-done", "job-v1-img-done-in-0", owner, "image/png", imgBytes)
+	stageBytesIntoJobBodyForTest(t, bodyStore, "job-v1-img-done", "job-v1-img-done-in-1", owner, "image/png", imgBytes)
+	stageBytesIntoJobBodyForTest(t, bodyStore, "job-v1-vid-running", "job-v1-vid-running-in-0", owner, "image/png", imgBytes)
+	stageBytesIntoJobBodyForTest(t, bodyStore, "job-v1-vid-running", "job-v1-vid-running-in-1", owner, "video/mp4", mp4Bytes)
+	if _, err := svc.faceSwapPlanFromResolvedAssembly(context.Background(), "job-v1-img-done", imageAssembly); err == nil {
 		t.Fatal("retired v1 image face-swap assembly was re-planned for live execution")
 	}
-	if _, err := videoFaceSwapPlanFromResolvedAssembly(videoAssembly); err == nil {
+	if _, err := svc.videoFaceSwapPlanFromResolvedAssembly(context.Background(), "job-v1-vid-running", videoAssembly); err == nil {
 		t.Fatal("retired v1 video face-swap assembly was re-planned for live execution")
 	}
 	// Persisted video assembly validation must still reject corrupt records missing frozen inputs.
 	missingRef := *videoAssembly
-	missingRef.Request.ReferenceInput = nil
+	missingRef.Inputs = videoAssembly.Inputs[1:]
 	if err := validatePersistedVideoFaceSwapAssembly(&missingRef); err == nil {
 		t.Fatal("persisted video face-swap assembly without ReferenceInput was accepted")
 	}
 	missingVideo := *videoAssembly
-	missingVideo.Request.BinaryInput = nil
+	missingVideo.Inputs = videoAssembly.Inputs[:1]
 	if err := validatePersistedVideoFaceSwapAssembly(&missingVideo); err == nil {
 		t.Fatal("persisted video face-swap assembly without BinaryInput was accepted")
 	}

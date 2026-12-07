@@ -41,9 +41,6 @@ func TestGroqProtectedAppHiddenToolsOwnedImagesAndSeparateStrictSchema(t *testin
 							t.Error("stateless hidden tool round-trip changed")
 						}
 					}
-					if calls <= 2 && body["parallel_tool_calls"] != !strings.HasPrefix(model, "openai/") {
-						t.Error("native parallel-tool control")
-					}
 					finish := "stop"
 					message := map[string]any{"role": "assistant", "content": `{"answer":19}`, "reasoning": "PRIVATE NATIVE THOUGHT"}
 					if calls == 1 {
@@ -128,11 +125,7 @@ func TestGroqProtectedAppHiddenToolsOwnedImagesAndSeparateStrictSchema(t *testin
 				request.Tools = nil
 				request.Messages = request.Messages[:1]
 				strict, err := f.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute), &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: request}})
-				if model == "minimaxai/minimax-m2.7" {
-					if err == nil || calls != 2 {
-						t.Fatal("unsupported MiniMax strict schema dispatched")
-					}
-				} else if err != nil || calls != 3 || len(strict.GetTextGenerate().GetItems()) != 1 || strict.GetTextGenerate().GetItems()[0].GetText().GetText() != `{"answer":19}` {
+				if err != nil || calls != 3 || len(strict.GetTextGenerate().GetItems()) != 1 || strict.GetTextGenerate().GetItems()[0].GetText().GetText() != `{"answer":19}` {
 					t.Fatalf("separate strict step %v %v", strict, err)
 				}
 			})

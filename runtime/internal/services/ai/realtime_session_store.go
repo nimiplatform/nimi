@@ -9,7 +9,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/agentintent"
 	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -54,7 +54,7 @@ type realtimeSessionRecord struct {
 	contextMetadata           agentintent.RealtimeContext
 	selfUsageObserver         agentintent.UsageObserver
 	selfHandler               agentintent.Handler
-	selfPending               *capabilitydriver.CloudRealtimeEvent
+	selfPending               *nimillm.RealtimeCodecEvent
 	selfUsed                  bool
 	selfWaiting               bool
 	selfCancel                context.CancelFunc
@@ -75,8 +75,9 @@ type realtimeSessionRecord struct {
 	outputAudio               *runtimev1.AiRealtimeAudioFormat
 	turnDetection             runtimev1.AiRealtimeTurnDetectionMode
 	stream                    *realtimecore.Stream[*runtimev1.AiRealtimeEvent]
-	driver                    capabilitydriver.CloudRealtimeProtocol
-	openExpectation           capabilitydriver.CloudRealtimeOpen
+	driver                    nimillm.RealtimeCodec
+	wireDialect               string
+	openReq                   *nimillm.RealtimeSessionRequest
 	provider                  remoteexecution.RealtimeSession
 	ctx                       context.Context
 	cancel                    context.CancelFunc

@@ -67,11 +67,10 @@ func deepseekAppFixture(t *testing.T, handler http.HandlerFunc) (managedCloudSce
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	fixture := newManagedCloudScenarioTestFixture(t, "deepseek", "deepseek-flash", server.URL, Config{AllowLoopbackEndpoint: true})
-	target, _ := structpb.NewStruct(map[string]any{"provider": "deepseek", "providerModelId": "deepseek-flash", "remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId()})
 	config := appAIConfig("app.deepseek", &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-			Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "deepseek", DriverId: "nimillm", DriverDialect: "deepseek"},
-			ConnectorRef:   fixture.connectorID, ProviderModelTarget: target,
+			ConnectorRef: fixture.connectorID,
+			Target:       cloudModelTargetForDescriptor(fixture.descriptor, "text.generate"),
 		}},
 	})
 	if err := overwriteAIConfigStoreForTest(context.Background(), fixture.service.aiConfigStore, "user-001", config); err != nil {

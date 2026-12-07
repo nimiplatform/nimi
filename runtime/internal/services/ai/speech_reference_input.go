@@ -10,15 +10,25 @@ import (
 	"strings"
 )
 
+type speechInputCapabilities struct {
+	SupportsIdentityAudio       bool
+	SupportsPerformanceAudio    bool
+	MaxReferenceBytes           uint32
+	MaxReferenceDurationSeconds uint32
+	MaxPerformanceTextBytes     uint32
+}
+
 // @nimi-authority: rule.nimi.runtime.ai-provider.r112
-func (s *Service) captureSpeechReferences(ctx context.Context, head *runtimev1.ScenarioRequestHead, spec *runtimev1.SpeechSynthesizeScenarioSpec, capabilities *runtimev1.SpeechInputCapabilities) (*capabilitydriver.SpeechReferenceInputs, error) {
-	if spec.GetIdentityAudio() == nil && spec.GetPerformanceAudio() == nil {
+func (s *Service) captureSpeechReferences(ctx context.Context, head *runtimev1.ScenarioRequestHead, spec *runtimev1.SpeechSynthesizeScenarioSpec, capabilities *speechInputCapabilities) (*capabilitydriver.SpeechReferenceInputs, error) {
+	identityInput := capabilitydriver.SpeechSpecIdentityInput(spec)
+	performanceInput := capabilitydriver.SpeechSpecPerformanceInput(spec)
+	if identityInput == nil && performanceInput == nil {
 		return nil, nil
 	}
-	if capabilities == nil || (spec.GetIdentityAudio() != nil && !capabilities.GetSupportsIdentityAudio()) || (spec.GetPerformanceAudio() != nil && !capabilities.GetSupportsPerformanceAudio()) {
+	if capabilities == nil || (identityInput != nil && !capabilities.SupportsIdentityAudio) || (performanceInput != nil && !capabilities.SupportsPerformanceAudio) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
-	if spec.GetPerformanceAudio() != nil && (len(spec.GetPerformanceAudio().GetText()) > int(capabilities.GetMaxPerformanceTextBytes()) || strings.TrimSpace(spec.GetPerformanceAudio().GetText()) == "") {
+	if performanceInput != nil && (len(performanceInput.GetAttributes().GetTranscriptText()) > int(capabilities.MaxPerformanceTextBytes) || strings.TrimSpace(performanceInput.GetAttributes().GetTranscriptText()) == "") {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 	}
 	capture := func(id string) ([]byte, error) {
@@ -28,10 +38,10 @@ func (s *Service) captureSpeechReferences(ctx context.Context, head *runtimev1.S
 		}
 		defer func() { _ = source.Body.Close() }() // ReadRange errors remain authoritative for this read-only source.
 		info := source.Record.CanonicalAudio
-		if info == nil || source.Record.MimeType != "audio/wav" || info.SampleRateHz == 0 || info.FrameCount > uint64(info.SampleRateHz)*uint64(capabilities.GetMaxReferenceDurationSeconds()) {
+		if info == nil || source.Record.MimeType != "audio/wav" || info.SampleRateHz == 0 || info.FrameCount > uint64(info.SampleRateHz)*uint64(capabilities.MaxReferenceDurationSeconds) {
 			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 		}
-		result, err := audiomedia.ReadRange(ctx, source.Body, audiomedia.Facts{SampleRateHz: info.SampleRateHz, Channels: info.Channels, FrameCount: info.FrameCount, SizeBytes: source.Record.SizeBytes, DataOffset: info.DataOffset}, 0, info.FrameCount, int64(capabilities.GetMaxReferenceBytes()))
+		result, err := audiomedia.ReadRange(ctx, source.Body, audiomedia.Facts{SampleRateHz: info.SampleRateHz, Channels: info.Channels, FrameCount: info.FrameCount, SizeBytes: source.Record.SizeBytes, DataOffset: info.DataOffset}, 0, info.FrameCount, int64(capabilities.MaxReferenceBytes))
 		if err != nil {
 			return nil, err
 		}
@@ -39,14 +49,14 @@ func (s *Service) captureSpeechReferences(ctx context.Context, head *runtimev1.S
 	}
 	references := &capabilitydriver.SpeechReferenceInputs{}
 	var err error
-	if input := spec.GetIdentityAudio(); input != nil {
-		references.IdentityAudio, err = capture(input.GetArtifactId())
+	if identityInput != nil {
+		references.IdentityAudio, err = capture(identityInput.GetRef().GetArtifactId())
 		if err != nil {
 			return nil, err
 		}
 	}
-	if input := spec.GetPerformanceAudio(); input != nil {
-		references.PerformanceAudio, err = capture(input.GetArtifactId())
+	if performanceInput != nil {
+		references.PerformanceAudio, err = capture(performanceInput.GetRef().GetArtifactId())
 		if err != nil {
 			return nil, err
 		}

@@ -92,7 +92,7 @@ func (s *Service) commitMusicGeneration(ctx context.Context, jobID string, head 
 		return err
 	}
 	canonical := map[string]*runtimeartifact.CanonicalAudioInfo{mix.GetArtifactId(): {SampleRateHz: uint32(wav.SampleRate), Channels: uint16(wav.Channels), FrameCount: wav.FrameCount, DataOffset: wav.DataOffset}}
-	staged, err := s.stageFiniteMediaBodies(ctx, jobID, head, musicGenerationBodySlots(jobID, output.RequireScore), capabilitydriver.CloudMediaResult{Artifacts: bound, ArtifactBodies: bodies}, canonical)
+	staged, err := s.stageFiniteMediaBodies(ctx, jobID, head, musicGenerationBodySlots(jobID, output.RequireScore), finiteMediaResult{Artifacts: bound, ArtifactBodies: bodies}, canonical)
 	if err != nil {
 		return err
 	}

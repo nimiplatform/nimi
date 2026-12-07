@@ -69,10 +69,7 @@ func TestEmbedTextsForMemoryUsesResolvedCloudBinding(t *testing.T) {
 	})
 	durableStore, _ = newDurableScenarioJobStoreForFailureTest(t)
 	fixture.service.scenarioJobs = durableStore
-	target, err := structpb.NewStruct(map[string]any{
-		"provider": "openai", "providerModelId": fixture.descriptor.GetProviderModelId(),
-		"remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId(),
-	})
+	dimsDefault, err := structpb.NewStruct(map[string]any{"dimensions": 1536})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,12 +77,10 @@ func TestEmbedTextsForMemoryUsesResolvedCloudBinding(t *testing.T) {
 		Owner: aiconfig.LocalAgentSubsystemOwner(),
 		Capabilities: []*runtimev1.AIConfigCapabilityIntent{{
 			CapabilityContract: capabilitydriver.TextEmbedCapabilityContract,
+			Defaults:           dimsDefault,
 			Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 				ConnectorRef: fixture.connectorID,
-				Implementation: &runtimev1.CapabilityImplementationIdentity{
-					ImplementationId: "cloud.text.embed.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "openai/embeddings/v1",
-				},
-				ProviderModelTarget: target,
+				Target:       cloudModelTargetForDescriptor(fixture.descriptor, capabilitydriver.TextEmbedCapabilityContract),
 			}},
 		}},
 	}); err != nil {
@@ -141,7 +136,7 @@ func TestEmbedTextsForMemoryUsesSelectedLocalLlamaBinding(t *testing.T) {
 		RecipeRevision:           "1",
 		DriverIdentity:           (&capabilitydriver.Identity{ImplementationID: capabilitydriver.LlamaEmbedImplementationID, DriverID: capabilitydriver.LlamaDriverID, DriverDialect: capabilitydriver.LlamaEmbedDriverDialect}).Proto(),
 		ModelContextWindowTokens: 8192, EmbeddingDimension: 3,
-		Requirements: []*runtimev1.LocalCapabilityRequirement{{
+		Requirements: []*capabilitydriver.LocalCapabilityRequirement{{
 			RequirementId: capabilitydriver.EmbeddingGGUFRequirementID,
 		}},
 		ExactBindings: []localexecution.ExactBinding{{EmbeddingInputProtocol: capabilitydriver.EmbeddingInputNativeV1,

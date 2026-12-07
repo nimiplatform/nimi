@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"net"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -13,6 +16,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -81,20 +85,24 @@ func (s *Service) resolveExternalTextExecution(
 	if err := validateExternalRequiredFeatures(intent.RequiredFeatures, supportedFeatures); err != nil {
 		return nil, err
 	}
-	if spec.GetReasoning() != nil || spec.GetIncludeRawChunks() {
+	if spec.GetIncludeRawChunks() {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
-	if err := validateTextBehaviorTurnTranscriptShape(spec); err != nil {
+	supportsTools := resolvedSupportsToolUse(resolved)
+	supportsReasoning := resolvedSupportsReasoning(resolved)
+	if err := validateExternalTextBehavior(resolved, spec, supportsTools, supportsReasoning); err != nil {
 		return nil, err
 	}
-	supportsTools := resolvedSupportsToolUse(resolved)
-	if err := validateExternalToolRequest(spec, supportsTools); err != nil {
+	if err := validateReasoningConfig(spec); err != nil {
+		return nil, err
+	}
+	if err := validateTextBehaviorTurnTranscriptShape(spec); err != nil {
 		return nil, err
 	}
 	if err := s.checkTextInputRiskForScope(externalTextRiskScope(resolved.Endpoint.Locality), spec); err != nil {
 		return nil, err
 	}
-	messages, err := s.buildExternalTextMessages(ctx, head, spec.GetInput(), supportedFeatures, supportsTools)
+	messages, err := s.buildExternalTextMessages(ctx, head, spec.GetInput(), supportedFeatures, supportsTools, supportsReasoning)
 	if err != nil {
 		return nil, err
 	}
@@ -139,6 +147,20 @@ func resolvedSupportsToolUse(resolved *externalexecservice.ResolvedExecution) bo
 	return false
 }
 
+func resolvedSupportsReasoning(resolved *externalexecservice.ResolvedExecution) bool {
+	if resolved == nil || resolved.Discovered == nil {
+		return false
+	}
+	for _, tb := range resolved.Discovered.TextBehaviors {
+		if tb.GetKind() == runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_REASONING &&
+			tb.GetImplementationSupported() &&
+			tb.GetConfigurationState() == runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
+			return true
+		}
+	}
+	return false
+}
+
 func externalSpecUsesTools(spec *runtimev1.TextGenerateScenarioSpec) bool {
 	if spec == nil {
 		return false
@@ -167,27 +189,73 @@ func externalSpecUsesTools(spec *runtimev1.TextGenerateScenarioSpec) bool {
 	return false
 }
 
-func validateExternalToolRequest(spec *runtimev1.TextGenerateScenarioSpec, supportsTools bool) error {
+func externalDialectSurfaceError(resolved *externalexecservice.ResolvedExecution, field, message string) error {
+	dialect := externalexec.OllamaChatWireDialect
+	if resolved != nil && resolved.Endpoint.AdapterKind != "" && resolved.Endpoint.AdapterKind != externalexec.AdapterOllama {
+		dialect = resolved.Endpoint.AdapterKind.DriverDialect()
+	}
+	return aidiagnostic.New(
+		codes.InvalidArgument,
+		runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED,
+		aidiagnostic.ExecutionDiagnostic{
+			Layer:   aidiagnostic.DialectSurface,
+			Dialect: dialect,
+			Field:   field,
+		},
+		message,
+	)
+}
+
+func validateExternalTextBehavior(
+	resolved *externalexecservice.ResolvedExecution,
+	spec *runtimev1.TextGenerateScenarioSpec,
+	supportsTools bool,
+	supportsReasoning bool,
+) error {
 	if spec == nil {
 		return nil
+	}
+	var declared []string
+	if resolved != nil && resolved.Discovered != nil && resolved.Discovered.OllamaModel != nil {
+		declared = resolved.Discovered.OllamaModel.DeclaredCapabilities
 	}
 	switch spec.GetToolChoice() {
 	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED,
 		runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_TOOL:
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		return externalDialectSurfaceError(resolved, "tool_choice", "external text dialect does not support required or forced tool_choice")
 	}
 	for _, tool := range spec.GetTools() {
 		if tool != nil && tool.GetKind() == runtimev1.ToolSpecKind_TOOL_SPEC_KIND_PROVIDER {
-			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+			return externalDialectSurfaceError(resolved, "tools", "external text dialect does not support provider tools")
 		}
 	}
-	if !externalSpecUsesTools(spec) {
-		return nil
+	if externalSpecUsesTools(spec) {
+		toolsDeclared := len(declared) == 0 || slices.Contains(declared, "tools")
+		if !supportsTools || !toolsDeclared {
+			return externalDialectSurfaceError(resolved, "tools", "selected external target does not support tool use")
+		}
+		if err := validateTextBehaviorToolRequestShape(spec); err != nil {
+			return err
+		}
 	}
-	if !supportsTools {
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	if r := spec.GetReasoning(); r != nil {
+		if _, isExactBudget := r.GetIntensity().(*runtimev1.ReasoningConfig_ExactBudgetTokens); isExactBudget {
+			return externalDialectSurfaceError(resolved, "reasoning.budget", "external text dialect does not support exact reasoning token budgets")
+		}
+		switch r.GetActivation() {
+		case runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED:
+			thinkingDeclared := len(declared) == 0 || slices.Contains(declared, "thinking")
+			if !supportsReasoning || !thinkingDeclared {
+				return externalDialectSurfaceError(resolved, "reasoning", "selected external target does not support required reasoning")
+			}
+		case runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE:
+			thinkingDeclared := len(declared) == 0 || slices.Contains(declared, "thinking")
+			if !supportsReasoning || !thinkingDeclared {
+				return externalDialectSurfaceError(resolved, "reasoning", "selected external target does not support adaptive reasoning")
+			}
+		}
 	}
-	return validateTextBehaviorToolRequestShape(spec)
+	return nil
 }
 
 func (s *Service) buildExternalTextMessages(
@@ -196,6 +264,7 @@ func (s *Service) buildExternalTextMessages(
 	input []*runtimev1.ChatMessage,
 	supportedFeatures map[string]struct{},
 	supportsTools bool,
+	supportsReasoning bool,
 ) ([]externalexec.TextMessage, error) {
 	messages := make([]externalexec.TextMessage, 0, len(input))
 	for _, msg := range input {
@@ -218,18 +287,48 @@ func (s *Service) buildExternalTextMessages(
 			switch role {
 			case "assistant":
 				var turnBuf strings.Builder
+				var thinkBuf strings.Builder
+				var toolCalls []externalexec.TextToolCall
+				flushAssistant := func() {
+					if turnBuf.Len() == 0 && thinkBuf.Len() == 0 && len(toolCalls) == 0 {
+						return
+					}
+					messages = append(messages, externalexec.TextMessage{
+						Role:      "assistant",
+						Name:      converted.Name,
+						Content:   turnBuf.String(),
+						Thinking:  thinkBuf.String(),
+						ToolCalls: toolCalls,
+					})
+					turnBuf.Reset()
+					thinkBuf.Reset()
+					toolCalls = nil
+				}
 				for _, item := range msg.GetTurnItems() {
 					if item == nil {
 						return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 					}
+					if result := item.GetToolResult(); result != nil {
+						if !supportsTools {
+							return nil, externalDialectSurfaceError(nil, "tools", "selected external target does not support tool results")
+						}
+						flushAssistant()
+						content, err := marshalExternalToolResultContent(result)
+						if err != nil {
+							return nil, err
+						}
+						toolName := strings.TrimSpace(result.GetToolName())
+						messages = append(messages, externalexec.TextMessage{
+							Role:       "tool",
+							Content:    content,
+							Name:       toolName,
+							ToolName:   toolName,
+							ToolCallID: strings.TrimSpace(result.GetToolCallId()),
+						})
+						continue
+					}
 					output := item.GetOutput()
 					if output == nil {
-						if item.GetToolResult() != nil {
-							if !supportsTools {
-								return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
-							}
-							return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-						}
 						return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 					}
 					switch v := output.GetItem().(type) {
@@ -238,27 +337,38 @@ func (s *Service) buildExternalTextMessages(
 							return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 						}
 						turnBuf.WriteString(v.Text.GetText())
+					case *runtimev1.TextOutputItem_ReasoningSummary:
+						if !supportsReasoning {
+							return nil, externalDialectSurfaceError(nil, "reasoning", "selected external target does not support reasoning summary replay")
+						}
+						if v.ReasoningSummary == nil || v.ReasoningSummary.GetText() == "" {
+							return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+						}
+						thinkBuf.WriteString(v.ReasoningSummary.GetText())
 					case *runtimev1.TextOutputItem_ToolCall:
 						if !supportsTools {
-							return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+							return nil, externalDialectSurfaceError(nil, "tools", "selected external target does not support tool calls")
 						}
 						if v.ToolCall == nil {
 							return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 						}
-						converted.ToolCalls = append(converted.ToolCalls, externalexec.TextToolCall{
+						toolCalls = append(toolCalls, externalexec.TextToolCall{
 							ID:            strings.TrimSpace(v.ToolCall.GetId()),
 							Name:          strings.TrimSpace(v.ToolCall.GetName()),
 							ArgumentsJSON: v.ToolCall.GetArgumentsJson(),
 						})
-					case *runtimev1.TextOutputItem_ReasoningSummary,
-						*runtimev1.TextOutputItem_ReasoningContinuity:
-						return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+					case *runtimev1.TextOutputItem_ReasoningContinuity:
+						if !supportsReasoning {
+							return nil, externalDialectSurfaceError(nil, "reasoning", "selected external target does not support reasoning continuity replay")
+						}
+						if v.ReasoningContinuity != nil && len(v.ReasoningContinuity.GetPayload()) > 0 {
+							thinkBuf.WriteString(string(v.ReasoningContinuity.GetPayload()))
+						}
 					default:
 						return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 					}
 				}
-				converted.Content = turnBuf.String()
-				messages = append(messages, converted)
+				flushAssistant()
 			case "tool":
 				if !supportsTools {
 					return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
@@ -275,10 +385,12 @@ func (s *Service) buildExternalTextMessages(
 					if err != nil {
 						return nil, err
 					}
+					toolName := strings.TrimSpace(result.GetToolName())
 					messages = append(messages, externalexec.TextMessage{
 						Role:       "tool",
 						Content:    content,
-						Name:       strings.TrimSpace(result.GetToolName()),
+						Name:       toolName,
+						ToolName:   toolName,
 						ToolCallID: strings.TrimSpace(result.GetToolCallId()),
 					})
 				}
@@ -383,38 +495,6 @@ func buildExternalTextCapture(
 		Messages:     messages,
 	}
 
-	switch spec.GetToolChoice() {
-	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO:
-		capture.ToolChoice = "auto"
-	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_NONE:
-		capture.ToolChoice = "none"
-	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_UNSPECIFIED:
-	default:
-		return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
-	}
-
-	var declaredTools map[string]struct{}
-	if len(spec.GetTools()) > 0 && capture.ToolChoice != "none" {
-		capture.Tools = make([]externalexec.TextToolSpec, 0, len(spec.GetTools()))
-		declaredTools = make(map[string]struct{}, len(spec.GetTools()))
-		for _, tool := range spec.GetTools() {
-			if tool == nil {
-				continue
-			}
-			name := strings.TrimSpace(tool.GetName())
-			var params map[string]any
-			if tool.GetInputSchema() != nil {
-				params = tool.GetInputSchema().AsMap()
-			}
-			capture.Tools = append(capture.Tools, externalexec.TextToolSpec{
-				Name:        name,
-				Description: strings.TrimSpace(tool.GetDescription()),
-				Parameters:  params,
-			})
-			declaredTools[name] = struct{}{}
-		}
-	}
-
 	// Apply AIConfig capability defaults first, then explicit request overrides.
 	if defaults != nil {
 		fields := defaults.GetFields()
@@ -476,9 +556,90 @@ func buildExternalTextCapture(
 		capture.Stop = append([]string(nil), spec.GetStop()...)
 	}
 
-	// Structured output is unavailable in this public External dialect.
-	if rf := spec.GetResponseFormat(); rf != nil && rf.GetKind() != runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_TEXT && rf.GetKind() != runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_UNSPECIFIED {
+	switch spec.GetToolChoice() {
+	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO:
+		capture.ToolChoice = &externalexec.TextToolChoice{Mode: "auto"}
+	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_NONE:
+		capture.ToolChoice = &externalexec.TextToolChoice{Mode: "none"}
+	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED:
+		capture.ToolChoice = &externalexec.TextToolChoice{Mode: "required"}
+	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_TOOL:
+		capture.ToolChoice = &externalexec.TextToolChoice{Mode: "tool", ToolName: strings.TrimSpace(spec.GetToolChoiceName())}
+	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_UNSPECIFIED:
+	default:
 		return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	}
+
+	var declaredTools map[string]struct{}
+	if len(spec.GetTools()) > 0 {
+		capture.Tools = make([]externalexec.TextToolDefinition, 0, len(spec.GetTools()))
+		if capture.ToolChoice == nil || capture.ToolChoice.Mode != "none" {
+			declaredTools = make(map[string]struct{}, len(spec.GetTools()))
+		}
+		for _, tool := range spec.GetTools() {
+			if tool == nil {
+				continue
+			}
+			name := strings.TrimSpace(tool.GetName())
+			var schemaRaw json.RawMessage
+			if tool.GetInputSchema() != nil {
+				if encoded, err := json.Marshal(tool.GetInputSchema().AsMap()); err == nil {
+					schemaRaw = encoded
+				}
+			}
+			capture.Tools = append(capture.Tools, externalexec.TextToolDefinition{
+				Name:                 name,
+				Description:          strings.TrimSpace(tool.GetDescription()),
+				ParametersJSONSchema: schemaRaw,
+			})
+			if declaredTools != nil {
+				declaredTools[name] = struct{}{}
+			}
+		}
+	}
+
+	if r := spec.GetReasoning(); r != nil {
+		opt := &externalexec.TextReasoningOptions{}
+		switch r.GetActivation() {
+		case runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED:
+			opt.Mode = "off"
+		case runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED:
+			opt.Mode = "on"
+		case runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE:
+			opt.Mode = "adaptive"
+		default:
+			opt.Mode = "default"
+		}
+		switch r.GetPresentation() {
+		case runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN:
+			opt.Presentation = "hidden"
+		case runtimev1.ReasoningPresentation_REASONING_PRESENTATION_SUMMARY:
+			opt.Presentation = "summary"
+		}
+		if effort, ok := r.GetIntensity().(*runtimev1.ReasoningConfig_Effort); ok {
+			opt.Effort = externalReasoningEffortString(effort.Effort)
+		}
+		capture.Reasoning = opt
+	}
+	if rf := spec.GetResponseFormat(); rf != nil {
+		switch rf.GetKind() {
+		case runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_UNSPECIFIED,
+			runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_TEXT:
+		case runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_OBJECT:
+			capture.ResponseFormat = "json_object"
+		case runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_SCHEMA:
+			if rf.GetJsonSchema() == nil {
+				return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+			}
+			encoded, err := json.Marshal(rf.GetJsonSchema().AsMap())
+			if err != nil {
+				return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+			}
+			capture.ResponseFormat = "json_schema"
+			capture.JSONSchema = string(encoded)
+		default:
+			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		}
 	}
 
 	return capture, declaredTools, nil
@@ -718,13 +879,15 @@ func streamExternalTextGenerateScenario(
 				return err
 			}
 		}
+		reason := reasonCodeFromStreamError(projected)
 		return send(&runtimev1.StreamScenarioEvent{
 			EventType: runtimev1.StreamEventType_STREAM_EVENT_FAILED,
 			Payload: &runtimev1.StreamScenarioEvent_Failed{
 				Failed: &runtimev1.ScenarioStreamFailed{
-					ReasonCode:   reasonCodeFromStreamError(projected),
+					ReasonCode:   reason,
 					ActionHint:   actionHintFromStreamError(projected),
 					Interruption: executionInterruptionFromError(projected),
+					Diagnostic:   scenarioJobDiagnostic(projected, reason),
 				},
 			},
 		})
@@ -749,32 +912,50 @@ func streamExternalTextGenerateScenario(
 	markImmediateCloudDispatchPossible(requestCtx)
 
 	risk := textRiskStream{s: s, scope: externalTextRiskScope(resolvedExec.capture.Locality)}
+	hideReasoning := req.GetSpec().GetTextGenerate().GetReasoning().GetPresentation() == runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN
 	var (
-		textItemOpen  bool
-		textItemIndex uint32
-		nextItemIndex uint32
-		hasToolCall   bool
-		streamEmitErr error
+		nextItemIndex  uint32
+		reasoningOpen  bool
+		reasoningIndex uint32
+		textOpen       bool
+		textIndex      uint32
+		hasToolCall    bool
+		streamEmitErr  error
 	)
-
-	closeOpenTextItem := func() error {
-		if !textItemOpen {
+	closeReasoningItem := func() error {
+		if !reasoningOpen {
 			return nil
 		}
-		textItemOpen = false
-		closeText := textbehavior.OrderedDelta{
-			ItemIndex:     textItemIndex,
+		reasoningOpen = false
+		closed := textbehavior.OrderedDelta{
+			ItemIndex:     reasoningIndex,
 			ItemCompleted: true,
-			Kind:          textbehavior.OrderedItemText,
+			Kind:          textbehavior.OrderedItemReasoningSummary,
 		}
-		if err := risk.delta(closeText); err != nil {
+		if err := risk.delta(closed); err != nil {
 			return err
 		}
 		return send(&runtimev1.StreamScenarioEvent{
 			EventType: runtimev1.StreamEventType_STREAM_EVENT_DELTA,
-			Payload: &runtimev1.StreamScenarioEvent_Delta{
-				Delta: orderedTextOutputDelta(closeText),
-			},
+			Payload:   &runtimev1.StreamScenarioEvent_Delta{Delta: orderedTextOutputDelta(closed)},
+		})
+	}
+	closeTextItem := func() error {
+		if !textOpen {
+			return nil
+		}
+		textOpen = false
+		closed := textbehavior.OrderedDelta{
+			ItemIndex:     textIndex,
+			ItemCompleted: true,
+			Kind:          textbehavior.OrderedItemText,
+		}
+		if err := risk.delta(closed); err != nil {
+			return err
+		}
+		return send(&runtimev1.StreamScenarioEvent{
+			EventType: runtimev1.StreamEventType_STREAM_EVENT_DELTA,
+			Payload:   &runtimev1.StreamScenarioEvent_Delta{Delta: orderedTextOutputDelta(closed)},
 		})
 	}
 
@@ -791,15 +972,48 @@ func streamExternalTextGenerateScenario(
 		if delta.PrivateActivity {
 			recordActivity()
 		}
+		if delta.ReasoningText != "" {
+			recordActivity()
+			if !hideReasoning {
+				if !reasoningOpen {
+					reasoningIndex = nextItemIndex
+					nextItemIndex++
+					reasoningOpen = true
+				}
+				ordered := textbehavior.OrderedDelta{
+					ItemIndex: reasoningIndex,
+					Kind:      textbehavior.OrderedItemReasoningSummary,
+					Text:      delta.ReasoningText,
+				}
+				if err := risk.delta(ordered); err != nil {
+					streamEmitErr = err
+					backendCancel()
+					return err
+				}
+				if err := send(&runtimev1.StreamScenarioEvent{
+					EventType: runtimev1.StreamEventType_STREAM_EVENT_DELTA,
+					Payload:   &runtimev1.StreamScenarioEvent_Delta{Delta: orderedTextOutputDelta(ordered)},
+				}); err != nil {
+					streamEmitErr = err
+					backendCancel()
+					return err
+				}
+			}
+		}
 		if delta.Text != "" {
 			recordActivity()
-			if !textItemOpen {
-				textItemIndex = nextItemIndex
+			if err := closeReasoningItem(); err != nil {
+				streamEmitErr = err
+				backendCancel()
+				return err
+			}
+			if !textOpen {
+				textIndex = nextItemIndex
 				nextItemIndex++
-				textItemOpen = true
+				textOpen = true
 			}
 			ordered := textbehavior.OrderedDelta{
-				ItemIndex: textItemIndex,
+				ItemIndex: textIndex,
 				Kind:      textbehavior.OrderedItemText,
 				Text:      delta.Text,
 			}
@@ -819,29 +1033,34 @@ func streamExternalTextGenerateScenario(
 				return err
 			}
 		}
-		if delta.ToolCall != nil {
-			if err := validateExternalReturnedToolCalls([]externalexec.TextToolCall{*delta.ToolCall}, resolvedExec.declaredTools); err != nil {
+		for _, tc := range delta.ToolCalls {
+			if err := validateExternalReturnedToolCalls([]externalexec.TextToolCall{tc}, resolvedExec.declaredTools); err != nil {
 				streamEmitErr = err
 				backendCancel()
 				return err
 			}
 			recordActivity()
-			if err := closeOpenTextItem(); err != nil {
+			if err := closeReasoningItem(); err != nil {
 				streamEmitErr = err
 				backendCancel()
 				return err
 			}
-			callIndex := nextItemIndex
+			if err := closeTextItem(); err != nil {
+				streamEmitErr = err
+				backendCancel()
+				return err
+			}
+			idx := nextItemIndex
 			nextItemIndex++
 			hasToolCall = true
 			ordered := textbehavior.OrderedDelta{
-				ItemIndex:     callIndex,
+				ItemIndex:     idx,
 				ItemCompleted: true,
 				Kind:          textbehavior.OrderedItemToolCall,
 				ToolCall: &runtimev1.ToolCall{
-					Id:            delta.ToolCall.ID,
-					Name:          delta.ToolCall.Name,
-					ArgumentsJson: delta.ToolCall.ArgumentsJSON,
+					Id:            tc.ID,
+					Name:          tc.Name,
+					ArgumentsJson: tc.ArgumentsJSON,
 				},
 			}
 			if err := risk.delta(ordered); err != nil {
@@ -851,9 +1070,7 @@ func streamExternalTextGenerateScenario(
 			}
 			if err := send(&runtimev1.StreamScenarioEvent{
 				EventType: runtimev1.StreamEventType_STREAM_EVENT_DELTA,
-				Payload: &runtimev1.StreamScenarioEvent_Delta{
-					Delta: orderedTextOutputDelta(ordered),
-				},
+				Payload:   &runtimev1.StreamScenarioEvent_Delta{Delta: orderedTextOutputDelta(ordered)},
 			}); err != nil {
 				streamEmitErr = err
 				backendCancel()
@@ -880,7 +1097,10 @@ func streamExternalTextGenerateScenario(
 	}
 
 	// Close open ordered items cleanly.
-	if err := closeOpenTextItem(); err != nil {
+	if err := closeReasoningItem(); err != nil {
+		return failAndStop(err)
+	}
+	if err := closeTextItem(); err != nil {
 		return failAndStop(err)
 	}
 	if err := risk.finish(); err != nil {
@@ -933,7 +1153,7 @@ func executeExternalTextEmbedScenario(
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
 	spec := req.GetSpec().GetTextEmbed()
-	if spec.Dimensions != nil || spec.GetPurpose() != runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_UNSPECIFIED {
+	if spec.GetPurpose() != runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_UNSPECIFIED {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
 	caller, err := scenarioAppAIConfigCaller(ctx, req.GetHead())
@@ -977,12 +1197,33 @@ func executeExternalTextEmbedScenario(
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MODEL_NOT_FOUND)
 	}
 
+	var requestedDimensions *int
+	if spec.Dimensions != nil {
+		if spec.GetDimensions() == 0 {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		v := int(spec.GetDimensions())
+		requestedDimensions = &v
+		expectedDimensions = v
+	} else if intent.Defaults != nil {
+		if rawDim, hasDim := intent.Defaults.GetFields()["dimensions"]; hasDim && rawDim != nil {
+			dim32, ok := defaultInt32(intent.Defaults.GetFields(), "dimensions")
+			if !ok || dim32 <= 0 {
+				return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+			}
+			v := int(dim32)
+			requestedDimensions = &v
+			expectedDimensions = v
+		}
+	}
+
 	embedCapture := &externalexec.EmbedCapture{
 		ModelName:          modelName,
 		ModelDigest:        modelDigest,
 		Inputs:             append([]string(nil), spec.GetInputs()...),
 		Truncate:           false, // V06: never silently truncate embedding inputs
 		ExpectedDimensions: expectedDimensions,
+		Dimensions:         requestedDimensions,
 	}
 	capture := &externalexec.ExternalExecutionCapture{
 		ExecutorID:         resolved.Executor.ExecutorID,
@@ -1070,7 +1311,9 @@ func executeExternalTextEmbedScenario(
 			s.externalExecSvc.InvalidateDiscoveryCache(capture.ExecutorID)
 			return nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_OUTPUT_INVALID, grpcerr.ReasonOptions{Message: "embedding model changed during execution"})
 		}
-		expectedDimensions = liveExpectedDimensions
+		if requestedDimensions == nil {
+			expectedDimensions = liveExpectedDimensions
+		}
 	}
 	vectors := make([]*runtimev1.EmbeddingVector, 0, len(outcome.Vectors))
 	for _, row := range outcome.Vectors {
@@ -1083,6 +1326,20 @@ func executeExternalTextEmbedScenario(
 	}
 	if err := validateEmbeddingOutput(vectors, len(spec.GetInputs()), validateDim); err != nil {
 		return nil, err
+	}
+	if resolved.Endpoint.AdapterKind == externalexec.AdapterOllama &&
+		strings.TrimSpace(outcome.ModelDigest) != "" &&
+		requestedDimensions == nil &&
+		len(vectors) > 0 &&
+		len(vectors[0].GetValues()) > 0 {
+		s.externalExecSvc.RecordObservedOllamaEmbedSnapshot(
+			caller.accountNamespace,
+			capture.ExecutorID,
+			capture.ExecutorGeneration,
+			embedCapture.ModelName,
+			outcome.ModelDigest,
+			uint32(len(vectors[0].GetValues())),
+		)
 	}
 	spaceID, err := externalEmbeddingSpaceID(capture, outcome.ModelDigest, vectors)
 	if err != nil {
@@ -1109,6 +1366,23 @@ func executeExternalTextEmbedScenario(
 	}, nil
 }
 
+func externalReasoningEffortString(effort runtimev1.ReasoningEffort) string {
+	switch effort {
+	case runtimev1.ReasoningEffort_REASONING_EFFORT_MINIMAL:
+		return "minimal"
+	case runtimev1.ReasoningEffort_REASONING_EFFORT_LOW:
+		return "low"
+	case runtimev1.ReasoningEffort_REASONING_EFFORT_MEDIUM:
+		return "medium"
+	case runtimev1.ReasoningEffort_REASONING_EFFORT_HIGH:
+		return "high"
+	case runtimev1.ReasoningEffort_REASONING_EFFORT_MAXIMUM, runtimev1.ReasoningEffort_REASONING_EFFORT_XHIGH:
+		return "max"
+	default:
+		return ""
+	}
+}
+
 func validateExternalReturnedToolCalls(calls []externalexec.TextToolCall, declared map[string]struct{}) error {
 	for _, call := range calls {
 		name := strings.TrimSpace(call.Name)
@@ -1123,20 +1397,26 @@ func validateExternalReturnedToolCalls(calls []externalexec.TextToolCall, declar
 }
 
 func orderedItemsFromExternalTextOutcome(outcome externalexec.TextOutcome) []textbehavior.OrderedItem {
-	items := make([]textbehavior.OrderedItem, 0, 1+len(outcome.ToolCalls))
+	items := make([]textbehavior.OrderedItem, 0, 2+len(outcome.ToolCalls))
+	if outcome.ReasoningText != "" {
+		items = append(items, textbehavior.OrderedItem{
+			Kind: textbehavior.OrderedItemReasoningSummary,
+			Text: outcome.ReasoningText,
+		})
+	}
 	if outcome.Text != "" {
 		items = append(items, textbehavior.OrderedItem{
 			Kind: textbehavior.OrderedItemText,
 			Text: outcome.Text,
 		})
 	}
-	for _, call := range outcome.ToolCalls {
+	for _, tc := range outcome.ToolCalls {
 		items = append(items, textbehavior.OrderedItem{
 			Kind: textbehavior.OrderedItemToolCall,
 			ToolCall: &runtimev1.ToolCall{
-				Id:            call.ID,
-				Name:          call.Name,
-				ArgumentsJson: call.ArgumentsJSON,
+				Id:            tc.ID,
+				Name:          tc.Name,
+				ArgumentsJson: tc.ArgumentsJSON,
 			},
 		})
 	}
@@ -1221,7 +1501,8 @@ func extractSafeExternalDetail(err error, ep externalexec.ResolvedEndpoint) stri
 }
 
 // sanitizeExternalExecError maps external adapter errors into safe gRPC reason
-// errors that NEVER disclose BaseURL, raw IP addresses, or Bearer tokens.
+// errors that NEVER disclose BaseURL, raw IP addresses, or Bearer tokens while
+// preserving sanitized typed ExecutionDiagnostic attribution.
 func sanitizeExternalExecError(err error, ep externalexec.ResolvedEndpoint) error {
 	if err == nil {
 		return nil
@@ -1254,9 +1535,21 @@ func sanitizeExternalExecError(err error, ep externalexec.ResolvedEndpoint) erro
 		}
 	}
 	msg := safeExternalErrorMessage(reason)
-	if safeDetail := extractSafeExternalDetail(err, ep); safeDetail != "" {
-		return grpcerr.WrapWithReasonCode(code, reason, &externalSanitizedDetailError{detail: safeDetail}, grpcerr.ReasonOptions{
-			Message:    safeDetail,
+	safeDetail := extractSafeExternalDetail(err, ep)
+	var cause error
+	if safeDetail != "" {
+		msg = safeDetail
+		cause = &externalSanitizedDetailError{detail: safeDetail}
+	}
+	if diag, hasDiag := aidiagnostic.Extract(err); hasDiag {
+		sanitizedDiag := sanitizeExternalDiagnostic(diag, ep)
+		if !sanitizedDiag.IsZero() {
+			return aidiagnostic.Wrap(code, reason, sanitizedDiag, msg, cause).WithActionHint(actionHint)
+		}
+	}
+	if cause != nil {
+		return grpcerr.WrapWithReasonCode(code, reason, cause, grpcerr.ReasonOptions{
+			Message:    msg,
 			ActionHint: actionHint,
 		})
 	}
@@ -1266,9 +1559,41 @@ func sanitizeExternalExecError(err error, ep externalexec.ResolvedEndpoint) erro
 	})
 }
 
+func sanitizeExternalDiagnostic(diag aidiagnostic.ExecutionDiagnostic, ep externalexec.ResolvedEndpoint) aidiagnostic.ExecutionDiagnostic {
+	sanitized := diag.Normalize()
+	if containsExternalSecretOrOrigin(sanitized.Dialect, ep) {
+		sanitized.Dialect = ""
+	}
+	if containsExternalSecretOrOrigin(sanitized.Field, ep) {
+		sanitized.Field = ""
+	}
+	if containsExternalSecretOrOrigin(sanitized.UpstreamCode, ep) {
+		sanitized.UpstreamCode = ""
+	}
+	if containsExternalSecretOrOrigin(sanitized.UpstreamMessage, ep) {
+		sanitized.UpstreamMessage = ""
+	}
+	return sanitized
+}
+
+var reExternalRawIPv4 = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
+
+func containsRawIPAddress(text string) bool {
+	for _, match := range reExternalRawIPv4.FindAllString(text, -1) {
+		if net.ParseIP(match) != nil {
+			return true
+		}
+	}
+	lower := strings.ToLower(text)
+	return strings.Contains(lower, "[::1]") || strings.Contains(lower, "::ffff:")
+}
+
 func containsExternalSecretOrOrigin(text string, ep externalexec.ResolvedEndpoint) bool {
 	if text == "" {
 		return false
+	}
+	if containsRawIPAddress(text) {
+		return true
 	}
 	lower := strings.ToLower(text)
 	if strings.Contains(lower, "http://") || strings.Contains(lower, "https://") ||

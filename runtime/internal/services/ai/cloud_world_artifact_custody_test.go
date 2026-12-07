@@ -17,10 +17,12 @@ import (
 func cloudWorldArtifactFixture(t *testing.T) (managedCloudScenarioTestFixture, context.Context) {
 	t.Helper()
 	f := newManagedCloudScenarioTestFixture(t, "worldlabs", "marble-1.1", "https://api.worldlabs.ai", Config{})
-	intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
-	intent.CapabilityContract = "world.generate"
-	intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{
-		ImplementationId: "worldlabs", DriverId: "nimillm", DriverDialect: "worldlabs",
+	intent := &runtimev1.AIConfigCapabilityIntent{
+		CapabilityContract: "world.generate",
+		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+			ConnectorRef: f.connectorID,
+			Target:       cloudModelTargetForDescriptor(f.descriptor, "world.generate"),
+		}},
 	}
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("nimi.realm-persona-studio", intent)); err != nil {
 		t.Fatal(err)
@@ -48,7 +50,11 @@ func TestWorldOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.
 	owner := &runtimeartifact.ArtifactOwner{SubjectUserID: "user-001", RegisteredAppSubject: "protected-app-principal", AppID: "nimi.realm-persona-studio"}
 	putImageArtifactRecordForTest(t, f.service, "owned-image", owner, "image/png", payload)
 	response, err := f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_WorldGenerate{
-		WorldGenerate: &runtimev1.LocalAppWorldGenerateJobSpec{Image: &runtimev1.WorldGenerateOwnedImageInput{ArtifactId: "owned-image", Projection: runtimev1.WorldImageProjection_WORLD_IMAGE_PROJECTION_ORDINARY}},
+		WorldGenerate: &runtimev1.WorldGenerateScenarioSpec{
+			Inputs: []*runtimev1.MediaInputItem{
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "owned-image"),
+			},
+		},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -59,14 +65,20 @@ func TestWorldOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.
 	if !ok || assembly == nil {
 		t.Fatal("Job lacks durable Cloud capture")
 	}
-	if got := assembly.ImageReference; got == nil || got.ArtifactID != "owned-image" || len(got.Bytes) != 0 || got.JobBodyID == "" || got.SizeBytes != int64(len(payload)) || got.MIMEType != "image/png" {
-		t.Fatalf("image capture=%+v", got)
+	refs := cloudInputsForSlot(assembly, cloudSlotImageReference)
+	if len(refs) != 1 || refs[0].ArtifactID != "owned-image" || refs[0].MIMEType != "image/png" || refs[0].CustodyBodyID == "" {
+		t.Fatalf("image capture=%+v", refs)
 	}
-	if gotBytes := readCapturedJobBodyBytesForTest(t, f.service, jobID, assembly.ImageReference); string(gotBytes) != string(payload) {
-		t.Fatal("JobBodyStore World image content mismatch")
+	media, err := f.service.openResolvedAssemblyMedia(jobID, "cloud", assembly.Inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capturedBytes, err := media.Bytes(context.Background(), refs[0])
+	if err != nil || string(capturedBytes) != string(payload) {
+		t.Fatalf("image capture bytes err=%v", err)
 	}
 	// The input custody store no longer has the original record. Rehydrating the
-	// execution must use the durable snapshot, never look up mutable input truth.
+	// execution must use the durable JobBodyStore snapshot, never look up mutable input truth.
 	if err := f.service.runtimeArtifacts.Delete("owned-image"); err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +100,7 @@ func TestWorldOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, ok := reopened.cloudResolvedAssembly(response.GetJob().GetJobId())
+	retained, ok := reopened.cloudResolvedAssembly(jobID)
 	if !ok {
 		t.Fatal("reopened Job missing")
 	}
@@ -97,19 +109,22 @@ func TestWorldOwnedImageCaptureSurvivesOriginalRemovalAndStoreReopen(t *testing.
 		t.Fatal(err)
 	}
 	missing := *retained
-	missing.ImageReference = nil
+	missing.Inputs = nil
 	if _, err := f.service.cloudMediaEffectiveInputsFromResolvedAssembly(&missing); err == nil {
 		t.Fatal("missing durable World capture was admitted")
 	}
-	if len(effective.resolvedAssembly.ImageReference.Bytes) != 0 || effective.resolvedAssembly.ImageReference.JobBodyID != assembly.ImageReference.JobBodyID {
-		t.Fatal("reopened metadata changed")
+	reopenedMedia, err := f.service.openResolvedAssemblyMedia(jobID, "cloud", effective.resolvedAssembly.Inputs, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if gotBytes := readCapturedJobBodyBytesForTest(t, f.service, jobID, effective.resolvedAssembly.ImageReference); string(gotBytes) != string(payload) {
-		t.Fatal("reopened JobBodyStore content changed")
+	gotBytes, err := reopenedMedia.Bytes(context.Background(), refs[0])
+	if err != nil || string(gotBytes) != string(payload) {
+		t.Fatalf("reopened content changed: err=%v", err)
 	}
-	effective.resolvedAssembly.ImageReference.JobBodyID = "tampered-world-body"
-	if retained.ImageReference.JobBodyID != assembly.ImageReference.JobBodyID {
-		t.Fatal("restored metadata aliases stored capture")
+	gotBytes[0] ^= 0xff
+	gotBytesAgain, err := reopenedMedia.Bytes(context.Background(), refs[0])
+	if err != nil || string(gotBytesAgain) != string(payload) {
+		t.Fatalf("restored content aliases stored capture: err=%v", err)
 	}
 	closeOnce(host.release)
 	terminal := waitForScenarioJobTerminalForLocalTextTest(t, f.service, response.GetJob().GetJobId())
@@ -149,7 +164,11 @@ func TestWorldOwnedImageRejectsForeignAndWrongMimeBeforeJob(t *testing.T) {
 		{"truncated-image", codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH},
 	} {
 		response, err := f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_WorldGenerate{
-			WorldGenerate: &runtimev1.LocalAppWorldGenerateJobSpec{Image: &runtimev1.WorldGenerateOwnedImageInput{ArtifactId: tc.id, Projection: runtimev1.WorldImageProjection_WORLD_IMAGE_PROJECTION_ORDINARY}},
+			WorldGenerate: &runtimev1.WorldGenerateScenarioSpec{
+				Inputs: []*runtimev1.MediaInputItem{
+					mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, tc.id),
+				},
+			},
 		}})
 		if response != nil {
 			t.Fatalf("rejected image returned Job: %v", response)
@@ -168,7 +187,11 @@ func TestWorldOwnedImageCancellationWaitsForTransportExitWithoutLateArtifacts(t 
 	t.Cleanup(func() { closeOnce(host.allowCancelExit) })
 	owner := &runtimeartifact.ArtifactOwner{SubjectUserID: "user-001", RegisteredAppSubject: "protected-app-principal", AppID: "nimi.realm-persona-studio"}
 	putImageArtifactRecordForTest(t, f.service, "owned-image", owner, "image/png", l1CarrierPNGBytes(t))
-	submitted, err := f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_WorldGenerate{WorldGenerate: &runtimev1.LocalAppWorldGenerateJobSpec{Image: &runtimev1.WorldGenerateOwnedImageInput{ArtifactId: "owned-image", Projection: runtimev1.WorldImageProjection_WORLD_IMAGE_PROJECTION_ORDINARY}}}})
+	submitted, err := f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_WorldGenerate{WorldGenerate: &runtimev1.WorldGenerateScenarioSpec{
+		Inputs: []*runtimev1.MediaInputItem{
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "owned-image"),
+		},
+	}}})
 	if err != nil {
 		t.Fatal(err)
 	}

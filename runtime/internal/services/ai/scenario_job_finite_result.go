@@ -25,7 +25,7 @@ func (s *Service) retainFiniteScenarioResult(ctx context.Context, jobID string, 
 	if !ok {
 		return fmt.Errorf("finite response body owner unavailable")
 	}
-	result := nimillm.CloneNativeTaskObservation(&nimillm.NativeTaskObservation{Artifacts: artifacts, Usage: usage})
+	result := (&nimillm.AsyncTaskObservation{State: nimillm.AsyncTaskStateSucceeded, Artifacts: artifacts, Usage: usage}).Clone()
 	for i, artifact := range result.Artifacts {
 		if artifact == nil || artifact.GetMimeType() == "" || (len(artifact.GetBytes()) == 0 && artifact.GetUri() == "") || (len(artifact.GetBytes()) > 0 && artifact.GetUri() != "") {
 			return fmt.Errorf("finite response artifact is invalid")

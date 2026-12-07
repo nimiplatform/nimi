@@ -19,17 +19,18 @@ func TestWan27ImageVideoAudioToggleFailsBeforeJobPublication(t *testing.T) {
 	defer server.Close()
 	f := newManagedCloudScenarioTestFixture(t, "dashscope", "wan2.7-i2v", server.URL, Config{AllowLoopbackEndpoint: true})
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.lab", "user-001"), "video.generate", f.targetRef)
-	for _, audio := range []bool{false, true} {
+	for _, cameraFixed := range []bool{false, true} {
 		response, err := f.service.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
 			Head: &runtimev1.ScenarioRequestHead{AppId: "nimi.lab", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
 			Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
-				Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME, Prompt: "A gentle pan.",
-				Content: []*runtimev1.VideoContentItem{{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_IMAGE_URL, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME, ImageUrl: &runtimev1.VideoContentImageURL{Url: "https://media.example.test/frame.png"}}},
-				Options: &runtimev1.VideoGenerationOptions{GenerateAudio: &audio},
+				Mode:    runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME,
+				Prompt:  "A gentle pan.",
+				Inputs:  []*runtimev1.MediaInputItem{mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://media.example.test/frame.png")},
+				Options: &runtimev1.VideoGenerationOptions{CameraFixed: &cameraFixed},
 			}}},
 		})
 		if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED || response != nil || calls.Load() != 0 {
-			t.Fatalf("unsupported audio toggle published/dispatched: response=%v calls=%d err=%v", response, calls.Load(), err)
+			t.Fatalf("unsupported dashscope.video option published/dispatched: response=%v calls=%d err=%v", response, calls.Load(), err)
 		}
 	}
 }
@@ -45,9 +46,9 @@ func TestWan27TextVideoDeadlineFailsBeforePublication(t *testing.T) {
 		response, err := f.service.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
 			Head: &runtimev1.ScenarioRequestHead{AppId: "nimi.lab", SubjectUserId: "user-001", TimeoutMs: ms}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
 			Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
+				Prompt:  "A cup.",
 				Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
-				Content: []*runtimev1.VideoContentItem{{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT, Text: "A cup."}},
-				Options: &runtimev1.VideoGenerationOptions{DurationSec: &duration, Resolution: "720P"},
+				Options: &runtimev1.VideoGenerationOptions{DurationSeconds: &duration, Resolution: "720P"},
 			}}},
 		})
 		if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED || response != nil || calls.Load() != 0 {
@@ -91,7 +92,7 @@ func TestWan27TextVideoQueueDoesNotStartProviderObservation(t *testing.T) {
 	}()
 	submitted, err := f.service.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
 		Head: &runtimev1.ScenarioRequestHead{AppId: "nimi.lab", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
-		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "A cup.", Options: &runtimev1.VideoGenerationOptions{DurationSec: testInt32(2), Resolution: "720P"}}}},
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "A cup.", Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(2), Resolution: "720P"}}}},
 	})
 	if err != nil {
 		t.Fatal(err)

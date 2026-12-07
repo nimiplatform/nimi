@@ -15,11 +15,12 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/riskcontrol"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
@@ -45,14 +46,65 @@ func syntheticRiskPEM(t *testing.T) string {
 }
 
 type riskRemoteHost struct {
-	fn func(context.Context, func(textbehavior.OrderedDelta) error) (capabilitydriver.CloudTextTransportResponse, error)
+	fn func(context.Context, func(textbehavior.OrderedDelta) error) (cloudTextResult, error)
 }
 
-func (h riskRemoteHost) ExecuteText(ctx context.Context, _ connector.ConnectorRecord, _ capabilitydriver.CloudTextTarget, _ *capabilitydriver.CloudTextMappedRequest, _ remoteexecution.TextDispatchAudit) (capabilitydriver.CloudTextTransportResponse, error) {
-	return h.fn(ctx, nil)
+func (h riskRemoteHost) ExecuteText(ctx context.Context, _ connector.ConnectorRecord, _ remoteexecution.CloudDialectTarget, _ *nimillm.TextRequest, _ mediacustody.ResolvedMedia, _ remoteexecution.TextDispatchAudit) (*nimillm.TextResponse, error) {
+	res, err := h.fn(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	var textBuf strings.Builder
+	var toolCalls []nimillm.TextToolCall
+	for _, item := range res.Items {
+		switch item.Kind {
+		case textbehavior.OrderedItemText:
+			textBuf.WriteString(item.Text)
+		case textbehavior.OrderedItemToolCall:
+			if item.ToolCall != nil {
+				toolCalls = append(toolCalls, nimillm.TextToolCall{
+					ID:            item.ToolCall.GetId(),
+					Name:          item.ToolCall.GetName(),
+					ArgumentsJSON: item.ToolCall.GetArgumentsJson(),
+				})
+			}
+		}
+	}
+	return &nimillm.TextResponse{
+		Text:         textBuf.String(),
+		ToolCalls:    toolCalls,
+		FinishReason: res.FinishReason,
+		Usage:        res.Usage,
+	}, nil
 }
-func (h riskRemoteHost) StreamText(ctx context.Context, _ connector.ConnectorRecord, _ capabilitydriver.CloudTextTarget, _ *capabilitydriver.CloudTextMappedRequest, emit func(textbehavior.OrderedDelta) error, _ remoteexecution.TextDispatchAudit) (capabilitydriver.CloudTextTransportResponse, error) {
-	return h.fn(ctx, emit)
+
+func (h riskRemoteHost) StreamText(ctx context.Context, _ connector.ConnectorRecord, _ remoteexecution.CloudDialectTarget, _ *nimillm.TextRequest, _ mediacustody.ResolvedMedia, emit nimillm.TextStreamEmitter, _ remoteexecution.TextDispatchAudit) error {
+	res, err := h.fn(ctx, func(d textbehavior.OrderedDelta) error {
+		switch d.Kind {
+		case textbehavior.OrderedItemText:
+			if d.Text != "" || d.ItemCompleted {
+				return emit.Emit(nimillm.TextStreamDelta{TextDelta: d.Text, TextCompleted: d.ItemCompleted})
+			}
+			return nil
+		case textbehavior.OrderedItemToolCall:
+			if d.ToolCall != nil {
+				return emit.Emit(nimillm.TextStreamDelta{
+					ToolCallIndex:          int(d.ItemIndex),
+					ToolCallID:             d.ToolCall.GetId(),
+					ToolCallName:           d.ToolCall.GetName(),
+					ToolCallArgumentsDelta: d.ToolCall.GetArgumentsJson(),
+					ToolCallCompleted:      d.ItemCompleted,
+				})
+			}
+			return nil
+		default:
+			return nil
+		}
+	})
+	if err != nil {
+		return err
+	}
+	return emit.Emit(nimillm.TextStreamDelta{FinishReason: res.FinishReason, Usage: res.Usage})
 }
 
 func riskService(t *testing.T, cloud bool) (*Service, context.Context, *runtimev1.ExecuteScenarioRequest) {
@@ -105,9 +157,9 @@ func TestTextRiskInputBeforeJobDispatchAndMaterialization(t *testing.T) {
 						return localexecution.TextResult{Text: "local ok", FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP}, nil
 					},
 				})
-				s.SetRemoteTextExecutionHost(riskRemoteHost{fn: func(context.Context, func(textbehavior.OrderedDelta) error) (capabilitydriver.CloudTextTransportResponse, error) {
+				s.SetRemoteTextExecutionHost(riskRemoteHost{fn: func(context.Context, func(textbehavior.OrderedDelta) error) (cloudTextResult, error) {
 					called = true
-					return capabilitydriver.CloudTextTransportResponse{}, errors.New("unexpected dispatch")
+					return cloudTextResult{}, errors.New("unexpected dispatch")
 				}})
 				spec := req.Spec.GetTextGenerate()
 				spec.Input = []*runtimev1.ChatMessage{{Role: "user", Content: "analyze locally " + syntheticRiskPEM(t)}}
@@ -189,14 +241,14 @@ func TestTextRiskOutputOwners(t *testing.T) {
 				token := syntheticRiskToken()
 				text := token
 				var backendCanceled bool
-				fn := func(backend context.Context, emit func(textbehavior.OrderedDelta) error) (capabilitydriver.CloudTextTransportResponse, error) {
+				fn := func(backend context.Context, emit func(textbehavior.OrderedDelta) error) (cloudTextResult, error) {
 					if mode == "final-pem" {
 						text = syntheticRiskPEM(t)
 					}
 					if mode == "normal" {
 						text = strings.Repeat("normal 中文 ", 8) + token + "long_identifier"
 					}
-					result := capabilitydriver.CloudTextTransportResponse{Items: []textbehavior.OrderedItem{{Kind: textbehavior.OrderedItemText, Text: text}}, FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP, Usage: &runtimev1.UsageStats{InputTokens: 4, OutputTokens: 7}}
+					result := cloudTextResult{Items: []textbehavior.OrderedItem{{Kind: textbehavior.OrderedItemText, Text: text}}, FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP, Usage: &runtimev1.UsageStats{InputTokens: 4, OutputTokens: 7}}
 					if emit == nil {
 						return result, nil
 					}
@@ -222,7 +274,7 @@ func TestTextRiskOutputOwners(t *testing.T) {
 						if err := emit(d); err != nil {
 							backendCanceled = backend.Err() != nil
 							// Exercise a Host that rewrites callback errors after cancellation.
-							return capabilitydriver.CloudTextTransportResponse{}, context.Canceled
+							return cloudTextResult{}, context.Canceled
 						}
 						if i == 0 && mode != "tool" && len(out.events) < 2 {
 							t.Fatal("normal first delta waited for backend completion")
@@ -379,7 +431,7 @@ func TestTextRiskExternalCancelAndBackendFailureDoNotBecomeContentRefusal(t *tes
 			s, ctx, req := riskService(t, true)
 			ctx, cancel := context.WithCancel(ctx)
 			defer cancel()
-			fn := func(_ context.Context, emit func(textbehavior.OrderedDelta) error) (capabilitydriver.CloudTextTransportResponse, error) {
+			fn := func(_ context.Context, emit func(textbehavior.OrderedDelta) error) (cloudTextResult, error) {
 				text := syntheticRiskToken()
 				if external {
 					text += " "
@@ -390,12 +442,12 @@ func TestTextRiskExternalCancelAndBackendFailureDoNotBecomeContentRefusal(t *tes
 						t.Fatal("expected content hit before external race")
 					}
 					cancel()
-					return capabilitydriver.CloudTextTransportResponse{}, context.Canceled
+					return cloudTextResult{}, context.Canceled
 				}
 				if err != nil {
 					t.Fatal("open block tail incorrectly completed")
 				}
-				return capabilitydriver.CloudTextTransportResponse{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+				return cloudTextResult{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 			}
 			s.SetRemoteTextExecutionHost(riskRemoteHost{fn: fn})
 			out := &mockScenarioEventStream{ctx: ctx}
@@ -441,6 +493,74 @@ func TestTextRiskFormalAppLocalAllowsAndCloudBlocks(t *testing.T) {
 		if len(out.events) == 0 || out.events[len(out.events)-1].GetCompleted() == nil {
 			t.Fatalf("pure-local formal App turn did not complete (input=%v): %v", input, out.events)
 		}
+	}
+
+	// Cloud formal App turns MUST still block outbound secret/PAT material on
+	// both input capture and streamed output delivery.
+	for _, input := range []bool{false, true} {
+		f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-4o-mini", "https://api.openai.com/v1", Config{})
+		// Rebind the fixture Connector to the formal App caller account ("account-1")
+		// and configure the App's text.generate Cloud intent.
+		rec, found, err := f.service.connStore.Get(f.connectorID)
+		if err != nil || !found {
+			t.Fatalf("load cloud fixture connector: found=%v err=%v", found, err)
+		}
+		rec.ConnectorID = "conn-formal-app-dlp"
+		rec.OwnerID = "account-1"
+		if _, err := f.service.connStore.Create(rec, "test-key"); err != nil {
+			t.Fatalf("create account-1 connector: %v", err)
+		}
+		target := cloudModelTargetForDescriptor(f.descriptor, "text.generate")
+		if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "account-1", &runtimev1.AIConfig{
+			Owner: derivedAppAIConfigOwner("nimi.realm-persona-studio"),
+			Capabilities: []*runtimev1.AIConfigCapabilityIntent{{
+				CapabilityContract: "text.generate",
+				Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+					ConnectorRef: rec.ConnectorID,
+					Target:       target,
+				}},
+			}},
+		}); err != nil {
+			t.Fatalf("overwrite Cloud formal App AIConfig: %v", err)
+		}
+		called := false
+		f.service.SetRemoteTextExecutionHost(riskRemoteHost{fn: func(_ context.Context, emit func(textbehavior.OrderedDelta) error) (cloudTextResult, error) {
+			called = true
+			if emit != nil {
+				if err := emit(textbehavior.OrderedDelta{Kind: textbehavior.OrderedItemText, Text: syntheticRiskToken() + " "}); err != nil {
+					return cloudTextResult{}, err
+				}
+			}
+			return cloudTextResult{Items: []textbehavior.OrderedItem{{Kind: textbehavior.OrderedItemText, Text: syntheticRiskToken()}}, FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP}, nil
+		}})
+		req := &runtimev1.StreamLocalAppTextTurnRequest{
+			Messages:  []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Create a persona."}},
+			MaxTokens: testInt32(512),
+		}
+		if input {
+			req.Messages[0].Text = syntheticRiskToken()
+		}
+		out := &mockLocalAppTextTurnStream{ctx: localAppTextTurnContext()}
+		err = f.service.StreamLocalAppTextTurn(req, out)
+		if input {
+			assertContentRefusal(t, err)
+			if called || len(out.events) != 0 {
+				t.Fatalf("Cloud formal App input refusal dispatched or emitted events: called=%v events=%v", called, out.events)
+			}
+		} else {
+			if err != nil {
+				t.Fatalf("Cloud formal App output refusal returned RPC error instead of FAILED stream event: %v", err)
+			}
+			if len(out.events) == 0 || out.events[len(out.events)-1].GetFailed().GetReasonCode() != runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED {
+				t.Fatalf("Cloud formal App output refusal events = %v, want terminal FAILED/AI_CONTENT_FILTER_BLOCKED", out.events)
+			}
+			for _, ev := range out.events {
+				if ev.GetCompleted() != nil {
+					t.Fatalf("Cloud formal App output refusal emitted COMPLETED: %v", out.events)
+				}
+			}
+		}
+		assertRiskJob(t, f.service)
 	}
 
 	// Same-host external executors (e.g. local Ollama) map to ScopeLocal; LAN/Cloud map to ScopeOutbound.
@@ -533,21 +653,11 @@ func TestTextRiskStructuredOutputJSONDecoding(t *testing.T) {
 		}
 		f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-6.1-terra", "https://api.openai.com/v1", Config{})
 		req.Head = &runtimev1.ScenarioRequestHead{AppId: "app.risk", SubjectUserId: "user-001"}
-		target, _ := structpb.NewStruct(map[string]any{
-			"provider":             "openai",
-			"providerModelId":      "gpt-6.1-terra",
-			"remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId(),
-		})
 		cloudCtx := executionintent.WithIntent(scenarioJobUserContext("app.risk", "user-001"), executionintent.Intent{
 			CapabilityContract: "text.generate",
 			Route:              runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
 			ConnectorRef:       f.connectorID,
-			CloudImplementation: &runtimev1.CapabilityImplementationIdentity{
-				ImplementationId: "openai",
-				DriverId:         "nimillm",
-				DriverDialect:    "openai",
-			},
-			ProviderModelTarget: target,
+			CloudModelTarget:   cloudModelTargetForDescriptor(f.descriptor, "text.generate"),
 		})
 		return f.service, cloudCtx, req
 	}
@@ -569,8 +679,8 @@ func TestTextRiskStructuredOutputJSONDecoding(t *testing.T) {
 								t.Fatalf("plain text joined independent items: %v", err)
 							}
 						}
-						fn := func(_ context.Context, emit func(textbehavior.OrderedDelta) error) (capabilitydriver.CloudTextTransportResponse, error) {
-							result := capabilitydriver.CloudTextTransportResponse{
+						fn := func(_ context.Context, emit func(textbehavior.OrderedDelta) error) (cloudTextResult, error) {
+							result := cloudTextResult{
 								Items:        items,
 								FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP,
 								Usage:        &runtimev1.UsageStats{InputTokens: 5, OutputTokens: 9},
@@ -583,7 +693,7 @@ func TestTextRiskStructuredOutputJSONDecoding(t *testing.T) {
 										{Kind: item.Kind, ItemIndex: uint32(i), Text: item.Text[split:], ItemCompleted: true},
 									} {
 										if err := emit(delta); err != nil {
-											return capabilitydriver.CloudTextTransportResponse{}, err
+											return cloudTextResult{}, err
 										}
 									}
 								}

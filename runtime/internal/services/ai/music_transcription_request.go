@@ -4,6 +4,7 @@ import (
 	"sort"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
@@ -13,10 +14,11 @@ func validateMusicTranscriptionSpec(spec *runtimev1.MusicTranscribeScenarioSpec)
 	invalid := func() error {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
-	if spec == nil || !localAppBoundedIdentifier(spec.GetSourceAudio().GetArtifactId()) || len(spec.GetRequestedFormats()) < 1 || len(spec.GetRequestedFormats()) > 3 || len(spec.GetRequestedParts()) < 1 || len(spec.GetRequestedParts()) > 4 {
+	source := capabilitydriver.MusicTranscribeSourceInput(spec)
+	if spec == nil || !localAppBoundedIdentifier(source.GetRef().GetArtifactId()) || len(spec.GetRequestedFormats()) < 1 || len(spec.GetRequestedFormats()) > 3 || len(spec.GetRequestedParts()) < 1 || len(spec.GetRequestedParts()) > 4 {
 		return invalid()
 	}
-	if r := spec.GetSourceAudio().GetRange(); r != nil && (r.GetEndFrame() <= r.GetStartFrame() || r.GetEndFrame() > 96000*600) {
+	if r := source.GetAttributes().GetAudioRange(); r != nil && (r.GetEndFrame() <= r.GetStartFrame() || r.GetEndFrame() > 96000*600) {
 		return invalid()
 	}
 	formats := map[runtimev1.MusicTranscriptionFormat]bool{}

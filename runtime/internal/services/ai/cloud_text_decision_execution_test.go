@@ -84,8 +84,7 @@ type cloudDecideHarness struct {
 	server  *httptest.Server
 	ctx     context.Context
 	calls   *atomic.Int32
-	target  *structpb.Struct
-	impl    *runtimev1.CapabilityImplementationIdentity
+	target  *runtimev1.CloudModelTarget
 }
 
 func newCloudDecideHarness(t *testing.T, handler http.HandlerFunc) cloudDecideHarness {
@@ -101,14 +100,14 @@ func newCloudDecideHarness(t *testing.T, handler http.HandlerFunc) cloudDecideHa
 		AllowLoopbackEndpoint: true,
 	})
 	harness := cloudDecideHarness{fixture: fixture, server: server, ctx: scenarioJobUserContext(cloudDecideAppID, cloudDecideUserID), calls: calls}
-	harness.impl, harness.target = harness.targetOption(t, fixture.connectorID)
-	harness.commit(t, fixture.connectorID, harness.impl, harness.target, nil)
+	harness.target = harness.targetOption(t, fixture.connectorID)
+	harness.commit(t, fixture.connectorID, harness.target, nil)
 	return harness
 }
 
 // targetOption uses the public AIConfig option projection, so the committed
 // identity is exactly what Desktop would offer for a TypeSafe Connector.
-func (h cloudDecideHarness) targetOption(t *testing.T, connectorRef string) (*runtimev1.CapabilityImplementationIdentity, *structpb.Struct) {
+func (h cloudDecideHarness) targetOption(t *testing.T, connectorRef string) *runtimev1.CloudModelTarget {
 	t.Helper()
 	options, _, err := connector.ListAIConfigCloudTargetOptions(context.Background(), h.fixture.service.connStore, h.fixture.service.speechCatalog, cloudDecideUserID, "text.decide", connectorRef, "", 100)
 	if err != nil {
@@ -118,26 +117,25 @@ func (h cloudDecideHarness) targetOption(t *testing.T, connectorRef string) (*ru
 		t.Fatalf("TypeSafe text.decide targets = %d, want jev-1.13.0, jev-1.14.0, jev-latest and jev-preview", len(options))
 	}
 	for _, option := range options {
-		if option.ProviderTarget.GetFields()["providerModelId"].GetStringValue() != cloudDecideModel {
+		if option.Target.GetModelId() != cloudDecideModel {
 			continue
 		}
-		want := &runtimev1.CapabilityImplementationIdentity{ImplementationId: "typesafe", DriverId: "nimillm", DriverDialect: "typesafe"}
-		if !proto.Equal(option.Implementation, want) {
-			t.Fatalf("AIConfig implementation = %v, want %v", option.Implementation, want)
+		if option.Target.GetProvider() != "typesafe" {
+			t.Fatalf("AIConfig target = %v", option.Target)
 		}
-		return option.Implementation, option.ProviderTarget
+		return option.Target
 	}
 	t.Fatalf("no %s target option", cloudDecideModel)
-	return nil, nil
+	return nil
 }
 
-func (h cloudDecideHarness) commit(t *testing.T, connectorRef string, implementation *runtimev1.CapabilityImplementationIdentity, target *structpb.Struct, defaults *structpb.Struct) {
+func (h cloudDecideHarness) commit(t *testing.T, connectorRef string, target *runtimev1.CloudModelTarget, defaults *structpb.Struct) {
 	t.Helper()
 	config := appAIConfig(cloudDecideAppID, &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.decide",
 		Defaults:           defaults,
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-			ConnectorRef: connectorRef, Implementation: implementation, ProviderModelTarget: target,
+			ConnectorRef: connectorRef, Target: target,
 		}},
 	})
 	if err := overwriteAIConfigStoreForTest(h.ctx, h.fixture.service.aiConfigStore, cloudDecideUserID, config); err != nil {
@@ -193,12 +191,8 @@ func TestCloudTextDecisionExecutesThroughCapturedImmediateJob(t *testing.T) {
 	})
 	store, _ := newDurableScenarioJobStoreForFailureTest(t)
 	harness.fixture.service.scenarioJobs = store
-	if _, _, err := connector.ValidateAIConfigCloudSelection(
-		harness.fixture.service.connStore, harness.fixture.service.speechCatalog, cloudDecideUserID, "text.decide", harness.impl,
-		connector.RemoteModelCatalogRef{
-			ConnectorID: harness.fixture.connectorID, Provider: "typesafe", ProviderModelID: cloudDecideModel,
-			RemoteModelCatalogID: harness.target.GetFields()["remoteModelCatalogId"].GetStringValue(),
-		},
+	if _, err := connector.ValidateAIConfigCloudSelection(
+		harness.fixture.service.connStore, harness.fixture.service.speechCatalog, cloudDecideUserID, "text.decide", harness.fixture.connectorID, harness.target,
 	); err != nil {
 		t.Fatalf("AIConfig commit validation rejected the TypeSafe target: %v", err)
 	}
@@ -244,7 +238,7 @@ func TestCloudTextDecisionMapsProviderFailuresWithoutRetryOrSuccess(t *testing.T
 		http.StatusUnprocessableEntity: runtimev1.ReasonCode_AI_INPUT_INVALID,
 		http.StatusTooManyRequests:     runtimev1.ReasonCode_AI_PROVIDER_RATE_LIMITED,
 		529:                            runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE,
-		http.StatusInternalServerError: runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE,
+		http.StatusInternalServerError: runtimev1.ReasonCode_AI_PROVIDER_INTERNAL,
 	} {
 		t.Run(strconv.Itoa(statusCode), func(t *testing.T) {
 			harness := newCloudDecideHarness(t, func(w http.ResponseWriter, _ *http.Request) {
@@ -302,7 +296,7 @@ func TestCloudTextDecisionLogsOnlyTheClassOfAFailureBeforeAnyProviderStatus(t *t
 	line, _, err = logged(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	})
-	requireCloudDecideReason(t, err, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	requireCloudDecideReason(t, err, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL)
 	if line != "" {
 		t.Fatalf("provider status logged as a transport failure: %q", line)
 	}
@@ -396,8 +390,8 @@ func TestCloudTextDecisionRejectsMissingCredentialOrTargetBeforeDispatch(t *test
 		if err != nil {
 			t.Fatal(err)
 		}
-		implementation, target := harness.targetOption(t, record.ConnectorID)
-		harness.commit(t, record.ConnectorID, implementation, target, nil)
+		target := harness.targetOption(t, record.ConnectorID)
+		harness.commit(t, record.ConnectorID, target, nil)
 		_, err = harness.execute(harness.ctx, 10_000)
 		requireCloudDecideReason(t, err, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
 		if harness.calls.Load() != 0 || len(harness.jobs()) != 0 {
@@ -406,20 +400,20 @@ func TestCloudTextDecisionRejectsMissingCredentialOrTargetBeforeDispatch(t *test
 	})
 	t.Run("incomplete target", func(t *testing.T) {
 		harness := newCloudDecideHarness(t, func(http.ResponseWriter, *http.Request) {})
-		target, _ := structpb.NewStruct(map[string]any{"provider": "typesafe", "providerModelId": cloudDecideModel})
+		target := &runtimev1.CloudModelTarget{Provider: "typesafe", ModelId: cloudDecideModel}
 		incomplete := appAIConfig(cloudDecideAppID, &runtimev1.AIConfigCapabilityIntent{
 			CapabilityContract: "text.decide",
 			Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-				ConnectorRef: harness.fixture.connectorID, Implementation: harness.impl, ProviderModelTarget: target,
+				ConnectorRef: harness.fixture.connectorID, Target: target,
 			}},
 		})
 		if err := overwriteAIConfigStoreForTest(harness.ctx, harness.fixture.service.aiConfigStore, cloudDecideUserID, incomplete); err == nil {
-			t.Fatal("AIConfig committed a target without remoteModelCatalogId")
+			t.Fatal("AIConfig committed a target without target_source")
 		}
 		// An already-captured incomplete intent must still fail before dispatch.
 		ctx := executionintent.WithIntent(harness.ctx, executionintent.Intent{
 			CapabilityContract: "text.decide", Route: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
-			ConnectorRef: harness.fixture.connectorID, CloudImplementation: harness.impl, ProviderModelTarget: target,
+			ConnectorRef: harness.fixture.connectorID, CloudModelTarget: target,
 		})
 		_, err := harness.execute(ctx, 10_000)
 		requireCloudDecideReason(t, err, runtimev1.ReasonCode_AI_CONFIG_INVALID)
@@ -430,7 +424,7 @@ func TestCloudTextDecisionRejectsMissingCredentialOrTargetBeforeDispatch(t *test
 	t.Run("unsupported defaults", func(t *testing.T) {
 		harness := newCloudDecideHarness(t, func(http.ResponseWriter, *http.Request) {})
 		defaults, _ := structpb.NewStruct(map[string]any{"temperature": 0.2})
-		harness.commit(t, harness.fixture.connectorID, harness.impl, harness.target, defaults)
+		harness.commit(t, harness.fixture.connectorID, harness.target, defaults)
 		_, err := harness.execute(harness.ctx, 10_000)
 		requireCloudDecideReason(t, err, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 		if harness.calls.Load() != 0 || len(harness.jobs()) != 0 {

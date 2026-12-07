@@ -232,7 +232,7 @@ func TestScenarioJobStoreFailedTransitionProjectsStableReason(t *testing.T) {
 		func(job *runtimev1.ScenarioJob) {
 			job.ReasonCode = runtimev1.ReasonCode_AI_OUTPUT_INVALID
 			job.ReasonDetail = ""
-			job.ReasonMetadata = nil
+			job.Diagnostic = nil
 		},
 	)
 	if err != nil || !ok {
@@ -241,9 +241,8 @@ func TestScenarioJobStoreFailedTransitionProjectsStableReason(t *testing.T) {
 	if failed.GetReasonDetail() != "provider returned invalid output" {
 		t.Fatalf("failed reason detail=%q", failed.GetReasonDetail())
 	}
-	metadata := failed.GetReasonMetadata().AsMap()
-	if metadata["action_hint"] != "inspect_reason_code_and_retry_with_corrected_request" {
-		t.Fatalf("failed reason metadata=%v", metadata)
+	if failed.GetDiagnostic() == nil || failed.GetDiagnostic().GetLayer() != runtimev1.RejectionLayer_REJECTION_LAYER_WIRE_DECODE {
+		t.Fatalf("failed diagnostic=%+v", failed.GetDiagnostic())
 	}
 }
 

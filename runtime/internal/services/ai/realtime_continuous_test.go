@@ -8,32 +8,34 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
+	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func continuousServiceFixture(t *testing.T) (*Service, *realtimeSessionRecord, *realtimeTestProvider, context.Context, map[string]any) {
 	t.Helper()
-	raw, _ := structpb.NewStruct(map[string]any{"provider": "openai", "providerModelId": capabilitydriver.OpenAILiveModel, "remoteModelCatalogId": "catalog-live"})
-	driver, target, err := capabilitydriver.NewProductionCloudRealtimeRegistry().Resolve(capabilitydriver.Identity{ImplementationID: "cloud.realtime.interact.openai", DriverID: "nimi.runtime.driver.openai", DriverDialect: "openai/realtime/v1"}, raw)
+	const openAILiveModel = "gpt-live-2026-07-01"
+	dialect, err := connector.CloudDialectRegistry().ResolveRealtime(nimillm.DialectOpenAILiveWS)
 	if err != nil {
 		t.Fatal(err)
 	}
+	target := nimillm.DialectTarget{Provider: "openai", ModelID: openAILiveModel}
 	format := &runtimev1.AiRealtimeAudioFormat{Codec: runtimev1.AiRealtimeAudioCodec_AI_REALTIME_AUDIO_CODEC_PCM_S16LE, SampleRateHz: 24000, ChannelCount: 1, FrameDurationMs: 20, MaximumFrameBytes: 960}
-	open := capabilitydriver.CloudRealtimeOpen{InteractionMode: runtimev1.AiRealtimeInteractionMode_AI_REALTIME_INTERACTION_MODE_CONTINUOUS, InputAudio: format, AudioOutput: true}
-	protocol, err := driver.NewSession(target, open)
+	audioOut := true
+	open := &nimillm.RealtimeSessionRequest{InteractionMode: runtimev1.AiRealtimeInteractionMode_AI_REALTIME_INTERACTION_MODE_CONTINUOUS, InputAudio: format, AudioOutput: &audioOut}
+	protocol, err := dialect.NewSessionCodec(target, open)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := protocol.OpenWire("start"); err != nil {
+	if _, err := protocol.OpenFrames("start"); err != nil {
 		t.Fatal(err)
 	}
-	resource := map[string]any{"id": "native-session", "model": capabilitydriver.OpenAILiveModel, "status": "active", "expires_at": time.Now().Add(time.Hour).Unix(), "store": false, "audio": map[string]any{"format": map[string]any{"type": "audio/pcm", "rate": 24000}, "output": map[string]any{"voice": "marin"}}, "delegation": map[string]any{"type": "client"}}
+	resource := map[string]any{"id": "native-session", "model": openAILiveModel, "status": "active", "expires_at": time.Now().Add(time.Hour).Unix(), "store": false, "audio": map[string]any{"format": map[string]any{"type": "audio/pcm", "rate": 24000}, "output": map[string]any{"voice": "marin"}}, "delegation": map[string]any{"type": "client"}}
 	ready, _ := json.Marshal(map[string]any{"type": "session.started", "session": resource})
-	if _, err := protocol.Normalize(ready); err != nil {
+	if _, err := protocol.DecodeFrame(ready); err != nil {
 		t.Fatal(err)
 	}
 	stream, err := realtimecore.NewStream[*runtimev1.AiRealtimeEvent](realtimecore.Config{RealtimeSessionID: "session", ChannelID: "channel", AdapterKind: "ai", Generation: 1, Capacity: 128})
@@ -44,7 +46,7 @@ func continuousServiceFixture(t *testing.T) (*Service, *realtimeSessionRecord, *
 	provider := newRealtimeTestProvider()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	record := &realtimeSessionRecord{sessionID: "session", channelID: "channel", generation: 1, appID: "app", subjectUserID: "account", ctx: ctx, cancel: cancel, stream: stream, provider: provider, driver: protocol, openExpectation: open, interactionMode: open.InteractionMode, inputAudio: format, outputAudio: format, tracksByRuntime: map[string]*realtimeOutputTrack{}, tracksByProvider: map[string]*realtimeOutputTrack{}}
+	record := &realtimeSessionRecord{sessionID: "session", channelID: "channel", generation: 1, appID: "app", subjectUserID: "account", ctx: ctx, cancel: cancel, stream: stream, provider: provider, driver: protocol, wireDialect: nimillm.DialectOpenAILiveWS, openReq: open, interactionMode: open.InteractionMode, inputAudio: format, outputAudio: format, tracksByRuntime: map[string]*realtimeOutputTrack{}, tracksByProvider: map[string]*realtimeOutputTrack{}}
 	svc := &Service{realtimeSessions: newRealtimeSessionStore()}
 	svc.realtimeSessions.create(record)
 	caller := metadata.NewIncomingContext(authn.WithIdentity(context.Background(), &authn.Identity{SubjectUserID: "account"}), metadata.Pairs(metadataAppIDKey, "app"))
@@ -53,7 +55,7 @@ func continuousServiceFixture(t *testing.T) (*Service, *realtimeSessionRecord, *
 
 func TestContinuousRealtimeContextIsOpaqueAndFramesHaveNoFakeTurns(t *testing.T) {
 	svc, record, provider, caller, _ := continuousServiceFixture(t)
-	request := capabilitydriver.CloudRealtimeEvent{Kind: capabilitydriver.CloudRealtimeEventContextRequest, ProviderContextID: "native-delegation-secret-handle", OffsetMS: 120}
+	request := nimillm.RealtimeCodecEvent{Kind: nimillm.RealtimeEventContextRequest, ProviderContextID: "native-delegation-secret-handle", OffsetMS: 120}
 	if svc.projectRealtimeProviderEvent(record, request) {
 		t.Fatal("context request closed session")
 	}
@@ -95,7 +97,7 @@ func TestContinuousRealtimeContextIsOpaqueAndFramesHaveNoFakeTurns(t *testing.T)
 	if _, err := svc.AppendRealtimeInput(caller, contextInput(runtimev1.AiRealtimeOwnerContextKind_AI_REALTIME_OWNER_CONTEXT_KIND_SANITIZED_RESULT, contextID)); err == nil {
 		t.Fatal("replayed completed context result")
 	}
-	if svc.projectRealtimeProviderEvent(record, capabilitydriver.CloudRealtimeEvent{Kind: capabilitydriver.CloudRealtimeEventAudioDelta, Audio: make([]byte, 1024)}) {
+	if svc.projectRealtimeProviderEvent(record, nimillm.RealtimeCodecEvent{Kind: nimillm.RealtimeEventAudioDelta, AudioBytes: make([]byte, 1024)}) {
 		t.Fatal("audio failed")
 	}
 	active, first, second := <-reader, <-reader, <-reader
@@ -193,7 +195,7 @@ func TestContinuousRealtimeOwnerLossClosesWithoutAnActiveReader(t *testing.T) {
 func TestContinuousRealtimeCloseTimeoutKeepsUsageExplicitlyPartial(t *testing.T) {
 	svc, record, _, caller, _ := continuousServiceFixture(t)
 	seconds := 2.5
-	svc.projectRealtimeProviderEvent(record, capabilitydriver.CloudRealtimeEvent{Kind: capabilitydriver.CloudRealtimeEventSessionUsage, SessionAudioSeconds: &seconds})
+	svc.projectRealtimeProviderEvent(record, nimillm.RealtimeCodecEvent{Kind: nimillm.RealtimeEventSessionUsage, SessionAudioSeconds: &seconds})
 	deadline, cancel := context.WithTimeout(caller, 20*time.Millisecond)
 	defer cancel()
 	_, _ = svc.CloseRealtimeSession(deadline, &runtimev1.CloseRealtimeSessionRequest{RealtimeSessionId: "session", Generation: 1})

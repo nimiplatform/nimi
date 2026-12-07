@@ -19,8 +19,11 @@ import (
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.audio-separation
 func (s *Service) captureSeparationInput(ctx context.Context, head *runtimev1.ScenarioRequestHead, spec *runtimev1.AudioSeparateScenarioSpec, packageInput capabilitydriver.AudioCppRuntimePackageInput, portable *structpb.Struct, exactBindings []capabilitydriver.InvocationExactBinding, driver capabilitydriver.AudioSeparateInvocationDriver, recipeID string, dependencies []capabilitydriver.InvocationExactDependencySource, effective *localSpeechEffectiveInputs) error {
-	owned := spec.GetSourceAudio()
-	source, err := s.openMusicInputSource(ctx, head, owned.GetArtifactId())
+	owned := capabilitydriver.AudioSeparateSourceInput(spec)
+	if owned == nil || owned.GetRef().GetArtifactId() == "" {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+	}
+	source, err := s.openMusicInputSource(ctx, head, owned.GetRef().GetArtifactId())
 	if err != nil {
 		return err
 	}
@@ -45,7 +48,7 @@ func (s *Service) captureSeparationInput(ctx context.Context, head *runtimev1.Sc
 	}
 	effective.stagingPaths = append(effective.stagingPaths, filepath.Join(stagingDir, "source.wav"), filepath.Join(stagingDir, "stems"), stagingDir)
 	sourcePath := filepath.Join(stagingDir, "source.wav")
-	rangeValue := owned.GetRange()
+	rangeValue := owned.GetAttributes().GetAudioRange()
 	start, end := uint64(0), canonical.FrameCount
 	if rangeValue != nil {
 		if rangeValue.GetEndFrame() <= rangeValue.GetStartFrame() || rangeValue.GetEndFrame() > canonical.FrameCount {
@@ -61,7 +64,7 @@ func (s *Service) captureSeparationInput(ctx context.Context, head *runtimev1.Sc
 	if err != nil {
 		return localSpeechInvocationError(err)
 	}
-	effective.canonicalCapture = &scenarioCanonicalCapture{sourceID: owned.GetArtifactId(), original: source.Record, start: start, end: end, path: sourcePath}
+	effective.canonicalCapture = &scenarioCanonicalCapture{sourceID: owned.GetRef().GetArtifactId(), original: source.Record, start: start, end: end, path: sourcePath}
 	effective.separatePlan = plan
 	return nil
 }

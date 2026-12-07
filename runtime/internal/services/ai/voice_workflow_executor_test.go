@@ -79,7 +79,7 @@ func TestStepFunVoiceReferenceAudioWorkflowSuccess(t *testing.T) {
 			t.Fatalf("expected Authorization header, got=%q", got)
 		}
 		switch r.URL.Path {
-		case "/files":
+		case "/v1/files":
 			if !strings.HasPrefix(strings.TrimSpace(r.Header.Get("Content-Type")), "multipart/form-data;") {
 				t.Fatalf("expected multipart upload request, got content-type=%q", r.Header.Get("Content-Type"))
 			}
@@ -106,7 +106,7 @@ func TestStepFunVoiceReferenceAudioWorkflowSuccess(t *testing.T) {
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"id":"file-stepfun-001","object":"file"}`)
-		case "/audio/voices":
+		case "/v1/audio/voices":
 			if got := strings.TrimSpace(r.Header.Get("Content-Type")); got != "application/json" {
 				t.Fatalf("expected application/json create request, got content-type=%q", got)
 			}
@@ -128,13 +128,12 @@ func TestStepFunVoiceReferenceAudioWorkflowSuccess(t *testing.T) {
 	defer func() { server.Close() }()
 
 	req := voiceReferenceAudioRequest()
-	req.Spec.GetVoiceCreate().TargetModelId = "step-tts-2"
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioBytes = []byte("voice-audio")
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioMime = "audio/wav"
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioUri = ""
+	req.Spec.GetVoiceCreate().Inputs = []*runtimev1.MediaInputItem{
+		mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "stepfun-voice-art"),
+	}
 	req.Spec.GetVoiceCreate().GetReferenceAudio().Text = "Hello from the source clip."
 
-	result, err := executeVoiceWorkflowViaNimillm(
+	result, err := executeVoiceWorkflowViaNimillmWithMedia(
 		context.Background(),
 		"stepfun",
 		req,
@@ -145,6 +144,8 @@ func TestStepFunVoiceReferenceAudioWorkflowSuccess(t *testing.T) {
 			WorkflowModelID: "stepfun-voice-clone",
 		},
 		nimillm.MediaAdapterConfig{BaseURL: server.URL, AllowLoopbackEndpoint: true, APIKey: "test-key"},
+		[]byte("voice-audio"),
+		"audio/wav",
 	)
 	if err != nil {
 		t.Fatalf("Execute StepFun clone workflow: %v", err)
@@ -152,7 +153,7 @@ func TestStepFunVoiceReferenceAudioWorkflowSuccess(t *testing.T) {
 	if got := strings.TrimSpace(result.ProviderVoiceRef); got != "voice-stepfun-001" {
 		t.Fatalf("unexpected provider voice ref: %q", got)
 	}
-	if len(requestPaths) != 2 || requestPaths[0] != "/files" || requestPaths[1] != "/audio/voices" {
+	if len(requestPaths) != 2 || requestPaths[0] != "/v1/files" || requestPaths[1] != "/v1/audio/voices" {
 		t.Fatalf("unexpected request paths: %v", requestPaths)
 	}
 	if len(requestBodies) != 1 {
@@ -171,7 +172,6 @@ func TestStepFunVoiceReferenceAudioWorkflowSuccess(t *testing.T) {
 
 func TestStepFunVoiceReferenceAudioWorkflowRequiresText(t *testing.T) {
 	req := voiceReferenceAudioRequest()
-	req.Spec.GetVoiceCreate().TargetModelId = "step-tts-2"
 	req.Spec.GetVoiceCreate().GetReferenceAudio().Text = ""
 
 	_, err := executeVoiceWorkflowViaNimillm(
@@ -197,13 +197,12 @@ func TestStepFunVoiceReferenceAudioWorkflowRequiresText(t *testing.T) {
 
 func TestVoiceWorkflowMetadataValidationRejectsUnsupportedReferenceAudioMIME(t *testing.T) {
 	req := voiceReferenceAudioRequest()
-	req.Spec.GetVoiceCreate().TargetModelId = "step-tts-2"
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioBytes = []byte("voice-audio")
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioMime = "audio/ogg"
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioUri = ""
+	req.Spec.GetVoiceCreate().Inputs = []*runtimev1.MediaInputItem{
+		mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "unsupported-mime-art"),
+	}
 	req.Spec.GetVoiceCreate().GetReferenceAudio().Text = "Hello from the source clip."
 
-	_, err := executeVoiceWorkflowViaNimillm(
+	_, err := executeVoiceWorkflowViaNimillmWithMedia(
 		context.Background(),
 		"stepfun",
 		req,
@@ -222,6 +221,8 @@ func TestVoiceWorkflowMetadataValidationRejectsUnsupportedReferenceAudioMIME(t *
 			},
 		},
 		nimillm.MediaAdapterConfig{BaseURL: "https://example.invalid", APIKey: "test-key"},
+		[]byte("voice-audio"),
+		"audio/ogg",
 	)
 	if err == nil {
 		t.Fatalf("expected unsupported MIME rejection")
@@ -250,7 +251,6 @@ func TestVoiceWorkflowRejectsUnsupportedReferenceTextBeforeDispatch(t *testing.T
 
 func TestVoiceWorkflowMetadataValidationRejectsMissingRequiredInstruction(t *testing.T) {
 	req := voiceTextDescriptionRequest()
-	req.Spec.GetVoiceCreate().TargetModelId = "qwen3-tts-vd"
 	req.Spec.GetVoiceCreate().GetTextDescription().InstructionText = ""
 	req.Spec.GetVoiceCreate().GetTextDescription().PreviewText = "preview only"
 
@@ -318,12 +318,11 @@ func TestFishAudioVoiceReferenceAudioWorkflowSuccess(t *testing.T) {
 	defer func() { server.Close() }()
 
 	req := voiceReferenceAudioRequest()
-	req.Spec.GetVoiceCreate().TargetModelId = "fish_audio/s1"
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioBytes = []byte("voice-audio")
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioMime = "audio/wav"
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioUri = ""
+	req.Spec.GetVoiceCreate().Inputs = []*runtimev1.MediaInputItem{
+		mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "fish-voice-art"),
+	}
 
-	result, err := executeVoiceWorkflowViaNimillm(
+	result, err := executeVoiceWorkflowViaNimillmWithMedia(
 		context.Background(),
 		"fish_audio",
 		req,
@@ -334,6 +333,8 @@ func TestFishAudioVoiceReferenceAudioWorkflowSuccess(t *testing.T) {
 			WorkflowModelID: "fish-audio-create-model",
 		},
 		nimillm.MediaAdapterConfig{BaseURL: server.URL, AllowLoopbackEndpoint: true, APIKey: "test-key"},
+		[]byte("voice-audio"),
+		"audio/wav",
 	)
 	if err != nil {
 		t.Fatalf("Execute Fish Audio clone workflow: %v", err)
@@ -389,12 +390,11 @@ func TestElevenLabsVoiceReferenceAudioWorkflowSuccess(t *testing.T) {
 	defer func() { server.Close() }()
 
 	req := voiceReferenceAudioRequest()
-	req.Spec.GetVoiceCreate().TargetModelId = "elevenlabs/eleven_multilingual_sts_v2"
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioBytes = []byte("voice-audio")
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioMime = "audio/wav"
-	req.Spec.GetVoiceCreate().GetReferenceAudio().ReferenceAudioUri = ""
+	req.Spec.GetVoiceCreate().Inputs = []*runtimev1.MediaInputItem{
+		mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "elevenlabs-voice-art"),
+	}
 
-	result, err := executeVoiceWorkflowViaNimillm(
+	result, err := executeVoiceWorkflowViaNimillmWithMedia(
 		context.Background(),
 		"elevenlabs",
 		req,
@@ -405,6 +405,8 @@ func TestElevenLabsVoiceReferenceAudioWorkflowSuccess(t *testing.T) {
 			WorkflowModelID: "elevenlabs-voice-clone",
 		},
 		nimillm.MediaAdapterConfig{BaseURL: server.URL, AllowLoopbackEndpoint: true, APIKey: "test-key"},
+		[]byte("voice-audio"),
+		"audio/wav",
 	)
 	if err != nil {
 		t.Fatalf("Execute ElevenLabs clone workflow: %v", err)
@@ -487,75 +489,6 @@ func TestElevenLabsVoiceTextDescriptionWorkflowSuccess(t *testing.T) {
 	}
 	if _, ok := requestBodies[1]["name"]; ok {
 		t.Fatalf("design create payload must not use legacy name field")
-	}
-}
-
-func TestBuildVoiceWorkflowPayloadCloneUsesCanonicalInputShape(t *testing.T) {
-	req := voiceReferenceAudioRequest()
-	payload := buildVoiceWorkflowPayload(req, catalog.ResolveVoiceWorkflowResult{
-		Provider:        "dashscope",
-		ModelID:         "qwen3-tts-vc",
-		APIModelID:      "qwen3-tts-vc-2026-01-22",
-		WorkflowType:    "reference_audio",
-		WorkflowModelID: "qwen-voice-enrollment",
-	}, nil)
-
-	if got := strings.TrimSpace(nimillm.ValueAsString(payload["target_model_id"])); got != "qwen3-tts-vc-2026-01-22" {
-		t.Fatalf("unexpected target_model_id: %q", got)
-	}
-	input, ok := payload["input"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected canonical input map, got=%T", payload["input"])
-	}
-	if got := strings.TrimSpace(nimillm.ValueAsString(input["preferred_name"])); got == "" {
-		t.Fatalf("expected canonical preferred_name in input")
-	}
-	for _, legacyKey := range []string{"model", "name", "voice_name", "preferred_name", "reference_audio_uri", "audio_url", "reference_audio_mime", "reference_audio_base64", "text"} {
-		if _, ok := payload[legacyKey]; ok {
-			t.Fatalf("unexpected legacy top-level key %q in canonical payload", legacyKey)
-		}
-	}
-}
-
-func TestBuildVoiceWorkflowPayloadDesignUsesCanonicalInputShape(t *testing.T) {
-	req := voiceTextDescriptionRequest()
-	payload := buildVoiceWorkflowPayload(req, catalog.ResolveVoiceWorkflowResult{
-		Provider:        "elevenlabs",
-		ModelID:         "eleven_ttv_v3",
-		WorkflowType:    "text_description",
-		WorkflowModelID: "elevenlabs-voice-design",
-	}, nil)
-
-	if got := strings.TrimSpace(nimillm.ValueAsString(payload["target_model_id"])); got != "eleven_ttv_v3" {
-		t.Fatalf("unexpected target_model_id: %q", got)
-	}
-	input, ok := payload["input"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected canonical input map, got=%T", payload["input"])
-	}
-	if got := strings.TrimSpace(nimillm.ValueAsString(input["instruction_text"])); got == "" {
-		t.Fatalf("expected canonical instruction_text in input")
-	}
-	for _, legacyKey := range []string{"model", "model_id", "name", "voice_name", "instruction_text", "description", "preview_text", "text", "preferred_name", "language"} {
-		if _, ok := payload[legacyKey]; ok {
-			t.Fatalf("unexpected legacy top-level key %q in canonical payload", legacyKey)
-		}
-	}
-}
-
-func TestBuildVoiceWorkflowPayloadDesignUsesAPIModelIDForProviderTarget(t *testing.T) {
-	req := voiceTextDescriptionRequest()
-	req.Spec.GetVoiceCreate().TargetModelId = "qwen3-tts-vd"
-	payload := buildVoiceWorkflowPayload(req, catalog.ResolveVoiceWorkflowResult{
-		Provider:        "dashscope",
-		ModelID:         "qwen3-tts-vd",
-		APIModelID:      "qwen3-tts-vd-2026-01-26",
-		WorkflowType:    "text_description",
-		WorkflowModelID: "qwen-voice-design",
-	}, nil)
-
-	if got := strings.TrimSpace(nimillm.ValueAsString(payload["target_model_id"])); got != "qwen3-tts-vd-2026-01-26" {
-		t.Fatalf("unexpected target_model_id: %q", got)
 	}
 }
 

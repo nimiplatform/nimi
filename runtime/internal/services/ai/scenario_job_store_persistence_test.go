@@ -307,27 +307,19 @@ func TestScenarioJobStoreIsolatesInvalidRowsAndStartsAIService(t *testing.T) {
 			},
 		},
 		{
-			name: "completed Job with stale reason metadata",
+			name: "completed Job with stale diagnostic",
 			poison: func(snapshot *scenarioJobDiskRawSnapshot) {
-				job := completedScenarioJobForIsolationTest("job-completed-stale-metadata")
-				metadataValue, err := structpb.NewStruct(map[string]any{"action_hint": "must-not-survive"})
-				if err != nil {
-					t.Fatal(err)
-				}
-				job.ReasonMetadata = metadataValue
+				job := completedScenarioJobForIsolationTest("job-completed-stale-diagnostic")
+				job.Diagnostic = &runtimev1.ExecutionDiagnostic{Layer: runtimev1.RejectionLayer_REJECTION_LAYER_UPSTREAM_OR_ENGINE}
 				appendCloudIsolationRowForTest(t, snapshot, job, cloudAssemblyForIsolationTest(t, job), true)
 			},
 		},
 		{
-			name: "canceled Job with stale reason metadata",
+			name: "canceled Job with stale diagnostic",
 			poison: func(snapshot *scenarioJobDiskRawSnapshot) {
-				job := completedScenarioJobForIsolationTest("job-canceled-stale-metadata")
+				job := completedScenarioJobForIsolationTest("job-canceled-stale-diagnostic")
 				job.Status = runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED
-				metadataValue, err := structpb.NewStruct(map[string]any{"action_hint": "must-not-survive"})
-				if err != nil {
-					t.Fatal(err)
-				}
-				job.ReasonMetadata = metadataValue
+				job.Diagnostic = &runtimev1.ExecutionDiagnostic{Layer: runtimev1.RejectionLayer_REJECTION_LAYER_UPSTREAM_OR_ENGINE}
 				appendCloudIsolationRowForTest(t, snapshot, job, cloudAssemblyForIsolationTest(t, job), true)
 			},
 		},
@@ -338,40 +330,29 @@ func TestScenarioJobStoreIsolatesInvalidRowsAndStartsAIService(t *testing.T) {
 				job.Status = runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED
 				job.ReasonCode = runtimev1.ReasonCode_AI_PROVIDER_INTERNAL
 				job.ReasonDetail = ""
-				job.ReasonMetadata, _ = structpb.NewStruct(map[string]any{"action_hint": "retry_request"})
+				job.Diagnostic = &runtimev1.ExecutionDiagnostic{Layer: runtimev1.RejectionLayer_REJECTION_LAYER_UPSTREAM_OR_ENGINE}
 				appendCloudIsolationRowForTest(t, snapshot, job, cloudAssemblyForIsolationTest(t, job), true)
 			},
 		},
 		{
-			name: "failed Job missing reason metadata",
+			name: "failed Job missing diagnostic",
 			poison: func(snapshot *scenarioJobDiskRawSnapshot) {
-				job := completedScenarioJobForIsolationTest("job-failed-missing-metadata")
+				job := completedScenarioJobForIsolationTest("job-failed-missing-diagnostic")
 				job.Status = runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED
 				job.ReasonCode = runtimev1.ReasonCode_AI_PROVIDER_INTERNAL
 				job.ReasonDetail = "provider request failed"
-				job.ReasonMetadata = nil
+				job.Diagnostic = nil
 				appendCloudIsolationRowForTest(t, snapshot, job, cloudAssemblyForIsolationTest(t, job), true)
 			},
 		},
 		{
-			name: "failed Job with unknown reason metadata field",
+			name: "failed Job with unspecified diagnostic layer",
 			poison: func(snapshot *scenarioJobDiskRawSnapshot) {
-				job := completedScenarioJobForIsolationTest("job-failed-unknown-metadata")
+				job := completedScenarioJobForIsolationTest("job-failed-unspecified-diagnostic-layer")
 				job.Status = runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED
 				job.ReasonCode = runtimev1.ReasonCode_AI_PROVIDER_INTERNAL
 				job.ReasonDetail = "provider request failed"
-				job.ReasonMetadata, _ = structpb.NewStruct(map[string]any{"diagnostic": "provider-secret"})
-				appendCloudIsolationRowForTest(t, snapshot, job, cloudAssemblyForIsolationTest(t, job), true)
-			},
-		},
-		{
-			name: "failed Job with invalid reason metadata type",
-			poison: func(snapshot *scenarioJobDiskRawSnapshot) {
-				job := completedScenarioJobForIsolationTest("job-failed-invalid-metadata-type")
-				job.Status = runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED
-				job.ReasonCode = runtimev1.ReasonCode_AI_PROVIDER_INTERNAL
-				job.ReasonDetail = "provider request failed"
-				job.ReasonMetadata, _ = structpb.NewStruct(map[string]any{"action_hint": true})
+				job.Diagnostic = &runtimev1.ExecutionDiagnostic{Layer: runtimev1.RejectionLayer_REJECTION_LAYER_UNSPECIFIED}
 				appendCloudIsolationRowForTest(t, snapshot, job, cloudAssemblyForIsolationTest(t, job), true)
 			},
 		},
@@ -401,7 +382,7 @@ func TestScenarioJobStoreIsolatesInvalidRowsAndStartsAIService(t *testing.T) {
 			poison: func(snapshot *scenarioJobDiskRawSnapshot) {
 				job := completedScenarioJobForIsolationTest("job-invalid-media-stream")
 				assembly := cloudAssemblyForIsolationTest(t, job)
-				assembly.MediaStreamMode = capabilitydriver.CloudMediaStreamMode("future-stream-mode")
+				assembly.MediaStreamMode = "future-stream-mode"
 				appendCloudIsolationRowForTest(t, snapshot, job, assembly, true)
 			},
 		},
@@ -572,11 +553,11 @@ func TestScenarioJobStorePersistsCloudAssemblyWithoutCredentialAndUsesCloudResta
 		SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_UNKNOWN,
 		CreatedAt:         now, UpdatedAt: now, TraceId: "trace-cloud-restart",
 	}
-	target, err := structpb.NewStruct(map[string]any{
-		"provider": "openai", "providerModelId": "gpt-image-1", "remoteModelCatalogId": "catalog-image",
-	})
-	if err != nil {
-		t.Fatal(err)
+	target := &runtimev1.CloudModelTarget{
+		Provider:     "openai",
+		ModelId:      "gpt-image-1",
+		WireDialect:  "openai.images",
+		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	}
 	assembly, err := newCloudResolvedAssembly(
 		cloudResolvedRequestMedia, "image.generate",
@@ -584,7 +565,7 @@ func TestScenarioJobStorePersistsCloudAssemblyWithoutCredentialAndUsesCloudResta
 		target,
 		connectorRecord,
 		nil, cloudImageRequestForIsolationTest(job),
-		job.GetExecutionMode(), capabilitydriver.CloudMediaStreamNone,
+		job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(), nil,
 	)
 	if err != nil {
@@ -633,9 +614,8 @@ func TestScenarioJobStorePersistsCloudAssemblyWithoutCredentialAndUsesCloudResta
 	if persisted.GetReasonDetail() == "" {
 		t.Fatal("restarted Cloud Job has no stable reason detail")
 	}
-	metadata := persisted.GetReasonMetadata().AsMap()
-	if metadata["action_hint"] != "inspect_reason_code_and_retry_with_corrected_request" {
-		t.Fatalf("restarted Cloud reason metadata = %v", metadata)
+	if persisted.GetDiagnostic() == nil || persisted.GetDiagnostic().GetLayer() == runtimev1.RejectionLayer_REJECTION_LAYER_UNSPECIFIED || persisted.GetDiagnostic().GetRetryable() {
+		t.Fatalf("restarted Cloud diagnostic = %+v, want non-retryable OUTCOME_UNCERTAIN diagnostic", persisted.GetDiagnostic())
 	}
 	if _, ok := reopened.cloudResolvedAssembly(job.GetJobId()); !ok {
 		t.Fatal("restarted Cloud Job lost captured ResolvedAssembly")
@@ -696,13 +676,18 @@ func TestScenarioJobStoreRestartTerminalizesEveryPersistedInFlightState(t *testi
 				t.Fatalf("restart-recovered ScenarioJob = %#v, visible=%v", persisted, ok)
 			}
 			wantDisposition := runtimev1.ExecutionResubmitDisposition_EXECUTION_RESUBMIT_DISPOSITION_CALLER_MAY_RESUBMIT
+			wantRetryable := true
 			if recoveredStatus == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_RUNNING {
 				wantDisposition = runtimev1.ExecutionResubmitDisposition_EXECUTION_RESUBMIT_DISPOSITION_OUTCOME_UNCERTAIN
+				wantRetryable = false
 			}
 			if interruption := persisted.GetInterruption(); interruption == nil ||
 				interruption.GetCause() != runtimev1.ExecutionInterruptionCause_EXECUTION_INTERRUPTION_CAUSE_RUNTIME_RESTART ||
 				interruption.GetResubmitDisposition() != wantDisposition {
 				t.Fatalf("restart-recovered interruption = %#v", interruption)
+			}
+			if persisted.GetDiagnostic().GetRetryable() != wantRetryable {
+				t.Fatalf("restart-recovered diagnostic retryable = %v, want %v (disposition=%v)", persisted.GetDiagnostic().GetRetryable(), wantRetryable, wantDisposition)
 			}
 			projected, err := projectLocalAppScenarioJob(persisted)
 			if err != nil {
@@ -798,7 +783,7 @@ func TestScenarioJobStoreRestartPreservesCompletedArtifactAndExplicitCancellatio
 		}
 		persisted, ok := reopened.get(job.GetJobId())
 		if !ok || persisted.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED ||
-			persisted.GetInterruption() != nil || persisted.GetReasonMetadata() != nil {
+			persisted.GetInterruption() != nil || persisted.GetDiagnostic() != nil {
 			t.Fatalf("restart changed explicit cancellation: %#v, visible=%v", persisted, ok)
 		}
 	})
@@ -815,11 +800,11 @@ func TestBindCloudCredentialCustodyCapturesConnectorRecordAndSecretFromOneGenera
 	if err != nil {
 		t.Fatalf("create Connector: %v", err)
 	}
-	target, err := structpb.NewStruct(map[string]any{
-		"provider": "openai", "providerModelId": "gpt-image-1", "remoteModelCatalogId": "catalog-image",
-	})
-	if err != nil {
-		t.Fatal(err)
+	target := &runtimev1.CloudModelTarget{
+		Provider:     "openai",
+		ModelId:      "gpt-image-1",
+		WireDialect:  "openai.images",
+		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	}
 	job := &runtimev1.ScenarioJob{
 		JobId: "job-cloud-generation", Head: &runtimev1.ScenarioRequestHead{AppId: "app.cloud", SubjectUserId: "user-cloud"},
@@ -829,7 +814,7 @@ func TestBindCloudCredentialCustodyCapturesConnectorRecordAndSecretFromOneGenera
 	assembly, err := newCloudResolvedAssembly(
 		cloudResolvedRequestMedia, "image.generate",
 		&runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.image.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "provider/media-v1"},
-		target, record, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), capabilitydriver.CloudMediaStreamNone,
+		target, record, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(), nil,
 	)
 	if err != nil {
@@ -881,16 +866,16 @@ func TestBindCloudCredentialCustodyRetainsCleanupObligationAfterAmbiguousStoreFa
 				ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
 				RouteDecision: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD, TraceId: "trace-ambiguous-custody",
 			}
-			target, err := structpb.NewStruct(map[string]any{
-				"provider": "openai", "providerModelId": "gpt-image-1", "remoteModelCatalogId": "catalog-image",
-			})
-			if err != nil {
-				t.Fatal(err)
+			target := &runtimev1.CloudModelTarget{
+				Provider:     "openai",
+				ModelId:      "gpt-image-1",
+				WireDialect:  "openai.images",
+				TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 			}
 			assembly, err := newCloudResolvedAssembly(
 				cloudResolvedRequestMedia, "image.generate",
 				&runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.image.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "provider/media-v1"},
-				target, record, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), capabilitydriver.CloudMediaStreamNone,
+				target, record, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), cloudMediaStreamNone,
 				job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(), nil,
 			)
 			if err != nil {
@@ -1018,16 +1003,16 @@ func newCloudCustodyTerminalTestService(
 		Status: runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_SUBMITTED, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED,
 		TraceId: "trace-terminal-custody",
 	}
-	target, err := structpb.NewStruct(map[string]any{
-		"provider": "openai", "providerModelId": "gpt-image-1", "remoteModelCatalogId": "catalog-image",
-	})
-	if err != nil {
-		t.Fatal(err)
+	target := &runtimev1.CloudModelTarget{
+		Provider:     "openai",
+		ModelId:      "gpt-image-1",
+		WireDialect:  "openai.images",
+		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	}
 	assembly, err := newCloudResolvedAssembly(
 		cloudResolvedRequestMedia, "image.generate",
 		&runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.image.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "provider/media-v1"},
-		target, record, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), capabilitydriver.CloudMediaStreamNone,
+		target, record, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(), nil,
 	)
 	if err != nil {
@@ -1064,16 +1049,16 @@ func TestStartupReleasesCredentialCapturedBeforeJobPublication(t *testing.T) {
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
 		RouteDecision: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD, TraceId: "trace-pending-custody",
 	}
-	target, err := structpb.NewStruct(map[string]any{
-		"provider": "openai", "providerModelId": "gpt-image-1", "remoteModelCatalogId": "catalog-image",
-	})
-	if err != nil {
-		t.Fatal(err)
+	target := &runtimev1.CloudModelTarget{
+		Provider:     "openai",
+		ModelId:      "gpt-image-1",
+		WireDialect:  "openai.images",
+		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	}
 	assembly, err := newCloudResolvedAssembly(
 		cloudResolvedRequestMedia, "image.generate",
 		&runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.image.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "provider/media-v1"},
-		target, record, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), capabilitydriver.CloudMediaStreamNone,
+		target, record, nil, cloudImageRequestForIsolationTest(job), job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(), nil,
 	)
 	if err != nil {
@@ -1115,17 +1100,16 @@ func TestScenarioJobStorePersistsCompletedVoiceResultWithCapturedCloudAssembly(t
 		ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED,
 		CreatedAt:  now, UpdatedAt: now, TraceId: "trace-cloud-voice", ModelResolved: "voice-model",
 	}
-	target, err := structpb.NewStruct(map[string]any{
-		"provider": "voice-provider", "providerModelId": "voice-model", "remoteModelCatalogId": "catalog-voice",
-	})
-	if err != nil {
-		t.Fatal(err)
+	target := &runtimev1.CloudModelTarget{
+		Provider:     "voice-provider",
+		ModelId:      "voice-model",
+		WireDialect:  "test.voice",
+		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	}
 	request := &runtimev1.SubmitScenarioJobRequest{
 		Head: job.GetHead(), ScenarioType: job.GetScenarioType(), ExecutionMode: job.GetExecutionMode(),
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
-			Source:        &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator"}},
-			TargetModelId: "voice-model",
+			Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator"}},
 		}}},
 	}
 	assembly, err := newCloudResolvedAssembly(
@@ -1137,7 +1121,7 @@ func TestScenarioJobStorePersistsCompletedVoiceResultWithCapturedCloudAssembly(t
 			OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, OwnerID: "user-voice",
 			Provider: "voice-provider", Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, HasCredential: true,
 		},
-		nil, request, job.GetExecutionMode(), capabilitydriver.CloudMediaStreamNone,
+		nil, request, job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(),
 		&cloudVoiceWorkflowCapture{Provider: "voice-provider", ModelID: "voice-model", WorkflowType: "text_description", WorkflowModelID: "voice-model", OutputPersistence: "provider_persistent"},
 	)
@@ -1345,11 +1329,11 @@ func submittedVoiceScenarioJobForIsolationTest(jobID string) *runtimev1.Scenario
 
 func cloudVoiceAssemblyForIsolationTest(t *testing.T, job *runtimev1.ScenarioJob) *cloudResolvedAssembly {
 	t.Helper()
-	target, err := structpb.NewStruct(map[string]any{
-		"provider": "voice-provider", "providerModelId": "voice-model", "remoteModelCatalogId": "catalog-voice",
-	})
-	if err != nil {
-		t.Fatal(err)
+	target := &runtimev1.CloudModelTarget{
+		Provider:     "voice-provider",
+		ModelId:      "voice-model",
+		WireDialect:  "test.voice",
+		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	}
 	request := &runtimev1.SubmitScenarioJobRequest{
 		Head: cloneScenarioHead(job.GetHead()), ScenarioType: job.GetScenarioType(), ExecutionMode: job.GetExecutionMode(),
@@ -1357,7 +1341,6 @@ func cloudVoiceAssemblyForIsolationTest(t *testing.T, job *runtimev1.ScenarioJob
 			Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{
 				InstructionText: "warm narrator", PreferredName: "captured-voice-name",
 			}},
-			TargetModelId: "voice-model",
 		}}},
 	}
 	assembly, err := newCloudResolvedAssembly(
@@ -1369,7 +1352,7 @@ func cloudVoiceAssemblyForIsolationTest(t *testing.T, job *runtimev1.ScenarioJob
 			OwnerType: runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER, OwnerID: job.GetHead().GetSubjectUserId(),
 			Provider: "voice-provider", Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, HasCredential: true,
 		},
-		nil, request, job.GetExecutionMode(), capabilitydriver.CloudMediaStreamNone,
+		nil, request, job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(),
 		&cloudVoiceWorkflowCapture{
 			Provider: "voice-provider", ModelID: "voice-model", WorkflowType: "text_description",
@@ -1411,11 +1394,11 @@ func appendCloudIsolationRowForTest(
 
 func cloudAssemblyForIsolationTest(t *testing.T, job *runtimev1.ScenarioJob) *cloudResolvedAssembly {
 	t.Helper()
-	target, err := structpb.NewStruct(map[string]any{
-		"provider": "openai", "providerModelId": "gpt-image-1", "remoteModelCatalogId": "catalog-image",
-	})
-	if err != nil {
-		t.Fatal(err)
+	target := &runtimev1.CloudModelTarget{
+		Provider:     "openai",
+		ModelId:      "gpt-image-1",
+		WireDialect:  "openai.images",
+		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 	}
 	assembly, err := newCloudResolvedAssembly(
 		cloudResolvedRequestMedia, "image.generate",
@@ -1427,7 +1410,7 @@ func cloudAssemblyForIsolationTest(t *testing.T, job *runtimev1.ScenarioJob) *cl
 			Provider: "openai", Status: runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE, HasCredential: true,
 		},
 		nil, cloudImageRequestForIsolationTest(job),
-		job.GetExecutionMode(), capabilitydriver.CloudMediaStreamNone,
+		job.GetExecutionMode(), cloudMediaStreamNone,
 		job.GetTraceId(), job.GetHead().GetAppId(), job.GetHead().GetSubjectUserId(), nil,
 	)
 	if err != nil {

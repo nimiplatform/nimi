@@ -2,12 +2,14 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -77,7 +79,6 @@ func (s *Service) submitScenarioAsyncJob(
 		ProviderJobId:     "",
 		ReasonCode:        runtimev1.ReasonCode_ACTION_EXECUTED,
 		ReasonDetail:      "",
-		ReasonMetadata:    nil,
 		RetryCount:        0,
 		CreatedAt:         now,
 		UpdatedAt:         now,
@@ -87,18 +88,29 @@ func (s *Service) submitScenarioAsyncJob(
 		TraceId:           effective.traceID,
 		IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored),
 	}
-	stagedInputs, inputSlots := detachCloudMediaInputBodies(jobID, effective.resolvedAssembly)
-	releasePlanned, err := s.admitPlannedCloudCapture(ctx, job, effective.resolvedAssembly, localAppMusicSubmissionFromContext(ctx), inputSlots...)
+	inputs, inputSlots, err := assignJobInputCustodyIDs(jobID, effective.stagedInputs)
+	if err != nil {
+		cancel()
+		return fail(grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{
+			Message: "Cloud ScenarioJob captured input identity could not be assigned",
+		}))
+	}
+	if len(inputs) > 0 {
+		effective.resolvedAssembly.Inputs = inputs
+	}
+	releasePlanned, err := s.admitPlannedCloudCapture(ctx, job, effective.resolvedAssembly, localAppMusicSubmissionFromContext(ctx), inputSlots)
 	if err != nil {
 		cancel()
 		return fail(err)
 	}
 	defer releasePlanned()
-	if err := s.stageCloudMediaInputBodies(ctx, jobID, runtimeArtifactOwnerForSubmission(ctx, job.GetHead()), stagedInputs); err != nil {
+	if err := s.stagePendingJobInputBodies(ctx, jobID, nil, effective.stagedInputs); err != nil {
 		cancel()
-		return fail(err)
+		if errors.Is(err, runtimeartifact.ErrJobBodyCapacity) {
+			return fail(jobCapacityError(err))
+		}
+		return fail(scenarioJobSubmissionError(err, "Cloud ScenarioJob input custody could not be staged"))
 	}
-	stagedInputs = nil
 	if err := s.bindCloudCredentialCustody(ctx, jobID, effective.resolvedAssembly); err != nil {
 		cancel()
 		return fail(cloudCredentialCustodyError(err, "Cloud ScenarioJob credential custody could not be captured"))

@@ -10,13 +10,11 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/rpcctx"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func setupManagedCloudTextOutcomeFixture(t *testing.T, handler http.HandlerFunc) (*managedCloudScenarioTestFixture, *runtimev1.ExecuteScenarioRequest, *runtimev1.StreamScenarioRequest, *httptest.Server) {
@@ -28,22 +26,14 @@ func setupManagedCloudTextOutcomeFixture(t *testing.T, handler http.HandlerFunc)
 		CloudProviders:        map[string]nimillm.ProviderCredentials{},
 		AllowLoopbackEndpoint: true,
 	})
-	cloudTarget, _ := structpb.NewStruct(map[string]any{
-		"provider":             "openai",
-		"providerModelId":      fixture.descriptor.GetProviderModelId(),
-		"remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId(),
-	})
+	target := cloudModelTargetForDescriptor(fixture.descriptor, "text.generate")
+	target.WireDialect = nimillm.DialectOpenAIChatCompletions
 	config := appAIConfig("app.cloud.outcome", &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.generate",
 		Defaults:           mustCloudDefaults(t, map[string]any{"maxTokens": 32}),
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: fixture.connectorID,
-			Implementation: &runtimev1.CapabilityImplementationIdentity{
-				ImplementationId: "cloud.text.openai",
-				DriverId:         "nimi.runtime.driver.openai",
-				DriverDialect:    "openai/chat-completions/v1",
-			},
-			ProviderModelTarget: cloudTarget,
+			Target:       target,
 		}},
 	})
 	if err := overwriteAIConfigStoreForTest(scenarioJobUserContext("app.cloud.outcome", "user-001"), fixture.service.aiConfigStore, "user-001", config); err != nil {
@@ -182,7 +172,7 @@ func TestCloudImmediateSpeechStreamDistinguishesConnectionFailureFromLostOutcome
 				_ = conn.Close()
 			}))
 			t.Cleanup(provider.Close)
-			fixture := newManagedCloudScenarioTestFixture(t, "mistral", capabilitydriver.MistralVoxtralTTS3, provider.URL+"/v1", Config{
+			fixture := newManagedCloudScenarioTestFixture(t, "mistral", "voxtral-mini-tts-3-0", provider.URL+"/v1", Config{
 				AllowLoopbackEndpoint: true,
 			})
 			if !dispatched {

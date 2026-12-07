@@ -14,7 +14,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestMiniMaxH3OwnedVideoPublicBoundaryCaptureAndRestoration(t *testing.T) {
@@ -39,8 +38,7 @@ func TestMiniMaxH3OwnedVideoPublicBoundaryCaptureAndRestoration(t *testing.T) {
 	defer server.Close()
 	defer release()
 	f := newManagedCloudScenarioTestFixture(t, "minimax", "MiniMax-H3", server.URL, Config{AllowLoopbackEndpoint: true})
-	target, _ := structpb.NewStruct(map[string]any{"provider": "minimax", "providerModelId": "MiniMax-H3", "remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId()})
-	intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.video.generate.minimax", DriverId: "nimi.runtime.driver.minimax", DriverDialect: "provider/media-v1"}, ProviderModelTarget: target}}}
+	intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: cloudModelTargetForDescriptor(f.descriptor, "video.generate")}}}
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.minimax-h3", intent)); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +56,7 @@ func TestMiniMaxH3OwnedVideoPublicBoundaryCaptureAndRestoration(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := func(id string) *runtimev1.SubmitLocalAppScenarioJobRequest {
-		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.LocalAppVideoGenerateJobSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE, Prompt: "Animate this video.", Content: []*runtimev1.VideoContentItem{{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_VIDEO, ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: id}}}, Options: &runtimev1.LocalAppVideoGenerationOptions{}}}}
+		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE, Prompt: "Animate this video.", Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_VIDEO, id)}, Options: &runtimev1.VideoGenerationOptions{}}}}
 	}
 	for _, id := range []string{"missing", foreign.ArtifactId} {
 		_, err := f.service.SubmitLocalAppScenarioJob(submit, request(id))
@@ -100,7 +98,7 @@ func TestMiniMaxH3OwnedVideoPublicBoundaryCaptureAndRestoration(t *testing.T) {
 		t.Fatal("restore reread current artifact inventory", err)
 	}
 	captured.release()
-	cloned.VideoMediaReferences[0].ContentIndex++
+	cloned.Inputs[0].Attributes["content_index"] = "99"
 	if validateCloudResolvedAssembly(cloned) == nil {
 		t.Fatal("changed content position survived restoration")
 	}

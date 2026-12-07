@@ -23,11 +23,10 @@ func anthropicAppFixture(t *testing.T, handler http.HandlerFunc) (managedCloudSc
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	fixture := newManagedCloudScenarioTestFixture(t, "anthropic", "claude-sonnet-4-6", server.URL, Config{AllowLoopbackEndpoint: true})
-	target, _ := structpb.NewStruct(map[string]any{"provider": "anthropic", "providerModelId": "claude-sonnet-4-6", "remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId()})
 	config := appAIConfig("app.anthropic", &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-			Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "anthropic", DriverId: "nimillm", DriverDialect: "anthropic"},
-			ConnectorRef:   fixture.connectorID, ProviderModelTarget: target,
+			ConnectorRef: fixture.connectorID,
+			Target:       cloudModelTargetForDescriptor(fixture.descriptor, "text.generate"),
 		}},
 	})
 	if err := overwriteAIConfigStoreForTest(context.Background(), fixture.service.aiConfigStore, "user-001", config); err != nil {

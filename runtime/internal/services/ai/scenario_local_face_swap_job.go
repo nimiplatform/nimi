@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -16,14 +17,15 @@ import (
 )
 
 func (s *Service) submitLocalFaceSwapJob(ctx context.Context, req *runtimev1.SubmitScenarioJobRequest, mode runtimev1.ExecutionMode, ignored []*runtimev1.IgnoredScenarioExtension) (*runtimev1.SubmitScenarioJobResponse, error) {
-	assembly, identity, displayName, err := s.captureLocalFaceSwapInputs(ctx, req.Head, req.GetSpec().GetImageFaceSwap())
+	assembly, identity, displayName, stagedInputs, err := s.captureLocalFaceSwapInputs(ctx, req.Head, req.GetSpec().GetImageFaceSwap())
 	if err != nil {
 		return nil, err
 	}
-	return s.submitCapturedLocalArtifactJob(ctx, req, mode, ignored, assembly, identity, displayName, s.runLocalFaceSwapJob)
+	return s.submitCapturedLocalArtifactJob(ctx, req, mode, ignored, assembly, identity, displayName, stagedInputs, s.runLocalFaceSwapJob)
 }
 
-func (s *Service) submitCapturedLocalArtifactJob(ctx context.Context, req *runtimev1.SubmitScenarioJobRequest, mode runtimev1.ExecutionMode, ignored []*runtimev1.IgnoredScenarioExtension, assembly *localResolvedAssembly, identity *runtimev1.LoadoutEffectiveInputIdentity, displayName string, run func(context.Context, string, *localMediaSubmissionTicket)) (*runtimev1.SubmitScenarioJobResponse, error) {
+func (s *Service) submitCapturedLocalArtifactJob(ctx context.Context, req *runtimev1.SubmitScenarioJobRequest, mode runtimev1.ExecutionMode, ignored []*runtimev1.IgnoredScenarioExtension, assembly *localResolvedAssembly, identity *runtimev1.LoadoutEffectiveInputIdentity, displayName string, stagedInputs []pendingJobBodyInput, run func(context.Context, string, *localMediaSubmissionTicket)) (*runtimev1.SubmitScenarioJobResponse, error) {
+	defer releasePendingJobBodyInputs(stagedInputs)
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -37,6 +39,15 @@ func (s *Service) submitCapturedLocalArtifactJob(ctx context.Context, req *runti
 		ExecutionMode: mode, Status: runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_SUBMITTED, CreatedAt: now, UpdatedAt: now,
 		RouteDecision: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL, ModelResolved: displayName, TraceId: ulid.Make().String(),
 		ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED, EffectiveInputIdentity: identity, IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored)}
+	releaseInputs, stageErr := s.admitAndStageLocalJobInputs(ctx, job, assembly, stagedInputs)
+	if stageErr != nil {
+		cancel()
+		if errors.Is(stageErr, runtimeartifact.ErrJobBodyCapacity) {
+			return nil, jobCapacityError(stageErr)
+		}
+		return nil, scenarioJobSubmissionError(stageErr, "Local media Job input custody could not be staged")
+	}
+	defer releaseInputs()
 	stored, created, err := s.scenarioJobs.createOwnedAndBindCapturedInputsChecked(job, cancel, localAppJobOwnerFromContext(ctx), scope, assembly, nil, false, localAppMusicSubmissionFromContext(ctx))
 	if err != nil {
 		cancel()
@@ -55,6 +66,7 @@ func (s *Service) submitCapturedLocalArtifactJob(ctx context.Context, req *runti
 func (s *Service) runLocalFaceSwapJob(ctx context.Context, jobID string, ticket *localMediaSubmissionTicket) {
 	defer ticket.release()
 	if !s.scenarioJobs.startExecution(jobID) {
+		_ = s.releaseScenarioBodyCandidates(jobID)
 		return
 	}
 	defer s.finishScenarioJobExecution(jobID)
@@ -78,7 +90,7 @@ func (s *Service) runLocalFaceSwapJob(ctx context.Context, jobID string, ticket 
 		fail(grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 		return
 	}
-	plan, err := faceSwapPlanFromResolvedAssembly(assembly)
+	plan, err := s.faceSwapPlanFromResolvedAssembly(ctx, jobID, assembly)
 	if err != nil {
 		fail(err)
 		return
@@ -142,7 +154,7 @@ func (s *Service) runLocalFaceSwapJob(ctx context.Context, jobID string, ticket 
 	}
 	artifact := nimillm.BinaryArtifact("image/png", result.Bytes, nil)
 	artifact.Width, artifact.Height = int32(width), int32(height)
-	staged, err := s.stageFiniteMediaBodies(ctx, jobID, job.Head, slots, capabilitydriver.CloudMediaResult{Artifacts: []*runtimev1.ScenarioArtifact{artifact}, ArtifactBodies: nil})
+	staged, err := s.stageFiniteMediaBodies(ctx, jobID, job.Head, slots, finiteMediaResult{Artifacts: []*runtimev1.ScenarioArtifact{artifact}, ArtifactBodies: nil})
 	if err != nil {
 		fail(err)
 		return
@@ -158,7 +170,7 @@ func (s *Service) runLocalFaceSwapJob(ctx context.Context, jobID string, ticket 
 
 		job.ProgressCurrentStep, job.ProgressTotalSteps, job.ProgressPercent = 1, 1, 100
 		job.ReasonCode, job.ReasonDetail = runtimev1.ReasonCode_ACTION_EXECUTED, ""
-		job.ReasonMetadata = nil
+		job.Diagnostic = nil
 		job.Usage = &runtimev1.UsageStats{ComputeMs: time.Since(started).Milliseconds()}
 	})
 	if err != nil {

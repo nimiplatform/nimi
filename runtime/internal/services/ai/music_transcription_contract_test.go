@@ -7,7 +7,13 @@ import (
 )
 
 func musicTranscriptionSpecForTest() *runtimev1.MusicTranscribeScenarioSpec {
-	return &runtimev1.MusicTranscribeScenarioSpec{SourceAudio: &runtimev1.MusicAudioInput{ArtifactId: "source-owned", Range: &runtimev1.AudioFrameRange{StartFrame: 48000, EndFrame: 144000}},
+	return &runtimev1.MusicTranscribeScenarioSpec{
+		Inputs: []*runtimev1.MediaInputItem{{
+			Role:       runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+			MediaKind:  runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+			Ref:        &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "source-owned"}},
+			Attributes: &runtimev1.MediaInputAttributes{AudioRange: &runtimev1.AudioFrameRange{StartFrame: 48000, EndFrame: 144000}},
+		}},
 		RequestedFormats: []runtimev1.MusicTranscriptionFormat{runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_ABC, runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_TIMELINE},
 		RequestedParts:   []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_LEAD_SHEET}}
 }
@@ -27,7 +33,7 @@ func TestMusicTranscriptionRequestAndSubmissionIdentity(t *testing.T) {
 	if err != nil || second.RequestSHA256 != first.RequestSHA256 {
 		t.Fatal("a format set permutation changed author identity")
 	}
-	spec.SourceAudio.Range.EndFrame++
+	spec.Inputs[0].Attributes.AudioRange.EndFrame++
 	third, err := captureLocalAppMusicSubmission(request)
 	if err != nil || third.RequestSHA256 == first.RequestSHA256 {
 		t.Fatal("a different source range reused the same request identity")

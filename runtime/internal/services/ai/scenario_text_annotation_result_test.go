@@ -29,7 +29,7 @@ func annotationJobFixture(t *testing.T) (*scenarioJobStore, *runtimev1.ScenarioJ
 		LoadoutID: "annotation-loadout", CapabilityContract: capabilitydriver.TextAnnotateContract, RecipeID: "spacy-md-en", RecipeRevision: "1",
 		DriverIdentity:         &runtimev1.CapabilityImplementationIdentity{ImplementationId: capabilitydriver.SpacyImplementationID, DriverId: capabilitydriver.SpacyDriverID, DriverDialect: capabilitydriver.SpacyDriverDialect},
 		Requirements:           requirements,
-		ExactBindings:          []localexecution.ExactBinding{{RequirementID: capabilitydriver.SpacyModelSlot, RequirementRole: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN, ModelAssetID: "annotation-model", AbsolutePath: filepath.Join(root, "config.cfg"), BundleDir: root, DeclaredFiles: []string{"config.cfg"}, VerifiedContentID: "sha256:" + strings.Repeat("b", 64), EntrySHA256: strings.Repeat("c", 64)}},
+		ExactBindings:          []localexecution.ExactBinding{{RequirementID: capabilitydriver.SpacyModelSlot, RequirementRole: capabilitydriver.LocalCapabilityRequirementRoleMain, ModelAssetID: "annotation-model", AbsolutePath: filepath.Join(root, "config.cfg"), BundleDir: root, DeclaredFiles: []string{"config.cfg"}, VerifiedContentID: "sha256:" + strings.Repeat("b", 64), EntrySHA256: strings.Repeat("c", 64)}},
 		ExactDependencySources: []localexecution.ExactDependencySource{{DependencyFamily: "python.package-set", DependencyID: "python-profile." + profile, ConsumerScope: capabilitydriver.SpacyConsumerID, SelectedSourceRecordID: "profile-record", CanonicalRoot: filepath.Join(root, profile), Version: profile, Hashes: map[string]string{"profile_digest": profile, "driver_bundle_sha256": strings.Repeat("d", 64)}}},
 	}
 	spec := &runtimev1.TextAnnotateScenarioSpec{Language: "en", Texts: []string{"Hi"}}
@@ -63,9 +63,9 @@ func TestAnnotationJobPreservesCapturedContentFailure(t *testing.T) {
 	if failed.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED || failed.GetReasonCode() != runtimev1.ReasonCode_AI_LOCAL_EXECUTION_CONTENT_MISMATCH {
 		t.Fatalf("captured content failure became %s / %s", failed.GetStatus(), failed.GetReasonCode())
 	}
-	metadata := failed.GetReasonMetadata().AsMap()
-	if metadata["action_hint"] != "reverify_or_rebind_local_model_content" || metadata["retryable"] != false {
-		t.Fatalf("captured content failure metadata = %v", metadata)
+	diag := failed.GetDiagnostic()
+	if diag == nil || diag.GetRetryable() {
+		t.Fatalf("captured content failure diagnostic = %+v", diag)
 	}
 }
 

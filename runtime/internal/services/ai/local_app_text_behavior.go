@@ -179,7 +179,7 @@ func validateLocalAppTextParts(parts []*runtimev1.ChatContentPart) error {
 			hasContent = true
 		case runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF:
 			ref := part.GetArtifactRef()
-			if ref == nil || !localAppBoundedIdentifier(ref.GetArtifactId()) || ref.GetLocalArtifactId() != "" {
+			if ref == nil || !localAppBoundedIdentifier(ref.GetArtifactId()) {
 				return localAppTextInputInvalid()
 			}
 			switch ref.GetMimeType() {

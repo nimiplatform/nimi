@@ -12,8 +12,12 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
+	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
+	"google.golang.org/grpc/codes"
 )
 
 func TestNativeJobPersistsReceiptAndOnlyFreshGetQueriesOriginalTask(t *testing.T) {
@@ -37,7 +41,7 @@ func TestNativeJobPersistsReceiptAndOnlyFreshGetQueriesOriginalTask(t *testing.T
 	submitCtx, detach := context.WithCancel(withCloudScenarioTestIntent(owner, "video.generate", f.targetRef))
 	response, err := f.service.SubmitScenarioJob(submitCtx, &runtimev1.SubmitScenarioJobRequest{
 		Head: &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
-		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "one original action", Options: &runtimev1.VideoGenerationOptions{DurationSec: testInt32(4), Ratio: "16:9"}}}},
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "one original action", Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(4), Ratio: "16:9"}}}},
 	})
 	detach()
 	if err != nil {
@@ -113,7 +117,7 @@ func TestNativeJobCanceledGetConfirmsStopWithoutRenewingTerminal(t *testing.T) {
 	owner := scenarioJobUserContext("nimi.lab", "user-001")
 	response, err := f.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, "video.generate", f.targetRef), &runtimev1.SubmitScenarioJobRequest{
 		Head: &runtimev1.ScenarioRequestHead{AppId: "nimi.lab", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
-		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "one task", Options: &runtimev1.VideoGenerationOptions{DurationSec: testInt32(2), Resolution: "720P"}}}},
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "one task", Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(2), Resolution: "720P"}}}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -281,9 +285,21 @@ func TestFiniteResultCandidateSurvivesWriterAndArtifactReopenWithoutRepeatingPro
 		return nil
 	}
 	owner := scenarioJobUserContext("nimi.desktop", "user-001")
+	head := &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"}
+	const sttArtifactID = "art-native-obs-stt-wav"
+	if err := artifacts.Put(sttArtifactID, runtimeartifact.ArtifactRecord{
+		MimeType: "audio/wav",
+		Owner:    runtimeArtifactOwner(head),
+		Bytes:    []byte("RIFF$\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80>\x00\x00\x00}\x00\x00\x02\x00\x10\x00data\x00\x00\x00\x00"),
+	}); err != nil {
+		t.Fatal(err)
+	}
 	response, err := f.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, "audio.transcribe", f.targetRef), &runtimev1.SubmitScenarioJobRequest{
-		Head: &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
-		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: []byte("recording")}}, MimeType: "audio/wav"}}},
+		Head: head, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{
+			Inputs:   []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, sttArtifactID)},
+			MimeType: "audio/wav",
+		}}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -317,11 +333,40 @@ func TestFiniteResultCandidateSurvivesWriterAndArtifactReopenWithoutRepeatingPro
 		t.Fatal(err)
 	}
 	completed, err := recoveredSvc.GetScenarioJob(owner, &runtimev1.GetScenarioJobRequest{JobId: id})
-	if err != nil || completed.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || completed.GetJob().GetTranscription().GetLanguage() != "fr" || completed.GetJob().GetTranscriptionText() != "Bonjour." || calls.Load() != 1 {
+	if err != nil || completed.GetJob().GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED || completed.GetJob().GetTranscription().GetLanguage() != "fr" || completed.GetJob().GetTranscription().GetText() != "Bonjour." || calls.Load() != 1 {
 		t.Fatalf("ready-result recovery repeated execution or lost typed facts: %v %v calls=%d", completed, err, calls.Load())
 	}
 	if _, visible := artifacts.Stat(id + "-result-1"); !visible {
 		t.Fatal("recovered complete result lacks its physical body")
 	}
 	waitCompletedScenarioJobCleanup(t, recoveredSvc, id)
+}
+
+func TestNativeMusicObservationDistinguishesCodecAbsenceFromInvalidFinalAudioBytes(t *testing.T) {
+	// Recoverable local codec absence MUST NOT be classified as terminal invalid audio bytes.
+	if isTerminalInvalidCloudMusicBytesError(audiomedia.ErrCodecUnavailable) {
+		t.Fatal("audiomedia.ErrCodecUnavailable must remain recoverable, not terminal")
+	}
+	codecUnavailableErr := grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_CODEC_UNAVAILABLE)
+	if isTerminalInvalidCloudMusicBytesError(codecUnavailableErr) {
+		t.Fatal("AI_MEDIA_CODEC_UNAVAILABLE must remain recoverable, not terminal")
+	}
+	if isTerminalInvalidCloudMusicBytesError(grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)) {
+		t.Fatal("transient provider unavailability must remain recoverable")
+	}
+
+	// Terminal invalid final audio bytes MUST classify as terminal with structured WireDecode diagnostic.
+	invalidOut := invalidCloudMusicOutput(errors.New("truncated mp3 frames"))
+	if !isTerminalInvalidCloudMusicBytesError(invalidOut) {
+		t.Fatal("invalidCloudMusicOutput must classify as terminal invalid final audio bytes")
+	}
+	if reason, ok := grpcerr.ExtractReasonCode(invalidOut); !ok || reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
+		t.Fatalf("invalidCloudMusicOutput reason = %v (ok=%v), want AI_OUTPUT_INVALID", reason, ok)
+	}
+	if diag := aidiagnostic.ExtractProto(invalidOut); diag == nil || diag.GetLayer() != runtimev1.RejectionLayer_REJECTION_LAYER_WIRE_DECODE {
+		t.Fatalf("invalidCloudMusicOutput diagnostic = %+v, want WireDecode layer", diag)
+	}
+	if !isTerminalInvalidCloudMusicBytesError(audiomedia.ErrInvalidAudio) {
+		t.Fatal("audiomedia.ErrInvalidAudio must classify as terminal invalid final audio bytes")
+	}
 }

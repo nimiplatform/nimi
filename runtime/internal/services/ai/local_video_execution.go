@@ -13,6 +13,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
@@ -35,6 +36,7 @@ type localVideoEffectiveInputs struct {
 	plan                   *capabilitydriver.VideoInvocationPlan
 	effectiveInputIdentity *runtimev1.LoadoutEffectiveInputIdentity
 	resolvedAssembly       *localResolvedAssembly
+	stagedInputs           []pendingJobBodyInput
 }
 
 func (input *localVideoEffectiveInputs) modelResolved() string {
@@ -77,7 +79,7 @@ func (s *Service) captureLocalVideoEffectiveInputs(
 	if err != nil {
 		return nil, err
 	}
-	resolvedRequest, err := s.resolveLocalVideoInvocationRequest(ctx, head, capturedSpec)
+	resolvedRequest, stagedInputs, err := s.resolveLocalVideoInvocationRequest(ctx, head, capturedSpec)
 	if err != nil {
 		return nil, err
 	}
@@ -113,6 +115,7 @@ func (s *Service) captureLocalVideoEffectiveInputs(
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "local video ResolvedAssembly capture failed"})
 	}
+	resolvedAssembly.Inputs = metadataCapturedInputsFromPending(stagedInputs)
 	effectiveInputIdentity, err := projectResolvedAssemblyEffectiveInputIdentity(resolvedAssembly)
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "local video ResolvedAssembly attribution failed"})
@@ -120,11 +123,11 @@ func (s *Service) captureLocalVideoEffectiveInputs(
 	return &localVideoEffectiveInputs{
 		head: cloneScenarioHead(head), intent: executionintent.Clone(intent),
 		loadoutID: strings.TrimSpace(selected.LoadoutID), displayName: strings.TrimSpace(selected.DisplayName),
-		plan: plan, effectiveInputIdentity: effectiveInputIdentity, resolvedAssembly: resolvedAssembly,
+		plan: plan, effectiveInputIdentity: effectiveInputIdentity, resolvedAssembly: resolvedAssembly, stagedInputs: stagedInputs,
 	}, nil
 }
 
-func (s *Service) localVideoEffectiveInputsFromResolvedAssembly(assembly *localResolvedAssembly) (*localVideoEffectiveInputs, error) {
+func (s *Service) localVideoEffectiveInputsFromResolvedAssembly(ctx context.Context, jobID string, assembly *localResolvedAssembly) (*localVideoEffectiveInputs, error) {
 	if err := validateLocalResolvedAssembly(assembly); err != nil {
 		return nil, err
 	}
@@ -135,6 +138,16 @@ func (s *Service) localVideoEffectiveInputsFromResolvedAssembly(assembly *localR
 	request := capabilitydriver.VideoInvocationRequest{}
 	if err := decodeScenarioJobStrictJSON(assembly.Request.Payload, &request); err != nil {
 		return nil, fmt.Errorf("decode local video ResolvedAssembly request: %w", err)
+	}
+	if len(request.Inputs) != len(assembly.Inputs) {
+		return nil, fmt.Errorf("captured local video input metadata count mismatch")
+	}
+	for i := range request.Inputs {
+		data, err := s.rehydrateLocalInputBytes(ctx, jobID, assembly, assembly.Inputs[i])
+		if err != nil {
+			return nil, fmt.Errorf("rehydrate local video input %d: %w", i, err)
+		}
+		request.Inputs[i].ImageBytes = data
 	}
 	portable, err := resolvedAssemblyPortableConfig(assembly)
 	if err != nil {
@@ -270,43 +283,57 @@ func mergeLocalVideoDefault(existing any, incoming any) any {
 	return merged
 }
 
-func (s *Service) resolveLocalVideoInvocationRequest(ctx context.Context, head *runtimev1.ScenarioRequestHead, spec *runtimev1.VideoGenerateScenarioSpec) (capabilitydriver.VideoInvocationRequest, error) {
+func (s *Service) resolveLocalVideoInvocationRequest(ctx context.Context, head *runtimev1.ScenarioRequestHead, spec *runtimev1.VideoGenerateScenarioSpec) (capabilitydriver.VideoInvocationRequest, []pendingJobBodyInput, error) {
 	if spec == nil || spec.GetOptions() == nil {
-		return capabilitydriver.VideoInvocationRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		return capabilitydriver.VideoInvocationRequest{}, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
 	options := spec.GetOptions()
 	if options.GetCameraFixed() || options.GetWatermark() || options.GetDraft() || strings.TrimSpace(options.GetServiceTier()) != "" ||
-		options.GetExecutionExpiresAfterSec() != 0 {
-		return capabilitydriver.VideoInvocationRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		options.GetExecutionExpiresAfterSeconds() != 0 {
+		return capabilitydriver.VideoInvocationRequest{}, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
 	ratio := strings.TrimSpace(options.GetRatio())
 	if ratio == "adaptive" {
-		return capabilitydriver.VideoInvocationRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		return capabilitydriver.VideoInvocationRequest{}, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
 	inputs := make([]capabilitydriver.VideoResolvedInput, 0)
-	for _, item := range spec.GetContent() {
-		if item == nil || item.GetType() == runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT {
+	stagedInputs := make([]pendingJobBodyInput, 0)
+	for _, item := range spec.GetInputs() {
+		if item == nil {
 			continue
 		}
-		if item.GetType() != runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF {
+		if item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED && item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_IMAGE {
+			return capabilitydriver.VideoInvocationRequest{}, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		}
+		if strings.TrimSpace(item.GetRef().GetArtifactId()) == "" {
 			// Local execution never interprets URL text as an Artifact id and does
 			// not fetch remote media.
-			return capabilitydriver.VideoInvocationRequest{}, grpcerr.WithReasonCodeOptions(
+			return capabilitydriver.VideoInvocationRequest{}, nil, grpcerr.WithReasonCodeOptions(
 				codes.InvalidArgument,
 				runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED,
 				grpcerr.ReasonOptions{Message: "local video media input requires an explicit Runtime Artifact reference"},
 			)
 		}
-		resolved, err := s.resolveLocalVideoArtifactInput(ctx, head, item)
+		resolved, custodyRole, mime, err := s.resolveLocalVideoArtifactInput(ctx, head, item)
 		if err != nil {
-			return capabilitydriver.VideoInvocationRequest{}, err
+			return capabilitydriver.VideoInvocationRequest{}, nil, err
 		}
+		ordinal := len(inputs)
 		inputs = append(inputs, resolved)
+		stagedInputs = append(stagedInputs, newPendingBytesInput(
+			custodyRole,
+			mediacustody.MediaKindImage,
+			ordinal,
+			resolved.SourceIdentity,
+			mime,
+			resolved.ImageBytes,
+			0, 0, nil,
+		))
 	}
 	resolution := strings.TrimSpace(options.GetResolution())
 	width, height := nimillm.ParseDimensionPair(resolution)
 	if resolution != "" && (width == 0 || height == 0) {
-		return capabilitydriver.VideoInvocationRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		return capabilitydriver.VideoInvocationRequest{}, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
 	var generateAudio *bool
 	if options.GenerateAudio != nil {
@@ -315,69 +342,74 @@ func (s *Service) resolveLocalVideoInvocationRequest(ctx context.Context, head *
 	}
 	return capabilitydriver.VideoInvocationRequest{
 		Prompt: capabilitydriver.VideoPrompt(spec), NegativePrompt: nimillm.VideoNegativePrompt(spec),
-		Width: int(width), Height: int(height), Ratio: ratio, DurationSec: int(options.GetDurationSec()),
+		Width: int(width), Height: int(height), Ratio: ratio, DurationSec: int(options.GetDurationSeconds()),
 		FrameCount: int(options.GetFrames()), FPS: int(options.GetFps()), Seed: options.GetSeed(),
 		GenerateAudio: generateAudio, ReturnLastFrame: options.GetReturnLastFrame(), Inputs: inputs,
-	}, nil
+	}, stagedInputs, nil
 }
 
-func (s *Service) resolveLocalVideoArtifactInput(ctx context.Context, head *runtimev1.ScenarioRequestHead, item *runtimev1.VideoContentItem) (capabilitydriver.VideoResolvedInput, error) {
-	artifactID := strings.TrimSpace(item.GetArtifactRef().GetArtifactId())
+func (s *Service) resolveLocalVideoArtifactInput(ctx context.Context, head *runtimev1.ScenarioRequestHead, item *runtimev1.MediaInputItem) (capabilitydriver.VideoResolvedInput, mediacustody.Role, string, error) {
+	artifactID := strings.TrimSpace(item.GetRef().GetArtifactId())
 	if artifactID == "" {
-		return capabilitydriver.VideoResolvedInput{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
+		return capabilitydriver.VideoResolvedInput{}, "", "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
 	}
 	var source *runtimeartifact.ArtifactSource
 	if decision, localApp := accountservice.AuthorizedLocalAppDecisionFromContext(ctx); localApp {
 		var err error
 		source, err = s.openAuthorizedLocalAppArtifact(ctx, decision, artifactID, localAppArtifactOperationInput)
 		if err != nil {
-			return capabilitydriver.VideoResolvedInput{}, err
+			return capabilitydriver.VideoResolvedInput{}, "", "", err
 		}
 	} else {
 		if s == nil || s.runtimeArtifacts == nil {
-			return capabilitydriver.VideoResolvedInput{}, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_ARTIFACT_NOT_FOUND)
+			return capabilitydriver.VideoResolvedInput{}, "", "", grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_ARTIFACT_NOT_FOUND)
 		}
 		var ok bool
 		source, ok = s.runtimeArtifacts.Open(ctx, artifactID)
 		if !ok {
-			return capabilitydriver.VideoResolvedInput{}, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_ARTIFACT_NOT_FOUND)
+			return capabilitydriver.VideoResolvedInput{}, "", "", grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_ARTIFACT_NOT_FOUND)
 		}
 		owner := runtimeArtifactOwner(head)
 		if owner == nil || source.Record.Owner == nil || source.Record.Owner.RegisteredAppSubject != "" ||
 			source.Record.Owner.SubjectUserID != owner.SubjectUserID || source.Record.Owner.AppID != owner.AppID {
 			_ = source.Body.Close()
-			return capabilitydriver.VideoResolvedInput{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
+			return capabilitydriver.VideoResolvedInput{}, "", "", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
 		}
 	}
 	defer func() { _ = source.Body.Close() }()
 	record := source.Record
 	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(record.MimeType)), "image/") {
-		return capabilitydriver.VideoResolvedInput{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+		return capabilitydriver.VideoResolvedInput{}, "", "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
 	}
 	if record.SizeBytes > runtimeartifact.MaxInlineBytes {
-		return capabilitydriver.VideoResolvedInput{}, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+		return capabilitydriver.VideoResolvedInput{}, "", "", grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
 	}
 	payload, err := io.ReadAll(io.LimitReader(source.Body, runtimeartifact.MaxInlineBytes+1))
 	if err != nil || len(payload) == 0 || int64(len(payload)) != record.SizeBytes {
 		if _, localApp := accountservice.AuthorizedLocalAppDecisionFromContext(ctx); localApp {
-			return capabilitydriver.VideoResolvedInput{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
+			return capabilitydriver.VideoResolvedInput{}, "", "", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
 		}
-		return capabilitydriver.VideoResolvedInput{}, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_ARTIFACT_NOT_FOUND)
+		return capabilitydriver.VideoResolvedInput{}, "", "", grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_ARTIFACT_NOT_FOUND)
 	}
 	role := capabilitydriver.VideoInputRole("")
+	custodyRole := mediacustody.Role("")
 	switch item.GetRole() {
-	case runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME:
+	case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME:
 		role = capabilitydriver.VideoInputRoleFirstFrame
-	case runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_LAST_FRAME:
+		custodyRole = mediacustody.RoleFirstFrame
+	case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_LAST_FRAME:
 		role = capabilitydriver.VideoInputRoleLastFrame
-	case runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE:
+		custodyRole = mediacustody.RoleLastFrame
+	case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE,
+		runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE:
 		role = capabilitydriver.VideoInputRoleReferenceImage
+		custodyRole = mediacustody.RoleReference
 	default:
-		return capabilitydriver.VideoResolvedInput{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		return capabilitydriver.VideoResolvedInput{}, "", "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 	}
 	return capabilitydriver.VideoResolvedInput{
 		Role: role, SourceIdentity: artifactID, ImageBytes: payload,
-	}, nil
+	}, custodyRole, record.MimeType, nil
 }
 
 func localVideoInvocationError(err error) error {

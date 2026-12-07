@@ -3,34 +3,30 @@ package ai
 import (
 	"strings"
 
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	catalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 )
 
-// These aliases retain existing test vocabulary while provider capability and
-// dialect truth is asserted against the production Driver registry.
 const (
-	adapterOpenAICompat     = capabilitydriver.CloudMediaAdapterOpenAICompat
-	adapterBytedanceARKTask = capabilitydriver.CloudMediaAdapterBytedanceARKTask
-	adapterAlibabaNative    = capabilitydriver.CloudMediaAdapterAlibabaNative
-	adapterGeminiOperation  = capabilitydriver.CloudMediaAdapterGeminiOperation
-	adapterDashScopeChatSTT = capabilitydriver.CloudMediaAdapterDashScopeChatSTT
-	adapterGeminiChatSTT    = capabilitydriver.CloudMediaAdapterGeminiChatSTT
-	adapterMiniMaxTask      = capabilitydriver.CloudMediaAdapterMiniMaxTask
-	adapterGLMTask          = capabilitydriver.CloudMediaAdapterGLMTask
-	adapterGLMNative        = capabilitydriver.CloudMediaAdapterGLMNative
-	adapterKlingTask        = capabilitydriver.CloudMediaAdapterKlingTask
-	adapterLumaTask         = capabilitydriver.CloudMediaAdapterLumaTask
-	adapterPikaTask         = capabilitydriver.CloudMediaAdapterPikaTask
-	adapterRunwayTask       = capabilitydriver.CloudMediaAdapterRunwayTask
-	adapterStabilityMusic   = capabilitydriver.CloudMediaAdapterStabilityMusic
-	adapterSoundverseMusic  = capabilitydriver.CloudMediaAdapterSoundverseMusic
-	adapterMubertMusic      = capabilitydriver.CloudMediaAdapterMubertMusic
-	adapterLoudlyMusic      = capabilitydriver.CloudMediaAdapterLoudlyMusic
-	adapterWorldLabsNative  = capabilitydriver.CloudMediaAdapterWorldLabsNative
+	adapterOpenAICompat     = nimillm.DialectOpenAIImages
+	adapterBytedanceARKTask = nimillm.DialectVolcengineArkVideo
+	adapterAlibabaNative    = nimillm.DialectDashScopeImages
+	adapterGeminiOperation  = nimillm.DialectGeminiImages
+	adapterDashScopeChatSTT = nimillm.DialectDashScopeASR
+	adapterGeminiChatSTT    = nimillm.DialectGeminiTranscribe
+	adapterMiniMaxTask      = nimillm.DialectMiniMaxVideo
+	adapterGLMTask          = nimillm.DialectGLMAsyncVideo
+	adapterGLMNative        = nimillm.DialectOpenAIImagesJSON
+	adapterKlingTask        = nimillm.DialectKlingAsync
+	adapterLumaTask         = nimillm.DialectLumaAgents
+	adapterPikaTask         = nimillm.DialectPikaVideo
+	adapterRunwayTask       = nimillm.DialectRunwayVideo
+	adapterStabilityMusic   = nimillm.DialectStabilityAudio
+	adapterSoundverseMusic  = nimillm.DialectSoundverseMusic
+	adapterMubertMusic      = nimillm.DialectMubertMusic
+	adapterLoudlyMusic      = nimillm.DialectLoudlyMusic
+	adapterWorldLabsNative  = nimillm.DialectWorldLabsWorlds
 )
 
 func findProbeModelID(models []nimillm.ProbeModel, targetModelID string) (string, bool) {
@@ -70,25 +66,6 @@ func supportsTTSCapability(capabilities []string) bool {
 	return false
 }
 
-func resolveMediaAdapterName(_ string, _ string, modal runtimev1.Modal, providerType string) string {
-	capability := ""
-	switch modal {
-	case runtimev1.Modal_MODAL_IMAGE:
-		capability = "image.generate"
-	case runtimev1.Modal_MODAL_VIDEO:
-		capability = "video.generate"
-	case runtimev1.Modal_MODAL_TTS:
-		capability = "audio.synthesize"
-	case runtimev1.Modal_MODAL_STT:
-		capability = "audio.transcribe"
-	case runtimev1.Modal_MODAL_MUSIC:
-		capability = "music.generate"
-	case runtimev1.Modal_MODAL_WORLD:
-		capability = "world.generate"
-	}
-	return capabilitydriver.ResolveCloudMediaAdapter(providerType, capability)
-}
-
 func stringSliceToAny(values []string) []any {
 	output := make([]any, 0, len(values))
 	for _, value := range values {
@@ -100,12 +77,4 @@ func stringSliceToAny(values []string) []any {
 		return nil
 	}
 	return output
-}
-
-func (s *Service) resolveConfiguredProbeAdapterConfig(configKey string) nimillm.MediaAdapterConfig {
-	allowLoopback := s != nil && s.allowLoopback
-	creds := s.config.CloudProviders[configKey]
-	return nimillm.MediaAdapterConfig{
-		BaseURL: creds.BaseURL, APIKey: creds.APIKey, Headers: creds.Headers, AllowLoopbackEndpoint: allowLoopback,
-	}
 }

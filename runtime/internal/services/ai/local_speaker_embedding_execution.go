@@ -15,7 +15,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
-	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -32,9 +32,10 @@ type localResolvedAssemblySpeakerEmbeddingPlan struct {
 	Dimension        int                                        `json:"dimension"`
 }
 type localSpeakerEmbeddingEffectiveInputs struct {
-	assembly    *localResolvedAssembly
-	identity    *runtimev1.LoadoutEffectiveInputIdentity
-	displayName string
+	assembly     *localResolvedAssembly
+	identity     *runtimev1.LoadoutEffectiveInputIdentity
+	displayName  string
+	stagedInputs []pendingJobBodyInput
 }
 
 func (s *Service) SetLocalSpeakerEmbeddingExecutionHost(host localexecution.SpeakerEmbeddingExecutionHost) {
@@ -45,7 +46,8 @@ func (s *Service) SetLocalSpeakerEmbeddingExecutionHost(host localexecution.Spea
 
 // @nimi-authority: rule.nimi.runtime.speaker-representation.audio-speaker-embedding-result
 func (s *Service) captureLocalSpeakerEmbeddingEffectiveInputs(ctx context.Context, head *runtimev1.ScenarioRequestHead, spec *runtimev1.AudioSpeakerEmbedScenarioSpec) (*localSpeakerEmbeddingEffectiveInputs, error) {
-	if spec == nil || (spec.AudioSource == nil) == (spec.SourceAudio == nil) {
+	sourceInput := capabilitydriver.AudioSpeakerEmbedSourceInput(spec)
+	if spec == nil || sourceInput == nil || !localAppBoundedIdentifier(sourceInput.GetRef().GetArtifactId()) {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
 	_, intent, err := s.captureScenarioExecutionIntent(ctx, head, capabilitydriver.SpeakerEmbedContract)
@@ -78,8 +80,7 @@ func (s *Service) captureLocalSpeakerEmbeddingEffectiveInputs(ctx context.Contex
 		return nil, localSpeechInvocationError(err)
 	}
 	request := proto.Clone(spec).(*runtimev1.AudioSpeakerEmbedScenarioSpec)
-	request.AudioSource = nil
-	request.SourceAudio = nil
+	request.Inputs = nil
 	raw, err := protojson.Marshal(request)
 	if err != nil {
 		return nil, err
@@ -88,7 +89,12 @@ func (s *Service) captureLocalSpeakerEmbeddingEffectiveInputs(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	assembly.Request.BinaryInput = append([]byte(nil), audio...)
+	sourceArtifactID := sourceInput.GetRef().GetArtifactId()
+	stagedInputs := []pendingJobBodyInput{newPendingBytesInput(
+		mediacustody.RoleSource, mediacustody.MediaKindAudio, 0,
+		sourceArtifactID, mime, audio, 0, 0, nil,
+	)}
+	assembly.Inputs = metadataCapturedInputsFromPending(stagedInputs)
 	assembly.EmbeddingDimension = plan.Dimension
 	assembly.Request.MIMEType = mime
 	assembly.LoadPlan = localResolvedAssemblyLoadPlan{Kind: "speaker-embedding", SpeakerEmbedding: speakerEmbeddingResolvedPlan(plan)}
@@ -97,15 +103,15 @@ func (s *Service) captureLocalSpeakerEmbeddingEffectiveInputs(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	return &localSpeakerEmbeddingEffectiveInputs{assembly: assembly, identity: identity, displayName: selected.DisplayName}, nil
+	return &localSpeakerEmbeddingEffectiveInputs{assembly: assembly, identity: identity, displayName: selected.DisplayName, stagedInputs: stagedInputs}, nil
 }
 
 func (s *Service) captureSpeakerAudio(ctx context.Context, head *runtimev1.ScenarioRequestHead, spec *runtimev1.AudioSpeakerEmbedScenarioSpec) ([]byte, string, error) {
-	if spec.SourceAudio == nil {
-		audio, mime, _, err := nimillm.ResolveTranscriptionAudioSource(ctx, &runtimev1.SpeechTranscribeScenarioSpec{MimeType: spec.MimeType, AudioSource: spec.AudioSource})
-		return audio, mime, err
+	sourceInput := capabilitydriver.AudioSpeakerEmbedSourceInput(spec)
+	if sourceInput == nil {
+		return nil, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
-	source, err := s.openMusicInputSource(ctx, head, spec.SourceAudio.GetArtifactId())
+	source, err := s.openMusicInputSource(ctx, head, sourceInput.GetRef().GetArtifactId())
 	if err != nil {
 		return nil, "", err
 	}
@@ -115,7 +121,7 @@ func (s *Service) captureSpeakerAudio(ctx context.Context, head *runtimev1.Scena
 		return nil, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
 	start, end := uint64(0), facts.FrameCount
-	if selected := spec.SourceAudio.GetRange(); selected != nil {
+	if selected := sourceInput.GetAttributes().GetAudioRange(); selected != nil {
 		start, end = selected.StartFrame, selected.EndFrame
 	}
 	if end <= start || end > facts.FrameCount || end-start > uint64(facts.SampleRateHz)*30 {
@@ -160,14 +166,37 @@ func speakerEmbeddingResolvedPlan(plan *capabilitydriver.SpeakerEmbeddingInvocat
 	}
 }
 func speakerEmbeddingPlanFromResolvedAssembly(assembly *localResolvedAssembly) (*capabilitydriver.SpeakerEmbeddingInvocationPlan, error) {
+	return speakerEmbeddingPlanFromResolvedAssemblyWithAudio(assembly, []byte{0})
+}
+
+func (s *Service) speakerEmbeddingPlanForExecution(ctx context.Context, jobID string, assembly *localResolvedAssembly) (*capabilitydriver.SpeakerEmbeddingInvocationPlan, error) {
+	if assembly == nil {
+		return nil, fmt.Errorf("speaker assembly is required")
+	}
+	in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleSource, mediacustody.MediaKindAudio, 0)
+	if !ok {
+		return nil, fmt.Errorf("captured speaker audio metadata is missing")
+	}
+	audio, err := s.rehydrateLocalInputBytes(ctx, jobID, assembly, in)
+	if err != nil {
+		return nil, fmt.Errorf("rehydrate captured speaker audio: %w", err)
+	}
+	return speakerEmbeddingPlanFromResolvedAssemblyWithAudio(assembly, audio)
+}
+
+func speakerEmbeddingPlanFromResolvedAssemblyWithAudio(assembly *localResolvedAssembly, audio []byte) (*capabilitydriver.SpeakerEmbeddingInvocationPlan, error) {
 	if assembly == nil || assembly.CapabilityContract != capabilitydriver.SpeakerEmbedContract || assembly.Request.Kind != capabilitydriver.SpeakerEmbedContract || assembly.LoadPlan.Kind != "speaker-embedding" || assembly.LoadPlan.SpeakerEmbedding == nil || assembly.DriverIdentity.DriverID != capabilitydriver.SherpaSpeakerEmbedDriverID || assembly.DriverIdentity.DriverDialect != capabilitydriver.SherpaSpeakerEmbedDriverDialect || assembly.DriverIdentity.ImplementationID != capabilitydriver.SherpaSpeakerEmbedImplementationID {
 		return nil, fmt.Errorf("captured speaker assembly is incomplete")
+	}
+	in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleSource, mediacustody.MediaKindAudio, 0)
+	if !ok || len(assembly.Inputs) != 1 || in.SizeBytes <= 0 {
+		return nil, fmt.Errorf("captured speaker audio metadata is incomplete")
 	}
 	request := &runtimev1.AudioSpeakerEmbedScenarioSpec{}
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(assembly.Request.Payload, request); err != nil {
 		return nil, err
 	}
-	plan, err := (capabilitydriver.SherpaSpeakerEmbedDriver{}).PlanSpeakerEmbeddingInvocation(capabilitydriver.SpeakerEmbeddingInvocationInput{RecipeID: assembly.RecipeID, Request: request, Bindings: resolvedAssemblyExactBindings(assembly), DependencySources: resolvedAssemblyExactDependencySources(assembly), AudioBytes: assembly.Request.BinaryInput, MIMEType: assembly.Request.MIMEType, Dimension: assembly.EmbeddingDimension})
+	plan, err := (capabilitydriver.SherpaSpeakerEmbedDriver{}).PlanSpeakerEmbeddingInvocation(capabilitydriver.SpeakerEmbeddingInvocationInput{RecipeID: assembly.RecipeID, Request: request, Bindings: resolvedAssemblyExactBindings(assembly), DependencySources: resolvedAssemblyExactDependencySources(assembly), AudioBytes: audio, MIMEType: assembly.Request.MIMEType, Dimension: assembly.EmbeddingDimension})
 	if err != nil {
 		return nil, err
 	}

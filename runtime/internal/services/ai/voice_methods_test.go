@@ -54,7 +54,7 @@ func TestListPresetVoicesUsesSelectedLocalSpeechConfigurationWithoutTargetRef(t 
 				DriverId:         capabilitydriver.Qwen3TTSDriverID,
 				DriverDialect:    capabilitydriver.Qwen3TTSDriverDialect,
 			},
-			Requirements: []*runtimev1.LocalCapabilityRequirement{{RequirementId: capabilitydriver.Qwen3TTSModelRequirementID}},
+			Requirements: []*capabilitydriver.LocalCapabilityRequirement{{RequirementId: capabilitydriver.Qwen3TTSModelRequirementID}},
 			ExactBindings: []localexecution.ExactBinding{{
 				RequirementID: capabilitydriver.Qwen3TTSModelRequirementID, ModelAssetID: "local.tts.qwen3",
 				AbsolutePath: entry, VerifiedContentID: "sha256:" + digest, EntrySHA256: digest,
@@ -139,21 +139,27 @@ func bindVoiceAssetDeleteTarget(t *testing.T, svc *Service, assetID string, prov
 	transport := nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true})
 	svc.remoteMediaHost = remoteexecution.NewProviderMediaHost(svc.connStore, transport, auditlog.New(32, 32), true)
 	svc.voiceAssets.mu.Lock()
-	remoteCatalogID := "voice-delete-catalog-" + assetID
 	providerModelID := "voice-delete-model-" + assetID
 	svc.voiceAssets.targets[assetID] = &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
-		ConnectorID: record.ConnectorID, RemoteModelCatalogID: remoteCatalogID,
+		ConnectorID:     record.ConnectorID,
 		ProviderModelID: providerModelID, Provider: provider,
 	}}
-	rawTarget, _ := structpb.NewStruct(map[string]any{
-		"provider": provider, "providerModelId": providerModelID, "remoteModelCatalogId": remoteCatalogID,
-	})
+	wireDialect, _ := connector.ResolveProviderWireDialect(provider, "voice.create", "")
+	if wireDialect == "" {
+		wireDialect = provider + ".voice"
+	}
 	svc.voiceAssets.cloudBindings[assetID] = &voiceAssetCloudBinding{
 		CapabilityContract: "voice.create",
 		Implementation: &runtimev1.CapabilityImplementationIdentity{
 			ImplementationId: "cloud.voice.delete." + provider, DriverId: "nimi.runtime.driver." + provider, DriverDialect: "provider/voice-delete/v1",
 		},
-		ProviderModelTarget: rawTarget, ConnectorID: record.ConnectorID,
+		CloudTarget: &runtimev1.CloudModelTarget{
+			Provider:     provider,
+			ModelId:      providerModelID,
+			WireDialect:  wireDialect,
+			TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+		},
+		ConnectorID: record.ConnectorID,
 	}
 	svc.voiceAssets.mu.Unlock()
 }
@@ -197,10 +203,9 @@ func TestVoiceAssetMethodsLifecycle(t *testing.T) {
 		Spec: &runtimev1.ScenarioSpec{
 			Spec: &runtimev1.ScenarioSpec_VoiceCreate{
 				VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
-					TargetModelId: "dashscope/qwen-audio-3.0-tts-plus",
-					Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{
-						ReferenceAudioUri: "https://example.com/sample.wav",
-					}},
+					Inputs: []*runtimev1.MediaInputItem{
+						mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "https://example.com/sample.wav"),
+					},
 				},
 			},
 		},
@@ -216,11 +221,11 @@ func TestVoiceAssetMethodsLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetScenarioJob terminal result: %v", err)
 	}
-	assetID := terminal.GetAsset().GetVoiceAssetId()
+	assetID := terminal.GetVoiceCreate().GetAsset().GetVoiceAssetId()
 	if assetID == "" {
 		t.Fatalf("voice asset id must be set")
 	}
-	voiceReference := terminal.GetVoiceReference()
+	voiceReference := terminal.GetVoiceCreate().GetVoiceReference()
 	if voiceReference == nil {
 		t.Fatalf("voice clone terminal Get must return voice reference")
 	}
@@ -230,8 +235,8 @@ func TestVoiceAssetMethodsLifecycle(t *testing.T) {
 	if voiceReference.GetVoiceAssetId() != assetID {
 		t.Fatalf("voice reference asset mismatch: got=%q want=%q", voiceReference.GetVoiceAssetId(), assetID)
 	}
-	terminalAssetSnapshot := cloneVoiceAsset(terminal.GetAsset())
-	terminalReferenceSnapshot := cloneVoiceReference(terminal.GetVoiceReference())
+	terminalAssetSnapshot := cloneVoiceAsset(terminal.GetVoiceCreate().GetAsset())
+	terminalReferenceSnapshot := cloneVoiceReference(terminal.GetVoiceCreate().GetVoiceReference())
 	collector := &scenarioJobEventCollector{ctx: ctx}
 	if err := svc.SubscribeScenarioJobEvents(&runtimev1.SubscribeScenarioJobEventsRequest{JobId: job.GetJobId()}, collector); err != nil {
 		t.Fatalf("SubscribeScenarioJobEvents after completion: %v", err)
@@ -291,10 +296,10 @@ func TestVoiceAssetMethodsLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetScenarioJob after VoiceAsset delete: %v", err)
 	}
-	if !proto.Equal(terminalAfterDelete.GetAsset(), terminalAssetSnapshot) ||
-		!proto.Equal(terminalAfterDelete.GetVoiceReference(), terminalReferenceSnapshot) {
+	if !proto.Equal(terminalAfterDelete.GetVoiceCreate().GetAsset(), terminalAssetSnapshot) ||
+		!proto.Equal(terminalAfterDelete.GetVoiceCreate().GetVoiceReference(), terminalReferenceSnapshot) {
 		t.Fatalf("VoiceAsset catalog delete mutated terminal Job result: before=%+v/%+v after=%+v/%+v",
-			terminalAssetSnapshot, terminalReferenceSnapshot, terminalAfterDelete.GetAsset(), terminalAfterDelete.GetVoiceReference())
+			terminalAssetSnapshot, terminalReferenceSnapshot, terminalAfterDelete.GetVoiceCreate().GetAsset(), terminalAfterDelete.GetVoiceCreate().GetVoiceReference())
 	}
 }
 

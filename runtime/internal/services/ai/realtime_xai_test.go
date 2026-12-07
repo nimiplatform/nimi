@@ -15,7 +15,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/protobuf/proto"
@@ -37,13 +37,30 @@ type xaiRealtimeFixtureSession struct {
 	done   chan struct{}
 }
 
-func (h xaiRealtimeFixtureHost) Open(ctx context.Context, account string, record connector.ConnectorRecord, secret string, target remoteexecution.RealtimeProviderTarget, transport capabilitydriver.CloudRealtimeTransport) (remoteexecution.RealtimeSession, error) {
-	if account != "user-001" || record.Provider != "xai" || record.Endpoint != "https://xai-fixture.example/gateway/v1" || secret != "test-key" || target.ProviderModelID() != capabilitydriver.XAIVoice3Model || transport.Path != "/v1/realtime" || !transport.ModelQuery {
+func (h xaiRealtimeFixtureHost) OpenDialect(ctx context.Context, account string, record connector.ConnectorRecord, secret string, target remoteexecution.CloudDialectTarget, dialect nimillm.RealtimeDialect, req *nimillm.RealtimeSessionRequest) (remoteexecution.RealtimeSession, nimillm.RealtimeCodec, error) {
+	planTarget := nimillm.DialectTarget{
+		Provider:          target.Provider(),
+		ModelID:           target.ProviderModelID(),
+		ProviderBindingID: target.ProviderBindingID(),
+		Endpoint:          record.Endpoint,
+		ConnectorID:       record.ConnectorID,
+		Quirks:            connector.DialectQuirksForTarget(target.Provider(), dialect.ID(), target.ProviderModelID()),
+	}
+	plan, err := dialect.BuildConnectPlan(ctx, planTarget, req)
+	if err != nil {
+		return nil, nil, err
+	}
+	if account != "user-001" || record.Provider != "xai" || record.Endpoint != "https://xai-fixture.example/gateway/v1" || secret != "test-key" || target.ProviderModelID() != "grok-voice-3.0" || plan.Path != "/v1/realtime" || !plan.ModelQuery {
 		h.t.Fatal("captured target or custody changed")
+	}
+	codec, err := dialect.NewSessionCodec(planTarget, req)
+	if err != nil {
+		return nil, nil, err
 	}
 	conn, _, err := websocket.DefaultDialer.DialContext(ctx, strings.Replace(h.endpoint, "http://", "ws://", 1)+"/gateway/v1/realtime?model=grok-voice-3.0", http.Header{"Authorization": []string{"Bearer " + secret}})
 	if err != nil {
-		return nil, err
+		codec.Close()
+		return nil, nil, err
 	}
 	s := &xaiRealtimeFixtureSession{conn: conn, events: make(chan []byte, 32), errors: make(chan error, 1), done: make(chan struct{})}
 	go func() {
@@ -65,7 +82,7 @@ func (h xaiRealtimeFixtureHost) Open(ctx context.Context, account string, record
 			}
 		}
 	}()
-	return s, nil
+	return s, codec, nil
 }
 func (s *xaiRealtimeFixtureSession) Send(ctx context.Context, raw []byte) error {
 	return s.conn.WriteMessage(websocket.TextMessage, raw)
@@ -82,7 +99,7 @@ func TestXAIVoice3ManagedSessionTransportAndLifecycle(t *testing.T) {
 	closed := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		connects.Add(1)
-		if r.URL.Path != "/gateway/v1/realtime" || r.URL.Query().Get("model") != capabilitydriver.XAIVoice3Model || r.Header.Get("Authorization") != "Bearer test-key" || r.Header.Get("OpenAI-Beta") != "" {
+		if r.URL.Path != "/gateway/v1/realtime" || r.URL.Query().Get("model") != "grok-voice-3.0" || r.Header.Get("Authorization") != "Bearer test-key" || r.Header.Get("OpenAI-Beta") != "" {
 			t.Error("captured native transport", r.URL.Path)
 		}
 		conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
@@ -110,7 +127,7 @@ func TestXAIVoice3ManagedSessionTransportAndLifecycle(t *testing.T) {
 			switch b["type"] {
 			case "session.update":
 				s := b["session"].(map[string]any)
-				if s["model"] != capabilitydriver.XAIVoice3Model || s["voice"] != "eve" || s["turn_detection"].(map[string]any)["type"] != nil || s["resumption"].(map[string]any)["enabled"] != false || len(s["tools"].([]any)) != 0 {
+				if s["model"] != "grok-voice-3.0" || s["voice"] != "eve" || s["turn_detection"].(map[string]any)["type"] != nil || s["resumption"].(map[string]any)["enabled"] != false || len(s["tools"].([]any)) != 0 {
 					t.Error("native session settings")
 				}
 				send(`{"type":"conversation.created","conversation":{"id":"private-conversation"}}`)
@@ -150,11 +167,10 @@ func TestXAIVoice3ManagedSessionTransportAndLifecycle(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	f := newManagedCloudScenarioTestFixture(t, "xai", capabilitydriver.XAIVoice3Model, "https://xai-fixture.example/gateway/v1", Config{})
+	f := newManagedCloudScenarioTestFixture(t, "xai", "grok-voice-3.0", "https://xai-fixture.example/gateway/v1", Config{})
 	f.service.remoteRealtimeHost = xaiRealtimeFixtureHost{t: t, endpoint: server.URL}
 	intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 	intent.CapabilityContract = "realtime.interact"
-	intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.realtime.interact.xai", DriverId: "nimi.runtime.driver.xai", DriverDialect: "xai/realtime/v1"}
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("nimi.desktop", intent)); err != nil {
 		t.Fatal(err)
 	}

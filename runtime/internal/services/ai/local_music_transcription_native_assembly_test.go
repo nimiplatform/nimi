@@ -61,7 +61,7 @@ func TestNativeMusicTranscriptionResolvedAssemblyValidation(t *testing.T) {
 			},
 			ModelAxes: []localResolvedAssemblyModelAxis{{
 				RequirementID:     capabilitydriver.BasicPitchRequirementID,
-				RequirementRole:   runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+				RequirementRole:   capabilitydriver.LocalCapabilityRequirementRoleMain,
 				Presence:          runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
 				ModelAssetID:      "asset-basic-pitch",
 				VerifiedContentID: "sha256:" + modelSHA,
@@ -73,7 +73,7 @@ func TestNativeMusicTranscriptionResolvedAssemblyValidation(t *testing.T) {
 			DependencySources: depSources,
 			Request: localResolvedAssemblyRequest{
 				Kind:    capabilitydriver.MusicTranscribeCapabilityContract,
-				Payload: []byte(`{"sourceAudio":{"artifactId":"owned-source"}}`),
+				Payload: []byte(`{"inputs":[{"role":"MEDIA_INPUT_ROLE_SOURCE","mediaKind":"MEDIA_KIND_AUDIO","ref":{"artifactId":"owned-source"}}]}`),
 			},
 			LoadPlan: localResolvedAssemblyLoadPlan{
 				Kind: "music-transcription",

@@ -1,15 +1,12 @@
 package ai
 
 import (
-	"bytes"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math"
-	"math/big"
 	"strconv"
 	"strings"
 	"sync"
@@ -19,10 +16,10 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
+	"github.com/nimiplatform/nimi/runtime/internal/externalexec/comfyui"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
-	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
-	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"github.com/oklog/ulid/v2"
@@ -44,15 +41,21 @@ const (
 	maxExternalMediaRandomSeed          = math.MaxInt64
 )
 
+const externalResolvedAssemblyVersion = 2
+
 // externalResolvedAssembly is the durable private capture persisted on an
 // External ASYNC_JOB ScenarioJob row. It freezes ResolvedOrigin, target graph,
-// bound parameters/seed, input artifact references, optional opaque credential
-// custody ref (NEVER raw Bearer tokens), and the accepted remote receipt.
+// bound parameters/seed, zero-raw-bytes captured input metadata backed by
+// JobBodyStore (CustodyBodyID), optional opaque credential custody ref (NEVER
+// raw Bearer tokens), and the accepted remote receipt.
 type externalResolvedAssembly struct {
-	AccountID      string                                 `json:"account_id"`
-	Capture        *externalexec.ExternalExecutionCapture `json:"capture"`
-	Receipt        *externalexec.ExternalJobReceipt       `json:"receipt,omitempty"`
-	ReceiptPending bool                                   `json:"receipt_pending,omitempty"`
+	Version          int                                    `json:"version"`
+	AccountID        string                                 `json:"account_id"`
+	AIConfigRevision uint64                                 `json:"ai_config_revision,omitempty"`
+	Capture          *externalexec.ExternalExecutionCapture `json:"capture"`
+	Inputs           []mediacustody.CapturedInput           `json:"inputs,omitempty"`
+	Receipt          *externalexec.ExternalJobReceipt       `json:"receipt,omitempty"`
+	ReceiptPending   bool                                   `json:"receipt_pending,omitempty"`
 }
 
 func cloneExternalResolvedAssembly(src *externalResolvedAssembly) (*externalResolvedAssembly, error) {
@@ -64,7 +67,7 @@ func cloneExternalResolvedAssembly(src *externalResolvedAssembly) (*externalReso
 		return nil, fmt.Errorf("marshal External ResolvedAssembly: %w", err)
 	}
 	var out externalResolvedAssembly
-	if err := json.Unmarshal(raw, &out); err != nil {
+	if err := decodeScenarioJobStrictJSON(raw, &out); err != nil {
 		return nil, fmt.Errorf("unmarshal External ResolvedAssembly: %w", err)
 	}
 	return &out, nil
@@ -150,10 +153,6 @@ func (externalScenarioJobRouteAdapter) ValidateCapturedInputs(record *scenarioJo
 
 func (externalScenarioJobRouteAdapter) AcceptsExecutionOnRunning() bool {
 	return false
-}
-
-func (externalScenarioJobRouteAdapter) ValidateNativeReceiptBind(_ *scenarioJobRecord, _ *nimillm.NativeTaskReceipt) error {
-	return fmt.Errorf("cloud native receipt is not supported for External ScenarioJob")
 }
 
 func (externalScenarioJobRouteAdapter) ValidatePersistedReceiptAndResult(record *scenarioJobRecord) error {
@@ -246,6 +245,9 @@ func validateExternalScenarioJobCapturedInputs(job *runtimev1.ScenarioJob, assem
 	if job.GetRouteDecision() != runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL {
 		return fmt.Errorf("External assembly requires ROUTE_POLICY_EXTERNAL")
 	}
+	if assembly.Version != externalResolvedAssemblyVersion {
+		return fmt.Errorf("External assembly version %d is invalid", assembly.Version)
+	}
 	if strings.TrimSpace(assembly.AccountID) == "" {
 		return fmt.Errorf("External assembly requires account_id")
 	}
@@ -262,13 +264,157 @@ func validateExternalScenarioJobCapturedInputs(job *runtimev1.ScenarioJob, assem
 		strings.TrimSpace(cap.CapabilityContract) == "" {
 		return fmt.Errorf("External assembly capture identity is incomplete")
 	}
-	if cap.Media == nil || strings.TrimSpace(cap.Media.FrozenAPIPromptJSON) == "" {
-		return fmt.Errorf("External assembly media capture is incomplete")
-	}
 	if cap.AuthKind == externalexec.AuthNone && strings.TrimSpace(cap.CredentialRef) != "" {
 		return fmt.Errorf("keyless External assembly cannot carry credential_ref")
 	}
+	if job.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_EMBED {
+		if job.GetExecutionMode() != runtimev1.ExecutionMode_EXECUTION_MODE_SYNC {
+			return fmt.Errorf("External text.embed assembly requires EXECUTION_MODE_SYNC")
+		}
+		if cap.Media != nil || len(assembly.Inputs) != 0 {
+			return fmt.Errorf("External text.embed assembly must not carry media inputs")
+		}
+		if cap.Embed == nil ||
+			strings.TrimSpace(cap.Embed.ModelName) == "" ||
+			strings.TrimSpace(cap.Embed.ModelDigest) == "" ||
+			len(cap.Embed.Inputs) == 0 ||
+			cap.Embed.ExpectedDimensions <= 0 ||
+			cap.Embed.Truncate {
+			return fmt.Errorf("External assembly embed capture is incomplete")
+		}
+		if cap.Embed.Dimensions != nil && *cap.Embed.Dimensions <= 0 {
+			return fmt.Errorf("External assembly embed dimensions must be positive")
+		}
+		return nil
+	}
+	if cap.Media == nil || strings.TrimSpace(cap.Media.FrozenAPIPromptJSON) == "" {
+		return fmt.Errorf("External assembly media capture is incomplete")
+	}
+	if err := validateCapturedInputsMetadata(assembly.Inputs, true); err != nil {
+		return fmt.Errorf("External assembly captured inputs invalid: %w", err)
+	}
+	if len(assembly.Inputs) != len(cap.Media.InputArtifacts) {
+		return fmt.Errorf("External assembly captured inputs count mismatch")
+	}
+	capturedBySlot := make(map[externalexec.ComfyMediaSlotKey]mediacustody.CapturedInput, len(assembly.Inputs))
+	for _, in := range assembly.Inputs {
+		key := externalexec.ComfyMediaSlotKey{
+			Role:      in.Role,
+			MediaKind: in.MediaKind,
+			Ordinal:   in.Ordinal,
+		}
+		capturedBySlot[key] = in
+	}
+	for i, ref := range cap.Media.InputArtifacts {
+		slotKey := externalexec.ComfyMediaSlotKey{
+			Role:      ref.Role,
+			MediaKind: ref.MediaKind,
+			Ordinal:   ref.Ordinal,
+		}
+		in, ok := capturedBySlot[slotKey]
+		if !ok ||
+			in.ArtifactID != strings.TrimSpace(ref.ArtifactID) ||
+			strings.TrimSpace(in.CustodyBodyID) == "" ||
+			(strings.TrimSpace(ref.CustodyBodyID) != "" && strings.TrimSpace(ref.CustodyBodyID) != strings.TrimSpace(in.CustodyBodyID)) ||
+			(ref.SizeBytes > 0 && in.SizeBytes != ref.SizeBytes) ||
+			(ref.ContentSHA256 != "" && normalizeHexSHA256(in.SHA256) != normalizeHexSHA256(ref.ContentSHA256)) ||
+			(ref.LogicalField != "" && in.Attributes["logical_field"] != ref.LogicalField) {
+			return fmt.Errorf("External assembly captured input %d (%s) mismatch", i, slotKey.String())
+		}
+	}
 	return nil
+}
+
+func (s *Service) prepareExternalScenarioJob(
+	ctx context.Context,
+	head *runtimev1.ScenarioRequestHead,
+	scenarioType runtimev1.ScenarioType,
+	mode runtimev1.ExecutionMode,
+	modelResolved string,
+	ignored []*runtimev1.IgnoredScenarioExtension,
+	assembly *externalResolvedAssembly,
+	payload ...*embeddingPayload,
+) (*runtimev1.ScenarioJob, context.Context, error) {
+	if s == nil || s.scenarioJobs == nil || s.externalExecSvc == nil || head == nil || assembly == nil || assembly.Capture == nil {
+		return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
+	}
+	owner, protectedAvatar, err := canonicalScenarioJobOwnerWithProvider(ctx, s.runtimeAccountProjection)
+	if err != nil {
+		return nil, nil, err
+	}
+	capturedHead := cloneScenarioHead(head)
+	capturedHead.SubjectUserId = owner
+	if protectedAvatar {
+		normalized := &runtimev1.SubmitScenarioJobRequest{Head: capturedHead}
+		normalized, err = s.normalizeSubmitScenarioJobOwner(ctx, normalized)
+		if err != nil {
+			return nil, nil, err
+		}
+		capturedHead = normalized.GetHead()
+	}
+	jobID := ulid.Make().String()
+	clonedAssembly, err := cloneExternalResolvedAssembly(assembly)
+	if err != nil {
+		return nil, nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})
+	}
+	credRef := ""
+	if clonedAssembly.Capture.AuthKind == externalexec.AuthBearerToken {
+		var capErr error
+		_, credRef, capErr = s.externalExecSvc.Store().CaptureJobCredential(clonedAssembly.AccountID, clonedAssembly.Capture.ExecutorID, jobID)
+		if capErr != nil {
+			return nil, nil, sanitizeExternalExecError(capErr, externalexec.ResolvedEndpoint{})
+		}
+		clonedAssembly.Capture.CredentialRef = credRef
+	}
+	releasePendingCred := func() {
+		if credRef != "" {
+			_ = s.externalExecSvc.Store().ReleaseJobCredential(jobID, credRef)
+		}
+	}
+	jobCtx, cancel := context.WithCancel(ctx)
+	if identity := authn.IdentityFromContext(ctx); identity != nil {
+		jobCtx = authn.WithIdentity(jobCtx, identity)
+	}
+	now := timestamppb.New(time.Now().UTC())
+	job := &runtimev1.ScenarioJob{
+		JobId:             jobID,
+		Head:              capturedHead,
+		ScenarioType:      scenarioType,
+		ExecutionMode:     mode,
+		RouteDecision:     runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ModelResolved:     strings.TrimSpace(modelResolved),
+		Status:            runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_SUBMITTED,
+		ReasonCode:        runtimev1.ReasonCode_ACTION_EXECUTED,
+		CreatedAt:         now,
+		UpdatedAt:         now,
+		TraceId:           ulid.Make().String(),
+		IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored),
+	}
+	stored, created, persistErr := s.scenarioJobs.createOwnedAndBindCapturedInputsWithCustodyModeChecked(
+		job, cancel, localAppJobOwnerFromContext(ctx), "", nil, nil, clonedAssembly,
+		false, nil, payload...,
+	)
+	if persistErr != nil {
+		cancel()
+		releasePendingCred()
+		s.logScenarioJobPersistenceFailure(
+			"External ScenarioJob capture persistence failed",
+			"job_id", job.GetJobId(),
+			"scenario_type", scenarioType.String(),
+			"error", persistErr,
+		)
+		return nil, nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, persistErr, grpcerr.ReasonOptions{
+			Message: "captured External ResolvedAssembly and ScenarioJob could not be committed atomically",
+		})
+	}
+	if !created || stored == nil {
+		cancel()
+		if !created {
+			releasePendingCred()
+		}
+		return nil, nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+	}
+	return stored, s.scenarioObservationContext(jobCtx, stored.GetJobId()), nil
 }
 
 // ReconcileExternalCredentialCustody releases any retained external credential
@@ -289,9 +435,13 @@ func (s *Service) ReconcileExternalCredentialCustody() error {
 		if !isTerminalScenarioJobStatus(rec.job.GetStatus()) {
 			continue
 		}
+		if rec.executionStarted || rec.terminalUnpersisted {
+			continue
+		}
 		if rec.job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED &&
 			rec.job.GetStopOutcome() == runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED &&
-			(externalScenarioJobRouteAdapter{}).HasRecoveryHandle(rec) {
+			(externalScenarioJobRouteAdapter{}).HasRecoveryHandle(rec) &&
+			!scenarioJobPublicExpired(rec, time.Now()) {
 			continue
 		}
 		if strings.TrimSpace(rec.externalAssembly.Capture.CredentialRef) != "" {
@@ -383,20 +533,50 @@ func (s *Service) submitExternalMediaScenarioJob(
 		}
 	}
 
-	// Validate input.image capability & freeze owned RuntimeArtifact references before dispatch.
-	inputArtifacts, err := s.freezeExternalMediaInputArtifacts(ctx, req, caller.accountNamespace, resolved.Target, supportedFeatures)
+	// Validate media input capability & freeze owned RuntimeArtifact bytes before dispatch.
+	inputArtifacts, deferredSlots, stagedInputs, err := s.freezeExternalMediaInputArtifacts(ctx, req, caller.accountNamespace, resolved.Endpoint.AdapterKind, resolved.Target, supportedFeatures)
 	if err != nil {
 		return nil, err
 	}
+	defer releasePendingJobBodyInputs(stagedInputs)
 
-	// Freeze workflow JSON strictly at declared InputBindings (preserving 64-bit ints & explicit seed=0).
-	frozenPromptJSON, resolvedSeed, err := freezeComfyAPIPromptJSON(req, intent.Defaults, resolved.Target.ComfyWorkflow, inputArtifacts)
+	// Freeze workflow JSON strictly at declared InputBindings via comfyui.BuildFrozenGraph
+	// (preserving 64-bit ints, explicit seed=0, and D-09 canonical media slots).
+	frozenPromptJSON, resolvedSeed, err := freezeComfyAPIPromptJSON(req, intent.Defaults, resolved.Target.ComfyWorkflow, resolved.Target.SupportedFeatures, deferredSlots)
 	if err != nil {
 		return nil, err
 	}
 
 	jobID := ulid.Make().String()
 	remoteIdemKey := "nimi-ext-" + jobID
+
+	capturedInputs, inputSlots, err := assignJobInputCustodyIDs(jobID, stagedInputs)
+	if err != nil {
+		return nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{
+			Message: "External ScenarioJob captured input identity could not be assigned",
+		})
+	}
+	capturedBySlot := make(map[externalexec.ComfyMediaSlotKey]mediacustody.CapturedInput, len(capturedInputs))
+	for _, in := range capturedInputs {
+		key := externalexec.ComfyMediaSlotKey{
+			Role:      in.Role,
+			MediaKind: in.MediaKind,
+			Ordinal:   in.Ordinal,
+		}
+		capturedBySlot[key] = in
+	}
+	for i := range inputArtifacts {
+		key := externalexec.ComfyMediaSlotKey{
+			Role:      inputArtifacts[i].Role,
+			MediaKind: inputArtifacts[i].MediaKind,
+			Ordinal:   inputArtifacts[i].Ordinal,
+		}
+		matched, ok := capturedBySlot[key]
+		if !ok || strings.TrimSpace(matched.CustodyBodyID) == "" {
+			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		inputArtifacts[i].CustodyBodyID = matched.CustodyBodyID
+	}
 
 	// Seal optional credential custody for BEARER_TOKEN; leave empty for keyless NONE.
 	credRef := ""
@@ -444,8 +624,10 @@ func (s *Service) submitExternalMediaScenarioJob(
 		Media:              mediaCapture,
 	}
 	assembly := &externalResolvedAssembly{
+		Version:   externalResolvedAssemblyVersion,
 		AccountID: caller.accountNamespace,
 		Capture:   capture,
+		Inputs:    capturedInputs,
 	}
 
 	jobCtx := newDetachedAsyncJobContext(ctx)
@@ -473,6 +655,32 @@ func (s *Service) submitExternalMediaScenarioJob(
 		UpdatedAt:         now,
 		TraceId:           ulid.Make().String(),
 		IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored),
+	}
+
+	if len(inputSlots) > 0 {
+		_, releaseCapture := s.scenarioJobs.captureRowScope(ctx, job)
+		defer releaseCapture()
+		captureRec := &scenarioJobRecord{
+			job:              cloneScenarioJob(job),
+			externalAssembly: assembly,
+			localAppOwner:    cloneLocalAppJobOwner(localAppJobOwnerFromContext(ctx)),
+			musicSubmission:  cloneLocalAppMusicSubmission(localAppMusicSubmissionFromContext(ctx)),
+			createdAt:        now.AsTime(),
+			updatedAt:        now.AsTime(),
+		}
+		if err := s.admitScenarioCaptureRow(captureRec, inputSlots); err != nil {
+			cancel()
+			releasePendingCred()
+			return nil, err
+		}
+		if err := s.stagePendingJobInputBodies(ctx, jobID, nil, stagedInputs); err != nil {
+			cancel()
+			releasePendingCred()
+			if errors.Is(err, runtimeartifact.ErrJobBodyCapacity) {
+				return nil, jobCapacityError(err)
+			}
+			return nil, scenarioJobSubmissionError(err, "External ScenarioJob input custody could not be staged")
+		}
 	}
 
 	snapshot, created, persistErr := s.scenarioJobs.createOwnedAndBindCapturedInputsWithCustodyModeChecked(
@@ -528,29 +736,25 @@ func rejectForbiddenExternalMediaRequestInputs(req *runtimev1.SubmitScenarioJobR
 		if spec == nil {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 		}
-		// V02: Reject raw external URLs / masks / markups supplied directly by Apps.
-		if len(spec.GetReferenceImages()) > 0 ||
-			strings.TrimSpace(spec.GetMask()) != "" ||
-			strings.TrimSpace(spec.GetMarkup()) != "" {
-			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-		}
-		if len(spec.GetReferenceImageArtifactIds()) > 0 || spec.GetControlImage() != nil ||
-			strings.TrimSpace(spec.GetMaskArtifactId()) != "" ||
-			strings.TrimSpace(spec.GetMarkupArtifactId()) != "" {
-			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		// V02: Reject raw external HTTPS URLs supplied directly by Apps; ComfyUI requires owned Runtime artifacts.
+		for _, item := range spec.GetInputs() {
+			if item == nil {
+				continue
+			}
+			if strings.TrimSpace(item.GetRef().GetHttpsUrl()) != "" {
+				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+			}
 		}
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE:
 		spec := req.GetSpec().GetVideoGenerate()
 		if spec == nil {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
 		}
-		for _, item := range spec.GetContent() {
+		for _, item := range spec.GetInputs() {
 			if item == nil {
 				continue
 			}
-			if (item.GetImageUrl() != nil && strings.TrimSpace(item.GetImageUrl().GetUrl()) != "") ||
-				(item.GetVideoUrl() != nil && strings.TrimSpace(item.GetVideoUrl().GetUrl()) != "") ||
-				(item.GetAudioUrl() != nil && strings.TrimSpace(item.GetAudioUrl().GetUrl()) != "") {
+			if strings.TrimSpace(item.GetRef().GetHttpsUrl()) != "" {
 				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 			}
 		}
@@ -567,7 +771,8 @@ func validateExternalImageControls(spec *runtimev1.ImageGenerateScenarioSpec, tp
 	unsupported := func() error {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
-	if spec.GetStyle() != "" || spec.GetQuality() != "" || spec.GetAspectRatio() != "" || spec.GetComplexity() != "" || spec.GetResponseFormat() != "" || spec.FrameDurationMs != nil || spec.FrameCount != nil ||
+	if spec.GetStyle() != "" || spec.GetQuality() != "" || spec.GetAspectRatio() != "" || spec.GetComplexity() != "" || spec.FrameDurationMs != nil ||
+		(spec.FrameCount != nil && !fields["frames"]) ||
 		(spec.GetNegativePrompt() != "" && !fields["negative_prompt"]) || (spec.Seed != nil && !fields["seed"]) || (spec.GetN() > 1 && !fields["batch_size"]) ||
 		(spec.Strength != nil && !fields["strength"] && !fields["denoise"]) {
 		return unsupported()
@@ -590,15 +795,32 @@ func validateExternalImageControls(spec *runtimev1.ImageGenerateScenarioSpec, tp
 	return nil
 }
 
-// Only video controls and artifact roles mapped by this target can affect the
-// rendered video; unbound options or unsupported roles fail closed pre-dispatch.
+// Only video controls and canonical media input slots mapped by this target can
+// affect the rendered video; unbound options or unsupported roles fail closed pre-dispatch.
 func validateExternalVideoControls(spec *runtimev1.VideoGenerateScenarioSpec, tpl *externalexec.ComfyWorkflowTemplate) error {
 	fields := make(map[string]bool, len(tpl.InputBindings))
+	declaredSlots := make(map[externalexec.ComfyMediaSlotKey]bool)
 	hasImageRef := false
+	hasFirstFrame := false
+	hasLastFrame := false
 	for _, b := range tpl.InputBindings {
 		fields[b.LogicalField] = true
-		if b.ValueType == externalexec.ComfyValueImageRef {
+		if !b.ValueType.IsMediaRef() {
+			continue
+		}
+		if b.ValueType == externalexec.ComfyValueImageRef || b.ValueType == externalexec.ComfyValueMediaRef {
 			hasImageRef = true
+		}
+		if slot, _, err := externalexec.ParseComfyMediaSlotKey(b.LogicalField); err == nil {
+			declaredSlots[slot] = true
+			if slot.MediaKind == mediacustody.MediaKindImage {
+				if slot.Role == mediacustody.RoleFirstFrame {
+					hasFirstFrame = true
+				}
+				if slot.Role == mediacustody.RoleLastFrame {
+					hasLastFrame = true
+				}
+			}
 		}
 	}
 	unsupported := func() error {
@@ -611,9 +833,16 @@ func validateExternalVideoControls(spec *runtimev1.VideoGenerateScenarioSpec, tp
 	switch spec.GetMode() {
 	case runtimev1.VideoMode_VIDEO_MODE_UNSPECIFIED,
 		runtimev1.VideoMode_VIDEO_MODE_T2V:
-	case runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME,
-		runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE:
+	case runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME:
+		if !hasFirstFrame {
+			return unsupported()
+		}
+	case runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE:
 		if !hasImageRef {
+			return unsupported()
+		}
+	case runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST:
+		if !hasFirstFrame || !hasLastFrame {
 			return unsupported()
 		}
 	default:
@@ -624,53 +853,62 @@ func validateExternalVideoControls(spec *runtimev1.VideoGenerateScenarioSpec, tp
 		return unsupported()
 	}
 
-	artifactCount := 0
-	for _, item := range spec.GetContent() {
+	type roleKindKey struct {
+		role mediacustody.Role
+		kind mediacustody.MediaKind
+	}
+	ordinals := make(map[roleKindKey]int)
+	inputCount := 0
+	for _, item := range spec.GetInputs() {
 		if item == nil {
 			continue
 		}
-		if item.GetImageUrl() != nil || item.GetVideoUrl() != nil || item.GetAudioUrl() != nil {
+		if strings.TrimSpace(item.GetRef().GetHttpsUrl()) != "" {
 			return invalid()
 		}
-		switch item.GetType() {
-		case runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_UNSPECIFIED:
-			if item.GetArtifactRef() != nil {
-				if err := validateExternalVideoArtifactContentItem(item, spec.GetMode()); err != nil {
-					return err
-				}
-				artifactCount++
-			} else if strings.TrimSpace(item.GetText()) != "" {
-				if item.GetRole() != runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_UNSPECIFIED &&
-					item.GetRole() != runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT {
-					return unsupported()
-				}
-			}
-		case runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT:
-			if item.GetRole() != runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_UNSPECIFIED &&
-				item.GetRole() != runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT {
-				return unsupported()
-			}
-		case runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF:
-			if item.GetArtifactRef() == nil {
+		if spec.GetMode() == runtimev1.VideoMode_VIDEO_MODE_T2V {
+			return invalid()
+		}
+		if strings.TrimSpace(item.GetRef().GetArtifactId()) == "" {
+			return invalid()
+		}
+		role, ok := mediacustody.RoleFromProto(item.GetRole())
+		if !ok {
+			return invalid()
+		}
+		if item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED {
+			parsedKind, validKind := mediacustody.MediaKindFromProto(item.GetMediaKind())
+			if !validKind {
 				return invalid()
 			}
-			if err := validateExternalVideoArtifactContentItem(item, spec.GetMode()); err != nil {
-				return err
+			rk := roleKindKey{role: role, kind: parsedKind}
+			ordinal := ordinals[rk]
+			ordinals[rk] = ordinal + 1
+			slotKey, slotErr := externalexec.ComfySlotKeyForCapturedInput(mediacustody.CapturedInput{
+				Role:      role,
+				MediaKind: parsedKind,
+				Ordinal:   ordinal,
+			})
+			if slotErr != nil || !declaredSlots[slotKey] {
+				return unsupported()
 			}
-			artifactCount++
-		case runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_IMAGE_URL,
-			runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_VIDEO_URL,
-			runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_AUDIO_URL:
-			return invalid()
-		default:
-			return unsupported()
+		} else {
+			roleDeclared := false
+			for slot := range declaredSlots {
+				if slot.Role == role {
+					roleDeclared = true
+					break
+				}
+			}
+			if !roleDeclared {
+				return unsupported()
+			}
 		}
-	}
-	if artifactCount > 1 {
-		return unsupported()
+		inputCount++
 	}
 	if (spec.GetMode() == runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME ||
-		spec.GetMode() == runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE) && artifactCount == 0 {
+		spec.GetMode() == runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE ||
+		spec.GetMode() == runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST) && inputCount == 0 {
 		return invalid()
 	}
 
@@ -681,7 +919,7 @@ func validateExternalVideoControls(spec *runtimev1.VideoGenerateScenarioSpec, tp
 			opts.GenerateAudio != nil ||
 			opts.Draft != nil ||
 			opts.GetServiceTier() != "" ||
-			opts.GetExecutionExpiresAfterSec() != 0 ||
+			opts.GetExecutionExpiresAfterSeconds() != 0 ||
 			opts.ReturnLastFrame != nil {
 			return unsupported()
 		}
@@ -704,8 +942,8 @@ func validateExternalVideoControls(spec *runtimev1.VideoGenerateScenarioSpec, tp
 				return unsupported()
 			}
 		}
-		if opts.DurationSec != nil {
-			if opts.GetDurationSec() <= 0 {
+		if opts.DurationSeconds != nil {
+			if opts.GetDurationSeconds() <= 0 {
 				return invalid()
 			}
 			if !fields["duration_sec"] {
@@ -724,241 +962,243 @@ func validateExternalVideoControls(spec *runtimev1.VideoGenerateScenarioSpec, tp
 	return nil
 }
 
-func validateExternalVideoArtifactContentItem(item *runtimev1.VideoContentItem, mode runtimev1.VideoMode) error {
-	if mode == runtimev1.VideoMode_VIDEO_MODE_T2V {
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	if strings.TrimSpace(item.GetArtifactRef().GetArtifactId()) == "" {
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	switch item.GetRole() {
-	case runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_UNSPECIFIED,
-		runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME,
-		runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE:
-	default:
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
-	}
-	return nil
-}
-
 func (s *Service) freezeExternalMediaInputArtifacts(
 	ctx context.Context,
 	req *runtimev1.SubmitScenarioJobRequest,
 	accountID string,
+	adapterKind externalexec.AdapterKind,
 	target *externalexecservice.TargetRecord,
 	supportedFeatures map[string]struct{},
-) ([]externalexec.InputArtifactRef, error) {
-	imageArtifactID := ""
+) ([]externalexec.InputArtifactRef, []externalexec.ComfyMediaSlotKey, []pendingJobBodyInput, error) {
+	for _, b := range target.ComfyWorkflow.InputBindings {
+		if !b.ValueType.IsMediaRef() {
+			continue
+		}
+		if _, _, err := externalexec.ParseComfyMediaSlotKey(b.LogicalField); err != nil {
+			return nil, nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+		}
+	}
+
+	slots, slotSummaryErr := externalexec.SummarizeComfyMediaSlots(target.ComfyWorkflow.InputBindings)
+	if slotSummaryErr != nil {
+		return nil, nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+
+	var specInputs []*runtimev1.MediaInputItem
 	switch req.GetScenarioType() {
 	case runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE:
-		imageArtifactID = strings.TrimSpace(req.GetSpec().GetImageGenerate().GetReferenceImageArtifactId())
+		specInputs = req.GetSpec().GetImageGenerate().GetInputs()
 	case runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE:
-		for _, item := range req.GetSpec().GetVideoGenerate().GetContent() {
-			if item == nil {
-				continue
-			}
-			if ref := item.GetArtifactRef(); ref != nil && strings.TrimSpace(ref.GetArtifactId()) != "" {
-				if imageArtifactID != "" {
-					return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
-				}
-				imageArtifactID = strings.TrimSpace(ref.GetArtifactId())
-			}
-		}
+		specInputs = req.GetSpec().GetVideoGenerate().GetInputs()
 	}
 
-	var imageBinding *externalexec.ComfyInputBinding
-	for i := range target.ComfyWorkflow.InputBindings {
-		b := &target.ComfyWorkflow.InputBindings[i]
-		if b.ValueType == externalexec.ComfyValueImageRef {
-			imageBinding = b
-			break
-		}
-	}
-
-	if imageArtifactID == "" {
-		if imageBinding != nil && imageBinding.Required {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-		}
-		return nil, nil
-	}
-
-	// V02 / V04: Reject input.image before dispatch if target does not declare input.image or image_ref binding.
-	if _, hasFeature := supportedFeatures["input.image"]; !hasFeature || imageBinding == nil {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
-	}
-
-	ref, err := s.inspectOwnedExternalInputArtifact(ctx, req.GetHead(), accountID, imageBinding.LogicalField, imageArtifactID, "image/", maxExternalMediaInputArtifactBytes)
-	if err != nil {
-		return nil, err
-	}
-	return []externalexec.InputArtifactRef{ref}, nil
-}
-
-func (s *Service) inspectOwnedExternalInputArtifact(
-	ctx context.Context,
-	head *runtimev1.ScenarioRequestHead,
-	accountID string,
-	logicalField string,
-	artifactID string,
-	mediaKind string,
-	maxBytes int64,
-) (externalexec.InputArtifactRef, error) {
-	if strings.TrimSpace(artifactID) == "" {
-		return externalexec.InputArtifactRef{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
-	}
-	var source *runtimeartifact.ArtifactSource
-	if decision, localApp := accountservice.AuthorizedLocalAppDecisionFromContext(ctx); localApp {
-		var err error
-		source, err = s.openAuthorizedLocalAppArtifact(ctx, decision, artifactID, localAppArtifactOperationInput)
-		if err != nil {
-			return externalexec.InputArtifactRef{}, err
-		}
-	} else {
-		if s == nil || s.runtimeArtifacts == nil {
-			return externalexec.InputArtifactRef{}, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_ARTIFACT_NOT_FOUND)
-		}
-		var ok bool
-		source, ok = s.runtimeArtifacts.Open(ctx, artifactID)
-		if !ok {
-			return externalexec.InputArtifactRef{}, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_ARTIFACT_NOT_FOUND)
-		}
-		owner := runtimeArtifactOwner(head)
-		if owner == nil || source.Record.Owner == nil || source.Record.Owner.RegisteredAppSubject != "" ||
-			source.Record.Owner.SubjectUserID != owner.SubjectUserID || source.Record.Owner.AppID != owner.AppID {
-			_ = source.Body.Close()
-			return externalexec.InputArtifactRef{}, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
-		}
-	}
-	defer func() { _ = source.Body.Close() }()
-
-	rec := source.Record
-	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(rec.MimeType)), mediaKind) {
-		return externalexec.InputArtifactRef{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
-	}
-	if rec.SizeBytes <= 0 || rec.SizeBytes > maxBytes {
-		return externalexec.InputArtifactRef{}, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
-	}
 	ownerAppID := ""
-	if head != nil {
-		ownerAppID = strings.TrimSpace(head.GetAppId())
+	if req.GetHead() != nil {
+		ownerAppID = strings.TrimSpace(req.GetHead().GetAppId())
 	}
-	return externalexec.InputArtifactRef{
-		LogicalField:  logicalField,
-		ArtifactID:    artifactID,
-		OwnerAccount:  strings.TrimSpace(accountID),
-		OwnerAppID:    ownerAppID,
-		MimeType:      strings.TrimSpace(rec.MimeType),
-		ContentSHA256: strings.TrimSpace(rec.ContentSHA256),
-		SizeBytes:     rec.SizeBytes,
-	}, nil
+
+	if len(specInputs) == 0 {
+		inputArtifacts, mapErr := externalexec.MapCapturedInputsToComfyArtifacts(adapterKind, target.ComfyWorkflow.InputBindings, nil)
+		if mapErr != nil {
+			return nil, nil, nil, mapErr
+		}
+		return inputArtifacts, nil, nil, nil
+	}
+
+	for _, item := range specInputs {
+		if item == nil || item.GetRef() == nil {
+			return nil, nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		if strings.TrimSpace(item.GetRef().GetHttpsUrl()) != "" {
+			return nil, nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		artifactID := strings.TrimSpace(item.GetRef().GetArtifactId())
+		if artifactID == "" || artifactID != item.GetRef().GetArtifactId() {
+			return nil, nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
+		}
+	}
+
+	captureInputs, convErr := mediacustody.CaptureInputsFromProto(specInputs)
+	if convErr != nil {
+		return nil, nil, nil, convErr
+	}
+
+	budget := buildExternalComfyCustodyBudget(slots)
+	for _, in := range captureInputs {
+		if in.MediaKind != "" {
+			if !adapterKind.SupportsUploadMediaKind(in.MediaKind) {
+				return nil, nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+			}
+			if in.MediaKind == mediacustody.MediaKindImage {
+				if in.Role == mediacustody.RoleMask {
+					_, hasMask := supportedFeatures["input.mask"]
+					_, hasImage := supportedFeatures["input.image"]
+					if !hasMask && !hasImage {
+						return nil, nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+					}
+				} else if _, hasImage := supportedFeatures["input.image"]; !hasImage {
+					return nil, nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+				}
+			}
+		}
+	}
+
+	set, captureErr := mediacustody.Capture(ctx, s.mediaCustodyDeps(req.GetHead(), false), mediacustody.CaptureRequest{
+		Caller:  s.mediaCustodyCaller(ctx, req.GetHead()),
+		Dialect: externalexec.AdapterComfyUIServer.DriverDialect(),
+		Budget:  budget,
+		Inputs:  captureInputs,
+	})
+	if captureErr != nil {
+		return nil, nil, nil, captureErr
+	}
+	defer func() { _ = set.Close() }()
+
+	capturedInputs := make([]mediacustody.CapturedInput, 0, len(set.Inputs()))
+	stagedInputs := make([]pendingJobBodyInput, 0, len(set.Inputs()))
+
+	for _, in := range set.Inputs() {
+		slotKey, slotErr := externalexec.ComfySlotKeyForCapturedInput(in)
+		if slotErr != nil {
+			releasePendingJobBodyInputs(stagedInputs)
+			return nil, nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+		}
+		if !adapterKind.SupportsUploadMediaKind(in.MediaKind) {
+			releasePendingJobBodyInputs(stagedInputs)
+			return nil, nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		}
+		if in.MediaKind == mediacustody.MediaKindImage {
+			if in.Role == mediacustody.RoleMask {
+				_, hasMask := supportedFeatures["input.mask"]
+				_, hasImage := supportedFeatures["input.image"]
+				if !hasMask && !hasImage {
+					releasePendingJobBodyInputs(stagedInputs)
+					return nil, nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+				}
+			} else if _, hasImage := supportedFeatures["input.image"]; !hasImage {
+				releasePendingJobBodyInputs(stagedInputs)
+				return nil, nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+			}
+		}
+
+		payload, readErr := set.Bytes(ctx, in)
+		if readErr != nil {
+			releasePendingJobBodyInputs(stagedInputs)
+			return nil, nil, nil, readErr
+		}
+		cloned := in.Clone()
+		if cloned.Attributes == nil {
+			cloned.Attributes = map[string]string{}
+		}
+		cloned.Attributes["logical_field"] = slotKey.String()
+		capturedInputs = append(capturedInputs, cloned)
+		stagedInputs = append(stagedInputs, pendingJobBodyInput{
+			input: cloned,
+			bytes: payload,
+		})
+	}
+
+	inputArtifacts, mapErr := externalexec.MapCapturedInputsToComfyArtifacts(adapterKind, target.ComfyWorkflow.InputBindings, capturedInputs)
+	if mapErr != nil {
+		releasePendingJobBodyInputs(stagedInputs)
+		return nil, nil, nil, mapErr
+	}
+	deferredSlots := make([]externalexec.ComfyMediaSlotKey, 0, len(inputArtifacts))
+	for i := range inputArtifacts {
+		inputArtifacts[i].OwnerAccount = strings.TrimSpace(accountID)
+		inputArtifacts[i].OwnerAppID = ownerAppID
+		if sha := strings.TrimSpace(inputArtifacts[i].ContentSHA256); sha != "" && !strings.HasPrefix(sha, "sha256:") {
+			inputArtifacts[i].ContentSHA256 = "sha256:" + sha
+		}
+		deferredSlots = append(deferredSlots, externalexec.ComfyMediaSlotKey{
+			Role:      inputArtifacts[i].Role,
+			MediaKind: inputArtifacts[i].MediaKind,
+			Ordinal:   inputArtifacts[i].Ordinal,
+		})
+	}
+	return inputArtifacts, deferredSlots, stagedInputs, nil
 }
 
-// freezeComfyAPIPromptJSON parses the saved ComfyUI workflow_api.json with
-// json.UseNumber (preserving exact 64-bit integer precision), injects ONLY the
-// declared InputBindings from the canonical request + defaults, preserves
-// explicit seed=0, generates a 64-bit random seed when omitted with
-// RandomizeWhenOmitted=true, and returns canonical JSON.
+func buildExternalComfyCustodyBudget(slots []externalexec.ComfyMediaSlotSummary) mediacustody.CustodyBudget {
+	maxItems := make(map[mediacustody.Role]int)
+	maxBytes := make(map[mediacustody.Role]int64)
+	allowedMIMEs := make(map[mediacustody.Role][]string)
+	seenMIME := make(map[mediacustody.Role]map[string]struct{})
+	addMIMEs := func(role mediacustody.Role, mimes []string) {
+		if seenMIME[role] == nil {
+			seenMIME[role] = make(map[string]struct{}, len(mimes))
+		}
+		for _, m := range mimes {
+			if _, ok := seenMIME[role][m]; !ok {
+				seenMIME[role][m] = struct{}{}
+				allowedMIMEs[role] = append(allowedMIMEs[role], m)
+			}
+		}
+	}
+	for _, slot := range slots {
+		role := slot.Key.Role
+		// Let MapCapturedInputsToComfyArtifacts enforce exact slot cardinality
+		// with AI_MEDIA_OPTION_UNSUPPORTED while mediacustody enforces role admission.
+		maxItems[role] = -1
+		maxBytes[role] += maxExternalMediaInputArtifactBytes
+		switch slot.Key.MediaKind {
+		case mediacustody.MediaKindImage:
+			addMIMEs(role, []string{"image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"})
+		case mediacustody.MediaKindVideo:
+			addMIMEs(role, []string{"video/mp4", "video/webm", "video/quicktime"})
+		case mediacustody.MediaKindAudio:
+			addMIMEs(role, []string{"audio/wav", "audio/x-wav", "audio/wave", "audio/mpeg", "audio/flac", "audio/ogg", "audio/mp4", "audio/aac"})
+		}
+	}
+	totalBudget := int64(max(len(slots), 1)) * maxExternalMediaInputArtifactBytes
+	return mediacustody.CustodyBudget{
+		MaxItemsPerRole:    maxItems,
+		MaxBytesPerRole:    maxBytes,
+		MaxTotalBytes:      totalBudget,
+		AllowedMIMEsByRole: allowedMIMEs,
+	}
+}
+
+// freezeComfyAPIPromptJSON delegates workflow parameter & seed injection to the
+// canonical comfyui.BuildFrozenGraph injector, preserving exact 64-bit integers,
+// explicit seed=0, and D-09 deferred media slots without duplicating freeze logic.
 func freezeComfyAPIPromptJSON(
 	req *runtimev1.SubmitScenarioJobRequest,
 	defaults *structpb.Struct,
 	tpl *externalexec.ComfyWorkflowTemplate,
-	_ []externalexec.InputArtifactRef,
+	supportedFeatures []string,
+	deferredSlots []externalexec.ComfyMediaSlotKey,
 ) (string, *int64, error) {
 	if tpl == nil || strings.TrimSpace(tpl.APIPromptJSON) == "" {
 		return "", nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MODEL_NOT_FOUND)
 	}
-	dec := json.NewDecoder(strings.NewReader(tpl.APIPromptJSON))
-	dec.UseNumber()
-	var graph map[string]any
-	if err := dec.Decode(&graph); err != nil || len(graph) == 0 {
-		return "", nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-	}
-
-	values := extractCanonicalMediaBindingValues(req, defaults)
-	// Generate at most ONE shared 64-bit random seed when "seed" is omitted and
-	// one or more int64 seed bindings request RandomizeWhenOmitted, so multi-sampler
-	// workflows binding multiple nodes to logical_field="seed" freeze identically.
-	if _, hasSeed := values["seed"]; !hasSeed {
-		var (
-			needsRandomSeed bool
-			minSeed         *int64
-			maxSeed         *int64
-		)
-		for _, binding := range tpl.InputBindings {
-			if binding.LogicalField != "seed" || binding.ValueType != externalexec.ComfyValueInt64 || !binding.RandomizeWhenOmitted {
-				continue
-			}
-			needsRandomSeed = true
-			if binding.MinInt != nil && (minSeed == nil || *binding.MinInt > *minSeed) {
-				v := *binding.MinInt
-				minSeed = &v
-			}
-			if binding.MaxInt != nil && (maxSeed == nil || *binding.MaxInt < *maxSeed) {
-				v := *binding.MaxInt
-				maxSeed = &v
-			}
-		}
-		if needsRandomSeed {
-			if minSeed != nil && maxSeed != nil && *maxSeed < *minSeed {
-				return "", nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-			}
-			seed, err := randomExternalSeed(minSeed, maxSeed)
-			if err != nil {
-				return "", nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL)
-			}
-			values["seed"] = seed
+	rawValues := extractCanonicalMediaBindingValues(req, defaults)
+	bindingTypeByField := make(map[string]externalexec.ComfyValueType, len(tpl.InputBindings))
+	for _, b := range tpl.InputBindings {
+		if !b.ValueType.IsMediaRef() {
+			bindingTypeByField[b.LogicalField] = b.ValueType
 		}
 	}
-	var resolvedSeed *int64
-
-	for _, binding := range tpl.InputBindings {
-		if binding.ValueType == externalexec.ComfyValueImageRef {
-			// Image references are uploaded by the adapter via OpenInputArtifact
-			// and substituted into NodeID/InputKey on submit.
-			continue
-		}
-		rawNode, ok := graph[binding.NodeID]
-		if !ok {
-			return "", nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		}
-		nodeMap, ok := rawNode.(map[string]any)
-		if !ok {
-			return "", nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		}
-		inputsMap, ok := nodeMap["inputs"].(map[string]any)
-		if !ok {
-			return "", nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		}
-
-		val, supplied := values[binding.LogicalField]
-
+	params := make(comfyui.ParameterValues, len(bindingTypeByField))
+	for field, valType := range bindingTypeByField {
+		raw, supplied := rawValues[field]
 		if !supplied {
-			if binding.Required {
-				if existing, hasExisting := inputsMap[binding.InputKey]; !hasExisting || existing == nil || existing == "" {
-					return "", nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-				}
-			}
 			continue
 		}
-
-		encodedVal, seedOut, err := validateAndEncodeComfyBindingValue(binding, val)
-		if err != nil {
-			return "", nil, err
+		if valType == externalexec.ComfyValueInt64 {
+			if f, isFloat := raw.(float64); isFloat && !math.IsNaN(f) && !math.IsInf(f, 0) && math.Trunc(f) == f {
+				raw = int64(f)
+			}
 		}
-		if binding.LogicalField == "seed" && seedOut != nil {
-			v := *seedOut
-			resolvedSeed = &v
-		}
-		inputsMap[binding.InputKey] = encodedVal
+		params[field] = raw
 	}
-
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(graph); err != nil {
-		return "", nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL)
+	frozen, err := comfyui.BuildFrozenGraph(*tpl, supportedFeatures, params, comfyui.InjectOptions{
+		DeferredMediaSlots: deferredSlots,
+	})
+	if err != nil {
+		return "", nil, err
 	}
-	return strings.TrimSpace(buf.String()), resolvedSeed, nil
+	return frozen.FrozenAPIPromptJSON, frozen.ResolvedSeed, nil
 }
 
 func extractCanonicalMediaBindingValues(req *runtimev1.SubmitScenarioJobRequest, defaults *structpb.Struct) map[string]any {
@@ -1021,13 +1261,6 @@ func extractCanonicalMediaBindingValues(req *runtimev1.SubmitScenarioJobRequest,
 		}
 		if spec.GetPrompt() != "" {
 			out["prompt"] = spec.GetPrompt()
-		} else {
-			for _, item := range spec.GetContent() {
-				if item != nil && strings.TrimSpace(item.GetText()) != "" {
-					out["prompt"] = item.GetText()
-					break
-				}
-			}
 		}
 		if spec.GetNegativePrompt() != "" {
 			out["negative_prompt"] = spec.GetNegativePrompt()
@@ -1042,8 +1275,8 @@ func extractCanonicalMediaBindingValues(req *runtimev1.SubmitScenarioJobRequest,
 			if opts.Fps != nil && opts.GetFps() > 0 {
 				out["fps"] = int64(opts.GetFps())
 			}
-			if opts.DurationSec != nil && opts.GetDurationSec() > 0 {
-				out["duration_sec"] = int64(opts.GetDurationSec())
+			if opts.DurationSeconds != nil && opts.GetDurationSeconds() > 0 {
+				out["duration_sec"] = int64(opts.GetDurationSeconds())
 			}
 			if w, h, ok := parseWidthHeightSize(opts.GetResolution()); ok {
 				out["width"] = w
@@ -1069,94 +1302,6 @@ func parseWidthHeightSize(raw string) (int64, int64, bool) {
 		return 0, 0, false
 	}
 	return w, h, true
-}
-
-func validateAndEncodeComfyBindingValue(binding externalexec.ComfyInputBinding, raw any) (any, *int64, error) {
-	switch binding.ValueType {
-	case externalexec.ComfyValueString:
-		s, ok := raw.(string)
-		if !ok {
-			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-		}
-		return s, nil, nil
-	case externalexec.ComfyValueInt64:
-		var n int64
-		switch v := raw.(type) {
-		case int64:
-			n = v
-		case int32:
-			n = int64(v)
-		case int:
-			n = int64(v)
-		case float64:
-			if math.IsNaN(v) || math.IsInf(v, 0) || math.Trunc(v) != v {
-				return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-			}
-			n = int64(v)
-		default:
-			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-		}
-		if binding.MinInt != nil && n < *binding.MinInt {
-			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-		}
-		if binding.MaxInt != nil && n > *binding.MaxInt {
-			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-		}
-		return json.Number(strconv.FormatInt(n, 10)), &n, nil
-	case externalexec.ComfyValueFloat64:
-		var f float64
-		switch v := raw.(type) {
-		case float64:
-			f = v
-		case float32:
-			f = float64(v)
-		case int64:
-			f = float64(v)
-		case int:
-			f = float64(v)
-		default:
-			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-		}
-		if math.IsNaN(f) || math.IsInf(f, 0) {
-			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-		}
-		if binding.MinFloat != nil && f < *binding.MinFloat {
-			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-		}
-		if binding.MaxFloat != nil && f > *binding.MaxFloat {
-			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-		}
-		return f, nil, nil
-	case externalexec.ComfyValueBool:
-		b, ok := raw.(bool)
-		if !ok {
-			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-		}
-		return b, nil, nil
-	default:
-		return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-	}
-}
-
-func randomExternalSeed(minInt, maxInt *int64) (int64, error) {
-	lo := int64(0)
-	hi := int64(maxExternalMediaRandomSeed)
-	if minInt != nil && *minInt > lo {
-		lo = *minInt
-	}
-	if maxInt != nil && *maxInt < hi {
-		hi = *maxInt
-	}
-	if hi < lo {
-		return lo, nil
-	}
-	span := new(big.Int).Sub(big.NewInt(hi), big.NewInt(lo))
-	span.Add(span, big.NewInt(1))
-	n, err := rand.Int(rand.Reader, span)
-	if err != nil {
-		return 0, err
-	}
-	return new(big.Int).Add(big.NewInt(lo), n).Int64(), nil
 }
 
 func (s *Service) checkExternalAccess(accountID, executorID, jobID string) error {
@@ -1219,9 +1364,14 @@ func (s *Service) attachExternalMediaHooks(jobCtx context.Context, jobID string,
 	cloned.OutputBindings = append([]externalexec.ComfyOutputBinding(nil), src.OutputBindings...)
 	cloned.InputArtifacts = append([]externalexec.InputArtifactRef(nil), src.InputArtifacts...)
 
-	allowedArtifacts := make(map[string]externalexec.InputArtifactRef, len(src.InputArtifacts))
-	for _, ref := range src.InputArtifacts {
-		allowedArtifacts[strings.TrimSpace(ref.ArtifactID)] = ref
+	allowedInputs := make(map[string]mediacustody.CapturedInput, len(assembly.Inputs)*2)
+	for _, in := range assembly.Inputs {
+		if id := strings.TrimSpace(in.ArtifactID); id != "" {
+			allowedInputs[id] = in.Clone()
+		}
+		if bodyID := strings.TrimSpace(in.CustodyBodyID); bodyID != "" {
+			allowedInputs[bodyID] = in.Clone()
+		}
 	}
 
 	cloned.OpenInputArtifact = func(ctx context.Context, artifactID string) (io.ReadCloser, string, int64, error) {
@@ -1229,23 +1379,37 @@ func (s *Service) attachExternalMediaHooks(jobCtx context.Context, jobID string,
 		if _, err := s.openExternalJobEndpoint(jobID, assembly); err != nil {
 			return nil, "", 0, err
 		}
-		ref, ok := allowedArtifacts[strings.TrimSpace(artifactID)]
-		if !ok {
+		in, ok := allowedInputs[strings.TrimSpace(artifactID)]
+		if !ok || strings.TrimSpace(in.CustodyBodyID) == "" {
 			return nil, "", 0, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
 		}
-		if s.runtimeArtifacts == nil {
+		bodyStore, ok := s.runtimeArtifacts.(runtimeartifact.JobBodyStore)
+		if !ok || bodyStore == nil {
 			return nil, "", 0, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_ARTIFACT_NOT_FOUND)
 		}
-		source, found := s.runtimeArtifacts.Open(ctx, ref.ArtifactID)
-		if !found {
+		source, found := bodyStore.OpenJobBody(ctx, jobID, in.CustodyBodyID)
+		if !found || source == nil || source.Body == nil {
 			return nil, "", 0, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_ARTIFACT_NOT_FOUND)
 		}
-		if (ref.ContentSHA256 != "" && strings.TrimSpace(source.Record.ContentSHA256) != ref.ContentSHA256) ||
-			(ref.SizeBytes > 0 && source.Record.SizeBytes != ref.SizeBytes) {
+		if strings.TrimSpace(source.Record.ProducerJobID) != strings.TrimSpace(jobID) {
 			_ = source.Body.Close()
 			return nil, "", 0, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
 		}
-		return source.Body, source.Record.MimeType, source.Record.SizeBytes, nil
+		var jobHead *runtimev1.ScenarioRequestHead
+		if job, exists := s.scenarioJobs.get(jobID); exists && job != nil {
+			jobHead = job.GetHead()
+		}
+		expectedOwner := s.runtimeArtifactOwnerForJob(jobID, jobHead)
+		if expectedOwner != nil && !artifactOwnersMatch(source.Record.Owner, expectedOwner) {
+			_ = source.Body.Close()
+			return nil, "", 0, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
+		}
+		if (in.SHA256 != "" && normalizeHexSHA256(source.Record.ContentSHA256) != normalizeHexSHA256(in.SHA256)) ||
+			(in.SizeBytes > 0 && source.Record.SizeBytes != in.SizeBytes) {
+			_ = source.Body.Close()
+			return nil, "", 0, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
+		}
+		return newVerifiedStreamReadCloser(source.Body, in.SizeBytes, in.SHA256), source.Record.MimeType, source.Record.SizeBytes, nil
 	}
 
 	cloned.OnDispatchPossible = func() error {
@@ -1264,6 +1428,7 @@ func (s *Service) attachExternalMediaHooks(jobCtx context.Context, jobID string,
 
 func (s *Service) executeExternalScenarioAsyncJob(ctx context.Context, jobID string) {
 	if !s.scenarioJobs.startExecution(jobID) {
+		_ = s.releaseScenarioBodyCandidates(jobID)
 		return
 	}
 	defer s.finishScenarioJobExecution(jobID)
@@ -1632,31 +1797,29 @@ func (s *Service) observeExternalMediaJobTurn(
 		if isClaimedObserve {
 			workCtx = append(workCtx, ctx)
 		}
-		_, _, _ = s.scenarioJobs.transition(jobID, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_TIMEOUT, runtimev1.ScenarioJobEventType_SCENARIO_JOB_EVENT_TIMEOUT, func(j *runtimev1.ScenarioJob) {
+		_, _, _ = s.transitionScenarioJob(jobID, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_TIMEOUT, runtimev1.ScenarioJobEventType_SCENARIO_JOB_EVENT_TIMEOUT, func(j *runtimev1.ScenarioJob) {
 			j.ReasonCode = runtimev1.ReasonCode_AI_PROVIDER_TASK_EXPIRED
 			j.SubmissionOutcome = runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED
 		}, workCtx...)
-		s.releaseRouteCredentialCustodyForJob(jobID)
 		return true, false
 	case externalexec.ExternalJobStateCanceled:
 		var workCtx []context.Context
 		if isClaimedObserve {
 			workCtx = []context.Context{ctx}
 		}
-		_, _, _ = s.scenarioJobs.transition(
+		_, _, _ = s.transitionScenarioJob(
 			jobID,
 			runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED,
 			runtimev1.ScenarioJobEventType_SCENARIO_JOB_EVENT_CANCELED,
 			func(j *runtimev1.ScenarioJob) {
 				j.ReasonCode = runtimev1.ReasonCode_AI_PROVIDER_TASK_CANCELED
 				j.ReasonDetail = ""
-				j.ReasonMetadata = nil
+				j.Diagnostic = nil
 				j.SubmissionOutcome = runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED
 				j.StopOutcome = runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_CONFIRMED
 			},
 			workCtx...,
 		)
-		s.releaseRouteCredentialCustodyForJob(jobID)
 		return true, false
 
 	case externalexec.ExternalJobStateCompleted:
@@ -1810,24 +1973,25 @@ func (s *Service) collectAndCompleteExternalMediaJob(
 	if isClaimedObserve {
 		workCtx = []context.Context{ctx}
 	}
-	_, transitioned, transErr := s.scenarioJobs.transition(
+	_, transitioned, transErr := s.transitionScenarioJob(
 		jobID,
 		runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED,
 		runtimev1.ScenarioJobEventType_SCENARIO_JOB_EVENT_COMPLETED,
 		func(j *runtimev1.ScenarioJob) {
 			j.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 			j.ReasonDetail = ""
-			j.ReasonMetadata = nil
+			j.Diagnostic = nil
 			j.SubmissionOutcome = runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED
 			j.Artifacts = boundArtifacts
 		},
 		workCtx...,
 	)
 	if transErr != nil || !transitioned {
-		rollbackStaged("external completion transition rejected")
+		if !s.scenarioJobs.hasResultCandidate(jobID) {
+			rollbackStaged("external completion transition rejected")
+		}
 		return true
 	}
-	s.releaseRouteCredentialCustodyForJob(jobID)
 	return true
 }
 
@@ -1899,14 +2063,14 @@ func (s *Service) finishExternalScenarioJobFailureWithClaim(
 	if isClaimedObserve {
 		workCtx = []context.Context{ctx}
 	}
-	_, _, _ = s.scenarioJobs.transition(
+	_, _, _ = s.transitionScenarioJob(
 		jobID,
 		runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED,
 		runtimev1.ScenarioJobEventType_SCENARIO_JOB_EVENT_FAILED,
 		func(j *runtimev1.ScenarioJob) {
 			j.ReasonCode = reason
 			j.ReasonDetail = detail
-			j.ReasonMetadata = nil
+			j.Diagnostic = scenarioJobDiagnostic(err, reason)
 			if submissionOutcome != runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_UNSPECIFIED {
 				if j.SubmissionOutcome != runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_ACCEPTED {
 					j.SubmissionOutcome = submissionOutcome
@@ -1916,7 +2080,6 @@ func (s *Service) finishExternalScenarioJobFailureWithClaim(
 		},
 		workCtx...,
 	)
-	s.releaseRouteCredentialCustodyForJob(jobID)
 }
 
 func (s *Service) releaseExternalCredentialCustodyForJobDurably(jobID string) error {
@@ -1930,7 +2093,17 @@ func (s *Service) releaseExternalCredentialCustodyForJobDurably(jobID string) er
 	s.scenarioJobs.mu.RLock()
 	rec := s.scenarioJobs.jobs[id]
 	credRef := ""
-	if rec != nil && rec.externalAssembly != nil && rec.externalAssembly.Capture != nil {
+	canRelease := rec != nil && rec.job != nil &&
+		rec.externalAssembly != nil && rec.externalAssembly.Capture != nil &&
+		isTerminalScenarioJobStatus(rec.job.GetStatus()) &&
+		!rec.executionStarted && !rec.terminalUnpersisted
+	if canRelease && rec.job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED &&
+		rec.job.GetStopOutcome() == runtimev1.ScenarioJobStopOutcome_SCENARIO_JOB_STOP_OUTCOME_UNCONFIRMED &&
+		(externalScenarioJobRouteAdapter{}).HasRecoveryHandle(rec) &&
+		!scenarioJobPublicExpired(rec, time.Now()) {
+		canRelease = false
+	}
+	if canRelease {
 		credRef = strings.TrimSpace(rec.externalAssembly.Capture.CredentialRef)
 	}
 	s.scenarioJobs.mu.RUnlock()

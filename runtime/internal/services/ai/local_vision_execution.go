@@ -13,6 +13,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -42,9 +43,10 @@ func validateVisionLocateSpec(spec *runtimev1.VisionLocateScenarioSpec) error {
 }
 
 type localVisionEffectiveInputs struct {
-	assembly    *localResolvedAssembly
-	identity    *runtimev1.LoadoutEffectiveInputIdentity
-	displayName string
+	assembly     *localResolvedAssembly
+	identity     *runtimev1.LoadoutEffectiveInputIdentity
+	displayName  string
+	stagedInputs []pendingJobBodyInput
 }
 
 func (s *Service) captureLocalVisionEffectiveInputs(ctx context.Context, head *runtimev1.ScenarioRequestHead, spec *runtimev1.VisionLocateScenarioSpec) (*localVisionEffectiveInputs, error) {
@@ -77,7 +79,7 @@ func (s *Service) captureLocalVisionEffectiveInputs(ctx context.Context, head *r
 	if !visionDriver.SupportsGeometry(spec.Geometry) {
 		return nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, grpcerr.ReasonOptions{Message: "The selected Locate model does not support this geometry"})
 	}
-	input, err := s.resolveLocalImageArtifactInput(ctx, head, spec.ImageArtifactId, capabilitydriver.ImageResolvedInputRoleSource)
+	input, mime, err := s.resolveLocalImageArtifactInputWithMIME(ctx, head, spec.ImageArtifactId, capabilitydriver.ImageResolvedInputRoleSource)
 	if err != nil {
 		return nil, err
 	}
@@ -100,11 +102,16 @@ func (s *Service) captureLocalVisionEffectiveInputs(ctx context.Context, head *r
 	if err != nil {
 		return nil, err
 	}
+	stagedInputs := []pendingJobBodyInput{newPendingBytesInput(
+		mediacustody.RoleSource, mediacustody.MediaKindImage, 0,
+		spec.ImageArtifactId, mime, plan.ImageBytes, int32(width), int32(height), nil,
+	)}
+	assembly.Inputs = metadataCapturedInputsFromPending(stagedInputs)
 	identity, err := projectResolvedAssemblyEffectiveInputIdentity(assembly)
 	if err != nil {
 		return nil, err
 	}
-	return &localVisionEffectiveInputs{assembly: assembly, identity: identity, displayName: selected.DisplayName}, nil
+	return &localVisionEffectiveInputs{assembly: assembly, identity: identity, displayName: selected.DisplayName, stagedInputs: stagedInputs}, nil
 }
 
 func localResolvedAssemblyForVision(selected *localexecution.SelectedLocalExecution, plan *capabilitydriver.VisionLocateInvocationPlan, platform string) (*localResolvedAssembly, error) {
@@ -116,9 +123,22 @@ func localResolvedAssemblyForVision(selected *localexecution.SelectedLocalExecut
 	if err != nil {
 		return nil, err
 	}
-	assembly.Request.BinaryInput = append([]byte(nil), plan.ImageBytes...)
 	assembly.LoadPlan = localResolvedAssemblyLoadPlan{Kind: "vision", Vision: visionResolvedLoadPlan(plan, platform)}
 	assembly.ProcessIdentity.ModelAssetID = plan.Binding.ModelAssetID
+	if len(plan.ImageBytes) > 0 {
+		assembly.Inputs = []mediacustody.CapturedInput{{
+			Role:       mediacustody.RoleSource,
+			MediaKind:  mediacustody.MediaKindImage,
+			Ordinal:    0,
+			SourceKind: mediacustody.SourceKindArtifact,
+			ArtifactID: strings.TrimSpace(plan.Request.GetImageArtifactId()),
+			MIMEType:   "image/png",
+			SHA256:     sha256HexOf(plan.ImageBytes),
+			SizeBytes:  int64(len(plan.ImageBytes)),
+			Width:      int32(plan.Width),
+			Height:     int32(plan.Height),
+		}}
+	}
 	return assembly, nil
 }
 
@@ -127,9 +147,28 @@ func visionResolvedLoadPlan(plan *capabilitydriver.VisionLocateInvocationPlan, p
 }
 
 func visionPlanFromResolvedAssembly(assembly *localResolvedAssembly) (*capabilitydriver.VisionLocateInvocationPlan, error) {
+	return visionPlanFromResolvedAssemblyWithImage(assembly, []byte{0})
+}
+
+func (s *Service) visionPlanForExecution(ctx context.Context, jobID string, assembly *localResolvedAssembly) (*capabilitydriver.VisionLocateInvocationPlan, error) {
+	if assembly == nil {
+		return nil, fmt.Errorf("Locate assembly is required")
+	}
+	in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleSource, mediacustody.MediaKindImage, 0)
+	if !ok {
+		return nil, fmt.Errorf("captured Locate image metadata is missing")
+	}
+	imageBytes, err := s.rehydrateLocalInputBytes(ctx, jobID, assembly, in)
+	if err != nil {
+		return nil, fmt.Errorf("rehydrate Locate image: %w", err)
+	}
+	return visionPlanFromResolvedAssemblyWithImage(assembly, imageBytes)
+}
+
+func visionPlanFromResolvedAssemblyWithImage(assembly *localResolvedAssembly, imageBytes []byte) (*capabilitydriver.VisionLocateInvocationPlan, error) {
 	if assembly == nil || assembly.LoadPlan.Kind != "vision" || assembly.LoadPlan.Vision == nil || assembly.CapabilityContract != capabilitydriver.VisionLocateContract ||
 		assembly.Request.Kind != capabilitydriver.VisionLocateContract ||
-		len(assembly.RecipeCustody) != 0 || len(assembly.Request.BinaryInput) == 0 || len(assembly.Request.BinaryInput) > localexecution.MaxVisionLocateImageBytes {
+		len(assembly.RecipeCustody) != 0 {
 		return nil, fmt.Errorf("captured Locate assembly is incomplete")
 	}
 	request := &runtimev1.VisionLocateScenarioSpec{}
@@ -138,6 +177,10 @@ func visionPlanFromResolvedAssembly(assembly *localResolvedAssembly) (*capabilit
 	}
 	if err := validateVisionLocateSpec(request); err != nil {
 		return nil, err
+	}
+	in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleSource, mediacustody.MediaKindImage, 0)
+	if !ok || len(assembly.Inputs) != 1 || in.ArtifactID != request.ImageArtifactId || in.SizeBytes <= 0 || in.SizeBytes > localexecution.MaxVisionLocateImageBytes {
+		return nil, fmt.Errorf("captured Locate image metadata is incomplete")
 	}
 	driver, reason := capabilitydriver.NewProductionRegistry().Resolve(capabilitydriver.VisionLocateContract, capabilitydriver.Identity{
 		ImplementationID: assembly.DriverIdentity.ImplementationID,
@@ -150,7 +193,7 @@ func visionPlanFromResolvedAssembly(assembly *localResolvedAssembly) (*capabilit
 	}
 	load := assembly.LoadPlan.Vision
 	plan, err := visionDriver.PlanVisionLocateInvocation(capabilitydriver.VisionLocateInvocationInput{
-		RecipeID: assembly.RecipeID, PlatformTuple: load.PlatformTuple, Request: request, ImageBytes: assembly.Request.BinaryInput,
+		RecipeID: assembly.RecipeID, PlatformTuple: load.PlatformTuple, Request: request, ImageBytes: imageBytes,
 		Width: load.Width, Height: load.Height, Bindings: resolvedAssemblyExactBindings(assembly), DependencySources: resolvedAssemblyExactDependencySources(assembly),
 	})
 	if err != nil {

@@ -10,17 +10,16 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestOpenRouterProtectedVideoOwnedFrames(t *testing.T) {
@@ -58,9 +57,8 @@ func TestOpenRouterProtectedVideoOwnedFrames(t *testing.T) {
 				w.WriteHeader(http.StatusUnauthorized)
 			}))
 			defer server.Close()
-			f := newManagedCloudScenarioTestFixture(t, "openrouter", capabilitydriver.OpenRouterVideoModel, server.URL+"/api/v1", Config{AllowLoopbackEndpoint: true})
-			target, _ := structpb.NewStruct(map[string]any{"provider": "openrouter", "providerModelId": capabilitydriver.OpenRouterVideoModel, "remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId()})
-			intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.video.generate.openrouter", DriverId: "nimi.runtime.driver.openrouter", DriverDialect: "provider/media-v1"}, ProviderModelTarget: target}}}
+			f := newManagedCloudScenarioTestFixture(t, "openrouter", "google/gemini-omni-1.2-flash", server.URL+"/api/v1", Config{AllowLoopbackEndpoint: true})
+			intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: cloudModelTargetForDescriptor(f.descriptor, "video.generate")}}}
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.openrouter", intent)); err != nil {
 				t.Fatal(err)
 			}
@@ -68,19 +66,19 @@ func TestOpenRouterProtectedVideoOwnedFrames(t *testing.T) {
 				return accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.openrouter", RegisteredAppSubject: subject, Operation: op, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: capability})
 			}
 			submit := decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit, "openrouter-subject")
-			request := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.LocalAppVideoGenerateJobSpec{Mode: mode, Prompt: "Animate the frames.", Options: &runtimev1.LocalAppVideoGenerationOptions{}}}}
-			for _, role := range []runtimev1.VideoContentRole{runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME, runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_LAST_FRAME} {
-				if role == runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_LAST_FRAME && mode != runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST {
+			request := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: mode, Prompt: "Animate the frames.", Options: &runtimev1.VideoGenerationOptions{}}}}
+			for _, role := range []runtimev1.MediaInputRole{runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_LAST_FRAME} {
+				if role == runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_LAST_FRAME && mode != runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST {
 					break
 				}
 				asset, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload, "openrouter-subject"), &runtimev1.UploadLocalAppArtifactRequest{Bytes: picture, MimeType: "image/png"})
 				if err != nil {
 					t.Fatal(err)
 				}
-				request.GetVideoGenerate().Content = append(request.GetVideoGenerate().Content, &runtimev1.VideoContentItem{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF, Role: role, ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: asset.ArtifactId}})
+				request.GetVideoGenerate().Inputs = append(request.GetVideoGenerate().Inputs, mediaInputArtifact(role, runtimev1.MediaKind_MEDIA_KIND_IMAGE, asset.ArtifactId))
 			}
 			foreign := proto.Clone(request).(*runtimev1.SubmitLocalAppScenarioJobRequest)
-			foreign.GetVideoGenerate().Content[0].ArtifactRef.ArtifactId = "artifact_missing"
+			foreign.GetVideoGenerate().Inputs[0].Ref.Source = &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "artifact_missing"}
 			if _, err := f.service.SubmitLocalAppScenarioJob(submit, foreign); err == nil {
 				t.Fatal("unowned frame accepted")
 			} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_ARTIFACT_FORBIDDEN {
@@ -111,7 +109,7 @@ func TestOpenRouterFiniteMediaJobsUseNativeEndpointsAndOwnedResults(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, model := range []string{"openai/gpt-image-2.6-flare", "openai/gpt-image-2.6-sunburst", "google/gemini-nano-banana-2.1", capabilitydriver.OpenRouterSpeechModel, "openai/gpt-transcribe", "mistralai/voxtral-mini-transcribe-3-0"} {
+	for _, model := range []string{"openai/gpt-image-2.6-flare", "openai/gpt-image-2.6-sunburst", "google/gemini-nano-banana-2.1", "mistralai/voxtral-mini-tts-3-0", "openai/gpt-transcribe", "mistralai/voxtral-mini-transcribe-3-0"} {
 		t.Run(model, func(t *testing.T) {
 			var calls atomic.Int32
 			png := l1CarrierPNGBytes(t)
@@ -164,17 +162,18 @@ func TestOpenRouterFiniteMediaJobsUseNativeEndpointsAndOwnedResults(t *testing.T
 			request := &runtimev1.SubmitScenarioJobRequest{Head: &runtimev1.ScenarioRequestHead{AppId: "app-1", SubjectUserId: "user-001"}}
 			capability := "image.generate"
 			switch {
-			case capabilitydriver.IsOpenRouterImageModel(model):
+			case strings.Contains(model, "image") || strings.Contains(model, "flux") || strings.Contains(model, "nano-banana"):
 				request.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE
 				request.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "A red square", N: proto.Int32(1)}}}
-			case model == capabilitydriver.OpenRouterSpeechModel:
+			case model == "mistralai/voxtral-mini-tts-3-0":
 				capability = "audio.synthesize"
 				request.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE
 				request.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechSynthesize{SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{Text: "  A short sentence.\n", VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: "voice_478"}}}}}
 			default:
 				capability = "audio.transcribe"
 				request.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE
-				request.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: wav}}}}}
+				audioItem := seedAudioInputArtifactForTest(t, f.service, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, request.Head, "", "openrouter-asr-wav", "audio/wav", wav)
+				request.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", Inputs: []*runtimev1.MediaInputItem{audioItem}}}}
 			}
 			if capability == "audio.transcribe" {
 				unsupported := proto.Clone(request).(*runtimev1.SubmitScenarioJobRequest)
@@ -228,7 +227,7 @@ func TestOpenRouterVideoJobReceivesAuthenticatedOriginalContent(t *testing.T) {
 				t.Error(err)
 				return
 			}
-			if b["duration"] != float64(3) || b["generate_audio"] != true || b["model"] != capabilitydriver.OpenRouterVideoModel {
+			if b["duration"] != float64(3) || b["generate_audio"] != true || b["model"] != "google/gemini-omni-1.2-flash" {
 				t.Error(b)
 			}
 			if err := json.NewEncoder(w).Encode(map[string]any{"id": "original-video", "status": "pending", "polling_url": "https://untrusted.invalid/never"}); err != nil {
@@ -253,7 +252,7 @@ func TestOpenRouterVideoJobReceivesAuthenticatedOriginalContent(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	f := newManagedCloudScenarioTestFixture(t, "openrouter", capabilitydriver.OpenRouterVideoModel, server.URL+"/api/v1", Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "openrouter", "google/gemini-omni-1.2-flash", server.URL+"/api/v1", Config{AllowLoopbackEndpoint: true})
 	owner := scenarioJobUserContext("app-1", "user-001")
 	req := &runtimev1.SubmitScenarioJobRequest{Head: &runtimev1.ScenarioRequestHead{AppId: "app-1", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "A red square", Options: &runtimev1.VideoGenerationOptions{}}}}}
 	submitted, err := f.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, "video.generate", f.targetRef), req)

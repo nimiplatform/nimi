@@ -17,7 +17,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 type missingLoadoutProjectionResolver struct{}
@@ -117,7 +116,7 @@ func TestAppAIConfigReadClassifiesInvalidPersistedConfiguration(t *testing.T) {
 
 func TestAppLocalAIConfigsShareCurrentMachineSelectionWithoutRevisionChanges(t *testing.T) {
 	selected := selectedTextExecutionForTest(t, "loadout-a", "a.gguf")
-	selected.ExactBindings[0].TemplateIdentity = capabilitydriver.Gemma4E2BTemplateIdentity
+	selected.ExactBindings[0].TemplateIdentity = capabilitydriver.LlamaVerifiedCohortIdentity("gemma4-e2b")
 	selected.ExactBindings[0].Architecture = "gemma4"
 	selected.ExactBindings[0].TokenizerFacts = capabilitydriver.LlamaTokenizerFactsForProtocol(capabilitydriver.LlamaTokenizerProtocolGemma4)
 	resolver := &mutableLocalExecutionResolver{projection: selected}
@@ -149,7 +148,7 @@ func TestAppLocalAIConfigsShareCurrentMachineSelectionWithoutRevisionChanges(t *
 		selection := read.GetEffectiveSelections()[0]
 		if intent.GetLocal() == nil || len(intent.GetLocal().ProtoReflect().GetUnknown()) != 0 ||
 			selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY ||
-			selection.GetLocal().GetLoadoutRef() != loadoutID || selection.GetTextReplay() == nil {
+			selection.GetLocal().GetLoadoutRef() != loadoutID || selection.GetCapabilityProfile().GetText().GetReplay() == nil {
 			t.Fatalf("effective %s = intent=%+v selection=%+v", appID, intent, selection)
 		}
 	}
@@ -223,7 +222,7 @@ func TestAppLocalAIConfigEffectiveSelectionBlocksFeatureIncompatibleLoadout(t *t
 		selection.GetLocal().GetLoadoutRef() != selected.LoadoutID ||
 		len(selection.GetLocal().GetImplementationSupportedFeatures()) != 2 ||
 		len(selection.GetLocal().GetConfiguredFeatures()) != 1 || selection.GetLocal().GetConfiguredFeatures()[0] != "input.audio" ||
-		len(selection.GetLocal().GetTextBehaviors()) != 1 || selection.GetLocal().GetTextBehaviors()[0].GetKind() != runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_TOOL_USE {
+		selection.GetLocal().GetCapabilityProfile() == nil {
 		t.Fatalf("feature-incompatible effective selection = %+v, %v", selection, err)
 	}
 }
@@ -286,24 +285,23 @@ func TestProtectedAppAIConfigListsExactCloudConnectorAndTargets(t *testing.T) {
 		t.Fatalf("Cloud target options = (%+v, %v)", targets, err)
 	}
 	selected := targets.GetCloudTargets().GetOptions()[0]
-	if selected.GetConnectorRef() != fixture.connectorID || selected.GetProviderModelTarget() == nil || selected.GetImplementation() == nil {
+	if selected.GetConnectorRef() != fixture.connectorID || selected.GetTarget() == nil {
 		t.Fatalf("Cloud target option = %+v", selected)
 	}
 	readySelection := fixture.service.projectCloudEffectiveSelection(ctx, "user-001", "text.generate", &runtimev1.AIConfigCloudIntent{
-		ConnectorRef: fixture.connectorID, Implementation: selected.GetImplementation(), ProviderModelTarget: selected.GetProviderModelTarget(),
+		ConnectorRef: fixture.connectorID, Target: selected.GetTarget(),
 	}, nil)
-	model := selected.GetProviderModelTarget().GetFields()["providerModelId"].GetStringValue()
-	metadata, err := fixture.service.speechCatalog.ResolveTextContextMetadataForSubject("user-001", "openai", model)
-	if err != nil || readySelection.ContextWindowTokens != nil || readySelection.GetRequestCapacityFloorTokens() == 0 || readySelection.GetRequestCapacityFloorTokens() != metadata.ContextWindowTokens {
-		t.Fatalf("ready model %s capacity = %d; catalog = %v, %v", model, readySelection.GetRequestCapacityFloorTokens(), metadata, err)
+	model := selected.GetTarget().GetModelId()
+	metadata, err := fixture.service.speechCatalog.ResolveTextContextMetadata("openai", model)
+	if err != nil || readySelection.GetCapabilityProfile().GetContextWindowTokens() == 0 || readySelection.GetCapabilityProfile().GetContextWindowTokens() != metadata.ContextWindowTokens {
+		t.Fatalf("ready model %s capacity = %d; catalog = %v, %v", model, readySelection.GetCapabilityProfile().GetContextWindowTokens(), metadata, err)
 	}
-	badImplementation, _ := proto.Clone(selected.GetImplementation()).(*runtimev1.CapabilityImplementationIdentity)
-	badImplementation.DriverId += ".forged"
+	badTarget, _ := proto.Clone(selected.GetTarget()).(*runtimev1.CloudModelTarget)
+	badTarget.WireDialect = "forged.wire.dialect"
 	badIntent := &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.generate",
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-			ConnectorRef: fixture.connectorID, Implementation: badImplementation,
-			ProviderModelTarget: proto.Clone(selected.GetProviderModelTarget()).(*structpb.Struct),
+			ConnectorRef: fixture.connectorID, Target: badTarget,
 		}},
 	}
 	writeCtx := localAppAIConfigContext(
@@ -312,7 +310,7 @@ func TestProtectedAppAIConfigListsExactCloudConnectorAndTargets(t *testing.T) {
 	if _, err := fixture.service.OverwriteAppAIConfig(writeCtx, &runtimev1.OverwriteAppAIConfigRequest{
 		Config: ownerlessAppAIConfig(badIntent), ExpectedRevision: "0",
 	}); status.Code(err) != codes.InvalidArgument {
-		t.Fatalf("forged Cloud implementation code = %s, want InvalidArgument: %v", status.Code(err), err)
+		t.Fatalf("forged Cloud wire dialect code = %s, want InvalidArgument: %v", status.Code(err), err)
 	}
 	badStored := appAIConfig("app.options", badIntent)
 	if _, _, committed, err := fixture.service.aiConfigStore.Overwrite(context.Background(), "user-001", "0", badStored); err != nil || !committed {
@@ -323,7 +321,7 @@ func TestProtectedAppAIConfigListsExactCloudConnectorAndTargets(t *testing.T) {
 	)
 	read, err := fixture.service.GetAppAIConfig(readCtx, &runtimev1.GetAppAIConfigRequest{})
 	if err != nil || len(read.GetEffectiveSelections()) != 1 ||
-		read.GetEffectiveSelections()[0].RequestCapacityFloorTokens != nil || read.GetEffectiveSelections()[0].ContextWindowTokens != nil ||
+		read.GetEffectiveSelections()[0].GetCapabilityProfile().GetContextWindowTokens() != 0 ||
 		read.GetEffectiveSelections()[0].GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED {
 		t.Fatalf("incompatible stored Cloud effective projection = (%+v, %v)", read, err)
 	}
@@ -623,24 +621,11 @@ func localAppAIConfigIntent(contract string) *runtimev1.AIConfigCapabilityIntent
 
 func cloudAIConfigIntent(t *testing.T, contract string) *runtimev1.AIConfigCapabilityIntent {
 	t.Helper()
-	target, err := structpb.NewStruct(map[string]any{
-		"provider":             "openai",
-		"providerModelId":      "gpt-4o-mini",
-		"remoteModelCatalogId": "remote-model-catalog-openai-gpt-4o-mini",
-	})
-	if err != nil {
-		t.Fatalf("cloud target: %v", err)
-	}
 	return &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: contract,
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: "connector:test",
-			Implementation: &runtimev1.CapabilityImplementationIdentity{
-				ImplementationId: "cloud.text.openai",
-				DriverId:         "nimi.runtime.driver.openai",
-				DriverDialect:    "openai/chat-completions/v1",
-			},
-			ProviderModelTarget: target,
+			Target:       cloudModelTarget("openai", "gpt-4o-mini", contract),
 		}},
 	}
 }

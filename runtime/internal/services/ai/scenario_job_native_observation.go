@@ -8,6 +8,8 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
+	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
@@ -225,7 +227,7 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 	// Soundverse completed results carry stable Library file IDs, not expiring
 	// download URLs. Renew the authorized URL from that captured file on body
 	// acquisition; another status response must not substitute a different file.
-	if receipt != nil && receipt.Adapter == nimillm.AdapterSoundverseMusic && response != nil {
+	if receipt != nil && receipt.DialectID == nimillm.DialectSoundverseMusic && response != nil {
 		refresh = false
 	}
 	if receipt == nil && response == nil {
@@ -242,7 +244,7 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 				if effective.target.Provider() == "pika" {
 					s.cleanupPikaJobInputs(ctx, jobID, effective, true)
 				}
-				if receipt.Adapter == nimillm.AdapterGeminiOmniVideo {
+				if receipt.DialectID == nimillm.DialectGeminiOmniVideo {
 					s.cleanupGeminiOmniJobResources(ctx, effective, receipt)
 				}
 				if s.aiObservation != nil {
@@ -258,6 +260,7 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 		if !terminal {
 			return
 		}
+		normalizeAsyncObservationArtifactIDs(jobID, observed)
 		response = observed
 		if s.aiObservation != nil {
 			s.aiObservation.ObserveOperationOutcome(jobID, observed.Usage, runtimev1.DesktopAICloudAttemptOutcome_DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_SUCCEEDED, runtimev1.ReasonCode_ACTION_EXECUTED)
@@ -295,6 +298,15 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 	}
 	transport, err := s.prepareNativeBodies(ctx, jobID, effective, host, response)
 	if err != nil {
+		// Distinguish recoverable local codec absence (keep RUNNING + observation
+		// issue) from terminal invalid final provider audio bytes (transition to
+		// terminal FAILED with structured diagnostic).
+		if effective.request.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE &&
+			ctx.Err() == nil &&
+			isTerminalInvalidCloudMusicBytesError(err) {
+			s.finishScenarioAsyncJobFailure(ctx, jobID, effective, invalidCloudMusicOutput(err))
+			return
+		}
 		s.setNativeObservationIssue(jobID, version, err)
 		return
 	}
@@ -328,7 +340,7 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 			artifact.Metadata.Fields["oss_input_cleanup_reason"] = structpb.NewStringValue(cleanup.ReasonCode.String())
 		}
 	}
-	if receipt != nil && receipt.Adapter == nimillm.AdapterGeminiOmniVideo {
+	if receipt != nil && receipt.DialectID == nimillm.DialectGeminiOmniVideo {
 		cleanup := s.cleanupGeminiOmniJobResources(ctx, effective, receipt)
 		resourcesHandled = true
 		for _, artifact := range transport.Artifacts {
@@ -343,15 +355,33 @@ func (s *Service) runCloudNativeObservation(ctx context.Context, jobID string, v
 			artifact.Metadata.Fields["provider_cleanup_reason"] = structpb.NewStringValue(cleanup.ReasonCode.String())
 		}
 	}
-	result, err := effective.driver.NormalizeResponse(transport)
-	if err == nil {
-		err = s.commitScenarioAsyncJobResult(context.WithValue(ctx, preparedScenarioBodiesKey{}, jobID), jobID, effective, result)
-	}
+	err = s.commitScenarioAsyncJobResult(context.WithValue(ctx, preparedScenarioBodiesKey{}, jobID), jobID, effective, transport)
 	if isInvalidCloudMusicOutput(err) {
 		s.finishScenarioAsyncJobFailure(ctx, jobID, effective, err)
 		return
 	}
 	s.setNativeObservationIssue(jobID, version, err)
+}
+
+func isTerminalInvalidCloudMusicBytesError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, audiomedia.ErrCodecUnavailable) ||
+		reasonCodeFromMediaError(err) == runtimev1.ReasonCode_AI_MEDIA_CODEC_UNAVAILABLE {
+		return false
+	}
+	if isInvalidCloudMusicOutput(err) || errors.Is(err, audiomedia.ErrInvalidAudio) {
+		return true
+	}
+	if reasonCodeFromMediaError(err) == runtimev1.ReasonCode_AI_OUTPUT_INVALID {
+		if diag := aidiagnostic.ExtractProto(err); diag != nil &&
+			diag.GetLayer() == runtimev1.RejectionLayer_REJECTION_LAYER_WIRE_DECODE &&
+			diag.GetField() == "audio" {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) cleanupCanceledGeminiOmniJob(ctx context.Context, jobID string, effective *cloudMediaEffectiveInputs) {
@@ -360,7 +390,7 @@ func (s *Service) cleanupCanceledGeminiOmniJob(ctx context.Context, jobID string
 		return
 	}
 	receipt := s.scenarioJobs.originalNativeReceipt(jobID)
-	if receipt != nil && receipt.Adapter == nimillm.AdapterGeminiOmniVideo {
+	if receipt != nil && receipt.DialectID == nimillm.DialectGeminiOmniVideo {
 		s.cleanupGeminiOmniJobResources(ctx, effective, receipt)
 	}
 }
@@ -385,12 +415,40 @@ func (s *Service) cleanupOSSJobResources(ctx context.Context, jobID string, effe
 	}
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	defer cancel()
-	return host.CleanupOwnedMedia(cleanup, effective.connector, effective.target, effective.resolvedAssembly.VideoMediaReferences, effective.dispatchAudit())
+	return host.CleanupOwnedMedia(cleanup, effective.connector, effective.target, cloudVideoMediaMetadataRefs(effective.resolvedAssembly), effective.dispatchAudit())
+}
+
+func normalizeAsyncObservationArtifactIDs(jobID string, obs *nimillm.AsyncTaskObservation) {
+	if obs == nil || len(obs.Artifacts) == 0 {
+		return
+	}
+	var remappedURIs map[string]string
+	if len(obs.ArtifactURIs) > 0 {
+		remappedURIs = make(map[string]string, len(obs.ArtifactURIs))
+	}
+	for i, art := range obs.Artifacts {
+		if art == nil {
+			continue
+		}
+		oldID := art.GetArtifactId()
+		newID := fmt.Sprintf("%s-result-%d", jobID, i+1)
+		art.ArtifactId = newID
+		if remappedURIs != nil {
+			if uri, ok := obs.ArtifactURIs[oldID]; ok {
+				remappedURIs[newID] = uri
+			} else if uri, ok := obs.ArtifactURIs[newID]; ok {
+				remappedURIs[newID] = uri
+			}
+		}
+	}
+	if remappedURIs != nil {
+		obs.ArtifactURIs = remappedURIs
+	}
 }
 
 // Complete bodies already belong to Runtime. A bounded cleanup failure is
 // recorded separately and cannot turn an acquired video into a fake failure.
-func (s *Service) cleanupGeminiOmniJobResources(ctx context.Context, effective *cloudMediaEffectiveInputs, receipt *nimillm.NativeTaskReceipt) nimillm.GeminiOmniResourceCleanup {
+func (s *Service) cleanupGeminiOmniJobResources(ctx context.Context, effective *cloudMediaEffectiveInputs, receipt *nimillm.AsyncTaskReceipt) nimillm.GeminiOmniResourceCleanup {
 	host, ok := s.remoteMediaHost.(remoteexecution.NativeTaskResourceCleanupHost)
 	if !ok {
 		return nimillm.GeminiOmniResourceCleanup{FileState: "unconfirmed", InteractionState: "unconfirmed", ReasonCode: runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE}

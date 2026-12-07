@@ -16,6 +16,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -33,6 +34,7 @@ type localMusicEffectiveInputs struct {
 	request                *runtimev1.MusicGenerateScenarioSpec
 	plan                   *capabilitydriver.MusicInvocationPlan
 	resolvedAssembly       *localResolvedAssembly
+	stagedInputs           []pendingJobBodyInput
 }
 
 func (input *localMusicEffectiveInputs) modelResolved() string {
@@ -106,16 +108,23 @@ func (s *Service) captureLocalMusicEffectiveInputs(ctx context.Context, head *ru
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})
 	}
-	assembly.Request.BinaryInput = append([]byte(nil), score...)
+	var stagedInputs []pendingJobBodyInput
+	if len(score) > 0 {
+		stagedInputs = append(stagedInputs, newPendingBytesInput(
+			mediacustody.RoleScore, mediacustody.MediaKindScore, 0,
+			"", "text/vnd.abc", score, 0, 0, nil,
+		))
+		assembly.Inputs = metadataCapturedInputsFromPending(stagedInputs)
+	}
 	identity, err := projectResolvedAssemblyEffectiveInputIdentity(assembly)
 	if err != nil {
 		return nil, err
 	}
 	keepStaging = true
-	return &localMusicEffectiveInputs{head: cloneScenarioHead(head), intent: executionintent.Clone(intent), loadoutID: selected.LoadoutID, displayName: selected.DisplayName, effectiveInputIdentity: identity, request: request, plan: plan, resolvedAssembly: assembly}, nil
+	return &localMusicEffectiveInputs{head: cloneScenarioHead(head), intent: executionintent.Clone(intent), loadoutID: selected.LoadoutID, displayName: selected.DisplayName, effectiveInputIdentity: identity, request: request, plan: plan, resolvedAssembly: assembly, stagedInputs: stagedInputs}, nil
 }
 
-func (s *Service) localMusicEffectiveInputsFromResolvedAssembly(assembly *localResolvedAssembly) (*localMusicEffectiveInputs, error) {
+func (s *Service) localMusicEffectiveInputsFromResolvedAssembly(ctx context.Context, jobID string, assembly *localResolvedAssembly) (*localMusicEffectiveInputs, error) {
 	if assembly != nil && assembly.Request.Kind == capabilitydriver.MusicTranscribeCapabilityContract {
 		return s.localMusicTranscriptionFromResolvedAssembly(assembly)
 	}
@@ -147,7 +156,14 @@ func (s *Service) localMusicEffectiveInputsFromResolvedAssembly(assembly *localR
 	if err != nil {
 		return nil, err
 	}
-	plan, err := driver.PlanMusicInvocation(capabilitydriver.MusicInvocationInput{LoadoutID: assembly.LoadoutID, RecipeID: assembly.RecipeID, PortableConfig: portable, ExactBindings: resolvedAssemblyExactBindings(assembly), Package: packageInput, Request: request, ScoreABC: assembly.Request.BinaryInput, StagingWAVPath: assembly.LoadPlan.Music.StagingWAVPath})
+	var score []byte
+	if in, ok := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleScore, mediacustody.MediaKindScore, 0); ok {
+		score, err = s.rehydrateLocalInputBytes(ctx, jobID, assembly, in)
+		if err != nil {
+			return nil, fmt.Errorf("rehydrate local music score: %w", err)
+		}
+	}
+	plan, err := driver.PlanMusicInvocation(capabilitydriver.MusicInvocationInput{LoadoutID: assembly.LoadoutID, RecipeID: assembly.RecipeID, PortableConfig: portable, ExactBindings: resolvedAssemblyExactBindings(assembly), Package: packageInput, Request: request, ScoreABC: score, StagingWAVPath: assembly.LoadPlan.Music.StagingWAVPath})
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +171,6 @@ func (s *Service) localMusicEffectiveInputsFromResolvedAssembly(assembly *localR
 	if err != nil {
 		return nil, err
 	}
-	reprojected.Request.BinaryInput = append([]byte(nil), assembly.Request.BinaryInput...)
 	if err := validateRehydratedResolvedAssemblyPlan(assembly, reprojected); err != nil {
 		return nil, err
 	}
@@ -171,7 +186,61 @@ func (s *Service) resolveLocalMusicConsumerIntent(ctx context.Context, head *run
 }
 
 func validSelectedMusicExecution(selected *localexecution.SelectedLocalExecution) bool {
-	return selected != nil && selected.Configured && selected.CapabilityContract == capabilitydriver.MiniMaxMusic3CapabilityContract && selected.DriverIdentity != nil && len(selected.Requirements) == 1 && len(selected.ExactBindings) == 1 && len(selected.ExactDependencySources) == 2
+	return selected != nil && selected.Configured && selected.CapabilityContract == capabilitydriver.MiniMaxMusic3CapabilityContract && selected.DriverIdentity != nil && len(selected.Requirements) == 1 && len(selected.ExactBindings) == 1 && len(selected.ExactDependencySources) >= 1
+}
+
+func parseAudioCppReleaseSemver(raw string) (string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", false
+	}
+	if trimmed == engine.AudioCppSelectedSourceVersion {
+		return engine.AudioCppPackageVersion, true
+	}
+	release, commit, hasAt := strings.Cut(trimmed, "@")
+	version, prefixed := strings.CutPrefix(release, "release-")
+	if !hasAt || !prefixed || version == "" || len(commit) != 40 {
+		return "", false
+	}
+	for _, ch := range commit {
+		if !(ch >= '0' && ch <= '9' || ch >= 'a' && ch <= 'f') {
+			return "", false
+		}
+	}
+	parts := strings.Split(version, ".")
+	if len(parts) < 2 || len(parts) > 3 {
+		return "", false
+	}
+	for _, part := range parts {
+		if part == "" {
+			return "", false
+		}
+		for _, ch := range part {
+			if ch < '0' || ch > '9' {
+				return "", false
+			}
+		}
+	}
+	if version == engine.AudioCppPackageVersion && trimmed != engine.AudioCppSelectedSourceVersion {
+		return "", false
+	}
+	return version, true
+}
+
+func resolveAudioCppDynamicPackageID(source localexecution.ExactDependencySource, version string, isWindowsExe bool) string {
+	if pkgID := strings.TrimSpace(source.Hashes["package_id"]); pkgID != "" {
+		return pkgID
+	}
+	if isWindowsExe {
+		if version == engine.AudioCppPackageVersion {
+			return capabilitydriver.AudioCppWindowsCUDA13PackageID
+		}
+		return "audio-cpp-" + version + "-windows-amd64-cuda13.3"
+	}
+	if version == engine.AudioCppPackageVersion {
+		return capabilitydriver.AudioCppMacOSPackageID
+	}
+	return "audio-cpp-" + version + "-darwin-arm64-cpu-metal"
 }
 
 // @nimi-authority: rule.nimi.runtime.local-compute.vevo2-macos-cpu
@@ -180,39 +249,40 @@ func audioCppRuntimePackageInput(selected *localexecution.SelectedLocalExecution
 	for _, source := range selected.ExactDependencySources {
 		switch {
 		case source.DependencyFamily == "native-engine-package.audio-cpp" && source.DependencyID == "audio.cpp.package":
-			if source.Version != engine.AudioCppSelectedSourceVersion {
+			version, ok := parseAudioCppReleaseSemver(source.Version)
+			if !ok {
 				return capabilitydriver.AudioCppRuntimePackageInput{}, fmt.Errorf("audio.cpp selected-source release identity is invalid")
 			}
-			result.AudioCppVersion = engine.AudioCppPackageVersion
-			result.AudioCppPackageID = capabilitydriver.AudioCppWindowsCUDA13PackageID
-			executableName := "audiocpp_cli.exe"
 			if source.ConsumerScope == "audio.cpp.vevo2.cpu" {
 				if selected.CapabilityContract != capabilitydriver.VoiceConvertCapabilityContract || selected.DriverIdentity.GetDriverId() != capabilitydriver.VeVo2DriverID {
 					return result, fmt.Errorf("Mac audio.cpp source does not belong to VeVo2")
 				}
-				result.AudioCppPackageID = capabilitydriver.AudioCppMacOSPackageID
-				executableName = "audiocpp_cli"
 			}
-			result.AudioCppSelectedSourceRecordID = source.SelectedSourceRecordID
-			result.AudioCppRoot = source.CanonicalRoot
 			for _, artifact := range source.VerifiedArtifacts {
-				if filepath.Base(artifact) == executableName {
+				base := filepath.Base(artifact)
+				if strings.EqualFold(base, "audiocpp_cli.exe") || base == "audiocpp_cli" {
 					result.AudioCppExecutablePath = artifact
 					break
 				}
 			}
+			isWindowsExe := strings.EqualFold(filepath.Base(result.AudioCppExecutablePath), "audiocpp_cli.exe")
+			result.AudioCppVersion = version
+			result.AudioCppPackageID = resolveAudioCppDynamicPackageID(source, version, isWindowsExe)
+			result.AudioCppSelectedSourceRecordID = source.SelectedSourceRecordID
+			result.AudioCppRoot = source.CanonicalRoot
 		case source.DependencyFamily == "accelerator.cuda.runtime" && source.DependencyID == capabilitydriver.AudioCppCUDA13RuntimeDependencyID:
 			result.CUDA13DependencyID = source.DependencyID
 			result.CUDA13SelectedSourceRecordID = source.SelectedSourceRecordID
 			result.CUDA13Root = source.CanonicalRoot
 		}
 	}
-	cudaReady := result.CUDA13SelectedSourceRecordID != ""
-	if result.AudioCppPackageID == capabilitydriver.AudioCppMacOSPackageID {
+	requiresCUDA := strings.Contains(strings.ToLower(result.AudioCppPackageID), "cuda")
+	cudaReady := result.CUDA13SelectedSourceRecordID != "" && result.CUDA13DependencyID != "" && result.CUDA13Root != ""
+	if !requiresCUDA {
 		cudaReady = result.CUDA13SelectedSourceRecordID == "" && result.CUDA13DependencyID == "" && result.CUDA13Root == ""
 	}
 	if result.AudioCppSelectedSourceRecordID == "" || result.AudioCppExecutablePath == "" || !cudaReady {
-		return capabilitydriver.AudioCppRuntimePackageInput{}, fmt.Errorf("audio.cpp package/CUDA13 selected-source pair is incomplete")
+		return capabilitydriver.AudioCppRuntimePackageInput{}, fmt.Errorf("audio.cpp package/backend selected-source composition is incomplete")
 	}
 	return result, nil
 }

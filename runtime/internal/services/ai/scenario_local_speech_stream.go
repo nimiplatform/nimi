@@ -33,6 +33,7 @@ func streamLocalSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenar
 		return err
 	}
 	defer func() {
+		releasePendingJobBodyInputs(effective.stagedInputs)
 		cleanupLocalSpeechStagingPaths(effective.stagingPaths)
 		effective.synthesizePlan = nil
 	}()
@@ -135,6 +136,7 @@ func streamLocalSpeechSynthesizeScenario(s *Service, req *runtimev1.StreamScenar
 			Payload: &runtimev1.StreamScenarioEvent_Failed{Failed: &runtimev1.ScenarioStreamFailed{
 				ReasonCode: reasonCode,
 				ActionHint: actionHintFromStreamError(cause),
+				Diagnostic: scenarioJobDiagnostic(cause, reasonCode),
 			}},
 		})
 	}

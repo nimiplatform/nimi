@@ -225,7 +225,6 @@ func TestTranscriptionTextIsCapturedFromCommittedCustodyIntoJobState(t *testing.
 	job, ok, transitionErr := svc.transitionScenarioJob("job-transcription", runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED,
 		runtimev1.ScenarioJobEventType_SCENARIO_JOB_EVENT_COMPLETED, func(job *runtimev1.ScenarioJob) {
 			job.Artifacts = []*runtimev1.ScenarioArtifact{artifact}
-			job.TranscriptionText = text
 			job.Transcription = transcript
 		})
 	if transitionErr != nil || !ok {
@@ -235,7 +234,7 @@ func TestTranscriptionTextIsCapturedFromCommittedCustodyIntoJobState(t *testing.
 		t.Fatal(err)
 	}
 	projected, err := projectLocalAppScenarioJob(job)
-	if err != nil || projected.GetTranscriptionText() != string(payload) {
+	if err != nil || projected.GetTranscription().GetText() != string(payload) {
 		t.Fatalf("immutable transcription projection=%+v err=%v", projected, err)
 	}
 }
@@ -269,7 +268,7 @@ func TestTimedTranscriptionIsCapturedBeforeArtifactDeletion(t *testing.T) {
 			}
 			job, ok, err := svc.transitionScenarioJob("job-timed", runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED, runtimev1.ScenarioJobEventType_SCENARIO_JOB_EVENT_COMPLETED, func(job *runtimev1.ScenarioJob) {
 				job.Artifacts = []*runtimev1.ScenarioArtifact{artifact}
-				job.Transcription, job.TranscriptionText = captured, captured.GetText()
+				job.Transcription = captured
 			})
 			if err != nil || !ok {
 				t.Fatalf("complete job: %v", err)

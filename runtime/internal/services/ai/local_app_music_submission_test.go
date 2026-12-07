@@ -15,13 +15,14 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
 func musicSubmissionRequest() *runtimev1.SubmitLocalAppScenarioJobRequest {
-	return &runtimev1.SubmitLocalAppScenarioJobRequest{ClientSubmissionId: "song-action-1", Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_MusicGenerate{MusicGenerate: &runtimev1.LocalAppMusicGenerateJobSpec{Prompt: "warm acoustic ballad", Lyrics: "Keep this melody"}}}
+	return &runtimev1.SubmitLocalAppScenarioJobRequest{ClientSubmissionId: "song-action-1", Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_MusicGenerate{MusicGenerate: &runtimev1.MusicGenerateScenarioSpec{Prompt: "warm acoustic ballad", Lyrics: "Keep this melody"}}}
 }
 
 func TestGenericJobActionIdentityDoesNotAcquireMediaRetention(t *testing.T) {
@@ -31,7 +32,7 @@ func TestGenericJobActionIdentityDoesNotAcquireMediaRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := &localAppJobOwner{AccountID: "account", RegisteredAppSubject: "subject", ProducerAppID: "app"}
-	request := &runtimev1.SubmitLocalAppScenarioJobRequest{ClientSubmissionId: "image-action", Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "original input"}}}
+	request := &runtimev1.SubmitLocalAppScenarioJobRequest{ClientSubmissionId: "image-action", Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "original input"}}}
 	submission, err := captureLocalAppMusicSubmission(request)
 	if err != nil || submission.ReservedBytes != 0 {
 		t.Fatalf("generic identity inherited media quota: %+v %v", submission, err)
@@ -205,7 +206,7 @@ func TestVoiceCreationSubmissionReusesJobBeforeConfigurationAndScopesOwner(t *te
 	store := newScenarioJobStore()
 	ctx := localAppScenarioJobContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
 	owner := localAppJobOwnerFromContext(ctx)
-	request := &runtimev1.SubmitLocalAppScenarioJobRequest{ClientSubmissionId: "reference-voice-action", Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VoiceCreate{VoiceCreate: &runtimev1.LocalAppVoiceCreateJobSpec{Source: &runtimev1.LocalAppVoiceCreateJobSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{ReferenceAudioUri: "https://assets.example.test/current.wav"}}}}}
+	request := &runtimev1.SubmitLocalAppScenarioJobRequest{ClientSubmissionId: "reference-voice-action", Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{Inputs: []*runtimev1.MediaInputItem{mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "https://assets.example.test/current.wav")}}}}
 	submission, err := captureLocalAppMusicSubmission(request)
 	if err != nil || submission.ReservedBytes != 0 {
 		t.Fatalf("submission=%v err=%v", submission, err)
@@ -223,7 +224,7 @@ func TestVoiceCreationSubmissionReusesJobBeforeConfigurationAndScopesOwner(t *te
 		t.Fatalf("reuse=%v err=%v", response, err)
 	}
 	changed := proto.Clone(request).(*runtimev1.SubmitLocalAppScenarioJobRequest)
-	changed.GetVoiceCreate().GetReferenceAudio().ReferenceAudioUri = "https://assets.example.test/other.wav"
+	changed.GetVoiceCreate().Inputs[0] = mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "https://assets.example.test/other.wav")
 	_, err = svc.SubmitLocalAppScenarioJob(ctx, changed)
 	assertLocalAppTextCandidateError(t, err, codes.AlreadyExists, runtimev1.ReasonCode_AI_MEDIA_IDEMPOTENCY_CONFLICT)
 	foreign := &localAppJobOwner{AccountID: owner.AccountID, RegisteredAppSubject: "other-app", ProducerAppID: owner.ProducerAppID}
@@ -262,7 +263,16 @@ func TestVoiceCreationSubmissionDoesNotPromiseRecoveryForEphemeralLocalVoice(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := &runtimev1.SubmitLocalAppScenarioJobRequest{ClientSubmissionId: "local-voice-action", Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VoiceCreate{VoiceCreate: &runtimev1.LocalAppVoiceCreateJobSpec{Source: &runtimev1.LocalAppVoiceCreateJobSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{ReferenceAudioBytes: audio, ReferenceAudioMime: "audio/wav"}}}}}
+	if err := svc.runtimeArtifacts.Put("voice-ref-audio", runtimeartifact.ArtifactRecord{
+		Bytes:    audio,
+		MimeType: "audio/wav",
+		Owner: &runtimeartifact.ArtifactOwner{
+			SubjectUserID: "account-1", RegisteredAppSubject: "principal-1", AppID: "nimi.realm-persona-studio",
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	req := &runtimev1.SubmitLocalAppScenarioJobRequest{ClientSubmissionId: "local-voice-action", Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VoiceCreate{VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "voice-ref-audio")}}}}
 	ctx := localAppScenarioJobContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
 	var wg sync.WaitGroup
 	responses := make(chan *runtimev1.SubmitLocalAppScenarioJobResponse, 16)

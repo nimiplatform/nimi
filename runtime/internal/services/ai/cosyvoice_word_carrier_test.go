@@ -2,18 +2,17 @@ package ai
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/binary"
-	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
+	"golang.org/x/net/websocket"
 )
 
 func TestCosyVoiceWordPublicJobGetCarriesAlignmentAndRejectsMissingTiming(t *testing.T) {
@@ -32,29 +31,59 @@ func TestCosyVoiceWordPublicJobGetCarriesAlignmentAndRejectsMissingTiming(t *tes
 			binary.LittleEndian.PutUint16(wave[34:], 16)
 			copy(wave[36:], "data")
 			binary.LittleEndian.PutUint32(wave[40:], 96000)
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Header.Get("X-DashScope-SSE") != "enable" {
-					t.Error("protected WORD did not reach SSE")
+			server := httptest.NewServer(websocket.Handler(func(conn *websocket.Conn) {
+				defer func() { _ = conn.Close() }()
+				if conn.Request().URL.Path != "/api-ws/v1/inference" {
+					t.Errorf("unexpected WS path %q", conn.Request().URL.Path)
+					return
 				}
-				w.Header().Set("Content-Type", "text/event-stream")
-				write := func(kind string, words any, data string, stop bool) {
-					out := map[string]any{"type": kind, "sentence": map[string]any{"index": 0, "words": words}, "audio": map[string]any{"data": data}}
-					if stop {
-						delete(out, "type")
-						delete(out, "sentence")
-						out["finish_reason"] = "stop"
-					}
-					raw, _ := json.Marshal(map[string]any{"request_id": "public-word-request", "output": out})
-					_, _ = fmt.Fprintf(w, "data: %s\n\n", raw)
+				var runTask map[string]any
+				if err := websocket.JSON.Receive(conn, &runTask); err != nil {
+					t.Errorf("read run-task: %v", err)
+					return
 				}
-				write("sentence-begin", []any{}, "", false)
-				write("sentence-synthesis", nil, base64.StdEncoding.EncodeToString(wave), false)
-				words := []any{map[string]any{"text": "Hello", "begin_time": 0, "end_time": 400}, map[string]any{"text": "Nimi", "begin_time": 650, "end_time": 1050}}
-				if missing {
-					words = nil
+				params, _ := nimillm.MapField(runTask["payload"], "parameters").(map[string]any)
+				if params["word_timestamp_enabled"] != true {
+					t.Errorf("protected WORD did not enable word_timestamp_enabled in run-task: %+v", params)
 				}
-				write("sentence-end", words, "", false)
-				write("", nil, "", true)
+				taskID := nimillm.ValueAsString(nimillm.MapField(runTask["header"], "task_id"))
+				_ = websocket.JSON.Send(conn, map[string]any{
+					"header":  map[string]any{"task_id": taskID, "event": "task-started"},
+					"payload": map[string]any{},
+				})
+				var contTask, finTask map[string]any
+				if err := websocket.JSON.Receive(conn, &contTask); err != nil {
+					t.Errorf("read continue-task: %v", err)
+					return
+				}
+				if err := websocket.JSON.Receive(conn, &finTask); err != nil {
+					t.Errorf("read finish-task: %v", err)
+					return
+				}
+				if err := websocket.Message.Send(conn, wave); err != nil {
+					t.Errorf("send audio: %v", err)
+					return
+				}
+				if !missing {
+					_ = websocket.JSON.Send(conn, map[string]any{
+						"header": map[string]any{"task_id": taskID, "event": "result-generated", "request_uuid": "public-word-request"},
+						"payload": map[string]any{
+							"output": map[string]any{
+								"sentence": map[string]any{
+									"index": 0,
+									"words": []any{
+										map[string]any{"text": "Hello", "begin_time": 0, "end_time": 400},
+										map[string]any{"text": "Nimi", "begin_time": 650, "end_time": 1050},
+									},
+								},
+							},
+						},
+					})
+				}
+				_ = websocket.JSON.Send(conn, map[string]any{
+					"header":  map[string]any{"task_id": taskID, "event": "task-finished", "request_uuid": "public-word-request"},
+					"payload": map[string]any{},
+				})
 			}))
 			defer server.Close()
 			fixture := newManagedCloudScenarioTestFixture(t, "dashscope", "cosyvoice-v3-plus", server.URL, Config{AllowLoopbackEndpoint: true})
@@ -67,7 +96,7 @@ func TestCosyVoiceWordPublicJobGetCarriesAlignmentAndRejectsMissingTiming(t *tes
 			decision := func(op accountservice.LocalAppOperation, id string) context.Context {
 				return accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: appID, RegisteredAppSubject: "word-principal", Operation: op, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: id})
 			}
-			created, err := fixture.service.SubmitLocalAppScenarioJob(decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit), &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechSynthesize{SpeechSynthesize: &runtimev1.LocalAppSpeechSynthesizeJobSpec{Text: "Hello Nimi.", AudioFormat: "wav", TimingMode: runtimev1.SpeechTimingMode_SPEECH_TIMING_MODE_WORD, VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: "longanyang"}}}}})
+			created, err := fixture.service.SubmitLocalAppScenarioJob(decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit), &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechSynthesize{SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{Text: "Hello Nimi.", AudioFormat: "wav", TimingMode: runtimev1.SpeechTimingMode_SPEECH_TIMING_MODE_WORD, VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: "longanyang"}}}}})
 			if err != nil {
 				t.Fatal(err)
 			}

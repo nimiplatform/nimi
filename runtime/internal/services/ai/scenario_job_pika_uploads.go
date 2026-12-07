@@ -64,7 +64,7 @@ func validatePikaUploadRecord(r *scenarioJobRecord) error {
 		return invalid
 	}
 	indices := map[int]bool{}
-	for _, reference := range r.cloudAssembly.VideoMediaReferences {
+	for _, reference := range cloudVideoMediaMetadataRefs(r.cloudAssembly) {
 		indices[reference.ContentIndex] = true
 	}
 	seen := map[int]bool{}

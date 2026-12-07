@@ -30,17 +30,17 @@ func TestGemma412BPublicOwnedAudioAndVideoCapture(t *testing.T) {
 				t.Fatal(err)
 			}
 			selected := selectedTextExecutionForTest(t, "gemma12", "model.gguf")
-			selected.RecipeID = capabilitydriver.LlamaGemma412BRecipeID
+			selected.RecipeID = capabilitydriver.LlamaGenericGGUFRecipeID
 			selected.ModelContextWindowTokens = 262144
 			mainSHA := strings.Repeat("1", 64)
 			projectorSHA := strings.Repeat("2", 64)
 			selected.ExactBindings[0].VerifiedContentID = "sha256:" + mainSHA
 			selected.ExactBindings[0].EntrySHA256 = mainSHA
-			selected.ExactBindings[0].TemplateIdentity = capabilitydriver.Gemma412BTemplateIdentity
+			selected.ExactBindings[0].TemplateIdentity = capabilitydriver.LlamaVerifiedCohortIdentity("gemma4-12b-unified")
 			selected.ExactBindings[0].Architecture = "gemma4"
 			selected.ExactBindings[0].TokenizerFacts = capabilitydriver.LlamaTokenizerFactsForProtocol(capabilitydriver.LlamaTokenizerProtocolGemma4)
 			selected.ExactBindings = append(selected.ExactBindings, localexecution.ExactBinding{RequirementID: capabilitydriver.CompanionMMProjRequirementID, ModelAssetID: "projector", AbsolutePath: filepath.Join(t.TempDir(), "mmproj.gguf"), VerifiedContentID: "sha256:" + projectorSHA, EntrySHA256: projectorSHA})
-			selected.Requirements = append(selected.Requirements, &runtimev1.LocalCapabilityRequirement{RequirementId: capabilitydriver.CompanionMMProjRequirementID})
+			selected.Requirements = append(selected.Requirements, &capabilitydriver.LocalCapabilityRequirement{RequirementId: capabilitydriver.CompanionMMProjRequirementID})
 			selected.ImplementationSupportedFeatures = []string{"input.image", "input.audio", "input.video"}
 			selected.ConfiguredFeatures = selected.ImplementationSupportedFeatures
 			codecRoot := t.TempDir()

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -53,7 +54,19 @@ func TestImageAnalysisProtectedSubmission(t *testing.T) {
 func TestNormalMapTerminalArtifactMatchesSource(t *testing.T) {
 	source := l1CarrierPNGBytes(t)
 	record := &scenarioJobRecord{
-		resolvedAssembly: &localResolvedAssembly{Request: localResolvedAssemblyRequest{BinaryInput: source}},
+		resolvedAssembly: &localResolvedAssembly{
+			Inputs: []mediacustody.CapturedInput{{
+				Role:       mediacustody.RoleSource,
+				MediaKind:  mediacustody.MediaKindImage,
+				Ordinal:    0,
+				SourceKind: mediacustody.SourceKindArtifact,
+				MIMEType:   "image/png",
+				SHA256:     sha256HexOf(source),
+				SizeBytes:  int64(len(source)),
+				Width:      1,
+				Height:     1,
+			}},
+		},
 		job: &runtimev1.ScenarioJob{
 			ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP,
 			Status:       runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED,

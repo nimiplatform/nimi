@@ -8,7 +8,6 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -254,10 +253,7 @@ drained:
 }
 
 func TestScenarioJobStoreClearsReasonMetadataFromNonFailureTerminals(t *testing.T) {
-	metadataValue, err := structpb.NewStruct(map[string]any{"action_hint": "must-not-survive"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	staleDiag := &runtimev1.ExecutionDiagnostic{Layer: runtimev1.RejectionLayer_REJECTION_LAYER_UPSTREAM_OR_ENGINE, UpstreamMessage: "must-not-survive"}
 	for _, terminal := range []struct {
 		status runtimev1.ScenarioJobStatus
 		event  runtimev1.ScenarioJobEventType
@@ -281,20 +277,20 @@ func TestScenarioJobStoreClearsReasonMetadataFromNonFailureTerminals(t *testing.
 				t.Fatal("create ScenarioJob")
 			}
 			result, transitioned, err := store.transition(jobID, terminal.status, terminal.event, func(job *runtimev1.ScenarioJob) {
-				job.ReasonMetadata = metadataValue
+				job.Diagnostic = staleDiag
 			})
 			if err != nil || !transitioned {
 				t.Fatalf("transition=%v err=%v", transitioned, err)
 			}
-			if result.GetReasonMetadata() != nil {
-				t.Fatalf("terminal snapshot metadata=%v", result.GetReasonMetadata())
+			if result.GetDiagnostic() != nil {
+				t.Fatalf("terminal snapshot diagnostic=%+v", result.GetDiagnostic())
 			}
 			persisted, ok := store.get(jobID)
-			if !ok || persisted.GetReasonMetadata() != nil {
-				t.Fatalf("stored terminal metadata=%v visible=%v", persisted.GetReasonMetadata(), ok)
+			if !ok || persisted.GetDiagnostic() != nil {
+				t.Fatalf("stored terminal diagnostic=%+v visible=%v", persisted.GetDiagnostic(), ok)
 			}
 			_, _, backlog, isTerminal, ok := store.subscribe(jobID, 8)
-			if !ok || !isTerminal || len(backlog) == 0 || backlog[len(backlog)-1].GetJob().GetReasonMetadata() != nil {
+			if !ok || !isTerminal || len(backlog) == 0 || backlog[len(backlog)-1].GetJob().GetDiagnostic() != nil {
 				t.Fatalf("terminal event backlog=%v terminal=%v visible=%v", backlog, isTerminal, ok)
 			}
 		})

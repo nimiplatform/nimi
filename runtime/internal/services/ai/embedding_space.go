@@ -11,6 +11,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
@@ -105,35 +106,80 @@ func cloudEmbeddingSpaceID(effective *cloudEmbedEffectiveInputs, vectors []*runt
 	return embeddingSpaceID("cloud", effective.connector.ConnectorID, vectors, cloudEmbeddingSpaceParts(effective)...)
 }
 
+func effectiveCloudEmbeddingBinding(effective *cloudEmbedEffectiveInputs) string {
+	if effective == nil {
+		return ""
+	}
+	if binding := strings.TrimSpace(effective.providerBindingID); binding != "" {
+		return binding
+	}
+	if binding := strings.TrimSpace(effective.cloudTarget.GetProviderBindingId()); binding != "" {
+		return binding
+	}
+	modelID := strings.TrimSpace(effective.providerModelID)
+	if modelID == "" {
+		modelID = strings.TrimSpace(effective.cloudTarget.GetModelId())
+	}
+	switch strings.TrimSpace(effective.connector.Provider) {
+	case "azure":
+		return strings.TrimSpace(connector.AzureDeploymentForModel(effective.connector.AzureDeployments, modelID))
+	case "bedrock":
+		return strings.TrimSpace(connector.BedrockInvocationForModel(effective.connector.BedrockInvocations, modelID))
+	default:
+		return ""
+	}
+}
+
 func cloudEmbeddingSpaceParts(effective *cloudEmbedEffectiveInputs) []proto.Message {
-	// Catalog identity admits the captured target, but its provider-wide
-	// inventory revision does not change this model's embedding semantics.
-	target := proto.Clone(effective.rawTarget).(*structpb.Struct)
-	delete(target.Fields, "remoteModelCatalogId")
+	provider := strings.TrimSpace(effective.provider)
+	if provider == "" {
+		provider = strings.TrimSpace(effective.cloudTarget.GetProvider())
+	}
+	modelID := strings.TrimSpace(effective.providerModelID)
+	if modelID == "" {
+		modelID = strings.TrimSpace(effective.cloudTarget.GetModelId())
+	}
+	wireDialect := strings.TrimSpace(effective.wireDialect)
+	if wireDialect == "" {
+		wireDialect = strings.TrimSpace(effective.cloudTarget.GetWireDialect())
+	}
+	effectiveBinding := effectiveCloudEmbeddingBinding(effective)
+	// TargetSource (CATALOG vs DISCOVERED vs DIRECT) is an admission provenance
+	// label and does not alter the resulting embedding vector space.
+	target := &runtimev1.CloudModelTarget{
+		Provider:          provider,
+		ModelId:           modelID,
+		WireDialect:       wireDialect,
+		ProviderBindingId: effectiveBinding,
+	}
 	connectorTarget := &structpb.Struct{Fields: map[string]*structpb.Value{
 		"endpoint": structpb.NewStringValue(connector.ResolveEndpoint(
 			effective.connector.Provider, strings.TrimSpace(effective.connector.Endpoint))),
 		"authKind":            structpb.NewStringValue(effective.connector.AuthKind.String()),
 		"providerAuthProfile": structpb.NewStringValue(effective.connector.ProviderAuthProfile),
 	}}
-	if effective.connector.Provider == "azure" {
-		connectorTarget.Fields["azureDeployment"] = structpb.NewStringValue(connector.AzureDeploymentForModel(effective.connector.AzureDeployments, target.GetFields()["providerModelId"].GetStringValue()))
+	if effectiveBinding != "" {
+		switch effective.connector.Provider {
+		case "azure":
+			connectorTarget.Fields["azureDeployment"] = structpb.NewStringValue(effectiveBinding)
+		case "bedrock":
+			connectorTarget.Fields["bedrockInvocation"] = structpb.NewStringValue(effectiveBinding)
+		}
 	}
-	// Native mapping introduces different captured semantics from the earlier
-	// compatible transport, while omission and explicit native width still agree.
-	if protocol := effective.target.Protocol(); protocol == capabilitydriver.CloudEmbedProtocolGeminiV1 || protocol == capabilitydriver.CloudEmbedProtocolCohereV2 || protocol == capabilitydriver.CloudEmbedProtocolOpenRouterV1 || protocol == capabilitydriver.CloudEmbedProtocolSiliconFlowV1 || protocol == capabilitydriver.CloudEmbedProtocolQianfanV2 || protocol == capabilitydriver.CloudEmbedProtocolVolcengineV1 {
-		connectorTarget.Fields["embeddingProtocol"] = structpb.NewStringValue(string(protocol))
+	// Non-default embed dialects introduce different captured semantics from the
+	// compatible OpenAI transport, while omission and explicit native width still agree.
+	if wireDialect != "" && wireDialect != nimillm.DialectOpenAIEmbeddings {
+		connectorTarget.Fields["embeddingProtocol"] = structpb.NewStringValue(wireDialect)
 	}
 	return []proto.Message{effective.implementation, target, effective.defaults, connectorTarget}
 }
 
-func externalEmbeddingSpaceID(
+func externalEmbeddingSpaceParts(
 	capture *externalexec.ExternalExecutionCapture,
 	observedDigest string,
-	vectors []*runtimev1.EmbeddingVector,
-) (string, error) {
+) (string, *structpb.Struct, error) {
 	if capture == nil {
-		return "", grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+		return "", nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 	}
 	executorID := strings.TrimSpace(capture.ExecutorID)
 	adapterKind := strings.TrimSpace(string(capture.AdapterKind))
@@ -158,7 +204,7 @@ func externalEmbeddingSpaceID(
 		modelName = strings.TrimSpace(capture.TargetID)
 	}
 	if executorID == "" || adapterKind == "" || modelName == "" || digest == "" {
-		return "", grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+		return "", nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 	}
 	semantics := &structpb.Struct{Fields: map[string]*structpb.Value{
 		"adapterKind":             structpb.NewStringValue(adapterKind),
@@ -168,7 +214,31 @@ func externalEmbeddingSpaceID(
 		"truncate":                structpb.NewBoolValue(truncate),
 		"embeddingRepresentation": structpb.NewStringValue(capabilitydriver.EmbeddingRepresentationNativeV1),
 	}}
+	return executorID, semantics, nil
+}
+
+func externalEmbeddingSpaceID(
+	capture *externalexec.ExternalExecutionCapture,
+	observedDigest string,
+	vectors []*runtimev1.EmbeddingVector,
+) (string, error) {
+	executorID, semantics, err := externalEmbeddingSpaceParts(capture, observedDigest)
+	if err != nil {
+		return "", err
+	}
 	return embeddingSpaceID("external", executorID, vectors, semantics)
+}
+
+func externalEmbeddingSpaceIDForDimensions(
+	capture *externalexec.ExternalExecutionCapture,
+	observedDigest string,
+	dimensions int,
+) (string, error) {
+	executorID, semantics, err := externalEmbeddingSpaceParts(capture, observedDigest)
+	if err != nil {
+		return "", err
+	}
+	return embeddingSpaceIDForDimensions("external", executorID, dimensions, semantics)
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.embedding-output-contract

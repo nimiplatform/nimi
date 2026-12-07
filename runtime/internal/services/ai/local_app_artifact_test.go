@@ -110,20 +110,16 @@ func TestLocalVideoArtifactRefUsesSharedLocalAppOwnerAuthorizer(t *testing.T) {
 	putLocalAppArtifactForTest(t, svc, "artifact-input-unbound", &runtimeartifact.ArtifactOwner{
 		SubjectUserID: "account-1", AppID: "producer-app",
 	}, []byte("image-payload"))
-	item := func(artifactID string) *runtimev1.VideoContentItem {
-		return &runtimev1.VideoContentItem{
-			Type:        runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF,
-			Role:        runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME,
-			ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: artifactID},
-		}
+	item := func(artifactID string) *runtimev1.MediaInputItem {
+		return mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME, runtimev1.MediaKind_MEDIA_KIND_IMAGE, artifactID)
 	}
 	ctx := localAppArtifactContextForOwner("non-authorizing-app-id", "principal-1")
-	resolved, err := svc.resolveLocalVideoArtifactInput(ctx, &runtimev1.ScenarioRequestHead{AppId: "non-authorizing-app-id", SubjectUserId: "account-1"}, item("artifact-input"))
+	resolved, _, _, err := svc.resolveLocalVideoArtifactInput(ctx, &runtimev1.ScenarioRequestHead{AppId: "non-authorizing-app-id", SubjectUserId: "account-1"}, item("artifact-input"))
 	if err != nil || string(resolved.ImageBytes) != "image-payload" {
 		t.Fatalf("resolve owned input=%+v err=%v", resolved, err)
 	}
 	for _, artifactID := range []string{"artifact-missing", "artifact-input-foreign", "artifact-input-unbound"} {
-		_, err := svc.resolveLocalVideoArtifactInput(ctx, &runtimev1.ScenarioRequestHead{AppId: "non-authorizing-app-id", SubjectUserId: "account-1"}, item(artifactID))
+		_, _, _, err := svc.resolveLocalVideoArtifactInput(ctx, &runtimev1.ScenarioRequestHead{AppId: "non-authorizing-app-id", SubjectUserId: "account-1"}, item(artifactID))
 		assertLocalAppTextCandidateError(t, err, codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
 	}
 }

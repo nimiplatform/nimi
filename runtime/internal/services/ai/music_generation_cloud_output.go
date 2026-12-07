@@ -7,9 +7,13 @@ import (
 	"math"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/codes"
 )
@@ -21,14 +25,23 @@ type musicOutputValidationError struct{ cause error }
 func (e *musicOutputValidationError) Error() string { return e.cause.Error() }
 func (e *musicOutputValidationError) Unwrap() error { return e.cause }
 func invalidCloudMusicOutput(err error) error {
-	return &musicOutputValidationError{cause: grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{})}
+	if _, ok := aidiagnostic.FromError(err); ok {
+		return &musicOutputValidationError{cause: err}
+	}
+	return &musicOutputValidationError{cause: aidiagnostic.Wrap(
+		codes.Internal,
+		runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+		aidiagnostic.ExecutionDiagnostic{Layer: aidiagnostic.WireDecode, Field: "audio"},
+		"provider music output is invalid",
+		err,
+	)}
 }
 func isInvalidCloudMusicOutput(err error) bool {
 	var invalid *musicOutputValidationError
 	return errors.As(err, &invalid)
 }
 
-func (s *Service) commitCloudMusicGeneration(ctx context.Context, jobID string, effective *cloudMediaEffectiveInputs, result capabilitydriver.CloudMediaResult) error {
+func (s *Service) commitCloudMusicGeneration(ctx context.Context, jobID string, effective *cloudMediaEffectiveInputs, result finiteMediaResult) error {
 	defer capabilitydriver.CloseArtifactBodies(result.ArtifactBodies)
 	if len(result.Artifacts) != 1 {
 		return invalidCloudMusicOutput(fmt.Errorf("music generation requires one provider mix"))
@@ -80,16 +93,16 @@ func (s *Service) commitCloudMusicGeneration(ctx context.Context, jobID string, 
 	if err != nil {
 		return err
 	}
-	if err := validateCloudMusicMeasuredDuration(effective.mapped.Adapter(), effective.request.GetSpec().GetMusicGenerate().GetDurationSeconds(), wav.DurationMS); err != nil {
+	if err := validateCloudMusicMeasuredDuration(effective.wireDialect, effective.modelResolved(), effective.request.GetSpec().GetMusicGenerate().GetDurationSeconds(), wav.DurationMS); err != nil {
 		return invalidCloudMusicOutput(err)
 	}
 	releaseMix()
 	releaseInput()
 	var actualSeed *uint32
-	if effective.mapped.Adapter() == capabilitydriver.CloudMediaAdapterStabilityMusic {
+	if effective.wireDialect == nimillm.DialectStabilityAudio || effective.wireDialect == nimillm.DialectStabilityAudioAsync {
 		value, ok := artifact.GetMetadata().GetFields()["actual_seed"]
 		if !ok || math.IsNaN(value.GetNumberValue()) || value.GetNumberValue() < 0 || value.GetNumberValue() > math.MaxUint32 || math.Trunc(value.GetNumberValue()) != value.GetNumberValue() {
-			return fmt.Errorf("Stable Audio result seed is invalid")
+			return invalidCloudMusicOutput(fmt.Errorf("Stable Audio result seed is invalid"))
 		}
 		seed := uint32(value.GetNumberValue())
 		actualSeed = &seed
@@ -98,42 +111,18 @@ func (s *Service) commitCloudMusicGeneration(ctx context.Context, jobID string, 
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.music-generation
-func validateCloudMusicMeasuredDuration(adapter string, budgetSeconds int32, durationMS int64) error {
-	switch adapter {
-	case capabilitydriver.CloudMediaAdapterSoundverseMusic, capabilitydriver.CloudMediaAdapterMiniMaxMusic:
-		if budgetSeconds != 600 || durationMS <= 0 || durationMS > 600000 {
-			return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		}
-	case capabilitydriver.CloudMediaAdapterMubertMusic:
-		if budgetSeconds < 1 || budgetSeconds > 600 || durationMS <= 0 || durationMS > int64(budgetSeconds)*1000 {
-			return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		}
-	case capabilitydriver.CloudMediaAdapterLoudlyMusic:
-		if budgetSeconds < 30 || budgetSeconds > 420 || durationMS <= 0 || durationMS > int64(budgetSeconds)*1000 {
-			return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		}
-	case capabilitydriver.CloudMediaAdapterStabilityMusic:
-		if budgetSeconds < 1 || budgetSeconds > 380 || durationMS <= 0 || durationMS > int64(budgetSeconds)*1000 {
-			return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		}
-	case capabilitydriver.CloudMediaAdapterElevenLabsMusic:
-		if budgetSeconds < 3 || budgetSeconds > 600 || durationMS <= 0 || durationMS > int64(budgetSeconds)*1000 {
-			return grpcerr.WithReasonCodeOptions(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, grpcerr.ReasonOptions{
-				Message: "ElevenLabs music exceeded its captured output budget", ActionHint: "review_music_output_duration",
-			})
-		}
-	case capabilitydriver.CloudMediaAdapterGeminiLyriaClipGenerateContent:
-		if budgetSeconds != 35 || durationMS <= 0 || durationMS > int64(budgetSeconds)*1000 {
-			return grpcerr.WithReasonCodeOptions(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, grpcerr.ReasonOptions{
-				Message: "Lyria clip exceeded its captured output duration budget", ActionHint: "review_lyria_clip_duration_and_model",
-			})
-		}
-	case capabilitydriver.CloudMediaAdapterGeminiLyria35GenerateContent:
-		if budgetSeconds != 300 || durationMS <= 0 || durationMS > int64(budgetSeconds)*1000 {
-			return grpcerr.WithReasonCodeOptions(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, grpcerr.ReasonOptions{
-				Message: "Lyria 3.5 exceeded the captured song output budget", ActionHint: "review_lyria35_duration_and_model",
-			})
-		}
+func validateCloudMusicMeasuredDuration(wireDialect string, modelID string, budgetSeconds int32, durationMS int64) error {
+	_ = modelID
+	base, err := connector.CloudDialectRegistry().Resolve(wireDialect, aicapabilities.MusicGenerate)
+	if err != nil || base == nil {
+		return nil
+	}
+	policy := base.Surface(nil).MusicDuration
+	if policy == nil {
+		return nil
+	}
+	if !policy.ValidateMeasuredDurationMS(budgetSeconds, durationMS) {
+		return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 	}
 	return nil
 }

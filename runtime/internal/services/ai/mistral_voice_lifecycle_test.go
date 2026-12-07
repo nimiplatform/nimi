@@ -10,17 +10,16 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 )
 
-func mistralVoiceScenarioRequest() *runtimev1.SubmitScenarioJobRequest {
+func mistralVoiceScenarioRequest(t *testing.T, svc *Service) *runtimev1.SubmitScenarioJobRequest {
+	t.Helper()
 	r := voiceReferenceAudioRequest()
 	r.Head.SubjectUserId = "user-001"
 	s := r.GetSpec().GetVoiceCreate()
-	s.TargetModelId = capabilitydriver.MistralVoxtralTTS3
-	source := s.GetReferenceAudio()
-	source.ReferenceAudioUri = ""
-	source.ReferenceAudioBytes = mediaBudgetTestWAV()
+	s.Inputs = []*runtimev1.MediaInputItem{
+		seedAudioInputArtifactForTest(t, svc, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, r.Head, "", "mistral-voice-ref-wav", "audio/wav", mediaBudgetTestWAV()),
+	}
 	return r
 }
 
@@ -45,7 +44,7 @@ func TestMistralSavedVoiceCreationInspectionSynthesisAndDeletionUseCapturedBindi
 				t.Error(err)
 				return
 			}
-			if payload["voice_id"] != id || payload["model"] != capabilitydriver.MistralVoxtralTTS3 {
+			if payload["voice_id"] != id || payload["model"] != "voxtral-mini-tts-3-0" {
 				t.Error("VoiceAsset native handle or model lost")
 			}
 			if err := json.NewEncoder(w).Encode(map[string]any{"audio_data": base64.StdEncoding.EncodeToString(mistralVoiceServiceWAV())}); err != nil {
@@ -79,9 +78,9 @@ func TestMistralSavedVoiceCreationInspectionSynthesisAndDeletionUseCapturedBindi
 		}
 	}))
 	defer server.Close()
-	f := newManagedCloudScenarioTestFixture(t, "mistral", capabilitydriver.MistralVoxtralTTS3, server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "mistral", "voxtral-mini-tts-3-0", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
 	owner := scenarioJobUserContext("app-1", "user-001")
-	created, err := f.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, "voice.create", f.targetRef), mistralVoiceScenarioRequest())
+	created, err := f.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, "voice.create", f.targetRef), mistralVoiceScenarioRequest(t, f.service))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +92,7 @@ func TestMistralSavedVoiceCreationInspectionSynthesisAndDeletionUseCapturedBindi
 	if err != nil {
 		t.Fatal(err)
 	}
-	asset := got.GetAsset()
+	asset := got.GetVoiceCreate().GetAsset()
 	if asset == nil || asset.GetProviderVoiceRef() != id || asset.GetExpiresAt() != nil || asset.GetPersistence() != runtimev1.VoiceAssetPersistence_VOICE_ASSET_PERSISTENCE_PROVIDER_PERSISTENT || !providerVoiceNeedsInspection(asset) {
 		t.Fatalf("persistent voice facts: %+v", asset)
 	}
@@ -154,7 +153,9 @@ func TestMistralTranscriptionJobPublishesNativeSpeakerIntervals(t *testing.T) {
 			f := newManagedCloudScenarioTestFixture(t, "mistral", model, server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
 			owner := scenarioJobUserContext("app-1", "user-001")
 			diarization := true
-			request := &runtimev1.SubmitScenarioJobRequest{Head: &runtimev1.ScenarioRequestHead{AppId: "app-1", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", Diarization: &diarization, AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: mistralVoiceServiceWAV()}}}}}}
+			head := &runtimev1.ScenarioRequestHead{AppId: "app-1", SubjectUserId: "user-001"}
+			audioItem := seedAudioInputArtifactForTest(t, f.service, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, head, "", "mistral-asr-wav", "audio/wav", mistralVoiceServiceWAV())
+			request := &runtimev1.SubmitScenarioJobRequest{Head: head, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", Diarization: &diarization, Inputs: []*runtimev1.MediaInputItem{audioItem}}}}}
 			submitted, err := f.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, "audio.transcribe", f.targetRef), request)
 			if err != nil {
 				t.Fatal(err)
@@ -189,11 +190,11 @@ func TestMistralCanceledKnownVoiceIsDeletedWithoutPublishingAsset(t *testing.T) 
 		}
 	}))
 	defer server.Close()
-	f := newManagedCloudScenarioTestFixture(t, "mistral", capabilitydriver.MistralVoxtralTTS3, server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "mistral", "voxtral-mini-tts-3-0", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
 	host := &heldKnownVoiceHost{MediaHost: f.service.remoteMediaHost, known: make(chan struct{}), resume: make(chan struct{})}
 	f.service.remoteMediaHost = host
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("app-1", "user-001"), "voice.create", f.targetRef)
-	response, err := f.service.SubmitScenarioJob(ctx, mistralVoiceScenarioRequest())
+	response, err := f.service.SubmitScenarioJob(ctx, mistralVoiceScenarioRequest(t, f.service))
 	if err != nil {
 		t.Fatal(err)
 	}

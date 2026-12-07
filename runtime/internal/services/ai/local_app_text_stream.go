@@ -230,6 +230,9 @@ func (b *localAppTextTurnStreamBridge) Send(event *runtimev1.StreamScenarioEvent
 		if interruption := payload.Failed.GetInterruption(); interruption != nil {
 			failed.Interruption, _ = proto.Clone(interruption).(*runtimev1.ExecutionInterruption)
 		}
+		if diag := payload.Failed.GetDiagnostic(); diag != nil {
+			failed.Diagnostic, _ = proto.Clone(diag).(*runtimev1.ExecutionDiagnostic)
+		}
 		out.Payload = &runtimev1.StreamLocalAppTextTurnEvent_Failed{Failed: failed}
 		b.terminal = true
 	default:

@@ -6,26 +6,27 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
+	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func geminiRealtimeServiceFixture(t *testing.T) (*Service, *realtimeSessionRecord, *realtimeTestProvider, context.Context) {
 	t.Helper()
-	raw, _ := structpb.NewStruct(map[string]any{"provider": "gemini", "providerModelId": "gemini-3.8-live", "remoteModelCatalogId": "catalog"})
-	factory, target, err := capabilitydriver.NewProductionCloudRealtimeRegistry().Resolve(capabilitydriver.Identity{ImplementationID: "cloud.realtime.interact.gemini", DriverID: "nimi.runtime.driver.gemini", DriverDialect: "gemini/realtime/v1"}, raw)
+	dialect, err := connector.CloudDialectRegistry().ResolveRealtime(nimillm.DialectGeminiBidiWS)
 	if err != nil {
 		t.Fatal(err)
 	}
+	target := nimillm.DialectTarget{Provider: "gemini", ModelID: "gemini-3.8-live"}
 	format := &runtimev1.AiRealtimeAudioFormat{Codec: runtimev1.AiRealtimeAudioCodec_AI_REALTIME_AUDIO_CODEC_PCM_S16LE, SampleRateHz: 16000, ChannelCount: 1, FrameDurationMs: 20, MaximumFrameBytes: 640}
-	open := capabilitydriver.CloudRealtimeOpen{InputAudio: format, AudioOutput: true, InteractionMode: runtimev1.AiRealtimeInteractionMode_AI_REALTIME_INTERACTION_MODE_CONTINUOUS}
-	driver, err := factory.NewSession(target, open)
+	audioOut := true
+	open := &nimillm.RealtimeSessionRequest{InputAudio: format, AudioOutput: &audioOut, InteractionMode: runtimev1.AiRealtimeInteractionMode_AI_REALTIME_INTERACTION_MODE_CONTINUOUS}
+	driver, err := dialect.NewSessionCodec(target, open)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := driver.Normalize([]byte(`{"setupComplete":{}}`)); err != nil {
+	if _, err := driver.DecodeFrame([]byte(`{"setupComplete":{}}`)); err != nil {
 		t.Fatal(err)
 	}
 	stream, err := realtimecore.NewStream[*runtimev1.AiRealtimeEvent](realtimecore.Config{RealtimeSessionID: "session", ChannelID: "channel", AdapterKind: "ai", Generation: 1, Capacity: 128})
@@ -36,7 +37,7 @@ func geminiRealtimeServiceFixture(t *testing.T) (*Service, *realtimeSessionRecor
 	provider := newRealtimeTestProvider()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	record := &realtimeSessionRecord{sessionID: "session", channelID: "channel", generation: 1, appID: "app", subjectUserID: "account", inputAudio: format, outputAudio: &runtimev1.AiRealtimeAudioFormat{MaximumFrameBytes: 960}, driver: driver, provider: provider, ctx: ctx, cancel: cancel, stream: stream, interactionMode: open.InteractionMode, openExpectation: open, tracksByRuntime: map[string]*realtimeOutputTrack{}, tracksByProvider: map[string]*realtimeOutputTrack{}}
+	record := &realtimeSessionRecord{sessionID: "session", channelID: "channel", generation: 1, appID: "app", subjectUserID: "account", inputAudio: format, outputAudio: &runtimev1.AiRealtimeAudioFormat{MaximumFrameBytes: 960}, driver: driver, wireDialect: nimillm.DialectGeminiBidiWS, openReq: open, provider: provider, ctx: ctx, cancel: cancel, stream: stream, interactionMode: open.InteractionMode, tracksByRuntime: map[string]*realtimeOutputTrack{}, tracksByProvider: map[string]*realtimeOutputTrack{}}
 	svc := &Service{realtimeSessions: newRealtimeSessionStore()}
 	svc.realtimeSessions.create(record)
 	caller := metadata.NewIncomingContext(authn.WithIdentity(context.Background(), &authn.Identity{SubjectUserID: "account"}), metadata.Pairs(metadataAppIDKey, "app"))
@@ -46,7 +47,7 @@ func geminiRealtimeServiceFixture(t *testing.T) (*Service, *realtimeSessionRecor
 
 func projectGeminiFrame(t *testing.T, s *Service, r *realtimeSessionRecord, raw string) {
 	t.Helper()
-	events, err := r.driver.Normalize([]byte(raw))
+	events, err := r.driver.DecodeFrame([]byte(raw))
 	if err != nil {
 		t.Fatal(err)
 	}

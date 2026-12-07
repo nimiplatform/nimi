@@ -16,7 +16,6 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -90,7 +89,7 @@ func TestMubertProtectedOriginalGenerationOwnsCanonicalMix(t *testing.T) {
 	}))
 	defer server.Close()
 	endpoint = server.URL
-	f := newManagedCloudScenarioTestFixture(t, "mubert", capabilitydriver.MubertTrackModel, endpoint+"/proxy/api/v3", Config{AllowLoopbackEndpoint: true, CloudProviders: map[string]nimillm.ProviderCredentials{"mubert": {APIKey: "customer::token"}}})
+	f := newManagedCloudScenarioTestFixture(t, "mubert", "mubert-track-v3", endpoint+"/proxy/api/v3", Config{AllowLoopbackEndpoint: true, CloudProviders: map[string]nimillm.ProviderCredentials{"mubert": {APIKey: "customer::token"}}})
 	f.service.jobWorkAuthorizer = newNativeMediaWorkAuthorizer("user-001", "app.mubert", "mubert-subject")
 	f.service.requireJobWorkAuthority = true
 	f.service.canonicalAudio, err = audiomedia.New(ffmpeg, ffprobe)
@@ -107,7 +106,6 @@ func TestMubertProtectedOriginalGenerationOwnsCanonicalMix(t *testing.T) {
 	f.service.SetRuntimeArtifactStore(bodies)
 	intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 	intent.CapabilityContract = "music.generate"
-	intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.music.generate.mubert", DriverId: "nimi.runtime.driver.mubert", DriverDialect: "provider/media-v1"}
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.mubert", intent)); err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +113,7 @@ func TestMubertProtectedOriginalGenerationOwnsCanonicalMix(t *testing.T) {
 		return accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.mubert", RegisteredAppSubject: "mubert-subject", Operation: op, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: cap})
 	}
 	submit := decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
-	req := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_MusicGenerate{MusicGenerate: &runtimev1.LocalAppMusicGenerateJobSpec{Prompt: "A calm cue.", DurationSeconds: 8}}}
+	req := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_MusicGenerate{MusicGenerate: &runtimev1.MusicGenerateScenarioSpec{Prompt: "A calm cue.", DurationSeconds: 8}}}
 	bad := proto.Clone(req).(*runtimev1.SubmitLocalAppScenarioJobRequest)
 	bad.GetMusicGenerate().Instrumental = true
 	if _, err := f.service.SubmitLocalAppScenarioJob(submit, bad); err == nil || creates.Load() != 0 {
@@ -132,7 +130,7 @@ func TestMubertProtectedOriginalGenerationOwnsCanonicalMix(t *testing.T) {
 		jobID := response.Job.JobId
 		waitNativeReceiptHandoff(t, f.service, jobID)
 		receipt := store.originalNativeReceipt(jobID)
-		if receipt.Model != capabilitydriver.MubertTrackModel || receipt.MubertGenerationID != fmt.Sprintf("generation-%d", fault+1) {
+		if receipt == nil || receipt.DialectID != nimillm.DialectMubertMusic || receipt.Extra["generation_id"] != fmt.Sprintf("generation-%d", fault+1) {
 			t.Fatal("original generation not captured", receipt)
 		}
 		mismatch := false

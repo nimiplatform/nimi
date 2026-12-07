@@ -14,6 +14,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -38,80 +39,84 @@ func videoFaceSwapNoFacePolicy(value runtimev1.FaceSwapNoFacePolicy) string {
 	}
 }
 
-func (s *Service) captureLocalVideoFaceSwapInputs(ctx context.Context, head *runtimev1.ScenarioRequestHead, spec *runtimev1.VideoFaceSwapScenarioSpec) (*localResolvedAssembly, *runtimev1.LoadoutEffectiveInputIdentity, string, error) {
+func (s *Service) captureLocalVideoFaceSwapInputs(ctx context.Context, head *runtimev1.ScenarioRequestHead, spec *runtimev1.VideoFaceSwapScenarioSpec) (*localResolvedAssembly, *runtimev1.LoadoutEffectiveInputIdentity, string, []pendingJobBodyInput, error) {
 	if err := validateVideoFaceSwapSpec(spec); err != nil {
-		return nil, nil, "", err
+		return nil, nil, "", nil, err
 	}
 	decision, ok := accountservice.AuthorizedLocalAppDecisionFromContext(ctx)
 	if !ok {
-		return nil, nil, "", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
+		return nil, nil, "", nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
 	}
 	intent, ok := executionintent.FromContext(ctx)
 	if !ok || !intent.IsLocal() || intent.CapabilityContract != capabilitydriver.VideoFaceSwapContract {
-		return nil, nil, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+		return nil, nil, "", nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
 	}
 	selected, err := s.resolveReferencedLocalExecution(ctx, intent)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, "", nil, err
 	}
 	if selected == nil || !selected.Configured || selected.CapabilityContract != capabilitydriver.VideoFaceSwapContract {
-		return nil, nil, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED)
+		return nil, nil, "", nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED)
 	}
 	resolved, reason := s.capabilityDrivers.Resolve(capabilitydriver.VideoFaceSwapContract, capabilitydriver.IdentityFromProto(selected.DriverIdentity))
 	driver, ok := resolved.(videoFaceSwapPlanner)
 	if !ok || reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
-		return nil, nil, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DRIVER_UNAVAILABLE)
+		return nil, nil, "", nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_DRIVER_UNAVAILABLE)
 	}
-	reference, err := s.resolveLocalImageArtifactInput(ctx, head, spec.ReferenceImageArtifactId, capabilitydriver.ImageResolvedInputRoleSource)
+	reference, refMIME, err := s.resolveLocalImageArtifactInputWithMIME(ctx, head, spec.ReferenceImageArtifactId, capabilitydriver.ImageResolvedInputRoleSource)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, "", nil, err
 	}
-	if _, _, err := localexecution.FaceSwapImageSize(reference.ImageBytes); err != nil {
-		return nil, nil, "", grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{})
+	refW, refH, err := localexecution.FaceSwapImageSize(reference.ImageBytes)
+	if err != nil {
+		return nil, nil, "", nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{})
 	}
 	source, err := s.openAuthorizedLocalAppArtifact(ctx, decision, spec.TargetVideoArtifactId, localAppArtifactOperationInput)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, "", nil, err
 	}
 	defer func() { _ = source.Body.Close() }()
 	if source.Record.MimeType != "video/mp4" {
-		return nil, nil, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+		return nil, nil, "", nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
 	}
 	if source.Record.SizeBytes <= 0 || source.Record.SizeBytes > localexecution.MaxFaceSwapVideoBytes {
-		return nil, nil, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+		return nil, nil, "", nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
 	}
 	target, err := io.ReadAll(io.LimitReader(source.Body, localexecution.MaxFaceSwapVideoBytes+1))
 	if err != nil || int64(len(target)) != source.Record.SizeBytes {
-		return nil, nil, "", grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
+		return nil, nil, "", nil, grpcerr.WithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_ARTIFACT_FORBIDDEN)
 	}
 	platform := runtime.GOOS + "/" + runtime.GOARCH
 	plan, err := driver.PlanVideoFaceSwapInvocation(platform, selected.RecipeID, reference.ImageBytes, target, videoFaceSwapNoFacePolicy(spec.NoFacePolicy), projectInvocationExactBindings(selected.ExactBindings), invocationExactDependencySources(selected.ExactDependencySources))
 	if err != nil {
-		return nil, nil, "", grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, err, grpcerr.ReasonOptions{})
+		return nil, nil, "", nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, err, grpcerr.ReasonOptions{})
 	}
 	if s.localFaceSwapHost == nil {
-		return nil, nil, "", grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED)
+		return nil, nil, "", nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED)
 	}
 	if err := s.localFaceSwapHost.AdmitVideoFaceSwap(plan); err != nil {
-		return nil, nil, "", grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, err, grpcerr.ReasonOptions{})
+		return nil, nil, "", nil, grpcerr.WrapWithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_LOAD_FAILED, err, grpcerr.ReasonOptions{})
 	}
 	payload, err := protojson.Marshal(spec)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, "", nil, err
 	}
 	assembly, err := newLocalResolvedAssembly(selected, capabilitydriver.VideoFaceSwapContract, payload)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, "", nil, err
 	}
-	assembly.Request.BinaryInput = plan.TargetVideo
-	assembly.Request.ReferenceInput = plan.ReferenceImage
+	stagedInputs := []pendingJobBodyInput{
+		newPendingBytesInput(mediacustody.RoleReference, mediacustody.MediaKindImage, 0, spec.ReferenceImageArtifactId, refMIME, plan.ReferenceImage, int32(refW), int32(refH), nil),
+		newPendingBytesInput(mediacustody.RoleSource, mediacustody.MediaKindVideo, 0, spec.TargetVideoArtifactId, "video/mp4", plan.TargetVideo, 0, 0, nil),
+	}
+	assembly.Inputs = metadataCapturedInputsFromPending(stagedInputs)
 	assembly.Request.MIMEType = "video/mp4"
 	assembly.LoadPlan = localResolvedAssemblyLoadPlan{Kind: "video-face-swap", FaceSwap: videoFaceSwapResolvedLoadPlan(plan, platform)}
 	identity, err := projectResolvedAssemblyEffectiveInputIdentity(assembly)
 	if err != nil {
-		return nil, nil, "", grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "Captured video face replacement assembly is invalid"})
+		return nil, nil, "", nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "Captured video face replacement assembly is invalid"})
 	}
-	return assembly, identity, selected.DisplayName, nil
+	return assembly, identity, selected.DisplayName, stagedInputs, nil
 }
 
 func videoFaceSwapResolvedLoadPlan(plan *capabilitydriver.VideoFaceSwapInvocationPlan, platform string) *localResolvedAssemblyFaceSwapPlan {
@@ -129,11 +134,12 @@ func validatePersistedVideoFaceSwapAssembly(assembly *localResolvedAssembly) err
 	if err := validateVideoFaceSwapSpec(spec); err != nil {
 		return err
 	}
-	if _, _, err := localexecution.FaceSwapImageSize(assembly.Request.ReferenceInput); err != nil {
-		return err
-	}
-	if len(assembly.Request.BinaryInput) == 0 {
-		return fmt.Errorf("captured video replacement target video is empty")
+	ref, okRef := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleReference, mediacustody.MediaKindImage, 0)
+	target, okTarget := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleSource, mediacustody.MediaKindVideo, 0)
+	if !okRef || !okTarget || len(assembly.Inputs) != 2 ||
+		ref.ArtifactID != spec.ReferenceImageArtifactId || ref.Width <= 0 || ref.Height <= 0 ||
+		target.ArtifactID != spec.TargetVideoArtifactId || target.MIMEType != "video/mp4" || target.SizeBytes <= 0 || target.SizeBytes > localexecution.MaxFaceSwapVideoBytes {
+		return fmt.Errorf("captured video replacement input metadata is incomplete")
 	}
 	load := assembly.LoadPlan.FaceSwap
 	if strings.TrimSpace(load.PlatformTuple) == "" || !filepath.IsAbs(strings.TrimSpace(load.ProfileRoot)) || strings.TrimSpace(load.ProfileDigest) == "" || strings.TrimSpace(load.DriverBundleDigest) == "" {
@@ -142,9 +148,22 @@ func validatePersistedVideoFaceSwapAssembly(assembly *localResolvedAssembly) err
 	return nil
 }
 
-func videoFaceSwapPlanFromResolvedAssembly(assembly *localResolvedAssembly) (*capabilitydriver.VideoFaceSwapInvocationPlan, error) {
+func (s *Service) videoFaceSwapPlanFromResolvedAssembly(ctx context.Context, jobID string, assembly *localResolvedAssembly) (*capabilitydriver.VideoFaceSwapInvocationPlan, error) {
 	if err := validatePersistedVideoFaceSwapAssembly(assembly); err != nil {
 		return nil, err
+	}
+	refIn, okRef := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleReference, mediacustody.MediaKindImage, 0)
+	targetIn, okTarget := findCapturedInputByRoleKindOrdinal(assembly.Inputs, mediacustody.RoleSource, mediacustody.MediaKindVideo, 0)
+	if !okRef || !okTarget {
+		return nil, fmt.Errorf("captured video replacement input metadata is missing")
+	}
+	refBytes, err := s.rehydrateLocalInputBytes(ctx, jobID, assembly, refIn)
+	if err != nil {
+		return nil, fmt.Errorf("rehydrate video replacement reference image: %w", err)
+	}
+	targetBytes, err := s.rehydrateLocalInputBytes(ctx, jobID, assembly, targetIn)
+	if err != nil {
+		return nil, fmt.Errorf("rehydrate video replacement target video: %w", err)
 	}
 	spec := &runtimev1.VideoFaceSwapScenarioSpec{}
 	if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(assembly.Request.Payload, spec); err != nil {
@@ -155,7 +174,7 @@ func videoFaceSwapPlanFromResolvedAssembly(assembly *localResolvedAssembly) (*ca
 	if err != nil {
 		return nil, err
 	}
-	plan, err := driver.PlanVideoFaceSwapInvocation(load.PlatformTuple, assembly.RecipeID, assembly.Request.ReferenceInput, assembly.Request.BinaryInput, videoFaceSwapNoFacePolicy(spec.NoFacePolicy), resolvedAssemblyExactBindings(assembly), resolvedAssemblyExactDependencySources(assembly))
+	plan, err := driver.PlanVideoFaceSwapInvocation(load.PlatformTuple, assembly.RecipeID, refBytes, targetBytes, videoFaceSwapNoFacePolicy(spec.NoFacePolicy), resolvedAssemblyExactBindings(assembly), resolvedAssemblyExactDependencySources(assembly))
 	if err != nil {
 		return nil, err
 	}

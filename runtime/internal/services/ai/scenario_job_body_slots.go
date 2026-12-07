@@ -10,30 +10,52 @@ import (
 )
 
 const (
-	maxScenarioBodySlots      = 16
-	maxScenarioInputBodySlots = 48
+	maxScenarioInputBodySlots  = 64
+	maxScenarioOutputBodySlots = 16
 )
 
-func validateScenarioBodyIDsWithLimit(ids []string, limit int) error {
+func validateScenarioBodyIDList(ids []string, limit int, kind string) error {
 	if len(ids) > limit {
-		return fmt.Errorf("Job body set exceeds its admitted count")
+		return fmt.Errorf("Job %s body set exceeds its admitted count", kind)
 	}
-	seen := map[string]bool{}
+	seen := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		if id == "" || id != strings.TrimSpace(id) || len(id) > 160 || seen[id] {
-			return fmt.Errorf("Job body slot identity is invalid")
+			return fmt.Errorf("Job %s body slot identity is invalid", kind)
 		}
 		seen[id] = true
 	}
 	return nil
 }
 
-func validateScenarioBodyIDs(ids []string) error {
-	return validateScenarioBodyIDsWithLimit(ids, maxScenarioBodySlots)
+func validateScenarioInputBodyIDs(ids []string) error {
+	return validateScenarioBodyIDList(ids, maxScenarioInputBodySlots, "input")
 }
 
-func validateScenarioInputBodyIDs(ids []string) error {
-	return validateScenarioBodyIDsWithLimit(ids, maxScenarioInputBodySlots)
+func validateScenarioOutputBodyIDs(ids []string) error {
+	return validateScenarioBodyIDList(ids, maxScenarioOutputBodySlots, "output")
+}
+
+func validateScenarioBodyLedgers(inputIDs, outputIDs []string) error {
+	if err := validateScenarioInputBodyIDs(inputIDs); err != nil {
+		return err
+	}
+	if err := validateScenarioOutputBodyIDs(outputIDs); err != nil {
+		return err
+	}
+	if len(inputIDs) == 0 || len(outputIDs) == 0 {
+		return nil
+	}
+	inputs := make(map[string]struct{}, len(inputIDs))
+	for _, id := range inputIDs {
+		inputs[id] = struct{}{}
+	}
+	for _, id := range outputIDs {
+		if _, collision := inputs[id]; collision {
+			return fmt.Errorf("Job input and output body ledgers cannot share artifact identity %q", id)
+		}
+	}
+	return nil
 }
 
 func (s *Service) prepareScenarioBodySlots(ctx context.Context, jobID string, slots []runtimeartifact.JobBodySlot) error {
@@ -52,28 +74,28 @@ func (s *Service) prepareScenarioBodySlots(ctx context.Context, jobID string, sl
 		for _, slot := range slots {
 			ids = append(ids, slot.ArtifactID)
 		}
-		if err := validateScenarioBodyIDs(ids); err != nil {
+		if err := validateScenarioBodyLedgers(r.inputBodyArtifactIDs, ids); err != nil {
 			return err
 		}
-		if len(r.bodyArtifactIDs) > 0 {
+		if len(r.outputBodyArtifactIDs) > 0 {
 			for _, id := range ids {
 				found := false
-				for _, owned := range r.bodyArtifactIDs {
+				for _, owned := range r.outputBodyArtifactIDs {
 					if owned == id {
 						found = true
 						break
 					}
 				}
 				if !found {
-					return fmt.Errorf("Job body set cannot grow after admission")
+					return fmt.Errorf("Job output body set cannot grow after admission")
 				}
 			}
 			return store.PrepareJobBodies(jobID, s.runtimeArtifactOwnerForJobRecord(r), slots)
 		}
-		r.bodyArtifactIDs = ids
+		r.outputBodyArtifactIDs = ids
 		s.scenarioJobs.jobBodies = store
 		if err := s.scenarioJobs.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistTransition, JobID: jobID, Status: r.job.GetStatus()}); err != nil {
-			r.bodyArtifactIDs = nil
+			r.outputBodyArtifactIDs = nil
 			return err
 		}
 		owner := s.runtimeArtifactOwnerForJobRecord(r)

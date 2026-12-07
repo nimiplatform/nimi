@@ -10,18 +10,24 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 )
 
-func applyRemoteModelCatalogBinding(target *nimillm.RemoteTarget, binding *connector.RemoteModelCatalogBinding) {
-	if target == nil || binding == nil {
+func applyCloudTargetResolution(target *nimillm.RemoteTarget, res *connector.CloudTargetResolution) {
+	if target == nil || res == nil {
 		return
 	}
-	target.ConnectorID = strings.TrimSpace(binding.ConnectorID)
-	target.RemoteModelCatalogID = strings.TrimSpace(binding.RemoteModelCatalogID)
-	target.ProviderModelID = strings.TrimSpace(binding.ProviderModelID)
-	target.EndpointProfileID = strings.TrimSpace(binding.EndpointProfileID)
-	target.ConnectorSnapshotID = strings.TrimSpace(binding.ConnectorSnapshotID)
-	target.InventorySnapshotID = strings.TrimSpace(binding.InventorySnapshotID)
-	if provider := strings.TrimSpace(binding.Provider); provider != "" {
-		target.ProviderType = provider
+	target.ConnectorID = strings.TrimSpace(res.Record.ConnectorID)
+	if res.Target != nil {
+		target.ProviderModelID = strings.TrimSpace(res.Target.GetModelId())
+		target.WireDialect = strings.TrimSpace(res.Target.GetWireDialect())
+		target.ProviderBindingID = strings.TrimSpace(res.Target.GetProviderBindingId())
+		if provider := strings.TrimSpace(res.Target.GetProvider()); provider != "" {
+			target.ProviderType = provider
+		}
+	}
+	if res.AzureDeployment != "" {
+		target.AzureDeploymentName = res.AzureDeployment
+	}
+	if res.BedrockInvocation != "" {
+		target.BedrockInvocationModelID = res.BedrockInvocation
 	}
 }
 

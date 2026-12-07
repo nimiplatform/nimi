@@ -2,16 +2,21 @@ package ai
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	catalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -42,19 +47,46 @@ func TestScenarioJobPaymentRequiredIsDistinctFromRateLimit(t *testing.T) {
 	}
 }
 
-func TestScenarioModalFromType(t *testing.T) {
-	cases := map[runtimev1.ScenarioType]runtimev1.Modal{
-		runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE:    runtimev1.Modal_MODAL_IMAGE,
-		runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE:    runtimev1.Modal_MODAL_VIDEO,
-		runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE: runtimev1.Modal_MODAL_TTS,
-		runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE: runtimev1.Modal_MODAL_STT,
-		runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE:      runtimev1.Modal_MODAL_TTS,
-		runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE:     runtimev1.Modal_MODAL_UNSPECIFIED,
+func TestGeminiImageJobRetainsSafeFailureReason(t *testing.T) {
+	dialect, err := connector.CloudDialectRegistry().ResolveImage(nimillm.DialectGeminiImages)
+	if err != nil || dialect == nil {
+		t.Fatalf("resolve gemini.image dialect: %v", err)
 	}
-	for in, expect := range cases {
-		if got := scenarioModalFromType(in); got != expect {
-			t.Fatalf("scenario modal mismatch for %v: got=%v want=%v", in, got, expect)
-		}
+	for _, tc := range []struct {
+		response string
+		reason   runtimev1.ReasonCode
+		detail   string
+	}{
+		{`{"candidates":[{"finishReason":"NO_IMAGE","finishMessage":"private text"}]}`, runtimev1.ReasonCode_AI_OUTPUT_INVALID, "finishReason=NO_IMAGE"},
+		{`{"candidates":[{"finishReason":"MAX_TOKENS"}]}`, runtimev1.ReasonCode_AI_OUTPUT_INVALID, "finishReason=MAX_TOKENS"},
+		{`{"candidates":[{"finishReason":"IMAGE_SAFETY"}]}`, runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED, "finishReason=IMAGE_SAFETY"},
+		{`{"promptFeedback":{"blockReason":"SAFETY","blockReasonMessage":"private text"}}`, runtimev1.ReasonCode_AI_CONTENT_FILTER_BLOCKED, "blockReason=SAFETY"},
+		{`{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"private text"}]}}]}`, runtimev1.ReasonCode_AI_OUTPUT_INVALID, "no final image"},
+		{`{"candidates":[{"finishReason":"private text"}]}`, runtimev1.ReasonCode_AI_OUTPUT_INVALID, "no recognized finish reason"},
+		{`{"candidates":[{"finishReason":"STOP","content":{"parts":[{"inlineData":{"image_base64":"bm90LXBuZw=="}}]}}]}`, runtimev1.ReasonCode_AI_OUTPUT_INVALID, "unreadable image data"},
+		{`{"candidates":[{"finishReason":"STOP","content":{"parts":[{"inlineData":{"mimeType":"image/png","data":"bm90LXBuZw=="}}]}}]}`, runtimev1.ReasonCode_AI_OUTPUT_INVALID, "image could not be decoded"},
+	} {
+		t.Run(tc.detail, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = fmt.Fprint(w, tc.response)
+			}))
+			defer server.Close()
+			_, err := dialect.GenerateImage(context.Background(), nimillm.DialectTarget{
+				Provider:      "gemini",
+				ModelID:       "gemini-3-pro-image",
+				Endpoint:      server.URL,
+				APIKey:        "test",
+				AllowLoopback: true,
+				Quirks:        connector.DialectQuirksForTarget("gemini", nimillm.DialectGeminiImages, "gemini-3-pro-image"),
+			}, &nimillm.ImageRequest{Prompt: "test"}, nil)
+			reason := reasonCodeFromMediaError(err)
+			detail := sanitizeScenarioJobReasonDetail(err, reason)
+			job := &runtimev1.ScenarioJob{Status: runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED, ReasonCode: reason, ReasonDetail: detail, Diagnostic: scenarioJobDiagnostic(err, reason)}
+			if err := prepareFailedScenarioJobProjection(job); err != nil || reason != tc.reason {
+				t.Fatalf("terminal job reason=%s want=%s detail=%q projection error=%v", reason, tc.reason, job.GetReasonDetail(), err)
+			}
+		})
 	}
 }
 
@@ -189,9 +221,9 @@ func TestValidateSubmitScenarioAsyncJobRequest(t *testing.T) {
 		req := baseScenarioJobRequest()
 		req.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE
 		req.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
+			Prompt:  "a running cat",
 			Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
-			Content: []*runtimev1.VideoContentItem{{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT, Text: "a running cat"}},
-			Options: &runtimev1.VideoGenerationOptions{DurationSec: testInt32(4), Ratio: "16:9"},
+			Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(4), Ratio: "16:9"},
 		}}}
 		if err := validateSubmitScenarioAsyncJobRequest(req); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -202,14 +234,14 @@ func TestValidateSubmitScenarioAsyncJobRequest(t *testing.T) {
 		req := baseScenarioJobRequest()
 		req.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE
 		req.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
-			Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE,
-			Content: []*runtimev1.VideoContentItem{
-				{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT, Text: "fruit tea"},
-				{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_IMAGE_URL, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE, ImageUrl: &runtimev1.VideoContentImageURL{Url: "https://example.com/ref.png"}},
-				{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_VIDEO_URL, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_VIDEO, VideoUrl: &runtimev1.VideoContentVideoURL{Url: "https://example.com/ref.mp4"}},
-				{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_AUDIO_URL, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_AUDIO, AudioUrl: &runtimev1.VideoContentAudioURL{Url: "https://example.com/ref.mp3"}},
+			Prompt: "fruit tea",
+			Mode:   runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE,
+			Inputs: []*runtimev1.MediaInputItem{
+				mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/ref.png"),
+				mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_VIDEO, "https://example.com/ref.mp4"),
+				mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "https://example.com/ref.mp3"),
 			},
-			Options: &runtimev1.VideoGenerationOptions{DurationSec: testInt32(11), Ratio: "16:9"},
+			Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(11), Ratio: "16:9"},
 		}}}
 		if err := validateSubmitScenarioAsyncJobRequest(req); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -225,11 +257,13 @@ func TestValidateSubmitScenarioAsyncJobRequest(t *testing.T) {
 		}
 	})
 
-	t.Run("stt valid bytes source", func(t *testing.T) {
+	t.Run("stt valid artifact input", func(t *testing.T) {
 		req := baseScenarioJobRequest()
 		req.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE
 		req.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{
-			AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: []byte("abc")}},
+			Inputs: []*runtimev1.MediaInputItem{
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "art-audio-1"),
+			},
 		}}}
 		if err := validateSubmitScenarioAsyncJobRequest(req); err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -241,7 +275,9 @@ func TestValidateSubmitScenarioAsyncJobRequest(t *testing.T) {
 		req.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE
 		req.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{
 			SpeakerCount: testInt32(100),
-			AudioSource:  &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioUri{AudioUri: "https://example.com/a.wav"}},
+			Inputs: []*runtimev1.MediaInputItem{
+				mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "https://example.com/a.wav"),
+			},
 		}}}
 		err := validateSubmitScenarioAsyncJobRequest(req)
 		reason, _ := grpcerr.ExtractReasonCode(err)
@@ -257,14 +293,18 @@ func TestTranscriptionAudioSourceHelpers(t *testing.T) {
 		t.Fatalf("nil spec should be false")
 	}
 	if !hasTranscriptionAudioSource(&runtimev1.SpeechTranscribeScenarioSpec{
-		AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioUri{AudioUri: "https://example.com/a.wav"}},
+		Inputs: []*runtimev1.MediaInputItem{
+			mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "https://example.com/a.wav"),
+		},
 	}) {
-		t.Fatalf("uri source should be true")
+		t.Fatalf("https input source should be true")
 	}
 	if !hasTranscriptionAudioSource(&runtimev1.SpeechTranscribeScenarioSpec{
-		AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioChunks{AudioChunks: &runtimev1.AudioChunks{Chunks: [][]byte{{}, {1}}}}},
+		Inputs: []*runtimev1.MediaInputItem{
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "art-audio-1"),
+		},
 	}) {
-		t.Fatalf("chunk source should be true when any chunk non-empty")
+		t.Fatalf("artifact input source should be true")
 	}
 }
 
@@ -291,40 +331,44 @@ func TestScenarioJobIdempotencyHelpers(t *testing.T) {
 }
 
 func TestMediaRoutingHelpers(t *testing.T) {
-	if got := resolveMediaAdapterName("", "", runtimev1.Modal_MODAL_VIDEO, "volcengine"); got != adapterBytedanceARKTask {
+	resolveDialect := func(capability, provider string) string {
+		dialect, _ := connector.ResolveProviderWireDialect(provider, capability, "")
+		return dialect
+	}
+	if got := resolveDialect(aicapabilities.VideoGenerate, "volcengine"); got != nimillm.DialectVolcengineArkVideo {
 		t.Fatalf("unexpected adapter: %s", got)
 	}
-	if got := resolveMediaAdapterName("", "", runtimev1.Modal_MODAL_TTS, "dashscope"); got != adapterAlibabaNative {
+	if got := resolveDialect(aicapabilities.AudioSynthesize, "dashscope"); got != nimillm.DialectDashScopeTTS {
 		t.Fatalf("unexpected adapter: %s", got)
 	}
-	if got := resolveMediaAdapterName("", "", runtimev1.Modal_MODAL_STT, "dashscope"); got != adapterDashScopeChatSTT {
+	if got := resolveDialect(aicapabilities.AudioTranscribe, "dashscope"); got != nimillm.DialectDashScopeASR {
 		t.Fatalf("unexpected dashscope stt adapter: %s", got)
 	}
-	if got := resolveMediaAdapterName("", "", runtimev1.Modal_MODAL_STT, "gemini"); got != adapterGeminiChatSTT {
+	if got := resolveDialect(aicapabilities.AudioTranscribe, "gemini"); got != nimillm.DialectGeminiTranscribe {
 		t.Fatalf("unexpected gemini stt adapter: %s", got)
 	}
-	if got := resolveMediaAdapterName("", "", runtimev1.Modal_MODAL_STT, "glm"); got != adapterGLMNative {
+	if got := resolveDialect(aicapabilities.AudioTranscribe, "glm"); got != nimillm.DialectOpenAIAudioTranscriptions {
 		t.Fatalf("unexpected glm stt adapter: %s", got)
 	}
-	if got := resolveMediaAdapterName("", "", runtimev1.Modal_MODAL_STT, "openai"); got != adapterOpenAICompat {
+	if got := resolveDialect(aicapabilities.AudioTranscribe, "openai"); got != nimillm.DialectOpenAIAudioTranscriptions {
 		t.Fatalf("unexpected openai stt adapter: %s", got)
 	}
-	if got := resolveMediaAdapterName("", "", runtimev1.Modal_MODAL_MUSIC, "stability"); got != adapterStabilityMusic {
+	if got := resolveDialect(aicapabilities.MusicGenerate, "stability"); got != nimillm.DialectStabilityAudio {
 		t.Fatalf("unexpected stability music adapter: %s", got)
 	}
-	if got := resolveMediaAdapterName("", "", runtimev1.Modal_MODAL_MUSIC, "soundverse"); got != adapterSoundverseMusic {
+	if got := resolveDialect(aicapabilities.MusicGenerate, "soundverse"); got != nimillm.DialectSoundverseMusic {
 		t.Fatalf("unexpected soundverse music adapter: %s", got)
 	}
-	if got := resolveMediaAdapterName("", "", runtimev1.Modal_MODAL_MUSIC, "mubert"); got != adapterMubertMusic {
+	if got := resolveDialect(aicapabilities.MusicGenerate, "mubert"); got != nimillm.DialectMubertMusic {
 		t.Fatalf("unexpected mubert music adapter: %s", got)
 	}
-	if got := resolveMediaAdapterName("", "", runtimev1.Modal_MODAL_MUSIC, "loudly"); got != adapterLoudlyMusic {
+	if got := resolveDialect(aicapabilities.MusicGenerate, "loudly"); got != nimillm.DialectLoudlyMusic {
 		t.Fatalf("unexpected loudly music adapter: %s", got)
 	}
-	if got := resolveMediaAdapterName("", "", runtimev1.Modal_MODAL_STT, "groq"); got != "groq_transcriptions_adapter" {
+	if got := resolveDialect(aicapabilities.AudioTranscribe, "groq"); got != nimillm.DialectOpenAIAudioTranscriptions {
 		t.Fatalf("unexpected groq stt adapter: %s", got)
 	}
-	if got := resolveMediaAdapterName("", "", runtimev1.Modal_MODAL_TTS, "groq"); got != "groq_speech_adapter" {
+	if got := resolveDialect(aicapabilities.AudioSynthesize, "groq"); got != nimillm.DialectOpenAIAudioSpeech {
 		t.Fatalf("unexpected groq tts adapter: %s", got)
 	}
 
@@ -358,16 +402,6 @@ func TestMediaRoutingHelpers(t *testing.T) {
 	}
 	if resolved, ok := resolveConnectorTTSModelID(models, "qwen3-tts-non-existent", "dashscope", voiceCatalog); ok || resolved != "" {
 		t.Fatalf("resolveConnectorTTSModelID should reject missing catalog model: ok=%v resolved=%q", ok, resolved)
-	}
-
-	svc := newTestService(slog.New(slog.NewTextHandler(io.Discard, nil)), Config{
-		CloudProviders: map[string]nimillm.ProviderCredentials{
-			"gemini": {BaseURL: "https://example.test/v1", APIKey: "k"},
-		},
-	})
-	cfg := svc.resolveConfiguredProbeAdapterConfig("gemini")
-	if cfg.BaseURL == "" {
-		t.Fatalf("probe adapter config should use configured base url")
 	}
 
 	req := baseScenarioJobRequest()
@@ -447,8 +481,8 @@ func TestScenarioAsyncJobCancellationClearsFailureMetadata(t *testing.T) {
 	if terminal.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED {
 		t.Fatalf("status=%s, want CANCELED", terminal.GetStatus())
 	}
-	if terminal.GetReasonMetadata() != nil {
-		t.Fatalf("canceled ScenarioJob metadata=%v, want nil", terminal.GetReasonMetadata())
+	if terminal.GetDiagnostic() != nil {
+		t.Fatalf("canceled ScenarioJob diagnostic=%+v, want nil", terminal.GetDiagnostic())
 	}
 }
 

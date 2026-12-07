@@ -15,7 +15,6 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 )
@@ -133,8 +132,8 @@ func TestStabilityNativeMusicPublishesMeasuredCanonicalAudioAndActualSeed(t *tes
 				t.Fatal("noncanonical or inline output")
 			}
 			captured := store.originalNativeReceipt(jobID)
-			if async && (captured == nil || captured.Model != model) {
-				t.Fatal("native exact model not persisted")
+			if async && (captured == nil || captured.DialectID != nimillm.DialectStabilityAudioAsync || captured.TaskID != id) {
+				t.Fatalf("native async receipt not persisted: %+v", captured)
 			}
 			if err := validateMusicGenerationResult(completed); err != nil {
 				t.Fatal(err)
@@ -144,12 +143,26 @@ func TestStabilityNativeMusicPublishesMeasuredCanonicalAudioAndActualSeed(t *tes
 }
 func TestStabilityMusicBudgetRejectsOversizedDecodedOutput(t *testing.T) {
 	for _, tc := range []struct {
-		budget int32
-		ms     int64
-		ok     bool
-	}{{380, 380000, true}, {190, 1000, true}, {30, 30001, false}, {380, 380001, false}, {0, 1000, false}, {1, 0, false}} {
-		if (validateCloudMusicMeasuredDuration(capabilitydriver.CloudMediaAdapterStabilityMusic, tc.budget, tc.ms) == nil) != tc.ok {
-			t.Fatalf("budget %d actual %d", tc.budget, tc.ms)
+		dialect string
+		budget  int32
+		ms      int64
+		ok      bool
+	}{
+		{nimillm.DialectStabilityAudio, 190, 190000, true},
+		{nimillm.DialectStabilityAudio, 190, 1000, true},
+		{nimillm.DialectStabilityAudio, 191, 1000, false},
+		{nimillm.DialectStabilityAudio, 30, 30001, false},
+		{nimillm.DialectStabilityAudio, 0, 1000, false},
+		{nimillm.DialectStabilityAudio, 1, 0, false},
+		{nimillm.DialectStabilityAudioAsync, 380, 380000, true},
+		{nimillm.DialectStabilityAudioAsync, 190, 1000, true},
+		{nimillm.DialectStabilityAudioAsync, 30, 30001, false},
+		{nimillm.DialectStabilityAudioAsync, 380, 380001, false},
+		{nimillm.DialectStabilityAudioAsync, 0, 1000, false},
+		{nimillm.DialectStabilityAudioAsync, 1, 0, false},
+	} {
+		if (validateCloudMusicMeasuredDuration(tc.dialect, "stability", tc.budget, tc.ms) == nil) != tc.ok {
+			t.Fatalf("dialect %s budget %d actual %d", tc.dialect, tc.budget, tc.ms)
 		}
 	}
 }

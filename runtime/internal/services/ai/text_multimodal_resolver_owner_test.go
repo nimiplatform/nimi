@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"os"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -12,7 +11,7 @@ import (
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 )
 
-func TestResolveTextGenerateArtifactPathResolvesOwnedRuntimeArtifact(t *testing.T) {
+func TestResolveTextGenerateArtifactResolvesOwnedRuntimeArtifactInMemory(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	svc := newTestService(logger)
 	store := runtimeartifact.NewMemoryStore()
@@ -32,30 +31,31 @@ func TestResolveTextGenerateArtifactPathResolvesOwnedRuntimeArtifact(t *testing.
 		t.Fatalf("seed ownerless artifact: %v", err)
 	}
 
-	t.Run("owner match resolves bytes", func(t *testing.T) {
+	t.Run("owner match resolves bytes in memory", func(t *testing.T) {
 		head := &runtimev1.ScenarioRequestHead{AppId: "app", SubjectUserId: "user"}
-		path, mimeType, cleanup, err := svc.resolveTextGenerateArtifactPath(context.Background(), head, true, &runtimev1.ChatContentArtifactRef{
-			LocalArtifactId: "artifact_upload",
-			MimeType:        "image/png",
+		resolved, err := svc.resolveTextGenerateArtifact(context.Background(), head, &runtimev1.ChatContentArtifactRef{
+			ArtifactId: "artifact_upload",
+			MimeType:   "image/png",
 		})
 		if err != nil {
 			t.Fatalf("resolve owned artifact: %v", err)
 		}
-		defer cleanup()
-		if mimeType != "image/png" {
-			t.Fatalf("mime = %q", mimeType)
+		if resolved.mimeType != "image/png" {
+			t.Fatalf("mime = %q", resolved.mimeType)
 		}
-		raw, readErr := os.ReadFile(path)
-		if readErr != nil || string(raw) != string(payload) {
-			t.Fatalf("resolved payload mismatch: %v", readErr)
+		if resolved.location != "" {
+			t.Fatalf("expected in-memory payload without temp file path, got location=%q", resolved.location)
+		}
+		if string(resolved.payload) != string(payload) {
+			t.Fatalf("resolved payload mismatch: got %q want %q", resolved.payload, payload)
 		}
 	})
 
 	t.Run("cross subject fails closed", func(t *testing.T) {
 		head := &runtimev1.ScenarioRequestHead{AppId: "app", SubjectUserId: "other-user"}
-		_, _, _, err := svc.resolveTextGenerateArtifactPath(context.Background(), head, true, &runtimev1.ChatContentArtifactRef{
-			LocalArtifactId: "artifact_upload",
-			MimeType:        "image/png",
+		_, err := svc.resolveTextGenerateArtifact(context.Background(), head, &runtimev1.ChatContentArtifactRef{
+			ArtifactId: "artifact_upload",
+			MimeType:   "image/png",
 		})
 		if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
 			t.Fatalf("reason = %v, err=%v", reason, err)
@@ -64,9 +64,9 @@ func TestResolveTextGenerateArtifactPathResolvesOwnedRuntimeArtifact(t *testing.
 
 	t.Run("cross app fails closed", func(t *testing.T) {
 		head := &runtimev1.ScenarioRequestHead{AppId: "other-app", SubjectUserId: "user"}
-		_, _, _, err := svc.resolveTextGenerateArtifactPath(context.Background(), head, true, &runtimev1.ChatContentArtifactRef{
-			LocalArtifactId: "artifact_upload",
-			MimeType:        "image/png",
+		_, err := svc.resolveTextGenerateArtifact(context.Background(), head, &runtimev1.ChatContentArtifactRef{
+			ArtifactId: "artifact_upload",
+			MimeType:   "image/png",
 		})
 		if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
 			t.Fatalf("reason = %v, err=%v", reason, err)
@@ -75,9 +75,9 @@ func TestResolveTextGenerateArtifactPathResolvesOwnedRuntimeArtifact(t *testing.
 
 	t.Run("ownerless record never falls through to legacy asset resolution", func(t *testing.T) {
 		head := &runtimev1.ScenarioRequestHead{AppId: "app", SubjectUserId: "user"}
-		_, _, _, err := svc.resolveTextGenerateArtifactPath(context.Background(), head, false, &runtimev1.ChatContentArtifactRef{
-			LocalArtifactId: "artifact_ownerless",
-			MimeType:        "image/png",
+		_, err := svc.resolveTextGenerateArtifact(context.Background(), head, &runtimev1.ChatContentArtifactRef{
+			ArtifactId: "artifact_ownerless",
+			MimeType:   "image/png",
 		})
 		if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
 			t.Fatalf("reason = %v, err=%v", reason, err)

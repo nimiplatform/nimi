@@ -7,8 +7,8 @@ import (
 	"unicode"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
@@ -109,9 +109,9 @@ func markContinuousContextReplied(record *realtimeSessionRecord, req *runtimev1.
 	}
 }
 
-// @nimi-authority: rule.nimi.runtime.ai-provider.gpt-live-continuous
-// @nimi-authority: rule.nimi.runtime.ai-provider.gemini-live-owner-controls
-func (s *Service) projectContinuousRealtimeEvent(record *realtimeSessionRecord, source capabilitydriver.CloudRealtimeEvent) bool {
+// @nimi-authority: rule.nimi.runtime.ai-provider.r113
+// @nimi-authority: rule.nimi.runtime.ai-provider.dialect-gemini-native
+func (s *Service) projectContinuousRealtimeEvent(record *realtimeSessionRecord, source nimillm.RealtimeCodecEvent) bool {
 	record.mu.Lock()
 	closed := record.closed
 	record.mu.Unlock()
@@ -130,7 +130,7 @@ func (s *Service) projectContinuousRealtimeEvent(record *realtimeSessionRecord, 
 		return err != nil
 	}
 	switch source.Kind {
-	case capabilitydriver.CloudRealtimeEventAudioDelta:
+	case nimillm.RealtimeEventAudioDelta:
 		record.mu.Lock()
 		track := record.continuousTrack
 		created := track == nil
@@ -147,24 +147,24 @@ func (s *Service) projectContinuousRealtimeEvent(record *realtimeSessionRecord, 
 		if maximum <= 0 {
 			return fail(runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 		}
-		for offset := 0; offset < len(source.Audio); offset += maximum {
-			if !s.publishRealtimeAudioFrame(record, track, source.Audio[offset:min(len(source.Audio), offset+maximum)]) {
+		for offset := 0; offset < len(source.AudioBytes); offset += maximum {
+			if !s.publishRealtimeAudioFrame(record, track, source.AudioBytes[offset:min(len(source.AudioBytes), offset+maximum)]) {
 				return true
 			}
 		}
-	case capabilitydriver.CloudRealtimeEventContinuousTranscript:
+	case nimillm.RealtimeEventTranscriptDelta:
 		if (source.StartMS == nil) != (source.EndMS == nil) {
 			return fail(runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 		}
-		return publish(&runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_ContinuousTranscript{ContinuousTranscript: &runtimev1.AiRealtimeContinuousTranscript{Direction: source.TranscriptDirection, TextDelta: source.Text, StartMs: source.StartMS, EndMs: source.EndMS}}})
-	case capabilitydriver.CloudRealtimeEventContinuousInterruption, capabilitydriver.CloudRealtimeEventAudioDone:
+		return publish(&runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_ContinuousTranscript{ContinuousTranscript: &runtimev1.AiRealtimeContinuousTranscript{Direction: source.TranscriptDirection, TextDelta: source.TextDelta, StartMs: source.StartMS, EndMs: source.EndMS}}})
+	case nimillm.RealtimeEventInterrupted, nimillm.RealtimeEventAudioDone, nimillm.RealtimeEventTurnCompleted:
 		record.mu.Lock()
 		track := record.continuousTrack
 		id := ""
 		if track != nil {
 			id = track.outputTrackID
 			track.terminal = true
-			track.interrupted = source.Kind == capabilitydriver.CloudRealtimeEventContinuousInterruption
+			track.interrupted = source.Kind == nimillm.RealtimeEventInterrupted
 			record.continuousTrack = nil
 			delete(record.tracksByRuntime, id)
 		}
@@ -178,10 +178,10 @@ func (s *Service) projectContinuousRealtimeEvent(record *realtimeSessionRecord, 
 				return true
 			}
 		}
-		if source.Kind == capabilitydriver.CloudRealtimeEventContinuousInterruption {
+		if source.Kind == nimillm.RealtimeEventInterrupted {
 			return publish(&runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_ContinuousInterruption{ContinuousInterruption: &runtimev1.AiRealtimeContinuousInterruption{OutputTrackId: id}}})
 		}
-	case capabilitydriver.CloudRealtimeEventContextRequest:
+	case nimillm.RealtimeEventContextRequest:
 		record.mu.Lock()
 		if id := record.contextRequestsByProvider[source.ProviderContextID]; id != "" {
 			previous := record.contextRequests[id]
@@ -211,7 +211,7 @@ func (s *Service) projectContinuousRealtimeEvent(record *realtimeSessionRecord, 
 		record.contextRequestsByProvider[source.ProviderContextID] = id
 		record.mu.Unlock()
 		return publish(&runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_ContextRequest{ContextRequest: &runtimev1.AiRealtimeContextRequest{ContextRequestId: id, OffsetMs: source.OffsetMS}}})
-	case capabilitydriver.CloudRealtimeEventSessionUsage:
+	case nimillm.RealtimeEventSessionUsage:
 		if source.SessionAudioSeconds == nil {
 			return fail(runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 		}
@@ -220,7 +220,7 @@ func (s *Service) projectContinuousRealtimeEvent(record *realtimeSessionRecord, 
 		record.continuousUsage = usage
 		record.mu.Unlock()
 		return publish(&runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_SessionUsage{SessionUsage: cloneRealtimeSessionUsage(usage)}})
-	case capabilitydriver.CloudRealtimeEventSessionClosed:
+	case nimillm.RealtimeEventSessionClosed:
 		if source.SessionAudioSeconds == nil || !source.SessionClosureConfirmed {
 			return fail(runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 		}
@@ -266,11 +266,16 @@ func (s *Service) projectContinuousRealtimeEvent(record *realtimeSessionRecord, 
 		}
 		s.terminalizeRealtimeSession(record, reason, terminal)
 		return true
-	case capabilitydriver.CloudRealtimeEventFailed:
-		if source.FailureReason != runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {
-			return fail(source.FailureReason)
+	case nimillm.RealtimeEventError:
+		reason := source.FailureReason
+		if reason == runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED {
+			reason = runtimev1.ReasonCode_AI_PROVIDER_INTERNAL
 		}
-		return fail(runtimev1.ReasonCode_AI_PROVIDER_INTERNAL)
+		_ = s.publishRealtimeEvent(record, &runtimev1.AiRealtimeEvent{Event: &runtimev1.AiRealtimeEvent_Failure{Failure: &runtimev1.AiRealtimeFailure{
+			ReasonCode: reason,
+			Diagnostic: realtimeFailureDiagnostic(record, source.Diagnostic, "realtime provider reported failure"),
+		}}})
+		return fail(reason)
 	default:
 		return fail(runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 	}
@@ -299,18 +304,12 @@ func (s *Service) closeContinuousRealtimeSession(ctx context.Context, record *re
 		case <-ticker.C:
 		}
 	}
-	if closer, ok := record.driver.(capabilitydriver.CloudRealtimeTransportCloser); ok && closer.CloseByTransportRelease() {
+	wire, hasClose, err := record.driver.CloseFrame(ulid.Make().String())
+	if err == nil && !hasClose {
 		record.operationMu.Unlock()
 		s.terminalizeRealtimeSession(record, runtimev1.ReasonCode_ACTION_EXECUTED, realtimecore.TerminalCancelled)
 		return
 	}
-	closer, ok := record.driver.(capabilitydriver.CloudRealtimeSessionCloser)
-	if !ok {
-		record.operationMu.Unlock()
-		s.terminalizeRealtimeSession(record, runtimev1.ReasonCode_AI_OUTPUT_INVALID, realtimecore.TerminalOwnerFailed)
-		return
-	}
-	wire, err := closer.CloseWire(ulid.Make().String())
 	if err == nil {
 		err = record.provider.Send(bounded, wire)
 	}

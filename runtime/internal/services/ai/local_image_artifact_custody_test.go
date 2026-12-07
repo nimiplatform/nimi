@@ -15,7 +15,10 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
+	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -23,49 +26,47 @@ import (
 
 func TestValidateLocalAppImageGenerateSpecProjectsExclusiveArtifactReference(t *testing.T) {
 	const artifactID = "artifact_qwen_edit_source"
-	got, err := validateLocalAppImageGenerateSpec(&runtimev1.LocalAppImageGenerateScenarioSpec{
-		Prompt:                   "change the background to a forest",
-		ReferenceImageArtifactId: artifactID,
+	got, err := validateLocalAppImageGenerateSpec(&runtimev1.ImageGenerateScenarioSpec{
+		Prompt: "change the background to a forest",
+		Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, artifactID)},
 	})
 	if err != nil {
 		t.Fatalf("validate artifact image spec: %v", err)
 	}
-	if got.GetReferenceImageArtifactId() != artifactID || len(got.GetReferenceImages()) != 0 {
+	if len(got.GetInputs()) != 1 || got.GetInputs()[0].GetRef().GetArtifactId() != artifactID {
 		t.Fatalf("projected artifact image spec = %+v", got)
 	}
 
-	_, err = validateLocalAppImageGenerateSpec(&runtimev1.LocalAppImageGenerateScenarioSpec{
-		Prompt:                   "edit",
-		ReferenceImages:          []string{"https://example.com/reference.png"},
-		ReferenceImageArtifactId: artifactID,
-	})
-	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-
-	_, err = validateLocalAppImageGenerateSpec(&runtimev1.LocalAppImageGenerateScenarioSpec{
-		Prompt:                   "edit",
-		ReferenceImageArtifactId: " padded-artifact-id ",
+	_, err = validateLocalAppImageGenerateSpec(&runtimev1.ImageGenerateScenarioSpec{
+		Prompt: "edit",
+		Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, " padded-artifact-id ")},
 	})
 	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
 }
 
 func TestValidateLocalAppImageGenerateSpecProjectsMaskArtifactAndStrength(t *testing.T) {
 	strength := float32(0.6)
-	got, err := validateLocalAppImageGenerateSpec(&runtimev1.LocalAppImageGenerateScenarioSpec{
-		Prompt:                   "inpaint the marked region",
-		ReferenceImageArtifactId: "artifact_source",
-		MaskArtifactId:           "artifact_mask",
-		Strength:                 &strength,
+	got, err := validateLocalAppImageGenerateSpec(&runtimev1.ImageGenerateScenarioSpec{
+		Prompt: "inpaint the marked region",
+		Inputs: []*runtimev1.MediaInputItem{
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "artifact_source"),
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "artifact_mask"),
+		},
+		Strength: &strength,
 	})
 	if err != nil {
 		t.Fatalf("validateLocalAppImageGenerateSpec: %v", err)
 	}
-	if got.GetReferenceImageArtifactId() != "artifact_source" || got.GetMaskArtifactId() != "artifact_mask" || got.Strength == nil || got.GetStrength() != strength {
+	if len(got.GetInputs()) != 2 || got.GetInputs()[0].GetRef().GetArtifactId() != "artifact_source" || got.GetInputs()[1].GetRef().GetArtifactId() != "artifact_mask" || got.Strength == nil || got.GetStrength() != strength {
 		t.Fatalf("projected mask artifact spec = %+v", got)
 	}
-	for _, invalid := range []*runtimev1.LocalAppImageGenerateScenarioSpec{
-		{Prompt: "inpaint", MaskArtifactId: "artifact_mask"},
-		{Prompt: "inpaint", ReferenceImageArtifactId: "artifact_source", Mask: "https://example.com/mask.png", MaskArtifactId: "artifact_mask"},
-		{Prompt: "inpaint", ReferenceImageArtifactId: "artifact_source", MaskArtifactId: " padded "},
+	for _, invalid := range []*runtimev1.ImageGenerateScenarioSpec{
+		{Prompt: "inpaint", Inputs: []*runtimev1.MediaInputItem{{Role: runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_UNSPECIFIED, Ref: &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "artifact_mask"}}}}},
+		{Prompt: "inpaint", Inputs: []*runtimev1.MediaInputItem{mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "http://example.com/mask.png")}},
+		{Prompt: "inpaint", Inputs: []*runtimev1.MediaInputItem{
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "artifact_source"),
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, " padded "),
+		}},
 	} {
 		_, err := validateLocalAppImageGenerateSpec(invalid)
 		if err == nil {
@@ -90,9 +91,9 @@ func TestLocalAppImageArtifactReferenceReachesQwenEditHostAsImmutableBytes(t *te
 	submitted, err := svc.SubmitLocalAppScenarioJob(
 		localAppScenarioDecisionContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit),
 		&runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
-			ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{
-				Prompt:                   "change the background to a forest",
-				ReferenceImageArtifactId: uploaded.GetArtifactId(),
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt: "change the background to a forest",
+				Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, uploaded.GetArtifactId())},
 			},
 		}},
 	)
@@ -141,8 +142,9 @@ func TestLocalAppImageHTTPSReferenceCannotBypassRuntimeArtifactCustody(t *testin
 	response, err := svc.SubmitLocalAppScenarioJob(
 		localAppScenarioDecisionContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit),
 		&runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
-			ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{
-				Prompt: "edit", ReferenceImages: []string{"https://example.com/reference.png"},
+			ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt: "edit",
+				Inputs: []*runtimev1.MediaInputItem{mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/reference.png")},
 			},
 		}},
 	)
@@ -194,8 +196,9 @@ func TestLocalAppImageArtifactReferenceRejectsCustodyViolationsBeforeHost(t *tes
 			response, err := svc.SubmitLocalAppScenarioJob(
 				localAppScenarioDecisionContext(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit),
 				&runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{
-					ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{
-						Prompt: "edit", ReferenceImageArtifactId: test.artifactID,
+					ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+						Prompt: "edit",
+						Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, test.artifactID)},
 					},
 				}},
 			)
@@ -220,7 +223,8 @@ func TestLocalAppImageArtifactReferenceRejectsCustodyViolationsBeforeHost(t *tes
 
 func TestImageArtifactReferenceParticipatesInSelectedAndCatalogFeatures(t *testing.T) {
 	spec := &runtimev1.ImageGenerateScenarioSpec{
-		Prompt: "edit", ReferenceImageArtifactId: "artifact_feature_source",
+		Prompt: "edit",
+		Inputs: []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "artifact_feature_source")},
 	}
 	if err := requireSelectedImageRequestFeatures(spec, &localexecution.SelectedLocalExecution{RecipeID: "qwen-image-edit-2511", ConfiguredFeatures: []string{aicapabilities.FeatureInputImage}}); err != nil {
 		t.Fatalf("selected input.image feature rejected artifact reference: %v", err)
@@ -230,34 +234,55 @@ func TestImageArtifactReferenceParticipatesInSelectedAndCatalogFeatures(t *testi
 		t.Fatalf("missing selected feature error=%v reason=%v present=%v", err, reason, ok)
 	}
 
-	svc := newTestService(nil)
-	if err := svc.validateImageGenerateAgainstCatalog(context.Background(), "dashscope", "qwen-image-2.0-pro", spec); err != nil {
-		t.Fatalf("catalog input.image feature rejected artifact reference: %v", err)
+	dialect, err := connector.CloudDialectRegistry().ResolveImage(nimillm.DialectOpenAIImages)
+	if err != nil || dialect == nil {
+		t.Fatalf("resolve openai.images dialect: %v", err)
 	}
-	err = svc.validateImageGenerateAgainstCatalog(context.Background(), "flux", "flux-2-klein-4b", spec)
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
-		t.Fatalf("missing catalog feature error=%v reason=%v present=%v", err, reason, ok)
+	if !dialect.Surface(connector.DialectQuirksForTarget("openai", nimillm.DialectOpenAIImages, "")).SupportsRole(mediacustody.RoleReference) {
+		t.Fatal("openai.images surface rejected reference image role")
+	}
+	noMaskDialect, err := connector.CloudDialectRegistry().ResolveImage(nimillm.DialectMiniMaxImages)
+	if err != nil || noMaskDialect == nil {
+		t.Fatalf("resolve minimax.images dialect: %v", err)
+	}
+	if noMaskDialect.Surface(nil).SupportsRole(mediacustody.RoleMask) {
+		t.Fatal("minimax.images surface unexpectedly accepted unsupported mask role")
 	}
 }
 
-func TestCloudImageArtifactReferenceIsTypedUnsupported(t *testing.T) {
+// openai.images accepts owned MediaInputItem artifact references through L1
+// custody and fails closed on missing/unowned artifacts before Job creation.
+func TestCloudImageArtifactReferenceRequiresOwnedCustody(t *testing.T) {
 	request := cloudImageJobRequest("edit from Runtime artifact")
-	request.GetSpec().GetImageGenerate().ReferenceImageArtifactId = "artifact_cloud_image"
-	if cloudImageHasLocalOnlyInput(request) {
-		t.Fatal("owned source was incorrectly treated as a Local-only option")
+	request.GetSpec().GetImageGenerate().Inputs = []*runtimev1.MediaInputItem{
+		mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "artifact_cloud_image"),
 	}
 
 	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), capabilitydriver.StableDiffusionCapabilityContract, fixture.targetRef)
 	response, err := fixture.service.SubmitScenarioJob(ctx, request)
 	if response != nil {
-		t.Fatalf("Cloud artifact reference returned Job: %+v", response)
+		t.Fatalf("unowned Cloud artifact reference returned Job: %+v", response)
 	}
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED || statusCode(err) != codes.InvalidArgument {
-		t.Fatalf("Cloud artifact submit error=%v code=%v reason=%v present=%v", err, statusCode(err), reason, ok)
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_ARTIFACT_NOT_FOUND || statusCode(err) != codes.NotFound {
+		t.Fatalf("missing Cloud artifact submit error=%v code=%v reason=%v present=%v", err, statusCode(err), reason, ok)
+	}
+	// Foreign-owned artifact must fail closed with ARTIFACT_FORBIDDEN.
+	putImageArtifactRecordForTest(t, fixture.service, "artifact_foreign_cloud_image", &runtimeartifact.ArtifactOwner{
+		AppID:         "nimi.desktop",
+		SubjectUserID: "other-user",
+	}, "image/png", l1CarrierPNGBytes(t))
+	foreignReq := cloudImageJobRequest("edit from foreign Runtime artifact")
+	foreignReq.GetSpec().GetImageGenerate().Inputs = []*runtimev1.MediaInputItem{
+		mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "artifact_foreign_cloud_image"),
+	}
+	if resp, ferr := fixture.service.SubmitScenarioJob(ctx, foreignReq); resp != nil {
+		t.Fatalf("foreign Cloud artifact returned Job: %+v", resp)
+	} else if reason, ok := grpcerr.ExtractReasonCode(ferr); !ok || reason != runtimev1.ReasonCode_ARTIFACT_FORBIDDEN || statusCode(ferr) != codes.PermissionDenied {
+		t.Fatalf("foreign Cloud artifact submit error=%v code=%v reason=%v present=%v", ferr, statusCode(ferr), reason, ok)
 	}
 	if len(fixture.service.scenarioJobs.jobs) != 0 {
-		t.Fatalf("Cloud artifact reference created %d jobs", len(fixture.service.scenarioJobs.jobs))
+		t.Fatalf("missing Cloud artifact reference created %d jobs", len(fixture.service.scenarioJobs.jobs))
 	}
 }
 
@@ -351,11 +376,33 @@ func putImageArtifactRecordForTest(
 	}
 }
 
+// Ordered MediaInputItem[] references are admitted for multi-ref Local edit
+// loadouts and External ComfyUI (while external raw HTTPS URLs remain rejected).
 func TestOrderedImageReferencesRequireAnAdmittedExecutionPath(t *testing.T) {
-	spec := &runtimev1.ImageGenerateScenarioSpec{Prompt: "combine images", ReferenceImageArtifactIds: []string{"front", "back"}}
-	err := requireSelectedImageRequestFeatures(spec, &localexecution.SelectedLocalExecution{RecipeID: "qwen-image-edit-2511", ConfiguredFeatures: []string{aicapabilities.FeatureInputImage}})
-	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+	spec := &runtimev1.ImageGenerateScenarioSpec{
+		Prompt: "combine images",
+		Inputs: []*runtimev1.MediaInputItem{
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "front"),
+			mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "back"),
+		},
+	}
+	if err := requireSelectedImageRequestFeatures(spec, &localexecution.SelectedLocalExecution{RecipeID: "qwen-image-edit-2511", ConfiguredFeatures: []string{aicapabilities.FeatureInputImage}}); err != nil {
+		t.Fatalf("ordered image references on admitted Local edit loadout rejected: %v", err)
+	}
+	if err := requireSelectedImageRequestFeatures(spec, &localexecution.SelectedLocalExecution{RecipeID: "z-image"}); err == nil {
+		t.Fatal("ordered image references admitted on loadout without input.image feature")
+	}
 	req := &runtimev1.SubmitScenarioJobRequest{ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{ImageGenerate: spec}}}
-	err = rejectForbiddenExternalMediaRequestInputs(req)
-	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
+	if err := rejectForbiddenExternalMediaRequestInputs(req); err != nil {
+		t.Fatalf("ordered owned artifact references rejected on external ComfyUI path: %v", err)
+	}
+	httpsReq := &runtimev1.SubmitScenarioJobRequest{
+		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+			Prompt: "combine images",
+			Inputs: []*runtimev1.MediaInputItem{mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.com/front.png")},
+		}}},
+	}
+	err := rejectForbiddenExternalMediaRequestInputs(httpsReq)
+	assertLocalAppTextCandidateError(t, err, codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 }

@@ -54,11 +54,9 @@ func TestScenarioJobStoreDetachedVideoJobRemainsQueryableDuringLongPoll(t *testi
 		Spec: &runtimev1.ScenarioSpec{
 			Spec: &runtimev1.ScenarioSpec_VideoGenerate{
 				VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
-					Mode: runtimev1.VideoMode_VIDEO_MODE_T2V,
-					Content: []*runtimev1.VideoContentItem{
-						{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT, Text: "A short product shot."},
-					},
-					Options: &runtimev1.VideoGenerationOptions{DurationSec: testInt32(4), Ratio: "16:9"},
+					Prompt:  "A short product shot.",
+					Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+					Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(4), Ratio: "16:9"},
 				},
 			},
 		},
@@ -137,11 +135,9 @@ func TestScenarioJobStoreRejectsRemovedJobDeadlineBeforeProviderCreate(t *testin
 		},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
-			Mode: runtimev1.VideoMode_VIDEO_MODE_T2V,
-			Content: []*runtimev1.VideoContentItem{
-				{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT, Text: "A short product shot."},
-			},
-			Options: &runtimev1.VideoGenerationOptions{DurationSec: testInt32(4), Ratio: "16:9"},
+			Prompt:  "A short product shot.",
+			Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+			Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(4), Ratio: "16:9"},
 		}}},
 	})
 	if reason, _ := grpcerr.ExtractReasonCode(err); response != nil || reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
@@ -166,7 +162,6 @@ func TestScenarioJobStoreVoiceLookupPaths(t *testing.T) {
 		Spec: &runtimev1.ScenarioSpec{
 			Spec: &runtimev1.ScenarioSpec_VoiceCreate{
 				VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
-					TargetModelId: "qwen-audio-3.0-tts-plus",
 					Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{
 						InstructionText: "calm female voice",
 						PreviewText:     "This is the explicit voice preview.",
@@ -241,7 +236,6 @@ func TestSubmitScenarioJobDashScopeVoiceTextDescriptionUsesActiveDesignTarget(t 
 		Spec: &runtimev1.ScenarioSpec{
 			Spec: &runtimev1.ScenarioSpec_VoiceCreate{
 				VoiceCreate: &runtimev1.VoiceCreateScenarioSpec{
-					TargetModelId: "qwen-audio-3.0-tts-plus",
 					Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{
 						InstructionText: "Warm, clear Mandarin speaking voice with steady pacing.",
 						PreviewText:     "Hello from the desktop voice design workflow.",

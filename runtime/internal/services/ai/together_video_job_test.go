@@ -18,7 +18,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestTogetherProtectedVideoOriginalJobAndCredentialFreeArtifact(t *testing.T) {
@@ -115,8 +114,7 @@ func TestTogetherProtectedVideoOriginalJobAndCredentialFreeArtifact(t *testing.T
 			defer server.Close()
 			endpoint = server.URL
 			f := newManagedCloudScenarioTestFixture(t, "together", model, server.URL+"/proxy/v1", Config{AllowLoopbackEndpoint: true})
-			target, _ := structpb.NewStruct(map[string]any{"provider": "together", "providerModelId": model, "remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId()})
-			intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.video.generate.together", DriverId: "nimi.runtime.driver.together", DriverDialect: "provider/media-v1"}, ProviderModelTarget: target}}}
+			intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: cloudModelTargetForDescriptor(f.descriptor, "video.generate")}}}
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.together", intent)); err != nil {
 				t.Fatal(err)
 			}
@@ -125,21 +123,21 @@ func TestTogetherProtectedVideoOriginalJobAndCredentialFreeArtifact(t *testing.T
 			}
 			submit := decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit, "together-subject")
 			get := decision(accountservice.LocalAppOperationScenarioJobGet, localappop.AppOperationIDScenarioJobGet, "together-subject")
-			request := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.LocalAppVideoGenerateJobSpec{Mode: tc.mode, Prompt: "Animate the blue scene.", Options: &runtimev1.LocalAppVideoGenerationOptions{DurationSec: proto.Int32(2), Resolution: "720p"}}}}
+			request := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: tc.mode, Prompt: "Animate the blue scene.", Options: &runtimev1.VideoGenerationOptions{DurationSeconds: proto.Int32(2), Resolution: "720p"}}}}
 			if tc.mode != runtimev1.VideoMode_VIDEO_MODE_T2V {
 				asset, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload, "together-subject"), &runtimev1.UploadLocalAppArtifactRequest{Bytes: picture, MimeType: "image/png"})
 				if err != nil {
 					t.Fatal(err)
 				}
-				roles := []runtimev1.VideoContentRole{runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME}
+				roles := []runtimev1.MediaInputRole{runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME}
 				if tc.mode == runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST {
-					roles = append(roles, runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_LAST_FRAME)
+					roles = append(roles, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_LAST_FRAME)
 				}
 				for _, role := range roles {
-					request.GetVideoGenerate().Content = append(request.GetVideoGenerate().Content, &runtimev1.VideoContentItem{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF, Role: role, ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: asset.ArtifactId}})
+					request.GetVideoGenerate().Inputs = append(request.GetVideoGenerate().Inputs, mediaInputArtifact(role, runtimev1.MediaKind_MEDIA_KIND_IMAGE, asset.ArtifactId))
 				}
 				foreign := proto.Clone(request).(*runtimev1.SubmitLocalAppScenarioJobRequest)
-				foreign.GetVideoGenerate().Content[0].ArtifactRef.ArtifactId = "artifact_missing"
+				foreign.GetVideoGenerate().Inputs[0].Ref.Source = &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "artifact_missing"}
 				if _, err := f.service.SubmitLocalAppScenarioJob(submit, foreign); err == nil {
 					t.Fatal("unowned frame accepted")
 				} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_ARTIFACT_FORBIDDEN {

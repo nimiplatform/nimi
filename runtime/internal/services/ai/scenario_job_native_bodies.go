@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -28,10 +29,10 @@ func scenarioBodiesPrepared(ctx context.Context, jobID string) bool {
 // @nimi-authority: rule.nimi.runtime.service-operations.scenario-job-admission
 // Reserve the whole output set before the first body IO, then fill only slots
 // that do not already have a complete, privately owned candidate.
-func (s *Service) prepareNativeBodies(ctx context.Context, jobID string, effective *cloudMediaEffectiveInputs, host remoteexecution.NativeTaskHost, observation *nimillm.NativeTaskObservation) (capabilitydriver.CloudMediaTransportResponse, error) {
+func (s *Service) prepareNativeBodies(ctx context.Context, jobID string, effective *cloudMediaEffectiveInputs, host remoteexecution.NativeTaskHost, observation *nimillm.AsyncTaskObservation) (finiteMediaResult, error) {
 	store, ok := s.runtimeArtifacts.(runtimeartifact.JobBodyStore)
 	if !ok {
-		return capabilitydriver.CloudMediaTransportResponse{}, fmt.Errorf("Runtime artifact store cannot reserve a complete Job body set")
+		return finiteMediaResult{}, fmt.Errorf("Runtime artifact store cannot reserve a complete Job body set")
 	}
 	owner := s.runtimeArtifactOwnerForJob(jobID, effective.request.GetHead())
 	receipt := s.scenarioJobs.originalNativeReceipt(jobID)
@@ -57,9 +58,9 @@ func (s *Service) prepareNativeBodies(ctx context.Context, jobID string, effecti
 		return store.PrepareJobBodies(jobID, owner, slots)
 	}); err != nil {
 		if errors.Is(err, runtimeartifact.ErrJobBodyCapacity) {
-			return capabilitydriver.CloudMediaTransportResponse{}, jobCapacityError(err)
+			return finiteMediaResult{}, jobCapacityError(err)
 		}
-		return capabilitydriver.CloudMediaTransportResponse{}, err
+		return finiteMediaResult{}, err
 	}
 	s.scenarioJobs.mu.Lock()
 	s.scenarioJobs.jobBodies = store
@@ -76,20 +77,28 @@ func (s *Service) prepareNativeBodies(ctx context.Context, jobID string, effecti
 		if receipt == nil {
 			finiteHost, ok := s.remoteMediaHost.(remoteexecution.FiniteMediaArtifactHost)
 			if !ok {
-				return capabilitydriver.CloudMediaTransportResponse{}, fmt.Errorf("finite result acquisition Host unavailable")
+				return finiteMediaResult{}, fmt.Errorf("finite result acquisition Host unavailable")
 			}
 			bodies, err = finiteHost.OpenFiniteMediaArtifacts(ctx, effective.connector, effective.target, []*runtimev1.ScenarioArtifact{artifact}, effective.dispatchAudit())
-		} else if len(observation.WorldPayload) > 0 {
+		} else if isWorldAsyncObservation(observation) {
 			if worldBodies == nil {
 				worldBodies, err = host.OpenNativeTaskArtifacts(ctx, effective.connector, effective.target, s.scenarioJobs.originalNativeReceipt(jobID), observation, effective.dispatchAudit())
 			}
 			bodies = worldBodies
 		} else {
-			one := &nimillm.NativeTaskObservation{Artifacts: []*runtimev1.ScenarioArtifact{artifact}}
+			one := &nimillm.AsyncTaskObservation{
+				State:          nimillm.AsyncTaskStateSucceeded,
+				ProviderStatus: observation.ProviderStatus,
+				Artifacts:      []*runtimev1.ScenarioArtifact{artifact},
+				Extra:          maps.Clone(observation.Extra),
+			}
+			if uri := observation.ArtifactURIs[artifact.GetArtifactId()]; uri != "" {
+				one.ArtifactURIs = map[string]string{artifact.GetArtifactId(): uri}
+			}
 			bodies, err = host.OpenNativeTaskArtifacts(ctx, effective.connector, effective.target, s.scenarioJobs.originalNativeReceipt(jobID), one, effective.dispatchAudit())
 		}
 		if err != nil {
-			return capabilitydriver.CloudMediaTransportResponse{}, err
+			return finiteMediaResult{}, err
 		}
 		body := bodies[artifact.GetArtifactId()]
 		var source io.ReadCloser
@@ -103,33 +112,33 @@ func (s *Service) prepareNativeBodies(ctx context.Context, jobID string, effecti
 		}
 		if source == nil {
 			capabilitydriver.CloseArtifactBodies(bodies)
-			return capabilitydriver.CloudMediaTransportResponse{}, fmt.Errorf("native body slot has no owned source")
+			return finiteMediaResult{}, fmt.Errorf("native body slot has no owned source")
 		}
 		err = store.StageJobBody(ctx, artifact.GetArtifactId(), runtimeartifact.ArtifactRecord{ProducerJobID: jobID, Owner: owner, MimeType: artifact.GetMimeType(), SizeBytes: artifact.GetSizeBytes(), ContentSHA256: scenarioArtifactDigest(artifact)}, source)
-		if len(observation.WorldPayload) == 0 {
+		if !isWorldAsyncObservation(observation) {
 			capabilitydriver.CloseArtifactBodies(bodies)
 		}
 		if err != nil {
-			return capabilitydriver.CloudMediaTransportResponse{}, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "Runtime body custody could not be completed"})
+			return finiteMediaResult{}, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "Runtime body custody could not be completed"})
 		}
 		metadata, complete := store.JobBodyStat(jobID, artifact.GetArtifactId())
 		if !complete {
-			return capabilitydriver.CloudMediaTransportResponse{}, fmt.Errorf("native body completion was not retained")
+			return finiteMediaResult{}, fmt.Errorf("native body completion was not retained")
 		}
 		projectCommittedArtifactMetadata(artifact, metadata)
 	}
-	response := capabilitydriver.CloudMediaTransportResponse{Artifacts: observation.Artifacts, ArtifactBodies: map[string]*capabilitydriver.ArtifactBody{}, Usage: observation.Usage, FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP}
+	response := finiteMediaResult{Artifacts: observation.Artifacts, ArtifactBodies: map[string]*capabilitydriver.ArtifactBody{}, Usage: observation.Usage, FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP}
 	for _, artifact := range observation.Artifacts {
 		source, ok := store.OpenJobBody(ctx, jobID, artifact.GetArtifactId())
 		if !ok {
 			capabilitydriver.CloseArtifactBodies(response.ArtifactBodies)
-			return capabilitydriver.CloudMediaTransportResponse{}, fmt.Errorf("complete native body integrity could not be verified")
+			return finiteMediaResult{}, fmt.Errorf("complete native body integrity could not be verified")
 		}
 		body, err := capabilitydriver.NewIncrementalArtifactBody(source.Body)
 		if err != nil {
 			_ = source.Body.Close()
 			capabilitydriver.CloseArtifactBodies(response.ArtifactBodies)
-			return capabilitydriver.CloudMediaTransportResponse{}, err
+			return finiteMediaResult{}, err
 		}
 		response.ArtifactBodies[artifact.GetArtifactId()] = body
 	}
@@ -144,12 +153,12 @@ func (s *Service) releaseScenarioBodyCandidates(jobID string) error {
 	s.scenarioJobs.mu.RLock()
 	r := s.scenarioJobs.jobs[jobID]
 	if r == nil || r.executionStarted || r.terminalUnpersisted || !isTerminalScenarioJobStatus(r.job.GetStatus()) ||
-		(r.nativeResult == nil && r.resultCandidate == nil && len(r.bodyArtifactIDs) == 0 && len(r.inputBodyArtifactIDs) == 0) {
+		(r.nativeResult == nil && r.resultCandidate == nil && len(r.inputBodyArtifactIDs) == 0 && len(r.outputBodyArtifactIDs) == 0) {
 		s.scenarioJobs.mu.RUnlock()
 		return nil
 	}
-	ids := append([]string(nil), r.bodyArtifactIDs...)
 	inputIDs := append([]string(nil), r.inputBodyArtifactIDs...)
+	outputIDs := append([]string(nil), r.outputBodyArtifactIDs...)
 	published := map[string]bool{}
 	for _, artifact := range r.job.GetArtifacts() {
 		published[artifact.GetArtifactId()] = true
@@ -161,15 +170,17 @@ func (s *Service) releaseScenarioBodyCandidates(jobID string) error {
 			return err
 		}
 	}
-	for _, id := range ids {
-		if completed && published[id] {
-			continue
-		}
+	// Private input bodies are never published as Job outputs and are always
+	// deleted once the Job reaches a terminal state.
+	for _, id := range inputIDs {
 		if err := store.DeleteJobBody(jobID, id); err != nil {
 			return err
 		}
 	}
-	for _, id := range inputIDs {
+	for _, id := range outputIDs {
+		if completed && published[id] {
+			continue
+		}
 		if err := store.DeleteJobBody(jobID, id); err != nil {
 			return err
 		}
@@ -178,22 +189,22 @@ func (s *Service) releaseScenarioBodyCandidates(jobID string) error {
 	s.scenarioJobs.mu.Lock()
 	defer s.scenarioJobs.mu.Unlock()
 	r = s.scenarioJobs.jobs[jobID]
-	if r == nil || r.executionStarted || (r.nativeResult == nil && r.resultCandidate == nil && len(r.bodyArtifactIDs) == 0 && len(r.inputBodyArtifactIDs) == 0) {
+	if r == nil || r.executionStarted || (r.nativeResult == nil && r.resultCandidate == nil && len(r.inputBodyArtifactIDs) == 0 && len(r.outputBodyArtifactIDs) == 0) {
 		return nil
 	}
 	previous := r.nativeResult
 	previousCandidate := r.resultCandidate
-	previousIDs := r.bodyArtifactIDs
 	previousInputIDs := r.inputBodyArtifactIDs
+	previousOutputIDs := r.outputBodyArtifactIDs
 	r.nativeResult = nil
 	r.resultCandidate = nil
-	r.bodyArtifactIDs = nil
 	r.inputBodyArtifactIDs = nil
+	r.outputBodyArtifactIDs = nil
 	if err := s.scenarioJobs.persistDurableJobsLocked(scenarioJobPersistenceAttempt{Operation: scenarioJobPersistMaintenance, JobID: jobID, Status: r.job.GetStatus()}); err != nil {
 		r.nativeResult = previous
 		r.resultCandidate = previousCandidate
-		r.bodyArtifactIDs = previousIDs
 		r.inputBodyArtifactIDs = previousInputIDs
+		r.outputBodyArtifactIDs = previousOutputIDs
 		return err
 	}
 	return nil
@@ -211,6 +222,11 @@ func (s *Service) ReconcileNativeBodyPublications() error {
 			r := s.scenarioJobs.jobs[jobID]
 			if r == nil || r.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
 				return false
+			}
+			for _, inputID := range r.inputBodyArtifactIDs {
+				if inputID == id {
+					return false
+				}
 			}
 			for _, artifact := range r.job.GetArtifacts() {
 				if artifact.GetArtifactId() == id {
@@ -245,7 +261,7 @@ func (s *Service) ReconcileNativeBodyPublications() error {
 	s.scenarioJobs.mu.RLock()
 	var terminal []string
 	for id, r := range s.scenarioJobs.jobs {
-		if (r.nativeResult != nil || r.resultCandidate != nil || len(r.bodyArtifactIDs) > 0 || len(r.inputBodyArtifactIDs) > 0) && isTerminalScenarioJobStatus(r.job.GetStatus()) {
+		if (r.nativeResult != nil || r.resultCandidate != nil || len(r.inputBodyArtifactIDs) > 0 || len(r.outputBodyArtifactIDs) > 0) && isTerminalScenarioJobStatus(r.job.GetStatus()) {
 			terminal = append(terminal, id)
 		}
 	}
@@ -298,7 +314,7 @@ func (s *Service) reconcileExpiredScenarioResources() {
 
 // Locator expiry cannot strand an incomplete required set. A later Get may
 // query only the original task, while complete owned bytes are reused.
-func (s *Service) nativeBodiesComplete(jobID string, result *nimillm.NativeTaskObservation) bool {
+func (s *Service) nativeBodiesComplete(jobID string, result *nimillm.AsyncTaskObservation) bool {
 	store, ok := s.runtimeArtifacts.(runtimeartifact.JobBodyStore)
 	if !ok || result == nil || len(result.Artifacts) == 0 {
 		return false
@@ -310,7 +326,7 @@ func (s *Service) nativeBodiesComplete(jobID string, result *nimillm.NativeTaskO
 	}
 	return true
 }
-func (s *Service) preserveCompleteNativeSlots(jobID string, previous, refreshed *nimillm.NativeTaskObservation) error {
+func (s *Service) preserveCompleteNativeSlots(jobID string, previous, refreshed *nimillm.AsyncTaskObservation) error {
 	if refreshed == nil || len(previous.Artifacts) != len(refreshed.Artifacts) {
 		return fmt.Errorf("original task refresh changed required set")
 	}

@@ -2,8 +2,6 @@ package ai
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
@@ -14,8 +12,9 @@ import (
 )
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.music-generation
-func (s *Service) captureMusicVideoReference(ctx context.Context, head *runtimev1.ScenarioRequestHead, reference *runtimev1.MusicVideoReference, budgetSeconds int32) (captured *nimillm.MusicReferenceVideo, captureErr error) {
-	source, err := s.openMusicInputSource(ctx, head, reference.GetArtifactId())
+func (s *Service) captureMusicVideoReference(ctx context.Context, head *runtimev1.ScenarioRequestHead, reference *runtimev1.MediaInputItem, budgetSeconds int32) (captured *nimillm.MusicReferenceVideo, captureErr error) {
+	artifactID := reference.GetRef().GetArtifactId()
+	source, err := s.openMusicInputSource(ctx, head, artifactID)
 	if err != nil {
 		return nil, err
 	}
@@ -47,6 +46,5 @@ func (s *Service) captureMusicVideoReference(ctx context.Context, head *runtimev
 	if budgetSeconds <= 0 || duration > time.Duration(budgetSeconds)*time.Second {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
-	digest := sha256.Sum256(data)
-	return &nimillm.MusicReferenceVideo{ArtifactID: reference.GetArtifactId(), MIMEType: "video/mp4", SHA256: hex.EncodeToString(digest[:]), SizeBytes: int64(len(data)), Bytes: data}, nil
+	return &nimillm.MusicReferenceVideo{ArtifactID: artifactID, MIMEType: "video/mp4", Bytes: data}, nil
 }

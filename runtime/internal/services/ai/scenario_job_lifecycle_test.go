@@ -50,7 +50,7 @@ func waitCompletedScenarioJobCleanup(t *testing.T, svc *Service, id string) {
 	for {
 		svc.scenarioJobs.mu.RLock()
 		r := svc.scenarioJobs.jobs[id]
-		done := r != nil && !r.executionStarted && len(r.bodyArtifactIDs) == 0 && len(r.inputBodyArtifactIDs) == 0 && (r.cloudAssembly == nil || r.cloudAssembly.CredentialCustodyRef == "")
+		done := r != nil && !r.executionStarted && len(r.inputBodyArtifactIDs) == 0 && len(r.outputBodyArtifactIDs) == 0 && (r.cloudAssembly == nil || r.cloudAssembly.CredentialCustodyRef == "")
 		svc.scenarioJobs.mu.RUnlock()
 		if done {
 			return

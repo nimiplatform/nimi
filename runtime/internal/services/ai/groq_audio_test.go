@@ -56,7 +56,8 @@ func TestGroqFiniteSpeechJobsUseExactNativePathsAndTypedResults(t *testing.T) {
 			if asr {
 				capability = "audio.transcribe"
 				request.ScenarioType = runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE
-				request.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", Timestamps: proto.Bool(true), AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: mistralVoiceServiceWAV()}}}}}
+				audioItem := seedAudioInputArtifactForTest(t, fixture.service, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, request.Head, "", "groq-asr-wav", "audio/wav", mistralVoiceServiceWAV())
+				request.Spec = &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", Timestamps: proto.Bool(true), Inputs: []*runtimev1.MediaInputItem{audioItem}}}}
 			}
 			submitted, err := fixture.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, capability, fixture.targetRef), request)
 			if err != nil {

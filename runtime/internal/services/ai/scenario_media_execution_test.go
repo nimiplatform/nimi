@@ -19,6 +19,8 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
@@ -29,6 +31,7 @@ type controlledRemoteMediaHost struct {
 	started         chan connector.ConnectorRecord
 	release         chan struct{}
 	cancel          bool
+	notifyDispatch  bool
 	cancelObserved  chan struct{}
 	allowCancelExit chan struct{}
 	once            sync.Once
@@ -55,9 +58,6 @@ func TestOpenAITranscriptionLanguageSurvivesProtectedJobReopen(t *testing.T) {
 	fixture.service.scenarioJobs = store
 	intent := cloudVoiceAIConfigIntent(t, fixture.connectorID, fixture.descriptor)
 	intent.CapabilityContract = "audio.transcribe"
-	intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{
-		ImplementationId: "cloud.audio.transcribe.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "provider/media-v1",
-	}
 	if err := overwriteAIConfigStoreForTest(context.Background(), fixture.service.aiConfigStore, "user-001", appAIConfig("nimi.realm-persona-studio", intent)); err != nil {
 		t.Fatal(err)
 	}
@@ -67,9 +67,19 @@ func TestOpenAITranscriptionLanguageSurvivesProtectedJobReopen(t *testing.T) {
 			Operation: operation, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: capability,
 		})
 	}
+	uploaded, err := fixture.service.UploadLocalAppArtifact(caller(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload), &runtimev1.UploadLocalAppArtifactRequest{
+		MimeType: "audio/wav",
+		Bytes:    []byte("RIFF$\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80>\x00\x00\x00}\x00\x00\x02\x00\x10\x00data\x00\x00\x00\x00"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	submitted, err := fixture.service.SubmitLocalAppScenarioJob(caller(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit), &runtimev1.SubmitLocalAppScenarioJobRequest{
-		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{SpeechTranscribe: &runtimev1.LocalAppSpeechTranscribeJobSpec{
-			AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: []byte("recording")}}, MimeType: "audio/wav", Language: "en",
+		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{
+			Inputs: []*runtimev1.MediaInputItem{
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, uploaded.GetArtifactId()),
+			},
+			MimeType: "audio/wav", Language: "en",
 		}},
 	})
 	if err != nil {
@@ -98,7 +108,7 @@ func TestOpenAITranscriptionLanguageSurvivesProtectedJobReopen(t *testing.T) {
 	}
 	fixture.service.scenarioJobs = reopened
 	response, err := fixture.service.GetLocalAppScenarioJob(caller(accountservice.LocalAppOperationScenarioJobGet, localappop.AppOperationIDScenarioJobGet), &runtimev1.GetLocalAppScenarioJobRequest{JobId: terminal.GetJobId()})
-	if err != nil || !proto.Equal(response.GetJob().GetTranscription(), expected) || response.GetJob().GetTranscriptionText() != expected.GetText() {
+	if err != nil || !proto.Equal(response.GetJob().GetTranscription(), expected) {
 		t.Fatalf("reopened GetLocalAppScenarioJob=%v err=%v", response, err)
 	}
 }
@@ -113,33 +123,35 @@ func newControlledRemoteMediaHost(cancel bool) *controlledRemoteMediaHost {
 	}
 }
 
-func (h *controlledRemoteMediaHost) ExecuteMedia(
+func (h *controlledRemoteMediaHost) executeCaptured(
 	ctx context.Context,
 	connectorRecord connector.ConnectorRecord,
-	_ capabilitydriver.CloudMediaTarget,
-	_ *capabilitydriver.CloudMediaMappedRequest,
-	_ remoteexecution.MediaDispatchAudit,
-) (capabilitydriver.CloudMediaTransportResponse, error) {
+) (remoteexecution.MediaResponse, error) {
+	if h.notifyDispatch {
+		if err := remoteexecution.NotifyJobDispatchIntent(ctx); err != nil {
+			return remoteexecution.MediaResponse{}, err
+		}
+	}
 	h.once.Do(func() { h.started <- connectorRecord })
 	if h.cancel {
 		<-ctx.Done()
 		closeOnce(h.cancelObserved)
 		<-h.allowCancelExit
-		return capabilitydriver.CloudMediaTransportResponse{}, ctx.Err()
+		return remoteexecution.MediaResponse{}, ctx.Err()
 	}
 	select {
 	case <-ctx.Done():
-		return capabilitydriver.CloudMediaTransportResponse{}, ctx.Err()
+		return remoteexecution.MediaResponse{}, ctx.Err()
 	case <-h.release:
 		body, err := capabilitydriver.NewBoundedArtifactBody([]byte("captured"))
 		if err != nil {
-			return capabilitydriver.CloudMediaTransportResponse{}, err
+			return remoteexecution.MediaResponse{}, err
 		}
 		h.mu.Lock()
 		h.executions++
 		artifactID := fmt.Sprintf("captured-media-%d", h.executions)
 		h.mu.Unlock()
-		return capabilitydriver.CloudMediaTransportResponse{
+		return remoteexecution.MediaResponse{
 			Artifacts:      []*runtimev1.ScenarioArtifact{{ArtifactId: artifactID, MimeType: "image/png", SizeBytes: int64(len("captured"))}},
 			ArtifactBodies: map[string]*capabilitydriver.ArtifactBody{artifactID: body},
 			FinishReason:   runtimev1.FinishReason_FINISH_REASON_STOP,
@@ -147,20 +159,48 @@ func (h *controlledRemoteMediaHost) ExecuteMedia(
 	}
 }
 
-func (*controlledRemoteMediaHost) StreamSpeech(context.Context, connector.ConnectorRecord, capabilitydriver.CloudMediaTarget, *capabilitydriver.CloudMediaMappedRequest, func(capabilitydriver.CloudMediaStreamChunk) error, remoteexecution.MediaDispatchAudit) (capabilitydriver.CloudMediaTransportResponse, error) {
-	return capabilitydriver.CloudMediaTransportResponse{}, context.Canceled
+func (h *controlledRemoteMediaHost) ExecuteImage(ctx context.Context, connectorRecord connector.ConnectorRecord, _ remoteexecution.CloudDialectTarget, _ *nimillm.ImageRequest, _ mediacustody.ResolvedMedia, _ remoteexecution.MediaDispatchAudit) (remoteexecution.MediaResponse, error) {
+	return h.executeCaptured(ctx, connectorRecord)
 }
 
-func (*controlledRemoteMediaHost) ExecuteVoiceWorkflow(context.Context, connector.ConnectorRecord, capabilitydriver.CloudMediaTarget, *capabilitydriver.CloudVoiceWorkflowMappedRequest, remoteexecution.MediaDispatchAudit) (capabilitydriver.CloudVoiceWorkflowTransportResponse, error) {
-	return capabilitydriver.CloudVoiceWorkflowTransportResponse{}, context.Canceled
+func (h *controlledRemoteMediaHost) ExecuteVideo(ctx context.Context, connectorRecord connector.ConnectorRecord, _ remoteexecution.CloudDialectTarget, _ *nimillm.VideoRequest, _ mediacustody.ResolvedMedia, _ remoteexecution.MediaDispatchAudit) (remoteexecution.MediaResponse, error) {
+	return h.executeCaptured(ctx, connectorRecord)
 }
 
-func (*controlledRemoteMediaHost) DeleteVoiceAsset(context.Context, connector.ConnectorRecord, capabilitydriver.CloudMediaTarget, *capabilitydriver.CloudVoiceDeleteMappedRequest, remoteexecution.MediaDispatchAudit) error {
+func (h *controlledRemoteMediaHost) ExecuteWorld(ctx context.Context, connectorRecord connector.ConnectorRecord, _ remoteexecution.CloudDialectTarget, _ *nimillm.WorldRequest, _ mediacustody.ResolvedMedia, _ remoteexecution.MediaDispatchAudit) (remoteexecution.MediaResponse, error) {
+	return h.executeCaptured(ctx, connectorRecord)
+}
+
+func (h *controlledRemoteMediaHost) ExecuteSpeech(ctx context.Context, connectorRecord connector.ConnectorRecord, _ remoteexecution.CloudDialectTarget, _ *nimillm.SpeechRequest, _ mediacustody.ResolvedMedia, _ remoteexecution.MediaDispatchAudit) (remoteexecution.MediaResponse, error) {
+	return h.executeCaptured(ctx, connectorRecord)
+}
+
+func (*controlledRemoteMediaHost) StreamSpeech(context.Context, connector.ConnectorRecord, remoteexecution.CloudDialectTarget, *nimillm.SpeechRequest, mediacustody.ResolvedMedia, func(remoteexecution.MediaStreamChunk) error, remoteexecution.MediaDispatchAudit) (remoteexecution.MediaResponse, error) {
+	return remoteexecution.MediaResponse{}, context.Canceled
+}
+
+func (h *controlledRemoteMediaHost) ExecuteTranscribe(ctx context.Context, connectorRecord connector.ConnectorRecord, _ remoteexecution.CloudDialectTarget, _ *nimillm.TranscribeRequest, _ mediacustody.ResolvedMedia, _ remoteexecution.MediaDispatchAudit) (remoteexecution.MediaResponse, error) {
+	return h.executeCaptured(ctx, connectorRecord)
+}
+
+func (h *controlledRemoteMediaHost) ExecuteMusic(ctx context.Context, connectorRecord connector.ConnectorRecord, _ remoteexecution.CloudDialectTarget, _ *nimillm.MusicRequest, _ mediacustody.ResolvedMedia, _ remoteexecution.MediaDispatchAudit) (remoteexecution.MediaResponse, error) {
+	return h.executeCaptured(ctx, connectorRecord)
+}
+
+func (h *controlledRemoteMediaHost) ExecuteSoundEffect(ctx context.Context, connectorRecord connector.ConnectorRecord, _ remoteexecution.CloudDialectTarget, _ *nimillm.SoundEffectRequest, _ remoteexecution.MediaDispatchAudit) (remoteexecution.MediaResponse, error) {
+	return h.executeCaptured(ctx, connectorRecord)
+}
+
+func (*controlledRemoteMediaHost) ExecuteVoiceWorkflow(context.Context, connector.ConnectorRecord, remoteexecution.CloudDialectTarget, *nimillm.VoiceCreateRequest, mediacustody.ResolvedMedia, remoteexecution.MediaDispatchAudit) (remoteexecution.VoiceWorkflowResponse, error) {
+	return remoteexecution.VoiceWorkflowResponse{}, context.Canceled
+}
+
+func (*controlledRemoteMediaHost) DeleteVoiceAsset(context.Context, connector.ConnectorRecord, remoteexecution.CloudDialectTarget, string, remoteexecution.MediaDispatchAudit) error {
 	return context.Canceled
 }
 
-func (*controlledRemoteMediaHost) InspectVoiceAsset(context.Context, connector.ConnectorRecord, capabilitydriver.CloudMediaTarget, *capabilitydriver.CloudVoiceInspectionMappedRequest, remoteexecution.MediaDispatchAudit) (capabilitydriver.CloudVoiceWorkflowTransportResponse, bool, error) {
-	return capabilitydriver.CloudVoiceWorkflowTransportResponse{}, false, context.Canceled
+func (*controlledRemoteMediaHost) InspectVoiceAsset(context.Context, connector.ConnectorRecord, remoteexecution.CloudDialectTarget, string, remoteexecution.MediaDispatchAudit) (remoteexecution.VoiceWorkflowResponse, bool, error) {
+	return remoteexecution.VoiceWorkflowResponse{}, false, context.Canceled
 }
 
 func TestCloudMediaJobCapturesCurrentAccountConnector(t *testing.T) {
@@ -264,7 +304,7 @@ func TestCloudMediaJobCapturesRequestAndBindsRuntimeArtifactCustody(t *testing.T
 		Head:         &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
-			Prompt: "captured prompt", N: testInt32(1), Size: "1024x1024", ResponseFormat: "base64",
+			Prompt: "captured prompt", N: testInt32(1), Size: "1024x1024",
 		}}},
 	}
 	submitted, err := fixture.service.SubmitScenarioJob(ctx, request)

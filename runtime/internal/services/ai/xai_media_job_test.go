@@ -10,7 +10,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -55,7 +54,7 @@ func TestXAIImageJobDoesNotPublishPartialBatchAndKeepsOriginalGeneration(t *test
 	}))
 	defer server.Close()
 	endpoint = server.URL
-	f := newManagedCloudScenarioTestFixture(t, "xai", capabilitydriver.XAIImage2Model, server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "xai", "grok-imagine-image-2.0", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
 	owner := scenarioJobUserContext("app-1", "user-001")
 	request := &runtimev1.SubmitScenarioJobRequest{Head: &runtimev1.ScenarioRequestHead{AppId: "app-1", SubjectUserId: "user-001"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "a boat", N: proto.Int32(2)}}}}
 	submitted, err := f.service.SubmitScenarioJob(withCloudScenarioTestIntent(owner, "image.generate", f.targetRef), request)
@@ -104,7 +103,7 @@ func TestXAIProtectedVideoCapturesFourteenOwnedReferencesAndRejectsForeignSubjec
 				t.Error(err)
 				return
 			}
-			if len(body["reference_images"].([]any)) != 14 || body["model"] != capabilitydriver.XAIVideo15Model {
+			if len(body["reference_images"].([]any)) != 14 || body["model"] != "grok-imagine-video-1.5" {
 				t.Error("reference set or model lost")
 			}
 			if err := json.NewEncoder(w).Encode(map[string]any{"request_id": "video14"}); err != nil {
@@ -119,10 +118,9 @@ func TestXAIProtectedVideoCapturesFourteenOwnedReferencesAndRejectsForeignSubjec
 		}
 	}))
 	defer server.Close()
-	f := newManagedCloudScenarioTestFixture(t, "xai", capabilitydriver.XAIVideo15Model, server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
+	f := newManagedCloudScenarioTestFixture(t, "xai", "grok-imagine-video-1.5", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
 	intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 	intent.CapabilityContract = "video.generate"
-	intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.video.generate.xai", DriverId: "nimi.runtime.driver.xai", DriverDialect: "provider/media-v1"}
 	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.xai-video", intent)); err != nil {
 		t.Fatal(err)
 	}
@@ -133,15 +131,15 @@ func TestXAIProtectedVideoCapturesFourteenOwnedReferencesAndRejectsForeignSubjec
 	putImageArtifactRecordForTest(t, f.service, "source", owner, "image/png", bytes)
 	putImageArtifactRecordForTest(t, f.service, "foreign", foreign, "image/png", bytes)
 	request := func(id string) *runtimev1.SubmitLocalAppScenarioJobRequest {
-		content := []*runtimev1.VideoContentItem{{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT, Text: "A boat in motion"}}
+		var inputs []*runtimev1.MediaInputItem
 		for i := 0; i < 14; i++ {
 			source := "source"
 			if i == 13 {
 				source = id
 			}
-			content = append(content, &runtimev1.VideoContentItem{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE, ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: source}})
+			inputs = append(inputs, mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, source))
 		}
-		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.LocalAppVideoGenerateJobSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE, Content: content, Options: &runtimev1.LocalAppVideoGenerationOptions{DurationSec: proto.Int32(8), Resolution: "720p"}}}}
+		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Prompt: "A boat in motion", Mode: runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE, Inputs: inputs, Options: &runtimev1.VideoGenerationOptions{DurationSeconds: proto.Int32(8), Resolution: "720p"}}}}
 	}
 	if _, err := f.service.SubmitLocalAppScenarioJob(ctx, request("foreign")); err == nil {
 		t.Fatal("foreign reference accepted")
@@ -158,7 +156,7 @@ func TestXAIProtectedVideoCapturesFourteenOwnedReferencesAndRejectsForeignSubjec
 	id := submitted.GetJob().GetJobId()
 	waitNativeReceiptHandoff(t, f.service, id)
 	assembly, ok := f.service.scenarioJobs.cloudResolvedAssembly(id)
-	if !ok || len(assembly.VideoMediaReferences) != 14 || creates.Load() != 1 {
+	if !ok || len(cloudInputsForSlot(assembly, cloudSlotVideoMediaReference)) != 14 || creates.Load() != 1 {
 		t.Fatal("owned reference capture missing")
 	}
 	if err := f.service.runtimeArtifacts.Delete("source"); err != nil {

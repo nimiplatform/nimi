@@ -2,13 +2,14 @@ package ai
 
 import (
 	"context"
-	"strings"
+	"errors"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -43,9 +44,6 @@ func (s *Service) submitCloudVoiceWorkflowJob(
 	if _, err := scenarioExecutionIntentFromContext(ctx, scenarioTargetCapability(req.GetScenarioType())); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(req.GetSpec().GetVoiceCreate().GetTargetModelId()) == "" {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_TARGET_MODEL_MISMATCH)
-	}
 	idempotencyScope, err := buildScenarioJobIdempotencyScope(ctx, req)
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{})
@@ -76,12 +74,29 @@ func (s *Service) submitCloudVoiceWorkflowJob(
 		CreatedAt: now, UpdatedAt: now, TraceId: effective.traceID,
 		IgnoredExtensions: cloneIgnoredScenarioExtensions(ignored),
 	}
-	releasePlanned, err := s.admitPlannedCloudCapture(ctx, job, effective.resolvedAssembly, submission)
+	inputs, inputSlots, err := assignJobInputCustodyIDs(job.GetJobId(), effective.stagedInputs)
+	if err != nil {
+		cancel()
+		return nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, err, grpcerr.ReasonOptions{
+			Message: "Cloud voice ScenarioJob captured input identity could not be assigned",
+		})
+	}
+	if len(inputs) > 0 {
+		effective.resolvedAssembly.Inputs = inputs
+	}
+	releasePlanned, err := s.admitPlannedCloudCapture(ctx, job, effective.resolvedAssembly, submission, inputSlots)
 	if err != nil {
 		cancel()
 		return nil, err
 	}
 	defer releasePlanned()
+	if err := s.stagePendingJobInputBodies(ctx, job.GetJobId(), nil, effective.stagedInputs); err != nil {
+		cancel()
+		if errors.Is(err, runtimeartifact.ErrJobBodyCapacity) {
+			return nil, jobCapacityError(err)
+		}
+		return nil, scenarioJobSubmissionError(err, "Cloud voice ScenarioJob input custody could not be staged")
+	}
 	if err := s.bindCloudCredentialCustody(ctx, job.GetJobId(), effective.resolvedAssembly); err != nil {
 		cancel()
 		return nil, cloudCredentialCustodyError(err, "Cloud voice ScenarioJob credential custody could not be captured")

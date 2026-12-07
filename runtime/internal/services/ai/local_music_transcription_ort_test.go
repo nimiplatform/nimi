@@ -46,15 +46,15 @@ func TestLocalMusicTranscriptionNativeORTResolvedAssemblyRoundTrip(t *testing.T)
 			DriverId:         capabilitydriver.BasicPitchDriverID,
 			DriverDialect:    capabilitydriver.BasicPitchDriverDialect,
 		},
-		Requirements: []*runtimev1.LocalCapabilityRequirement{{
+		Requirements: []*capabilitydriver.LocalCapabilityRequirement{{
 			RequirementId: capabilitydriver.BasicPitchRequirementID,
-			Role:          runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+			Role:          capabilitydriver.LocalCapabilityRequirementRoleMain,
 			Presence:      runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
 		}},
 		ExactBindings: []localexecution.ExactBinding{{
 			ModelAssetID:      "asset-basic-pitch",
 			RequirementID:     capabilitydriver.BasicPitchRequirementID,
-			RequirementRole:   runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+			RequirementRole:   capabilitydriver.LocalCapabilityRequirementRoleMain,
 			VerifiedContentID: "sha256:" + modelSHA,
 			EntrySHA256:       modelSHA,
 			BundleDir:         modelBundle,
@@ -91,10 +91,12 @@ func TestLocalMusicTranscriptionNativeORTResolvedAssemblyRoundTrip(t *testing.T)
 	}
 
 	req := &runtimev1.MusicTranscribeScenarioSpec{
-		SourceAudio: &runtimev1.MusicAudioInput{
-			ArtifactId: "owned-source",
-			Range:      &runtimev1.AudioFrameRange{StartFrame: 0, EndFrame: 44100},
-		},
+		Inputs: []*runtimev1.MediaInputItem{{
+			Role:       runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+			MediaKind:  runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+			Ref:        &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "owned-source"}},
+			Attributes: &runtimev1.MediaInputAttributes{AudioRange: &runtimev1.AudioFrameRange{StartFrame: 0, EndFrame: 44100}},
+		}},
 		RequestedParts: []runtimev1.MusicTranscriptionPart{
 			runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS,
 		},

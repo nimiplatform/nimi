@@ -16,18 +16,10 @@ type speechVoiceCatalogSource string
 
 const (
 	speechVoiceSourceCatalogBuiltin speechVoiceCatalogSource = "catalog_builtin_snapshot"
-	speechVoiceSourceCatalogCustom  speechVoiceCatalogSource = "catalog_custom_dir"
 )
 
-func mapCatalogSource(source catalog.CatalogSource) speechVoiceCatalogSource {
-	switch source {
-	case catalog.SourceCustomDir:
-		return speechVoiceSourceCatalogCustom
-	case catalog.SourceBuiltinSnapshot:
-		fallthrough
-	default:
-		return speechVoiceSourceCatalogBuiltin
-	}
+func mapCatalogSource(_ catalog.CatalogSource) speechVoiceCatalogSource {
+	return speechVoiceSourceCatalogBuiltin
 }
 
 func resolveSpeechVoicesForModelWithProviderType(
@@ -51,7 +43,7 @@ func resolveCatalogVoicesForSubject(
 	if voiceCatalog == nil {
 		return nil, "", "", grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}
-	resolved, err := voiceCatalog.ResolveVoicesForSubject(catalogSubjectUserIDFromContext(ctx), providerType, modelResolved)
+	resolved, err := voiceCatalog.ResolveVoices(providerType, modelResolved)
 	if err != nil {
 		if errors.Is(err, catalog.ErrModelNotFound) {
 			providerMessage := "model not found in provider voice catalog"

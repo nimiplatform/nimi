@@ -67,8 +67,22 @@ func (s *voiceAssetStore) publishResult(
 		if target.Cloud == nil || binding == nil || !binding.Valid() || target.Cloud.ConnectorID != strings.TrimSpace(binding.ConnectorID) {
 			return nil, false
 		}
-	} else if draft.GetPersistence() != runtimev1.VoiceAssetPersistence_VOICE_ASSET_PERSISTENCE_SESSION_EPHEMERAL || target.Local == nil || binding != nil {
-		return nil, false
+	} else {
+		if draft.GetPersistence() != runtimev1.VoiceAssetPersistence_VOICE_ASSET_PERSISTENCE_SESSION_EPHEMERAL {
+			return nil, false
+		}
+		switch {
+		case target.Local != nil:
+			if binding != nil {
+				return nil, false
+			}
+		case target.Cloud != nil:
+			if binding == nil || !binding.Valid() || target.Cloud.ConnectorID != strings.TrimSpace(binding.ConnectorID) {
+				return nil, false
+			}
+		default:
+			return nil, false
+		}
 	}
 	asset := cloneVoiceAsset(draft)
 	asset.ProviderVoiceRef = providerVoiceRef
@@ -92,8 +106,10 @@ func (s *voiceAssetStore) publishResult(
 	}
 	s.assets[id] = cloneVoiceAsset(asset)
 	s.targets[id] = target.Clone()
-	if persistent {
+	if binding != nil {
 		s.cloudBindings[id] = binding.Clone()
+	}
+	if persistent {
 		s.pending[id] = true
 		if err := s.persistDurableAssetsLocked(); err != nil {
 			if staged {

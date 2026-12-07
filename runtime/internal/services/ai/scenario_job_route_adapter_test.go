@@ -103,11 +103,11 @@ func (a testCustomKeylessRouteAdapter) AcceptsExecutionOnRunning() bool {
 	return false
 }
 
-func (a testCustomKeylessRouteAdapter) ValidateNativeReceiptBind(record *scenarioJobRecord, receipt *nimillm.NativeTaskReceipt) error {
+func (a testCustomKeylessRouteAdapter) validateAsyncReceiptBind(record *scenarioJobRecord, receipt *nimillm.AsyncTaskReceipt) error {
 	if record.job.GetExecutionMode() != runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
 		return fmt.Errorf("custom keyless receipt requires ASYNC_JOB")
 	}
-	if receipt == nil || receipt.Version != 1 || receipt.Adapter != testCustomKeylessReceiptAdapter || strings.TrimSpace(receipt.TaskID) == "" {
+	if receipt == nil || receipt.DialectID != testCustomKeylessReceiptAdapter || strings.TrimSpace(receipt.TaskID) == "" {
 		return fmt.Errorf("invalid custom keyless receipt")
 	}
 	// Deliberately requires neither cloudAssembly nor CredentialCustodyRef.
@@ -118,7 +118,7 @@ func (a testCustomKeylessRouteAdapter) ValidatePersistedReceiptAndResult(record 
 	if record.nativeReceipt == nil || record.nativeReceiptPending {
 		return nil
 	}
-	if err := a.ValidateNativeReceiptBind(record, record.nativeReceipt); err != nil {
+	if err := a.validateAsyncReceiptBind(record, record.nativeReceipt); err != nil {
 		return err
 	}
 	return validatePersistedNativeReceiptDispatchFacts(record.job)
@@ -366,12 +366,10 @@ func TestScenarioJobRouteAdapterSupportsCustomKeylessRouteLifecycle(t *testing.T
 	if err := store.markScenarioDispatchPossible(context.Background(), receiptID); err != nil {
 		t.Fatalf("markScenarioDispatchPossible second job: %v", err)
 	}
-	receipt := &nimillm.NativeTaskReceipt{
-		Version:           1,
-		Adapter:           testCustomKeylessReceiptAdapter,
+	receipt := &nimillm.AsyncTaskReceipt{
+		DialectID:         testCustomKeylessReceiptAdapter,
 		TaskID:            "prompt-123",
 		QueryPathTemplate: "/history/{task_id}",
-		Artifact:          &runtimev1.ScenarioArtifact{ArtifactId: receiptID + "-result-1", MimeType: "image/png"},
 	}
 	if err := store.bindNativeReceipt(receiptID, receipt); err != nil {
 		t.Fatalf("keyless bindNativeReceipt failed: %v", err)

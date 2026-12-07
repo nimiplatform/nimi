@@ -16,7 +16,6 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
@@ -61,7 +60,7 @@ func TestMiniMaxProtectedNativeFiniteSpeechAndMusic(t *testing.T) {
 		instrumental  bool
 	}
 	cases := []sample{}
-	for _, model := range capabilitydriver.MiniMaxSpeechModels() {
+	for _, model := range []string{"speech-2.8-hd", "speech-2.8-turbo", "speech-2.6-hd", "speech-2.6-turbo"} {
 		cases = append(cases, sample{model, "mp3", false})
 	}
 	for _, format := range []string{"wav", "pcm", "mulaw", "wav_mulaw"} {
@@ -137,7 +136,6 @@ func TestMiniMaxProtectedNativeFiniteSpeechAndMusic(t *testing.T) {
 			}
 			intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 			intent.CapabilityContract = capability
-			intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud." + capability + ".minimax", DriverId: "nimi.runtime.driver.minimax", DriverDialect: "provider/media-v1"}
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.minimax-audio", intent)); err != nil {
 				t.Fatal(err)
 			}
@@ -146,13 +144,13 @@ func TestMiniMaxProtectedNativeFiniteSpeechAndMusic(t *testing.T) {
 			}
 			req := &runtimev1.SubmitLocalAppScenarioJobRequest{}
 			if music {
-				s := &runtimev1.LocalAppMusicGenerateJobSpec{Prompt: "A calm original song.", Instrumental: tc.instrumental}
+				s := &runtimev1.MusicGenerateScenarioSpec{Prompt: "A calm original song.", Instrumental: tc.instrumental}
 				if !tc.instrumental {
 					s.Lyrics = "[Verse]\nThe morning light is here."
 				}
 				req.Spec = &runtimev1.SubmitLocalAppScenarioJobRequest_MusicGenerate{MusicGenerate: s}
 			} else {
-				req.Spec = &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechSynthesize{SpeechSynthesize: &runtimev1.LocalAppSpeechSynthesizeJobSpec{Text: "Hello from Nimi.", AudioFormat: tc.format, SampleRateHz: proto.Int32(rate), Speed: proto.Float32(1.25), Pitch: proto.Float32(0), Volume: proto.Float32(1), VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: "Cantonese_GentleLady"}}}}
+				req.Spec = &runtimev1.SubmitLocalAppScenarioJobRequest_SpeechSynthesize{SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{Text: "Hello from Nimi.", Language: "yue", AudioFormat: tc.format, SampleRateHz: proto.Int32(rate), Speed: proto.Float32(1.25), Pitch: proto.Float32(0), Volume: proto.Float32(1), VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: "Cantonese_GentleLady"}}}}
 			}
 			submit := decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
 			bad := proto.Clone(req).(*runtimev1.SubmitLocalAppScenarioJobRequest)

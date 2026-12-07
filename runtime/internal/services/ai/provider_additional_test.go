@@ -3,7 +3,6 @@ package ai
 import (
 	"io"
 	"log/slog"
-	"os"
 	"testing"
 
 	runtimecfg "github.com/nimiplatform/nimi/runtime/internal/config"
@@ -20,18 +19,13 @@ func TestServicePublicSettersAndAccessors(t *testing.T) {
 	}
 }
 
-func TestNewFailsOnInvalidCustomSpeechCatalog(t *testing.T) {
+func TestNewInitializesBuiltinCatalogWithoutOverlayDir(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	invalidDir := t.TempDir()
-	invalidPath := invalidDir + ".file"
-	if err := os.WriteFile(invalidPath, []byte("not-a-directory"), 0o600); err != nil {
-		t.Fatalf("seed invalid custom dir path: %v", err)
+	svc, err := New(logger, nil, nil, runtimecfg.Config{})
+	if err != nil {
+		t.Fatalf("New with default config failed: %v", err)
 	}
-
-	_, err := New(logger, nil, nil, runtimecfg.Config{
-		ModelCatalogCustomDir: invalidPath,
-	})
-	if err == nil {
-		t.Fatal("expected custom speech catalog init failure")
+	if svc.SpeechCatalogResolver() == nil {
+		t.Fatal("expected built-in catalog resolver to be initialized")
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -80,7 +81,7 @@ func selectedLoadoutOptionForTest(selected *localexecution.SelectedLocalExecutio
 		CapabilityContract: selected.CapabilityContract, Implementation: selected.DriverIdentity,
 		ImplementationSupportedFeatures: append([]string(nil), selected.ImplementationSupportedFeatures...),
 		ConfiguredFeatures:              append([]string(nil), selected.ConfiguredFeatures...),
-		TextBehaviors:                   cloneAITextBehaviorCapabilityProjections(selected.TextBehaviors),
+		TextBehaviors:                   cloneTextBehaviorCapabilityProjectionsForTest(selected.TextBehaviors),
 		ValidationState:                 runtimev1.LoadoutValidationState_LOADOUT_VALIDATION_STATE_CONFIGURED,
 		TextBehaviorIdentity: &localexecution.TextBehaviorIdentity{
 			Match:         projectLocalTextBehaviorAdapterMatchFacts(selected),
@@ -711,7 +712,7 @@ func TestLocalTextStreamEmitsStartedDeltasAndRealUsage(t *testing.T) {
 func TestLocalTextResolvedAssemblyRehydratesPublicChatShapedRequest(t *testing.T) {
 	svc := newTestService(nil)
 	projection := selectedTextExecutionForTest(t, "config-public-chat", "public-chat.gguf")
-	projection.ExactBindings[0].TemplateIdentity = capabilitydriver.Gemma4E2BTemplateIdentity
+	projection.ExactBindings[0].TemplateIdentity = capabilitydriver.LlamaVerifiedCohortIdentity("gemma4-e2b")
 	projection.ExactBindings[0].Architecture = "gemma4"
 	projection.ExactBindings[0].TokenizerFacts = capabilitydriver.LlamaTokenizerFactsForProtocol(capabilitydriver.LlamaTokenizerProtocolGemma4)
 	svc.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: projection})
@@ -962,18 +963,23 @@ func TestLocalTextStreamCancelTerminatesHostRequest(t *testing.T) {
 	}
 	select {
 	case err := <-errCh:
+		if status.Code(err) != codes.Canceled {
+			t.Fatalf("stream cancel gRPC code = %v, want Canceled (err=%v)", status.Code(err), err)
+		}
 		if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_LOCAL_EXECUTION_CANCELED {
 			t.Fatalf("stream cancel error = %v, reason=%v ok=%v", err, reason, ok)
+		}
+		if diag := aidiagnostic.ExtractProto(err); diag != nil {
+			t.Fatalf("canceled stream unexpectedly attached diagnostic=%+v", diag)
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("StreamScenario did not return")
 	}
 	svc.scenarioJobs.mu.RLock()
-	defer svc.scenarioJobs.mu.RUnlock()
-	for _, record := range svc.scenarioJobs.jobs {
-		if record.job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED || record.job.GetReasonMetadata() != nil {
-			t.Fatalf("canceled stream terminal status=%s metadata=%v", record.job.GetStatus(), record.job.GetReasonMetadata())
-		}
+	jobCount := len(svc.scenarioJobs.jobs)
+	svc.scenarioJobs.mu.RUnlock()
+	if jobCount != 0 {
+		t.Fatalf("D14: sync/stream path must not create ScenarioJob records, got %d", jobCount)
 	}
 }
 
@@ -992,7 +998,7 @@ func selectedTextExecutionForTest(t *testing.T, configurationID string, filename
 			DriverDialect:    capabilitydriver.LlamaDriverDialect,
 		}).Proto(),
 		ModelContextWindowTokens: 32768,
-		Requirements:             []*runtimev1.LocalCapabilityRequirement{{RequirementId: capabilitydriver.MainGGUFRequirementID}},
+		Requirements:             []*capabilitydriver.LocalCapabilityRequirement{{RequirementId: capabilitydriver.MainGGUFRequirementID}},
 		ExactBindings: []localexecution.ExactBinding{{
 			RequirementID:     capabilitydriver.MainGGUFRequirementID,
 			ModelAssetID:      "asset-" + configurationID,
@@ -1010,16 +1016,24 @@ func cloneSelectedExecutionForTest(input *localexecution.SelectedLocalExecution)
 	}
 	out := *input
 	out.DriverIdentity, _ = proto.Clone(input.DriverIdentity).(*runtimev1.CapabilityImplementationIdentity)
-	out.Requirements = make([]*runtimev1.LocalCapabilityRequirement, 0, len(input.Requirements))
-	for _, requirement := range input.Requirements {
-		cloned, _ := proto.Clone(requirement).(*runtimev1.LocalCapabilityRequirement)
-		out.Requirements = append(out.Requirements, cloned)
-	}
+	out.Requirements = capabilitydriver.CloneLocalCapabilityRequirements(input.Requirements)
 	out.ExactBindings = append([]localexecution.ExactBinding(nil), input.ExactBindings...)
 	out.ImplementationSupportedFeatures = append([]string(nil), input.ImplementationSupportedFeatures...)
 	out.ConfiguredFeatures = append([]string(nil), input.ConfiguredFeatures...)
-	out.TextBehaviors = cloneAITextBehaviorCapabilityProjections(input.TextBehaviors)
+	out.TextBehaviors = cloneTextBehaviorCapabilityProjectionsForTest(input.TextBehaviors)
 	return &out
+}
+
+func cloneTextBehaviorCapabilityProjectionsForTest(items []*runtimev1.TextBehaviorCapabilityProjection) []*runtimev1.TextBehaviorCapabilityProjection {
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]*runtimev1.TextBehaviorCapabilityProjection, 0, len(items))
+	for _, item := range items {
+		cloned, _ := proto.Clone(item).(*runtimev1.TextBehaviorCapabilityProjection)
+		out = append(out, cloned)
+	}
+	return out
 }
 
 func localTextIntentContext(parent context.Context, defaults *structpb.Struct) context.Context {
@@ -1057,4 +1071,38 @@ func waitForScenarioJobTerminalForLocalTextTest(t *testing.T, svc *Service, jobI
 	}
 	t.Fatalf("job %s did not become terminal", jobID)
 	return nil
+}
+
+func TestLocalTextExecutionWireDecodeDiagnosticForInvalidToolAndOutput(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		kind       localexecution.FailureKind
+		wantReason runtimev1.ReasonCode
+	}{
+		{
+			name:       "tool_call_invalid",
+			kind:       localexecution.FailureToolCallInvalid,
+			wantReason: runtimev1.ReasonCode_AI_TOOL_CALL_INVALID,
+		},
+		{
+			name:       "text_output_invalid",
+			kind:       localexecution.FailureTextOutputInvalid,
+			wantReason: runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := localExecutionError(&localexecution.ExecutionError{
+				Kind: tc.kind,
+				Err:  errors.New("malformed llama wire payload"),
+			})
+			reason, ok := grpcerr.ExtractReasonCode(err)
+			if !ok || reason != tc.wantReason {
+				t.Fatalf("reason = %v (ok=%v), want %v", reason, ok, tc.wantReason)
+			}
+			diag, ok := aidiagnostic.Extract(err)
+			if !ok || diag.Layer != aidiagnostic.WireDecode || diag.Dialect != capabilitydriver.LlamaOpenAIChatWireDialect {
+				t.Fatalf("diagnostic = %+v (ok=%v), want WireDecode/%s", diag, ok, capabilitydriver.LlamaOpenAIChatWireDialect)
+			}
+		})
+	}
 }

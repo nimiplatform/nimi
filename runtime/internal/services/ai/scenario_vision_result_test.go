@@ -26,7 +26,7 @@ func TestGroundingDinoBoxResolvedAssemblyRetainsItsExactDriverAndProfile(t *test
 		LoadoutID: "grounding-dino-loadout", CapabilityContract: capabilitydriver.VisionLocateContract, RecipeID: capabilitydriver.GroundingDinoRecipeID, RecipeRevision: "2",
 		DriverIdentity:         &runtimev1.CapabilityImplementationIdentity{ImplementationId: capabilitydriver.GroundingDinoImplementationID, DriverId: capabilitydriver.GroundingDinoDriverID, DriverDialect: capabilitydriver.GroundingDinoDriverDialect},
 		Requirements:           requirements,
-		ExactBindings:          []localexecution.ExactBinding{{RequirementID: capabilitydriver.GroundingDinoModelSlot, RequirementRole: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN, ModelAssetID: "grounding-dino-model", AbsolutePath: filepath.Join(root, "model.safetensors"), BundleDir: root, DeclaredFiles: []string{"model.safetensors"}, VerifiedContentID: "sha256:" + strings.Repeat("b", 64), EntrySHA256: strings.Repeat("c", 64)}},
+		ExactBindings:          []localexecution.ExactBinding{{RequirementID: capabilitydriver.GroundingDinoModelSlot, RequirementRole: capabilitydriver.LocalCapabilityRequirementRoleMain, ModelAssetID: "grounding-dino-model", AbsolutePath: filepath.Join(root, "model.safetensors"), BundleDir: root, DeclaredFiles: []string{"model.safetensors"}, VerifiedContentID: "sha256:" + strings.Repeat("b", 64), EntrySHA256: strings.Repeat("c", 64)}},
 		ExactDependencySources: []localexecution.ExactDependencySource{{DependencyFamily: "python.package-set", DependencyID: "python-profile." + profile, ConsumerScope: capabilitydriver.GroundingDinoConsumerID, SelectedSourceRecordID: "grounding-dino-profile", CanonicalRoot: filepath.Join(root, profile), Version: profile, Hashes: map[string]string{"profile_digest": profile, "driver_bundle_sha256": strings.Repeat("d", 64)}}},
 	}
 	var imageBuffer bytes.Buffer
@@ -61,7 +61,7 @@ func createVisionStoreJob(t *testing.T, store *scenarioJobStore, root, id string
 		LoadoutID: "vision-loadout", CapabilityContract: capabilitydriver.VisionLocateContract, RecipeID: capabilitydriver.LocateAnythingRecipeID, RecipeRevision: "1",
 		DriverIdentity:         &runtimev1.CapabilityImplementationIdentity{ImplementationId: capabilitydriver.LocateAnythingImplementationID, DriverId: capabilitydriver.LocateAnythingDriverID, DriverDialect: capabilitydriver.LocateAnythingDriverDialect},
 		Requirements:           requirements,
-		ExactBindings:          []localexecution.ExactBinding{{RequirementID: capabilitydriver.LocateAnythingModelSlot, RequirementRole: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN, ModelAssetID: "vision-model", AbsolutePath: filepath.Join(root, "model.safetensors"), BundleDir: root, DeclaredFiles: []string{"model.safetensors"}, VerifiedContentID: "sha256:" + strings.Repeat("b", 64), EntrySHA256: strings.Repeat("c", 64)}},
+		ExactBindings:          []localexecution.ExactBinding{{RequirementID: capabilitydriver.LocateAnythingModelSlot, RequirementRole: capabilitydriver.LocalCapabilityRequirementRoleMain, ModelAssetID: "vision-model", AbsolutePath: filepath.Join(root, "model.safetensors"), BundleDir: root, DeclaredFiles: []string{"model.safetensors"}, VerifiedContentID: "sha256:" + strings.Repeat("b", 64), EntrySHA256: strings.Repeat("c", 64)}},
 		ExactDependencySources: []localexecution.ExactDependencySource{{DependencyFamily: "python.package-set", DependencyID: "python-profile." + profile, ConsumerScope: capabilitydriver.LocateAnythingConsumerID, SelectedSourceRecordID: "profile-record", CanonicalRoot: filepath.Join(root, profile), Version: profile, Hashes: map[string]string{"profile_digest": profile, "driver_bundle_sha256": strings.Repeat("d", 64)}}},
 	}
 	var buffer bytes.Buffer
@@ -77,11 +77,17 @@ func createVisionStoreJob(t *testing.T, store *scenarioJobStore, root, id string
 	if err != nil {
 		t.Fatal(err)
 	}
+	bodyID := id + "-in-0"
+	assembly.Inputs[0].CustodyBodyID = bodyID
 	identity, err := projectResolvedAssemblyEffectiveInputIdentity(assembly)
 	if err != nil {
 		t.Fatal(err)
 	}
 	job := &runtimev1.ScenarioJob{JobId: id, Head: &runtimev1.ScenarioRequestHead{AppId: "test-app", SubjectUserId: "test-user"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB, RouteDecision: runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL, Status: runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_SUBMITTED, ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED, TraceId: id + "-trace", EffectiveInputIdentity: identity}
+	if store.captureRows == nil {
+		store.captureRows = map[string]*scenarioJobRecord{}
+	}
+	store.captureRows[id] = &scenarioJobRecord{inputBodyArtifactIDs: []string{bodyID}}
 	if _, _, err := store.createOwnedAndBindAssemblyChecked(job, nil, nil, "", assembly); err != nil {
 		t.Fatal(err)
 	}

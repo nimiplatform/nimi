@@ -14,13 +14,12 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeidentity"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 const (
 	voiceAssetDiskStoreDirName  = "runtime-voice-assets"
 	voiceAssetDiskStoreFileName = "voice-assets.json"
-	voiceAssetDiskStoreVersion  = 2
+	voiceAssetDiskStoreVersion  = 4
 )
 
 type voiceAssetDiskSnapshot struct {
@@ -30,12 +29,12 @@ type voiceAssetDiskSnapshot struct {
 }
 
 type voiceAssetDiskRecord struct {
-	Asset               json.RawMessage                             `json:"asset"`
-	Target              *runtimeidentity.Target                     `json:"target"`
-	CapabilityContract  string                                      `json:"capability_contract,omitempty"`
-	Implementation      *runtimev1.CapabilityImplementationIdentity `json:"implementation,omitempty"`
-	ProviderModelTarget map[string]any                              `json:"provider_model_target,omitempty"`
-	ConnectorID         string                                      `json:"connector_id"`
+	Asset              json.RawMessage                             `json:"asset"`
+	Target             *runtimeidentity.Target                     `json:"target"`
+	CapabilityContract string                                      `json:"capability_contract,omitempty"`
+	Implementation     *runtimev1.CapabilityImplementationIdentity `json:"implementation,omitempty"`
+	CloudTarget        json.RawMessage                             `json:"cloud_target,omitempty"`
+	ConnectorID        string                                      `json:"connector_id"`
 }
 
 func newVoiceAssetStoreForLocalStatePath(localStatePath string) (*voiceAssetStore, error) {
@@ -105,20 +104,20 @@ func (s *voiceAssetStore) loadDurableAssetRecordLocked(record voiceAssetDiskReco
 	if !isPersistableVoiceAsset(&asset, record.Target) {
 		return fmt.Errorf("voice asset store %s %d is not a valid provider-persistent asset", section, index)
 	}
-	if len(record.ProviderModelTarget) == 0 {
-		return fmt.Errorf("voice asset store %s %d has no provider-model target", section, index)
+	if len(record.CloudTarget) == 0 {
+		return fmt.Errorf("voice asset store %s %d has no cloud target", section, index)
 	}
 	connectorID := record.ConnectorID
 	if record.Target.Cloud == nil || connectorID == "" || connectorID != strings.TrimSpace(connectorID) || connectorID != record.Target.Cloud.ConnectorID {
 		return fmt.Errorf("voice asset store %s %d has no exact Connector identity", section, index)
 	}
-	providerTarget, err := structpb.NewStruct(record.ProviderModelTarget)
-	if err != nil {
+	cloudTarget := &runtimev1.CloudModelTarget{}
+	if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(record.CloudTarget, cloudTarget); err != nil {
 		return err
 	}
 	binding := (&voiceAssetCloudBinding{
 		CapabilityContract: record.CapabilityContract, Implementation: record.Implementation,
-		ProviderModelTarget: providerTarget, ConnectorID: connectorID,
+		CloudTarget: cloudTarget, ConnectorID: connectorID,
 	}).Clone()
 	if !binding.Valid() {
 		return fmt.Errorf("voice asset store %s %d has no exact AIConfig execution binding", section, index)
@@ -245,9 +244,13 @@ func (s *voiceAssetStore) voiceAssetDiskRecordLocked(id string) (voiceAssetDiskR
 	}
 	record := voiceAssetDiskRecord{Asset: append(json.RawMessage(nil), assetRaw...), Target: s.targets[id].Clone()}
 	if binding := s.cloudBindings[id]; binding != nil && binding.Valid() {
+		targetRaw, err := (protojson.MarshalOptions{UseProtoNames: true}).Marshal(binding.CloudTarget)
+		if err != nil {
+			return voiceAssetDiskRecord{}, err
+		}
 		record.CapabilityContract = binding.CapabilityContract
 		record.Implementation = binding.Clone().Implementation
-		record.ProviderModelTarget = binding.ProviderModelTarget.AsMap()
+		record.CloudTarget = append(json.RawMessage(nil), targetRaw...)
 		record.ConnectorID = strings.TrimSpace(binding.ConnectorID)
 	}
 	return record, nil

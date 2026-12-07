@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"google.golang.org/protobuf/proto"
@@ -19,6 +19,12 @@ import (
 func TestSiliconFlowProtectedEmbeddingWidthsPurposesAndSpaces(t *testing.T) {
 	for _, model := range []string{"Qwen/Qwen3-Embedding-0.6B", "Qwen/Qwen3-Embedding-4B", "Qwen/Qwen3-Embedding-8B", "Qwen/Qwen3-VL-Embedding-8B"} {
 		t.Run(model, func(t *testing.T) {
+			wantDim := 1024
+			if strings.Contains(model, "Qwen3-Embedding-8B") || strings.Contains(model, "8B") {
+				wantDim = 4096
+			} else if strings.Contains(model, "Qwen3-Embedding-4B") || strings.Contains(model, "4B") {
+				wantDim = 2560
+			}
 			var wrong atomic.Bool
 			var nullElement atomic.Bool
 			var calls atomic.Int32
@@ -40,7 +46,10 @@ func TestSiliconFlowProtectedEmbeddingWidthsPurposesAndSpaces(t *testing.T) {
 				if b.InputType != "" {
 					t.Error("unsupported OpenAI input_type sent")
 				}
-				width := int(b.Dimensions)
+				width := wantDim
+				if b.Dimensions > 0 {
+					width = int(b.Dimensions)
+				}
 				if wrong.Load() {
 					width++
 				}
@@ -63,34 +72,36 @@ func TestSiliconFlowProtectedEmbeddingWidthsPurposesAndSpaces(t *testing.T) {
 			}))
 			defer server.Close()
 			f := newManagedCloudScenarioTestFixture(t, "siliconflow", model, server.URL+"/proxy/openai/v1", Config{AllowLoopbackEndpoint: true})
-			target, _ := structpb.NewStruct(map[string]any{"provider": "siliconflow", "providerModelId": model, "remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId()})
-			config := appAIConfig("app.embed", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.embed", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, ProviderModelTarget: target, Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "siliconflow", DriverId: "nimillm", DriverDialect: "siliconflow"}}}})
+			dimsDefault, err := structpb.NewStruct(map[string]any{"dimensions": wantDim})
+			if err != nil {
+				t.Fatal(err)
+			}
+			config := appAIConfig("app.embed", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.embed", Defaults: dimsDefault, Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: cloudModelTargetForDescriptor(f.descriptor, "text.embed")}}})
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", config); err != nil {
 				t.Fatal(err)
 			}
 			ctx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.embed", RegisteredAppSubject: "embed-subject", Operation: accountservice.LocalAppOperationScenarioExecute, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDScenarioExecute})
-			spec := &runtimev1.LocalAppTextEmbedScenarioSpec{Inputs: []string{"local  models\ntext", "cloud services"}, Purpose: runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_DOCUMENT}
+			spec := &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"local  models\ntext", "cloud services"}}
 			request := &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: spec}}
 			r, err := f.service.ExecuteLocalAppScenario(ctx, request)
 			if err != nil {
 				t.Fatal(err)
 			}
 			out := r.GetTextEmbed()
-			if len(out.GetVectors()) != 2 || len(out.Vectors[0].Values) != int(capabilitydriver.SiliconFlowEmbedDimensions(model)) || out.Vectors[0].Values[0] != 1 || out.Vectors[1].Values[0] != 2 || out.GetUsage().GetInputTokens() != 8 {
+			if len(out.GetVectors()) != 2 || len(out.Vectors[0].Values) != wantDim || out.Vectors[0].Values[0] != 1 || out.Vectors[1].Values[0] != 2 || out.GetUsage().GetInputTokens() != 8 {
 				t.Fatal(out)
 			}
 			space := out.GetSpaceId()
 
-			spec.Purpose = runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_QUERY
-			r, err = f.service.ExecuteLocalAppScenario(ctx, request)
-			if err != nil || r.GetTextEmbed().GetSpaceId() != space {
-				t.Fatal("query and document space mismatch", err)
-			}
-			spec.Dimensions = proto.Uint32(256)
 			before := calls.Load()
-			spec.Dimensions = proto.Uint32(129)
+			spec.Purpose = runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_QUERY
+			if _, err = f.service.ExecuteLocalAppScenario(ctx, request); textBehaviorReason(err) != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED || calls.Load() != before {
+				t.Fatal("unsupported purpose dispatched", err)
+			}
+			spec.Purpose = runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_UNSPECIFIED
+			spec.Dimensions = proto.Uint32(uint32(wantDim + 1))
 			if _, err := f.service.ExecuteLocalAppScenario(ctx, request); err == nil || calls.Load() != before {
-				t.Fatal("unreviewed dimension dispatched", err)
+				t.Fatal("over-max dimension dispatched", err)
 			}
 			spec.Dimensions = proto.Uint32(256)
 			r, err = f.service.ExecuteLocalAppScenario(ctx, request)

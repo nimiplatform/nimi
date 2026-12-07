@@ -285,12 +285,8 @@ func TestNormalizeLocalVideoSpecExplicitZeroAndFalseOverrideDefaults(t *testing.
 		"seed": 19.0, "cameraFixed": true, "watermark": true,
 	}})
 	got, err := normalizeLocalVideoSpec(&runtimev1.VideoGenerateScenarioSpec{
-		Mode: runtimev1.VideoMode_VIDEO_MODE_T2V,
-		Content: []*runtimev1.VideoContentItem{{
-			Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT,
-			Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT,
-			Text: "video",
-		}},
+		Prompt: "video",
+		Mode:   runtimev1.VideoMode_VIDEO_MODE_T2V,
 		Options: &runtimev1.VideoGenerationOptions{
 			Seed: testInt64(0), CameraFixed: testBool(false), Watermark: testBool(false),
 		},
@@ -452,7 +448,6 @@ func TestLocalVideoJobsPreserveAcceptedOrderAcrossSchedulerReadiness(t *testing.
 	firstRequest := localVideoJobRequestForTest(64, 64, 5)
 	firstRequest.Head.AppId = "app.video.first"
 	firstRequest.GetSpec().GetVideoGenerate().Prompt = "accepted-first-video"
-	firstRequest.GetSpec().GetVideoGenerate().Content[0].Text = "accepted-first-video"
 	first, err := svc.SubmitScenarioJob(localVideoIntentContext(context.Background()), firstRequest)
 	if err != nil {
 		t.Fatalf("SubmitScenarioJob(first): %v", err)
@@ -469,7 +464,6 @@ func TestLocalVideoJobsPreserveAcceptedOrderAcrossSchedulerReadiness(t *testing.
 	secondRequest := localVideoJobRequestForTest(64, 64, 5)
 	secondRequest.Head.AppId = "app.video.second"
 	secondRequest.GetSpec().GetVideoGenerate().Prompt = "accepted-second-video"
-	secondRequest.GetSpec().GetVideoGenerate().Content[0].Text = "accepted-second-video"
 	second, err := svc.SubmitScenarioJob(localVideoIntentContext(context.Background()), secondRequest)
 	if err != nil {
 		t.Fatalf("SubmitScenarioJob(second): %v", err)
@@ -521,7 +515,6 @@ func TestLocalVideoJobsRemainSerializedThroughMediaAndTerminalPublication(t *tes
 	firstRequest := localVideoJobRequestForTest(64, 64, 5)
 	firstRequest.Head.AppId = "app.video.full-job-first"
 	firstRequest.GetSpec().GetVideoGenerate().Prompt = "full-job-first-video"
-	firstRequest.GetSpec().GetVideoGenerate().Content[0].Text = "full-job-first-video"
 	first, err := svc.SubmitScenarioJob(localVideoIntentContext(context.Background()), firstRequest)
 	if err != nil {
 		t.Fatalf("SubmitScenarioJob(first): %v", err)
@@ -543,7 +536,6 @@ func TestLocalVideoJobsRemainSerializedThroughMediaAndTerminalPublication(t *tes
 	secondRequest := localVideoJobRequestForTest(64, 64, 5)
 	secondRequest.Head.AppId = "app.video.full-job-second"
 	secondRequest.GetSpec().GetVideoGenerate().Prompt = "full-job-second-video"
-	secondRequest.GetSpec().GetVideoGenerate().Content[0].Text = "full-job-second-video"
 	second, err := svc.SubmitScenarioJob(localVideoIntentContext(context.Background()), secondRequest)
 	if err != nil {
 		t.Fatalf("SubmitScenarioJob(second): %v", err)
@@ -678,7 +670,7 @@ func TestLocalVideoDurationReachesPlanAndArtifactMetadata(t *testing.T) {
 	request := localVideoJobRequestForTest(64, 64, 5)
 	options := request.GetSpec().GetVideoGenerate().GetOptions()
 	options.Frames = nil
-	options.DurationSec = testInt32(2)
+	options.DurationSeconds = testInt32(2)
 	response, err := svc.SubmitScenarioJob(localVideoIntentContext(scenarioJobUserContext("app.local", "user-duration")), request)
 	if err != nil {
 		t.Fatalf("SubmitScenarioJob: %v", err)
@@ -759,12 +751,12 @@ func TestLocalVideoInvocationPreservesAudioControlPresence(t *testing.T) {
 	request := localVideoJobRequestForTest(64, 64, 5)
 	spec := request.GetSpec().GetVideoGenerate()
 	spec.Options.GenerateAudio = nil
-	absent, err := svc.resolveLocalVideoInvocationRequest(context.Background(), request.GetHead(), spec)
+	absent, _, err := svc.resolveLocalVideoInvocationRequest(context.Background(), request.GetHead(), spec)
 	if err != nil || absent.GenerateAudio != nil {
 		t.Fatalf("absent audio control was changed: value=%v err=%v", absent.GenerateAudio, err)
 	}
 	spec.Options.GenerateAudio = testBool(false)
-	explicit, err := svc.resolveLocalVideoInvocationRequest(context.Background(), request.GetHead(), spec)
+	explicit, _, err := svc.resolveLocalVideoInvocationRequest(context.Background(), request.GetHead(), spec)
 	if err != nil || explicit.GenerateAudio == nil || *explicit.GenerateAudio {
 		t.Fatalf("explicit audio opt-out was lost: value=%v err=%v", explicit.GenerateAudio, err)
 	}
@@ -801,7 +793,7 @@ func TestLocalVideoAdmissionRejectsBeforeJobOrHostDispatch(t *testing.T) {
 			req.Spec.GetVideoGenerate().Options.ServiceTier = "priority"
 		}, reason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED},
 		{name: "execution expiry", mutate: func(req *runtimev1.SubmitScenarioJobRequest, _ *localexecution.SelectedLocalExecution) {
-			req.Spec.GetVideoGenerate().Options.ExecutionExpiresAfterSec = 60
+			req.Spec.GetVideoGenerate().Options.ExecutionExpiresAfterSeconds = 60
 		}, reason: runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED},
 		{name: "missing slot", mutate: func(_ *runtimev1.SubmitScenarioJobRequest, selected *localexecution.SelectedLocalExecution) {
 			selected.ExactBindings = selected.ExactBindings[:len(selected.ExactBindings)-1]
@@ -809,14 +801,14 @@ func TestLocalVideoAdmissionRejectsBeforeJobOrHostDispatch(t *testing.T) {
 		{name: "multiple images", mutate: func(req *runtimev1.SubmitScenarioJobRequest, _ *localexecution.SelectedLocalExecution) {
 			spec := req.Spec.GetVideoGenerate()
 			spec.Mode = runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE
-			spec.Content = append(spec.Content,
-				&runtimev1.VideoContentItem{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_IMAGE_URL, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE, ImageUrl: &runtimev1.VideoContentImageURL{Url: "artifact-a"}},
-				&runtimev1.VideoContentItem{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_IMAGE_URL, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE, ImageUrl: &runtimev1.VideoContentImageURL{Url: "artifact-b"}},
+			spec.Inputs = append(spec.Inputs,
+				mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.invalid/a.png"),
+				mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "https://example.invalid/b.png"),
 			)
 		}, reason: runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED},
 		{name: "video reference", mutate: func(req *runtimev1.SubmitScenarioJobRequest, _ *localexecution.SelectedLocalExecution) {
-			req.Spec.GetVideoGenerate().Content = append(req.Spec.GetVideoGenerate().Content,
-				&runtimev1.VideoContentItem{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_VIDEO_URL, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_VIDEO, VideoUrl: &runtimev1.VideoContentVideoURL{Url: "artifact-video"}})
+			req.Spec.GetVideoGenerate().Inputs = append(req.Spec.GetVideoGenerate().Inputs,
+				mediaInputHTTPS(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_VIDEO, "https://example.invalid/v.mp4"))
 		}, reason: runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED},
 	}
 	for _, test := range tests {
@@ -1048,8 +1040,8 @@ func localVideoJobRequestForTest(width int, height int, frames int32) *runtimev1
 		Head: &runtimev1.ScenarioRequestHead{AppId: "app.local"}, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
 		ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
-			Prompt: prompt, Mode: runtimev1.VideoMode_VIDEO_MODE_T2V,
-			Content: []*runtimev1.VideoContentItem{{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT, Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT, Text: prompt}},
+			Prompt:  prompt,
+			Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
 			Options: &runtimev1.VideoGenerationOptions{Resolution: fmt.Sprintf("%dx%d", width, height), Frames: testInt32(frames), Fps: testInt32(24), GenerateAudio: testBool(true)},
 		}}},
 	}

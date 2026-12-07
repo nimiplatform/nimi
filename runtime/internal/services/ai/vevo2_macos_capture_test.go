@@ -20,8 +20,8 @@ func TestMacVeVo2AssemblySurvivesCaptureIdentityAndReconstruction(t *testing.T) 
 		RecipeRevision: "test-revision", CapabilityContract: capabilitydriver.VoiceConvertCapabilityContract, Requirements: requirements,
 		DriverIdentity: (&capabilitydriver.Identity{ImplementationID: capabilitydriver.VeVo2ImplementationID, DriverID: capabilitydriver.VeVo2DriverID, DriverDialect: capabilitydriver.VeVo2DriverDialect}).Proto(),
 		ExactBindings: []localexecution.ExactBinding{{RequirementID: capabilitydriver.VeVo2RequirementID,
-			RequirementRole: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN, ModelAssetID: "exact-vevo2",
-			VerifiedContentID: capabilitydriver.VeVo2VerifiedContentID, EntrySHA256: strings.TrimPrefix(capabilitydriver.VeVo2VerifiedContentID, "sha256:"),
+			RequirementRole: capabilitydriver.LocalCapabilityRequirementRoleMain, ModelAssetID: "exact-vevo2",
+			VerifiedContentID: "sha256:" + strings.Repeat("5", 64), EntrySHA256: strings.Repeat("5", 64),
 			AbsolutePath: filepath.Join(root, "vevo2.gguf"), DeclaredFiles: []string{"vevo2.gguf"}}},
 		ExactDependencySources: []localexecution.ExactDependencySource{{DependencyFamily: "native-engine-package.audio-cpp", DependencyID: "audio.cpp.package",
 			ConsumerScope: "audio.cpp.vevo2.cpu", Version: "release-0.9.6@04a37f2e80ff2dbcdd84cc67848a970bd02a73e0", SelectedSourceRecordID: "mac-native",
@@ -33,7 +33,10 @@ func TestMacVeVo2AssemblySurvivesCaptureIdentityAndReconstruction(t *testing.T) 
 	plan, err := driver.PlanVoiceConvertInvocation(capabilitydriver.VoiceConvertInvocationInput{LoadoutID: selected.LoadoutID, RecipeID: selected.RecipeID,
 		ExactBindings: projectInvocationExactBindings(selected.ExactBindings), Package: pkg,
 		Request: &runtimev1.AudioVoiceConvertScenarioSpec{SourceKind: runtimev1.VoiceConvertSourceKind_VOICE_CONVERT_SOURCE_KIND_SINGING,
-			SourceVocal: &runtimev1.MusicAudioInput{ArtifactId: "owned-singing"}, TargetVoice: &runtimev1.VoiceConvertTargetVoice{Target: &runtimev1.VoiceConvertTargetVoice_ReferenceAudio{ReferenceAudio: &runtimev1.MusicAudioInput{ArtifactId: "owned-reference"}}}},
+			Inputs: []*runtimev1.MediaInputItem{
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "owned-singing"),
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_AUDIO, "owned-reference"),
+			}},
 		SourceInfo: &runtimev1.LocalAppAudioInfo{SampleRateHz: 44100, Channels: 2, FrameCount: 352800},
 		TargetInfo: &runtimev1.LocalAppAudioInfo{SampleRateHz: 24000, Channels: 1, FrameCount: 67200},
 		StagingDir: root, SourcePath: filepath.Join(root, "source.wav"), TargetPath: filepath.Join(root, "target.wav")})

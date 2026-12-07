@@ -2,8 +2,10 @@ package ai
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/png"
+	"strings"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -25,7 +27,11 @@ func TestLumaUniImagePublicCaptureAndRestoration(t *testing.T) {
 	putImageArtifactRecordForTest(t, f.service, "source", owner, "image/png", b.Bytes())
 	putImageArtifactRecordForTest(t, f.service, "foreign", foreign, "image/png", b.Bytes())
 	request := func(id string) *runtimev1.SubmitLocalAppScenarioJobRequest {
-		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "edit cup", ReferenceImageArtifactId: id, OutputFormat: "jpeg"}}}
+		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+			Prompt:       "edit cup",
+			Inputs:       []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, id)},
+			OutputFormat: "jpeg",
+		}}}
 	}
 	if _, err := f.service.SubmitLocalAppScenarioJob(ctx, request("foreign")); err == nil {
 		t.Fatal("foreign source accepted")
@@ -42,11 +48,17 @@ func TestLumaUniImagePublicCaptureAndRestoration(t *testing.T) {
 	<-host.started
 	id := response.GetJob().GetJobId()
 	assembly, ok := f.service.scenarioJobs.cloudResolvedAssembly(id)
-	if !ok || assembly.ImageReference == nil {
+	refs := cloudInputsForSlot(assembly, cloudSlotImageReference)
+	if !ok || len(refs) != 1 || refs[0].CustodyBodyID == "" {
 		t.Fatal("source not captured")
 	}
-	if got := readCapturedJobBodyBytesForTest(t, f.service, id, assembly.ImageReference); !bytes.Equal(got, b.Bytes()) {
-		t.Fatal("source body custody mismatch")
+	media, err := f.service.openResolvedAssemblyMedia(id, "cloud", assembly.Inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotBytes, err := media.Bytes(context.Background(), refs[0])
+	if err != nil || !bytes.Equal(gotBytes, b.Bytes()) {
+		t.Fatal("source bytes mismatch", err)
 	}
 	if err = validateCloudResolvedAssembly(assembly); err != nil {
 		t.Fatal(err)
@@ -55,7 +67,15 @@ func TestLumaUniImagePublicCaptureAndRestoration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	changed.ImageReference.SHA256 = "0000"
+	changed.Inputs[0].SHA256 = strings.Repeat("0", 64)
+	tamperedMedia, err := f.service.openResolvedAssemblyMedia(id, "cloud", changed.Inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tamperedMedia.Bytes(context.Background(), changed.Inputs[0]); err == nil {
+		t.Fatal("altered capture digest restored")
+	}
+	changed.Inputs[0].ArtifactID = "tampered-source"
 	if err = validateCloudResolvedAssembly(changed); err == nil {
 		t.Fatal("altered capture restored")
 	}

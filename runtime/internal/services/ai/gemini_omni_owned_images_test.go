@@ -15,11 +15,9 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestGeminiOmniPublicOwnedImagesCaptureOrderAndRejectForeignOwners(t *testing.T) {
@@ -27,6 +25,7 @@ func TestGeminiOmniPublicOwnedImagesCaptureOrderAndRejectForeignOwners(t *testin
 		t.Run(mode.String(), func(t *testing.T) {
 			var creates atomic.Int32
 			expected := []string{}
+			var endpoint string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == http.MethodDelete {
 					w.WriteHeader(200)
@@ -54,13 +53,13 @@ func TestGeminiOmniPublicOwnedImagesCaptureOrderAndRejectForeignOwners(t *testin
 					}
 				}
 				w.Header().Set("Content-Type", "application/json")
-				_ = json.NewEncoder(w).Encode(map[string]any{"id": "v1_owned", "object": "interaction", "model": capabilitydriver.GeminiOmniVideoModel, "status": "completed",
-					"steps": []any{map[string]any{"type": "model_output", "content": []any{map[string]any{"type": "video", "mime_type": "video/mp4", "uri": "https://generativelanguage.googleapis.com/v1beta/files/ownedvideo:download?alt=media"}}}}})
+				_ = json.NewEncoder(w).Encode(map[string]any{"id": "v1_owned", "object": "interaction", "model": "gemini-omni-1.1-flash", "status": "completed",
+					"steps": []any{map[string]any{"type": "model_output", "content": []any{map[string]any{"type": "video", "mime_type": "video/mp4", "uri": endpoint + "/v1beta/files/ownedvideo:download?alt=media"}}}}})
 			}))
 			defer server.Close()
-			f := newManagedCloudScenarioTestFixture(t, "gemini", capabilitydriver.GeminiOmniVideoModel, server.URL, Config{AllowLoopbackEndpoint: true})
-			target, _ := structpb.NewStruct(map[string]any{"provider": "gemini", "providerModelId": capabilitydriver.GeminiOmniVideoModel, "remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId()})
-			intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.video.generate.gemini", DriverId: "nimi.runtime.driver.gemini", DriverDialect: "provider/media-v1"}, ProviderModelTarget: target}}}
+			endpoint = server.URL
+			f := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-omni-1.1-flash", server.URL, Config{AllowLoopbackEndpoint: true})
+			intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: cloudModelTargetForDescriptor(f.descriptor, "video.generate")}}}
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.omni", intent)); err != nil {
 				t.Fatal(err)
 			}
@@ -69,18 +68,18 @@ func TestGeminiOmniPublicOwnedImagesCaptureOrderAndRejectForeignOwners(t *testin
 			}
 			submit := decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit, "omni-subject")
 			upload := decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload, "omni-subject")
-			imageItem := func(id string, role runtimev1.VideoContentRole) *runtimev1.VideoContentItem {
-				return &runtimev1.VideoContentItem{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF, Role: role, ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: id}}
+			imageItem := func(id string, role runtimev1.MediaInputRole) *runtimev1.MediaInputItem {
+				return mediaInputArtifact(role, runtimev1.MediaKind_MEDIA_KIND_IMAGE, id)
 			}
-			request := func(mode runtimev1.VideoMode, items []*runtimev1.VideoContentItem) *runtimev1.SubmitLocalAppScenarioJobRequest {
-				return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.LocalAppVideoGenerateJobSpec{Mode: mode, Prompt: "Animate the images.", Content: items, Options: &runtimev1.LocalAppVideoGenerationOptions{DurationSec: testInt32(3), Resolution: "720p"}}}}
+			request := func(mode runtimev1.VideoMode, items []*runtimev1.MediaInputItem) *runtimev1.SubmitLocalAppScenarioJobRequest {
+				return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: mode, Prompt: "Animate the images.", Inputs: items, Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(3), Resolution: "720p"}}}}
 			}
 			foreign, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload, "foreign-subject"), &runtimev1.UploadLocalAppArtifactRequest{Bytes: l1CarrierPNGBytes(t), MimeType: "image/png"})
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, id := range []string{"artifact_missing", foreign.ArtifactId} {
-				_, err := f.service.SubmitLocalAppScenarioJob(submit, request(runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME, []*runtimev1.VideoContentItem{imageItem(id, runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME)}))
+				_, err := f.service.SubmitLocalAppScenarioJob(submit, request(runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME, []*runtimev1.MediaInputItem{imageItem(id, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME)}))
 				if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_ARTIFACT_FORBIDDEN {
 					t.Fatalf("owner boundary reason=%v err=%v", reason, err)
 				}
@@ -92,7 +91,7 @@ func TestGeminiOmniPublicOwnedImagesCaptureOrderAndRejectForeignOwners(t *testin
 			if mode == runtimev1.VideoMode_VIDEO_MODE_I2V_REFERENCE {
 				count = 6
 			}
-			var content []*runtimev1.VideoContentItem
+			var content []*runtimev1.MediaInputItem
 			for i := 0; i < count; i++ {
 				picture := image.NewRGBA(image.Rect(0, 0, 2, 2))
 				picture.Set(0, 0, color.RGBA{R: uint8(i * 30), B: 200, A: 255})
@@ -105,11 +104,11 @@ func TestGeminiOmniPublicOwnedImagesCaptureOrderAndRejectForeignOwners(t *testin
 					t.Fatal(err)
 				}
 				expected = append(expected, base64.StdEncoding.EncodeToString(encoded.Bytes()))
-				role := runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE
+				role := runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE
 				if mode == runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST {
-					role = runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME
+					role = runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME
 					if i == 1 {
-						role = runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_LAST_FRAME
+						role = runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_LAST_FRAME
 					}
 				}
 				content = append(content, imageItem(asset.ArtifactId, role))
@@ -136,8 +135,8 @@ func TestGeminiOmniPublicOwnedImagesCaptureOrderAndRejectForeignOwners(t *testin
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, ref := range cloned.VideoMediaReferences {
-				if err := f.service.runtimeArtifacts.Delete(ref.Reference.ArtifactID); err != nil {
+			for _, ref := range cloudInputsForSlot(cloned, cloudSlotVideoMediaReference) {
+				if err := f.service.runtimeArtifacts.Delete(ref.ArtifactID); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -146,7 +145,7 @@ func TestGeminiOmniPublicOwnedImagesCaptureOrderAndRejectForeignOwners(t *testin
 				t.Fatal("captured images reread current inventory", err)
 			}
 			captured.release()
-			cloned.VideoMediaReferences[0].ContentIndex++
+			cloned.Inputs[0].Attributes["content_index"] = "99"
 			if err := validateCloudResolvedAssembly(cloned); err == nil {
 				t.Fatal("changed captured image position accepted")
 			}

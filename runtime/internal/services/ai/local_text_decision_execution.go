@@ -189,7 +189,7 @@ func decisionPlanFromResolvedAssembly(assembly *localResolvedAssembly) (*capabil
 	if assembly == nil || assembly.LoadPlan.Kind != "decide" || assembly.LoadPlan.Decision == nil || assembly.CapabilityContract != capabilitydriver.TextDecideContract ||
 		assembly.Request.Kind != capabilitydriver.TextDecideContract || assembly.DriverIdentity.DriverID != capabilitydriver.LayaDriverID ||
 		assembly.DriverIdentity.ImplementationID != capabilitydriver.LayaImplementationID || assembly.DriverIdentity.DriverDialect != capabilitydriver.LayaDriverDialect ||
-		len(assembly.RecipeCustody) != 0 || len(assembly.Request.BinaryInput) != 0 || len(assembly.Request.ReferenceInput) != 0 || len(assembly.AdmittedFeatures) != 0 {
+		len(assembly.RecipeCustody) != 0 || len(assembly.Inputs) != 0 || len(assembly.AdmittedFeatures) != 0 {
 		return nil, fmt.Errorf("captured decision assembly is incomplete")
 	}
 	request := &runtimev1.TextDecideScenarioSpec{}

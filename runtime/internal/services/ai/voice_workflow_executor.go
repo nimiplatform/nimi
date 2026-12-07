@@ -2,9 +2,7 @@ package ai
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 
@@ -17,45 +15,63 @@ import (
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-// voiceWorkflowExecutionResult captures the output from a voice workflow adapter.
-type voiceWorkflowExecutionResult struct {
-	ProviderJobID    string
-	ProviderVoiceRef string
-	Metadata         map[string]any
-	Usage            *runtimev1.UsageStats
-}
-
-func voiceWorkflowFailureMetadata(err error, reasonCode runtimev1.ReasonCode, contextValues map[string]any) *structpb.Struct {
-	values := map[string]any{
-		"failure_stage": "voice_workflow_execution",
-	}
-	if metadata := scenarioJobReasonMetadata(err, reasonCode); metadata != nil {
-		for key, value := range metadata.AsMap() {
-			values[key] = value
-		}
-	}
-	for key, value := range contextValues {
-		values[key] = value
-	}
-	return structFromMap(values)
-}
-
 const maxVoiceWorkflowReferenceAudioBytes = 20 * 1024 * 1024
+
+func voiceCreateAudioInputItem(creation *runtimev1.VoiceCreateScenarioSpec) (*runtimev1.MediaInputItem, bool, error) {
+	if creation == nil || len(creation.GetInputs()) == 0 {
+		return nil, false, nil
+	}
+	if len(creation.GetInputs()) != 1 {
+		return nil, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+	}
+	item := creation.GetInputs()[0]
+	if item == nil {
+		return nil, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+	}
+	if item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED &&
+		item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_AUDIO {
+		return nil, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+	}
+	switch item.GetRole() {
+	case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_UNSPECIFIED,
+		runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE,
+		runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE:
+	default:
+		return nil, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+	}
+	ref := item.GetRef()
+	if ref == nil {
+		return nil, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+	}
+	rawArtID := ref.GetArtifactId()
+	artID := strings.TrimSpace(rawArtID)
+	rawURL := strings.TrimSpace(ref.GetHttpsUrl())
+	if (artID != "") == (rawURL != "") {
+		return nil, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+	}
+	if artID != "" && artID != rawArtID {
+		return nil, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
+	}
+	return item, true, nil
+}
 
 func workflowTypeFromScenarioSpec(spec *runtimev1.ScenarioSpec) string {
 	if spec == nil || spec.GetVoiceCreate() == nil {
 		return ""
 	}
-	switch spec.GetVoiceCreate().GetSource().(type) {
+	creation := spec.GetVoiceCreate()
+	switch creation.GetSource().(type) {
 	case *runtimev1.VoiceCreateScenarioSpec_ReferenceAudio:
 		return "reference_audio"
 	case *runtimev1.VoiceCreateScenarioSpec_TextDescription:
 		return "text_description"
 	default:
+		if len(creation.GetInputs()) > 0 {
+			return "reference_audio"
+		}
 		return ""
 	}
 }
@@ -71,27 +87,33 @@ func validateVoiceWorkflowSpec(scenarioType runtimev1.ScenarioType, spec *runtim
 		if input == nil {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
 		}
-		hasBytes := len(input.GetReferenceAudioBytes()) > 0
-		hasURI := strings.TrimSpace(input.GetReferenceAudioUri()) != ""
-		if hasBytes == hasURI {
-			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+		_, hasInput, err := voiceCreateAudioInputItem(creation)
+		if err != nil {
+			return err
 		}
-		if hasBytes && (len(input.GetReferenceAudioBytes()) > maxVoiceWorkflowReferenceAudioBytes || strings.TrimSpace(input.GetReferenceAudioMime()) == "") {
+		if !hasInput {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
 		}
 		return nil
 	case *runtimev1.VoiceCreateScenarioSpec_TextDescription:
+		if len(creation.GetInputs()) > 0 {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+		}
 		input := source.TextDescription
 		if input == nil || (strings.TrimSpace(input.GetInstructionText()) == "" && strings.TrimSpace(input.GetPreviewText()) == "") {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
 		}
 		return nil
 	default:
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+		_, hasInput, err := voiceCreateAudioInputItem(creation)
+		if err != nil || !hasInput {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
+		}
+		return nil
 	}
 }
 
-func (s *Service) resolveVoiceWorkflow(ctx context.Context, providerType string, modelResolved string, workflowType string) (catalog.ResolveVoiceWorkflowResult, error) {
+func (s *Service) resolveVoiceWorkflow(_ context.Context, providerType string, modelResolved string, workflowType string) (catalog.ResolveVoiceWorkflowResult, error) {
 	if s == nil || s.speechCatalog == nil {
 		return catalog.ResolveVoiceWorkflowResult{}, catalog.ErrVoiceWorkflowUnsupported
 	}
@@ -99,7 +121,7 @@ func (s *Service) resolveVoiceWorkflow(ctx context.Context, providerType string,
 	if provider == "" {
 		return catalog.ResolveVoiceWorkflowResult{}, catalog.ErrVoiceWorkflowUnsupported
 	}
-	return s.speechCatalog.ResolveVoiceWorkflowForSubject(catalogSubjectUserIDFromContext(ctx), provider, modelResolved, workflowType)
+	return s.speechCatalog.ResolveVoiceWorkflow(provider, modelResolved, workflowType)
 }
 
 func (s *Service) executeCapturedVoiceWorkflowJob(
@@ -138,7 +160,7 @@ func (s *Service) executeCapturedVoiceWorkflowJob(
 	resolution := effective.resolution
 	assetDraft := newVoiceAssetDraft(&voiceWorkflowSubmitInput{
 		Head: job.GetHead(), ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE, Spec: effective.request.GetSpec(),
-		ModelResolved: job.GetModelResolved(), Provider: resolution.Provider, WorkflowModelID: resolution.WorkflowModelID,
+		ModelResolved: job.GetModelResolved(), TargetModelID: assembly.TargetSynthesisModelID, Provider: resolution.Provider, WorkflowModelID: resolution.WorkflowModelID,
 		WorkflowFamily: resolution.WorkflowFamily, OutputPersistence: resolution.OutputPersistence,
 		HandlePolicyID: resolution.HandlePolicyID, HandlePersistence: resolution.HandlePolicyPersistence,
 		HandleScope: resolution.HandlePolicyScope, HandleDefaultTTL: resolution.HandlePolicyDefaultTTL,
@@ -171,7 +193,7 @@ func (s *Service) executeCapturedVoiceWorkflowJob(
 	}
 	binding := &voiceAssetCloudBinding{
 		CapabilityContract: effective.target.CapabilityContract(), Implementation: effective.implementation,
-		ProviderModelTarget: effective.rawTarget, ConnectorID: effective.connector.ConnectorID,
+		CloudTarget: effective.cloudTarget, ConnectorID: effective.connector.ConnectorID,
 	}
 	result, err := s.executeCapturedCloudVoiceWorkflow(ctx, effective)
 	budget.stop()
@@ -193,39 +215,42 @@ func (s *Service) executeCapturedVoiceWorkflowJob(
 		}
 		assetDraft.ExpiresAt = proto.Clone(result.ExpiresAt).(*timestamppb.Timestamp)
 	}
-	if result.Metadata == nil {
-		result.Metadata = map[string]any{}
+	resultMeta := map[string]any{}
+	if result.Metadata != nil {
+		for k, v := range result.Metadata.AsMap() {
+			resultMeta[k] = v
+		}
 	}
-	result.Metadata["voice_asset_id"] = assetDraft.GetVoiceAssetId()
-	result.Metadata["workflow_model_id"] = resolution.WorkflowModelID
-	result.Metadata["creation_source"] = resolution.WorkflowType
+	resultMeta["voice_asset_id"] = assetDraft.GetVoiceAssetId()
+	resultMeta["workflow_model_id"] = resolution.WorkflowModelID
+	resultMeta["creation_source"] = resolution.WorkflowType
 	if strings.TrimSpace(resolution.WorkflowFamily) != "" {
-		result.Metadata["workflow_family"] = strings.TrimSpace(resolution.WorkflowFamily)
+		resultMeta["workflow_family"] = strings.TrimSpace(resolution.WorkflowFamily)
 	}
 	if strings.TrimSpace(resolution.HandlePolicyID) != "" {
-		result.Metadata["voice_handle_policy_id"] = strings.TrimSpace(resolution.HandlePolicyID)
+		resultMeta["voice_handle_policy_id"] = strings.TrimSpace(resolution.HandlePolicyID)
 	}
 	if strings.TrimSpace(resolution.HandlePolicyPersistence) != "" {
-		result.Metadata["voice_handle_policy_persistence"] = strings.TrimSpace(resolution.HandlePolicyPersistence)
+		resultMeta["voice_handle_policy_persistence"] = strings.TrimSpace(resolution.HandlePolicyPersistence)
 	}
 	if strings.TrimSpace(resolution.HandlePolicyScope) != "" {
-		result.Metadata["voice_handle_policy_scope"] = strings.TrimSpace(resolution.HandlePolicyScope)
+		resultMeta["voice_handle_policy_scope"] = strings.TrimSpace(resolution.HandlePolicyScope)
 	}
 	if strings.TrimSpace(resolution.HandlePolicyDefaultTTL) != "" {
-		result.Metadata["voice_handle_policy_default_ttl"] = strings.TrimSpace(resolution.HandlePolicyDefaultTTL)
+		resultMeta["voice_handle_policy_default_ttl"] = strings.TrimSpace(resolution.HandlePolicyDefaultTTL)
 	}
 	if strings.TrimSpace(resolution.HandlePolicyDeleteSemantics) != "" {
-		result.Metadata["voice_handle_policy_delete_semantics"] = strings.TrimSpace(resolution.HandlePolicyDeleteSemantics)
+		resultMeta["voice_handle_policy_delete_semantics"] = strings.TrimSpace(resolution.HandlePolicyDeleteSemantics)
 	}
 	if resolution.RuntimeReconciliationRequired {
-		result.Metadata["voice_handle_policy_runtime_reconciliation_required"] = true
+		resultMeta["voice_handle_policy_runtime_reconciliation_required"] = true
 	}
 	// Provider polling identities remain private to Remote Host. The public
 	// workflow state machine is keyed only by the Runtime voice job id.
 	var previewArtifacts []*runtimev1.ScenarioArtifact
 	if len(result.PreviewAudio) > 0 {
 		preview := nimillm.BinaryArtifact(result.PreviewMime, result.PreviewAudio, nil)
-		staged, stageErr := s.stageFiniteMediaBodies(ctx, jobID, job.GetHead(), previewSlots, capabilitydriver.CloudMediaResult{Artifacts: []*runtimev1.ScenarioArtifact{preview}})
+		staged, stageErr := s.stageFiniteMediaBodies(ctx, jobID, job.GetHead(), previewSlots, finiteMediaResult{Artifacts: []*runtimev1.ScenarioArtifact{preview}})
 		if stageErr != nil {
 			s.finishVoiceWorkflowJobFailure(ctx, jobID, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 			return
@@ -238,12 +263,12 @@ func (s *Service) executeCapturedVoiceWorkflowJob(
 		}
 	}
 	var transitionErr error
-	_, published := s.voiceAssets.publishResult(assetDraft, effective.voiceTarget, binding, result.ProviderVoiceRef, result.Metadata, func(asset *runtimev1.VoiceAsset, reference *runtimev1.VoiceReference) bool {
+	_, published := s.voiceAssets.publishResult(assetDraft, effective.voiceTarget, binding, result.ProviderVoiceRef, resultMeta, func(asset *runtimev1.VoiceAsset, reference *runtimev1.VoiceReference) bool {
 		_, committed, err := s.transitionVoiceScenarioJobCompleted(jobID, asset, reference, func(job *runtimev1.ScenarioJob) {
 			job.ProviderJobId = ""
 			job.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 			job.ReasonDetail = ""
-			job.ReasonMetadata = nil
+			job.Diagnostic = nil
 			job.Usage = result.Usage
 			job.Artifacts = cloneScenarioArtifacts(previewArtifacts)
 			job.ProgressPercent = 100
@@ -287,56 +312,8 @@ func (s *Service) finishVoiceWorkflowJobFailure(ctx context.Context, jobID strin
 	_, _, _ = s.transitionScenarioJob(jobID, statusValue, eventType, func(job *runtimev1.ScenarioJob) {
 		job.ReasonCode = reasonCode
 		job.ReasonDetail = sanitizeScenarioJobReasonDetail(err, reasonCode)
-		job.ReasonMetadata = voiceWorkflowFailureMetadata(err, reasonCode, nil)
+		job.Diagnostic = scenarioJobDiagnostic(err, reasonCode)
 	})
-}
-
-// buildVoiceWorkflowPayload builds a provider-agnostic payload from the scenario request.
-func buildVoiceWorkflowPayload(
-	req *runtimev1.SubmitScenarioJobRequest,
-	resolution catalog.ResolveVoiceWorkflowResult,
-	extPayload map[string]any,
-) map[string]any {
-	payload := map[string]any{
-		"workflow_model_id": strings.TrimSpace(resolution.WorkflowModelID),
-		"creation_source":   strings.TrimSpace(resolution.WorkflowType),
-	}
-	if len(extPayload) > 0 {
-		payload["extensions"] = extPayload
-	}
-	creation := req.GetSpec().GetVoiceCreate()
-	if creation == nil {
-		return payload
-	}
-	payload["target_model_id"] = normalizeVoiceWorkflowTargetModelID(creation.GetTargetModelId(), resolution)
-	switch source := creation.GetSource().(type) {
-	case *runtimev1.VoiceCreateScenarioSpec_ReferenceAudio:
-		input := source.ReferenceAudio
-		inputPayload := map[string]any{
-			"reference_audio_uri":  strings.TrimSpace(input.GetReferenceAudioUri()),
-			"reference_audio_mime": strings.TrimSpace(input.GetReferenceAudioMime()),
-			"language_hints":       append([]string(nil), input.GetLanguageHints()...),
-			"preferred_name":       resolveVoiceWorkflowPreferredName(req),
-			"text":                 strings.TrimSpace(input.GetText()),
-		}
-		if len(input.GetReferenceAudioBytes()) > 0 {
-			inputPayload["reference_audio_base64"] = base64.StdEncoding.EncodeToString(input.GetReferenceAudioBytes())
-		}
-		payload["input"] = inputPayload
-	case *runtimev1.VoiceCreateScenarioSpec_TextDescription:
-		input := source.TextDescription
-		preferredName := strings.TrimSpace(input.GetPreferredName())
-		if preferredName == "" {
-			preferredName = resolveVoiceWorkflowPreferredName(req)
-		}
-		payload["input"] = map[string]any{
-			"instruction_text": strings.TrimSpace(input.GetInstructionText()),
-			"preview_text":     strings.TrimSpace(input.GetPreviewText()),
-			"language":         strings.TrimSpace(input.GetLanguage()),
-			"preferred_name":   preferredName,
-		}
-	}
-	return payload
 }
 
 func normalizeVoiceWorkflowTargetModelID(targetModelID string, resolution catalog.ResolveVoiceWorkflowResult) string {
@@ -358,6 +335,7 @@ func normalizeVoiceWorkflowTargetModelID(targetModelID string, resolution catalo
 func validateVoiceWorkflowRequestAgainstMetadata(
 	req *runtimev1.SubmitScenarioJobRequest,
 	resolution catalog.ResolveVoiceWorkflowResult,
+	staged ...pendingJobBodyInput,
 ) error {
 	options := resolution.RequestOptions
 	if options == nil {
@@ -373,15 +351,29 @@ func validateVoiceWorkflowRequestAgainstMetadata(
 		if input == nil {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_VOICE_INPUT_INVALID)
 		}
-		if len(input.GetReferenceAudioBytes()) > 0 {
+		hasArtifact := false
+		bytesMIME := ""
+		hasURI := false
+		for _, item := range staged {
+			switch item.input.SourceKind {
+			case "artifact":
+				hasArtifact = true
+				if strings.TrimSpace(item.input.MIMEType) != "" {
+					bytesMIME = item.input.MIMEType
+				}
+			case "https_url":
+				hasURI = true
+			}
+		}
+		if hasArtifact {
 			if options.ReferenceAudioBytesInput == nil || !*options.ReferenceAudioBytesInput {
 				return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 			}
-			if err := validateVoiceWorkflowReferenceAudioMIME(input.GetReferenceAudioMime(), options.AllowedReferenceAudioMimeTypes); err != nil {
+			if err := validateVoiceWorkflowReferenceAudioMIME(bytesMIME, options.AllowedReferenceAudioMimeTypes); err != nil {
 				return err
 			}
 		}
-		if strings.TrimSpace(input.GetReferenceAudioUri()) != "" && (options.ReferenceAudioURIInput == nil || !*options.ReferenceAudioURIInput) {
+		if hasURI && (options.ReferenceAudioURIInput == nil || !*options.ReferenceAudioURIInput) {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 		}
 		if voiceWorkflowFieldModeRequired(options.TextPromptMode) && strings.TrimSpace(input.GetText()) == "" {
@@ -423,45 +415,6 @@ func validateVoiceWorkflowReferenceAudioMIME(mimeType string, allowed []string) 
 
 func voiceWorkflowFieldModeRequired(mode string) bool {
 	return strings.EqualFold(strings.TrimSpace(mode), "required")
-}
-
-func voiceWorkflowInputSummary(req *runtimev1.SubmitScenarioJobRequest) string {
-	if req == nil || req.GetSpec() == nil {
-		return ""
-	}
-	creation := req.GetSpec().GetVoiceCreate()
-	if creation == nil {
-		return ""
-	}
-	switch source := creation.GetSource().(type) {
-	case *runtimev1.VoiceCreateScenarioSpec_ReferenceAudio:
-		input := source.ReferenceAudio
-		if input == nil {
-			return ""
-		}
-		return strings.Join([]string{
-			strings.TrimSpace(creation.GetTargetModelId()),
-			strings.TrimSpace(input.GetReferenceAudioUri()),
-			fmt.Sprintf("%d", len(input.GetReferenceAudioBytes())),
-			strings.TrimSpace(input.GetText()),
-			strings.Join(input.GetLanguageHints(), ","),
-			strings.TrimSpace(input.GetPreferredName()),
-		}, "|")
-	case *runtimev1.VoiceCreateScenarioSpec_TextDescription:
-		input := source.TextDescription
-		if input == nil {
-			return ""
-		}
-		return strings.Join([]string{
-			strings.TrimSpace(creation.GetTargetModelId()),
-			strings.TrimSpace(input.GetInstructionText()),
-			strings.TrimSpace(input.GetPreviewText()),
-			strings.TrimSpace(input.GetLanguage()),
-			strings.TrimSpace(input.GetPreferredName()),
-		}, "|")
-	default:
-		return ""
-	}
 }
 
 func resolveVoiceWorkflowPreferredName(req *runtimev1.SubmitScenarioJobRequest) string {

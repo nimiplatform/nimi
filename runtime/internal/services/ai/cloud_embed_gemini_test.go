@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -29,16 +29,12 @@ func TestCloudEmbedGeminiNativeProtocolCaptureAndProtectedOutput(t *testing.T) {
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Fatal(err)
 		}
-		cfg := body["embedContentConfig"].(map[string]any)
-		if cfg["autoTruncate"] != false || len(body) != 2 {
-			t.Fatalf("native request shape: %+v", body)
-		}
 		parts := body["content"].(map[string]any)["parts"].([]any)
 		if len(parts) != 1 {
 			t.Fatalf("aggregated input: %+v", parts)
 		}
 		width := 3072
-		if value, ok := cfg["outputDimensionality"]; ok {
+		if value, ok := body["outputDimensionality"]; ok {
 			width = int(value.(float64))
 		}
 		if wrongWidth.Load() {
@@ -52,9 +48,13 @@ func TestCloudEmbedGeminiNativeProtocolCaptureAndProtectedOutput(t *testing.T) {
 	}))
 	defer server.Close()
 	f := newManagedCloudScenarioTestFixture(t, "gemini", "gemini-embedding-2", server.URL+"/v1beta/openai", Config{AllowLoopbackEndpoint: true})
-	target, _ := structpb.NewStruct(map[string]any{"provider": "gemini", "providerModelId": f.descriptor.GetProviderModelId(), "remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId()})
-	config := appAIConfig("app.embed", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.embed", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-		ConnectorRef: f.connectorID, ProviderModelTarget: target, Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "gemini", DriverId: "nimillm", DriverDialect: "gemini"},
+	dimsDefault, err := structpb.NewStruct(map[string]any{"dimensions": 3072})
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := appAIConfig("app.embed", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.embed", Defaults: dimsDefault, Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+		ConnectorRef: f.connectorID,
+		Target:       cloudModelTargetForDescriptor(f.descriptor, "text.embed"),
 	}}})
 	ctx := scenarioJobUserContext("app.embed", "user-001")
 	if err := overwriteAIConfigStoreForTest(ctx, f.service.aiConfigStore, "user-001", config); err != nil {
@@ -122,7 +122,7 @@ func TestCloudEmbedGeminiNativeProtocolCaptureAndProtectedOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if effective.resolvedAssembly.EmbeddingProtocol != capabilitydriver.CloudEmbedProtocolGeminiV1 {
+	if effective.resolvedAssembly.EmbeddingProtocol != nimillm.DialectGeminiEmbed {
 		t.Fatal("native protocol omitted from capture")
 	}
 	if effective.request.GetPurpose() != runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_DOCUMENT {
@@ -131,7 +131,7 @@ func TestCloudEmbedGeminiNativeProtocolCaptureAndProtectedOutput(t *testing.T) {
 	// The protocol identifies different semantics from the old compatible space.
 	parts := cloudEmbeddingSpaceParts(effective)
 	connectorPart := parts[len(parts)-1].(*structpb.Struct)
-	if connectorPart.Fields["embeddingProtocol"].GetStringValue() != "gemini/embed-content/v1" {
+	if connectorPart.Fields["embeddingProtocol"].GetStringValue() != nimillm.DialectGeminiEmbed {
 		t.Fatal("native space omitted protocol identity")
 	}
 	spec.Inputs[0] = "mutated caller"
@@ -149,10 +149,10 @@ func TestCloudEmbedGeminiNativeProtocolCaptureAndProtectedOutput(t *testing.T) {
 	f.service.speechCatalog = nil
 	restored, err := f.service.cloudEmbedEffectiveInputsFromResolvedAssembly(published)
 	f.service.speechCatalog = catalog
-	if err != nil || restored.dimension != 768 || restored.mapped.Protocol() != capabilitydriver.CloudEmbedProtocolGeminiV1 || restored.mapped.Inputs()[0] != "hello" || restored.request.GetPurpose() != runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_DOCUMENT {
+	if err != nil || restored.dimension != 768 || restored.wireDialect != nimillm.DialectGeminiEmbed || restored.request.GetInputs()[0] != "hello" || restored.request.GetPurpose() != runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_DOCUMENT {
 		t.Fatalf("immutable native restore: %+v %v", restored, err)
 	}
-	for _, protocol := range []capabilitydriver.CloudEmbedProtocol{"", "unreviewed/v2", capabilitydriver.CloudEmbedProtocolCompatibleV1} {
+	for _, protocol := range []string{"", "unreviewed/v2", nimillm.DialectOpenAIEmbeddings} {
 		changed, err := cloneCloudResolvedAssembly(published)
 		if err != nil {
 			t.Fatal(err)
@@ -173,7 +173,7 @@ func TestCloudEmbedGeminiNativeProtocolCaptureAndProtectedOutput(t *testing.T) {
 		Operation: accountservice.LocalAppOperationScenarioExecute, AuthorityClass: localappop.AuthorityClassAppAccess,
 		OperationCapability: localappop.AppOperationIDScenarioExecute,
 	})
-	protectedRequest := &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: &runtimev1.LocalAppTextEmbedScenarioSpec{Inputs: []string{"hello"}, Dimensions: proto.Uint32(768)}}}
+	protectedRequest := &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"hello"}, Dimensions: proto.Uint32(768)}}}
 	response, err := f.service.ExecuteLocalAppScenario(protectedCtx, protectedRequest)
 	if err != nil || response.GetTextEmbed().GetUsage().GetInputTokens() != 7 || response.GetTextEmbed().GetSpaceId() != shortSpace {
 		t.Fatalf("protected native output = %+v %v", response, err)

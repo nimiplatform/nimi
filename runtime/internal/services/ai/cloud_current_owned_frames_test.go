@@ -19,7 +19,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestCurrentCloudPublicOwnedFramesCaptureOrderAndRejectForeignOwners(t *testing.T) {
@@ -65,8 +64,7 @@ func TestCurrentCloudPublicOwnedFramesCaptureOrderAndRejectForeignOwners(t *test
 			}))
 			defer server.Close()
 			f := newManagedCloudScenarioTestFixture(t, candidate.provider, candidate.model, server.URL, Config{AllowLoopbackEndpoint: true})
-			target, _ := structpb.NewStruct(map[string]any{"provider": candidate.provider, "providerModelId": candidate.model, "remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId()})
-			intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.video.generate." + candidate.provider, DriverId: "nimi.runtime.driver." + candidate.provider, DriverDialect: "provider/media-v1"}, ProviderModelTarget: target}}}
+			intent := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "video.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: cloudModelTargetForDescriptor(f.descriptor, "video.generate")}}}
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.frame-custody", intent)); err != nil {
 				t.Fatal(err)
 			}
@@ -75,18 +73,18 @@ func TestCurrentCloudPublicOwnedFramesCaptureOrderAndRejectForeignOwners(t *test
 			}
 			submit := decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit, "frame-subject")
 			upload := decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload, "frame-subject")
-			imageItem := func(id string, role runtimev1.VideoContentRole) *runtimev1.VideoContentItem {
-				return &runtimev1.VideoContentItem{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF, Role: role, ArtifactRef: &runtimev1.VideoContentArtifactRef{ArtifactId: id}}
+			imageItem := func(id string, role runtimev1.MediaInputRole) *runtimev1.MediaInputItem {
+				return mediaInputArtifact(role, runtimev1.MediaKind_MEDIA_KIND_IMAGE, id)
 			}
-			request := func(mode runtimev1.VideoMode, items []*runtimev1.VideoContentItem) *runtimev1.SubmitLocalAppScenarioJobRequest {
-				return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.LocalAppVideoGenerateJobSpec{Mode: mode, Prompt: "Animate the images.", Content: items, Options: &runtimev1.LocalAppVideoGenerationOptions{DurationSec: testInt32(5), Resolution: "720p"}}}}
+			request := func(mode runtimev1.VideoMode, items []*runtimev1.MediaInputItem) *runtimev1.SubmitLocalAppScenarioJobRequest {
+				return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: mode, Prompt: "Animate the images.", Inputs: items, Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(5), Resolution: "720p"}}}}
 			}
 			foreign, err := f.service.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload, "foreign-subject"), &runtimev1.UploadLocalAppArtifactRequest{Bytes: l1CarrierPNGBytes(t), MimeType: "image/png"})
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, id := range []string{"artifact_missing", foreign.ArtifactId} {
-				_, err := f.service.SubmitLocalAppScenarioJob(submit, request(runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME, []*runtimev1.VideoContentItem{imageItem(id, runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME)}))
+				_, err := f.service.SubmitLocalAppScenarioJob(submit, request(runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_FRAME, []*runtimev1.MediaInputItem{imageItem(id, runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME)}))
 				if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_ARTIFACT_FORBIDDEN {
 					t.Fatalf("owner boundary reason=%v err=%v", reason, err)
 				}
@@ -95,7 +93,7 @@ func TestCurrentCloudPublicOwnedFramesCaptureOrderAndRejectForeignOwners(t *test
 				t.Fatal("foreign image reached dispatch or Job publication")
 			}
 			count := 2
-			var content []*runtimev1.VideoContentItem
+			var content []*runtimev1.MediaInputItem
 			for i := 0; i < count; i++ {
 				picture := image.NewRGBA(image.Rect(0, 0, 400, 400))
 				for y := 0; y < 400; y++ {
@@ -112,11 +110,11 @@ func TestCurrentCloudPublicOwnedFramesCaptureOrderAndRejectForeignOwners(t *test
 					t.Fatal(err)
 				}
 				expected = append(expected, base64.StdEncoding.EncodeToString(encoded.Bytes()))
-				role := runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE
+				role := runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE
 				if mode == runtimev1.VideoMode_VIDEO_MODE_I2V_FIRST_LAST {
-					role = runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME
+					role = runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME
 					if i == 1 {
-						role = runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_LAST_FRAME
+						role = runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_LAST_FRAME
 					}
 				}
 				content = append(content, imageItem(asset.ArtifactId, role))

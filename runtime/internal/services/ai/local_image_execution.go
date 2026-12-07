@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -15,6 +16,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
@@ -35,12 +37,13 @@ type localImageEffectiveInputs struct {
 	displayName            string
 	driverIdentity         *runtimev1.CapabilityImplementationIdentity
 	portableConfig         *structpb.Struct
-	requirements           []*runtimev1.LocalCapabilityRequirement
+	requirements           []*capabilitydriver.LocalCapabilityRequirement
 	exactBindings          []capabilitydriver.InvocationExactBinding
 	contentIDs             []string
 	request                *runtimev1.ImageGenerateScenarioSpec
 	plan                   *capabilitydriver.ImageInvocationPlan
 	resolvedAssembly       *localResolvedAssembly
+	stagedInputs           []pendingJobBodyInput
 }
 
 func (input *localImageEffectiveInputs) modelResolved() string {
@@ -104,7 +107,7 @@ func (s *Service) captureLocalImageEffectiveInputs(
 	if err := requireSelectedImageRequestFeatures(request, selected); err != nil {
 		return nil, err
 	}
-	inputs, err := s.resolveLocalImageInputs(ctx, head, request)
+	inputs, inputMIMEs, err := s.resolveLocalImageInputs(ctx, head, request)
 	if err != nil {
 		return nil, err
 	}
@@ -128,12 +131,9 @@ func (s *Service) captureLocalImageEffectiveInputs(
 	portable, _ := proto.Clone(selected.PortableConfig).(*structpb.Struct)
 	capturedRequest, _ := proto.Clone(request).(*runtimev1.ImageGenerateScenarioSpec)
 	// The custody reference is consumed by the service owner. Driver planning
-	// receives only the already-authorized immutable bytes.
-	capturedRequest.ReferenceImageArtifactId = ""
-	capturedRequest.MaskArtifactId = ""
-	if capturedRequest.ControlImage != nil {
-		capturedRequest.ControlImage.ImageArtifactId = ""
-	}
+	// receives only the already-authorized immutable bytes; strip all media
+	// reference carriers and keep only attribute-only CONTROL metadata if any.
+	capturedRequest.Inputs = stripLocalImageSpecInputRefs(capturedRequest.GetInputs())
 	plan, err := imageDriver.PlanImageInvocation(capabilitydriver.ImageInvocationInput{
 		RecipeID:               selected.RecipeID,
 		PortableConfig:         portable,
@@ -159,16 +159,14 @@ func (s *Service) captureLocalImageEffectiveInputs(
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "local image ResolvedAssembly capture failed"})
 	}
+	stagedInputs := stageLocalImagePlanInputs(plan.RequestPlan(), inputMIMEs)
+	resolvedAssembly.Inputs = metadataCapturedInputsFromPending(stagedInputs)
 	effectiveInputIdentity, err := projectResolvedAssemblyEffectiveInputIdentity(resolvedAssembly)
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "local image ResolvedAssembly attribution failed"})
 	}
 	implementation, _ := proto.Clone(selected.DriverIdentity).(*runtimev1.CapabilityImplementationIdentity)
-	requirements := make([]*runtimev1.LocalCapabilityRequirement, 0, len(selected.Requirements))
-	for _, requirement := range selected.Requirements {
-		cloned, _ := proto.Clone(requirement).(*runtimev1.LocalCapabilityRequirement)
-		requirements = append(requirements, cloned)
-	}
+	requirements := capabilitydriver.CloneLocalCapabilityRequirements(selected.Requirements)
 	return &localImageEffectiveInputs{
 		head:                   cloneScenarioHead(head),
 		intent:                 executionintent.Clone(intent),
@@ -183,6 +181,7 @@ func (s *Service) captureLocalImageEffectiveInputs(
 		request:                capturedRequest,
 		plan:                   plan,
 		resolvedAssembly:       resolvedAssembly,
+		stagedInputs:           stagedInputs,
 	}, nil
 }
 
@@ -200,7 +199,7 @@ func selectedImageBindingCount(selected *localexecution.SelectedLocalExecution) 
 	return len(selected.ExactBindings)
 }
 
-func (s *Service) localImageEffectiveInputsFromResolvedAssembly(assembly *localResolvedAssembly) (*localImageEffectiveInputs, error) {
+func (s *Service) localImageEffectiveInputsFromResolvedAssembly(ctx context.Context, jobID string, assembly *localResolvedAssembly) (*localImageEffectiveInputs, error) {
 	if err := validateLocalResolvedAssembly(assembly); err != nil {
 		return nil, err
 	}
@@ -219,18 +218,62 @@ func (s *Service) localImageEffectiveInputsFromResolvedAssembly(assembly *localR
 	var inputs []capabilitydriver.ImageResolvedInput
 	switch assembly.LoadPlan.Image.Request.Kind {
 	case "text-to-image":
-	case "instruction-edit":
-		inputs = []capabilitydriver.ImageResolvedInput{{
-			Role:           capabilitydriver.ImageResolvedInputRoleSource,
-			SourceIdentity: assembly.LoadPlan.Image.Request.SourceIdentity,
-			ImageBytes:     append([]byte(nil), assembly.LoadPlan.Image.Request.SourceImage...),
-		}}
-	case "control-image":
-		inputs = []capabilitydriver.ImageResolvedInput{{
-			Role:           capabilitydriver.ImageResolvedInputRoleControl,
-			SourceIdentity: assembly.LoadPlan.Image.Request.SourceIdentity,
-			ImageBytes:     append([]byte(nil), assembly.LoadPlan.Image.Request.SourceImage...),
-		}}
+	case "instruction-edit", "control-image":
+		for _, in := range assembly.Inputs {
+			data, err := s.rehydrateLocalInputBytes(ctx, jobID, assembly, in)
+			if err != nil {
+				return nil, fmt.Errorf("rehydrate local image %s input: %w", in.Role, err)
+			}
+			sourceID := strings.TrimSpace(in.ArtifactID)
+			if sourceID == "" {
+				sourceID = assembly.LoadPlan.Image.Request.SourceIdentity
+			}
+			var resolved capabilitydriver.ImageResolvedInput
+			switch in.Role {
+			case mediacustody.RoleSource:
+				resolved = capabilitydriver.ImageResolvedInput{
+					Role:           capabilitydriver.ImageResolvedInputRoleInit,
+					SourceIdentity: sourceID,
+					ImageBytes:     data,
+				}
+			case mediacustody.RoleReference:
+				resolved = capabilitydriver.ImageResolvedInput{
+					Role:           capabilitydriver.ImageResolvedInputRoleReference,
+					SourceIdentity: sourceID,
+					ImageBytes:     data,
+				}
+			case mediacustody.RoleMask:
+				resolved = capabilitydriver.ImageResolvedInput{
+					Role:           capabilitydriver.ImageResolvedInputRoleMask,
+					SourceIdentity: sourceID,
+					ImageBytes:     data,
+				}
+			case mediacustody.RoleControl:
+				ctrlType := strings.TrimSpace(in.Attributes["control_type"])
+				if ctrlType == "" {
+					ctrlType = assembly.LoadPlan.Image.Request.ControlType
+				}
+				var ctrlStrength *float64
+				if rawStrength, ok := in.Attributes["control_strength"]; ok && strings.TrimSpace(rawStrength) != "" {
+					if parsed, parseErr := strconv.ParseFloat(rawStrength, 64); parseErr == nil {
+						ctrlStrength = &parsed
+					}
+				} else if assembly.LoadPlan.Image.Request.ControlStrength > 0 {
+					v := assembly.LoadPlan.Image.Request.ControlStrength
+					ctrlStrength = &v
+				}
+				resolved = capabilitydriver.ImageResolvedInput{
+					Role:            capabilitydriver.ImageResolvedInputRoleControl,
+					SourceIdentity:  sourceID,
+					ImageBytes:      data,
+					ControlType:     ctrlType,
+					ControlStrength: ctrlStrength,
+				}
+			default:
+				return nil, fmt.Errorf("captured local image input role %q is unsupported", in.Role)
+			}
+			inputs = append(inputs, resolved)
+		}
 	default:
 		return nil, fmt.Errorf("captured local image request variant %q is unsupported", assembly.LoadPlan.Image.Request.Kind)
 	}
@@ -299,40 +342,48 @@ func requireSelectedImageRequestFeatures(spec *runtimev1.ImageGenerateScenarioSp
 	if spec == nil {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
-	if len(spec.GetReferenceImageArtifactIds()) > 0 {
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
-	}
 	var configured []string
-	isSDXL := false
+	var desc capabilitydriver.SDCppImageDescriptor
+	hasDesc := false
+	hasControlNetBinding := false
 	if selected != nil {
 		configured = selected.ConfiguredFeatures
-		isSDXL = selected.RecipeID == capabilitydriver.StableDiffusionSDXLRecipeID
-	}
-	hasReferenceImage := len(spec.GetReferenceImages()) > 0 || strings.TrimSpace(spec.GetReferenceImageArtifactId()) != ""
-	hasControlImage := spec.GetControlImage() != nil
-	hasMask := strings.TrimSpace(spec.GetMask()) != "" || strings.TrimSpace(spec.GetMaskArtifactId()) != ""
-	if hasMask {
-		if err := requireSelectedFeatures([]string{aicapabilities.FeatureInputMask}, configured); err != nil {
-			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
-		}
-	}
-	if isSDXL {
-		// Unified SDXL never admits ordinary reference images; typed control_image
-		// requires the optional-conditional companion.controlnet binding.
-		if hasReferenceImage {
-			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
-		}
-		if hasControlImage {
-			if err := requireSelectedFeatures([]string{aicapabilities.FeatureInputImage}, configured); err != nil {
-				return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_ASSET_SLOT_MISSING)
+		desc, hasDesc = capabilitydriver.LookupSDCppImageDescriptor(selected.RecipeID)
+		for _, binding := range selected.ExactBindings {
+			if binding.RequirementID == capabilitydriver.StableDiffusionControlNetRequirementID && strings.TrimSpace(binding.AbsolutePath) != "" {
+				hasControlNetBinding = true
+				break
 			}
 		}
-		return nil
+	}
+	hasReferenceImage := false
+	hasControlImage := false
+	for _, item := range spec.GetInputs() {
+		if item == nil {
+			continue
+		}
+		switch item.GetRole() {
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE:
+			hasReferenceImage = true
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_CONTROL:
+			hasControlImage = true
+		}
 	}
 	if hasControlImage {
-		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		if !hasDesc || !desc.Capabilities.SupportsControl {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		}
+		if err := requireSelectedFeatures([]string{aicapabilities.FeatureInputImage}, configured); err != nil {
+			return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_ASSET_SLOT_MISSING)
+		}
+		if desc.ControlNetSlot != nil && !hasControlNetBinding {
+			return grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_ASSET_SLOT_MISSING)
+		}
 	}
 	if hasReferenceImage {
+		if hasDesc && !desc.Capabilities.SupportsReferenceImages {
+			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		}
 		if err := requireSelectedFeatures([]string{aicapabilities.FeatureInputImage}, configured); err != nil {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
 		}
@@ -340,52 +391,154 @@ func requireSelectedImageRequestFeatures(spec *runtimev1.ImageGenerateScenarioSp
 	return nil
 }
 
+func stripLocalImageSpecInputRefs(items []*runtimev1.MediaInputItem) []*runtimev1.MediaInputItem {
+	if len(items) == 0 {
+		return nil
+	}
+	var kept []*runtimev1.MediaInputItem
+	for _, item := range items {
+		if item == nil || item.GetRole() != runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_CONTROL {
+			continue
+		}
+		cloned, _ := proto.Clone(item).(*runtimev1.MediaInputItem)
+		if cloned != nil {
+			cloned.Ref = nil
+			kept = append(kept, cloned)
+		}
+	}
+	return kept
+}
+
+func stageLocalImagePlanInputs(requestPlan capabilitydriver.ImageRequestPlan, inputMIMEs map[string]string) []pendingJobBodyInput {
+	mimeFor := func(sourceID string) string {
+		if m := strings.TrimSpace(inputMIMEs[sourceID]); m != "" {
+			return m
+		}
+		return "image/png"
+	}
+	var staged []pendingJobBodyInput
+	appendInputs := func(refs []capabilitydriver.ImageResolvedInput, initImg *capabilitydriver.ImageResolvedInput, maskImg *capabilitydriver.ImageResolvedInput, controls []capabilitydriver.ImageResolvedInput) {
+		if initImg != nil {
+			staged = append(staged, newPendingBytesInput(
+				mediacustody.RoleSource, mediacustody.MediaKindImage, 0,
+				initImg.SourceIdentity, mimeFor(initImg.SourceIdentity), initImg.ImageBytes, 0, 0, nil,
+			))
+		}
+		for i, ref := range refs {
+			staged = append(staged, newPendingBytesInput(
+				mediacustody.RoleReference, mediacustody.MediaKindImage, i,
+				ref.SourceIdentity, mimeFor(ref.SourceIdentity), ref.ImageBytes, 0, 0, nil,
+			))
+		}
+		if maskImg != nil {
+			staged = append(staged, newPendingBytesInput(
+				mediacustody.RoleMask, mediacustody.MediaKindImage, 0,
+				maskImg.SourceIdentity, mimeFor(maskImg.SourceIdentity), maskImg.ImageBytes, 0, 0, nil,
+			))
+		}
+		for i, ctrl := range controls {
+			attrs := map[string]string{}
+			if strings.TrimSpace(ctrl.ControlType) != "" {
+				attrs["control_type"] = strings.TrimSpace(ctrl.ControlType)
+			}
+			if ctrl.ControlStrength != nil {
+				attrs["control_strength"] = strconv.FormatFloat(*ctrl.ControlStrength, 'g', -1, 64)
+			}
+			staged = append(staged, newPendingBytesInput(
+				mediacustody.RoleControl, mediacustody.MediaKindImage, i,
+				ctrl.SourceIdentity, mimeFor(ctrl.SourceIdentity), ctrl.ImageBytes, 0, 0, attrs,
+			))
+		}
+	}
+	switch typed := requestPlan.(type) {
+	case capabilitydriver.StableDiffusionCPPInstructionEditRequestPlan:
+		var initPtr, maskPtr *capabilitydriver.ImageResolvedInput
+		if initImg, ok := typed.InitImage(); ok {
+			initPtr = &initImg
+		}
+		if maskImg, ok := typed.MaskImage(); ok {
+			maskPtr = &maskImg
+		}
+		appendInputs(typed.ReferenceImages(), initPtr, maskPtr, typed.ControlImages())
+	case capabilitydriver.StableDiffusionCPPControlRequestPlan:
+		var initPtr, maskPtr *capabilitydriver.ImageResolvedInput
+		if initImg, ok := typed.InitImage(); ok {
+			initPtr = &initImg
+		}
+		if maskImg, ok := typed.MaskImage(); ok {
+			maskPtr = &maskImg
+		}
+		appendInputs(typed.ReferenceImages(), initPtr, maskPtr, typed.ControlImages())
+	}
+	return staged
+}
+
 func (s *Service) resolveLocalImageInputs(
 	ctx context.Context,
 	head *runtimev1.ScenarioRequestHead,
 	spec *runtimev1.ImageGenerateScenarioSpec,
-) ([]capabilitydriver.ImageResolvedInput, error) {
+) ([]capabilitydriver.ImageResolvedInput, map[string]string, error) {
 	if spec == nil {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
-	if len(spec.GetReferenceImages()) != 0 {
-		return nil, grpcerr.WithReasonCodeOptions(
-			codes.InvalidArgument,
-			runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED,
-			grpcerr.ReasonOptions{Message: "local image input requires an explicit Runtime Artifact reference"},
-		)
+	specInputs := spec.GetInputs()
+	if len(specInputs) == 0 {
+		return nil, nil, nil
 	}
-	artifactID := strings.TrimSpace(spec.GetReferenceImageArtifactId())
-	maskArtifactID := strings.TrimSpace(spec.GetMaskArtifactId())
-	if artifactID != spec.GetReferenceImageArtifactId() || maskArtifactID != spec.GetMaskArtifactId() {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
-	}
-	inputs := make([]capabilitydriver.ImageResolvedInput, 0, 2)
-	if control := spec.GetControlImage(); control != nil {
-		input, err := s.resolveLocalImageArtifactInput(ctx, head, control.GetImageArtifactId(), capabilitydriver.ImageResolvedInputRoleControl)
+	inputs := make([]capabilitydriver.ImageResolvedInput, 0, len(specInputs))
+	mimes := make(map[string]string, len(specInputs))
+	for _, item := range specInputs {
+		if item == nil {
+			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		if item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_UNSPECIFIED && item.GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_IMAGE {
+			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		}
+		ref := item.GetRef()
+		if ref == nil {
+			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+		}
+		if strings.TrimSpace(ref.GetHttpsUrl()) != "" {
+			return nil, nil, grpcerr.WithReasonCodeOptions(
+				codes.InvalidArgument,
+				runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED,
+				grpcerr.ReasonOptions{Message: "local image input requires an explicit Runtime Artifact reference"},
+			)
+		}
+		artifactID := strings.TrimSpace(ref.GetArtifactId())
+		if artifactID == "" || artifactID != ref.GetArtifactId() {
+			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
+		}
+		var role capabilitydriver.ImageResolvedInputRole
+		switch item.GetRole() {
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE:
+			role = capabilitydriver.ImageResolvedInputRoleInit
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE:
+			role = capabilitydriver.ImageResolvedInputRoleReference
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK:
+			role = capabilitydriver.ImageResolvedInputRoleMask
+		case runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_CONTROL:
+			role = capabilitydriver.ImageResolvedInputRoleControl
+		default:
+			return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED)
+		}
+		resolved, mime, err := s.resolveLocalImageArtifactInputWithMIME(ctx, head, artifactID, role)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		inputs = append(inputs, input)
+		if role == capabilitydriver.ImageResolvedInputRoleControl && item.GetAttributes() != nil {
+			if ct := item.GetAttributes().GetControlType(); ct != runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_UNSPECIFIED {
+				resolved.ControlType = strings.TrimPrefix(strings.ToLower(ct.String()), "image_control_type_")
+			}
+			if item.GetAttributes().Strength != nil {
+				v := float64(item.GetAttributes().GetStrength())
+				resolved.ControlStrength = &v
+			}
+		}
+		inputs = append(inputs, resolved)
+		mimes[artifactID] = mime
 	}
-	if artifactID != "" {
-		input, err := s.resolveLocalImageArtifactInput(ctx, head, artifactID, capabilitydriver.ImageResolvedInputRoleSource)
-		if err != nil {
-			return nil, err
-		}
-		inputs = append(inputs, input)
-	}
-	if maskArtifactID != "" {
-		if artifactID == "" {
-			return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-		}
-		input, err := s.resolveLocalImageArtifactInput(ctx, head, maskArtifactID, capabilitydriver.ImageResolvedInputRoleMask)
-		if err != nil {
-			return nil, err
-		}
-		inputs = append(inputs, input)
-	}
-	return inputs, nil
+	return inputs, mimes, nil
 }
 
 func (s *Service) resolveLocalImageArtifactInput(
@@ -394,14 +547,30 @@ func (s *Service) resolveLocalImageArtifactInput(
 	artifactID string,
 	role capabilitydriver.ImageResolvedInputRole,
 ) (capabilitydriver.ImageResolvedInput, error) {
-	if role != capabilitydriver.ImageResolvedInputRoleSource && role != capabilitydriver.ImageResolvedInputRoleMask && role != capabilitydriver.ImageResolvedInputRoleControl {
-		return capabilitydriver.ImageResolvedInput{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
+	input, _, err := s.resolveLocalImageArtifactInputWithMIME(ctx, head, artifactID, role)
+	return input, err
+}
+
+func (s *Service) resolveLocalImageArtifactInputWithMIME(
+	ctx context.Context,
+	head *runtimev1.ScenarioRequestHead,
+	artifactID string,
+	role capabilitydriver.ImageResolvedInputRole,
+) (capabilitydriver.ImageResolvedInput, string, error) {
+	switch role {
+	case capabilitydriver.ImageResolvedInputRoleSource,
+		capabilitydriver.ImageResolvedInputRoleReference,
+		capabilitydriver.ImageResolvedInputRoleInit,
+		capabilitydriver.ImageResolvedInputRoleMask,
+		capabilitydriver.ImageResolvedInputRoleControl:
+	default:
+		return capabilitydriver.ImageResolvedInput{}, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_INVALID_INPUT)
 	}
-	payload, _, err := s.resolveOwnedMediaArtifactBytes(ctx, head, artifactID, "image/", runtimeartifact.MaxInlineBytes)
+	payload, mime, err := s.resolveOwnedMediaArtifactBytes(ctx, head, artifactID, "image/", runtimeartifact.MaxInlineBytes)
 	if err != nil {
-		return capabilitydriver.ImageResolvedInput{}, err
+		return capabilitydriver.ImageResolvedInput{}, "", err
 	}
-	return capabilitydriver.ImageResolvedInput{Role: role, SourceIdentity: artifactID, ImageBytes: payload}, nil
+	return capabilitydriver.ImageResolvedInput{Role: role, SourceIdentity: artifactID, ImageBytes: payload}, mime, nil
 }
 
 // resolveOwnedImageArtifactBytes is the shared image custody boundary for Local
@@ -530,13 +699,13 @@ func normalizeLocalImageRequest(
 				}
 				cloned.Seed = proto.Int64(int64(number))
 			}
-		case "responseFormat", "response_format":
-			if cloned.GetResponseFormat() == "" {
+		case "outputFormat", "output_format":
+			if cloned.GetOutputFormat() == "" {
 				text, ok := localImageDefaultString(value)
 				if !ok {
 					return nil, invalidAppAIConfigError()
 				}
-				cloned.ResponseFormat = text
+				cloned.OutputFormat = text
 			}
 		default:
 			return nil, invalidAppAIConfigError()

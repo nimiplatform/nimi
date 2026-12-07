@@ -14,15 +14,13 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func runtimeAgentVoiceAssetTestTarget(connectorID string) *runtimeidentity.Target {
 	return &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
-		ConnectorID:          connectorID,
-		RemoteModelCatalogID: "dashscope/cosyvoice-v3-flash",
-		ProviderModelID:      "cosyvoice-v3-flash",
-		Provider:             "dashscope",
+		ConnectorID:     connectorID,
+		ProviderModelID: "cosyvoice-v3-flash",
+		Provider:        "dashscope",
 	}}
 }
 
@@ -115,13 +113,16 @@ func TestResolveRuntimeAgentVoiceAssetIsSubjectBoundWithoutWideningPublicAppRead
 	svc.voiceAssets.assets[assetID] = &runtimev1.VoiceAsset{VoiceAssetId: assetID, AppId: "nimi.voice-demo", SubjectUserId: "user-1"}
 	targetRef := runtimeAgentVoiceAssetTestTarget("connector-owner")
 	svc.voiceAssets.targets[assetID] = targetRef
-	rawTarget, _ := structpb.NewStruct(map[string]any{
-		"provider": "dashscope", "providerModelId": "cosyvoice-v3-flash", "remoteModelCatalogId": "dashscope/cosyvoice-v3-flash",
-	})
 	svc.voiceAssets.cloudBindings[assetID] = &voiceAssetCloudBinding{
-		CapabilityContract:  "voice.create",
-		Implementation:      &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.voice.dashscope", DriverId: "driver.dashscope", DriverDialect: "dashscope/voice/v1"},
-		ProviderModelTarget: rawTarget, ConnectorID: targetRef.Cloud.ConnectorID,
+		CapabilityContract: "voice.create",
+		Implementation:     &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.voice.dashscope", DriverId: "driver.dashscope", DriverDialect: "dashscope/voice/v1"},
+		CloudTarget: &runtimev1.CloudModelTarget{
+			Provider:     "dashscope",
+			ModelId:      "cosyvoice-v3-flash",
+			WireDialect:  "dashscope.voice",
+			TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+		},
+		ConnectorID: targetRef.Cloud.ConnectorID,
 	}
 
 	asset, target, err := svc.ResolveRuntimeAgentVoiceAsset(nil, assetID, "user-1")

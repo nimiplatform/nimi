@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -12,6 +11,7 @@ import (
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
@@ -148,28 +148,15 @@ func (s *Service) captureLocalTextEffectiveInputs(
 	portable, _ := proto.Clone(selected.PortableConfig).(*structpb.Struct)
 	request, _ := proto.Clone(resolved.spec).(*runtimev1.TextGenerateScenarioSpec)
 	behaviorMatch := projectLocalTextBehaviorAdapterMatchFacts(selected)
-	behaviorFacts, err := localTextBehaviorAdapterResolutionFacts(selected, behaviorMatch)
-	if err != nil {
-		return fail(grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED))
-	}
-	resolvedBehaviorAdapter, err := resolveTextBehaviorAdapterForFacts(s.textBehaviorAdapters, behaviorFacts, localTextBehaviorExecutionMode(stream), request)
-	if err != nil {
-		return fail(err)
-	}
 	// A Runtime-owned output budget becomes the output limit only where this
 	// exact target accepts one; a caller max_tokens stays the hard limit.
-	request = textbehavior.ApplyInternalOutputBudget(ctx, request, resolvedBehaviorAdapter.requestSerializer(), stream)
-	runtimeBehaviorAdapter, err := resolvedBehaviorAdapter.runtimeAdapter()
-	if err != nil {
-		return fail(grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{Message: "local text behavior adapter projection failed"}))
-	}
+	request = textbehavior.ApplyInternalOutputBudget(ctx, request, capabilitydriver.LlamaStructuredOutputRequestSerializer, stream)
 	plan, err := textDriver.PlanTextInvocation(capabilitydriver.TextInvocationInput{
 		PortableConfig:           portable,
 		ModelContextWindowTokens: selected.ModelContextWindowTokens,
 		ExactBindings:            append([]capabilitydriver.InvocationExactBinding(nil), exactBindings...),
 		ExactDependencySources:   invocationExactDependencySources(selected.ExactDependencySources),
 		BehaviorMatch:            behaviorMatch,
-		BehaviorAdapter:          runtimeBehaviorAdapter,
 		Request:                  request,
 		Stream:                   stream,
 	})
@@ -201,72 +188,6 @@ func (s *Service) captureLocalTextEffectiveInputs(
 		resolvedAssembly:       resolvedAssembly,
 		cleanup:                resolved.release,
 	}, nil
-}
-
-func (s *Service) localTextEffectiveInputsFromResolvedAssembly(assembly *localResolvedAssembly) (*localTextEffectiveInputs, error) {
-	if err := validateLocalResolvedAssembly(assembly); err != nil {
-		return nil, err
-	}
-	if assembly.CapabilityContract != capabilitydriver.LlamaCapabilityContract || assembly.Request.Kind != "text.generate" ||
-		assembly.LoadPlan.Kind != "text" || assembly.LoadPlan.Text == nil {
-		return nil, fmt.Errorf("local text ResolvedAssembly contract is mismatched")
-	}
-	request := &runtimev1.TextGenerateScenarioSpec{}
-	if err := (protojson.UnmarshalOptions{DiscardUnknown: false}).Unmarshal(assembly.Request.Payload, request); err != nil {
-		return nil, fmt.Errorf("decode local text ResolvedAssembly request: %w", err)
-	}
-	portable, err := resolvedAssemblyPortableConfig(assembly)
-	if err != nil {
-		return nil, err
-	}
-	if s == nil || s.capabilityDrivers == nil {
-		return nil, fmt.Errorf("local text Driver registry is unavailable")
-	}
-	driver, reason := s.capabilityDrivers.Resolve(capabilitydriver.LlamaCapabilityContract, capabilitydriver.Identity{
-		ImplementationID: assembly.DriverIdentity.ImplementationID,
-		DriverID:         assembly.DriverIdentity.DriverID,
-		DriverDialect:    assembly.DriverIdentity.DriverDialect,
-	})
-	textDriver, ok := driver.(capabilitydriver.TextInvocationDriver)
-	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || !ok {
-		return nil, fmt.Errorf("captured local text Driver is unavailable")
-	}
-	selected := selectedLocalExecutionFromResolvedAssembly(assembly)
-	selected.PortableConfig = portable
-	behaviorMatch := projectLocalTextBehaviorAdapterMatchFacts(selected)
-	behaviorFacts, err := localTextBehaviorAdapterResolutionFacts(selected, behaviorMatch)
-	if err != nil {
-		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
-	}
-	resolvedBehaviorAdapter, err := resolveTextBehaviorAdapterForFacts(s.textBehaviorAdapters, behaviorFacts, localTextBehaviorExecutionMode(assembly.LoadPlan.Text.Stream), request)
-	if err != nil {
-		return nil, err
-	}
-	runtimeBehaviorAdapter, err := resolvedBehaviorAdapter.runtimeAdapter()
-	if err != nil {
-		return nil, err
-	}
-	plan, err := textDriver.PlanTextInvocation(capabilitydriver.TextInvocationInput{
-		PortableConfig:           portable,
-		ModelContextWindowTokens: assembly.LoadPlan.Text.ContextWindowTokens,
-		ExactBindings:            resolvedAssemblyExactBindings(assembly),
-		ExactDependencySources:   resolvedAssemblyExactDependencySources(assembly),
-		BehaviorMatch:            behaviorMatch,
-		BehaviorAdapter:          runtimeBehaviorAdapter,
-		Request:                  request,
-		Stream:                   assembly.LoadPlan.Text.Stream,
-	})
-	if err != nil {
-		return nil, err
-	}
-	reprojected, err := localResolvedAssemblyForText(selected, request, plan)
-	if err != nil {
-		return nil, err
-	}
-	if err := validateRehydratedResolvedAssemblyPlan(assembly, reprojected); err != nil {
-		return nil, err
-	}
-	return &localTextEffectiveInputs{loadoutID: assembly.LoadoutID, request: request, plan: plan}, nil
 }
 
 func (s *Service) resolveSelectedLocalTextContextMetadata(ctx context.Context) (publicChatTextContextMetadataResolution, error) {
@@ -357,71 +278,6 @@ func selectedLocalExecutionBindingsComplete(selected *localexecution.SelectedLoc
 		}
 	}
 	return true
-}
-
-func localTextBehaviorExecutionMode(stream bool) runtimev1.ExecutionMode {
-	if stream {
-		return runtimev1.ExecutionMode_EXECUTION_MODE_STREAM
-	}
-	return runtimev1.ExecutionMode_EXECUTION_MODE_SYNC
-}
-
-func localTextBehaviorAdapterResolutionFacts(selected *localexecution.SelectedLocalExecution, match capabilitydriver.TextBehaviorAdapterMatchFacts) (textBehaviorAdapterResolutionFacts, error) {
-	if selected == nil || selected.DriverIdentity == nil {
-		return textBehaviorAdapterResolutionFacts{}, fmt.Errorf("selected local text identity is unavailable")
-	}
-	return localTextBehaviorIdentityFacts(selected.DriverIdentity, selected.RecipeCustody, selected.PortableConfig, match)
-}
-
-func localTextBehaviorIdentityFacts(identity *runtimev1.CapabilityImplementationIdentity, custodyReferences []*runtimev1.LoadoutRecipeCustodyReference, options *structpb.Struct, match capabilitydriver.TextBehaviorAdapterMatchFacts) (textBehaviorAdapterResolutionFacts, error) {
-	if identity == nil {
-		return textBehaviorAdapterResolutionFacts{}, fmt.Errorf("local text identity is unavailable")
-	}
-	facts := textBehaviorAdapterResolutionFacts{
-		ImplementationID: strings.TrimSpace(identity.GetImplementationId()),
-		DriverID:         strings.TrimSpace(identity.GetDriverId()),
-		DriverDialect:    strings.TrimSpace(match.DriverDialect),
-		LocalTarget: &textBehaviorLocalResolutionTarget{
-			RecipeID:         strings.TrimSpace(match.RecipeID),
-			RecipeRevision:   strings.TrimSpace(match.RecipeRevision),
-			TemplateIdentity: strings.TrimSpace(match.TemplateIdentity),
-			Architecture:     strings.TrimSpace(match.Architecture),
-			TokenizerFacts:   capabilitydriver.CloneLlamaTokenizerFacts(match.TokenizerFacts),
-			ModelContents: []textBehaviorModelContent{{
-				SlotID: capabilitydriver.MainGGUFRequirementID, ContentID: strings.TrimSpace(match.VerifiedContentID),
-				EntrySHA256: strings.TrimSpace(match.EntrySHA256),
-			}},
-		},
-	}
-	for _, custody := range custodyReferences {
-		if custody == nil {
-			continue
-		}
-		facts.LocalTarget.RecipeCustody = append(facts.LocalTarget.RecipeCustody, textBehaviorRecipeCustody{
-			CustodyID: strings.TrimSpace(custody.GetCustodyId()), ContentID: strings.TrimSpace(custody.GetExpectedContentId()),
-		})
-	}
-	sort.Slice(facts.LocalTarget.RecipeCustody, func(left, right int) bool {
-		return facts.LocalTarget.RecipeCustody[left].CustodyID < facts.LocalTarget.RecipeCustody[right].CustodyID
-	})
-	if options != nil {
-		for key, value := range options.GetFields() {
-			if value == nil {
-				return textBehaviorAdapterResolutionFacts{}, fmt.Errorf("canonicalize local text load option %q: value is unavailable", key)
-			}
-			canonical, err := json.Marshal(value.AsInterface())
-			if err != nil {
-				return textBehaviorAdapterResolutionFacts{}, fmt.Errorf("canonicalize local text load option %q: %w", key, err)
-			}
-			facts.LocalTarget.LoadOptions = append(facts.LocalTarget.LoadOptions, textBehaviorLoadOption{
-				Key: strings.TrimSpace(key), CanonicalValue: string(canonical),
-			})
-		}
-		sort.Slice(facts.LocalTarget.LoadOptions, func(left, right int) bool {
-			return facts.LocalTarget.LoadOptions[left].Key < facts.LocalTarget.LoadOptions[right].Key
-		})
-	}
-	return facts, nil
 }
 
 func (s *Service) resolveLocalTextConsumerIntent(
@@ -696,13 +552,29 @@ func localExecutionError(err error) error {
 		options.Retryable = &retryable
 		return grpcerr.WrapWithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_AI_TEXT_OUTPUT_INCOMPLETE, err, options)
 	case localexecution.FailureToolCallInvalid:
-		options.ActionHint = "inspect_model_tool_adapter_output"
-		options.Retryable = &retryable
-		return grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_TOOL_CALL_INVALID, err, options)
+		return aidiagnostic.Wrap(
+			codes.Internal,
+			runtimev1.ReasonCode_AI_TOOL_CALL_INVALID,
+			aidiagnostic.ExecutionDiagnostic{
+				Layer:   aidiagnostic.WireDecode,
+				Dialect: capabilitydriver.LlamaOpenAIChatWireDialect,
+				Field:   "tools",
+			},
+			"local model tool call wire output could not be decoded",
+			err,
+		).WithActionHint("inspect_model_tool_adapter_output")
 	case localexecution.FailureTextOutputInvalid:
-		options.ActionHint = "inspect_model_text_adapter_output"
-		options.Retryable = &retryable
-		return grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, options)
+		return aidiagnostic.Wrap(
+			codes.Internal,
+			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
+			aidiagnostic.ExecutionDiagnostic{
+				Layer:   aidiagnostic.WireDecode,
+				Dialect: capabilitydriver.LlamaOpenAIChatWireDialect,
+				Field:   "response_format",
+			},
+			"local model text wire output could not be decoded",
+			err,
+		).WithActionHint("inspect_model_text_adapter_output")
 	default:
 		retryable = true
 		options.ActionHint = "retry_or_adjust_request"

@@ -43,7 +43,7 @@ func TestCloudImageJobPersistsExactEffectiveInputsBeforeDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read durable ScenarioJob snapshot: %v", err)
 	}
-	for _, want := range []string{prompt, fixture.connectorID, "provider_model_target", "cloud_resolved_assembly"} {
+	for _, want := range []string{prompt, fixture.connectorID, "cloud_target", "cloud_resolved_assembly"} {
 		if !bytes.Contains(raw, []byte(want)) {
 			t.Fatalf("durable ScenarioJob %s is missing exact Cloud input %q: %s", submitted.GetJob().GetJobId(), want, raw)
 		}
@@ -107,6 +107,7 @@ func TestCloudImageJobCapturesCurrentAccountConnector(t *testing.T) {
 func TestCloudImageJobCancelStopsLocalWaitWithHonestTerminal(t *testing.T) {
 	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
 	host := newControlledRemoteMediaHost(true)
+	host.notifyDispatch = true
 	fixture.service.SetRemoteMediaExecutionHost(host)
 	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), "image.generate", fixture.targetRef)
 	submitted, err := fixture.service.SubmitScenarioJob(ctx, cloudImageJobRequest("cancel remote wait"))
@@ -141,8 +142,52 @@ func TestCloudImageJobCancelStopsLocalWaitWithHonestTerminal(t *testing.T) {
 	if job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED {
 		t.Fatalf("terminal status after transport cancellation = %s", job.GetStatus())
 	}
+	waitScenarioJobWorkExit(t, fixture.service.scenarioJobs, submitted.GetJob().GetJobId())
 	if captured, err := fixture.service.connStore.LoadCredentialCustody(custodyRef); err != nil || captured == "" {
 		t.Fatalf("uncertain stop lost original custody: empty=%v err=%v", captured == "", err)
+	}
+}
+
+func TestCloudImageJobPreDispatchCancelReleasesCredentialCustody(t *testing.T) {
+	fixture := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-1.5", "https://api.openai.com/v1", Config{})
+	host := newControlledRemoteMediaHost(true)
+	fixture.service.SetRemoteMediaExecutionHost(host)
+	ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), "image.generate", fixture.targetRef)
+	submitted, err := fixture.service.SubmitScenarioJob(ctx, cloudImageJobRequest("cancel pre-dispatch"))
+	if err != nil {
+		t.Fatalf("SubmitScenarioJob: %v", err)
+	}
+	<-host.started
+	assembly, ok := fixture.service.scenarioJobs.cloudResolvedAssembly(submitted.GetJob().GetJobId())
+	if !ok || assembly == nil || assembly.CredentialCustodyRef == "" {
+		t.Fatalf("submitted Job credential custody = %+v visible=%v", assembly, ok)
+	}
+	custodyRef := assembly.CredentialCustodyRef
+	if _, err := fixture.service.CancelScenarioJob(scenarioJobUserContext("nimi.desktop", "user-001"), &runtimev1.CancelScenarioJobRequest{
+		JobId: submitted.GetJob().GetJobId(), Reason: "pre-dispatch cancel",
+	}); err != nil {
+		t.Fatalf("CancelScenarioJob: %v", err)
+	}
+	select {
+	case <-host.cancelObserved:
+	case <-time.After(2 * time.Second):
+		t.Fatal("cloud image cancellation was not forwarded")
+	}
+	close(host.allowCancelExit)
+	job := waitScenarioJobTerminal(t, fixture.service, submitted.GetJob().GetJobId(), 3*time.Second)
+	if job.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED {
+		t.Fatalf("terminal status after pre-dispatch cancel = %s", job.GetStatus())
+	}
+	waitScenarioJobWorkExit(t, fixture.service.scenarioJobs, submitted.GetJob().GetJobId())
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if captured, err := fixture.service.connStore.LoadCredentialCustody(custodyRef); err != nil || captured == "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("pre-dispatch cancel did not release credential custody")
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 

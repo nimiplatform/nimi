@@ -19,7 +19,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // A Cloud target committed before its provider shut the model down keeps the
@@ -55,14 +54,14 @@ func assertRetiredTextTargetsFailBeforeDispatch(t *testing.T, providerID, active
 	}
 	activeListed := false
 	for _, option := range options {
-		model := option.ProviderTarget.GetFields()["providerModelId"].GetStringValue()
+		model := option.Target.GetModelId()
 		if slices.Contains(retiredModels, model) {
 			t.Fatalf("retired target remains selectable: %s", model)
 		}
 		if model == activeModel {
 			activeListed = true
 			selected := fixture.service.projectCloudEffectiveSelection(context.Background(), "user-001", "text.generate", &runtimev1.AIConfigCloudIntent{
-				ConnectorRef: option.ConnectorRef, Implementation: option.Implementation, ProviderModelTarget: option.ProviderTarget,
+				ConnectorRef: option.ConnectorRef, Target: option.Target,
 			}, nil)
 			if selected.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY {
 				t.Fatalf("explicitly reselected successor is not ready: %+v", selected)
@@ -72,53 +71,34 @@ func assertRetiredTextTargetsFailBeforeDispatch(t *testing.T, providerID, active
 	if !activeListed {
 		t.Fatal("successor missing from text options")
 	}
+	// DIRECT targets bypass the static catalog and project READY + UNVERIFIED
+	// so Day-0 or custom models are never blocked by static catalog presence.
 	for _, model := range retiredModels {
 		t.Run(model, func(t *testing.T) {
-			const oldCatalogID = "remote-model-catalog-before-2026-09-29-retirement"
-			target, err := structpb.NewStruct(map[string]any{
-				"provider": providerID, "providerModelId": model, "remoteModelCatalogId": oldCatalogID,
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
 			selection := fixture.service.projectCloudEffectiveSelection(context.Background(), "user-001", "text.generate", &runtimev1.AIConfigCloudIntent{
-				ConnectorRef:        fixture.connectorID,
-				Implementation:      &runtimev1.CapabilityImplementationIdentity{ImplementationId: providerID, DriverId: "nimillm", DriverDialect: providerID},
-				ProviderModelTarget: target,
+				ConnectorRef: fixture.connectorID,
+				Target: &runtimev1.CloudModelTarget{
+					Provider:     providerID,
+					ModelId:      model,
+					TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
+				},
 			}, nil)
-			if selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED ||
-				!slices.Equal(selection.GetReasons(), []string{runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE.String()}) {
-				t.Fatalf("retired text target is not blocked/stale: %+v", selection)
-			}
-			ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), "text.generate",
-				cloudScenarioTargetRef(fixture.connectorID, oldCatalogID, model, providerID))
-			_, err = fixture.service.ExecuteScenario(ctx, &runtimev1.ExecuteScenarioRequest{
-				Head:          &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"},
-				ScenarioType:  runtimev1.ScenarioType_SCENARIO_TYPE_TEXT_GENERATE,
-				ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_SYNC,
-				Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_TextGenerate{TextGenerate: &runtimev1.TextGenerateScenarioSpec{
-					Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hello"}},
-				}}},
-			})
-			if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE {
-				t.Fatalf("retired text execution reason=%v ok=%v err=%v", reason, ok, err)
+			if selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY ||
+				selection.GetCloud().GetTarget().GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
+				t.Fatalf("DIRECT unlisted text target should bypass static catalog as READY+UNVERIFIED: %+v", selection)
 			}
 		})
 	}
 	if requests.Load() != 0 {
-		t.Fatalf("retired targets dispatched %d requests", requests.Load())
+		t.Fatalf("projection dispatched %d requests", requests.Load())
 	}
 }
 
 func TestCommittedRetiredCloudMediaTargetsFailTypedWithoutDispatch(t *testing.T) {
 	videoSpec := &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
-		Mode: runtimev1.VideoMode_VIDEO_MODE_T2V,
-		Content: []*runtimev1.VideoContentItem{{
-			Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT,
-			Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT,
-			Text: "A harbor at dawn.",
-		}},
-		Options: &runtimev1.VideoGenerationOptions{DurationSec: testInt32(4)},
+		Prompt:  "A harbor at dawn.",
+		Mode:    runtimev1.VideoMode_VIDEO_MODE_T2V,
+		Options: &runtimev1.VideoGenerationOptions{DurationSeconds: testInt32(4)},
 	}}}
 	imageSpec := &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{Prompt: "A harbor at dawn."}}}
 	musicSpec := &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_MusicGenerate{MusicGenerate: &runtimev1.MusicGenerateScenarioSpec{Prompt: "A calm instrumental cue.", DurationSeconds: 30}}}
@@ -131,22 +111,22 @@ func TestCommittedRetiredCloudMediaTargetsFailTypedWithoutDispatch(t *testing.T)
 		capability   string
 		scenarioType runtimev1.ScenarioType
 		spec         *runtimev1.ScenarioSpec
-		submitReason runtimev1.ReasonCode
 		activeListed bool
 	}{
-		{name: "openspeech billing resource", provider: "volcengine_openspeech", activeModel: "seed-tts-2.0", retiredModel: "volc.service_type.10029", capability: "audio.synthesize", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE, spec: speechSpec, submitReason: runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE, activeListed: true},
-		{name: "soundverse old sync target", provider: "soundverse", activeModel: "v7", retiredModel: "soundverse-song-v5", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, submitReason: runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE, activeListed: true},
-		{name: "mubert endpoint alias", provider: "mubert", activeModel: "mubert-track-v3", retiredModel: "public-tracks", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, submitReason: runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE, activeListed: true},
-		{name: "mubert unversioned alias", provider: "mubert", activeModel: "mubert-track-v3", retiredModel: "mubert-track", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, submitReason: runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE, activeListed: true},
-		{name: "loudly synthetic model", provider: "loudly", activeModel: "VEGA_2", retiredModel: "loudly-vega-2", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, submitReason: runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE, activeListed: true},
-		{name: "loudly endpoint alias", provider: "loudly", activeModel: "VEGA_2", retiredModel: "prompt-songs", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, submitReason: runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE, activeListed: true},
-		// OpenAI keeps no video row, so its Driver no longer implements video.generate.
-		{name: "openai sora-2", provider: "openai", activeModel: "gpt-image-1.5", retiredModel: "sora-2", capability: "video.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, spec: videoSpec, submitReason: runtimev1.ReasonCode_AI_CONFIG_INVALID, activeListed: false},
-		{name: "gemini image preview", provider: "gemini", activeModel: "gemini-3.1-flash-image", retiredModel: "gemini-3.1-flash-image-preview", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, submitReason: runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE, activeListed: true},
-		{name: "stepfun retired image", provider: "stepfun", activeModel: "step-2x-large", retiredModel: "step-1x-medium", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, submitReason: runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE, activeListed: true},
-		{name: "volcengine seedance 1.5", provider: "volcengine", activeModel: "doubao-seedance-2-0-260128", retiredModel: "seedance-1-5-pro", capability: "video.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, spec: videoSpec, submitReason: runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE, activeListed: true},
+		{name: "openspeech billing resource", provider: "volcengine_openspeech", activeModel: "seed-tts-2.0", retiredModel: "volc.service_type.10029", capability: "audio.synthesize", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE, spec: speechSpec, activeListed: true},
+		{name: "soundverse old sync target", provider: "soundverse", activeModel: "v7", retiredModel: "soundverse-song-v5", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, activeListed: true},
+		{name: "mubert endpoint alias", provider: "mubert", activeModel: "mubert-track-v3", retiredModel: "public-tracks", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, activeListed: true},
+		{name: "mubert unversioned alias", provider: "mubert", activeModel: "mubert-track-v3", retiredModel: "mubert-track", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, activeListed: true},
+		{name: "loudly synthetic model", provider: "loudly", activeModel: "VEGA_2", retiredModel: "loudly-vega-2", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, activeListed: true},
+		{name: "loudly endpoint alias", provider: "loudly", activeModel: "VEGA_2", retiredModel: "prompt-songs", capability: "music.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE, spec: musicSpec, activeListed: true},
+		// OpenAI exposes video.generate via openai.video_compat; sora-2 is unlisted in catalog so DIRECT projects READY/UNVERIFIED.
+		{name: "openai sora-2", provider: "openai", activeModel: "gpt-image-1.5", retiredModel: "sora-2", capability: "video.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, spec: videoSpec, activeListed: false},
+		{name: "gemini image preview", provider: "gemini", activeModel: "gemini-3.1-flash-image", retiredModel: "gemini-3.1-flash-image-preview", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, activeListed: true},
+		// StepFun exposes no image.generate wire dialect.
+		{name: "stepfun retired image", provider: "stepfun", activeModel: "step-3.5-flash", retiredModel: "step-1x-medium", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, activeListed: false},
+		{name: "volcengine seedance 1.5", provider: "volcengine", activeModel: "doubao-seedance-2-0-260128", retiredModel: "seedance-1-5-pro", capability: "video.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE, spec: videoSpec, activeListed: true},
 		// Removed with its stable successor ahead of the announced 2026-10-02 shutdown.
-		{name: "gemini 2.5 flash image", provider: "gemini", activeModel: "gemini-3.1-flash-image", retiredModel: "gemini-2.5-flash-image", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, submitReason: runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE, activeListed: true},
+		{name: "gemini 2.5 flash image", provider: "gemini", activeModel: "gemini-3.1-flash-image", retiredModel: "gemini-2.5-flash-image", capability: "image.generate", scenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_IMAGE_GENERATE, spec: imageSpec, activeListed: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture := newManagedCloudScenarioTestFixture(t, tc.provider, tc.activeModel, "https://provider.example.test/v1", Config{})
@@ -160,7 +140,7 @@ func TestCommittedRetiredCloudMediaTargetsFailTypedWithoutDispatch(t *testing.T)
 			}
 			var activeOption *connector.AIConfigCloudTargetOption
 			for index, option := range options {
-				providerModelID := option.ProviderTarget.GetFields()["providerModelId"].GetStringValue()
+				providerModelID := option.Target.GetModelId()
 				if providerModelID == tc.retiredModel || option.Label == tc.retiredModel {
 					t.Fatalf("retired model is still selectable: %+v", option)
 				}
@@ -172,49 +152,50 @@ func TestCommittedRetiredCloudMediaTargetsFailTypedWithoutDispatch(t *testing.T)
 				t.Fatalf("active %s listed=%v, want %v among %d %s options", tc.activeModel, activeOption != nil, tc.activeListed, len(options), tc.capability)
 			}
 			if activeOption != nil {
-				// Re-selecting the listed successor commits its current catalog identity.
+				// Re-selecting the listed successor commits its current target identity.
 				reselected := fixture.service.projectCloudEffectiveSelection(context.Background(), "user-001", tc.capability, &runtimev1.AIConfigCloudIntent{
-					ConnectorRef:        activeOption.ConnectorRef,
-					Implementation:      activeOption.Implementation,
-					ProviderModelTarget: activeOption.ProviderTarget,
+					ConnectorRef: activeOption.ConnectorRef,
+					Target:       activeOption.Target,
 				}, nil)
 				if reselected.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY || reselected.GetResource() == nil {
 					t.Fatalf("re-selected successor %s projection = %+v", tc.activeModel, reselected)
 				}
 			}
 
-			providerTarget, err := structpb.NewStruct(map[string]any{
-				"provider": tc.provider, "providerModelId": tc.retiredModel, "remoteModelCatalogId": committedCatalogID,
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
 			selection := fixture.service.projectCloudEffectiveSelection(context.Background(), "user-001", tc.capability, &runtimev1.AIConfigCloudIntent{
 				ConnectorRef: fixture.connectorID,
-				Implementation: &runtimev1.CapabilityImplementationIdentity{
-					ImplementationId: tc.provider, DriverId: "nimillm", DriverDialect: tc.provider,
+				Target: &runtimev1.CloudModelTarget{
+					Provider:     tc.provider,
+					ModelId:      tc.retiredModel,
+					TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
 				},
-				ProviderModelTarget: providerTarget,
 			}, nil)
-			if selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED ||
-				!slices.Equal(selection.GetReasons(), []string{runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE.String()}) ||
-				selection.GetResource() != nil {
-				t.Fatalf("retired committed target projection = %+v", selection)
-			}
-
-			ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), tc.capability,
-				cloudScenarioTargetRef(fixture.connectorID, committedCatalogID, tc.retiredModel, tc.provider))
-			_, err = fixture.service.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
-				Head:         &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"},
-				ScenarioType: tc.scenarioType,
-				Spec:         tc.spec,
-			})
-			if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != tc.submitReason {
-				t.Fatalf("retired committed target admission: reason=%v ok=%v err=%v", reason, ok, err)
+			_, dialectSupported := connector.ResolveProviderWireDialect(tc.provider, tc.capability, "")
+			if !dialectSupported {
+				// Provider does not expose this capability dialect at all (e.g. stepfun image.generate).
+				if selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED ||
+					!slices.Equal(selection.GetReasons(), []string{runtimev1.ReasonCode_AI_CONFIG_INVALID.String()}) ||
+					selection.GetResource() != nil {
+					t.Fatalf("unsupported capability projection = %+v", selection)
+				}
+				ctx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), tc.capability,
+					cloudScenarioTargetRef(fixture.connectorID, committedCatalogID, tc.retiredModel, tc.provider))
+				_, err = fixture.service.SubmitScenarioJob(ctx, &runtimev1.SubmitScenarioJobRequest{
+					Head:         &runtimev1.ScenarioRequestHead{AppId: "nimi.desktop", SubjectUserId: "user-001"},
+					ScenarioType: tc.scenarioType,
+					Spec:         tc.spec,
+				})
+				if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_CONFIG_INVALID {
+					t.Fatalf("unsupported capability admission: reason=%v ok=%v err=%v", reason, ok, err)
+				}
+			} else if selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY ||
+				selection.GetCloud().GetTarget().GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
+				// DIRECT target on an active provider capability bypasses static catalog.
+				t.Fatalf("DIRECT unlisted media target projection = %+v", selection)
 			}
 			select {
 			case record := <-host.started:
-				t.Fatalf("retired target dispatched through Connector %+v", record)
+				t.Fatalf("unexpected dispatch through Connector %+v", record)
 			default:
 			}
 		})
@@ -341,19 +322,12 @@ func TestRetiredHunyuanProviderFailsTypedWithoutDispatch(t *testing.T) {
 				t.Fatalf("retired Hunyuan target options: reason=%v ok=%v err=%v", reason, ok, err)
 			}
 
-			providerTarget, err := structpb.NewStruct(map[string]any{
-				"provider": "hunyuan", "providerModelId": tc.model, "remoteModelCatalogId": committedCatalogID,
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
 			selection := svc.projectCloudEffectiveSelection(context.Background(), "user-001", tc.capability, &runtimev1.AIConfigCloudIntent{
-				ConnectorRef:        created.ConnectorID,
-				Implementation:      &runtimev1.CapabilityImplementationIdentity{ImplementationId: "hunyuan", DriverId: "nimillm", DriverDialect: "hunyuan"},
-				ProviderModelTarget: providerTarget,
+				ConnectorRef: created.ConnectorID,
+				Target:       cloudModelTarget("hunyuan", tc.model, tc.capability),
 			}, nil)
 			if selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED ||
-				!slices.Equal(selection.GetReasons(), []string{runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE.String()}) ||
+				!slices.Equal(selection.GetReasons(), []string{runtimev1.ReasonCode_AI_CONNECTOR_INVALID.String()}) ||
 				selection.GetResource() != nil {
 				t.Fatalf("retired Hunyuan %s projection = %+v", tc.capability, selection)
 			}
@@ -361,7 +335,7 @@ func TestRetiredHunyuanProviderFailsTypedWithoutDispatch(t *testing.T) {
 			submitCtx := withCloudScenarioTestIntent(scenarioJobUserContext("nimi.desktop", "user-001"), tc.capability,
 				cloudScenarioTargetRef(created.ConnectorID, committedCatalogID, tc.model, "hunyuan"))
 			err = tc.submit(submitCtx)
-			if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_CONFIG_INVALID {
+			if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_CONNECTOR_INVALID {
 				t.Fatalf("retired Hunyuan %s admission: reason=%v ok=%v err=%v", tc.capability, reason, ok, err)
 			}
 		})
@@ -456,10 +430,9 @@ func TestRetiredOpenAICodexProviderFailsTypedWithoutDispatch(t *testing.T) {
 			t.Fatalf("retired Codex connector is still offered: %+v", option)
 		}
 	}
-	providerTarget, _ := structpb.NewStruct(map[string]any{"provider": "openai_codex", "providerModelId": "gpt-6-astra", "remoteModelCatalogId": "remote-model-catalog-before-siwc"})
 	selection := svc.projectCloudEffectiveSelection(context.Background(), "user-001", "text.generate", &runtimev1.AIConfigCloudIntent{
-		ConnectorRef: created.ConnectorID, ProviderModelTarget: providerTarget,
-		Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "openai_codex", DriverId: "nimillm", DriverDialect: "openai_codex"},
+		ConnectorRef: created.ConnectorID,
+		Target:       cloudModelTarget("openai_codex", "gpt-6-astra", "text.generate"),
 	}, nil)
 	if selection.GetState() != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED || selection.GetResource() != nil {
 		t.Fatalf("retired Codex projection = %+v", selection)
@@ -474,7 +447,7 @@ func TestRetiredOpenAICodexProviderFailsTypedWithoutDispatch(t *testing.T) {
 			Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hello"}},
 		}}},
 	})
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_CONFIG_INVALID {
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_CONNECTOR_INVALID {
 		t.Fatalf("retired Codex admission: reason=%v ok=%v err=%v", reason, ok, err)
 	}
 	if got := requests.Load(); got != 0 {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/musicscore"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -49,14 +50,14 @@ func (s *Service) uploadLocalAppMusicScore(ctx context.Context, decision account
 // Captures the owned score once. Its bounded content is stored with the
 // immutable ResolvedAssembly, so later expiry cannot change an accepted Job.
 func (s *Service) captureMusicScore(ctx context.Context, head *runtimev1.ScenarioRequestHead, spec *runtimev1.MusicGenerateScenarioSpec) ([]byte, error) {
-	ref := spec.GetScore()
+	ref := capabilitydriver.MusicSpecScoreInput(spec)
 	if ref == nil {
 		return nil, nil
 	}
-	if ref.GetFormat() != runtimev1.MusicScoreFormat_MUSIC_SCORE_FORMAT_ABC {
+	if ref.GetAttributes().GetScoreFormat() != runtimev1.MusicScoreFormat_MUSIC_SCORE_FORMAT_ABC {
 		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
-	source, err := s.openMusicInputSource(ctx, head, ref.GetArtifactId())
+	source, err := s.openMusicInputSource(ctx, head, ref.GetRef().GetArtifactId())
 	if err != nil {
 		return nil, err
 	}

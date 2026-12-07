@@ -99,24 +99,37 @@ func (s *Service) getScenarioJob(ctx context.Context, req *runtimev1.GetScenario
 		}
 		response := &runtimev1.GetScenarioJobResponse{Job: sanitizeScenarioJobForResponse(job), ObservationIssue: s.scenarioJobs.currentObservationIssue(jobID)}
 		if job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
-			response.DocumentLayout = job.GetDocumentLayout()
-			response.DocumentOcr = job.GetDocumentOcr()
-		}
-		if job.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE && job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
-			result, found := s.scenarioJobs.completedVisionResult(jobID)
-			if !found {
-				return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+			switch job.GetScenarioType() {
+			case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT:
+				layout, _, found := s.scenarioJobs.completedDocumentResult(jobID)
+				if !found || layout == nil {
+					return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+				}
+				response.Result = &runtimev1.GetScenarioJobResponse_DocumentLayout{DocumentLayout: layout}
+			case runtimev1.ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR:
+				_, ocr, found := s.scenarioJobs.completedDocumentResult(jobID)
+				if !found || ocr == nil {
+					return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+				}
+				response.Result = &runtimev1.GetScenarioJobResponse_DocumentOcr{DocumentOcr: ocr}
+			case runtimev1.ScenarioType_SCENARIO_TYPE_VISION_LOCATE:
+				result, found := s.scenarioJobs.completedVisionResult(jobID)
+				if !found {
+					return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+				}
+				response.Result = &runtimev1.GetScenarioJobResponse_VisionLocate{VisionLocate: result}
+			case runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE:
+				asset, reference, found := s.scenarioJobs.completedVoiceResult(jobID)
+				if !found || asset.GetAppId() != job.GetHead().GetAppId() || asset.GetSubjectUserId() != job.GetHead().GetSubjectUserId() {
+					return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+				}
+				response.Result = &runtimev1.GetScenarioJobResponse_VoiceCreate{
+					VoiceCreate: &runtimev1.VoiceCreateJobResult{
+						Asset:          asset,
+						VoiceReference: reference,
+					},
+				}
 			}
-			response.VisionLocate = result
-		}
-		if job.GetScenarioType() == runtimev1.ScenarioType_SCENARIO_TYPE_VOICE_CREATE &&
-			job.GetStatus() == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
-			asset, reference, found := s.scenarioJobs.completedVoiceResult(jobID)
-			if !found || asset.GetAppId() != job.GetHead().GetAppId() || asset.GetSubjectUserId() != job.GetHead().GetSubjectUserId() {
-				return nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-			}
-			response.Asset = asset
-			response.VoiceReference = reference
 		}
 		return response, nil
 	}
@@ -168,6 +181,11 @@ func (s *Service) CancelScenarioJob(ctx context.Context, req *runtimev1.CancelSc
 		if job != nil {
 			if adapter, ok := s.scenarioJobRouteAdapter(job.GetRouteDecision()); ok {
 				job = adapter.AfterCancel(ctx, s, job)
+			}
+			if isTerminalScenarioJobStatus(job.GetStatus()) {
+				if cleanupErr := s.releaseScenarioBodyCandidates(jobID); cleanupErr != nil {
+					s.logScenarioJobPersistenceFailure("canceled Job body cleanup remains pending", "job_id", jobID, "error", cleanupErr)
+				}
 			}
 		}
 		return &runtimev1.CancelScenarioJobResponse{Job: job}, nil

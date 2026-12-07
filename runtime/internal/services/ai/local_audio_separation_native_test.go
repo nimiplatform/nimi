@@ -42,7 +42,12 @@ func TestDemucsOwnedCanonicalInputCapturesRangeWithoutCUDAAndRehydrates(t *testi
 	effective, err := svc.captureLocalSpeechEffectiveInputs(ctx, head, &runtimev1.SubmitScenarioJobRequest{
 		Head: head, ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SEPARATE,
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_AudioSeparate{AudioSeparate: &runtimev1.AudioSeparateScenarioSpec{
-			MimeType: "audio/wav", SourceAudio: &runtimev1.MusicAudioInput{ArtifactId: "source", Range: &runtimev1.AudioFrameRange{StartFrame: 1, EndFrame: 2}},
+			MimeType: "audio/wav", Inputs: []*runtimev1.MediaInputItem{{
+				Role:       runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+				MediaKind:  runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+				Ref:        &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "source"}},
+				Attributes: &runtimev1.MediaInputAttributes{AudioRange: &runtimev1.AudioFrameRange{StartFrame: 1, EndFrame: 2}},
+			}},
 		}}},
 	})
 	if err != nil {
@@ -53,12 +58,12 @@ func TestDemucsOwnedCanonicalInputCapturesRangeWithoutCUDAAndRehydrates(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	restored, err := svc.localSpeechEffectiveInputsFromResolvedAssembly(persisted)
+	restored, err := svc.localSpeechEffectiveInputsFromResolvedAssembly(context.Background(), "", persisted)
 	if err != nil {
 		t.Fatalf("rehydrate managed Python separation: %v", err)
 	}
 	plan := restored.separatePlan
-	if plan.IsNative() || plan.SourceInfo().GetFrameCount() != 1 || len(plan.AudioBytes()) != 0 || len(persisted.Request.BinaryInput) != 0 {
+	if plan.IsNative() || plan.SourceInfo().GetFrameCount() != 1 || len(plan.AudioBytes()) != 0 || len(persisted.Inputs) != 0 {
 		t.Fatal("owned Python source was replaced with native execution or inline bytes")
 	}
 	captured, err := os.ReadFile(plan.SourcePath())
@@ -72,15 +77,15 @@ func htdemucsSelectedExecutionForTest(root string) *localexecution.SelectedLocal
 	return &localexecution.SelectedLocalExecution{LoadoutID: "loadout-htdemucs", CapabilityContract: capabilitydriver.AudioSeparateContract, DisplayName: "HTDemucs",
 		RecipeID: capabilitydriver.HTDemucsRecipeID, RecipeRevision: "1", PortableConfig: &structpb.Struct{},
 		DriverIdentity: (&capabilitydriver.Identity{ImplementationID: capabilitydriver.HTDemucsImplementationID, DriverID: capabilitydriver.HTDemucsDriverID, DriverDialect: capabilitydriver.HTDemucsDriverDialect}).Proto(),
-		Requirements: []*runtimev1.LocalCapabilityRequirement{{RequirementId: capabilitydriver.HTDemucsModelRequirementID, Role: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+		Requirements: []*capabilitydriver.LocalCapabilityRequirement{{RequirementId: capabilitydriver.HTDemucsModelRequirementID, Role: capabilitydriver.LocalCapabilityRequirementRoleMain,
 			Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED}},
-		ExactBindings: []localexecution.ExactBinding{{RequirementID: capabilitydriver.HTDemucsModelRequirementID, RequirementRole: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+		ExactBindings: []localexecution.ExactBinding{{RequirementID: capabilitydriver.HTDemucsModelRequirementID, RequirementRole: capabilitydriver.LocalCapabilityRequirementRoleMain,
 			ModelAssetID: "asset-htdemucs", AbsolutePath: filepath.Join(root, "model", "htdemucs-q8_0.gguf"), BundleDir: filepath.Join(root, "model"), DeclaredFiles: []string{"htdemucs-q8_0.gguf"},
-			VerifiedContentID: capabilitydriver.HTDemucsVerifiedContentID, EntrySHA256: capabilitydriver.HTDemucsVerifiedContentID}},
-		ExactDependencySources: []localexecution.ExactDependencySource{{DependencyFamily: "native-engine-package.audio-cpp", DependencyID: "audio.cpp.package", ConsumerScope: "audio.cpp.cuda",
+			VerifiedContentID: "sha256:" + strings.Repeat("1", 64), EntrySHA256: strings.Repeat("1", 64)}},
+		ExactDependencySources: []localexecution.ExactDependencySource{{DependencyFamily: "native-engine-package.audio-cpp", DependencyID: "audio.cpp.package", ConsumerScope: "audio.cpp.htdemucs",
 			SelectedSourceRecordID: "selected-audio", CanonicalRoot: audioRoot, Version: "release-" + engine.AudioCppPackageVersion + "@" + engine.AudioCppPackageCommit,
 			VerifiedArtifacts: []string{filepath.Join(audioRoot, "audiocpp_cli.exe")}},
-			{DependencyFamily: "accelerator.cuda.runtime", DependencyID: capabilitydriver.AudioCppCUDA13RuntimeDependencyID, ConsumerScope: "audio.cpp.cuda",
+			{DependencyFamily: "accelerator.cuda.runtime", DependencyID: capabilitydriver.AudioCppCUDA13RuntimeDependencyID, ConsumerScope: "audio.cpp.htdemucs",
 				SelectedSourceRecordID: "selected-cuda13", CanonicalRoot: cudaRoot, Version: "cuda_major=13"}},
 		Configured: true}
 }
@@ -100,7 +105,12 @@ func TestNativeSeparationResolvedAssemblyRehydratesCapturedSource(t *testing.T) 
 		t.Fatal(err)
 	}
 	request := &runtimev1.AudioSeparateScenarioSpec{MimeType: "audio/wav", IncludeInstrumentParts: true,
-		SourceAudio: &runtimev1.MusicAudioInput{ArtifactId: "source-artifact", Range: &runtimev1.AudioFrameRange{StartFrame: 220500, EndFrame: 882000}}}
+		Inputs: []*runtimev1.MediaInputItem{{
+			Role:       runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+			MediaKind:  runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+			Ref:        &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "source-artifact"}},
+			Attributes: &runtimev1.MediaInputAttributes{AudioRange: &runtimev1.AudioFrameRange{StartFrame: 220500, EndFrame: 882000}},
+		}}}
 	info := &runtimev1.LocalAppAudioInfo{SampleRateHz: 44100, Channels: 2, FrameCount: 661500, DurationMs: 15000}
 	plan, err := (capabilitydriver.HTDemucsAudioCppDriver{}).PlanAudioSeparateInvocation(capabilitydriver.AudioSeparateInvocationInput{PortableConfig: &structpb.Struct{},
 		ExactBindings: projectInvocationExactBindings(selected.ExactBindings), Request: request, Package: packageInput,
@@ -120,7 +130,7 @@ func TestNativeSeparationResolvedAssemblyRehydratesCapturedSource(t *testing.T) 
 		t.Fatal(err)
 	}
 	service := &Service{capabilityDrivers: capabilitydriver.NewProductionRegistry(), localSpeechStagingRoot: stagingRoot}
-	effective, err := service.localSpeechEffectiveInputsFromResolvedAssembly(persisted)
+	effective, err := service.localSpeechEffectiveInputsFromResolvedAssembly(context.Background(), "", persisted)
 	if err != nil {
 		t.Fatalf("rehydrate native separation: %v", err)
 	}
@@ -138,7 +148,7 @@ func TestNativeSeparationResolvedAssemblyRehydratesCapturedSource(t *testing.T) 
 	outside := filepath.Join(root, "sep-outside")
 	escaped.LoadPlan.Speech.SeparationSource.StagingDirectory = outside
 	escaped.LoadPlan.Speech.SeparationSource.SourcePath = filepath.Join(outside, "source.wav")
-	if _, err := service.localSpeechEffectiveInputsFromResolvedAssembly(escaped); err == nil {
+	if _, err := service.localSpeechEffectiveInputsFromResolvedAssembly(context.Background(), "", escaped); err == nil {
 		t.Fatal("captured native separation staging outside the Runtime root was admitted")
 	}
 }

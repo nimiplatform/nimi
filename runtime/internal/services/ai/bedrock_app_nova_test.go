@@ -52,7 +52,7 @@ func writeBedrockConverse(t *testing.T, w http.ResponseWriter, content []map[str
 }
 
 func TestBedrockProtectedNovaConverseToolsAndOwnedImages(t *testing.T) {
-	for _, model := range bedrockNovaTargets {
+	for _, model := range []string{"amazon.nova-2-lite-v1:0", "amazon.nova-pro-v1:0", "amazon.nova-lite-v1:0", "amazon.nova-micro-v1:0"} {
 		for _, stream := range []bool{false, true} {
 			t.Run(model+map[bool]string{false: "/sync", true: "/stream"}[stream], func(t *testing.T) {
 				calls := 0

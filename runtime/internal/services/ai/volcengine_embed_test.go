@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -46,22 +45,17 @@ func TestVolcengineProtectedEmbeddingBatchSpacesAndPartialFailure(t *testing.T) 
 				if !first && b.Input[0].Text != "second" {
 					t.Error("input changed", b.Input[0].Text)
 				}
-				if model == "doubao-embedding-vision-251215" {
-					if query.Load() {
-						if !strings.HasPrefix(b.Instructions, "Target_modality: text.\nInstruction:") || !strings.HasSuffix(b.Instructions, "\nQuery:") {
-							t.Error("query instruction omitted")
-						}
-					} else if b.Instructions != "Instruction:Compress the text into one word.\nQuery:" {
-						t.Error("document template changed")
-					}
-				} else if b.Instructions != "" {
-					t.Error("older model inherited unsupported instructions")
+				if b.Instructions != "" {
+					t.Errorf("unexpected implicit instructions: %q", b.Instructions)
 				}
 				if failSecond.Load() && !first {
 					w.WriteHeader(http.StatusTooManyRequests)
 					return
 				}
-				width := int(b.Dimensions)
+				width := 2048
+				if b.Dimensions > 0 {
+					width = int(b.Dimensions)
+				}
 				if wrongWidth.Load() {
 					width++
 				}
@@ -89,13 +83,16 @@ func TestVolcengineProtectedEmbeddingBatchSpacesAndPartialFailure(t *testing.T) 
 			}))
 			defer server.Close()
 			f := newManagedCloudScenarioTestFixture(t, "volcengine", model, server.URL+"/proxy/api/v3", Config{AllowLoopbackEndpoint: true})
-			target, _ := structpb.NewStruct(map[string]any{"provider": "volcengine", "providerModelId": model, "remoteModelCatalogId": f.descriptor.GetRemoteModelCatalogId()})
-			config := appAIConfig("app.ark-embed", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.embed", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, ProviderModelTarget: target, Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "volcengine", DriverId: "nimillm", DriverDialect: "volcengine"}}}})
+			dimsDefault, err := structpb.NewStruct(map[string]any{"dimensions": 2048})
+			if err != nil {
+				t.Fatal(err)
+			}
+			config := appAIConfig("app.ark-embed", &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.embed", Defaults: dimsDefault, Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: f.connectorID, Target: cloudModelTargetForDescriptor(f.descriptor, "text.embed")}}})
 			if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", config); err != nil {
 				t.Fatal(err)
 			}
 			ctx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.ark-embed", RegisteredAppSubject: "ark-embed-subject", Operation: accountservice.LocalAppOperationScenarioExecute, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDScenarioExecute})
-			spec := &runtimev1.LocalAppTextEmbedScenarioSpec{Inputs: []string{"first  原文\ntext", "second"}, Purpose: runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_DOCUMENT}
+			spec := &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"first  原文\ntext", "second"}}
 			request := &runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextEmbed{TextEmbed: spec}}
 			r, err := f.service.ExecuteLocalAppScenario(ctx, request)
 			if err != nil {
@@ -107,11 +104,12 @@ func TestVolcengineProtectedEmbeddingBatchSpacesAndPartialFailure(t *testing.T) 
 			}
 			space := out.GetSpaceId()
 			query.Store(true)
+			beforePurpose := calls.Load()
 			spec.Purpose = runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_QUERY
-			r, err = f.service.ExecuteLocalAppScenario(ctx, request)
-			if err != nil || r.GetTextEmbed().GetSpaceId() != space {
-				t.Fatal("query/document space mismatch", err)
+			if _, err = f.service.ExecuteLocalAppScenario(ctx, request); textBehaviorReason(err) != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED || calls.Load() != beforePurpose {
+				t.Fatal("unsupported purpose dispatched", err)
 			}
+			spec.Purpose = runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_UNSPECIFIED
 			spec.Dimensions = proto.Uint32(2048)
 			r, err = f.service.ExecuteLocalAppScenario(ctx, request)
 			if err != nil || r.GetTextEmbed().GetSpaceId() != space {
@@ -123,7 +121,7 @@ func TestVolcengineProtectedEmbeddingBatchSpacesAndPartialFailure(t *testing.T) 
 				t.Fatal("reduced native width lost", err)
 			}
 			before := calls.Load()
-			spec.Dimensions = proto.Uint32(1536)
+			spec.Dimensions = proto.Uint32(2049)
 			if _, err = f.service.ExecuteLocalAppScenario(ctx, request); err == nil || calls.Load() != before {
 				t.Fatal("invalid width dispatched", err)
 			}

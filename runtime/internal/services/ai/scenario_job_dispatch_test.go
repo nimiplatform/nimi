@@ -113,7 +113,11 @@ func TestWithdrawnAuthorityKeepsLateReceiptPrivate(t *testing.T) {
 		t.Fatal(err)
 	}
 	withdrawn.Store(true)
-	receipt := &nimillm.NativeTaskReceipt{Version: 1, Adapter: nimillm.AdapterAlibabaNative, TaskID: "original-task", QueryPathTemplate: "/api/v1/tasks/{task_id}", Artifact: &runtimev1.ScenarioArtifact{ArtifactId: "original-result", MimeType: "image/png"}}
+	origin, _ := nimillm.CanonicalEndpointOrigin(assembly.Connector.Endpoint, true)
+	if origin == "" {
+		origin = "https://dashscope.aliyuncs.com"
+	}
+	receipt := &nimillm.AsyncTaskReceipt{Version: nimillm.AsyncTaskReceiptVersion, DialectID: nimillm.DialectDashScopeImages, Capability: "image.generate", TaskID: "original-task", EndpointOrigin: origin, BindingOwner: assembly.Connector.ConnectorID, QueryPathTemplate: "/api/v1/tasks/{task_id}"}
 	svc := &Service{scenarioJobs: store}
 	if err := svc.publishScenarioNativeReceipt(job.JobId, receipt); err != nil {
 		t.Fatal(err)

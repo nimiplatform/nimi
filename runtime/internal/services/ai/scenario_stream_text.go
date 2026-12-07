@@ -237,13 +237,15 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 				return err
 			}
 		}
+		reason := reasonCodeFromStreamError(projected)
 		return send(&runtimev1.StreamScenarioEvent{
 			EventType: runtimev1.StreamEventType_STREAM_EVENT_FAILED,
 			Payload: &runtimev1.StreamScenarioEvent_Failed{
 				Failed: &runtimev1.ScenarioStreamFailed{
-					ReasonCode:   reasonCodeFromStreamError(projected),
+					ReasonCode:   reason,
 					ActionHint:   actionHintFromStreamError(projected),
 					Interruption: executionInterruptionFromError(projected),
+					Diagnostic:   scenarioJobDiagnostic(projected, reason),
 				},
 			},
 		})
@@ -329,19 +331,43 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 
 	var chunkBuf strings.Builder
 	var chunkIndex uint32
-	flushDelta := func() error {
+	var textItemOpen bool
+	var openTextItemIndex uint32
+	flushDelta := func(completeOpen bool) error {
 		if chunkBuf.Len() == 0 {
+			if completeOpen && textItemOpen {
+				textItemOpen = false
+				if err := send(&runtimev1.StreamScenarioEvent{
+					EventType: runtimev1.StreamEventType_STREAM_EVENT_DELTA,
+					Payload:   &runtimev1.StreamScenarioEvent_Delta{Delta: orderedTextOutputDelta(textbehavior.OrderedDelta{Kind: textbehavior.OrderedItemText, ItemIndex: openTextItemIndex, ItemCompleted: true})},
+				}); err != nil {
+					return err
+				}
+			}
 			return nil
 		}
 		part := chunkBuf.String()
 		chunkBuf.Reset()
+		itemCompleted := completeOpen && textItemOpen && chunkIndex == openTextItemIndex
+		if itemCompleted {
+			textItemOpen = false
+		}
 		if err := send(&runtimev1.StreamScenarioEvent{
 			EventType: runtimev1.StreamEventType_STREAM_EVENT_DELTA,
-			Payload:   &runtimev1.StreamScenarioEvent_Delta{Delta: orderedTextOutputDelta(textbehavior.OrderedDelta{Kind: textbehavior.OrderedItemText, ItemIndex: chunkIndex, Text: part})},
+			Payload:   &runtimev1.StreamScenarioEvent_Delta{Delta: orderedTextOutputDelta(textbehavior.OrderedDelta{Kind: textbehavior.OrderedItemText, ItemIndex: chunkIndex, Text: part, ItemCompleted: itemCompleted})},
 		}); err != nil {
 			return err
 		}
 		recordFirstDeltaSent()
+		if completeOpen && textItemOpen {
+			textItemOpen = false
+			if err := send(&runtimev1.StreamScenarioEvent{
+				EventType: runtimev1.StreamEventType_STREAM_EVENT_DELTA,
+				Payload:   &runtimev1.StreamScenarioEvent_Delta{Delta: orderedTextOutputDelta(textbehavior.OrderedDelta{Kind: textbehavior.OrderedItemText, ItemIndex: openTextItemIndex, ItemCompleted: true})},
+			}); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 	backendCtx = nimillm.WithStreamSimulationFlag(backendCtx, &streamSimulated)
@@ -367,19 +393,24 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 		}
 		if delta.Kind == textbehavior.OrderedItemText && !delta.ItemCompleted {
 			if chunkBuf.Len() > 0 && chunkIndex != delta.ItemIndex {
-				if err := flushDelta(); err != nil {
+				if err := flushDelta(false); err != nil {
 					return err
 				}
 			}
+			textItemOpen = true
+			openTextItemIndex = delta.ItemIndex
 			chunkIndex = delta.ItemIndex
 			chunkBuf.WriteString(delta.Text)
 			if chunkBuf.Len() >= minStreamChunkBytes {
-				return flushDelta()
+				return flushDelta(false)
 			}
 			return nil
 		}
-		if err := flushDelta(); err != nil {
+		if err := flushDelta(false); err != nil {
 			return err
+		}
+		if delta.Kind == textbehavior.OrderedItemText && delta.ItemCompleted {
+			textItemOpen = false
 		}
 		if err := send(&runtimev1.StreamScenarioEvent{
 			EventType: runtimev1.StreamEventType_STREAM_EVENT_DELTA,
@@ -410,7 +441,7 @@ func streamTextGenerateScenario(s *Service, req *runtimev1.StreamScenarioRequest
 		return failAndStop(err)
 	}
 	usage, finishReason = result.Usage, result.FinishReason
-	if err := flushDelta(); err != nil {
+	if err := flushDelta(true); err != nil {
 		return err
 	}
 	if streamSimulated {

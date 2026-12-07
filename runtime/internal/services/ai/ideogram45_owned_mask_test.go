@@ -2,13 +2,16 @@ package ai
 
 import (
 	"bytes"
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
-	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
+	"context"
 	"image"
 	"image/color"
 	"image/png"
+	"strings"
 	"testing"
+
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 )
 
 func TestIdeogram45PublicMaskCustodyAndRestoration(t *testing.T) {
@@ -29,7 +32,13 @@ func TestIdeogram45PublicMaskCustodyAndRestoration(t *testing.T) {
 	}
 	putImageArtifactRecordForTest(t, f.service, "foreign-mask", foreign, "image/png", b.Bytes())
 	request := func(mask string) *runtimev1.SubmitLocalAppScenarioJobRequest {
-		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "change white area", ReferenceImageArtifactId: "source", MaskArtifactId: mask}}}
+		return &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+			Prompt: "change white area",
+			Inputs: []*runtimev1.MediaInputItem{
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "source"),
+				mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_MASK, runtimev1.MediaKind_MEDIA_KIND_IMAGE, mask),
+			},
+		}}}
 	}
 	if _, err := f.service.SubmitLocalAppScenarioJob(ctx, request("foreign-mask")); err == nil {
 		t.Fatal("foreign mask admitted")
@@ -46,11 +55,17 @@ func TestIdeogram45PublicMaskCustodyAndRestoration(t *testing.T) {
 	<-host.started
 	id := response.GetJob().GetJobId()
 	assembly, ok := f.service.scenarioJobs.cloudResolvedAssembly(id)
-	if !ok || assembly.ImageMaskReference == nil {
+	masks := cloudInputsForSlot(assembly, cloudSlotImageMask)
+	if !ok || len(masks) != 1 || masks[0].CustodyBodyID == "" {
 		t.Fatal("mask not captured")
 	}
-	if got := readCapturedJobBodyBytesForTest(t, f.service, id, assembly.ImageMaskReference); !bytes.Equal(got, b.Bytes()) {
-		t.Fatal("canonical mask changed in custody")
+	media, err := f.service.openResolvedAssemblyMedia(id, "cloud", assembly.Inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotMask, err := media.Bytes(context.Background(), masks[0])
+	if err != nil || !bytes.Equal(gotMask, b.Bytes()) {
+		t.Fatal("canonical mask changed in custody", err)
 	}
 	for _, id := range []string{"source", "mask"} {
 		if err := f.service.runtimeArtifacts.Delete(id); err != nil {
@@ -66,7 +81,24 @@ func TestIdeogram45PublicMaskCustodyAndRestoration(t *testing.T) {
 		t.Fatal("restoration reread inventory", err)
 	}
 	effective.release()
-	retained.ImageMaskReference.SHA256 = "not-a-valid-sha256"
+	for i := range retained.Inputs {
+		if retained.Inputs[i].Attributes["cloud_slot"] == cloudSlotImageMask {
+			retained.Inputs[i].SHA256 = strings.Repeat("0", 64)
+		}
+	}
+	tamperedMedia, err := f.service.openResolvedAssemblyMedia(id, "cloud", retained.Inputs, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tamperedMask := cloudInputsForSlot(retained, cloudSlotImageMask)[0]
+	if _, err := tamperedMedia.Bytes(context.Background(), tamperedMask); err == nil {
+		t.Fatal("tampered mask digest accepted on rehydration")
+	}
+	for i := range retained.Inputs {
+		if retained.Inputs[i].Attributes["cloud_slot"] == cloudSlotImageMask {
+			retained.Inputs[i].ArtifactID = "tampered-mask"
+		}
+	}
 	if err := validateCloudResolvedAssembly(retained); err == nil {
 		t.Fatal("tampered mask metadata accepted")
 	}

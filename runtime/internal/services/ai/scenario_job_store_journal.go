@@ -551,14 +551,25 @@ func scenarioJobDiskRecordForWithRegistry(registry *scenarioJobRouteRegistry, jo
 		receipt = nil
 	}
 	diskRow := scenarioJobDiskRecord{
-		InputCleanup:     cloneInputCleanup(record.inputCleanup),
-		PikaUploads:      append([]nimillm.PikaInputUpload(nil), record.pikaUploads...),
-		PublicEvicted:    record.publicEvicted,
-		DispatchPossible: cloneScenarioDispatch(record.dispatchPossible), NativeReceipt: receipt, NativeResult: record.nativeResult, BodyArtifactIDs: append([]string(nil), record.bodyArtifactIDs...), InputBodyArtifactIDs: append([]string(nil), record.inputBodyArtifactIDs...), ResultCandidate: cloneScenarioResultCandidate(record.resultCandidate), Payload: cloneEmbeddingPayload(record.payload), Job: raw, Owner: cloneLocalAppJobOwner(record.localAppOwner),
-		VoiceAsset: voiceAssetRaw, VoiceReference: voiceReferenceRaw,
-		MusicSubmission: cloneLocalAppMusicSubmission(record.musicSubmission),
-		VisionLocate:    visionRaw,
-		CreatedAt:       record.createdAt, UpdatedAt: record.updatedAt, TerminalAt: record.terminalAt,
+		InputCleanup:          cloneInputCleanup(record.inputCleanup),
+		PikaUploads:           append([]nimillm.PikaInputUpload(nil), record.pikaUploads...),
+		PublicEvicted:         record.publicEvicted,
+		DispatchPossible:      cloneScenarioDispatch(record.dispatchPossible),
+		NativeReceipt:         receipt,
+		NativeResult:          record.nativeResult,
+		InputBodyArtifactIDs:  append([]string(nil), record.inputBodyArtifactIDs...),
+		OutputBodyArtifactIDs: append([]string(nil), record.outputBodyArtifactIDs...),
+		ResultCandidate:       cloneScenarioResultCandidate(record.resultCandidate),
+		Payload:               cloneEmbeddingPayload(record.payload),
+		Job:                   raw,
+		Owner:                 cloneLocalAppJobOwner(record.localAppOwner),
+		VoiceAsset:            voiceAssetRaw,
+		VoiceReference:        voiceReferenceRaw,
+		MusicSubmission:       cloneLocalAppMusicSubmission(record.musicSubmission),
+		VisionLocate:          visionRaw,
+		CreatedAt:             record.createdAt,
+		UpdatedAt:             record.updatedAt,
+		TerminalAt:            record.terminalAt,
 	}
 	if err := registry.encodeDiskCaptures(jobID, record, &diskRow); err != nil {
 		return scenarioJobDiskRecord{}, err

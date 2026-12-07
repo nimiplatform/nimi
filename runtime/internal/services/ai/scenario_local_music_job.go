@@ -16,6 +16,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -54,6 +55,7 @@ func (s *Service) submitLocalMusicScenarioJob(ctx context.Context, req *runtimev
 	if err != nil {
 		return nil, err
 	}
+	defer releasePendingJobBodyInputs(effective.stagedInputs)
 	jobCtx := newDetachedAsyncJobContext(ctx)
 	if identity := authn.IdentityFromContext(ctx); identity != nil {
 		jobCtx = authn.WithIdentity(jobCtx, &authn.Identity{SubjectUserID: identity.SubjectUserID})
@@ -62,6 +64,16 @@ func (s *Service) submitLocalMusicScenarioJob(ctx context.Context, req *runtimev
 	job := cloneScenarioJob(draft)
 	job.ModelResolved = effective.modelResolved()
 	job.EffectiveInputIdentity = cloneLoadoutEffectiveInputIdentity(effective.effectiveInputIdentity)
+	releaseInputs, stageErr := s.admitAndStageLocalJobInputs(ctx, job, effective.resolvedAssembly, effective.stagedInputs)
+	if stageErr != nil {
+		cancel()
+		cleanupLocalMusicPlan(effective.plan)
+		if errors.Is(stageErr, runtimeartifact.ErrJobBodyCapacity) {
+			return nil, jobCapacityError(stageErr)
+		}
+		return nil, scenarioJobSubmissionError(stageErr, "Music Job input custody could not be staged")
+	}
+	defer releaseInputs()
 	stored, created, persistErr := s.scenarioJobs.createOwnedAndBindCapturedInputsChecked(job, cancel, localAppJobOwnerFromContext(ctx), idempotencyScope, effective.resolvedAssembly, nil, false, localAppMusicSubmissionFromContext(ctx))
 	if persistErr != nil || stored == nil {
 		cancel()
@@ -118,7 +130,7 @@ func (s *Service) runLocalMusicScenarioJob(ctx context.Context, jobID string, ti
 		s.finishLocalMusicJobFailure(ctx, jobID, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID))
 		return
 	}
-	effective, err := s.localMusicEffectiveInputsFromResolvedAssembly(assembly)
+	effective, err := s.localMusicEffectiveInputsFromResolvedAssembly(ctx, jobID, assembly)
 	if err != nil {
 		s.finishLocalMusicJobFailure(ctx, jobID, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, err, grpcerr.ReasonOptions{}))
 		return
@@ -276,7 +288,7 @@ func (s *Service) finishLocalMusicJobFailure(ctx context.Context, jobID string, 
 	_, _, _ = s.transitionScenarioJob(jobID, jobStatus, eventType, func(job *runtimev1.ScenarioJob) {
 		job.ReasonCode = reason
 		job.ReasonDetail = sanitizeScenarioJobReasonDetail(err, reason)
-		job.ReasonMetadata = scenarioJobReasonMetadata(err, reason)
+		job.Diagnostic = scenarioJobDiagnostic(err, reason)
 		job.ProgressPercent = 0
 		job.ProgressCurrentStep = 0
 		job.ProgressTotalSteps = 0

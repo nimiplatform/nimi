@@ -27,7 +27,7 @@ func TestLocalRerankExecutesCapturedLoadout(t *testing.T) {
 	selected := &localexecution.SelectedLocalExecution{
 		Configured: true, CapabilityContract: "text.rerank", LoadoutID: "local-rerank", DisplayName: "Document reranking", RecipeID: capabilitydriver.LlamaRerankRecipeID, RecipeRevision: "1",
 		DriverIdentity: (&capabilitydriver.Identity{ImplementationID: capabilitydriver.LlamaRerankImplementationID, DriverID: capabilitydriver.LlamaDriverID, DriverDialect: capabilitydriver.LlamaRerankDialect}).Proto(),
-		Requirements:   []*runtimev1.LocalCapabilityRequirement{{RequirementId: capabilitydriver.RerankerGGUFSlot}},
+		Requirements:   []*capabilitydriver.LocalCapabilityRequirement{{RequirementId: capabilitydriver.RerankerGGUFSlot}},
 		ExactBindings:  []localexecution.ExactBinding{{RequirementID: capabilitydriver.RerankerGGUFSlot, ModelAssetID: "test/reranker", AbsolutePath: filepath.Join(t.TempDir(), "rerank.gguf"), VerifiedContentID: "sha256:" + digest, EntrySHA256: digest}},
 	}
 	s.SetLocalExecutionResolver(&mutableLocalExecutionResolver{projection: selected})

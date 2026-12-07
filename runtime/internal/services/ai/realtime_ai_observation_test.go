@@ -11,7 +11,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/realtimecore"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimepersistence"
 )
@@ -46,7 +46,7 @@ func realtimeObservationTestOwner(t *testing.T) (*Service, *realtimeSessionRecor
 func TestRealtimeObservationCountsProviderRoundsAndRawUsageOnce(t *testing.T) {
 	svc, record, owner := realtimeObservationTestOwner(t)
 	for i := 0; i < 2; i++ {
-		svc.projectRealtimeProviderEvent(record, capabilitydriver.CloudRealtimeEvent{Kind: capabilitydriver.CloudRealtimeEventOutputStarted, ProviderResponseID: "response-1"})
+		svc.projectRealtimeProviderEvent(record, nimillm.RealtimeCodecEvent{Kind: nimillm.RealtimeEventOutputStarted, ResponseKey: "response-1"})
 	}
 	snapshot := owner.Snapshot("account", 50)
 	if len(snapshot.Executions) != 1 || snapshot.Executions[0].ParentWorkId != "turn-1" || snapshot.Executions[0].SourceKind != "local-agent" {
@@ -58,13 +58,13 @@ func TestRealtimeObservationCountsProviderRoundsAndRawUsageOnce(t *testing.T) {
 	// The Conversation may combine a prior private-intention round. Product AI
 	// accounting must consume this response's original usage, before that merge.
 	record.selfUsage = &runtimev1.UsageStats{InputTokens: 100}
-	done := capabilitydriver.CloudRealtimeEvent{Kind: capabilitydriver.CloudRealtimeEventResponseDone, ProviderResponseID: "response-1",
-		ResponseStatus: capabilitydriver.CloudRealtimeResponseStatusCompleted, NoOutput: true, Usage: &runtimev1.UsageStats{InputTokens: 2, OutputTokens: 3}}
+	done := nimillm.RealtimeCodecEvent{Kind: nimillm.RealtimeEventTurnCompleted, ResponseKey: "response-1",
+		ResponseStatus: nimillm.RealtimeResponseStatusCompleted, NoOutput: true, Usage: &runtimev1.UsageStats{InputTokens: 2, OutputTokens: 3}}
 	svc.projectRealtimeProviderEvent(record, done)
 	svc.projectRealtimeProviderEvent(record, done)
 	record.pendingRequestID = "turn-2"
-	svc.projectRealtimeProviderEvent(record, capabilitydriver.CloudRealtimeEvent{Kind: capabilitydriver.CloudRealtimeEventOutputStarted, ProviderResponseID: "response-2"})
-	done.ProviderResponseID, done.Usage = "response-2", &runtimev1.UsageStats{InputTokens: 5, OutputTokens: 7}
+	svc.projectRealtimeProviderEvent(record, nimillm.RealtimeCodecEvent{Kind: nimillm.RealtimeEventOutputStarted, ResponseKey: "response-2"})
+	done.ResponseKey, done.Usage = "response-2", &runtimev1.UsageStats{InputTokens: 5, OutputTokens: 7}
 	svc.projectRealtimeProviderEvent(record, done)
 	if err := owner.Flush(context.Background()); err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestRealtimeObservationCountsProviderRoundsAndRawUsageOnce(t *testing.T) {
 func TestRealtimeObservationDoesNotCountInventedResponseIdentity(t *testing.T) {
 	svc, record, owner := realtimeObservationTestOwner(t)
 	for i := 0; i < 2; i++ {
-		svc.projectRealtimeProviderEvent(record, capabilitydriver.CloudRealtimeEvent{Kind: capabilitydriver.CloudRealtimeEventOutputStarted})
+		svc.projectRealtimeProviderEvent(record, nimillm.RealtimeCodecEvent{Kind: nimillm.RealtimeEventOutputStarted})
 	}
 	if len(owner.Snapshot("account", 50).Executions) != 0 {
 		t.Fatal("missing Provider identity fabricated attempts")
@@ -115,7 +115,7 @@ func TestRealtimeObservationDoesNotCountInventedResponseIdentity(t *testing.T) {
 
 func TestRealtimeObservationKeepsDisconnectedResponseUnknown(t *testing.T) {
 	svc, record, owner := realtimeObservationTestOwner(t)
-	svc.projectRealtimeProviderEvent(record, capabilitydriver.CloudRealtimeEvent{Kind: capabilitydriver.CloudRealtimeEventOutputStarted, ProviderResponseID: "response-1"})
+	svc.projectRealtimeProviderEvent(record, nimillm.RealtimeCodecEvent{Kind: nimillm.RealtimeEventOutputStarted, ResponseKey: "response-1"})
 	svc.terminalizeRealtimeSession(record, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, realtimecore.TerminalOwnerFailed)
 	snapshot := owner.Snapshot("account", 50)
 	if len(snapshot.Executions) != 1 || snapshot.Executions[0].State != runtimev1.DesktopAIExecutionState_DESKTOP_AI_EXECUTION_STATE_OBSERVATION_UNKNOWN || snapshot.WorkCountKnown {

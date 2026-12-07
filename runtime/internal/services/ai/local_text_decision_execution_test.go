@@ -10,6 +10,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -63,7 +64,7 @@ func decisionSelectedExecution(root string) *localexecution.SelectedLocalExecuti
 		DriverIdentity: &runtimev1.CapabilityImplementationIdentity{ImplementationId: capabilitydriver.LayaImplementationID, DriverId: capabilitydriver.LayaDriverID, DriverDialect: capabilitydriver.LayaDriverDialect},
 		Requirements:   requirements,
 		ExactBindings: []localexecution.ExactBinding{{
-			RequirementID: capabilitydriver.LayaModelSlot, RequirementRole: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+			RequirementID: capabilitydriver.LayaModelSlot, RequirementRole: capabilitydriver.LocalCapabilityRequirementRoleMain,
 			ModelAssetID: "asset-laya", BundleDir: bundle, AbsolutePath: filepath.Join(bundle, "multilingual", "model.safetensors"),
 			DeclaredFiles:     []string{"multilingual/encoder/config.json", "multilingual/model.safetensors", "multilingual/rl_agent_config.json", "multilingual/tokenizer/tokenizer.json", "multilingual/tokenizer/tokenizer_config.json"},
 			VerifiedContentID: "sha256:" + strings.Repeat("b", 64), EntrySHA256: strings.Repeat("c", 64),
@@ -318,19 +319,21 @@ func TestTextDecideScenarioKeepsACallThatEndedBeforeExecutionOutOfIt(t *testing.
 		}})
 		_, err := executeTextDecideScenario(ctx, svc, request, nil)
 		cancel()
-		wantCode, wantReason, wantStatus := codes.Canceled, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_CANCELED, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED
+		wantCode, wantReason := codes.Canceled, runtimev1.ReasonCode_AI_LOCAL_EXECUTION_CANCELED
 		if deadline {
-			wantCode, wantReason, wantStatus = codes.DeadlineExceeded, runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT, runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_TIMEOUT
+			wantCode, wantReason = codes.DeadlineExceeded, runtimev1.ReasonCode_AI_PROVIDER_TIMEOUT
 		}
 		if reason, _ := grpcerr.ExtractReasonCode(err); status.Code(err) != wantCode || reason != wantReason {
 			t.Fatalf("deadline=%v: code=%v reason=%v err=%v", deadline, status.Code(err), reason, err)
 		}
-		svc.scenarioJobs.mu.RLock()
-		for _, record := range svc.scenarioJobs.jobs {
-			if record.job.GetStatus() != wantStatus || record.job.GetReasonCode() != wantReason {
-				t.Errorf("deadline=%v: Job %s/%s", deadline, record.job.GetStatus(), record.job.GetReasonCode())
-			}
+		if diag := aidiagnostic.ExtractProto(err); diag != nil {
+			t.Fatalf("deadline=%v: pre-dispatch cancellation unexpectedly attached diagnostic=%+v", deadline, diag)
 		}
+		svc.scenarioJobs.mu.RLock()
+		jobCount := len(svc.scenarioJobs.jobs)
 		svc.scenarioJobs.mu.RUnlock()
+		if jobCount != 0 {
+			t.Fatalf("deadline=%v: D14 sync text.decide must not create ScenarioJob records, got %d", deadline, jobCount)
+		}
 	}
 }

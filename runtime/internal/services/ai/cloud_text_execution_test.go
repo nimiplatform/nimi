@@ -37,20 +37,14 @@ func TestCloudTextExecutionResolvesCurrentAccountConnectorAndPreservesConfigurat
 		CloudProviders:        map[string]nimillm.ProviderCredentials{},
 		AllowLoopbackEndpoint: true,
 	})
-	cloudTarget, _ := structpb.NewStruct(map[string]any{
-		"provider":             "openai",
-		"providerModelId":      fixture.descriptor.GetProviderModelId(),
-		"remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId(),
-	})
+	target := cloudModelTargetForDescriptor(fixture.descriptor, "text.generate")
+	target.WireDialect = nimillm.DialectOpenAIChatCompletions
 	config := appAIConfig("app.cloud", &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.generate",
 		Defaults:           mustCloudDefaults(t, map[string]any{"maxTokens": 32}),
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: fixture.connectorID,
-			Implementation: &runtimev1.CapabilityImplementationIdentity{
-				ImplementationId: "cloud.text.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "openai/chat-completions/v1",
-			},
-			ProviderModelTarget: cloudTarget,
+			Target:       target,
 		}},
 	})
 	if err := overwriteAIConfigStoreForTest(scenarioJobUserContext("app.cloud", "user-001"), fixture.service.aiConfigStore, "user-001", config); err != nil {
@@ -104,22 +98,18 @@ func TestCloudTextExecutionDoesNotInferSoleConnectorWithoutExactCatalogTarget(t 
 		CloudProviders:        map[string]nimillm.ProviderCredentials{},
 		AllowLoopbackEndpoint: true,
 	})
-	cloudTarget, _ := structpb.NewStruct(map[string]any{
-		"provider":        "openai",
-		"providerModelId": fixture.descriptor.GetProviderModelId(),
-	})
 	config := appAIConfig("app.cloud", &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.generate",
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: fixture.connectorID,
-			Implementation: &runtimev1.CapabilityImplementationIdentity{
-				ImplementationId: "cloud.text.openai", DriverId: "nimi.runtime.driver.openai", DriverDialect: "openai/chat-completions/v1",
+			Target: &runtimev1.CloudModelTarget{
+				Provider: "openai",
+				ModelId:  fixture.descriptor.GetProviderModelId(),
 			},
-			ProviderModelTarget: cloudTarget,
 		}},
 	})
 	if _, err := aiconfig.Canonicalize(config); err == nil {
-		t.Fatal("durable AIConfig accepted a Cloud target without remoteModelCatalogId")
+		t.Fatal("durable AIConfig accepted a Cloud target without target_source")
 	}
 
 	if calls.Load() != 0 {

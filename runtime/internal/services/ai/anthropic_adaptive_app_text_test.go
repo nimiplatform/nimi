@@ -23,11 +23,10 @@ func anthropicAdaptiveAppFixture(t *testing.T, modelID string, handler http.Hand
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	fixture := newManagedCloudScenarioTestFixture(t, "anthropic", modelID, server.URL, Config{AllowLoopbackEndpoint: true})
-	target, _ := structpb.NewStruct(map[string]any{"provider": "anthropic", "providerModelId": modelID, "remoteModelCatalogId": fixture.descriptor.GetRemoteModelCatalogId()})
 	config := appAIConfig("app.anthropic", &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-			Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "anthropic", DriverId: "nimillm", DriverDialect: "anthropic"},
-			ConnectorRef:   fixture.connectorID, ProviderModelTarget: target,
+			ConnectorRef: fixture.connectorID,
+			Target:       cloudModelTargetForDescriptor(fixture.descriptor, "text.generate"),
 		}},
 	})
 	if err := overwriteAIConfigStoreForTest(context.Background(), fixture.service.aiConfigStore, "user-001", config); err != nil {
@@ -42,7 +41,7 @@ func anthropicAdaptiveAppFixture(t *testing.T, modelID string, handler http.Hand
 // carriers; the App replays them unchanged with the ToolResult, and plain
 // text uses the same hooks with thinking omitted.
 func TestAnthropicAdaptiveAppReplaysSignedThinkingAcrossToolRoundTrip(t *testing.T) {
-	for _, modelID := range append(append([]string{}, anthropicAdaptiveReviewedTextTargets...), "claude-haiku-5-5") {
+	for _, modelID := range []string{"claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1", "claude-haiku-5-5"} {
 		t.Run(modelID, func(t *testing.T) {
 			var calls atomic.Int32
 			fixture, decision := anthropicAdaptiveAppFixture(t, modelID, func(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +79,12 @@ func TestAnthropicAdaptiveAppReplaysSignedThinkingAcrossToolRoundTrip(t *testing
 				return fixture.service.ExecuteLocalAppScenario(decision(accountservice.LocalAppOperationScenarioExecute, localappop.AppOperationIDScenarioExecute),
 					&runtimev1.ExecuteLocalAppScenarioRequest{Spec: &runtimev1.ExecuteLocalAppScenarioRequest_TextGenerate{TextGenerate: input}})
 			}
-			input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use the lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO}
+			adaptiveHidden := &runtimev1.ReasoningConfig{
+				Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE,
+				Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
+				Intensity:    &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_MODEL_DEFAULT},
+			}
+			input := &runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use the lookup"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO, Reasoning: adaptiveHidden}
 			first, err := execute(input)
 			if err != nil {
 				t.Fatal(err)
@@ -99,20 +103,18 @@ func TestAnthropicAdaptiveAppReplaysSignedThinkingAcrossToolRoundTrip(t *testing
 			if err != nil || second.GetTextGenerate().GetItems()[0].GetText().GetText() != "Lookup completed." {
 				t.Fatalf("round trip = %v err=%v", second, err)
 			}
-			plain, err := execute(&runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hello"}}})
+			plain, err := execute(&runtimev1.StreamLocalAppTextTurnRequest{Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hello"}}, Reasoning: adaptiveHidden})
 			if err != nil || len(plain.GetTextGenerate().GetItems()) != 2 || plain.GetTextGenerate().GetItems()[1].GetText().GetText() != "Plain answer." || calls.Load() != 3 {
 				t.Fatalf("plain adaptive step = %v err=%v calls=%d", plain, err, calls.Load())
 			}
 
-			// Forced tool use and sampling fail before any dispatch.
+			// Sampling with thinking enabled and conflicting sampling controls fail at the Anthropic dialect surface before any dispatch.
 			temperature := float32(0.4)
+			topP := float32(0.9)
 			for name, rejected := range map[string]*runtimev1.StreamLocalAppTextTurnRequest{
-				"forced tool choice": {Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Use it"}}, Tools: []*runtimev1.ToolSpec{localAppLookupTool(t)}, ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED},
-				"sampling":           {Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hi"}}, Temperature: &temperature},
+				"sampling with thinking": {Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hi"}}, Temperature: &temperature, Reasoning: adaptiveHidden},
+				"temperature and top_p":  {Messages: []*runtimev1.LocalAppTextCandidateMessage{{Role: "user", Text: "Hi"}}, Temperature: &temperature, TopP: &topP},
 			} {
-				if modelID == "claude-haiku-5-5" && name == "forced tool choice" {
-					continue
-				}
 				if _, err := execute(rejected); err == nil {
 					t.Fatalf("%s was admitted", name)
 				} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED {
@@ -221,13 +223,15 @@ func TestAnthropicOriginalPDF(t *testing.T) {
 }
 
 func TestAnthropicPDFAdmissionBeforeReadingBody(t *testing.T) {
+	// Combined budget is enforced before reading the second document body, and
+	// catalog metadata never pre-blocks a model whose wire dialect supports PDF.
 	for _, tc := range []struct {
 		name, model string
 		want        runtimev1.ReasonCode
 		reads       int
 	}{
-		{"combined budget", "claude-sonnet-5-5", runtimev1.ReasonCode_AI_INPUT_INVALID, 1},
-		{"image-only target", "claude-opus-5-5", runtimev1.ReasonCode_AI_MODALITY_NOT_SUPPORTED, 0},
+		{"combined budget sonnet", "claude-sonnet-5-5", runtimev1.ReasonCode_AI_INPUT_INVALID, 1},
+		{"combined budget opus without catalog pre-block", "claude-opus-5-5", runtimev1.ReasonCode_AI_INPUT_INVALID, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fixture, decision := anthropicAdaptiveAppFixture(t, tc.model, func(http.ResponseWriter, *http.Request) {
@@ -237,11 +241,7 @@ func TestAnthropicPDFAdmissionBeforeReadingBody(t *testing.T) {
 			store := &trackedBudgetArtifactStore{Store: runtimeartifact.NewMemoryStore()}
 			svc.runtimeArtifacts = store
 			document := []byte("%PDF-1.7\n%%EOF")
-			for i := range svc.textBehaviorAdapters {
-				if svc.textBehaviorAdapters[i].PDFDocumentRequestLimit > 0 {
-					svc.textBehaviorAdapters[i].PDFDocumentRequestLimit = int64(base64.StdEncoding.EncodedLen(len(document)))
-				}
-			}
+			svc.cloudPDFDocumentLimit = int64(base64.StdEncoding.EncodedLen(len(document)))
 			upload, err := svc.UploadLocalAppArtifact(decision(accountservice.LocalAppOperationArtifactUpload, localappop.AppOperationIDArtifactUpload),
 				&runtimev1.UploadLocalAppArtifactRequest{MimeType: "application/pdf", Bytes: document})
 			if err != nil {

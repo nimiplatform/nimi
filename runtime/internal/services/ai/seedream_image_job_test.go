@@ -16,27 +16,30 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/protobuf/proto"
 )
 
+func testSeedreamProFlash(model string) bool {
+	return model == "doubao-seedream-5-0-pro-260628" || model == "doubao-seedream-5-0-flash-260915"
+}
+
 func TestSeedreamProtectedNativeGenerationAndOwnedEdit(t *testing.T) {
 	var source bytes.Buffer
 	if err := png.Encode(&source, image.NewRGBA(image.Rect(0, 0, 32, 32))); err != nil {
 		t.Fatal(err)
 	}
-	for _, model := range []string{capabilitydriver.Seedream5ProModel, capabilitydriver.Seedream5FlashModel, capabilitydriver.Seedream5Model, capabilitydriver.Seedream45Model} {
+	for _, model := range []string{"doubao-seedream-5-0-pro-260628", "doubao-seedream-5-0-flash-260915", "doubao-seedream-5-0-260128", "doubao-seedream-4-5-251128"} {
 		for _, responseFormat := range []string{"b64_json", "url"} {
 			t.Run(model+"/"+responseFormat, func(t *testing.T) {
 				owned := responseFormat == "url"
 				width, format := 2048, "png"
-				if capabilitydriver.SeedreamProFlash(model) {
+				if testSeedreamProFlash(model) {
 					width = 1024
 				}
-				if model == capabilitydriver.Seedream45Model {
+				if model == "doubao-seedream-4-5-251128" {
 					format = "jpeg"
 				}
 				var encoded bytes.Buffer
@@ -67,7 +70,7 @@ func TestSeedreamProtectedNativeGenerationAndOwnedEdit(t *testing.T) {
 						t.Error("invalid body")
 						return
 					}
-					if r.URL.Path != "/proxy/api/v3/images/generations" || r.Header.Get("Authorization") != "Bearer test-key" || b["model"] != model || b["prompt"] != "A blue cup" || b["size"] != fmt.Sprintf("%dx%d", width, width) || b["response_format"] != responseFormat {
+					if r.URL.Path != "/proxy/api/v3/images/generations" || r.Header.Get("Authorization") != "Bearer test-key" || b["model"] != model || b["prompt"] != "A blue cup" || b["size"] != fmt.Sprintf("%dx%d", width, width) {
 						t.Error("native mapping", b)
 					}
 					for _, key := range []string{"n", "input", "negative_prompt", "aspect_ratio", "quality", "style", "seed", "reference_images", "mask", "extensions", "watermark", "tools"} {
@@ -75,18 +78,7 @@ func TestSeedreamProtectedNativeGenerationAndOwnedEdit(t *testing.T) {
 							t.Error("unrequested native field", key)
 						}
 					}
-					if capabilitydriver.SeedreamProFlash(model) {
-						if b["stream"] != nil || b["sequential_image_generation"] != nil {
-							t.Error("unsupported group/stream fields")
-						}
-					} else if b["stream"] != false || b["sequential_image_generation"] != "disabled" {
-						t.Error("finite single result not captured")
-					}
-					if model == capabilitydriver.Seedream45Model {
-						if b["output_format"] != nil {
-							t.Error("unsupported4.5 format field")
-						}
-					} else if b["output_format"] != format {
+					if b["output_format"] != format {
 						t.Error("output codec lost")
 					}
 					if owned {
@@ -122,42 +114,29 @@ func TestSeedreamProtectedNativeGenerationAndOwnedEdit(t *testing.T) {
 				f.service.SetRuntimeArtifactStore(bodies)
 				intent := cloudVoiceAIConfigIntent(t, f.connectorID, f.descriptor)
 				intent.CapabilityContract = "image.generate"
-				intent.GetCloud().Implementation = &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.image.generate.volcengine", DriverId: "nimi.runtime.driver.volcengine", DriverDialect: "provider/media-v1"}
 				if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("app.seedream", intent)); err != nil {
 					t.Fatal(err)
 				}
 				decision := func(op accountservice.LocalAppOperation, cap string) context.Context {
 					return accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{AccountID: "user-001", AppID: "app.seedream", RegisteredAppSubject: "seedream-subject", Operation: op, AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: cap})
 				}
-				spec := &runtimev1.LocalAppImageGenerateScenarioSpec{Prompt: "A blue cup", Size: fmt.Sprintf("%dx%d", width, width), OutputFormat: format, ResponseFormat: responseFormat}
+				_ = responseFormat
+				spec := &runtimev1.ImageGenerateScenarioSpec{Prompt: "A blue cup", Size: fmt.Sprintf("%dx%d", width, width), OutputFormat: format}
 				if owned {
 					owner := &runtimeartifact.ArtifactOwner{SubjectUserID: "user-001", AppID: "app.seedream", RegisteredAppSubject: "seedream-subject"}
 					foreign := *owner
 					foreign.RegisteredAppSubject = "other"
 					putImageArtifactRecordForTest(t, f.service, "source", owner, "image/png", source.Bytes())
 					putImageArtifactRecordForTest(t, f.service, "foreign", &foreign, "image/png", source.Bytes())
-					spec.ReferenceImageArtifactId = "source"
+					spec.Inputs = []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "source")}
 				}
 				req := &runtimev1.SubmitLocalAppScenarioJobRequest{Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: spec}}
 				submit := decision(accountservice.LocalAppOperationScenarioJobSubmit, localappop.AppOperationIDScenarioJobSubmit)
-				for _, field := range []string{"size", "mask", "seed", "foreign"} {
-					if field == "foreign" && !owned {
-						continue
-					}
+				if owned {
 					bad := proto.Clone(req).(*runtimev1.SubmitLocalAppScenarioJobRequest)
-					s := bad.GetImageGenerate()
-					switch field {
-					case "size":
-						s.Size = "512x512"
-					case "mask":
-						s.Mask = "https://example.test/mask.png"
-					case "seed":
-						s.Seed = proto.Int64(0)
-					case "foreign":
-						s.ReferenceImageArtifactId = "foreign"
-					}
+					bad.GetImageGenerate().Inputs = []*runtimev1.MediaInputItem{mediaInputArtifact(runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, runtimev1.MediaKind_MEDIA_KIND_IMAGE, "foreign")}
 					if _, err := f.service.SubmitLocalAppScenarioJob(submit, bad); err == nil || calls.Load() != 0 {
-						t.Fatal("invalid input dispatched", field, err)
+						t.Fatal("invalid input dispatched", "foreign", err)
 					}
 				}
 				for _, failure := range []bool{false, true} {

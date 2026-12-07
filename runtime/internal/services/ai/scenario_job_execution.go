@@ -14,6 +14,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -42,11 +43,12 @@ func (s *Service) executeScenarioAsyncJob(
 		s.finishScenarioAsyncJobFailure(ctx, jobID, nil, err)
 		return
 	}
+	effective.jobID = jobID
 	defer effective.release()
 	if effective.target.Provider() == "pika" {
 		defer func() { s.cleanupPikaExecutionExit(ctx, jobID, effective) }()
 	}
-	if effective.mapped.Adapter() == nimillm.AdapterGeminiOmniVideo {
+	if effective.wireDialect == nimillm.DialectGeminiOmniVideo {
 		defer s.cleanupCanceledGeminiOmniJob(ctx, jobID, effective)
 	}
 	req := effective.request
@@ -62,7 +64,8 @@ func (s *Service) executeScenarioAsyncJob(
 		return
 	}
 	defer release()
-	native := nimillm.MediaUsesNativeTask(effective.mapped.Adapter(), req, effective.mapped.ProviderModelID())
+	_, asyncErr := connector.CloudDialectRegistry().ResolveAsyncTask(effective.wireDialect, assembly.CapabilityContract)
+	native := asyncErr == nil
 	var bodySlots []runtimeartifact.JobBodySlot
 	if !native {
 		bodySlots, err = s.prepareFiniteMediaBodies(ctx, jobID, req)
@@ -78,7 +81,7 @@ func (s *Service) executeScenarioAsyncJob(
 	ctx = budget
 	defer budget.close()
 	duration := 5 * time.Minute
-	if effective.mapped.Adapter() == "elevenlabs_music_adapter" && effective.mapped.ProviderModelID() == "music_v2" {
+	if effective.wireDialect == nimillm.DialectElevenLabsMusic {
 		duration = 10 * time.Minute
 	}
 	if err := budget.start(duration); err != nil {
@@ -92,24 +95,21 @@ func (s *Service) executeScenarioAsyncJob(
 		return
 	}
 
-	ctx = nimillm.WithNativeTaskPublisher(ctx, func(receipt *nimillm.NativeTaskReceipt) error {
+	ctx = nimillm.WithAsyncTaskPublisher(ctx, func(receipt *nimillm.AsyncTaskReceipt) error {
 		if !native {
-			return fmt.Errorf("unexpected native receipt for a finite captured protocol")
-		}
-		if receipt.Adapter != effective.mapped.Adapter() {
-			return fmt.Errorf("native receipt does not match the frozen Driver")
+			return fmt.Errorf("unexpected async receipt for a finite captured protocol")
 		}
 		return s.publishScenarioNativeReceipt(jobID, receipt)
 	})
 	if effective.target.Provider() == "pika" {
-		ctx = nimillm.WithPikaUploadRecorder(ctx, func(upload nimillm.PikaInputUpload) error {
+		effective.pikaUploadRecorder = func(upload nimillm.PikaInputUpload) error {
 			if !upload.PutComplete {
 				return s.scenarioJobs.withJobWorkAuthority(jobID, func() error { return s.scenarioJobs.recordPikaUpload(jobID, upload) })
 			}
 			// A completed transfer may only update its already-owned private slot,
 			// including after local cancellation. It cannot publish or restart work.
 			return s.scenarioJobs.recordPikaUpload(jobID, upload)
-		})
+		}
 	}
 	if !native {
 		ctx = nimillm.WithFiniteMediaResultOwner(ctx, func(artifacts []*runtimev1.ScenarioArtifact, usage *runtimev1.UsageStats) error {
@@ -124,7 +124,7 @@ func (s *Service) executeScenarioAsyncJob(
 		s.runNativeObservation(ctx, jobID, 0)
 		return
 	}
-	if errors.Is(err, nimillm.ErrNativeTaskYielded) {
+	if errors.Is(err, nimillm.ErrAsyncTaskYielded) {
 		return
 	}
 	if err != nil {
@@ -161,7 +161,7 @@ func (s *Service) executeScenarioAsyncJob(
 	}
 }
 
-func (s *Service) commitScenarioAsyncJobResult(ctx context.Context, jobID string, effective *cloudMediaEffectiveInputs, result capabilitydriver.CloudMediaResult) error {
+func (s *Service) commitScenarioAsyncJobResult(ctx context.Context, jobID string, effective *cloudMediaEffectiveInputs, result finiteMediaResult) error {
 	req := effective.request
 	if existing, ok := s.scenarioJobs.get(jobID); ok && isTerminalScenarioJobStatus(existing.GetStatus()) {
 		capabilitydriver.CloseArtifactBodies(result.ArtifactBodies)
@@ -217,7 +217,7 @@ func (s *Service) commitScenarioAsyncJobResult(ctx context.Context, jobID string
 		job.ProviderJobId = ""
 		job.ReasonCode = runtimev1.ReasonCode_ACTION_EXECUTED
 		job.ReasonDetail = ""
-		job.ReasonMetadata = nil
+		job.Diagnostic = nil
 		job.RetryCount = 0
 		job.NextPollAt = nil
 		if job.GetProgressTotalSteps() > 0 {
@@ -225,7 +225,6 @@ func (s *Service) commitScenarioAsyncJobResult(ctx context.Context, jobID string
 		}
 		job.ProgressPercent = 100
 		job.Artifacts = cloneScenarioArtifacts(artifacts)
-		job.TranscriptionText = transcription.GetText()
 		job.Transcription = transcription
 		job.Usage = result.Usage
 	}, ctx); !ok {
@@ -277,21 +276,25 @@ func (s *Service) finishScenarioAsyncJobFailure(ctx context.Context, jobID strin
 		reasonCode = runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE
 	}
 	reasonDetail := sanitizeScenarioJobReasonDetail(err, reasonCode)
-	reasonMetadata := scenarioJobReasonMetadata(err, reasonCode)
+	diagnostic := scenarioJobDiagnostic(err, reasonCode)
 	if statusValue == runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_CANCELED {
-		reasonMetadata = nil
+		diagnostic = nil
 	}
 	if s.logger != nil && effective != nil && effective.request != nil {
+		dialectName := strings.TrimSpace(effective.wireDialect)
+		if dialectName == "" && effective.resolvedAssembly != nil {
+			dialectName = effective.resolvedAssembly.wireDialect()
+		}
 		s.logger.Warn("scenario job execution failed",
 			"source", "runtime",
 			"operation", "scenario_job_execution",
 			"job_id", jobID,
 			"scenario_type", effective.request.GetScenarioType().String(),
 			"model_resolved", strings.TrimSpace(effective.modelResolved()),
-			"driver_dialect", strings.TrimSpace(effective.mapped.Adapter()),
+			"driver_dialect", dialectName,
 			"status", statusValue.String(),
 			"reason_code", reasonCode.String(),
-			"action_hint", reasonMetadata.GetFields()["action_hint"].GetStringValue(),
+			"diagnostic_layer", diagnostic.GetLayer().String(),
 			"trace_id", strings.TrimSpace(effective.traceID),
 			"message", reasonDetail,
 		)
@@ -299,7 +302,7 @@ func (s *Service) finishScenarioAsyncJobFailure(ctx context.Context, jobID strin
 	if _, ok, _ := s.transitionScenarioJob(jobID, statusValue, eventType, func(job *runtimev1.ScenarioJob) {
 		job.ReasonCode = reasonCode
 		job.ReasonDetail = reasonDetail
-		job.ReasonMetadata = reasonMetadata
+		job.Diagnostic = diagnostic
 		job.ProviderJobId = ""
 		job.RetryCount = 0
 		job.NextPollAt = nil
