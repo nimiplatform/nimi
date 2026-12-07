@@ -13,6 +13,7 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -159,7 +160,7 @@ func TestDeleteBytedanceARKTaskTreatsConflictAsSuccess(t *testing.T) {
 	}))
 	defer func() { server.Close() }()
 
-	if _, err := DeleteProviderAsyncTask(context.Background(), AdapterBytedanceARKTask, "task-1", MediaAdapterConfig{BaseURL: server.URL, AllowLoopbackEndpoint: true}); err != nil {
+	if _, err := DeleteProviderAsyncTask(context.Background(), DialectVolcengineArkVideo, "task-1", MediaAdapterConfig{BaseURL: server.URL, AllowLoopbackEndpoint: true}); err != nil {
 		t.Fatalf("expected conflict to be treated as success, got %v", err)
 	}
 }
@@ -243,37 +244,52 @@ func TestIsTransientPollError(t *testing.T) {
 // that permanent provider errors (e.g. 401 auth failure) immediately terminate
 // the job even in detached polling mode — no retry.
 
-func TestNativeTaskHandoffDoesNoPollingOrCleanup(t *testing.T) {
+func TestAsyncTaskHandoffDoesNoPollingOrCleanup(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { calls.Add(1); w.WriteHeader(500) }))
 	defer server.Close()
-	var receipt *NativeTaskReceipt
+	var receipt *AsyncTaskReceipt
 	parent, cancel := context.WithCancel(context.Background())
-	ctx := WithNativeTaskPublisher(parent, func(r *NativeTaskReceipt) error { receipt = CloneNativeTaskReceipt(r); return nil })
-	artifacts, usage, id, err := PollProviderTaskForArtifact(ctx, noopJobStateUpdater{}, "job", server.URL, "key", AdapterAlibabaNative, "task-1", "/api/v1/services/aigc/video-generation/video-synthesis", resolveAlibabaTaskQueryPathTemplate(), "video/mp4", nil, nil)
-	cancel()
-	if !errors.Is(err, ErrNativeTaskYielded) || receipt == nil || id != "task-1" || len(artifacts) != 0 || usage != nil || calls.Load() != 0 {
-		t.Fatalf("receipt handoff performed IO or lost identity: %v %v calls=%d", receipt, err, calls.Load())
+	ctx := WithAsyncTaskPublisher(parent, func(r *AsyncTaskReceipt) error { receipt = r.Clone(); return nil })
+	sample := &AsyncTaskReceipt{
+		Version:           AsyncTaskReceiptVersion,
+		DialectID:         DialectDashScopeVideo,
+		Capability:        aicapabilities.VideoGenerate,
+		TaskID:            "task-1",
+		QueryPathTemplate: "/api/v1/tasks/{task_id}",
+		EndpointOrigin:    server.URL,
+		BindingOwner:      "dashscope",
+		ExpectedMIME:      "video/mp4",
 	}
-	if _, _, _, err := PollProviderTaskForArtifact(context.Background(), noopJobStateUpdater{}, "job", server.URL, "key", AdapterAlibabaNative, "task-1", "/api/v1/services/aigc/video-generation/video-synthesis", resolveAlibabaTaskQueryPathTemplate(), "video/mp4", nil, nil); err == nil || calls.Load() != 0 {
+	published, err := PublishAsyncTaskReceipt(ctx, sample)
+	cancel()
+	if !published || !errors.Is(err, ErrAsyncTaskYielded) || receipt == nil || receipt.TaskID != "task-1" || calls.Load() != 0 {
+		t.Fatalf("receipt handoff performed IO or lost identity: published=%v receipt=%v err=%v calls=%d", published, receipt, err, calls.Load())
+	}
+	if _, err := PublishAsyncTaskReceipt(context.Background(), sample); err == nil || calls.Load() != 0 {
 		t.Fatal("missing owner fell back to polling")
 	}
 }
 
-func TestNativeTaskObservationIsOneQueryAndPreservesTerminalProvenance(t *testing.T) {
+func TestAsyncTaskObservationIsOneQueryAndPreservesTerminalProvenance(t *testing.T) {
+	reg := NewDialectRegistry()
+	if err := RegisterCloudDialects(reg); err != nil {
+		t.Fatal(err)
+	}
+	engine := NewAsyncTaskEngine(reg)
 	for _, tc := range []struct {
 		name, body string
 		httpStatus int
-		terminal   bool
-		reason     runtimev1.ReasonCode
+		wantState  AsyncTaskState
+		wantErr    bool
 	}{
-		{name: "queued", body: `{"id":"original","model":"doubao-seedance-2-5-260628","status":"queued"}`, httpStatus: 200},
-		{name: "transient", body: `{"error":"temporarily unavailable"}`, httpStatus: 503, reason: runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE},
-		{name: "auth", body: `{"error":"unauthorized"}`, httpStatus: 401, reason: runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED},
-		{name: "canceled", body: `{"id":"original","model":"doubao-seedance-2-5-260628","status":"cancelled"}`, httpStatus: 200, terminal: true, reason: runtimev1.ReasonCode_AI_PROVIDER_TASK_CANCELED},
-		{name: "expired", body: `{"id":"original","model":"doubao-seedance-2-5-260628","status":"expired"}`, httpStatus: 200, terminal: true, reason: runtimev1.ReasonCode_AI_PROVIDER_TASK_EXPIRED},
-		{name: "failed", body: `{"id":"original","model":"doubao-seedance-2-5-260628","status":"failed","failure_reason":"temporary internal failure"}`, httpStatus: 200, terminal: true, reason: runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE},
-		{name: "success", body: `{"id":"original","model":"doubao-seedance-2-5-260628","status":"succeeded","content":{"video_url":"https://media.example.test/result.mp4"}}`, httpStatus: 200, terminal: true},
+		{name: "queued", body: `{"id":"original","model":"doubao-seedance-2-5-260628","status":"queued"}`, httpStatus: 200, wantState: AsyncTaskStatePending},
+		{name: "transient", body: `{"error":"temporarily unavailable"}`, httpStatus: 503, wantErr: true},
+		{name: "auth", body: `{"error":"unauthorized"}`, httpStatus: 401, wantErr: true},
+		{name: "canceled", body: `{"id":"original","model":"doubao-seedance-2-5-260628","status":"cancelled"}`, httpStatus: 200, wantState: AsyncTaskStateCanceled},
+		{name: "expired", body: `{"id":"original","model":"doubao-seedance-2-5-260628","status":"expired"}`, httpStatus: 200, wantState: AsyncTaskStateFailed},
+		{name: "failed", body: `{"id":"original","model":"doubao-seedance-2-5-260628","status":"failed","failure_reason":"temporary internal failure"}`, httpStatus: 200, wantState: AsyncTaskStateFailed},
+		{name: "success", body: `{"id":"original","model":"doubao-seedance-2-5-260628","status":"succeeded","content":{"video_url":"https://media.example.test/result.mp4"}}`, httpStatus: 200, wantState: AsyncTaskStateSucceeded},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32
@@ -287,48 +303,50 @@ func TestNativeTaskObservationIsOneQueryAndPreservesTerminalProvenance(t *testin
 				_, _ = w.Write([]byte(tc.body))
 			}))
 			defer server.Close()
-			receipt := &NativeTaskReceipt{Version: 1, Adapter: AdapterBytedanceARKTask, Model: "doubao-seedance-2-5-260628", TaskID: "original", QueryPathTemplate: resolveBytedanceARKVideoQueryPathTemplate(), Artifact: BinaryArtifact("video/mp4", nil, map[string]any{"adapter": AdapterBytedanceARKTask})}
-			observation, terminal, err := ObserveNativeTask(context.Background(), MediaAdapterConfig{BaseURL: server.URL, AllowLoopbackEndpoint: true}, receipt)
-			var artifacts []*runtimev1.ScenarioArtifact
-			if observation != nil {
-				artifacts = observation.Artifacts
+			receipt := &AsyncTaskReceipt{
+				Version:           AsyncTaskReceiptVersion,
+				DialectID:         DialectVolcengineArkVideo,
+				Capability:        aicapabilities.VideoGenerate,
+				TaskID:            "original",
+				QueryPathTemplate: "/contents/generations/tasks/{task_id}",
+				EndpointOrigin:    server.URL,
+				BindingOwner:      "volcengine",
+				ExpectedMIME:      "video/mp4",
 			}
-			if calls.Load() != 1 || terminal != tc.terminal {
-				t.Fatalf("observation retried or misreported terminal: calls=%d terminal=%v err=%v", calls.Load(), terminal, err)
+			target := DialectTarget{Provider: "volcengine", ModelID: "doubao-seedance-2-5-260628", Endpoint: server.URL, APIKey: "key", AllowLoopback: true}
+			state, observation, err := engine.ObserveTask(context.Background(), target, receipt)
+			if calls.Load() != 1 {
+				t.Fatalf("observation retried: calls=%d", calls.Load())
 			}
-			if tc.reason != 0 {
-				reason, _ := grpcerr.ExtractReasonCode(err)
-				if reason != tc.reason {
-					t.Fatalf("reason=%v expected=%v err=%v", reason, tc.reason, err)
-				}
-			} else if err != nil {
-				t.Fatal(err)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("err=%v wantErr=%v", err, tc.wantErr)
+			}
+			if !tc.wantErr && state != tc.wantState {
+				t.Fatalf("state=%q want=%q", state, tc.wantState)
 			}
 			if tc.name == "success" {
-				if len(artifacts) != 1 || artifacts[0].GetUri() != "https://media.example.test/result.mp4" || artifacts[0].Metadata.AsMap()["response"] != nil {
-					t.Fatalf("invalid artifact: %v", artifacts)
-				}
-			}
-			if tc.name == "failed" {
-				metadata, _ := grpcerr.ExtractReasonMetadata(err)
-				if metadata["provider_task_status"] != "failed" || metadata["provider_message"] != "" {
-					t.Fatalf("failure provenance: %v", metadata)
+				if observation == nil || len(observation.Artifacts) != 1 || observation.ArtifactURIs[observation.Artifacts[0].GetArtifactId()] != "https://media.example.test/result.mp4" {
+					t.Fatalf("invalid observation: %+v", observation)
 				}
 			}
 		})
 	}
 }
 
-func TestNativeObservationKeepsCompleteOutputSetWithoutAcquiringBodies(t *testing.T) {
+func TestAsyncObservationKeepsCompleteOutputSetWithoutAcquiringBodies(t *testing.T) {
+	reg := NewDialectRegistry()
+	if err := RegisterCloudDialects(reg); err != nil {
+		t.Fatal(err)
+	}
+	engine := NewAsyncTaskEngine(reg)
 	for _, tc := range []struct {
-		adapter, path, payload string
-		count                  int
+		dialect, cap, path, payload string
+		count                       int
 	}{
-		{AdapterAlibabaNative, "/api/v1/tasks/{task_id}", `{"output":{"task_id":"original","task_status":"SUCCEEDED","results":[{"url":"%s/one"},{"url":"%s/two"}]}}`, 2},
-		{AdapterBytedanceARKTask, "/contents/generations/tasks/{task_id}", `{"id":"original","model":"doubao-seedance-2-5-260628","status":"succeeded","content":{"video_url":"%s/one","last_frame_url":"%s/two"}}`, 2},
-		{AdapterLumaTask, "/dream-machine/v1/generations/{task_id}", `{"id":"original","state":"completed","assets":{"video":"%s/one"},"ignored":"%s"}`, 1},
+		{DialectDashScopeImages, aicapabilities.ImageGenerate, "/api/v1/tasks/{task_id}", `{"output":{"task_id":"original","task_status":"SUCCEEDED","results":[{"url":"%s/one"},{"url":"%s/two"}]}}`, 2},
+		{DialectVolcengineArkVideo, aicapabilities.VideoGenerate, "/contents/generations/tasks/{task_id}", `{"id":"original","model":"doubao-seedance-2-5-260628","status":"succeeded","content":{"video_url":"%s/one","last_frame_url":"%s/two"}}`, 2},
 	} {
-		t.Run(tc.adapter, func(t *testing.T) {
+		t.Run(tc.dialect, func(t *testing.T) {
 			var queries, bodies atomic.Int32
 			var endpoint string
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -343,17 +361,25 @@ func TestNativeObservationKeepsCompleteOutputSetWithoutAcquiringBodies(t *testin
 			}))
 			defer server.Close()
 			endpoint = server.URL
-			receipt := &NativeTaskReceipt{Version: 1, Adapter: tc.adapter, TaskID: "original", QueryPathTemplate: tc.path, Artifact: BinaryArtifact("video/mp4", nil, nil)}
-			if tc.adapter == AdapterBytedanceARKTask {
-				receipt.Model = "doubao-seedance-2-5-260628"
+			receipt := &AsyncTaskReceipt{
+				Version:           AsyncTaskReceiptVersion,
+				DialectID:         tc.dialect,
+				Capability:        tc.cap,
+				TaskID:            "original",
+				QueryPathTemplate: tc.path,
+				EndpointOrigin:    endpoint,
+				BindingOwner:      "test-conn",
+				ExpectedMIME:      "video/mp4",
+				Extra:             map[string]string{ReceiptExtraConnectorID: "test-conn"},
 			}
-			observation, terminal, err := ObserveNativeTask(context.Background(), MediaAdapterConfig{BaseURL: endpoint, AllowLoopbackEndpoint: true}, receipt)
-			if err != nil || !terminal || len(observation.GetArtifacts()) != tc.count || queries.Load() != 1 || bodies.Load() != 0 {
-				t.Fatalf("query fetched or lost a body: result=%v terminal=%v err=%v query=%d bodies=%d", observation, terminal, err, queries.Load(), bodies.Load())
+			target := DialectTarget{ConnectorID: "test-conn", ModelID: "doubao-seedance-2-5-260628", Endpoint: endpoint, APIKey: "key", AllowLoopback: true}
+			state, observation, err := engine.ObserveTask(context.Background(), target, receipt)
+			if err != nil || state != AsyncTaskStateSucceeded || len(observation.GetArtifacts()) != tc.count || queries.Load() != 1 || bodies.Load() != 0 {
+				t.Fatalf("query fetched or lost a body: state=%q result=%v err=%v query=%d bodies=%d", state, observation, err, queries.Load(), bodies.Load())
 			}
 			ids := map[string]bool{}
 			for _, artifact := range observation.Artifacts {
-				if artifact.GetUri() == "" || ids[artifact.GetArtifactId()] {
+				if observation.ArtifactURIs[artifact.GetArtifactId()] == "" || ids[artifact.GetArtifactId()] {
 					t.Fatalf("unstable/missing required slot: %v", artifact)
 				}
 				ids[artifact.GetArtifactId()] = true

@@ -13,7 +13,8 @@ import (
 
 func TestFireworksModelDiscoveryPreservesBaseURLCauseWithoutPublishingIt(t *testing.T) {
 	const invalidBaseURL = "https://private.example/%zz?api_key=secret"
-	backend := NewBackend("cloud-fireworks", invalidBaseURL, "secret", time.Second)
+	backend := NewBackend("cloud-fireworks", invalidBaseURL, "secret", time.Second).
+		WithDiscoverySpec(DiscoverySpec{Transport: "fireworks_models", Path: "/v1/accounts/fireworks/models"})
 
 	tests := []struct {
 		name string

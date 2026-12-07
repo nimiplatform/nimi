@@ -5,14 +5,32 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/protobuf/proto"
 )
+
+func cloneHeaderMap(headers map[string]string) map[string]string {
+	if len(headers) == 0 {
+		return nil
+	}
+	cloned := make(map[string]string, len(headers))
+	for key, value := range headers {
+		headerName := strings.TrimSpace(key)
+		headerValue := strings.TrimSpace(value)
+		if headerName == "" || headerValue == "" {
+			continue
+		}
+		cloned[headerName] = headerValue
+	}
+	if len(cloned) == 0 {
+		return nil
+	}
+	return cloned
+}
 
 func mubertHeaders(cfg MediaAdapterConfig) map[string]string {
 	headers := cloneHeaderMap(cfg.Headers)
@@ -68,13 +86,22 @@ func mubertBackend(ctx context.Context, cfg MediaAdapterConfig) (*Backend, error
 		return nil, mubertAuthError()
 	}
 	base := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
-	transport, err := securedProviderTransport(ctx, base, cfg.AllowLoopbackEndpoint)
-	if err != nil {
+	outbound := resolvePooledOutboundTransport(ctx, cfg.AllowLoopbackEndpoint)
+	if err := validateProviderEndpointWithOutbound(ctx, base, cfg.AllowLoopbackEndpoint, outbound); err != nil {
 		return nil, err
+	}
+	origin, err := url.Parse(base)
+	if err != nil || origin.Host == "" {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN)
+	}
+	transport := &securedHTTPTransport{
+		origin:        origin,
+		allowLoopback: cfg.AllowLoopbackEndpoint,
+		outbound:      outbound,
+		ownedOutbound: false,
 	}
 	b := newBackend("cloud-mubert", base, "", headers, defaultHTTPTimeout, transport, true, cfg.AllowLoopbackEndpoint)
 	if b == nil {
-		transport.CloseIdleConnections()
 		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}
 	b.baseURL = base
@@ -134,96 +161,6 @@ func mubertOutputError() error {
 	return grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 }
 
-// @nimi-authority: rule.nimi.runtime.ai-provider.music-generation
-func ExecuteMubertMusic(ctx context.Context, cfg MediaAdapterConfig, req *runtimev1.SubmitScenarioJobRequest, model string) ([]*runtimev1.ScenarioArtifact, *runtimev1.UsageStats, string, error) {
-	if model != capabilitydriver.MubertTrackModel || req.GetSpec().GetMusicGenerate() == nil {
-		return nil, nil, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
-	}
-	if err := requireNativeTaskPublisher(ctx); err != nil {
-		return nil, nil, "", err
-	}
-	ctx = nativeCreateRequest(mediaAdapterEndpointPolicyContext(ctx, cfg))
-	b, err := mubertBackend(ctx, cfg)
-	if err != nil {
-		return nil, nil, "", err
-	}
-	defer b.client.CloseIdleConnections()
-	s := req.GetSpec().GetMusicGenerate()
-	response, err := mubertRequest(ctx, b, http.MethodPost, "/public/tracks", map[string]any{"prompt": s.GetPrompt(), "duration": s.GetDurationSeconds(), "format": "mp3", "mode": "track"})
-	if err != nil {
-		return nil, nil, "", err
-	}
-	defer func(cleanup func() error) { _ = cleanup() }(response.Body.Close)
-	var out mubertTrackEnvelope
-	if err := DecodeResponseJSON(response, &out); err != nil {
-		return nil, nil, "", markNativeCreateResponseUnavailable(ctx, err)
-	}
-	if out.Data == nil || !validMubertID(out.Data.ID) {
-		return nil, nil, "", markNativeCreateResponseUnavailable(ctx, mubertOutputError())
-	}
-	var generation *mubertGeneration
-	for i := range out.Data.Generations {
-		g := &out.Data.Generations[i]
-		if g.Format == "mp3" {
-			if generation != nil || !validMubertID(g.ID) {
-				return nil, nil, "", markNativeCreateResponseUnavailable(ctx, mubertOutputError())
-			}
-			generation = g
-		}
-	}
-	if generation == nil {
-		return nil, nil, "", markNativeCreateResponseUnavailable(ctx, mubertOutputError())
-	}
-	_, err = publishNativeTask(ctx, &NativeTaskReceipt{Version: 1, Adapter: AdapterMubertMusic, TaskID: out.Data.ID, Model: model, MubertGenerationID: generation.ID, QueryPathTemplate: "/public/tracks/{task_id}", Artifact: BinaryArtifact("audio/mpeg", nil, map[string]any{"adapter": AdapterMubertMusic})})
-	return nil, nil, out.Data.ID, err
-}
-func observeMubertTrack(ctx context.Context, cfg MediaAdapterConfig, r *NativeTaskReceipt) (*NativeTaskObservation, bool, error) {
-	b, err := mubertBackend(ctx, cfg)
-	if err != nil {
-		return nil, false, err
-	}
-	defer b.client.CloseIdleConnections()
-	response, err := mubertRequest(ctx, b, http.MethodGet, "/public/tracks/"+r.TaskID, nil)
-	if err != nil {
-		return nil, false, err
-	}
-	defer func(cleanup func() error) { _ = cleanup() }(response.Body.Close)
-	var out mubertTrackEnvelope
-	if err := DecodeResponseJSON(response, &out); err != nil {
-		return nil, false, err
-	}
-	if out.Data == nil || out.Data.ID != r.TaskID {
-		return nil, false, mubertOutputError()
-	}
-	var generation *mubertGeneration
-	for i := range out.Data.Generations {
-		g := &out.Data.Generations[i]
-		if g.ID == r.MubertGenerationID {
-			if generation != nil || g.Format != "mp3" {
-				return nil, false, mubertOutputError()
-			}
-			generation = g
-		}
-	}
-	if generation == nil {
-		return nil, false, mubertOutputError()
-	}
-	switch generation.Status {
-	case "processing":
-		return nil, false, nil
-	case "failed", "error":
-		return nil, true, providerTaskFailedError(generation.Status, nil)
-	case "done":
-	default:
-		return nil, false, mubertOutputError()
-	}
-	if !validNativeVideoArtifactURL(generation.URL) {
-		return nil, false, mubertOutputError()
-	}
-	artifact := proto.Clone(r.Artifact).(*runtimev1.ScenarioArtifact)
-	artifact.Uri = generation.URL
-	return &NativeTaskObservation{Artifacts: []*runtimev1.ScenarioArtifact{artifact}}, true, nil
-}
 func (p *CloudProvider) probeMubertConnector(ctx context.Context, endpoint, key string, headers map[string]string) error {
 	b, err := mubertBackend(ctx, MediaAdapterConfig{BaseURL: endpoint, APIKey: key, Headers: headers, AllowLoopbackEndpoint: p.allowLoopbackEndpoint})
 	if err != nil {

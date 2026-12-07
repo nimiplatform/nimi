@@ -21,7 +21,7 @@ func (p *CloudProvider) probeAzureConnector(ctx context.Context, endpoint, key s
 	if err != nil {
 		return err
 	}
-	backend := NewSecuredBackendWithHeaders("cloud-azure", base, key, headers, p.probeTimeout(), p.allowLoopbackEndpoint)
+	backend := newSecuredBackendWithOutbound("cloud-azure", base, key, headers, p.probeTimeout(), p.allowLoopbackEndpoint, p.outboundTransportFor(p.allowLoopbackEndpoint))
 	if backend == nil {
 		return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}

@@ -10,8 +10,8 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"github.com/oklog/ulid/v2"
@@ -24,32 +24,40 @@ const ProviderHTTPEmbedHostID = "remote.provider-http.embed.v1"
 
 // EmbedDispatchAudit carries only safe immutable composition identities.
 type EmbedDispatchAudit struct {
-	AppID                string
-	AccountID            string
-	TraceID              string
-	CapabilityContract   string
-	ImplementationID     string
-	DriverID             string
-	DriverDialect        string
-	ConnectorID          string
-	Provider             string
-	ProviderModelID      string
-	RemoteModelCatalogID string
-	Region               string
+	AppID              string
+	AccountID          string
+	TraceID            string
+	CapabilityContract string
+	ImplementationID   string
+	DriverID           string
+	DriverDialect      string
+	ConnectorID        string
+	Provider           string
+	ProviderModelID    string
+	WireDialect        string
+	Region             string
 }
 
-// EmbedHost opens request-scoped credentials and transports one already-mapped
-// embedding request. It never selects a route, Connector, provider, model, Driver,
+// EmbedHost opens request-scoped credentials and transports one canonical L2
+// EmbedDialect request. It never selects a route, Connector, provider, model,
 // or fallback.
 type EmbedHost interface {
-	ExecuteEmbed(context.Context, connector.ConnectorRecord, capabilitydriver.CloudEmbedTarget, *capabilitydriver.CloudEmbedMappedRequest, EmbedDispatchAudit) (capabilitydriver.CloudEmbedTransportResponse, error)
+	ExecuteEmbed(
+		ctx context.Context,
+		connectorRecord connector.ConnectorRecord,
+		target CloudDialectTarget,
+		req *nimillm.EmbedRequest,
+		media mediacustody.ResolvedMedia,
+		audit EmbedDispatchAudit,
+	) (*nimillm.EmbedResponse, error)
 }
 
-// ProviderEmbedHost transports provider embedding dialects through nimillm.
+// ProviderEmbedHost transports canonical L2 EmbedDialects through nimillm.
 // Credentials exist only in ExecuteEmbed's request-scoped target.
 type ProviderEmbedHost struct {
 	connectors    *connector.ConnectorStore
 	transport     *nimillm.CloudProvider
+	dialects      *nimillm.DialectRegistry
 	audit         auditSink
 	allowLoopback bool
 }
@@ -58,70 +66,148 @@ func NewProviderEmbedHost(connectors *connector.ConnectorStore, transport *nimil
 	return &ProviderEmbedHost{connectors: connectors, transport: transport, audit: audit, allowLoopback: allowLoopback}
 }
 
+func (h *ProviderEmbedHost) resolveEmbedDialect(wireDialect string) (nimillm.EmbedDialect, error) {
+	if h != nil && h.dialects != nil {
+		return h.dialects.ResolveEmbed(wireDialect)
+	}
+	return defaultCloudDialectRegistry().ResolveEmbed(wireDialect)
+}
+
 // @nimi-authority: rule.nimi.runtime.ai-provider.embedding-output-contract
 func (h *ProviderEmbedHost) ExecuteEmbed(
 	ctx context.Context,
 	connectorRecord connector.ConnectorRecord,
-	target capabilitydriver.CloudEmbedTarget,
-	request *capabilitydriver.CloudEmbedMappedRequest,
+	target CloudDialectTarget,
+	req *nimillm.EmbedRequest,
+	media mediacustody.ResolvedMedia,
 	audit EmbedDispatchAudit,
-) (response capabilitydriver.CloudEmbedTransportResponse, executionErr error) {
+) (response *nimillm.EmbedResponse, executionErr error) {
 	defer observeConnectionFailure(h.connectors, h.audit, connectorRecord)(&executionErr)
 	if err := h.recordEmbedDispatch(audit, "dispatch", runtimev1.ReasonCode_ACTION_EXECUTED); err != nil {
-		return capabilitydriver.CloudEmbedTransportResponse{}, err
+		return nil, err
 	}
-	if h == nil || h.transport == nil || request == nil || request.ProviderModelID() != target.ProviderModelID() || request.TransportBatchSize() < 1 {
+	if h == nil || req == nil {
 		err := grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		return capabilitydriver.CloudEmbedTransportResponse{}, h.auditedEmbedError(audit, "error", err)
+		return nil, h.auditedEmbedError(audit, "error", err)
+	}
+	dialect, err := h.resolveEmbedDialect(target.WireDialect())
+	if err != nil {
+		return nil, h.auditedEmbedError(audit, "error", err)
 	}
 	remoteTarget, err := requestScopedProviderTarget(ctx, h.connectors, h.allowLoopback, audit.AccountID, connectorRecord, target)
 	if err != nil {
-		return capabilitydriver.CloudEmbedTransportResponse{}, h.auditedEmbedError(audit, "error", err)
+		return nil, h.auditedEmbedError(audit, "error", err)
 	}
 	defer clearRequestScopedProviderTarget(remoteTarget)
-	inputs := request.Inputs()
-	if ids := request.ImageArtifactIDs(); len(ids) > 0 {
-		inputs = ids
-	}
-	batchSize := request.TransportBatchSize()
-	vectors := make([]*structpb.ListValue, 0, len(inputs))
-	var inputTokens, outputTokens int64
-	completeUsage := true
-	dispatchCtx := nimillm.WithProviderDispatchObserver(ctx, func() { NotifyImmediateDispatch(ctx) })
-	for offset := 0; offset < len(inputs); offset += batchSize {
-		if err := ctx.Err(); err != nil {
-			return capabilitydriver.CloudEmbedTransportResponse{}, h.auditedEmbedError(audit, dispatchExit(ctx, "error"), err)
-		}
-		batch := inputs[offset:min(offset+batchSize, len(inputs))]
+
+	dialectTarget := buildDialectTarget(connectorRecord, target, remoteTarget)
+	defer clearDialectTarget(&dialectTarget)
+
+	dispatchCtx := nimillm.WithOutboundTransportProvider(
+		nimillm.WithProviderDispatchObserver(ctx, func() { NotifyImmediateDispatch(ctx) }),
+		h.transport,
+	)
+	surface := dialect.Surface(dialectTarget.Quirks)
+	maxBatch := surface.MaxBatchSize
+	hasMedia := media != nil && (len(media.ByRole(mediacustody.RoleReference)) > 0 || len(media.ByRole(mediacustody.RoleSource)) > 0)
+	if maxBatch <= 0 || hasMedia || len(req.Texts) <= maxBatch {
 		attempt := aitelemetry.Begin(ctx)
-		values, reportedUsage, err := h.transport.EmbedWithTarget(dispatchCtx, request.ProviderModelID(), batch, request.Dimensions(), request.Protocol(), request.Purpose(), remoteTarget)
+		resp, err := dialect.Embed(dispatchCtx, dialectTarget, req, media)
+		var usage *runtimev1.UsageStats
+		if resp != nil {
+			usage = resp.Usage
+		}
+		finishCloudAttempt(attempt, usage, err)
+		if err != nil {
+			return nil, h.auditedEmbedError(audit, dispatchExit(ctx, "error"), err)
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, h.auditedEmbedError(audit, dispatchExit(ctx, "error"), err)
+		}
+		if err := h.recordEmbedDispatch(audit, "complete", runtimev1.ReasonCode_ACTION_EXECUTED); err != nil {
+			return nil, err
+		}
+		return resp, nil
+	}
+
+	vectors := make([][]float64, 0, len(req.Texts))
+	var (
+		inputTokens  int64
+		outputTokens int64
+		dimension    int
+		traceID      string
+	)
+	completeUsage := true
+	for offset := 0; offset < len(req.Texts); offset += maxBatch {
+		if err := ctx.Err(); err != nil {
+			return nil, h.auditedEmbedError(audit, dispatchExit(ctx, "error"), err)
+		}
+		batchReq := *req
+		batchReq.Texts = req.Texts[offset:min(offset+maxBatch, len(req.Texts))]
+		attempt := aitelemetry.Begin(ctx)
+		batchResp, err := dialect.Embed(dispatchCtx, dialectTarget, &batchReq, nil)
+		var reportedUsage *runtimev1.UsageStats
+		if batchResp != nil {
+			reportedUsage = batchResp.Usage
+		}
 		finishCloudAttempt(attempt, reportedUsage, err)
 		if err != nil {
-			return capabilitydriver.CloudEmbedTransportResponse{}, h.auditedEmbedError(audit, dispatchExit(ctx, "error"), err)
+			return nil, h.auditedEmbedError(audit, dispatchExit(ctx, "error"), err)
 		}
-		vectors = append(vectors, values...)
+		if batchResp == nil || len(batchResp.Vectors) != len(batchReq.Texts) {
+			err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+			return nil, h.auditedEmbedError(audit, "error", err)
+		}
+		for _, vec := range batchResp.Vectors {
+			if len(vec) == 0 {
+				err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+				return nil, h.auditedEmbedError(audit, "error", err)
+			}
+			if dimension == 0 {
+				dimension = len(vec)
+			} else if len(vec) != dimension {
+				err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+				return nil, h.auditedEmbedError(audit, "error", err)
+			}
+		}
+		if batchResp.Dimension > 0 && dimension > 0 && batchResp.Dimension != dimension {
+			err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+			return nil, h.auditedEmbedError(audit, "error", err)
+		}
+		vectors = append(vectors, batchResp.Vectors...)
+		if dimension == 0 && batchResp.Dimension > 0 {
+			dimension = batchResp.Dimension
+		}
+		if traceID == "" {
+			traceID = batchResp.TraceID
+		}
 		if reportedUsage == nil {
 			completeUsage = false
 		} else {
 			if reportedUsage.GetInputTokens() > math.MaxInt64-inputTokens || reportedUsage.GetOutputTokens() > math.MaxInt64-outputTokens {
 				err := grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-				return capabilitydriver.CloudEmbedTransportResponse{}, h.auditedEmbedError(audit, "error", err)
+				return nil, h.auditedEmbedError(audit, "error", err)
 			}
 			inputTokens += reportedUsage.GetInputTokens()
 			outputTokens += reportedUsage.GetOutputTokens()
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return capabilitydriver.CloudEmbedTransportResponse{}, h.auditedEmbedError(audit, dispatchExit(ctx, "error"), err)
+		return nil, h.auditedEmbedError(audit, dispatchExit(ctx, "error"), err)
 	}
 	var usage *runtimev1.UsageStats
 	if completeUsage {
 		usage = &runtimev1.UsageStats{InputTokens: inputTokens, OutputTokens: outputTokens}
 	}
 	if err := h.recordEmbedDispatch(audit, "complete", runtimev1.ReasonCode_ACTION_EXECUTED); err != nil {
-		return capabilitydriver.CloudEmbedTransportResponse{}, err
+		return nil, err
 	}
-	return capabilitydriver.CloudEmbedTransportResponse{Vectors: vectors, Usage: usage}, nil
+	return &nimillm.EmbedResponse{
+		Vectors:   vectors,
+		Dimension: dimension,
+		Usage:     usage,
+		TraceID:   traceID,
+	}, nil
 }
 
 func (h *ProviderEmbedHost) recordEmbedDispatch(audit EmbedDispatchAudit, phase string, reason runtimev1.ReasonCode) error {
@@ -137,7 +223,7 @@ func (h *ProviderEmbedHost) recordEmbedDispatch(audit EmbedDispatchAudit, phase 
 		"connector_id":             audit.ConnectorID,
 		"provider":                 audit.Provider,
 		"provider_model_id":        audit.ProviderModelID,
-		"remote_model_catalog_id":  audit.RemoteModelCatalogID,
+		"wire_dialect":             audit.WireDialect,
 		"provider_region":          audit.Region,
 		"remote_execution_host":    ProviderHTTPEmbedHostID,
 		"dispatch_phase":           phase,

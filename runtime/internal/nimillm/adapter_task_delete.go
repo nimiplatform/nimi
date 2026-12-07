@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
@@ -24,37 +25,63 @@ const (
 	ProviderTaskCleanupResourcesDeleted ProviderTaskCleanupOutcome = "resources_deleted"
 )
 
-// DeleteProviderAsyncTask reports the provider's observed cleanup outcome.
-// A successful HTTP request alone does not establish that computation stopped.
-func DeleteProviderAsyncTask(ctx context.Context, adapter string, providerJobID string, cfg MediaAdapterConfig) (ProviderTaskCleanupOutcome, error) {
+var (
+	cancelDialectRegistryOnce sync.Once
+	cancelDialectRegistry     *DialectRegistry
+)
+
+func defaultCancelDialectRegistry() *DialectRegistry {
+	cancelDialectRegistryOnce.Do(func() {
+		reg := NewDialectRegistry()
+		_ = RegisterCloudDialects(reg)
+		cancelDialectRegistry = reg
+	})
+	return cancelDialectRegistry
+}
+
+func mediaAdapterConfigFromDialectTarget(target DialectTarget) MediaAdapterConfig {
+	return MediaAdapterConfig{
+		BaseURL:               target.Endpoint,
+		APIKey:                target.APIKey,
+		Headers:               cloneMediaHeaders(target.Headers),
+		AllowLoopbackEndpoint: target.AllowLoopback,
+	}
+}
+
+// DeleteProviderAsyncTask reports the provider's observed cleanup outcome for a
+// canonical D-02 async wire dialect by dispatching through the registered
+// AsyncTaskCancelableDialect. A successful HTTP request alone does not
+// establish that computation stopped.
+func DeleteProviderAsyncTask(ctx context.Context, dialectID string, providerJobID string, cfg MediaAdapterConfig) (ProviderTaskCleanupOutcome, error) {
 	ctx = mediaAdapterEndpointPolicyContext(ctx, cfg)
-	switch strings.TrimSpace(adapter) {
-	case AdapterRunwayTask:
-		return cancelRunwayTask(ctx, providerJobID, cfg)
-	case AdapterPikaTask:
-		return cancelPikaTask(ctx, providerJobID, cfg)
-	case AdapterBytedanceARKTask:
-		if err := deleteBytedanceARKTask(ctx, providerJobID, cfg); err != nil {
-			return ProviderTaskCleanupFailed, err
-		}
-		return ProviderTaskCleanupUnconfirmed, nil
-	case AdapterLumaRay32, AdapterLumaUniImage:
-		// Generation DELETE only accepts finished jobs and starts asynchronous data
-		// deletion. It is not a provider cancellation operation.
-		return ProviderTaskCleanupNotCancelable, nil
-	case AdapterSpaitialNative:
-		return cancelSpaitialTask(ctx, providerJobID, cfg)
-	case AdapterAlibabaNative:
-		return cancelAlibabaTask(ctx, providerJobID, cfg)
-	default:
+	dialect, err := defaultCancelDialectRegistry().ResolveAsyncTaskByID(strings.TrimSpace(dialectID))
+	if err != nil {
 		return ProviderTaskCleanupUnsupported, nil
 	}
+	cancelable, ok := dialect.(AsyncTaskCancelableDialect)
+	if !ok {
+		return ProviderTaskCleanupUnsupported, nil
+	}
+	target := DialectTarget{
+		Endpoint:      cfg.BaseURL,
+		APIKey:        cfg.APIKey,
+		Headers:       cloneMediaHeaders(cfg.Headers),
+		AllowLoopback: cfg.AllowLoopbackEndpoint || allowLoopbackProviderEndpointFromContext(ctx),
+	}
+	receipt := &AsyncTaskReceipt{
+		Version:    AsyncTaskReceiptVersion,
+		DialectID:  dialect.ID(),
+		Capability: dialect.Capability(),
+		TaskID:     providerJobID,
+	}
+	return cancelable.CancelTask(ctx, target, receipt)
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.r075
 // DashScope's official SDK joins tasks/{id}/cancel and POSTs it. Only queued
 // tasks can be canceled; RUNNING may report UnsupportedOperation.
 func cancelAlibabaTask(ctx context.Context, taskID string, cfg MediaAdapterConfig) (ProviderTaskCleanupOutcome, error) {
+	ctx = mediaAdapterEndpointPolicyContext(ctx, cfg)
 	baseURL := alibabaNativeBaseURL(cfg.BaseURL)
 	if baseURL == "" || taskID == "" || taskID != strings.TrimSpace(taskID) {
 		return ProviderTaskCleanupFailed, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)

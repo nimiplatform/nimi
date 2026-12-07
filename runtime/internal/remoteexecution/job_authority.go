@@ -35,6 +35,9 @@ func jobAuthorityFromContext(ctx context.Context) JobAuthority {
 }
 
 func (h *ProviderMediaHost) jobOutboundContext(ctx context.Context, captured connector.ConnectorRecord, audit MediaDispatchAudit) context.Context {
+	if h != nil && h.transport != nil {
+		ctx = nimillm.WithOutboundTransportProvider(ctx, h.transport)
+	}
 	if !isAsyncJob(ctx) || strings.TrimSpace(captured.CredentialCustodyRef) == "" {
 		return ctx
 	}
@@ -70,6 +73,18 @@ type immediateDispatchObserverKey struct{}
 // execution. Query/stop of a retained receipt does not mint another intent.
 func WithJobDispatchIntent(ctx context.Context, mark func(context.Context) error) context.Context {
 	return context.WithValue(ctx, jobDispatchIntentKey{}, mark)
+}
+
+// NotifyJobDispatchIntent invokes the Job dispatch intent callback on ctx if
+// present, marking that an outbound provider request may have been dispatched.
+func NotifyJobDispatchIntent(ctx context.Context) error {
+	if ctx == nil {
+		return nil
+	}
+	if mark, _ := ctx.Value(jobDispatchIntentKey{}).(func(context.Context) error); mark != nil {
+		return mark(ctx)
+	}
+	return nil
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.r122

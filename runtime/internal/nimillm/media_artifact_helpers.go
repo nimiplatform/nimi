@@ -20,12 +20,17 @@ import (
 // BinaryArtifact creates a ScenarioArtifact from raw bytes, computing SHA-256,
 // detecting MIME type, and extracting structured metadata hints.
 func BinaryArtifact(mimeType string, payload []byte, artifactMeta map[string]any) *runtimev1.ScenarioArtifact {
-	if len(payload) == 0 {
-		payload = []byte{}
+	var (
+		digest string
+		copied []byte
+	)
+	if len(payload) > 0 {
+		sum := sha256.Sum256(payload)
+		digest = fmt.Sprintf("%x", sum)
+		copied = append([]byte(nil), payload...)
 	}
-	sum := sha256.Sum256(payload)
 	resolvedMIME := strings.TrimSpace(mimeType)
-	if resolvedMIME == "" {
+	if resolvedMIME == "" && len(payload) > 0 {
 		detected := strings.TrimSpace(http.DetectContentType(payload))
 		if detected != "" {
 			resolvedMIME = detected
@@ -37,8 +42,8 @@ func BinaryArtifact(mimeType string, payload []byte, artifactMeta map[string]any
 	artifact := &runtimev1.ScenarioArtifact{
 		ArtifactId: ulid.Make().String(),
 		MimeType:   resolvedMIME,
-		Bytes:      append([]byte(nil), payload...),
-		Sha256:     fmt.Sprintf("%x", sum),
+		Bytes:      copied,
+		Sha256:     digest,
 		SizeBytes:  int64(len(payload)),
 	}
 	if len(artifactMeta) > 0 {

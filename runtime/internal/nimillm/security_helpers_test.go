@@ -5,76 +5,11 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 )
-
-func TestResolveVoiceWorkflowBaseURLRequiresExactTargetBaseURL(t *testing.T) {
-	cfg := MediaAdapterConfig{BaseURL: "https://api.example.com/v1/"}
-	if got := resolveVoiceWorkflowBaseURL("elevenlabs", cfg); got != "https://api.example.com/v1" {
-		t.Fatalf("exact base URL = %q", got)
-	}
-	if got := resolveVoiceWorkflowBaseURL("elevenlabs", MediaAdapterConfig{}); got != "" {
-		t.Fatalf("missing exact base URL fell back to %q", got)
-	}
-}
-
-func TestVoiceWorkflowHeadersUseOnlyExactTargetConfiguration(t *testing.T) {
-	cfg := MediaAdapterConfig{
-		APIKey: "secret",
-		Headers: map[string]string{
-			"Authorization": "Exact connector header",
-			"X-Trace-Id":    "trace-1",
-		},
-	}
-	headers := voiceWorkflowHeaders("elevenlabs", cfg)
-	if got := headers["Authorization"]; got != "Exact connector header" {
-		t.Fatalf("exact connector header mismatch: %#v", headers)
-	}
-	if got := headers["X-Trace-Id"]; got != "trace-1" {
-		t.Fatalf("exact trace header mismatch: %#v", headers)
-	}
-	if got := headers["xi-api-key"]; got != "secret" {
-		t.Fatalf("provider auth header mismatch: %#v", headers)
-	}
-}
-
-func TestExecuteAWSPollyTTSRequiresAPIKey(t *testing.T) {
-	_, _, _, err := ExecuteAWSPollyTTS(context.Background(), MediaAdapterConfig{
-		BaseURL: "https://example.com",
-	}, newTTSSecurityJob("hello", "voice-1"), "aws_polly/polly-voice")
-	if err == nil {
-		t.Fatal("expected auth failure")
-	}
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED {
-		t.Fatalf("unexpected reason: ok=%v reason=%v err=%v", ok, reason, err)
-	}
-}
-
-func TestExecuteElevenLabsTTSEscapesVoiceID(t *testing.T) {
-	var escapedPath string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		escapedPath = r.URL.EscapedPath()
-		w.Header().Set("Content-Type", "audio/mpeg")
-		_, _ = w.Write([]byte("audio"))
-	}))
-	defer func() { server.Close() }()
-
-	_, _, _, err := ExecuteElevenLabsTTS(context.Background(), MediaAdapterConfig{
-		BaseURL:               server.URL,
-		AllowLoopbackEndpoint: true,
-		APIKey:                "test-key",
-	}, newTTSSecurityJob("hello", "voice/id with space"), "elevenlabs/native")
-	if err != nil {
-		t.Fatalf("ExecuteElevenLabsTTS: %v", err)
-	}
-	if got, want := escapedPath, "/v1/text-to-speech/voice%2Fid%20with%20space"; got != want {
-		t.Fatalf("escaped path mismatch: got=%q want=%q", got, want)
-	}
-}
 
 func TestIsContentFilterMessageRequiresSpecificPatterns(t *testing.T) {
 	if !IsContentFilterMessage("request blocked by safety policy") {
@@ -181,32 +116,6 @@ func TestExtractBinaryArtifactBytesAndMIMEHonorsCanceledContext(t *testing.T) {
 	}
 }
 
-func TestFetchAudioFromURIRejectsLoopbackWithoutExplicitOptIn(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "audio/wav")
-		_, _ = w.Write(make([]byte, maxDecodedMediaURLBytes+1))
-	}))
-	defer func() { server.Close() }()
-
-	_, _, err := FetchAudioFromURI(context.Background(), server.URL)
-	if err == nil {
-		t.Fatal("expected loopback audio fetch without explicit opt-in to fail")
-	}
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN {
-		t.Fatalf("unexpected reason: ok=%v reason=%v err=%v", ok, reason, err)
-	}
-}
-
-func TestFetchAudioFromURIRejectsNonHTTPSchemes(t *testing.T) {
-	_, _, err := FetchAudioFromURI(context.Background(), "ftp://example.com/audio.wav")
-	if err == nil {
-		t.Fatal("expected invalid scheme to fail")
-	}
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
-		t.Fatalf("unexpected reason: ok=%v reason=%v err=%v", ok, reason, err)
-	}
-}
-
 func TestIsAsyncTaskPendingStatusUsesNormalizedStatus(t *testing.T) {
 	if !IsAsyncTaskPendingStatus(ResolveAsyncTaskStatus(map[string]any{"status": " Pending "})) {
 		t.Fatal("normalized pending status should match")
@@ -216,49 +125,6 @@ func TestIsAsyncTaskPendingStatusUsesNormalizedStatus(t *testing.T) {
 	}
 	if IsAsyncTaskPendingStatus("") {
 		t.Fatal("empty status should not be treated as pending")
-	}
-}
-
-func TestExtractTaskIDFromAdapterPayloadUsesAdapterSpecificPaths(t *testing.T) {
-	testCases := []struct {
-		name    string
-		adapter string
-		payload map[string]any
-		want    string
-	}{
-		{
-			name:    "dashscope async task uses output task id",
-			adapter: AdapterAlibabaNative,
-			payload: map[string]any{"output": map[string]any{"task_id": "dash-1"}, "id": "wrong"},
-			want:    "dash-1",
-		},
-
-		{
-			name:    "bytedance uses data task id",
-			adapter: AdapterBytedanceARKTask,
-			payload: map[string]any{"data": map[string]any{"task_id": "ark-1"}, "id": "wrong"},
-			want:    "ark-1",
-		},
-		{
-			name:    "elevenlabs voice uses job id",
-			adapter: "voice:elevenlabs",
-			payload: map[string]any{"job_id": "el-1", "output": map[string]any{"task_id": "wrong"}},
-			want:    "el-1",
-		},
-		{
-			name:    "unknown adapter does not guess",
-			adapter: "unknown",
-			payload: map[string]any{"task_id": "wrong"},
-			want:    "",
-		},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := ExtractTaskIDFromAdapterPayload(tc.adapter, tc.payload); got != tc.want {
-				t.Fatalf("ExtractTaskIDFromAdapterPayload(%q) = %q, want %q", tc.adapter, got, tc.want)
-			}
-		})
 	}
 }
 
@@ -274,33 +140,6 @@ func TestValueAsPositiveInt32RejectsNegativeValues(t *testing.T) {
 	}
 }
 
-func TestExecuteBytedanceOpenSpeechRejectsOversizedInlineAudio(t *testing.T) {
-	audio := make([]byte, bytedanceOpenSpeechMaxInlineAudioBytes+1)
-	_, _, _, err := ExecuteBytedanceOpenSpeech(context.Background(), MediaAdapterConfig{
-		BaseURL: "https://example.com",
-		APIKey:  "key",
-	}, &runtimev1.SubmitScenarioJobRequest{
-		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE,
-		Spec: &runtimev1.ScenarioSpec{
-			Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{
-				SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{
-					AudioSource: &runtimev1.SpeechTranscriptionAudioSource{
-						Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{
-							AudioBytes: audio,
-						},
-					},
-				},
-			},
-		},
-	}, "volc.bigasr.auc_turbo")
-	if err == nil {
-		t.Fatal("expected oversized audio to fail")
-	}
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
-		t.Fatalf("unexpected reason: ok=%v reason=%v err=%v", ok, reason, err)
-	}
-}
-
 func TestExtractSpeechArtifactFromResponseBodyRejectsTextOnlyJSON(t *testing.T) {
 	artifactBytes, mimeType := ExtractSpeechArtifactFromResponseBody(context.Background(), &JSONOrBinaryBody{
 		Bytes: []byte(`{"text":"not-audio"}`),
@@ -312,27 +151,5 @@ func TestExtractSpeechArtifactFromResponseBodyRejectsTextOnlyJSON(t *testing.T) 
 	}
 	if mimeType != "" {
 		t.Fatalf("expected empty mime type when response is text only, got %q", mimeType)
-	}
-}
-
-func newTTSSecurityJob(text, voiceRef string) *runtimev1.SubmitScenarioJobRequest {
-	return &runtimev1.SubmitScenarioJobRequest{
-		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE,
-		Spec: &runtimev1.ScenarioSpec{
-			Spec: &runtimev1.ScenarioSpec_SpeechSynthesize{
-				SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{
-					Text: text,
-					VoiceRef: &runtimev1.VoiceReference{
-						Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF,
-						Reference: &runtimev1.VoiceReference_ProviderVoiceRef{
-							ProviderVoiceRef: strings.TrimSpace(voiceRef),
-						},
-					},
-				},
-			},
-		},
-		Head: &runtimev1.ScenarioRequestHead{
-			TimeoutMs: 1000,
-		},
 	}
 }

@@ -16,65 +16,6 @@ import (
 
 type payloadStringPath []string
 
-// ExtractTaskIDFromAdapterPayload extracts a provider task/job ID using the
-// response contract for the specific adapter instead of searching arbitrary
-// cross-provider field permutations.
-func ExtractTaskIDFromAdapterPayload(adapter string, payload map[string]any) string {
-	if payload == nil {
-		return ""
-	}
-	switch strings.TrimSpace(adapter) {
-	case AdapterAlibabaNative:
-		return firstStringAtPayloadPaths(payload,
-			payloadStringPath{"output", "task_id"},
-			payloadStringPath{"output", "taskId"},
-			payloadStringPath{"task_id"},
-			payloadStringPath{"taskId"},
-		)
-	case AdapterFluxNative, AdapterLumaTask:
-		return firstStringAtPayloadPaths(payload,
-			payloadStringPath{"id"},
-			payloadStringPath{"data", "id"},
-		)
-	case AdapterBytedanceARKTask:
-		return firstStringAtPayloadPaths(payload,
-			payloadStringPath{"task_id"},
-			payloadStringPath{"taskId"},
-			payloadStringPath{"data", "task_id"},
-			payloadStringPath{"data", "taskId"},
-			payloadStringPath{"id"},
-		)
-	case "voice:dashscope":
-		return firstStringAtPayloadPaths(payload,
-			payloadStringPath{"output", "task_id"},
-			payloadStringPath{"output", "taskId"},
-			payloadStringPath{"task_id"},
-			payloadStringPath{"taskId"},
-			payloadStringPath{"job_id"},
-			payloadStringPath{"jobId"},
-		)
-	case "voice:elevenlabs", "voice:fish_audio":
-		return firstStringAtPayloadPaths(payload,
-			payloadStringPath{"task_id"},
-			payloadStringPath{"taskId"},
-			payloadStringPath{"job_id"},
-			payloadStringPath{"jobId"},
-			payloadStringPath{"data", "task_id"},
-			payloadStringPath{"data", "job_id"},
-		)
-	case "voice:stepfun":
-		return firstStringAtPayloadPaths(payload,
-			payloadStringPath{"task_id"},
-			payloadStringPath{"taskId"},
-			payloadStringPath{"id"},
-			payloadStringPath{"data", "task_id"},
-			payloadStringPath{"data", "id"},
-		)
-	default:
-		return ""
-	}
-}
-
 func firstStringAtPayloadPaths(payload map[string]any, paths ...payloadStringPath) string {
 	for _, path := range paths {
 		if value := payloadStringAtPath(payload, path); value != "" {

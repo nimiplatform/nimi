@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -22,13 +23,22 @@ func nativeMediaBackend(ctx context.Context, cfg MediaAdapterConfig, provider st
 		return nil, err
 	}
 	base := strings.TrimSuffix(strings.TrimRight(cfg.BaseURL, "/"), "/v1")
-	transport, err := securedProviderTransport(ctx, base, cfg.AllowLoopbackEndpoint)
-	if err != nil {
+	outbound := resolvePooledOutboundTransport(ctx, cfg.AllowLoopbackEndpoint)
+	if err := validateProviderEndpointWithOutbound(ctx, base, cfg.AllowLoopbackEndpoint, outbound); err != nil {
 		return nil, err
+	}
+	origin, err := url.Parse(base)
+	if err != nil || origin.Host == "" {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN)
+	}
+	transport := &securedHTTPTransport{
+		origin:        origin,
+		allowLoopback: cfg.AllowLoopbackEndpoint,
+		outbound:      outbound,
+		ownedOutbound: false,
 	}
 	b := newBackend("cloud-"+provider, base, key, cfg.Headers, 5*time.Minute, transport, true, cfg.AllowLoopbackEndpoint)
 	if b == nil {
-		transport.CloseIdleConnections()
 		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}
 	b.client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

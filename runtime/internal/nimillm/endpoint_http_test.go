@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 )
 
 type endpointTestTransport func(*http.Request) (*http.Response, error)
@@ -255,8 +257,8 @@ func TestSecuredHTTPDispatchesIsolateCredentialsWorkspacesAndConnectionsPerReque
 			t.Fatalf("request %d leaked headers: got=%+v want auth=%q ws=%q", i, observed[i], tc.auth, tc.workspace)
 		}
 	}
-	if observed[0].remoteAddr == observed[1].remoteAddr || observed[1].remoteAddr == observed[2].remoteAddr {
-		t.Fatalf("expected fresh pinned transports per dispatch without cross-connector pooling: %+v", observed)
+	if observed[0].remoteAddr != observed[1].remoteAddr || observed[1].remoteAddr != observed[2].remoteAddr {
+		t.Fatalf("expected pooled OutboundTransport TCP reuse while keeping credentials isolated: %+v", observed)
 	}
 
 	// Host header spoofing to a workspace hostname on a regional-validated transport is rejected.
@@ -367,5 +369,134 @@ func TestSecuredHTTPSameOriginSubsequentSendsPoolAndBlockMetadataRedirects(t *te
 	if metaResp, metaErr := client.Do(metaReq); metaErr == nil {
 		_ = metaResp.Body.Close()
 		t.Fatal("expected metadata redirect to be blocked")
+	}
+}
+
+func TestSecuredHTTPClearsGetBodyWithOutboundGateAndHonorsProxyConfig(t *testing.T) {
+	// 1. OutboundGate must still clear GetBody on body-bearing POST requests so
+	// http.Transport never silently replays a non-idempotent POST on a closed keep-alive socket.
+	var postHits atomic.Int32
+	var gateCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/warm" {
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, "warm")
+			return
+		}
+		if postHits.Add(1) == 1 {
+			if hj, ok := w.(http.Hijacker); ok {
+				conn, _, err := hj.Hijack()
+				if err == nil {
+					_ = conn.Close()
+					return
+				}
+			}
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, "replayed")
+	}))
+	defer server.Close()
+
+	// Warm a pooled connection on a dedicated OutboundTransport, then send a POST with GetBody != nil and OutboundGate set.
+	dedicated := endpointsec.NewOutboundTransport(endpointsec.OutboundTransportOptions{AllowLoopback: true})
+	defer dedicated.CloseIdleConnections()
+	baseCtx := WithOutboundTransport(mediaAdapterEndpointPolicyContext(context.Background(), MediaAdapterConfig{AllowLoopbackEndpoint: true}), dedicated)
+
+	warmClient, warmReq, err := newSecuredHTTPRequest(baseCtx, http.MethodGet, server.URL+"/warm", nil)
+	if err != nil {
+		t.Fatalf("warm request: %v", err)
+	}
+	warmResp, err := warmClient.Do(warmReq)
+	if err != nil {
+		t.Fatalf("warm Do: %v", err)
+	}
+	_, _ = io.ReadAll(warmResp.Body)
+	_ = warmResp.Body.Close()
+
+	gatedCtx := WithOutboundGate(baseCtx, func(_ context.Context, begin func() error) error {
+		gateCalls.Add(1)
+		return begin()
+	})
+	postClient, postReq, err := newSecuredHTTPRequest(gatedCtx, http.MethodPost, server.URL+"/once", strings.NewReader(`{"once":true}`))
+	if err != nil {
+		t.Fatalf("post request: %v", err)
+	}
+	if postReq.GetBody == nil {
+		t.Fatal("expected strings.NewReader to set GetBody before RoundTrip")
+	}
+	if resp, doErr := postClient.Do(postReq); doErr == nil {
+		_ = resp.Body.Close()
+		t.Fatal("expected hijacked-closed POST not to succeed via silent GetBody replay")
+	}
+	if postHits.Load() != 1 || gateCalls.Load() != 1 {
+		t.Fatalf("expected non-replayed POST (hits=1, gate=1), got hits=%d gate=%d", postHits.Load(), gateCalls.Load())
+	}
+
+	// 2. CloudProvider ProxyConfig is honored by newSecuredHTTPRequest via WithOutboundTransportProvider.
+	var proxyHits atomic.Int32
+	proxySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		proxyHits.Add(1)
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer proxySrv.Close()
+
+	cp := NewCloudProvider(CloudConfig{
+		AllowLoopbackEndpoint: false,
+		ProxyConfig: endpointsec.ProxyConfig{
+			HTTPProxy:  proxySrv.URL,
+			HTTPSProxy: proxySrv.URL,
+		},
+	})
+	defer cp.CloseIdleConnections()
+	proxyCtx := WithOutboundTransportProvider(context.Background(), cp)
+	proxyClient, proxyReq, err := newSecuredHTTPRequest(proxyCtx, http.MethodPost, "https://proxy-target.example/proxied", strings.NewReader(`{"ok":true}`))
+	if err != nil {
+		t.Fatalf("newSecuredHTTPRequest(proxied): %v", err)
+	}
+	if proxyResp, doErr := proxyClient.Do(proxyReq); doErr == nil {
+		_ = proxyResp.Body.Close()
+	}
+	if proxyHits.Load() != 1 {
+		t.Fatalf("expected request routed through CloudProvider ProxyConfig: hits=%d", proxyHits.Load())
+	}
+}
+
+func TestDownloadDialectBinaryURLForbidsRedirectWhenAttachAuth(t *testing.T) {
+	var targetHits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetHits.Add(1)
+		_, _ = w.Write([]byte("secret-leak"))
+	}))
+	defer target.Close()
+
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/redirect-same" {
+			http.Redirect(w, r, "/final", http.StatusFound)
+			return
+		}
+		if r.URL.Path == "/redirect-cross" {
+			http.Redirect(w, r, target.URL+"/final", http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer origin.Close()
+
+	dialect := &OpenAIVideoCompatDialect{}
+	dt := DialectTarget{
+		Provider:      "openai",
+		ModelID:       "sora-2",
+		Endpoint:      origin.URL,
+		APIKey:        "sk-secret",
+		AllowLoopback: true,
+	}
+	for _, path := range []string{"/redirect-same", "/redirect-cross"} {
+		_, _, err := downloadDialectBinaryURL(context.Background(), dialect, dt, origin.URL+path, "*/*", 1<<20, true, "")
+		if err == nil {
+			t.Fatalf("expected 3xx redirect on %s with attachAuth=true to be forbidden", path)
+		}
+	}
+	if targetHits.Load() != 0 {
+		t.Fatalf("expected zero redirect target hits when attachAuth=true, got %d", targetHits.Load())
 	}
 }

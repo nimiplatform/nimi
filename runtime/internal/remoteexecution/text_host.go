@@ -12,11 +12,10 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
-	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -27,37 +26,53 @@ const ProviderHTTPTextHostID = "remote.provider-http.text.v1"
 
 // TextDispatchAudit carries only safe immutable composition identities.
 type TextDispatchAudit struct {
-	AppID                string
-	AccountID            string
-	TraceID              string
-	CapabilityContract   string
-	ImplementationID     string
-	DriverID             string
-	DriverDialect        string
-	ConnectorID          string
-	Provider             string
-	ProviderModelID      string
-	RemoteModelCatalogID string
-	Region               string
+	AppID              string
+	AccountID          string
+	TraceID            string
+	CapabilityContract string
+	ImplementationID   string
+	DriverID           string
+	DriverDialect      string
+	ConnectorID        string
+	Provider           string
+	ProviderModelID    string
+	WireDialect        string
+	Region             string
 }
 
-// TextHost is the Remote ExecutionHost seam consumed by Runtime AI. Drivers
-// map and normalize; the Host only resolves request-scoped credentials and
-// transports one exact request.
+// TextHost is the Remote ExecutionHost seam consumed by Runtime AI. It resolves
+// request-scoped credentials and transports one exact Cloud L2 TextDialect
+// request without ever selecting a route, provider, model, or fallback.
 type TextHost interface {
-	ExecuteText(context.Context, connector.ConnectorRecord, capabilitydriver.CloudTextTarget, *capabilitydriver.CloudTextMappedRequest, TextDispatchAudit) (capabilitydriver.CloudTextTransportResponse, error)
-	StreamText(context.Context, connector.ConnectorRecord, capabilitydriver.CloudTextTarget, *capabilitydriver.CloudTextMappedRequest, func(textbehavior.OrderedDelta) error, TextDispatchAudit) (capabilitydriver.CloudTextTransportResponse, error)
+	ExecuteText(
+		ctx context.Context,
+		connectorRecord connector.ConnectorRecord,
+		target CloudDialectTarget,
+		req *nimillm.TextRequest,
+		media mediacustody.ResolvedMedia,
+		audit TextDispatchAudit,
+	) (*nimillm.TextResponse, error)
+	StreamText(
+		ctx context.Context,
+		connectorRecord connector.ConnectorRecord,
+		target CloudDialectTarget,
+		req *nimillm.TextRequest,
+		media mediacustody.ResolvedMedia,
+		emit nimillm.TextStreamEmitter,
+		audit TextDispatchAudit,
+	) error
 }
 
 type auditSink interface {
 	AppendEventChecked(*runtimev1.AuditEventRecord) error
 }
 
-// ProviderTextHost transports existing provider dialects through nimillm while
+// ProviderTextHost transports canonical L2 TextDialects through nimillm while
 // keeping credentials confined to one method invocation.
 type ProviderTextHost struct {
 	connectors    *connector.ConnectorStore
 	transport     *nimillm.CloudProvider
+	dialects      *nimillm.DialectRegistry
 	audit         auditSink
 	allowLoopback bool
 }
@@ -66,147 +81,148 @@ func NewProviderTextHost(connectors *connector.ConnectorStore, transport *nimill
 	return &ProviderTextHost{connectors: connectors, transport: transport, audit: audit, allowLoopback: allowLoopback}
 }
 
+// WithDialectRegistry binds an explicit L2 DialectRegistry to ProviderTextHost.
+func (h *ProviderTextHost) WithDialectRegistry(reg *nimillm.DialectRegistry) *ProviderTextHost {
+	if h != nil {
+		h.dialects = reg
+	}
+	return h
+}
+
+func (h *ProviderTextHost) resolveTextDialect(wireDialect string) (nimillm.TextDialect, error) {
+	if h != nil && h.dialects != nil {
+		return h.dialects.ResolveText(wireDialect)
+	}
+	return defaultCloudDialectRegistry().ResolveText(wireDialect)
+}
+
 func (h *ProviderTextHost) ExecuteText(
 	ctx context.Context,
 	connectorRecord connector.ConnectorRecord,
-	target capabilitydriver.CloudTextTarget,
-	request *capabilitydriver.CloudTextMappedRequest,
+	target CloudDialectTarget,
+	req *nimillm.TextRequest,
+	media mediacustody.ResolvedMedia,
 	audit TextDispatchAudit,
-) (response capabilitydriver.CloudTextTransportResponse, executionErr error) {
+) (response *nimillm.TextResponse, executionErr error) {
 	defer observeConnectionFailure(h.connectors, h.audit, connectorRecord)(&executionErr)
 	if err := h.recordDispatch(audit, "dispatch", runtimev1.ReasonCode_ACTION_EXECUTED, false); err != nil {
-		return capabilitydriver.CloudTextTransportResponse{}, err
+		return nil, err
 	}
-	remoteTarget, err := h.requestScopedTarget(ctx, audit.AccountID, connectorRecord, target)
+	if h == nil || req == nil {
+		err := grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+		return nil, h.auditedError(audit, "error", err)
+	}
+	dialect, err := h.resolveTextDialect(target.WireDialect())
 	if err != nil {
-		return capabilitydriver.CloudTextTransportResponse{}, h.auditedError(audit, "error", err)
+		return nil, h.auditedError(audit, "error", err)
+	}
+	remoteTarget, err := requestScopedProviderTarget(ctx, h.connectors, h.allowLoopback, audit.AccountID, connectorRecord, target)
+	if err != nil {
+		return nil, h.auditedError(audit, "error", err)
 	}
 	// Remove all reachable credential references as soon as transport returns.
 	defer clearRequestScopedProviderTarget(remoteTarget)
-	if h.transport == nil || request == nil {
-		err = grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		return capabilitydriver.CloudTextTransportResponse{}, h.auditedError(audit, "error", err)
-	}
-	spec := request.Spec()
-	var attempt *aitelemetry.Attempt
-	defer func() { finishCloudAttempt(attempt, response.Usage, executionErr) }()
-	mayDispatch := func() { NotifyImmediateDispatch(ctx) }
-	if invocation, serialized := request.TextBehavior(); invocation != nil {
-		dispatchCtx := nimillm.WithTextBehaviorDispatchObserver(ctx, func() {
-			attempt = aitelemetry.Begin(ctx)
-		}, mayDispatch)
-		result, err := h.transport.ExecuteTextBehaviorWithTarget(dispatchCtx, request.ProviderModelID(), remoteTarget, invocation, serialized, nil)
-		if err != nil {
-			return capabilitydriver.CloudTextTransportResponse{Usage: result.Usage}, h.auditedError(audit, dispatchExit(ctx, "error"), err)
+
+	// Enforce ChatGPT Plan account-level entitlement before sending upstream.
+	if connector.IsChatGPTPlanRecord(connectorRecord) && h.transport != nil {
+		listed, listErr := h.transport.ChatGPTPlanAccountModels(ctx, remoteTarget)
+		if listErr != nil {
+			return nil, h.auditedError(audit, "error", listErr)
 		}
-		if err := h.recordDispatch(audit, "complete", runtimev1.ReasonCode_ACTION_EXECUTED, false); err != nil {
-			return capabilitydriver.CloudTextTransportResponse{}, err
+		if _, ok := listed[target.ProviderModelID()]; !ok {
+			err := grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, connector.AIConfigAccountModelMissingReason, grpcerr.ReasonOptions{
+				ActionHint: "select_available_model",
+			})
+			return nil, h.auditedError(audit, "error", err)
 		}
-		return capabilitydriver.CloudTextTransportResponse{Items: result.Items, Usage: result.Usage, FinishReason: result.FinishReason}, nil
 	}
-	attempt = aitelemetry.Begin(ctx)
-	text, toolCalls, usage, finish, err := h.transport.GenerateTextScenarioWithTarget(
-		nimillm.WithProviderDispatchObserver(ctx, mayDispatch),
-		request.ProviderModelID(),
-		spec,
-		nimillm.ComposeInputText(spec.GetSystemPrompt(), spec.GetInput()),
-		remoteTarget,
-		request.WireDirectives(),
+
+	dialectTarget := buildDialectTarget(connectorRecord, target, remoteTarget)
+	defer clearDialectTarget(&dialectTarget)
+
+	attempt := aitelemetry.Begin(ctx)
+	var reportedUsage *runtimev1.UsageStats
+	defer func() { finishCloudAttempt(attempt, reportedUsage, executionErr) }()
+
+	dispatchCtx := nimillm.WithOutboundTransportProvider(
+		nimillm.WithProviderDispatchObserver(ctx, func() { NotifyImmediateDispatch(ctx) }),
+		h.transport,
 	)
+	res, err := dialect.GenerateSync(dispatchCtx, dialectTarget, req, media)
+	if res != nil {
+		reportedUsage = res.Usage
+	}
 	if err != nil {
-		return capabilitydriver.CloudTextTransportResponse{}, h.auditedError(audit, dispatchExit(ctx, "error"), err)
+		return res, h.auditedError(audit, dispatchExit(ctx, "error"), err)
 	}
 	if err := h.recordDispatch(audit, "complete", runtimev1.ReasonCode_ACTION_EXECUTED, false); err != nil {
-		return capabilitydriver.CloudTextTransportResponse{}, err
+		return nil, err
 	}
-	return capabilitydriver.CloudTextTransportResponse{
-		Items: primitiveCloudTextItems(text, toolCalls), Usage: usage, FinishReason: finish,
-	}, nil
+	return res, nil
 }
 
 func (h *ProviderTextHost) StreamText(
 	ctx context.Context,
 	connectorRecord connector.ConnectorRecord,
-	target capabilitydriver.CloudTextTarget,
-	request *capabilitydriver.CloudTextMappedRequest,
-	onDelta func(textbehavior.OrderedDelta) error,
+	target CloudDialectTarget,
+	req *nimillm.TextRequest,
+	media mediacustody.ResolvedMedia,
+	emit nimillm.TextStreamEmitter,
 	audit TextDispatchAudit,
-) (response capabilitydriver.CloudTextTransportResponse, executionErr error) {
+) (executionErr error) {
 	defer observeConnectionFailure(h.connectors, h.audit, connectorRecord)(&executionErr)
 	if err := h.recordDispatch(audit, "dispatch", runtimev1.ReasonCode_ACTION_EXECUTED, false); err != nil {
-		return capabilitydriver.CloudTextTransportResponse{}, err
+		return err
 	}
-	remoteTarget, err := h.requestScopedTarget(ctx, audit.AccountID, connectorRecord, target)
+	if h == nil || req == nil || emit == nil {
+		err := grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+		return h.auditedError(audit, "error", err)
+	}
+	dialect, err := h.resolveTextDialect(target.WireDialect())
 	if err != nil {
-		return capabilitydriver.CloudTextTransportResponse{}, h.auditedError(audit, "error", err)
+		return h.auditedError(audit, "error", err)
+	}
+	remoteTarget, err := requestScopedProviderTarget(ctx, h.connectors, h.allowLoopback, audit.AccountID, connectorRecord, target)
+	if err != nil {
+		return h.auditedError(audit, "error", err)
 	}
 	defer clearRequestScopedProviderTarget(remoteTarget)
-	if h.transport == nil || request == nil || !request.Stream() || onDelta == nil {
-		err = grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		return capabilitydriver.CloudTextTransportResponse{}, h.auditedError(audit, "error", err)
-	}
-	var attempt *aitelemetry.Attempt
-	defer func() { finishCloudAttempt(attempt, response.Usage, executionErr) }()
-	mayDispatch := func() { NotifyImmediateDispatch(ctx) }
-	if invocation, serialized := request.TextBehavior(); invocation != nil {
-		dispatchCtx := nimillm.WithTextBehaviorDispatchObserver(ctx, func() {
-			attempt = aitelemetry.Begin(ctx)
-		}, mayDispatch)
-		result, err := h.transport.ExecuteTextBehaviorWithTarget(dispatchCtx, request.ProviderModelID(), remoteTarget, invocation, serialized, onDelta)
-		if err != nil {
-			return capabilitydriver.CloudTextTransportResponse{Usage: result.Usage}, h.auditedError(audit, dispatchExit(ctx, "error"), err)
+
+	// Enforce ChatGPT Plan account-level entitlement before sending upstream.
+	if connector.IsChatGPTPlanRecord(connectorRecord) && h.transport != nil {
+		listed, listErr := h.transport.ChatGPTPlanAccountModels(ctx, remoteTarget)
+		if listErr != nil {
+			return h.auditedError(audit, "error", listErr)
 		}
-		if err := h.recordDispatch(audit, "complete", runtimev1.ReasonCode_ACTION_EXECUTED, false); err != nil {
-			return capabilitydriver.CloudTextTransportResponse{Usage: result.Usage}, err
+		if _, ok := listed[target.ProviderModelID()]; !ok {
+			err := grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, connector.AIConfigAccountModelMissingReason, grpcerr.ReasonOptions{
+				ActionHint: "select_available_model",
+			})
+			return h.auditedError(audit, "error", err)
 		}
-		return capabilitydriver.CloudTextTransportResponse{Items: result.Items, Usage: result.Usage, FinishReason: result.FinishReason}, nil
 	}
-	attempt = aitelemetry.Begin(ctx)
-	var text strings.Builder
-	usage, finish, err := h.transport.StreamGenerateTextScenarioWithTarget(
-		nimillm.WithProviderDispatchObserver(ctx, mayDispatch),
-		request.ProviderModelID(),
-		request.Spec(),
-		func(part string) error {
-			text.WriteString(part)
-			return onDelta(textbehavior.OrderedDelta{Kind: textbehavior.OrderedItemText, Text: part})
-		},
-		remoteTarget,
-		request.WireDirectives(),
+
+	dialectTarget := buildDialectTarget(connectorRecord, target, remoteTarget)
+	defer clearDialectTarget(&dialectTarget)
+
+	attempt := aitelemetry.Begin(ctx)
+	var reportedUsage *runtimev1.UsageStats
+	defer func() { finishCloudAttempt(attempt, reportedUsage, executionErr) }()
+
+	dispatchCtx := nimillm.WithOutboundTransportProvider(
+		nimillm.WithProviderDispatchObserver(ctx, func() { NotifyImmediateDispatch(ctx) }),
+		h.transport,
 	)
+	wrappedEmit := &usageCapturingTextStreamEmitter{inner: emit}
+	err = dialect.GenerateStream(dispatchCtx, dialectTarget, req, media, wrappedEmit)
+	reportedUsage = wrappedEmit.usage
 	if err != nil {
-		return capabilitydriver.CloudTextTransportResponse{Usage: usage}, h.auditedError(audit, dispatchExit(ctx, "error"), err)
-	}
-	if text.Len() > 0 {
-		if err := onDelta(textbehavior.OrderedDelta{Kind: textbehavior.OrderedItemText, ItemCompleted: true}); err != nil {
-			return capabilitydriver.CloudTextTransportResponse{Usage: usage}, err
-		}
+		return h.auditedError(audit, dispatchExit(ctx, "error"), err)
 	}
 	if err := h.recordDispatch(audit, "complete", runtimev1.ReasonCode_ACTION_EXECUTED, false); err != nil {
-		return capabilitydriver.CloudTextTransportResponse{Usage: usage}, err
+		return err
 	}
-	return capabilitydriver.CloudTextTransportResponse{Items: primitiveCloudTextItems(text.String(), nil), Usage: usage, FinishReason: finish}, nil
-}
-
-func primitiveCloudTextItems(text string, calls []*runtimev1.ToolCall) []textbehavior.OrderedItem {
-	items := make([]textbehavior.OrderedItem, 0, len(calls)+1)
-	if text != "" {
-		items = append(items, textbehavior.OrderedItem{Kind: textbehavior.OrderedItemText, Text: text})
-	}
-	for _, call := range calls {
-		items = append(items, textbehavior.OrderedItem{Kind: textbehavior.OrderedItemToolCall, ToolCall: call})
-	}
-	return items
-}
-
-// requestScopedTarget is the only credential opening point. The Connector
-// record is an immutable current-account snapshot; only the sealed payload is
-// read at dispatch time and it never leaves the transport carrier.
-func (h *ProviderTextHost) requestScopedTarget(ctx context.Context, accountID string, connectorRecord connector.ConnectorRecord, target capabilitydriver.CloudTextTarget) (*nimillm.RemoteTarget, error) {
-	if h == nil {
-		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
-	}
-	return requestScopedProviderTarget(ctx, h.connectors, h.allowLoopback, accountID, connectorRecord, target)
+	return nil
 }
 
 func (h *ProviderTextHost) recordDispatch(audit TextDispatchAudit, phase string, reason runtimev1.ReasonCode, providerStopGuaranteed bool) error {
@@ -222,7 +238,7 @@ func (h *ProviderTextHost) recordDispatch(audit TextDispatchAudit, phase string,
 		"connector_id":             audit.ConnectorID,
 		"provider":                 audit.Provider,
 		"provider_model_id":        audit.ProviderModelID,
-		"remote_model_catalog_id":  audit.RemoteModelCatalogID,
+		"wire_dialect":             audit.WireDialect,
 		"provider_region":          audit.Region,
 		"remote_execution_host":    ProviderHTTPTextHostID,
 		"dispatch_phase":           phase,

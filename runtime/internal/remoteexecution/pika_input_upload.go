@@ -2,15 +2,15 @@ package remoteexecution
 
 import (
 	"context"
+	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 )
 
 type PikaInputCleanupHost interface {
-	CleanupPikaInputUploads(context.Context, connector.ConnectorRecord, capabilitydriver.CloudMediaTarget, []nimillm.PikaInputUpload, *nimillm.NativeTaskReceipt, bool, MediaDispatchAudit) (nimillm.InputCleanupResult, bool)
+	CleanupPikaInputUploads(context.Context, connector.ConnectorRecord, CloudDialectTarget, []nimillm.PikaInputUpload, *nimillm.AsyncTaskReceipt, bool, MediaDispatchAudit) (nimillm.InputCleanupResult, bool)
 }
 
 func (h *ProviderMediaHost) recordPikaInputCleanup(audit MediaDispatchAudit, result nimillm.InputCleanupResult) error {
@@ -18,7 +18,7 @@ func (h *ProviderMediaHost) recordPikaInputCleanup(audit MediaDispatchAudit, res
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.r108
-func (h *ProviderMediaHost) CleanupPikaInputUploads(ctx context.Context, captured connector.ConnectorRecord, target capabilitydriver.CloudMediaTarget, uploads []nimillm.PikaInputUpload, receipt *nimillm.NativeTaskReceipt, released bool, audit MediaDispatchAudit) (result nimillm.InputCleanupResult, disposed bool) {
+func (h *ProviderMediaHost) CleanupPikaInputUploads(ctx context.Context, captured connector.ConnectorRecord, target CloudDialectTarget, uploads []nimillm.PikaInputUpload, receipt *nimillm.AsyncTaskReceipt, released bool, audit MediaDispatchAudit) (result nimillm.InputCleanupResult, disposed bool) {
 	result = nimillm.InputCleanupResult{State: "unconfirmed", Unconfirmed: len(uploads), ReasonCode: runtimev1.ReasonCode_AI_MEDIA_STORAGE_CLEANUP_UNCONFIRMED}
 	defer func() {
 		if !disposed {
@@ -29,7 +29,7 @@ func (h *ProviderMediaHost) CleanupPikaInputUploads(ctx context.Context, capture
 			result.ReasonCode = mediaReasonCode(err)
 		}
 	}()
-	if target.Provider() != "pika" || !capabilitydriver.IsPikaVideoModel(target.ProviderModelID()) || jobAuthorityFromContext(ctx) == nil {
+	if target.Provider() != "pika" || strings.TrimSpace(target.ProviderModelID()) == "" || jobAuthorityFromContext(ctx) == nil {
 		return result, false
 	}
 	for _, upload := range uploads {
@@ -46,7 +46,7 @@ func (h *ProviderMediaHost) CleanupPikaInputUploads(ctx context.Context, capture
 	defer clearRequestScopedProviderTarget(remote)
 	cfg := nimillm.MediaAdapterConfig{BaseURL: remote.Endpoint, APIKey: remote.APIKey, Headers: cloneRemoteHeaders(remote.Headers), AllowLoopbackEndpoint: h.allowLoopback}
 	if !released {
-		if receipt == nil || receipt.Model != target.ProviderModelID() {
+		if receipt == nil || receipt.DialectID != nimillm.DialectPikaVideo {
 			return result, false
 		}
 		terminal, err := nimillm.PikaOriginalTaskTerminal(ctx, cfg, receipt)

@@ -26,7 +26,6 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
-	"github.com/nimiplatform/nimi/runtime/internal/textwire"
 )
 
 type funcEndpointResolver func(ctx context.Context, host string) ([]string, error)
@@ -152,34 +151,35 @@ func TestCloudProviderPooledHTTP2AcrossPOSTAndGETAndCredentialIsolation(t *testi
 	})
 	defer provider.CloseIdleConnections()
 
-	spec := &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hi"}}}
+	ctx := WithOutboundTransportProvider(context.Background(), provider)
+	req := &TextRequest{Messages: []TextMessage{{Role: TextMessageRoleUser, Parts: []TextContentPart{{Kind: TextContentPartKindText, Text: "hi"}}}}}
 
 	// 1. Target POST #1 (Connector A)
-	textA, _, _, _, err := provider.GenerateTextScenarioWithTarget(context.Background(), "gpt-4o-mini", spec, "", &RemoteTarget{
-		ProviderType:    "openai",
-		Endpoint:        srv.URL,
-		APIKey:          "sk-conn-a",
-		Headers:         map[string]string{"X-DashScope-WorkSpace": "ws-a"},
-		ConnectorID:     "conn-a",
-		ProviderModelID: "gpt-4o-mini",
-		AllowLoopback:   true,
-	}, textwire.Directives{})
-	if err != nil || textA != "ok:Bearer sk-conn-a" {
-		t.Fatalf("POST A failed: text=%q err=%v", textA, err)
+	respA, err := NewOpenAIChatCompletionsDialect().GenerateSync(ctx, DialectTarget{
+		Provider:      "openai",
+		Endpoint:      srv.URL,
+		APIKey:        "sk-conn-a",
+		Headers:       map[string]string{"X-DashScope-WorkSpace": "ws-a"},
+		ConnectorID:   "conn-a",
+		ModelID:       "gpt-4o-mini",
+		AllowLoopback: true,
+	}, req, nil)
+	if err != nil || respA.Text != "ok:Bearer sk-conn-a" {
+		t.Fatalf("POST A failed: resp=%+v err=%v", respA, err)
 	}
 
 	// 2. Target POST #2 (Connector B on same origin, different credential/workspace)
-	textB, _, _, _, err := provider.GenerateTextScenarioWithTarget(context.Background(), "gpt-4o-mini", spec, "", &RemoteTarget{
-		ProviderType:    "openai",
-		Endpoint:        srv.URL,
-		APIKey:          "sk-conn-b",
-		Headers:         map[string]string{"X-DashScope-WorkSpace": "ws-b"},
-		ConnectorID:     "conn-b",
-		ProviderModelID: "gpt-4o-mini",
-		AllowLoopback:   true,
-	}, textwire.Directives{})
-	if err != nil || textB != "ok:Bearer sk-conn-b" {
-		t.Fatalf("POST B failed: text=%q err=%v", textB, err)
+	respB, err := NewOpenAIChatCompletionsDialect().GenerateSync(ctx, DialectTarget{
+		Provider:      "openai",
+		Endpoint:      srv.URL,
+		APIKey:        "sk-conn-b",
+		Headers:       map[string]string{"X-DashScope-WorkSpace": "ws-b"},
+		ConnectorID:   "conn-b",
+		ModelID:       "gpt-4o-mini",
+		AllowLoopback: true,
+	}, req, nil)
+	if err != nil || respB.Text != "ok:Bearer sk-conn-b" {
+		t.Fatalf("POST B failed: resp=%+v err=%v", respB, err)
 	}
 
 	// 3. GET probe on the same CloudProvider's loopback backend reuses the shared HTTP/2 pool.
@@ -235,9 +235,15 @@ func TestCloudProviderReportsDNSFailureAsUnavailableBeforeDial(t *testing.T) {
 	})
 	defer provider.CloseIdleConnections()
 
-	spec := &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hello"}}}
-	target := &RemoteTarget{ProviderType: "openai", Endpoint: endpoint, APIKey: "test-key", ConnectorID: "conn-dns", ProviderModelID: "gpt-4o-mini"}
-	_, _, _, _, err := provider.GenerateTextScenarioWithTarget(context.Background(), "gpt-4o-mini", spec, "", target, textwire.Directives{})
+	ctx := WithOutboundTransportProvider(context.Background(), provider)
+	req := &TextRequest{Messages: []TextMessage{{Role: TextMessageRoleUser, Parts: []TextContentPart{{Kind: TextContentPartKindText, Text: "hello"}}}}}
+	_, err := NewOpenAIChatCompletionsDialect().GenerateSync(ctx, DialectTarget{
+		Provider:    "openai",
+		Endpoint:    endpoint,
+		APIKey:      "test-key",
+		ConnectorID: "conn-dns",
+		ModelID:     "gpt-4o-mini",
+	}, req, nil)
 	reason, _ := grpcerr.ExtractReasonCode(err)
 	if status.Code(err) != codes.Unavailable || reason != runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE || !errors.Is(err, dnsErr) {
 		t.Fatalf("DNS lookup failure = %v, want typed provider unavailable with DNS cause", err)
@@ -309,17 +315,18 @@ func TestCloudProviderBlocksMetadataAndAllowsConfiguredAndOSProxy(t *testing.T) 
 	})
 	defer provider.CloseIdleConnections()
 
-	spec := &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{{Role: "user", Content: "via-proxy"}}}
-	text, _, _, _, err := provider.GenerateTextScenarioWithTarget(context.Background(), "gpt-4o-mini", spec, "", &RemoteTarget{
-		ProviderType:    "openai",
-		Endpoint:        "https://" + upstreamHost,
-		APIKey:          "sk-proxy-key",
-		ConnectorID:     "conn-proxy",
-		ProviderModelID: "gpt-4o-mini",
-		AllowLoopback:   false,
-	}, textwire.Directives{})
-	if err != nil || text != "proxied-cloud-ok" {
-		t.Fatalf("proxied CloudProvider call failed: text=%q err=%v", text, err)
+	ctx := WithOutboundTransportProvider(context.Background(), provider)
+	req := &TextRequest{Messages: []TextMessage{{Role: TextMessageRoleUser, Parts: []TextContentPart{{Kind: TextContentPartKindText, Text: "via-proxy"}}}}}
+	resp, err := NewOpenAIChatCompletionsDialect().GenerateSync(ctx, DialectTarget{
+		Provider:      "openai",
+		Endpoint:      "https://" + upstreamHost,
+		APIKey:        "sk-proxy-key",
+		ConnectorID:   "conn-proxy",
+		ModelID:       "gpt-4o-mini",
+		AllowLoopback: false,
+	}, req, nil)
+	if err != nil || resp.Text != "proxied-cloud-ok" {
+		t.Fatalf("proxied CloudProvider call failed: resp=%+v err=%v", resp, err)
 	}
 	if connectCount.Load() != 1 {
 		t.Fatalf("expected 1 CONNECT call to proxy, got %d", connectCount.Load())
@@ -331,28 +338,29 @@ func TestCloudProviderBlocksMetadataAndAllowsConfiguredAndOSProxy(t *testing.T) 
 		"https://[fd00:ec2::254]",
 		"https://metadata.google.internal",
 	} {
-		_, _, _, _, metaErr := provider.GenerateTextScenarioWithTarget(context.Background(), "gpt-4o-mini", spec, "", &RemoteTarget{
-			ProviderType:    "openai",
-			Endpoint:        blockedEndpoint,
-			APIKey:          "sk-meta",
-			ConnectorID:     "conn-meta",
-			ProviderModelID: "gpt-4o-mini",
-		}, textwire.Directives{})
+		_, metaErr := NewOpenAIChatCompletionsDialect().GenerateSync(ctx, DialectTarget{
+			Provider:    "openai",
+			Endpoint:    blockedEndpoint,
+			APIKey:      "sk-meta",
+			ConnectorID: "conn-meta",
+			ModelID:     "gpt-4o-mini",
+		}, req, nil)
 		if reason, ok := grpcerr.ExtractReasonCode(metaErr); !ok || reason != runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN || status.Code(metaErr) != codes.FailedPrecondition {
 			t.Fatalf("expected AI_PROVIDER_ENDPOINT_FORBIDDEN for %s, got err=%v", blockedEndpoint, metaErr)
 		}
 	}
 }
 
-func TestSecuredHTTPTransportLazilyCachesAndClosesOwnedOutbound(t *testing.T) {
-	tr := &securedHTTPTransport{allowLoopback: true}
-	first := tr.ensureOutbound()
-	second := tr.ensureOutbound()
+func TestSecuredHTTPTransportSharesPooledDefaultOutbound(t *testing.T) {
+	tr1 := &securedHTTPTransport{allowLoopback: true}
+	tr2 := &securedHTTPTransport{allowLoopback: true}
+	first := tr1.ensureOutbound()
+	second := tr2.ensureOutbound()
 	if first == nil || first != second {
-		t.Fatalf("expected ensureOutbound to lazily cache one instance, got first=%p second=%p", first, second)
+		t.Fatalf("expected ensureOutbound to reuse shared pooled outbound transport, got first=%p second=%p", first, second)
 	}
-	if !tr.ownedOutbound {
-		t.Fatal("expected lazily created outbound transport to be marked ownedOutbound=true")
+	if tr1.ownedOutbound || tr2.ownedOutbound {
+		t.Fatal("expected shared pooled outbound transport to be marked ownedOutbound=false")
 	}
-	tr.CloseIdleConnections()
+	tr1.CloseIdleConnections()
 }

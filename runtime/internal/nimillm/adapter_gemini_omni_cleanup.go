@@ -46,16 +46,21 @@ func validGeminiInteractionID(id string) bool {
 	return len(id) > 0 && len(id) <= 1024 && id != "." && id != ".." && !strings.ContainsAny(id, "/\\?#") && !strings.ContainsFunc(id, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) })
 }
 
-// @nimi-authority: rule.nimi.runtime.ai-provider.gemini-omni-video
+// @nimi-authority: rule.nimi.runtime.ai-provider.dialect-cloud-video-music
 // Deletion only observes these original handles; it is not proof that model
 // computation or billing was canceled. A failed resource does not skip the other.
-func CleanupGeminiOmniResources(ctx context.Context, cfg MediaAdapterConfig, receipt *NativeTaskReceipt) GeminiOmniResourceCleanup {
+func CleanupGeminiOmniResources(ctx context.Context, cfg MediaAdapterConfig, receipt *AsyncTaskReceipt) GeminiOmniResourceCleanup {
 	result := GeminiOmniResourceCleanup{FileState: "unconfirmed", InteractionState: "unconfirmed", ReasonCode: runtimev1.ReasonCode_ACTION_EXECUTED}
-	if receipt == nil || receipt.Adapter != AdapterGeminiOmniVideo || ValidateNativeTaskReceipt(receipt) != nil {
+	if receipt == nil || receipt.DialectID != DialectGeminiOmniVideo || ValidateAsyncTaskReceiptShape(receipt) != nil {
 		result.ReasonCode = runtimev1.ReasonCode_AI_OUTPUT_INVALID
 		return result
 	}
-	return cleanupGeminiOmniHandles(ctx, cfg, receipt.TaskID, receipt.GeminiInteractionID)
+	interactionID := strings.TrimSpace(receipt.Extra[ReceiptExtraInteractionID])
+	if !validGeminiInteractionID(interactionID) {
+		result.ReasonCode = runtimev1.ReasonCode_AI_OUTPUT_INVALID
+		return result
+	}
+	return cleanupGeminiOmniHandles(ctx, cfg, receipt.TaskID, interactionID)
 }
 
 func cleanupGeminiOmniHandles(ctx context.Context, cfg MediaAdapterConfig, fileID, interactionID string) GeminiOmniResourceCleanup {

@@ -17,7 +17,7 @@ func finishCloudAttempt(attempt *aitelemetry.Attempt, usage *runtimev1.UsageStat
 		attempt.Complete(usage, runtimev1.DesktopAICloudAttemptOutcome_DESKTOP_AI_CLOUD_ATTEMPT_OUTCOME_SUCCEEDED, runtimev1.ReasonCode_ACTION_EXECUTED)
 		return
 	}
-	if errors.Is(err, nimillm.ErrNativeTaskYielded) {
+	if errors.Is(err, nimillm.ErrAsyncTaskYielded) {
 		return
 	}
 	if nimillm.IsNativeCreateResponseUnavailable(err) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {

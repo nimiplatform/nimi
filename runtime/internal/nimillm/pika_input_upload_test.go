@@ -1,102 +1,124 @@
 package nimillm
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
-	"image"
-	"image/png"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 )
 
-func TestPikaUploadRequiresExactSignedHeadersAndDurableOwnerBeforePUT(t *testing.T) {
-	var pngBytes bytes.Buffer
-	if err := png.Encode(&pngBytes, image.NewRGBA(image.Rect(0, 0, 16, 16))); err != nil {
-		t.Fatal(err)
+func TestPikaInputUploadValidationAndCleanupStates(t *testing.T) {
+	valid := PikaInputUpload{ContentIndex: 0, URL: "https://example.com/owned.png", PutComplete: true}
+	if err := ValidatePikaInputUpload(valid); err != nil {
+		t.Fatalf("valid upload rejected: %v", err)
 	}
-	for _, mode := range []string{"wrong-length", "wrong-mime", "api-credential-header", "missing-owner", "persistence-rejected", "put-failed", "complete"} {
-		t.Run(mode, func(t *testing.T) {
-			var puts, records, deletes atomic.Int32
-			var endpoint string
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				switch r.Method {
-				case "POST":
-					h := map[string]string{"Content-Type": "image/png", "Content-Length": strconv.Itoa(pngBytes.Len())}
-					if mode == "wrong-length" {
-						h["Content-Length"] = "1"
-					}
-					if mode == "wrong-mime" {
-						h["Content-Type"] = "image/jpeg"
-					}
-					if mode == "api-credential-header" {
-						h["X-Api-Key"] = "test-key"
-					}
-					w.Header().Set("Content-Type", "application/json")
-					_ = json.NewEncoder(w).Encode(map[string]any{"upload_url": endpoint + "/put", "url": endpoint + "/owned", "headers": h, "expires_in": 300, "max_bytes": 20_000_000})
-				case "PUT":
-					puts.Add(1)
-					if records.Load() != 1 || r.Header.Get("Authorization") != "" || r.Header.Get("x-api-key") != "" {
-						t.Error("undurable or credentialed storage PUT")
-					}
-					if mode == "put-failed" {
-						w.WriteHeader(500)
-					} else {
-						w.WriteHeader(200)
-					}
-				case "DELETE":
-					deletes.Add(1)
-					if r.URL.Query().Get("url") != endpoint+"/owned" {
-						t.Error("wrong private cleanup URL")
-					}
-					w.WriteHeader(204)
-				}
-			}))
-			defer server.Close()
-			endpoint = server.URL
-			ctx := WithCloudVideoMediaReferences(context.Background(), []CloudVideoMediaReference{{ContentIndex: 2, Reference: CapturedMediaReference{ArtifactID: "owned", MIMEType: "image/png", Bytes: pngBytes.Bytes()}}})
-			if mode != "missing-owner" {
-				ctx = WithPikaUploadRecorder(ctx, func(r PikaInputUpload) error {
-					records.Add(1)
-					if mode == "persistence-rejected" {
-						return fmt.Errorf("durable write refused")
-					}
-					if r.URL != endpoint+"/owned" || r.ContentIndex != 2 {
-						t.Error("source slot changed")
-					}
-					return nil
-				})
+	for name, bad := range map[string]PikaInputUpload{
+		"negative index": {ContentIndex: -1, URL: "https://example.com/owned.png", PutComplete: true},
+		"empty url":      {ContentIndex: 0, URL: "", PutComplete: true},
+		"oversized url":  {ContentIndex: 0, URL: "https://example.com/" + strings.Repeat("a", 8200), PutComplete: true},
+		"file scheme":    {ContentIndex: 0, URL: "file:///etc/passwd", PutComplete: true},
+		"userinfo url":   {ContentIndex: 0, URL: "https://secret@example.com/owned.png", PutComplete: true},
+	} {
+		t.Run("validate/"+name, func(t *testing.T) {
+			if err := ValidatePikaInputUpload(bad); err == nil {
+				t.Fatalf("invalid upload %+v admitted", bad)
 			}
-			cfg := MediaAdapterConfig{BaseURL: endpoint, APIKey: "test-key", AllowLoopbackEndpoint: true}
-			uploads, err := PreparePikaInputs(ctx, cfg)
-			if mode == "complete" {
-				if err != nil || len(uploads) != 1 || !uploads[0].PutComplete || records.Load() != 2 || puts.Load() != 1 {
-					t.Fatal(uploads, err, records.Load(), puts.Load())
-				}
-				if result := CleanupPikaInputs(ctx, cfg, uploads); result.State != "deleted" || deletes.Load() != 1 {
-					t.Fatal(result)
-				}
-				return
-			}
-			if err == nil {
-				t.Fatal("invalid upload admitted")
-			}
-			if mode == "put-failed" {
-				if puts.Load() != 1 || len(uploads) != 1 || uploads[0].PutComplete {
-					t.Fatal("uncertain PUT became completion", uploads)
-				}
-				if result := CleanupPikaInputs(ctx, cfg, uploads); result.State != "unconfirmed" || deletes.Load() != 0 {
-					t.Fatal("unconfirmed PUT was deleted", result)
-				}
-				return
-			}
-			if puts.Load() != 0 {
-				t.Fatal("unvalidated or unowned bytes transmitted", puts.Load())
+		})
+	}
+
+	if res := CleanupPikaInputs(context.Background(), MediaAdapterConfig{}, nil); res.State != "not_required" {
+		t.Fatalf("empty cleanup state=%+v", res)
+	}
+
+	var deletes atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		deletes.Add(1)
+		if r.Method != http.MethodDelete || r.URL.Path != "/v1/media/uploads" || r.Header.Get("Authorization") != "Bearer test-key" {
+			t.Errorf("unexpected cleanup request: %s %s", r.Method, r.URL.String())
+		}
+		switch r.URL.Query().Get("url") {
+		case "https://example.com/owned":
+			w.WriteHeader(http.StatusNoContent)
+		case "https://example.com/already-gone":
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+	}))
+	defer server.Close()
+	cfg := MediaAdapterConfig{BaseURL: server.URL, APIKey: "test-key", AllowLoopbackEndpoint: true}
+
+	// Unconfirmed PUT must never issue DELETE.
+	res := CleanupPikaInputs(context.Background(), cfg, []PikaInputUpload{{ContentIndex: 0, URL: "https://example.com/owned", PutComplete: false}})
+	if res.State != "unconfirmed" || res.Unconfirmed != 1 || deletes.Load() != 0 {
+		t.Fatalf("unconfirmed PUT triggered DELETE: res=%+v deletes=%d", res, deletes.Load())
+	}
+
+	// Confirmed PUTs record deleted and absent cleanly.
+	res = CleanupPikaInputs(context.Background(), cfg, []PikaInputUpload{
+		{ContentIndex: 0, URL: "https://example.com/owned", PutComplete: true},
+		{ContentIndex: 1, URL: "https://example.com/already-gone", PutComplete: true},
+	})
+	if res.State != "deleted" || res.Deleted != 1 || res.Absent != 1 || deletes.Load() != 2 {
+		t.Fatalf("confirmed cleanup mismatch: res=%+v deletes=%d", res, deletes.Load())
+	}
+
+	// Missing API key fails closed as unconfirmed without network IO.
+	before := deletes.Load()
+	res = CleanupPikaInputs(context.Background(), MediaAdapterConfig{BaseURL: server.URL, AllowLoopbackEndpoint: true}, []PikaInputUpload{valid})
+	if res.State != "unconfirmed" || res.Unconfirmed != 1 || deletes.Load() != before {
+		t.Fatalf("missing key cleanup mismatch: res=%+v", res)
+	}
+}
+
+func TestPikaOriginalTaskTerminalValidatesReceiptAndStatus(t *testing.T) {
+	status := "completed"
+	jobID := "original"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/media/jobs/original" {
+			t.Errorf("unexpected query: %s %s", r.Method, r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": jobID, "status": status})
+	}))
+	defer server.Close()
+
+	cfg := MediaAdapterConfig{BaseURL: server.URL, APIKey: "test-key", AllowLoopbackEndpoint: true}
+	receipt := &AsyncTaskReceipt{
+		Version:           AsyncTaskReceiptVersion,
+		DialectID:         DialectPikaVideo,
+		Capability:        aicapabilities.VideoGenerate,
+		TaskID:            "original",
+		QueryPathTemplate: pikaQueryPath,
+		EndpointOrigin:    server.URL,
+		BindingOwner:      "pika",
+		ExpectedMIME:      "video/mp4",
+	}
+
+	for _, tc := range []struct {
+		state    string
+		id       string
+		terminal bool
+		wantErr  bool
+	}{
+		{"queued", "original", false, false},
+		{"running", "original", false, false},
+		{"completed", "original", true, false},
+		{"failed", "original", true, false},
+		{"cancelled", "original", true, false},
+		{"completed", "other", false, true},
+		{"unknown", "original", false, true},
+	} {
+		t.Run(tc.state+"/"+tc.id, func(t *testing.T) {
+			status, jobID = tc.state, tc.id
+			got, err := PikaOriginalTaskTerminal(context.Background(), cfg, receipt)
+			if (err != nil) != tc.wantErr || got != tc.terminal {
+				t.Fatalf("terminal=%v err=%v want terminal=%v wantErr=%v", got, err, tc.terminal, tc.wantErr)
 			}
 		})
 	}

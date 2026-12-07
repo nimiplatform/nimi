@@ -1,20 +1,16 @@
 package nimillm
 
 import (
-	"context"
 	"net/url"
 	"strings"
 	"time"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/protobuf/types/known/structpb"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/bedrocktarget"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
-	"github.com/nimiplatform/nimi/runtime/internal/textwire"
 )
 
 // ValidateAPIKeyEncoding checks documented compound-secret syntax before a
@@ -97,6 +93,12 @@ func NewCloudProvider(cfg CloudConfig) *CloudProvider {
 	}
 }
 
+// OutboundTransport returns the pooled, proxy-aware endpointsec.OutboundTransport
+// configured for this CloudProvider matching allowLoopback.
+func (p *CloudProvider) OutboundTransport(allowLoopback bool) *endpointsec.OutboundTransport {
+	return p.outboundTransportFor(allowLoopback)
+}
+
 func (p *CloudProvider) outboundTransportFor(allowLoopback bool) *endpointsec.OutboundTransport {
 	if p == nil {
 		return nil
@@ -129,157 +131,6 @@ func (p *CloudProvider) CloseIdleConnections() {
 // Route returns the route policy for cloud.
 func (p *CloudProvider) Route() runtimev1.RoutePolicy {
 	return runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD
-}
-
-// GenerateTextScenarioWithTarget executes one exact connector target.
-func (p *CloudProvider) GenerateTextScenarioWithTarget(
-	ctx context.Context,
-	modelID string,
-	spec *runtimev1.TextGenerateScenarioSpec,
-	_ string,
-	target *RemoteTarget,
-	directives textwire.Directives,
-) (string, []*runtimev1.ToolCall, *runtimev1.UsageStats, runtimev1.FinishReason, error) {
-	if spec == nil {
-		return "", nil, nil, runtimev1.FinishReason_FINISH_REASON_ERROR, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	if target == nil {
-		return "", nil, nil, runtimev1.FinishReason_FINISH_REASON_ERROR, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-	}
-	if target.ProviderType == "bedrock" {
-		return "", nil, nil, runtimev1.FinishReason_FINISH_REASON_ERROR, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
-	}
-	backend, resolvedModelID := p.resolveBackendForTarget(modelID, target)
-	if backend == nil {
-		return "", nil, nil, runtimev1.FinishReason_FINISH_REASON_ERROR, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
-	}
-	params := BuildTextGenParams(spec)
-	wireFields, err := resolveTextWireFields(target.ProviderType, directives)
-	if err != nil {
-		return "", nil, nil, runtimev1.FinishReason_FINISH_REASON_ERROR, err
-	}
-	params.wireFields = wireFields
-	text, toolCalls, usage, finish, err := backend.GenerateText(ctx, resolvedModelID, spec.GetInput(), spec.GetSystemPrompt(), spec.GetTemperature(), spec.GetTopP(), spec.GetMaxTokens(), params)
-	if err != nil {
-		return "", nil, nil, runtimev1.FinishReason_FINISH_REASON_ERROR, err
-	}
-	return text, toolCalls, usage, finish, nil
-}
-
-// EmbedWithTarget executes one exact connector target.
-func (p *CloudProvider) EmbedWithTarget(ctx context.Context, modelID string, inputs []string, dimensions *uint32, protocol capabilitydriver.CloudEmbedProtocol, purpose runtimev1.TextEmbedPurpose, target *RemoteTarget) ([]*structpb.ListValue, *runtimev1.UsageStats, error) {
-	if target == nil {
-		return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-	}
-	backend, resolvedModelID := p.resolveBackendForTarget(modelID, target)
-	if backend == nil {
-		return nil, nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
-	}
-	switch protocol {
-	case capabilitydriver.CloudEmbedProtocolVolcengineV1:
-		if target.ProviderType != "volcengine" || !capabilitydriver.IsVolcengineEmbeddingModel(resolvedModelID) {
-			return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		}
-		return backend.EmbedVolcengine(ctx, resolvedModelID, inputs, dimensions, purpose)
-	case capabilitydriver.CloudEmbedProtocolQianfanV2:
-		if target.ProviderType != "qianfan" || resolvedModelID != "embedding-v1" || dimensions != nil {
-			return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		}
-		return backend.EmbedQianfan(ctx, resolvedModelID, inputs)
-	case capabilitydriver.CloudEmbedProtocolSiliconFlowV1:
-		if target.ProviderType != "siliconflow" || capabilitydriver.SiliconFlowEmbedDimensions(resolvedModelID) == 0 {
-			return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		}
-		return backend.EmbedSiliconFlow(ctx, resolvedModelID, inputs, dimensions)
-	case capabilitydriver.CloudEmbedProtocolOpenRouterV1:
-		if target.ProviderType != "openrouter" || capabilitydriver.OpenRouterEmbedDimensions(resolvedModelID) == 0 {
-			return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		}
-		return backend.EmbedOpenRouter(ctx, resolvedModelID, inputs, dimensions, purpose)
-	case capabilitydriver.CloudEmbedProtocolCohereV2:
-		if target.ProviderType != "cohere" || (resolvedModelID != "embed-v5.0-pro" && resolvedModelID != "embed-v5.0-fast") {
-			return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		}
-		return backend.EmbedCohereV2(ctx, resolvedModelID, inputs, dimensions, purpose)
-	case capabilitydriver.CloudEmbedProtocolGeminiV1:
-		if target.ProviderType != "gemini" || resolvedModelID != capabilitydriver.GeminiEmbedding2ModelID {
-			return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		}
-		return backend.EmbedGeminiNative(ctx, resolvedModelID, inputs, dimensions)
-	case capabilitydriver.CloudEmbedProtocolCompatibleV1:
-		if target.ProviderType == "volcengine" && capabilitydriver.IsVolcengineEmbeddingModel(resolvedModelID) {
-			return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		}
-		if target.ProviderType == "qianfan" && resolvedModelID == "embedding-v1" || target.ProviderType == "gemini" && resolvedModelID == capabilitydriver.GeminiEmbedding2ModelID || target.ProviderType == "cohere" && (resolvedModelID == "embed-v5.0-pro" || resolvedModelID == "embed-v5.0-fast") {
-			return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		}
-		return backend.Embed(ctx, resolvedModelID, inputs, dimensions)
-	default:
-		return nil, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-	}
-}
-
-// StreamGenerateTextScenarioWithTarget executes one exact connector target.
-func (p *CloudProvider) StreamGenerateTextScenarioWithTarget(
-	ctx context.Context,
-	modelID string,
-	spec *runtimev1.TextGenerateScenarioSpec,
-	onDelta func(string) error,
-	target *RemoteTarget,
-	directives textwire.Directives,
-) (*runtimev1.UsageStats, runtimev1.FinishReason, error) {
-	if spec == nil {
-		return nil, runtimev1.FinishReason_FINISH_REASON_ERROR, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	if target == nil {
-		return nil, runtimev1.FinishReason_FINISH_REASON_ERROR, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-	}
-	if target.ProviderType == "bedrock" {
-		return nil, runtimev1.FinishReason_FINISH_REASON_ERROR, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
-	}
-	backend, resolvedModelID := p.resolveBackendForTarget(modelID, target)
-	if backend == nil {
-		return nil, runtimev1.FinishReason_FINISH_REASON_ERROR, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
-	}
-	params := BuildTextGenParams(spec)
-	wireFields, err := resolveTextWireFields(target.ProviderType, directives)
-	if err != nil {
-		return nil, runtimev1.FinishReason_FINISH_REASON_ERROR, err
-	}
-	params.wireFields = wireFields
-	return backend.StreamGenerateText(ctx, resolvedModelID, spec.GetInput(), spec.GetSystemPrompt(), spec.GetTemperature(), spec.GetTopP(), spec.GetMaxTokens(), params, onDelta)
-}
-
-// ResolveMediaBackendWithTarget resolves one exact connector target.
-func (p *CloudProvider) ResolveMediaBackendWithTarget(modelID string, target *RemoteTarget) (*Backend, string) {
-	return p.resolveBackendForTarget(modelID, target)
-}
-
-// resolveBackendForTarget composes one exact provider/model target. It never
-// parses model prefixes, consults registry hints, or chooses a configured
-// backend by order.
-func (p *CloudProvider) resolveBackendForTarget(modelID string, target *RemoteTarget) (*Backend, string) {
-	if target == nil {
-		return nil, ""
-	}
-	canonical := ResolveProviderAlias(target.ProviderType)
-	if canonical == "" || canonical != target.ProviderType {
-		return nil, ""
-	}
-	resolvedModelID, ok := resolveRemoteTargetModelID(modelID, target.ProviderModelID)
-	if !ok {
-		return nil, resolvedModelID
-	}
-	return p.backendFromTarget(target), resolvedModelID
-}
-
-func resolveRemoteTargetModelID(modelID string, boundProviderModelID string) (string, bool) {
-	bound := strings.TrimSpace(boundProviderModelID)
-	requested := strings.TrimSpace(modelID)
-	if bound == "" || bound != boundProviderModelID || requested == "" || requested != modelID || requested != bound {
-		return bound, false
-	}
-	return bound, true
 }
 
 // backendFromTarget creates an execution backend only from the exact target.

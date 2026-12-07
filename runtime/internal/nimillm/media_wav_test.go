@@ -2,17 +2,9 @@ package nimillm
 
 import (
 	"bytes"
-	"context"
-	"encoding/base64"
 	"encoding/binary"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
+	"encoding/json"
 	"testing"
-
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
-	"google.golang.org/protobuf/proto"
 )
 
 func cosyVoiceWAVForTest(streaming, extraChunks bool) ([]byte, int) {
@@ -73,7 +65,7 @@ func TestCosyVoiceWAVFinalizesOnlyKnownStreamingLengths(t *testing.T) {
 				t.Fatalf("PCM/format/other chunk changed at %d", i)
 			}
 		}
-		if _, _, err := finiteASRWAVInfo(result); err != nil {
+		if _, _, _, err := inspectFiniteMonoPCMWAV(result); err != nil {
 			t.Fatalf("finite media consumer rejected output: %v", err)
 		}
 	}
@@ -118,46 +110,6 @@ func TestCosyVoiceWAVRejectsUnknownMixedAndTruncatedContainers(t *testing.T) {
 	}
 }
 
-func TestCosyVoiceWordPublishesFiniteWAVWithoutChangingAlignment(t *testing.T) {
-	for _, bad := range []bool{false, true} {
-		b, offset := cosyVoiceWAVForTest(true, true)
-		if bad {
-			binary.LittleEndian.PutUint32(b[4:8], 0xffffffff)
-		}
-		events := cosyWordEvents()
-		events[1]["output"].(map[string]any)["audio"].(map[string]any)["data"] = base64.StdEncoding.EncodeToString(b[:100])
-		events[4]["output"].(map[string]any)["audio"].(map[string]any)["data"] = base64.StdEncoding.EncodeToString(b[100:])
-		_, alignment, _, _, err := readCosyVoiceWordStream(context.Background(), bytes.NewBufferString(encodeCosyWordEvents(events)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "text/event-stream")
-			_, _ = fmt.Fprint(w, encodeCosyWordEvents(events))
-		}))
-		spec := &runtimev1.SpeechSynthesizeScenarioSpec{Text: "Hello. Nimi.", AudioFormat: "wav", TimingMode: runtimev1.SpeechTimingMode_SPEECH_TIMING_MODE_WORD, VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: "longanyang"}}}
-		req := &runtimev1.SubmitScenarioJobRequest{ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechSynthesize{SpeechSynthesize: spec}}}
-		artifacts, _, _, err := ExecuteAlibabaNative(context.Background(), MediaAdapterConfig{BaseURL: server.URL, APIKey: "fixture", AllowLoopbackEndpoint: true}, nil, "wave-job", req, "cosyvoice-v3-plus")
-		server.Close()
-		if bad {
-			if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID || len(artifacts) != 0 {
-				t.Fatalf("bad WAV published: %v %v", artifacts, err)
-			}
-			continue
-		}
-		if err != nil || len(artifacts) != 1 || !proto.Equal(artifacts[0].SpeechAlignment, alignment) {
-			t.Fatalf("finite output/alignment=%v %v", artifacts, err)
-		}
-		out := artifacts[0].GetBytes()
-		if !bytes.Equal(out[offset+8:], b[offset+8:]) {
-			t.Fatal("published PCM changed")
-		}
-		if _, _, err := finiteASRWAVInfo(out); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 func TestCosyVoiceFiniteWAVPreservesAdmittedPCMFormatAndChunkExtension(t *testing.T) {
 	for _, bits := range []uint16{8, 16, 24, 32} {
 		b, _ := cosyVoiceWAVForTest(false, false)
@@ -179,17 +131,208 @@ func TestCosyVoiceFiniteWAVPreservesAdmittedPCMFormatAndChunkExtension(t *testin
 	}
 }
 
-func TestCosyVoiceNoTimingWAVRetainsExistingTransportBytes(t *testing.T) {
-	audio, _ := cosyVoiceWAVForTest(true, false)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "audio/wav")
-		_, _ = w.Write(audio)
-	}))
-	defer server.Close()
-	spec := &runtimev1.SpeechSynthesizeScenarioSpec{Text: "Hello", AudioFormat: "wav", VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: "longanyang"}}}
-	req := &runtimev1.SubmitScenarioJobRequest{ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechSynthesize{SpeechSynthesize: spec}}}
-	artifacts, _, _, err := ExecuteAlibabaNative(context.Background(), MediaAdapterConfig{BaseURL: server.URL, APIKey: "fixture", AllowLoopbackEndpoint: true}, nil, "no-timing", req, "cosyvoice-v3-plus")
-	if err != nil || len(artifacts) != 1 || !bytes.Equal(artifacts[0].GetBytes(), audio) || artifacts[0].SpeechAlignment != nil {
-		t.Fatalf("no-timing transport changed: %v %v", artifacts, err)
+func TestFinishQwenSynthesisWAVRequiresConfirmedStopAndURL(t *testing.T) {
+	streaming, offset := cosyVoiceWAVForTest(true, true)
+	goodBody, _ := json.Marshal(map[string]any{
+		"code":   "",
+		"output": map[string]any{"finish_reason": "stop", "audio": map[string]any{"url": "https://example.com/audio.wav", "data": ""}},
+	})
+	out, err := finishQwenSynthesisWAV(&JSONOrBinaryBody{Bytes: goodBody}, streaming)
+	if err != nil {
+		t.Fatalf("confirmed streaming Qwen WAV failed: %v", err)
 	}
+	if _, _, _, err := inspectFiniteMonoPCMWAV(out); err != nil {
+		t.Fatalf("finalized Qwen WAV invalid: %v", err)
+	}
+	if !bytes.Equal(out[offset+8:], streaming[offset+8:]) {
+		t.Fatal("PCM bytes mutated during Qwen WAV finalization")
+	}
+
+	for name, payload := range map[string]map[string]any{
+		"missing finish":     {"output": map[string]any{"audio": map[string]any{"url": "https://example.com/audio.wav"}}},
+		"nonterminal finish": {"output": map[string]any{"finish_reason": "length", "audio": map[string]any{"url": "https://example.com/audio.wav"}}},
+		"inline chunk data":  {"output": map[string]any{"finish_reason": "stop", "audio": map[string]any{"url": "https://example.com/audio.wav", "data": "AA=="}}},
+		"provider code err":  {"code": "SynthesisFailed", "output": map[string]any{"finish_reason": "stop", "audio": map[string]any{"url": "https://example.com/audio.wav"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw, _ := json.Marshal(payload)
+			if got, err := finishQwenSynthesisWAV(&JSONOrBinaryBody{Bytes: raw}, streaming); err == nil || got != nil {
+				t.Fatalf("unconfirmed Qwen synthesis WAV admitted: %v", err)
+			}
+		})
+	}
+}
+
+func streamingWAVForTest(channels, bits uint16, rate uint32, pcmBytes int, extraBeforeData bool, riffSentinel, dataSentinel bool) ([]byte, int) {
+	chunk := func(id string, data []byte) []byte {
+		b := make([]byte, 8+len(data)+len(data)%2)
+		copy(b, id)
+		binary.LittleEndian.PutUint32(b[4:8], uint32(len(data)))
+		copy(b[8:], data)
+		return b
+	}
+	align := channels * (bits / 8)
+	fmtPCM := make([]byte, 16)
+	binary.LittleEndian.PutUint16(fmtPCM[0:2], 1)
+	binary.LittleEndian.PutUint16(fmtPCM[2:4], channels)
+	binary.LittleEndian.PutUint32(fmtPCM[4:8], rate)
+	binary.LittleEndian.PutUint32(fmtPCM[8:12], rate*uint32(align))
+	binary.LittleEndian.PutUint16(fmtPCM[12:14], align)
+	binary.LittleEndian.PutUint16(fmtPCM[14:16], bits)
+
+	b := append([]byte("RIFF\x00\x00\x00\x00WAVE"), chunk("fmt ", fmtPCM)...)
+	if extraBeforeData {
+		b = append(b, chunk("JUNK", []byte{1, 2, 3})...)
+	}
+	dataOffset := len(b)
+	pcm := make([]byte, pcmBytes)
+	for i := range pcm {
+		pcm[i] = byte(i*13 + 5)
+	}
+	b = append(b, 'd', 'a', 't', 'a', 0, 0, 0, 0)
+	b = append(b, pcm...)
+	binary.LittleEndian.PutUint32(b[dataOffset+4:dataOffset+8], uint32(pcmBytes))
+	binary.LittleEndian.PutUint32(b[4:8], uint32(len(b)-8))
+	if riffSentinel {
+		binary.LittleEndian.PutUint32(b[4:8], wavUnknownChunkSize)
+	}
+	if dataSentinel {
+		binary.LittleEndian.PutUint32(b[dataOffset+4:dataOffset+8], wavUnknownChunkSize)
+	}
+	return b, dataOffset
+}
+
+func TestNormalizeFiniteStreamingWAVValidCases(t *testing.T) {
+	cases := []struct {
+		name            string
+		channels        uint16
+		bits            uint16
+		rate            uint32
+		pcmBytes        int
+		extraBeforeData bool
+		riffSentinel    bool
+		dataSentinel    bool
+	}{
+		{"openai_both_sentinels_mono_24k", 1, 16, 24000, 4800, false, true, true},
+		{"openai_both_sentinels_with_junk_prefix", 1, 16, 24000, 4800, true, true, true},
+		{"stereo_48k_both_sentinels", 2, 16, 48000, 9600, false, true, true},
+		{"riff_sentinel_only", 1, 16, 24000, 4800, false, true, false},
+		{"data_sentinel_only", 1, 16, 24000, 4800, false, false, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			input, dataOffset := streamingWAVForTest(tc.channels, tc.bits, tc.rate, tc.pcmBytes, tc.extraBeforeData, tc.riffSentinel, tc.dataSentinel)
+			original := append([]byte(nil), input...)
+
+			normalized, ok := normalizeFiniteStreamingWAV(input)
+			if !ok || normalized == nil {
+				t.Fatalf("expected streaming WAV normalization to succeed")
+			}
+			if !bytes.Equal(input, original) {
+				t.Fatal("input slice was mutated")
+			}
+			if got := binary.LittleEndian.Uint32(normalized[4:8]); int(got)+8 != len(normalized) {
+				t.Fatalf("patched riff_size=%d want=%d", got, len(normalized)-8)
+			}
+			if got := binary.LittleEndian.Uint32(normalized[dataOffset+4 : dataOffset+8]); int(got) != tc.pcmBytes {
+				t.Fatalf("patched data_size=%d want=%d", got, tc.pcmBytes)
+			}
+			if !bytes.Equal(normalized[dataOffset+8:], input[dataOffset+8:]) {
+				t.Fatal("PCM payload altered during normalization")
+			}
+			rate, dataSize, align, ch, err := inspectFiniteWAVEncoding(normalized, 1)
+			if err != nil {
+				t.Fatalf("normalized WAV failed inspectFiniteWAVEncoding: %v", err)
+			}
+			if rate != tc.rate || dataSize != tc.pcmBytes || align != tc.channels*(tc.bits/8) || ch != tc.channels {
+				t.Fatalf("unexpected inspected WAV params: rate=%d dataSize=%d align=%d ch=%d", rate, dataSize, align, ch)
+			}
+		})
+	}
+
+	// Already finite WAVs must return (nil, false) without reallocation/normalization.
+	finite, _ := streamingWAVForTest(1, 16, 24000, 4800, false, false, false)
+	if out, ok := normalizeFiniteStreamingWAV(finite); ok || out != nil {
+		t.Fatalf("already-finite WAV must not report normalized: ok=%v outLen=%d", ok, len(out))
+	}
+}
+
+func TestNormalizeFiniteStreamingWAVRejectsMalformedContainers(t *testing.T) {
+	makeInvalid := func(name string, fn func() []byte) {
+		t.Run(name, func(t *testing.T) {
+			in := fn()
+			orig := append([]byte(nil), in...)
+			if out, ok := normalizeFiniteStreamingWAV(in); ok || out != nil {
+				t.Fatalf("malformed streaming WAV %q was normalized (len=%d)", name, len(out))
+			}
+			if !bytes.Equal(in, orig) {
+				t.Fatalf("input mutated on rejection for %q", name)
+			}
+		})
+	}
+
+	makeInvalid("empty", func() []byte { return nil })
+	makeInvalid("truncated_header", func() []byte {
+		b, _ := streamingWAVForTest(1, 16, 24000, 4800, false, true, true)
+		return b[:35]
+	})
+	makeInvalid("wrong_magic", func() []byte {
+		b, _ := streamingWAVForTest(1, 16, 24000, 4800, false, true, true)
+		copy(b[:4], "OggS")
+		return b
+	})
+	makeInvalid("zero_data_payload", func() []byte {
+		b, _ := streamingWAVForTest(1, 16, 24000, 0, false, true, true)
+		return b
+	})
+	makeInvalid("misaligned_mono_16bit", func() []byte {
+		b, _ := streamingWAVForTest(1, 16, 24000, 101, false, true, true)
+		return b
+	})
+	makeInvalid("misaligned_stereo_16bit", func() []byte {
+		b, _ := streamingWAVForTest(2, 16, 48000, 102, false, true, true)
+		return b
+	})
+	makeInvalid("ambiguous_odd_8bit_stream_padding", func() []byte {
+		b, _ := streamingWAVForTest(1, 8, 24000, 101, false, true, true)
+		return b
+	})
+	makeInvalid("mismatched_non_sentinel_riff_size", func() []byte {
+		b, _ := streamingWAVForTest(1, 16, 24000, 4800, false, false, true)
+		binary.LittleEndian.PutUint32(b[4:8], uint32(len(b)-20))
+		return b
+	})
+	makeInvalid("riff_sentinel_with_trailing_garbage_after_finite_data", func() []byte {
+		b, _ := streamingWAVForTest(1, 16, 24000, 4800, false, true, false)
+		return append(b, 0xde, 0xad, 0xbe, 0xef)
+	})
+	makeInvalid("riff_sentinel_with_trailing_chunk_after_finite_data", func() []byte {
+		b, _ := streamingWAVForTest(1, 16, 24000, 4800, false, true, false)
+		return append(b, 'L', 'I', 'S', 'T', 4, 0, 0, 0, 'I', 'N', 'F', 'O')
+	})
+	makeInvalid("data_before_fmt", func() []byte {
+		b := []byte("RIFF\xff\xff\xff\xffWAVEdata\xff\xff\xff\xff")
+		b = append(b, make([]byte, 64)...)
+		return b
+	})
+	makeInvalid("unsupported_float_encoding", func() []byte {
+		b, _ := streamingWAVForTest(1, 16, 24000, 4800, false, true, true)
+		binary.LittleEndian.PutUint16(b[20:22], 3)
+		return b
+	})
+	makeInvalid("bad_byte_rate", func() []byte {
+		b, _ := streamingWAVForTest(1, 16, 24000, 4800, false, true, true)
+		binary.LittleEndian.PutUint32(b[28:32], 12345)
+		return b
+	})
+	makeInvalid("unknown_non_data_chunk_size", func() []byte {
+		b, _ := streamingWAVForTest(1, 16, 24000, 4800, true, true, true)
+		// JUNK chunk starts at offset 36 (12 + 24)
+		binary.LittleEndian.PutUint32(b[40:44], wavUnknownChunkSize)
+		return b
+	})
+	makeInvalid("truncated_finite_data_with_riff_sentinel", func() []byte {
+		b, _ := streamingWAVForTest(1, 16, 24000, 4800, false, true, false)
+		return b[:len(b)-10]
+	})
 }

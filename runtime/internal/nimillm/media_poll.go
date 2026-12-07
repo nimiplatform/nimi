@@ -223,32 +223,3 @@ func providerTaskFailureLooksLikeRequestIssue(providerMessage string) bool {
 		"size",
 	)
 }
-
-// PollProviderTaskForArtifact hands the original task to its durable Job owner.
-// It never queries or waits; observation is exclusively driven by fresh Get.
-func PollProviderTaskForArtifact(
-	ctx context.Context,
-	updater JobStateUpdater,
-	jobID string,
-	baseURL string,
-	apiKey string,
-	adapter string,
-	providerJobID string,
-	submitPath string,
-	queryPathTemplate string,
-	defaultMIME string,
-	applyMetadata func(*runtimev1.ScenarioArtifact),
-	extraArtifactMeta map[string]any,
-) ([]*runtimev1.ScenarioArtifact, *runtimev1.UsageStats, string, error) {
-	// @nimi-authority: rule.nimi.runtime.service-operations.r036
-	metadata := map[string]any{"adapter": adapter}
-	for key, value := range extraArtifactMeta {
-		metadata[key] = value
-	}
-	template := BinaryArtifact(defaultMIME, nil, metadata)
-	if applyMetadata != nil {
-		applyMetadata(template)
-	}
-	_, err := publishNativeTask(ctx, &NativeTaskReceipt{Version: 1, Adapter: adapter, TaskID: providerJobID, QueryPathTemplate: queryPathTemplate, Artifact: template})
-	return nil, nil, providerJobID, err
-}

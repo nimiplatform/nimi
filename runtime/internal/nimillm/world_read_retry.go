@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 )
 
@@ -34,6 +35,14 @@ func retryWorldProviderRead(ctx context.Context, read func() error) error {
 func worldProviderReadRetryable(err error) bool {
 	if !isTransientPollError(err) {
 		return false
+	}
+	if diag, ok := aidiagnostic.Extract(err); ok && diag.UpstreamStatus != nil {
+		switch int(*diag.UpstreamStatus) {
+		case http.StatusRequestTimeout, http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			return true
+		default:
+			return false
+		}
 	}
 	if metadata, ok := grpcerr.ExtractReasonMetadata(err); ok {
 		if raw, present := metadata["provider_http_status"]; present {

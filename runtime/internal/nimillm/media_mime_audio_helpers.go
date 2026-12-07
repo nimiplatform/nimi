@@ -1,15 +1,10 @@
 package nimillm
 
 import (
-	"context"
 	"net/http"
-	"net/url"
 	"strings"
 
-	"google.golang.org/grpc/codes"
-
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 )
 
 // ---------------------------------------------------------------------------
@@ -30,7 +25,7 @@ func ResolveImageArtifactMIME(spec *runtimev1.ImageGenerateScenarioSpec, payload
 	}
 	responseFormat := ""
 	if spec != nil {
-		responseFormat = strings.ToLower(strings.TrimSpace(spec.GetResponseFormat()))
+		responseFormat = strings.ToLower(strings.TrimSpace(spec.GetOutputFormat()))
 	}
 	switch responseFormat {
 	case "jpeg", "jpg", "image/jpeg":
@@ -62,10 +57,14 @@ func ResolveSpeechArtifactMIME(spec *runtimev1.SpeechSynthesizeScenarioSpec, pay
 		return "audio/wav"
 	case "mp3", "mpeg", "audio/mpeg":
 		return "audio/mpeg"
-	case "ogg", "audio/ogg":
+	case "ogg", "opus", "ogg_opus", "ogg_vorbis", "audio/ogg":
 		return "audio/ogg"
 	case "flac", "audio/flac":
 		return "audio/flac"
+	case "aac", "audio/aac":
+		return "audio/aac"
+	case "pcm", "audio/pcm":
+		return "audio/pcm"
 	}
 	detected := strings.TrimSpace(http.DetectContentType(payload))
 	if strings.HasPrefix(detected, "audio/") {
@@ -163,109 +162,6 @@ func ApplyTranscriptionSpecMetadata(artifact *runtimev1.ScenarioArtifact, spec *
 // ---------------------------------------------------------------------------
 // Audio source
 // ---------------------------------------------------------------------------
-
-// ResolveTranscriptionAudioSource resolves audio bytes, MIME type, and URI
-// from a SpeechTranscribeScenarioSpec, handling bytes, URI, and chunked sources.
-func ResolveTranscriptionAudioSource(ctx context.Context, spec *runtimev1.SpeechTranscribeScenarioSpec) ([]byte, string, string, error) {
-	if spec == nil {
-		return nil, "", "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	mimeType := strings.TrimSpace(spec.GetMimeType())
-	if source := spec.GetAudioSource(); source != nil {
-		switch typed := source.GetSource().(type) {
-		case *runtimev1.SpeechTranscriptionAudioSource_AudioBytes:
-			audio := append([]byte(nil), typed.AudioBytes...)
-			if len(audio) == 0 {
-				return nil, "", "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-			}
-			return audio, mimeType, "", nil
-		case *runtimev1.SpeechTranscriptionAudioSource_AudioUri:
-			audioURI := strings.TrimSpace(typed.AudioUri)
-			if audioURI == "" {
-				return nil, "", "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-			}
-			audio, detectedMIME, err := FetchAudioFromURI(ctx, audioURI)
-			if err != nil {
-				return nil, "", "", err
-			}
-			if mimeType == "" {
-				mimeType = detectedMIME
-			}
-			return audio, mimeType, audioURI, nil
-		case *runtimev1.SpeechTranscriptionAudioSource_AudioChunks:
-			if typed.AudioChunks == nil {
-				return nil, "", "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-			}
-			audio := JoinAudioChunks(typed.AudioChunks.GetChunks())
-			if len(audio) == 0 {
-				return nil, "", "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-			}
-			return audio, mimeType, "", nil
-		}
-	}
-	return nil, "", "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-}
-
-// FetchAudioFromURI downloads audio from a URI and returns the bytes, Content-Type,
-// and any error.
-func FetchAudioFromURI(ctx context.Context, audioURI string) ([]byte, string, error) {
-	parsed, err := url.Parse(strings.TrimSpace(audioURI))
-	if err != nil {
-		return nil, "", grpcerr.WrapWithReasonCode(
-			codes.InvalidArgument,
-			runtimev1.ReasonCode_AI_INPUT_INVALID,
-			err,
-			grpcerr.ReasonOptions{Message: "audio source URL could not be parsed"},
-		)
-	}
-	if parsed == nil || parsed.Scheme == "" {
-		return nil, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	switch strings.ToLower(strings.TrimSpace(parsed.Scheme)) {
-	case "http", "https":
-	default:
-		return nil, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
-	if err != nil {
-		return nil, "", grpcerr.WrapWithReasonCode(
-			codes.InvalidArgument,
-			runtimev1.ReasonCode_AI_INPUT_INVALID,
-			err,
-			grpcerr.ReasonOptions{Message: "audio source request could not be created"},
-		)
-	}
-	client, err := newSecuredHTTPClient(ctx, parsed.String(), false)
-	if err != nil {
-		return nil, "", err
-	}
-	response, err := client.Do(request)
-	if err != nil {
-		return nil, "", grpcerr.WrapWithReasonCode(
-			codes.Unavailable,
-			runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE,
-			err,
-			grpcerr.ReasonOptions{Message: "audio source request failed"},
-		)
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, "", grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
-	}
-	payload, err := readLimitedResponseBody(response.Body, maxDecodedMediaURLBytes)
-	if err != nil {
-		return nil, "", grpcerr.WrapWithReasonCode(
-			codes.Internal,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			err,
-			grpcerr.ReasonOptions{Message: "audio response body could not be read"},
-		)
-	}
-	if len(payload) == 0 {
-		return nil, "", grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-	}
-	return payload, strings.TrimSpace(response.Header.Get("Content-Type")), nil
-}
 
 // JoinAudioChunks concatenates multiple audio byte chunks into one slice.
 func JoinAudioChunks(chunks [][]byte) []byte {

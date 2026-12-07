@@ -78,7 +78,8 @@ func TestBackendProbeConnectorAndListModelsUseAnthropicAPI(t *testing.T) {
 	}))
 	defer func() { server.Close() }()
 
-	backend := NewBackendWithHeaders("cloud-anthropic", server.URL, "sk-ant-api-test", anthropicCredentialHeaders("sk-ant-api-test"), defaultHTTPTimeout)
+	backend := NewBackendWithHeaders("cloud-anthropic", server.URL, "sk-ant-api-test", anthropicCredentialHeaders("sk-ant-api-test"), defaultHTTPTimeout).
+		WithDiscoverySpec(DiscoverySpec{Transport: "anthropic_models", Path: "/v1/models"})
 	if backend == nil {
 		t.Fatal("expected backend")
 	}
@@ -137,18 +138,22 @@ func TestResolveProbeBackendTestsTypeSafeCredentialsAgainstAuthenticatedModelLis
 	}
 }
 
-func TestBackendProbeConnectorUsesGeminiOpenAIModelsPath(t *testing.T) {
+func TestBackendProbeConnectorUsesGeminiNativeModelsPath(t *testing.T) {
 	var capturedPath string
+	var capturedKey string
+	var capturedAuth string
 	var wrongPathHits int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		capturedPath = r.URL.Path
-		if r.Method != http.MethodGet || r.URL.Path != "/v1beta/openai/models" {
+		capturedKey = r.Header.Get("x-goog-api-key")
+		capturedAuth = r.Header.Get("Authorization")
+		if r.Method != http.MethodGet || r.URL.Path != "/v1beta/models" {
 			wrongPathHits++
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":[{"id":"gemini-2.5-flash"}]}`))
+		_, _ = w.Write([]byte(`{"models":[{"name":"models/gemini-2.5-flash"}]}`))
 	}))
 	defer func() { server.Close() }()
 
@@ -159,10 +164,204 @@ func TestBackendProbeConnectorUsesGeminiOpenAIModelsPath(t *testing.T) {
 	if err := backend.ProbeConnector(context.Background()); err != nil {
 		t.Fatalf("ProbeConnector: %v (captured path %q)", err, capturedPath)
 	}
-	if capturedPath != "/v1beta/openai/models" {
-		t.Fatalf("expected Gemini probe to use /models under OpenAI-compatible base, got %q", capturedPath)
+	if capturedPath != "/v1beta/models" || capturedKey != "gemini-key" || capturedAuth != "" {
+		t.Fatalf("expected Gemini probe to use native /v1beta/models with x-goog-api-key, got path=%q key=%q auth=%q", capturedPath, capturedKey, capturedAuth)
 	}
 	if wrongPathHits != 0 {
-		t.Fatalf("Gemini probe must not try non-Gemini model-list paths before /models, wrong hits=%d", wrongPathHits)
+		t.Fatalf("Gemini probe must not try non-Gemini model-list paths, wrong hits=%d", wrongPathHits)
 	}
+}
+
+func TestDiscoverConnectorModelsAzureCohereGeminiAndBoundedPagination(t *testing.T) {
+	t.Run("non-discovery provider rejected without outbound request", func(t *testing.T) {
+		p := NewCloudProvider(CloudConfig{AllowLoopbackEndpoint: true})
+		_, err := p.DiscoverConnectorModels(context.Background(), "bedrock", "https://bedrock-runtime.us-east-1.amazonaws.com", "key", nil, DiscoverySpec{Transport: "none", Path: ""})
+		if status.Code(err) != codes.Unimplemented {
+			t.Fatalf("bedrock discovery code = %v, want Unimplemented (err=%v)", status.Code(err), err)
+		}
+	})
+
+	t.Run("azure normalizes endpoint and sends api-key header", func(t *testing.T) {
+		var gotPath, gotAPIKey, gotAuth string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotPath = r.URL.Path
+			gotAPIKey = r.Header.Get("api-key")
+			gotAuth = r.Header.Get("Authorization")
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":[{"id":"gpt-6.1-sol"}]}`))
+		}))
+		defer srv.Close()
+
+		p := NewCloudProvider(CloudConfig{AllowLoopbackEndpoint: true})
+		models, err := p.DiscoverConnectorModels(context.Background(), "azure", srv.URL, "az-secret", nil, DiscoverySpec{Transport: "openai_models", Path: "/models"})
+		if err != nil {
+			t.Fatalf("DiscoverConnectorModels(azure): %v", err)
+		}
+		if gotPath != "/openai/v1/models" || gotAPIKey != "az-secret" || gotAuth != "" {
+			t.Fatalf("azure discovery path=%q api-key=%q auth=%q, want /openai/v1/models + api-key", gotPath, gotAPIKey, gotAuth)
+		}
+		if len(models) != 1 || models[0].ModelID != "gpt-6.1-sol" {
+			t.Fatalf("unexpected azure models: %+v", models)
+		}
+	})
+
+	t.Run("cohere preserves context_length and paginates up to 5 pages", func(t *testing.T) {
+		pages := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			pages++
+			w.Header().Set("Content-Type", "application/json")
+			switch r.URL.Query().Get("page_token") {
+			case "":
+				_, _ = w.Write([]byte(`{"models":[{"name":"command-a","context_length":256000}],"next_page_token":"p2"}`))
+			case "p2":
+				_, _ = w.Write([]byte(`{"models":[{"name":"command-b","context_length":128000}],"next_page_token":"p3"}`))
+			case "p3":
+				_, _ = w.Write([]byte(`{"models":[{"name":"command-c"}],"next_page_token":"p4"}`))
+			case "p4":
+				_, _ = w.Write([]byte(`{"models":[{"name":"command-d"}],"next_page_token":"p5"}`))
+			case "p5":
+				_, _ = w.Write([]byte(`{"models":[{"name":"command-e"}],"next_page_token":"p6"}`))
+			default:
+				_, _ = w.Write([]byte(`{"models":[{"name":"should-not-fetch"}]}`))
+			}
+		}))
+		defer srv.Close()
+
+		p := NewCloudProvider(CloudConfig{AllowLoopbackEndpoint: true})
+		models, err := p.DiscoverConnectorModels(context.Background(), "cohere", srv.URL, "cohere-key", nil, DiscoverySpec{Transport: "cohere_models", Path: "/v1/models"})
+		if err != nil {
+			t.Fatalf("DiscoverConnectorModels(cohere): %v", err)
+		}
+		if pages != 5 {
+			t.Fatalf("fetched %d pages, want bounded 5", pages)
+		}
+		if len(models) != 5 {
+			t.Fatalf("got %d models, want 5: %+v", len(models), models)
+		}
+		if models[0].ContextWindowTokens == nil || *models[0].ContextWindowTokens != 256000 {
+			t.Fatalf("cohere context_length = %v, want 256000", models[0].ContextWindowTokens)
+		}
+	})
+
+	t.Run("gemini ListModels uses native /v1beta/models with x-goog-api-key", func(t *testing.T) {
+		var wrongHits int
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v1beta/models" || r.Header.Get("x-goog-api-key") != "gm-key" || r.Header.Get("Authorization") != "" {
+				wrongHits++
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"models":[{"name":"models/gemini-3.8-flash"}]}`))
+		}))
+		defer srv.Close()
+
+		p := NewCloudProvider(CloudConfig{AllowLoopbackEndpoint: true})
+		models, err := p.DiscoverConnectorModels(context.Background(), "gemini", srv.URL+"/v1beta/openai", "gm-key", nil, DiscoverySpec{Transport: "gemini_models", Path: "/v1beta/models"})
+		if err != nil {
+			t.Fatalf("DiscoverConnectorModels(gemini): %v", err)
+		}
+		if wrongHits != 0 || len(models) != 1 || models[0].ModelID != "gemini-3.8-flash" {
+			t.Fatalf("wrongHits=%d models=%+v", wrongHits, models)
+		}
+	})
+
+	t.Run("fireworks ListModels 404 returns error without OpenAI fallback", func(t *testing.T) {
+		var fireworksHits, openAIHits int
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/v1/accounts/fireworks/models":
+				fireworksHits++
+				http.NotFound(w, r)
+			case "/v1/models", "/models", "/inference/v1/v1/models", "/inference/v1/models":
+				openAIHits++
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"data":[{"id":"should-never-be-discovered"}]}`))
+			default:
+				openAIHits++
+				http.NotFound(w, r)
+			}
+		}))
+		defer srv.Close()
+
+		p := NewCloudProvider(CloudConfig{AllowLoopbackEndpoint: true})
+		models, err := p.DiscoverConnectorModels(context.Background(), "fireworks", srv.URL+"/inference/v1", "fw-key", nil, DiscoverySpec{Transport: "fireworks_models", Path: "/v1/accounts/fireworks/models"})
+		if err == nil {
+			t.Fatalf("expected Fireworks 404 to fail without OpenAI fallback, got models=%+v", models)
+		}
+		if fireworksHits != 1 {
+			t.Fatalf("fireworksHits = %d, want 1", fireworksHits)
+		}
+		if openAIHits != 0 {
+			t.Fatalf("Fireworks 404 fell back to OpenAI discovery (%d hits), want 0", openAIHits)
+		}
+	})
+
+	t.Run("openai strictly requests catalog /models path with zero /v1/models retry", func(t *testing.T) {
+		var modelsHits, v1ModelsHits, otherHits int
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/models":
+				modelsHits++
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"object":"list","data":[{"id":"gpt-6.1-sol"}]}`))
+			case "/v1/models":
+				v1ModelsHits++
+				http.NotFound(w, r)
+			default:
+				otherHits++
+				http.NotFound(w, r)
+			}
+		}))
+		defer srv.Close()
+
+		p := NewCloudProvider(CloudConfig{AllowLoopbackEndpoint: true})
+		models, err := p.DiscoverConnectorModels(context.Background(), "openai", srv.URL, "sk-openai", nil, DiscoverySpec{Transport: "openai_models", Path: "/models"})
+		if err != nil {
+			t.Fatalf("DiscoverConnectorModels(openai): %v", err)
+		}
+		if modelsHits != 1 || v1ModelsHits != 0 || otherHits != 0 {
+			t.Fatalf("openai discovery hits: /models=%d /v1/models=%d other=%d, want 1/0/0", modelsHits, v1ModelsHits, otherHits)
+		}
+		if len(models) != 1 || models[0].ModelID != "gpt-6.1-sol" {
+			t.Fatalf("unexpected openai models: %+v", models)
+		}
+	})
+
+	t.Run("openai_compatible on /v1beta/openai requests /v1beta/openai/models without Gemini hijack", func(t *testing.T) {
+		var compatHits, geminiHits, otherHits int
+		var gotAuth, gotGoogKey string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/v1beta/openai/models":
+				compatHits++
+				gotAuth = r.Header.Get("Authorization")
+				gotGoogKey = r.Header.Get("x-goog-api-key")
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"object":"list","data":[{"id":"proxy-model-1"}]}`))
+			case "/v1beta/models":
+				geminiHits++
+				http.NotFound(w, r)
+			default:
+				otherHits++
+				http.NotFound(w, r)
+			}
+		}))
+		defer srv.Close()
+
+		p := NewCloudProvider(CloudConfig{AllowLoopbackEndpoint: true})
+		models, err := p.DiscoverConnectorModels(context.Background(), "openai_compatible", srv.URL+"/v1beta/openai", "compat-key", nil, DiscoverySpec{Transport: "openai_models", Path: "/models"})
+		if err != nil {
+			t.Fatalf("DiscoverConnectorModels(openai_compatible /v1beta/openai): %v", err)
+		}
+		if compatHits != 1 || geminiHits != 0 || otherHits != 0 {
+			t.Fatalf("openai_compatible hits: /v1beta/openai/models=%d /v1beta/models=%d other=%d, want 1/0/0", compatHits, geminiHits, otherHits)
+		}
+		if gotAuth != "Bearer compat-key" || gotGoogKey != "" {
+			t.Fatalf("headers auth=%q x-goog-api-key=%q, want Bearer compat-key + empty", gotAuth, gotGoogKey)
+		}
+		if len(models) != 1 || models[0].ModelID != "proxy-model-1" {
+			t.Fatalf("unexpected openai_compatible models: %+v", models)
+		}
+	})
 }

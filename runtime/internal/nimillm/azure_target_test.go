@@ -61,11 +61,20 @@ func TestAzureDeploymentChangesWireModelWithoutLosingCanonicalControls(t *testin
 	defer server.Close()
 	p := NewCloudProvider(CloudConfig{AllowLoopbackEndpoint: true})
 	target := &RemoteTarget{ProviderType: "azure", Endpoint: server.URL, APIKey: "selected-key", ProviderModelID: "text-embedding-3-small", AzureDeploymentName: "tenant-deployment", AllowLoopback: true}
-	b := p.backendFromTarget(target)
-	if b == nil {
+	if p.backendFromTarget(target) == nil {
 		t.Fatal("valid Azure target rejected")
 	}
-	if _, _, err := b.Embed(context.Background(), "text-embedding-3-small", []string{"Input"}, nil); err != nil {
+	dialectTarget := DialectTarget{
+		Provider:          "azure",
+		ModelID:           "text-embedding-3-small",
+		ProviderBindingID: "tenant-deployment",
+		Endpoint:          server.URL + "/openai/v1",
+		AuthKind:          AuthKindAPIKeyHeader,
+		APIKey:            "selected-key",
+		AllowLoopback:     true,
+		Quirks:            &DialectQuirks{APIKeyHeader: "api-key"},
+	}
+	if _, err := NewOpenAIEmbeddingsDialect().Embed(context.Background(), dialectTarget, &EmbedRequest{Texts: []string{"Input"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	target.AzureDeploymentName = ""

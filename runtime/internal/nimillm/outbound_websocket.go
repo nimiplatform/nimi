@@ -17,9 +17,13 @@ import (
 // frame and can wait behind a blocked writer even after context cancellation.
 // @nimi-authority: rule.nimi.runtime.service-operations.scenario-job-execution-scope
 func dialProviderWebSocket(ctx context.Context, config *websocket.Config, allowLoopback bool) (*websocket.Conn, net.Conn, error) {
+	var proxyResolver *endpointsec.ProxyResolver
+	if outbound := resolvePooledOutboundTransport(ctx, allowLoopback); outbound != nil {
+		proxyResolver = outbound.ProxyResolver()
+	}
 	gate, ok := ctx.Value(outboundGateKey{}).(OutboundGate)
 	if !ok || gate == nil {
-		return endpointsec.DialWebSocket(ctx, config, allowLoopback)
+		return endpointsec.DialWebSocketWithProxy(ctx, config, allowLoopback, proxyResolver)
 	}
 	copyConfig := *config
 	dialer := net.Dialer{}
@@ -47,7 +51,7 @@ func dialProviderWebSocket(ctx context.Context, config *websocket.Config, allowL
 		return err
 	}
 	copyConfig.Dialer = &dialer
-	conn, transport, err := endpointsec.DialWebSocket(ctx, &copyConfig, allowLoopback)
+	conn, transport, err := endpointsec.DialWebSocketWithProxy(ctx, &copyConfig, allowLoopback, proxyResolver)
 	admissionMu.Lock()
 	defer admissionMu.Unlock()
 	if err != nil && admissionErr != nil {

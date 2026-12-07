@@ -3,12 +3,16 @@ package nimillm
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 )
 
 // This exact data-length marker is observed in completed CosyVoice WORD,
 // Qwen synthesis downloads and DashScope voice-design preview WAVs.
 // RIFF's matching marker includes the actual prefix chunk headers/padding.
-const dashScopeStreamingWAVDataSize uint32 = 2147483547
+const (
+	dashScopeStreamingWAVDataSize uint32 = 2147483547
+	wavUnknownChunkSize           uint32 = 0xFFFFFFFF
+)
 
 // finishCompletedDashScopeWAV requires native completion evidence: a valid
 // CosyVoice SSE stop or a successful voice-design JSON result with a created
@@ -134,4 +138,122 @@ func inspectFiniteWAVEncoding(audio []byte, expectedEncoding uint16) (uint32, in
 		return 0, 0, 0, 0, fmt.Errorf("invalid finite PCM WAV")
 	}
 	return rate, dataSize, align, channels, nil
+}
+
+// normalizeFiniteStreamingWAV finalizes RIFF and/or final data chunk sizes on a
+// complete, already-buffered streaming WAV payload that uses the standard
+// 0xFFFFFFFF unknown-length sentinel (as emitted by OpenAI /v1/audio/speech
+// response_format="wav"). It returns a copied, finalized WAV slice and true
+// only when streaming sentinel sizes were safely finalized and the resulting
+// buffer passes strict finite WAV validation. Already-finite, truncated,
+// zero-payload, misaligned, or trailing-garbage buffers return (nil, false)
+// without mutating audio.
+func normalizeFiniteStreamingWAV(audio []byte) ([]byte, bool) {
+	if len(audio) < 44 || uint64(len(audio)) > math.MaxUint32 {
+		return nil, false
+	}
+	if string(audio[:4]) != "RIFF" || string(audio[8:12]) != "WAVE" {
+		return nil, false
+	}
+
+	riffSize := binary.LittleEndian.Uint32(audio[4:8])
+	riffUnknown := riffSize == wavUnknownChunkSize
+	riffMatchesFinite := uint64(riffSize)+8 == uint64(len(audio))
+	if !riffUnknown && !riffMatchesFinite {
+		return nil, false
+	}
+
+	var (
+		hasFormat  bool
+		blockAlign uint16
+		dataOffset = -1
+		dataSize   uint32
+	)
+	for offset := 12; offset < len(audio); {
+		if offset+8 > len(audio) {
+			return nil, false
+		}
+		chunkID := string(audio[offset : offset+4])
+		size := binary.LittleEndian.Uint32(audio[offset+4 : offset+8])
+		start := offset + 8
+
+		if chunkID == "data" {
+			if !hasFormat || dataOffset != -1 {
+				return nil, false
+			}
+			dataOffset = offset
+			dataSize = size
+			if size == wavUnknownChunkSize {
+				break
+			}
+			if size == 0 || uint64(size) > uint64(len(audio)-start) {
+				return nil, false
+			}
+			nextOffset := uint64(start) + uint64(size) + uint64(size&1)
+			if nextOffset != uint64(len(audio)) {
+				return nil, false
+			}
+			offset = int(nextOffset)
+			continue
+		}
+
+		if size == wavUnknownChunkSize || uint64(size) > uint64(len(audio)-start) {
+			return nil, false
+		}
+		if chunkID == "fmt " {
+			if hasFormat || size < 16 {
+				return nil, false
+			}
+			format := binary.LittleEndian.Uint16(audio[start : start+2])
+			channels := binary.LittleEndian.Uint16(audio[start+2 : start+4])
+			rate := binary.LittleEndian.Uint32(audio[start+4 : start+8])
+			byteRate := binary.LittleEndian.Uint32(audio[start+8 : start+12])
+			align := binary.LittleEndian.Uint16(audio[start+12 : start+14])
+			bits := binary.LittleEndian.Uint16(audio[start+14 : start+16])
+			validBits := format == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32) || (format == 6 || format == 7) && bits == 8
+			if !validBits || (channels != 1 && channels != 2) || rate == 0 || align == 0 || align != channels*bits/8 || uint64(byteRate) != uint64(rate)*uint64(align) {
+				return nil, false
+			}
+			hasFormat = true
+			blockAlign = align
+		}
+		nextOffset := uint64(start) + uint64(size) + uint64(size&1)
+		if nextOffset > uint64(len(audio)) {
+			return nil, false
+		}
+		offset = int(nextOffset)
+	}
+
+	if !hasFormat || dataOffset < 0 {
+		return nil, false
+	}
+	dataUnknown := dataSize == wavUnknownChunkSize
+	if !riffUnknown && !dataUnknown {
+		return nil, false
+	}
+
+	dataPayloadOffset := dataOffset + 8
+	actualDataBytes := len(audio) - dataPayloadOffset
+	if actualDataBytes <= 0 || blockAlign == 0 {
+		return nil, false
+	}
+	if dataUnknown {
+		if actualDataBytes%int(blockAlign) != 0 {
+			return nil, false
+		}
+	} else if int(dataSize)%int(blockAlign) != 0 {
+		return nil, false
+	}
+
+	result := append([]byte(nil), audio...)
+	if riffUnknown {
+		binary.LittleEndian.PutUint32(result[4:8], uint32(len(result)-8))
+	}
+	if dataUnknown {
+		binary.LittleEndian.PutUint32(result[dataOffset+4:dataOffset+8], uint32(actualDataBytes))
+	}
+	if _, _, _, _, err := inspectFiniteWAVEncoding(result, 0); err != nil {
+		return nil, false
+	}
+	return result, true
 }

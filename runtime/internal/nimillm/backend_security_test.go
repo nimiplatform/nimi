@@ -18,7 +18,6 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
-	"github.com/nimiplatform/nimi/runtime/internal/textwire"
 )
 
 func TestNewSecuredBackendRejectsInsecureEndpoint(t *testing.T) {
@@ -57,14 +56,19 @@ func TestNewSecuredBackendAllowsLoopbackEndpoint(t *testing.T) {
 		t.Fatal("expected secured backend to allow loopback endpoint with allowLoopback=true")
 	}
 
-	text, _, _, _, err := backend.GenerateText(context.Background(), "gpt-4o-mini", []*runtimev1.ChatMessage{
-		{Role: "user", Content: "hello"},
-	}, "", 0, 0, 0, textGenParams{})
+	resp, err := NewOpenAIChatCompletionsDialect().GenerateSync(context.Background(), DialectTarget{
+		Provider:      "openai",
+		ModelID:       "gpt-4o-mini",
+		Endpoint:      server.URL,
+		AllowLoopback: true,
+	}, &TextRequest{
+		Messages: []TextMessage{{Role: TextMessageRoleUser, Parts: []TextContentPart{{Kind: TextContentPartKindText, Text: "hello"}}}},
+	}, nil)
 	if err != nil {
 		t.Fatalf("generate text failed: %v", err)
 	}
-	if text != "ok" {
-		t.Fatalf("unexpected text output: %q", text)
+	if resp.Text != "ok" {
+		t.Fatalf("unexpected text output: %q", resp.Text)
 	}
 }
 
@@ -98,32 +102,32 @@ func TestCloudProviderWithTargetLoopbackPolicy(t *testing.T) {
 		EnforceEndpointSecurity: true,
 		AllowLoopbackEndpoint:   false,
 	})
-
-	req := &runtimev1.TextGenerateScenarioSpec{
-		Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hello"}},
+	ctx := WithOutboundTransportProvider(context.Background(), provider)
+	req := &TextRequest{
+		Messages: []TextMessage{{Role: TextMessageRoleUser, Parts: []TextContentPart{{Kind: TextContentPartKindText, Text: "hello"}}}},
 	}
 
-	_, _, _, _, err := provider.GenerateTextScenarioWithTarget(context.Background(), "gpt-4o-mini", req, "hello", &RemoteTarget{
-		ProviderType:    "openai",
-		Endpoint:        server.URL,
-		ProviderModelID: "gpt-4o-mini",
-		AllowLoopback:   false,
-	}, textwire.Directives{})
+	_, err := NewOpenAIChatCompletionsDialect().GenerateSync(ctx, DialectTarget{
+		Provider:      "openai",
+		Endpoint:      server.URL,
+		ModelID:       "gpt-4o-mini",
+		AllowLoopback: false,
+	}, req, nil)
 	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN || status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("expected a typed endpoint rejection when loopback is disabled, got: %v", err)
 	}
 
-	text, _, _, _, err := provider.GenerateTextScenarioWithTarget(context.Background(), "gpt-4o-mini", req, "hello", &RemoteTarget{
-		ProviderType:    "openai",
-		Endpoint:        server.URL,
-		ProviderModelID: "gpt-4o-mini",
-		AllowLoopback:   true,
-	}, textwire.Directives{})
+	resp, err := NewOpenAIChatCompletionsDialect().GenerateSync(ctx, DialectTarget{
+		Provider:      "openai",
+		Endpoint:      server.URL,
+		ModelID:       "gpt-4o-mini",
+		AllowLoopback: true,
+	}, req, nil)
 	if err != nil {
 		t.Fatalf("expected success with loopback allowed: %v", err)
 	}
-	if text != "loopback-target-ok" {
-		t.Fatalf("unexpected target text: %q", text)
+	if resp.Text != "loopback-target-ok" {
+		t.Fatalf("unexpected target text: %q", resp.Text)
 	}
 }
 
@@ -261,18 +265,29 @@ func TestSecuredBackendPoolingTLSIdentityRedirectsAndJobGate(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected *securedHTTPTransport, got %T", backend.client.Transport)
 		}
-		secured.outbound = endpointsec.NewOutboundTransport(endpointsec.OutboundTransportOptions{
+		customOutbound := endpointsec.NewOutboundTransport(endpointsec.OutboundTransportOptions{
 			AllowLoopback:   true,
 			TLSClientConfig: &tls.Config{RootCAs: baseTLS.RootCAs},
 			ProxyResolver:   endpointsec.NewProxyResolverWithOptions(endpointsec.ProxyResolverOptions{DisableOSProxy: true}),
 		})
+		secured.outbound = customOutbound
+		cloudProvider := NewCloudProvider(CloudConfig{HTTPTimeout: 3 * time.Second, AllowLoopbackEndpoint: true})
+		cloudProvider.loopbackTransport = customOutbound
+		defer cloudProvider.CloseIdleConnections()
+		tlsCtx := WithOutboundTransportProvider(context.Background(), cloudProvider)
 
 		for i := 0; i < 2; i++ {
-			text, _, _, _, err := backend.GenerateText(context.Background(), "gpt-4o-mini", []*runtimev1.ChatMessage{
-				{Role: "user", Content: "ping"},
-			}, "", 0, 0, 0, textGenParams{})
-			if err != nil || text != "tls-ok" {
-				t.Fatalf("HTTPS send #%d failed: text=%q err=%v", i+1, text, err)
+			resp, err := NewOpenAIChatCompletionsDialect().GenerateSync(tlsCtx, DialectTarget{
+				Provider:      "openai",
+				ModelID:       "gpt-4o-mini",
+				Endpoint:      tlsServer.URL,
+				APIKey:        "tls-cred",
+				AllowLoopback: true,
+			}, &TextRequest{
+				Messages: []TextMessage{{Role: TextMessageRoleUser, Parts: []TextContentPart{{Kind: TextContentPartKindText, Text: "ping"}}}},
+			}, nil)
+			if err != nil || resp.Text != "tls-ok" {
+				t.Fatalf("HTTPS send #%d failed: resp=%+v err=%v", i+1, resp, err)
 			}
 		}
 		if len(remoteAddrs) != 2 || remoteAddrs[0] != remoteAddrs[1] {
@@ -384,13 +399,16 @@ func TestSecuredBackendPoolingTLSIdentityRedirectsAndJobGate(t *testing.T) {
 				}))
 				defer server.Close()
 
-				backend := NewSecuredBackendWithHeaders("cloud-openai", server.URL, "cred", nil, 3*time.Second, true)
-				if backend == nil {
-					t.Fatal("expected secured backend")
-				}
-				_, _, _, _, err := backend.GenerateText(context.Background(), "gpt-4o-mini", []*runtimev1.ChatMessage{
-					{Role: "user", Content: "no-replay"},
-				}, "", 0, 0, 0, textGenParams{})
+				_, err := NewOpenAIChatCompletionsDialect().GenerateSync(context.Background(), DialectTarget{
+					Provider:      "openai",
+					ModelID:       "gpt-4o-mini",
+					Endpoint:      server.URL,
+					APIKey:        "cred",
+					AllowLoopback: true,
+					Quirks:        &DialectQuirks{Flags: map[string]bool{QuirkFlagNoRedirects: true}},
+				}, &TextRequest{
+					Messages: []TextMessage{{Role: TextMessageRoleUser, Parts: []TextContentPart{{Kind: TextContentPartKindText, Text: "no-replay"}}}},
+				}, nil)
 				if err == nil {
 					t.Fatalf("expected error in mode %s", mode)
 				}
@@ -410,9 +428,12 @@ func TestSecuredBackendPoolingTLSIdentityRedirectsAndJobGate(t *testing.T) {
 		}))
 		defer server.Close()
 
-		backend := NewSecuredBackendWithHeaders("cloud-openai", server.URL, "cred", nil, 3*time.Second, true)
-		if backend == nil {
-			t.Fatal("expected secured backend")
+		target := DialectTarget{
+			Provider:      "openai",
+			ModelID:       "gpt-4o-mini",
+			Endpoint:      server.URL,
+			APIKey:        "cred",
+			AllowLoopback: true,
 		}
 
 		var gateCalls atomic.Int32
@@ -420,11 +441,11 @@ func TestSecuredBackendPoolingTLSIdentityRedirectsAndJobGate(t *testing.T) {
 			gateCalls.Add(1)
 			return begin()
 		})
-		text, _, _, _, err := backend.GenerateText(allowedCtx, "gpt-4o-mini", []*runtimev1.ChatMessage{
-			{Role: "user", Content: "gated-allow"},
-		}, "", 0, 0, 0, textGenParams{})
-		if err != nil || text != "gated-ok" {
-			t.Fatalf("expected gated secured backend call to succeed, text=%q err=%v", text, err)
+		resp, err := NewOpenAIChatCompletionsDialect().GenerateSync(allowedCtx, target, &TextRequest{
+			Messages: []TextMessage{{Role: TextMessageRoleUser, Parts: []TextContentPart{{Kind: TextContentPartKindText, Text: "gated-allow"}}}},
+		}, nil)
+		if err != nil || resp.Text != "gated-ok" {
+			t.Fatalf("expected gated secured backend call to succeed, resp=%+v err=%v", resp, err)
 		}
 		if gateCalls.Load() != 1 || serverHits.Load() != 1 {
 			t.Fatalf("expected gateCalls=1 serverHits=1, got gate=%d hits=%d", gateCalls.Load(), serverHits.Load())
@@ -435,9 +456,9 @@ func TestSecuredBackendPoolingTLSIdentityRedirectsAndJobGate(t *testing.T) {
 			gateCalls.Add(1)
 			return revokedErr
 		})
-		_, _, _, _, err = backend.GenerateText(revokedCtx, "gpt-4o-mini", []*runtimev1.ChatMessage{
-			{Role: "user", Content: "gated-deny"},
-		}, "", 0, 0, 0, textGenParams{})
+		_, err = NewOpenAIChatCompletionsDialect().GenerateSync(revokedCtx, target, &TextRequest{
+			Messages: []TextMessage{{Role: TextMessageRoleUser, Parts: []TextContentPart{{Kind: TextContentPartKindText, Text: "gated-deny"}}}},
+		}, nil)
 		if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_CONNECTOR_DISABLED {
 			t.Fatalf("expected AI_CONNECTOR_DISABLED on revoked gate, got ok=%v reason=%v err=%v", ok, reason, err)
 		}

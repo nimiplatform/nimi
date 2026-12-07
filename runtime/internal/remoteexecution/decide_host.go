@@ -9,7 +9,6 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
@@ -23,31 +22,38 @@ const ProviderHTTPDecideHostID = "remote.provider-http.decide.v1"
 
 // DecideDispatchAudit carries only safe immutable composition identities.
 type DecideDispatchAudit struct {
-	AppID                string
-	AccountID            string
-	TraceID              string
-	CapabilityContract   string
-	ImplementationID     string
-	DriverID             string
-	DriverDialect        string
-	ConnectorID          string
-	Provider             string
-	ProviderModelID      string
-	RemoteModelCatalogID string
+	AppID              string
+	AccountID          string
+	TraceID            string
+	CapabilityContract string
+	ImplementationID   string
+	DriverID           string
+	DriverDialect      string
+	ConnectorID        string
+	Provider           string
+	ProviderModelID    string
+	WireDialect        string
 }
 
-// DecideHost opens request-scoped credentials and transports one
-// already-mapped text.decide request. It never selects a route, Connector,
-// provider, model, Driver, retry, or fallback.
+// DecideHost opens request-scoped credentials and transports one canonical L2
+// DecideDialect request. It never selects a route, Connector, provider, model,
+// retry, or fallback.
 type DecideHost interface {
-	ExecuteDecide(context.Context, connector.ConnectorRecord, capabilitydriver.CloudDecideTarget, *capabilitydriver.CloudDecideMappedRequest, DecideDispatchAudit) (capabilitydriver.CloudDecideTransportResponse, error)
+	ExecuteDecide(
+		ctx context.Context,
+		connectorRecord connector.ConnectorRecord,
+		target CloudDialectTarget,
+		req *nimillm.DecideRequest,
+		audit DecideDispatchAudit,
+	) (*nimillm.DecideResponse, error)
 }
 
-// ProviderDecideHost transports provider decision dialects through nimillm.
+// ProviderDecideHost transports canonical L2 DecideDialects through nimillm.
 // Credentials exist only in ExecuteDecide's request-scoped target.
 type ProviderDecideHost struct {
 	connectors    *connector.ConnectorStore
 	transport     *nimillm.CloudProvider
+	dialects      *nimillm.DialectRegistry
 	audit         auditSink
 	allowLoopback bool
 }
@@ -56,37 +62,60 @@ func NewProviderDecideHost(connectors *connector.ConnectorStore, transport *nimi
 	return &ProviderDecideHost{connectors: connectors, transport: transport, audit: audit, allowLoopback: allowLoopback}
 }
 
+func (h *ProviderDecideHost) resolveDecideDialect(wireDialect string) (nimillm.DecideDialect, error) {
+	if h != nil && h.dialects != nil {
+		return h.dialects.ResolveDecide(wireDialect)
+	}
+	return defaultCloudDialectRegistry().ResolveDecide(wireDialect)
+}
+
 func (h *ProviderDecideHost) ExecuteDecide(
 	ctx context.Context,
 	connectorRecord connector.ConnectorRecord,
-	target capabilitydriver.CloudDecideTarget,
-	request *capabilitydriver.CloudDecideMappedRequest,
+	target CloudDialectTarget,
+	req *nimillm.DecideRequest,
 	audit DecideDispatchAudit,
-) (response capabilitydriver.CloudDecideTransportResponse, executionErr error) {
+) (response *nimillm.DecideResponse, executionErr error) {
 	defer observeConnectionFailure(h.connectors, h.audit, connectorRecord)(&executionErr)
 	if err := h.recordDecideDispatch(audit, "dispatch", runtimev1.ReasonCode_ACTION_EXECUTED); err != nil {
-		return capabilitydriver.CloudDecideTransportResponse{}, err
+		return nil, err
 	}
-	if h.transport == nil || request == nil || request.ProviderModelID() != target.ProviderModelID() {
+	if h == nil || req == nil {
 		err := grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-		return capabilitydriver.CloudDecideTransportResponse{}, h.auditedDecideError(audit, "error", err)
+		return nil, h.auditedDecideError(audit, "error", err)
+	}
+	dialect, err := h.resolveDecideDialect(target.WireDialect())
+	if err != nil {
+		return nil, h.auditedDecideError(audit, "error", err)
 	}
 	remoteTarget, err := requestScopedProviderTarget(ctx, h.connectors, h.allowLoopback, audit.AccountID, connectorRecord, target)
 	if err != nil {
-		return capabilitydriver.CloudDecideTransportResponse{}, h.auditedDecideError(audit, "error", err)
+		return nil, h.auditedDecideError(audit, "error", err)
 	}
 	defer clearRequestScopedProviderTarget(remoteTarget)
+
+	dialectTarget := buildDialectTarget(connectorRecord, target, remoteTarget)
+	defer clearDialectTarget(&dialectTarget)
+
 	attempt := aitelemetry.Begin(ctx)
-	defer func() { finishCloudAttempt(attempt, nil, executionErr) }()
-	dispatchCtx := nimillm.WithProviderDispatchObserver(ctx, func() { NotifyImmediateDispatch(ctx) })
-	body, err := h.transport.DecideWithTarget(dispatchCtx, request.ProviderModelID(), request.Body(), remoteTarget)
+	var reportedUsage *runtimev1.UsageStats
+	defer func() { finishCloudAttempt(attempt, reportedUsage, executionErr) }()
+
+	dispatchCtx := nimillm.WithOutboundTransportProvider(
+		nimillm.WithProviderDispatchObserver(ctx, func() { NotifyImmediateDispatch(ctx) }),
+		h.transport,
+	)
+	resp, err := dialect.Decide(dispatchCtx, dialectTarget, req)
+	if resp != nil {
+		reportedUsage = resp.Usage
+	}
 	if err != nil {
-		return capabilitydriver.CloudDecideTransportResponse{}, h.auditedDecideError(audit, dispatchExit(ctx, "error"), err)
+		return nil, h.auditedDecideError(audit, dispatchExit(ctx, "error"), err)
 	}
 	if err := h.recordDecideDispatch(audit, "complete", runtimev1.ReasonCode_ACTION_EXECUTED); err != nil {
-		return capabilitydriver.CloudDecideTransportResponse{}, err
+		return nil, err
 	}
-	return capabilitydriver.CloudDecideTransportResponse{Body: body}, nil
+	return resp, nil
 }
 
 func (h *ProviderDecideHost) recordDecideDispatch(audit DecideDispatchAudit, phase string, reason runtimev1.ReasonCode) error {
@@ -102,7 +131,7 @@ func (h *ProviderDecideHost) recordDecideDispatch(audit DecideDispatchAudit, pha
 		"connector_id":             audit.ConnectorID,
 		"provider":                 audit.Provider,
 		"provider_model_id":        audit.ProviderModelID,
-		"remote_model_catalog_id":  audit.RemoteModelCatalogID,
+		"wire_dialect":             audit.WireDialect,
 		"remote_execution_host":    ProviderHTTPDecideHostID,
 		"dispatch_phase":           phase,
 		"cancel_semantics":         "best_effort_local_wait_and_transport",

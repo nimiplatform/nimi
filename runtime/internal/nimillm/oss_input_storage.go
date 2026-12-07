@@ -3,10 +3,14 @@ package nimillm
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -15,6 +19,7 @@ import (
 	"github.com/aliyun/alibabacloud-oss-go-sdk-v2/oss/credentials"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"github.com/nimiplatform/nimi/runtime/internal/ossmedia"
 	"google.golang.org/grpc/codes"
 )
@@ -93,6 +98,19 @@ func newOSSInputClient(captured *ossmedia.Credentials, httpClient *http.Client) 
 	config.SignatureVersion = oss.Ptr(oss.SignatureVersionV4)
 	config.LogLevel = oss.Ptr(oss.LogOff)
 	return &OSSInputClient{client: oss.NewClient(config), config: captured.Config, close: httpClient.CloseIdleConnections}
+}
+
+// NewOSSInputClientWithHTTPClient builds an OSSInputClient backed by an explicit
+// HTTP client (for deterministic TLS test harnesses without weakening production
+// NewOSSInputClient SSRF checks).
+func NewOSSInputClientWithHTTPClient(captured *ossmedia.Credentials, httpClient *http.Client) (*OSSInputClient, error) {
+	if captured == nil {
+		return nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_STORAGE_NOT_CONFIGURED, grpcerr.ReasonOptions{Message: "This video input requires configured OSS media storage", ActionHint: "configure_oss_media_storage"})
+	}
+	if httpClient == nil {
+		return nil, grpcerr.WithReasonCodeOptions(codes.Unavailable, runtimev1.ReasonCode_AI_MEDIA_STORAGE_UNAVAILABLE, grpcerr.ReasonOptions{Message: "OSS media storage HTTP client is unavailable", ActionHint: "check_oss_media_storage"})
+	}
+	return newOSSInputClient(captured, httpClient), nil
 }
 
 func (c *OSSInputClient) Close() {
@@ -194,4 +212,189 @@ func OSSInputCleanupSummary(states []string) string {
 // Avoid storing or logging presigned URLs: they are transient provider inputs.
 func (o OSSInputObject) String() string {
 	return fmt.Sprintf("OSS input for task %s", strings.TrimSpace(o.JobID))
+}
+
+// CapturedMediaReference records immutable owned media artifact metadata for OSS cleanup.
+type CapturedMediaReference struct {
+	ArtifactID string `json:"artifact_id"`
+	MIMEType   string `json:"mime_type"`
+	SHA256     string `json:"sha256"`
+	Bytes      []byte `json:"bytes"`
+}
+
+// CloudVideoMediaReference binds one video content index to a captured media reference.
+type CloudVideoMediaReference struct {
+	ContentIndex int                    `json:"content_index"`
+	Reference    CapturedMediaReference `json:"reference"`
+}
+
+// OSSObjectsForMedia derives the private OSS cleanup object descriptors for owned audio/video refs.
+func OSSObjectsForMedia(config ossmedia.Config, jobID string, references []CloudVideoMediaReference) ([]OSSInputObject, error) {
+	var objects []OSSInputObject
+	for _, reference := range references {
+		if !strings.HasPrefix(reference.Reference.MIMEType, "audio/") && !strings.HasPrefix(reference.Reference.MIMEType, "video/") {
+			continue
+		}
+		object, err := OSSObjectForInput(config, jobID, reference.ContentIndex, reference.Reference.SHA256)
+		if err != nil {
+			return nil, err
+		}
+		objects = append(objects, object)
+	}
+	return objects, nil
+}
+
+// AlibabaVideoRequiresOSS reports whether a DashScope video spec carries audio/video artifact refs needing OSS storage.
+func AlibabaVideoRequiresOSS(spec *runtimev1.VideoGenerateScenarioSpec) bool {
+	for _, item := range spec.GetInputs() {
+		if item == nil || item.GetRef() == nil || strings.TrimSpace(item.GetRef().GetArtifactId()) == "" {
+			continue
+		}
+		if item.GetRole() == runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE &&
+			(item.GetMediaKind() == runtimev1.MediaKind_MEDIA_KIND_AUDIO ||
+				item.GetMediaKind() == runtimev1.MediaKind_MEDIA_KIND_VIDEO) {
+			return true
+		}
+	}
+	return false
+}
+
+func isOSSMediaItem(item mediacustody.CapturedInput) bool {
+	if item.MediaKind == mediacustody.MediaKindAudio || item.MediaKind == mediacustody.MediaKindVideo {
+		return true
+	}
+	mime := strings.ToLower(strings.TrimSpace(item.MIMEType))
+	return strings.HasPrefix(mime, "audio/") || strings.HasPrefix(mime, "video/")
+}
+
+func videoInputContentIndex(item mediacustody.CapturedInput) int {
+	if item.Attributes != nil {
+		if rawIdx, ok := item.Attributes["content_index"]; ok {
+			if parsed, err := strconv.Atoi(strings.TrimSpace(rawIdx)); err == nil && parsed >= 0 {
+				return parsed
+			}
+		}
+	}
+	return item.Ordinal
+}
+
+func dashScopeOSSOwnedItems(media mediacustody.ResolvedMedia) []mediacustody.CapturedInput {
+	if media == nil {
+		return nil
+	}
+	var owned []mediacustody.CapturedInput
+	for _, role := range []mediacustody.Role{
+		mediacustody.RoleFirstFrame,
+		mediacustody.RoleLastFrame,
+		mediacustody.RoleReference,
+		mediacustody.RoleSource,
+	} {
+		for _, item := range orderedMediaByRole(media, role) {
+			if item.SourceKind == mediacustody.SourceKindHTTPSURL || !isOSSMediaItem(item) {
+				continue
+			}
+			owned = append(owned, item)
+		}
+	}
+	sort.SliceStable(owned, func(i, j int) bool {
+		return videoInputContentIndex(owned[i]) < videoInputContentIndex(owned[j])
+	})
+	return owned
+}
+
+// DashScopeVideoMediaRequiresOSS reports whether resolved media carries any
+// owned (non-HTTPS) audio or video input that must be uploaded to OSS.
+func DashScopeVideoMediaRequiresOSS(media mediacustody.ResolvedMedia) bool {
+	return len(dashScopeOSSOwnedItems(media)) > 0
+}
+
+// PrepareDashScopeOSSInputs verifies the OSS bucket is unversioned, uploads each
+// owned audio/video item under its deterministic job-scoped key, and returns
+// presigned GET URLs keyed by content index alongside the attempted OSS objects
+// for cleanup (even on partial/interrupted upload failure).
+//
+// @nimi-authority: rule.nimi.runtime.ai-provider.oss-input-storage
+func PrepareDashScopeOSSInputs(
+	ctx context.Context,
+	client *OSSInputClient,
+	jobID string,
+	media mediacustody.ResolvedMedia,
+) (map[int]string, []OSSInputObject, error) {
+	owned := dashScopeOSSOwnedItems(media)
+	if len(owned) == 0 {
+		return nil, nil, nil
+	}
+	if client == nil {
+		return nil, nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_STORAGE_NOT_CONFIGURED, grpcerr.ReasonOptions{
+			Message:    "This video input requires configured OSS media storage",
+			ActionHint: "configure_oss_media_storage",
+		})
+	}
+	if err := client.RequireUnversionedBucket(ctx); err != nil {
+		return nil, nil, err
+	}
+	const maxOSSMediaBytes = 64 << 20
+	urls := map[int]string{}
+	var attempted []OSSInputObject
+	for _, item := range owned {
+		rc, err := media.Open(ctx, item)
+		if err != nil {
+			return nil, attempted, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		}
+		body, readErr := io.ReadAll(io.LimitReader(rc, maxOSSMediaBytes+1))
+		_ = rc.Close()
+		if readErr != nil || len(body) == 0 {
+			return nil, attempted, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		}
+		if len(body) > maxOSSMediaBytes {
+			return nil, attempted, grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+		}
+		digest := sha256.Sum256(body)
+		computedSHA := hex.EncodeToString(digest[:])
+		shaHex := strings.ToLower(strings.TrimSpace(item.SHA256))
+		if shaHex == "" {
+			shaHex = computedSHA
+		} else if shaHex != computedSHA {
+			return nil, attempted, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+		}
+		contentIndex := videoInputContentIndex(item)
+		object, err := OSSObjectForInput(client.config, jobID, contentIndex, shaHex)
+		if err != nil {
+			return nil, attempted, err
+		}
+		attempted = append(attempted, object)
+		mimeType := strings.TrimSpace(item.MIMEType)
+		if mimeType == "" {
+			if item.MediaKind == mediacustody.MediaKindVideo {
+				mimeType = "video/mp4"
+			} else {
+				mimeType = "audio/wav"
+			}
+		}
+		location, err := client.Upload(ctx, object, body, mimeType)
+		if err != nil {
+			return nil, attempted, err
+		}
+		urls[contentIndex] = location
+	}
+	return urls, attempted, nil
+}
+
+// ValidateImageReference checks captured artifact identity, SHA-256 digest, size, and decoded raster MIME.
+func ValidateImageReference(reference *CapturedMediaReference, artifactID string) error {
+	if reference == nil || artifactID == "" || reference.ArtifactID != artifactID || len(reference.Bytes) == 0 {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+	}
+	if len(reference.Bytes) > 32<<20 {
+		return grpcerr.WithReasonCode(codes.ResourceExhausted, runtimev1.ReasonCode_ARTIFACT_TOO_LARGE)
+	}
+	digest := sha256.Sum256(reference.Bytes)
+	if reference.SHA256 != hex.EncodeToString(digest[:]) {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID)
+	}
+	_, format, valid := decodedMediaImageConfig(reference.Bytes)
+	if !valid || reference.MIMEType != "image/"+format {
+		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_ARTIFACT_MIME_MISMATCH)
+	}
+	return nil
 }

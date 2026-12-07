@@ -12,11 +12,9 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 type trackingSecretStore struct {
@@ -74,21 +72,20 @@ func TestProviderTextHostOpensCredentialOnlyForDispatchAndAuditsSafely(t *testin
 	secrets.reads = 0
 	secrets.mu.Unlock()
 
-	driver, target, mapped := remoteHostDriverInput(t)
+	target, req := remoteHostTextInput()
 	audit := auditlog.New(16, 16)
 	transport := nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true})
 	host := NewProviderTextHost(store, transport, audit, true)
-	response, err := host.ExecuteText(context.Background(), record, target, mapped, TextDispatchAudit{
+	response, err := host.ExecuteText(context.Background(), record, target, req, nil, TextDispatchAudit{
 		AppID: "app", AccountID: "account-a", TraceID: "trace", CapabilityContract: "text.generate",
-		ImplementationID: "cloud.text.openai", DriverID: "driver.openai", DriverDialect: "openai/chat-completions/v1",
-		ConnectorID: record.ConnectorID, Provider: "openai", ProviderModelID: "gpt-4o-mini",
+		ImplementationID: "cloud.text.openai", DriverID: "driver.openai", DriverDialect: nimillm.DialectOpenAIChatCompletions,
+		ConnectorID: record.ConnectorID, Provider: "openai", ProviderModelID: "gpt-4o-mini", WireDialect: nimillm.DialectOpenAIChatCompletions,
 	})
 	if err != nil {
 		t.Fatalf("ExecuteText: %v", err)
 	}
-	result, err := driver.NormalizeResponse(response)
-	if err != nil || result.Text != "remote ok" {
-		t.Fatalf("NormalizeResponse = %+v, %v", result, err)
+	if response == nil || response.Text != "remote ok" {
+		t.Fatalf("ExecuteText response = %+v", response)
 	}
 	if authorization != "Bearer "+secret {
 		t.Fatalf("provider authorization header = %q", authorization)
@@ -99,7 +96,7 @@ func TestProviderTextHostOpensCredentialOnlyForDispatchAndAuditsSafely(t *testin
 	if reads != 1 {
 		t.Fatalf("credential reads = %d, want exactly one request-scoped read", reads)
 	}
-	if strings.Contains(mapped.ProviderModelID(), secret) || strings.Contains(result.Text, secret) {
+	if strings.Contains(target.ProviderModelID(), secret) || strings.Contains(response.Text, secret) {
 		t.Fatal("credential escaped into Driver carriers")
 	}
 	events, err := audit.ListEvents(&runtimev1.ListAuditEventsRequest{})
@@ -117,26 +114,20 @@ func TestProviderTextHostOpensCredentialOnlyForDispatchAndAuditsSafely(t *testin
 	}
 }
 
-func remoteHostDriverInput(t *testing.T) (capabilitydriver.CloudTextDriver, capabilitydriver.CloudTextTarget, *capabilitydriver.CloudTextMappedRequest) {
-	t.Helper()
-	rawTarget, _ := structpb.NewStruct(map[string]any{
-		"provider":             "openai",
-		"providerModelId":      "gpt-4o-mini",
-		"remoteModelCatalogId": "remote-model-catalog_test",
-	})
-	driver, target, err := capabilitydriver.NewProductionCloudTextRegistry().Resolve(capabilitydriver.Identity{
-		ImplementationID: "cloud.text.openai", DriverID: "driver.openai", DriverDialect: "openai/chat-completions/v1",
-	}, rawTarget)
-	if err != nil {
-		t.Fatal(err)
+func remoteHostTextInput() (CloudDialectTarget, *nimillm.TextRequest) {
+	target := CloudDialectTarget{
+		ProviderID: "openai",
+		ModelID:    "gpt-4o-mini",
+		Dialect:    nimillm.DialectOpenAIChatCompletions,
+		Capability: "text.generate",
 	}
-	mapped, err := driver.MapRequest(target, &runtimev1.TextGenerateScenarioSpec{
-		Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hello"}},
-	}, nil, false, nil)
-	if err != nil {
-		t.Fatal(err)
+	req := &nimillm.TextRequest{
+		Messages: []nimillm.TextMessage{{
+			Role:  nimillm.TextMessageRoleUser,
+			Parts: []nimillm.TextContentPart{{Kind: nimillm.TextContentPartKindText, Text: "hello"}},
+		}},
 	}
-	return driver, target, mapped
+	return target, req
 }
 
 func TestProviderTextCredentialRejectionUpdatesHistoricalCheck(t *testing.T) {
@@ -152,9 +143,9 @@ func TestProviderTextCredentialRejectionUpdatesHistoricalCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, target, mapped := remoteHostDriverInput(t)
+	target, req := remoteHostTextInput()
 	host := NewProviderTextHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true}), auditlog.New(16, 16), true)
-	_, err = host.ExecuteText(context.Background(), record, target, mapped, TextDispatchAudit{AccountID: "account-a", ConnectorID: record.ConnectorID})
+	_, err = host.ExecuteText(context.Background(), record, target, req, nil, TextDispatchAudit{AccountID: "account-a", ConnectorID: record.ConnectorID})
 	if err == nil {
 		t.Fatal("authentication failure was lost")
 	}

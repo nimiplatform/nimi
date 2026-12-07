@@ -6,15 +6,15 @@ import (
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
 )
 
 const (
-	chatGPTPlanProvider       = "openai_chatgpt_plan"
-	chatGPTPlanResponsesPath  = "/v1/responses"
-	chatGPTPlanErrorBodyLimit = 64 << 10
+	chatGPTPlanProvider        = "openai_chatgpt_plan"
+	chatGPTPlanResponsesPath   = "/v1/responses"
+	chatGPTPlanErrorBodyLimit  = 64 << 10
+	ChatGPTPlanManageUsageHint = "manage_chatgpt_plan_usage"
 )
 
 func (b *Backend) isChatGPTPlanBackend() bool {
@@ -52,5 +52,47 @@ func chatGPTPlanHTTPError(status int, body []byte) error {
 	if json.Unmarshal(body, &payload) == nil && payload.Error != nil {
 		code = payload.Error.Code
 	}
-	return capabilitydriver.ChatGPTPlanFailure(status, code)
+	return ChatGPTPlanFailure(status, code)
+}
+
+func ChatGPTPlanFailure(status int, code string) error {
+	code = strings.TrimSpace(code)
+	reason, grpcCode, hint := runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, codes.Unavailable, "retry_later"
+	switch code {
+	case "subscription_sharing_usage_limit_exceeded":
+		reason, grpcCode, hint = runtimev1.ReasonCode_AI_PROVIDER_RATE_LIMITED, codes.ResourceExhausted, ChatGPTPlanManageUsageHint
+	case "subscription_sharing_usage_unavailable", "subscription_sharing_user_unavailable":
+		reason, grpcCode, hint = runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE, codes.Unavailable, "retry_later"
+	case "subscription_sharing_user_not_eligible":
+		reason, grpcCode, hint = runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED, codes.PermissionDenied, "chatgpt_plan_not_eligible"
+	case "subscription_sharing_invalid_user":
+		reason, grpcCode, hint = runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED, codes.Unauthenticated, "check_chatgpt_plan_account"
+	case "chatpass_v2_scope_not_authorized", "chatpass_v2_invalid_authorization_context":
+		reason, grpcCode, hint = runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED, codes.PermissionDenied, "check_chatgpt_plan_account"
+	case "subscription_sharing_route_not_supported":
+		reason, grpcCode, hint = runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED, codes.FailedPrecondition, ""
+	case "subscription_sharing_unsupported_capability":
+		reason, grpcCode, hint = runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED, codes.InvalidArgument, ""
+	case "model_not_found":
+		reason, grpcCode, hint = runtimev1.ReasonCode_AI_MODEL_NOT_FOUND, codes.NotFound, "select_available_model"
+	default:
+		switch {
+		case status == http.StatusUnauthorized:
+			reason, grpcCode, hint = runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED, codes.Unauthenticated, "check_chatgpt_plan_account"
+		case status == http.StatusForbidden:
+			reason, grpcCode, hint = runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED, codes.PermissionDenied, "check_chatgpt_plan_account"
+		case status == http.StatusNotFound:
+			reason, grpcCode, hint = runtimev1.ReasonCode_AI_MODEL_NOT_FOUND, codes.NotFound, "select_available_model"
+		case status == http.StatusTooManyRequests:
+			reason, grpcCode, hint = runtimev1.ReasonCode_AI_PROVIDER_RATE_LIMITED, codes.ResourceExhausted, ChatGPTPlanManageUsageHint
+		case status >= 300 && status < 400:
+			reason, grpcCode, hint = runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN, codes.FailedPrecondition, ""
+		case status == http.StatusBadRequest:
+			reason, grpcCode, hint = runtimev1.ReasonCode_AI_INPUT_INVALID, codes.InvalidArgument, ""
+		}
+	}
+	return grpcerr.WithReasonCodeOptions(grpcCode, reason, grpcerr.ReasonOptions{
+		ActionHint: hint, Message: "ChatGPT plan request failed",
+		Metadata: map[string]string{"provider_error_code": code},
+	})
 }

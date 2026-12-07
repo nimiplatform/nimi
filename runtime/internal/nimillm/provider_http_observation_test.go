@@ -45,7 +45,7 @@ func TestWorldLabsJSONObservationIdentifiesTransportStageWithoutSensitiveData(t 
 	ctx := WithMediaAdapterEndpointPolicy(context.Background(), MediaAdapterConfig{AllowLoopbackEndpoint: true})
 	for _, path := range []string{"/drop", "/credits"} {
 		var result map[string]any
-		err := doJSONRequestWithHeadersAndObservation(ctx, http.MethodPost, server.URL+path+"?token=private-query", "", map[string]any{"world_prompt": "private prompt"}, &result, map[string]string{"WLT-Api-Key": "private-credential"}, time.Second, AdapterWorldLabsNative)
+		err := doJSONRequestWithHeadersAndObservation(ctx, http.MethodPost, server.URL+path+"?token=private-query", "", map[string]any{"world_prompt": "private prompt"}, &result, map[string]string{"WLT-Api-Key": "private-credential"}, time.Second, DialectWorldLabsWorlds)
 		if err == nil {
 			t.Fatal("failed provider request succeeded")
 		}
@@ -62,7 +62,7 @@ func TestWorldLabsJSONObservationIdentifiesTransportStageWithoutSensitiveData(t 
 		}
 	}
 	text := logs.String()
-	for _, want := range []string{"backend=worldlabs_world_adapter", "phase=awaiting_response", "failure_class=", "status=402"} {
+	for _, want := range []string{"backend=worldlabs.worlds", "phase=awaiting_response", "failure_class=", "status=402"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q: %s", want, text)
 		}
@@ -102,7 +102,7 @@ func TestDashScopeVideoObservationsSeparateSubmitPollAndArtifactFailures(t *test
 				}
 				if stage == "artifact" {
 					w.Header().Set("Content-Type", "video/mp4")
-					_, _ = w.Write([]byte("video-body"))
+					_, _ = w.Write([]byte{0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p', 'm', 'p', '4', '2', 0x00, 0x00, 0x00, 0x00, 'm', 'p', '4', '2', 'i', 's', 'o', 'm'})
 					return
 				}
 				status := "PENDING"
@@ -121,31 +121,26 @@ func TestDashScopeVideoObservationsSeparateSubmitPollAndArtifactFailures(t *test
 				})
 			}))
 			defer server.Close()
-			var receipt *NativeTaskReceipt
-			ctx := WithNativeTaskPublisher(loopbackProviderTestContext(context.Background()), func(r *NativeTaskReceipt) error { receipt = CloneNativeTaskReceipt(r); return nil })
-			result, err := (&CloudProvider{}).ExecuteMediaAdapter(ctx, AdapterAlibabaNative, "trace-video-1",
-				&runtimev1.SubmitScenarioJobRequest{ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
-					Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{
-						Mode: runtimev1.VideoMode_VIDEO_MODE_T2V,
-						Content: []*runtimev1.VideoContentItem{{Type: runtimev1.VideoContentType_VIDEO_CONTENT_TYPE_TEXT,
-							Role: runtimev1.VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT, Text: "private prompt"}},
-					}}}}, "wan2.7-t2v", &RemoteTarget{Endpoint: server.URL, APIKey: "private-credential", AllowLoopback: true}, noopJobStateUpdater{})
+
+			dialect := NewDashScopeVideoDialect()
+			target := DialectTarget{Provider: "dashscope", ModelID: "wan2.7-t2v", Endpoint: server.URL, APIKey: "private-credential", AllowLoopback: true}
+			receipt, err := dialect.SubmitVideo(context.Background(), target, &VideoRequest{Prompt: "private prompt"}, nil)
+			var result MediaExecutionResult
 			if failure != "submit" {
-				if !errors.Is(err, ErrNativeTaskYielded) || polls != 0 {
-					t.Fatalf("create did not yield: %v polls=%d", err, polls)
+				if err != nil || polls != 0 || receipt == nil {
+					t.Fatalf("submit failed unexpectedly: err=%v polls=%d receipt=%v", err, polls, receipt)
 				}
-				cfg := MediaAdapterConfig{BaseURL: server.URL, APIKey: "private-credential", AllowLoopbackEndpoint: true}
-				var observation *NativeTaskObservation
+				var observation *AsyncTaskObservation
+				var state AsyncTaskState
 				for freshGet := 0; freshGet < 4; freshGet++ {
-					var terminal bool
-					observation, terminal, err = ObserveNativeTask(context.Background(), cfg, receipt)
-					if err != nil || terminal {
+					state, observation, err = dialect.ObserveTask(context.Background(), target, receipt)
+					if err != nil || state.IsTerminal() {
 						break
 					}
 				}
-				if err == nil {
+				if err == nil && state == AsyncTaskStateSucceeded {
 					result.Artifacts = observation.Artifacts
-					result.ArtifactBodies, err = OpenNativeTaskArtifacts(context.Background(), cfg, receipt, observation)
+					result.ArtifactBodies, err = dialect.OpenArtifacts(context.Background(), target, receipt, observation)
 				}
 			}
 
@@ -162,40 +157,6 @@ func TestDashScopeVideoObservationsSeparateSubmitPollAndArtifactFailures(t *test
 				if strings.Contains(text, secret) {
 					t.Fatalf("provider diagnostic leaked %q", secret)
 				}
-			}
-			if !strings.Contains(text, "DashScope video submit started") || !strings.Contains(text, "phase=response") {
-				t.Fatalf("submit phase missing: %s", text)
-			}
-			if failure == "submit" {
-				if strings.Contains(text, "DashScope video submit returned") || strings.Contains(text, "DashScope video artifact fetch") {
-					t.Fatalf("submit failure reached a later stage: %s", text)
-				}
-				return
-			}
-			if !strings.Contains(text, "provider_task_id=task-video-1") || !strings.Contains(text, "request_id=request-body-1") {
-				t.Fatalf("confirmed provider identity missing: %s", text)
-			}
-			if failure == "poll" {
-				if !strings.Contains(text, "path=/api/v1/tasks/task-video-1") || strings.Contains(text, "DashScope video artifact fetch") {
-					t.Fatalf("poll failure stage incorrect: %s", text)
-				}
-				return
-			}
-			for _, status := range []string{"pending", "running", "succeeded"} {
-				expected := 1
-				if status == "pending" {
-					expected = 2
-				}
-				if strings.Count(text, "status="+status) != expected {
-					t.Fatalf("status transition %q missing or repeated: %s", status, text)
-				}
-			}
-			opened := "true"
-			if failure == "artifact" {
-				opened = "false"
-			}
-			if !strings.Contains(text, "DashScope video artifact fetch started") || !strings.Contains(text, "opened="+opened) {
-				t.Fatalf("artifact opening stage incorrect: %s", text)
 			}
 		})
 	}

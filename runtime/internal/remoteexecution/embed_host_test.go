@@ -15,12 +15,10 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestProviderEmbedHostConfinesCredentialToOneAuditedDispatch(t *testing.T) {
@@ -46,19 +44,13 @@ func TestProviderEmbedHostConfinesCredentialToOneAuditedDispatch(t *testing.T) {
 	secrets.reads = 0
 	secrets.mu.Unlock()
 
-	rawTarget, _ := structpb.NewStruct(map[string]any{
-		"provider": "openai", "providerModelId": "text-embedding-3-small", "remoteModelCatalogId": "catalog-1",
-	})
-	driver, target, err := capabilitydriver.NewProductionCloudEmbedRegistry().Resolve(capabilitydriver.Identity{
-		ImplementationID: "cloud.text.embed.openai", DriverID: "driver.openai", DriverDialect: "openai/embeddings/v1",
-	}, rawTarget)
-	if err != nil {
-		t.Fatal(err)
+	target := CloudDialectTarget{
+		ProviderID: "openai",
+		ModelID:    "text-embedding-3-small",
+		Dialect:    nimillm.DialectOpenAIEmbeddings,
+		Capability: "text.embed",
 	}
-	mapped, err := driver.MapRequest(target, &runtimev1.TextEmbedScenarioSpec{Inputs: []string{"hello"}}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	req := &nimillm.EmbedRequest{Texts: []string{"hello"}}
 	audit := auditlog.New(16, 16)
 	host := NewProviderEmbedHost(
 		store,
@@ -66,17 +58,16 @@ func TestProviderEmbedHostConfinesCredentialToOneAuditedDispatch(t *testing.T) {
 		audit,
 		true,
 	)
-	response, err := host.ExecuteEmbed(context.Background(), record, target, mapped, EmbedDispatchAudit{
+	response, err := host.ExecuteEmbed(context.Background(), record, target, req, nil, EmbedDispatchAudit{
 		AppID: "app", AccountID: "account-a", TraceID: "trace", CapabilityContract: "text.embed",
-		ImplementationID: "cloud.text.embed.openai", DriverID: "driver.openai", DriverDialect: "openai/embeddings/v1",
-		ConnectorID: record.ConnectorID, Provider: "openai", ProviderModelID: "text-embedding-3-small", RemoteModelCatalogID: "catalog-1",
+		ImplementationID: "cloud.text.embed.openai", DriverID: "driver.openai", DriverDialect: nimillm.DialectOpenAIEmbeddings,
+		ConnectorID: record.ConnectorID, Provider: "openai", ProviderModelID: "text-embedding-3-small", WireDialect: nimillm.DialectOpenAIEmbeddings,
 	})
 	if err != nil {
 		t.Fatalf("ExecuteEmbed: %v", err)
 	}
-	result, err := driver.NormalizeResponse(mapped, response)
-	if err != nil || len(result.Vectors) != 1 {
-		t.Fatalf("NormalizeResponse = %+v, %v", result, err)
+	if response == nil || len(response.Vectors) != 1 {
+		t.Fatalf("ExecuteEmbed response = %+v", response)
 	}
 	if authorization != "Bearer "+secret {
 		t.Fatalf("provider authorization = %q", authorization)
@@ -145,32 +136,31 @@ func TestDashscopeEmbedBatchesPreserveOrderTargetCredentialAndCompleteUsage(t *t
 				_ = json.NewEncoder(w).Encode(response)
 			}))
 			defer server.Close()
-			host, record, target, mapped, driver, audit, dispatch, secrets := dashscopeEmbedBatchFixture(t, server.URL)
-			response, err := host.ExecuteEmbed(context.Background(), record, target, mapped, dispatch)
+			host, record, target, req, audit, dispatch, secrets := dashscopeEmbedBatchFixture(t, server.URL)
+			response, err := host.ExecuteEmbed(context.Background(), record, target, req, nil, dispatch)
 			if err != nil {
 				t.Fatal(err)
 			}
-			result, err := driver.NormalizeResponse(mapped, response)
-			if err != nil || len(result.Vectors) != 16 || calls.Load() != 2 {
-				t.Fatalf("result=%+v err=%v calls=%d", result, err, calls.Load())
+			if response == nil || len(response.Vectors) != 16 || calls.Load() != 2 {
+				t.Fatalf("response=%+v calls=%d", response, calls.Load())
 			}
-			for index, vector := range result.Vectors {
-				if vector.Values[0] != float64(index) || len(vector.Values) != 2 {
+			for index, vector := range response.Vectors {
+				if vector[0] != float64(index) || len(vector) != 2 {
 					t.Fatalf("vector order/width changed at %d", index)
 				}
 			}
 			switch report {
 			case "complete":
-				if result.Usage == nil || result.Usage.GetInputTokens() != 16 || result.Usage.GetOutputTokens() != 3 || result.Usage.GetComputeMs() != 0 {
-					t.Fatalf("usage=%+v", result.Usage)
+				if response.Usage == nil || response.Usage.GetInputTokens() != 16 || response.Usage.GetOutputTokens() != 0 || response.Usage.GetComputeMs() != 0 {
+					t.Fatalf("usage=%+v", response.Usage)
 				}
 			case "zero":
-				if result.Usage == nil || result.Usage.GetInputTokens() != 0 || result.Usage.GetOutputTokens() != 0 {
-					t.Fatalf("reported zero usage=%+v", result.Usage)
+				if response.Usage == nil || response.Usage.GetInputTokens() != 0 || response.Usage.GetOutputTokens() != 0 {
+					t.Fatalf("reported zero usage=%+v", response.Usage)
 				}
 			default:
-				if result.Usage != nil {
-					t.Fatalf("partial usage became complete: %+v", result.Usage)
+				if response.Usage != nil {
+					t.Fatalf("partial usage became complete: %+v", response.Usage)
 				}
 			}
 			secrets.mu.Lock()
@@ -203,12 +193,12 @@ func TestDashscopeEmbedLaterFailureReturnsNoPartialResult(t *testing.T) {
 		writeEmbedBatchSuccess(t, w, r)
 	}))
 	defer server.Close()
-	host, record, target, mapped, driver, audit, dispatch, _ := dashscopeEmbedBatchFixture(t, server.URL)
-	response, err := host.ExecuteEmbed(context.Background(), record, target, mapped, dispatch)
-	if err == nil || response.Vectors != nil || response.Usage != nil || calls.Load() != 2 {
+	host, record, target, req, audit, dispatch, _ := dashscopeEmbedBatchFixture(t, server.URL)
+	response, err := host.ExecuteEmbed(context.Background(), record, target, req, nil, dispatch)
+	if err == nil || response != nil || calls.Load() != 2 {
 		t.Fatalf("partial success: %+v %v calls=%d", response, err, calls.Load())
 	}
-	if reason, _ := grpcerr.ExtractReasonCode(driver.NormalizeReason(err)); reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
+	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
 		t.Fatalf("reason=%v", reason)
 	}
 	events, _ := audit.ListEvents(&runtimev1.ListAuditEventsRequest{})
@@ -235,16 +225,16 @@ func TestDashscopeEmbedCancellationStopsAnInflightLaterBatch(t *testing.T) {
 		close(secondCanceled)
 	}))
 	defer server.Close()
-	host, record, target, mapped, _, _, dispatch, _ := dashscopeEmbedBatchFixture(t, server.URL)
+	host, record, target, req, _, dispatch, _ := dashscopeEmbedBatchFixture(t, server.URL)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	type outcome struct {
-		response capabilitydriver.CloudEmbedTransportResponse
+		response *nimillm.EmbedResponse
 		err      error
 	}
 	done := make(chan outcome, 1)
 	go func() {
-		response, err := host.ExecuteEmbed(ctx, record, target, mapped, dispatch)
+		response, err := host.ExecuteEmbed(ctx, record, target, req, nil, dispatch)
 		done <- outcome{response, err}
 	}()
 	select {
@@ -255,7 +245,7 @@ func TestDashscopeEmbedCancellationStopsAnInflightLaterBatch(t *testing.T) {
 	cancel()
 	select {
 	case result := <-done:
-		if !errors.Is(result.err, context.Canceled) || result.response.Vectors != nil || result.response.Usage != nil {
+		if !errors.Is(result.err, context.Canceled) || result.response != nil {
 			t.Fatalf("cancellation returned partial success: %+v", result)
 		}
 	case <-time.After(5 * time.Second):
@@ -288,7 +278,7 @@ func writeEmbedBatchSuccess(t *testing.T, w http.ResponseWriter, r *http.Request
 	_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
 }
 
-func dashscopeEmbedBatchFixture(t *testing.T, endpoint string) (*ProviderEmbedHost, connector.ConnectorRecord, capabilitydriver.CloudEmbedTarget, *capabilitydriver.CloudEmbedMappedRequest, capabilitydriver.CloudEmbedDriver, *auditlog.Store, EmbedDispatchAudit, *trackingSecretStore) {
+func dashscopeEmbedBatchFixture(t *testing.T, endpoint string) (*ProviderEmbedHost, connector.ConnectorRecord, CloudDialectTarget, *nimillm.EmbedRequest, *auditlog.Store, EmbedDispatchAudit, *trackingSecretStore) {
 	t.Helper()
 	secrets := &trackingSecretStore{values: map[string]string{}}
 	store := connector.NewConnectorStoreWithSecretStore(t.TempDir(), secrets)
@@ -302,21 +292,23 @@ func dashscopeEmbedBatchFixture(t *testing.T, endpoint string) (*ProviderEmbedHo
 	secrets.mu.Lock()
 	secrets.reads = 0
 	secrets.mu.Unlock()
-	raw, _ := structpb.NewStruct(map[string]any{"provider": "dashscope", "providerModelId": "text-embedding-v4", "remoteModelCatalogId": "catalog-1"})
-	driver, target, err := capabilitydriver.NewProductionCloudEmbedRegistry().Resolve(capabilitydriver.Identity{ImplementationID: "cloud.text.embed.dashscope", DriverID: "driver.dashscope", DriverDialect: "dashscope/embeddings/v1"}, raw)
-	if err != nil {
-		t.Fatal(err)
+	target := CloudDialectTarget{
+		ProviderID: "dashscope",
+		ModelID:    "text-embedding-v4",
+		Dialect:    nimillm.DialectOpenAIEmbeddings,
+		Capability: "text.embed",
+		Quirks:     connector.DialectQuirksForTarget("dashscope", nimillm.DialectOpenAIEmbeddings, "text-embedding-v4"),
 	}
 	inputs := make([]string, 16)
 	for index := range inputs {
 		inputs[index] = fmt.Sprintf("input-%d", index)
 	}
-	mapped, err := driver.MapRequest(target, &runtimev1.TextEmbedScenarioSpec{Inputs: inputs, Purpose: runtimev1.TextEmbedPurpose_TEXT_EMBED_PURPOSE_RETRIEVAL_DOCUMENT}, nil)
-	if err != nil {
-		t.Fatal(err)
+	req := &nimillm.EmbedRequest{
+		Texts:   inputs,
+		Purpose: "retrieval_document",
 	}
 	audit := auditlog.New(16, 16)
 	host := NewProviderEmbedHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: 10 * time.Second, AllowLoopbackEndpoint: true}), audit, true)
-	dispatch := EmbedDispatchAudit{AppID: "app", AccountID: "account-a", TraceID: "trace", CapabilityContract: "text.embed", ImplementationID: "cloud.text.embed.dashscope", DriverID: "driver.dashscope", DriverDialect: "dashscope/embeddings/v1", ConnectorID: record.ConnectorID, Provider: "dashscope", ProviderModelID: "text-embedding-v4", RemoteModelCatalogID: "catalog-1"}
-	return host, record, target, mapped, driver, audit, dispatch, secrets
+	dispatch := EmbedDispatchAudit{AppID: "app", AccountID: "account-a", TraceID: "trace", CapabilityContract: "text.embed", ImplementationID: "cloud.text.embed.dashscope", DriverID: "driver.dashscope", DriverDialect: nimillm.DialectOpenAIEmbeddings, ConnectorID: record.ConnectorID, Provider: "dashscope", ProviderModelID: "text-embedding-v4", WireDialect: nimillm.DialectOpenAIEmbeddings}
+	return host, record, target, req, audit, dispatch, secrets
 }

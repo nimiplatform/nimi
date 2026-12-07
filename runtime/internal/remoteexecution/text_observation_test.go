@@ -17,12 +17,9 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimepersistence"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
-	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // Exercise the real Host, account inventory gate, text transport, and SQLite
@@ -56,26 +53,17 @@ func TestTextObservationExcludesPreDispatchAccountAdmission(t *testing.T) {
 				}))
 				defer server.Close()
 				store, record := observationChatGPTConnector(t, server.URL)
-				identity := capabilitydriver.Identity{ImplementationID: "openai_chatgpt_plan", DriverID: "nimillm", DriverDialect: "openai_chatgpt_plan"}
-				rawTarget, _ := structpb.NewStruct(map[string]any{"provider": "openai_chatgpt_plan", "providerModelId": "gpt-6-luna", "remoteModelCatalogId": "remote-model-catalog_test"})
-				driver, target, err := capabilitydriver.NewProductionCloudTextRegistry().Resolve(identity, rawTarget)
-				if err != nil {
-					t.Fatal(err)
+				target := CloudDialectTarget{
+					ProviderID: "openai_chatgpt_plan",
+					ModelID:    "gpt-6-luna",
+					Dialect:    nimillm.DialectOpenAIResponses,
+					Capability: "text.generate",
 				}
-				adapter, err := textbehavior.NewAdapter(textbehavior.AdapterCapture{
-					AdapterID: "chatgpt-plan-observation-test", Version: "1", RequestSerializerID: "chatgpt-plan/request/v1",
-					NonStreamParserID: "chatgpt-plan/response/v1", StreamAssemblerID: "chatgpt-plan/stream/v1", ProcessIdentityImpact: textbehavior.ProcessIdentityUnaffected,
-				}, capabilitydriver.ChatGPTPlanTextBehaviorRequestSerializer, capabilitydriver.ChatGPTPlanTextBehaviorNonStreamParser, capabilitydriver.ChatGPTPlanTextBehaviorStreamAssembler)
-				if err != nil {
-					t.Fatal(err)
-				}
-				mapped, err := driver.MapRequest(target, &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hello"}}}, nil, stream, adapter)
-				if err != nil {
-					t.Fatal(err)
-				}
-				mapped, err = mapped.WithTextBehavior(adapter)
-				if err != nil {
-					t.Fatal(err)
+				req := &nimillm.TextRequest{
+					Messages: []nimillm.TextMessage{{
+						Role:  nimillm.TextMessageRoleUser,
+						Parts: []nimillm.TextContentPart{{Kind: nimillm.TextContentPartKindText, Text: "hello"}},
+					}},
 				}
 				logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 				backend, err := runtimepersistence.Open(logger, filepath.Join(t.TempDir(), "state.json"))
@@ -88,18 +76,31 @@ func TestTextObservationExcludesPreDispatchAccountAdmission(t *testing.T) {
 				from := time.Now().Add(-time.Second)
 				ctx := aitelemetry.WithInvocation(context.Background(), owner, aitelemetry.Facts{AccountID: "account-a", OperationID: "text-op", Source: aitelemetry.Source{Kind: "app", ID: "app", ParentID: "text-op", ParentKind: "scenario"}, Capability: "text.generate", Route: runtimev1.DesktopAIExecutionRoute_DESKTOP_AI_EXECUTION_ROUTE_CLOUD})
 				host := NewProviderTextHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true}), auditlog.New(16, 16), true)
-				audit := TextDispatchAudit{AccountID: "account-a", AppID: "app", CapabilityContract: "text.generate", Provider: target.Provider(), ProviderModelID: target.ProviderModelID(), ConnectorID: record.ConnectorID}
-				var result capabilitydriver.CloudTextTransportResponse
+				audit := TextDispatchAudit{
+					AccountID: "account-a", AppID: "app", CapabilityContract: "text.generate",
+					Provider: target.Provider(), ProviderModelID: target.ProviderModelID(),
+					WireDialect: target.WireDialect(), ConnectorID: record.ConnectorID,
+				}
+				var usage *runtimev1.UsageStats
 				if stream {
-					result, err = host.StreamText(ctx, record, target, mapped, func(textbehavior.OrderedDelta) error { return nil }, audit)
+					err = host.StreamText(ctx, record, target, req, nil, nimillm.TextStreamEmitterFunc(func(delta nimillm.TextStreamDelta) error {
+						if delta.Usage != nil {
+							usage = delta.Usage
+						}
+						return nil
+					}), audit)
 				} else {
-					result, err = host.ExecuteText(ctx, record, target, mapped, audit)
+					var resp *nimillm.TextResponse
+					resp, err = host.ExecuteText(ctx, record, target, req, nil, audit)
+					if resp != nil {
+						usage = resp.Usage
+					}
 				}
 				want := int64(0)
 				if outcome == "response dispatched" {
 					want = 1
-					if err != nil || result.Usage.GetInputTokens() != 3 || result.Usage.GetOutputTokens() != 4 {
-						t.Fatalf("real Responses result = %+v, error = %v", result, err)
+					if err != nil || usage.GetInputTokens() != 3 || usage.GetOutputTokens() != 4 {
+						t.Fatalf("real Responses usage = %+v, error = %v", usage, err)
 					}
 				} else if err == nil {
 					t.Fatal("account-model admission unexpectedly succeeded")

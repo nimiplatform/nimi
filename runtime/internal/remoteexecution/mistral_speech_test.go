@@ -13,10 +13,8 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestMistralNativeSpeechStreamUsesFrozenAdapterThroughExecutionHost(t *testing.T) {
@@ -45,25 +43,27 @@ func TestMistralNativeSpeechStreamUsesFrozenAdapterThroughExecutionHost(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := structpb.NewStruct(map[string]any{"provider": "mistral", "providerModelId": capabilitydriver.MistralVoxtralTTS3, "remoteModelCatalogId": "catalog-voxtral3"})
-	driver, target, err := capabilitydriver.NewProductionCloudMediaRegistry().Resolve(capabilitydriver.Identity{ImplementationID: "cloud.audio.synthesize.mistral", DriverID: "nimi.runtime.driver.mistral", DriverDialect: "provider/media-v1"}, raw, "audio.synthesize")
-	if err != nil {
-		t.Fatal(err)
+	const mistralVoxtralTTS3 = "voxtral-mini-tts-3-0"
+	target := CloudDialectTarget{
+		ProviderID: "mistral",
+		ModelID:    mistralVoxtralTTS3,
+		Dialect:    nimillm.DialectMistralTTS,
+		Capability: "audio.synthesize",
 	}
-	request := &runtimev1.SubmitScenarioJobRequest{ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE, Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechSynthesize{SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{Text: "你好", AudioFormat: "mp3", VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: "voice_3142"}}}}}}
-	mapped, err := driver.MapRequest(target, request, nil, capabilitydriver.CloudMediaStreamNative)
-	if err != nil {
-		t.Fatal(err)
+	req := &nimillm.SpeechRequest{
+		Text:        "你好",
+		AudioFormat: "mp3",
+		VoiceRef:    "voice_3142",
 	}
 	host := NewProviderMediaHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{AllowLoopbackEndpoint: true}), auditlog.New(16, 16), true)
 	var received []byte
-	result, err := host.StreamSpeech(context.Background(), record, target, mapped, func(chunk capabilitydriver.CloudMediaStreamChunk) error {
+	result, err := host.StreamSpeech(context.Background(), record, target, req, nil, func(chunk MediaStreamChunk) error {
 		if chunk.MIMEType != "audio/mpeg" || chunk.SampleRateHz != 24000 {
 			t.Error("native audio facts lost")
 		}
 		received = append(received, chunk.Bytes...)
 		return nil
-	}, MediaDispatchAudit{AppID: "app", AccountID: "account-a", TraceID: "mistral-stream", CapabilityContract: "audio.synthesize", ImplementationID: "cloud.audio.synthesize.mistral", DriverID: "nimi.runtime.driver.mistral", DriverDialect: "provider/media-v1", ConnectorID: record.ConnectorID, Provider: "mistral", ProviderModelID: capabilitydriver.MistralVoxtralTTS3, RemoteModelCatalogID: "catalog-voxtral3"})
+	}, MediaDispatchAudit{AppID: "app", AccountID: "account-a", TraceID: "mistral-stream", CapabilityContract: "audio.synthesize", ImplementationID: "cloud.audio.synthesize.mistral", DriverID: "nimi.runtime.driver.mistral", DriverDialect: nimillm.DialectMistralTTS, ConnectorID: record.ConnectorID, Provider: "mistral", ProviderModelID: mistralVoxtralTTS3, WireDialect: nimillm.DialectMistralTTS})
 	if err != nil || !result.Streamed || !bytes.Equal(received, audio) || result.Usage.GetInputTokens() != 1 || result.FinishReason != runtimev1.FinishReason_FINISH_REASON_STOP {
 		t.Fatalf("host native stream %+v %v", result, err)
 	}

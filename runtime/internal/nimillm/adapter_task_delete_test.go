@@ -8,6 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 )
 
 func TestAlibabaTaskCancellationRequiresTerminalConfirmation(t *testing.T) {
@@ -50,7 +52,7 @@ func TestAlibabaTaskCancellationRequiresTerminalConfirmation(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			outcome, err := DeleteProviderAsyncTask(context.Background(), AdapterAlibabaNative, "task-1", MediaAdapterConfig{
+			outcome, err := DeleteProviderAsyncTask(context.Background(), DialectDashScopeVideo, "task-1", MediaAdapterConfig{
 				BaseURL: server.URL + "/compatible-mode/v1", APIKey: "scoped-secret", AllowLoopbackEndpoint: true,
 			})
 			if outcome != tc.outcome || (err != nil) != tc.wantErr || posts != 1 || gets > 1 {
@@ -63,7 +65,7 @@ func TestAlibabaTaskCancellationRequiresTerminalConfirmation(t *testing.T) {
 func TestAlibabaTaskCancellationTransportFailure(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	server.Close()
-	outcome, err := DeleteProviderAsyncTask(context.Background(), AdapterAlibabaNative, "task-1", MediaAdapterConfig{BaseURL: server.URL, AllowLoopbackEndpoint: true})
+	outcome, err := DeleteProviderAsyncTask(context.Background(), DialectDashScopeVideo, "task-1", MediaAdapterConfig{BaseURL: server.URL, AllowLoopbackEndpoint: true})
 	if outcome != ProviderTaskCleanupFailed || err == nil {
 		t.Fatalf("outcome=%s err=%v", outcome, err)
 	}
@@ -94,13 +96,23 @@ func TestAlibabaObservationDeadlineDoesNotCancelTaskAndExplicitStopRequiresProof
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(loopbackProviderTestContext(context.Background()), 100*time.Millisecond)
 	defer cancel()
-	receipt := &NativeTaskReceipt{Version: 1, Adapter: AdapterAlibabaNative, TaskID: "task-1", QueryPathTemplate: "/api/v1/tasks/{task_id}", Artifact: BinaryArtifact("video/mp4", nil, nil)}
-	cfg := MediaAdapterConfig{BaseURL: server.URL, APIKey: "key", AllowLoopbackEndpoint: true}
-	_, terminal, err := ObserveNativeTask(ctx, cfg, receipt)
-	if err == nil || terminal || cancels.Load() != 0 || polls.Load() != 1 {
-		t.Fatalf("observation timeout stopped remote task: err=%v terminal=%v cancels=%d polls=%d", err, terminal, cancels.Load(), polls.Load())
+	receipt := &AsyncTaskReceipt{
+		Version:           AsyncTaskReceiptVersion,
+		DialectID:         DialectDashScopeVideo,
+		Capability:        aicapabilities.VideoGenerate,
+		TaskID:            "task-1",
+		QueryPathTemplate: "/api/v1/tasks/{task_id}",
+		EndpointOrigin:    server.URL,
+		BindingOwner:      "dashscope",
+		ExpectedMIME:      "video/mp4",
 	}
-	outcome, err := DeleteProviderAsyncTask(context.Background(), AdapterAlibabaNative, "task-1", cfg)
+	target := DialectTarget{Provider: "dashscope", ModelID: "wan2.7-t2v", Endpoint: server.URL, APIKey: "key", AllowLoopback: true}
+	state, _, err := NewDashScopeVideoDialect().ObserveTask(ctx, target, receipt)
+	if err == nil || state.IsTerminal() || cancels.Load() != 0 || polls.Load() != 1 {
+		t.Fatalf("observation timeout stopped remote task: err=%v state=%v cancels=%d polls=%d", err, state, cancels.Load(), polls.Load())
+	}
+	cfg := MediaAdapterConfig{BaseURL: server.URL, APIKey: "key", AllowLoopbackEndpoint: true}
+	outcome, err := DeleteProviderAsyncTask(context.Background(), DialectDashScopeVideo, "task-1", cfg)
 	if err != nil || outcome != ProviderTaskCleanupCanceled || cancels.Load() != 1 || polls.Load() != 2 {
 		t.Fatalf("explicit stop proof: %v %v", outcome, err)
 	}

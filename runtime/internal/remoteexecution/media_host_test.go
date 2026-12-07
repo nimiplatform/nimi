@@ -2,7 +2,6 @@ package remoteexecution
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,27 +12,37 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
-func TestOriginalNativeModelMismatchFailsBeforeCredentialAccess(t *testing.T) {
-	raw, _ := structpb.NewStruct(map[string]any{"provider": "volcengine", "providerModelId": capabilitydriver.Seedance25VideoModel, "remoteModelCatalogId": "catalog-seedance"})
-	_, target, err := capabilitydriver.NewProductionCloudMediaRegistry().Resolve(capabilitydriver.Identity{ImplementationID: "cloud.video.generate.volcengine", DriverID: "nimi.runtime.driver.volcengine", DriverDialect: "provider/media-v1"}, raw, "video.generate")
-	if err != nil {
-		t.Fatal(err)
+func TestOriginalAsyncDialectMismatchFailsBeforeCredentialAccess(t *testing.T) {
+	target := CloudDialectTarget{
+		ProviderID: "volcengine",
+		ModelID:    "doubao-seedance-2-5-260328",
+		Dialect:    nimillm.DialectVolcengineArkVideo,
+		Capability: aicapabilities.VideoGenerate,
 	}
 	// No Connector store exists: neither observation nor cancellation may open
-	// credentials for a receipt belonging to another exact model.
+	// credentials for a receipt belonging to another wire dialect.
 	host := NewProviderMediaHost(nil, nil, auditlog.New(16, 16), true)
-	receipt := &nimillm.NativeTaskReceipt{Version: 1, Adapter: nimillm.AdapterBytedanceARKTask, TaskID: "original", Model: capabilitydriver.Seedance20VideoModel, QueryPathTemplate: "/contents/generations/tasks/{task_id}", Artifact: &runtimev1.ScenarioArtifact{ArtifactId: "output", MimeType: "video/mp4"}}
-	dispatch := MediaDispatchAudit{AppID: "app", AccountID: "account", TraceID: "trace-model-mismatch", Provider: "volcengine", CapabilityContract: "video.generate"}
-	_, _, err = host.ObserveNativeTask(context.Background(), connector.ConnectorRecord{}, target, receipt, dispatch)
+	receipt := &nimillm.AsyncTaskReceipt{
+		Version:           nimillm.AsyncTaskReceiptVersion,
+		DialectID:         nimillm.DialectDashScopeVideo,
+		Capability:        aicapabilities.VideoGenerate,
+		TaskID:            "original",
+		QueryPathTemplate: "/api/v1/tasks/{task_id}",
+		EndpointOrigin:    "https://ark.cn-beijing.volces.com",
+		BindingOwner:      "volcengine",
+		ExpectedMIME:      "video/mp4",
+	}
+	dispatch := MediaDispatchAudit{AppID: "app", AccountID: "account", TraceID: "trace-dialect-mismatch", Provider: "volcengine", CapabilityContract: aicapabilities.VideoGenerate}
+	_, _, err := host.ObserveNativeTask(context.Background(), connector.ConnectorRecord{}, target, receipt, dispatch)
 	if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
 		t.Fatalf("observation mismatch: %v", err)
 	}
@@ -46,15 +55,9 @@ func TestOriginalNativeModelMismatchFailsBeforeCredentialAccess(t *testing.T) {
 func TestProviderMediaHostAuditsActualAlibabaCleanupOutcome(t *testing.T) {
 	for _, outcome := range []string{"confirmed_canceled", "not_cancelable"} {
 		t.Run(outcome, func(t *testing.T) {
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
 			var polls, cancels atomic.Int32
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch {
-				case r.Method == http.MethodPost && r.URL.Path == "/api/v1/services/aigc/video-generation/video-synthesis":
-					if _, err := fmt.Fprint(w, `{"output":{"task_id":"private-task","task_status":"PENDING"}}`); err != nil {
-						t.Errorf("write submitted task: %v", err)
-					}
 				case r.Method == http.MethodGet && r.URL.Path == "/api/v1/tasks/private-task":
 					polls.Add(1)
 					if cancels.Load() == 0 {
@@ -88,19 +91,11 @@ func TestProviderMediaHostAuditsActualAlibabaCleanupOutcome(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			raw, _ := structpb.NewStruct(map[string]any{"provider": "dashscope", "providerModelId": "wan2.7-t2v", "remoteModelCatalogId": "catalog-wan"})
-			driver, target, err := capabilitydriver.NewProductionCloudMediaRegistry().Resolve(capabilitydriver.Identity{
-				ImplementationID: "cloud.video.generate.dashscope", DriverID: "nimi.runtime.driver.dashscope", DriverDialect: "provider/media-v1",
-			}, raw, "video.generate")
-			if err != nil {
-				t.Fatal(err)
-			}
-			mapped, err := driver.MapRequest(target, &runtimev1.SubmitScenarioJobRequest{
-				ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE,
-				Spec:         &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_VideoGenerate{VideoGenerate: &runtimev1.VideoGenerateScenarioSpec{Mode: runtimev1.VideoMode_VIDEO_MODE_T2V, Prompt: "A boat"}}},
-			}, nil, capabilitydriver.CloudMediaStreamNone)
-			if err != nil {
-				t.Fatal(err)
+			target := CloudDialectTarget{
+				ProviderID: "dashscope",
+				ModelID:    "wan2.7-t2v",
+				Dialect:    nimillm.DialectDashScopeVideo,
+				Capability: "video.generate",
 			}
 			audit := auditlog.New(16, 16)
 			host := NewProviderMediaHost(store, nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true}), audit, true)
@@ -109,17 +104,31 @@ func TestProviderMediaHostAuditsActualAlibabaCleanupOutcome(t *testing.T) {
 				t.Fatal(err)
 			}
 			captured.CredentialCustodyRef = ref
-			var receipt *nimillm.NativeTaskReceipt
-			ctx = nimillm.WithNativeTaskPublisher(WithAsyncJob(ctx), func(r *nimillm.NativeTaskReceipt) error { receipt = nimillm.CloneNativeTaskReceipt(r); return nil })
-			dispatch := MediaDispatchAudit{AppID: "app", AccountID: "account-a", TraceID: "trace-cleanup", Provider: "dashscope", CapabilityContract: "video.generate"}
-			_, err = host.ExecuteMedia(ctx, captured, target, mapped, dispatch)
-			if !errors.Is(err, nimillm.ErrNativeTaskYielded) || polls.Load() != 0 || cancels.Load() != 0 {
-				t.Fatalf("create handoff: %v", err)
+			receipt := &nimillm.AsyncTaskReceipt{
+				Version:           nimillm.AsyncTaskReceiptVersion,
+				DialectID:         nimillm.DialectDashScopeVideo,
+				Capability:        aicapabilities.VideoGenerate,
+				TaskID:            "private-task",
+				QueryPathTemplate: "/api/v1/tasks/{task_id}",
+				EndpointOrigin:    server.URL,
+				BindingOwner:      record.ConnectorID,
+				ExpectedMIME:      "video/mp4",
+				Extra:             map[string]string{nimillm.ReceiptExtraConnectorID: record.ConnectorID},
 			}
-			cancel()
+			dispatch := MediaDispatchAudit{
+				AppID: "app", AccountID: "account-a", TraceID: "trace-cleanup",
+				Provider: "dashscope", ProviderModelID: "wan2.7-t2v",
+				WireDialect: nimillm.DialectDashScopeVideo, CapabilityContract: "video.generate",
+			}
 			actual, err := host.StopNativeTask(WithAsyncJob(context.Background()), captured, target, receipt, dispatch)
 			if string(actual) != outcome || cancels.Load() != 1 {
 				t.Fatalf("explicit stop: %s %v count=%d", actual, err, cancels.Load())
+			}
+			if outcome == "confirmed_canceled" && polls.Load() != 1 {
+				t.Fatalf("confirmed cancellation did not poll task status: polls=%d", polls.Load())
+			}
+			if outcome == "not_cancelable" && polls.Load() != 0 {
+				t.Fatalf("non-cancelable task polled unnecessarily: polls=%d", polls.Load())
 			}
 
 			events, err := audit.ListEvents(&runtimev1.ListAuditEventsRequest{})
@@ -180,22 +189,22 @@ func TestProviderMediaHostOpensCredentialOnlyInsideDispatch(t *testing.T) {
 	secrets.reads = 0
 	secrets.mu.Unlock()
 
-	driver, target, mapped := remoteMediaHostDriverInput(t)
+	target, req := remoteMediaHostSpeechInput()
 	audit := auditlog.New(16, 16)
 	transport := nimillm.NewCloudProvider(nimillm.CloudConfig{HTTPTimeout: time.Second, AllowLoopbackEndpoint: true})
 	host := NewProviderMediaHost(store, transport, audit, true)
-	response, err := host.ExecuteMedia(context.Background(), record, target, mapped, MediaDispatchAudit{
+	response, err := host.ExecuteSpeech(context.Background(), record, target, req, nil, MediaDispatchAudit{
 		AppID: "app", AccountID: "account-a", TraceID: "trace-media", CapabilityContract: "audio.synthesize",
-		ImplementationID: "cloud.audio.openai", DriverID: "driver.openai", DriverDialect: "provider/media-v1",
-		ConnectorID: record.ConnectorID, Provider: "openai", ProviderModelID: "tts-1", RemoteModelCatalogID: "catalog-tts-1",
+		ImplementationID: "cloud.audio.openai", DriverID: "driver.openai", DriverDialect: nimillm.DialectOpenAIAudioSpeech,
+		ConnectorID: record.ConnectorID, Provider: "openai", ProviderModelID: "tts-1", WireDialect: nimillm.DialectOpenAIAudioSpeech,
 	})
 	if err != nil {
-		t.Fatalf("ExecuteMedia: %v", err)
+		t.Fatalf("ExecuteSpeech: %v", err)
 	}
-	result, err := driver.NormalizeResponse(response)
-	if err != nil || len(result.Artifacts) != 1 || len(result.Artifacts[0].GetBytes()) != 0 ||
-		string(result.ArtifactBodies[result.Artifacts[0].GetArtifactId()].BoundedBytes()) != string(mp3) {
-		t.Fatalf("NormalizeResponse=%+v err=%v", result, err)
+	defer capabilitydriver.CloseArtifactBodies(response.ArtifactBodies)
+	if len(response.Artifacts) != 1 || response.Artifacts[0].GetMimeType() != "audio/mpeg" ||
+		string(response.ArtifactBodies[response.Artifacts[0].GetArtifactId()].BoundedBytes()) != string(mp3) {
+		t.Fatalf("ExecuteSpeech response=%+v", response)
 	}
 	if authorization != "Bearer "+secret {
 		t.Fatalf("authorization=%q", authorization)
@@ -221,25 +230,16 @@ func TestProviderMediaHostOpensCredentialOnlyInsideDispatch(t *testing.T) {
 	}
 }
 
-func remoteMediaHostDriverInput(t *testing.T) (capabilitydriver.CloudMediaDriver, capabilitydriver.CloudMediaTarget, *capabilitydriver.CloudMediaMappedRequest) {
-	t.Helper()
-	rawTarget, _ := structpb.NewStruct(map[string]any{
-		"provider": "openai", "providerModelId": "tts-1", "remoteModelCatalogId": "catalog-tts-1",
-	})
-	driver, target, err := capabilitydriver.NewProductionCloudMediaRegistry().Resolve(capabilitydriver.Identity{
-		ImplementationID: "cloud.audio.openai", DriverID: "driver.openai", DriverDialect: "provider/media-v1",
-	}, rawTarget, "audio.synthesize")
-	if err != nil {
-		t.Fatal(err)
+func remoteMediaHostSpeechInput() (CloudDialectTarget, *nimillm.SpeechRequest) {
+	target := CloudDialectTarget{
+		ProviderID: "openai",
+		ModelID:    "tts-1",
+		Dialect:    nimillm.DialectOpenAIAudioSpeech,
+		Capability: "audio.synthesize",
 	}
-	mapped, err := driver.MapRequest(target, &runtimev1.SubmitScenarioJobRequest{
-		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE,
-		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechSynthesize{SpeechSynthesize: &runtimev1.SpeechSynthesizeScenarioSpec{
-			Text: "hello", VoiceRef: &runtimev1.VoiceReference{Kind: runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET, Reference: &runtimev1.VoiceReference_PresetVoiceId{PresetVoiceId: "alloy"}},
-		}}},
-	}, nil, capabilitydriver.CloudMediaStreamNone)
-	if err != nil {
-		t.Fatal(err)
+	req := &nimillm.SpeechRequest{
+		Text:     "hello",
+		VoiceRef: "alloy",
 	}
-	return driver, target, mapped
+	return target, req
 }

@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc/codes"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/endpointsec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/providerregistry"
 )
@@ -56,6 +57,7 @@ func (p *CloudProvider) ProbeConnector(ctx context.Context, providerID string, e
 	if p == nil {
 		return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}
+	ctx = WithOutboundTransportProvider(ctx, p)
 	if strings.TrimSpace(providerID) == "spaitial" {
 		return p.probeSpaitialConnector(ctx, endpoint, apiKey)
 	}
@@ -80,6 +82,20 @@ func (p *CloudProvider) ProbeConnector(ctx context.Context, providerID string, e
 	if strings.TrimSpace(providerID) == "minimax" {
 		return p.probeMiniMaxConnector(ctx, endpoint, apiKey, headers)
 	}
+	if id := strings.TrimSpace(providerID); id == "kling" || id == "pika" || id == "runway" {
+		effectiveEndpoint := strings.TrimSpace(endpoint)
+		if effectiveEndpoint == "" {
+			if rec, ok := providerregistry.Lookup(id); ok {
+				effectiveEndpoint = strings.TrimSpace(rec.DefaultEndpoint)
+			}
+		}
+		sharedOutbound := p.outboundTransportFor(p.allowLoopbackEndpoint)
+		backend := probeBackendFromTemplate("cloud-"+id, p.backends[id], effectiveEndpoint, apiKey, headers, p.probeTimeout(), p.allowLoopbackEndpoint, sharedOutbound)
+		if backend == nil {
+			return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+		}
+		return backend.ProbeConnector(ctx)
+	}
 	if strings.TrimSpace(providerID) == "volcengine_openspeech" {
 		return grpcerr.WithReasonCodeOptions(codes.Unimplemented, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED, grpcerr.ReasonOptions{Message: "OpenSpeech does not document a read-only connection check for its speech API Key. Verify the key with an explicitly requested speech task; IAM control APIs use separate credentials", ActionHint: "verify_openspeech_with_explicit_speech_task"})
 	}
@@ -88,6 +104,70 @@ func (p *CloudProvider) ProbeConnector(ctx context.Context, providerID string, e
 		return err
 	}
 	return backend.ProbeConnector(ctx)
+}
+
+// DiscoverConnectorModels performs explicit Live Discovery (`ListConnectorModels`
+// LIVE mode) against the connector's configured endpoint using the secured
+// pooled proxy-aware endpointsec OutboundTransport with cross-host redirect
+// protection, strictly honoring the Catalog-declared DiscoverySpec.
+func (p *CloudProvider) DiscoverConnectorModels(ctx context.Context, providerID string, endpoint string, apiKey string, headers map[string]string, spec DiscoverySpec) ([]ProbeModel, error) {
+	if p == nil {
+		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	canonicalProviderID := normalizeProbeProviderToken(providerID)
+	if canonicalProviderID == "" {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	}
+	record, ok := providerregistry.Lookup(canonicalProviderID)
+	if !ok || record.RuntimePlane != "remote" {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	}
+	discoveryTransport := strings.ToLower(strings.TrimSpace(spec.Transport))
+	discoveryPath := strings.TrimSpace(spec.Path)
+	if record.DiscoveryCacheTTLSeconds <= 0 || discoveryTransport == "" || discoveryTransport == "none" || discoveryPath == "" {
+		return nil, grpcerr.WithReasonCodeOptions(
+			codes.Unimplemented,
+			runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED,
+			grpcerr.ReasonOptions{
+				Message:    "provider does not support live model discovery",
+				ActionHint: "use_snapshot_catalog_or_direct_model_id",
+			},
+		)
+	}
+	effectiveEndpoint := strings.TrimSpace(endpoint)
+	if effectiveEndpoint == "" {
+		effectiveEndpoint = strings.TrimSpace(record.DefaultEndpoint)
+	}
+	if effectiveEndpoint == "" {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
+	}
+	if canonicalProviderID == "azure" {
+		normalized, err := AzureOpenAIEndpoint(effectiveEndpoint)
+		if err != nil {
+			return nil, err
+		}
+		effectiveEndpoint = normalized
+	}
+	sharedOutbound := p.outboundTransportFor(p.allowLoopbackEndpoint)
+	if err := validateProviderEndpointWithOutbound(ctx, effectiveEndpoint, p.allowLoopbackEndpoint, sharedOutbound); err != nil {
+		return nil, err
+	}
+	template := p.backends[canonicalProviderID]
+	backend := probeBackendFromTemplate("cloud-"+canonicalProviderID, template, effectiveEndpoint, apiKey, headers, p.probeTimeout(), p.allowLoopbackEndpoint, sharedOutbound)
+	if backend == nil {
+		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	backend = backend.WithDiscoverySpec(DiscoverySpec{
+		Transport: discoveryTransport,
+		Path:      discoveryPath,
+	})
+	if canonicalProviderID == "azure" {
+		backend.azureOpenAI = true
+	}
+	if canonicalProviderID == "groq" {
+		backend.groqOpenAI = true
+	}
+	return backend.ListModels(ctx)
 }
 
 func normalizeProbeProviderToken(raw string) string {
@@ -110,9 +190,16 @@ func (p *CloudProvider) ResolveProbeBackend(providerID string, endpoint string, 
 
 	template := p.backends[canonicalProviderID]
 	backendName := "cloud-" + canonicalProviderID
-	backend := probeBackendFromTemplate(backendName, template, endpoint, apiKey, headers, p.probeTimeout(), p.allowLoopbackEndpoint)
+	sharedOutbound := p.outboundTransportFor(p.allowLoopbackEndpoint)
+	backend := probeBackendFromTemplate(backendName, template, endpoint, apiKey, headers, p.probeTimeout(), p.allowLoopbackEndpoint, sharedOutbound)
 	if backend == nil {
 		return nil, "", grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	if canonicalProviderID == "azure" {
+		backend.azureOpenAI = true
+	}
+	if canonicalProviderID == "groq" {
+		backend.groqOpenAI = true
 	}
 	return backend, canonicalProviderID, nil
 }
@@ -124,7 +211,7 @@ func (p *CloudProvider) probeTimeout() time.Duration {
 	return defaultHTTPTimeout
 }
 
-func probeBackendFromTemplate(name string, template *Backend, endpoint string, apiKey string, headers map[string]string, timeout time.Duration, allowLoopback bool) *Backend {
+func probeBackendFromTemplate(name string, template *Backend, endpoint string, apiKey string, headers map[string]string, timeout time.Duration, allowLoopback bool, sharedOutbound *endpointsec.OutboundTransport) *Backend {
 	normalizedEndpoint := strings.TrimSpace(endpoint)
 	normalizedAPIKey := strings.TrimSpace(apiKey)
 	if template != nil {
@@ -136,5 +223,5 @@ func probeBackendFromTemplate(name string, template *Backend, endpoint string, a
 	if normalizedEndpoint == "" {
 		return nil
 	}
-	return NewSecuredBackendWithHeaders(name, normalizedEndpoint, normalizedAPIKey, headers, timeout, allowLoopback)
+	return newSecuredBackendWithOutbound(name, normalizedEndpoint, normalizedAPIKey, headers, timeout, allowLoopback, sharedOutbound)
 }

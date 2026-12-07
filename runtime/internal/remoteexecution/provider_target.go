@@ -14,7 +14,6 @@ import (
 type providerTargetIdentity interface {
 	Provider() string
 	ProviderModelID() string
-	RemoteModelCatalogID() string
 }
 
 // @nimi-authority: definition.nimi.runtime.security-core.ownership-authorization-plane
@@ -44,16 +43,24 @@ func requestScopedProviderTarget(
 	if connectorRecord.Status != runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
 	}
+	explicitBinding := ""
+	if withBinding, ok := target.(interface{ ProviderBindingID() string }); ok {
+		explicitBinding = strings.TrimSpace(withBinding.ProviderBindingID())
+	}
+	wireDialect := ""
+	if withDialect, ok := target.(interface{ WireDialect() string }); ok {
+		wireDialect = strings.TrimSpace(withDialect.WireDialect())
+	}
 	azureDeployment := ""
 	bedrockInvocation := ""
 	if connectorRecord.Provider == "azure" {
-		azureDeployment = connector.AzureDeploymentForModel(connectorRecord.AzureDeployments, target.ProviderModelID())
+		azureDeployment = explicitBinding
 		if azureDeployment == "" {
 			return nil, connector.AzureDeploymentRequiredError()
 		}
 	}
 	if connectorRecord.Provider == "bedrock" {
-		bedrockInvocation = connector.BedrockInvocationForModel(connectorRecord.BedrockInvocations, target.ProviderModelID())
+		bedrockInvocation = explicitBinding
 		if bedrockInvocation == "" {
 			return nil, connector.BedrockInvocationRequiredError()
 		}
@@ -121,7 +128,8 @@ func requestScopedProviderTarget(
 		SVGAuthorModelID:         author,
 		ProviderType:             target.Provider(),
 		ProviderModelID:          target.ProviderModelID(),
-		RemoteModelCatalogID:     target.RemoteModelCatalogID(),
+		WireDialect:              wireDialect,
+		ProviderBindingID:        explicitBinding,
 		ConnectorID:              connectorRecord.ConnectorID,
 		Endpoint:                 endpoint,
 		APIKey:                   credential.APIKey,

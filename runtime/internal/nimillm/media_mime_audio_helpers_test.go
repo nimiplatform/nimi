@@ -10,7 +10,7 @@ func TestResolveImageArtifactMIMEFollowsReturnedBytes(t *testing.T) {
 	jpeg := []byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00}
 	png := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0x00, 0x00, 0x00, 0x0d}
 	webp := []byte{'R', 'I', 'F', 'F', 0x10, 0x00, 0x00, 0x00, 'W', 'E', 'B', 'P', 'V', 'P', '8', ' '}
-	transport := &runtimev1.ImageGenerateScenarioSpec{Prompt: "apple", ResponseFormat: "b64_json"}
+	transport := &runtimev1.ImageGenerateScenarioSpec{Prompt: "apple", OutputFormat: "png"}
 	for name, tc := range map[string]struct {
 		spec    *runtimev1.ImageGenerateScenarioSpec
 		payload []byte

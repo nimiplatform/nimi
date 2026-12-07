@@ -51,12 +51,13 @@ type RemoteTarget struct {
 	APIKey                   string // decrypted API key
 	Headers                  map[string]string
 
-	ConnectorID          string // Runtime-owned connector identity for catalog-bound execution
-	RemoteModelCatalogID string // Runtime-owned remote catalog snapshot identity
-	ProviderModelID      string // executable provider model ID resolved from catalog binding
-	EndpointProfileID    string // endpoint profile identity resolved with the catalog binding
-	ConnectorSnapshotID  string // connector snapshot identity resolved with the catalog binding
-	InventorySnapshotID  string // inventory snapshot identity resolved with the catalog binding
+	ConnectorID         string // Runtime-owned connector identity for bound execution
+	ProviderModelID     string // executable provider model ID
+	WireDialect         string // L2 wire dialect identity (e.g. openai.responses, openai.images)
+	ProviderBindingID   string // optional provider-specific deployment/profile binding (Azure/Bedrock)
+	EndpointProfileID   string // endpoint profile identity resolved with the binding
+	ConnectorSnapshotID string // connector snapshot identity resolved with the binding
+	InventorySnapshotID string // inventory snapshot identity resolved with the binding
 
 	AllowLoopback bool // endpoint security policy for this target
 }

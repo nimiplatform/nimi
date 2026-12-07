@@ -2,7 +2,9 @@ package nimillm
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"sort"
@@ -18,10 +20,11 @@ import (
 
 // ProbeModel describes a model entry returned by provider model discovery.
 type ProbeModel struct {
-	ModelID      string
-	ModelLabel   string
-	Available    bool
-	Capabilities []string
+	ModelID             string
+	ModelLabel          string
+	Available           bool
+	Capabilities        []string
+	ContextWindowTokens *uint64
 }
 
 type openAIModelArchitecture struct {
@@ -31,14 +34,40 @@ type openAIModelArchitecture struct {
 }
 
 type openAIModelRecord struct {
-	ID           string                   `json:"id"`
-	Name         string                   `json:"name"`
-	DisplayName  string                   `json:"display_name"`
-	Architecture *openAIModelArchitecture `json:"architecture"`
+	ID            string                   `json:"id"`
+	Name          string                   `json:"name"`
+	DisplayName   string                   `json:"display_name"`
+	ContextLength uint64                   `json:"context_length"`
+	Architecture  *openAIModelArchitecture `json:"architecture"`
 }
 
+const maxDiscoveryPages = 5
+
 type openAIModelsResponse struct {
-	Data []openAIModelRecord `json:"data"`
+	Data    []openAIModelRecord `json:"data"`
+	HasMore bool                `json:"has_more"`
+	LastID  string              `json:"last_id"`
+}
+
+type cohereModelsResponse struct {
+	Models []struct {
+		Name          string `json:"name"`
+		DisplayName   string `json:"display_name"`
+		ContextLength uint64 `json:"context_length"`
+	} `json:"models"`
+	NextPageToken string `json:"next_page_token"`
+}
+
+type geminiModelsResponse struct {
+	Models []struct {
+		Name            string   `json:"name"`
+		DisplayName     string   `json:"displayName"`
+		InputTokenLimit uint64   `json:"inputTokenLimit"`
+		ContextLength   uint64   `json:"context_length"`
+		Supported       []string `json:"supportedGenerationMethods"`
+	} `json:"models"`
+	NextPageToken      string `json:"next_page_token"`
+	NextPageTokenCamel string `json:"nextPageToken"`
 }
 
 type anthropicModelsResponse struct {
@@ -47,6 +76,8 @@ type anthropicModelsResponse struct {
 		DisplayName string `json:"display_name"`
 		Type        string `json:"type"`
 	} `json:"data"`
+	HasMore bool   `json:"has_more"`
+	LastID  string `json:"last_id"`
 }
 
 type fireworksModelRecord struct {
@@ -63,7 +94,8 @@ type fireworksModelRecord struct {
 }
 
 type fireworksModelsResponse struct {
-	Models []fireworksModelRecord `json:"models"`
+	Models        []fireworksModelRecord `json:"models"`
+	NextPageToken string                 `json:"nextPageToken"`
 }
 
 // ProbeConnector checks authenticated provider reachability without hydrating inventory state.
@@ -105,8 +137,8 @@ func (b *Backend) ProbeConnector(ctx context.Context) error {
 	if b.supportsAnthropicMessages() {
 		return b.probeGET(ctx, "/v1/models")
 	}
-	if b.isGeminiOpenAICompatibleBackend() {
-		return b.probeGET(ctx, "/models")
+	if b.isGeminiBackend() {
+		return b.probeGeminiConnector(ctx)
 	}
 
 	paths := []string{"/v1/models", "/models"}
@@ -214,65 +246,431 @@ func (b *Backend) probeRunwayConnector(ctx context.Context) error {
 	return nil
 }
 
-// ListModels probes provider model discovery endpoints.
+// DiscoverySpec declares the exact Catalog-owned live model discovery
+// transport and path executed by Backend.ListModels.
+type DiscoverySpec struct {
+	Transport string
+	Path      string
+}
+
+func (b *Backend) resolveDiscoverySpec() (DiscoverySpec, error) {
+	if b == nil {
+		return DiscoverySpec{}, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	transport := strings.ToLower(strings.TrimSpace(b.discoveryTransport))
+	path := strings.TrimSpace(b.discoveryPath)
+	if transport == "" || transport == "none" || path == "" {
+		return DiscoverySpec{}, grpcerr.WithReasonCodeOptions(
+			codes.Unimplemented,
+			runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED,
+			grpcerr.ReasonOptions{
+				Message:    "provider does not support live model discovery",
+				ActionHint: "use_snapshot_catalog_or_direct_model_id",
+			},
+		)
+	}
+	return DiscoverySpec{Transport: transport, Path: path}, nil
+}
+
+func joinDiscoveryEndpoint(baseURL, discoveryPath string) string {
+	base := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	path := strings.TrimSpace(discoveryPath)
+	if base == "" {
+		return ""
+	}
+	if path == "" {
+		return base
+	}
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	if idx := strings.Index(path[1:], "/"); idx > 0 {
+		prefix := path[:idx+1]
+		if strings.HasSuffix(strings.ToLower(base), strings.ToLower(prefix)) {
+			return base + path[len(prefix):]
+		}
+	}
+	return base + path
+}
+
+// ListModels probes provider model discovery endpoints with bounded same-origin
+// pagination (up to maxDiscoveryPages pages), strictly honoring the provider's
+// Catalog-declared discovery transport and path.
 func (b *Backend) ListModels(ctx context.Context) ([]ProbeModel, error) {
 	if b == nil {
 		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}
-
-	if normalizeProbeProviderToken(strings.TrimPrefix(strings.TrimSpace(b.Name), "cloud-")) == "fireworks" {
-		models, err := b.listFireworksModels(ctx)
-		if err == nil {
-			return models, nil
-		}
-		if !shouldRetryModelListPath(err) {
-			return nil, err
-		}
+	spec, err := b.resolveDiscoverySpec()
+	if err != nil {
+		return nil, err
 	}
-	if b.supportsAnthropicMessages() {
-		var payload anthropicModelsResponse
-		if err := b.getJSON(ctx, "/v1/models", &payload); err != nil {
-			return nil, err
-		}
-		return mapAnthropicProbeModels(payload), nil
+	switch spec.Transport {
+	case "fireworks_models":
+		return b.listFireworksModels(ctx, spec.Path)
+	case "anthropic_models":
+		return b.listAnthropicModelsPaginated(ctx, spec.Path)
+	case "gemini_models":
+		return b.listGeminiModelsPaginated(ctx, spec.Path)
+	case "cohere_models":
+		return b.listCohereModelsPaginated(ctx, spec.Path)
+	case "openai_models":
+		return b.listOpenAIModelsPaginated(ctx, spec.Path)
+	default:
+		return nil, grpcerr.WithReasonCodeOptions(
+			codes.Unimplemented,
+			runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED,
+			grpcerr.ReasonOptions{
+				Message:    "provider does not support live model discovery",
+				ActionHint: "use_snapshot_catalog_or_direct_model_id",
+			},
+		)
 	}
-
-	paths := []string{"/v1/models", "/models"}
-	if b.azureOpenAI {
-		paths = []string{b.compatiblePath("/models")}
-	}
-	var lastErr error
-	for _, path := range paths {
-		var payload openAIModelsResponse
-		if err := b.getJSON(ctx, path, &payload); err != nil {
-			lastErr = err
-			if !shouldRetryModelListPath(err) {
-				return nil, err
-			}
-			continue
-		}
-		return mapProbeModels(payload), nil
-	}
-	if lastErr != nil {
-		return nil, lastErr
-	}
-	return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 }
 
-func (b *Backend) listFireworksModels(ctx context.Context) ([]ProbeModel, error) {
+func appendDiscoveryQueryParam(baseEndpoint, paramName, paramValue string) (string, error) {
+	parsed, err := url.Parse(strings.TrimSpace(baseEndpoint))
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return "", fmt.Errorf("invalid discovery endpoint URL")
+	}
+	q := parsed.Query()
+	q.Set(paramName, paramValue)
+	parsed.RawQuery = q.Encode()
+	return parsed.String(), nil
+}
+
+func mergeProbeModels(dst []ProbeModel, seen map[string]struct{}, page []ProbeModel) []ProbeModel {
+	for _, item := range page {
+		id := strings.TrimSpace(item.ModelID)
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		dst = append(dst, item)
+	}
+	return dst
+}
+
+func (b *Backend) probeQianfanConnector(ctx context.Context) error {
+	response, err := nativeMediaJSONRequest(ctx, b, http.MethodGet, resolveNativeV2Path(b.baseURL, "/models"), nil)
+	if err != nil {
+		return err
+	}
+	defer func(cleanup func() error) { _ = cleanup() }(response.Body.Close)
+	var out struct {
+		Data  *[]json.RawMessage `json:"data"`
+		Error json.RawMessage    `json:"error"`
+		Code  json.RawMessage    `json:"code"`
+	}
+	if err := DecodeResponseJSON(response, &out); err != nil {
+		return err
+	}
+	if out.Data == nil || len(out.Error) > 0 && string(out.Error) != "null" || len(out.Code) > 0 && string(out.Code) != "null" {
+		return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	return nil
+}
+
+func geminiNativeModelsEndpoint(baseURL string, discoveryPath string) string {
+	nativeBase := resolveGeminiNativeBaseURL(baseURL)
+	if nativeBase == "" {
+		return ""
+	}
+	path := strings.TrimSpace(discoveryPath)
+	if path == "" {
+		path = "/v1beta/models"
+	}
+	return joinDiscoveryEndpoint(nativeBase, path)
+}
+
+func (b *Backend) newGeminiNativeRequest(ctx context.Context, endpoint string) (*http.Request, error) {
+	request, err := b.newRequest(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Del("Authorization")
+	if key := strings.TrimSpace(b.apiKey); key != "" {
+		request.Header.Set("x-goog-api-key", key)
+	}
+	return request, nil
+}
+
+func (b *Backend) isGeminiBackend() bool {
+	if b == nil {
+		return false
+	}
+	return normalizeProbeProviderToken(strings.TrimPrefix(strings.TrimSpace(b.Name), "cloud-")) == "gemini"
+}
+
+func (b *Backend) probeGeminiConnector(ctx context.Context) error {
+	endpoint := geminiNativeModelsEndpoint(b.discoveryBaseURL(), "/v1beta/models")
+	if endpoint == "" {
+		return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	request, err := b.newGeminiNativeRequest(ctx, endpoint)
+	if err != nil {
+		return err
+	}
+	response, err := b.do(request)
+	if err != nil {
+		return MapProviderRequestError(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		_, mappedErr := providerHTTPErrorFromResponse(response, endpoint)
+		return mappedErr
+	}
+	_, _ = io.Copy(io.Discard, response.Body)
+	return nil
+}
+
+func (b *Backend) listGeminiModelsPaginated(ctx context.Context, discoveryPath string) ([]ProbeModel, error) {
+	baseEndpoint := geminiNativeModelsEndpoint(b.discoveryBaseURL(), discoveryPath)
+	if baseEndpoint == "" {
+		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+	}
+	var all []ProbeModel
+	seen := make(map[string]struct{})
+	seenTokens := make(map[string]struct{})
+	nextEndpoint := baseEndpoint
+	for page := 0; page < maxDiscoveryPages; page++ {
+		if err := validateDiscoverySameOriginURL(b.discoveryBaseURL(), nextEndpoint); err != nil {
+			return nil, grpcerr.WrapWithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN, err, grpcerr.ReasonOptions{
+				ActionHint: "check_provider_endpoint_or_connector_configuration",
+				Message:    "live discovery URL must match the configured connector origin",
+			})
+		}
+		request, err := b.newGeminiNativeRequest(ctx, nextEndpoint)
+		if err != nil {
+			return nil, err
+		}
+		response, err := b.doDiscovery(request)
+		if err != nil {
+			return nil, MapProviderRequestError(err)
+		}
+		if response.StatusCode >= 300 && response.StatusCode < 400 {
+			_ = response.Body.Close()
+			return nil, grpcerr.WithReasonCodeOptions(codes.PermissionDenied, runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN, grpcerr.ReasonOptions{
+				ActionHint: "check_provider_endpoint_or_connector_configuration",
+				Message:    "cross-host HTTP redirects are forbidden during live model discovery",
+			})
+		}
+		var payload geminiModelsResponse
+		decodeErr := DecodeResponseJSON(response, &payload)
+		_ = response.Body.Close()
+		if decodeErr != nil {
+			return nil, decodeErr
+		}
+		all = mergeProbeModels(all, seen, mapGeminiProbeModels(payload))
+		cursor := strings.TrimSpace(payload.NextPageTokenCamel)
+		if cursor == "" {
+			cursor = strings.TrimSpace(payload.NextPageToken)
+		}
+		if cursor == "" {
+			break
+		}
+		if _, dup := seenTokens[cursor]; dup {
+			break
+		}
+		seenTokens[cursor] = struct{}{}
+		nextEndpoint, err = appendDiscoveryQueryParam(baseEndpoint, "pageToken", cursor)
+		if err != nil {
+			break
+		}
+	}
+	return all, nil
+}
+
+func (b *Backend) listAnthropicModelsPaginated(ctx context.Context, discoveryPath string) ([]ProbeModel, error) {
+	baseEndpoint := joinDiscoveryEndpoint(b.discoveryBaseURL(), discoveryPath)
+	var all []ProbeModel
+	seen := make(map[string]struct{})
+	seenTokens := make(map[string]struct{})
+	nextEndpoint := baseEndpoint
+	for page := 0; page < maxDiscoveryPages; page++ {
+		var payload anthropicModelsResponse
+		if err := b.getJSONDiscoveryAbsolute(ctx, nextEndpoint, &payload); err != nil {
+			return nil, err
+		}
+		all = mergeProbeModels(all, seen, mapAnthropicProbeModels(payload))
+		cursor := strings.TrimSpace(payload.LastID)
+		if !payload.HasMore || cursor == "" {
+			break
+		}
+		if _, dup := seenTokens[cursor]; dup {
+			break
+		}
+		seenTokens[cursor] = struct{}{}
+		var err error
+		nextEndpoint, err = appendDiscoveryQueryParam(baseEndpoint, "after_id", cursor)
+		if err != nil {
+			break
+		}
+	}
+	return all, nil
+}
+
+func (b *Backend) listOpenAIModelsPaginated(ctx context.Context, discoveryPath string) ([]ProbeModel, error) {
+	baseEndpoint := joinDiscoveryEndpoint(b.discoveryBaseURL(), discoveryPath)
+	var all []ProbeModel
+	seen := make(map[string]struct{})
+	seenTokens := make(map[string]struct{})
+	nextEndpoint := baseEndpoint
+	for page := 0; page < maxDiscoveryPages; page++ {
+		var payload openAIModelsResponse
+		if err := b.getJSONDiscoveryAbsolute(ctx, nextEndpoint, &payload); err != nil {
+			return nil, err
+		}
+		all = mergeProbeModels(all, seen, mapOpenAIProbeModels(payload))
+		cursor := strings.TrimSpace(payload.LastID)
+		if !payload.HasMore || cursor == "" {
+			break
+		}
+		if _, dup := seenTokens[cursor]; dup {
+			break
+		}
+		seenTokens[cursor] = struct{}{}
+		var err error
+		nextEndpoint, err = appendDiscoveryQueryParam(baseEndpoint, "after", cursor)
+		if err != nil {
+			break
+		}
+	}
+	return all, nil
+}
+
+func (b *Backend) listCohereModelsPaginated(ctx context.Context, discoveryPath string) ([]ProbeModel, error) {
+	baseEndpoint := joinDiscoveryEndpoint(b.discoveryBaseURL(), discoveryPath)
+	var all []ProbeModel
+	seen := make(map[string]struct{})
+	seenTokens := make(map[string]struct{})
+	nextEndpoint := baseEndpoint
+	for page := 0; page < maxDiscoveryPages; page++ {
+		var payload cohereModelsResponse
+		if err := b.getJSONDiscoveryAbsolute(ctx, nextEndpoint, &payload); err != nil {
+			return nil, err
+		}
+		all = mergeProbeModels(all, seen, mapCohereProbeModels(payload))
+		cursor := strings.TrimSpace(payload.NextPageToken)
+		if cursor == "" {
+			break
+		}
+		if _, dup := seenTokens[cursor]; dup {
+			break
+		}
+		seenTokens[cursor] = struct{}{}
+		var err error
+		nextEndpoint, err = appendDiscoveryQueryParam(baseEndpoint, "page_token", cursor)
+		if err != nil {
+			break
+		}
+	}
+	return all, nil
+}
+
+func (b *Backend) listFireworksModels(ctx context.Context, discoveryPath string) ([]ProbeModel, error) {
 	if b == nil {
 		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}
-	modelsBaseURL, err := fireworksModelsBaseURL(b.baseURL)
+	modelsBaseURL, err := fireworksModelsBaseURL(b.discoveryBaseURL())
 	if err != nil {
 		return nil, fireworksModelDiscoveryError(err)
 	}
-	endpoint := strings.TrimSuffix(modelsBaseURL, "/") + "/v1/accounts/fireworks/models"
-	var payload fireworksModelsResponse
-	if err := b.getJSONAbsolute(ctx, endpoint, &payload); err != nil {
-		return nil, err
+	baseEndpoint := joinDiscoveryEndpoint(modelsBaseURL, discoveryPath)
+	var all []ProbeModel
+	seen := make(map[string]struct{})
+	seenTokens := make(map[string]struct{})
+	nextEndpoint := baseEndpoint
+	for page := 0; page < maxDiscoveryPages; page++ {
+		var payload fireworksModelsResponse
+		if err := b.getJSONDiscoveryAbsolute(ctx, nextEndpoint, &payload); err != nil {
+			return nil, err
+		}
+		all = mergeProbeModels(all, seen, mapFireworksProbeModels(payload))
+		token := strings.TrimSpace(payload.NextPageToken)
+		if token == "" {
+			break
+		}
+		if _, dup := seenTokens[token]; dup {
+			break
+		}
+		seenTokens[token] = struct{}{}
+		nextEndpoint, err = appendDiscoveryQueryParam(baseEndpoint, "pageToken", token)
+		if err != nil {
+			break
+		}
 	}
-	return mapFireworksProbeModels(payload), nil
+	return all, nil
+}
+
+func (b *Backend) getJSONDiscoveryAbsolute(ctx context.Context, endpoint string, responseBody any) error {
+	if err := validateDiscoverySameOriginURL(b.discoveryBaseURL(), endpoint); err != nil {
+		return grpcerr.WrapWithReasonCode(codes.PermissionDenied, runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN, err, grpcerr.ReasonOptions{
+			ActionHint: "check_provider_endpoint_or_connector_configuration",
+			Message:    "live discovery URL must match the configured connector origin",
+		})
+	}
+	request, err := b.newRequest(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return err
+	}
+	response, err := b.doDiscovery(request)
+	if err != nil {
+		return MapProviderRequestError(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode >= 300 && response.StatusCode < 400 {
+		return grpcerr.WithReasonCodeOptions(codes.PermissionDenied, runtimev1.ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN, grpcerr.ReasonOptions{
+			ActionHint: "check_provider_endpoint_or_connector_configuration",
+			Message:    "cross-host HTTP redirects are forbidden during live model discovery",
+		})
+	}
+	return DecodeResponseJSON(response, responseBody)
+}
+
+func (b *Backend) doDiscovery(request *http.Request) (*http.Response, error) {
+	if b == nil || b.client == nil {
+		return nil, fmt.Errorf("backend http client is unavailable")
+	}
+	client := httpClientWithOutboundGate(request.Context(), b.client)
+	baseCheck := client.CheckRedirect
+	client.CheckRedirect = func(next *http.Request, via []*http.Request) error {
+		if len(via) > 0 && !sameOriginURL(via[0].URL, next.URL) {
+			return http.ErrUseLastResponse
+		}
+		if len(via) >= 5 {
+			return http.ErrUseLastResponse
+		}
+		if baseCheck != nil {
+			return baseCheck(next, via)
+		}
+		return nil
+	}
+	return client.Do(request)
+}
+
+func validateDiscoverySameOriginURL(baseRaw, candidateRaw string) error {
+	baseURL, err := url.Parse(strings.TrimSpace(baseRaw))
+	if err != nil || baseURL.Scheme == "" || baseURL.Host == "" {
+		return fmt.Errorf("invalid base URL")
+	}
+	candidateURL, err := url.Parse(strings.TrimSpace(candidateRaw))
+	if err != nil || candidateURL.Scheme == "" || candidateURL.Host == "" {
+		return fmt.Errorf("invalid candidate URL")
+	}
+	if !sameOriginURL(baseURL, candidateURL) {
+		return fmt.Errorf("origin mismatch: %s vs %s", baseURL.Host, candidateURL.Host)
+	}
+	return nil
+}
+
+func sameOriginURL(a, b *url.URL) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host)
 }
 
 func fireworksModelDiscoveryError(err error) error {
@@ -298,7 +696,7 @@ func fireworksModelsBaseURL(baseURL string) (string, error) {
 	return parsed.Scheme + "://" + parsed.Host, nil
 }
 
-func mapProbeModels(payload openAIModelsResponse) []ProbeModel {
+func mapOpenAIProbeModels(payload openAIModelsResponse) []ProbeModel {
 	out := make([]ProbeModel, 0, len(payload.Data))
 	seen := make(map[string]struct{}, len(payload.Data))
 	for _, item := range payload.Data {
@@ -317,11 +715,82 @@ func mapProbeModels(payload openAIModelsResponse) []ProbeModel {
 		if modelLabel == "" {
 			modelLabel = modelID
 		}
+		var ctxWindow *uint64
+		if item.ContextLength > 0 {
+			v := item.ContextLength
+			ctxWindow = &v
+		}
 		out = append(out, ProbeModel{
-			ModelID:      modelID,
-			ModelLabel:   modelLabel,
-			Available:    true,
-			Capabilities: inferOpenAICompatibleProbeCapabilities(item),
+			ModelID:             modelID,
+			ModelLabel:          modelLabel,
+			Available:           true,
+			Capabilities:        inferOpenAICompatibleProbeCapabilities(item),
+			ContextWindowTokens: ctxWindow,
+		})
+	}
+	return out
+}
+
+func mapCohereProbeModels(payload cohereModelsResponse) []ProbeModel {
+	out := make([]ProbeModel, 0, len(payload.Models))
+	seen := make(map[string]struct{}, len(payload.Models))
+	for _, item := range payload.Models {
+		modelID := strings.TrimSpace(item.Name)
+		if modelID == "" {
+			continue
+		}
+		if _, exists := seen[modelID]; exists {
+			continue
+		}
+		seen[modelID] = struct{}{}
+		label := strings.TrimSpace(item.DisplayName)
+		if label == "" {
+			label = modelID
+		}
+		var ctxWindow *uint64
+		if item.ContextLength > 0 {
+			v := item.ContextLength
+			ctxWindow = &v
+		}
+		out = append(out, ProbeModel{
+			ModelID:             modelID,
+			ModelLabel:          label,
+			Available:           true,
+			ContextWindowTokens: ctxWindow,
+		})
+	}
+	return out
+}
+
+func mapGeminiProbeModels(payload geminiModelsResponse) []ProbeModel {
+	out := make([]ProbeModel, 0, len(payload.Models))
+	seen := make(map[string]struct{}, len(payload.Models))
+	for _, item := range payload.Models {
+		modelID := strings.TrimPrefix(strings.TrimSpace(item.Name), "models/")
+		if modelID == "" {
+			continue
+		}
+		if _, exists := seen[modelID]; exists {
+			continue
+		}
+		seen[modelID] = struct{}{}
+		label := strings.TrimSpace(item.DisplayName)
+		if label == "" {
+			label = modelID
+		}
+		var ctxWindow *uint64
+		if item.InputTokenLimit > 0 {
+			v := item.InputTokenLimit
+			ctxWindow = &v
+		} else if item.ContextLength > 0 {
+			v := item.ContextLength
+			ctxWindow = &v
+		}
+		out = append(out, ProbeModel{
+			ModelID:             modelID,
+			ModelLabel:          label,
+			Available:           true,
+			ContextWindowTokens: ctxWindow,
 		})
 	}
 	return out

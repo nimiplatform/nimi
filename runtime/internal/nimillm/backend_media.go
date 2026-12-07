@@ -4,23 +4,21 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"math"
 	"mime/multipart"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
+	"unicode/utf8"
 
 	"google.golang.org/grpc/codes"
-	"google.golang.org/protobuf/types/known/structpb"
+	"google.golang.org/protobuf/encoding/protojson"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
-	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 )
-
-const defaultProviderStreamReadBufferBytes = 16 * 1024
 
 func transcriptionUploadFilename(mimeType string) string {
 	switch strings.ToLower(strings.TrimSpace(mimeType)) {
@@ -41,79 +39,7 @@ func transcriptionUploadFilename(mimeType string) string {
 	}
 }
 
-// Embed sends an embeddings request.
-func (b *Backend) Embed(ctx context.Context, modelID string, inputs []string, dimensions *uint32) ([]*structpb.ListValue, *runtimev1.UsageStats, error) {
-	type embeddingsRequest struct {
-		Model      string   `json:"model"`
-		Input      []string `json:"input"`
-		Dimensions *uint32  `json:"dimensions,omitempty"`
-	}
-	type embeddingsResponse struct {
-		Data []struct {
-			Index     *int      `json:"index"`
-			Embedding []float64 `json:"embedding"`
-		} `json:"data"`
-		Usage *struct {
-			PromptTokens *int64 `json:"prompt_tokens"`
-			TotalTokens  *int64 `json:"total_tokens"`
-		} `json:"usage"`
-	}
-
-	reqInputs := make([]string, 0, len(inputs))
-	for _, input := range inputs {
-		trimmed := strings.TrimSpace(input)
-		if trimmed == "" {
-			continue
-		}
-		reqInputs = append(reqInputs, trimmed)
-	}
-	if len(reqInputs) == 0 {
-		return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	if dimensions != nil && *dimensions == 0 {
-		return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-
-	var respBody embeddingsResponse
-	if err := b.postJSON(ctx, b.compatiblePath("/embeddings"), embeddingsRequest{
-		Model:      b.requestModelID(modelID),
-		Input:      reqInputs,
-		Dimensions: dimensions,
-	}, &respBody); err != nil {
-		return nil, nil, err
-	}
-	if len(respBody.Data) == 0 || len(respBody.Data) != len(reqInputs) {
-		return nil, nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-	}
-
-	// Each item names the input it embeds; providers need not return them in
-	// input order. An item without an index keeps its position.
-	vectors := make([]*structpb.ListValue, len(respBody.Data))
-	for position, item := range respBody.Data {
-		index := position
-		if item.Index != nil {
-			index = *item.Index
-		}
-		if index < 0 || index >= len(vectors) || vectors[index] != nil {
-			return nil, nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-		}
-		values := make([]*structpb.Value, 0, len(item.Embedding))
-		for _, value := range item.Embedding {
-			values = append(values, structpb.NewNumberValue(value))
-		}
-		vectors[index] = &structpb.ListValue{Values: values}
-	}
-
-	// @nimi-authority: rule.nimi.runtime.ai-provider.embedding-output-contract
-	var usage *runtimev1.UsageStats
-	if observed := respBody.Usage; observed != nil && observed.PromptTokens != nil && observed.TotalTokens != nil &&
-		*observed.PromptTokens >= 0 && *observed.TotalTokens >= *observed.PromptTokens {
-		usage = &runtimev1.UsageStats{InputTokens: *observed.PromptTokens, OutputTokens: *observed.TotalTokens - *observed.PromptTokens}
-	}
-	return vectors, usage, nil
-}
-
-// Transcribe sends a speech-to-text request.
+// Transcribe sends a speech-to-text request to a local SpeechExecutionHost.
 // @nimi-authority: rule.nimi.runtime.ai-provider.speech-transcription-result
 func (b *Backend) Transcribe(
 	ctx context.Context,
@@ -125,13 +51,6 @@ func (b *Backend) Transcribe(
 ) (*runtimev1.SpeechTranscript, *runtimev1.UsageStats, error) {
 	if len(audio) == 0 {
 		return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	if b.supportsMimoChatCompletions() || isMimoModelID(modelID) {
-		text, usage, err := b.transcribeMimoChat(ctx, modelID, spec, audio, mimeType)
-		if err != nil {
-			return nil, nil, err
-		}
-		return &runtimev1.SpeechTranscript{Status: runtimev1.SpeechTranscriptStatus_SPEECH_TRANSCRIPT_STATUS_TRANSCRIBED, Text: text}, usage, nil
 	}
 
 	body := &bytes.Buffer{}
@@ -256,224 +175,90 @@ func (b *Backend) Transcribe(
 		}
 		transcript.Words = append(transcript.Words, &runtimev1.SpeechTranscriptWord{Text: word.Text, StartSeconds: *word.StartSeconds, EndSeconds: *word.EndSeconds})
 	}
-	if err := localexecution.ValidateSpeechTranscript(transcript, spec.GetTimestamps()); err != nil {
+	if err := validateLocalSpeechTranscript(transcript, spec.GetTimestamps()); err != nil {
 		return nil, nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
 	}
-	// This compatibility response shape has no reported usage. Byte lengths,
-	// text estimates and guessed elapsed time are not provider usage facts.
 	return transcript, nil, nil
 }
 
-// ManagedMediaImageDiagnostics captures managed image execution diagnostics.
+const (
+	maxLocalSpeechTranscriptBytes = 1 << 20
+	maxLocalSpeechTranscriptWords = 16384
+)
+
+func validateLocalSpeechTranscript(result *runtimev1.SpeechTranscript, requireTiming bool) error {
+	if result == nil || !utf8.ValidString(result.GetText()) || strings.TrimSpace(result.GetText()) != result.GetText() {
+		return fmt.Errorf("speech transcription result is missing or invalid")
+	}
+	if err := validateLocalSpeechDiarization(result.GetDiarization()); err != nil {
+		return err
+	}
+	encoded, err := protojson.Marshal(result)
+	if err != nil || len(encoded) > maxLocalSpeechTranscriptBytes {
+		return fmt.Errorf("speech transcription result exceeds its limit")
+	}
+	if result.GetStatus() == runtimev1.SpeechTranscriptStatus_SPEECH_TRANSCRIPT_STATUS_NO_SPEECH {
+		if result.GetText() != "" || result.GetLanguage() != "" || len(result.GetWords()) != 0 || (result.GetDiarization() != nil && result.GetDiarization().GetStatus() != runtimev1.SpeechDiarizationStatus_SPEECH_DIARIZATION_STATUS_NO_SPEAKERS) {
+			return fmt.Errorf("no-speech result contains transcription data")
+		}
+		return nil
+	}
+	if result.GetStatus() != runtimev1.SpeechTranscriptStatus_SPEECH_TRANSCRIPT_STATUS_TRANSCRIBED || result.GetText() == "" {
+		return fmt.Errorf("transcribed result requires text")
+	}
+	if len(result.GetLanguage()) > 64 || !utf8.ValidString(result.GetLanguage()) || strings.TrimSpace(result.GetLanguage()) != result.GetLanguage() {
+		return fmt.Errorf("speech transcription language is invalid")
+	}
+	if len(result.GetWords()) > maxLocalSpeechTranscriptWords || (requireTiming && len(result.GetWords()) == 0) {
+		return fmt.Errorf("speech transcription lacks requested alignment or exceeds its limit")
+	}
+	previousStart := float64(0)
+	for _, word := range result.GetWords() {
+		if word == nil || strings.TrimSpace(word.GetText()) == "" || !utf8.ValidString(word.GetText()) ||
+			math.IsNaN(word.GetStartSeconds()) || math.IsNaN(word.GetEndSeconds()) || math.IsInf(word.GetStartSeconds(), 0) || math.IsInf(word.GetEndSeconds(), 0) ||
+			word.GetStartSeconds() < previousStart || word.GetEndSeconds() < word.GetStartSeconds() {
+			return fmt.Errorf("speech transcription alignment is invalid")
+		}
+		previousStart = word.GetStartSeconds()
+	}
+	return nil
+}
+
+func validateLocalSpeechDiarization(result *runtimev1.SpeechDiarization) error {
+	if result == nil {
+		return nil
+	}
+	duration := result.GetDurationSeconds()
+	if math.IsNaN(duration) || math.IsInf(duration, 0) || duration <= 0 || len(result.GetIntervals()) > 16384 {
+		return fmt.Errorf("diarization source duration or interval bound is invalid")
+	}
+	if result.GetStatus() == runtimev1.SpeechDiarizationStatus_SPEECH_DIARIZATION_STATUS_NO_SPEAKERS {
+		if len(result.GetIntervals()) != 0 {
+			return fmt.Errorf("no-speakers result contains intervals")
+		}
+		return nil
+	}
+	if result.GetStatus() != runtimev1.SpeechDiarizationStatus_SPEECH_DIARIZATION_STATUS_DIARIZED || len(result.GetIntervals()) == 0 {
+		return fmt.Errorf("diarized result requires actual intervals")
+	}
+	previous := float64(0)
+	for _, interval := range result.GetIntervals() {
+		label := interval.GetSpeakerId()
+		start, end := interval.GetStartSeconds(), interval.GetEndSeconds()
+		if interval == nil || label == "" || len(label) > 128 || !utf8.ValidString(label) || strings.TrimSpace(label) != label || math.IsNaN(start) || math.IsNaN(end) || math.IsInf(start, 0) || math.IsInf(end, 0) || start < previous || end <= start || end > duration {
+			return fmt.Errorf("diarization interval is invalid or outside its source")
+		}
+		previous = start
+	}
+	return nil
+}
+
+// ManagedMediaImageLoadDiagnostics captures managed image execution diagnostics.
 type ManagedMediaImageLoadDiagnostics struct {
 	LoadDurationMs    int64
 	LoadCacheHit      bool
 	ResidentReused    bool
 	ResidentRestarted bool
-}
-
-func normalizeImageResponseFormat(raw string) (string, error) {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "", "base64", "b64_json":
-		return "b64_json", nil
-	case "url":
-		return "url", nil
-	default:
-		return "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
-	}
-}
-
-// GenerateImage sends an image generation request.
-func (b *Backend) GenerateImage(ctx context.Context, modelID string, spec *runtimev1.ImageGenerateScenarioSpec, scenarioExtensions map[string]any) ([]byte, *runtimev1.UsageStats, error) {
-	if spec == nil {
-		return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	if b.isChatGPTPlanBackend() {
-		// The ChatGPT-plan Responses flow does not admit image generation, and a
-		// text model is not a hidden substitute for an image target.
-		return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
-	}
-
-	type imageRequest struct {
-		Model           string         `json:"model"`
-		Prompt          string         `json:"prompt"`
-		NegativePrompt  string         `json:"negative_prompt,omitempty"`
-		N               int32          `json:"n,omitempty"`
-		Size            string         `json:"size,omitempty"`
-		AspectRatio     string         `json:"aspect_ratio,omitempty"`
-		Quality         string         `json:"quality,omitempty"`
-		Style           string         `json:"style,omitempty"`
-		Seed            int64          `json:"seed,omitempty"`
-		ReferenceImages []string       `json:"reference_images,omitempty"`
-		Mask            string         `json:"mask,omitempty"`
-		ResponseFormat  string         `json:"response_format,omitempty"`
-		Extensions      map[string]any `json:"extensions,omitempty"`
-	}
-	type imageResponse struct {
-		Data []struct {
-			B64JSON string `json:"b64_json"`
-			URL     string `json:"url"`
-		} `json:"data"`
-	}
-
-	prompt := strings.TrimSpace(spec.GetPrompt())
-	responseFormat, err := normalizeImageResponseFormat(spec.GetResponseFormat())
-	if err != nil {
-		return nil, nil, err
-	}
-
-	var respBody imageResponse
-	err = b.postJSON(ctx, "/v1/images/generations", imageRequest{
-		Model:           b.requestModelID(modelID),
-		Prompt:          prompt,
-		NegativePrompt:  strings.TrimSpace(spec.GetNegativePrompt()),
-		N:               spec.GetN(),
-		Size:            strings.TrimSpace(spec.GetSize()),
-		AspectRatio:     strings.TrimSpace(spec.GetAspectRatio()),
-		Quality:         strings.TrimSpace(spec.GetQuality()),
-		Style:           strings.TrimSpace(spec.GetStyle()),
-		Seed:            spec.GetSeed(),
-		ReferenceImages: append([]string(nil), spec.GetReferenceImages()...),
-		Mask:            strings.TrimSpace(spec.GetMask()),
-		ResponseFormat:  responseFormat,
-		Extensions:      scenarioExtensions,
-	}, &respBody)
-	if err != nil {
-		return nil, nil, err
-	}
-	if len(respBody.Data) == 0 {
-		return nil, nil, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-	}
-
-	payload, err := b.DecodeMedia(ctx, respBody.Data[0].B64JSON, respBody.Data[0].URL)
-	if err != nil {
-		return nil, nil, err
-	}
-	return payload, nil, nil
-}
-
-// GenerateVideo sends a video generation request.
-func (b *Backend) GenerateVideo(ctx context.Context, modelID string, spec *runtimev1.VideoGenerateScenarioSpec, scenarioExtensions map[string]any) ([]byte, *runtimev1.UsageStats, error) {
-	type videoRequest struct {
-		Model                    string           `json:"model"`
-		Prompt                   string           `json:"prompt"`
-		NegativePrompt           string           `json:"negative_prompt,omitempty"`
-		Mode                     string           `json:"mode,omitempty"`
-		Content                  []map[string]any `json:"content,omitempty"`
-		DurationSec              int32            `json:"duration_sec,omitempty"`
-		Frames                   int32            `json:"frames,omitempty"`
-		Fps                      int32            `json:"fps,omitempty"`
-		Resolution               string           `json:"resolution,omitempty"`
-		AspectRatio              string           `json:"aspect_ratio,omitempty"`
-		Seed                     int64            `json:"seed,omitempty"`
-		CameraFixed              bool             `json:"camera_fixed,omitempty"`
-		Watermark                bool             `json:"watermark,omitempty"`
-		GenerateAudio            bool             `json:"generate_audio,omitempty"`
-		Draft                    bool             `json:"draft,omitempty"`
-		ServiceTier              string           `json:"service_tier,omitempty"`
-		ExecutionExpiresAfterSec int32            `json:"execution_expires_after_sec,omitempty"`
-		ReturnLastFrame          bool             `json:"return_last_frame,omitempty"`
-		Extensions               map[string]any   `json:"extensions,omitempty"`
-	}
-	type videoResponse struct {
-		Data []struct {
-			B64MP4  string `json:"b64_mp4"`
-			B64JSON string `json:"b64_json"`
-			URL     string `json:"url"`
-		} `json:"data"`
-		Output []struct {
-			B64MP4 string `json:"b64_mp4"`
-			URL    string `json:"url"`
-		} `json:"output"`
-	}
-
-	prompt := capabilitydriver.VideoPrompt(spec)
-	mode := ""
-	if spec != nil {
-		mode = strings.ToLower(strings.TrimPrefix(spec.GetMode().String(), "VIDEO_MODE_"))
-	}
-	content := VideoContentPayload(spec)
-
-	var respBody videoResponse
-	if err := b.postJSON(ctx, "/v1/video/generations", videoRequest{
-		Model:                    modelID,
-		Prompt:                   prompt,
-		NegativePrompt:           VideoNegativePrompt(spec),
-		Mode:                     mode,
-		Content:                  content,
-		DurationSec:              VideoDurationSec(spec),
-		Frames:                   VideoFrames(spec),
-		Fps:                      VideoFPS(spec),
-		Resolution:               VideoResolution(spec),
-		AspectRatio:              VideoRatio(spec),
-		Seed:                     VideoSeed(spec),
-		CameraFixed:              VideoCameraFixed(spec),
-		Watermark:                VideoWatermark(spec),
-		GenerateAudio:            VideoGenerateAudio(spec),
-		Draft:                    VideoDraft(spec),
-		ServiceTier:              VideoServiceTier(spec),
-		ExecutionExpiresAfterSec: VideoExecutionExpiresAfterSec(spec),
-		ReturnLastFrame:          VideoReturnLastFrame(spec),
-		Extensions:               scenarioExtensions,
-	}, &respBody); err != nil {
-		return nil, nil, err
-	}
-
-	var b64Data string
-	var mediaURL string
-	if len(respBody.Data) > 0 {
-		b64Data = FirstNonEmpty(respBody.Data[0].B64MP4, respBody.Data[0].B64JSON)
-		mediaURL = respBody.Data[0].URL
-	}
-	if b64Data == "" && mediaURL == "" && len(respBody.Output) > 0 {
-		b64Data = respBody.Output[0].B64MP4
-		mediaURL = respBody.Output[0].URL
-	}
-	payload, err := b.DecodeMedia(ctx, b64Data, mediaURL)
-	if err != nil {
-		return nil, nil, err
-	}
-	return payload, nil, nil
-}
-
-// GenerateMusic sends a music generation request.
-func (b *Backend) GenerateMusic(ctx context.Context, modelID string, spec *runtimev1.MusicGenerateScenarioSpec, scenarioExtensions map[string]any) ([]byte, *runtimev1.UsageStats, error) {
-	type musicResponse struct {
-		Data []struct {
-			B64Audio string `json:"b64_audio"`
-			B64JSON  string `json:"b64_json"`
-			URL      string `json:"url"`
-		} `json:"data"`
-		Output []struct {
-			B64Audio string `json:"b64_audio"`
-			URL      string `json:"url"`
-		} `json:"output"`
-	}
-
-	requestBody, err := buildMusicGenerationRequest(modelID, spec, scenarioExtensions)
-	if err != nil {
-		return nil, nil, err
-	}
-	var respBody musicResponse
-	if err = b.postJSON(ctx, "/v1/music/generations", requestBody, &respBody); err != nil {
-		return nil, nil, err
-	}
-
-	var b64Data string
-	var mediaURL string
-	if len(respBody.Data) > 0 {
-		b64Data = FirstNonEmpty(respBody.Data[0].B64Audio, respBody.Data[0].B64JSON)
-		mediaURL = respBody.Data[0].URL
-	}
-	if b64Data == "" && mediaURL == "" && len(respBody.Output) > 0 {
-		b64Data = respBody.Output[0].B64Audio
-		mediaURL = respBody.Output[0].URL
-	}
-	payload, err := b.DecodeMedia(ctx, b64Data, mediaURL)
-	if err != nil {
-		return nil, nil, err
-	}
-	return payload, nil, nil
 }
 
 type SpeechReferenceAudio struct {
@@ -559,133 +344,4 @@ func (b *Backend) SynthesizeSpeechArtifactBody(ctx context.Context, modelID stri
 		sizeBytes = 0
 	}
 	return &SpeechArtifactBody{Body: response.Body, MIMEType: mimeType, SizeBytes: sizeBytes}, nil, nil
-}
-
-// SynthesizeSpeech sends a text-to-speech request.
-func (b *Backend) SynthesizeSpeech(ctx context.Context, modelID string, spec *runtimev1.SpeechSynthesizeScenarioSpec, scenarioExtensions map[string]any) ([]byte, *runtimev1.UsageStats, error) {
-	if spec == nil {
-		return nil, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	if b.supportsMimoChatCompletions() || isMimoModelID(modelID) {
-		return b.synthesizeMimoChat(ctx, modelID, spec, scenarioExtensions)
-	}
-	request, _, err := buildSpeechSynthesisRequest(modelID, spec, scenarioExtensions)
-	if err != nil {
-		return nil, nil, err
-	}
-	payload, err := b.postRaw(ctx, "/v1/audio/speech", request)
-	if err != nil {
-		return nil, nil, err
-	}
-	return payload, nil, nil
-}
-
-// StreamSynthesizeSpeech sends a provider-native streaming TTS request and
-// forwards response-body audio frames as they arrive. Callers must gate this
-// method with route metadata; this method does not infer native-stream support.
-func (b *Backend) StreamSynthesizeSpeech(
-	ctx context.Context,
-	modelID string,
-	spec *runtimev1.SpeechSynthesizeScenarioSpec,
-	scenarioExtensions map[string]any,
-	onChunk func(SpeechStreamChunk) error,
-) (*runtimev1.UsageStats, runtimev1.FinishReason, error) {
-	if b != nil && b.shouldUseDashScopeRealtimeTTS(modelID) {
-		return b.streamDashScopeRealtimeTTS(ctx, modelID, spec, scenarioExtensions, onChunk)
-	}
-	if spec == nil {
-		return nil, runtimev1.FinishReason_FINISH_REASON_ERROR, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
-	}
-	if onChunk == nil {
-		return nil, runtimev1.FinishReason_FINISH_REASON_ERROR, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
-	}
-	type speechRequest struct {
-		Model        string         `json:"model"`
-		Input        string         `json:"input"`
-		Voice        string         `json:"voice,omitempty"`
-		Language     string         `json:"language,omitempty"`
-		AudioFormat  string         `json:"audio_format,omitempty"`
-		SampleRateHz int32          `json:"sample_rate_hz,omitempty"`
-		Speed        float32        `json:"speed,omitempty"`
-		Pitch        float32        `json:"pitch,omitempty"`
-		Volume       float32        `json:"volume,omitempty"`
-		Emotion      string         `json:"emotion,omitempty"`
-		Stream       bool           `json:"stream"`
-		Extensions   map[string]any `json:"extensions,omitempty"`
-	}
-	text := strings.TrimSpace(spec.GetText())
-	payload, err := json.Marshal(speechRequest{
-		Model:        modelID,
-		Input:        text,
-		Voice:        strings.TrimSpace(scenarioVoiceRef(spec)),
-		Language:     strings.TrimSpace(spec.GetLanguage()),
-		AudioFormat:  strings.TrimSpace(spec.GetAudioFormat()),
-		SampleRateHz: spec.GetSampleRateHz(),
-		Speed:        scenarioSpeechSpeed(spec),
-		Pitch:        spec.GetPitch(),
-		Volume:       spec.GetVolume(),
-		Emotion:      strings.TrimSpace(spec.GetEmotion()),
-		Stream:       true,
-		Extensions:   scenarioExtensions,
-	})
-	if err != nil {
-		return nil, runtimev1.FinishReason_FINISH_REASON_ERROR, MapProviderRequestError(err)
-	}
-
-	endpoint := b.baseURL + "/v1/audio/speech"
-	request, err := b.newRequest(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
-	if err != nil {
-		return nil, runtimev1.FinishReason_FINISH_REASON_ERROR, err
-	}
-	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Accept", "audio/*,application/octet-stream")
-
-	startedAt := time.Now()
-	response, err := b.do(request)
-	if err != nil {
-		return nil, runtimev1.FinishReason_FINISH_REASON_ERROR, MapProviderRequestError(err)
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		_, mappedErr := providerHTTPErrorFromResponse(response, endpoint)
-		return nil, runtimev1.FinishReason_FINISH_REASON_ERROR, mappedErr
-	}
-
-	mimeType := strings.TrimSpace(strings.Split(response.Header.Get("Content-Type"), ";")[0])
-	if mimeType == "" {
-		mimeType = ResolveSpeechArtifactMIME(spec, nil)
-	}
-	buffer := make([]byte, defaultProviderStreamReadBufferBytes)
-	var sequence uint64
-	var totalBytes int64
-	for {
-		n, readErr := response.Body.Read(buffer)
-		if n > 0 {
-			sequence++
-			chunk := append([]byte(nil), buffer[:n]...)
-			totalBytes += int64(n)
-			if err := onChunk(SpeechStreamChunk{
-				Sequence:     sequence,
-				MIMEType:     mimeType,
-				SampleRateHz: spec.GetSampleRateHz(),
-				Bytes:        chunk,
-			}); err != nil {
-				return nil, runtimev1.FinishReason_FINISH_REASON_ERROR, err
-			}
-		}
-		if readErr == nil {
-			continue
-		}
-		if readErr == io.EOF {
-			break
-		}
-		return nil, runtimev1.FinishReason_FINISH_REASON_ERROR, MapProviderRequestError(readErr)
-	}
-	if sequence == 0 {
-		return nil, runtimev1.FinishReason_FINISH_REASON_ERROR, grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
-	}
-	usage := &runtimev1.UsageStats{
-		ComputeMs: time.Since(startedAt).Milliseconds(),
-	}
-	return usage, runtimev1.FinishReason_FINISH_REASON_STOP, nil
 }

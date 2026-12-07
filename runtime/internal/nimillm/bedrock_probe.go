@@ -22,7 +22,7 @@ func (p *CloudProvider) probeBedrockConnector(ctx context.Context, endpoint, key
 		return err
 	}
 	control := bedrocktarget.ControlEndpoint(base)
-	backend := NewSecuredBackendWithHeaders("cloud-bedrock", control, key, nil, p.probeTimeout(), p.allowLoopbackEndpoint)
+	backend := newSecuredBackendWithOutbound("cloud-bedrock", control, key, nil, p.probeTimeout(), p.allowLoopbackEndpoint, p.outboundTransportFor(p.allowLoopbackEndpoint))
 	if backend == nil {
 		return grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
 	}

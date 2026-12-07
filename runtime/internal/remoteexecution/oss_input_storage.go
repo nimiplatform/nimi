@@ -5,13 +5,13 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	"github.com/nimiplatform/nimi/runtime/internal/ossmedia"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 )
 
 type OwnedMediaCleanupHost interface {
-	CleanupOwnedMedia(context.Context, connector.ConnectorRecord, capabilitydriver.CloudMediaTarget, []nimillm.CloudVideoMediaReference, MediaDispatchAudit) nimillm.InputCleanupResult
+	CleanupOwnedMedia(context.Context, connector.ConnectorRecord, CloudDialectTarget, []nimillm.CloudVideoMediaReference, MediaDispatchAudit) nimillm.InputCleanupResult
 }
 
 type inputCleanupObserverKey struct{}
@@ -27,12 +27,19 @@ func reportInputCleanup(ctx context.Context, result nimillm.InputCleanupResult) 
 	return nil
 }
 
+func (h *ProviderMediaHost) openOSSInputClient(ctx context.Context, creds *ossmedia.Credentials) (*nimillm.OSSInputClient, error) {
+	if h != nil && h.ossClientFactory != nil {
+		return h.ossClientFactory(ctx, creds)
+	}
+	return nimillm.NewOSSInputClient(ctx, creds)
+}
+
 func (h *ProviderMediaHost) recordOSSInputCleanup(audit MediaDispatchAudit, result nimillm.InputCleanupResult) error {
 	return h.recordDispatch(audit, "input_storage_cleanup", result.ReasonCode, false, &nimillm.ProviderTaskCleanupObservation{Outcome: result.Outcome(), ReasonCode: result.ReasonCode, OSSInputs: &result})
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.oss-input-storage
-func (h *ProviderMediaHost) CleanupOwnedMedia(ctx context.Context, captured connector.ConnectorRecord, target capabilitydriver.CloudMediaTarget, references []nimillm.CloudVideoMediaReference, audit MediaDispatchAudit) (result nimillm.InputCleanupResult) {
+func (h *ProviderMediaHost) CleanupOwnedMedia(ctx context.Context, captured connector.ConnectorRecord, target CloudDialectTarget, references []nimillm.CloudVideoMediaReference, audit MediaDispatchAudit) (result nimillm.InputCleanupResult) {
 	result = nimillm.InputCleanupResult{State: "unconfirmed", ReasonCode: runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE}
 	defer func() {
 		if err := h.recordOSSInputCleanup(audit, result); err != nil {
@@ -54,7 +61,6 @@ func (h *ProviderMediaHost) CleanupOwnedMedia(ctx context.Context, captured conn
 		return result
 	}
 	result.Unconfirmed = len(objects)
-	// A historical Job record is not a current App authorization capability.
 	if jobAuthorityFromContext(ctx) == nil {
 		result.ReasonCode = runtimev1.ReasonCode_APP_SCOPE_FORBIDDEN
 		return result
@@ -66,7 +72,7 @@ func (h *ProviderMediaHost) CleanupOwnedMedia(ctx context.Context, captured conn
 		return result
 	}
 	defer clearRequestScopedProviderTarget(remote)
-	client, err := nimillm.NewOSSInputClient(ctx, remote.MediaStorage)
+	client, err := h.openOSSInputClient(ctx, remote.MediaStorage)
 	if err != nil {
 		result.ReasonCode = mediaReasonCode(err)
 		return result

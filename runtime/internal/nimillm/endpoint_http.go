@@ -19,6 +19,76 @@ import (
 )
 
 type originalControlRequestKey struct{}
+type outboundTransportKey struct{}
+type outboundTransportProviderKey struct{}
+
+// OutboundTransportProvider supplies pooled, proxy-aware endpointsec.OutboundTransport
+// instances keyed by allowLoopback policy.
+type OutboundTransportProvider interface {
+	OutboundTransport(allowLoopback bool) *endpointsec.OutboundTransport
+}
+
+var (
+	defaultOutboundOnce         sync.Once
+	defaultOutboundTransport    *endpointsec.OutboundTransport
+	defaultLoopbackOutboundOnce sync.Once
+	defaultLoopbackTransport    *endpointsec.OutboundTransport
+)
+
+func defaultPooledOutboundTransport(allowLoopback bool) *endpointsec.OutboundTransport {
+	if allowLoopback {
+		defaultLoopbackOutboundOnce.Do(func() {
+			defaultLoopbackTransport = endpointsec.NewOutboundTransport(endpointsec.OutboundTransportOptions{
+				AllowLoopback: true,
+			})
+		})
+		return defaultLoopbackTransport
+	}
+	defaultOutboundOnce.Do(func() {
+		defaultOutboundTransport = endpointsec.NewOutboundTransport(endpointsec.OutboundTransportOptions{
+			AllowLoopback: false,
+		})
+	})
+	return defaultOutboundTransport
+}
+
+// WithOutboundTransport attaches a pooled proxy-aware endpointsec.OutboundTransport
+// to ctx for outbound provider HTTP calls.
+func WithOutboundTransport(ctx context.Context, transport *endpointsec.OutboundTransport) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if transport == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, outboundTransportKey{}, transport)
+}
+
+// WithOutboundTransportProvider attaches a provider of pooled proxy-aware
+// endpointsec.OutboundTransport instances (such as *CloudProvider) to ctx.
+func WithOutboundTransportProvider(ctx context.Context, provider OutboundTransportProvider) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if provider == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, outboundTransportProviderKey{}, provider)
+}
+
+func resolvePooledOutboundTransport(ctx context.Context, allowLoopback bool) *endpointsec.OutboundTransport {
+	if ctx != nil {
+		if provider, ok := ctx.Value(outboundTransportProviderKey{}).(OutboundTransportProvider); ok && provider != nil {
+			if transport := provider.OutboundTransport(allowLoopback); transport != nil {
+				return transport
+			}
+		}
+		if transport, ok := ctx.Value(outboundTransportKey{}).(*endpointsec.OutboundTransport); ok && transport != nil {
+			return transport
+		}
+	}
+	return defaultPooledOutboundTransport(allowLoopback)
+}
 
 func originalControlRequest(ctx context.Context) context.Context {
 	return context.WithValue(ctx, originalControlRequestKey{}, true)
@@ -40,8 +110,8 @@ func newSecuredHTTPRequest(ctx context.Context, method string, targetURL string,
 }
 
 func newSecuredHTTPClient(ctx context.Context, targetURL string, allowLoopback bool) (*http.Client, error) {
-	// Fail fast when the configured endpoint itself is forbidden before constructing a request.
-	if err := ValidateProviderEndpoint(ctx, targetURL, allowLoopback); err != nil {
+	outbound := resolvePooledOutboundTransport(ctx, allowLoopback)
+	if err := validateProviderEndpointWithOutbound(ctx, targetURL, allowLoopback, outbound); err != nil {
 		return nil, err
 	}
 	client := httpClientWithOutboundGate(ctx, &http.Client{Timeout: defaultHTTPTimeout})
@@ -49,12 +119,25 @@ func newSecuredHTTPClient(ctx context.Context, targetURL string, allowLoopback b
 	client.Transport = &securedHTTPTransport{
 		origin:        origin,
 		allowLoopback: allowLoopback,
-		outbound: endpointsec.NewOutboundTransport(endpointsec.OutboundTransportOptions{
-			AllowLoopback: allowLoopback,
-		}),
-		ownedOutbound: true,
+		outbound:      outbound,
+		ownedOutbound: false,
 	}
 	return client, nil
+}
+
+func validateProviderEndpointForContext(ctx context.Context, targetURL string, allowLoopback bool) error {
+	return validateProviderEndpointWithOutbound(ctx, targetURL, allowLoopback, resolvePooledOutboundTransport(ctx, allowLoopback))
+}
+
+func validateProviderEndpointWithOutbound(ctx context.Context, targetURL string, allowLoopback bool, outbound *endpointsec.OutboundTransport) error {
+	var proxyResolver *endpointsec.ProxyResolver
+	if outbound != nil {
+		proxyResolver = outbound.ProxyResolver()
+	}
+	if err := endpointsec.ValidateEndpointWithProxy(ctx, nil, proxyResolver, targetURL, allowLoopback); err != nil {
+		return mapSecuredEndpointValidationError(err)
+	}
+	return nil
 }
 
 func wrapSecuredEndpointForbidden(err error) error {
@@ -131,10 +214,8 @@ func (t *securedHTTPTransport) ensureOutbound() *endpointsec.OutboundTransport {
 	t.outboundMu.Lock()
 	defer t.outboundMu.Unlock()
 	if t.outbound == nil {
-		t.outbound = endpointsec.NewOutboundTransport(endpointsec.OutboundTransportOptions{
-			AllowLoopback: t.allowLoopback,
-		})
-		t.ownedOutbound = true
+		t.outbound = defaultPooledOutboundTransport(t.allowLoopback)
+		t.ownedOutbound = false
 	}
 	return t.outbound
 }
@@ -149,7 +230,13 @@ func (t *securedHTTPTransport) RoundTrip(request *http.Request) (*http.Response,
 
 	sameOrigin := t.origin != nil && sameProviderHTTPOrigin(request.URL, t.origin)
 	if sameOrigin && t.initial != nil && !t.initialConsumed.Swap(true) {
-		return httpClientWithOutboundGate(request.Context(), &http.Client{Transport: t.initial}).Transport.RoundTrip(request)
+		initialReq := request
+		if initialReq.Method != http.MethodGet && initialReq.Method != http.MethodHead && initialReq.Body != nil && initialReq.Body != http.NoBody {
+			cloned := initialReq.Clone(initialReq.Context())
+			cloned.GetBody = nil
+			initialReq = cloned
+		}
+		return httpClientWithOutboundGate(initialReq.Context(), &http.Client{Transport: t.initial}).Transport.RoundTrip(initialReq)
 	}
 
 	dispatchReq := request
@@ -172,20 +259,21 @@ func (t *securedHTTPTransport) RoundTrip(request *http.Request) (*http.Response,
 		return nil, mapSecuredTransportError(dispatchReq.Context(), err)
 	}
 
+	// Clearing GetBody on body-bearing non-GET/HEAD requests ensures http.Transport
+	// never silently replays a non-idempotent POST if a peer closes an idle socket,
+	// including when an OutboundGate wraps the transport.
+	if preparedReq.Method != http.MethodGet && preparedReq.Method != http.MethodHead && preparedReq.Body != nil && preparedReq.Body != http.NoBody {
+		cloned := preparedReq.Clone(preparedReq.Context())
+		cloned.GetBody = nil
+		preparedReq = cloned
+	}
+
 	if gate, ok := preparedReq.Context().Value(outboundGateKey{}).(OutboundGate); ok && gate != nil {
 		resp, rtErr := httpClientWithOutboundGate(preparedReq.Context(), &http.Client{Transport: baseTransport}).Transport.RoundTrip(preparedReq)
 		if rtErr != nil {
 			return nil, mapSecuredTransportError(preparedReq.Context(), rtErr)
 		}
 		return resp, nil
-	}
-
-	// Clearing GetBody on body-bearing non-GET/HEAD requests ensures http.Transport
-	// never silently replays a non-idempotent POST if a peer closes an idle socket.
-	if preparedReq.Method != http.MethodGet && preparedReq.Method != http.MethodHead && preparedReq.Body != nil && preparedReq.Body != http.NoBody {
-		cloned := preparedReq.Clone(preparedReq.Context())
-		cloned.GetBody = nil
-		preparedReq = cloned
 	}
 
 	resp, rtErr := baseTransport.RoundTrip(preparedReq)
