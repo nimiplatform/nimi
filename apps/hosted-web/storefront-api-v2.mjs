@@ -50,13 +50,14 @@ async function cacheableJson(value, method, ifNoneMatch) {
   }
   return new Response(method === 'HEAD' ? null : body, { status: 200, headers });
 }
-async function readCachedR2Json(bucket, objectKey, context) {
+async function readCachedR2Json(bucket, objectKey, context, cacheVersion = null) {
   if (!objectKey) return null;
   const cache = globalThis.caches?.default ?? null;
   const cacheKey = cache
     ? new Request(
         'https://catalog.internal/_r2-doc-cache/' +
-          objectKey.split('/').map(encodeURIComponent).join('/'),
+          objectKey.split('/').map(encodeURIComponent).join('/') +
+          (cacheVersion ? '?v=' + encodeURIComponent(cacheVersion) : ''),
       )
     : null;
   if (cache && cacheKey) {
@@ -329,7 +330,7 @@ export async function publicStorefrontResponse(url, method, db, bucket, ifNoneMa
     }
     version = requestedVersion;
   }
-  const [pub, storefront, nativeInfo] = await Promise.all([
+  const [pub, storefront, techDoc] = await Promise.all([
     row.publisher_id
       ? db
           .prepare('SELECT document_json FROM storefront_publishers WHERE revision=? AND publisher_id=?')
@@ -337,8 +338,22 @@ export async function publicStorefrontResponse(url, method, db, bucket, ifNoneMa
           .first()
       : null,
     readCachedR2Json(bucket, row.detail_key, context),
-    readCachedR2Json(bucket, version ? 'storefront-docs/' + p.app_id + '/' + version + '.json' : null, context),
+    version
+      ? db
+          .prepare('SELECT app_info_sha, doc_key FROM storefront_technical_docs WHERE app_id=? AND version=?')
+          .bind(p.app_id, version)
+          .first()
+      : null,
   ]);
+  const nativeInfo =
+    version && techDoc?.doc_key
+      ? await readCachedR2Json(
+          bucket,
+          techDoc.doc_key,
+          context,
+          techDoc.app_info_sha ?? null,
+        )
+      : null;
   let technical = null;
   if (nativeInfo) {
     const { storefront: _oldMarketing, icon_asset: _oldIcon, ...facts } = nativeInfo;

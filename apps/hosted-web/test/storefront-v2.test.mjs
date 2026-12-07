@@ -400,7 +400,7 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
   const root = await mkdtemp(path.join(tmpdir(), 'nimi-v2-tech-prune-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const { mf, db, bucket, store } = await createV2WorkerFixture(t);
-  // Simulate a production D1 that previously applied only 0003-storefront-v2.sql, then upgrades via migratePublicStorefrontTables (0003 + 0004).
+  // Simulate a D1 database missing storefront_technical_docs and verify migratePublicStorefrontTables restores it idempotently from schema.sql.
   await db.prepare('DROP TABLE storefront_technical_docs').run();
   await migratePublicStorefrontTables(store);
   const migratedTable = await db
@@ -636,10 +636,51 @@ test('v2 publisher syncs technical docs idempotently without v1 syncStorefronts,
   assert.equal(cachedTechDetail.detail_status, 'published');
   assert.equal(cachedTechDetail.technical.readme_markdown, '# 时镜 0.2.0');
 
+  // Updating app_info_sha in D1 busts the R2 edge cache key for the same (app_id, version).
+  const prevTechRow = await db
+    .prepare('SELECT app_info_sha FROM storefront_technical_docs WHERE app_id=? AND version=?')
+    .bind('nimi.shijing', '0.2.0')
+    .first();
+  const rotatedSha = 'f'.repeat(64);
+  await bucket.put(
+    'storefront-docs/nimi.shijing/0.2.0.json',
+    JSON.stringify({ ...defaultDetail.technical, readme_markdown: '# 时镜 0.2.0 (rotated)' }),
+  );
+  await db
+    .prepare('UPDATE storefront_technical_docs SET app_info_sha=? WHERE app_id=? AND version=?')
+    .bind(rotatedSha, 'nimi.shijing', '0.2.0')
+    .run();
+  const rotatedDetail = await (await get('/shijing')).json();
+  assert.equal(rotatedDetail.technical.readme_markdown, '# 时镜 0.2.0 (rotated)');
+  // Restore original sha + doc so subsequent rev2 reuse checks observe original state.
+  await db
+    .prepare('UPDATE storefront_technical_docs SET app_info_sha=? WHERE app_id=? AND version=?')
+    .bind(prevTechRow.app_info_sha, 'nimi.shijing', '0.2.0')
+    .run();
+  await bucket.put('storefront-docs/nimi.shijing/0.2.0.json', JSON.stringify(defaultDetail.technical));
+
   const macDetail = await (await get('/shijing?version=0.1.0')).json();
   assert.equal(macDetail.detail_status, 'published');
   assert.equal(macDetail.technical.version, '0.1.0');
   assert.equal(macDetail.technical.readme_markdown, '# 时镜 0.1.0');
+
+  // Absence of a storefront_technical_docs index row must treat technical doc as absent (pending) without probing unindexed R2 paths.
+  const savedMacTechRow = await db
+    .prepare('SELECT target_id, app_info_sha, doc_key FROM storefront_technical_docs WHERE app_id=? AND version=?')
+    .bind('nimi.shijing', '0.1.0')
+    .first();
+  await db
+    .prepare('DELETE FROM storefront_technical_docs WHERE app_id=? AND version=?')
+    .bind('nimi.shijing', '0.1.0')
+    .run();
+  assert.ok(await bucket.head('storefront-docs/nimi.shijing/0.1.0.json'));
+  const unindexedMacDetail = await (await get('/shijing?version=0.1.0')).json();
+  assert.equal(unindexedMacDetail.detail_status, 'pending');
+  assert.equal(unindexedMacDetail.technical, null);
+  await db
+    .prepare('INSERT INTO storefront_technical_docs(app_id,version,target_id,app_info_sha,doc_key) VALUES(?,?,?,?,?)')
+    .bind('nimi.shijing', '0.1.0', savedMacTechRow.target_id, savedMacTechRow.app_info_sha, savedMacTechRow.doc_key)
+    .run();
 
   // Explicit empty or invalid ?version= must return 400 invalid_version (not 200 with technical: null).
   for (const badQuery of [

@@ -359,7 +359,7 @@ export async function publishProduct(
     throw new Error('Retained release differs from approved descriptor');
   let routingMode;
   if (history) {
-    routingMode = history.routing_mode ?? 'static-pages';
+    routingMode = history.routing_mode;
     if (routingMode !== 'spa' && routingMode !== 'static-pages') {
       throw new Error('Retained release has invalid routing_mode');
     }

@@ -32,15 +32,12 @@ function targetBaselineRank(targetId) {
   return idx === -1 ? TARGET_BASELINE_ORDER.length : idx;
 }
 
-const PUBLIC_STOREFRONT_MIGRATIONS = [
-  './migrations/0003-storefront-v2.sql',
-  './migrations/0004-storefront-technical-docs.sql',
-];
-
 export async function migratePublicStorefrontTables(store) {
-  for (const file of PUBLIC_STOREFRONT_MIGRATIONS) {
-    const sql = await readFile(new URL(file, import.meta.url), 'utf8');
-    for (const stmt of sql.split(/;\s*(?:\n|$)/u).filter((s) => s.trim())) await store.query(stmt);
+  const sql = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');
+  for (const stmt of sql.split(/\n(?=CREATE )/u).map((s) => s.trim()).filter(Boolean)) {
+    if (/^CREATE (?:TABLE|INDEX) IF NOT EXISTS storefront_/u.test(stmt)) {
+      await store.query(stmt);
+    }
   }
 }
 
