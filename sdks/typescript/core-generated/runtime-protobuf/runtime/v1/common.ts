@@ -285,6 +285,23 @@ export enum ToolChoiceMode {
     TOOL = 4
 }
 /**
+ * Execution-level route policy constraint enforced at Runtime dispatch.
+ * Callers may tighten (never relax) the minimum constraint derived from the
+ * verified App manifest slot declaration.
+ *
+ * @generated from protobuf enum nimi.runtime.v1.RoutePolicyConstraint
+ */
+export enum RoutePolicyConstraint {
+    /**
+     * @generated from protobuf enum value: ROUTE_POLICY_CONSTRAINT_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY = 1;
+     */
+    LOCAL_ONLY = 1
+}
+/**
  * @generated from protobuf enum nimi.runtime.v1.ReasonCode
  */
 export enum ReasonCode {
@@ -314,10 +331,6 @@ export enum ReasonCode {
      * @generated from protobuf enum value: APP_NOT_REGISTERED = 5;
      */
     APP_NOT_REGISTERED = 5,
-    /**
-     * @generated from protobuf enum value: EXTERNAL_PRINCIPAL_NOT_REGISTERED = 6;
-     */
-    EXTERNAL_PRINCIPAL_NOT_REGISTERED = 6,
     /**
      * @generated from protobuf enum value: SESSION_EXPIRED = 7;
      */
@@ -372,14 +385,6 @@ export enum ReasonCode {
      * @generated from protobuf enum value: APP_CONSENT_INVALID = 112;
      */
     APP_CONSENT_INVALID = 112,
-    /**
-     * @generated from protobuf enum value: EXTERNAL_PRINCIPAL_PROOF_MISSING = 113;
-     */
-    EXTERNAL_PRINCIPAL_PROOF_MISSING = 113,
-    /**
-     * @generated from protobuf enum value: EXTERNAL_PRINCIPAL_PROOF_INVALID = 114;
-     */
-    EXTERNAL_PRINCIPAL_PROOF_INVALID = 114,
     /**
      * AI legacy range (200–213): frozen per spec numbering_note.
      *
@@ -1751,27 +1756,6 @@ export enum ReasonCode {
      * @generated from protobuf enum value: AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED = 784;
      */
     AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED = 784
-}
-/**
- * @generated from protobuf enum nimi.runtime.v1.ExternalPrincipalType
- */
-export enum ExternalPrincipalType {
-    /**
-     * @generated from protobuf enum value: EXTERNAL_PRINCIPAL_TYPE_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: EXTERNAL_PRINCIPAL_TYPE_AGENT = 1;
-     */
-    AGENT = 1,
-    /**
-     * @generated from protobuf enum value: EXTERNAL_PRINCIPAL_TYPE_APP = 2;
-     */
-    APP = 2,
-    /**
-     * @generated from protobuf enum value: EXTERNAL_PRINCIPAL_TYPE_SERVICE = 3;
-     */
-    SERVICE = 3
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.CallerKind

@@ -90,6 +90,9 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeRemoteAccessService/ConfirmRemoteSource
       - method_id: /nimi.runtime.v1.RuntimeRemoteAccessService/RejectRemoteSource
       - method_id: /nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteSourcePaused
+      - method_id: /nimi.runtime.v1.RuntimeRemoteAccessService/SetInstalledAppRemoteWakePolicy
+      - method_id: /nimi.runtime.v1.RuntimeRemoteAccessService/SubscribeRemoteAppWakeRequests
+      - method_id: /nimi.runtime.v1.RuntimeRemoteAccessService/ReportRemoteAppWakeResult
       - method_id: /nimi.runtime.v1.RuntimeAuditService/GetDesktopAIActivitySnapshot
       - method_id: /nimi.runtime.v1.RuntimeAuditService/SubscribeDesktopAIActivity
       - method_id: /nimi.runtime.v1.RuntimeAuditService/GetDesktopAIUsageSummary
@@ -102,6 +105,8 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeAiService/GetAppAIConfig
       - method_id: /nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig
       - method_id: /nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions
+      - method_id: /nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault
+      - method_id: /nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot
       # First-party Desktop external-AI-host facade only. Renderer composition
       # receives the canonical NimiAiModel, never this Runtime method family.
       - method_id: /nimi.runtime.v1.RuntimeAiService/ExecuteScenario
@@ -164,7 +169,6 @@ profiles:
       - method_id: /nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset
       - method_id: /nimi.runtime.v1.RuntimeAppService/RevealLocalAppAsset
       - method_id: /nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact
-      - method_id: /nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate
       - method_id: /nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn
       - method_id: /nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario
       - method_id: /nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob
@@ -328,7 +332,9 @@ profiles:
         capability: runtime.consume
       - method_id: /nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions
         capability: runtime.consume
-      - method_id: /nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate
+      - method_id: /nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault
+        capability: runtime.consume
+      - method_id: /nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot
         capability: runtime.consume
       - method_id: /nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn
         capability: runtime.consume

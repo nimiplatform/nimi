@@ -12,6 +12,10 @@ import { ListVoiceAssetsResponse } from "./voice";
 import { ListVoiceAssetsRequest } from "./voice";
 import { GetVoiceAssetResponse } from "./voice";
 import { GetVoiceAssetRequest } from "./voice";
+import { DeleteAppAIConfigSlotResponse } from "./capability_configuration";
+import { DeleteAppAIConfigSlotRequest } from "./capability_configuration";
+import { SeedAppAIConfigFromAccountDefaultResponse } from "./capability_configuration";
+import { SeedAppAIConfigFromAccountDefaultRequest } from "./capability_configuration";
 import { ListAppAIConfigOptionsResponse } from "./capability_configuration";
 import { ListAppAIConfigOptionsRequest } from "./capability_configuration";
 import { OverwriteAppAIConfigResponse } from "./capability_configuration";
@@ -49,6 +53,7 @@ import { VoiceV2VInput } from "./voice";
 import { VoiceReference } from "./voice";
 import { MediaInputItem } from "./common";
 import { ToolChoiceMode } from "./common";
+import { RoutePolicyConstraint } from "./common";
 import { Value } from "../../google/protobuf/struct";
 import { ToolSpecKind } from "./common";
 import { Struct } from "../../google/protobuf/struct";
@@ -509,6 +514,31 @@ export interface RawChunk {
     value?: Value;
 }
 /**
+ * Unified App AIConfig slot selection and optimistic concurrency guard placed
+ * only at the outermost level of AI execution RPC requests. Empty slot_id
+ * selects the owner's "main" slot.
+ *
+ * @generated from protobuf message nimi.runtime.v1.AppAIConfigSelection
+ */
+export interface AppAIConfigSelection {
+    /**
+     * @generated from protobuf field: string slot_id = 1
+     */
+    slotId: string;
+    /**
+     * @generated from protobuf field: string expected_revision = 2
+     */
+    expectedRevision: string;
+    /**
+     * @generated from protobuf field: string expected_local_loadout_ref = 3
+     */
+    expectedLocalLoadoutRef: string;
+    /**
+     * @generated from protobuf field: string expected_local_loadout_revision = 4
+     */
+    expectedLocalLoadoutRevision: string;
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.ScenarioRequestHead
  */
 export interface ScenarioRequestHead {
@@ -526,6 +556,14 @@ export interface ScenarioRequestHead {
      * @generated from protobuf field: int32 timeout_ms = 3
      */
     timeoutMs: number;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AppAIConfigSelection selection = 4
+     */
+    selection?: AppAIConfigSelection;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.RoutePolicyConstraint route_policy = 5
+     */
+    routePolicy: RoutePolicyConstraint;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ScenarioExtension
@@ -889,10 +927,6 @@ export interface SpeechTranscribeScenarioSpec {
      */
     responseFormat: string;
     /**
-     * @generated from protobuf field: bool local_only = 8
-     */
-    localOnly: boolean;
-    /**
      * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 9
      */
     inputs: MediaInputItem[];
@@ -1255,6 +1289,14 @@ export interface OpenVideoSessionRequest {
      * @generated from protobuf field: nimi.runtime.v1.AiVideoSessionFormat format = 2
      */
     format?: AiVideoSessionFormat;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AppAIConfigSelection selection = 3
+     */
+    selection?: AppAIConfigSelection;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.RoutePolicyConstraint route_policy = 4
+     */
+    routePolicy: RoutePolicyConstraint;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.OpenVideoSessionResponse
@@ -2922,8 +2964,9 @@ export interface ExecuteScenarioResponse {
     effectiveInputIdentity?: LoadoutEffectiveInputIdentity;
 }
 /**
- * Exact third-party Local App foreground text-candidate contract. Runtime
- * derives account, App identity, permission and managed local route from the
+ * Message element for third-party Local App text turns (both synchronous
+ * ExecuteLocalAppScenario.text_generate and streaming StreamLocalAppTextTurn).
+ * Runtime derives account, App identity, permission and managed route from the
  * protected session; callers cannot supply generic Scenario or route fields.
  *
  * @generated from protobuf message nimi.runtime.v1.LocalAppTextCandidateMessage
@@ -2938,24 +2981,26 @@ export interface LocalAppTextCandidateMessage {
      */
     text: string;
     /**
-     * Ordered assistant transcript is admitted only by text-turn and the
-     * text.generate execute variant. The narrow candidate operation rejects it.
+     * Ordered assistant transcript round-trip. Exclusive with text and parts.
      *
      * @generated from protobuf field: repeated nimi.runtime.v1.TextTurnItem turn_items = 3
      */
     turnItems: TextTurnItem[];
     /**
-     * User text/image parts are admitted only by text-turn and text.generate
-     * execute. They are exclusive with text and turn_items; candidate rejects them.
+     * User text/image parts. Exclusive with text and turn_items.
      *
      * @generated from protobuf field: repeated nimi.runtime.v1.ChatContentPart parts = 4
      */
     parts: ChatContentPart[];
 }
 /**
- * @generated from protobuf message nimi.runtime.v1.GenerateLocalAppTextCandidateRequest
+ * Pure text-turn payload shared by ExecuteLocalAppScenarioRequest.text_generate
+ * and StreamLocalAppTextTurnRequest. Carries no selection or route_policy; those
+ * live strictly on the outermost execution RPC request.
+ *
+ * @generated from protobuf message nimi.runtime.v1.LocalAppTextTurnSpec
  */
-export interface GenerateLocalAppTextCandidateRequest {
+export interface LocalAppTextTurnSpec {
     /**
      * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppTextCandidateMessage messages = 1
      */
@@ -2972,23 +3017,48 @@ export interface GenerateLocalAppTextCandidateRequest {
      * @generated from protobuf field: optional int32 max_tokens = 4
      */
     maxTokens?: number;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.GenerateLocalAppTextCandidateResponse
- */
-export interface GenerateLocalAppTextCandidateResponse {
     /**
-     * @generated from protobuf field: string text = 1
+     * @generated from protobuf field: optional int32 top_k = 5
      */
-    text: string;
+    topK?: number;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.FinishReason finish_reason = 2
+     * @generated from protobuf field: optional float presence_penalty = 6
      */
-    finishReason: FinishReason;
+    presencePenalty?: number;
     /**
-     * @generated from protobuf field: string trace_id = 3
+     * @generated from protobuf field: optional float frequency_penalty = 7
      */
-    traceId: string;
+    frequencyPenalty?: number;
+    /**
+     * @generated from protobuf field: repeated string stop = 8
+     */
+    stop: string[];
+    /**
+     * @generated from protobuf field: optional int64 seed = 9
+     */
+    seed?: string;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.ToolSpec tools = 10
+     */
+    tools: ToolSpec[];
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ToolChoiceMode tool_choice = 11
+     */
+    toolChoice: ToolChoiceMode;
+    /**
+     * @generated from protobuf field: string tool_choice_name = 12
+     */
+    toolChoiceName: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ResponseFormat response_format = 13
+     */
+    responseFormat?: ResponseFormat;
+    /**
+     * Omission preserves the selected exact implementation's default.
+     *
+     * @generated from protobuf field: nimi.runtime.v1.ReasoningConfig reasoning = 14
+     */
+    reasoning?: ReasoningConfig;
 }
 // Exact third-party Local App scenario-consumption contracts. Runtime derives
 // account, App identity, App Access and managed route composition from the
@@ -3083,11 +3153,11 @@ export interface ExecuteLocalAppScenarioRequest {
     } | {
         oneofKind: "textGenerate";
         /**
-         * Reuse the single text-turn input for synchronous text generation.
+         * Reuse the pure text-turn payload for synchronous text generation.
          *
-         * @generated from protobuf field: nimi.runtime.v1.StreamLocalAppTextTurnRequest text_generate = 2
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppTextTurnSpec text_generate = 2
          */
-        textGenerate: StreamLocalAppTextTurnRequest;
+        textGenerate: LocalAppTextTurnSpec;
     } | {
         oneofKind: "textDecide";
         /**
@@ -3111,6 +3181,14 @@ export interface ExecuteLocalAppScenarioRequest {
      * @generated from protobuf field: int32 timeout_ms = 5
      */
     timeoutMs: number;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AppAIConfigSelection selection = 6
+     */
+    selection?: AppAIConfigSelection;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.RoutePolicyConstraint route_policy = 7
+     */
+    routePolicy: RoutePolicyConstraint;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.LocalAppTextEmbedOutput
@@ -3347,12 +3425,13 @@ export interface SubmitLocalAppScenarioJobRequest {
      */
     clientSubmissionId: string;
     /**
-     * Optional App-owned AIConfig record reference ("main" or 32-hex ref).
-     * Omission uses the App's Default AIConfig record.
-     *
-     * @generated from protobuf field: string config_ref = 24
+     * @generated from protobuf field: nimi.runtime.v1.AppAIConfigSelection selection = 24
      */
-    configRef: string;
+    selection?: AppAIConfigSelection;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.RoutePolicyConstraint route_policy = 25
+     */
+    routePolicy: RoutePolicyConstraint;
 }
 /**
  * Trimmed Job projection for Local App consumption: status, progress, typed
@@ -3661,92 +3740,21 @@ export interface LocalAppScenarioJobEvent {
  * results and structured output reuse canonical text behavior. The external
  * AI host owns tool execution and the next request; Runtime owns no agent loop.
  *
- * @generated from protobuf message nimi.runtime.v1.AppTextConfigSelection
- */
-export interface AppTextConfigSelection {
-    /**
-     * @generated from protobuf field: string config_ref = 1
-     */
-    configRef: string;
-    /**
-     * @generated from protobuf field: string expected_revision = 2
-     */
-    expectedRevision: string;
-    /**
-     * @generated from protobuf field: string expected_local_loadout_ref = 3
-     */
-    expectedLocalLoadoutRef: string;
-    /**
-     * @generated from protobuf field: string expected_local_loadout_revision = 4
-     */
-    expectedLocalLoadoutRevision: string;
-}
-/**
  * @generated from protobuf message nimi.runtime.v1.StreamLocalAppTextTurnRequest
  */
 export interface StreamLocalAppTextTurnRequest {
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppTextCandidateMessage messages = 1
+     * @generated from protobuf field: nimi.runtime.v1.LocalAppTextTurnSpec spec = 1
      */
-    messages: LocalAppTextCandidateMessage[];
+    spec?: LocalAppTextTurnSpec;
     /**
-     * @generated from protobuf field: optional float temperature = 2
+     * @generated from protobuf field: nimi.runtime.v1.AppAIConfigSelection selection = 2
      */
-    temperature?: number;
+    selection?: AppAIConfigSelection;
     /**
-     * @generated from protobuf field: optional float top_p = 3
+     * @generated from protobuf field: nimi.runtime.v1.RoutePolicyConstraint route_policy = 3
      */
-    topP?: number;
-    /**
-     * @generated from protobuf field: optional int32 max_tokens = 4
-     */
-    maxTokens?: number;
-    /**
-     * @generated from protobuf field: optional int32 top_k = 5
-     */
-    topK?: number;
-    /**
-     * @generated from protobuf field: optional float presence_penalty = 6
-     */
-    presencePenalty?: number;
-    /**
-     * @generated from protobuf field: optional float frequency_penalty = 7
-     */
-    frequencyPenalty?: number;
-    /**
-     * @generated from protobuf field: repeated string stop = 8
-     */
-    stop: string[];
-    /**
-     * @generated from protobuf field: optional int64 seed = 9
-     */
-    seed?: string;
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.ToolSpec tools = 10
-     */
-    tools: ToolSpec[];
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.ToolChoiceMode tool_choice = 11
-     */
-    toolChoice: ToolChoiceMode;
-    /**
-     * @generated from protobuf field: string tool_choice_name = 12
-     */
-    toolChoiceName: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.ResponseFormat response_format = 13
-     */
-    responseFormat?: ResponseFormat;
-    /**
-     * Omission preserves the selected exact implementation's default.
-     *
-     * @generated from protobuf field: nimi.runtime.v1.ReasoningConfig reasoning = 14
-     */
-    reasoning?: ReasoningConfig;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AppTextConfigSelection configuration = 15
-     */
-    configuration?: AppTextConfigSelection;
+    routePolicy: RoutePolicyConstraint;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.LocalAppTextTurnDelta
@@ -3813,9 +3821,9 @@ export interface LocalAppTextTurnReasoningSummary {
  */
 export interface AppTextConfigCapture {
     /**
-     * @generated from protobuf field: string config_ref = 1
+     * @generated from protobuf field: string slot_id = 1
      */
-    configRef: string;
+    slotId: string;
     /**
      * @generated from protobuf field: string revision = 2
      */
@@ -4753,41 +4761,6 @@ export interface GetScenarioArtifactsResponse {
      * @generated from protobuf field: nimi.runtime.v1.ScenarioOutput output = 4
      */
     output?: ScenarioOutput;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.ScenarioProfile
- */
-export interface ScenarioProfile {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.ScenarioType scenario_type = 1
-     */
-    scenarioType: ScenarioType;
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.ExecutionMode supported_execution_modes = 2
-     */
-    supportedExecutionModes: ExecutionMode[];
-    /**
-     * @generated from protobuf field: string description = 3
-     */
-    description: string;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.ListScenarioProfilesRequest
- */
-export interface ListScenarioProfilesRequest {
-    /**
-     * @generated from protobuf field: string model_id = 1
-     */
-    modelId: string;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.ListScenarioProfilesResponse
- */
-export interface ListScenarioProfilesResponse {
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.ScenarioProfile profiles = 1
-     */
-    profiles: ScenarioProfile[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.VideoGenerationOptions
@@ -7175,12 +7148,85 @@ class RawChunk$Type extends MessageType<RawChunk> {
  */
 export const RawChunk = new RawChunk$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class AppAIConfigSelection$Type extends MessageType<AppAIConfigSelection> {
+    constructor() {
+        super("nimi.runtime.v1.AppAIConfigSelection", [
+            { no: 1, name: "slot_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "expected_revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "expected_local_loadout_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "expected_local_loadout_revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<AppAIConfigSelection>): AppAIConfigSelection {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.slotId = "";
+        message.expectedRevision = "";
+        message.expectedLocalLoadoutRef = "";
+        message.expectedLocalLoadoutRevision = "";
+        if (value !== undefined)
+            reflectionMergePartial<AppAIConfigSelection>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AppAIConfigSelection): AppAIConfigSelection {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string slot_id */ 1:
+                    message.slotId = reader.string();
+                    break;
+                case /* string expected_revision */ 2:
+                    message.expectedRevision = reader.string();
+                    break;
+                case /* string expected_local_loadout_ref */ 3:
+                    message.expectedLocalLoadoutRef = reader.string();
+                    break;
+                case /* string expected_local_loadout_revision */ 4:
+                    message.expectedLocalLoadoutRevision = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AppAIConfigSelection, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string slot_id = 1; */
+        if (message.slotId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.slotId);
+        /* string expected_revision = 2; */
+        if (message.expectedRevision !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.expectedRevision);
+        /* string expected_local_loadout_ref = 3; */
+        if (message.expectedLocalLoadoutRef !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.expectedLocalLoadoutRef);
+        /* string expected_local_loadout_revision = 4; */
+        if (message.expectedLocalLoadoutRevision !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.expectedLocalLoadoutRevision);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AppAIConfigSelection
+ */
+export const AppAIConfigSelection = new AppAIConfigSelection$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class ScenarioRequestHead$Type extends MessageType<ScenarioRequestHead> {
     constructor() {
         super("nimi.runtime.v1.ScenarioRequestHead", [
             { no: 1, name: "app_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "subject_user_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "timeout_ms", kind: "scalar", T: 5 /*ScalarType.INT32*/ }
+            { no: 3, name: "timeout_ms", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
+            { no: 4, name: "selection", kind: "message", T: () => AppAIConfigSelection },
+            { no: 5, name: "route_policy", kind: "enum", T: () => ["nimi.runtime.v1.RoutePolicyConstraint", RoutePolicyConstraint, "ROUTE_POLICY_CONSTRAINT_"] }
         ]);
     }
     create(value?: PartialMessage<ScenarioRequestHead>): ScenarioRequestHead {
@@ -7188,6 +7234,7 @@ class ScenarioRequestHead$Type extends MessageType<ScenarioRequestHead> {
         message.appId = "";
         message.subjectUserId = "";
         message.timeoutMs = 0;
+        message.routePolicy = 0;
         if (value !== undefined)
             reflectionMergePartial<ScenarioRequestHead>(this, message, value);
         return message;
@@ -7205,6 +7252,12 @@ class ScenarioRequestHead$Type extends MessageType<ScenarioRequestHead> {
                     break;
                 case /* int32 timeout_ms */ 3:
                     message.timeoutMs = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.AppAIConfigSelection selection */ 4:
+                    message.selection = AppAIConfigSelection.internalBinaryRead(reader, reader.uint32(), options, message.selection);
+                    break;
+                case /* nimi.runtime.v1.RoutePolicyConstraint route_policy */ 5:
+                    message.routePolicy = reader.int32();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -7227,6 +7280,12 @@ class ScenarioRequestHead$Type extends MessageType<ScenarioRequestHead> {
         /* int32 timeout_ms = 3; */
         if (message.timeoutMs !== 0)
             writer.tag(3, WireType.Varint).int32(message.timeoutMs);
+        /* nimi.runtime.v1.AppAIConfigSelection selection = 4; */
+        if (message.selection)
+            AppAIConfigSelection.internalBinaryWrite(message.selection, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.RoutePolicyConstraint route_policy = 5; */
+        if (message.routePolicy !== 0)
+            writer.tag(5, WireType.Varint).int32(message.routePolicy);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -8179,7 +8238,6 @@ class SpeechTranscribeScenarioSpec$Type extends MessageType<SpeechTranscribeScen
             { no: 5, name: "speaker_count", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
             { no: 6, name: "prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 7, name: "response_format", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 8, name: "local_only", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 9, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
         ]);
     }
@@ -8189,7 +8247,6 @@ class SpeechTranscribeScenarioSpec$Type extends MessageType<SpeechTranscribeScen
         message.language = "";
         message.prompt = "";
         message.responseFormat = "";
-        message.localOnly = false;
         message.inputs = [];
         if (value !== undefined)
             reflectionMergePartial<SpeechTranscribeScenarioSpec>(this, message, value);
@@ -8220,9 +8277,6 @@ class SpeechTranscribeScenarioSpec$Type extends MessageType<SpeechTranscribeScen
                     break;
                 case /* string response_format */ 7:
                     message.responseFormat = reader.string();
-                    break;
-                case /* bool local_only */ 8:
-                    message.localOnly = reader.bool();
                     break;
                 case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 9:
                     message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
@@ -8260,9 +8314,6 @@ class SpeechTranscribeScenarioSpec$Type extends MessageType<SpeechTranscribeScen
         /* string response_format = 7; */
         if (message.responseFormat !== "")
             writer.tag(7, WireType.LengthDelimited).string(message.responseFormat);
-        /* bool local_only = 8; */
-        if (message.localOnly !== false)
-            writer.tag(8, WireType.Varint).bool(message.localOnly);
         /* repeated nimi.runtime.v1.MediaInputItem inputs = 9; */
         for (let i = 0; i < message.inputs.length; i++)
             MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(9, WireType.LengthDelimited).fork(), options).join();
@@ -9324,12 +9375,15 @@ class OpenVideoSessionRequest$Type extends MessageType<OpenVideoSessionRequest> 
     constructor() {
         super("nimi.runtime.v1.OpenVideoSessionRequest", [
             { no: 1, name: "reference_image_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "format", kind: "message", T: () => AiVideoSessionFormat }
+            { no: 2, name: "format", kind: "message", T: () => AiVideoSessionFormat },
+            { no: 3, name: "selection", kind: "message", T: () => AppAIConfigSelection },
+            { no: 4, name: "route_policy", kind: "enum", T: () => ["nimi.runtime.v1.RoutePolicyConstraint", RoutePolicyConstraint, "ROUTE_POLICY_CONSTRAINT_"] }
         ]);
     }
     create(value?: PartialMessage<OpenVideoSessionRequest>): OpenVideoSessionRequest {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.referenceImageArtifactId = "";
+        message.routePolicy = 0;
         if (value !== undefined)
             reflectionMergePartial<OpenVideoSessionRequest>(this, message, value);
         return message;
@@ -9344,6 +9398,12 @@ class OpenVideoSessionRequest$Type extends MessageType<OpenVideoSessionRequest> 
                     break;
                 case /* nimi.runtime.v1.AiVideoSessionFormat format */ 2:
                     message.format = AiVideoSessionFormat.internalBinaryRead(reader, reader.uint32(), options, message.format);
+                    break;
+                case /* nimi.runtime.v1.AppAIConfigSelection selection */ 3:
+                    message.selection = AppAIConfigSelection.internalBinaryRead(reader, reader.uint32(), options, message.selection);
+                    break;
+                case /* nimi.runtime.v1.RoutePolicyConstraint route_policy */ 4:
+                    message.routePolicy = reader.int32();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -9363,6 +9423,12 @@ class OpenVideoSessionRequest$Type extends MessageType<OpenVideoSessionRequest> 
         /* nimi.runtime.v1.AiVideoSessionFormat format = 2; */
         if (message.format)
             AiVideoSessionFormat.internalBinaryWrite(message.format, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AppAIConfigSelection selection = 3; */
+        if (message.selection)
+            AppAIConfigSelection.internalBinaryWrite(message.selection, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.RoutePolicyConstraint route_policy = 4; */
+        if (message.routePolicy !== 0)
+            writer.tag(4, WireType.Varint).int32(message.routePolicy);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -14640,23 +14706,37 @@ class LocalAppTextCandidateMessage$Type extends MessageType<LocalAppTextCandidat
  */
 export const LocalAppTextCandidateMessage = new LocalAppTextCandidateMessage$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class GenerateLocalAppTextCandidateRequest$Type extends MessageType<GenerateLocalAppTextCandidateRequest> {
+class LocalAppTextTurnSpec$Type extends MessageType<LocalAppTextTurnSpec> {
     constructor() {
-        super("nimi.runtime.v1.GenerateLocalAppTextCandidateRequest", [
+        super("nimi.runtime.v1.LocalAppTextTurnSpec", [
             { no: 1, name: "messages", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppTextCandidateMessage },
             { no: 2, name: "temperature", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
             { no: 3, name: "top_p", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
-            { no: 4, name: "max_tokens", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ }
+            { no: 4, name: "max_tokens", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
+            { no: 5, name: "top_k", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
+            { no: 6, name: "presence_penalty", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
+            { no: 7, name: "frequency_penalty", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
+            { no: 8, name: "stop", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 9, name: "seed", kind: "scalar", opt: true, T: 3 /*ScalarType.INT64*/ },
+            { no: 10, name: "tools", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => ToolSpec },
+            { no: 11, name: "tool_choice", kind: "enum", T: () => ["nimi.runtime.v1.ToolChoiceMode", ToolChoiceMode, "TOOL_CHOICE_MODE_"] },
+            { no: 12, name: "tool_choice_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 13, name: "response_format", kind: "message", T: () => ResponseFormat },
+            { no: 14, name: "reasoning", kind: "message", T: () => ReasoningConfig }
         ]);
     }
-    create(value?: PartialMessage<GenerateLocalAppTextCandidateRequest>): GenerateLocalAppTextCandidateRequest {
+    create(value?: PartialMessage<LocalAppTextTurnSpec>): LocalAppTextTurnSpec {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.messages = [];
+        message.stop = [];
+        message.tools = [];
+        message.toolChoice = 0;
+        message.toolChoiceName = "";
         if (value !== undefined)
-            reflectionMergePartial<GenerateLocalAppTextCandidateRequest>(this, message, value);
+            reflectionMergePartial<LocalAppTextTurnSpec>(this, message, value);
         return message;
     }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GenerateLocalAppTextCandidateRequest): GenerateLocalAppTextCandidateRequest {
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppTextTurnSpec): LocalAppTextTurnSpec {
         let message = target ?? this.create(), end = reader.pos + length;
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
@@ -14673,6 +14753,36 @@ class GenerateLocalAppTextCandidateRequest$Type extends MessageType<GenerateLoca
                 case /* optional int32 max_tokens */ 4:
                     message.maxTokens = reader.int32();
                     break;
+                case /* optional int32 top_k */ 5:
+                    message.topK = reader.int32();
+                    break;
+                case /* optional float presence_penalty */ 6:
+                    message.presencePenalty = reader.float();
+                    break;
+                case /* optional float frequency_penalty */ 7:
+                    message.frequencyPenalty = reader.float();
+                    break;
+                case /* repeated string stop */ 8:
+                    message.stop.push(reader.string());
+                    break;
+                case /* optional int64 seed */ 9:
+                    message.seed = reader.int64().toString();
+                    break;
+                case /* repeated nimi.runtime.v1.ToolSpec tools */ 10:
+                    message.tools.push(ToolSpec.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* nimi.runtime.v1.ToolChoiceMode tool_choice */ 11:
+                    message.toolChoice = reader.int32();
+                    break;
+                case /* string tool_choice_name */ 12:
+                    message.toolChoiceName = reader.string();
+                    break;
+                case /* nimi.runtime.v1.ResponseFormat response_format */ 13:
+                    message.responseFormat = ResponseFormat.internalBinaryRead(reader, reader.uint32(), options, message.responseFormat);
+                    break;
+                case /* nimi.runtime.v1.ReasoningConfig reasoning */ 14:
+                    message.reasoning = ReasoningConfig.internalBinaryRead(reader, reader.uint32(), options, message.reasoning);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -14684,7 +14794,7 @@ class GenerateLocalAppTextCandidateRequest$Type extends MessageType<GenerateLoca
         }
         return message;
     }
-    internalBinaryWrite(message: GenerateLocalAppTextCandidateRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+    internalBinaryWrite(message: LocalAppTextTurnSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
         /* repeated nimi.runtime.v1.LocalAppTextCandidateMessage messages = 1; */
         for (let i = 0; i < message.messages.length; i++)
             LocalAppTextCandidateMessage.internalBinaryWrite(message.messages[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
@@ -14697,6 +14807,36 @@ class GenerateLocalAppTextCandidateRequest$Type extends MessageType<GenerateLoca
         /* optional int32 max_tokens = 4; */
         if (message.maxTokens !== undefined)
             writer.tag(4, WireType.Varint).int32(message.maxTokens);
+        /* optional int32 top_k = 5; */
+        if (message.topK !== undefined)
+            writer.tag(5, WireType.Varint).int32(message.topK);
+        /* optional float presence_penalty = 6; */
+        if (message.presencePenalty !== undefined)
+            writer.tag(6, WireType.Bit32).float(message.presencePenalty);
+        /* optional float frequency_penalty = 7; */
+        if (message.frequencyPenalty !== undefined)
+            writer.tag(7, WireType.Bit32).float(message.frequencyPenalty);
+        /* repeated string stop = 8; */
+        for (let i = 0; i < message.stop.length; i++)
+            writer.tag(8, WireType.LengthDelimited).string(message.stop[i]);
+        /* optional int64 seed = 9; */
+        if (message.seed !== undefined)
+            writer.tag(9, WireType.Varint).int64(message.seed);
+        /* repeated nimi.runtime.v1.ToolSpec tools = 10; */
+        for (let i = 0; i < message.tools.length; i++)
+            ToolSpec.internalBinaryWrite(message.tools[i], writer.tag(10, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ToolChoiceMode tool_choice = 11; */
+        if (message.toolChoice !== 0)
+            writer.tag(11, WireType.Varint).int32(message.toolChoice);
+        /* string tool_choice_name = 12; */
+        if (message.toolChoiceName !== "")
+            writer.tag(12, WireType.LengthDelimited).string(message.toolChoiceName);
+        /* nimi.runtime.v1.ResponseFormat response_format = 13; */
+        if (message.responseFormat)
+            ResponseFormat.internalBinaryWrite(message.responseFormat, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ReasoningConfig reasoning = 14; */
+        if (message.reasoning)
+            ReasoningConfig.internalBinaryWrite(message.reasoning, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -14704,72 +14844,9 @@ class GenerateLocalAppTextCandidateRequest$Type extends MessageType<GenerateLoca
     }
 }
 /**
- * @generated MessageType for protobuf message nimi.runtime.v1.GenerateLocalAppTextCandidateRequest
+ * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppTextTurnSpec
  */
-export const GenerateLocalAppTextCandidateRequest = new GenerateLocalAppTextCandidateRequest$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class GenerateLocalAppTextCandidateResponse$Type extends MessageType<GenerateLocalAppTextCandidateResponse> {
-    constructor() {
-        super("nimi.runtime.v1.GenerateLocalAppTextCandidateResponse", [
-            { no: 1, name: "text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "finish_reason", kind: "enum", T: () => ["nimi.runtime.v1.FinishReason", FinishReason, "FINISH_REASON_"] },
-            { no: 3, name: "trace_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<GenerateLocalAppTextCandidateResponse>): GenerateLocalAppTextCandidateResponse {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.text = "";
-        message.finishReason = 0;
-        message.traceId = "";
-        if (value !== undefined)
-            reflectionMergePartial<GenerateLocalAppTextCandidateResponse>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GenerateLocalAppTextCandidateResponse): GenerateLocalAppTextCandidateResponse {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string text */ 1:
-                    message.text = reader.string();
-                    break;
-                case /* nimi.runtime.v1.FinishReason finish_reason */ 2:
-                    message.finishReason = reader.int32();
-                    break;
-                case /* string trace_id */ 3:
-                    message.traceId = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: GenerateLocalAppTextCandidateResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string text = 1; */
-        if (message.text !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.text);
-        /* nimi.runtime.v1.FinishReason finish_reason = 2; */
-        if (message.finishReason !== 0)
-            writer.tag(2, WireType.Varint).int32(message.finishReason);
-        /* string trace_id = 3; */
-        if (message.traceId !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.traceId);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.GenerateLocalAppTextCandidateResponse
- */
-export const GenerateLocalAppTextCandidateResponse = new GenerateLocalAppTextCandidateResponse$Type();
+export const LocalAppTextTurnSpec = new LocalAppTextTurnSpec$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class LocalAppScenarioArtifact$Type extends MessageType<LocalAppScenarioArtifact> {
     constructor() {
@@ -14916,16 +14993,19 @@ class ExecuteLocalAppScenarioRequest$Type extends MessageType<ExecuteLocalAppSce
     constructor() {
         super("nimi.runtime.v1.ExecuteLocalAppScenarioRequest", [
             { no: 1, name: "text_embed", kind: "message", oneof: "spec", T: () => TextEmbedScenarioSpec },
-            { no: 2, name: "text_generate", kind: "message", oneof: "spec", T: () => StreamLocalAppTextTurnRequest },
+            { no: 2, name: "text_generate", kind: "message", oneof: "spec", T: () => LocalAppTextTurnSpec },
             { no: 3, name: "text_decide", kind: "message", oneof: "spec", T: () => TextDecideScenarioSpec },
             { no: 4, name: "text_rerank", kind: "message", oneof: "spec", T: () => TextRerankScenarioSpec },
-            { no: 5, name: "timeout_ms", kind: "scalar", T: 5 /*ScalarType.INT32*/ }
+            { no: 5, name: "timeout_ms", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
+            { no: 6, name: "selection", kind: "message", T: () => AppAIConfigSelection },
+            { no: 7, name: "route_policy", kind: "enum", T: () => ["nimi.runtime.v1.RoutePolicyConstraint", RoutePolicyConstraint, "ROUTE_POLICY_CONSTRAINT_"] }
         ]);
     }
     create(value?: PartialMessage<ExecuteLocalAppScenarioRequest>): ExecuteLocalAppScenarioRequest {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.spec = { oneofKind: undefined };
         message.timeoutMs = 0;
+        message.routePolicy = 0;
         if (value !== undefined)
             reflectionMergePartial<ExecuteLocalAppScenarioRequest>(this, message, value);
         return message;
@@ -14941,10 +15021,10 @@ class ExecuteLocalAppScenarioRequest$Type extends MessageType<ExecuteLocalAppSce
                         textEmbed: TextEmbedScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textEmbed)
                     };
                     break;
-                case /* nimi.runtime.v1.StreamLocalAppTextTurnRequest text_generate */ 2:
+                case /* nimi.runtime.v1.LocalAppTextTurnSpec text_generate */ 2:
                     message.spec = {
                         oneofKind: "textGenerate",
-                        textGenerate: StreamLocalAppTextTurnRequest.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textGenerate)
+                        textGenerate: LocalAppTextTurnSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textGenerate)
                     };
                     break;
                 case /* nimi.runtime.v1.TextDecideScenarioSpec text_decide */ 3:
@@ -14962,6 +15042,12 @@ class ExecuteLocalAppScenarioRequest$Type extends MessageType<ExecuteLocalAppSce
                 case /* int32 timeout_ms */ 5:
                     message.timeoutMs = reader.int32();
                     break;
+                case /* nimi.runtime.v1.AppAIConfigSelection selection */ 6:
+                    message.selection = AppAIConfigSelection.internalBinaryRead(reader, reader.uint32(), options, message.selection);
+                    break;
+                case /* nimi.runtime.v1.RoutePolicyConstraint route_policy */ 7:
+                    message.routePolicy = reader.int32();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -14977,9 +15063,9 @@ class ExecuteLocalAppScenarioRequest$Type extends MessageType<ExecuteLocalAppSce
         /* nimi.runtime.v1.TextEmbedScenarioSpec text_embed = 1; */
         if (message.spec.oneofKind === "textEmbed")
             TextEmbedScenarioSpec.internalBinaryWrite(message.spec.textEmbed, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.StreamLocalAppTextTurnRequest text_generate = 2; */
+        /* nimi.runtime.v1.LocalAppTextTurnSpec text_generate = 2; */
         if (message.spec.oneofKind === "textGenerate")
-            StreamLocalAppTextTurnRequest.internalBinaryWrite(message.spec.textGenerate, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+            LocalAppTextTurnSpec.internalBinaryWrite(message.spec.textGenerate, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
         /* nimi.runtime.v1.TextDecideScenarioSpec text_decide = 3; */
         if (message.spec.oneofKind === "textDecide")
             TextDecideScenarioSpec.internalBinaryWrite(message.spec.textDecide, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
@@ -14989,6 +15075,12 @@ class ExecuteLocalAppScenarioRequest$Type extends MessageType<ExecuteLocalAppSce
         /* int32 timeout_ms = 5; */
         if (message.timeoutMs !== 0)
             writer.tag(5, WireType.Varint).int32(message.timeoutMs);
+        /* nimi.runtime.v1.AppAIConfigSelection selection = 6; */
+        if (message.selection)
+            AppAIConfigSelection.internalBinaryWrite(message.selection, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.RoutePolicyConstraint route_policy = 7; */
+        if (message.routePolicy !== 0)
+            writer.tag(7, WireType.Varint).int32(message.routePolicy);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -15238,14 +15330,15 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
             { no: 21, name: "vision_hand_landmarks", kind: "message", oneof: "spec", T: () => HandLandmarksScenarioSpec },
             { no: 22, name: "image_normal_map", kind: "message", oneof: "spec", T: () => NormalMapScenarioSpec },
             { no: 23, name: "client_submission_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 24, name: "config_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 24, name: "selection", kind: "message", T: () => AppAIConfigSelection },
+            { no: 25, name: "route_policy", kind: "enum", T: () => ["nimi.runtime.v1.RoutePolicyConstraint", RoutePolicyConstraint, "ROUTE_POLICY_CONSTRAINT_"] }
         ]);
     }
     create(value?: PartialMessage<SubmitLocalAppScenarioJobRequest>): SubmitLocalAppScenarioJobRequest {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.spec = { oneofKind: undefined };
         message.clientSubmissionId = "";
-        message.configRef = "";
+        message.routePolicy = 0;
         if (value !== undefined)
             reflectionMergePartial<SubmitLocalAppScenarioJobRequest>(this, message, value);
         return message;
@@ -15390,8 +15483,11 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
                 case /* string client_submission_id */ 23:
                     message.clientSubmissionId = reader.string();
                     break;
-                case /* string config_ref */ 24:
-                    message.configRef = reader.string();
+                case /* nimi.runtime.v1.AppAIConfigSelection selection */ 24:
+                    message.selection = AppAIConfigSelection.internalBinaryRead(reader, reader.uint32(), options, message.selection);
+                    break;
+                case /* nimi.runtime.v1.RoutePolicyConstraint route_policy */ 25:
+                    message.routePolicy = reader.int32();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -15474,9 +15570,12 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
         /* string client_submission_id = 23; */
         if (message.clientSubmissionId !== "")
             writer.tag(23, WireType.LengthDelimited).string(message.clientSubmissionId);
-        /* string config_ref = 24; */
-        if (message.configRef !== "")
-            writer.tag(24, WireType.LengthDelimited).string(message.configRef);
+        /* nimi.runtime.v1.AppAIConfigSelection selection = 24; */
+        if (message.selection)
+            AppAIConfigSelection.internalBinaryWrite(message.selection, writer.tag(24, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.RoutePolicyConstraint route_policy = 25; */
+        if (message.routePolicy !== 0)
+            writer.tag(25, WireType.Varint).int32(message.routePolicy);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -16278,104 +16377,17 @@ class LocalAppScenarioJobEvent$Type extends MessageType<LocalAppScenarioJobEvent
  */
 export const LocalAppScenarioJobEvent = new LocalAppScenarioJobEvent$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class AppTextConfigSelection$Type extends MessageType<AppTextConfigSelection> {
-    constructor() {
-        super("nimi.runtime.v1.AppTextConfigSelection", [
-            { no: 1, name: "config_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "expected_revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "expected_local_loadout_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "expected_local_loadout_revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<AppTextConfigSelection>): AppTextConfigSelection {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.configRef = "";
-        message.expectedRevision = "";
-        message.expectedLocalLoadoutRef = "";
-        message.expectedLocalLoadoutRevision = "";
-        if (value !== undefined)
-            reflectionMergePartial<AppTextConfigSelection>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AppTextConfigSelection): AppTextConfigSelection {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string config_ref */ 1:
-                    message.configRef = reader.string();
-                    break;
-                case /* string expected_revision */ 2:
-                    message.expectedRevision = reader.string();
-                    break;
-                case /* string expected_local_loadout_ref */ 3:
-                    message.expectedLocalLoadoutRef = reader.string();
-                    break;
-                case /* string expected_local_loadout_revision */ 4:
-                    message.expectedLocalLoadoutRevision = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: AppTextConfigSelection, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string config_ref = 1; */
-        if (message.configRef !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.configRef);
-        /* string expected_revision = 2; */
-        if (message.expectedRevision !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.expectedRevision);
-        /* string expected_local_loadout_ref = 3; */
-        if (message.expectedLocalLoadoutRef !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.expectedLocalLoadoutRef);
-        /* string expected_local_loadout_revision = 4; */
-        if (message.expectedLocalLoadoutRevision !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.expectedLocalLoadoutRevision);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.AppTextConfigSelection
- */
-export const AppTextConfigSelection = new AppTextConfigSelection$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class StreamLocalAppTextTurnRequest$Type extends MessageType<StreamLocalAppTextTurnRequest> {
     constructor() {
         super("nimi.runtime.v1.StreamLocalAppTextTurnRequest", [
-            { no: 1, name: "messages", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppTextCandidateMessage },
-            { no: 2, name: "temperature", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
-            { no: 3, name: "top_p", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
-            { no: 4, name: "max_tokens", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 5, name: "top_k", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 6, name: "presence_penalty", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
-            { no: 7, name: "frequency_penalty", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
-            { no: 8, name: "stop", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "seed", kind: "scalar", opt: true, T: 3 /*ScalarType.INT64*/ },
-            { no: 10, name: "tools", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => ToolSpec },
-            { no: 11, name: "tool_choice", kind: "enum", T: () => ["nimi.runtime.v1.ToolChoiceMode", ToolChoiceMode, "TOOL_CHOICE_MODE_"] },
-            { no: 12, name: "tool_choice_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 13, name: "response_format", kind: "message", T: () => ResponseFormat },
-            { no: 14, name: "reasoning", kind: "message", T: () => ReasoningConfig },
-            { no: 15, name: "configuration", kind: "message", T: () => AppTextConfigSelection }
+            { no: 1, name: "spec", kind: "message", T: () => LocalAppTextTurnSpec },
+            { no: 2, name: "selection", kind: "message", T: () => AppAIConfigSelection },
+            { no: 3, name: "route_policy", kind: "enum", T: () => ["nimi.runtime.v1.RoutePolicyConstraint", RoutePolicyConstraint, "ROUTE_POLICY_CONSTRAINT_"] }
         ]);
     }
     create(value?: PartialMessage<StreamLocalAppTextTurnRequest>): StreamLocalAppTextTurnRequest {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.messages = [];
-        message.stop = [];
-        message.tools = [];
-        message.toolChoice = 0;
-        message.toolChoiceName = "";
+        message.routePolicy = 0;
         if (value !== undefined)
             reflectionMergePartial<StreamLocalAppTextTurnRequest>(this, message, value);
         return message;
@@ -16385,50 +16397,14 @@ class StreamLocalAppTextTurnRequest$Type extends MessageType<StreamLocalAppTextT
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* repeated nimi.runtime.v1.LocalAppTextCandidateMessage messages */ 1:
-                    message.messages.push(LocalAppTextCandidateMessage.internalBinaryRead(reader, reader.uint32(), options));
+                case /* nimi.runtime.v1.LocalAppTextTurnSpec spec */ 1:
+                    message.spec = LocalAppTextTurnSpec.internalBinaryRead(reader, reader.uint32(), options, message.spec);
                     break;
-                case /* optional float temperature */ 2:
-                    message.temperature = reader.float();
+                case /* nimi.runtime.v1.AppAIConfigSelection selection */ 2:
+                    message.selection = AppAIConfigSelection.internalBinaryRead(reader, reader.uint32(), options, message.selection);
                     break;
-                case /* optional float top_p */ 3:
-                    message.topP = reader.float();
-                    break;
-                case /* optional int32 max_tokens */ 4:
-                    message.maxTokens = reader.int32();
-                    break;
-                case /* optional int32 top_k */ 5:
-                    message.topK = reader.int32();
-                    break;
-                case /* optional float presence_penalty */ 6:
-                    message.presencePenalty = reader.float();
-                    break;
-                case /* optional float frequency_penalty */ 7:
-                    message.frequencyPenalty = reader.float();
-                    break;
-                case /* repeated string stop */ 8:
-                    message.stop.push(reader.string());
-                    break;
-                case /* optional int64 seed */ 9:
-                    message.seed = reader.int64().toString();
-                    break;
-                case /* repeated nimi.runtime.v1.ToolSpec tools */ 10:
-                    message.tools.push(ToolSpec.internalBinaryRead(reader, reader.uint32(), options));
-                    break;
-                case /* nimi.runtime.v1.ToolChoiceMode tool_choice */ 11:
-                    message.toolChoice = reader.int32();
-                    break;
-                case /* string tool_choice_name */ 12:
-                    message.toolChoiceName = reader.string();
-                    break;
-                case /* nimi.runtime.v1.ResponseFormat response_format */ 13:
-                    message.responseFormat = ResponseFormat.internalBinaryRead(reader, reader.uint32(), options, message.responseFormat);
-                    break;
-                case /* nimi.runtime.v1.ReasoningConfig reasoning */ 14:
-                    message.reasoning = ReasoningConfig.internalBinaryRead(reader, reader.uint32(), options, message.reasoning);
-                    break;
-                case /* nimi.runtime.v1.AppTextConfigSelection configuration */ 15:
-                    message.configuration = AppTextConfigSelection.internalBinaryRead(reader, reader.uint32(), options, message.configuration);
+                case /* nimi.runtime.v1.RoutePolicyConstraint route_policy */ 3:
+                    message.routePolicy = reader.int32();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -16442,51 +16418,15 @@ class StreamLocalAppTextTurnRequest$Type extends MessageType<StreamLocalAppTextT
         return message;
     }
     internalBinaryWrite(message: StreamLocalAppTextTurnRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* repeated nimi.runtime.v1.LocalAppTextCandidateMessage messages = 1; */
-        for (let i = 0; i < message.messages.length; i++)
-            LocalAppTextCandidateMessage.internalBinaryWrite(message.messages[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* optional float temperature = 2; */
-        if (message.temperature !== undefined)
-            writer.tag(2, WireType.Bit32).float(message.temperature);
-        /* optional float top_p = 3; */
-        if (message.topP !== undefined)
-            writer.tag(3, WireType.Bit32).float(message.topP);
-        /* optional int32 max_tokens = 4; */
-        if (message.maxTokens !== undefined)
-            writer.tag(4, WireType.Varint).int32(message.maxTokens);
-        /* optional int32 top_k = 5; */
-        if (message.topK !== undefined)
-            writer.tag(5, WireType.Varint).int32(message.topK);
-        /* optional float presence_penalty = 6; */
-        if (message.presencePenalty !== undefined)
-            writer.tag(6, WireType.Bit32).float(message.presencePenalty);
-        /* optional float frequency_penalty = 7; */
-        if (message.frequencyPenalty !== undefined)
-            writer.tag(7, WireType.Bit32).float(message.frequencyPenalty);
-        /* repeated string stop = 8; */
-        for (let i = 0; i < message.stop.length; i++)
-            writer.tag(8, WireType.LengthDelimited).string(message.stop[i]);
-        /* optional int64 seed = 9; */
-        if (message.seed !== undefined)
-            writer.tag(9, WireType.Varint).int64(message.seed);
-        /* repeated nimi.runtime.v1.ToolSpec tools = 10; */
-        for (let i = 0; i < message.tools.length; i++)
-            ToolSpec.internalBinaryWrite(message.tools[i], writer.tag(10, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ToolChoiceMode tool_choice = 11; */
-        if (message.toolChoice !== 0)
-            writer.tag(11, WireType.Varint).int32(message.toolChoice);
-        /* string tool_choice_name = 12; */
-        if (message.toolChoiceName !== "")
-            writer.tag(12, WireType.LengthDelimited).string(message.toolChoiceName);
-        /* nimi.runtime.v1.ResponseFormat response_format = 13; */
-        if (message.responseFormat)
-            ResponseFormat.internalBinaryWrite(message.responseFormat, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ReasoningConfig reasoning = 14; */
-        if (message.reasoning)
-            ReasoningConfig.internalBinaryWrite(message.reasoning, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AppTextConfigSelection configuration = 15; */
-        if (message.configuration)
-            AppTextConfigSelection.internalBinaryWrite(message.configuration, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppTextTurnSpec spec = 1; */
+        if (message.spec)
+            LocalAppTextTurnSpec.internalBinaryWrite(message.spec, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AppAIConfigSelection selection = 2; */
+        if (message.selection)
+            AppAIConfigSelection.internalBinaryWrite(message.selection, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.RoutePolicyConstraint route_policy = 3; */
+        if (message.routePolicy !== 0)
+            writer.tag(3, WireType.Varint).int32(message.routePolicy);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -16727,7 +16667,7 @@ export const LocalAppTextTurnReasoningSummary = new LocalAppTextTurnReasoningSum
 class AppTextConfigCapture$Type extends MessageType<AppTextConfigCapture> {
     constructor() {
         super("nimi.runtime.v1.AppTextConfigCapture", [
-            { no: 1, name: "config_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 1, name: "slot_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "local_loadout_ref", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "local_loadout_revision", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
@@ -16735,7 +16675,7 @@ class AppTextConfigCapture$Type extends MessageType<AppTextConfigCapture> {
     }
     create(value?: PartialMessage<AppTextConfigCapture>): AppTextConfigCapture {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.configRef = "";
+        message.slotId = "";
         message.revision = "";
         if (value !== undefined)
             reflectionMergePartial<AppTextConfigCapture>(this, message, value);
@@ -16746,8 +16686,8 @@ class AppTextConfigCapture$Type extends MessageType<AppTextConfigCapture> {
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* string config_ref */ 1:
-                    message.configRef = reader.string();
+                case /* string slot_id */ 1:
+                    message.slotId = reader.string();
                     break;
                 case /* string revision */ 2:
                     message.revision = reader.string();
@@ -16770,9 +16710,9 @@ class AppTextConfigCapture$Type extends MessageType<AppTextConfigCapture> {
         return message;
     }
     internalBinaryWrite(message: AppTextConfigCapture, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string config_ref = 1; */
-        if (message.configRef !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.configRef);
+        /* string slot_id = 1; */
+        if (message.slotId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.slotId);
         /* string revision = 2; */
         if (message.revision !== "")
             writer.tag(2, WireType.LengthDelimited).string(message.revision);
@@ -19400,171 +19340,6 @@ class GetScenarioArtifactsResponse$Type extends MessageType<GetScenarioArtifacts
  * @generated MessageType for protobuf message nimi.runtime.v1.GetScenarioArtifactsResponse
  */
 export const GetScenarioArtifactsResponse = new GetScenarioArtifactsResponse$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class ScenarioProfile$Type extends MessageType<ScenarioProfile> {
-    constructor() {
-        super("nimi.runtime.v1.ScenarioProfile", [
-            { no: 1, name: "scenario_type", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioType", ScenarioType, "SCENARIO_TYPE_"] },
-            { no: 2, name: "supported_execution_modes", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.ExecutionMode", ExecutionMode, "EXECUTION_MODE_"] },
-            { no: 3, name: "description", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<ScenarioProfile>): ScenarioProfile {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.scenarioType = 0;
-        message.supportedExecutionModes = [];
-        message.description = "";
-        if (value !== undefined)
-            reflectionMergePartial<ScenarioProfile>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ScenarioProfile): ScenarioProfile {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.ScenarioType scenario_type */ 1:
-                    message.scenarioType = reader.int32();
-                    break;
-                case /* repeated nimi.runtime.v1.ExecutionMode supported_execution_modes */ 2:
-                    if (wireType === WireType.LengthDelimited)
-                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
-                            message.supportedExecutionModes.push(reader.int32());
-                    else
-                        message.supportedExecutionModes.push(reader.int32());
-                    break;
-                case /* string description */ 3:
-                    message.description = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: ScenarioProfile, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.ScenarioType scenario_type = 1; */
-        if (message.scenarioType !== 0)
-            writer.tag(1, WireType.Varint).int32(message.scenarioType);
-        /* repeated nimi.runtime.v1.ExecutionMode supported_execution_modes = 2; */
-        if (message.supportedExecutionModes.length) {
-            writer.tag(2, WireType.LengthDelimited).fork();
-            for (let i = 0; i < message.supportedExecutionModes.length; i++)
-                writer.int32(message.supportedExecutionModes[i]);
-            writer.join();
-        }
-        /* string description = 3; */
-        if (message.description !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.description);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.ScenarioProfile
- */
-export const ScenarioProfile = new ScenarioProfile$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class ListScenarioProfilesRequest$Type extends MessageType<ListScenarioProfilesRequest> {
-    constructor() {
-        super("nimi.runtime.v1.ListScenarioProfilesRequest", [
-            { no: 1, name: "model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<ListScenarioProfilesRequest>): ListScenarioProfilesRequest {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.modelId = "";
-        if (value !== undefined)
-            reflectionMergePartial<ListScenarioProfilesRequest>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ListScenarioProfilesRequest): ListScenarioProfilesRequest {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string model_id */ 1:
-                    message.modelId = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: ListScenarioProfilesRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string model_id = 1; */
-        if (message.modelId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.modelId);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.ListScenarioProfilesRequest
- */
-export const ListScenarioProfilesRequest = new ListScenarioProfilesRequest$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class ListScenarioProfilesResponse$Type extends MessageType<ListScenarioProfilesResponse> {
-    constructor() {
-        super("nimi.runtime.v1.ListScenarioProfilesResponse", [
-            { no: 1, name: "profiles", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => ScenarioProfile }
-        ]);
-    }
-    create(value?: PartialMessage<ListScenarioProfilesResponse>): ListScenarioProfilesResponse {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.profiles = [];
-        if (value !== undefined)
-            reflectionMergePartial<ListScenarioProfilesResponse>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ListScenarioProfilesResponse): ListScenarioProfilesResponse {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* repeated nimi.runtime.v1.ScenarioProfile profiles */ 1:
-                    message.profiles.push(ScenarioProfile.internalBinaryRead(reader, reader.uint32(), options));
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: ListScenarioProfilesResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* repeated nimi.runtime.v1.ScenarioProfile profiles = 1; */
-        for (let i = 0; i < message.profiles.length; i++)
-            ScenarioProfile.internalBinaryWrite(message.profiles[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.ListScenarioProfilesResponse
- */
-export const ListScenarioProfilesResponse = new ListScenarioProfilesResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class VideoGenerationOptions$Type extends MessageType<VideoGenerationOptions> {
     constructor() {

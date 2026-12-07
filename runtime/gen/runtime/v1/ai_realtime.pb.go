@@ -517,6 +517,8 @@ type OpenRealtimeSessionRequest struct {
 	TurnDetection      AiRealtimeTurnDetectionMode `protobuf:"varint,3,opt,name=turn_detection,json=turnDetection,proto3,enum=nimi.runtime.v1.AiRealtimeTurnDetectionMode" json:"turn_detection,omitempty"`
 	InitialInstruction string                      `protobuf:"bytes,4,opt,name=initial_instruction,json=initialInstruction,proto3" json:"initial_instruction,omitempty"`
 	InteractionMode    AiRealtimeInteractionMode   `protobuf:"varint,5,opt,name=interaction_mode,json=interactionMode,proto3,enum=nimi.runtime.v1.AiRealtimeInteractionMode" json:"interaction_mode,omitempty"`
+	Selection          *AppAIConfigSelection       `protobuf:"bytes,6,opt,name=selection,proto3" json:"selection,omitempty"`
+	RoutePolicy        RoutePolicyConstraint       `protobuf:"varint,7,opt,name=route_policy,json=routePolicy,proto3,enum=nimi.runtime.v1.RoutePolicyConstraint" json:"route_policy,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -584,6 +586,20 @@ func (x *OpenRealtimeSessionRequest) GetInteractionMode() AiRealtimeInteractionM
 		return x.InteractionMode
 	}
 	return AiRealtimeInteractionMode_AI_REALTIME_INTERACTION_MODE_UNSPECIFIED
+}
+
+func (x *OpenRealtimeSessionRequest) GetSelection() *AppAIConfigSelection {
+	if x != nil {
+		return x.Selection
+	}
+	return nil
+}
+
+func (x *OpenRealtimeSessionRequest) GetRoutePolicy() RoutePolicyConstraint {
+	if x != nil {
+		return x.RoutePolicy
+	}
+	return RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED
 }
 
 type OpenRealtimeSessionResponse struct {
@@ -2674,14 +2690,16 @@ const file_runtime_v1_ai_realtime_proto_rawDesc = "" +
 	"\x0esample_rate_hz\x18\x02 \x01(\rR\fsampleRateHz\x12#\n" +
 	"\rchannel_count\x18\x03 \x01(\rR\fchannelCount\x12*\n" +
 	"\x11frame_duration_ms\x18\x04 \x01(\rR\x0fframeDurationMs\x12.\n" +
-	"\x13maximum_frame_bytes\x18\x05 \x01(\rR\x11maximumFrameBytes\"\xf4\x02\n" +
+	"\x13maximum_frame_bytes\x18\x05 \x01(\rR\x11maximumFrameBytes\"\x84\x04\n" +
 	"\x1aOpenRealtimeSessionRequest\x12G\n" +
 	"\vinput_audio\x18\x01 \x01(\v2&.nimi.runtime.v1.AiRealtimeAudioFormatR\n" +
 	"inputAudio\x120\n" +
 	"\x14audio_output_enabled\x18\x02 \x01(\bR\x12audioOutputEnabled\x12S\n" +
 	"\x0eturn_detection\x18\x03 \x01(\x0e2,.nimi.runtime.v1.AiRealtimeTurnDetectionModeR\rturnDetection\x12/\n" +
 	"\x13initial_instruction\x18\x04 \x01(\tR\x12initialInstruction\x12U\n" +
-	"\x10interaction_mode\x18\x05 \x01(\x0e2*.nimi.runtime.v1.AiRealtimeInteractionModeR\x0finteractionMode\"\xe3\x03\n" +
+	"\x10interaction_mode\x18\x05 \x01(\x0e2*.nimi.runtime.v1.AiRealtimeInteractionModeR\x0finteractionMode\x12C\n" +
+	"\tselection\x18\x06 \x01(\v2%.nimi.runtime.v1.AppAIConfigSelectionR\tselection\x12I\n" +
+	"\froute_policy\x18\a \x01(\x0e2&.nimi.runtime.v1.RoutePolicyConstraintR\vroutePolicy\"\xe3\x03\n" +
 	"\x1bOpenRealtimeSessionResponse\x12.\n" +
 	"\x13realtime_session_id\x18\x01 \x01(\tR\x11realtimeSessionId\x12\x1d\n" +
 	"\n" +
@@ -2961,86 +2979,90 @@ var file_runtime_v1_ai_realtime_proto_goTypes = []any{
 	(*InterruptRealtimeOutputResponse)(nil),    // 36: nimi.runtime.v1.InterruptRealtimeOutputResponse
 	(*CloseRealtimeSessionRequest)(nil),        // 37: nimi.runtime.v1.CloseRealtimeSessionRequest
 	(*CloseRealtimeSessionResponse)(nil),       // 38: nimi.runtime.v1.CloseRealtimeSessionResponse
-	(*RealtimeControlStatus)(nil),              // 39: nimi.runtime.v1.RealtimeControlStatus
-	(*Ack)(nil),                                // 40: nimi.runtime.v1.Ack
-	(ReasonCode)(0),                            // 41: nimi.runtime.v1.ReasonCode
-	(FinishReason)(0),                          // 42: nimi.runtime.v1.FinishReason
-	(*UsageStats)(nil),                         // 43: nimi.runtime.v1.UsageStats
-	(*ExecutionDiagnostic)(nil),                // 44: nimi.runtime.v1.ExecutionDiagnostic
+	(*AppAIConfigSelection)(nil),               // 39: nimi.runtime.v1.AppAIConfigSelection
+	(RoutePolicyConstraint)(0),                 // 40: nimi.runtime.v1.RoutePolicyConstraint
+	(*RealtimeControlStatus)(nil),              // 41: nimi.runtime.v1.RealtimeControlStatus
+	(*Ack)(nil),                                // 42: nimi.runtime.v1.Ack
+	(ReasonCode)(0),                            // 43: nimi.runtime.v1.ReasonCode
+	(FinishReason)(0),                          // 44: nimi.runtime.v1.FinishReason
+	(*UsageStats)(nil),                         // 45: nimi.runtime.v1.UsageStats
+	(*ExecutionDiagnostic)(nil),                // 46: nimi.runtime.v1.ExecutionDiagnostic
 }
 var file_runtime_v1_ai_realtime_proto_depIdxs = []int32{
 	0,  // 0: nimi.runtime.v1.AiRealtimeAudioFormat.codec:type_name -> nimi.runtime.v1.AiRealtimeAudioCodec
 	8,  // 1: nimi.runtime.v1.OpenRealtimeSessionRequest.input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
 	1,  // 2: nimi.runtime.v1.OpenRealtimeSessionRequest.turn_detection:type_name -> nimi.runtime.v1.AiRealtimeTurnDetectionMode
 	2,  // 3: nimi.runtime.v1.OpenRealtimeSessionRequest.interaction_mode:type_name -> nimi.runtime.v1.AiRealtimeInteractionMode
-	8,  // 4: nimi.runtime.v1.OpenRealtimeSessionResponse.negotiated_input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	8,  // 5: nimi.runtime.v1.OpenRealtimeSessionResponse.negotiated_output_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	39, // 6: nimi.runtime.v1.OpenRealtimeSessionResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	2,  // 7: nimi.runtime.v1.OpenRealtimeSessionResponse.interaction_mode:type_name -> nimi.runtime.v1.AiRealtimeInteractionMode
-	3,  // 8: nimi.runtime.v1.AiRealtimeOwnerContextInput.kind:type_name -> nimi.runtime.v1.AiRealtimeOwnerContextKind
-	11, // 9: nimi.runtime.v1.AppendRealtimeInputRequest.text:type_name -> nimi.runtime.v1.AiRealtimeTextInput
-	12, // 10: nimi.runtime.v1.AppendRealtimeInputRequest.audio_frame:type_name -> nimi.runtime.v1.AiRealtimeAudioFrameInput
-	13, // 11: nimi.runtime.v1.AppendRealtimeInputRequest.owner_context:type_name -> nimi.runtime.v1.AiRealtimeOwnerContextInput
-	40, // 12: nimi.runtime.v1.AppendRealtimeInputResponse.ack:type_name -> nimi.runtime.v1.Ack
-	39, // 13: nimi.runtime.v1.AppendRealtimeInputResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	4,  // 14: nimi.runtime.v1.SubmitRealtimeOwnerControlRequest.control:type_name -> nimi.runtime.v1.AiRealtimeOwnerControlKind
-	40, // 15: nimi.runtime.v1.SubmitRealtimeOwnerControlResponse.ack:type_name -> nimi.runtime.v1.Ack
-	39, // 16: nimi.runtime.v1.SubmitRealtimeOwnerControlResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	8,  // 17: nimi.runtime.v1.AiRealtimeSessionOpened.input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	8,  // 18: nimi.runtime.v1.AiRealtimeSessionOpened.output_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	1,  // 19: nimi.runtime.v1.AiRealtimeSessionOpened.turn_detection:type_name -> nimi.runtime.v1.AiRealtimeTurnDetectionMode
-	2,  // 20: nimi.runtime.v1.AiRealtimeSessionOpened.interaction_mode:type_name -> nimi.runtime.v1.AiRealtimeInteractionMode
-	5,  // 21: nimi.runtime.v1.AiRealtimeSpeechStatus.state:type_name -> nimi.runtime.v1.AiRealtimeSpeechState
-	8,  // 22: nimi.runtime.v1.AiRealtimeAudioFrameOutput.format:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	6,  // 23: nimi.runtime.v1.AiRealtimeOutputTrackStatus.lifecycle:type_name -> nimi.runtime.v1.AiRealtimeOutputTrackLifecycle
-	41, // 24: nimi.runtime.v1.AiRealtimeOutputTrackStatus.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	42, // 25: nimi.runtime.v1.AiRealtimeRequestTerminal.finish_reason:type_name -> nimi.runtime.v1.FinishReason
-	43, // 26: nimi.runtime.v1.AiRealtimeRequestTerminal.usage:type_name -> nimi.runtime.v1.UsageStats
-	41, // 27: nimi.runtime.v1.AiRealtimeRequestTerminal.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	41, // 28: nimi.runtime.v1.AiRealtimeSessionTerminal.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	32, // 29: nimi.runtime.v1.AiRealtimeSessionTerminal.usage:type_name -> nimi.runtime.v1.AiRealtimeSessionUsage
-	28, // 30: nimi.runtime.v1.AiRealtimeSessionTerminal.closure:type_name -> nimi.runtime.v1.AiRealtimeSessionClosure
-	7,  // 31: nimi.runtime.v1.AiRealtimeContinuousTranscript.direction:type_name -> nimi.runtime.v1.AiRealtimeTranscriptDirection
-	41, // 32: nimi.runtime.v1.AiRealtimeFailure.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	44, // 33: nimi.runtime.v1.AiRealtimeFailure.diagnostic:type_name -> nimi.runtime.v1.ExecutionDiagnostic
-	39, // 34: nimi.runtime.v1.AiRealtimeEvent.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	19, // 35: nimi.runtime.v1.AiRealtimeEvent.opened:type_name -> nimi.runtime.v1.AiRealtimeSessionOpened
-	20, // 36: nimi.runtime.v1.AiRealtimeEvent.input_accepted:type_name -> nimi.runtime.v1.AiRealtimeInputAccepted
-	21, // 37: nimi.runtime.v1.AiRealtimeEvent.speech_status:type_name -> nimi.runtime.v1.AiRealtimeSpeechStatus
-	22, // 38: nimi.runtime.v1.AiRealtimeEvent.transcript:type_name -> nimi.runtime.v1.AiRealtimeTranscript
-	23, // 39: nimi.runtime.v1.AiRealtimeEvent.text_output:type_name -> nimi.runtime.v1.AiRealtimeTextOutput
-	24, // 40: nimi.runtime.v1.AiRealtimeEvent.audio_frame:type_name -> nimi.runtime.v1.AiRealtimeAudioFrameOutput
-	25, // 41: nimi.runtime.v1.AiRealtimeEvent.output_track:type_name -> nimi.runtime.v1.AiRealtimeOutputTrackStatus
-	26, // 42: nimi.runtime.v1.AiRealtimeEvent.request_terminal:type_name -> nimi.runtime.v1.AiRealtimeRequestTerminal
-	27, // 43: nimi.runtime.v1.AiRealtimeEvent.session_terminal:type_name -> nimi.runtime.v1.AiRealtimeSessionTerminal
-	33, // 44: nimi.runtime.v1.AiRealtimeEvent.failure:type_name -> nimi.runtime.v1.AiRealtimeFailure
-	29, // 45: nimi.runtime.v1.AiRealtimeEvent.continuous_transcript:type_name -> nimi.runtime.v1.AiRealtimeContinuousTranscript
-	31, // 46: nimi.runtime.v1.AiRealtimeEvent.context_request:type_name -> nimi.runtime.v1.AiRealtimeContextRequest
-	32, // 47: nimi.runtime.v1.AiRealtimeEvent.session_usage:type_name -> nimi.runtime.v1.AiRealtimeSessionUsage
-	30, // 48: nimi.runtime.v1.AiRealtimeEvent.continuous_interruption:type_name -> nimi.runtime.v1.AiRealtimeContinuousInterruption
-	40, // 49: nimi.runtime.v1.InterruptRealtimeOutputResponse.ack:type_name -> nimi.runtime.v1.Ack
-	39, // 50: nimi.runtime.v1.InterruptRealtimeOutputResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	40, // 51: nimi.runtime.v1.CloseRealtimeSessionResponse.ack:type_name -> nimi.runtime.v1.Ack
-	39, // 52: nimi.runtime.v1.CloseRealtimeSessionResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	32, // 53: nimi.runtime.v1.CloseRealtimeSessionResponse.usage:type_name -> nimi.runtime.v1.AiRealtimeSessionUsage
-	28, // 54: nimi.runtime.v1.CloseRealtimeSessionResponse.closure:type_name -> nimi.runtime.v1.AiRealtimeSessionClosure
-	9,  // 55: nimi.runtime.v1.RuntimeAiRealtimeService.OpenRealtimeSession:input_type -> nimi.runtime.v1.OpenRealtimeSessionRequest
-	14, // 56: nimi.runtime.v1.RuntimeAiRealtimeService.AppendRealtimeInput:input_type -> nimi.runtime.v1.AppendRealtimeInputRequest
-	16, // 57: nimi.runtime.v1.RuntimeAiRealtimeService.SubmitRealtimeOwnerControl:input_type -> nimi.runtime.v1.SubmitRealtimeOwnerControlRequest
-	18, // 58: nimi.runtime.v1.RuntimeAiRealtimeService.ReadRealtimeEvents:input_type -> nimi.runtime.v1.ReadRealtimeEventsRequest
-	35, // 59: nimi.runtime.v1.RuntimeAiRealtimeService.InterruptRealtimeOutput:input_type -> nimi.runtime.v1.InterruptRealtimeOutputRequest
-	37, // 60: nimi.runtime.v1.RuntimeAiRealtimeService.CloseRealtimeSession:input_type -> nimi.runtime.v1.CloseRealtimeSessionRequest
-	10, // 61: nimi.runtime.v1.RuntimeAiRealtimeService.OpenRealtimeSession:output_type -> nimi.runtime.v1.OpenRealtimeSessionResponse
-	15, // 62: nimi.runtime.v1.RuntimeAiRealtimeService.AppendRealtimeInput:output_type -> nimi.runtime.v1.AppendRealtimeInputResponse
-	17, // 63: nimi.runtime.v1.RuntimeAiRealtimeService.SubmitRealtimeOwnerControl:output_type -> nimi.runtime.v1.SubmitRealtimeOwnerControlResponse
-	34, // 64: nimi.runtime.v1.RuntimeAiRealtimeService.ReadRealtimeEvents:output_type -> nimi.runtime.v1.AiRealtimeEvent
-	36, // 65: nimi.runtime.v1.RuntimeAiRealtimeService.InterruptRealtimeOutput:output_type -> nimi.runtime.v1.InterruptRealtimeOutputResponse
-	38, // 66: nimi.runtime.v1.RuntimeAiRealtimeService.CloseRealtimeSession:output_type -> nimi.runtime.v1.CloseRealtimeSessionResponse
-	61, // [61:67] is the sub-list for method output_type
-	55, // [55:61] is the sub-list for method input_type
-	55, // [55:55] is the sub-list for extension type_name
-	55, // [55:55] is the sub-list for extension extendee
-	0,  // [0:55] is the sub-list for field type_name
+	39, // 4: nimi.runtime.v1.OpenRealtimeSessionRequest.selection:type_name -> nimi.runtime.v1.AppAIConfigSelection
+	40, // 5: nimi.runtime.v1.OpenRealtimeSessionRequest.route_policy:type_name -> nimi.runtime.v1.RoutePolicyConstraint
+	8,  // 6: nimi.runtime.v1.OpenRealtimeSessionResponse.negotiated_input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	8,  // 7: nimi.runtime.v1.OpenRealtimeSessionResponse.negotiated_output_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	41, // 8: nimi.runtime.v1.OpenRealtimeSessionResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	2,  // 9: nimi.runtime.v1.OpenRealtimeSessionResponse.interaction_mode:type_name -> nimi.runtime.v1.AiRealtimeInteractionMode
+	3,  // 10: nimi.runtime.v1.AiRealtimeOwnerContextInput.kind:type_name -> nimi.runtime.v1.AiRealtimeOwnerContextKind
+	11, // 11: nimi.runtime.v1.AppendRealtimeInputRequest.text:type_name -> nimi.runtime.v1.AiRealtimeTextInput
+	12, // 12: nimi.runtime.v1.AppendRealtimeInputRequest.audio_frame:type_name -> nimi.runtime.v1.AiRealtimeAudioFrameInput
+	13, // 13: nimi.runtime.v1.AppendRealtimeInputRequest.owner_context:type_name -> nimi.runtime.v1.AiRealtimeOwnerContextInput
+	42, // 14: nimi.runtime.v1.AppendRealtimeInputResponse.ack:type_name -> nimi.runtime.v1.Ack
+	41, // 15: nimi.runtime.v1.AppendRealtimeInputResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	4,  // 16: nimi.runtime.v1.SubmitRealtimeOwnerControlRequest.control:type_name -> nimi.runtime.v1.AiRealtimeOwnerControlKind
+	42, // 17: nimi.runtime.v1.SubmitRealtimeOwnerControlResponse.ack:type_name -> nimi.runtime.v1.Ack
+	41, // 18: nimi.runtime.v1.SubmitRealtimeOwnerControlResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	8,  // 19: nimi.runtime.v1.AiRealtimeSessionOpened.input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	8,  // 20: nimi.runtime.v1.AiRealtimeSessionOpened.output_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	1,  // 21: nimi.runtime.v1.AiRealtimeSessionOpened.turn_detection:type_name -> nimi.runtime.v1.AiRealtimeTurnDetectionMode
+	2,  // 22: nimi.runtime.v1.AiRealtimeSessionOpened.interaction_mode:type_name -> nimi.runtime.v1.AiRealtimeInteractionMode
+	5,  // 23: nimi.runtime.v1.AiRealtimeSpeechStatus.state:type_name -> nimi.runtime.v1.AiRealtimeSpeechState
+	8,  // 24: nimi.runtime.v1.AiRealtimeAudioFrameOutput.format:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	6,  // 25: nimi.runtime.v1.AiRealtimeOutputTrackStatus.lifecycle:type_name -> nimi.runtime.v1.AiRealtimeOutputTrackLifecycle
+	43, // 26: nimi.runtime.v1.AiRealtimeOutputTrackStatus.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	44, // 27: nimi.runtime.v1.AiRealtimeRequestTerminal.finish_reason:type_name -> nimi.runtime.v1.FinishReason
+	45, // 28: nimi.runtime.v1.AiRealtimeRequestTerminal.usage:type_name -> nimi.runtime.v1.UsageStats
+	43, // 29: nimi.runtime.v1.AiRealtimeRequestTerminal.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	43, // 30: nimi.runtime.v1.AiRealtimeSessionTerminal.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	32, // 31: nimi.runtime.v1.AiRealtimeSessionTerminal.usage:type_name -> nimi.runtime.v1.AiRealtimeSessionUsage
+	28, // 32: nimi.runtime.v1.AiRealtimeSessionTerminal.closure:type_name -> nimi.runtime.v1.AiRealtimeSessionClosure
+	7,  // 33: nimi.runtime.v1.AiRealtimeContinuousTranscript.direction:type_name -> nimi.runtime.v1.AiRealtimeTranscriptDirection
+	43, // 34: nimi.runtime.v1.AiRealtimeFailure.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	46, // 35: nimi.runtime.v1.AiRealtimeFailure.diagnostic:type_name -> nimi.runtime.v1.ExecutionDiagnostic
+	41, // 36: nimi.runtime.v1.AiRealtimeEvent.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	19, // 37: nimi.runtime.v1.AiRealtimeEvent.opened:type_name -> nimi.runtime.v1.AiRealtimeSessionOpened
+	20, // 38: nimi.runtime.v1.AiRealtimeEvent.input_accepted:type_name -> nimi.runtime.v1.AiRealtimeInputAccepted
+	21, // 39: nimi.runtime.v1.AiRealtimeEvent.speech_status:type_name -> nimi.runtime.v1.AiRealtimeSpeechStatus
+	22, // 40: nimi.runtime.v1.AiRealtimeEvent.transcript:type_name -> nimi.runtime.v1.AiRealtimeTranscript
+	23, // 41: nimi.runtime.v1.AiRealtimeEvent.text_output:type_name -> nimi.runtime.v1.AiRealtimeTextOutput
+	24, // 42: nimi.runtime.v1.AiRealtimeEvent.audio_frame:type_name -> nimi.runtime.v1.AiRealtimeAudioFrameOutput
+	25, // 43: nimi.runtime.v1.AiRealtimeEvent.output_track:type_name -> nimi.runtime.v1.AiRealtimeOutputTrackStatus
+	26, // 44: nimi.runtime.v1.AiRealtimeEvent.request_terminal:type_name -> nimi.runtime.v1.AiRealtimeRequestTerminal
+	27, // 45: nimi.runtime.v1.AiRealtimeEvent.session_terminal:type_name -> nimi.runtime.v1.AiRealtimeSessionTerminal
+	33, // 46: nimi.runtime.v1.AiRealtimeEvent.failure:type_name -> nimi.runtime.v1.AiRealtimeFailure
+	29, // 47: nimi.runtime.v1.AiRealtimeEvent.continuous_transcript:type_name -> nimi.runtime.v1.AiRealtimeContinuousTranscript
+	31, // 48: nimi.runtime.v1.AiRealtimeEvent.context_request:type_name -> nimi.runtime.v1.AiRealtimeContextRequest
+	32, // 49: nimi.runtime.v1.AiRealtimeEvent.session_usage:type_name -> nimi.runtime.v1.AiRealtimeSessionUsage
+	30, // 50: nimi.runtime.v1.AiRealtimeEvent.continuous_interruption:type_name -> nimi.runtime.v1.AiRealtimeContinuousInterruption
+	42, // 51: nimi.runtime.v1.InterruptRealtimeOutputResponse.ack:type_name -> nimi.runtime.v1.Ack
+	41, // 52: nimi.runtime.v1.InterruptRealtimeOutputResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	42, // 53: nimi.runtime.v1.CloseRealtimeSessionResponse.ack:type_name -> nimi.runtime.v1.Ack
+	41, // 54: nimi.runtime.v1.CloseRealtimeSessionResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	32, // 55: nimi.runtime.v1.CloseRealtimeSessionResponse.usage:type_name -> nimi.runtime.v1.AiRealtimeSessionUsage
+	28, // 56: nimi.runtime.v1.CloseRealtimeSessionResponse.closure:type_name -> nimi.runtime.v1.AiRealtimeSessionClosure
+	9,  // 57: nimi.runtime.v1.RuntimeAiRealtimeService.OpenRealtimeSession:input_type -> nimi.runtime.v1.OpenRealtimeSessionRequest
+	14, // 58: nimi.runtime.v1.RuntimeAiRealtimeService.AppendRealtimeInput:input_type -> nimi.runtime.v1.AppendRealtimeInputRequest
+	16, // 59: nimi.runtime.v1.RuntimeAiRealtimeService.SubmitRealtimeOwnerControl:input_type -> nimi.runtime.v1.SubmitRealtimeOwnerControlRequest
+	18, // 60: nimi.runtime.v1.RuntimeAiRealtimeService.ReadRealtimeEvents:input_type -> nimi.runtime.v1.ReadRealtimeEventsRequest
+	35, // 61: nimi.runtime.v1.RuntimeAiRealtimeService.InterruptRealtimeOutput:input_type -> nimi.runtime.v1.InterruptRealtimeOutputRequest
+	37, // 62: nimi.runtime.v1.RuntimeAiRealtimeService.CloseRealtimeSession:input_type -> nimi.runtime.v1.CloseRealtimeSessionRequest
+	10, // 63: nimi.runtime.v1.RuntimeAiRealtimeService.OpenRealtimeSession:output_type -> nimi.runtime.v1.OpenRealtimeSessionResponse
+	15, // 64: nimi.runtime.v1.RuntimeAiRealtimeService.AppendRealtimeInput:output_type -> nimi.runtime.v1.AppendRealtimeInputResponse
+	17, // 65: nimi.runtime.v1.RuntimeAiRealtimeService.SubmitRealtimeOwnerControl:output_type -> nimi.runtime.v1.SubmitRealtimeOwnerControlResponse
+	34, // 66: nimi.runtime.v1.RuntimeAiRealtimeService.ReadRealtimeEvents:output_type -> nimi.runtime.v1.AiRealtimeEvent
+	36, // 67: nimi.runtime.v1.RuntimeAiRealtimeService.InterruptRealtimeOutput:output_type -> nimi.runtime.v1.InterruptRealtimeOutputResponse
+	38, // 68: nimi.runtime.v1.RuntimeAiRealtimeService.CloseRealtimeSession:output_type -> nimi.runtime.v1.CloseRealtimeSessionResponse
+	63, // [63:69] is the sub-list for method output_type
+	57, // [57:63] is the sub-list for method input_type
+	57, // [57:57] is the sub-list for extension type_name
+	57, // [57:57] is the sub-list for extension extendee
+	0,  // [0:57] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_ai_realtime_proto_init() }

@@ -180,33 +180,79 @@ func (ToolChoiceMode) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_common_proto_rawDescGZIP(), []int{2}
 }
 
+// Execution-level route policy constraint enforced at Runtime dispatch.
+// Callers may tighten (never relax) the minimum constraint derived from the
+// verified App manifest slot declaration.
+type RoutePolicyConstraint int32
+
+const (
+	RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_UNSPECIFIED RoutePolicyConstraint = 0
+	RoutePolicyConstraint_ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY  RoutePolicyConstraint = 1
+)
+
+// Enum value maps for RoutePolicyConstraint.
+var (
+	RoutePolicyConstraint_name = map[int32]string{
+		0: "ROUTE_POLICY_CONSTRAINT_UNSPECIFIED",
+		1: "ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY",
+	}
+	RoutePolicyConstraint_value = map[string]int32{
+		"ROUTE_POLICY_CONSTRAINT_UNSPECIFIED": 0,
+		"ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY":  1,
+	}
+)
+
+func (x RoutePolicyConstraint) Enum() *RoutePolicyConstraint {
+	p := new(RoutePolicyConstraint)
+	*p = x
+	return p
+}
+
+func (x RoutePolicyConstraint) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RoutePolicyConstraint) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[3].Descriptor()
+}
+
+func (RoutePolicyConstraint) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[3]
+}
+
+func (x RoutePolicyConstraint) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RoutePolicyConstraint.Descriptor instead.
+func (RoutePolicyConstraint) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{3}
+}
+
 type ReasonCode int32
 
 const (
 	// General (0–8): stable, not in reason-codes.yaml but implementation-required.
-	ReasonCode_REASON_CODE_UNSPECIFIED           ReasonCode = 0
-	ReasonCode_ACTION_EXECUTED                   ReasonCode = 1
-	ReasonCode_PROTOCOL_ENVELOPE_INVALID         ReasonCode = 2
-	ReasonCode_PROTOCOL_DOMAIN_FIELD_CONFLICT    ReasonCode = 3
-	ReasonCode_CAPABILITY_CATALOG_MISMATCH       ReasonCode = 4
-	ReasonCode_APP_NOT_REGISTERED                ReasonCode = 5
-	ReasonCode_EXTERNAL_PRINCIPAL_NOT_REGISTERED ReasonCode = 6
-	ReasonCode_SESSION_EXPIRED                   ReasonCode = 7
-	ReasonCode_PRINCIPAL_UNAUTHORIZED            ReasonCode = 8
+	ReasonCode_REASON_CODE_UNSPECIFIED        ReasonCode = 0
+	ReasonCode_ACTION_EXECUTED                ReasonCode = 1
+	ReasonCode_PROTOCOL_ENVELOPE_INVALID      ReasonCode = 2
+	ReasonCode_PROTOCOL_DOMAIN_FIELD_CONFLICT ReasonCode = 3
+	ReasonCode_CAPABILITY_CATALOG_MISMATCH    ReasonCode = 4
+	ReasonCode_APP_NOT_REGISTERED             ReasonCode = 5
+	ReasonCode_SESSION_EXPIRED                ReasonCode = 7
+	ReasonCode_PRINCIPAL_UNAUTHORIZED         ReasonCode = 8
 	// App authorization (100–114): stable legacy range.
-	ReasonCode_APP_AUTHORIZATION_DENIED         ReasonCode = 100
-	ReasonCode_APP_GRANT_INVALID                ReasonCode = 101
-	ReasonCode_APP_TOKEN_EXPIRED                ReasonCode = 102
-	ReasonCode_APP_TOKEN_REVOKED                ReasonCode = 103
-	ReasonCode_APP_SCOPE_CATALOG_UNPUBLISHED    ReasonCode = 105
-	ReasonCode_APP_DELEGATION_FORBIDDEN         ReasonCode = 107
-	ReasonCode_APP_DELEGATION_DEPTH_EXCEEDED    ReasonCode = 108
-	ReasonCode_APP_RESOURCE_SELECTOR_INVALID    ReasonCode = 109
-	ReasonCode_APP_RESOURCE_OUT_OF_SCOPE        ReasonCode = 110
-	ReasonCode_APP_CONSENT_MISSING              ReasonCode = 111
-	ReasonCode_APP_CONSENT_INVALID              ReasonCode = 112
-	ReasonCode_EXTERNAL_PRINCIPAL_PROOF_MISSING ReasonCode = 113
-	ReasonCode_EXTERNAL_PRINCIPAL_PROOF_INVALID ReasonCode = 114
+	ReasonCode_APP_AUTHORIZATION_DENIED      ReasonCode = 100
+	ReasonCode_APP_GRANT_INVALID             ReasonCode = 101
+	ReasonCode_APP_TOKEN_EXPIRED             ReasonCode = 102
+	ReasonCode_APP_TOKEN_REVOKED             ReasonCode = 103
+	ReasonCode_APP_SCOPE_CATALOG_UNPUBLISHED ReasonCode = 105
+	ReasonCode_APP_DELEGATION_FORBIDDEN      ReasonCode = 107
+	ReasonCode_APP_DELEGATION_DEPTH_EXCEEDED ReasonCode = 108
+	ReasonCode_APP_RESOURCE_SELECTOR_INVALID ReasonCode = 109
+	ReasonCode_APP_RESOURCE_OUT_OF_SCOPE     ReasonCode = 110
+	ReasonCode_APP_CONSENT_MISSING           ReasonCode = 111
+	ReasonCode_APP_CONSENT_INVALID           ReasonCode = 112
 	// AI legacy range (200–213): frozen per spec numbering_note.
 	ReasonCode_AI_MODEL_NOT_FOUND                    ReasonCode = 200
 	ReasonCode_AI_MODEL_NOT_READY                    ReasonCode = 201
@@ -622,7 +668,6 @@ var (
 		3:   "PROTOCOL_DOMAIN_FIELD_CONFLICT",
 		4:   "CAPABILITY_CATALOG_MISMATCH",
 		5:   "APP_NOT_REGISTERED",
-		6:   "EXTERNAL_PRINCIPAL_NOT_REGISTERED",
 		7:   "SESSION_EXPIRED",
 		8:   "PRINCIPAL_UNAUTHORIZED",
 		100: "APP_AUTHORIZATION_DENIED",
@@ -636,8 +681,6 @@ var (
 		110: "APP_RESOURCE_OUT_OF_SCOPE",
 		111: "APP_CONSENT_MISSING",
 		112: "APP_CONSENT_INVALID",
-		113: "EXTERNAL_PRINCIPAL_PROOF_MISSING",
-		114: "EXTERNAL_PRINCIPAL_PROOF_INVALID",
 		200: "AI_MODEL_NOT_FOUND",
 		201: "AI_MODEL_NOT_READY",
 		202: "AI_PROVIDER_UNAVAILABLE",
@@ -951,7 +994,6 @@ var (
 		"PROTOCOL_DOMAIN_FIELD_CONFLICT":                       3,
 		"CAPABILITY_CATALOG_MISMATCH":                          4,
 		"APP_NOT_REGISTERED":                                   5,
-		"EXTERNAL_PRINCIPAL_NOT_REGISTERED":                    6,
 		"SESSION_EXPIRED":                                      7,
 		"PRINCIPAL_UNAUTHORIZED":                               8,
 		"APP_AUTHORIZATION_DENIED":                             100,
@@ -965,8 +1007,6 @@ var (
 		"APP_RESOURCE_OUT_OF_SCOPE":                            110,
 		"APP_CONSENT_MISSING":                                  111,
 		"APP_CONSENT_INVALID":                                  112,
-		"EXTERNAL_PRINCIPAL_PROOF_MISSING":                     113,
-		"EXTERNAL_PRINCIPAL_PROOF_INVALID":                     114,
 		"AI_MODEL_NOT_FOUND":                                   200,
 		"AI_MODEL_NOT_READY":                                   201,
 		"AI_PROVIDER_UNAVAILABLE":                              202,
@@ -1286,11 +1326,11 @@ func (x ReasonCode) String() string {
 }
 
 func (ReasonCode) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_common_proto_enumTypes[3].Descriptor()
+	return file_runtime_v1_common_proto_enumTypes[4].Descriptor()
 }
 
 func (ReasonCode) Type() protoreflect.EnumType {
-	return &file_runtime_v1_common_proto_enumTypes[3]
+	return &file_runtime_v1_common_proto_enumTypes[4]
 }
 
 func (x ReasonCode) Number() protoreflect.EnumNumber {
@@ -1299,58 +1339,6 @@ func (x ReasonCode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReasonCode.Descriptor instead.
 func (ReasonCode) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_common_proto_rawDescGZIP(), []int{3}
-}
-
-type ExternalPrincipalType int32
-
-const (
-	ExternalPrincipalType_EXTERNAL_PRINCIPAL_TYPE_UNSPECIFIED ExternalPrincipalType = 0
-	ExternalPrincipalType_EXTERNAL_PRINCIPAL_TYPE_AGENT       ExternalPrincipalType = 1
-	ExternalPrincipalType_EXTERNAL_PRINCIPAL_TYPE_APP         ExternalPrincipalType = 2
-	ExternalPrincipalType_EXTERNAL_PRINCIPAL_TYPE_SERVICE     ExternalPrincipalType = 3
-)
-
-// Enum value maps for ExternalPrincipalType.
-var (
-	ExternalPrincipalType_name = map[int32]string{
-		0: "EXTERNAL_PRINCIPAL_TYPE_UNSPECIFIED",
-		1: "EXTERNAL_PRINCIPAL_TYPE_AGENT",
-		2: "EXTERNAL_PRINCIPAL_TYPE_APP",
-		3: "EXTERNAL_PRINCIPAL_TYPE_SERVICE",
-	}
-	ExternalPrincipalType_value = map[string]int32{
-		"EXTERNAL_PRINCIPAL_TYPE_UNSPECIFIED": 0,
-		"EXTERNAL_PRINCIPAL_TYPE_AGENT":       1,
-		"EXTERNAL_PRINCIPAL_TYPE_APP":         2,
-		"EXTERNAL_PRINCIPAL_TYPE_SERVICE":     3,
-	}
-)
-
-func (x ExternalPrincipalType) Enum() *ExternalPrincipalType {
-	p := new(ExternalPrincipalType)
-	*p = x
-	return p
-}
-
-func (x ExternalPrincipalType) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (ExternalPrincipalType) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_common_proto_enumTypes[4].Descriptor()
-}
-
-func (ExternalPrincipalType) Type() protoreflect.EnumType {
-	return &file_runtime_v1_common_proto_enumTypes[4]
-}
-
-func (x ExternalPrincipalType) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use ExternalPrincipalType.Descriptor instead.
-func (ExternalPrincipalType) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_common_proto_rawDescGZIP(), []int{4}
 }
 
@@ -2914,7 +2902,10 @@ const file_runtime_v1_common_proto_rawDesc = "" +
 	"\x15TOOL_CHOICE_MODE_AUTO\x10\x01\x12\x19\n" +
 	"\x15TOOL_CHOICE_MODE_NONE\x10\x02\x12\x1d\n" +
 	"\x19TOOL_CHOICE_MODE_REQUIRED\x10\x03\x12\x19\n" +
-	"\x15TOOL_CHOICE_MODE_TOOL\x10\x04*\xaaY\n" +
+	"\x15TOOL_CHOICE_MODE_TOOL\x10\x04*h\n" +
+	"\x15RoutePolicyConstraint\x12'\n" +
+	"#ROUTE_POLICY_CONSTRAINT_UNSPECIFIED\x10\x00\x12&\n" +
+	"\"ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY\x10\x01*\xb7X\n" +
 	"\n" +
 	"ReasonCode\x12\x1b\n" +
 	"\x17REASON_CODE_UNSPECIFIED\x10\x00\x12\x13\n" +
@@ -2922,8 +2913,7 @@ const file_runtime_v1_common_proto_rawDesc = "" +
 	"\x19PROTOCOL_ENVELOPE_INVALID\x10\x02\x12\"\n" +
 	"\x1ePROTOCOL_DOMAIN_FIELD_CONFLICT\x10\x03\x12\x1f\n" +
 	"\x1bCAPABILITY_CATALOG_MISMATCH\x10\x04\x12\x16\n" +
-	"\x12APP_NOT_REGISTERED\x10\x05\x12%\n" +
-	"!EXTERNAL_PRINCIPAL_NOT_REGISTERED\x10\x06\x12\x13\n" +
+	"\x12APP_NOT_REGISTERED\x10\x05\x12\x13\n" +
 	"\x0fSESSION_EXPIRED\x10\a\x12\x1a\n" +
 	"\x16PRINCIPAL_UNAUTHORIZED\x10\b\x12\x1c\n" +
 	"\x18APP_AUTHORIZATION_DENIED\x10d\x12\x15\n" +
@@ -2936,9 +2926,7 @@ const file_runtime_v1_common_proto_rawDesc = "" +
 	"\x1dAPP_RESOURCE_SELECTOR_INVALID\x10m\x12\x1d\n" +
 	"\x19APP_RESOURCE_OUT_OF_SCOPE\x10n\x12\x17\n" +
 	"\x13APP_CONSENT_MISSING\x10o\x12\x17\n" +
-	"\x13APP_CONSENT_INVALID\x10p\x12$\n" +
-	" EXTERNAL_PRINCIPAL_PROOF_MISSING\x10q\x12$\n" +
-	" EXTERNAL_PRINCIPAL_PROOF_INVALID\x10r\x12\x17\n" +
+	"\x13APP_CONSENT_INVALID\x10p\x12\x17\n" +
 	"\x12AI_MODEL_NOT_FOUND\x10\xc8\x01\x12\x17\n" +
 	"\x12AI_MODEL_NOT_READY\x10\xc9\x01\x12\x1c\n" +
 	"\x17AI_PROVIDER_UNAVAILABLE\x10\xca\x01\x12\x19\n" +
@@ -3244,12 +3232,7 @@ const file_runtime_v1_common_proto_rawDesc = "" +
 	" AGENT_SESSION_MEMORY_INVALIDATED\x10\x8d\x06\x12\x1e\n" +
 	"\x19AGENT_BODY_LEASE_CONFLICT\x10\x8e\x06\x12 \n" +
 	"\x1bAGENT_ALARM_BUDGET_EXCEEDED\x10\x8f\x06\x12-\n" +
-	"(AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED\x10\x90\x06*\xa9\x01\n" +
-	"\x15ExternalPrincipalType\x12'\n" +
-	"#EXTERNAL_PRINCIPAL_TYPE_UNSPECIFIED\x10\x00\x12!\n" +
-	"\x1dEXTERNAL_PRINCIPAL_TYPE_AGENT\x10\x01\x12\x1f\n" +
-	"\x1bEXTERNAL_PRINCIPAL_TYPE_APP\x10\x02\x12#\n" +
-	"\x1fEXTERNAL_PRINCIPAL_TYPE_SERVICE\x10\x03*\x8d\x01\n" +
+	"(AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED\x10\x90\x06*\x8d\x01\n" +
 	"\n" +
 	"CallerKind\x12\x1b\n" +
 	"\x17CALLER_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
@@ -3361,8 +3344,8 @@ var file_runtime_v1_common_proto_goTypes = []any{
 	(TextBehaviorKind)(0),           // 0: nimi.runtime.v1.TextBehaviorKind
 	(ToolSpecKind)(0),               // 1: nimi.runtime.v1.ToolSpecKind
 	(ToolChoiceMode)(0),             // 2: nimi.runtime.v1.ToolChoiceMode
-	(ReasonCode)(0),                 // 3: nimi.runtime.v1.ReasonCode
-	(ExternalPrincipalType)(0),      // 4: nimi.runtime.v1.ExternalPrincipalType
+	(RoutePolicyConstraint)(0),      // 3: nimi.runtime.v1.RoutePolicyConstraint
+	(ReasonCode)(0),                 // 4: nimi.runtime.v1.ReasonCode
 	(CallerKind)(0),                 // 5: nimi.runtime.v1.CallerKind
 	(ImageControlType)(0),           // 6: nimi.runtime.v1.ImageControlType
 	(CapabilityFieldMode)(0),        // 7: nimi.runtime.v1.CapabilityFieldMode
@@ -3389,8 +3372,8 @@ var file_runtime_v1_common_proto_goTypes = []any{
 	(*InputCleanupDisposition)(nil), // 28: nimi.runtime.v1.InputCleanupDisposition
 }
 var file_runtime_v1_common_proto_depIdxs = []int32{
-	3,  // 0: nimi.runtime.v1.ErrorInfo.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	3,  // 1: nimi.runtime.v1.Ack.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	4,  // 0: nimi.runtime.v1.ErrorInfo.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	4,  // 1: nimi.runtime.v1.Ack.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	6,  // 2: nimi.runtime.v1.MediaInputAttributes.control_type:type_name -> nimi.runtime.v1.ImageControlType
 	23, // 3: nimi.runtime.v1.MediaInputAttributes.audio_range:type_name -> nimi.runtime.v1.AudioFrameRange
 	13, // 4: nimi.runtime.v1.MediaInputAttributes.world_projection:type_name -> nimi.runtime.v1.WorldImageProjection
@@ -3401,7 +3384,7 @@ var file_runtime_v1_common_proto_depIdxs = []int32{
 	15, // 9: nimi.runtime.v1.MediaInputItem.media_kind:type_name -> nimi.runtime.v1.MediaKind
 	18, // 10: nimi.runtime.v1.ExecutionDiagnostic.layer:type_name -> nimi.runtime.v1.RejectionLayer
 	19, // 11: nimi.runtime.v1.InputCleanupDisposition.state:type_name -> nimi.runtime.v1.InputCleanupState
-	3,  // 12: nimi.runtime.v1.InputCleanupDisposition.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	4,  // 12: nimi.runtime.v1.InputCleanupDisposition.reason_code:type_name -> nimi.runtime.v1.ReasonCode
 	13, // [13:13] is the sub-list for method output_type
 	13, // [13:13] is the sub-list for method input_type
 	13, // [13:13] is the sub-list for extension type_name

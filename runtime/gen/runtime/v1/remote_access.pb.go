@@ -132,6 +132,354 @@ func (RemoteSourceAccessState) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{1}
 }
 
+type RemoteTunnelStreamKind int32
+
+const (
+	RemoteTunnelStreamKind_REMOTE_TUNNEL_STREAM_KIND_UNSPECIFIED RemoteTunnelStreamKind = 0
+	RemoteTunnelStreamKind_REMOTE_TUNNEL_STREAM_KIND_HTTP        RemoteTunnelStreamKind = 1
+	RemoteTunnelStreamKind_REMOTE_TUNNEL_STREAM_KIND_WEBSOCKET   RemoteTunnelStreamKind = 2
+)
+
+// Enum value maps for RemoteTunnelStreamKind.
+var (
+	RemoteTunnelStreamKind_name = map[int32]string{
+		0: "REMOTE_TUNNEL_STREAM_KIND_UNSPECIFIED",
+		1: "REMOTE_TUNNEL_STREAM_KIND_HTTP",
+		2: "REMOTE_TUNNEL_STREAM_KIND_WEBSOCKET",
+	}
+	RemoteTunnelStreamKind_value = map[string]int32{
+		"REMOTE_TUNNEL_STREAM_KIND_UNSPECIFIED": 0,
+		"REMOTE_TUNNEL_STREAM_KIND_HTTP":        1,
+		"REMOTE_TUNNEL_STREAM_KIND_WEBSOCKET":   2,
+	}
+)
+
+func (x RemoteTunnelStreamKind) Enum() *RemoteTunnelStreamKind {
+	p := new(RemoteTunnelStreamKind)
+	*p = x
+	return p
+}
+
+func (x RemoteTunnelStreamKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RemoteTunnelStreamKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_remote_access_proto_enumTypes[2].Descriptor()
+}
+
+func (RemoteTunnelStreamKind) Type() protoreflect.EnumType {
+	return &file_runtime_v1_remote_access_proto_enumTypes[2]
+}
+
+func (x RemoteTunnelStreamKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RemoteTunnelStreamKind.Descriptor instead.
+func (RemoteTunnelStreamKind) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{2}
+}
+
+type RemoteTunnelFrameKind int32
+
+const (
+	RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_UNSPECIFIED   RemoteTunnelFrameKind = 0
+	RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_OPEN          RemoteTunnelFrameKind = 1
+	RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_RESPONSE_HEAD RemoteTunnelFrameKind = 2
+	RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_DATA          RemoteTunnelFrameKind = 3
+	RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_CREDIT        RemoteTunnelFrameKind = 4
+	RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_RESET         RemoteTunnelFrameKind = 5
+	RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_GOAWAY        RemoteTunnelFrameKind = 6
+)
+
+// Enum value maps for RemoteTunnelFrameKind.
+var (
+	RemoteTunnelFrameKind_name = map[int32]string{
+		0: "REMOTE_TUNNEL_FRAME_KIND_UNSPECIFIED",
+		1: "REMOTE_TUNNEL_FRAME_KIND_OPEN",
+		2: "REMOTE_TUNNEL_FRAME_KIND_RESPONSE_HEAD",
+		3: "REMOTE_TUNNEL_FRAME_KIND_DATA",
+		4: "REMOTE_TUNNEL_FRAME_KIND_CREDIT",
+		5: "REMOTE_TUNNEL_FRAME_KIND_RESET",
+		6: "REMOTE_TUNNEL_FRAME_KIND_GOAWAY",
+	}
+	RemoteTunnelFrameKind_value = map[string]int32{
+		"REMOTE_TUNNEL_FRAME_KIND_UNSPECIFIED":   0,
+		"REMOTE_TUNNEL_FRAME_KIND_OPEN":          1,
+		"REMOTE_TUNNEL_FRAME_KIND_RESPONSE_HEAD": 2,
+		"REMOTE_TUNNEL_FRAME_KIND_DATA":          3,
+		"REMOTE_TUNNEL_FRAME_KIND_CREDIT":        4,
+		"REMOTE_TUNNEL_FRAME_KIND_RESET":         5,
+		"REMOTE_TUNNEL_FRAME_KIND_GOAWAY":        6,
+	}
+)
+
+func (x RemoteTunnelFrameKind) Enum() *RemoteTunnelFrameKind {
+	p := new(RemoteTunnelFrameKind)
+	*p = x
+	return p
+}
+
+func (x RemoteTunnelFrameKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RemoteTunnelFrameKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_remote_access_proto_enumTypes[3].Descriptor()
+}
+
+func (RemoteTunnelFrameKind) Type() protoreflect.EnumType {
+	return &file_runtime_v1_remote_access_proto_enumTypes[3]
+}
+
+func (x RemoteTunnelFrameKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RemoteTunnelFrameKind.Descriptor instead.
+func (RemoteTunnelFrameKind) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{3}
+}
+
+type RemoteTunnelWebSocketOpcode int32
+
+const (
+	RemoteTunnelWebSocketOpcode_REMOTE_TUNNEL_WEB_SOCKET_OPCODE_UNSPECIFIED RemoteTunnelWebSocketOpcode = 0
+	RemoteTunnelWebSocketOpcode_REMOTE_TUNNEL_WEB_SOCKET_OPCODE_TEXT        RemoteTunnelWebSocketOpcode = 1
+	RemoteTunnelWebSocketOpcode_REMOTE_TUNNEL_WEB_SOCKET_OPCODE_BINARY      RemoteTunnelWebSocketOpcode = 2
+	RemoteTunnelWebSocketOpcode_REMOTE_TUNNEL_WEB_SOCKET_OPCODE_PING        RemoteTunnelWebSocketOpcode = 3
+	RemoteTunnelWebSocketOpcode_REMOTE_TUNNEL_WEB_SOCKET_OPCODE_PONG        RemoteTunnelWebSocketOpcode = 4
+	RemoteTunnelWebSocketOpcode_REMOTE_TUNNEL_WEB_SOCKET_OPCODE_CLOSE       RemoteTunnelWebSocketOpcode = 5
+)
+
+// Enum value maps for RemoteTunnelWebSocketOpcode.
+var (
+	RemoteTunnelWebSocketOpcode_name = map[int32]string{
+		0: "REMOTE_TUNNEL_WEB_SOCKET_OPCODE_UNSPECIFIED",
+		1: "REMOTE_TUNNEL_WEB_SOCKET_OPCODE_TEXT",
+		2: "REMOTE_TUNNEL_WEB_SOCKET_OPCODE_BINARY",
+		3: "REMOTE_TUNNEL_WEB_SOCKET_OPCODE_PING",
+		4: "REMOTE_TUNNEL_WEB_SOCKET_OPCODE_PONG",
+		5: "REMOTE_TUNNEL_WEB_SOCKET_OPCODE_CLOSE",
+	}
+	RemoteTunnelWebSocketOpcode_value = map[string]int32{
+		"REMOTE_TUNNEL_WEB_SOCKET_OPCODE_UNSPECIFIED": 0,
+		"REMOTE_TUNNEL_WEB_SOCKET_OPCODE_TEXT":        1,
+		"REMOTE_TUNNEL_WEB_SOCKET_OPCODE_BINARY":      2,
+		"REMOTE_TUNNEL_WEB_SOCKET_OPCODE_PING":        3,
+		"REMOTE_TUNNEL_WEB_SOCKET_OPCODE_PONG":        4,
+		"REMOTE_TUNNEL_WEB_SOCKET_OPCODE_CLOSE":       5,
+	}
+)
+
+func (x RemoteTunnelWebSocketOpcode) Enum() *RemoteTunnelWebSocketOpcode {
+	p := new(RemoteTunnelWebSocketOpcode)
+	*p = x
+	return p
+}
+
+func (x RemoteTunnelWebSocketOpcode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RemoteTunnelWebSocketOpcode) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_remote_access_proto_enumTypes[4].Descriptor()
+}
+
+func (RemoteTunnelWebSocketOpcode) Type() protoreflect.EnumType {
+	return &file_runtime_v1_remote_access_proto_enumTypes[4]
+}
+
+func (x RemoteTunnelWebSocketOpcode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RemoteTunnelWebSocketOpcode.Descriptor instead.
+func (RemoteTunnelWebSocketOpcode) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{4}
+}
+
+type RemoteTunnelResetCode int32
+
+const (
+	RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_UNSPECIFIED            RemoteTunnelResetCode = 0
+	RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_CANCELLED              RemoteTunnelResetCode = 1
+	RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_ROUTE_FORBIDDEN        RemoteTunnelResetCode = 2
+	RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_BACKEND_UNAVAILABLE    RemoteTunnelResetCode = 3
+	RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_HOST_DISCONNECTED      RemoteTunnelResetCode = 4
+	RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_SOURCE_PAUSED          RemoteTunnelResetCode = 5
+	RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_FLOW_CONTROL_VIOLATION RemoteTunnelResetCode = 6
+	RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_PAYLOAD_TOO_LARGE      RemoteTunnelResetCode = 7
+	RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_PROTOCOL_ERROR         RemoteTunnelResetCode = 8
+)
+
+// Enum value maps for RemoteTunnelResetCode.
+var (
+	RemoteTunnelResetCode_name = map[int32]string{
+		0: "REMOTE_TUNNEL_RESET_CODE_UNSPECIFIED",
+		1: "REMOTE_TUNNEL_RESET_CODE_CANCELLED",
+		2: "REMOTE_TUNNEL_RESET_CODE_ROUTE_FORBIDDEN",
+		3: "REMOTE_TUNNEL_RESET_CODE_BACKEND_UNAVAILABLE",
+		4: "REMOTE_TUNNEL_RESET_CODE_HOST_DISCONNECTED",
+		5: "REMOTE_TUNNEL_RESET_CODE_SOURCE_PAUSED",
+		6: "REMOTE_TUNNEL_RESET_CODE_FLOW_CONTROL_VIOLATION",
+		7: "REMOTE_TUNNEL_RESET_CODE_PAYLOAD_TOO_LARGE",
+		8: "REMOTE_TUNNEL_RESET_CODE_PROTOCOL_ERROR",
+	}
+	RemoteTunnelResetCode_value = map[string]int32{
+		"REMOTE_TUNNEL_RESET_CODE_UNSPECIFIED":            0,
+		"REMOTE_TUNNEL_RESET_CODE_CANCELLED":              1,
+		"REMOTE_TUNNEL_RESET_CODE_ROUTE_FORBIDDEN":        2,
+		"REMOTE_TUNNEL_RESET_CODE_BACKEND_UNAVAILABLE":    3,
+		"REMOTE_TUNNEL_RESET_CODE_HOST_DISCONNECTED":      4,
+		"REMOTE_TUNNEL_RESET_CODE_SOURCE_PAUSED":          5,
+		"REMOTE_TUNNEL_RESET_CODE_FLOW_CONTROL_VIOLATION": 6,
+		"REMOTE_TUNNEL_RESET_CODE_PAYLOAD_TOO_LARGE":      7,
+		"REMOTE_TUNNEL_RESET_CODE_PROTOCOL_ERROR":         8,
+	}
+)
+
+func (x RemoteTunnelResetCode) Enum() *RemoteTunnelResetCode {
+	p := new(RemoteTunnelResetCode)
+	*p = x
+	return p
+}
+
+func (x RemoteTunnelResetCode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RemoteTunnelResetCode) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_remote_access_proto_enumTypes[5].Descriptor()
+}
+
+func (RemoteTunnelResetCode) Type() protoreflect.EnumType {
+	return &file_runtime_v1_remote_access_proto_enumTypes[5]
+}
+
+func (x RemoteTunnelResetCode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RemoteTunnelResetCode.Descriptor instead.
+func (RemoteTunnelResetCode) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{5}
+}
+
+type RemoteAppWakeOutcome int32
+
+const (
+	RemoteAppWakeOutcome_REMOTE_APP_WAKE_OUTCOME_UNSPECIFIED     RemoteAppWakeOutcome = 0
+	RemoteAppWakeOutcome_REMOTE_APP_WAKE_OUTCOME_LAUNCHED        RemoteAppWakeOutcome = 1
+	RemoteAppWakeOutcome_REMOTE_APP_WAKE_OUTCOME_ALREADY_RUNNING RemoteAppWakeOutcome = 2
+	RemoteAppWakeOutcome_REMOTE_APP_WAKE_OUTCOME_LAUNCH_FAILED   RemoteAppWakeOutcome = 3
+	RemoteAppWakeOutcome_REMOTE_APP_WAKE_OUTCOME_REJECTED        RemoteAppWakeOutcome = 4
+)
+
+// Enum value maps for RemoteAppWakeOutcome.
+var (
+	RemoteAppWakeOutcome_name = map[int32]string{
+		0: "REMOTE_APP_WAKE_OUTCOME_UNSPECIFIED",
+		1: "REMOTE_APP_WAKE_OUTCOME_LAUNCHED",
+		2: "REMOTE_APP_WAKE_OUTCOME_ALREADY_RUNNING",
+		3: "REMOTE_APP_WAKE_OUTCOME_LAUNCH_FAILED",
+		4: "REMOTE_APP_WAKE_OUTCOME_REJECTED",
+	}
+	RemoteAppWakeOutcome_value = map[string]int32{
+		"REMOTE_APP_WAKE_OUTCOME_UNSPECIFIED":     0,
+		"REMOTE_APP_WAKE_OUTCOME_LAUNCHED":        1,
+		"REMOTE_APP_WAKE_OUTCOME_ALREADY_RUNNING": 2,
+		"REMOTE_APP_WAKE_OUTCOME_LAUNCH_FAILED":   3,
+		"REMOTE_APP_WAKE_OUTCOME_REJECTED":        4,
+	}
+)
+
+func (x RemoteAppWakeOutcome) Enum() *RemoteAppWakeOutcome {
+	p := new(RemoteAppWakeOutcome)
+	*p = x
+	return p
+}
+
+func (x RemoteAppWakeOutcome) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RemoteAppWakeOutcome) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_remote_access_proto_enumTypes[6].Descriptor()
+}
+
+func (RemoteAppWakeOutcome) Type() protoreflect.EnumType {
+	return &file_runtime_v1_remote_access_proto_enumTypes[6]
+}
+
+func (x RemoteAppWakeOutcome) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RemoteAppWakeOutcome.Descriptor instead.
+func (RemoteAppWakeOutcome) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{6}
+}
+
+type RemoteAppWakeStatus int32
+
+const (
+	RemoteAppWakeStatus_REMOTE_APP_WAKE_STATUS_UNSPECIFIED              RemoteAppWakeStatus = 0
+	RemoteAppWakeStatus_REMOTE_APP_WAKE_STATUS_READY                    RemoteAppWakeStatus = 1
+	RemoteAppWakeStatus_REMOTE_APP_WAKE_STATUS_WAKE_DISABLED            RemoteAppWakeStatus = 2
+	RemoteAppWakeStatus_REMOTE_APP_WAKE_STATUS_DESKTOP_HOME_UNAVAILABLE RemoteAppWakeStatus = 3
+	RemoteAppWakeStatus_REMOTE_APP_WAKE_STATUS_LAUNCH_FAILED            RemoteAppWakeStatus = 4
+	RemoteAppWakeStatus_REMOTE_APP_WAKE_STATUS_TIMED_OUT                RemoteAppWakeStatus = 5
+)
+
+// Enum value maps for RemoteAppWakeStatus.
+var (
+	RemoteAppWakeStatus_name = map[int32]string{
+		0: "REMOTE_APP_WAKE_STATUS_UNSPECIFIED",
+		1: "REMOTE_APP_WAKE_STATUS_READY",
+		2: "REMOTE_APP_WAKE_STATUS_WAKE_DISABLED",
+		3: "REMOTE_APP_WAKE_STATUS_DESKTOP_HOME_UNAVAILABLE",
+		4: "REMOTE_APP_WAKE_STATUS_LAUNCH_FAILED",
+		5: "REMOTE_APP_WAKE_STATUS_TIMED_OUT",
+	}
+	RemoteAppWakeStatus_value = map[string]int32{
+		"REMOTE_APP_WAKE_STATUS_UNSPECIFIED":              0,
+		"REMOTE_APP_WAKE_STATUS_READY":                    1,
+		"REMOTE_APP_WAKE_STATUS_WAKE_DISABLED":            2,
+		"REMOTE_APP_WAKE_STATUS_DESKTOP_HOME_UNAVAILABLE": 3,
+		"REMOTE_APP_WAKE_STATUS_LAUNCH_FAILED":            4,
+		"REMOTE_APP_WAKE_STATUS_TIMED_OUT":                5,
+	}
+)
+
+func (x RemoteAppWakeStatus) Enum() *RemoteAppWakeStatus {
+	p := new(RemoteAppWakeStatus)
+	*p = x
+	return p
+}
+
+func (x RemoteAppWakeStatus) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RemoteAppWakeStatus) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_remote_access_proto_enumTypes[7].Descriptor()
+}
+
+func (RemoteAppWakeStatus) Type() protoreflect.EnumType {
+	return &file_runtime_v1_remote_access_proto_enumTypes[7]
+}
+
+func (x RemoteAppWakeStatus) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RemoteAppWakeStatus.Descriptor instead.
+func (RemoteAppWakeStatus) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{7}
+}
+
 // Direct data-channel framing contains no caller identity, bearer, native
 // profile or authorization input. Runtime binds those facts to the peer.
 type RemoteTransportFrameKind int32
@@ -193,11 +541,11 @@ func (x RemoteTransportFrameKind) String() string {
 }
 
 func (RemoteTransportFrameKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_remote_access_proto_enumTypes[2].Descriptor()
+	return file_runtime_v1_remote_access_proto_enumTypes[8].Descriptor()
 }
 
 func (RemoteTransportFrameKind) Type() protoreflect.EnumType {
-	return &file_runtime_v1_remote_access_proto_enumTypes[2]
+	return &file_runtime_v1_remote_access_proto_enumTypes[8]
 }
 
 func (x RemoteTransportFrameKind) Number() protoreflect.EnumNumber {
@@ -206,7 +554,7 @@ func (x RemoteTransportFrameKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RemoteTransportFrameKind.Descriptor instead.
 func (RemoteTransportFrameKind) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{2}
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{8}
 }
 
 type RemoteAccessSource struct {
@@ -222,9 +570,15 @@ type RemoteAccessSource struct {
 	State                  RemoteSourceAccessState `protobuf:"varint,9,opt,name=state,proto3,enum=nimi.runtime.v1.RemoteSourceAccessState" json:"state,omitempty"`
 	PendingRequestId       string                  `protobuf:"bytes,10,opt,name=pending_request_id,json=pendingRequestId,proto3" json:"pending_request_id,omitempty"`
 	// Earliest expiry of this currently confirmable offer and its authorization.
-	PendingExpiresAt *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=pending_expires_at,json=pendingExpiresAt,proto3" json:"pending_expires_at,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	PendingExpiresAt  *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=pending_expires_at,json=pendingExpiresAt,proto3" json:"pending_expires_at,omitempty"`
+	AutoApproved      bool                   `protobuf:"varint,12,opt,name=auto_approved,json=autoApproved,proto3" json:"auto_approved,omitempty"`
+	RemoteWakeAllowed bool                   `protobuf:"varint,13,opt,name=remote_wake_allowed,json=remoteWakeAllowed,proto3" json:"remote_wake_allowed,omitempty"`
+	// Home-only opaque launch selector of the committed installation bound to
+	// this source for tunnel routing and remote wake. Never populated for
+	// remote manager projections.
+	BoundWakeLaunchSelector []byte `protobuf:"bytes,14,opt,name=bound_wake_launch_selector,json=boundWakeLaunchSelector,proto3" json:"bound_wake_launch_selector,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *RemoteAccessSource) Reset() {
@@ -334,6 +688,27 @@ func (x *RemoteAccessSource) GetPendingExpiresAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *RemoteAccessSource) GetAutoApproved() bool {
+	if x != nil {
+		return x.AutoApproved
+	}
+	return false
+}
+
+func (x *RemoteAccessSource) GetRemoteWakeAllowed() bool {
+	if x != nil {
+		return x.RemoteWakeAllowed
+	}
+	return false
+}
+
+func (x *RemoteAccessSource) GetBoundWakeLaunchSelector() []byte {
+	if x != nil {
+		return x.BoundWakeLaunchSelector
+	}
+	return nil
+}
+
 type GetRemoteAccessStateRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -431,22 +806,84 @@ func (x *RemoteAccessConnection) GetConnectedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+// Home-only projection of per-installation remote wake policy state.
+type RemoteWakePolicyProjection struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	LaunchSelector  []byte                 `protobuf:"bytes,1,opt,name=launch_selector,json=launchSelector,proto3" json:"launch_selector,omitempty"`
+	AppId           string                 `protobuf:"bytes,2,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	AllowRemoteWake bool                   `protobuf:"varint,3,opt,name=allow_remote_wake,json=allowRemoteWake,proto3" json:"allow_remote_wake,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *RemoteWakePolicyProjection) Reset() {
+	*x = RemoteWakePolicyProjection{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoteWakePolicyProjection) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoteWakePolicyProjection) ProtoMessage() {}
+
+func (x *RemoteWakePolicyProjection) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoteWakePolicyProjection.ProtoReflect.Descriptor instead.
+func (*RemoteWakePolicyProjection) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *RemoteWakePolicyProjection) GetLaunchSelector() []byte {
+	if x != nil {
+		return x.LaunchSelector
+	}
+	return nil
+}
+
+func (x *RemoteWakePolicyProjection) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *RemoteWakePolicyProjection) GetAllowRemoteWake() bool {
+	if x != nil {
+		return x.AllowRemoteWake
+	}
+	return false
+}
+
 type GetRemoteAccessStateResponse struct {
-	state           protoimpl.MessageState      `protogen:"open.v1"`
-	Enabled         bool                        `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
-	BindingId       string                      `protobuf:"bytes,2,opt,name=binding_id,json=bindingId,proto3" json:"binding_id,omitempty"`
-	ConnectionState RemoteAccessConnectionState `protobuf:"varint,3,opt,name=connection_state,json=connectionState,proto3,enum=nimi.runtime.v1.RemoteAccessConnectionState" json:"connection_state,omitempty"`
-	Sources         []*RemoteAccessSource       `protobuf:"bytes,4,rep,name=sources,proto3" json:"sources,omitempty"`
-	ConnectedPeers  uint32                      `protobuf:"varint,5,opt,name=connected_peers,json=connectedPeers,proto3" json:"connected_peers,omitempty"`
-	ReasonCode      string                      `protobuf:"bytes,6,opt,name=reason_code,json=reasonCode,proto3" json:"reason_code,omitempty"`
-	Connections     []*RemoteAccessConnection   `protobuf:"bytes,7,rep,name=connections,proto3" json:"connections,omitempty"`
+	state           protoimpl.MessageState        `protogen:"open.v1"`
+	Enabled         bool                          `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	BindingId       string                        `protobuf:"bytes,2,opt,name=binding_id,json=bindingId,proto3" json:"binding_id,omitempty"`
+	ConnectionState RemoteAccessConnectionState   `protobuf:"varint,3,opt,name=connection_state,json=connectionState,proto3,enum=nimi.runtime.v1.RemoteAccessConnectionState" json:"connection_state,omitempty"`
+	Sources         []*RemoteAccessSource         `protobuf:"bytes,4,rep,name=sources,proto3" json:"sources,omitempty"`
+	ConnectedPeers  uint32                        `protobuf:"varint,5,opt,name=connected_peers,json=connectedPeers,proto3" json:"connected_peers,omitempty"`
+	ReasonCode      string                        `protobuf:"bytes,6,opt,name=reason_code,json=reasonCode,proto3" json:"reason_code,omitempty"`
+	Connections     []*RemoteAccessConnection     `protobuf:"bytes,7,rep,name=connections,proto3" json:"connections,omitempty"`
+	WakePolicies    []*RemoteWakePolicyProjection `protobuf:"bytes,8,rep,name=wake_policies,json=wakePolicies,proto3" json:"wake_policies,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
 func (x *GetRemoteAccessStateResponse) Reset() {
 	*x = GetRemoteAccessStateResponse{}
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[3]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -458,7 +895,7 @@ func (x *GetRemoteAccessStateResponse) String() string {
 func (*GetRemoteAccessStateResponse) ProtoMessage() {}
 
 func (x *GetRemoteAccessStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[3]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -471,7 +908,7 @@ func (x *GetRemoteAccessStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetRemoteAccessStateResponse.ProtoReflect.Descriptor instead.
 func (*GetRemoteAccessStateResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{3}
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *GetRemoteAccessStateResponse) GetEnabled() bool {
@@ -523,6 +960,13 @@ func (x *GetRemoteAccessStateResponse) GetConnections() []*RemoteAccessConnectio
 	return nil
 }
 
+func (x *GetRemoteAccessStateResponse) GetWakePolicies() []*RemoteWakePolicyProjection {
+	if x != nil {
+		return x.WakePolicies
+	}
+	return nil
+}
+
 type DisconnectRemoteConnectionRequest struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	ConnectionId      string                 `protobuf:"bytes,1,opt,name=connection_id,json=connectionId,proto3" json:"connection_id,omitempty"`
@@ -533,7 +977,7 @@ type DisconnectRemoteConnectionRequest struct {
 
 func (x *DisconnectRemoteConnectionRequest) Reset() {
 	*x = DisconnectRemoteConnectionRequest{}
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[4]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -545,7 +989,7 @@ func (x *DisconnectRemoteConnectionRequest) String() string {
 func (*DisconnectRemoteConnectionRequest) ProtoMessage() {}
 
 func (x *DisconnectRemoteConnectionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[4]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -558,7 +1002,7 @@ func (x *DisconnectRemoteConnectionRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use DisconnectRemoteConnectionRequest.ProtoReflect.Descriptor instead.
 func (*DisconnectRemoteConnectionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{4}
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *DisconnectRemoteConnectionRequest) GetConnectionId() string {
@@ -584,7 +1028,7 @@ type DisconnectRemoteConnectionResponse struct {
 
 func (x *DisconnectRemoteConnectionResponse) Reset() {
 	*x = DisconnectRemoteConnectionResponse{}
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[5]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -596,7 +1040,7 @@ func (x *DisconnectRemoteConnectionResponse) String() string {
 func (*DisconnectRemoteConnectionResponse) ProtoMessage() {}
 
 func (x *DisconnectRemoteConnectionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[5]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -609,7 +1053,7 @@ func (x *DisconnectRemoteConnectionResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use DisconnectRemoteConnectionResponse.ProtoReflect.Descriptor instead.
 func (*DisconnectRemoteConnectionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{5}
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *DisconnectRemoteConnectionResponse) GetState() *GetRemoteAccessStateResponse {
@@ -629,7 +1073,7 @@ type SetRemoteAccessEnabledRequest struct {
 
 func (x *SetRemoteAccessEnabledRequest) Reset() {
 	*x = SetRemoteAccessEnabledRequest{}
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[6]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -641,7 +1085,7 @@ func (x *SetRemoteAccessEnabledRequest) String() string {
 func (*SetRemoteAccessEnabledRequest) ProtoMessage() {}
 
 func (x *SetRemoteAccessEnabledRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[6]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -654,7 +1098,7 @@ func (x *SetRemoteAccessEnabledRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRemoteAccessEnabledRequest.ProtoReflect.Descriptor instead.
 func (*SetRemoteAccessEnabledRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{6}
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SetRemoteAccessEnabledRequest) GetEnabled() bool {
@@ -681,7 +1125,7 @@ type SetRemoteAccessEnabledResponse struct {
 
 func (x *SetRemoteAccessEnabledResponse) Reset() {
 	*x = SetRemoteAccessEnabledResponse{}
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[7]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -693,7 +1137,7 @@ func (x *SetRemoteAccessEnabledResponse) String() string {
 func (*SetRemoteAccessEnabledResponse) ProtoMessage() {}
 
 func (x *SetRemoteAccessEnabledResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[7]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -706,7 +1150,7 @@ func (x *SetRemoteAccessEnabledResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRemoteAccessEnabledResponse.ProtoReflect.Descriptor instead.
 func (*SetRemoteAccessEnabledResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{7}
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SetRemoteAccessEnabledResponse) GetState() *GetRemoteAccessStateResponse {
@@ -727,13 +1171,16 @@ type ConfirmRemoteSourceRequest struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	PendingRequestId  string                 `protobuf:"bytes,1,opt,name=pending_request_id,json=pendingRequestId,proto3" json:"pending_request_id,omitempty"`
 	ExpectedBindingId string                 `protobuf:"bytes,2,opt,name=expected_binding_id,json=expectedBindingId,proto3" json:"expected_binding_id,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Home-only opaque launch selector of the local committed/dev installation
+	// bound to this remote source when remote.tunnel access is requested.
+	BoundWakeLaunchSelector string `protobuf:"bytes,3,opt,name=bound_wake_launch_selector,json=boundWakeLaunchSelector,proto3" json:"bound_wake_launch_selector,omitempty"`
+	unknownFields           protoimpl.UnknownFields
+	sizeCache               protoimpl.SizeCache
 }
 
 func (x *ConfirmRemoteSourceRequest) Reset() {
 	*x = ConfirmRemoteSourceRequest{}
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[8]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -745,7 +1192,7 @@ func (x *ConfirmRemoteSourceRequest) String() string {
 func (*ConfirmRemoteSourceRequest) ProtoMessage() {}
 
 func (x *ConfirmRemoteSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[8]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -758,7 +1205,7 @@ func (x *ConfirmRemoteSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmRemoteSourceRequest.ProtoReflect.Descriptor instead.
 func (*ConfirmRemoteSourceRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{8}
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ConfirmRemoteSourceRequest) GetPendingRequestId() string {
@@ -775,6 +1222,13 @@ func (x *ConfirmRemoteSourceRequest) GetExpectedBindingId() string {
 	return ""
 }
 
+func (x *ConfirmRemoteSourceRequest) GetBoundWakeLaunchSelector() string {
+	if x != nil {
+		return x.BoundWakeLaunchSelector
+	}
+	return ""
+}
+
 type ConfirmRemoteSourceResponse struct {
 	state           protoimpl.MessageState        `protogen:"open.v1"`
 	State           *GetRemoteAccessStateResponse `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
@@ -785,7 +1239,7 @@ type ConfirmRemoteSourceResponse struct {
 
 func (x *ConfirmRemoteSourceResponse) Reset() {
 	*x = ConfirmRemoteSourceResponse{}
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[9]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -797,7 +1251,7 @@ func (x *ConfirmRemoteSourceResponse) String() string {
 func (*ConfirmRemoteSourceResponse) ProtoMessage() {}
 
 func (x *ConfirmRemoteSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[9]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -810,7 +1264,7 @@ func (x *ConfirmRemoteSourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConfirmRemoteSourceResponse.ProtoReflect.Descriptor instead.
 func (*ConfirmRemoteSourceResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{9}
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *ConfirmRemoteSourceResponse) GetState() *GetRemoteAccessStateResponse {
@@ -837,7 +1291,7 @@ type RejectRemoteSourceRequest struct {
 
 func (x *RejectRemoteSourceRequest) Reset() {
 	*x = RejectRemoteSourceRequest{}
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[10]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -849,7 +1303,7 @@ func (x *RejectRemoteSourceRequest) String() string {
 func (*RejectRemoteSourceRequest) ProtoMessage() {}
 
 func (x *RejectRemoteSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[10]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -862,7 +1316,7 @@ func (x *RejectRemoteSourceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RejectRemoteSourceRequest.ProtoReflect.Descriptor instead.
 func (*RejectRemoteSourceRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{10}
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RejectRemoteSourceRequest) GetPendingRequestId() string {
@@ -888,7 +1342,7 @@ type RejectRemoteSourceResponse struct {
 
 func (x *RejectRemoteSourceResponse) Reset() {
 	*x = RejectRemoteSourceResponse{}
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[11]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -900,7 +1354,7 @@ func (x *RejectRemoteSourceResponse) String() string {
 func (*RejectRemoteSourceResponse) ProtoMessage() {}
 
 func (x *RejectRemoteSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[11]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -913,7 +1367,7 @@ func (x *RejectRemoteSourceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RejectRemoteSourceResponse.ProtoReflect.Descriptor instead.
 func (*RejectRemoteSourceResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{11}
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RejectRemoteSourceResponse) GetState() *GetRemoteAccessStateResponse {
@@ -934,7 +1388,7 @@ type SetRemoteSourcePausedRequest struct {
 
 func (x *SetRemoteSourcePausedRequest) Reset() {
 	*x = SetRemoteSourcePausedRequest{}
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[12]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -946,7 +1400,7 @@ func (x *SetRemoteSourcePausedRequest) String() string {
 func (*SetRemoteSourcePausedRequest) ProtoMessage() {}
 
 func (x *SetRemoteSourcePausedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[12]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -959,7 +1413,7 @@ func (x *SetRemoteSourcePausedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRemoteSourcePausedRequest.ProtoReflect.Descriptor instead.
 func (*SetRemoteSourcePausedRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{12}
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *SetRemoteSourcePausedRequest) GetClientId() string {
@@ -993,7 +1447,7 @@ type SetRemoteSourcePausedResponse struct {
 
 func (x *SetRemoteSourcePausedResponse) Reset() {
 	*x = SetRemoteSourcePausedResponse{}
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[13]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1005,7 +1459,7 @@ func (x *SetRemoteSourcePausedResponse) String() string {
 func (*SetRemoteSourcePausedResponse) ProtoMessage() {}
 
 func (x *SetRemoteSourcePausedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[13]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1018,7 +1472,7 @@ func (x *SetRemoteSourcePausedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetRemoteSourcePausedResponse.ProtoReflect.Descriptor instead.
 func (*SetRemoteSourcePausedResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{13}
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SetRemoteSourcePausedResponse) GetState() *GetRemoteAccessStateResponse {
@@ -1033,6 +1487,1076 @@ func (x *SetRemoteSourcePausedResponse) GetAuditDiagnostic() *ErrorInfo {
 		return x.AuditDiagnostic
 	}
 	return nil
+}
+
+// HTTP headers are strictly repeated name/value pairs (never map<string,string>)
+// so header names cannot collide with protected Local App r081 map-key checks.
+type RemoteTunnelHeader struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoteTunnelHeader) Reset() {
+	*x = RemoteTunnelHeader{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoteTunnelHeader) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoteTunnelHeader) ProtoMessage() {}
+
+func (x *RemoteTunnelHeader) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoteTunnelHeader.ProtoReflect.Descriptor instead.
+func (*RemoteTunnelHeader) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *RemoteTunnelHeader) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *RemoteTunnelHeader) GetValue() string {
+	if x != nil {
+		return x.Value
+	}
+	return ""
+}
+
+type RemoteTunnelRouteRule struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Path          string                 `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	Methods       []string               `protobuf:"bytes,2,rep,name=methods,proto3" json:"methods,omitempty"`
+	Websocket     bool                   `protobuf:"varint,3,opt,name=websocket,proto3" json:"websocket,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoteTunnelRouteRule) Reset() {
+	*x = RemoteTunnelRouteRule{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoteTunnelRouteRule) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoteTunnelRouteRule) ProtoMessage() {}
+
+func (x *RemoteTunnelRouteRule) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoteTunnelRouteRule.ProtoReflect.Descriptor instead.
+func (*RemoteTunnelRouteRule) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *RemoteTunnelRouteRule) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *RemoteTunnelRouteRule) GetMethods() []string {
+	if x != nil {
+		return x.Methods
+	}
+	return nil
+}
+
+func (x *RemoteTunnelRouteRule) GetWebsocket() bool {
+	if x != nil {
+		return x.Websocket
+	}
+	return false
+}
+
+// Unified 6-kind tunnel wire frame shared by WebRTC DataChannel nimi-app-tunnel-v1
+// and the reverse bidi ServeLocalAppTunnel stream over localAppGRPCServer.
+type RemoteTunnelFrame struct {
+	state                     protoimpl.MessageState      `protogen:"open.v1"`
+	Kind                      RemoteTunnelFrameKind       `protobuf:"varint,1,opt,name=kind,proto3,enum=nimi.runtime.v1.RemoteTunnelFrameKind" json:"kind,omitempty"`
+	StreamId                  uint32                      `protobuf:"varint,2,opt,name=stream_id,json=streamId,proto3" json:"stream_id,omitempty"`
+	StreamKind                RemoteTunnelStreamKind      `protobuf:"varint,3,opt,name=stream_kind,json=streamKind,proto3,enum=nimi.runtime.v1.RemoteTunnelStreamKind" json:"stream_kind,omitempty"`
+	Method                    string                      `protobuf:"bytes,4,opt,name=method,proto3" json:"method,omitempty"`
+	PathAndQuery              string                      `protobuf:"bytes,5,opt,name=path_and_query,json=pathAndQuery,proto3" json:"path_and_query,omitempty"`
+	Headers                   []*RemoteTunnelHeader       `protobuf:"bytes,6,rep,name=headers,proto3" json:"headers,omitempty"`
+	InitialReceiveWindowBytes uint32                      `protobuf:"varint,7,opt,name=initial_receive_window_bytes,json=initialReceiveWindowBytes,proto3" json:"initial_receive_window_bytes,omitempty"`
+	StatusCode                uint32                      `protobuf:"varint,8,opt,name=status_code,json=statusCode,proto3" json:"status_code,omitempty"`
+	Payload                   []byte                      `protobuf:"bytes,9,opt,name=payload,proto3" json:"payload,omitempty"`
+	EndOfStream               bool                        `protobuf:"varint,10,opt,name=end_of_stream,json=endOfStream,proto3" json:"end_of_stream,omitempty"`
+	WindowBytes               uint32                      `protobuf:"varint,11,opt,name=window_bytes,json=windowBytes,proto3" json:"window_bytes,omitempty"`
+	WsOpcode                  RemoteTunnelWebSocketOpcode `protobuf:"varint,12,opt,name=ws_opcode,json=wsOpcode,proto3,enum=nimi.runtime.v1.RemoteTunnelWebSocketOpcode" json:"ws_opcode,omitempty"`
+	WsFin                     bool                        `protobuf:"varint,13,opt,name=ws_fin,json=wsFin,proto3" json:"ws_fin,omitempty"`
+	WsCloseCode               uint32                      `protobuf:"varint,14,opt,name=ws_close_code,json=wsCloseCode,proto3" json:"ws_close_code,omitempty"`
+	WsCloseReason             string                      `protobuf:"bytes,15,opt,name=ws_close_reason,json=wsCloseReason,proto3" json:"ws_close_reason,omitempty"`
+	ResetCode                 RemoteTunnelResetCode       `protobuf:"varint,16,opt,name=reset_code,json=resetCode,proto3,enum=nimi.runtime.v1.RemoteTunnelResetCode" json:"reset_code,omitempty"`
+	Detail                    string                      `protobuf:"bytes,17,opt,name=detail,proto3" json:"detail,omitempty"`
+	LastStreamId              uint32                      `protobuf:"varint,18,opt,name=last_stream_id,json=lastStreamId,proto3" json:"last_stream_id,omitempty"`
+	unknownFields             protoimpl.UnknownFields
+	sizeCache                 protoimpl.SizeCache
+}
+
+func (x *RemoteTunnelFrame) Reset() {
+	*x = RemoteTunnelFrame{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoteTunnelFrame) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoteTunnelFrame) ProtoMessage() {}
+
+func (x *RemoteTunnelFrame) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoteTunnelFrame.ProtoReflect.Descriptor instead.
+func (*RemoteTunnelFrame) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *RemoteTunnelFrame) GetKind() RemoteTunnelFrameKind {
+	if x != nil {
+		return x.Kind
+	}
+	return RemoteTunnelFrameKind_REMOTE_TUNNEL_FRAME_KIND_UNSPECIFIED
+}
+
+func (x *RemoteTunnelFrame) GetStreamId() uint32 {
+	if x != nil {
+		return x.StreamId
+	}
+	return 0
+}
+
+func (x *RemoteTunnelFrame) GetStreamKind() RemoteTunnelStreamKind {
+	if x != nil {
+		return x.StreamKind
+	}
+	return RemoteTunnelStreamKind_REMOTE_TUNNEL_STREAM_KIND_UNSPECIFIED
+}
+
+func (x *RemoteTunnelFrame) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *RemoteTunnelFrame) GetPathAndQuery() string {
+	if x != nil {
+		return x.PathAndQuery
+	}
+	return ""
+}
+
+func (x *RemoteTunnelFrame) GetHeaders() []*RemoteTunnelHeader {
+	if x != nil {
+		return x.Headers
+	}
+	return nil
+}
+
+func (x *RemoteTunnelFrame) GetInitialReceiveWindowBytes() uint32 {
+	if x != nil {
+		return x.InitialReceiveWindowBytes
+	}
+	return 0
+}
+
+func (x *RemoteTunnelFrame) GetStatusCode() uint32 {
+	if x != nil {
+		return x.StatusCode
+	}
+	return 0
+}
+
+func (x *RemoteTunnelFrame) GetPayload() []byte {
+	if x != nil {
+		return x.Payload
+	}
+	return nil
+}
+
+func (x *RemoteTunnelFrame) GetEndOfStream() bool {
+	if x != nil {
+		return x.EndOfStream
+	}
+	return false
+}
+
+func (x *RemoteTunnelFrame) GetWindowBytes() uint32 {
+	if x != nil {
+		return x.WindowBytes
+	}
+	return 0
+}
+
+func (x *RemoteTunnelFrame) GetWsOpcode() RemoteTunnelWebSocketOpcode {
+	if x != nil {
+		return x.WsOpcode
+	}
+	return RemoteTunnelWebSocketOpcode_REMOTE_TUNNEL_WEB_SOCKET_OPCODE_UNSPECIFIED
+}
+
+func (x *RemoteTunnelFrame) GetWsFin() bool {
+	if x != nil {
+		return x.WsFin
+	}
+	return false
+}
+
+func (x *RemoteTunnelFrame) GetWsCloseCode() uint32 {
+	if x != nil {
+		return x.WsCloseCode
+	}
+	return 0
+}
+
+func (x *RemoteTunnelFrame) GetWsCloseReason() string {
+	if x != nil {
+		return x.WsCloseReason
+	}
+	return ""
+}
+
+func (x *RemoteTunnelFrame) GetResetCode() RemoteTunnelResetCode {
+	if x != nil {
+		return x.ResetCode
+	}
+	return RemoteTunnelResetCode_REMOTE_TUNNEL_RESET_CODE_UNSPECIFIED
+}
+
+func (x *RemoteTunnelFrame) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *RemoteTunnelFrame) GetLastStreamId() uint32 {
+	if x != nil {
+		return x.LastStreamId
+	}
+	return 0
+}
+
+// Initial Host registration frame on ServeLocalAppTunnel. Carries zero app_id,
+// URL, port, or caller identity; Runtime binds the installation strictly from
+// the verified localAppRuntimeSession and intersects routes with its manifest.
+type LocalAppTunnelRegister struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	Routes        []*RemoteTunnelRouteRule `protobuf:"bytes,1,rep,name=routes,proto3" json:"routes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LocalAppTunnelRegister) Reset() {
+	*x = LocalAppTunnelRegister{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LocalAppTunnelRegister) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LocalAppTunnelRegister) ProtoMessage() {}
+
+func (x *LocalAppTunnelRegister) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LocalAppTunnelRegister.ProtoReflect.Descriptor instead.
+func (*LocalAppTunnelRegister) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *LocalAppTunnelRegister) GetRoutes() []*RemoteTunnelRouteRule {
+	if x != nil {
+		return x.Routes
+	}
+	return nil
+}
+
+// Runtime acknowledgement carrying the effective intersected route allowlist.
+type LocalAppTunnelReady struct {
+	state         protoimpl.MessageState   `protogen:"open.v1"`
+	ActiveRoutes  []*RemoteTunnelRouteRule `protobuf:"bytes,1,rep,name=active_routes,json=activeRoutes,proto3" json:"active_routes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *LocalAppTunnelReady) Reset() {
+	*x = LocalAppTunnelReady{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LocalAppTunnelReady) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LocalAppTunnelReady) ProtoMessage() {}
+
+func (x *LocalAppTunnelReady) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LocalAppTunnelReady.ProtoReflect.Descriptor instead.
+func (*LocalAppTunnelReady) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *LocalAppTunnelReady) GetActiveRoutes() []*RemoteTunnelRouteRule {
+	if x != nil {
+		return x.ActiveRoutes
+	}
+	return nil
+}
+
+type ServeLocalAppTunnelRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Frame:
+	//
+	//	*ServeLocalAppTunnelRequest_Register
+	//	*ServeLocalAppTunnelRequest_TunnelFrame
+	Frame         isServeLocalAppTunnelRequest_Frame `protobuf_oneof:"frame"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServeLocalAppTunnelRequest) Reset() {
+	*x = ServeLocalAppTunnelRequest{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServeLocalAppTunnelRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServeLocalAppTunnelRequest) ProtoMessage() {}
+
+func (x *ServeLocalAppTunnelRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServeLocalAppTunnelRequest.ProtoReflect.Descriptor instead.
+func (*ServeLocalAppTunnelRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ServeLocalAppTunnelRequest) GetFrame() isServeLocalAppTunnelRequest_Frame {
+	if x != nil {
+		return x.Frame
+	}
+	return nil
+}
+
+func (x *ServeLocalAppTunnelRequest) GetRegister() *LocalAppTunnelRegister {
+	if x != nil {
+		if x, ok := x.Frame.(*ServeLocalAppTunnelRequest_Register); ok {
+			return x.Register
+		}
+	}
+	return nil
+}
+
+func (x *ServeLocalAppTunnelRequest) GetTunnelFrame() *RemoteTunnelFrame {
+	if x != nil {
+		if x, ok := x.Frame.(*ServeLocalAppTunnelRequest_TunnelFrame); ok {
+			return x.TunnelFrame
+		}
+	}
+	return nil
+}
+
+type isServeLocalAppTunnelRequest_Frame interface {
+	isServeLocalAppTunnelRequest_Frame()
+}
+
+type ServeLocalAppTunnelRequest_Register struct {
+	Register *LocalAppTunnelRegister `protobuf:"bytes,1,opt,name=register,proto3,oneof"`
+}
+
+type ServeLocalAppTunnelRequest_TunnelFrame struct {
+	TunnelFrame *RemoteTunnelFrame `protobuf:"bytes,2,opt,name=tunnel_frame,json=tunnelFrame,proto3,oneof"`
+}
+
+func (*ServeLocalAppTunnelRequest_Register) isServeLocalAppTunnelRequest_Frame() {}
+
+func (*ServeLocalAppTunnelRequest_TunnelFrame) isServeLocalAppTunnelRequest_Frame() {}
+
+type ServeLocalAppTunnelResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Frame:
+	//
+	//	*ServeLocalAppTunnelResponse_Ready
+	//	*ServeLocalAppTunnelResponse_TunnelFrame
+	Frame         isServeLocalAppTunnelResponse_Frame `protobuf_oneof:"frame"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ServeLocalAppTunnelResponse) Reset() {
+	*x = ServeLocalAppTunnelResponse{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ServeLocalAppTunnelResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ServeLocalAppTunnelResponse) ProtoMessage() {}
+
+func (x *ServeLocalAppTunnelResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ServeLocalAppTunnelResponse.ProtoReflect.Descriptor instead.
+func (*ServeLocalAppTunnelResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *ServeLocalAppTunnelResponse) GetFrame() isServeLocalAppTunnelResponse_Frame {
+	if x != nil {
+		return x.Frame
+	}
+	return nil
+}
+
+func (x *ServeLocalAppTunnelResponse) GetReady() *LocalAppTunnelReady {
+	if x != nil {
+		if x, ok := x.Frame.(*ServeLocalAppTunnelResponse_Ready); ok {
+			return x.Ready
+		}
+	}
+	return nil
+}
+
+func (x *ServeLocalAppTunnelResponse) GetTunnelFrame() *RemoteTunnelFrame {
+	if x != nil {
+		if x, ok := x.Frame.(*ServeLocalAppTunnelResponse_TunnelFrame); ok {
+			return x.TunnelFrame
+		}
+	}
+	return nil
+}
+
+type isServeLocalAppTunnelResponse_Frame interface {
+	isServeLocalAppTunnelResponse_Frame()
+}
+
+type ServeLocalAppTunnelResponse_Ready struct {
+	Ready *LocalAppTunnelReady `protobuf:"bytes,1,opt,name=ready,proto3,oneof"`
+}
+
+type ServeLocalAppTunnelResponse_TunnelFrame struct {
+	TunnelFrame *RemoteTunnelFrame `protobuf:"bytes,2,opt,name=tunnel_frame,json=tunnelFrame,proto3,oneof"`
+}
+
+func (*ServeLocalAppTunnelResponse_Ready) isServeLocalAppTunnelResponse_Frame() {}
+
+func (*ServeLocalAppTunnelResponse_TunnelFrame) isServeLocalAppTunnelResponse_Frame() {}
+
+// Home-only policy control bound to one exact committed installation selector.
+type SetInstalledAppRemoteWakePolicyRequest struct {
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	LaunchSelector    []byte                 `protobuf:"bytes,1,opt,name=launch_selector,json=launchSelector,proto3" json:"launch_selector,omitempty"`
+	AllowRemoteWake   bool                   `protobuf:"varint,2,opt,name=allow_remote_wake,json=allowRemoteWake,proto3" json:"allow_remote_wake,omitempty"`
+	ExpectedBindingId string                 `protobuf:"bytes,3,opt,name=expected_binding_id,json=expectedBindingId,proto3" json:"expected_binding_id,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *SetInstalledAppRemoteWakePolicyRequest) Reset() {
+	*x = SetInstalledAppRemoteWakePolicyRequest{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetInstalledAppRemoteWakePolicyRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetInstalledAppRemoteWakePolicyRequest) ProtoMessage() {}
+
+func (x *SetInstalledAppRemoteWakePolicyRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetInstalledAppRemoteWakePolicyRequest.ProtoReflect.Descriptor instead.
+func (*SetInstalledAppRemoteWakePolicyRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *SetInstalledAppRemoteWakePolicyRequest) GetLaunchSelector() []byte {
+	if x != nil {
+		return x.LaunchSelector
+	}
+	return nil
+}
+
+func (x *SetInstalledAppRemoteWakePolicyRequest) GetAllowRemoteWake() bool {
+	if x != nil {
+		return x.AllowRemoteWake
+	}
+	return false
+}
+
+func (x *SetInstalledAppRemoteWakePolicyRequest) GetExpectedBindingId() string {
+	if x != nil {
+		return x.ExpectedBindingId
+	}
+	return ""
+}
+
+type SetInstalledAppRemoteWakePolicyResponse struct {
+	state           protoimpl.MessageState        `protogen:"open.v1"`
+	State           *GetRemoteAccessStateResponse `protobuf:"bytes,1,opt,name=state,proto3" json:"state,omitempty"`
+	AuditDiagnostic *ErrorInfo                    `protobuf:"bytes,2,opt,name=audit_diagnostic,json=auditDiagnostic,proto3" json:"audit_diagnostic,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *SetInstalledAppRemoteWakePolicyResponse) Reset() {
+	*x = SetInstalledAppRemoteWakePolicyResponse{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[23]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetInstalledAppRemoteWakePolicyResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetInstalledAppRemoteWakePolicyResponse) ProtoMessage() {}
+
+func (x *SetInstalledAppRemoteWakePolicyResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[23]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetInstalledAppRemoteWakePolicyResponse.ProtoReflect.Descriptor instead.
+func (*SetInstalledAppRemoteWakePolicyResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{23}
+}
+
+func (x *SetInstalledAppRemoteWakePolicyResponse) GetState() *GetRemoteAccessStateResponse {
+	if x != nil {
+		return x.State
+	}
+	return nil
+}
+
+func (x *SetInstalledAppRemoteWakePolicyResponse) GetAuditDiagnostic() *ErrorInfo {
+	if x != nil {
+		return x.AuditDiagnostic
+	}
+	return nil
+}
+
+// Home-only stream delivering explicit remote wake requests for Desktop Home
+// to launch via PrepareInstalledAppLaunch -> BindLocalAppProcess.
+type SubscribeRemoteAppWakeRequestsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SubscribeRemoteAppWakeRequestsRequest) Reset() {
+	*x = SubscribeRemoteAppWakeRequestsRequest{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubscribeRemoteAppWakeRequestsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubscribeRemoteAppWakeRequestsRequest) ProtoMessage() {}
+
+func (x *SubscribeRemoteAppWakeRequestsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubscribeRemoteAppWakeRequestsRequest.ProtoReflect.Descriptor instead.
+func (*SubscribeRemoteAppWakeRequestsRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{24}
+}
+
+type SubscribeRemoteAppWakeRequestsResponse struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	WakeId         string                 `protobuf:"bytes,1,opt,name=wake_id,json=wakeId,proto3" json:"wake_id,omitempty"`
+	LaunchSelector []byte                 `protobuf:"bytes,2,opt,name=launch_selector,json=launchSelector,proto3" json:"launch_selector,omitempty"`
+	DeadlineUnixMs int64                  `protobuf:"varint,3,opt,name=deadline_unix_ms,json=deadlineUnixMs,proto3" json:"deadline_unix_ms,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *SubscribeRemoteAppWakeRequestsResponse) Reset() {
+	*x = SubscribeRemoteAppWakeRequestsResponse{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SubscribeRemoteAppWakeRequestsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SubscribeRemoteAppWakeRequestsResponse) ProtoMessage() {}
+
+func (x *SubscribeRemoteAppWakeRequestsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SubscribeRemoteAppWakeRequestsResponse.ProtoReflect.Descriptor instead.
+func (*SubscribeRemoteAppWakeRequestsResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *SubscribeRemoteAppWakeRequestsResponse) GetWakeId() string {
+	if x != nil {
+		return x.WakeId
+	}
+	return ""
+}
+
+func (x *SubscribeRemoteAppWakeRequestsResponse) GetLaunchSelector() []byte {
+	if x != nil {
+		return x.LaunchSelector
+	}
+	return nil
+}
+
+func (x *SubscribeRemoteAppWakeRequestsResponse) GetDeadlineUnixMs() int64 {
+	if x != nil {
+		return x.DeadlineUnixMs
+	}
+	return 0
+}
+
+type ReportRemoteAppWakeResultRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WakeId        string                 `protobuf:"bytes,1,opt,name=wake_id,json=wakeId,proto3" json:"wake_id,omitempty"`
+	Outcome       RemoteAppWakeOutcome   `protobuf:"varint,2,opt,name=outcome,proto3,enum=nimi.runtime.v1.RemoteAppWakeOutcome" json:"outcome,omitempty"`
+	ErrorMessage  string                 `protobuf:"bytes,3,opt,name=error_message,json=errorMessage,proto3" json:"error_message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportRemoteAppWakeResultRequest) Reset() {
+	*x = ReportRemoteAppWakeResultRequest{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportRemoteAppWakeResultRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportRemoteAppWakeResultRequest) ProtoMessage() {}
+
+func (x *ReportRemoteAppWakeResultRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportRemoteAppWakeResultRequest.ProtoReflect.Descriptor instead.
+func (*ReportRemoteAppWakeResultRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *ReportRemoteAppWakeResultRequest) GetWakeId() string {
+	if x != nil {
+		return x.WakeId
+	}
+	return ""
+}
+
+func (x *ReportRemoteAppWakeResultRequest) GetOutcome() RemoteAppWakeOutcome {
+	if x != nil {
+		return x.Outcome
+	}
+	return RemoteAppWakeOutcome_REMOTE_APP_WAKE_OUTCOME_UNSPECIFIED
+}
+
+func (x *ReportRemoteAppWakeResultRequest) GetErrorMessage() string {
+	if x != nil {
+		return x.ErrorMessage
+	}
+	return ""
+}
+
+type ReportRemoteAppWakeResultResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Accepted      bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportRemoteAppWakeResultResponse) Reset() {
+	*x = ReportRemoteAppWakeResultResponse{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportRemoteAppWakeResultResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportRemoteAppWakeResultResponse) ProtoMessage() {}
+
+func (x *ReportRemoteAppWakeResultResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportRemoteAppWakeResultResponse.ProtoReflect.Descriptor instead.
+func (*ReportRemoteAppWakeResultResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *ReportRemoteAppWakeResultResponse) GetAccepted() bool {
+	if x != nil {
+		return x.Accepted
+	}
+	return false
+}
+
+// Remote remote.tunnel status query. Exposes zero local paths or selectors.
+type GetRemoteAppTunnelStatusRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetRemoteAppTunnelStatusRequest) Reset() {
+	*x = GetRemoteAppTunnelStatusRequest{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetRemoteAppTunnelStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetRemoteAppTunnelStatusRequest) ProtoMessage() {}
+
+func (x *GetRemoteAppTunnelStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetRemoteAppTunnelStatusRequest.ProtoReflect.Descriptor instead.
+func (*GetRemoteAppTunnelStatusRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{28}
+}
+
+type GetRemoteAppTunnelStatusResponse struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	TunnelReady          bool                   `protobuf:"varint,1,opt,name=tunnel_ready,json=tunnelReady,proto3" json:"tunnel_ready,omitempty"`
+	AppRunning           bool                   `protobuf:"varint,2,opt,name=app_running,json=appRunning,proto3" json:"app_running,omitempty"`
+	WakePolicyEnabled    bool                   `protobuf:"varint,3,opt,name=wake_policy_enabled,json=wakePolicyEnabled,proto3" json:"wake_policy_enabled,omitempty"`
+	DesktopHomeAvailable bool                   `protobuf:"varint,4,opt,name=desktop_home_available,json=desktopHomeAvailable,proto3" json:"desktop_home_available,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *GetRemoteAppTunnelStatusResponse) Reset() {
+	*x = GetRemoteAppTunnelStatusResponse{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[29]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetRemoteAppTunnelStatusResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetRemoteAppTunnelStatusResponse) ProtoMessage() {}
+
+func (x *GetRemoteAppTunnelStatusResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[29]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetRemoteAppTunnelStatusResponse.ProtoReflect.Descriptor instead.
+func (*GetRemoteAppTunnelStatusResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{29}
+}
+
+func (x *GetRemoteAppTunnelStatusResponse) GetTunnelReady() bool {
+	if x != nil {
+		return x.TunnelReady
+	}
+	return false
+}
+
+func (x *GetRemoteAppTunnelStatusResponse) GetAppRunning() bool {
+	if x != nil {
+		return x.AppRunning
+	}
+	return false
+}
+
+func (x *GetRemoteAppTunnelStatusResponse) GetWakePolicyEnabled() bool {
+	if x != nil {
+		return x.WakePolicyEnabled
+	}
+	return false
+}
+
+func (x *GetRemoteAppTunnelStatusResponse) GetDesktopHomeAvailable() bool {
+	if x != nil {
+		return x.DesktopHomeAvailable
+	}
+	return false
+}
+
+// Explicit user-triggered wake request over remote.tunnel. Runtime resolves
+// the bound installation strictly from the authenticated peer.
+type RequestRemoteAppWakeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RequestRemoteAppWakeRequest) Reset() {
+	*x = RequestRemoteAppWakeRequest{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[30]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestRemoteAppWakeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestRemoteAppWakeRequest) ProtoMessage() {}
+
+func (x *RequestRemoteAppWakeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[30]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequestRemoteAppWakeRequest.ProtoReflect.Descriptor instead.
+func (*RequestRemoteAppWakeRequest) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{30}
+}
+
+type RequestRemoteAppWakeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        RemoteAppWakeStatus    `protobuf:"varint,1,opt,name=status,proto3,enum=nimi.runtime.v1.RemoteAppWakeStatus" json:"status,omitempty"`
+	ReasonCode    ReasonCode             `protobuf:"varint,2,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
+	Detail        string                 `protobuf:"bytes,3,opt,name=detail,proto3" json:"detail,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RequestRemoteAppWakeResponse) Reset() {
+	*x = RequestRemoteAppWakeResponse{}
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RequestRemoteAppWakeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RequestRemoteAppWakeResponse) ProtoMessage() {}
+
+func (x *RequestRemoteAppWakeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RequestRemoteAppWakeResponse.ProtoReflect.Descriptor instead.
+func (*RequestRemoteAppWakeResponse) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *RequestRemoteAppWakeResponse) GetStatus() RemoteAppWakeStatus {
+	if x != nil {
+		return x.Status
+	}
+	return RemoteAppWakeStatus_REMOTE_APP_WAKE_STATUS_UNSPECIFIED
+}
+
+func (x *RequestRemoteAppWakeResponse) GetReasonCode() ReasonCode {
+	if x != nil {
+		return x.ReasonCode
+	}
+	return ReasonCode_REASON_CODE_UNSPECIFIED
+}
+
+func (x *RequestRemoteAppWakeResponse) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
 }
 
 type RemoteTransportFrame struct {
@@ -1052,14 +2576,16 @@ type RemoteTransportFrame struct {
 	IdempotencyKey string `protobuf:"bytes,11,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
 	// Runtime-to-client only: additional method messages the owner can accept.
 	// A fixed window bounds queued input without buffering the complete file.
-	InputCredits  uint32 `protobuf:"varint,12,opt,name=input_credits,json=inputCredits,proto3" json:"input_credits,omitempty"`
+	InputCredits uint32 `protobuf:"varint,12,opt,name=input_credits,json=inputCredits,proto3" json:"input_credits,omitempty"`
+	// Runtime-to-client ERROR frames only; client-sent frames must never set it.
+	Diagnostic    *ExecutionDiagnostic `protobuf:"bytes,13,opt,name=diagnostic,proto3" json:"diagnostic,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RemoteTransportFrame) Reset() {
 	*x = RemoteTransportFrame{}
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[14]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1071,7 +2597,7 @@ func (x *RemoteTransportFrame) String() string {
 func (*RemoteTransportFrame) ProtoMessage() {}
 
 func (x *RemoteTransportFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_remote_access_proto_msgTypes[14]
+	mi := &file_runtime_v1_remote_access_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1084,7 +2610,7 @@ func (x *RemoteTransportFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoteTransportFrame.ProtoReflect.Descriptor instead.
 func (*RemoteTransportFrame) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{14}
+	return file_runtime_v1_remote_access_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *RemoteTransportFrame) GetKind() RemoteTransportFrameKind {
@@ -1171,11 +2697,18 @@ func (x *RemoteTransportFrame) GetInputCredits() uint32 {
 	return 0
 }
 
+func (x *RemoteTransportFrame) GetDiagnostic() *ExecutionDiagnostic {
+	if x != nil {
+		return x.Diagnostic
+	}
+	return nil
+}
+
 var File_runtime_v1_remote_access_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	"\n" +
-	"\x1eruntime/v1/remote_access.proto\x12\x0fnimi.runtime.v1\x1a\x17runtime/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe8\x03\n" +
+	"\x1eruntime/v1/remote_access.proto\x12\x0fnimi.runtime.v1\x1a\x17runtime/v1/common.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xfa\x04\n" +
 	"\x12RemoteAccessSource\x12\x1b\n" +
 	"\tclient_id\x18\x01 \x01(\tR\bclientId\x12\x15\n" +
 	"\x06app_id\x18\x02 \x01(\tR\x05appId\x12!\n" +
@@ -1189,12 +2722,19 @@ const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	"\x05state\x18\t \x01(\x0e2(.nimi.runtime.v1.RemoteSourceAccessStateR\x05state\x12,\n" +
 	"\x12pending_request_id\x18\n" +
 	" \x01(\tR\x10pendingRequestId\x12H\n" +
-	"\x12pending_expires_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x10pendingExpiresAt\"\x1d\n" +
+	"\x12pending_expires_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\x10pendingExpiresAt\x12#\n" +
+	"\rauto_approved\x18\f \x01(\bR\fautoApproved\x12.\n" +
+	"\x13remote_wake_allowed\x18\r \x01(\bR\x11remoteWakeAllowed\x12;\n" +
+	"\x1abound_wake_launch_selector\x18\x0e \x01(\fR\x17boundWakeLaunchSelector\"\x1d\n" +
 	"\x1bGetRemoteAccessStateRequest\"\x99\x01\n" +
 	"\x16RemoteAccessConnection\x12#\n" +
 	"\rconnection_id\x18\x01 \x01(\tR\fconnectionId\x12\x1b\n" +
 	"\tclient_id\x18\x02 \x01(\tR\bclientId\x12=\n" +
-	"\fconnected_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\vconnectedAt\"\x84\x03\n" +
+	"\fconnected_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\vconnectedAt\"\x88\x01\n" +
+	"\x1aRemoteWakePolicyProjection\x12'\n" +
+	"\x0flaunch_selector\x18\x01 \x01(\fR\x0elaunchSelector\x12\x15\n" +
+	"\x06app_id\x18\x02 \x01(\tR\x05appId\x12*\n" +
+	"\x11allow_remote_wake\x18\x03 \x01(\bR\x0fallowRemoteWake\"\xd6\x03\n" +
 	"\x1cGetRemoteAccessStateResponse\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x1d\n" +
 	"\n" +
@@ -1204,7 +2744,8 @@ const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	"\x0fconnected_peers\x18\x05 \x01(\rR\x0econnectedPeers\x12\x1f\n" +
 	"\vreason_code\x18\x06 \x01(\tR\n" +
 	"reasonCode\x12I\n" +
-	"\vconnections\x18\a \x03(\v2'.nimi.runtime.v1.RemoteAccessConnectionR\vconnections\"x\n" +
+	"\vconnections\x18\a \x03(\v2'.nimi.runtime.v1.RemoteAccessConnectionR\vconnections\x12P\n" +
+	"\rwake_policies\x18\b \x03(\v2+.nimi.runtime.v1.RemoteWakePolicyProjectionR\fwakePolicies\"x\n" +
 	"!DisconnectRemoteConnectionRequest\x12#\n" +
 	"\rconnection_id\x18\x01 \x01(\tR\fconnectionId\x12.\n" +
 	"\x13expected_binding_id\x18\x02 \x01(\tR\x11expectedBindingId\"i\n" +
@@ -1215,10 +2756,11 @@ const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	"\x13expected_binding_id\x18\x02 \x01(\tR\x11expectedBindingId\"\xac\x01\n" +
 	"\x1eSetRemoteAccessEnabledResponse\x12C\n" +
 	"\x05state\x18\x01 \x01(\v2-.nimi.runtime.v1.GetRemoteAccessStateResponseR\x05state\x12E\n" +
-	"\x10audit_diagnostic\x18\x02 \x01(\v2\x1a.nimi.runtime.v1.ErrorInfoR\x0fauditDiagnostic\"z\n" +
+	"\x10audit_diagnostic\x18\x02 \x01(\v2\x1a.nimi.runtime.v1.ErrorInfoR\x0fauditDiagnostic\"\xb7\x01\n" +
 	"\x1aConfirmRemoteSourceRequest\x12,\n" +
 	"\x12pending_request_id\x18\x01 \x01(\tR\x10pendingRequestId\x12.\n" +
-	"\x13expected_binding_id\x18\x02 \x01(\tR\x11expectedBindingId\"\xa9\x01\n" +
+	"\x13expected_binding_id\x18\x02 \x01(\tR\x11expectedBindingId\x12;\n" +
+	"\x1abound_wake_launch_selector\x18\x03 \x01(\tR\x17boundWakeLaunchSelector\"\xa9\x01\n" +
 	"\x1bConfirmRemoteSourceResponse\x12C\n" +
 	"\x05state\x18\x01 \x01(\v2-.nimi.runtime.v1.GetRemoteAccessStateResponseR\x05state\x12E\n" +
 	"\x10audit_diagnostic\x18\x02 \x01(\v2\x1a.nimi.runtime.v1.ErrorInfoR\x0fauditDiagnostic\"y\n" +
@@ -1233,7 +2775,80 @@ const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	"\x13expected_binding_id\x18\x03 \x01(\tR\x11expectedBindingId\"\xab\x01\n" +
 	"\x1dSetRemoteSourcePausedResponse\x12C\n" +
 	"\x05state\x18\x01 \x01(\v2-.nimi.runtime.v1.GetRemoteAccessStateResponseR\x05state\x12E\n" +
-	"\x10audit_diagnostic\x18\x02 \x01(\v2\x1a.nimi.runtime.v1.ErrorInfoR\x0fauditDiagnostic\"\xbd\x03\n" +
+	"\x10audit_diagnostic\x18\x02 \x01(\v2\x1a.nimi.runtime.v1.ErrorInfoR\x0fauditDiagnostic\">\n" +
+	"\x12RemoteTunnelHeader\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value\"c\n" +
+	"\x15RemoteTunnelRouteRule\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x18\n" +
+	"\amethods\x18\x02 \x03(\tR\amethods\x12\x1c\n" +
+	"\twebsocket\x18\x03 \x01(\bR\twebsocket\"\xa9\x06\n" +
+	"\x11RemoteTunnelFrame\x12:\n" +
+	"\x04kind\x18\x01 \x01(\x0e2&.nimi.runtime.v1.RemoteTunnelFrameKindR\x04kind\x12\x1b\n" +
+	"\tstream_id\x18\x02 \x01(\rR\bstreamId\x12H\n" +
+	"\vstream_kind\x18\x03 \x01(\x0e2'.nimi.runtime.v1.RemoteTunnelStreamKindR\n" +
+	"streamKind\x12\x16\n" +
+	"\x06method\x18\x04 \x01(\tR\x06method\x12$\n" +
+	"\x0epath_and_query\x18\x05 \x01(\tR\fpathAndQuery\x12=\n" +
+	"\aheaders\x18\x06 \x03(\v2#.nimi.runtime.v1.RemoteTunnelHeaderR\aheaders\x12?\n" +
+	"\x1cinitial_receive_window_bytes\x18\a \x01(\rR\x19initialReceiveWindowBytes\x12\x1f\n" +
+	"\vstatus_code\x18\b \x01(\rR\n" +
+	"statusCode\x12\x18\n" +
+	"\apayload\x18\t \x01(\fR\apayload\x12\"\n" +
+	"\rend_of_stream\x18\n" +
+	" \x01(\bR\vendOfStream\x12!\n" +
+	"\fwindow_bytes\x18\v \x01(\rR\vwindowBytes\x12I\n" +
+	"\tws_opcode\x18\f \x01(\x0e2,.nimi.runtime.v1.RemoteTunnelWebSocketOpcodeR\bwsOpcode\x12\x15\n" +
+	"\x06ws_fin\x18\r \x01(\bR\x05wsFin\x12\"\n" +
+	"\rws_close_code\x18\x0e \x01(\rR\vwsCloseCode\x12&\n" +
+	"\x0fws_close_reason\x18\x0f \x01(\tR\rwsCloseReason\x12E\n" +
+	"\n" +
+	"reset_code\x18\x10 \x01(\x0e2&.nimi.runtime.v1.RemoteTunnelResetCodeR\tresetCode\x12\x16\n" +
+	"\x06detail\x18\x11 \x01(\tR\x06detail\x12$\n" +
+	"\x0elast_stream_id\x18\x12 \x01(\rR\flastStreamId\"X\n" +
+	"\x16LocalAppTunnelRegister\x12>\n" +
+	"\x06routes\x18\x01 \x03(\v2&.nimi.runtime.v1.RemoteTunnelRouteRuleR\x06routes\"b\n" +
+	"\x13LocalAppTunnelReady\x12K\n" +
+	"\ractive_routes\x18\x01 \x03(\v2&.nimi.runtime.v1.RemoteTunnelRouteRuleR\factiveRoutes\"\xb5\x01\n" +
+	"\x1aServeLocalAppTunnelRequest\x12E\n" +
+	"\bregister\x18\x01 \x01(\v2'.nimi.runtime.v1.LocalAppTunnelRegisterH\x00R\bregister\x12G\n" +
+	"\ftunnel_frame\x18\x02 \x01(\v2\".nimi.runtime.v1.RemoteTunnelFrameH\x00R\vtunnelFrameB\a\n" +
+	"\x05frame\"\xad\x01\n" +
+	"\x1bServeLocalAppTunnelResponse\x12<\n" +
+	"\x05ready\x18\x01 \x01(\v2$.nimi.runtime.v1.LocalAppTunnelReadyH\x00R\x05ready\x12G\n" +
+	"\ftunnel_frame\x18\x02 \x01(\v2\".nimi.runtime.v1.RemoteTunnelFrameH\x00R\vtunnelFrameB\a\n" +
+	"\x05frame\"\xad\x01\n" +
+	"&SetInstalledAppRemoteWakePolicyRequest\x12'\n" +
+	"\x0flaunch_selector\x18\x01 \x01(\fR\x0elaunchSelector\x12*\n" +
+	"\x11allow_remote_wake\x18\x02 \x01(\bR\x0fallowRemoteWake\x12.\n" +
+	"\x13expected_binding_id\x18\x03 \x01(\tR\x11expectedBindingId\"\xb5\x01\n" +
+	"'SetInstalledAppRemoteWakePolicyResponse\x12C\n" +
+	"\x05state\x18\x01 \x01(\v2-.nimi.runtime.v1.GetRemoteAccessStateResponseR\x05state\x12E\n" +
+	"\x10audit_diagnostic\x18\x02 \x01(\v2\x1a.nimi.runtime.v1.ErrorInfoR\x0fauditDiagnostic\"'\n" +
+	"%SubscribeRemoteAppWakeRequestsRequest\"\x94\x01\n" +
+	"&SubscribeRemoteAppWakeRequestsResponse\x12\x17\n" +
+	"\awake_id\x18\x01 \x01(\tR\x06wakeId\x12'\n" +
+	"\x0flaunch_selector\x18\x02 \x01(\fR\x0elaunchSelector\x12(\n" +
+	"\x10deadline_unix_ms\x18\x03 \x01(\x03R\x0edeadlineUnixMs\"\xa1\x01\n" +
+	" ReportRemoteAppWakeResultRequest\x12\x17\n" +
+	"\awake_id\x18\x01 \x01(\tR\x06wakeId\x12?\n" +
+	"\aoutcome\x18\x02 \x01(\x0e2%.nimi.runtime.v1.RemoteAppWakeOutcomeR\aoutcome\x12#\n" +
+	"\rerror_message\x18\x03 \x01(\tR\ferrorMessage\"?\n" +
+	"!ReportRemoteAppWakeResultResponse\x12\x1a\n" +
+	"\baccepted\x18\x01 \x01(\bR\baccepted\"!\n" +
+	"\x1fGetRemoteAppTunnelStatusRequest\"\xcc\x01\n" +
+	" GetRemoteAppTunnelStatusResponse\x12!\n" +
+	"\ftunnel_ready\x18\x01 \x01(\bR\vtunnelReady\x12\x1f\n" +
+	"\vapp_running\x18\x02 \x01(\bR\n" +
+	"appRunning\x12.\n" +
+	"\x13wake_policy_enabled\x18\x03 \x01(\bR\x11wakePolicyEnabled\x124\n" +
+	"\x16desktop_home_available\x18\x04 \x01(\bR\x14desktopHomeAvailable\"\x1d\n" +
+	"\x1bRequestRemoteAppWakeRequest\"\xb2\x01\n" +
+	"\x1cRequestRemoteAppWakeResponse\x12<\n" +
+	"\x06status\x18\x01 \x01(\x0e2$.nimi.runtime.v1.RemoteAppWakeStatusR\x06status\x12<\n" +
+	"\vreason_code\x18\x02 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
+	"reasonCode\x12\x16\n" +
+	"\x06detail\x18\x03 \x01(\tR\x06detail\"\x83\x04\n" +
 	"\x14RemoteTransportFrame\x12=\n" +
 	"\x04kind\x18\x01 \x01(\x0e2).nimi.runtime.v1.RemoteTransportFrameKindR\x04kind\x12\x1d\n" +
 	"\n" +
@@ -1250,7 +2865,10 @@ const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	"\btrace_id\x18\n" +
 	" \x01(\tR\atraceId\x12'\n" +
 	"\x0fidempotency_key\x18\v \x01(\tR\x0eidempotencyKey\x12#\n" +
-	"\rinput_credits\x18\f \x01(\rR\finputCredits*\x87\x02\n" +
+	"\rinput_credits\x18\f \x01(\rR\finputCredits\x12D\n" +
+	"\n" +
+	"diagnostic\x18\r \x01(\v2$.nimi.runtime.v1.ExecutionDiagnosticR\n" +
+	"diagnostic*\x87\x02\n" +
 	"\x1bRemoteAccessConnectionState\x12.\n" +
 	"*REMOTE_ACCESS_CONNECTION_STATE_UNSPECIFIED\x10\x00\x12+\n" +
 	"'REMOTE_ACCESS_CONNECTION_STATE_DISABLED\x10\x01\x12-\n" +
@@ -1262,7 +2880,49 @@ const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	"\"REMOTE_SOURCE_ACCESS_STATE_PENDING\x10\x01\x12&\n" +
 	"\"REMOTE_SOURCE_ACCESS_STATE_ALLOWED\x10\x02\x12%\n" +
 	"!REMOTE_SOURCE_ACCESS_STATE_PAUSED\x10\x03\x12&\n" +
-	"\"REMOTE_SOURCE_ACCESS_STATE_CHANGED\x10\x04*\x93\x04\n" +
+	"\"REMOTE_SOURCE_ACCESS_STATE_CHANGED\x10\x04*\x90\x01\n" +
+	"\x16RemoteTunnelStreamKind\x12)\n" +
+	"%REMOTE_TUNNEL_STREAM_KIND_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eREMOTE_TUNNEL_STREAM_KIND_HTTP\x10\x01\x12'\n" +
+	"#REMOTE_TUNNEL_STREAM_KIND_WEBSOCKET\x10\x02*\xa1\x02\n" +
+	"\x15RemoteTunnelFrameKind\x12(\n" +
+	"$REMOTE_TUNNEL_FRAME_KIND_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dREMOTE_TUNNEL_FRAME_KIND_OPEN\x10\x01\x12*\n" +
+	"&REMOTE_TUNNEL_FRAME_KIND_RESPONSE_HEAD\x10\x02\x12!\n" +
+	"\x1dREMOTE_TUNNEL_FRAME_KIND_DATA\x10\x03\x12#\n" +
+	"\x1fREMOTE_TUNNEL_FRAME_KIND_CREDIT\x10\x04\x12\"\n" +
+	"\x1eREMOTE_TUNNEL_FRAME_KIND_RESET\x10\x05\x12#\n" +
+	"\x1fREMOTE_TUNNEL_FRAME_KIND_GOAWAY\x10\x06*\xa3\x02\n" +
+	"\x1bRemoteTunnelWebSocketOpcode\x12/\n" +
+	"+REMOTE_TUNNEL_WEB_SOCKET_OPCODE_UNSPECIFIED\x10\x00\x12(\n" +
+	"$REMOTE_TUNNEL_WEB_SOCKET_OPCODE_TEXT\x10\x01\x12*\n" +
+	"&REMOTE_TUNNEL_WEB_SOCKET_OPCODE_BINARY\x10\x02\x12(\n" +
+	"$REMOTE_TUNNEL_WEB_SOCKET_OPCODE_PING\x10\x03\x12(\n" +
+	"$REMOTE_TUNNEL_WEB_SOCKET_OPCODE_PONG\x10\x04\x12)\n" +
+	"%REMOTE_TUNNEL_WEB_SOCKET_OPCODE_CLOSE\x10\x05*\xb7\x03\n" +
+	"\x15RemoteTunnelResetCode\x12(\n" +
+	"$REMOTE_TUNNEL_RESET_CODE_UNSPECIFIED\x10\x00\x12&\n" +
+	"\"REMOTE_TUNNEL_RESET_CODE_CANCELLED\x10\x01\x12,\n" +
+	"(REMOTE_TUNNEL_RESET_CODE_ROUTE_FORBIDDEN\x10\x02\x120\n" +
+	",REMOTE_TUNNEL_RESET_CODE_BACKEND_UNAVAILABLE\x10\x03\x12.\n" +
+	"*REMOTE_TUNNEL_RESET_CODE_HOST_DISCONNECTED\x10\x04\x12*\n" +
+	"&REMOTE_TUNNEL_RESET_CODE_SOURCE_PAUSED\x10\x05\x123\n" +
+	"/REMOTE_TUNNEL_RESET_CODE_FLOW_CONTROL_VIOLATION\x10\x06\x12.\n" +
+	"*REMOTE_TUNNEL_RESET_CODE_PAYLOAD_TOO_LARGE\x10\a\x12+\n" +
+	"'REMOTE_TUNNEL_RESET_CODE_PROTOCOL_ERROR\x10\b*\xe3\x01\n" +
+	"\x14RemoteAppWakeOutcome\x12'\n" +
+	"#REMOTE_APP_WAKE_OUTCOME_UNSPECIFIED\x10\x00\x12$\n" +
+	" REMOTE_APP_WAKE_OUTCOME_LAUNCHED\x10\x01\x12+\n" +
+	"'REMOTE_APP_WAKE_OUTCOME_ALREADY_RUNNING\x10\x02\x12)\n" +
+	"%REMOTE_APP_WAKE_OUTCOME_LAUNCH_FAILED\x10\x03\x12$\n" +
+	" REMOTE_APP_WAKE_OUTCOME_REJECTED\x10\x04*\x8e\x02\n" +
+	"\x13RemoteAppWakeStatus\x12&\n" +
+	"\"REMOTE_APP_WAKE_STATUS_UNSPECIFIED\x10\x00\x12 \n" +
+	"\x1cREMOTE_APP_WAKE_STATUS_READY\x10\x01\x12(\n" +
+	"$REMOTE_APP_WAKE_STATUS_WAKE_DISABLED\x10\x02\x123\n" +
+	"/REMOTE_APP_WAKE_STATUS_DESKTOP_HOME_UNAVAILABLE\x10\x03\x12(\n" +
+	"$REMOTE_APP_WAKE_STATUS_LAUNCH_FAILED\x10\x04\x12$\n" +
+	" REMOTE_APP_WAKE_STATUS_TIMED_OUT\x10\x05*\x93\x04\n" +
 	"\x18RemoteTransportFrameKind\x12+\n" +
 	"'REMOTE_TRANSPORT_FRAME_KIND_UNSPECIFIED\x10\x00\x12'\n" +
 	"#REMOTE_TRANSPORT_FRAME_KIND_REQUEST\x10\x01\x12(\n" +
@@ -1275,14 +2935,20 @@ const file_runtime_v1_remote_access_proto_rawDesc = "" +
 	".REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_DATA\x10\b\x121\n" +
 	"-REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_END\x10\t\x124\n" +
 	"0REMOTE_TRANSPORT_FRAME_KIND_CLIENT_STREAM_CREDIT\x10\n" +
-	"2\xed\x05\n" +
+	"2\x8b\f\n" +
 	"\x1aRuntimeRemoteAccessService\x12s\n" +
 	"\x14GetRemoteAccessState\x12,.nimi.runtime.v1.GetRemoteAccessStateRequest\x1a-.nimi.runtime.v1.GetRemoteAccessStateResponse\x12\x85\x01\n" +
 	"\x1aDisconnectRemoteConnection\x122.nimi.runtime.v1.DisconnectRemoteConnectionRequest\x1a3.nimi.runtime.v1.DisconnectRemoteConnectionResponse\x12y\n" +
 	"\x16SetRemoteAccessEnabled\x12..nimi.runtime.v1.SetRemoteAccessEnabledRequest\x1a/.nimi.runtime.v1.SetRemoteAccessEnabledResponse\x12p\n" +
 	"\x13ConfirmRemoteSource\x12+.nimi.runtime.v1.ConfirmRemoteSourceRequest\x1a,.nimi.runtime.v1.ConfirmRemoteSourceResponse\x12m\n" +
 	"\x12RejectRemoteSource\x12*.nimi.runtime.v1.RejectRemoteSourceRequest\x1a+.nimi.runtime.v1.RejectRemoteSourceResponse\x12v\n" +
-	"\x15SetRemoteSourcePaused\x12-.nimi.runtime.v1.SetRemoteSourcePausedRequest\x1a..nimi.runtime.v1.SetRemoteSourcePausedResponseB?Z=github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1b\x06proto3"
+	"\x15SetRemoteSourcePaused\x12-.nimi.runtime.v1.SetRemoteSourcePausedRequest\x1a..nimi.runtime.v1.SetRemoteSourcePausedResponse\x12t\n" +
+	"\x13ServeLocalAppTunnel\x12+.nimi.runtime.v1.ServeLocalAppTunnelRequest\x1a,.nimi.runtime.v1.ServeLocalAppTunnelResponse(\x010\x01\x12\x94\x01\n" +
+	"\x1fSetInstalledAppRemoteWakePolicy\x127.nimi.runtime.v1.SetInstalledAppRemoteWakePolicyRequest\x1a8.nimi.runtime.v1.SetInstalledAppRemoteWakePolicyResponse\x12\x93\x01\n" +
+	"\x1eSubscribeRemoteAppWakeRequests\x126.nimi.runtime.v1.SubscribeRemoteAppWakeRequestsRequest\x1a7.nimi.runtime.v1.SubscribeRemoteAppWakeRequestsResponse0\x01\x12\x82\x01\n" +
+	"\x19ReportRemoteAppWakeResult\x121.nimi.runtime.v1.ReportRemoteAppWakeResultRequest\x1a2.nimi.runtime.v1.ReportRemoteAppWakeResultResponse\x12\x7f\n" +
+	"\x18GetRemoteAppTunnelStatus\x120.nimi.runtime.v1.GetRemoteAppTunnelStatusRequest\x1a1.nimi.runtime.v1.GetRemoteAppTunnelStatusResponse\x12s\n" +
+	"\x14RequestRemoteAppWake\x12,.nimi.runtime.v1.RequestRemoteAppWakeRequest\x1a-.nimi.runtime.v1.RequestRemoteAppWakeResponseB?Z=github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_runtime_v1_remote_access_proto_rawDescOnce sync.Once
@@ -1296,64 +2962,120 @@ func file_runtime_v1_remote_access_proto_rawDescGZIP() []byte {
 	return file_runtime_v1_remote_access_proto_rawDescData
 }
 
-var file_runtime_v1_remote_access_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_runtime_v1_remote_access_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_runtime_v1_remote_access_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
+var file_runtime_v1_remote_access_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_runtime_v1_remote_access_proto_goTypes = []any{
-	(RemoteAccessConnectionState)(0),           // 0: nimi.runtime.v1.RemoteAccessConnectionState
-	(RemoteSourceAccessState)(0),               // 1: nimi.runtime.v1.RemoteSourceAccessState
-	(RemoteTransportFrameKind)(0),              // 2: nimi.runtime.v1.RemoteTransportFrameKind
-	(*RemoteAccessSource)(nil),                 // 3: nimi.runtime.v1.RemoteAccessSource
-	(*GetRemoteAccessStateRequest)(nil),        // 4: nimi.runtime.v1.GetRemoteAccessStateRequest
-	(*RemoteAccessConnection)(nil),             // 5: nimi.runtime.v1.RemoteAccessConnection
-	(*GetRemoteAccessStateResponse)(nil),       // 6: nimi.runtime.v1.GetRemoteAccessStateResponse
-	(*DisconnectRemoteConnectionRequest)(nil),  // 7: nimi.runtime.v1.DisconnectRemoteConnectionRequest
-	(*DisconnectRemoteConnectionResponse)(nil), // 8: nimi.runtime.v1.DisconnectRemoteConnectionResponse
-	(*SetRemoteAccessEnabledRequest)(nil),      // 9: nimi.runtime.v1.SetRemoteAccessEnabledRequest
-	(*SetRemoteAccessEnabledResponse)(nil),     // 10: nimi.runtime.v1.SetRemoteAccessEnabledResponse
-	(*ConfirmRemoteSourceRequest)(nil),         // 11: nimi.runtime.v1.ConfirmRemoteSourceRequest
-	(*ConfirmRemoteSourceResponse)(nil),        // 12: nimi.runtime.v1.ConfirmRemoteSourceResponse
-	(*RejectRemoteSourceRequest)(nil),          // 13: nimi.runtime.v1.RejectRemoteSourceRequest
-	(*RejectRemoteSourceResponse)(nil),         // 14: nimi.runtime.v1.RejectRemoteSourceResponse
-	(*SetRemoteSourcePausedRequest)(nil),       // 15: nimi.runtime.v1.SetRemoteSourcePausedRequest
-	(*SetRemoteSourcePausedResponse)(nil),      // 16: nimi.runtime.v1.SetRemoteSourcePausedResponse
-	(*RemoteTransportFrame)(nil),               // 17: nimi.runtime.v1.RemoteTransportFrame
-	(*timestamppb.Timestamp)(nil),              // 18: google.protobuf.Timestamp
-	(*ErrorInfo)(nil),                          // 19: nimi.runtime.v1.ErrorInfo
+	(RemoteAccessConnectionState)(0),                // 0: nimi.runtime.v1.RemoteAccessConnectionState
+	(RemoteSourceAccessState)(0),                    // 1: nimi.runtime.v1.RemoteSourceAccessState
+	(RemoteTunnelStreamKind)(0),                     // 2: nimi.runtime.v1.RemoteTunnelStreamKind
+	(RemoteTunnelFrameKind)(0),                      // 3: nimi.runtime.v1.RemoteTunnelFrameKind
+	(RemoteTunnelWebSocketOpcode)(0),                // 4: nimi.runtime.v1.RemoteTunnelWebSocketOpcode
+	(RemoteTunnelResetCode)(0),                      // 5: nimi.runtime.v1.RemoteTunnelResetCode
+	(RemoteAppWakeOutcome)(0),                       // 6: nimi.runtime.v1.RemoteAppWakeOutcome
+	(RemoteAppWakeStatus)(0),                        // 7: nimi.runtime.v1.RemoteAppWakeStatus
+	(RemoteTransportFrameKind)(0),                   // 8: nimi.runtime.v1.RemoteTransportFrameKind
+	(*RemoteAccessSource)(nil),                      // 9: nimi.runtime.v1.RemoteAccessSource
+	(*GetRemoteAccessStateRequest)(nil),             // 10: nimi.runtime.v1.GetRemoteAccessStateRequest
+	(*RemoteAccessConnection)(nil),                  // 11: nimi.runtime.v1.RemoteAccessConnection
+	(*RemoteWakePolicyProjection)(nil),              // 12: nimi.runtime.v1.RemoteWakePolicyProjection
+	(*GetRemoteAccessStateResponse)(nil),            // 13: nimi.runtime.v1.GetRemoteAccessStateResponse
+	(*DisconnectRemoteConnectionRequest)(nil),       // 14: nimi.runtime.v1.DisconnectRemoteConnectionRequest
+	(*DisconnectRemoteConnectionResponse)(nil),      // 15: nimi.runtime.v1.DisconnectRemoteConnectionResponse
+	(*SetRemoteAccessEnabledRequest)(nil),           // 16: nimi.runtime.v1.SetRemoteAccessEnabledRequest
+	(*SetRemoteAccessEnabledResponse)(nil),          // 17: nimi.runtime.v1.SetRemoteAccessEnabledResponse
+	(*ConfirmRemoteSourceRequest)(nil),              // 18: nimi.runtime.v1.ConfirmRemoteSourceRequest
+	(*ConfirmRemoteSourceResponse)(nil),             // 19: nimi.runtime.v1.ConfirmRemoteSourceResponse
+	(*RejectRemoteSourceRequest)(nil),               // 20: nimi.runtime.v1.RejectRemoteSourceRequest
+	(*RejectRemoteSourceResponse)(nil),              // 21: nimi.runtime.v1.RejectRemoteSourceResponse
+	(*SetRemoteSourcePausedRequest)(nil),            // 22: nimi.runtime.v1.SetRemoteSourcePausedRequest
+	(*SetRemoteSourcePausedResponse)(nil),           // 23: nimi.runtime.v1.SetRemoteSourcePausedResponse
+	(*RemoteTunnelHeader)(nil),                      // 24: nimi.runtime.v1.RemoteTunnelHeader
+	(*RemoteTunnelRouteRule)(nil),                   // 25: nimi.runtime.v1.RemoteTunnelRouteRule
+	(*RemoteTunnelFrame)(nil),                       // 26: nimi.runtime.v1.RemoteTunnelFrame
+	(*LocalAppTunnelRegister)(nil),                  // 27: nimi.runtime.v1.LocalAppTunnelRegister
+	(*LocalAppTunnelReady)(nil),                     // 28: nimi.runtime.v1.LocalAppTunnelReady
+	(*ServeLocalAppTunnelRequest)(nil),              // 29: nimi.runtime.v1.ServeLocalAppTunnelRequest
+	(*ServeLocalAppTunnelResponse)(nil),             // 30: nimi.runtime.v1.ServeLocalAppTunnelResponse
+	(*SetInstalledAppRemoteWakePolicyRequest)(nil),  // 31: nimi.runtime.v1.SetInstalledAppRemoteWakePolicyRequest
+	(*SetInstalledAppRemoteWakePolicyResponse)(nil), // 32: nimi.runtime.v1.SetInstalledAppRemoteWakePolicyResponse
+	(*SubscribeRemoteAppWakeRequestsRequest)(nil),   // 33: nimi.runtime.v1.SubscribeRemoteAppWakeRequestsRequest
+	(*SubscribeRemoteAppWakeRequestsResponse)(nil),  // 34: nimi.runtime.v1.SubscribeRemoteAppWakeRequestsResponse
+	(*ReportRemoteAppWakeResultRequest)(nil),        // 35: nimi.runtime.v1.ReportRemoteAppWakeResultRequest
+	(*ReportRemoteAppWakeResultResponse)(nil),       // 36: nimi.runtime.v1.ReportRemoteAppWakeResultResponse
+	(*GetRemoteAppTunnelStatusRequest)(nil),         // 37: nimi.runtime.v1.GetRemoteAppTunnelStatusRequest
+	(*GetRemoteAppTunnelStatusResponse)(nil),        // 38: nimi.runtime.v1.GetRemoteAppTunnelStatusResponse
+	(*RequestRemoteAppWakeRequest)(nil),             // 39: nimi.runtime.v1.RequestRemoteAppWakeRequest
+	(*RequestRemoteAppWakeResponse)(nil),            // 40: nimi.runtime.v1.RequestRemoteAppWakeResponse
+	(*RemoteTransportFrame)(nil),                    // 41: nimi.runtime.v1.RemoteTransportFrame
+	(*timestamppb.Timestamp)(nil),                   // 42: google.protobuf.Timestamp
+	(*ErrorInfo)(nil),                               // 43: nimi.runtime.v1.ErrorInfo
+	(ReasonCode)(0),                                 // 44: nimi.runtime.v1.ReasonCode
+	(*ExecutionDiagnostic)(nil),                     // 45: nimi.runtime.v1.ExecutionDiagnostic
 }
 var file_runtime_v1_remote_access_proto_depIdxs = []int32{
 	1,  // 0: nimi.runtime.v1.RemoteAccessSource.state:type_name -> nimi.runtime.v1.RemoteSourceAccessState
-	18, // 1: nimi.runtime.v1.RemoteAccessSource.pending_expires_at:type_name -> google.protobuf.Timestamp
-	18, // 2: nimi.runtime.v1.RemoteAccessConnection.connected_at:type_name -> google.protobuf.Timestamp
+	42, // 1: nimi.runtime.v1.RemoteAccessSource.pending_expires_at:type_name -> google.protobuf.Timestamp
+	42, // 2: nimi.runtime.v1.RemoteAccessConnection.connected_at:type_name -> google.protobuf.Timestamp
 	0,  // 3: nimi.runtime.v1.GetRemoteAccessStateResponse.connection_state:type_name -> nimi.runtime.v1.RemoteAccessConnectionState
-	3,  // 4: nimi.runtime.v1.GetRemoteAccessStateResponse.sources:type_name -> nimi.runtime.v1.RemoteAccessSource
-	5,  // 5: nimi.runtime.v1.GetRemoteAccessStateResponse.connections:type_name -> nimi.runtime.v1.RemoteAccessConnection
-	6,  // 6: nimi.runtime.v1.DisconnectRemoteConnectionResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
-	6,  // 7: nimi.runtime.v1.SetRemoteAccessEnabledResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
-	19, // 8: nimi.runtime.v1.SetRemoteAccessEnabledResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
-	6,  // 9: nimi.runtime.v1.ConfirmRemoteSourceResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
-	19, // 10: nimi.runtime.v1.ConfirmRemoteSourceResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
-	6,  // 11: nimi.runtime.v1.RejectRemoteSourceResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
-	6,  // 12: nimi.runtime.v1.SetRemoteSourcePausedResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
-	19, // 13: nimi.runtime.v1.SetRemoteSourcePausedResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
-	2,  // 14: nimi.runtime.v1.RemoteTransportFrame.kind:type_name -> nimi.runtime.v1.RemoteTransportFrameKind
-	19, // 15: nimi.runtime.v1.RemoteTransportFrame.error_info:type_name -> nimi.runtime.v1.ErrorInfo
-	4,  // 16: nimi.runtime.v1.RuntimeRemoteAccessService.GetRemoteAccessState:input_type -> nimi.runtime.v1.GetRemoteAccessStateRequest
-	7,  // 17: nimi.runtime.v1.RuntimeRemoteAccessService.DisconnectRemoteConnection:input_type -> nimi.runtime.v1.DisconnectRemoteConnectionRequest
-	9,  // 18: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteAccessEnabled:input_type -> nimi.runtime.v1.SetRemoteAccessEnabledRequest
-	11, // 19: nimi.runtime.v1.RuntimeRemoteAccessService.ConfirmRemoteSource:input_type -> nimi.runtime.v1.ConfirmRemoteSourceRequest
-	13, // 20: nimi.runtime.v1.RuntimeRemoteAccessService.RejectRemoteSource:input_type -> nimi.runtime.v1.RejectRemoteSourceRequest
-	15, // 21: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteSourcePaused:input_type -> nimi.runtime.v1.SetRemoteSourcePausedRequest
-	6,  // 22: nimi.runtime.v1.RuntimeRemoteAccessService.GetRemoteAccessState:output_type -> nimi.runtime.v1.GetRemoteAccessStateResponse
-	8,  // 23: nimi.runtime.v1.RuntimeRemoteAccessService.DisconnectRemoteConnection:output_type -> nimi.runtime.v1.DisconnectRemoteConnectionResponse
-	10, // 24: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteAccessEnabled:output_type -> nimi.runtime.v1.SetRemoteAccessEnabledResponse
-	12, // 25: nimi.runtime.v1.RuntimeRemoteAccessService.ConfirmRemoteSource:output_type -> nimi.runtime.v1.ConfirmRemoteSourceResponse
-	14, // 26: nimi.runtime.v1.RuntimeRemoteAccessService.RejectRemoteSource:output_type -> nimi.runtime.v1.RejectRemoteSourceResponse
-	16, // 27: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteSourcePaused:output_type -> nimi.runtime.v1.SetRemoteSourcePausedResponse
-	22, // [22:28] is the sub-list for method output_type
-	16, // [16:22] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	9,  // 4: nimi.runtime.v1.GetRemoteAccessStateResponse.sources:type_name -> nimi.runtime.v1.RemoteAccessSource
+	11, // 5: nimi.runtime.v1.GetRemoteAccessStateResponse.connections:type_name -> nimi.runtime.v1.RemoteAccessConnection
+	12, // 6: nimi.runtime.v1.GetRemoteAccessStateResponse.wake_policies:type_name -> nimi.runtime.v1.RemoteWakePolicyProjection
+	13, // 7: nimi.runtime.v1.DisconnectRemoteConnectionResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
+	13, // 8: nimi.runtime.v1.SetRemoteAccessEnabledResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
+	43, // 9: nimi.runtime.v1.SetRemoteAccessEnabledResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
+	13, // 10: nimi.runtime.v1.ConfirmRemoteSourceResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
+	43, // 11: nimi.runtime.v1.ConfirmRemoteSourceResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
+	13, // 12: nimi.runtime.v1.RejectRemoteSourceResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
+	13, // 13: nimi.runtime.v1.SetRemoteSourcePausedResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
+	43, // 14: nimi.runtime.v1.SetRemoteSourcePausedResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
+	3,  // 15: nimi.runtime.v1.RemoteTunnelFrame.kind:type_name -> nimi.runtime.v1.RemoteTunnelFrameKind
+	2,  // 16: nimi.runtime.v1.RemoteTunnelFrame.stream_kind:type_name -> nimi.runtime.v1.RemoteTunnelStreamKind
+	24, // 17: nimi.runtime.v1.RemoteTunnelFrame.headers:type_name -> nimi.runtime.v1.RemoteTunnelHeader
+	4,  // 18: nimi.runtime.v1.RemoteTunnelFrame.ws_opcode:type_name -> nimi.runtime.v1.RemoteTunnelWebSocketOpcode
+	5,  // 19: nimi.runtime.v1.RemoteTunnelFrame.reset_code:type_name -> nimi.runtime.v1.RemoteTunnelResetCode
+	25, // 20: nimi.runtime.v1.LocalAppTunnelRegister.routes:type_name -> nimi.runtime.v1.RemoteTunnelRouteRule
+	25, // 21: nimi.runtime.v1.LocalAppTunnelReady.active_routes:type_name -> nimi.runtime.v1.RemoteTunnelRouteRule
+	27, // 22: nimi.runtime.v1.ServeLocalAppTunnelRequest.register:type_name -> nimi.runtime.v1.LocalAppTunnelRegister
+	26, // 23: nimi.runtime.v1.ServeLocalAppTunnelRequest.tunnel_frame:type_name -> nimi.runtime.v1.RemoteTunnelFrame
+	28, // 24: nimi.runtime.v1.ServeLocalAppTunnelResponse.ready:type_name -> nimi.runtime.v1.LocalAppTunnelReady
+	26, // 25: nimi.runtime.v1.ServeLocalAppTunnelResponse.tunnel_frame:type_name -> nimi.runtime.v1.RemoteTunnelFrame
+	13, // 26: nimi.runtime.v1.SetInstalledAppRemoteWakePolicyResponse.state:type_name -> nimi.runtime.v1.GetRemoteAccessStateResponse
+	43, // 27: nimi.runtime.v1.SetInstalledAppRemoteWakePolicyResponse.audit_diagnostic:type_name -> nimi.runtime.v1.ErrorInfo
+	6,  // 28: nimi.runtime.v1.ReportRemoteAppWakeResultRequest.outcome:type_name -> nimi.runtime.v1.RemoteAppWakeOutcome
+	7,  // 29: nimi.runtime.v1.RequestRemoteAppWakeResponse.status:type_name -> nimi.runtime.v1.RemoteAppWakeStatus
+	44, // 30: nimi.runtime.v1.RequestRemoteAppWakeResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	8,  // 31: nimi.runtime.v1.RemoteTransportFrame.kind:type_name -> nimi.runtime.v1.RemoteTransportFrameKind
+	43, // 32: nimi.runtime.v1.RemoteTransportFrame.error_info:type_name -> nimi.runtime.v1.ErrorInfo
+	45, // 33: nimi.runtime.v1.RemoteTransportFrame.diagnostic:type_name -> nimi.runtime.v1.ExecutionDiagnostic
+	10, // 34: nimi.runtime.v1.RuntimeRemoteAccessService.GetRemoteAccessState:input_type -> nimi.runtime.v1.GetRemoteAccessStateRequest
+	14, // 35: nimi.runtime.v1.RuntimeRemoteAccessService.DisconnectRemoteConnection:input_type -> nimi.runtime.v1.DisconnectRemoteConnectionRequest
+	16, // 36: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteAccessEnabled:input_type -> nimi.runtime.v1.SetRemoteAccessEnabledRequest
+	18, // 37: nimi.runtime.v1.RuntimeRemoteAccessService.ConfirmRemoteSource:input_type -> nimi.runtime.v1.ConfirmRemoteSourceRequest
+	20, // 38: nimi.runtime.v1.RuntimeRemoteAccessService.RejectRemoteSource:input_type -> nimi.runtime.v1.RejectRemoteSourceRequest
+	22, // 39: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteSourcePaused:input_type -> nimi.runtime.v1.SetRemoteSourcePausedRequest
+	29, // 40: nimi.runtime.v1.RuntimeRemoteAccessService.ServeLocalAppTunnel:input_type -> nimi.runtime.v1.ServeLocalAppTunnelRequest
+	31, // 41: nimi.runtime.v1.RuntimeRemoteAccessService.SetInstalledAppRemoteWakePolicy:input_type -> nimi.runtime.v1.SetInstalledAppRemoteWakePolicyRequest
+	33, // 42: nimi.runtime.v1.RuntimeRemoteAccessService.SubscribeRemoteAppWakeRequests:input_type -> nimi.runtime.v1.SubscribeRemoteAppWakeRequestsRequest
+	35, // 43: nimi.runtime.v1.RuntimeRemoteAccessService.ReportRemoteAppWakeResult:input_type -> nimi.runtime.v1.ReportRemoteAppWakeResultRequest
+	37, // 44: nimi.runtime.v1.RuntimeRemoteAccessService.GetRemoteAppTunnelStatus:input_type -> nimi.runtime.v1.GetRemoteAppTunnelStatusRequest
+	39, // 45: nimi.runtime.v1.RuntimeRemoteAccessService.RequestRemoteAppWake:input_type -> nimi.runtime.v1.RequestRemoteAppWakeRequest
+	13, // 46: nimi.runtime.v1.RuntimeRemoteAccessService.GetRemoteAccessState:output_type -> nimi.runtime.v1.GetRemoteAccessStateResponse
+	15, // 47: nimi.runtime.v1.RuntimeRemoteAccessService.DisconnectRemoteConnection:output_type -> nimi.runtime.v1.DisconnectRemoteConnectionResponse
+	17, // 48: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteAccessEnabled:output_type -> nimi.runtime.v1.SetRemoteAccessEnabledResponse
+	19, // 49: nimi.runtime.v1.RuntimeRemoteAccessService.ConfirmRemoteSource:output_type -> nimi.runtime.v1.ConfirmRemoteSourceResponse
+	21, // 50: nimi.runtime.v1.RuntimeRemoteAccessService.RejectRemoteSource:output_type -> nimi.runtime.v1.RejectRemoteSourceResponse
+	23, // 51: nimi.runtime.v1.RuntimeRemoteAccessService.SetRemoteSourcePaused:output_type -> nimi.runtime.v1.SetRemoteSourcePausedResponse
+	30, // 52: nimi.runtime.v1.RuntimeRemoteAccessService.ServeLocalAppTunnel:output_type -> nimi.runtime.v1.ServeLocalAppTunnelResponse
+	32, // 53: nimi.runtime.v1.RuntimeRemoteAccessService.SetInstalledAppRemoteWakePolicy:output_type -> nimi.runtime.v1.SetInstalledAppRemoteWakePolicyResponse
+	34, // 54: nimi.runtime.v1.RuntimeRemoteAccessService.SubscribeRemoteAppWakeRequests:output_type -> nimi.runtime.v1.SubscribeRemoteAppWakeRequestsResponse
+	36, // 55: nimi.runtime.v1.RuntimeRemoteAccessService.ReportRemoteAppWakeResult:output_type -> nimi.runtime.v1.ReportRemoteAppWakeResultResponse
+	38, // 56: nimi.runtime.v1.RuntimeRemoteAccessService.GetRemoteAppTunnelStatus:output_type -> nimi.runtime.v1.GetRemoteAppTunnelStatusResponse
+	40, // 57: nimi.runtime.v1.RuntimeRemoteAccessService.RequestRemoteAppWake:output_type -> nimi.runtime.v1.RequestRemoteAppWakeResponse
+	46, // [46:58] is the sub-list for method output_type
+	34, // [34:46] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_remote_access_proto_init() }
@@ -1362,13 +3084,21 @@ func file_runtime_v1_remote_access_proto_init() {
 		return
 	}
 	file_runtime_v1_common_proto_init()
+	file_runtime_v1_remote_access_proto_msgTypes[20].OneofWrappers = []any{
+		(*ServeLocalAppTunnelRequest_Register)(nil),
+		(*ServeLocalAppTunnelRequest_TunnelFrame)(nil),
+	}
+	file_runtime_v1_remote_access_proto_msgTypes[21].OneofWrappers = []any{
+		(*ServeLocalAppTunnelResponse_Ready)(nil),
+		(*ServeLocalAppTunnelResponse_TunnelFrame)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_remote_access_proto_rawDesc), len(file_runtime_v1_remote_access_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   15,
+			NumEnums:      9,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

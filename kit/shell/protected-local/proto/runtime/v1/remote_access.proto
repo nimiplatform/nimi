@@ -36,6 +36,12 @@ message RemoteAccessSource {
   string pending_request_id = 10;
   // Earliest expiry of this currently confirmable offer and its authorization.
   google.protobuf.Timestamp pending_expires_at = 11;
+  bool auto_approved = 12;
+  bool remote_wake_allowed = 13;
+  // Home-only opaque launch selector of the committed installation bound to
+  // this source for tunnel routing and remote wake. Never populated for
+  // remote manager projections.
+  bytes bound_wake_launch_selector = 14;
 }
 
 message GetRemoteAccessStateRequest {}
@@ -47,6 +53,13 @@ message RemoteAccessConnection {
   google.protobuf.Timestamp connected_at = 3;
 }
 
+// Home-only projection of per-installation remote wake policy state.
+message RemoteWakePolicyProjection {
+  bytes launch_selector = 1;
+  string app_id = 2;
+  bool allow_remote_wake = 3;
+}
+
 message GetRemoteAccessStateResponse {
   bool enabled = 1;
   string binding_id = 2;
@@ -55,6 +68,7 @@ message GetRemoteAccessStateResponse {
   uint32 connected_peers = 5;
   string reason_code = 6;
   repeated RemoteAccessConnection connections = 7;
+  repeated RemoteWakePolicyProjection wake_policies = 8;
 }
 
 message DisconnectRemoteConnectionRequest {
@@ -75,6 +89,9 @@ message SetRemoteAccessEnabledResponse {
 message ConfirmRemoteSourceRequest {
   string pending_request_id = 1;
   string expected_binding_id = 2;
+  // Home-only opaque launch selector of the local committed/dev installation
+  // bound to this remote source when remote.tunnel access is requested.
+  string bound_wake_launch_selector = 3;
 }
 message ConfirmRemoteSourceResponse {
   GetRemoteAccessStateResponse state = 1;
@@ -97,6 +114,176 @@ message SetRemoteSourcePausedResponse {
   ErrorInfo audit_diagnostic = 2;
 }
 
+// === nimi-app-tunnel-v1 wire contract and Remote Wake ===
+
+enum RemoteTunnelStreamKind {
+  REMOTE_TUNNEL_STREAM_KIND_UNSPECIFIED = 0;
+  REMOTE_TUNNEL_STREAM_KIND_HTTP = 1;
+  REMOTE_TUNNEL_STREAM_KIND_WEBSOCKET = 2;
+}
+
+enum RemoteTunnelFrameKind {
+  REMOTE_TUNNEL_FRAME_KIND_UNSPECIFIED = 0;
+  REMOTE_TUNNEL_FRAME_KIND_OPEN = 1;
+  REMOTE_TUNNEL_FRAME_KIND_RESPONSE_HEAD = 2;
+  REMOTE_TUNNEL_FRAME_KIND_DATA = 3;
+  REMOTE_TUNNEL_FRAME_KIND_CREDIT = 4;
+  REMOTE_TUNNEL_FRAME_KIND_RESET = 5;
+  REMOTE_TUNNEL_FRAME_KIND_GOAWAY = 6;
+}
+
+enum RemoteTunnelWebSocketOpcode {
+  REMOTE_TUNNEL_WEB_SOCKET_OPCODE_UNSPECIFIED = 0;
+  REMOTE_TUNNEL_WEB_SOCKET_OPCODE_TEXT = 1;
+  REMOTE_TUNNEL_WEB_SOCKET_OPCODE_BINARY = 2;
+  REMOTE_TUNNEL_WEB_SOCKET_OPCODE_PING = 3;
+  REMOTE_TUNNEL_WEB_SOCKET_OPCODE_PONG = 4;
+  REMOTE_TUNNEL_WEB_SOCKET_OPCODE_CLOSE = 5;
+}
+
+enum RemoteTunnelResetCode {
+  REMOTE_TUNNEL_RESET_CODE_UNSPECIFIED = 0;
+  REMOTE_TUNNEL_RESET_CODE_CANCELLED = 1;
+  REMOTE_TUNNEL_RESET_CODE_ROUTE_FORBIDDEN = 2;
+  REMOTE_TUNNEL_RESET_CODE_BACKEND_UNAVAILABLE = 3;
+  REMOTE_TUNNEL_RESET_CODE_HOST_DISCONNECTED = 4;
+  REMOTE_TUNNEL_RESET_CODE_SOURCE_PAUSED = 5;
+  REMOTE_TUNNEL_RESET_CODE_FLOW_CONTROL_VIOLATION = 6;
+  REMOTE_TUNNEL_RESET_CODE_PAYLOAD_TOO_LARGE = 7;
+  REMOTE_TUNNEL_RESET_CODE_PROTOCOL_ERROR = 8;
+}
+
+// HTTP headers are strictly repeated name/value pairs (never map<string,string>)
+// so header names cannot collide with protected Local App r081 map-key checks.
+message RemoteTunnelHeader {
+  string name = 1;
+  string value = 2;
+}
+
+message RemoteTunnelRouteRule {
+  string path = 1;
+  repeated string methods = 2;
+  bool websocket = 3;
+}
+
+// Unified 6-kind tunnel wire frame shared by WebRTC DataChannel nimi-app-tunnel-v1
+// and the reverse bidi ServeLocalAppTunnel stream over localAppGRPCServer.
+message RemoteTunnelFrame {
+  RemoteTunnelFrameKind kind = 1;
+  uint32 stream_id = 2;
+  RemoteTunnelStreamKind stream_kind = 3;
+  string method = 4;
+  string path_and_query = 5;
+  repeated RemoteTunnelHeader headers = 6;
+  uint32 initial_receive_window_bytes = 7;
+  uint32 status_code = 8;
+  bytes payload = 9;
+  bool end_of_stream = 10;
+  uint32 window_bytes = 11;
+  RemoteTunnelWebSocketOpcode ws_opcode = 12;
+  bool ws_fin = 13;
+  uint32 ws_close_code = 14;
+  string ws_close_reason = 15;
+  RemoteTunnelResetCode reset_code = 16;
+  string detail = 17;
+  uint32 last_stream_id = 18;
+}
+
+// Initial Host registration frame on ServeLocalAppTunnel. Carries zero app_id,
+// URL, port, or caller identity; Runtime binds the installation strictly from
+// the verified localAppRuntimeSession and intersects routes with its manifest.
+message LocalAppTunnelRegister {
+  repeated RemoteTunnelRouteRule routes = 1;
+}
+
+// Runtime acknowledgement carrying the effective intersected route allowlist.
+message LocalAppTunnelReady {
+  repeated RemoteTunnelRouteRule active_routes = 1;
+}
+
+message ServeLocalAppTunnelRequest {
+  oneof frame {
+    LocalAppTunnelRegister register = 1;
+    RemoteTunnelFrame tunnel_frame = 2;
+  }
+}
+
+message ServeLocalAppTunnelResponse {
+  oneof frame {
+    LocalAppTunnelReady ready = 1;
+    RemoteTunnelFrame tunnel_frame = 2;
+  }
+}
+
+// Home-only policy control bound to one exact committed installation selector.
+message SetInstalledAppRemoteWakePolicyRequest {
+  bytes launch_selector = 1;
+  bool allow_remote_wake = 2;
+  string expected_binding_id = 3;
+}
+
+message SetInstalledAppRemoteWakePolicyResponse {
+  GetRemoteAccessStateResponse state = 1;
+  ErrorInfo audit_diagnostic = 2;
+}
+
+// Home-only stream delivering explicit remote wake requests for Desktop Home
+// to launch via PrepareInstalledAppLaunch -> BindLocalAppProcess.
+message SubscribeRemoteAppWakeRequestsRequest {}
+
+message SubscribeRemoteAppWakeRequestsResponse {
+  string wake_id = 1;
+  bytes launch_selector = 2;
+  int64 deadline_unix_ms = 3;
+}
+
+enum RemoteAppWakeOutcome {
+  REMOTE_APP_WAKE_OUTCOME_UNSPECIFIED = 0;
+  REMOTE_APP_WAKE_OUTCOME_LAUNCHED = 1;
+  REMOTE_APP_WAKE_OUTCOME_ALREADY_RUNNING = 2;
+  REMOTE_APP_WAKE_OUTCOME_LAUNCH_FAILED = 3;
+  REMOTE_APP_WAKE_OUTCOME_REJECTED = 4;
+}
+
+message ReportRemoteAppWakeResultRequest {
+  string wake_id = 1;
+  RemoteAppWakeOutcome outcome = 2;
+  string error_message = 3;
+}
+
+message ReportRemoteAppWakeResultResponse {
+  bool accepted = 1;
+}
+
+// Remote remote.tunnel status query. Exposes zero local paths or selectors.
+message GetRemoteAppTunnelStatusRequest {}
+
+message GetRemoteAppTunnelStatusResponse {
+  bool tunnel_ready = 1;
+  bool app_running = 2;
+  bool wake_policy_enabled = 3;
+  bool desktop_home_available = 4;
+}
+
+enum RemoteAppWakeStatus {
+  REMOTE_APP_WAKE_STATUS_UNSPECIFIED = 0;
+  REMOTE_APP_WAKE_STATUS_READY = 1;
+  REMOTE_APP_WAKE_STATUS_WAKE_DISABLED = 2;
+  REMOTE_APP_WAKE_STATUS_DESKTOP_HOME_UNAVAILABLE = 3;
+  REMOTE_APP_WAKE_STATUS_LAUNCH_FAILED = 4;
+  REMOTE_APP_WAKE_STATUS_TIMED_OUT = 5;
+}
+
+// Explicit user-triggered wake request over remote.tunnel. Runtime resolves
+// the bound installation strictly from the authenticated peer.
+message RequestRemoteAppWakeRequest {}
+
+message RequestRemoteAppWakeResponse {
+  RemoteAppWakeStatus status = 1;
+  ReasonCode reason_code = 2;
+  string detail = 3;
+}
+
 service RuntimeRemoteAccessService {
   rpc GetRemoteAccessState(GetRemoteAccessStateRequest) returns (GetRemoteAccessStateResponse);
   rpc DisconnectRemoteConnection(DisconnectRemoteConnectionRequest) returns (DisconnectRemoteConnectionResponse);
@@ -104,6 +291,12 @@ service RuntimeRemoteAccessService {
   rpc ConfirmRemoteSource(ConfirmRemoteSourceRequest) returns (ConfirmRemoteSourceResponse);
   rpc RejectRemoteSource(RejectRemoteSourceRequest) returns (RejectRemoteSourceResponse);
   rpc SetRemoteSourcePaused(SetRemoteSourcePausedRequest) returns (SetRemoteSourcePausedResponse);
+  rpc ServeLocalAppTunnel(stream ServeLocalAppTunnelRequest) returns (stream ServeLocalAppTunnelResponse);
+  rpc SetInstalledAppRemoteWakePolicy(SetInstalledAppRemoteWakePolicyRequest) returns (SetInstalledAppRemoteWakePolicyResponse);
+  rpc SubscribeRemoteAppWakeRequests(SubscribeRemoteAppWakeRequestsRequest) returns (stream SubscribeRemoteAppWakeRequestsResponse);
+  rpc ReportRemoteAppWakeResult(ReportRemoteAppWakeResultRequest) returns (ReportRemoteAppWakeResultResponse);
+  rpc GetRemoteAppTunnelStatus(GetRemoteAppTunnelStatusRequest) returns (GetRemoteAppTunnelStatusResponse);
+  rpc RequestRemoteAppWake(RequestRemoteAppWakeRequest) returns (RequestRemoteAppWakeResponse);
 }
 
 // Direct data-channel framing contains no caller identity, bearer, native
@@ -141,4 +334,6 @@ message RemoteTransportFrame {
   // Runtime-to-client only: additional method messages the owner can accept.
   // A fixed window bounds queued input without buffering the complete file.
   uint32 input_credits = 12;
+  // Runtime-to-client ERROR frames only; client-sent frames must never set it.
+  ExecutionDiagnostic diagnostic = 13;
 }

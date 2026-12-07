@@ -63,7 +63,9 @@ func Method(methodID string) (MethodProfile, bool) {
 		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
 	case "/nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions":
 		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
-	case "/nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate":
+	case "/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault":
+		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
+	case "/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot":
 		return MethodProfile{Kind: MethodUnary, Capability: "runtime.consume"}, true
 	case "/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn":
 		return MethodProfile{Kind: MethodServerStream, Capability: "runtime.consume"}, true

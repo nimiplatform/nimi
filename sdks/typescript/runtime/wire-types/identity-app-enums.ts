@@ -288,18 +288,6 @@ export enum ExternalExecutorStatus {
   DISABLED = 2,
 }
 
-export enum ExternalPrincipalType {
-  UNSPECIFIED = 0,
-  AGENT = 1,
-  APP = 2,
-  SERVICE = 3,
-}
-
-export enum ExternalProofType {
-  UNSPECIFIED = 0,
-  JWT = 1,
-}
-
 export enum PresenceVerificationMethod {
   UNSPECIFIED = 0,
   OS_CREDENTIAL = 1,

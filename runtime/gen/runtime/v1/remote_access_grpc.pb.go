@@ -19,12 +19,18 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	RuntimeRemoteAccessService_GetRemoteAccessState_FullMethodName       = "/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAccessState"
-	RuntimeRemoteAccessService_DisconnectRemoteConnection_FullMethodName = "/nimi.runtime.v1.RuntimeRemoteAccessService/DisconnectRemoteConnection"
-	RuntimeRemoteAccessService_SetRemoteAccessEnabled_FullMethodName     = "/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteAccessEnabled"
-	RuntimeRemoteAccessService_ConfirmRemoteSource_FullMethodName        = "/nimi.runtime.v1.RuntimeRemoteAccessService/ConfirmRemoteSource"
-	RuntimeRemoteAccessService_RejectRemoteSource_FullMethodName         = "/nimi.runtime.v1.RuntimeRemoteAccessService/RejectRemoteSource"
-	RuntimeRemoteAccessService_SetRemoteSourcePaused_FullMethodName      = "/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteSourcePaused"
+	RuntimeRemoteAccessService_GetRemoteAccessState_FullMethodName            = "/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAccessState"
+	RuntimeRemoteAccessService_DisconnectRemoteConnection_FullMethodName      = "/nimi.runtime.v1.RuntimeRemoteAccessService/DisconnectRemoteConnection"
+	RuntimeRemoteAccessService_SetRemoteAccessEnabled_FullMethodName          = "/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteAccessEnabled"
+	RuntimeRemoteAccessService_ConfirmRemoteSource_FullMethodName             = "/nimi.runtime.v1.RuntimeRemoteAccessService/ConfirmRemoteSource"
+	RuntimeRemoteAccessService_RejectRemoteSource_FullMethodName              = "/nimi.runtime.v1.RuntimeRemoteAccessService/RejectRemoteSource"
+	RuntimeRemoteAccessService_SetRemoteSourcePaused_FullMethodName           = "/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteSourcePaused"
+	RuntimeRemoteAccessService_ServeLocalAppTunnel_FullMethodName             = "/nimi.runtime.v1.RuntimeRemoteAccessService/ServeLocalAppTunnel"
+	RuntimeRemoteAccessService_SetInstalledAppRemoteWakePolicy_FullMethodName = "/nimi.runtime.v1.RuntimeRemoteAccessService/SetInstalledAppRemoteWakePolicy"
+	RuntimeRemoteAccessService_SubscribeRemoteAppWakeRequests_FullMethodName  = "/nimi.runtime.v1.RuntimeRemoteAccessService/SubscribeRemoteAppWakeRequests"
+	RuntimeRemoteAccessService_ReportRemoteAppWakeResult_FullMethodName       = "/nimi.runtime.v1.RuntimeRemoteAccessService/ReportRemoteAppWakeResult"
+	RuntimeRemoteAccessService_GetRemoteAppTunnelStatus_FullMethodName        = "/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAppTunnelStatus"
+	RuntimeRemoteAccessService_RequestRemoteAppWake_FullMethodName            = "/nimi.runtime.v1.RuntimeRemoteAccessService/RequestRemoteAppWake"
 )
 
 // RuntimeRemoteAccessServiceClient is the client API for RuntimeRemoteAccessService service.
@@ -37,6 +43,12 @@ type RuntimeRemoteAccessServiceClient interface {
 	ConfirmRemoteSource(ctx context.Context, in *ConfirmRemoteSourceRequest, opts ...grpc.CallOption) (*ConfirmRemoteSourceResponse, error)
 	RejectRemoteSource(ctx context.Context, in *RejectRemoteSourceRequest, opts ...grpc.CallOption) (*RejectRemoteSourceResponse, error)
 	SetRemoteSourcePaused(ctx context.Context, in *SetRemoteSourcePausedRequest, opts ...grpc.CallOption) (*SetRemoteSourcePausedResponse, error)
+	ServeLocalAppTunnel(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ServeLocalAppTunnelRequest, ServeLocalAppTunnelResponse], error)
+	SetInstalledAppRemoteWakePolicy(ctx context.Context, in *SetInstalledAppRemoteWakePolicyRequest, opts ...grpc.CallOption) (*SetInstalledAppRemoteWakePolicyResponse, error)
+	SubscribeRemoteAppWakeRequests(ctx context.Context, in *SubscribeRemoteAppWakeRequestsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SubscribeRemoteAppWakeRequestsResponse], error)
+	ReportRemoteAppWakeResult(ctx context.Context, in *ReportRemoteAppWakeResultRequest, opts ...grpc.CallOption) (*ReportRemoteAppWakeResultResponse, error)
+	GetRemoteAppTunnelStatus(ctx context.Context, in *GetRemoteAppTunnelStatusRequest, opts ...grpc.CallOption) (*GetRemoteAppTunnelStatusResponse, error)
+	RequestRemoteAppWake(ctx context.Context, in *RequestRemoteAppWakeRequest, opts ...grpc.CallOption) (*RequestRemoteAppWakeResponse, error)
 }
 
 type runtimeRemoteAccessServiceClient struct {
@@ -107,6 +119,78 @@ func (c *runtimeRemoteAccessServiceClient) SetRemoteSourcePaused(ctx context.Con
 	return out, nil
 }
 
+func (c *runtimeRemoteAccessServiceClient) ServeLocalAppTunnel(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[ServeLocalAppTunnelRequest, ServeLocalAppTunnelResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &RuntimeRemoteAccessService_ServiceDesc.Streams[0], RuntimeRemoteAccessService_ServeLocalAppTunnel_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[ServeLocalAppTunnelRequest, ServeLocalAppTunnelResponse]{ClientStream: stream}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RuntimeRemoteAccessService_ServeLocalAppTunnelClient = grpc.BidiStreamingClient[ServeLocalAppTunnelRequest, ServeLocalAppTunnelResponse]
+
+func (c *runtimeRemoteAccessServiceClient) SetInstalledAppRemoteWakePolicy(ctx context.Context, in *SetInstalledAppRemoteWakePolicyRequest, opts ...grpc.CallOption) (*SetInstalledAppRemoteWakePolicyResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SetInstalledAppRemoteWakePolicyResponse)
+	err := c.cc.Invoke(ctx, RuntimeRemoteAccessService_SetInstalledAppRemoteWakePolicy_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeRemoteAccessServiceClient) SubscribeRemoteAppWakeRequests(ctx context.Context, in *SubscribeRemoteAppWakeRequestsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[SubscribeRemoteAppWakeRequestsResponse], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &RuntimeRemoteAccessService_ServiceDesc.Streams[1], RuntimeRemoteAccessService_SubscribeRemoteAppWakeRequests_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[SubscribeRemoteAppWakeRequestsRequest, SubscribeRemoteAppWakeRequestsResponse]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RuntimeRemoteAccessService_SubscribeRemoteAppWakeRequestsClient = grpc.ServerStreamingClient[SubscribeRemoteAppWakeRequestsResponse]
+
+func (c *runtimeRemoteAccessServiceClient) ReportRemoteAppWakeResult(ctx context.Context, in *ReportRemoteAppWakeResultRequest, opts ...grpc.CallOption) (*ReportRemoteAppWakeResultResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportRemoteAppWakeResultResponse)
+	err := c.cc.Invoke(ctx, RuntimeRemoteAccessService_ReportRemoteAppWakeResult_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeRemoteAccessServiceClient) GetRemoteAppTunnelStatus(ctx context.Context, in *GetRemoteAppTunnelStatusRequest, opts ...grpc.CallOption) (*GetRemoteAppTunnelStatusResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(GetRemoteAppTunnelStatusResponse)
+	err := c.cc.Invoke(ctx, RuntimeRemoteAccessService_GetRemoteAppTunnelStatus_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeRemoteAccessServiceClient) RequestRemoteAppWake(ctx context.Context, in *RequestRemoteAppWakeRequest, opts ...grpc.CallOption) (*RequestRemoteAppWakeResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RequestRemoteAppWakeResponse)
+	err := c.cc.Invoke(ctx, RuntimeRemoteAccessService_RequestRemoteAppWake_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RuntimeRemoteAccessServiceServer is the server API for RuntimeRemoteAccessService service.
 // All implementations should embed UnimplementedRuntimeRemoteAccessServiceServer
 // for forward compatibility.
@@ -117,6 +201,12 @@ type RuntimeRemoteAccessServiceServer interface {
 	ConfirmRemoteSource(context.Context, *ConfirmRemoteSourceRequest) (*ConfirmRemoteSourceResponse, error)
 	RejectRemoteSource(context.Context, *RejectRemoteSourceRequest) (*RejectRemoteSourceResponse, error)
 	SetRemoteSourcePaused(context.Context, *SetRemoteSourcePausedRequest) (*SetRemoteSourcePausedResponse, error)
+	ServeLocalAppTunnel(grpc.BidiStreamingServer[ServeLocalAppTunnelRequest, ServeLocalAppTunnelResponse]) error
+	SetInstalledAppRemoteWakePolicy(context.Context, *SetInstalledAppRemoteWakePolicyRequest) (*SetInstalledAppRemoteWakePolicyResponse, error)
+	SubscribeRemoteAppWakeRequests(*SubscribeRemoteAppWakeRequestsRequest, grpc.ServerStreamingServer[SubscribeRemoteAppWakeRequestsResponse]) error
+	ReportRemoteAppWakeResult(context.Context, *ReportRemoteAppWakeResultRequest) (*ReportRemoteAppWakeResultResponse, error)
+	GetRemoteAppTunnelStatus(context.Context, *GetRemoteAppTunnelStatusRequest) (*GetRemoteAppTunnelStatusResponse, error)
+	RequestRemoteAppWake(context.Context, *RequestRemoteAppWakeRequest) (*RequestRemoteAppWakeResponse, error)
 }
 
 // UnimplementedRuntimeRemoteAccessServiceServer should be embedded to have
@@ -143,6 +233,24 @@ func (UnimplementedRuntimeRemoteAccessServiceServer) RejectRemoteSource(context.
 }
 func (UnimplementedRuntimeRemoteAccessServiceServer) SetRemoteSourcePaused(context.Context, *SetRemoteSourcePausedRequest) (*SetRemoteSourcePausedResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method SetRemoteSourcePaused not implemented")
+}
+func (UnimplementedRuntimeRemoteAccessServiceServer) ServeLocalAppTunnel(grpc.BidiStreamingServer[ServeLocalAppTunnelRequest, ServeLocalAppTunnelResponse]) error {
+	return status.Error(codes.Unimplemented, "method ServeLocalAppTunnel not implemented")
+}
+func (UnimplementedRuntimeRemoteAccessServiceServer) SetInstalledAppRemoteWakePolicy(context.Context, *SetInstalledAppRemoteWakePolicyRequest) (*SetInstalledAppRemoteWakePolicyResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetInstalledAppRemoteWakePolicy not implemented")
+}
+func (UnimplementedRuntimeRemoteAccessServiceServer) SubscribeRemoteAppWakeRequests(*SubscribeRemoteAppWakeRequestsRequest, grpc.ServerStreamingServer[SubscribeRemoteAppWakeRequestsResponse]) error {
+	return status.Error(codes.Unimplemented, "method SubscribeRemoteAppWakeRequests not implemented")
+}
+func (UnimplementedRuntimeRemoteAccessServiceServer) ReportRemoteAppWakeResult(context.Context, *ReportRemoteAppWakeResultRequest) (*ReportRemoteAppWakeResultResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportRemoteAppWakeResult not implemented")
+}
+func (UnimplementedRuntimeRemoteAccessServiceServer) GetRemoteAppTunnelStatus(context.Context, *GetRemoteAppTunnelStatusRequest) (*GetRemoteAppTunnelStatusResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetRemoteAppTunnelStatus not implemented")
+}
+func (UnimplementedRuntimeRemoteAccessServiceServer) RequestRemoteAppWake(context.Context, *RequestRemoteAppWakeRequest) (*RequestRemoteAppWakeResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method RequestRemoteAppWake not implemented")
 }
 func (UnimplementedRuntimeRemoteAccessServiceServer) testEmbeddedByValue() {}
 
@@ -272,6 +380,96 @@ func _RuntimeRemoteAccessService_SetRemoteSourcePaused_Handler(srv interface{}, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RuntimeRemoteAccessService_ServeLocalAppTunnel_Handler(srv interface{}, stream grpc.ServerStream) error {
+	return srv.(RuntimeRemoteAccessServiceServer).ServeLocalAppTunnel(&grpc.GenericServerStream[ServeLocalAppTunnelRequest, ServeLocalAppTunnelResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RuntimeRemoteAccessService_ServeLocalAppTunnelServer = grpc.BidiStreamingServer[ServeLocalAppTunnelRequest, ServeLocalAppTunnelResponse]
+
+func _RuntimeRemoteAccessService_SetInstalledAppRemoteWakePolicy_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetInstalledAppRemoteWakePolicyRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeRemoteAccessServiceServer).SetInstalledAppRemoteWakePolicy(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeRemoteAccessService_SetInstalledAppRemoteWakePolicy_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeRemoteAccessServiceServer).SetInstalledAppRemoteWakePolicy(ctx, req.(*SetInstalledAppRemoteWakePolicyRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeRemoteAccessService_SubscribeRemoteAppWakeRequests_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(SubscribeRemoteAppWakeRequestsRequest)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(RuntimeRemoteAccessServiceServer).SubscribeRemoteAppWakeRequests(m, &grpc.GenericServerStream[SubscribeRemoteAppWakeRequestsRequest, SubscribeRemoteAppWakeRequestsResponse]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type RuntimeRemoteAccessService_SubscribeRemoteAppWakeRequestsServer = grpc.ServerStreamingServer[SubscribeRemoteAppWakeRequestsResponse]
+
+func _RuntimeRemoteAccessService_ReportRemoteAppWakeResult_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportRemoteAppWakeResultRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeRemoteAccessServiceServer).ReportRemoteAppWakeResult(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeRemoteAccessService_ReportRemoteAppWakeResult_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeRemoteAccessServiceServer).ReportRemoteAppWakeResult(ctx, req.(*ReportRemoteAppWakeResultRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeRemoteAccessService_GetRemoteAppTunnelStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetRemoteAppTunnelStatusRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeRemoteAccessServiceServer).GetRemoteAppTunnelStatus(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeRemoteAccessService_GetRemoteAppTunnelStatus_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeRemoteAccessServiceServer).GetRemoteAppTunnelStatus(ctx, req.(*GetRemoteAppTunnelStatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeRemoteAccessService_RequestRemoteAppWake_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RequestRemoteAppWakeRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeRemoteAccessServiceServer).RequestRemoteAppWake(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeRemoteAccessService_RequestRemoteAppWake_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeRemoteAccessServiceServer).RequestRemoteAppWake(ctx, req.(*RequestRemoteAppWakeRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RuntimeRemoteAccessService_ServiceDesc is the grpc.ServiceDesc for RuntimeRemoteAccessService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -303,7 +501,35 @@ var RuntimeRemoteAccessService_ServiceDesc = grpc.ServiceDesc{
 			MethodName: "SetRemoteSourcePaused",
 			Handler:    _RuntimeRemoteAccessService_SetRemoteSourcePaused_Handler,
 		},
+		{
+			MethodName: "SetInstalledAppRemoteWakePolicy",
+			Handler:    _RuntimeRemoteAccessService_SetInstalledAppRemoteWakePolicy_Handler,
+		},
+		{
+			MethodName: "ReportRemoteAppWakeResult",
+			Handler:    _RuntimeRemoteAccessService_ReportRemoteAppWakeResult_Handler,
+		},
+		{
+			MethodName: "GetRemoteAppTunnelStatus",
+			Handler:    _RuntimeRemoteAccessService_GetRemoteAppTunnelStatus_Handler,
+		},
+		{
+			MethodName: "RequestRemoteAppWake",
+			Handler:    _RuntimeRemoteAccessService_RequestRemoteAppWake_Handler,
+		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "ServeLocalAppTunnel",
+			Handler:       _RuntimeRemoteAccessService_ServeLocalAppTunnel_Handler,
+			ServerStreams: true,
+			ClientStreams: true,
+		},
+		{
+			StreamName:    "SubscribeRemoteAppWakeRequests",
+			Handler:       _RuntimeRemoteAccessService_SubscribeRemoteAppWakeRequests_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "runtime/v1/remote_access.proto",
 }

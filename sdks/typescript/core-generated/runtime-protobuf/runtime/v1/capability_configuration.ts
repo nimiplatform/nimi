@@ -11,6 +11,7 @@ import { UnknownFieldHandler } from "@protobuf-ts/runtime";
 import type { PartialMessage } from "@protobuf-ts/runtime";
 import { reflectionMergePartial } from "@protobuf-ts/runtime";
 import { MessageType } from "@protobuf-ts/runtime";
+import { RoutePolicyConstraint } from "./common";
 import { Timestamp } from "../../google/protobuf/timestamp";
 import { ExternalExecutorLocality } from "./external_executor";
 import { ExternalExecutorAdapterKind } from "./external_executor";
@@ -880,6 +881,15 @@ export interface AIConfigAppOwner {
 export interface AIConfigRuntimeLocalAgentSubsystemOwner {
 }
 /**
+ * AIConfigAccountDefaultOwner is an account-scoped explicit seed source for
+ * unconfigured App AI slots. It is managed by Desktop Home / verified owner
+ * managers and is never used as a dynamic execution fallback.
+ *
+ * @generated from protobuf message nimi.runtime.v1.AIConfigAccountDefaultOwner
+ */
+export interface AIConfigAccountDefaultOwner {
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.AIConfigOwner
  */
 export interface AIConfigOwner {
@@ -898,6 +908,12 @@ export interface AIConfigOwner {
          * @generated from protobuf field: nimi.runtime.v1.AIConfigRuntimeLocalAgentSubsystemOwner runtime_local_agent_subsystem = 2
          */
         runtimeLocalAgentSubsystem: AIConfigRuntimeLocalAgentSubsystemOwner;
+    } | {
+        oneofKind: "accountDefault";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.AIConfigAccountDefaultOwner account_default = 3
+         */
+        accountDefault: AIConfigAccountDefaultOwner;
     } | {
         oneofKind: undefined;
     };
@@ -1237,10 +1253,6 @@ export interface SpeechCapabilityProfile {
      * @generated from protobuf field: bool supports_voice_cloning = 7
      */
     supportsVoiceCloning: boolean;
-    /**
-     * @generated from protobuf field: bool supports_local_only = 8
-     */
-    supportsLocalOnly: boolean;
     /**
      * @generated from protobuf field: repeated nimi.runtime.v1.VoiceReferenceKind supported_voice_ref_kinds = 9
      */
@@ -1953,6 +1965,10 @@ export interface AIConfigExternalTargetOptions {
  * @generated from protobuf message nimi.runtime.v1.AppAIConfigPresetVoiceOptionsQuery
  */
 export interface AppAIConfigPresetVoiceOptionsQuery {
+    /**
+     * @generated from protobuf field: optional string slot_id = 1
+     */
+    slotId?: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.AppAIConfigPresetVoiceOption
@@ -2094,25 +2110,17 @@ export interface ListAppAIConfigOptionsResponse {
  */
 export interface AppAIConfigRecord {
     /**
-     * @generated from protobuf field: string config_ref = 1
+     * @generated from protobuf field: string slot_id = 1
      */
-    configRef: string;
+    slotId: string;
     /**
-     * @generated from protobuf field: string name = 2
-     */
-    name: string;
-    /**
-     * @generated from protobuf field: string revision = 3
+     * @generated from protobuf field: string revision = 2
      */
     revision: string;
-    /**
-     * @generated from protobuf field: bool is_default = 4
-     */
-    isDefault: boolean;
 }
 /**
- * All management resolves the same protected App owner. A reference never
- * grants access by itself. Empty selects the owner's current default.
+ * All management resolves the same protected App owner. A slot reference never
+ * grants access by itself. Empty selects the owner's "main" slot.
  *
  * @generated from protobuf message nimi.runtime.v1.GetAppAIConfigRequest
  */
@@ -2122,9 +2130,9 @@ export interface GetAppAIConfigRequest {
      */
     owner?: AIConfigOwner;
     /**
-     * @generated from protobuf field: optional string config_ref = 2
+     * @generated from protobuf field: optional string slot_id = 2
      */
-    configRef?: string;
+    slotId?: string;
     /**
      * @generated from protobuf field: optional bool include_records = 3
      */
@@ -2170,9 +2178,9 @@ export interface DesktopConnectorReference {
      */
     configRevision: string;
     /**
-     * @generated from protobuf field: optional string config_ref = 5
+     * @generated from protobuf field: optional string slot_id = 5
      */
-    configRef?: string;
+    slotId?: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListDesktopConnectorReferencesResponse
@@ -2230,48 +2238,9 @@ export interface GetAppAIConfigResponse {
     directory?: AppAIConfigDirectory;
 }
 /**
- * Saving a config remains one complete-value compare-and-swap. Other
- * mutations operate on the exact named record at its expected revision.
+ * Saving a slot config remains one complete-value compare-and-swap. Empty
+ * slot_id defaults to "main"; expected_revision="0" atomically creates the slot.
  *
- * @generated from protobuf message nimi.runtime.v1.AppAIConfigRecordEdit
- */
-export interface AppAIConfigRecordEdit {
-    /**
-     * @generated from protobuf field: string config_ref = 1
-     */
-    configRef: string;
-    /**
-     * @generated from protobuf oneof: change
-     */
-    change: {
-        oneofKind: "createName";
-        /**
-         * @generated from protobuf field: string create_name = 2
-         */
-        createName: string;
-    } | {
-        oneofKind: "renameTo";
-        /**
-         * @generated from protobuf field: string rename_to = 3
-         */
-        renameTo: string;
-    } | {
-        oneofKind: "makeDefault";
-        /**
-         * @generated from protobuf field: bool make_default = 4
-         */
-        makeDefault: boolean;
-    } | {
-        oneofKind: "deleteRecord";
-        /**
-         * @generated from protobuf field: bool delete_record = 5
-         */
-        deleteRecord: boolean;
-    } | {
-        oneofKind: undefined;
-    };
-}
-/**
  * @generated from protobuf message nimi.runtime.v1.OverwriteAppAIConfigRequest
  */
 export interface OverwriteAppAIConfigRequest {
@@ -2284,9 +2253,9 @@ export interface OverwriteAppAIConfigRequest {
      */
     expectedRevision: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.AppAIConfigRecordEdit record = 3
+     * @generated from protobuf field: optional string slot_id = 3
      */
-    record?: AppAIConfigRecordEdit;
+    slotId?: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.OverwriteAppAIConfigResponse
@@ -2310,6 +2279,93 @@ export interface OverwriteAppAIConfigResponse {
     committed: boolean;
     /**
      * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 4
+     */
+    reasonCode: ReasonCode;
+}
+/**
+ * Explicit atomic missing-slot seed from the caller's Account Default AIConfig.
+ * Never overwrites existing slot configurations and skips Cloud/External
+ * account defaults that violate a slot's RoutePolicyConstraint.
+ *
+ * @generated from protobuf message nimi.runtime.v1.SeedSlotSpec
+ */
+export interface SeedSlotSpec {
+    /**
+     * @generated from protobuf field: string slot_id = 1
+     */
+    slotId: string;
+    /**
+     * @generated from protobuf field: repeated string capability_contracts = 2
+     */
+    capabilityContracts: string[];
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.RoutePolicyConstraint route_policy = 3
+     */
+    routePolicy: RoutePolicyConstraint;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SeedAppAIConfigFromAccountDefaultRequest
+ */
+export interface SeedAppAIConfigFromAccountDefaultRequest {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.SeedSlotSpec slots = 1
+     */
+    slots: SeedSlotSpec[];
+    /**
+     * Desktop manager consistency assertion. Protected App callers omit it and
+     * Runtime derives the self owner from the admitted session.
+     *
+     * @generated from protobuf field: nimi.runtime.v1.AIConfigOwner owner = 2
+     */
+    owner?: AIConfigOwner;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SeedAppAIConfigFromAccountDefaultResponse
+ */
+export interface SeedAppAIConfigFromAccountDefaultResponse {
+    /**
+     * @generated from protobuf field: repeated string seeded_slots = 1
+     */
+    seededSlots: string[];
+    /**
+     * @generated from protobuf field: repeated string missing_slots = 2
+     */
+    missingSlots: string[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.DeleteAppAIConfigSlotRequest
+ */
+export interface DeleteAppAIConfigSlotRequest {
+    /**
+     * Desktop manager consistency assertion. Protected App callers omit it and
+     * Runtime derives the self owner from the admitted session.
+     *
+     * @generated from protobuf field: nimi.runtime.v1.AIConfigOwner owner = 1
+     */
+    owner?: AIConfigOwner;
+    /**
+     * @generated from protobuf field: string slot_id = 2
+     */
+    slotId: string;
+    /**
+     * @generated from protobuf field: string expected_revision = 3
+     */
+    expectedRevision: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.DeleteAppAIConfigSlotResponse
+ */
+export interface DeleteAppAIConfigSlotResponse {
+    /**
+     * @generated from protobuf field: bool deleted = 1
+     */
+    deleted: boolean;
+    /**
+     * @generated from protobuf field: string revision = 2
+     */
+    revision: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 3
      */
     reasonCode: ReasonCode;
 }
@@ -5126,11 +5182,50 @@ class AIConfigRuntimeLocalAgentSubsystemOwner$Type extends MessageType<AIConfigR
  */
 export const AIConfigRuntimeLocalAgentSubsystemOwner = new AIConfigRuntimeLocalAgentSubsystemOwner$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class AIConfigAccountDefaultOwner$Type extends MessageType<AIConfigAccountDefaultOwner> {
+    constructor() {
+        super("nimi.runtime.v1.AIConfigAccountDefaultOwner", []);
+    }
+    create(value?: PartialMessage<AIConfigAccountDefaultOwner>): AIConfigAccountDefaultOwner {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<AIConfigAccountDefaultOwner>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AIConfigAccountDefaultOwner): AIConfigAccountDefaultOwner {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AIConfigAccountDefaultOwner, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AIConfigAccountDefaultOwner
+ */
+export const AIConfigAccountDefaultOwner = new AIConfigAccountDefaultOwner$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class AIConfigOwner$Type extends MessageType<AIConfigOwner> {
     constructor() {
         super("nimi.runtime.v1.AIConfigOwner", [
             { no: 1, name: "app", kind: "message", oneof: "owner", T: () => AIConfigAppOwner },
-            { no: 2, name: "runtime_local_agent_subsystem", kind: "message", oneof: "owner", T: () => AIConfigRuntimeLocalAgentSubsystemOwner }
+            { no: 2, name: "runtime_local_agent_subsystem", kind: "message", oneof: "owner", T: () => AIConfigRuntimeLocalAgentSubsystemOwner },
+            { no: 3, name: "account_default", kind: "message", oneof: "owner", T: () => AIConfigAccountDefaultOwner }
         ]);
     }
     create(value?: PartialMessage<AIConfigOwner>): AIConfigOwner {
@@ -5157,6 +5252,12 @@ class AIConfigOwner$Type extends MessageType<AIConfigOwner> {
                         runtimeLocalAgentSubsystem: AIConfigRuntimeLocalAgentSubsystemOwner.internalBinaryRead(reader, reader.uint32(), options, (message.owner as any).runtimeLocalAgentSubsystem)
                     };
                     break;
+                case /* nimi.runtime.v1.AIConfigAccountDefaultOwner account_default */ 3:
+                    message.owner = {
+                        oneofKind: "accountDefault",
+                        accountDefault: AIConfigAccountDefaultOwner.internalBinaryRead(reader, reader.uint32(), options, (message.owner as any).accountDefault)
+                    };
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -5175,6 +5276,9 @@ class AIConfigOwner$Type extends MessageType<AIConfigOwner> {
         /* nimi.runtime.v1.AIConfigRuntimeLocalAgentSubsystemOwner runtime_local_agent_subsystem = 2; */
         if (message.owner.oneofKind === "runtimeLocalAgentSubsystem")
             AIConfigRuntimeLocalAgentSubsystemOwner.internalBinaryWrite(message.owner.runtimeLocalAgentSubsystem, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AIConfigAccountDefaultOwner account_default = 3; */
+        if (message.owner.oneofKind === "accountDefault")
+            AIConfigAccountDefaultOwner.internalBinaryWrite(message.owner.accountDefault, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6081,7 +6185,6 @@ class SpeechCapabilityProfile$Type extends MessageType<SpeechCapabilityProfile> 
             { no: 5, name: "supports_timestamps", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 6, name: "supports_diarization", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 7, name: "supports_voice_cloning", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 8, name: "supports_local_only", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 9, name: "supported_voice_ref_kinds", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.VoiceReferenceKind", VoiceReferenceKind, "VOICE_REFERENCE_KIND_"] },
             { no: 10, name: "max_reference_bytes", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
             { no: 11, name: "max_reference_duration_seconds", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
@@ -6102,7 +6205,6 @@ class SpeechCapabilityProfile$Type extends MessageType<SpeechCapabilityProfile> 
         message.supportsTimestamps = false;
         message.supportsDiarization = false;
         message.supportsVoiceCloning = false;
-        message.supportsLocalOnly = false;
         message.supportedVoiceRefKinds = [];
         message.referenceTextMode = 0;
         message.supportsSemitoneShift = false;
@@ -6136,9 +6238,6 @@ class SpeechCapabilityProfile$Type extends MessageType<SpeechCapabilityProfile> 
                     break;
                 case /* bool supports_voice_cloning */ 7:
                     message.supportsVoiceCloning = reader.bool();
-                    break;
-                case /* bool supports_local_only */ 8:
-                    message.supportsLocalOnly = reader.bool();
                     break;
                 case /* repeated nimi.runtime.v1.VoiceReferenceKind supported_voice_ref_kinds */ 9:
                     if (wireType === WireType.LengthDelimited)
@@ -6204,9 +6303,6 @@ class SpeechCapabilityProfile$Type extends MessageType<SpeechCapabilityProfile> 
         /* bool supports_voice_cloning = 7; */
         if (message.supportsVoiceCloning !== false)
             writer.tag(7, WireType.Varint).bool(message.supportsVoiceCloning);
-        /* bool supports_local_only = 8; */
-        if (message.supportsLocalOnly !== false)
-            writer.tag(8, WireType.Varint).bool(message.supportsLocalOnly);
         /* repeated nimi.runtime.v1.VoiceReferenceKind supported_voice_ref_kinds = 9; */
         if (message.supportedVoiceRefKinds.length) {
             writer.tag(9, WireType.LengthDelimited).fork();
@@ -8263,7 +8359,9 @@ export const AIConfigExternalTargetOptions = new AIConfigExternalTargetOptions$T
 // @generated message type with reflection information, may provide speed optimized methods
 class AppAIConfigPresetVoiceOptionsQuery$Type extends MessageType<AppAIConfigPresetVoiceOptionsQuery> {
     constructor() {
-        super("nimi.runtime.v1.AppAIConfigPresetVoiceOptionsQuery", []);
+        super("nimi.runtime.v1.AppAIConfigPresetVoiceOptionsQuery", [
+            { no: 1, name: "slot_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+        ]);
     }
     create(value?: PartialMessage<AppAIConfigPresetVoiceOptionsQuery>): AppAIConfigPresetVoiceOptionsQuery {
         const message = globalThis.Object.create((this.messagePrototype!));
@@ -8276,6 +8374,9 @@ class AppAIConfigPresetVoiceOptionsQuery$Type extends MessageType<AppAIConfigPre
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
+                case /* optional string slot_id */ 1:
+                    message.slotId = reader.string();
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -8288,6 +8389,9 @@ class AppAIConfigPresetVoiceOptionsQuery$Type extends MessageType<AppAIConfigPre
         return message;
     }
     internalBinaryWrite(message: AppAIConfigPresetVoiceOptionsQuery, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* optional string slot_id = 1; */
+        if (message.slotId !== undefined)
+            writer.tag(1, WireType.LengthDelimited).string(message.slotId);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -8627,18 +8731,14 @@ export const ListAppAIConfigOptionsResponse = new ListAppAIConfigOptionsResponse
 class AppAIConfigRecord$Type extends MessageType<AppAIConfigRecord> {
     constructor() {
         super("nimi.runtime.v1.AppAIConfigRecord", [
-            { no: 1, name: "config_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "is_default", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 1, name: "slot_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<AppAIConfigRecord>): AppAIConfigRecord {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.configRef = "";
-        message.name = "";
+        message.slotId = "";
         message.revision = "";
-        message.isDefault = false;
         if (value !== undefined)
             reflectionMergePartial<AppAIConfigRecord>(this, message, value);
         return message;
@@ -8648,17 +8748,11 @@ class AppAIConfigRecord$Type extends MessageType<AppAIConfigRecord> {
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* string config_ref */ 1:
-                    message.configRef = reader.string();
+                case /* string slot_id */ 1:
+                    message.slotId = reader.string();
                     break;
-                case /* string name */ 2:
-                    message.name = reader.string();
-                    break;
-                case /* string revision */ 3:
+                case /* string revision */ 2:
                     message.revision = reader.string();
-                    break;
-                case /* bool is_default */ 4:
-                    message.isDefault = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -8672,18 +8766,12 @@ class AppAIConfigRecord$Type extends MessageType<AppAIConfigRecord> {
         return message;
     }
     internalBinaryWrite(message: AppAIConfigRecord, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string config_ref = 1; */
-        if (message.configRef !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.configRef);
-        /* string name = 2; */
-        if (message.name !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.name);
-        /* string revision = 3; */
+        /* string slot_id = 1; */
+        if (message.slotId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.slotId);
+        /* string revision = 2; */
         if (message.revision !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.revision);
-        /* bool is_default = 4; */
-        if (message.isDefault !== false)
-            writer.tag(4, WireType.Varint).bool(message.isDefault);
+            writer.tag(2, WireType.LengthDelimited).string(message.revision);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -8699,7 +8787,7 @@ class GetAppAIConfigRequest$Type extends MessageType<GetAppAIConfigRequest> {
     constructor() {
         super("nimi.runtime.v1.GetAppAIConfigRequest", [
             { no: 1, name: "owner", kind: "message", T: () => AIConfigOwner },
-            { no: 2, name: "config_ref", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "slot_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "include_records", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
@@ -8717,8 +8805,8 @@ class GetAppAIConfigRequest$Type extends MessageType<GetAppAIConfigRequest> {
                 case /* nimi.runtime.v1.AIConfigOwner owner */ 1:
                     message.owner = AIConfigOwner.internalBinaryRead(reader, reader.uint32(), options, message.owner);
                     break;
-                case /* optional string config_ref */ 2:
-                    message.configRef = reader.string();
+                case /* optional string slot_id */ 2:
+                    message.slotId = reader.string();
                     break;
                 case /* optional bool include_records */ 3:
                     message.includeRecords = reader.bool();
@@ -8738,9 +8826,9 @@ class GetAppAIConfigRequest$Type extends MessageType<GetAppAIConfigRequest> {
         /* nimi.runtime.v1.AIConfigOwner owner = 1; */
         if (message.owner)
             AIConfigOwner.internalBinaryWrite(message.owner, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* optional string config_ref = 2; */
-        if (message.configRef !== undefined)
-            writer.tag(2, WireType.LengthDelimited).string(message.configRef);
+        /* optional string slot_id = 2; */
+        if (message.slotId !== undefined)
+            writer.tag(2, WireType.LengthDelimited).string(message.slotId);
         /* optional bool include_records = 3; */
         if (message.includeRecords !== undefined)
             writer.tag(3, WireType.Varint).bool(message.includeRecords);
@@ -8825,7 +8913,7 @@ class DesktopConnectorReference$Type extends MessageType<DesktopConnectorReferen
             { no: 2, name: "capability_contract", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "implementation_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "config_revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "config_ref", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+            { no: 5, name: "slot_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<DesktopConnectorReference>): DesktopConnectorReference {
@@ -8854,8 +8942,8 @@ class DesktopConnectorReference$Type extends MessageType<DesktopConnectorReferen
                 case /* string config_revision */ 4:
                     message.configRevision = reader.string();
                     break;
-                case /* optional string config_ref */ 5:
-                    message.configRef = reader.string();
+                case /* optional string slot_id */ 5:
+                    message.slotId = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -8881,9 +8969,9 @@ class DesktopConnectorReference$Type extends MessageType<DesktopConnectorReferen
         /* string config_revision = 4; */
         if (message.configRevision !== "")
             writer.tag(4, WireType.LengthDelimited).string(message.configRevision);
-        /* optional string config_ref = 5; */
-        if (message.configRef !== undefined)
-            writer.tag(5, WireType.LengthDelimited).string(message.configRef);
+        /* optional string slot_id = 5; */
+        if (message.slotId !== undefined)
+            writer.tag(5, WireType.LengthDelimited).string(message.slotId);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -9088,100 +9176,12 @@ class GetAppAIConfigResponse$Type extends MessageType<GetAppAIConfigResponse> {
  */
 export const GetAppAIConfigResponse = new GetAppAIConfigResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class AppAIConfigRecordEdit$Type extends MessageType<AppAIConfigRecordEdit> {
-    constructor() {
-        super("nimi.runtime.v1.AppAIConfigRecordEdit", [
-            { no: 1, name: "config_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "create_name", kind: "scalar", oneof: "change", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "rename_to", kind: "scalar", oneof: "change", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "make_default", kind: "scalar", oneof: "change", T: 8 /*ScalarType.BOOL*/ },
-            { no: 5, name: "delete_record", kind: "scalar", oneof: "change", T: 8 /*ScalarType.BOOL*/ }
-        ]);
-    }
-    create(value?: PartialMessage<AppAIConfigRecordEdit>): AppAIConfigRecordEdit {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.configRef = "";
-        message.change = { oneofKind: undefined };
-        if (value !== undefined)
-            reflectionMergePartial<AppAIConfigRecordEdit>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AppAIConfigRecordEdit): AppAIConfigRecordEdit {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string config_ref */ 1:
-                    message.configRef = reader.string();
-                    break;
-                case /* string create_name */ 2:
-                    message.change = {
-                        oneofKind: "createName",
-                        createName: reader.string()
-                    };
-                    break;
-                case /* string rename_to */ 3:
-                    message.change = {
-                        oneofKind: "renameTo",
-                        renameTo: reader.string()
-                    };
-                    break;
-                case /* bool make_default */ 4:
-                    message.change = {
-                        oneofKind: "makeDefault",
-                        makeDefault: reader.bool()
-                    };
-                    break;
-                case /* bool delete_record */ 5:
-                    message.change = {
-                        oneofKind: "deleteRecord",
-                        deleteRecord: reader.bool()
-                    };
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: AppAIConfigRecordEdit, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string config_ref = 1; */
-        if (message.configRef !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.configRef);
-        /* string create_name = 2; */
-        if (message.change.oneofKind === "createName")
-            writer.tag(2, WireType.LengthDelimited).string(message.change.createName);
-        /* string rename_to = 3; */
-        if (message.change.oneofKind === "renameTo")
-            writer.tag(3, WireType.LengthDelimited).string(message.change.renameTo);
-        /* bool make_default = 4; */
-        if (message.change.oneofKind === "makeDefault")
-            writer.tag(4, WireType.Varint).bool(message.change.makeDefault);
-        /* bool delete_record = 5; */
-        if (message.change.oneofKind === "deleteRecord")
-            writer.tag(5, WireType.Varint).bool(message.change.deleteRecord);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.AppAIConfigRecordEdit
- */
-export const AppAIConfigRecordEdit = new AppAIConfigRecordEdit$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class OverwriteAppAIConfigRequest$Type extends MessageType<OverwriteAppAIConfigRequest> {
     constructor() {
         super("nimi.runtime.v1.OverwriteAppAIConfigRequest", [
             { no: 1, name: "config", kind: "message", T: () => AIConfig },
             { no: 2, name: "expected_revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "record", kind: "message", T: () => AppAIConfigRecordEdit }
+            { no: 3, name: "slot_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<OverwriteAppAIConfigRequest>): OverwriteAppAIConfigRequest {
@@ -9202,8 +9202,8 @@ class OverwriteAppAIConfigRequest$Type extends MessageType<OverwriteAppAIConfigR
                 case /* string expected_revision */ 2:
                     message.expectedRevision = reader.string();
                     break;
-                case /* nimi.runtime.v1.AppAIConfigRecordEdit record */ 3:
-                    message.record = AppAIConfigRecordEdit.internalBinaryRead(reader, reader.uint32(), options, message.record);
+                case /* optional string slot_id */ 3:
+                    message.slotId = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -9223,9 +9223,9 @@ class OverwriteAppAIConfigRequest$Type extends MessageType<OverwriteAppAIConfigR
         /* string expected_revision = 2; */
         if (message.expectedRevision !== "")
             writer.tag(2, WireType.LengthDelimited).string(message.expectedRevision);
-        /* nimi.runtime.v1.AppAIConfigRecordEdit record = 3; */
-        if (message.record)
-            AppAIConfigRecordEdit.internalBinaryWrite(message.record, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* optional string slot_id = 3; */
+        if (message.slotId !== undefined)
+            writer.tag(3, WireType.LengthDelimited).string(message.slotId);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -9313,6 +9313,303 @@ class OverwriteAppAIConfigResponse$Type extends MessageType<OverwriteAppAIConfig
  * @generated MessageType for protobuf message nimi.runtime.v1.OverwriteAppAIConfigResponse
  */
 export const OverwriteAppAIConfigResponse = new OverwriteAppAIConfigResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SeedSlotSpec$Type extends MessageType<SeedSlotSpec> {
+    constructor() {
+        super("nimi.runtime.v1.SeedSlotSpec", [
+            { no: 1, name: "slot_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "capability_contracts", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "route_policy", kind: "enum", T: () => ["nimi.runtime.v1.RoutePolicyConstraint", RoutePolicyConstraint, "ROUTE_POLICY_CONSTRAINT_"] }
+        ]);
+    }
+    create(value?: PartialMessage<SeedSlotSpec>): SeedSlotSpec {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.slotId = "";
+        message.capabilityContracts = [];
+        message.routePolicy = 0;
+        if (value !== undefined)
+            reflectionMergePartial<SeedSlotSpec>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SeedSlotSpec): SeedSlotSpec {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string slot_id */ 1:
+                    message.slotId = reader.string();
+                    break;
+                case /* repeated string capability_contracts */ 2:
+                    message.capabilityContracts.push(reader.string());
+                    break;
+                case /* nimi.runtime.v1.RoutePolicyConstraint route_policy */ 3:
+                    message.routePolicy = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SeedSlotSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string slot_id = 1; */
+        if (message.slotId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.slotId);
+        /* repeated string capability_contracts = 2; */
+        for (let i = 0; i < message.capabilityContracts.length; i++)
+            writer.tag(2, WireType.LengthDelimited).string(message.capabilityContracts[i]);
+        /* nimi.runtime.v1.RoutePolicyConstraint route_policy = 3; */
+        if (message.routePolicy !== 0)
+            writer.tag(3, WireType.Varint).int32(message.routePolicy);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SeedSlotSpec
+ */
+export const SeedSlotSpec = new SeedSlotSpec$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SeedAppAIConfigFromAccountDefaultRequest$Type extends MessageType<SeedAppAIConfigFromAccountDefaultRequest> {
+    constructor() {
+        super("nimi.runtime.v1.SeedAppAIConfigFromAccountDefaultRequest", [
+            { no: 1, name: "slots", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => SeedSlotSpec },
+            { no: 2, name: "owner", kind: "message", T: () => AIConfigOwner }
+        ]);
+    }
+    create(value?: PartialMessage<SeedAppAIConfigFromAccountDefaultRequest>): SeedAppAIConfigFromAccountDefaultRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.slots = [];
+        if (value !== undefined)
+            reflectionMergePartial<SeedAppAIConfigFromAccountDefaultRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SeedAppAIConfigFromAccountDefaultRequest): SeedAppAIConfigFromAccountDefaultRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.SeedSlotSpec slots */ 1:
+                    message.slots.push(SeedSlotSpec.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* nimi.runtime.v1.AIConfigOwner owner */ 2:
+                    message.owner = AIConfigOwner.internalBinaryRead(reader, reader.uint32(), options, message.owner);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SeedAppAIConfigFromAccountDefaultRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.SeedSlotSpec slots = 1; */
+        for (let i = 0; i < message.slots.length; i++)
+            SeedSlotSpec.internalBinaryWrite(message.slots[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AIConfigOwner owner = 2; */
+        if (message.owner)
+            AIConfigOwner.internalBinaryWrite(message.owner, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SeedAppAIConfigFromAccountDefaultRequest
+ */
+export const SeedAppAIConfigFromAccountDefaultRequest = new SeedAppAIConfigFromAccountDefaultRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SeedAppAIConfigFromAccountDefaultResponse$Type extends MessageType<SeedAppAIConfigFromAccountDefaultResponse> {
+    constructor() {
+        super("nimi.runtime.v1.SeedAppAIConfigFromAccountDefaultResponse", [
+            { no: 1, name: "seeded_slots", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "missing_slots", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<SeedAppAIConfigFromAccountDefaultResponse>): SeedAppAIConfigFromAccountDefaultResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.seededSlots = [];
+        message.missingSlots = [];
+        if (value !== undefined)
+            reflectionMergePartial<SeedAppAIConfigFromAccountDefaultResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SeedAppAIConfigFromAccountDefaultResponse): SeedAppAIConfigFromAccountDefaultResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated string seeded_slots */ 1:
+                    message.seededSlots.push(reader.string());
+                    break;
+                case /* repeated string missing_slots */ 2:
+                    message.missingSlots.push(reader.string());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SeedAppAIConfigFromAccountDefaultResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated string seeded_slots = 1; */
+        for (let i = 0; i < message.seededSlots.length; i++)
+            writer.tag(1, WireType.LengthDelimited).string(message.seededSlots[i]);
+        /* repeated string missing_slots = 2; */
+        for (let i = 0; i < message.missingSlots.length; i++)
+            writer.tag(2, WireType.LengthDelimited).string(message.missingSlots[i]);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SeedAppAIConfigFromAccountDefaultResponse
+ */
+export const SeedAppAIConfigFromAccountDefaultResponse = new SeedAppAIConfigFromAccountDefaultResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class DeleteAppAIConfigSlotRequest$Type extends MessageType<DeleteAppAIConfigSlotRequest> {
+    constructor() {
+        super("nimi.runtime.v1.DeleteAppAIConfigSlotRequest", [
+            { no: 1, name: "owner", kind: "message", T: () => AIConfigOwner },
+            { no: 2, name: "slot_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "expected_revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<DeleteAppAIConfigSlotRequest>): DeleteAppAIConfigSlotRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.slotId = "";
+        message.expectedRevision = "";
+        if (value !== undefined)
+            reflectionMergePartial<DeleteAppAIConfigSlotRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DeleteAppAIConfigSlotRequest): DeleteAppAIConfigSlotRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.AIConfigOwner owner */ 1:
+                    message.owner = AIConfigOwner.internalBinaryRead(reader, reader.uint32(), options, message.owner);
+                    break;
+                case /* string slot_id */ 2:
+                    message.slotId = reader.string();
+                    break;
+                case /* string expected_revision */ 3:
+                    message.expectedRevision = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DeleteAppAIConfigSlotRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.AIConfigOwner owner = 1; */
+        if (message.owner)
+            AIConfigOwner.internalBinaryWrite(message.owner, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* string slot_id = 2; */
+        if (message.slotId !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.slotId);
+        /* string expected_revision = 3; */
+        if (message.expectedRevision !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.expectedRevision);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.DeleteAppAIConfigSlotRequest
+ */
+export const DeleteAppAIConfigSlotRequest = new DeleteAppAIConfigSlotRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class DeleteAppAIConfigSlotResponse$Type extends MessageType<DeleteAppAIConfigSlotResponse> {
+    constructor() {
+        super("nimi.runtime.v1.DeleteAppAIConfigSlotResponse", [
+            { no: 1, name: "deleted", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 2, name: "revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
+        ]);
+    }
+    create(value?: PartialMessage<DeleteAppAIConfigSlotResponse>): DeleteAppAIConfigSlotResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.deleted = false;
+        message.revision = "";
+        message.reasonCode = 0;
+        if (value !== undefined)
+            reflectionMergePartial<DeleteAppAIConfigSlotResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DeleteAppAIConfigSlotResponse): DeleteAppAIConfigSlotResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* bool deleted */ 1:
+                    message.deleted = reader.bool();
+                    break;
+                case /* string revision */ 2:
+                    message.revision = reader.string();
+                    break;
+                case /* nimi.runtime.v1.ReasonCode reason_code */ 3:
+                    message.reasonCode = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: DeleteAppAIConfigSlotResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* bool deleted = 1; */
+        if (message.deleted !== false)
+            writer.tag(1, WireType.Varint).bool(message.deleted);
+        /* string revision = 2; */
+        if (message.revision !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.revision);
+        /* nimi.runtime.v1.ReasonCode reason_code = 3; */
+        if (message.reasonCode !== 0)
+            writer.tag(3, WireType.Varint).int32(message.reasonCode);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.DeleteAppAIConfigSlotResponse
+ */
+export const DeleteAppAIConfigSlotResponse = new DeleteAppAIConfigSlotResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class LoadoutRecipeCustodyDescriptor$Type extends MessageType<LoadoutRecipeCustodyDescriptor> {
     constructor() {

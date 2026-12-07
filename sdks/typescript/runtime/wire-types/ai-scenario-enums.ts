@@ -507,6 +507,23 @@ export enum RemoteAccessConnectionState {
   UNAVAILABLE = 4,
 }
 
+export enum RemoteAppWakeOutcome {
+  UNSPECIFIED = 0,
+  LAUNCHED = 1,
+  ALREADY_RUNNING = 2,
+  LAUNCH_FAILED = 3,
+  REJECTED = 4,
+}
+
+export enum RemoteAppWakeStatus {
+  UNSPECIFIED = 0,
+  READY = 1,
+  WAKE_DISABLED = 2,
+  DESKTOP_HOME_UNAVAILABLE = 3,
+  LAUNCH_FAILED = 4,
+  TIMED_OUT = 5,
+}
+
 export enum RemoteSourceAccessState {
   UNSPECIFIED = 0,
   PENDING = 1,
@@ -529,6 +546,43 @@ export enum RemoteTransportFrameKind {
   CLIENT_STREAM_CREDIT = 10,
 }
 
+export enum RemoteTunnelFrameKind {
+  UNSPECIFIED = 0,
+  OPEN = 1,
+  RESPONSE_HEAD = 2,
+  DATA = 3,
+  CREDIT = 4,
+  RESET = 5,
+  GOAWAY = 6,
+}
+
+export enum RemoteTunnelResetCode {
+  UNSPECIFIED = 0,
+  CANCELLED = 1,
+  ROUTE_FORBIDDEN = 2,
+  BACKEND_UNAVAILABLE = 3,
+  HOST_DISCONNECTED = 4,
+  SOURCE_PAUSED = 5,
+  FLOW_CONTROL_VIOLATION = 6,
+  PAYLOAD_TOO_LARGE = 7,
+  PROTOCOL_ERROR = 8,
+}
+
+export enum RemoteTunnelStreamKind {
+  UNSPECIFIED = 0,
+  HTTP = 1,
+  WEBSOCKET = 2,
+}
+
+export enum RemoteTunnelWebSocketOpcode {
+  UNSPECIFIED = 0,
+  TEXT = 1,
+  BINARY = 2,
+  PING = 3,
+  PONG = 4,
+  CLOSE = 5,
+}
+
 export enum ResponseFormatKind {
   UNSPECIFIED = 0,
   TEXT = 1,
@@ -548,6 +602,11 @@ export enum RoutePolicy {
   LOCAL = 1,
   CLOUD = 2,
   EXTERNAL = 3,
+}
+
+export enum RoutePolicyConstraint {
+  UNSPECIFIED = 0,
+  LOCAL_ONLY = 1,
 }
 
 export enum RuntimeServiceMode {

@@ -975,6 +975,14 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "CancelScenarioJobResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot",
+    "service": "RuntimeAiService",
+    "method": "DeleteAppAIConfigSlot",
+    "kind": "unary",
+    "requestType": "DeleteAppAIConfigSlotRequest",
+    "responseType": "DeleteAppAIConfigSlotResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.RuntimeAiService/DeleteLocalAppVoiceAsset",
     "service": "RuntimeAiService",
     "method": "DeleteLocalAppVoiceAsset",
@@ -1005,14 +1013,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "ExecuteScenarioRequest",
     "responseType": "ExecuteScenarioResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate",
-    "service": "RuntimeAiService",
-    "method": "GenerateLocalAppTextCandidate",
-    "kind": "unary",
-    "requestType": "GenerateLocalAppTextCandidateRequest",
-    "responseType": "GenerateLocalAppTextCandidateResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig",
@@ -1087,14 +1087,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "ListPresetVoicesResponse"
   },
   {
-    "methodId": "/nimi.runtime.v1.RuntimeAiService/ListScenarioProfiles",
-    "service": "RuntimeAiService",
-    "method": "ListScenarioProfiles",
-    "kind": "unary",
-    "requestType": "ListScenarioProfilesRequest",
-    "responseType": "ListScenarioProfilesResponse"
-  },
-  {
     "methodId": "/nimi.runtime.v1.RuntimeAiService/ListVoiceAssets",
     "service": "RuntimeAiService",
     "method": "ListVoiceAssets",
@@ -1125,6 +1117,14 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "ReadLocalAppArtifactRequest",
     "responseType": "ReadLocalAppArtifactResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault",
+    "service": "RuntimeAiService",
+    "method": "SeedAppAIConfigFromAccountDefault",
+    "kind": "unary",
+    "requestType": "SeedAppAIConfigFromAccountDefaultRequest",
+    "responseType": "SeedAppAIConfigFromAccountDefaultResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn",
@@ -1703,14 +1703,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "OpenDesktopSessionResponse"
   },
   {
-    "methodId": "/nimi.runtime.v1.RuntimeAuthService/OpenExternalPrincipalSession",
-    "service": "RuntimeAuthService",
-    "method": "OpenExternalPrincipalSession",
-    "kind": "unary",
-    "requestType": "OpenExternalPrincipalSessionRequest",
-    "responseType": "OpenExternalPrincipalSessionResponse"
-  },
-  {
     "methodId": "/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession",
     "service": "RuntimeAuthService",
     "method": "OpenLocalAppSession",
@@ -1727,28 +1719,12 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "OpenLocalAppSessionResponse"
   },
   {
-    "methodId": "/nimi.runtime.v1.RuntimeAuthService/RegisterExternalPrincipal",
-    "service": "RuntimeAuthService",
-    "method": "RegisterExternalPrincipal",
-    "kind": "unary",
-    "requestType": "RegisterExternalPrincipalRequest",
-    "responseType": "RegisterExternalPrincipalResponse"
-  },
-  {
     "methodId": "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession",
     "service": "RuntimeAuthService",
     "method": "RenewLocalAppSession",
     "kind": "unary",
     "requestType": "RenewLocalAppSessionRequest",
     "responseType": "OpenLocalAppSessionResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeAuthService/RevokeExternalPrincipalSession",
-    "service": "RuntimeAuthService",
-    "method": "RevokeExternalPrincipalSession",
-    "kind": "unary",
-    "requestType": "RevokeExternalPrincipalSessionRequest",
-    "responseType": "Ack"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeAuthService/WaitLocalAppSessionEnd",
@@ -2631,12 +2607,52 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "GetRemoteAccessStateResponse"
   },
   {
+    "methodId": "/nimi.runtime.v1.RuntimeRemoteAccessService/GetRemoteAppTunnelStatus",
+    "service": "RuntimeRemoteAccessService",
+    "method": "GetRemoteAppTunnelStatus",
+    "kind": "unary",
+    "requestType": "GetRemoteAppTunnelStatusRequest",
+    "responseType": "GetRemoteAppTunnelStatusResponse"
+  },
+  {
     "methodId": "/nimi.runtime.v1.RuntimeRemoteAccessService/RejectRemoteSource",
     "service": "RuntimeRemoteAccessService",
     "method": "RejectRemoteSource",
     "kind": "unary",
     "requestType": "RejectRemoteSourceRequest",
     "responseType": "RejectRemoteSourceResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeRemoteAccessService/ReportRemoteAppWakeResult",
+    "service": "RuntimeRemoteAccessService",
+    "method": "ReportRemoteAppWakeResult",
+    "kind": "unary",
+    "requestType": "ReportRemoteAppWakeResultRequest",
+    "responseType": "ReportRemoteAppWakeResultResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeRemoteAccessService/RequestRemoteAppWake",
+    "service": "RuntimeRemoteAccessService",
+    "method": "RequestRemoteAppWake",
+    "kind": "unary",
+    "requestType": "RequestRemoteAppWakeRequest",
+    "responseType": "RequestRemoteAppWakeResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeRemoteAccessService/ServeLocalAppTunnel",
+    "service": "RuntimeRemoteAccessService",
+    "method": "ServeLocalAppTunnel",
+    "kind": "bidi_stream",
+    "requestType": "ServeLocalAppTunnelRequest",
+    "responseType": "ServeLocalAppTunnelResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeRemoteAccessService/SetInstalledAppRemoteWakePolicy",
+    "service": "RuntimeRemoteAccessService",
+    "method": "SetInstalledAppRemoteWakePolicy",
+    "kind": "unary",
+    "requestType": "SetInstalledAppRemoteWakePolicyRequest",
+    "responseType": "SetInstalledAppRemoteWakePolicyResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteAccessEnabled",
@@ -2653,6 +2669,14 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "SetRemoteSourcePausedRequest",
     "responseType": "SetRemoteSourcePausedResponse"
+  },
+  {
+    "methodId": "/nimi.runtime.v1.RuntimeRemoteAccessService/SubscribeRemoteAppWakeRequests",
+    "service": "RuntimeRemoteAccessService",
+    "method": "SubscribeRemoteAppWakeRequests",
+    "kind": "server_stream",
+    "requestType": "SubscribeRemoteAppWakeRequestsRequest",
+    "responseType": "SubscribeRemoteAppWakeRequestsResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeServiceControlService/GetRuntimeServiceState",

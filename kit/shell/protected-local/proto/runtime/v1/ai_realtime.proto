@@ -39,6 +39,8 @@ message OpenRealtimeSessionRequest {
   AiRealtimeTurnDetectionMode turn_detection = 3;
   string initial_instruction = 4;
   AiRealtimeInteractionMode interaction_mode = 5;
+  AppAIConfigSelection selection = 6;
+  RoutePolicyConstraint route_policy = 7;
 }
 
 message OpenRealtimeSessionResponse {

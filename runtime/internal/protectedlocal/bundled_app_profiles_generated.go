@@ -55,7 +55,9 @@ func BundledAppMethod(appID, marker, methodID string) (BundledAppMethodProfile, 
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
 		case "/nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
-		case "/nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate":
+		case "/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault":
+			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
+		case "/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodUnary, Capability: "runtime.consume"}, true
 		case "/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn":
 			return BundledAppMethodProfile{AppID: "nimi.avatar", ProfileID: "bundled_avatar_v1", Kind: FirstPartyMethodServerStream, Capability: "runtime.consume"}, true

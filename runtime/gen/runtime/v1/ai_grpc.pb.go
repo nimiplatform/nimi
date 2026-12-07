@@ -237,7 +237,8 @@ const (
 	RuntimeAiService_GetAppAIConfig_FullMethodName                     = "/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig"
 	RuntimeAiService_OverwriteAppAIConfig_FullMethodName               = "/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig"
 	RuntimeAiService_ListAppAIConfigOptions_FullMethodName             = "/nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions"
-	RuntimeAiService_GenerateLocalAppTextCandidate_FullMethodName      = "/nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate"
+	RuntimeAiService_SeedAppAIConfigFromAccountDefault_FullMethodName  = "/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault"
+	RuntimeAiService_DeleteAppAIConfigSlot_FullMethodName              = "/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot"
 	RuntimeAiService_ExecuteLocalAppScenario_FullMethodName            = "/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario"
 	RuntimeAiService_SubmitLocalAppScenarioJob_FullMethodName          = "/nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob"
 	RuntimeAiService_GetLocalAppScenarioJob_FullMethodName             = "/nimi.runtime.v1.RuntimeAiService/GetLocalAppScenarioJob"
@@ -255,7 +256,6 @@ const (
 	RuntimeAiService_CancelScenarioJob_FullMethodName                  = "/nimi.runtime.v1.RuntimeAiService/CancelScenarioJob"
 	RuntimeAiService_SubscribeScenarioJobEvents_FullMethodName         = "/nimi.runtime.v1.RuntimeAiService/SubscribeScenarioJobEvents"
 	RuntimeAiService_GetScenarioArtifacts_FullMethodName               = "/nimi.runtime.v1.RuntimeAiService/GetScenarioArtifacts"
-	RuntimeAiService_ListScenarioProfiles_FullMethodName               = "/nimi.runtime.v1.RuntimeAiService/ListScenarioProfiles"
 	RuntimeAiService_GetVoiceAsset_FullMethodName                      = "/nimi.runtime.v1.RuntimeAiService/GetVoiceAsset"
 	RuntimeAiService_ListVoiceAssets_FullMethodName                    = "/nimi.runtime.v1.RuntimeAiService/ListVoiceAssets"
 	RuntimeAiService_DeleteVoiceAsset_FullMethodName                   = "/nimi.runtime.v1.RuntimeAiService/DeleteVoiceAsset"
@@ -272,7 +272,8 @@ type RuntimeAiServiceClient interface {
 	GetAppAIConfig(ctx context.Context, in *GetAppAIConfigRequest, opts ...grpc.CallOption) (*GetAppAIConfigResponse, error)
 	OverwriteAppAIConfig(ctx context.Context, in *OverwriteAppAIConfigRequest, opts ...grpc.CallOption) (*OverwriteAppAIConfigResponse, error)
 	ListAppAIConfigOptions(ctx context.Context, in *ListAppAIConfigOptionsRequest, opts ...grpc.CallOption) (*ListAppAIConfigOptionsResponse, error)
-	GenerateLocalAppTextCandidate(ctx context.Context, in *GenerateLocalAppTextCandidateRequest, opts ...grpc.CallOption) (*GenerateLocalAppTextCandidateResponse, error)
+	SeedAppAIConfigFromAccountDefault(ctx context.Context, in *SeedAppAIConfigFromAccountDefaultRequest, opts ...grpc.CallOption) (*SeedAppAIConfigFromAccountDefaultResponse, error)
+	DeleteAppAIConfigSlot(ctx context.Context, in *DeleteAppAIConfigSlotRequest, opts ...grpc.CallOption) (*DeleteAppAIConfigSlotResponse, error)
 	ExecuteLocalAppScenario(ctx context.Context, in *ExecuteLocalAppScenarioRequest, opts ...grpc.CallOption) (*ExecuteLocalAppScenarioResponse, error)
 	SubmitLocalAppScenarioJob(ctx context.Context, in *SubmitLocalAppScenarioJobRequest, opts ...grpc.CallOption) (*SubmitLocalAppScenarioJobResponse, error)
 	GetLocalAppScenarioJob(ctx context.Context, in *GetLocalAppScenarioJobRequest, opts ...grpc.CallOption) (*GetLocalAppScenarioJobResponse, error)
@@ -290,7 +291,6 @@ type RuntimeAiServiceClient interface {
 	CancelScenarioJob(ctx context.Context, in *CancelScenarioJobRequest, opts ...grpc.CallOption) (*CancelScenarioJobResponse, error)
 	SubscribeScenarioJobEvents(ctx context.Context, in *SubscribeScenarioJobEventsRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[ScenarioJobEvent], error)
 	GetScenarioArtifacts(ctx context.Context, in *GetScenarioArtifactsRequest, opts ...grpc.CallOption) (*GetScenarioArtifactsResponse, error)
-	ListScenarioProfiles(ctx context.Context, in *ListScenarioProfilesRequest, opts ...grpc.CallOption) (*ListScenarioProfilesResponse, error)
 	GetVoiceAsset(ctx context.Context, in *GetVoiceAssetRequest, opts ...grpc.CallOption) (*GetVoiceAssetResponse, error)
 	ListVoiceAssets(ctx context.Context, in *ListVoiceAssetsRequest, opts ...grpc.CallOption) (*ListVoiceAssetsResponse, error)
 	DeleteVoiceAsset(ctx context.Context, in *DeleteVoiceAssetRequest, opts ...grpc.CallOption) (*DeleteVoiceAssetResponse, error)
@@ -348,10 +348,20 @@ func (c *runtimeAiServiceClient) ListAppAIConfigOptions(ctx context.Context, in 
 	return out, nil
 }
 
-func (c *runtimeAiServiceClient) GenerateLocalAppTextCandidate(ctx context.Context, in *GenerateLocalAppTextCandidateRequest, opts ...grpc.CallOption) (*GenerateLocalAppTextCandidateResponse, error) {
+func (c *runtimeAiServiceClient) SeedAppAIConfigFromAccountDefault(ctx context.Context, in *SeedAppAIConfigFromAccountDefaultRequest, opts ...grpc.CallOption) (*SeedAppAIConfigFromAccountDefaultResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(GenerateLocalAppTextCandidateResponse)
-	err := c.cc.Invoke(ctx, RuntimeAiService_GenerateLocalAppTextCandidate_FullMethodName, in, out, cOpts...)
+	out := new(SeedAppAIConfigFromAccountDefaultResponse)
+	err := c.cc.Invoke(ctx, RuntimeAiService_SeedAppAIConfigFromAccountDefault_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *runtimeAiServiceClient) DeleteAppAIConfigSlot(ctx context.Context, in *DeleteAppAIConfigSlotRequest, opts ...grpc.CallOption) (*DeleteAppAIConfigSlotResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DeleteAppAIConfigSlotResponse)
+	err := c.cc.Invoke(ctx, RuntimeAiService_DeleteAppAIConfigSlot_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -564,16 +574,6 @@ func (c *runtimeAiServiceClient) GetScenarioArtifacts(ctx context.Context, in *G
 	return out, nil
 }
 
-func (c *runtimeAiServiceClient) ListScenarioProfiles(ctx context.Context, in *ListScenarioProfilesRequest, opts ...grpc.CallOption) (*ListScenarioProfilesResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ListScenarioProfilesResponse)
-	err := c.cc.Invoke(ctx, RuntimeAiService_ListScenarioProfiles_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *runtimeAiServiceClient) GetVoiceAsset(ctx context.Context, in *GetVoiceAssetRequest, opts ...grpc.CallOption) (*GetVoiceAssetResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetVoiceAssetResponse)
@@ -645,7 +645,8 @@ type RuntimeAiServiceServer interface {
 	GetAppAIConfig(context.Context, *GetAppAIConfigRequest) (*GetAppAIConfigResponse, error)
 	OverwriteAppAIConfig(context.Context, *OverwriteAppAIConfigRequest) (*OverwriteAppAIConfigResponse, error)
 	ListAppAIConfigOptions(context.Context, *ListAppAIConfigOptionsRequest) (*ListAppAIConfigOptionsResponse, error)
-	GenerateLocalAppTextCandidate(context.Context, *GenerateLocalAppTextCandidateRequest) (*GenerateLocalAppTextCandidateResponse, error)
+	SeedAppAIConfigFromAccountDefault(context.Context, *SeedAppAIConfigFromAccountDefaultRequest) (*SeedAppAIConfigFromAccountDefaultResponse, error)
+	DeleteAppAIConfigSlot(context.Context, *DeleteAppAIConfigSlotRequest) (*DeleteAppAIConfigSlotResponse, error)
 	ExecuteLocalAppScenario(context.Context, *ExecuteLocalAppScenarioRequest) (*ExecuteLocalAppScenarioResponse, error)
 	SubmitLocalAppScenarioJob(context.Context, *SubmitLocalAppScenarioJobRequest) (*SubmitLocalAppScenarioJobResponse, error)
 	GetLocalAppScenarioJob(context.Context, *GetLocalAppScenarioJobRequest) (*GetLocalAppScenarioJobResponse, error)
@@ -663,7 +664,6 @@ type RuntimeAiServiceServer interface {
 	CancelScenarioJob(context.Context, *CancelScenarioJobRequest) (*CancelScenarioJobResponse, error)
 	SubscribeScenarioJobEvents(*SubscribeScenarioJobEventsRequest, grpc.ServerStreamingServer[ScenarioJobEvent]) error
 	GetScenarioArtifacts(context.Context, *GetScenarioArtifactsRequest) (*GetScenarioArtifactsResponse, error)
-	ListScenarioProfiles(context.Context, *ListScenarioProfilesRequest) (*ListScenarioProfilesResponse, error)
 	GetVoiceAsset(context.Context, *GetVoiceAssetRequest) (*GetVoiceAssetResponse, error)
 	ListVoiceAssets(context.Context, *ListVoiceAssetsRequest) (*ListVoiceAssetsResponse, error)
 	DeleteVoiceAsset(context.Context, *DeleteVoiceAssetRequest) (*DeleteVoiceAssetResponse, error)
@@ -692,8 +692,11 @@ func (UnimplementedRuntimeAiServiceServer) OverwriteAppAIConfig(context.Context,
 func (UnimplementedRuntimeAiServiceServer) ListAppAIConfigOptions(context.Context, *ListAppAIConfigOptionsRequest) (*ListAppAIConfigOptionsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListAppAIConfigOptions not implemented")
 }
-func (UnimplementedRuntimeAiServiceServer) GenerateLocalAppTextCandidate(context.Context, *GenerateLocalAppTextCandidateRequest) (*GenerateLocalAppTextCandidateResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method GenerateLocalAppTextCandidate not implemented")
+func (UnimplementedRuntimeAiServiceServer) SeedAppAIConfigFromAccountDefault(context.Context, *SeedAppAIConfigFromAccountDefaultRequest) (*SeedAppAIConfigFromAccountDefaultResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method SeedAppAIConfigFromAccountDefault not implemented")
+}
+func (UnimplementedRuntimeAiServiceServer) DeleteAppAIConfigSlot(context.Context, *DeleteAppAIConfigSlotRequest) (*DeleteAppAIConfigSlotResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method DeleteAppAIConfigSlot not implemented")
 }
 func (UnimplementedRuntimeAiServiceServer) ExecuteLocalAppScenario(context.Context, *ExecuteLocalAppScenarioRequest) (*ExecuteLocalAppScenarioResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ExecuteLocalAppScenario not implemented")
@@ -745,9 +748,6 @@ func (UnimplementedRuntimeAiServiceServer) SubscribeScenarioJobEvents(*Subscribe
 }
 func (UnimplementedRuntimeAiServiceServer) GetScenarioArtifacts(context.Context, *GetScenarioArtifactsRequest) (*GetScenarioArtifactsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetScenarioArtifacts not implemented")
-}
-func (UnimplementedRuntimeAiServiceServer) ListScenarioProfiles(context.Context, *ListScenarioProfilesRequest) (*ListScenarioProfilesResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method ListScenarioProfiles not implemented")
 }
 func (UnimplementedRuntimeAiServiceServer) GetVoiceAsset(context.Context, *GetVoiceAssetRequest) (*GetVoiceAssetResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetVoiceAsset not implemented")
@@ -859,20 +859,38 @@ func _RuntimeAiService_ListAppAIConfigOptions_Handler(srv interface{}, ctx conte
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RuntimeAiService_GenerateLocalAppTextCandidate_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(GenerateLocalAppTextCandidateRequest)
+func _RuntimeAiService_SeedAppAIConfigFromAccountDefault_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SeedAppAIConfigFromAccountDefaultRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(RuntimeAiServiceServer).GenerateLocalAppTextCandidate(ctx, in)
+		return srv.(RuntimeAiServiceServer).SeedAppAIConfigFromAccountDefault(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: RuntimeAiService_GenerateLocalAppTextCandidate_FullMethodName,
+		FullMethod: RuntimeAiService_SeedAppAIConfigFromAccountDefault_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAiServiceServer).GenerateLocalAppTextCandidate(ctx, req.(*GenerateLocalAppTextCandidateRequest))
+		return srv.(RuntimeAiServiceServer).SeedAppAIConfigFromAccountDefault(ctx, req.(*SeedAppAIConfigFromAccountDefaultRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RuntimeAiService_DeleteAppAIConfigSlot_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteAppAIConfigSlotRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RuntimeAiServiceServer).DeleteAppAIConfigSlot(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RuntimeAiService_DeleteAppAIConfigSlot_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RuntimeAiServiceServer).DeleteAppAIConfigSlot(ctx, req.(*DeleteAppAIConfigSlotRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -1155,24 +1173,6 @@ func _RuntimeAiService_GetScenarioArtifacts_Handler(srv interface{}, ctx context
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RuntimeAiService_ListScenarioProfiles_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ListScenarioProfilesRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAiServiceServer).ListScenarioProfiles(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAiService_ListScenarioProfiles_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAiServiceServer).ListScenarioProfiles(ctx, req.(*ListScenarioProfilesRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _RuntimeAiService_GetVoiceAsset_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetVoiceAssetRequest)
 	if err := dec(in); err != nil {
@@ -1294,8 +1294,12 @@ var RuntimeAiService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RuntimeAiService_ListAppAIConfigOptions_Handler,
 		},
 		{
-			MethodName: "GenerateLocalAppTextCandidate",
-			Handler:    _RuntimeAiService_GenerateLocalAppTextCandidate_Handler,
+			MethodName: "SeedAppAIConfigFromAccountDefault",
+			Handler:    _RuntimeAiService_SeedAppAIConfigFromAccountDefault_Handler,
+		},
+		{
+			MethodName: "DeleteAppAIConfigSlot",
+			Handler:    _RuntimeAiService_DeleteAppAIConfigSlot_Handler,
 		},
 		{
 			MethodName: "ExecuteLocalAppScenario",
@@ -1348,10 +1352,6 @@ var RuntimeAiService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetScenarioArtifacts",
 			Handler:    _RuntimeAiService_GetScenarioArtifacts_Handler,
-		},
-		{
-			MethodName: "ListScenarioProfiles",
-			Handler:    _RuntimeAiService_ListScenarioProfiles_Handler,
 		},
 		{
 			MethodName: "GetVoiceAsset",

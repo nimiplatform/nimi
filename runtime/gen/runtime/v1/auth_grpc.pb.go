@@ -19,14 +19,11 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	RuntimeAuthService_OpenDesktopSession_FullMethodName             = "/nimi.runtime.v1.RuntimeAuthService/OpenDesktopSession"
-	RuntimeAuthService_OpenLocalAppSession_FullMethodName            = "/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession"
-	RuntimeAuthService_RenewLocalAppSession_FullMethodName           = "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession"
-	RuntimeAuthService_RebindLocalAppSession_FullMethodName          = "/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession"
-	RuntimeAuthService_WaitLocalAppSessionEnd_FullMethodName         = "/nimi.runtime.v1.RuntimeAuthService/WaitLocalAppSessionEnd"
-	RuntimeAuthService_RegisterExternalPrincipal_FullMethodName      = "/nimi.runtime.v1.RuntimeAuthService/RegisterExternalPrincipal"
-	RuntimeAuthService_OpenExternalPrincipalSession_FullMethodName   = "/nimi.runtime.v1.RuntimeAuthService/OpenExternalPrincipalSession"
-	RuntimeAuthService_RevokeExternalPrincipalSession_FullMethodName = "/nimi.runtime.v1.RuntimeAuthService/RevokeExternalPrincipalSession"
+	RuntimeAuthService_OpenDesktopSession_FullMethodName     = "/nimi.runtime.v1.RuntimeAuthService/OpenDesktopSession"
+	RuntimeAuthService_OpenLocalAppSession_FullMethodName    = "/nimi.runtime.v1.RuntimeAuthService/OpenLocalAppSession"
+	RuntimeAuthService_RenewLocalAppSession_FullMethodName   = "/nimi.runtime.v1.RuntimeAuthService/RenewLocalAppSession"
+	RuntimeAuthService_RebindLocalAppSession_FullMethodName  = "/nimi.runtime.v1.RuntimeAuthService/RebindLocalAppSession"
+	RuntimeAuthService_WaitLocalAppSessionEnd_FullMethodName = "/nimi.runtime.v1.RuntimeAuthService/WaitLocalAppSessionEnd"
 )
 
 // RuntimeAuthServiceClient is the client API for RuntimeAuthService service.
@@ -38,9 +35,6 @@ type RuntimeAuthServiceClient interface {
 	RenewLocalAppSession(ctx context.Context, in *RenewLocalAppSessionRequest, opts ...grpc.CallOption) (*OpenLocalAppSessionResponse, error)
 	RebindLocalAppSession(ctx context.Context, in *RebindLocalAppSessionRequest, opts ...grpc.CallOption) (*OpenLocalAppSessionResponse, error)
 	WaitLocalAppSessionEnd(ctx context.Context, in *WaitLocalAppSessionEndRequest, opts ...grpc.CallOption) (*WaitLocalAppSessionEndResponse, error)
-	RegisterExternalPrincipal(ctx context.Context, in *RegisterExternalPrincipalRequest, opts ...grpc.CallOption) (*RegisterExternalPrincipalResponse, error)
-	OpenExternalPrincipalSession(ctx context.Context, in *OpenExternalPrincipalSessionRequest, opts ...grpc.CallOption) (*OpenExternalPrincipalSessionResponse, error)
-	RevokeExternalPrincipalSession(ctx context.Context, in *RevokeExternalPrincipalSessionRequest, opts ...grpc.CallOption) (*Ack, error)
 }
 
 type runtimeAuthServiceClient struct {
@@ -101,36 +95,6 @@ func (c *runtimeAuthServiceClient) WaitLocalAppSessionEnd(ctx context.Context, i
 	return out, nil
 }
 
-func (c *runtimeAuthServiceClient) RegisterExternalPrincipal(ctx context.Context, in *RegisterExternalPrincipalRequest, opts ...grpc.CallOption) (*RegisterExternalPrincipalResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(RegisterExternalPrincipalResponse)
-	err := c.cc.Invoke(ctx, RuntimeAuthService_RegisterExternalPrincipal_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeAuthServiceClient) OpenExternalPrincipalSession(ctx context.Context, in *OpenExternalPrincipalSessionRequest, opts ...grpc.CallOption) (*OpenExternalPrincipalSessionResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(OpenExternalPrincipalSessionResponse)
-	err := c.cc.Invoke(ctx, RuntimeAuthService_OpenExternalPrincipalSession_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeAuthServiceClient) RevokeExternalPrincipalSession(ctx context.Context, in *RevokeExternalPrincipalSessionRequest, opts ...grpc.CallOption) (*Ack, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(Ack)
-	err := c.cc.Invoke(ctx, RuntimeAuthService_RevokeExternalPrincipalSession_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // RuntimeAuthServiceServer is the server API for RuntimeAuthService service.
 // All implementations should embed UnimplementedRuntimeAuthServiceServer
 // for forward compatibility.
@@ -140,9 +104,6 @@ type RuntimeAuthServiceServer interface {
 	RenewLocalAppSession(context.Context, *RenewLocalAppSessionRequest) (*OpenLocalAppSessionResponse, error)
 	RebindLocalAppSession(context.Context, *RebindLocalAppSessionRequest) (*OpenLocalAppSessionResponse, error)
 	WaitLocalAppSessionEnd(context.Context, *WaitLocalAppSessionEndRequest) (*WaitLocalAppSessionEndResponse, error)
-	RegisterExternalPrincipal(context.Context, *RegisterExternalPrincipalRequest) (*RegisterExternalPrincipalResponse, error)
-	OpenExternalPrincipalSession(context.Context, *OpenExternalPrincipalSessionRequest) (*OpenExternalPrincipalSessionResponse, error)
-	RevokeExternalPrincipalSession(context.Context, *RevokeExternalPrincipalSessionRequest) (*Ack, error)
 }
 
 // UnimplementedRuntimeAuthServiceServer should be embedded to have
@@ -166,15 +127,6 @@ func (UnimplementedRuntimeAuthServiceServer) RebindLocalAppSession(context.Conte
 }
 func (UnimplementedRuntimeAuthServiceServer) WaitLocalAppSessionEnd(context.Context, *WaitLocalAppSessionEndRequest) (*WaitLocalAppSessionEndResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method WaitLocalAppSessionEnd not implemented")
-}
-func (UnimplementedRuntimeAuthServiceServer) RegisterExternalPrincipal(context.Context, *RegisterExternalPrincipalRequest) (*RegisterExternalPrincipalResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method RegisterExternalPrincipal not implemented")
-}
-func (UnimplementedRuntimeAuthServiceServer) OpenExternalPrincipalSession(context.Context, *OpenExternalPrincipalSessionRequest) (*OpenExternalPrincipalSessionResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method OpenExternalPrincipalSession not implemented")
-}
-func (UnimplementedRuntimeAuthServiceServer) RevokeExternalPrincipalSession(context.Context, *RevokeExternalPrincipalSessionRequest) (*Ack, error) {
-	return nil, status.Error(codes.Unimplemented, "method RevokeExternalPrincipalSession not implemented")
 }
 func (UnimplementedRuntimeAuthServiceServer) testEmbeddedByValue() {}
 
@@ -286,60 +238,6 @@ func _RuntimeAuthService_WaitLocalAppSessionEnd_Handler(srv interface{}, ctx con
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RuntimeAuthService_RegisterExternalPrincipal_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RegisterExternalPrincipalRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAuthServiceServer).RegisterExternalPrincipal(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAuthService_RegisterExternalPrincipal_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAuthServiceServer).RegisterExternalPrincipal(ctx, req.(*RegisterExternalPrincipalRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeAuthService_OpenExternalPrincipalSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(OpenExternalPrincipalSessionRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAuthServiceServer).OpenExternalPrincipalSession(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAuthService_OpenExternalPrincipalSession_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAuthServiceServer).OpenExternalPrincipalSession(ctx, req.(*OpenExternalPrincipalSessionRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeAuthService_RevokeExternalPrincipalSession_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(RevokeExternalPrincipalSessionRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeAuthServiceServer).RevokeExternalPrincipalSession(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeAuthService_RevokeExternalPrincipalSession_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeAuthServiceServer).RevokeExternalPrincipalSession(ctx, req.(*RevokeExternalPrincipalSessionRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // RuntimeAuthService_ServiceDesc is the grpc.ServiceDesc for RuntimeAuthService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -366,18 +264,6 @@ var RuntimeAuthService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "WaitLocalAppSessionEnd",
 			Handler:    _RuntimeAuthService_WaitLocalAppSessionEnd_Handler,
-		},
-		{
-			MethodName: "RegisterExternalPrincipal",
-			Handler:    _RuntimeAuthService_RegisterExternalPrincipal_Handler,
-		},
-		{
-			MethodName: "OpenExternalPrincipalSession",
-			Handler:    _RuntimeAuthService_OpenExternalPrincipalSession_Handler,
-		},
-		{
-			MethodName: "RevokeExternalPrincipalSession",
-			Handler:    _RuntimeAuthService_RevokeExternalPrincipalSession_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

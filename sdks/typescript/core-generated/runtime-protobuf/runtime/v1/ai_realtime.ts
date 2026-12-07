@@ -17,6 +17,8 @@ import { FinishReason } from "./ai";
 import { ReasonCode } from "./common";
 import { Ack } from "./common";
 import { RealtimeControlStatus } from "./realtime_control";
+import { RoutePolicyConstraint } from "./common";
+import { AppAIConfigSelection } from "./ai";
 /**
  * @generated from protobuf message nimi.runtime.v1.AiRealtimeAudioFormat
  */
@@ -66,6 +68,14 @@ export interface OpenRealtimeSessionRequest {
      * @generated from protobuf field: nimi.runtime.v1.AiRealtimeInteractionMode interaction_mode = 5
      */
     interactionMode: AiRealtimeInteractionMode;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AppAIConfigSelection selection = 6
+     */
+    selection?: AppAIConfigSelection;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.RoutePolicyConstraint route_policy = 7
+     */
+    routePolicy: RoutePolicyConstraint;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.OpenRealtimeSessionResponse
@@ -952,7 +962,9 @@ class OpenRealtimeSessionRequest$Type extends MessageType<OpenRealtimeSessionReq
             { no: 2, name: "audio_output_enabled", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
             { no: 3, name: "turn_detection", kind: "enum", T: () => ["nimi.runtime.v1.AiRealtimeTurnDetectionMode", AiRealtimeTurnDetectionMode, "AI_REALTIME_TURN_DETECTION_MODE_"] },
             { no: 4, name: "initial_instruction", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "interaction_mode", kind: "enum", T: () => ["nimi.runtime.v1.AiRealtimeInteractionMode", AiRealtimeInteractionMode, "AI_REALTIME_INTERACTION_MODE_"] }
+            { no: 5, name: "interaction_mode", kind: "enum", T: () => ["nimi.runtime.v1.AiRealtimeInteractionMode", AiRealtimeInteractionMode, "AI_REALTIME_INTERACTION_MODE_"] },
+            { no: 6, name: "selection", kind: "message", T: () => AppAIConfigSelection },
+            { no: 7, name: "route_policy", kind: "enum", T: () => ["nimi.runtime.v1.RoutePolicyConstraint", RoutePolicyConstraint, "ROUTE_POLICY_CONSTRAINT_"] }
         ]);
     }
     create(value?: PartialMessage<OpenRealtimeSessionRequest>): OpenRealtimeSessionRequest {
@@ -961,6 +973,7 @@ class OpenRealtimeSessionRequest$Type extends MessageType<OpenRealtimeSessionReq
         message.turnDetection = 0;
         message.initialInstruction = "";
         message.interactionMode = 0;
+        message.routePolicy = 0;
         if (value !== undefined)
             reflectionMergePartial<OpenRealtimeSessionRequest>(this, message, value);
         return message;
@@ -984,6 +997,12 @@ class OpenRealtimeSessionRequest$Type extends MessageType<OpenRealtimeSessionReq
                     break;
                 case /* nimi.runtime.v1.AiRealtimeInteractionMode interaction_mode */ 5:
                     message.interactionMode = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.AppAIConfigSelection selection */ 6:
+                    message.selection = AppAIConfigSelection.internalBinaryRead(reader, reader.uint32(), options, message.selection);
+                    break;
+                case /* nimi.runtime.v1.RoutePolicyConstraint route_policy */ 7:
+                    message.routePolicy = reader.int32();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -1012,6 +1031,12 @@ class OpenRealtimeSessionRequest$Type extends MessageType<OpenRealtimeSessionReq
         /* nimi.runtime.v1.AiRealtimeInteractionMode interaction_mode = 5; */
         if (message.interactionMode !== 0)
             writer.tag(5, WireType.Varint).int32(message.interactionMode);
+        /* nimi.runtime.v1.AppAIConfigSelection selection = 6; */
+        if (message.selection)
+            AppAIConfigSelection.internalBinaryWrite(message.selection, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.RoutePolicyConstraint route_policy = 7; */
+        if (message.routePolicy !== 0)
+            writer.tag(7, WireType.Varint).int32(message.routePolicy);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

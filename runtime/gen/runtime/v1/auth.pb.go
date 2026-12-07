@@ -9,7 +9,6 @@ package runtimev1
 import (
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
-	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	reflect "reflect"
 	sync "sync"
 	unsafe "unsafe"
@@ -21,52 +20,6 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
-
-type ExternalProofType int32
-
-const (
-	ExternalProofType_EXTERNAL_PROOF_TYPE_UNSPECIFIED ExternalProofType = 0
-	ExternalProofType_EXTERNAL_PROOF_TYPE_JWT         ExternalProofType = 1
-)
-
-// Enum value maps for ExternalProofType.
-var (
-	ExternalProofType_name = map[int32]string{
-		0: "EXTERNAL_PROOF_TYPE_UNSPECIFIED",
-		1: "EXTERNAL_PROOF_TYPE_JWT",
-	}
-	ExternalProofType_value = map[string]int32{
-		"EXTERNAL_PROOF_TYPE_UNSPECIFIED": 0,
-		"EXTERNAL_PROOF_TYPE_JWT":         1,
-	}
-)
-
-func (x ExternalProofType) Enum() *ExternalProofType {
-	p := new(ExternalProofType)
-	*p = x
-	return p
-}
-
-func (x ExternalProofType) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (ExternalProofType) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_auth_proto_enumTypes[0].Descriptor()
-}
-
-func (ExternalProofType) Type() protoreflect.EnumType {
-	return &file_runtime_v1_auth_proto_enumTypes[0]
-}
-
-func (x ExternalProofType) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use ExternalProofType.Descriptor instead.
-func (ExternalProofType) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{0}
-}
 
 type LocalAppSessionState int32
 
@@ -110,11 +63,11 @@ func (x LocalAppSessionState) String() string {
 }
 
 func (LocalAppSessionState) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_auth_proto_enumTypes[1].Descriptor()
+	return file_runtime_v1_auth_proto_enumTypes[0].Descriptor()
 }
 
 func (LocalAppSessionState) Type() protoreflect.EnumType {
-	return &file_runtime_v1_auth_proto_enumTypes[1]
+	return &file_runtime_v1_auth_proto_enumTypes[0]
 }
 
 func (x LocalAppSessionState) Number() protoreflect.EnumNumber {
@@ -123,7 +76,7 @@ func (x LocalAppSessionState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LocalAppSessionState.Descriptor instead.
 func (LocalAppSessionState) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{1}
+	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{0}
 }
 
 type LocalAppTrustClass int32
@@ -162,11 +115,11 @@ func (x LocalAppTrustClass) String() string {
 }
 
 func (LocalAppTrustClass) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_auth_proto_enumTypes[2].Descriptor()
+	return file_runtime_v1_auth_proto_enumTypes[1].Descriptor()
 }
 
 func (LocalAppTrustClass) Type() protoreflect.EnumType {
-	return &file_runtime_v1_auth_proto_enumTypes[2]
+	return &file_runtime_v1_auth_proto_enumTypes[1]
 }
 
 func (x LocalAppTrustClass) Number() protoreflect.EnumNumber {
@@ -175,7 +128,7 @@ func (x LocalAppTrustClass) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LocalAppTrustClass.Descriptor instead.
 func (LocalAppTrustClass) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{2}
+	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{1}
 }
 
 // OpenDesktopSessionRequest is intentionally empty. The protected transport,
@@ -596,335 +549,11 @@ func (*WaitLocalAppSessionEndResponse) Descriptor() ([]byte, []int) {
 	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{8}
 }
 
-type RegisterExternalPrincipalRequest struct {
-	state                 protoimpl.MessageState `protogen:"open.v1"`
-	AppId                 string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
-	ExternalPrincipalId   string                 `protobuf:"bytes,2,opt,name=external_principal_id,json=externalPrincipalId,proto3" json:"external_principal_id,omitempty"`
-	ExternalPrincipalType ExternalPrincipalType  `protobuf:"varint,3,opt,name=external_principal_type,json=externalPrincipalType,proto3,enum=nimi.runtime.v1.ExternalPrincipalType" json:"external_principal_type,omitempty"`
-	Issuer                string                 `protobuf:"bytes,4,opt,name=issuer,proto3" json:"issuer,omitempty"`
-	ClientId              string                 `protobuf:"bytes,5,opt,name=client_id,json=clientId,proto3" json:"client_id,omitempty"`
-	SignatureKeyId        string                 `protobuf:"bytes,6,opt,name=signature_key_id,json=signatureKeyId,proto3" json:"signature_key_id,omitempty"`
-	ProofType             ExternalProofType      `protobuf:"varint,7,opt,name=proof_type,json=proofType,proto3,enum=nimi.runtime.v1.ExternalProofType" json:"proof_type,omitempty"`
-	unknownFields         protoimpl.UnknownFields
-	sizeCache             protoimpl.SizeCache
-}
-
-func (x *RegisterExternalPrincipalRequest) Reset() {
-	*x = RegisterExternalPrincipalRequest{}
-	mi := &file_runtime_v1_auth_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RegisterExternalPrincipalRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RegisterExternalPrincipalRequest) ProtoMessage() {}
-
-func (x *RegisterExternalPrincipalRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_auth_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RegisterExternalPrincipalRequest.ProtoReflect.Descriptor instead.
-func (*RegisterExternalPrincipalRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *RegisterExternalPrincipalRequest) GetAppId() string {
-	if x != nil {
-		return x.AppId
-	}
-	return ""
-}
-
-func (x *RegisterExternalPrincipalRequest) GetExternalPrincipalId() string {
-	if x != nil {
-		return x.ExternalPrincipalId
-	}
-	return ""
-}
-
-func (x *RegisterExternalPrincipalRequest) GetExternalPrincipalType() ExternalPrincipalType {
-	if x != nil {
-		return x.ExternalPrincipalType
-	}
-	return ExternalPrincipalType_EXTERNAL_PRINCIPAL_TYPE_UNSPECIFIED
-}
-
-func (x *RegisterExternalPrincipalRequest) GetIssuer() string {
-	if x != nil {
-		return x.Issuer
-	}
-	return ""
-}
-
-func (x *RegisterExternalPrincipalRequest) GetClientId() string {
-	if x != nil {
-		return x.ClientId
-	}
-	return ""
-}
-
-func (x *RegisterExternalPrincipalRequest) GetSignatureKeyId() string {
-	if x != nil {
-		return x.SignatureKeyId
-	}
-	return ""
-}
-
-func (x *RegisterExternalPrincipalRequest) GetProofType() ExternalProofType {
-	if x != nil {
-		return x.ProofType
-	}
-	return ExternalProofType_EXTERNAL_PROOF_TYPE_UNSPECIFIED
-}
-
-type RegisterExternalPrincipalResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Accepted      bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
-	ReasonCode    ReasonCode             `protobuf:"varint,2,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *RegisterExternalPrincipalResponse) Reset() {
-	*x = RegisterExternalPrincipalResponse{}
-	mi := &file_runtime_v1_auth_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RegisterExternalPrincipalResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RegisterExternalPrincipalResponse) ProtoMessage() {}
-
-func (x *RegisterExternalPrincipalResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_auth_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RegisterExternalPrincipalResponse.ProtoReflect.Descriptor instead.
-func (*RegisterExternalPrincipalResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *RegisterExternalPrincipalResponse) GetAccepted() bool {
-	if x != nil {
-		return x.Accepted
-	}
-	return false
-}
-
-func (x *RegisterExternalPrincipalResponse) GetReasonCode() ReasonCode {
-	if x != nil {
-		return x.ReasonCode
-	}
-	return ReasonCode_REASON_CODE_UNSPECIFIED
-}
-
-type OpenExternalPrincipalSessionRequest struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	AppId               string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
-	ExternalPrincipalId string                 `protobuf:"bytes,2,opt,name=external_principal_id,json=externalPrincipalId,proto3" json:"external_principal_id,omitempty"`
-	Proof               string                 `protobuf:"bytes,3,opt,name=proof,proto3" json:"proof,omitempty"`
-	TtlSeconds          int32                  `protobuf:"varint,4,opt,name=ttl_seconds,json=ttlSeconds,proto3" json:"ttl_seconds,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
-}
-
-func (x *OpenExternalPrincipalSessionRequest) Reset() {
-	*x = OpenExternalPrincipalSessionRequest{}
-	mi := &file_runtime_v1_auth_proto_msgTypes[11]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *OpenExternalPrincipalSessionRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*OpenExternalPrincipalSessionRequest) ProtoMessage() {}
-
-func (x *OpenExternalPrincipalSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_auth_proto_msgTypes[11]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use OpenExternalPrincipalSessionRequest.ProtoReflect.Descriptor instead.
-func (*OpenExternalPrincipalSessionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{11}
-}
-
-func (x *OpenExternalPrincipalSessionRequest) GetAppId() string {
-	if x != nil {
-		return x.AppId
-	}
-	return ""
-}
-
-func (x *OpenExternalPrincipalSessionRequest) GetExternalPrincipalId() string {
-	if x != nil {
-		return x.ExternalPrincipalId
-	}
-	return ""
-}
-
-func (x *OpenExternalPrincipalSessionRequest) GetProof() string {
-	if x != nil {
-		return x.Proof
-	}
-	return ""
-}
-
-func (x *OpenExternalPrincipalSessionRequest) GetTtlSeconds() int32 {
-	if x != nil {
-		return x.TtlSeconds
-	}
-	return 0
-}
-
-type OpenExternalPrincipalSessionResponse struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	ExternalSessionId string                 `protobuf:"bytes,1,opt,name=external_session_id,json=externalSessionId,proto3" json:"external_session_id,omitempty"`
-	ExpiresAt         *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	SessionToken      string                 `protobuf:"bytes,3,opt,name=session_token,json=sessionToken,proto3" json:"session_token,omitempty"`
-	ReasonCode        ReasonCode             `protobuf:"varint,4,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
-}
-
-func (x *OpenExternalPrincipalSessionResponse) Reset() {
-	*x = OpenExternalPrincipalSessionResponse{}
-	mi := &file_runtime_v1_auth_proto_msgTypes[12]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *OpenExternalPrincipalSessionResponse) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*OpenExternalPrincipalSessionResponse) ProtoMessage() {}
-
-func (x *OpenExternalPrincipalSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_auth_proto_msgTypes[12]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use OpenExternalPrincipalSessionResponse.ProtoReflect.Descriptor instead.
-func (*OpenExternalPrincipalSessionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{12}
-}
-
-func (x *OpenExternalPrincipalSessionResponse) GetExternalSessionId() string {
-	if x != nil {
-		return x.ExternalSessionId
-	}
-	return ""
-}
-
-func (x *OpenExternalPrincipalSessionResponse) GetExpiresAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.ExpiresAt
-	}
-	return nil
-}
-
-func (x *OpenExternalPrincipalSessionResponse) GetSessionToken() string {
-	if x != nil {
-		return x.SessionToken
-	}
-	return ""
-}
-
-func (x *OpenExternalPrincipalSessionResponse) GetReasonCode() ReasonCode {
-	if x != nil {
-		return x.ReasonCode
-	}
-	return ReasonCode_REASON_CODE_UNSPECIFIED
-}
-
-type RevokeExternalPrincipalSessionRequest struct {
-	state             protoimpl.MessageState `protogen:"open.v1"`
-	ExternalSessionId string                 `protobuf:"bytes,1,opt,name=external_session_id,json=externalSessionId,proto3" json:"external_session_id,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
-}
-
-func (x *RevokeExternalPrincipalSessionRequest) Reset() {
-	*x = RevokeExternalPrincipalSessionRequest{}
-	mi := &file_runtime_v1_auth_proto_msgTypes[13]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *RevokeExternalPrincipalSessionRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*RevokeExternalPrincipalSessionRequest) ProtoMessage() {}
-
-func (x *RevokeExternalPrincipalSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_auth_proto_msgTypes[13]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use RevokeExternalPrincipalSessionRequest.ProtoReflect.Descriptor instead.
-func (*RevokeExternalPrincipalSessionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_auth_proto_rawDescGZIP(), []int{13}
-}
-
-func (x *RevokeExternalPrincipalSessionRequest) GetExternalSessionId() string {
-	if x != nil {
-		return x.ExternalSessionId
-	}
-	return ""
-}
-
 var File_runtime_v1_auth_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x15runtime/v1/auth.proto\x12\x0fnimi.runtime.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17runtime/v1/common.proto\"\x1b\n" +
+	"\x15runtime/v1/auth.proto\x12\x0fnimi.runtime.v1\x1a\x17runtime/v1/common.proto\"\x1b\n" +
 	"\x19OpenDesktopSessionRequest\"x\n" +
 	"\x1aOpenDesktopSessionResponse\x12,\n" +
 	"\x12desktop_session_id\x18\x01 \x01(\fR\x10desktopSessionId\x12,\n" +
@@ -945,38 +574,7 @@ const file_runtime_v1_auth_proto_rawDesc = "" +
 	"\x1bRenewLocalAppSessionRequest\"\x1e\n" +
 	"\x1cRebindLocalAppSessionRequest\"\x1f\n" +
 	"\x1dWaitLocalAppSessionEndRequest\" \n" +
-	"\x1eWaitLocalAppSessionEndResponse\"\xef\x02\n" +
-	" RegisterExternalPrincipalRequest\x12\x15\n" +
-	"\x06app_id\x18\x01 \x01(\tR\x05appId\x122\n" +
-	"\x15external_principal_id\x18\x02 \x01(\tR\x13externalPrincipalId\x12^\n" +
-	"\x17external_principal_type\x18\x03 \x01(\x0e2&.nimi.runtime.v1.ExternalPrincipalTypeR\x15externalPrincipalType\x12\x16\n" +
-	"\x06issuer\x18\x04 \x01(\tR\x06issuer\x12\x1b\n" +
-	"\tclient_id\x18\x05 \x01(\tR\bclientId\x12(\n" +
-	"\x10signature_key_id\x18\x06 \x01(\tR\x0esignatureKeyId\x12A\n" +
-	"\n" +
-	"proof_type\x18\a \x01(\x0e2\".nimi.runtime.v1.ExternalProofTypeR\tproofType\"}\n" +
-	"!RegisterExternalPrincipalResponse\x12\x1a\n" +
-	"\baccepted\x18\x01 \x01(\bR\baccepted\x12<\n" +
-	"\vreason_code\x18\x02 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
-	"reasonCode\"\xa7\x01\n" +
-	"#OpenExternalPrincipalSessionRequest\x12\x15\n" +
-	"\x06app_id\x18\x01 \x01(\tR\x05appId\x122\n" +
-	"\x15external_principal_id\x18\x02 \x01(\tR\x13externalPrincipalId\x12\x14\n" +
-	"\x05proof\x18\x03 \x01(\tR\x05proof\x12\x1f\n" +
-	"\vttl_seconds\x18\x04 \x01(\x05R\n" +
-	"ttlSeconds\"\xf4\x01\n" +
-	"$OpenExternalPrincipalSessionResponse\x12.\n" +
-	"\x13external_session_id\x18\x01 \x01(\tR\x11externalSessionId\x129\n" +
-	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12#\n" +
-	"\rsession_token\x18\x03 \x01(\tR\fsessionToken\x12<\n" +
-	"\vreason_code\x18\x04 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
-	"reasonCode\"W\n" +
-	"%RevokeExternalPrincipalSessionRequest\x12.\n" +
-	"\x13external_session_id\x18\x01 \x01(\tR\x11externalSessionId*|\n" +
-	"\x11ExternalProofType\x12#\n" +
-	"\x1fEXTERNAL_PROOF_TYPE_UNSPECIFIED\x10\x00\x12\x1b\n" +
-	"\x17EXTERNAL_PROOF_TYPE_JWT\x10\x01\"\x04\b\x02\x10\x02*\x1fEXTERNAL_PROOF_TYPE_HMAC_SHA256*\x93\x02\n" +
+	"\x1eWaitLocalAppSessionEndResponse*\x93\x02\n" +
 	"\x14LocalAppSessionState\x12'\n" +
 	"#LOCAL_APP_SESSION_STATE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dLOCAL_APP_SESSION_STATE_READY\x10\x01\x12/\n" +
@@ -988,16 +586,13 @@ const file_runtime_v1_auth_proto_rawDesc = "" +
 	"!LOCAL_APP_TRUST_CLASS_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eLOCAL_APP_TRUST_CLASS_VERIFIED\x10\x01\x12'\n" +
 	"#LOCAL_APP_TRUST_CLASS_USER_IMPORTED\x10\x02\x12+\n" +
-	"'LOCAL_APP_TRUST_CLASS_LOCAL_DEVELOPMENT\x10\x032\xdd\a\n" +
+	"'LOCAL_APP_TRUST_CLASS_LOCAL_DEVELOPMENT\x10\x032\xda\x04\n" +
 	"\x12RuntimeAuthService\x12m\n" +
 	"\x12OpenDesktopSession\x12*.nimi.runtime.v1.OpenDesktopSessionRequest\x1a+.nimi.runtime.v1.OpenDesktopSessionResponse\x12p\n" +
 	"\x13OpenLocalAppSession\x12+.nimi.runtime.v1.OpenLocalAppSessionRequest\x1a,.nimi.runtime.v1.OpenLocalAppSessionResponse\x12r\n" +
 	"\x14RenewLocalAppSession\x12,.nimi.runtime.v1.RenewLocalAppSessionRequest\x1a,.nimi.runtime.v1.OpenLocalAppSessionResponse\x12t\n" +
 	"\x15RebindLocalAppSession\x12-.nimi.runtime.v1.RebindLocalAppSessionRequest\x1a,.nimi.runtime.v1.OpenLocalAppSessionResponse\x12y\n" +
-	"\x16WaitLocalAppSessionEnd\x12..nimi.runtime.v1.WaitLocalAppSessionEndRequest\x1a/.nimi.runtime.v1.WaitLocalAppSessionEndResponse\x12\x82\x01\n" +
-	"\x19RegisterExternalPrincipal\x121.nimi.runtime.v1.RegisterExternalPrincipalRequest\x1a2.nimi.runtime.v1.RegisterExternalPrincipalResponse\x12\x8b\x01\n" +
-	"\x1cOpenExternalPrincipalSession\x124.nimi.runtime.v1.OpenExternalPrincipalSessionRequest\x1a5.nimi.runtime.v1.OpenExternalPrincipalSessionResponse\x12n\n" +
-	"\x1eRevokeExternalPrincipalSession\x126.nimi.runtime.v1.RevokeExternalPrincipalSessionRequest\x1a\x14.nimi.runtime.v1.AckB?Z=github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1b\x06proto3"
+	"\x16WaitLocalAppSessionEnd\x12..nimi.runtime.v1.WaitLocalAppSessionEndRequest\x1a/.nimi.runtime.v1.WaitLocalAppSessionEndResponseB?Z=github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_runtime_v1_auth_proto_rawDescOnce sync.Once
@@ -1011,62 +606,42 @@ func file_runtime_v1_auth_proto_rawDescGZIP() []byte {
 	return file_runtime_v1_auth_proto_rawDescData
 }
 
-var file_runtime_v1_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_runtime_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
+var file_runtime_v1_auth_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_runtime_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_runtime_v1_auth_proto_goTypes = []any{
-	(ExternalProofType)(0),                        // 0: nimi.runtime.v1.ExternalProofType
-	(LocalAppSessionState)(0),                     // 1: nimi.runtime.v1.LocalAppSessionState
-	(LocalAppTrustClass)(0),                       // 2: nimi.runtime.v1.LocalAppTrustClass
-	(*OpenDesktopSessionRequest)(nil),             // 3: nimi.runtime.v1.OpenDesktopSessionRequest
-	(*OpenDesktopSessionResponse)(nil),            // 4: nimi.runtime.v1.OpenDesktopSessionResponse
-	(*OpenLocalAppSessionRequest)(nil),            // 5: nimi.runtime.v1.OpenLocalAppSessionRequest
-	(*CurrentUserDisplayProjection)(nil),          // 6: nimi.runtime.v1.CurrentUserDisplayProjection
-	(*OpenLocalAppSessionResponse)(nil),           // 7: nimi.runtime.v1.OpenLocalAppSessionResponse
-	(*RenewLocalAppSessionRequest)(nil),           // 8: nimi.runtime.v1.RenewLocalAppSessionRequest
-	(*RebindLocalAppSessionRequest)(nil),          // 9: nimi.runtime.v1.RebindLocalAppSessionRequest
-	(*WaitLocalAppSessionEndRequest)(nil),         // 10: nimi.runtime.v1.WaitLocalAppSessionEndRequest
-	(*WaitLocalAppSessionEndResponse)(nil),        // 11: nimi.runtime.v1.WaitLocalAppSessionEndResponse
-	(*RegisterExternalPrincipalRequest)(nil),      // 12: nimi.runtime.v1.RegisterExternalPrincipalRequest
-	(*RegisterExternalPrincipalResponse)(nil),     // 13: nimi.runtime.v1.RegisterExternalPrincipalResponse
-	(*OpenExternalPrincipalSessionRequest)(nil),   // 14: nimi.runtime.v1.OpenExternalPrincipalSessionRequest
-	(*OpenExternalPrincipalSessionResponse)(nil),  // 15: nimi.runtime.v1.OpenExternalPrincipalSessionResponse
-	(*RevokeExternalPrincipalSessionRequest)(nil), // 16: nimi.runtime.v1.RevokeExternalPrincipalSessionRequest
-	(ReasonCode)(0),                               // 17: nimi.runtime.v1.ReasonCode
-	(ExternalPrincipalType)(0),                    // 18: nimi.runtime.v1.ExternalPrincipalType
-	(*timestamppb.Timestamp)(nil),                 // 19: google.protobuf.Timestamp
-	(*Ack)(nil),                                   // 20: nimi.runtime.v1.Ack
+	(LocalAppSessionState)(0),              // 0: nimi.runtime.v1.LocalAppSessionState
+	(LocalAppTrustClass)(0),                // 1: nimi.runtime.v1.LocalAppTrustClass
+	(*OpenDesktopSessionRequest)(nil),      // 2: nimi.runtime.v1.OpenDesktopSessionRequest
+	(*OpenDesktopSessionResponse)(nil),     // 3: nimi.runtime.v1.OpenDesktopSessionResponse
+	(*OpenLocalAppSessionRequest)(nil),     // 4: nimi.runtime.v1.OpenLocalAppSessionRequest
+	(*CurrentUserDisplayProjection)(nil),   // 5: nimi.runtime.v1.CurrentUserDisplayProjection
+	(*OpenLocalAppSessionResponse)(nil),    // 6: nimi.runtime.v1.OpenLocalAppSessionResponse
+	(*RenewLocalAppSessionRequest)(nil),    // 7: nimi.runtime.v1.RenewLocalAppSessionRequest
+	(*RebindLocalAppSessionRequest)(nil),   // 8: nimi.runtime.v1.RebindLocalAppSessionRequest
+	(*WaitLocalAppSessionEndRequest)(nil),  // 9: nimi.runtime.v1.WaitLocalAppSessionEndRequest
+	(*WaitLocalAppSessionEndResponse)(nil), // 10: nimi.runtime.v1.WaitLocalAppSessionEndResponse
+	(ReasonCode)(0),                        // 11: nimi.runtime.v1.ReasonCode
 }
 var file_runtime_v1_auth_proto_depIdxs = []int32{
-	1,  // 0: nimi.runtime.v1.OpenLocalAppSessionResponse.state:type_name -> nimi.runtime.v1.LocalAppSessionState
-	17, // 1: nimi.runtime.v1.OpenLocalAppSessionResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	6,  // 2: nimi.runtime.v1.OpenLocalAppSessionResponse.current_user:type_name -> nimi.runtime.v1.CurrentUserDisplayProjection
-	17, // 3: nimi.runtime.v1.OpenLocalAppSessionResponse.current_user_reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	18, // 4: nimi.runtime.v1.RegisterExternalPrincipalRequest.external_principal_type:type_name -> nimi.runtime.v1.ExternalPrincipalType
-	0,  // 5: nimi.runtime.v1.RegisterExternalPrincipalRequest.proof_type:type_name -> nimi.runtime.v1.ExternalProofType
-	17, // 6: nimi.runtime.v1.RegisterExternalPrincipalResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	19, // 7: nimi.runtime.v1.OpenExternalPrincipalSessionResponse.expires_at:type_name -> google.protobuf.Timestamp
-	17, // 8: nimi.runtime.v1.OpenExternalPrincipalSessionResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	3,  // 9: nimi.runtime.v1.RuntimeAuthService.OpenDesktopSession:input_type -> nimi.runtime.v1.OpenDesktopSessionRequest
-	5,  // 10: nimi.runtime.v1.RuntimeAuthService.OpenLocalAppSession:input_type -> nimi.runtime.v1.OpenLocalAppSessionRequest
-	8,  // 11: nimi.runtime.v1.RuntimeAuthService.RenewLocalAppSession:input_type -> nimi.runtime.v1.RenewLocalAppSessionRequest
-	9,  // 12: nimi.runtime.v1.RuntimeAuthService.RebindLocalAppSession:input_type -> nimi.runtime.v1.RebindLocalAppSessionRequest
-	10, // 13: nimi.runtime.v1.RuntimeAuthService.WaitLocalAppSessionEnd:input_type -> nimi.runtime.v1.WaitLocalAppSessionEndRequest
-	12, // 14: nimi.runtime.v1.RuntimeAuthService.RegisterExternalPrincipal:input_type -> nimi.runtime.v1.RegisterExternalPrincipalRequest
-	14, // 15: nimi.runtime.v1.RuntimeAuthService.OpenExternalPrincipalSession:input_type -> nimi.runtime.v1.OpenExternalPrincipalSessionRequest
-	16, // 16: nimi.runtime.v1.RuntimeAuthService.RevokeExternalPrincipalSession:input_type -> nimi.runtime.v1.RevokeExternalPrincipalSessionRequest
-	4,  // 17: nimi.runtime.v1.RuntimeAuthService.OpenDesktopSession:output_type -> nimi.runtime.v1.OpenDesktopSessionResponse
-	7,  // 18: nimi.runtime.v1.RuntimeAuthService.OpenLocalAppSession:output_type -> nimi.runtime.v1.OpenLocalAppSessionResponse
-	7,  // 19: nimi.runtime.v1.RuntimeAuthService.RenewLocalAppSession:output_type -> nimi.runtime.v1.OpenLocalAppSessionResponse
-	7,  // 20: nimi.runtime.v1.RuntimeAuthService.RebindLocalAppSession:output_type -> nimi.runtime.v1.OpenLocalAppSessionResponse
-	11, // 21: nimi.runtime.v1.RuntimeAuthService.WaitLocalAppSessionEnd:output_type -> nimi.runtime.v1.WaitLocalAppSessionEndResponse
-	13, // 22: nimi.runtime.v1.RuntimeAuthService.RegisterExternalPrincipal:output_type -> nimi.runtime.v1.RegisterExternalPrincipalResponse
-	15, // 23: nimi.runtime.v1.RuntimeAuthService.OpenExternalPrincipalSession:output_type -> nimi.runtime.v1.OpenExternalPrincipalSessionResponse
-	20, // 24: nimi.runtime.v1.RuntimeAuthService.RevokeExternalPrincipalSession:output_type -> nimi.runtime.v1.Ack
-	17, // [17:25] is the sub-list for method output_type
-	9,  // [9:17] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	0,  // 0: nimi.runtime.v1.OpenLocalAppSessionResponse.state:type_name -> nimi.runtime.v1.LocalAppSessionState
+	11, // 1: nimi.runtime.v1.OpenLocalAppSessionResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	5,  // 2: nimi.runtime.v1.OpenLocalAppSessionResponse.current_user:type_name -> nimi.runtime.v1.CurrentUserDisplayProjection
+	11, // 3: nimi.runtime.v1.OpenLocalAppSessionResponse.current_user_reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	2,  // 4: nimi.runtime.v1.RuntimeAuthService.OpenDesktopSession:input_type -> nimi.runtime.v1.OpenDesktopSessionRequest
+	4,  // 5: nimi.runtime.v1.RuntimeAuthService.OpenLocalAppSession:input_type -> nimi.runtime.v1.OpenLocalAppSessionRequest
+	7,  // 6: nimi.runtime.v1.RuntimeAuthService.RenewLocalAppSession:input_type -> nimi.runtime.v1.RenewLocalAppSessionRequest
+	8,  // 7: nimi.runtime.v1.RuntimeAuthService.RebindLocalAppSession:input_type -> nimi.runtime.v1.RebindLocalAppSessionRequest
+	9,  // 8: nimi.runtime.v1.RuntimeAuthService.WaitLocalAppSessionEnd:input_type -> nimi.runtime.v1.WaitLocalAppSessionEndRequest
+	3,  // 9: nimi.runtime.v1.RuntimeAuthService.OpenDesktopSession:output_type -> nimi.runtime.v1.OpenDesktopSessionResponse
+	6,  // 10: nimi.runtime.v1.RuntimeAuthService.OpenLocalAppSession:output_type -> nimi.runtime.v1.OpenLocalAppSessionResponse
+	6,  // 11: nimi.runtime.v1.RuntimeAuthService.RenewLocalAppSession:output_type -> nimi.runtime.v1.OpenLocalAppSessionResponse
+	6,  // 12: nimi.runtime.v1.RuntimeAuthService.RebindLocalAppSession:output_type -> nimi.runtime.v1.OpenLocalAppSessionResponse
+	10, // 13: nimi.runtime.v1.RuntimeAuthService.WaitLocalAppSessionEnd:output_type -> nimi.runtime.v1.WaitLocalAppSessionEndResponse
+	9,  // [9:14] is the sub-list for method output_type
+	4,  // [4:9] is the sub-list for method input_type
+	4,  // [4:4] is the sub-list for extension type_name
+	4,  // [4:4] is the sub-list for extension extendee
+	0,  // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_auth_proto_init() }
@@ -1081,8 +656,8 @@ func file_runtime_v1_auth_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_auth_proto_rawDesc), len(file_runtime_v1_auth_proto_rawDesc)),
-			NumEnums:      3,
-			NumMessages:   14,
+			NumEnums:      2,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

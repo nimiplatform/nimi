@@ -4,15 +4,7 @@ package nimi.runtime.v1;
 
 option go_package = "github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1";
 
-import "google/protobuf/timestamp.proto";
 import "runtime/v1/common.proto";
-
-enum ExternalProofType {
-  EXTERNAL_PROOF_TYPE_UNSPECIFIED = 0;
-  EXTERNAL_PROOF_TYPE_JWT = 1;
-  reserved 2;
-  reserved "EXTERNAL_PROOF_TYPE_HMAC_SHA256";
-}
 
 // OpenDesktopSessionRequest is intentionally empty. The protected transport,
 // verified peer process, executable trust, and origin roles are derived from
@@ -87,46 +79,10 @@ message RebindLocalAppSessionRequest {
 message WaitLocalAppSessionEndRequest {}
 message WaitLocalAppSessionEndResponse {}
 
-message RegisterExternalPrincipalRequest {
-  string app_id = 1;
-  string external_principal_id = 2;
-  ExternalPrincipalType external_principal_type = 3;
-  string issuer = 4;
-  string client_id = 5;
-  string signature_key_id = 6;
-  ExternalProofType proof_type = 7;
-}
-
-message RegisterExternalPrincipalResponse {
-  bool accepted = 1;
-  ReasonCode reason_code = 2;
-}
-
-message OpenExternalPrincipalSessionRequest {
-  string app_id = 1;
-  string external_principal_id = 2;
-  string proof = 3;
-  int32 ttl_seconds = 4;
-}
-
-message OpenExternalPrincipalSessionResponse {
-  string external_session_id = 1;
-  google.protobuf.Timestamp expires_at = 2;
-  string session_token = 3;
-  ReasonCode reason_code = 4;
-}
-
-message RevokeExternalPrincipalSessionRequest {
-  string external_session_id = 1;
-}
-
 service RuntimeAuthService {
   rpc OpenDesktopSession(OpenDesktopSessionRequest) returns (OpenDesktopSessionResponse);
   rpc OpenLocalAppSession(OpenLocalAppSessionRequest) returns (OpenLocalAppSessionResponse);
   rpc RenewLocalAppSession(RenewLocalAppSessionRequest) returns (OpenLocalAppSessionResponse);
   rpc RebindLocalAppSession(RebindLocalAppSessionRequest) returns (OpenLocalAppSessionResponse);
   rpc WaitLocalAppSessionEnd(WaitLocalAppSessionEndRequest) returns (WaitLocalAppSessionEndResponse);
-  rpc RegisterExternalPrincipal(RegisterExternalPrincipalRequest) returns (RegisterExternalPrincipalResponse);
-  rpc OpenExternalPrincipalSession(OpenExternalPrincipalSessionRequest) returns (OpenExternalPrincipalSessionResponse);
-  rpc RevokeExternalPrincipalSession(RevokeExternalPrincipalSessionRequest) returns (Ack);
 }

@@ -347,10 +347,17 @@ message AIConfigAppOwner {
 message AIConfigRuntimeLocalAgentSubsystemOwner {
 }
 
+// AIConfigAccountDefaultOwner is an account-scoped explicit seed source for
+// unconfigured App AI slots. It is managed by Desktop Home / verified owner
+// managers and is never used as a dynamic execution fallback.
+message AIConfigAccountDefaultOwner {
+}
+
 message AIConfigOwner {
   oneof owner {
     AIConfigAppOwner app = 1;
     AIConfigRuntimeLocalAgentSubsystemOwner runtime_local_agent_subsystem = 2;
+    AIConfigAccountDefaultOwner account_default = 3;
   }
 }
 
@@ -481,7 +488,6 @@ message SpeechCapabilityProfile {
   bool supports_timestamps = 5;
   bool supports_diarization = 6;
   bool supports_voice_cloning = 7;
-  bool supports_local_only = 8;
   repeated VoiceReferenceKind supported_voice_ref_kinds = 9;
   optional uint64 max_reference_bytes = 10;
   optional uint32 max_reference_duration_seconds = 11;
@@ -713,7 +719,9 @@ message AIConfigExternalTargetOptions {
   repeated AIConfigExternalTargetProjection options = 1;
 }
 
-message AppAIConfigPresetVoiceOptionsQuery {}
+message AppAIConfigPresetVoiceOptionsQuery {
+  optional string slot_id = 1;
+}
 
 message AppAIConfigPresetVoiceOption {
   string voice_id = 1;
@@ -755,17 +763,15 @@ message ListAppAIConfigOptionsResponse {
 // consistency assertion checked against Runtime-authenticated caller truth;
 // it is never accepted as caller identity.
 message AppAIConfigRecord {
-  string config_ref = 1;
-  string name = 2;
-  string revision = 3;
-  bool is_default = 4;
+  string slot_id = 1;
+  string revision = 2;
 }
 
-// All management resolves the same protected App owner. A reference never
-// grants access by itself. Empty selects the owner's current default.
+// All management resolves the same protected App owner. A slot reference never
+// grants access by itself. Empty selects the owner's "main" slot.
 message GetAppAIConfigRequest {
   AIConfigOwner owner = 1;
-  optional string config_ref = 2;
+  optional string slot_id = 2;
   optional bool include_records = 3;
 }
 
@@ -781,7 +787,7 @@ message DesktopConnectorReference {
   string capability_contract = 2;
   string implementation_id = 3;
   string config_revision = 4;
-  optional string config_ref = 5;
+  optional string slot_id = 5;
 }
 
 message ListDesktopConnectorReferencesResponse {
@@ -803,22 +809,12 @@ message GetAppAIConfigResponse {
   AppAIConfigDirectory directory = 5;
 }
 
-// Saving a config remains one complete-value compare-and-swap. Other
-// mutations operate on the exact named record at its expected revision.
-message AppAIConfigRecordEdit {
-  string config_ref = 1;
-  oneof change {
-    string create_name = 2;
-    string rename_to = 3;
-    bool make_default = 4;
-    bool delete_record = 5;
-  }
-}
-
+// Saving a slot config remains one complete-value compare-and-swap. Empty
+// slot_id defaults to "main"; expected_revision="0" atomically creates the slot.
 message OverwriteAppAIConfigRequest {
   AIConfig config = 1;
   string expected_revision = 2;
-  AppAIConfigRecordEdit record = 3;
+  optional string slot_id = 3;
 }
 
 message OverwriteAppAIConfigResponse {
@@ -827,6 +823,41 @@ message OverwriteAppAIConfigResponse {
   string revision = 2;
   bool committed = 3;
   ReasonCode reason_code = 4;
+}
+
+// Explicit atomic missing-slot seed from the caller's Account Default AIConfig.
+// Never overwrites existing slot configurations and skips Cloud/External
+// account defaults that violate a slot's RoutePolicyConstraint.
+message SeedSlotSpec {
+  string slot_id = 1;
+  repeated string capability_contracts = 2;
+  RoutePolicyConstraint route_policy = 3;
+}
+
+message SeedAppAIConfigFromAccountDefaultRequest {
+  repeated SeedSlotSpec slots = 1;
+  // Desktop manager consistency assertion. Protected App callers omit it and
+  // Runtime derives the self owner from the admitted session.
+  AIConfigOwner owner = 2;
+}
+
+message SeedAppAIConfigFromAccountDefaultResponse {
+  repeated string seeded_slots = 1;
+  repeated string missing_slots = 2;
+}
+
+message DeleteAppAIConfigSlotRequest {
+  // Desktop manager consistency assertion. Protected App callers omit it and
+  // Runtime derives the self owner from the admitted session.
+  AIConfigOwner owner = 1;
+  string slot_id = 2;
+  string expected_revision = 3;
+}
+
+message DeleteAppAIConfigSlotResponse {
+  bool deleted = 1;
+  string revision = 2;
+  ReasonCode reason_code = 3;
 }
 
 message LoadoutRecipeCustodyDescriptor {

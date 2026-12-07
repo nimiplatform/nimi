@@ -28,6 +28,14 @@ enum ToolChoiceMode {
   TOOL_CHOICE_MODE_TOOL = 4;
 }
 
+// Execution-level route policy constraint enforced at Runtime dispatch.
+// Callers may tighten (never relax) the minimum constraint derived from the
+// verified App manifest slot declaration.
+enum RoutePolicyConstraint {
+  ROUTE_POLICY_CONSTRAINT_UNSPECIFIED = 0;
+  ROUTE_POLICY_CONSTRAINT_LOCAL_ONLY = 1;
+}
+
 enum ReasonCode {
   // General (0–8): stable, not in reason-codes.yaml but implementation-required.
   REASON_CODE_UNSPECIFIED = 0;
@@ -36,7 +44,6 @@ enum ReasonCode {
   PROTOCOL_DOMAIN_FIELD_CONFLICT = 3;
   CAPABILITY_CATALOG_MISMATCH = 4;
   APP_NOT_REGISTERED = 5;
-  EXTERNAL_PRINCIPAL_NOT_REGISTERED = 6;
   SESSION_EXPIRED = 7;
   PRINCIPAL_UNAUTHORIZED = 8;
 
@@ -52,8 +59,6 @@ enum ReasonCode {
   APP_RESOURCE_OUT_OF_SCOPE = 110;
   APP_CONSENT_MISSING = 111;
   APP_CONSENT_INVALID = 112;
-  EXTERNAL_PRINCIPAL_PROOF_MISSING = 113;
-  EXTERNAL_PRINCIPAL_PROOF_INVALID = 114;
 
   // AI legacy range (200–213): frozen per spec numbering_note.
   AI_MODEL_NOT_FOUND = 200;
@@ -508,13 +513,6 @@ enum ReasonCode {
   AGENT_BODY_LEASE_CONFLICT = 782;
   AGENT_ALARM_BUDGET_EXCEEDED = 783;
   AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED = 784;
-}
-
-enum ExternalPrincipalType {
-  EXTERNAL_PRINCIPAL_TYPE_UNSPECIFIED = 0;
-  EXTERNAL_PRINCIPAL_TYPE_AGENT = 1;
-  EXTERNAL_PRINCIPAL_TYPE_APP = 2;
-  EXTERNAL_PRINCIPAL_TYPE_SERVICE = 3;
 }
 
 enum CallerKind {

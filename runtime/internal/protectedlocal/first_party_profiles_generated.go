@@ -186,6 +186,12 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteSourcePaused":
 			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeRemoteAccessService/SetInstalledAppRemoteWakePolicy":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeRemoteAccessService/SubscribeRemoteAppWakeRequests":
+			return FirstPartyMethodServerStream, true
+		case "/nimi.runtime.v1.RuntimeRemoteAccessService/ReportRemoteAppWakeResult":
+			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAuditService/GetDesktopAIActivitySnapshot":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAuditService/SubscribeDesktopAIActivity":
@@ -207,6 +213,10 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 		case "/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiService/ExecuteScenario":
 			return FirstPartyMethodUnary, true
@@ -319,8 +329,6 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 		case "/nimi.runtime.v1.RuntimeAppService/RevealLocalAppAsset":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn":
 			return FirstPartyMethodServerStream, true
@@ -575,7 +583,9 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions":
 			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate":
+		case "/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault":
+			return FirstPartyMethodUnary, true
+		case "/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn":
 			return FirstPartyMethodServerStream, true
@@ -916,6 +926,9 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeRemoteAccessService/ConfirmRemoteSource", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeRemoteAccessService/RejectRemoteSource", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeRemoteAccessService/SetRemoteSourcePaused", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeRemoteAccessService/SetInstalledAppRemoteWakePolicy", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeRemoteAccessService/SubscribeRemoteAppWakeRequests", Kind: FirstPartyMethodServerStream},
+			{MethodID: "/nimi.runtime.v1.RuntimeRemoteAccessService/ReportRemoteAppWakeResult", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAuditService/GetDesktopAIActivitySnapshot", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAuditService/SubscribeDesktopAIActivity", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAuditService/GetDesktopAIUsageSummary", Kind: FirstPartyMethodUnary},
@@ -927,6 +940,8 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/ExecuteScenario", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/StreamScenario", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAgentService/MaterializeRealmSource", Kind: FirstPartyMethodUnary},
@@ -983,7 +998,6 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/MoveLocalAppAsset", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/RevealLocalAppAsset", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAppService/AdoptLocalAppArtifact", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob", Kind: FirstPartyMethodUnary},
@@ -1112,7 +1126,8 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/GetAppAIConfig", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/OverwriteAppAIConfig", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault", Kind: FirstPartyMethodUnary},
+			{MethodID: "/nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/StreamLocalAppTextTurn", Kind: FirstPartyMethodServerStream},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob", Kind: FirstPartyMethodUnary},

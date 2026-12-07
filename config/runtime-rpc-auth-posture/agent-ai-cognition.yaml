@@ -138,8 +138,6 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAgentService/DeletePortableAIProfile
     posture: protected_origin_required
-  - method_id: /nimi.runtime.v1.RuntimeAiService/GenerateLocalAppTextCandidate
-    posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAiService/SubmitLocalAppScenarioJob
@@ -166,6 +164,10 @@ methods:
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAiService/ListAppAIConfigOptions
     posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeAiService/SeedAppAIConfigFromAccountDefault
+    posture: protected_origin_required
+  - method_id: /nimi.runtime.v1.RuntimeAiService/DeleteAppAIConfigSlot
+    posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeAiService/ExecuteScenario
     posture: mixed
   - method_id: /nimi.runtime.v1.RuntimeAiService/StreamScenario
@@ -180,8 +182,6 @@ methods:
     posture: mixed
   - method_id: /nimi.runtime.v1.RuntimeAiService/GetScenarioArtifacts
     posture: mixed
-  - method_id: /nimi.runtime.v1.RuntimeAiService/ListScenarioProfiles
-    posture: anonymous_read
   - method_id: /nimi.runtime.v1.RuntimeAiService/GetVoiceAsset
     posture: anonymous_read
   - method_id: /nimi.runtime.v1.RuntimeAiService/ListVoiceAssets

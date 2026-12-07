@@ -11,6 +11,8 @@ import { UnknownFieldHandler } from "@protobuf-ts/runtime";
 import type { PartialMessage } from "@protobuf-ts/runtime";
 import { reflectionMergePartial } from "@protobuf-ts/runtime";
 import { MessageType } from "@protobuf-ts/runtime";
+import { ExecutionDiagnostic } from "./common";
+import { ReasonCode } from "./common";
 import { ErrorInfo } from "./common";
 import { Timestamp } from "../../google/protobuf/timestamp";
 /**
@@ -63,6 +65,22 @@ export interface RemoteAccessSource {
      * @generated from protobuf field: google.protobuf.Timestamp pending_expires_at = 11
      */
     pendingExpiresAt?: Timestamp;
+    /**
+     * @generated from protobuf field: bool auto_approved = 12
+     */
+    autoApproved: boolean;
+    /**
+     * @generated from protobuf field: bool remote_wake_allowed = 13
+     */
+    remoteWakeAllowed: boolean;
+    /**
+     * Home-only opaque launch selector of the committed installation bound to
+     * this source for tunnel routing and remote wake. Never populated for
+     * remote manager projections.
+     *
+     * @generated from protobuf field: bytes bound_wake_launch_selector = 14
+     */
+    boundWakeLaunchSelector: Uint8Array;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.GetRemoteAccessStateRequest
@@ -87,6 +105,25 @@ export interface RemoteAccessConnection {
      * @generated from protobuf field: google.protobuf.Timestamp connected_at = 3
      */
     connectedAt?: Timestamp;
+}
+/**
+ * Home-only projection of per-installation remote wake policy state.
+ *
+ * @generated from protobuf message nimi.runtime.v1.RemoteWakePolicyProjection
+ */
+export interface RemoteWakePolicyProjection {
+    /**
+     * @generated from protobuf field: bytes launch_selector = 1
+     */
+    launchSelector: Uint8Array;
+    /**
+     * @generated from protobuf field: string app_id = 2
+     */
+    appId: string;
+    /**
+     * @generated from protobuf field: bool allow_remote_wake = 3
+     */
+    allowRemoteWake: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.GetRemoteAccessStateResponse
@@ -120,6 +157,10 @@ export interface GetRemoteAccessStateResponse {
      * @generated from protobuf field: repeated nimi.runtime.v1.RemoteAccessConnection connections = 7
      */
     connections: RemoteAccessConnection[];
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.RemoteWakePolicyProjection wake_policies = 8
+     */
+    wakePolicies: RemoteWakePolicyProjection[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.DisconnectRemoteConnectionRequest
@@ -181,6 +222,13 @@ export interface ConfirmRemoteSourceRequest {
      * @generated from protobuf field: string expected_binding_id = 2
      */
     expectedBindingId: string;
+    /**
+     * Home-only opaque launch selector of the local committed/dev installation
+     * bound to this remote source when remote.tunnel access is requested.
+     *
+     * @generated from protobuf field: string bound_wake_launch_selector = 3
+     */
+    boundWakeLaunchSelector: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ConfirmRemoteSourceResponse
@@ -248,6 +296,325 @@ export interface SetRemoteSourcePausedResponse {
     auditDiagnostic?: ErrorInfo;
 }
 /**
+ * HTTP headers are strictly repeated name/value pairs (never map<string,string>)
+ * so header names cannot collide with protected Local App r081 map-key checks.
+ *
+ * @generated from protobuf message nimi.runtime.v1.RemoteTunnelHeader
+ */
+export interface RemoteTunnelHeader {
+    /**
+     * @generated from protobuf field: string name = 1
+     */
+    name: string;
+    /**
+     * @generated from protobuf field: string value = 2
+     */
+    value: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.RemoteTunnelRouteRule
+ */
+export interface RemoteTunnelRouteRule {
+    /**
+     * @generated from protobuf field: string path = 1
+     */
+    path: string;
+    /**
+     * @generated from protobuf field: repeated string methods = 2
+     */
+    methods: string[];
+    /**
+     * @generated from protobuf field: bool websocket = 3
+     */
+    websocket: boolean;
+}
+/**
+ * Unified 6-kind tunnel wire frame shared by WebRTC DataChannel nimi-app-tunnel-v1
+ * and the reverse bidi ServeLocalAppTunnel stream over localAppGRPCServer.
+ *
+ * @generated from protobuf message nimi.runtime.v1.RemoteTunnelFrame
+ */
+export interface RemoteTunnelFrame {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.RemoteTunnelFrameKind kind = 1
+     */
+    kind: RemoteTunnelFrameKind;
+    /**
+     * @generated from protobuf field: uint32 stream_id = 2
+     */
+    streamId: number;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.RemoteTunnelStreamKind stream_kind = 3
+     */
+    streamKind: RemoteTunnelStreamKind;
+    /**
+     * @generated from protobuf field: string method = 4
+     */
+    method: string;
+    /**
+     * @generated from protobuf field: string path_and_query = 5
+     */
+    pathAndQuery: string;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.RemoteTunnelHeader headers = 6
+     */
+    headers: RemoteTunnelHeader[];
+    /**
+     * @generated from protobuf field: uint32 initial_receive_window_bytes = 7
+     */
+    initialReceiveWindowBytes: number;
+    /**
+     * @generated from protobuf field: uint32 status_code = 8
+     */
+    statusCode: number;
+    /**
+     * @generated from protobuf field: bytes payload = 9
+     */
+    payload: Uint8Array;
+    /**
+     * @generated from protobuf field: bool end_of_stream = 10
+     */
+    endOfStream: boolean;
+    /**
+     * @generated from protobuf field: uint32 window_bytes = 11
+     */
+    windowBytes: number;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.RemoteTunnelWebSocketOpcode ws_opcode = 12
+     */
+    wsOpcode: RemoteTunnelWebSocketOpcode;
+    /**
+     * @generated from protobuf field: bool ws_fin = 13
+     */
+    wsFin: boolean;
+    /**
+     * @generated from protobuf field: uint32 ws_close_code = 14
+     */
+    wsCloseCode: number;
+    /**
+     * @generated from protobuf field: string ws_close_reason = 15
+     */
+    wsCloseReason: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.RemoteTunnelResetCode reset_code = 16
+     */
+    resetCode: RemoteTunnelResetCode;
+    /**
+     * @generated from protobuf field: string detail = 17
+     */
+    detail: string;
+    /**
+     * @generated from protobuf field: uint32 last_stream_id = 18
+     */
+    lastStreamId: number;
+}
+/**
+ * Initial Host registration frame on ServeLocalAppTunnel. Carries zero app_id,
+ * URL, port, or caller identity; Runtime binds the installation strictly from
+ * the verified localAppRuntimeSession and intersects routes with its manifest.
+ *
+ * @generated from protobuf message nimi.runtime.v1.LocalAppTunnelRegister
+ */
+export interface LocalAppTunnelRegister {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.RemoteTunnelRouteRule routes = 1
+     */
+    routes: RemoteTunnelRouteRule[];
+}
+/**
+ * Runtime acknowledgement carrying the effective intersected route allowlist.
+ *
+ * @generated from protobuf message nimi.runtime.v1.LocalAppTunnelReady
+ */
+export interface LocalAppTunnelReady {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.RemoteTunnelRouteRule active_routes = 1
+     */
+    activeRoutes: RemoteTunnelRouteRule[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ServeLocalAppTunnelRequest
+ */
+export interface ServeLocalAppTunnelRequest {
+    /**
+     * @generated from protobuf oneof: frame
+     */
+    frame: {
+        oneofKind: "register";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppTunnelRegister register = 1
+         */
+        register: LocalAppTunnelRegister;
+    } | {
+        oneofKind: "tunnelFrame";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.RemoteTunnelFrame tunnel_frame = 2
+         */
+        tunnelFrame: RemoteTunnelFrame;
+    } | {
+        oneofKind: undefined;
+    };
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ServeLocalAppTunnelResponse
+ */
+export interface ServeLocalAppTunnelResponse {
+    /**
+     * @generated from protobuf oneof: frame
+     */
+    frame: {
+        oneofKind: "ready";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppTunnelReady ready = 1
+         */
+        ready: LocalAppTunnelReady;
+    } | {
+        oneofKind: "tunnelFrame";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.RemoteTunnelFrame tunnel_frame = 2
+         */
+        tunnelFrame: RemoteTunnelFrame;
+    } | {
+        oneofKind: undefined;
+    };
+}
+/**
+ * Home-only policy control bound to one exact committed installation selector.
+ *
+ * @generated from protobuf message nimi.runtime.v1.SetInstalledAppRemoteWakePolicyRequest
+ */
+export interface SetInstalledAppRemoteWakePolicyRequest {
+    /**
+     * @generated from protobuf field: bytes launch_selector = 1
+     */
+    launchSelector: Uint8Array;
+    /**
+     * @generated from protobuf field: bool allow_remote_wake = 2
+     */
+    allowRemoteWake: boolean;
+    /**
+     * @generated from protobuf field: string expected_binding_id = 3
+     */
+    expectedBindingId: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SetInstalledAppRemoteWakePolicyResponse
+ */
+export interface SetInstalledAppRemoteWakePolicyResponse {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.GetRemoteAccessStateResponse state = 1
+     */
+    state?: GetRemoteAccessStateResponse;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ErrorInfo audit_diagnostic = 2
+     */
+    auditDiagnostic?: ErrorInfo;
+}
+/**
+ * Home-only stream delivering explicit remote wake requests for Desktop Home
+ * to launch via PrepareInstalledAppLaunch -> BindLocalAppProcess.
+ *
+ * @generated from protobuf message nimi.runtime.v1.SubscribeRemoteAppWakeRequestsRequest
+ */
+export interface SubscribeRemoteAppWakeRequestsRequest {
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SubscribeRemoteAppWakeRequestsResponse
+ */
+export interface SubscribeRemoteAppWakeRequestsResponse {
+    /**
+     * @generated from protobuf field: string wake_id = 1
+     */
+    wakeId: string;
+    /**
+     * @generated from protobuf field: bytes launch_selector = 2
+     */
+    launchSelector: Uint8Array;
+    /**
+     * @generated from protobuf field: int64 deadline_unix_ms = 3
+     */
+    deadlineUnixMs: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ReportRemoteAppWakeResultRequest
+ */
+export interface ReportRemoteAppWakeResultRequest {
+    /**
+     * @generated from protobuf field: string wake_id = 1
+     */
+    wakeId: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.RemoteAppWakeOutcome outcome = 2
+     */
+    outcome: RemoteAppWakeOutcome;
+    /**
+     * @generated from protobuf field: string error_message = 3
+     */
+    errorMessage: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ReportRemoteAppWakeResultResponse
+ */
+export interface ReportRemoteAppWakeResultResponse {
+    /**
+     * @generated from protobuf field: bool accepted = 1
+     */
+    accepted: boolean;
+}
+/**
+ * Remote remote.tunnel status query. Exposes zero local paths or selectors.
+ *
+ * @generated from protobuf message nimi.runtime.v1.GetRemoteAppTunnelStatusRequest
+ */
+export interface GetRemoteAppTunnelStatusRequest {
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.GetRemoteAppTunnelStatusResponse
+ */
+export interface GetRemoteAppTunnelStatusResponse {
+    /**
+     * @generated from protobuf field: bool tunnel_ready = 1
+     */
+    tunnelReady: boolean;
+    /**
+     * @generated from protobuf field: bool app_running = 2
+     */
+    appRunning: boolean;
+    /**
+     * @generated from protobuf field: bool wake_policy_enabled = 3
+     */
+    wakePolicyEnabled: boolean;
+    /**
+     * @generated from protobuf field: bool desktop_home_available = 4
+     */
+    desktopHomeAvailable: boolean;
+}
+/**
+ * Explicit user-triggered wake request over remote.tunnel. Runtime resolves
+ * the bound installation strictly from the authenticated peer.
+ *
+ * @generated from protobuf message nimi.runtime.v1.RequestRemoteAppWakeRequest
+ */
+export interface RequestRemoteAppWakeRequest {
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.RequestRemoteAppWakeResponse
+ */
+export interface RequestRemoteAppWakeResponse {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.RemoteAppWakeStatus status = 1
+     */
+    status: RemoteAppWakeStatus;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 2
+     */
+    reasonCode: ReasonCode;
+    /**
+     * @generated from protobuf field: string detail = 3
+     */
+    detail: string;
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.RemoteTransportFrame
  */
 export interface RemoteTransportFrame {
@@ -305,6 +672,12 @@ export interface RemoteTransportFrame {
      * @generated from protobuf field: uint32 input_credits = 12
      */
     inputCredits: number;
+    /**
+     * Runtime-to-client ERROR frames only; client-sent frames must never set it.
+     *
+     * @generated from protobuf field: nimi.runtime.v1.ExecutionDiagnostic diagnostic = 13
+     */
+    diagnostic?: ExecutionDiagnostic;
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.RemoteAccessConnectionState
@@ -355,6 +728,182 @@ export enum RemoteSourceAccessState {
      * @generated from protobuf enum value: REMOTE_SOURCE_ACCESS_STATE_CHANGED = 4;
      */
     CHANGED = 4
+}
+// === nimi-app-tunnel-v1 wire contract and Remote Wake ===
+
+/**
+ * @generated from protobuf enum nimi.runtime.v1.RemoteTunnelStreamKind
+ */
+export enum RemoteTunnelStreamKind {
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_STREAM_KIND_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_STREAM_KIND_HTTP = 1;
+     */
+    HTTP = 1,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_STREAM_KIND_WEBSOCKET = 2;
+     */
+    WEBSOCKET = 2
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.RemoteTunnelFrameKind
+ */
+export enum RemoteTunnelFrameKind {
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_FRAME_KIND_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_FRAME_KIND_OPEN = 1;
+     */
+    OPEN = 1,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_FRAME_KIND_RESPONSE_HEAD = 2;
+     */
+    RESPONSE_HEAD = 2,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_FRAME_KIND_DATA = 3;
+     */
+    DATA = 3,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_FRAME_KIND_CREDIT = 4;
+     */
+    CREDIT = 4,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_FRAME_KIND_RESET = 5;
+     */
+    RESET = 5,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_FRAME_KIND_GOAWAY = 6;
+     */
+    GOAWAY = 6
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.RemoteTunnelWebSocketOpcode
+ */
+export enum RemoteTunnelWebSocketOpcode {
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_WEB_SOCKET_OPCODE_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_WEB_SOCKET_OPCODE_TEXT = 1;
+     */
+    TEXT = 1,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_WEB_SOCKET_OPCODE_BINARY = 2;
+     */
+    BINARY = 2,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_WEB_SOCKET_OPCODE_PING = 3;
+     */
+    PING = 3,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_WEB_SOCKET_OPCODE_PONG = 4;
+     */
+    PONG = 4,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_WEB_SOCKET_OPCODE_CLOSE = 5;
+     */
+    CLOSE = 5
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.RemoteTunnelResetCode
+ */
+export enum RemoteTunnelResetCode {
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_RESET_CODE_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_RESET_CODE_CANCELLED = 1;
+     */
+    CANCELLED = 1,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_RESET_CODE_ROUTE_FORBIDDEN = 2;
+     */
+    ROUTE_FORBIDDEN = 2,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_RESET_CODE_BACKEND_UNAVAILABLE = 3;
+     */
+    BACKEND_UNAVAILABLE = 3,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_RESET_CODE_HOST_DISCONNECTED = 4;
+     */
+    HOST_DISCONNECTED = 4,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_RESET_CODE_SOURCE_PAUSED = 5;
+     */
+    SOURCE_PAUSED = 5,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_RESET_CODE_FLOW_CONTROL_VIOLATION = 6;
+     */
+    FLOW_CONTROL_VIOLATION = 6,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_RESET_CODE_PAYLOAD_TOO_LARGE = 7;
+     */
+    PAYLOAD_TOO_LARGE = 7,
+    /**
+     * @generated from protobuf enum value: REMOTE_TUNNEL_RESET_CODE_PROTOCOL_ERROR = 8;
+     */
+    PROTOCOL_ERROR = 8
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.RemoteAppWakeOutcome
+ */
+export enum RemoteAppWakeOutcome {
+    /**
+     * @generated from protobuf enum value: REMOTE_APP_WAKE_OUTCOME_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: REMOTE_APP_WAKE_OUTCOME_LAUNCHED = 1;
+     */
+    LAUNCHED = 1,
+    /**
+     * @generated from protobuf enum value: REMOTE_APP_WAKE_OUTCOME_ALREADY_RUNNING = 2;
+     */
+    ALREADY_RUNNING = 2,
+    /**
+     * @generated from protobuf enum value: REMOTE_APP_WAKE_OUTCOME_LAUNCH_FAILED = 3;
+     */
+    LAUNCH_FAILED = 3,
+    /**
+     * @generated from protobuf enum value: REMOTE_APP_WAKE_OUTCOME_REJECTED = 4;
+     */
+    REJECTED = 4
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.RemoteAppWakeStatus
+ */
+export enum RemoteAppWakeStatus {
+    /**
+     * @generated from protobuf enum value: REMOTE_APP_WAKE_STATUS_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: REMOTE_APP_WAKE_STATUS_READY = 1;
+     */
+    READY = 1,
+    /**
+     * @generated from protobuf enum value: REMOTE_APP_WAKE_STATUS_WAKE_DISABLED = 2;
+     */
+    WAKE_DISABLED = 2,
+    /**
+     * @generated from protobuf enum value: REMOTE_APP_WAKE_STATUS_DESKTOP_HOME_UNAVAILABLE = 3;
+     */
+    DESKTOP_HOME_UNAVAILABLE = 3,
+    /**
+     * @generated from protobuf enum value: REMOTE_APP_WAKE_STATUS_LAUNCH_FAILED = 4;
+     */
+    LAUNCH_FAILED = 4,
+    /**
+     * @generated from protobuf enum value: REMOTE_APP_WAKE_STATUS_TIMED_OUT = 5;
+     */
+    TIMED_OUT = 5
 }
 /**
  * Direct data-channel framing contains no caller identity, bearer, native
@@ -425,7 +974,10 @@ class RemoteAccessSource$Type extends MessageType<RemoteAccessSource> {
             { no: 8, name: "capability_contract_refs", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 9, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.RemoteSourceAccessState", RemoteSourceAccessState, "REMOTE_SOURCE_ACCESS_STATE_"] },
             { no: 10, name: "pending_request_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 11, name: "pending_expires_at", kind: "message", T: () => Timestamp }
+            { no: 11, name: "pending_expires_at", kind: "message", T: () => Timestamp },
+            { no: 12, name: "auto_approved", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 13, name: "remote_wake_allowed", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 14, name: "bound_wake_launch_selector", kind: "scalar", T: 12 /*ScalarType.BYTES*/ }
         ]);
     }
     create(value?: PartialMessage<RemoteAccessSource>): RemoteAccessSource {
@@ -440,6 +992,9 @@ class RemoteAccessSource$Type extends MessageType<RemoteAccessSource> {
         message.capabilityContractRefs = [];
         message.state = 0;
         message.pendingRequestId = "";
+        message.autoApproved = false;
+        message.remoteWakeAllowed = false;
+        message.boundWakeLaunchSelector = new Uint8Array(0);
         if (value !== undefined)
             reflectionMergePartial<RemoteAccessSource>(this, message, value);
         return message;
@@ -481,6 +1036,15 @@ class RemoteAccessSource$Type extends MessageType<RemoteAccessSource> {
                     break;
                 case /* google.protobuf.Timestamp pending_expires_at */ 11:
                     message.pendingExpiresAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.pendingExpiresAt);
+                    break;
+                case /* bool auto_approved */ 12:
+                    message.autoApproved = reader.bool();
+                    break;
+                case /* bool remote_wake_allowed */ 13:
+                    message.remoteWakeAllowed = reader.bool();
+                    break;
+                case /* bytes bound_wake_launch_selector */ 14:
+                    message.boundWakeLaunchSelector = reader.bytes();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -527,6 +1091,15 @@ class RemoteAccessSource$Type extends MessageType<RemoteAccessSource> {
         /* google.protobuf.Timestamp pending_expires_at = 11; */
         if (message.pendingExpiresAt)
             Timestamp.internalBinaryWrite(message.pendingExpiresAt, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
+        /* bool auto_approved = 12; */
+        if (message.autoApproved !== false)
+            writer.tag(12, WireType.Varint).bool(message.autoApproved);
+        /* bool remote_wake_allowed = 13; */
+        if (message.remoteWakeAllowed !== false)
+            writer.tag(13, WireType.Varint).bool(message.remoteWakeAllowed);
+        /* bytes bound_wake_launch_selector = 14; */
+        if (message.boundWakeLaunchSelector.length)
+            writer.tag(14, WireType.LengthDelimited).bytes(message.boundWakeLaunchSelector);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -638,6 +1211,69 @@ class RemoteAccessConnection$Type extends MessageType<RemoteAccessConnection> {
  */
 export const RemoteAccessConnection = new RemoteAccessConnection$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class RemoteWakePolicyProjection$Type extends MessageType<RemoteWakePolicyProjection> {
+    constructor() {
+        super("nimi.runtime.v1.RemoteWakePolicyProjection", [
+            { no: 1, name: "launch_selector", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
+            { no: 2, name: "app_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "allow_remote_wake", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<RemoteWakePolicyProjection>): RemoteWakePolicyProjection {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.launchSelector = new Uint8Array(0);
+        message.appId = "";
+        message.allowRemoteWake = false;
+        if (value !== undefined)
+            reflectionMergePartial<RemoteWakePolicyProjection>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RemoteWakePolicyProjection): RemoteWakePolicyProjection {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* bytes launch_selector */ 1:
+                    message.launchSelector = reader.bytes();
+                    break;
+                case /* string app_id */ 2:
+                    message.appId = reader.string();
+                    break;
+                case /* bool allow_remote_wake */ 3:
+                    message.allowRemoteWake = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RemoteWakePolicyProjection, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* bytes launch_selector = 1; */
+        if (message.launchSelector.length)
+            writer.tag(1, WireType.LengthDelimited).bytes(message.launchSelector);
+        /* string app_id = 2; */
+        if (message.appId !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.appId);
+        /* bool allow_remote_wake = 3; */
+        if (message.allowRemoteWake !== false)
+            writer.tag(3, WireType.Varint).bool(message.allowRemoteWake);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.RemoteWakePolicyProjection
+ */
+export const RemoteWakePolicyProjection = new RemoteWakePolicyProjection$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class GetRemoteAccessStateResponse$Type extends MessageType<GetRemoteAccessStateResponse> {
     constructor() {
         super("nimi.runtime.v1.GetRemoteAccessStateResponse", [
@@ -647,7 +1283,8 @@ class GetRemoteAccessStateResponse$Type extends MessageType<GetRemoteAccessState
             { no: 4, name: "sources", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => RemoteAccessSource },
             { no: 5, name: "connected_peers", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
             { no: 6, name: "reason_code", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 7, name: "connections", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => RemoteAccessConnection }
+            { no: 7, name: "connections", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => RemoteAccessConnection },
+            { no: 8, name: "wake_policies", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => RemoteWakePolicyProjection }
         ]);
     }
     create(value?: PartialMessage<GetRemoteAccessStateResponse>): GetRemoteAccessStateResponse {
@@ -659,6 +1296,7 @@ class GetRemoteAccessStateResponse$Type extends MessageType<GetRemoteAccessState
         message.connectedPeers = 0;
         message.reasonCode = "";
         message.connections = [];
+        message.wakePolicies = [];
         if (value !== undefined)
             reflectionMergePartial<GetRemoteAccessStateResponse>(this, message, value);
         return message;
@@ -688,6 +1326,9 @@ class GetRemoteAccessStateResponse$Type extends MessageType<GetRemoteAccessState
                     break;
                 case /* repeated nimi.runtime.v1.RemoteAccessConnection connections */ 7:
                     message.connections.push(RemoteAccessConnection.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* repeated nimi.runtime.v1.RemoteWakePolicyProjection wake_policies */ 8:
+                    message.wakePolicies.push(RemoteWakePolicyProjection.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -722,6 +1363,9 @@ class GetRemoteAccessStateResponse$Type extends MessageType<GetRemoteAccessState
         /* repeated nimi.runtime.v1.RemoteAccessConnection connections = 7; */
         for (let i = 0; i < message.connections.length; i++)
             RemoteAccessConnection.internalBinaryWrite(message.connections[i], writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.RemoteWakePolicyProjection wake_policies = 8; */
+        for (let i = 0; i < message.wakePolicies.length; i++)
+            RemoteWakePolicyProjection.internalBinaryWrite(message.wakePolicies[i], writer.tag(8, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -946,13 +1590,15 @@ class ConfirmRemoteSourceRequest$Type extends MessageType<ConfirmRemoteSourceReq
     constructor() {
         super("nimi.runtime.v1.ConfirmRemoteSourceRequest", [
             { no: 1, name: "pending_request_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "expected_binding_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 2, name: "expected_binding_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "bound_wake_launch_selector", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ConfirmRemoteSourceRequest>): ConfirmRemoteSourceRequest {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.pendingRequestId = "";
         message.expectedBindingId = "";
+        message.boundWakeLaunchSelector = "";
         if (value !== undefined)
             reflectionMergePartial<ConfirmRemoteSourceRequest>(this, message, value);
         return message;
@@ -967,6 +1613,9 @@ class ConfirmRemoteSourceRequest$Type extends MessageType<ConfirmRemoteSourceReq
                     break;
                 case /* string expected_binding_id */ 2:
                     message.expectedBindingId = reader.string();
+                    break;
+                case /* string bound_wake_launch_selector */ 3:
+                    message.boundWakeLaunchSelector = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -986,6 +1635,9 @@ class ConfirmRemoteSourceRequest$Type extends MessageType<ConfirmRemoteSourceReq
         /* string expected_binding_id = 2; */
         if (message.expectedBindingId !== "")
             writer.tag(2, WireType.LengthDelimited).string(message.expectedBindingId);
+        /* string bound_wake_launch_selector = 3; */
+        if (message.boundWakeLaunchSelector !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.boundWakeLaunchSelector);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -1267,6 +1919,1058 @@ class SetRemoteSourcePausedResponse$Type extends MessageType<SetRemoteSourcePaus
  */
 export const SetRemoteSourcePausedResponse = new SetRemoteSourcePausedResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class RemoteTunnelHeader$Type extends MessageType<RemoteTunnelHeader> {
+    constructor() {
+        super("nimi.runtime.v1.RemoteTunnelHeader", [
+            { no: 1, name: "name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "value", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<RemoteTunnelHeader>): RemoteTunnelHeader {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.name = "";
+        message.value = "";
+        if (value !== undefined)
+            reflectionMergePartial<RemoteTunnelHeader>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RemoteTunnelHeader): RemoteTunnelHeader {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string name */ 1:
+                    message.name = reader.string();
+                    break;
+                case /* string value */ 2:
+                    message.value = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RemoteTunnelHeader, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string name = 1; */
+        if (message.name !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.name);
+        /* string value = 2; */
+        if (message.value !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.value);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.RemoteTunnelHeader
+ */
+export const RemoteTunnelHeader = new RemoteTunnelHeader$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class RemoteTunnelRouteRule$Type extends MessageType<RemoteTunnelRouteRule> {
+    constructor() {
+        super("nimi.runtime.v1.RemoteTunnelRouteRule", [
+            { no: 1, name: "path", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "methods", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "websocket", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<RemoteTunnelRouteRule>): RemoteTunnelRouteRule {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.path = "";
+        message.methods = [];
+        message.websocket = false;
+        if (value !== undefined)
+            reflectionMergePartial<RemoteTunnelRouteRule>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RemoteTunnelRouteRule): RemoteTunnelRouteRule {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string path */ 1:
+                    message.path = reader.string();
+                    break;
+                case /* repeated string methods */ 2:
+                    message.methods.push(reader.string());
+                    break;
+                case /* bool websocket */ 3:
+                    message.websocket = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RemoteTunnelRouteRule, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string path = 1; */
+        if (message.path !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.path);
+        /* repeated string methods = 2; */
+        for (let i = 0; i < message.methods.length; i++)
+            writer.tag(2, WireType.LengthDelimited).string(message.methods[i]);
+        /* bool websocket = 3; */
+        if (message.websocket !== false)
+            writer.tag(3, WireType.Varint).bool(message.websocket);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.RemoteTunnelRouteRule
+ */
+export const RemoteTunnelRouteRule = new RemoteTunnelRouteRule$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class RemoteTunnelFrame$Type extends MessageType<RemoteTunnelFrame> {
+    constructor() {
+        super("nimi.runtime.v1.RemoteTunnelFrame", [
+            { no: 1, name: "kind", kind: "enum", T: () => ["nimi.runtime.v1.RemoteTunnelFrameKind", RemoteTunnelFrameKind, "REMOTE_TUNNEL_FRAME_KIND_"] },
+            { no: 2, name: "stream_id", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 3, name: "stream_kind", kind: "enum", T: () => ["nimi.runtime.v1.RemoteTunnelStreamKind", RemoteTunnelStreamKind, "REMOTE_TUNNEL_STREAM_KIND_"] },
+            { no: 4, name: "method", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "path_and_query", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "headers", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => RemoteTunnelHeader },
+            { no: 7, name: "initial_receive_window_bytes", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 8, name: "status_code", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 9, name: "payload", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
+            { no: 10, name: "end_of_stream", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 11, name: "window_bytes", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 12, name: "ws_opcode", kind: "enum", T: () => ["nimi.runtime.v1.RemoteTunnelWebSocketOpcode", RemoteTunnelWebSocketOpcode, "REMOTE_TUNNEL_WEB_SOCKET_OPCODE_"] },
+            { no: 13, name: "ws_fin", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 14, name: "ws_close_code", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 15, name: "ws_close_reason", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 16, name: "reset_code", kind: "enum", T: () => ["nimi.runtime.v1.RemoteTunnelResetCode", RemoteTunnelResetCode, "REMOTE_TUNNEL_RESET_CODE_"] },
+            { no: 17, name: "detail", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 18, name: "last_stream_id", kind: "scalar", T: 13 /*ScalarType.UINT32*/ }
+        ]);
+    }
+    create(value?: PartialMessage<RemoteTunnelFrame>): RemoteTunnelFrame {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.kind = 0;
+        message.streamId = 0;
+        message.streamKind = 0;
+        message.method = "";
+        message.pathAndQuery = "";
+        message.headers = [];
+        message.initialReceiveWindowBytes = 0;
+        message.statusCode = 0;
+        message.payload = new Uint8Array(0);
+        message.endOfStream = false;
+        message.windowBytes = 0;
+        message.wsOpcode = 0;
+        message.wsFin = false;
+        message.wsCloseCode = 0;
+        message.wsCloseReason = "";
+        message.resetCode = 0;
+        message.detail = "";
+        message.lastStreamId = 0;
+        if (value !== undefined)
+            reflectionMergePartial<RemoteTunnelFrame>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RemoteTunnelFrame): RemoteTunnelFrame {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.RemoteTunnelFrameKind kind */ 1:
+                    message.kind = reader.int32();
+                    break;
+                case /* uint32 stream_id */ 2:
+                    message.streamId = reader.uint32();
+                    break;
+                case /* nimi.runtime.v1.RemoteTunnelStreamKind stream_kind */ 3:
+                    message.streamKind = reader.int32();
+                    break;
+                case /* string method */ 4:
+                    message.method = reader.string();
+                    break;
+                case /* string path_and_query */ 5:
+                    message.pathAndQuery = reader.string();
+                    break;
+                case /* repeated nimi.runtime.v1.RemoteTunnelHeader headers */ 6:
+                    message.headers.push(RemoteTunnelHeader.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* uint32 initial_receive_window_bytes */ 7:
+                    message.initialReceiveWindowBytes = reader.uint32();
+                    break;
+                case /* uint32 status_code */ 8:
+                    message.statusCode = reader.uint32();
+                    break;
+                case /* bytes payload */ 9:
+                    message.payload = reader.bytes();
+                    break;
+                case /* bool end_of_stream */ 10:
+                    message.endOfStream = reader.bool();
+                    break;
+                case /* uint32 window_bytes */ 11:
+                    message.windowBytes = reader.uint32();
+                    break;
+                case /* nimi.runtime.v1.RemoteTunnelWebSocketOpcode ws_opcode */ 12:
+                    message.wsOpcode = reader.int32();
+                    break;
+                case /* bool ws_fin */ 13:
+                    message.wsFin = reader.bool();
+                    break;
+                case /* uint32 ws_close_code */ 14:
+                    message.wsCloseCode = reader.uint32();
+                    break;
+                case /* string ws_close_reason */ 15:
+                    message.wsCloseReason = reader.string();
+                    break;
+                case /* nimi.runtime.v1.RemoteTunnelResetCode reset_code */ 16:
+                    message.resetCode = reader.int32();
+                    break;
+                case /* string detail */ 17:
+                    message.detail = reader.string();
+                    break;
+                case /* uint32 last_stream_id */ 18:
+                    message.lastStreamId = reader.uint32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RemoteTunnelFrame, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.RemoteTunnelFrameKind kind = 1; */
+        if (message.kind !== 0)
+            writer.tag(1, WireType.Varint).int32(message.kind);
+        /* uint32 stream_id = 2; */
+        if (message.streamId !== 0)
+            writer.tag(2, WireType.Varint).uint32(message.streamId);
+        /* nimi.runtime.v1.RemoteTunnelStreamKind stream_kind = 3; */
+        if (message.streamKind !== 0)
+            writer.tag(3, WireType.Varint).int32(message.streamKind);
+        /* string method = 4; */
+        if (message.method !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.method);
+        /* string path_and_query = 5; */
+        if (message.pathAndQuery !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.pathAndQuery);
+        /* repeated nimi.runtime.v1.RemoteTunnelHeader headers = 6; */
+        for (let i = 0; i < message.headers.length; i++)
+            RemoteTunnelHeader.internalBinaryWrite(message.headers[i], writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* uint32 initial_receive_window_bytes = 7; */
+        if (message.initialReceiveWindowBytes !== 0)
+            writer.tag(7, WireType.Varint).uint32(message.initialReceiveWindowBytes);
+        /* uint32 status_code = 8; */
+        if (message.statusCode !== 0)
+            writer.tag(8, WireType.Varint).uint32(message.statusCode);
+        /* bytes payload = 9; */
+        if (message.payload.length)
+            writer.tag(9, WireType.LengthDelimited).bytes(message.payload);
+        /* bool end_of_stream = 10; */
+        if (message.endOfStream !== false)
+            writer.tag(10, WireType.Varint).bool(message.endOfStream);
+        /* uint32 window_bytes = 11; */
+        if (message.windowBytes !== 0)
+            writer.tag(11, WireType.Varint).uint32(message.windowBytes);
+        /* nimi.runtime.v1.RemoteTunnelWebSocketOpcode ws_opcode = 12; */
+        if (message.wsOpcode !== 0)
+            writer.tag(12, WireType.Varint).int32(message.wsOpcode);
+        /* bool ws_fin = 13; */
+        if (message.wsFin !== false)
+            writer.tag(13, WireType.Varint).bool(message.wsFin);
+        /* uint32 ws_close_code = 14; */
+        if (message.wsCloseCode !== 0)
+            writer.tag(14, WireType.Varint).uint32(message.wsCloseCode);
+        /* string ws_close_reason = 15; */
+        if (message.wsCloseReason !== "")
+            writer.tag(15, WireType.LengthDelimited).string(message.wsCloseReason);
+        /* nimi.runtime.v1.RemoteTunnelResetCode reset_code = 16; */
+        if (message.resetCode !== 0)
+            writer.tag(16, WireType.Varint).int32(message.resetCode);
+        /* string detail = 17; */
+        if (message.detail !== "")
+            writer.tag(17, WireType.LengthDelimited).string(message.detail);
+        /* uint32 last_stream_id = 18; */
+        if (message.lastStreamId !== 0)
+            writer.tag(18, WireType.Varint).uint32(message.lastStreamId);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.RemoteTunnelFrame
+ */
+export const RemoteTunnelFrame = new RemoteTunnelFrame$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class LocalAppTunnelRegister$Type extends MessageType<LocalAppTunnelRegister> {
+    constructor() {
+        super("nimi.runtime.v1.LocalAppTunnelRegister", [
+            { no: 1, name: "routes", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => RemoteTunnelRouteRule }
+        ]);
+    }
+    create(value?: PartialMessage<LocalAppTunnelRegister>): LocalAppTunnelRegister {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.routes = [];
+        if (value !== undefined)
+            reflectionMergePartial<LocalAppTunnelRegister>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppTunnelRegister): LocalAppTunnelRegister {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.RemoteTunnelRouteRule routes */ 1:
+                    message.routes.push(RemoteTunnelRouteRule.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: LocalAppTunnelRegister, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.RemoteTunnelRouteRule routes = 1; */
+        for (let i = 0; i < message.routes.length; i++)
+            RemoteTunnelRouteRule.internalBinaryWrite(message.routes[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppTunnelRegister
+ */
+export const LocalAppTunnelRegister = new LocalAppTunnelRegister$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class LocalAppTunnelReady$Type extends MessageType<LocalAppTunnelReady> {
+    constructor() {
+        super("nimi.runtime.v1.LocalAppTunnelReady", [
+            { no: 1, name: "active_routes", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => RemoteTunnelRouteRule }
+        ]);
+    }
+    create(value?: PartialMessage<LocalAppTunnelReady>): LocalAppTunnelReady {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.activeRoutes = [];
+        if (value !== undefined)
+            reflectionMergePartial<LocalAppTunnelReady>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppTunnelReady): LocalAppTunnelReady {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.RemoteTunnelRouteRule active_routes */ 1:
+                    message.activeRoutes.push(RemoteTunnelRouteRule.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: LocalAppTunnelReady, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.RemoteTunnelRouteRule active_routes = 1; */
+        for (let i = 0; i < message.activeRoutes.length; i++)
+            RemoteTunnelRouteRule.internalBinaryWrite(message.activeRoutes[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppTunnelReady
+ */
+export const LocalAppTunnelReady = new LocalAppTunnelReady$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ServeLocalAppTunnelRequest$Type extends MessageType<ServeLocalAppTunnelRequest> {
+    constructor() {
+        super("nimi.runtime.v1.ServeLocalAppTunnelRequest", [
+            { no: 1, name: "register", kind: "message", oneof: "frame", T: () => LocalAppTunnelRegister },
+            { no: 2, name: "tunnel_frame", kind: "message", oneof: "frame", T: () => RemoteTunnelFrame }
+        ]);
+    }
+    create(value?: PartialMessage<ServeLocalAppTunnelRequest>): ServeLocalAppTunnelRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.frame = { oneofKind: undefined };
+        if (value !== undefined)
+            reflectionMergePartial<ServeLocalAppTunnelRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ServeLocalAppTunnelRequest): ServeLocalAppTunnelRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.LocalAppTunnelRegister register */ 1:
+                    message.frame = {
+                        oneofKind: "register",
+                        register: LocalAppTunnelRegister.internalBinaryRead(reader, reader.uint32(), options, (message.frame as any).register)
+                    };
+                    break;
+                case /* nimi.runtime.v1.RemoteTunnelFrame tunnel_frame */ 2:
+                    message.frame = {
+                        oneofKind: "tunnelFrame",
+                        tunnelFrame: RemoteTunnelFrame.internalBinaryRead(reader, reader.uint32(), options, (message.frame as any).tunnelFrame)
+                    };
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ServeLocalAppTunnelRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.LocalAppTunnelRegister register = 1; */
+        if (message.frame.oneofKind === "register")
+            LocalAppTunnelRegister.internalBinaryWrite(message.frame.register, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.RemoteTunnelFrame tunnel_frame = 2; */
+        if (message.frame.oneofKind === "tunnelFrame")
+            RemoteTunnelFrame.internalBinaryWrite(message.frame.tunnelFrame, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ServeLocalAppTunnelRequest
+ */
+export const ServeLocalAppTunnelRequest = new ServeLocalAppTunnelRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ServeLocalAppTunnelResponse$Type extends MessageType<ServeLocalAppTunnelResponse> {
+    constructor() {
+        super("nimi.runtime.v1.ServeLocalAppTunnelResponse", [
+            { no: 1, name: "ready", kind: "message", oneof: "frame", T: () => LocalAppTunnelReady },
+            { no: 2, name: "tunnel_frame", kind: "message", oneof: "frame", T: () => RemoteTunnelFrame }
+        ]);
+    }
+    create(value?: PartialMessage<ServeLocalAppTunnelResponse>): ServeLocalAppTunnelResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.frame = { oneofKind: undefined };
+        if (value !== undefined)
+            reflectionMergePartial<ServeLocalAppTunnelResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ServeLocalAppTunnelResponse): ServeLocalAppTunnelResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.LocalAppTunnelReady ready */ 1:
+                    message.frame = {
+                        oneofKind: "ready",
+                        ready: LocalAppTunnelReady.internalBinaryRead(reader, reader.uint32(), options, (message.frame as any).ready)
+                    };
+                    break;
+                case /* nimi.runtime.v1.RemoteTunnelFrame tunnel_frame */ 2:
+                    message.frame = {
+                        oneofKind: "tunnelFrame",
+                        tunnelFrame: RemoteTunnelFrame.internalBinaryRead(reader, reader.uint32(), options, (message.frame as any).tunnelFrame)
+                    };
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ServeLocalAppTunnelResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.LocalAppTunnelReady ready = 1; */
+        if (message.frame.oneofKind === "ready")
+            LocalAppTunnelReady.internalBinaryWrite(message.frame.ready, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.RemoteTunnelFrame tunnel_frame = 2; */
+        if (message.frame.oneofKind === "tunnelFrame")
+            RemoteTunnelFrame.internalBinaryWrite(message.frame.tunnelFrame, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ServeLocalAppTunnelResponse
+ */
+export const ServeLocalAppTunnelResponse = new ServeLocalAppTunnelResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SetInstalledAppRemoteWakePolicyRequest$Type extends MessageType<SetInstalledAppRemoteWakePolicyRequest> {
+    constructor() {
+        super("nimi.runtime.v1.SetInstalledAppRemoteWakePolicyRequest", [
+            { no: 1, name: "launch_selector", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
+            { no: 2, name: "allow_remote_wake", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 3, name: "expected_binding_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<SetInstalledAppRemoteWakePolicyRequest>): SetInstalledAppRemoteWakePolicyRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.launchSelector = new Uint8Array(0);
+        message.allowRemoteWake = false;
+        message.expectedBindingId = "";
+        if (value !== undefined)
+            reflectionMergePartial<SetInstalledAppRemoteWakePolicyRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SetInstalledAppRemoteWakePolicyRequest): SetInstalledAppRemoteWakePolicyRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* bytes launch_selector */ 1:
+                    message.launchSelector = reader.bytes();
+                    break;
+                case /* bool allow_remote_wake */ 2:
+                    message.allowRemoteWake = reader.bool();
+                    break;
+                case /* string expected_binding_id */ 3:
+                    message.expectedBindingId = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SetInstalledAppRemoteWakePolicyRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* bytes launch_selector = 1; */
+        if (message.launchSelector.length)
+            writer.tag(1, WireType.LengthDelimited).bytes(message.launchSelector);
+        /* bool allow_remote_wake = 2; */
+        if (message.allowRemoteWake !== false)
+            writer.tag(2, WireType.Varint).bool(message.allowRemoteWake);
+        /* string expected_binding_id = 3; */
+        if (message.expectedBindingId !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.expectedBindingId);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SetInstalledAppRemoteWakePolicyRequest
+ */
+export const SetInstalledAppRemoteWakePolicyRequest = new SetInstalledAppRemoteWakePolicyRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SetInstalledAppRemoteWakePolicyResponse$Type extends MessageType<SetInstalledAppRemoteWakePolicyResponse> {
+    constructor() {
+        super("nimi.runtime.v1.SetInstalledAppRemoteWakePolicyResponse", [
+            { no: 1, name: "state", kind: "message", T: () => GetRemoteAccessStateResponse },
+            { no: 2, name: "audit_diagnostic", kind: "message", T: () => ErrorInfo }
+        ]);
+    }
+    create(value?: PartialMessage<SetInstalledAppRemoteWakePolicyResponse>): SetInstalledAppRemoteWakePolicyResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<SetInstalledAppRemoteWakePolicyResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SetInstalledAppRemoteWakePolicyResponse): SetInstalledAppRemoteWakePolicyResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.GetRemoteAccessStateResponse state */ 1:
+                    message.state = GetRemoteAccessStateResponse.internalBinaryRead(reader, reader.uint32(), options, message.state);
+                    break;
+                case /* nimi.runtime.v1.ErrorInfo audit_diagnostic */ 2:
+                    message.auditDiagnostic = ErrorInfo.internalBinaryRead(reader, reader.uint32(), options, message.auditDiagnostic);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SetInstalledAppRemoteWakePolicyResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.GetRemoteAccessStateResponse state = 1; */
+        if (message.state)
+            GetRemoteAccessStateResponse.internalBinaryWrite(message.state, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ErrorInfo audit_diagnostic = 2; */
+        if (message.auditDiagnostic)
+            ErrorInfo.internalBinaryWrite(message.auditDiagnostic, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SetInstalledAppRemoteWakePolicyResponse
+ */
+export const SetInstalledAppRemoteWakePolicyResponse = new SetInstalledAppRemoteWakePolicyResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SubscribeRemoteAppWakeRequestsRequest$Type extends MessageType<SubscribeRemoteAppWakeRequestsRequest> {
+    constructor() {
+        super("nimi.runtime.v1.SubscribeRemoteAppWakeRequestsRequest", []);
+    }
+    create(value?: PartialMessage<SubscribeRemoteAppWakeRequestsRequest>): SubscribeRemoteAppWakeRequestsRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<SubscribeRemoteAppWakeRequestsRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SubscribeRemoteAppWakeRequestsRequest): SubscribeRemoteAppWakeRequestsRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SubscribeRemoteAppWakeRequestsRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SubscribeRemoteAppWakeRequestsRequest
+ */
+export const SubscribeRemoteAppWakeRequestsRequest = new SubscribeRemoteAppWakeRequestsRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SubscribeRemoteAppWakeRequestsResponse$Type extends MessageType<SubscribeRemoteAppWakeRequestsResponse> {
+    constructor() {
+        super("nimi.runtime.v1.SubscribeRemoteAppWakeRequestsResponse", [
+            { no: 1, name: "wake_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "launch_selector", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
+            { no: 3, name: "deadline_unix_ms", kind: "scalar", T: 3 /*ScalarType.INT64*/ }
+        ]);
+    }
+    create(value?: PartialMessage<SubscribeRemoteAppWakeRequestsResponse>): SubscribeRemoteAppWakeRequestsResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.wakeId = "";
+        message.launchSelector = new Uint8Array(0);
+        message.deadlineUnixMs = "0";
+        if (value !== undefined)
+            reflectionMergePartial<SubscribeRemoteAppWakeRequestsResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SubscribeRemoteAppWakeRequestsResponse): SubscribeRemoteAppWakeRequestsResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string wake_id */ 1:
+                    message.wakeId = reader.string();
+                    break;
+                case /* bytes launch_selector */ 2:
+                    message.launchSelector = reader.bytes();
+                    break;
+                case /* int64 deadline_unix_ms */ 3:
+                    message.deadlineUnixMs = reader.int64().toString();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SubscribeRemoteAppWakeRequestsResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string wake_id = 1; */
+        if (message.wakeId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.wakeId);
+        /* bytes launch_selector = 2; */
+        if (message.launchSelector.length)
+            writer.tag(2, WireType.LengthDelimited).bytes(message.launchSelector);
+        /* int64 deadline_unix_ms = 3; */
+        if (message.deadlineUnixMs !== "0")
+            writer.tag(3, WireType.Varint).int64(message.deadlineUnixMs);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SubscribeRemoteAppWakeRequestsResponse
+ */
+export const SubscribeRemoteAppWakeRequestsResponse = new SubscribeRemoteAppWakeRequestsResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ReportRemoteAppWakeResultRequest$Type extends MessageType<ReportRemoteAppWakeResultRequest> {
+    constructor() {
+        super("nimi.runtime.v1.ReportRemoteAppWakeResultRequest", [
+            { no: 1, name: "wake_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "outcome", kind: "enum", T: () => ["nimi.runtime.v1.RemoteAppWakeOutcome", RemoteAppWakeOutcome, "REMOTE_APP_WAKE_OUTCOME_"] },
+            { no: 3, name: "error_message", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ReportRemoteAppWakeResultRequest>): ReportRemoteAppWakeResultRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.wakeId = "";
+        message.outcome = 0;
+        message.errorMessage = "";
+        if (value !== undefined)
+            reflectionMergePartial<ReportRemoteAppWakeResultRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ReportRemoteAppWakeResultRequest): ReportRemoteAppWakeResultRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string wake_id */ 1:
+                    message.wakeId = reader.string();
+                    break;
+                case /* nimi.runtime.v1.RemoteAppWakeOutcome outcome */ 2:
+                    message.outcome = reader.int32();
+                    break;
+                case /* string error_message */ 3:
+                    message.errorMessage = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ReportRemoteAppWakeResultRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string wake_id = 1; */
+        if (message.wakeId !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.wakeId);
+        /* nimi.runtime.v1.RemoteAppWakeOutcome outcome = 2; */
+        if (message.outcome !== 0)
+            writer.tag(2, WireType.Varint).int32(message.outcome);
+        /* string error_message = 3; */
+        if (message.errorMessage !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.errorMessage);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ReportRemoteAppWakeResultRequest
+ */
+export const ReportRemoteAppWakeResultRequest = new ReportRemoteAppWakeResultRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ReportRemoteAppWakeResultResponse$Type extends MessageType<ReportRemoteAppWakeResultResponse> {
+    constructor() {
+        super("nimi.runtime.v1.ReportRemoteAppWakeResultResponse", [
+            { no: 1, name: "accepted", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ReportRemoteAppWakeResultResponse>): ReportRemoteAppWakeResultResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.accepted = false;
+        if (value !== undefined)
+            reflectionMergePartial<ReportRemoteAppWakeResultResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ReportRemoteAppWakeResultResponse): ReportRemoteAppWakeResultResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* bool accepted */ 1:
+                    message.accepted = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ReportRemoteAppWakeResultResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* bool accepted = 1; */
+        if (message.accepted !== false)
+            writer.tag(1, WireType.Varint).bool(message.accepted);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ReportRemoteAppWakeResultResponse
+ */
+export const ReportRemoteAppWakeResultResponse = new ReportRemoteAppWakeResultResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetRemoteAppTunnelStatusRequest$Type extends MessageType<GetRemoteAppTunnelStatusRequest> {
+    constructor() {
+        super("nimi.runtime.v1.GetRemoteAppTunnelStatusRequest", []);
+    }
+    create(value?: PartialMessage<GetRemoteAppTunnelStatusRequest>): GetRemoteAppTunnelStatusRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<GetRemoteAppTunnelStatusRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetRemoteAppTunnelStatusRequest): GetRemoteAppTunnelStatusRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetRemoteAppTunnelStatusRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.GetRemoteAppTunnelStatusRequest
+ */
+export const GetRemoteAppTunnelStatusRequest = new GetRemoteAppTunnelStatusRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class GetRemoteAppTunnelStatusResponse$Type extends MessageType<GetRemoteAppTunnelStatusResponse> {
+    constructor() {
+        super("nimi.runtime.v1.GetRemoteAppTunnelStatusResponse", [
+            { no: 1, name: "tunnel_ready", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 2, name: "app_running", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 3, name: "wake_policy_enabled", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 4, name: "desktop_home_available", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<GetRemoteAppTunnelStatusResponse>): GetRemoteAppTunnelStatusResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.tunnelReady = false;
+        message.appRunning = false;
+        message.wakePolicyEnabled = false;
+        message.desktopHomeAvailable = false;
+        if (value !== undefined)
+            reflectionMergePartial<GetRemoteAppTunnelStatusResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: GetRemoteAppTunnelStatusResponse): GetRemoteAppTunnelStatusResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* bool tunnel_ready */ 1:
+                    message.tunnelReady = reader.bool();
+                    break;
+                case /* bool app_running */ 2:
+                    message.appRunning = reader.bool();
+                    break;
+                case /* bool wake_policy_enabled */ 3:
+                    message.wakePolicyEnabled = reader.bool();
+                    break;
+                case /* bool desktop_home_available */ 4:
+                    message.desktopHomeAvailable = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: GetRemoteAppTunnelStatusResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* bool tunnel_ready = 1; */
+        if (message.tunnelReady !== false)
+            writer.tag(1, WireType.Varint).bool(message.tunnelReady);
+        /* bool app_running = 2; */
+        if (message.appRunning !== false)
+            writer.tag(2, WireType.Varint).bool(message.appRunning);
+        /* bool wake_policy_enabled = 3; */
+        if (message.wakePolicyEnabled !== false)
+            writer.tag(3, WireType.Varint).bool(message.wakePolicyEnabled);
+        /* bool desktop_home_available = 4; */
+        if (message.desktopHomeAvailable !== false)
+            writer.tag(4, WireType.Varint).bool(message.desktopHomeAvailable);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.GetRemoteAppTunnelStatusResponse
+ */
+export const GetRemoteAppTunnelStatusResponse = new GetRemoteAppTunnelStatusResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class RequestRemoteAppWakeRequest$Type extends MessageType<RequestRemoteAppWakeRequest> {
+    constructor() {
+        super("nimi.runtime.v1.RequestRemoteAppWakeRequest", []);
+    }
+    create(value?: PartialMessage<RequestRemoteAppWakeRequest>): RequestRemoteAppWakeRequest {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<RequestRemoteAppWakeRequest>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RequestRemoteAppWakeRequest): RequestRemoteAppWakeRequest {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RequestRemoteAppWakeRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.RequestRemoteAppWakeRequest
+ */
+export const RequestRemoteAppWakeRequest = new RequestRemoteAppWakeRequest$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class RequestRemoteAppWakeResponse$Type extends MessageType<RequestRemoteAppWakeResponse> {
+    constructor() {
+        super("nimi.runtime.v1.RequestRemoteAppWakeResponse", [
+            { no: 1, name: "status", kind: "enum", T: () => ["nimi.runtime.v1.RemoteAppWakeStatus", RemoteAppWakeStatus, "REMOTE_APP_WAKE_STATUS_"] },
+            { no: 2, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
+            { no: 3, name: "detail", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<RequestRemoteAppWakeResponse>): RequestRemoteAppWakeResponse {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.status = 0;
+        message.reasonCode = 0;
+        message.detail = "";
+        if (value !== undefined)
+            reflectionMergePartial<RequestRemoteAppWakeResponse>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RequestRemoteAppWakeResponse): RequestRemoteAppWakeResponse {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.RemoteAppWakeStatus status */ 1:
+                    message.status = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.ReasonCode reason_code */ 2:
+                    message.reasonCode = reader.int32();
+                    break;
+                case /* string detail */ 3:
+                    message.detail = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RequestRemoteAppWakeResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.RemoteAppWakeStatus status = 1; */
+        if (message.status !== 0)
+            writer.tag(1, WireType.Varint).int32(message.status);
+        /* nimi.runtime.v1.ReasonCode reason_code = 2; */
+        if (message.reasonCode !== 0)
+            writer.tag(2, WireType.Varint).int32(message.reasonCode);
+        /* string detail = 3; */
+        if (message.detail !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.detail);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.RequestRemoteAppWakeResponse
+ */
+export const RequestRemoteAppWakeResponse = new RequestRemoteAppWakeResponse$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class RemoteTransportFrame$Type extends MessageType<RemoteTransportFrame> {
     constructor() {
         super("nimi.runtime.v1.RemoteTransportFrame", [
@@ -1281,7 +2985,8 @@ class RemoteTransportFrame$Type extends MessageType<RemoteTransportFrame> {
             { no: 9, name: "timeout_ms", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
             { no: 10, name: "trace_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 11, name: "idempotency_key", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 12, name: "input_credits", kind: "scalar", T: 13 /*ScalarType.UINT32*/ }
+            { no: 12, name: "input_credits", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 13, name: "diagnostic", kind: "message", T: () => ExecutionDiagnostic }
         ]);
     }
     create(value?: PartialMessage<RemoteTransportFrame>): RemoteTransportFrame {
@@ -1342,6 +3047,9 @@ class RemoteTransportFrame$Type extends MessageType<RemoteTransportFrame> {
                 case /* uint32 input_credits */ 12:
                     message.inputCredits = reader.uint32();
                     break;
+                case /* nimi.runtime.v1.ExecutionDiagnostic diagnostic */ 13:
+                    message.diagnostic = ExecutionDiagnostic.internalBinaryRead(reader, reader.uint32(), options, message.diagnostic);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -1390,6 +3098,9 @@ class RemoteTransportFrame$Type extends MessageType<RemoteTransportFrame> {
         /* uint32 input_credits = 12; */
         if (message.inputCredits !== 0)
             writer.tag(12, WireType.Varint).uint32(message.inputCredits);
+        /* nimi.runtime.v1.ExecutionDiagnostic diagnostic = 13; */
+        if (message.diagnostic)
+            ExecutionDiagnostic.internalBinaryWrite(message.diagnostic, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
