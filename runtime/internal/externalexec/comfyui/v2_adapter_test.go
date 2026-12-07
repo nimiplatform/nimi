@@ -244,7 +244,7 @@ func TestV2Adapter_V07_EndToEndAssetsJobsNoTopLevelInputs_SSEAndHTTPSRedirectStr
 		OutputBindings:      tpl.OutputBindings,
 		ResolvedSeed:        frozen.ResolvedSeed,
 		InputArtifacts: []externalexec.InputArtifactRef{
-			{LogicalField: "reference_image", ArtifactID: "art-ref-v2", MimeType: "image/png"},
+			{LogicalField: "reference.image.0", ArtifactID: "art-ref-v2", MimeType: "image/png"},
 		},
 		OpenInputArtifact: func(_ context.Context, artifactID string) (io.ReadCloser, string, int64, error) {
 			return io.NopCloser(bytes.NewReader(testPNGPayload)), "image/png", int64(len(testPNGPayload)), nil
@@ -629,7 +629,7 @@ func TestV2Adapter_V07_CancelInputImageRejectionAndOutputShapes(t *testing.T) {
 			InputBindings:       tpl.InputBindings,
 			OutputBindings:      tpl.OutputBindings,
 			InputArtifacts: []externalexec.InputArtifactRef{
-				{LogicalField: "reference_image", ArtifactID: "art-1"},
+				{LogicalField: "reference.image.0", ArtifactID: "art-1"},
 			},
 			OpenInputArtifact: func(context.Context, string) (io.ReadCloser, string, int64, error) {
 				t.Fatalf("OpenInputArtifact must not be called")
@@ -697,8 +697,8 @@ func TestV2Adapter_V07_CancelInputImageRejectionAndOutputShapes(t *testing.T) {
 }
 
 func TestV2Adapter_VideoGenerateOutputsAndRedirectValidation(t *testing.T) {
-	mp4Bytes := makeTestMP4Payload("isom")
-	animWebpBytes := makeTestAnimatedWebPPayload()
+	mp4Bytes := validMP4VideoBytes()
+	animWebpBytes := buildTestAnimatedWebP(t, 2, false)
 
 	var storageAuth string
 	signedStorage := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

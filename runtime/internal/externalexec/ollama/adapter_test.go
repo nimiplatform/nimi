@@ -19,6 +19,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 )
@@ -360,7 +361,10 @@ func TestDiscoverTargets_CapabilityIntersectionAndNoWhitelist(t *testing.T) {
 		t.Fatalf("missing newly pulled brandnew-unseen-model-2099:14b text.generate target")
 	}
 	if !slices.Equal(chatTgt.SupportedFeatures, []string{aicapabilities.FeatureInputImage}) {
-		t.Fatalf("vision model SupportedFeatures = %v, want [%s]", chatTgt.SupportedFeatures, aicapabilities.FeatureInputImage)
+		t.Fatalf("vision capability must unlock input.image in SupportedFeatures, got %v", chatTgt.SupportedFeatures)
+	}
+	if chatTgt.VerificationState != capabilitydriver.VerificationStateUnverified {
+		t.Fatalf("VerificationState = %q, want %q", chatTgt.VerificationState, capabilitydriver.VerificationStateUnverified)
 	}
 	if chatTgt.ContentSHA256 != chatDigest || chatTgt.OllamaModel.Digest != chatDigest {
 		t.Fatalf("digest mismatch: sha=%q meta=%q", chatTgt.ContentSHA256, chatTgt.OllamaModel.Digest)
@@ -379,20 +383,34 @@ func TestDiscoverTargets_CapabilityIntersectionAndNoWhitelist(t *testing.T) {
 	if chatTgt.OllamaModel.EmbeddingDimensions != nil {
 		t.Fatalf("text.generate target should not set EmbeddingDimensions, got %v", *chatTgt.OllamaModel.EmbeddingDimensions)
 	}
-	// Verify TOOL_USE is CONFIGURED when /api/show declares "tools", while REASONING & STRUCTURED_OUTPUT remain UNAVAILABLE.
+	// Verify /api/show capability intersection unlocks TOOL_USE, REASONING, and STRUCTURED_OUTPUT.
 	if len(chatTgt.TextBehaviors) != 3 {
 		t.Fatalf("expected 3 TextBehaviors on text.generate target, got %d", len(chatTgt.TextBehaviors))
 	}
 	for _, tb := range chatTgt.TextBehaviors {
+		if !tb.GetImplementationSupported() || tb.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
+			t.Fatalf("intersected text behavior %v must be CONFIGURED, got %+v", tb.GetKind(), tb)
+		}
 		if tb.GetKind() == runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_TOOL_USE {
-			if !tb.GetImplementationSupported() || tb.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
-				t.Fatalf("tools-capable model must project TOOL_USE as CONFIGURED, got %+v", tb)
+			if tb.GetImplementationToolUse() == nil || tb.GetConfiguredToolUse() == nil || !tb.GetConfiguredToolUse().GetSupportsStream() {
+				t.Fatalf("TOOL_USE projection must populate ConfiguredToolUse with stream support, got %+v", tb)
 			}
-			continue
 		}
-		if tb.GetImplementationSupported() || tb.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE {
-			t.Fatalf("unimplemented text behavior %v must remain UNAVAILABLE, got %+v", tb.GetKind(), tb)
-		}
+	}
+	if chatTgt.CapabilityProfile == nil {
+		t.Fatalf("expected CapabilityProfile on text.generate target")
+	}
+	if err := chatTgt.CapabilityProfile.Validate(); err != nil {
+		t.Fatalf("CapabilityProfile.Validate(): %v", err)
+	}
+	if chatTgt.CapabilityProfile.WireDialect != "ollama.chat" || chatTgt.CapabilityProfile.ContextWindowTokens == nil || *chatTgt.CapabilityProfile.ContextWindowTokens != 65536 {
+		t.Fatalf("unexpected CapabilityProfile header: %+v", chatTgt.CapabilityProfile)
+	}
+	if chatTgt.CapabilityProfile.Text == nil || chatTgt.CapabilityProfile.Text.ToolUse == nil || chatTgt.CapabilityProfile.Text.Reasoning == nil || chatTgt.CapabilityProfile.Text.StructuredOutput == nil {
+		t.Fatalf("CapabilityProfile.Text must expose tools/reasoning/structured_output, got %+v", chatTgt.CapabilityProfile.Text)
+	}
+	if len(chatTgt.CapabilityProfile.InputRoles) != 1 || chatTgt.CapabilityProfile.InputRoles[0].Role != capabilitydriver.MediaInputRoleReference || chatTgt.CapabilityProfile.InputRoles[0].MediaKind != capabilitydriver.MediaKindImage || chatTgt.CapabilityProfile.InputRoles[0].CarrierMode != capabilitydriver.MediaCarrierModeArtifactOnly {
+		t.Fatalf("CapabilityProfile.InputRoles must project artifact-only reference image for vision model, got %+v", chatTgt.CapabilityProfile.InputRoles)
 	}
 
 	plainTgt, ok := byKey["plain-chat:1b|"+aicapabilities.TextGenerate]
@@ -403,8 +421,14 @@ func TestDiscoverTargets_CapabilityIntersectionAndNoWhitelist(t *testing.T) {
 		t.Fatalf("non-vision model must not expose input.image, got %v", plainTgt.SupportedFeatures)
 	}
 	for _, tb := range plainTgt.TextBehaviors {
-		if tb.GetImplementationSupported() || tb.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE {
-			t.Fatalf("non-tools model must keep %v UNAVAILABLE, got %+v", tb.GetKind(), tb)
+		if tb.GetKind() == runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_STRUCTURED_OUTPUT {
+			if !tb.GetImplementationSupported() || tb.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
+				t.Fatalf("completion model must project STRUCTURED_OUTPUT as CONFIGURED, got %+v", tb)
+			}
+			continue
+		}
+		if tb.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE {
+			t.Fatalf("non-tools/non-thinking model must keep %v UNAVAILABLE, got %+v", tb.GetKind(), tb)
 		}
 	}
 
@@ -436,9 +460,22 @@ func TestDiscoverTargets_CapabilityIntersectionAndNoWhitelist(t *testing.T) {
 	if dualEmb.OllamaModel.EmbeddingDimensions == nil || *dualEmb.OllamaModel.EmbeddingDimensions != 1024 {
 		t.Fatalf("dual embed EmbeddingDimensions = %v, want 1024", dualEmb.OllamaModel.EmbeddingDimensions)
 	}
+	// Verify partial capability intersection on dual-capable:v2 (["completion", "embedding", "tools"] without vision/thinking):
+	if len(dualGen.SupportedFeatures) != 0 {
+		t.Fatalf("non-vision dualGen must not project input.image, got %v", dualGen.SupportedFeatures)
+	}
+	for _, tb := range dualGen.TextBehaviors {
+		wantState := runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED
+		if tb.GetKind() == runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_REASONING {
+			wantState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE
+		}
+		if tb.GetConfigurationState() != wantState {
+			t.Fatalf("dualGen behavior %v state = %v, want %v", tb.GetKind(), tb.GetConfigurationState(), wantState)
+		}
+	}
 }
 
-func TestDiscoverTargets_LegacyOllamaWithoutCapabilitiesField(t *testing.T) {
+func TestDiscoverTargets_OmittedCapabilitiesRefusesGuessing(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
@@ -454,13 +491,13 @@ func TestDiscoverTargets_LegacyOllamaWithoutCapabilitiesField(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&req)
 			switch req.Model {
 			case "legacy-chat:latest":
-				// Older Ollama omits "capabilities" completely.
+				// Server omits "capabilities" completely: must NOT guess text.generate.
 				_, _ = w.Write([]byte(`{
 					"template": "{{ .Prompt }}",
 					"model_info": {"general.architecture": "llama", "llama.context_length": 8192}
 				}`))
 			case "legacy-encoder:latest":
-				// Structural GGUF pooling_type with no chat template => embedding.
+				// Structural GGUF pooling_type with empty template: must NOT guess text.embed.
 				_, _ = w.Write([]byte(`{
 					"template": "",
 					"model_info": {"general.architecture": "bert", "bert.context_length": 512, "bert.embedding_length": 384, "bert.pooling_type": 1}
@@ -473,19 +510,26 @@ func TestDiscoverTargets_LegacyOllamaWithoutCapabilitiesField(t *testing.T) {
 	adapter := NewAdapter()
 	targets, err := adapter.DiscoverTargets(context.Background(), testEndpoint(srv.URL), "")
 	if err != nil {
-		t.Fatalf("DiscoverTargets legacy: %v", err)
+		t.Fatalf("DiscoverTargets omitted capabilities: %v", err)
 	}
-	if len(targets) != 2 {
-		t.Fatalf("got %d targets, want 2", len(targets))
+	if len(targets) != 0 {
+		t.Fatalf("got %d inferred targets, want 0 (strict no-guessing): %+v", len(targets), targets)
 	}
-	if targets[0].TargetID != "legacy-chat:latest" || targets[0].CapabilityContract != aicapabilities.TextGenerate {
-		t.Fatalf("unexpected legacy chat target: %+v", targets[0])
+
+	// Verify intersectCapabilities returns 0 contracts with an honest warning for both omitted and empty capabilities.
+	declOmitted, suppOmitted, warnOmitted := intersectCapabilities(ollamaShowResponse{
+		Template:  "",
+		ModelInfo: map[string]any{"bert.pooling_type": 1, "bert.embedding_length": 384},
+	})
+	if len(declOmitted) != 0 || len(suppOmitted) != 0 || len(warnOmitted) == 0 {
+		t.Fatalf("intersectCapabilities(omitted) = (decl=%v, supp=%v, warn=%v), want empty contracts with warning", declOmitted, suppOmitted, warnOmitted)
 	}
-	if targets[1].TargetID != "legacy-encoder:latest" || targets[1].CapabilityContract != aicapabilities.TextEmbed {
-		t.Fatalf("unexpected legacy embed target: %+v", targets[1])
-	}
-	if targets[1].OllamaModel.EmbeddingDimensions == nil || *targets[1].OllamaModel.EmbeddingDimensions != 384 {
-		t.Fatalf("expected 384 dims on legacy embed target, got %v", targets[1].OllamaModel.EmbeddingDimensions)
+	emptyCaps := []string{}
+	declEmpty, suppEmpty, warnEmpty := intersectCapabilities(ollamaShowResponse{
+		Capabilities: &emptyCaps,
+	})
+	if len(declEmpty) != 0 || len(suppEmpty) != 0 || len(warnEmpty) == 0 {
+		t.Fatalf("intersectCapabilities(empty) = (decl=%v, supp=%v, warn=%v), want empty contracts with warning", declEmpty, suppEmpty, warnEmpty)
 	}
 }
 
@@ -708,10 +752,13 @@ func TestExecuteTextSync_MultiTurnOptionsUsageAndErrors(t *testing.T) {
 			}
 		}
 
-		// Unsupported role ("developer") and tool role without tool name must fail pre-dispatch.
+		// Unsupported roles, tool role missing id/name, non-user/non-tool image, and empty image payload must fail pre-dispatch.
 		for _, badMsg := range []externalexec.TextMessage{
 			{Role: "developer", Content: "hi"},
+			{Role: "function", Content: "{}"},
 			{Role: "tool", Content: "{}"},
+			{Role: "assistant", Content: "describe", Images: [][]byte{{0x89, 'P', 'N', 'G'}}},
+			{Role: "user", Content: "describe", Images: [][]byte{{}}},
 		} {
 			if _, err := adapter.ExecuteTextSync(context.Background(), ep, &externalexec.TextCapture{
 				ModelName: "qwen3:8b",
@@ -721,16 +768,6 @@ func TestExecuteTextSync_MultiTurnOptionsUsageAndErrors(t *testing.T) {
 			} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
 				t.Fatalf("reason = %v, want AI_INPUT_INVALID", reason)
 			}
-		}
-
-		// Image input on non-user role must fail pre-dispatch.
-		if _, err := adapter.ExecuteTextSync(context.Background(), ep, &externalexec.TextCapture{
-			ModelName: "qwen3:8b",
-			Messages:  []externalexec.TextMessage{{Role: "assistant", Content: "describe", Images: [][]byte{{0x89, 'P', 'N', 'G'}}}},
-		}); err == nil {
-			t.Fatalf("expected error for non-user vision image input")
-		} else if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_INPUT_INVALID {
-			t.Fatalf("reason = %v, want AI_INPUT_INVALID", reason)
 		}
 	})
 }
@@ -1697,13 +1734,10 @@ func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
 		adapter := NewAdapter()
 		defer adapter.Close()
 		ep := testEndpoint(srv.URL)
-		tools := []externalexec.TextToolSpec{{
-			Name:        "get_weather",
-			Description: "Lookup city weather",
-			Parameters: map[string]any{
-				"type":       "object",
-				"properties": map[string]any{"city": map[string]any{"type": "string"}},
-			},
+		tools := []externalexec.TextToolDefinition{{
+			Name:                 "get_weather",
+			Description:          "Lookup city weather",
+			ParametersJSONSchema: json.RawMessage(`{"type":"object","properties":{"city":{"type":"string"}}}`),
 		}}
 
 		// Forced tool_choice must fail closed with AI_MEDIA_OPTION_UNSUPPORTED.
@@ -1712,7 +1746,7 @@ func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
 				ModelName:  "qwen3:8b",
 				Messages:   []externalexec.TextMessage{{Role: "user", Content: "weather?"}},
 				Tools:      tools,
-				ToolChoice: forced,
+				ToolChoice: &externalexec.TextToolChoice{Mode: forced},
 			})
 			if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
 				t.Fatalf("tool_choice=%s reason=%v, want AI_MEDIA_OPTION_UNSUPPORTED", forced, reason)
@@ -1724,7 +1758,7 @@ func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
 			ModelName:  "qwen3:8b",
 			Messages:   []externalexec.TextMessage{{Role: "user", Content: "weather?"}},
 			Tools:      tools,
-			ToolChoice: "none",
+			ToolChoice: &externalexec.TextToolChoice{Mode: "none"},
 		})
 		if err != nil || noneOut.Text != "no tools offered" {
 			t.Fatalf("tool_choice=none out=%+v err=%v", noneOut, err)
@@ -1738,7 +1772,7 @@ func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
 			ModelName:  "qwen3:8b",
 			Messages:   []externalexec.TextMessage{{Role: "user", Content: "Tokyo weather?"}},
 			Tools:      tools,
-			ToolChoice: "auto",
+			ToolChoice: &externalexec.TextToolChoice{Mode: "auto"},
 		})
 		if err != nil {
 			t.Fatalf("ExecuteTextSync(tools): %v", err)
@@ -1746,7 +1780,7 @@ func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
 		if callOut.FinishReason != runtimev1.FinishReason_FINISH_REASON_TOOL_CALL {
 			t.Fatalf("FinishReason = %v, want FINISH_REASON_TOOL_CALL", callOut.FinishReason)
 		}
-		if len(callOut.ToolCalls) != 1 || !isSyntheticOllamaToolCallID(callOut.ToolCalls[0].ID, 0) ||
+		if len(callOut.ToolCalls) != 1 || callOut.ToolCalls[0].ID != "call_0_0" ||
 			callOut.ToolCalls[0].Name != "get_weather" || callOut.ToolCalls[0].ArgumentsJSON != `{"city":"Tokyo"}` {
 			t.Fatalf("unexpected sync ToolCalls: %+v", callOut.ToolCalls)
 		}
@@ -1771,18 +1805,18 @@ func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
 			t.Fatalf("unexpected wire messages: assistant=%+v tool=%+v", assistantWire, toolWire)
 		}
 
-		// Streaming mixed text + tool_call delta.
+		// Streaming mixed text + tool_call delta on a subsequent turn synthesizes distinct call_1_0.
 		var sawText strings.Builder
 		var streamedCalls []externalexec.TextToolCall
+		turnOne := 1
 		streamOut, err := adapter.ExecuteTextStream(context.Background(), ep, &externalexec.TextCapture{
 			ModelName: "qwen3:8b",
 			Messages:  []externalexec.TextMessage{{Role: "user", Content: "Osaka weather?"}},
 			Tools:     tools,
+			TurnIndex: &turnOne,
 		}, func(d externalexec.TextDelta) error {
 			sawText.WriteString(d.Text)
-			if d.ToolCall != nil {
-				streamedCalls = append(streamedCalls, *d.ToolCall)
-			}
+			streamedCalls = append(streamedCalls, d.ToolCalls...)
 			return nil
 		})
 		if err != nil {
@@ -1791,7 +1825,7 @@ func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
 		if streamOut.FinishReason != runtimev1.FinishReason_FINISH_REASON_TOOL_CALL || sawText.String() != "Checking " {
 			t.Fatalf("unexpected streamOut=%+v text=%q", streamOut, sawText.String())
 		}
-		if len(streamedCalls) != 1 || !isSyntheticOllamaToolCallID(streamedCalls[0].ID, 0) ||
+		if len(streamedCalls) != 1 || streamedCalls[0].ID != "call_1_0" ||
 			streamedCalls[0].ID == callOut.ToolCalls[0].ID || streamedCalls[0].ArgumentsJSON != `{"city":"Osaka"}` {
 			t.Fatalf("unexpected streamedCalls: %+v (syncID=%q)", streamedCalls, callOut.ToolCalls[0].ID)
 		}
@@ -1862,25 +1896,6 @@ func TestExecuteText_VisionToolsAndPooledConnectionReuse(t *testing.T) {
 			t.Fatal("expected revoked outbound check to fail on pooled transport")
 		}
 	})
-}
-
-func isSyntheticOllamaToolCallID(id string, seq int) bool {
-	const prefix = "ollama_call_"
-	suffix := fmt.Sprintf("_%d", seq)
-	if !strings.HasPrefix(id, prefix) || !strings.HasSuffix(id, suffix) {
-		return false
-	}
-	hexPart := strings.TrimSuffix(strings.TrimPrefix(id, prefix), suffix)
-	if len(hexPart) != 16 {
-		return false
-	}
-	for i := 0; i < len(hexPart); i++ {
-		c := hexPart[i]
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
-			return false
-		}
-	}
-	return true
 }
 
 func TestExecuteText_ToolCallLargeIntegersUpstreamIDAndInvalidArguments(t *testing.T) {
@@ -1963,7 +1978,7 @@ func TestExecuteText_ToolCallLargeIntegersUpstreamIDAndInvalidArguments(t *testi
 	adapter := NewAdapter()
 	defer adapter.Close()
 	ep := testEndpoint(srv.URL)
-	tools := []externalexec.TextToolSpec{{Name: "lookup_order"}}
+	tools := []externalexec.TextToolDefinition{{Name: "lookup_order"}}
 
 	// 1. Sync JSON object decode preserves >2^53 and int64 max verbatim.
 	mode.Store("sync_object")
@@ -1975,7 +1990,7 @@ func TestExecuteText_ToolCallLargeIntegersUpstreamIDAndInvalidArguments(t *testi
 	if err != nil {
 		t.Fatalf("ExecuteTextSync(large int): %v", err)
 	}
-	if len(syncOut.ToolCalls) != 1 || !isSyntheticOllamaToolCallID(syncOut.ToolCalls[0].ID, 0) {
+	if len(syncOut.ToolCalls) != 1 || syncOut.ToolCalls[0].ID != "call_0_0" {
 		t.Fatalf("unexpected sync tool calls: %+v", syncOut.ToolCalls)
 	}
 	if syncOut.ToolCalls[0].ArgumentsJSON != wantArgs {
@@ -1996,16 +2011,16 @@ func TestExecuteText_ToolCallLargeIntegersUpstreamIDAndInvalidArguments(t *testi
 		t.Fatalf("unexpected string-args ToolCalls: %+v", strOut.ToolCalls)
 	}
 
-	// 3. Streaming decode preserves >2^53 verbatim and synthesizes a distinct per-request ID.
+	// 3. Streaming decode preserves >2^53 verbatim and synthesizes a distinct per-turn ID.
 	var streamed []externalexec.TextToolCall
+	turnOne := 1
 	streamOut, err := adapter.ExecuteTextStream(context.Background(), ep, &externalexec.TextCapture{
 		ModelName: "qwen3:8b",
 		Tools:     tools,
 		Messages:  []externalexec.TextMessage{{Role: "user", Content: "stream order"}},
+		TurnIndex: &turnOne,
 	}, func(d externalexec.TextDelta) error {
-		if d.ToolCall != nil {
-			streamed = append(streamed, *d.ToolCall)
-		}
+		streamed = append(streamed, d.ToolCalls...)
 		return nil
 	})
 	if err != nil {
@@ -2014,8 +2029,8 @@ func TestExecuteText_ToolCallLargeIntegersUpstreamIDAndInvalidArguments(t *testi
 	if len(streamed) != 1 || len(streamOut.ToolCalls) != 1 {
 		t.Fatalf("expected 1 streamed tool call, got delta=%+v outcome=%+v", streamed, streamOut.ToolCalls)
 	}
-	if !isSyntheticOllamaToolCallID(streamed[0].ID, 0) || streamed[0].ID == syncOut.ToolCalls[0].ID {
-		t.Fatalf("expected distinct synthetic ID across requests: sync=%q stream=%q", syncOut.ToolCalls[0].ID, streamed[0].ID)
+	if streamed[0].ID != "call_1_0" || streamed[0].ID == syncOut.ToolCalls[0].ID {
+		t.Fatalf("expected distinct synthetic ID across turns: sync=%q stream=%q", syncOut.ToolCalls[0].ID, streamed[0].ID)
 	}
 	if streamed[0].ArgumentsJSON != wantArgs || streamOut.ToolCalls[0].ArgumentsJSON != wantArgs {
 		t.Fatalf("stream ArgumentsJSON = %s / %s, want %s", streamed[0].ArgumentsJSON, streamOut.ToolCalls[0].ArgumentsJSON, wantArgs)

@@ -80,6 +80,28 @@ type ClientOptions struct {
 	ProxyResolver *endpointsec.ProxyResolver
 }
 
+var (
+	defaultProxyResolverOnce     sync.Once
+	defaultProxyResolver         *endpointsec.ProxyResolver
+	defaultNoOSProxyResolverOnce sync.Once
+	defaultNoOSProxyResolver     *endpointsec.ProxyResolver
+)
+
+func cachedDefaultProxyResolver(disableOSProxy bool) *endpointsec.ProxyResolver {
+	if disableOSProxy {
+		defaultNoOSProxyResolverOnce.Do(func() {
+			defaultNoOSProxyResolver = endpointsec.NewProxyResolverWithOptions(endpointsec.ProxyResolverOptions{
+				DisableOSProxy: true,
+			})
+		})
+		return defaultNoOSProxyResolver
+	}
+	defaultProxyResolverOnce.Do(func() {
+		defaultProxyResolver = endpointsec.NewProxyResolver(endpointsec.ProxyConfig{})
+	})
+	return defaultProxyResolver
+}
+
 func (opts ClientOptions) effectiveProxyResolver() *endpointsec.ProxyResolver {
 	if opts.ProxyResolver != nil {
 		return opts.ProxyResolver
@@ -90,11 +112,9 @@ func (opts ClientOptions) effectiveProxyResolver() *endpointsec.ProxyResolver {
 	if opts.Resolver != nil || opts.DialFn != nil {
 		// Keep tests with custom resolver/dialer deterministic without pulling
 		// host developer OS proxy settings, while still honoring process env vars.
-		return endpointsec.NewProxyResolverWithOptions(endpointsec.ProxyResolverOptions{
-			DisableOSProxy: true,
-		})
+		return cachedDefaultProxyResolver(true)
 	}
-	return endpointsec.NewProxyResolver(endpointsec.ProxyConfig{})
+	return cachedDefaultProxyResolver(false)
 }
 
 // @nimi-authority: rule.nimi.runtime.security-core.external-executor-endpoint-policy
@@ -133,11 +153,7 @@ func ValidateBaseURLForDispatch(
 	if locality != LocalitySameHost {
 		pr := proxyResolver
 		if pr == nil {
-			if resolver == nil {
-				pr = endpointsec.NewProxyResolver(endpointsec.ProxyConfig{})
-			} else {
-				pr = endpointsec.NewProxyResolverWithOptions(endpointsec.ProxyResolverOptions{DisableOSProxy: true})
-			}
+			pr = cachedDefaultProxyResolver(resolver != nil)
 		}
 		if proxyURL, proxyErr := pr.ProxyURLForTarget(ctx, parsed); proxyErr != nil {
 			return "", wrapEndpointPolicyError(proxyErr)
@@ -330,6 +346,9 @@ func NewPinnedClientPool(opts ClientOptions, maxEntries int, ttl time.Duration, 
 	}
 	if now == nil {
 		now = time.Now
+	}
+	if opts.ProxyResolver == nil {
+		opts.ProxyResolver = opts.effectiveProxyResolver()
 	}
 	return &PinnedClientPool{
 		opts:       opts,

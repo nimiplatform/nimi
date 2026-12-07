@@ -920,7 +920,7 @@ func TestServerAdapter_V04_InputImageUploadAndRejectionWhenUndeclared(t *testing
 					InputBindings:       tpl.InputBindings,
 					OutputBindings:      tpl.OutputBindings,
 					InputArtifacts: []externalexec.InputArtifactRef{
-						{LogicalField: "reference_image", ArtifactID: "art-in-1", MimeType: "image/png"},
+						{LogicalField: "reference.image.0", ArtifactID: "art-in-1", MimeType: "image/png"},
 					},
 					OpenInputArtifact: func(_ context.Context, artifactID string) (io.ReadCloser, string, int64, error) {
 						if artifactID != "art-in-1" {
@@ -973,7 +973,7 @@ func TestServerAdapter_V04_InputImageUploadAndRejectionWhenUndeclared(t *testing
 			InputBindings:       tpl.InputBindings,
 			OutputBindings:      tpl.OutputBindings,
 			InputArtifacts: []externalexec.InputArtifactRef{
-				{LogicalField: "reference_image", ArtifactID: "art-in-1"},
+				{LogicalField: "reference.image.0", ArtifactID: "art-in-1"},
 			},
 			OpenInputArtifact: func(context.Context, string) (io.ReadCloser, string, int64, error) {
 				t.Fatalf("OpenInputArtifact must not be called when target lacks image_ref binding")
@@ -1532,8 +1532,8 @@ func TestServerAdapter_ProxyOnlyCloudWSSAndLANWS_ZeroLocalDNS(t *testing.T) {
 }
 
 func TestServerAdapter_VideoGenerateOutputRetrievalAndValidation(t *testing.T) {
-	mp4Bytes := makeTestMP4Payload("isom")
-	webmBytes := makeTestWebMPayload("webm")
+	mp4Bytes := validMP4VideoBytes()
+	webmBytes := validWebMVideoBytes()
 
 	cases := []struct {
 		name         string
@@ -1669,8 +1669,8 @@ func TestServerAdapter_VideoGenerateOutputRetrievalAndValidation(t *testing.T) {
 }
 
 func TestServerAdapter_VideoGenerateOfficialSaveVideoAndVHSUpstreamHistoryFormat(t *testing.T) {
-	mp4Bytes := makeTestMP4Payload("isom")
-	webmBytes := makeTestWebMPayload("webm")
+	mp4Bytes := validMP4VideoBytes()
+	webmBytes := validWebMVideoBytes()
 
 	t.Run("official_save_video_default_images_bucket_mp4", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

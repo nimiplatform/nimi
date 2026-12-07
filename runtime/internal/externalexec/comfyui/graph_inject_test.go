@@ -8,15 +8,22 @@ import (
 	"errors"
 	"io"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
+	"github.com/gorilla/websocket"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 )
 
 func sampleTextToImageTemplate() externalexec.ComfyWorkflowTemplate {
@@ -67,7 +74,7 @@ func sampleImageToImageTemplate() externalexec.ComfyWorkflowTemplate {
 		{LogicalField: "prompt", NodeID: "6", InputKey: "text", ValueType: externalexec.ComfyValueString, Required: true},
 		{LogicalField: "negative_prompt", NodeID: "7", InputKey: "text", ValueType: externalexec.ComfyValueString, Required: false},
 		{LogicalField: "seed", NodeID: "3", InputKey: "seed", ValueType: externalexec.ComfyValueInt64, MinInt: &minSeed, MaxInt: &maxSeed, RandomizeWhenOmitted: true},
-		{LogicalField: "reference_image", NodeID: "10", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
+		{LogicalField: "reference.image.0", NodeID: "10", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
 	}
 	return tpl
 }
@@ -258,11 +265,11 @@ func TestBuildFrozenGraph_ForbidsUnboundMutationsAndUndeclaredInputImage(t *test
 		t.Fatalf("reason = %v (ok=%v), want AI_MEDIA_OPTION_UNSUPPORTED", reason, ok)
 	}
 
-	// reference_image param against target with binding but WITHOUT input.image feature declared.
+	// reference.image.0 param against target with binding but WITHOUT input.image feature declared.
 	imgTpl := sampleImageToImageTemplate()
 	_, err = BuildFrozenGraph(imgTpl, nil, ParameterValues{
-		"prompt":          "ok",
-		"reference_image": "nimi/job-1/ref.png",
+		"prompt":            "ok",
+		"reference.image.0": "nimi/job-1/ref.png",
 	}, InjectOptions{})
 	if err == nil {
 		t.Fatalf("expected input.image to fail when supported_features lacks input.image")
@@ -280,7 +287,7 @@ func TestBuildFrozenGraph_ForbidsUnboundMutationsAndUndeclaredInputImage(t *test
 		t.Fatalf("expected RequireInputImage on image-to-image target to succeed: %v", err)
 	}
 	injected, err := InjectUploadedImageRefs(res.FrozenAPIPromptJSON, imgTpl.InputBindings, map[string]string{
-		"reference_image": "nimi/job-42/input.png",
+		"reference.image.0": "nimi/job-42/input.png",
 	}, externalexec.AdapterComfyUIServer)
 	if err != nil {
 		t.Fatalf("InjectUploadedImageRefs: %v", err)
@@ -386,7 +393,7 @@ func TestImageArtifactValidation_MagicBytesAndByteBudget(t *testing.T) {
 					SizeBytes:  int64(len(b)),
 				}, nil
 			})
-			art, err := ValidateAndStreamImageArtifact(context.Background(), bytes.NewReader(tc.data), int64(len(tc.data)), "result_image", tc.wantMime, 1024, sink)
+			art, err := ValidateAndStreamMediaArtifact(context.Background(), aicapabilities.ImageGenerate, bytes.NewReader(tc.data), int64(len(tc.data)), "result_image", tc.wantMime, 1024, sink)
 			if err != nil {
 				t.Fatalf("ValidateAndStreamImageArtifact(%s): %v", tc.name, err)
 			}
@@ -416,7 +423,7 @@ func TestImageArtifactValidation_MagicBytesAndByteBudget(t *testing.T) {
 				sinkCalled = true
 				return externalexec.CollectedArtifact{}, nil
 			})
-			_, err := ValidateAndStreamImageArtifact(context.Background(), bytes.NewReader(tc.data), int64(len(tc.data)), "result_image", "image/png", 1024, sink)
+			_, err := ValidateAndStreamMediaArtifact(context.Background(), aicapabilities.ImageGenerate, bytes.NewReader(tc.data), int64(len(tc.data)), "result_image", "image/png", 1024, sink)
 			if !errors.Is(err, ErrInvalidImageArtifact) {
 				t.Fatalf("expected ErrInvalidImageArtifact, got %v", err)
 			}
@@ -432,7 +439,7 @@ func TestImageArtifactValidation_MagicBytesAndByteBudget(t *testing.T) {
 			return externalexec.CollectedArtifact{}, err
 		})
 		for _, data := range [][]byte{testPNGPayload[:len(testPNGPayload)/2], testJPEGPayload} {
-			if _, err := ValidateAndStreamImageArtifact(context.Background(), bytes.NewReader(data), int64(len(data)), "result_image", "image/png", 1024, sink); !errors.Is(err, ErrInvalidImageArtifact) {
+			if _, err := ValidateAndStreamMediaArtifact(context.Background(), aicapabilities.ImageGenerate, bytes.NewReader(data), int64(len(data)), "result_image", "image/png", 1024, sink); !errors.Is(err, ErrInvalidImageArtifact) {
 				t.Fatalf("invalid image returned %v", err)
 			}
 		}
@@ -445,12 +452,334 @@ func TestImageArtifactValidation_MagicBytesAndByteBudget(t *testing.T) {
 			_, err := io.ReadAll(body)
 			return externalexec.CollectedArtifact{}, err
 		})
-		_, err := ValidateAndStreamImageArtifact(context.Background(), bytes.NewReader(oversized), -1, "result_image", "image/png", 64, sink)
+		_, err := ValidateAndStreamMediaArtifact(context.Background(), aicapabilities.ImageGenerate, bytes.NewReader(oversized), -1, "result_image", "image/png", 64, sink)
 		if !errors.Is(err, ErrArtifactTooLarge) {
 			t.Fatalf("expected ErrArtifactTooLarge, got %v", err)
 		}
 		if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
 			t.Fatalf("reason = %v (ok=%v), want AI_OUTPUT_INVALID", reason, ok)
+		}
+	})
+}
+
+func TestCanonicalMediaSlots_ThreeIndependentSlotsFanOutAndAdapterUploadHonesty(t *testing.T) {
+	multiGraph := `{
+		"4":  {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "sdxl.safetensors"}},
+		"6":  {"class_type": "CLIPTextEncode", "inputs": {"text": "default", "clip": ["4", 1]}},
+		"10": {"class_type": "LoadImage", "inputs": {"image": "p0.png"}},
+		"11": {"class_type": "LoadImage", "inputs": {"image": "p1.png"}},
+		"12": {"class_type": "LoadImageMask", "inputs": {"image": "pmask.png"}},
+		"3":  {"class_type": "KSampler", "inputs": {"seed": 42, "positive": ["6", 0]}},
+		"9":  {"class_type": "SaveImage", "inputs": {"images": ["3", 0]}}
+	}`
+	minSeed := int64(0)
+	maxSeed := int64(math.MaxInt64)
+	validOut := []externalexec.ComfyOutputBinding{
+		{OutputSlot: "result_image", NodeID: "9", OutputKey: "images", ExpectedMimeType: "image/png", Required: true},
+	}
+
+	t.Run("3 independent canonical slots inject independently while preserving 64-bit seed", func(t *testing.T) {
+		tpl := externalexec.ComfyWorkflowTemplate{
+			APIPromptJSON: multiGraph,
+			InputBindings: []externalexec.ComfyInputBinding{
+				{LogicalField: "prompt", NodeID: "6", InputKey: "text", ValueType: externalexec.ComfyValueString, Required: true},
+				{LogicalField: "seed", NodeID: "3", InputKey: "seed", ValueType: externalexec.ComfyValueInt64, MinInt: &minSeed, MaxInt: &maxSeed, RandomizeWhenOmitted: true},
+				{LogicalField: "reference.image.0", NodeID: "10", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
+				{LogicalField: "reference.image.1", NodeID: "11", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
+				{LogicalField: "mask.image", NodeID: "12", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
+			},
+			OutputBindings: validOut,
+		}
+
+		res, err := BuildFrozenGraph(
+			tpl,
+			[]string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask},
+			ParameterValues{
+				"prompt": "portrait + outfit + mask",
+				"seed":   int64(9007199254740993),
+			},
+			InjectOptions{
+				DeferredMediaSlots: []externalexec.ComfyMediaSlotKey{
+					{Role: mediacustody.RoleReference, MediaKind: mediacustody.MediaKindImage, Ordinal: 0},
+					{Role: mediacustody.RoleReference, MediaKind: mediacustody.MediaKindImage, Ordinal: 1},
+					{Role: mediacustody.RoleMask, MediaKind: mediacustody.MediaKindImage, Ordinal: 0},
+				},
+			},
+		)
+		if err != nil {
+			t.Fatalf("BuildFrozenGraph(3 slots): %v", err)
+		}
+
+		injected, err := InjectUploadedImageRefs(res.FrozenAPIPromptJSON, tpl.InputBindings, map[string]string{
+			"reference.image.0": "nimi/job-3/portrait.png",
+			"reference.image.1": "nimi/job-3/outfit.png",
+			"mask.image":        "nimi/job-3/mask.png",
+		}, externalexec.AdapterComfyUIServer)
+		if err != nil {
+			t.Fatalf("InjectUploadedMediaRefs(3 slots): %v", err)
+		}
+
+		if got := decodeNodeInput(t, injected, "10", "image"); got != "nimi/job-3/portrait.png" {
+			t.Fatalf("node 10 = %v, want nimi/job-3/portrait.png", got)
+		}
+		if got := decodeNodeInput(t, injected, "11", "image"); got != "nimi/job-3/outfit.png" {
+			t.Fatalf("node 11 = %v, want nimi/job-3/outfit.png", got)
+		}
+		if got := decodeNodeInput(t, injected, "12", "image"); got != "nimi/job-3/mask.png" {
+			t.Fatalf("node 12 = %v, want nimi/job-3/mask.png", got)
+		}
+		if gotSeed := decodeNodeInput(t, injected, "3", "seed").(json.Number).String(); gotSeed != "9007199254740993" {
+			t.Fatalf("64-bit seed corrupted: got %s", gotSeed)
+		}
+
+		// Undeclared slot reference.image.2 must be rejected.
+		_, err = InjectUploadedImageRefs(res.FrozenAPIPromptJSON, tpl.InputBindings, map[string]string{
+			"reference.image.2": "nimi/job-3/extra.png",
+		}, externalexec.AdapterComfyUIServer)
+		if err == nil {
+			t.Fatalf("expected undeclared slot reference.image.2 to fail")
+		}
+		if reason, _ := grpcerr.ExtractReasonCode(err); reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
+			t.Fatalf("reason = %v, want AI_MEDIA_OPTION_UNSUPPORTED", reason)
+		}
+	})
+
+	t.Run("fan-out: 2 nodes sharing reference.image.0 upload ONCE and inject into both nodes", func(t *testing.T) {
+		fanOutTpl := externalexec.ComfyWorkflowTemplate{
+			APIPromptJSON: multiGraph,
+			InputBindings: []externalexec.ComfyInputBinding{
+				{LogicalField: "prompt", NodeID: "6", InputKey: "text", ValueType: externalexec.ComfyValueString, Required: true},
+				{LogicalField: "seed", NodeID: "3", InputKey: "seed", ValueType: externalexec.ComfyValueInt64, MinInt: &minSeed, MaxInt: &maxSeed, RandomizeWhenOmitted: true},
+				{LogicalField: "reference.image.0", NodeID: "10", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
+				{LogicalField: "reference.image.0", NodeID: "11", InputKey: "image", ValueType: externalexec.ComfyValueImageRef, Required: true},
+			},
+			OutputBindings: validOut,
+		}
+
+		frozen, err := BuildFrozenGraph(fanOutTpl, []string{aicapabilities.FeatureInputImage}, ParameterValues{
+			"prompt": "fan-out test",
+			"seed":   int64(12345),
+		}, InjectOptions{RequireInputImage: true})
+		if err != nil {
+			t.Fatalf("BuildFrozenGraph(fan-out): %v", err)
+		}
+
+		// Direct graph injection check for v2 dialect too.
+		v2Injected, err := InjectUploadedImageRefs(frozen.FrozenAPIPromptJSON, fanOutTpl.InputBindings, map[string]string{
+			"reference.image.0": "asset-fanout-1",
+		}, externalexec.AdapterComfyAPIV2)
+		if err != nil {
+			t.Fatalf("InjectUploadedMediaRefs(v2 fan-out): %v", err)
+		}
+		for _, nodeID := range []string{"10", "11"} {
+			val, ok := decodeNodeInput(t, v2Injected, nodeID, "image").(map[string]any)
+			if !ok || val["__type"] != "core/ASSET" {
+				t.Fatalf("v2 node %s missing core/ASSET fan-out: %#v", nodeID, decodeNodeInput(t, v2Injected, nodeID, "image"))
+			}
+			info := val["info"].(map[string]any)
+			if info["id"] != "asset-fanout-1" {
+				t.Fatalf("v2 node %s asset id = %v, want asset-fanout-1", nodeID, info["id"])
+			}
+		}
+
+		// End-to-end ServerAdapter.SubmitMediaJob fan-out check: 1 HTTP upload -> both nodes populated.
+		var (
+			uploadCount  atomic.Int32
+			openedBodyID atomic.Value
+			promptMu     sync.Mutex
+			submittedRaw string
+		)
+		upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/object_info":
+				_, _ = w.Write([]byte(`{"CheckpointLoaderSimple":{},"CLIPTextEncode":{},"LoadImage":{},"LoadImageMask":{},"KSampler":{},"SaveImage":{}}`))
+			case "/upload/image":
+				uploadCount.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"name":"body_fanout.png","subfolder":"nimi/job-fanout","type":"input"}`))
+			case "/ws":
+				conn, err := upgrader.Upgrade(w, r, nil)
+				if err != nil {
+					return
+				}
+				go func() {
+					defer func() { _ = conn.Close() }()
+					for {
+						if _, _, err := conn.ReadMessage(); err != nil {
+							return
+						}
+					}
+				}()
+			case "/prompt":
+				b, _ := io.ReadAll(r.Body)
+				promptMu.Lock()
+				submittedRaw = string(b)
+				promptMu.Unlock()
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"prompt_id":"pid-fanout-1"}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer srv.Close()
+
+		adapter := NewServerAdapter()
+		defer adapter.Close()
+
+		if !slices.Equal(adapter.SupportedUploadMediaKinds(), []mediacustody.MediaKind{mediacustody.MediaKindImage}) {
+			t.Fatalf("ServerAdapter.SupportedUploadMediaKinds() = %v, want [image]", adapter.SupportedUploadMediaKinds())
+		}
+
+		receipt, err := adapter.SubmitMediaJob(context.Background(), testSameHostServerEndpoint(srv.URL, 1), &externalexec.MediaJobCapture{
+			JobID:               "job-fanout",
+			TargetID:            "tgt-fanout",
+			CapabilityContract:  aicapabilities.ImageGenerate,
+			FrozenAPIPromptJSON: frozen.FrozenAPIPromptJSON,
+			InputBindings:       fanOutTpl.InputBindings,
+			OutputBindings:      fanOutTpl.OutputBindings,
+			InputArtifacts: []externalexec.InputArtifactRef{
+				{
+					LogicalField:  "reference.image.0",
+					CustodyBodyID: "custody-body-fanout-0",
+					MimeType:      "image/png",
+				},
+			},
+			OpenInputArtifact: func(_ context.Context, id string) (io.ReadCloser, string, int64, error) {
+				openedBodyID.Store(id)
+				return io.NopCloser(bytes.NewReader(testPNGPayload)), "image/png", int64(len(testPNGPayload)), nil
+			},
+		})
+		if err != nil {
+			t.Fatalf("SubmitMediaJob(fan-out): %v", err)
+		}
+		if receipt.RemoteJobID != "pid-fanout-1" {
+			t.Fatalf("RemoteJobID = %q, want pid-fanout-1", receipt.RemoteJobID)
+		}
+		if uploadCount.Load() != 1 {
+			t.Fatalf("fan-out must upload exactly ONCE, got %d uploads", uploadCount.Load())
+		}
+		if openedBodyID.Load() != "custody-body-fanout-0" {
+			t.Fatalf("OpenInputArtifact opened %v, want custody-body-fanout-0", openedBodyID.Load())
+		}
+
+		promptMu.Lock()
+		var promptEnv struct {
+			Prompt json.RawMessage `json:"prompt"`
+		}
+		_ = json.Unmarshal([]byte(submittedRaw), &promptEnv)
+		promptMu.Unlock()
+
+		for _, nodeID := range []string{"10", "11"} {
+			if got := decodeNodeInput(t, string(promptEnv.Prompt), nodeID, "image"); got != "nimi/job-fanout/body_fanout.png" {
+				t.Fatalf("submitted node %s image = %v, want nimi/job-fanout/body_fanout.png", nodeID, got)
+			}
+		}
+	})
+
+	t.Run("alias/gap conflicts rejected in graph_inject and non-image rejected pre-dispatch on ServerAdapter", func(t *testing.T) {
+		aliasConflictTpl := externalexec.ComfyWorkflowTemplate{
+			APIPromptJSON: multiGraph,
+			InputBindings: []externalexec.ComfyInputBinding{
+				{LogicalField: "reference.image", NodeID: "10", InputKey: "image", ValueType: externalexec.ComfyValueImageRef},
+				{LogicalField: "reference.image.0", NodeID: "11", InputKey: "image", ValueType: externalexec.ComfyValueImageRef},
+			},
+			OutputBindings: validOut,
+		}
+		if _, err := BuildFrozenGraph(aliasConflictTpl, []string{aicapabilities.FeatureInputImage}, ParameterValues{}, InjectOptions{RequireInputImage: true}); err == nil {
+			t.Fatalf("BuildFrozenGraph must reject duplicate alias conflict (reference.image + reference.image.0)")
+		}
+
+		gapTpl := externalexec.ComfyWorkflowTemplate{
+			APIPromptJSON: multiGraph,
+			InputBindings: []externalexec.ComfyInputBinding{
+				{LogicalField: "reference.image.0", NodeID: "10", InputKey: "image", ValueType: externalexec.ComfyValueImageRef},
+				{LogicalField: "reference.image.2", NodeID: "11", InputKey: "image", ValueType: externalexec.ComfyValueImageRef},
+			},
+			OutputBindings: validOut,
+		}
+		if _, err := BuildFrozenGraph(gapTpl, []string{aicapabilities.FeatureInputImage}, ParameterValues{}, InjectOptions{RequireInputImage: true}); err == nil {
+			t.Fatalf("BuildFrozenGraph must reject ordinal gap (0 and 2 without 1)")
+		}
+
+		// ServerAdapter must reject video input artifacts BEFORE any network call.
+		videoTpl := externalexec.ComfyWorkflowTemplate{
+			APIPromptJSON: `{"10":{"class_type":"LoadVideo","inputs":{"video":"v.mp4"}},"9":{"class_type":"SaveImage","inputs":{"images":["10",0]}}}`,
+			InputBindings: []externalexec.ComfyInputBinding{
+				{LogicalField: "reference.video.0", NodeID: "10", InputKey: "video", ValueType: externalexec.ComfyValueVideoRef, Required: true},
+			},
+			OutputBindings: validOut,
+		}
+		server := NewServerAdapter()
+		defer server.Close()
+		_, err := server.SubmitMediaJob(context.Background(), testSameHostServerEndpoint("http://127.0.0.1:1", 1), &externalexec.MediaJobCapture{
+			JobID:               "job-video-server",
+			CapabilityContract:  aicapabilities.VideoGenerate,
+			FrozenAPIPromptJSON: videoTpl.APIPromptJSON,
+			InputBindings:       videoTpl.InputBindings,
+			OutputBindings:      videoTpl.OutputBindings,
+			InputArtifacts: []externalexec.InputArtifactRef{
+				{LogicalField: "reference.video.0", CustodyBodyID: "body-vid-0", MimeType: "video/mp4"},
+			},
+			OpenInputArtifact: func(context.Context, string) (io.ReadCloser, string, int64, error) {
+				t.Fatalf("OpenInputArtifact must not be called when ServerAdapter rejects unsupported video media kind")
+				return nil, "", 0, nil
+			},
+		})
+		if err == nil {
+			t.Fatalf("ServerAdapter must reject reference.video.0 pre-dispatch")
+		}
+		if diag, ok := aidiagnostic.Extract(err); !ok || diag.Layer != aidiagnostic.DialectSurface {
+			t.Fatalf("ServerAdapter video rejection diag = %+v (ok=%v), want DialectSurface", diag, ok)
+		}
+
+		// V2Adapter MUST accept and upload reference.video.0 via /api/v2/assets with video/mp4 + .mp4 extension.
+		var (
+			gotV2ContentType string
+			gotV2FilePath    string
+		)
+		v2Srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodPost && r.URL.Path == "/api/v2/assets":
+				_ = r.ParseMultipartForm(1 << 20)
+				gotV2ContentType = r.FormValue("content_type")
+				gotV2FilePath = r.FormValue("file_path")
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"id":"asset-vid-99"}`))
+			case r.Method == http.MethodPost && r.URL.Path == "/api/v2/jobs":
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"id":"v2-job-vid-1"}`))
+			default:
+				http.NotFound(w, r)
+			}
+		}))
+		defer v2Srv.Close()
+
+		v2Adapter := NewV2Adapter()
+		if !slices.Equal(v2Adapter.SupportedUploadMediaKinds(), []mediacustody.MediaKind{mediacustody.MediaKindImage, mediacustody.MediaKindVideo, mediacustody.MediaKindAudio}) {
+			t.Fatalf("V2Adapter.SupportedUploadMediaKinds() = %v", v2Adapter.SupportedUploadMediaKinds())
+		}
+		v2Receipt, err := v2Adapter.SubmitMediaJob(context.Background(), testV2Endpoint(v2Srv.URL, ""), &externalexec.MediaJobCapture{
+			JobID:               "job-video-v2",
+			CapabilityContract:  aicapabilities.VideoGenerate,
+			FrozenAPIPromptJSON: videoTpl.APIPromptJSON,
+			InputBindings:       videoTpl.InputBindings,
+			OutputBindings:      videoTpl.OutputBindings,
+			InputArtifacts: []externalexec.InputArtifactRef{
+				{LogicalField: "reference.video.0", CustodyBodyID: "body-vid-0", MimeType: "video/mp4"},
+			},
+			OpenInputArtifact: func(context.Context, string) (io.ReadCloser, string, int64, error) {
+				return io.NopCloser(bytes.NewReader([]byte{0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p', 'm', 'p', '4', '2'})), "video/mp4", 12, nil
+			},
+		})
+		if err != nil {
+			t.Fatalf("V2Adapter.SubmitMediaJob(video): %v", err)
+		}
+		if v2Receipt.RemoteJobID != "v2-job-vid-1" {
+			t.Fatalf("v2 RemoteJobID = %q", v2Receipt.RemoteJobID)
+		}
+		if gotV2ContentType != "video/mp4" || !strings.HasSuffix(gotV2FilePath, ".mp4") {
+			t.Fatalf("v2 upload metadata content_type=%q file_path=%q, want video/mp4 + .mp4", gotV2ContentType, gotV2FilePath)
 		}
 	})
 }
@@ -463,46 +792,17 @@ func makeTestMP4Payload(brand string) []byte {
 	out = append(out, []byte(brand)...)
 	out = append(out, 0x00, 0x00, 0x02, 0x00)
 	out = append(out, []byte(brand)...)
-	// Minimal moov box payload
+	// Minimal moov box payload (for negative ISOBMFF brand tests)
 	out = append(out, 0x00, 0x00, 0x00, 0x08)
 	out = append(out, []byte("moov")...)
 	return out
 }
 
-func makeTestWebMPayload(docType string) []byte {
-	// EBML header magic 1A 45 DF A3 + docType marker
-	out := []byte{0x1A, 0x45, 0xDF, 0xA3, 0x9F, 0x42, 0x86, 0x81, 0x01, 0x42, 0x82, byte(len(docType))}
-	out = append(out, []byte(docType)...)
-	out = append(out, 0x18, 0x53, 0x80, 0x67, 0x01, 0x00, 0x00, 0x00)
-	return out
-}
-
-func makeTestAnimatedWebPPayload() []byte {
-	// RIFF....WEBPVP8X (chunk size 10, flags byte 0x02 = animation) + ANIM chunk
-	out := make([]byte, 0, 44)
-	out = append(out, []byte("RIFF")...)
-	out = append(out, 0x24, 0x00, 0x00, 0x00)
-	out = append(out, []byte("WEBP")...)
-	out = append(out, []byte("VP8X")...)
-	out = append(out, 0x0A, 0x00, 0x00, 0x00)
-	out = append(out, 0x02, 0x00, 0x00, 0x00) // flags=0x02 (animation)
-	out = append(out, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00)
-	out = append(out, []byte("ANIM")...)
-	out = append(out, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00)
-	return out
-}
-
 func TestVideoArtifactValidation_SniffMagicAndStream(t *testing.T) {
-	mp4Bytes := makeTestMP4Payload("isom")
-	mp42Bytes := makeTestMP4Payload("mp42")
-	qtBytes := makeTestMP4Payload("qt  ")
-	webmBytes := makeTestWebMPayload("webm")
-	mkvBytes := makeTestWebMPayload("matroska")
-	animWebpBytes := makeTestAnimatedWebPPayload()
-	gifBytes, err := base64.StdEncoding.DecodeString("R0lGODdhAgACAIEAABkySwAAAAAAAAAAACwAAAAAAgACAAAIBgABCAQQEAA7")
-	if err != nil {
-		t.Fatal(err)
-	}
+	mp4Bytes := validMP4VideoBytes()
+	webmBytes := validWebMVideoBytes()
+	animWebpBytes := buildTestAnimatedWebP(t, 2, false)
+	animGifBytes := buildTestGIF(2)
 	stillWebpBytes, err := base64.StdEncoding.DecodeString("UklGRjIAAABXRUJQVlA4ICYAAACQAQCdASoCAAIAAUAmJQBOl0AAjNAA/vmo78WxSG5nxC72MKAAAA==")
 	if err != nil {
 		t.Fatal(err)
@@ -515,19 +815,17 @@ func TestVideoArtifactValidation_SniffMagicAndStream(t *testing.T) {
 		wantMime     string
 	}{
 		{name: "mp4_isom", data: mp4Bytes, expectedMime: "video/mp4", wantMime: "video/mp4"},
-		{name: "mp4_mp42_wildcard", data: mp42Bytes, expectedMime: "video/*", wantMime: "video/mp4"},
-		{name: "quicktime", data: qtBytes, expectedMime: "video/quicktime", wantMime: "video/quicktime"},
+		{name: "mp4_wildcard", data: mp4Bytes, expectedMime: "video/*", wantMime: "video/mp4"},
 		{name: "webm", data: webmBytes, expectedMime: "video/webm", wantMime: "video/webm"},
-		{name: "matroska", data: mkvBytes, expectedMime: "video/x-matroska", wantMime: "video/x-matroska"},
-		{name: "animated_gif", data: gifBytes, expectedMime: "image/gif", wantMime: "image/gif"},
+		{name: "animated_gif", data: animGifBytes, expectedMime: "image/gif", wantMime: "image/gif"},
 		{name: "animated_webp", data: animWebpBytes, expectedMime: "image/webp", wantMime: "image/webp"},
 	}
 
 	for _, tc := range validCases {
 		t.Run("valid_"+tc.name, func(t *testing.T) {
-			sniffed, err := SniffVideoMagic(tc.data)
+			sniffed, err := SniffMediaMagic(aicapabilities.VideoGenerate, tc.data)
 			if err != nil || sniffed != tc.wantMime {
-				t.Fatalf("SniffVideoMagic(%s) = (%q, %v), want (%q, nil)", tc.name, sniffed, err, tc.wantMime)
+				t.Fatalf("SniffMediaMagic(%s) = (%q, %v), want (%q, nil)", tc.name, sniffed, err, tc.wantMime)
 			}
 			var gotBytes []byte
 			var gotMime string
@@ -558,35 +856,47 @@ func TestVideoArtifactValidation_SniffMagicAndStream(t *testing.T) {
 		})
 	}
 
-	// Non-video / invalid payloads MUST fail BEFORE calling ArtifactSink.
+	// Non-video / invalid payloads MUST fail validation without committing a clean EOF to ArtifactSink.
 	invalidPayloads := []struct {
-		name string
-		data []byte
+		name         string
+		data         []byte
+		mustSkipSink bool
 	}{
-		{name: "empty", data: nil},
-		{name: "html_error", data: []byte("<html>502 Bad Gateway</html>")},
-		{name: "still_png", data: testPNGPayload},
-		{name: "still_jpeg", data: testJPEGPayload},
+		{name: "empty", data: nil, mustSkipSink: true},
+		{name: "html_error", data: []byte("<html>502 Bad Gateway</html>"), mustSkipSink: true},
+		{name: "still_png", data: testPNGPayload, mustSkipSink: true},
+		{name: "still_jpeg", data: testJPEGPayload, mustSkipSink: true},
 		{name: "still_webp", data: stillWebpBytes},
-		{name: "still_avif", data: makeTestMP4Payload("avif")},
-		{name: "still_heic", data: makeTestMP4Payload("heic")},
+		{name: "still_avif", data: makeTestMP4Payload("avif"), mustSkipSink: true},
+		{name: "still_heic", data: makeTestMP4Payload("heic"), mustSkipSink: true},
+		{name: "quicktime_mov", data: makeTestMP4Payload("qt  "), mustSkipSink: true},
 	}
 	for _, tc := range invalidPayloads {
 		t.Run("invalid_"+tc.name, func(t *testing.T) {
-			if _, err := SniffVideoMagic(tc.data); !errors.Is(err, ErrInvalidVideoArtifact) {
-				t.Fatalf("SniffVideoMagic(%s) err = %v, want ErrInvalidVideoArtifact", tc.name, err)
+			if tc.mustSkipSink {
+				if _, err := SniffMediaMagic(aicapabilities.VideoGenerate, tc.data); !errors.Is(err, ErrInvalidVideoArtifact) {
+					t.Fatalf("SniffMediaMagic(%s) err = %v, want ErrInvalidVideoArtifact", tc.name, err)
+				}
 			}
 			sinkCalled := false
-			sink := externalexec.ArtifactSinkFunc(func(context.Context, string, string, io.Reader, int64) (externalexec.CollectedArtifact, error) {
+			sinkCommittedEOF := false
+			sink := externalexec.ArtifactSinkFunc(func(_ context.Context, _, _ string, body io.Reader, _ int64) (externalexec.CollectedArtifact, error) {
 				sinkCalled = true
-				return externalexec.CollectedArtifact{}, nil
+				_, readErr := io.Copy(io.Discard, body)
+				if readErr == nil {
+					sinkCommittedEOF = true
+				}
+				return externalexec.CollectedArtifact{}, readErr
 			})
-			_, err := ValidateAndStreamMediaArtifact(context.Background(), aicapabilities.VideoGenerate, bytes.NewReader(tc.data), int64(len(tc.data)), "result_video", "video/mp4", 4096, sink)
+			_, err := ValidateAndStreamMediaArtifact(context.Background(), aicapabilities.VideoGenerate, bytes.NewReader(tc.data), int64(len(tc.data)), "result_video", "", 4096, sink)
 			if !errors.Is(err, ErrInvalidVideoArtifact) {
 				t.Fatalf("ValidateAndStreamMediaArtifact(%s) err = %v, want ErrInvalidVideoArtifact", tc.name, err)
 			}
-			if sinkCalled {
+			if tc.mustSkipSink && sinkCalled {
 				t.Fatalf("ArtifactSink must not be called for invalid video payload %s", tc.name)
+			}
+			if sinkCommittedEOF {
+				t.Fatalf("ArtifactSink must not observe clean EOF for invalid video payload %s", tc.name)
 			}
 		})
 	}

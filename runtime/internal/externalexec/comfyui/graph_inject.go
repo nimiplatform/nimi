@@ -8,15 +8,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
-	_ "golang.org/x/image/webp"
-	"image"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 	"io"
 	"math"
 	"math/big"
@@ -28,8 +22,10 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"google.golang.org/grpc/codes"
 )
 
@@ -44,8 +40,6 @@ const (
 	DefaultMaxVideoArtifactBytes int64 = 512 * 1024 * 1024
 
 	maxWorkflowJSONBytes = 4 * 1024 * 1024
-	imageMagicSniffBytes = 16
-	videoMagicSniffBytes = 64
 	maxErrorBodyBytes    = 16 * 1024
 )
 
@@ -70,10 +64,6 @@ var (
 	// ErrInvalidImageArtifact reports that downloaded bytes were empty or did not
 	// match supported PNG, JPEG, WebP, or GIF image magic bytes.
 	ErrInvalidImageArtifact = errors.New("comfyui: downloaded artifact is not a valid image")
-
-	// ErrInvalidVideoArtifact reports that downloaded bytes were empty or did not
-	// match supported MP4, QuickTime, WebM/Matroska, or animated GIF/WebP video magic bytes.
-	ErrInvalidVideoArtifact = errors.New("comfyui: downloaded artifact is not a valid video")
 )
 
 // SubmissionError carries structured submission failure metadata so services/ai
@@ -163,6 +153,10 @@ type InjectOptions struct {
 	// artifact (even if the remote server filename/asset_id will be injected after
 	// upload at dispatch time).
 	RequireInputImage bool
+	// DeferredMediaSlots lists canonical (role, media_kind, ordinal) media slots
+	// whose values will be uploaded and injected at dispatch time via
+	// InjectUploadedMediaRefs rather than supplied inline to BuildFrozenGraph.
+	DeferredMediaSlots []externalexec.ComfyMediaSlotKey
 }
 
 // FrozenGraphResult carries the deep-copied, parameter-and-seed-injected ComfyUI
@@ -205,22 +199,71 @@ func BuildFrozenGraph(
 		)
 	}
 
-	bindingsByField := make(map[string][]externalexec.ComfyInputBinding, len(tpl.InputBindings))
-	hasImageRefBinding := false
-	imageRefFields := make(map[string]struct{})
+	scalarBindingsByField := make(map[string][]externalexec.ComfyInputBinding, len(tpl.InputBindings))
+	mediaBindingsBySlot := make(map[externalexec.ComfyMediaSlotKey][]externalexec.ComfyInputBinding)
+	hasImageSlotBinding := false
+	hasMaskSlotBinding := false
 	for _, b := range tpl.InputBindings {
 		field := strings.TrimSpace(b.LogicalField)
-		bindingsByField[field] = append(bindingsByField[field], b)
-		if b.ValueType == externalexec.ComfyValueImageRef {
-			hasImageRefBinding = true
-			imageRefFields[field] = struct{}{}
+		if b.ValueType.IsMediaRef() {
+			slot, _, slotErr := externalexec.ParseComfyMediaSlotKey(field)
+			if slotErr != nil {
+				return FrozenGraphResult{}, grpcerr.WrapWithReasonCode(
+					codes.InvalidArgument,
+					runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID,
+					slotErr,
+					grpcerr.ReasonOptions{Message: "invalid ComfyUI workflow media binding"},
+				)
+			}
+			mediaBindingsBySlot[slot] = append(mediaBindingsBySlot[slot], b)
+			if slot.MediaKind == mediacustody.MediaKindImage {
+				hasImageSlotBinding = true
+				if slot.Role == mediacustody.RoleMask {
+					hasMaskSlotBinding = true
+				}
+			}
+			continue
 		}
+		scalarBindingsByField[field] = append(scalarBindingsByField[field], b)
 	}
 
 	declaresInputImage := containsFeature(supportedFeatures, aicapabilities.FeatureInputImage)
+	declaresInputMask := containsFeature(supportedFeatures, aicapabilities.FeatureInputMask)
 	requestUsesInputImage := opts.RequireInputImage
-	for key, rawVal := range params {
-		trimmedKey := strings.TrimSpace(key)
+	requestUsesInputMask := false
+
+	deferredSlots := make(map[externalexec.ComfyMediaSlotKey]struct{}, len(opts.DeferredMediaSlots))
+	for _, deferredSlot := range opts.DeferredMediaSlots {
+		if _, declared := mediaBindingsBySlot[deferredSlot]; !declared {
+			return FrozenGraphResult{}, grpcerr.WithReasonCodeOptions(
+				codes.FailedPrecondition,
+				runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+				grpcerr.ReasonOptions{Message: fmt.Sprintf("target workflow does not declare media binding for %q", deferredSlot.String())},
+			)
+		}
+		deferredSlots[deferredSlot] = struct{}{}
+		if deferredSlot.MediaKind == mediacustody.MediaKindImage {
+			if deferredSlot.Role == mediacustody.RoleMask {
+				requestUsesInputMask = true
+			} else {
+				requestUsesInputImage = true
+			}
+		}
+	}
+
+	mediaParams := make(map[externalexec.ComfyMediaSlotKey]any)
+	mediaParamRawKey := make(map[externalexec.ComfyMediaSlotKey]string)
+	scalarParams := make(map[string]any, len(params))
+
+	paramKeys := make([]string, 0, len(params))
+	for rawKey := range params {
+		paramKeys = append(paramKeys, rawKey)
+	}
+	sort.Strings(paramKeys)
+
+	for _, rawKey := range paramKeys {
+		rawVal := params[rawKey]
+		trimmedKey := strings.TrimSpace(rawKey)
 		if trimmedKey == "" {
 			return FrozenGraphResult{}, grpcerr.WithReasonCodeOptions(
 				codes.InvalidArgument,
@@ -228,25 +271,60 @@ func BuildFrozenGraph(
 				grpcerr.ReasonOptions{Message: "empty parameter key is not permitted"},
 			)
 		}
-		if isImageRefLogicalKey(trimmedKey, imageRefFields) && !isOmittedParamValue(rawVal) {
+		if slot, _, slotErr := externalexec.ParseComfyMediaSlotKey(trimmedKey); slotErr == nil {
+			if prevRaw, dup := mediaParamRawKey[slot]; dup {
+				return FrozenGraphResult{}, grpcerr.WithReasonCodeOptions(
+					codes.InvalidArgument,
+					runtimev1.ReasonCode_AI_INPUT_INVALID,
+					grpcerr.ReasonOptions{Message: fmt.Sprintf("duplicate alias parameters %q and %q for canonical slot %q", prevRaw, trimmedKey, slot.String())},
+				)
+			}
+			mediaParamRawKey[slot] = trimmedKey
+			mediaParams[slot] = rawVal
+			if !isOmittedParamValue(rawVal) && slot.MediaKind == mediacustody.MediaKindImage {
+				if slot.Role == mediacustody.RoleMask {
+					requestUsesInputMask = true
+				} else {
+					requestUsesInputImage = true
+				}
+			}
+			continue
+		}
+		if trimmedKey == aicapabilities.FeatureInputImage && !isOmittedParamValue(rawVal) {
 			requestUsesInputImage = true
 		}
+		scalarParams[trimmedKey] = rawVal
 	}
 
-	if requestUsesInputImage && (!declaresInputImage || !hasImageRefBinding) {
+	if requestUsesInputImage && (!declaresInputImage || !hasImageSlotBinding) {
 		return FrozenGraphResult{}, grpcerr.WithReasonCodeOptions(
 			codes.FailedPrecondition,
 			runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
-			grpcerr.ReasonOptions{Message: "target workflow does not declare input.image reference_image binding"},
+			grpcerr.ReasonOptions{Message: "target workflow does not declare input.image media binding"},
+		)
+	}
+	if requestUsesInputMask && ((!declaresInputMask && !declaresInputImage) || !hasMaskSlotBinding) {
+		return FrozenGraphResult{}, grpcerr.WithReasonCodeOptions(
+			codes.FailedPrecondition,
+			runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+			grpcerr.ReasonOptions{Message: "target workflow does not declare input.mask mask.image binding"},
 		)
 	}
 
-	// Reject any parameter targeting an undeclared/unbound field so callers can
-	// never mutate arbitrary nodes or unbound keys in the workflow graph.
-	for rawKey := range params {
-		key := strings.TrimSpace(rawKey)
-		if _, declared := bindingsByField[key]; !declared {
-			if key == "reference_image" || key == aicapabilities.FeatureInputImage {
+	// Reject any parameter targeting an undeclared/unbound slot or scalar field
+	// so callers can never mutate arbitrary nodes or unbound keys in the graph.
+	for slot := range mediaParams {
+		if _, declared := mediaBindingsBySlot[slot]; !declared {
+			return FrozenGraphResult{}, grpcerr.WithReasonCodeOptions(
+				codes.FailedPrecondition,
+				runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+				grpcerr.ReasonOptions{Message: fmt.Sprintf("target workflow does not declare media binding for %q", slot.String())},
+			)
+		}
+	}
+	for key := range scalarParams {
+		if _, declared := scalarBindingsByField[key]; !declared {
+			if key == aicapabilities.FeatureInputImage || key == aicapabilities.FeatureInputMask {
 				return FrozenGraphResult{}, grpcerr.WithReasonCodeOptions(
 					codes.FailedPrecondition,
 					runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
@@ -261,11 +339,11 @@ func BuildFrozenGraph(
 		}
 	}
 
-	// Process bindings deterministically by logical field so multiple bindings
-	// sharing one logical field (e.g., two samplers bound to "seed") receive the
-	// exact same resolved random seed.
-	fieldNames := make([]string, 0, len(bindingsByField))
-	for field := range bindingsByField {
+	// Process scalar bindings deterministically by logical field so multiple
+	// bindings sharing one logical field (e.g., two samplers bound to "seed")
+	// receive the exact same resolved random seed.
+	fieldNames := make([]string, 0, len(scalarBindingsByField))
+	for field := range scalarBindingsByField {
 		fieldNames = append(fieldNames, field)
 	}
 	sort.Strings(fieldNames)
@@ -273,8 +351,8 @@ func BuildFrozenGraph(
 	var resolvedSeed *int64
 
 	for _, field := range fieldNames {
-		group := bindingsByField[field]
-		rawVal, present := lookupParam(params, field)
+		group := scalarBindingsByField[field]
+		rawVal, present := scalarParams[field]
 		omitted := !present || isOmittedParamValue(rawVal)
 
 		var generatedForField *int64
@@ -449,29 +527,6 @@ func BuildFrozenGraph(
 				}
 				inputsMap[binding.InputKey] = boolVal
 
-			case externalexec.ComfyValueImageRef:
-				if omitted {
-					// At admission time, input.image may be supplied via MediaJobCapture.InputArtifacts
-					// and injected after upload at dispatch time when RequireInputImage is true.
-					if binding.Required && !opts.RequireInputImage {
-						return FrozenGraphResult{}, grpcerr.WithReasonCodeOptions(
-							codes.InvalidArgument,
-							runtimev1.ReasonCode_AI_INPUT_INVALID,
-							grpcerr.ReasonOptions{Message: fmt.Sprintf("required image_ref input %q is missing", field)},
-						)
-					}
-					continue
-				}
-				refVal, ok := extractStringValue(rawVal)
-				if !ok || strings.TrimSpace(refVal) == "" {
-					return FrozenGraphResult{}, grpcerr.WithReasonCodeOptions(
-						codes.InvalidArgument,
-						runtimev1.ReasonCode_AI_INPUT_INVALID,
-						grpcerr.ReasonOptions{Message: fmt.Sprintf("input %q must be a non-empty image reference string", field)},
-					)
-				}
-				inputsMap[binding.InputKey] = strings.TrimSpace(refVal)
-
 			default:
 				return FrozenGraphResult{}, grpcerr.WithReasonCodeOptions(
 					codes.InvalidArgument,
@@ -479,6 +534,66 @@ func BuildFrozenGraph(
 					grpcerr.ReasonOptions{Message: fmt.Sprintf("unsupported binding value type %q", binding.ValueType)},
 				)
 			}
+		}
+	}
+
+	// Process canonical media slots deterministically (multiple bindings sharing
+	// the same canonical (role, media_kind, ordinal) receive fan-out of 1 logical input).
+	slotKeys := make([]externalexec.ComfyMediaSlotKey, 0, len(mediaBindingsBySlot))
+	for slot := range mediaBindingsBySlot {
+		slotKeys = append(slotKeys, slot)
+	}
+	sort.Slice(slotKeys, func(i, j int) bool {
+		return slotKeys[i].String() < slotKeys[j].String()
+	})
+	for _, slot := range slotKeys {
+		group := mediaBindingsBySlot[slot]
+		rawVal, present := mediaParams[slot]
+		omitted := !present || isOmittedParamValue(rawVal)
+		_, isDeferred := deferredSlots[slot]
+		if !isDeferred && opts.RequireInputImage && slot.MediaKind == mediacustody.MediaKindImage {
+			isDeferred = true
+		}
+
+		for _, binding := range group {
+			nodeObj := nodes[binding.NodeID]
+			inputsMap, err := ensureNodeInputsMap(nodeObj, binding.NodeID)
+			if err != nil {
+				return FrozenGraphResult{}, grpcerr.WrapWithReasonCode(
+					codes.InvalidArgument,
+					runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID,
+					err,
+					grpcerr.ReasonOptions{Message: "invalid ComfyUI node inputs object"},
+				)
+			}
+			if existing, exists := inputsMap[binding.InputKey]; exists {
+				if _, isLink := existing.([]any); isLink {
+					return FrozenGraphResult{}, grpcerr.WithReasonCodeOptions(
+						codes.InvalidArgument,
+						runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID,
+						grpcerr.ReasonOptions{Message: fmt.Sprintf("input binding %s.%s targets a wired link", binding.NodeID, binding.InputKey)},
+					)
+				}
+			}
+			if omitted {
+				if binding.Required && !isDeferred {
+					return FrozenGraphResult{}, grpcerr.WithReasonCodeOptions(
+						codes.InvalidArgument,
+						runtimev1.ReasonCode_AI_INPUT_INVALID,
+						grpcerr.ReasonOptions{Message: fmt.Sprintf("required media input %q is missing", slot.String())},
+					)
+				}
+				continue
+			}
+			refVal, ok := extractStringValue(rawVal)
+			if !ok || strings.TrimSpace(refVal) == "" {
+				return FrozenGraphResult{}, grpcerr.WithReasonCodeOptions(
+					codes.InvalidArgument,
+					runtimev1.ReasonCode_AI_INPUT_INVALID,
+					grpcerr.ReasonOptions{Message: fmt.Sprintf("input %q must be a non-empty media reference string", slot.String())},
+				)
+			}
+			inputsMap[binding.InputKey] = strings.TrimSpace(refVal)
 		}
 	}
 
@@ -500,9 +615,10 @@ func BuildFrozenGraph(
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.external-comfyui-execution
-// InjectUploadedImageRefs injects remote uploaded image references (such as
+// InjectUploadedImageRefs injects remote uploaded media references (such as
 // ComfyUI "<subfolder>/<name>" or Comfy API v2 asset references) into a deep
-// copy of frozenAPIPromptJSON strictly at declared ComfyValueImageRef bindings,
+// copy of frozenAPIPromptJSON strictly at declared canonical media bindings
+// (supporting fan-out to multiple nodes sharing the same canonical slot),
 // preserving all 64-bit integer literals already frozen in the graph.
 func InjectUploadedImageRefs(
 	frozenAPIPromptJSON string,
@@ -532,12 +648,28 @@ func InjectUploadedImageRefs(
 			grpcerr.ReasonOptions{Message: "invalid frozen ComfyUI workflow graph"},
 		)
 	}
+	if _, slotErr := externalexec.SummarizeComfyMediaSlots(inputBindings); slotErr != nil {
+		return "", grpcerr.WrapWithReasonCode(
+			codes.InvalidArgument,
+			runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID,
+			slotErr,
+			grpcerr.ReasonOptions{Message: "invalid ComfyUI workflow media bindings"},
+		)
+	}
 
-	imageBindingsByField := make(map[string][]externalexec.ComfyInputBinding)
+	mediaBindingsBySlot := make(map[externalexec.ComfyMediaSlotKey][]externalexec.ComfyInputBinding)
 	for _, b := range inputBindings {
-		if b.ValueType == externalexec.ComfyValueImageRef {
-			field := strings.TrimSpace(b.LogicalField)
-			imageBindingsByField[field] = append(imageBindingsByField[field], b)
+		if b.ValueType.IsMediaRef() {
+			slot, _, parseErr := externalexec.ParseComfyMediaSlotKey(strings.TrimSpace(b.LogicalField))
+			if parseErr != nil {
+				return "", grpcerr.WrapWithReasonCode(
+					codes.InvalidArgument,
+					runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID,
+					parseErr,
+					grpcerr.ReasonOptions{Message: "invalid ComfyUI workflow media binding"},
+				)
+			}
+			mediaBindingsBySlot[slot] = append(mediaBindingsBySlot[slot], b)
 		}
 	}
 
@@ -547,6 +679,7 @@ func InjectUploadedImageRefs(
 	}
 	sort.Strings(fields)
 
+	seenUploadedSlots := make(map[externalexec.ComfyMediaSlotKey]string, len(uploadedRefs))
 	for _, rawField := range fields {
 		field := strings.TrimSpace(rawField)
 		refVal := strings.TrimSpace(uploadedRefs[rawField])
@@ -554,15 +687,44 @@ func InjectUploadedImageRefs(
 			return "", grpcerr.WithReasonCodeOptions(
 				codes.InvalidArgument,
 				runtimev1.ReasonCode_AI_INPUT_INVALID,
-				grpcerr.ReasonOptions{Message: fmt.Sprintf("empty uploaded image reference for %q", field)},
+				grpcerr.ReasonOptions{Message: fmt.Sprintf("empty uploaded media reference for %q", field)},
 			)
 		}
-		group := imageBindingsByField[field]
+		slot, _, parseErr := externalexec.ParseComfyMediaSlotKey(field)
+		if parseErr != nil {
+			return "", grpcerr.WithReasonCodeOptions(
+				codes.FailedPrecondition,
+				runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+				grpcerr.ReasonOptions{Message: fmt.Sprintf("target workflow does not declare media binding for %q", field)},
+			)
+		}
+		if prevField, dup := seenUploadedSlots[slot]; dup {
+			return "", grpcerr.WithReasonCodeOptions(
+				codes.InvalidArgument,
+				runtimev1.ReasonCode_AI_INPUT_INVALID,
+				grpcerr.ReasonOptions{Message: fmt.Sprintf("duplicate alias uploaded references %q and %q for canonical slot %q", prevField, field, slot.String())},
+			)
+		}
+		seenUploadedSlots[slot] = field
+
+		if dialect.IsComfy() && !dialect.SupportsUploadMediaKind(slot.MediaKind) {
+			return "", aidiagnostic.New(
+				codes.FailedPrecondition,
+				runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+				aidiagnostic.ExecutionDiagnostic{
+					Layer:   aidiagnostic.DialectSurface,
+					Dialect: "comfyui.workflow",
+					Field:   slot.String(),
+				},
+				fmt.Sprintf("adapter %q does not support uploading %s media for slot %q", dialect, slot.MediaKind, slot.String()),
+			)
+		}
+		group := mediaBindingsBySlot[slot]
 		if len(group) == 0 {
 			return "", grpcerr.WithReasonCodeOptions(
 				codes.FailedPrecondition,
 				runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
-				grpcerr.ReasonOptions{Message: fmt.Sprintf("target workflow does not declare image_ref binding for %q", field)},
+				grpcerr.ReasonOptions{Message: fmt.Sprintf("target workflow does not declare media binding for %q", slot.String())},
 			)
 		}
 		for _, binding := range group {
@@ -571,7 +733,7 @@ func InjectUploadedImageRefs(
 				return "", grpcerr.WithReasonCodeOptions(
 					codes.InvalidArgument,
 					runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID,
-					grpcerr.ReasonOptions{Message: fmt.Sprintf("image_ref binding references missing node %q", binding.NodeID)},
+					grpcerr.ReasonOptions{Message: fmt.Sprintf("media binding references missing node %q", binding.NodeID)},
 				)
 			}
 			inputsMap, err := ensureNodeInputsMap(nodeObj, binding.NodeID)
@@ -588,7 +750,7 @@ func InjectUploadedImageRefs(
 					return "", grpcerr.WithReasonCodeOptions(
 						codes.InvalidArgument,
 						runtimev1.ReasonCode_AI_MEDIA_SPEC_INVALID,
-						grpcerr.ReasonOptions{Message: fmt.Sprintf("image_ref binding %s.%s targets a wired link", binding.NodeID, binding.InputKey)},
+						grpcerr.ReasonOptions{Message: fmt.Sprintf("media binding %s.%s targets a wired link", binding.NodeID, binding.InputKey)},
 					)
 				}
 			}
@@ -606,7 +768,7 @@ func InjectUploadedImageRefs(
 			codes.Internal,
 			runtimev1.ReasonCode_AI_PROVIDER_INTERNAL,
 			err,
-			grpcerr.ReasonOptions{Message: "failed to encode frozen ComfyUI graph with uploaded image references"},
+			grpcerr.ReasonOptions{Message: "failed to encode frozen ComfyUI graph with uploaded media references"},
 		)
 	}
 	return string(encoded), nil
@@ -622,10 +784,33 @@ func ExtractRequiredNodeClasses(apiPromptJSON string) ([]string, error) {
 	return classes, nil
 }
 
-// ValidateMediaJobCapture validates a frozen MediaJobCapture before any remote
-// upload or dispatch occurs. Specifically, it rejects input.image artifacts when
-// the target does not declare a matching image_ref input binding.
-func ValidateMediaJobCapture(cap *externalexec.MediaJobCapture) error {
+// ValidateMediaJobCaptureForAdapter validates a frozen MediaJobCapture before
+// any remote upload or dispatch occurs, enforcing honest adapter upload
+// media-kind support for every InputArtifactRef when adapterKind is non-empty.
+func ValidateMediaJobCaptureForAdapter(cap *externalexec.MediaJobCapture, adapterKind externalexec.AdapterKind) error {
+	return validateMediaJobCapture(cap, adapterKind)
+}
+
+func resolveInputArtifactSlot(art externalexec.InputArtifactRef) (externalexec.ComfyMediaSlotKey, error) {
+	field := strings.TrimSpace(art.LogicalField)
+	if field != "" {
+		slot, _, err := externalexec.ParseComfyMediaSlotKey(field)
+		if err != nil {
+			return externalexec.ComfyMediaSlotKey{}, err
+		}
+		return slot, nil
+	}
+	if art.Role != "" && art.MediaKind != "" {
+		return externalexec.ComfySlotKeyForCapturedInput(mediacustody.CapturedInput{
+			Role:      art.Role,
+			MediaKind: art.MediaKind,
+			Ordinal:   art.Ordinal,
+		})
+	}
+	return externalexec.ComfyMediaSlotKey{}, errors.New("logical_field or (role, media_kind, ordinal) is required")
+}
+
+func validateMediaJobCapture(cap *externalexec.MediaJobCapture, adapterKind externalexec.AdapterKind) error {
 	if cap == nil {
 		return grpcerr.WithReasonCodeOptions(
 			codes.InvalidArgument,
@@ -658,49 +843,80 @@ func ValidateMediaJobCapture(cap *externalexec.MediaJobCapture) error {
 		)
 	}
 
-	imageRefFields := make(map[string]struct{})
+	declaredMediaSlots := make(map[externalexec.ComfyMediaSlotKey]struct{})
 	for _, b := range cap.InputBindings {
-		if b.ValueType == externalexec.ComfyValueImageRef {
-			imageRefFields[strings.TrimSpace(b.LogicalField)] = struct{}{}
+		if b.ValueType.IsMediaRef() {
+			if slot, _, parseErr := externalexec.ParseComfyMediaSlotKey(strings.TrimSpace(b.LogicalField)); parseErr == nil {
+				declaredMediaSlots[slot] = struct{}{}
+			}
 		}
 	}
 
 	if len(cap.InputArtifacts) > 0 {
-		if len(imageRefFields) == 0 {
+		if len(declaredMediaSlots) == 0 {
 			return grpcerr.WithReasonCodeOptions(
 				codes.FailedPrecondition,
 				runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
-				grpcerr.ReasonOptions{Message: "target workflow does not declare input.image reference_image binding"},
+				grpcerr.ReasonOptions{Message: "target workflow does not declare input.image media binding"},
 			)
 		}
 		if cap.OpenInputArtifact == nil {
 			return grpcerr.WithReasonCodeOptions(
 				codes.FailedPrecondition,
 				runtimev1.ReasonCode_AI_INPUT_INVALID,
-				grpcerr.ReasonOptions{Message: "input artifact reader is required for input.image upload"},
+				grpcerr.ReasonOptions{Message: "input artifact reader is required for media upload"},
 			)
 		}
+		seenSlots := make(map[externalexec.ComfyMediaSlotKey]struct{}, len(cap.InputArtifacts))
 		for i, art := range cap.InputArtifacts {
-			field := strings.TrimSpace(art.LogicalField)
-			if field == "" {
-				return grpcerr.WithReasonCodeOptions(
-					codes.InvalidArgument,
-					runtimev1.ReasonCode_AI_INPUT_INVALID,
-					grpcerr.ReasonOptions{Message: fmt.Sprintf("input_artifacts[%d] logical_field is required", i)},
-				)
-			}
-			if _, ok := imageRefFields[field]; !ok {
+			slot, slotErr := resolveInputArtifactSlot(art)
+			if slotErr != nil {
+				if strings.TrimSpace(art.LogicalField) == "" && art.Role == "" {
+					return grpcerr.WithReasonCodeOptions(
+						codes.InvalidArgument,
+						runtimev1.ReasonCode_AI_INPUT_INVALID,
+						grpcerr.ReasonOptions{Message: fmt.Sprintf("input_artifacts[%d] logical_field is required", i)},
+					)
+				}
 				return grpcerr.WithReasonCodeOptions(
 					codes.FailedPrecondition,
 					runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
-					grpcerr.ReasonOptions{Message: fmt.Sprintf("target workflow does not declare image_ref binding for %q", field)},
+					grpcerr.ReasonOptions{Message: fmt.Sprintf("target workflow does not declare media binding for %q", strings.TrimSpace(art.LogicalField))},
 				)
 			}
-			if strings.TrimSpace(art.ArtifactID) == "" {
+			if _, ok := declaredMediaSlots[slot]; !ok {
+				return grpcerr.WithReasonCodeOptions(
+					codes.FailedPrecondition,
+					runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+					grpcerr.ReasonOptions{Message: fmt.Sprintf("target workflow does not declare media binding for %q", slot.String())},
+				)
+			}
+			if _, dup := seenSlots[slot]; dup {
 				return grpcerr.WithReasonCodeOptions(
 					codes.InvalidArgument,
 					runtimev1.ReasonCode_AI_INPUT_INVALID,
-					grpcerr.ReasonOptions{Message: fmt.Sprintf("input_artifacts[%d] artifact_id is required", i)},
+					grpcerr.ReasonOptions{Message: fmt.Sprintf("duplicate input artifact targeting canonical slot %q", slot.String())},
+				)
+			}
+			seenSlots[slot] = struct{}{}
+
+			if adapterKind.IsComfy() && !adapterKind.SupportsUploadMediaKind(slot.MediaKind) {
+				return aidiagnostic.New(
+					codes.FailedPrecondition,
+					runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+					aidiagnostic.ExecutionDiagnostic{
+						Layer:   aidiagnostic.DialectSurface,
+						Dialect: "comfyui.workflow",
+						Field:   slot.String(),
+					},
+					fmt.Sprintf("adapter %q does not support uploading %s media for slot %q", adapterKind, slot.MediaKind, slot.String()),
+				)
+			}
+			if strings.TrimSpace(art.CustodyBodyID) == "" && strings.TrimSpace(art.ArtifactID) == "" {
+				return grpcerr.WithReasonCodeOptions(
+					codes.InvalidArgument,
+					runtimev1.ReasonCode_AI_INPUT_INVALID,
+					grpcerr.ReasonOptions{Message: fmt.Sprintf("input_artifacts[%d] artifact_id or custody_body_id is required", i)},
 				)
 			}
 		}
@@ -832,231 +1048,6 @@ func SniffImageMagic(header []byte) (string, error) {
 	return "", fmt.Errorf("%w: unrecognized image header magic bytes", ErrInvalidImageArtifact)
 }
 
-// ValidateAndStreamImageArtifact validates non-empty size, image magic bytes
-// (PNG/JPEG/WebP/GIF), optional image MIME expectations, and maxBytes budget,
-// streaming the validated image bytes directly into sink without buffering the
-// entire artifact in memory.
-func ValidateAndStreamImageArtifact(
-	ctx context.Context,
-	body io.Reader,
-	sizeHint int64,
-	outputSlot string,
-	expectedMimeType string,
-	maxBytes int64,
-	sink externalexec.ArtifactSink,
-) (externalexec.CollectedArtifact, error) {
-	if body == nil {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.Internal,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrInvalidImageArtifact,
-			grpcerr.ReasonOptions{Message: "downloaded image stream is nil"},
-		)
-	}
-	if sink == nil {
-		return externalexec.CollectedArtifact{}, grpcerr.WithReasonCodeOptions(
-			codes.Internal,
-			runtimev1.ReasonCode_AI_PROVIDER_INTERNAL,
-			grpcerr.ReasonOptions{Message: "artifact sink is required"},
-		)
-	}
-	if maxBytes <= 0 {
-		maxBytes = DefaultMaxArtifactBytes
-	}
-	if sizeHint > maxBytes {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.ResourceExhausted,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrArtifactTooLarge,
-			grpcerr.ReasonOptions{Message: "downloaded image artifact exceeds maximum allowed byte budget"},
-		)
-	}
-
-	headerBuf := make([]byte, imageMagicSniffBytes)
-	n, readErr := io.ReadFull(body, headerBuf)
-	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
-		_, _, _, wrapped := sanitizeTransportError(readErr, "downloaded image artifact header read")
-		return externalexec.CollectedArtifact{}, wrapped
-	}
-	header := headerBuf[:n]
-	if len(header) == 0 {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.Internal,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrInvalidImageArtifact,
-			grpcerr.ReasonOptions{Message: "downloaded image artifact is empty"},
-		)
-	}
-	if int64(len(header)) > maxBytes {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.ResourceExhausted,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrArtifactTooLarge,
-			grpcerr.ReasonOptions{Message: "downloaded image artifact exceeds maximum allowed byte budget"},
-		)
-	}
-
-	detectedMime, err := SniffImageMagic(header)
-	if err != nil {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.Internal,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			err,
-			grpcerr.ReasonOptions{Message: "downloaded output failed image format validation"},
-		)
-	}
-
-	expectedTrimmed := strings.ToLower(strings.TrimSpace(expectedMimeType))
-	if expectedTrimmed != "" && expectedTrimmed != "image/*" && expectedTrimmed != detectedMime {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.Internal,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			fmt.Errorf("%w: expected %q, got %q", ErrInvalidImageArtifact, expectedTrimmed, detectedMime),
-			grpcerr.ReasonOptions{Message: "downloaded output MIME type does not match expected image output"},
-		)
-	}
-
-	var combined io.Reader
-	if errors.Is(readErr, io.EOF) || errors.Is(readErr, io.ErrUnexpectedEOF) {
-		combined = bytes.NewReader(header)
-	} else {
-		combined = io.MultiReader(bytes.NewReader(header), body)
-	}
-
-	budgeted := &budgetedReader{
-		src:      combined,
-		maxBytes: maxBytes,
-	}
-
-	// Decode while streaming into custody. Only a complete, decodable image
-	// closes the writer successfully, allowing the sink to publish its body.
-	reader, writer := io.Pipe()
-	verified := make(chan error, 1)
-	go func() {
-		tee := io.TeeReader(budgeted, writer)
-		var prefix bytes.Buffer
-		cfg, _, err := image.DecodeConfig(io.TeeReader(tee, &prefix))
-		if err == nil && (cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width) > (64<<20)/int64(cfg.Height)) {
-			err = fmt.Errorf("invalid image dimensions")
-		}
-		if err == nil {
-			_, _, err = image.Decode(io.MultiReader(&prefix, tee))
-		}
-		if err == nil {
-			_, err = io.Copy(io.Discard, tee)
-		}
-		if err == nil && sizeHint >= 0 && budgeted.readBytes != sizeHint {
-			err = io.ErrUnexpectedEOF
-		}
-		if err != nil && !errors.Is(err, ErrArtifactTooLarge) && !errors.Is(err, io.ErrClosedPipe) {
-			err = grpcerr.WrapWithReasonCode(codes.DataLoss, runtimev1.ReasonCode_AI_OUTPUT_INVALID, fmt.Errorf("%w: %v", ErrInvalidImageArtifact, err), grpcerr.ReasonOptions{Message: "invalid or truncated Comfy image"})
-		}
-		_ = writer.CloseWithError(err)
-		verified <- err
-	}()
-	artifact, putErr := sink.PutStream(ctx, outputSlot, detectedMime, reader, sizeHint)
-	_ = reader.CloseWithError(putErr)
-	if verifyErr := <-verified; verifyErr != nil && (putErr == nil || errors.Is(verifyErr, ErrInvalidImageArtifact)) {
-		putErr = verifyErr
-	}
-	if putErr != nil {
-		if errors.Is(putErr, ErrArtifactTooLarge) || budgeted.exceeded {
-			return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-				codes.ResourceExhausted,
-				runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-				ErrArtifactTooLarge,
-				grpcerr.ReasonOptions{Message: "downloaded image artifact exceeded maximum allowed byte budget"},
-			)
-		}
-		return externalexec.CollectedArtifact{}, putErr
-	}
-	if budgeted.exceeded {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.ResourceExhausted,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrArtifactTooLarge,
-			grpcerr.ReasonOptions{Message: "downloaded image artifact exceeded maximum allowed byte budget"},
-		)
-	}
-	if budgeted.readBytes <= 0 && artifact.SizeBytes <= 0 {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.Internal,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrInvalidImageArtifact,
-			grpcerr.ReasonOptions{Message: "collected image artifact is empty"},
-		)
-	}
-	if artifact.MimeType == "" {
-		artifact.MimeType = detectedMime
-	}
-	if artifact.OutputSlot == "" {
-		artifact.OutputSlot = outputSlot
-	}
-	if artifact.SizeBytes <= 0 {
-		artifact.SizeBytes = budgeted.readBytes
-	}
-	return artifact, nil
-}
-
-// SniffVideoMagic detects MP4 (ftyp), QuickTime (ftyp qt  ), WebM/Matroska (EBML),
-// animated GIF (GIF87a/GIF89a), or animated WebP (RIFF....WEBPVP8X with ANIM flag
-// or ANIM chunk) magic bytes from a sniff buffer (up to 64 bytes).
-func SniffVideoMagic(header []byte) (string, error) {
-	if len(header) == 0 {
-		return "", fmt.Errorf("%w: empty payload", ErrInvalidVideoArtifact)
-	}
-	// ISO Base Media File Format (MP4 / QuickTime): <4-byte size> "ftyp" <4-byte brand>
-	if len(header) >= 12 && bytes.Equal(header[4:8], []byte("ftyp")) {
-		boxSize := binary.BigEndian.Uint32(header[:4])
-		if boxSize == 0 || boxSize == 1 || boxSize >= 12 {
-			brand := string(header[8:12])
-			if isPrintableASCII4(header[8:12]) {
-				switch brand {
-				case "qt  ":
-					return "video/quicktime", nil
-				case "avif", "heic", "heix", "hevc", "hevx", "mif1", "msf1":
-					return "", fmt.Errorf("%w: still-image ISOBMFF brand %q is not video", ErrInvalidVideoArtifact, brand)
-				default:
-					return "video/mp4", nil
-				}
-			}
-		}
-	}
-	// EBML container (WebM / Matroska): 1A 45 DF A3
-	if len(header) >= 4 && bytes.Equal(header[:4], []byte{0x1A, 0x45, 0xDF, 0xA3}) {
-		lower := bytes.ToLower(header)
-		if bytes.Contains(lower, []byte("matroska")) {
-			return "video/x-matroska", nil
-		}
-		return "video/webm", nil
-	}
-	// Animated GIF: GIF87a or GIF89a
-	if len(header) >= 6 && (bytes.Equal(header[:6], []byte("GIF87a")) || bytes.Equal(header[:6], []byte("GIF89a"))) {
-		return "image/gif", nil
-	}
-	// Animated WebP: RIFF....WEBPVP8X (flags bit 0x02 = Animation) or ANIM chunk
-	if len(header) >= 12 && bytes.Equal(header[:4], []byte("RIFF")) && bytes.Equal(header[8:12], []byte("WEBP")) {
-		if (len(header) >= 21 && bytes.Equal(header[12:16], []byte("VP8X")) && (header[20]&0x02) != 0) ||
-			bytes.Contains(header[12:], []byte("ANIM")) {
-			return "image/webp", nil
-		}
-		return "", fmt.Errorf("%w: non-animated WebP image is not valid video output", ErrInvalidVideoArtifact)
-	}
-	return "", fmt.Errorf("%w: unrecognized video header magic bytes", ErrInvalidVideoArtifact)
-}
-
-func isPrintableASCII4(b []byte) bool {
-	if len(b) != 4 {
-		return false
-	}
-	for _, c := range b {
-		if c < 0x20 || c > 0x7E {
-			return false
-		}
-	}
-	return true
-}
-
 func effectiveMaxArtifactBytes(configured int64, capabilityContract string) int64 {
 	if configured > 0 {
 		return configured
@@ -1065,175 +1056,6 @@ func effectiveMaxArtifactBytes(configured int64, capabilityContract string) int6
 		return DefaultMaxVideoArtifactBytes
 	}
 	return DefaultMaxArtifactBytes
-}
-
-// ValidateAndStreamMediaArtifact validates and streams a downloaded ComfyUI
-// media artifact according to capabilityContract. image.generate delegates to
-// ValidateAndStreamImageArtifact; video.generate validates video/animated media
-// magic (MP4, QuickTime, WebM/MKV, animated GIF, animated WebP), optional
-// expectedMimeType, non-empty size, Content-Length consistency, and maxBytes
-// (defaulting to DefaultMaxVideoArtifactBytes = 512 MiB).
-func ValidateAndStreamMediaArtifact(
-	ctx context.Context,
-	capabilityContract string,
-	body io.Reader,
-	sizeHint int64,
-	outputSlot string,
-	expectedMimeType string,
-	maxBytes int64,
-	sink externalexec.ArtifactSink,
-) (externalexec.CollectedArtifact, error) {
-	if strings.TrimSpace(capabilityContract) != aicapabilities.VideoGenerate {
-		return ValidateAndStreamImageArtifact(ctx, body, sizeHint, outputSlot, expectedMimeType, maxBytes, sink)
-	}
-	if body == nil {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.Internal,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrInvalidVideoArtifact,
-			grpcerr.ReasonOptions{Message: "downloaded video stream is nil"},
-		)
-	}
-	if sink == nil {
-		return externalexec.CollectedArtifact{}, grpcerr.WithReasonCodeOptions(
-			codes.Internal,
-			runtimev1.ReasonCode_AI_PROVIDER_INTERNAL,
-			grpcerr.ReasonOptions{Message: "artifact sink is required"},
-		)
-	}
-	if maxBytes <= 0 {
-		maxBytes = DefaultMaxVideoArtifactBytes
-	}
-	if sizeHint > maxBytes {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.ResourceExhausted,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrArtifactTooLarge,
-			grpcerr.ReasonOptions{Message: "downloaded video artifact exceeds maximum allowed byte budget"},
-		)
-	}
-
-	headerBuf := make([]byte, videoMagicSniffBytes)
-	n, readErr := io.ReadFull(body, headerBuf)
-	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
-		_, _, _, wrapped := sanitizeTransportError(readErr, "downloaded video artifact header read")
-		return externalexec.CollectedArtifact{}, wrapped
-	}
-	header := headerBuf[:n]
-	if len(header) == 0 {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.Internal,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrInvalidVideoArtifact,
-			grpcerr.ReasonOptions{Message: "downloaded video artifact is empty"},
-		)
-	}
-	if int64(len(header)) > maxBytes {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.ResourceExhausted,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrArtifactTooLarge,
-			grpcerr.ReasonOptions{Message: "downloaded video artifact exceeds maximum allowed byte budget"},
-		)
-	}
-
-	detectedMime, err := SniffVideoMagic(header)
-	if err != nil {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.Internal,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			err,
-			grpcerr.ReasonOptions{Message: "downloaded output failed video format validation"},
-		)
-	}
-
-	expectedTrimmed := strings.ToLower(strings.TrimSpace(expectedMimeType))
-	if expectedTrimmed != "" && expectedTrimmed != detectedMime {
-		wildcardMatch := (expectedTrimmed == "video/*" && strings.HasPrefix(detectedMime, "video/")) ||
-			(expectedTrimmed == "image/*" && strings.HasPrefix(detectedMime, "image/"))
-		if !wildcardMatch {
-			return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-				codes.Internal,
-				runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-				fmt.Errorf("%w: expected %q, got %q", ErrInvalidVideoArtifact, expectedTrimmed, detectedMime),
-				grpcerr.ReasonOptions{Message: "downloaded output MIME type does not match expected video output"},
-			)
-		}
-	}
-
-	var combined io.Reader
-	if errors.Is(readErr, io.EOF) || errors.Is(readErr, io.ErrUnexpectedEOF) {
-		combined = bytes.NewReader(header)
-	} else {
-		combined = io.MultiReader(bytes.NewReader(header), body)
-	}
-
-	budgeted := &budgetedReader{
-		src:      combined,
-		maxBytes: maxBytes,
-	}
-
-	reader, writer := io.Pipe()
-	verified := make(chan error, 1)
-	go func() {
-		_, copyErr := io.Copy(writer, budgeted)
-		if copyErr == nil && sizeHint >= 0 && budgeted.readBytes != sizeHint {
-			copyErr = io.ErrUnexpectedEOF
-		}
-		if copyErr != nil && !errors.Is(copyErr, ErrArtifactTooLarge) && !errors.Is(copyErr, io.ErrClosedPipe) {
-			copyErr = grpcerr.WrapWithReasonCode(
-				codes.DataLoss,
-				runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-				fmt.Errorf("%w: %v", ErrInvalidVideoArtifact, copyErr),
-				grpcerr.ReasonOptions{Message: "invalid or truncated Comfy video"},
-			)
-		}
-		_ = writer.CloseWithError(copyErr)
-		verified <- copyErr
-	}()
-
-	artifact, putErr := sink.PutStream(ctx, outputSlot, detectedMime, reader, sizeHint)
-	_ = reader.CloseWithError(putErr)
-	if verifyErr := <-verified; verifyErr != nil && (putErr == nil || errors.Is(verifyErr, ErrInvalidVideoArtifact) || errors.Is(verifyErr, ErrArtifactTooLarge)) {
-		putErr = verifyErr
-	}
-	if putErr != nil {
-		if errors.Is(putErr, ErrArtifactTooLarge) || budgeted.exceeded {
-			return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-				codes.ResourceExhausted,
-				runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-				ErrArtifactTooLarge,
-				grpcerr.ReasonOptions{Message: "downloaded video artifact exceeded maximum allowed byte budget"},
-			)
-		}
-		return externalexec.CollectedArtifact{}, putErr
-	}
-	if budgeted.exceeded {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.ResourceExhausted,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrArtifactTooLarge,
-			grpcerr.ReasonOptions{Message: "downloaded video artifact exceeded maximum allowed byte budget"},
-		)
-	}
-	if budgeted.readBytes <= 0 && artifact.SizeBytes <= 0 {
-		return externalexec.CollectedArtifact{}, grpcerr.WrapWithReasonCode(
-			codes.Internal,
-			runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-			ErrInvalidVideoArtifact,
-			grpcerr.ReasonOptions{Message: "collected video artifact is empty"},
-		)
-	}
-	if artifact.MimeType == "" {
-		artifact.MimeType = detectedMime
-	}
-	if artifact.OutputSlot == "" {
-		artifact.OutputSlot = outputSlot
-	}
-	if artifact.SizeBytes <= 0 {
-		artifact.SizeBytes = budgeted.readBytes
-	}
-	return artifact, nil
 }
 
 // VerifyRequiredOutputsCollected verifies that collected artifacts satisfy every
@@ -1432,6 +1254,9 @@ func validateBindingsAgainstGraph(
 			return fmt.Errorf("input_bindings[%d] min_float exceeds max_float", i)
 		}
 	}
+	if _, err := externalexec.SummarizeComfyMediaSlots(inputBindings); err != nil {
+		return err
+	}
 
 	if len(outputBindings) == 0 {
 		return errors.New("at least one output_binding is required")
@@ -1505,29 +1330,6 @@ func containsFeature(features []string, target string) bool {
 		}
 	}
 	return false
-}
-
-func isImageRefLogicalKey(key string, imageRefFields map[string]struct{}) bool {
-	if key == "reference_image" || key == aicapabilities.FeatureInputImage {
-		return true
-	}
-	_, ok := imageRefFields[key]
-	return ok
-}
-
-func lookupParam(params ParameterValues, field string) (any, bool) {
-	if params == nil {
-		return nil, false
-	}
-	if v, ok := params[field]; ok {
-		return v, true
-	}
-	for k, v := range params {
-		if strings.TrimSpace(k) == field {
-			return v, true
-		}
-	}
-	return nil, false
 }
 
 func isOmittedParamValue(v any) bool {
@@ -1843,6 +1645,10 @@ func effectiveURLPort(u *url.URL) string {
 }
 
 func extensionForImageMime(mimeType string) string {
+	return extensionForMediaMime(mimeType, mediacustody.MediaKindImage)
+}
+
+func extensionForMediaMime(mimeType string, kind mediacustody.MediaKind) string {
 	switch strings.ToLower(strings.TrimSpace(mimeType)) {
 	case "image/jpeg", "image/jpg":
 		return ".jpg"
@@ -1850,8 +1656,40 @@ func extensionForImageMime(mimeType string) string {
 		return ".webp"
 	case "image/gif":
 		return ".gif"
-	default:
+	case "image/png":
 		return ".png"
+	case "video/mp4":
+		return ".mp4"
+	case "video/webm":
+		return ".webm"
+	case "audio/wav", "audio/x-wav":
+		return ".wav"
+	case "audio/mpeg", "audio/mp3":
+		return ".mp3"
+	case "audio/flac":
+		return ".flac"
+	case "audio/ogg":
+		return ".ogg"
+	default:
+		switch kind {
+		case mediacustody.MediaKindVideo:
+			return ".mp4"
+		case mediacustody.MediaKindAudio:
+			return ".wav"
+		default:
+			return ".png"
+		}
+	}
+}
+
+func defaultMimeForMediaKind(kind mediacustody.MediaKind) string {
+	switch kind {
+	case mediacustody.MediaKindVideo:
+		return "video/mp4"
+	case mediacustody.MediaKindAudio:
+		return "audio/wav"
+	default:
+		return "image/png"
 	}
 }
 

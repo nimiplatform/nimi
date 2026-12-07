@@ -9,9 +9,11 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -304,6 +306,11 @@ func (s *Service) ProjectEffectiveSelection(
 		if capabilityContract == "" {
 			return nil, execProj.GetState(), append([]string(nil), execProj.GetReasons()...)
 		}
+		var snapPtr *externalexec.OllamaModelSnapshot
+		if snap, ok, snapErr := s.store.GetAccountOllamaSnapshot(accountID, execRec.ExecutorID, targetRef); snapErr == nil && ok {
+			snapCopy := snap.Clone()
+			snapPtr = &snapCopy
+		}
 		targetProj := &runtimev1.AIConfigExternalTargetProjection{
 			ExecutorRef:        execRec.ExecutorID,
 			TargetRef:          targetRef,
@@ -314,6 +321,22 @@ func (s *Service) ProjectEffectiveSelection(
 			ModelName:          targetRef,
 			State:              execProj.GetState(),
 			Reasons:            append([]string(nil), execProj.GetReasons()...),
+			VerificationState:  runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED,
+		}
+		if snapPtr != nil {
+			targetProj.ContentSha256 = strings.TrimSpace(snapPtr.Digest)
+			if snapPtr.ContextLength > 0 && snapPtr.ContextLength <= maxSafeJSIntegerU64 {
+				v := snapPtr.ContextLength
+				targetProj.ContextLength = &v
+			}
+			if capabilityContract == aicapabilities.TextEmbed && snapPtr.EmbeddingLength > 0 {
+				v := snapPtr.EmbeddingLength
+				targetProj.EmbeddingDimensions = &v
+			}
+		}
+		if profile, verifyState, profErr := externalexec.DeriveOllamaCapabilityProfileFromSnapshot(capabilityContract, snapPtr); profErr == nil && profile != nil {
+			targetProj.VerificationState = verifyState.ToProto()
+			targetProj.CapabilityProfile = profile.ToProto()
 		}
 		return &runtimev1.AIConfigExternalResourceProjection{Executor: execProj, Target: targetProj},
 			execProj.GetState(),
@@ -386,20 +409,6 @@ func (s *Service) ValidateAIConfigSelection(
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
 	return nil
-}
-
-// ResolveForExecution verifies account ownership and active status, validates
-// the endpoint under its locality policy, opens any optional Bearer credential,
-// and resolves the target definition without capability filtering. Prefer
-// ResolveForCapabilityExecution when dispatching a specific CapabilityContract
-// (especially for multi-capability Ollama models).
-func (s *Service) ResolveForExecution(
-	ctx context.Context,
-	accountID string,
-	executorID string,
-	targetID string,
-) (*ResolvedExecution, error) {
-	return s.ResolveForCapabilityExecution(ctx, accountID, executorID, targetID, "")
 }
 
 // ResolveForCapabilityExecution verifies account ownership and active status,
@@ -498,6 +507,42 @@ func (s *Service) ResolveForCapabilityExecution(
 	return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_MODEL_NOT_FOUND)
 }
 
+// LookupOllamaEmbeddingSnapshot returns the persisted versioned
+// (digest, embedding_length) snapshot for an account-owned Ollama executor and
+// model strictly from local state without making any outbound network calls
+// (D-08 / Cognition Memory DescribeMemoryEmbedding).
+func (s *Service) LookupOllamaEmbeddingSnapshot(
+	accountID string,
+	executorID string,
+	modelName string,
+) (externalexec.OllamaModelSnapshot, bool, error) {
+	accountID = strings.TrimSpace(accountID)
+	executorID = strings.TrimSpace(executorID)
+	modelName = strings.TrimSpace(modelName)
+	if accountID == "" || executorID == "" || modelName == "" {
+		return externalexec.OllamaModelSnapshot{}, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+	return s.store.GetAccountOllamaSnapshot(accountID, executorID, modelName)
+}
+
+// ResolveOllamaEmbeddingSnapshotAccess atomically verifies execution access for
+// an account-owned Ollama executor and reads its matching persisted
+// (digest, embedding_length) snapshot under a single store lock, guaranteeing
+// snapshot.ExecutorGeneration == executor.Generation with 0 outbound calls.
+func (s *Service) ResolveOllamaEmbeddingSnapshotAccess(
+	accountID string,
+	executorID string,
+	modelName string,
+) (ExecutorRecord, externalexec.OllamaModelSnapshot, bool, error) {
+	accountID = strings.TrimSpace(accountID)
+	executorID = strings.TrimSpace(executorID)
+	modelName = strings.TrimSpace(modelName)
+	if accountID == "" || executorID == "" || modelName == "" {
+		return ExecutorRecord{}, externalexec.OllamaModelSnapshot{}, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+	return s.store.CheckExecutionAccessAndOllamaSnapshot(accountID, executorID, modelName)
+}
+
 // InvalidateDiscoveryCache drops cached live target discovery entries for
 // executorID so subsequent execution resolution re-inspects live metadata.
 func (s *Service) InvalidateDiscoveryCache(executorID string) {
@@ -591,15 +636,18 @@ func (s *Service) discoverTargetsWithEndpoint(
 		return nil, time.Time{}, false, err
 	}
 	discoveredAt := s.store.now()
-	s.cacheMu.Lock()
-	if s.discoveryCache == nil {
-		s.discoveryCache = make(map[discoveryCacheKey]discoveryCacheEntry)
+	// Guard discovery cache write against concurrent UpdateExecutor / DeleteExecutor.
+	if current, found, lookupErr := s.store.GetExecutor(rec.OwnerAccountID, rec.ExecutorID); lookupErr == nil && found && current.Generation == rec.Generation {
+		s.cacheMu.Lock()
+		if s.discoveryCache == nil {
+			s.discoveryCache = make(map[discoveryCacheKey]discoveryCacheEntry)
+		}
+		s.discoveryCache[key] = discoveryCacheEntry{
+			targets:      cloneDiscoveredTargets(targets),
+			discoveredAt: discoveredAt,
+		}
+		s.cacheMu.Unlock()
 	}
-	s.discoveryCache[key] = discoveryCacheEntry{
-		targets:      cloneDiscoveredTargets(targets),
-		discoveredAt: discoveredAt,
-	}
-	s.cacheMu.Unlock()
 	return cloneDiscoveredTargets(targets), discoveredAt, false, nil
 }
 
@@ -614,6 +662,7 @@ func (s *Service) inspectTargets(ctx context.Context, accountID string, ep exter
 	defer cancel()
 
 	probeCtx = externalexec.WithOutboundCheck(probeCtx, func() error { _, err := s.CheckExecutionAccess(accountID, ep.ExecutorID, 0); return err })
+	observedAt := s.store.now().UTC()
 	targets, err := inspector.DiscoverTargets(probeCtx, ep, targetID)
 	if err != nil {
 		if _, typed := grpcerr.ExtractReasonCode(err); typed {
@@ -626,7 +675,115 @@ func (s *Service) inspectTargets(ctx context.Context, accountID string, ep exter
 			grpcerr.ReasonOptions{Message: "external target discovery failed"},
 		)
 	}
+	if ep.AdapterKind == externalexec.AdapterOllama && len(targets) > 0 && s.store != nil && s.store.StateDir() != "" {
+		s.persistDiscoveredOllamaSnapshots(accountID, ep.ExecutorID, ep.Generation, targets, observedAt)
+	}
 	return targets, nil
+}
+
+// RecordObservedOllamaEmbedSnapshot enriches an existing generation-matched
+// persisted Ollama snapshot from an execution-time /api/embed observation ONLY
+// when Digest matches and ObservedAt is monotonic. Stale pre-edit generations
+// and mismatched digests are dropped cleanly.
+func (s *Service) RecordObservedOllamaEmbedSnapshot(
+	accountID string,
+	executorID string,
+	expectedGeneration uint64,
+	modelName string,
+	digest string,
+	embeddingLength uint32,
+) {
+	if s == nil || s.store == nil || s.store.StateDir() == "" {
+		return
+	}
+	modelName = strings.TrimSpace(modelName)
+	digest = strings.TrimSpace(digest)
+	if modelName == "" || digest == "" {
+		return
+	}
+	snap := externalexec.OllamaModelSnapshot{
+		SchemaVersion:       externalexec.OllamaModelSnapshotVersion,
+		ExecutorID:          strings.TrimSpace(executorID),
+		ExecutorGeneration:  expectedGeneration,
+		ModelName:           modelName,
+		Digest:              digest,
+		EmbeddingLength:     embeddingLength,
+		CapabilityContracts: []string{aicapabilities.TextEmbed},
+		ObservedAt:          s.store.now().UTC(),
+	}
+	if err := s.store.EnrichAccountOllamaSnapshot(accountID, executorID, expectedGeneration, snap); err != nil && !errors.Is(err, ErrStaleExecutorGeneration) {
+		s.logger.Warn("failed to enrich observed ollama embed snapshot", "executor_id", executorID, "error", err)
+	}
+}
+
+func (s *Service) persistDiscoveredOllamaSnapshots(
+	accountID string,
+	executorID string,
+	expectedGeneration uint64,
+	targets []externalexec.DiscoveredTarget,
+	observedAt time.Time,
+) {
+	byModel := make(map[string]*externalexec.OllamaModelSnapshot)
+	order := make([]string, 0)
+	for _, tgt := range targets {
+		if tgt.OllamaModel == nil {
+			continue
+		}
+		modelName := strings.TrimSpace(tgt.OllamaModel.ModelName)
+		if modelName == "" {
+			modelName = strings.TrimSpace(tgt.TargetID)
+		}
+		canonical := externalexec.CanonicalOllamaModelName(modelName)
+		digest := strings.TrimSpace(tgt.OllamaModel.Digest)
+		if digest == "" {
+			digest = strings.TrimSpace(tgt.ContentSHA256)
+		}
+		if canonical == "" || digest == "" {
+			continue
+		}
+		snap, exists := byModel[canonical]
+		if !exists {
+			snap = &externalexec.OllamaModelSnapshot{
+				SchemaVersion:      externalexec.OllamaModelSnapshotVersion,
+				ExecutorID:         executorID,
+				ExecutorGeneration: expectedGeneration,
+				ModelName:          modelName,
+				Digest:             digest,
+				ObservedAt:         observedAt.UTC(),
+			}
+			byModel[canonical] = snap
+			order = append(order, canonical)
+		}
+		if contract := strings.TrimSpace(tgt.CapabilityContract); contract != "" {
+			already := false
+			for _, existing := range snap.CapabilityContracts {
+				if existing == contract {
+					already = true
+					break
+				}
+			}
+			if !already {
+				snap.CapabilityContracts = append(snap.CapabilityContracts, contract)
+			}
+		}
+		if tgt.OllamaModel.ContextLength != nil && *tgt.OllamaModel.ContextLength > 0 && snap.ContextLength == 0 {
+			snap.ContextLength = *tgt.OllamaModel.ContextLength
+		}
+		if tgt.CapabilityContract == aicapabilities.TextEmbed && tgt.OllamaModel.EmbeddingDimensions != nil && *tgt.OllamaModel.EmbeddingDimensions > 0 {
+			snap.EmbeddingLength = *tgt.OllamaModel.EmbeddingDimensions
+		}
+	}
+	if len(order) == 0 {
+		return
+	}
+	sort.Strings(order)
+	batch := make([]externalexec.OllamaModelSnapshot, 0, len(order))
+	for _, k := range order {
+		batch = append(batch, byModel[k].Clone())
+	}
+	if err := s.store.SaveAccountOllamaSnapshots(accountID, executorID, expectedGeneration, batch); err != nil && !errors.Is(err, ErrStaleExecutorGeneration) {
+		s.logger.Warn("failed to persist ollama model snapshots", "executor_id", executorID, "error", err)
+	}
 }
 
 func (s *Service) invalidateDiscoveryCache(executorID string) {
@@ -639,20 +796,46 @@ func (s *Service) invalidateDiscoveryCache(executorID string) {
 	}
 }
 
+func ollamaTargetNamesMatch(candidate, requested string) bool {
+	c := strings.TrimSpace(candidate)
+	r := strings.TrimSpace(requested)
+	if c == "" || r == "" {
+		return false
+	}
+	if c == r {
+		return true
+	}
+	return externalexec.CanonicalOllamaModelName(c) == externalexec.CanonicalOllamaModelName(r)
+}
+
 func findDiscoveredTarget(
 	targets []externalexec.DiscoveredTarget,
 	targetID string,
 	capabilityContract string,
 ) *externalexec.DiscoveredTarget {
+	requested := strings.TrimSpace(targetID)
 	for i := range targets {
 		if capabilityContract != "" && strings.TrimSpace(targets[i].CapabilityContract) != capabilityContract {
 			continue
 		}
-		if strings.TrimSpace(targets[i].TargetID) == targetID {
+		if strings.TrimSpace(targets[i].TargetID) == requested {
 			cp := cloneDiscoveredTarget(targets[i])
 			return &cp
 		}
-		if targets[i].OllamaModel != nil && strings.TrimSpace(targets[i].OllamaModel.ModelName) == targetID {
+		if targets[i].OllamaModel != nil && strings.TrimSpace(targets[i].OllamaModel.ModelName) == requested {
+			cp := cloneDiscoveredTarget(targets[i])
+			return &cp
+		}
+	}
+	// Second pass: normalize standard Ollama names without explicit `:latest` tag.
+	for i := range targets {
+		if capabilityContract != "" && strings.TrimSpace(targets[i].CapabilityContract) != capabilityContract {
+			continue
+		}
+		if targets[i].OllamaModel == nil {
+			continue
+		}
+		if ollamaTargetNamesMatch(targets[i].TargetID, requested) || ollamaTargetNamesMatch(targets[i].OllamaModel.ModelName, requested) {
 			cp := cloneDiscoveredTarget(targets[i])
 			return &cp
 		}
@@ -673,6 +856,15 @@ func cloneDiscoveredTarget(item externalexec.DiscoveredTarget) externalexec.Disc
 	cp.SupportedFeatures = append([]string(nil), item.SupportedFeatures...)
 	cp.Warnings = append([]string(nil), item.Warnings...)
 	cp.OllamaModel = item.OllamaModel.Clone()
+	cp.CapabilityProfile = item.CapabilityProfile.Clone()
+	if len(item.TextBehaviors) > 0 {
+		cp.TextBehaviors = make([]*runtimev1.TextBehaviorCapabilityProjection, len(item.TextBehaviors))
+		for i, tb := range item.TextBehaviors {
+			if tb != nil {
+				cp.TextBehaviors[i], _ = proto.Clone(tb).(*runtimev1.TextBehaviorCapabilityProjection)
+			}
+		}
+	}
 	return cp
 }
 
@@ -723,7 +915,7 @@ func savedTargetToSafeProjection(execRec ExecutorRecord, target TargetRecord) *r
 	if displayName == "" {
 		displayName = strings.TrimSpace(target.TargetID)
 	}
-	return &runtimev1.AIConfigExternalTargetProjection{
+	out := &runtimev1.AIConfigExternalTargetProjection{
 		ExecutorRef:        strings.TrimSpace(execRec.ExecutorID),
 		TargetRef:          strings.TrimSpace(target.TargetID),
 		DisplayName:        displayName,
@@ -734,7 +926,21 @@ func savedTargetToSafeProjection(execRec ExecutorRecord, target TargetRecord) *r
 		State:              state,
 		Reasons:            reasons,
 		ContentSha256:      strings.TrimSpace(target.ContentSHA256),
+		VerificationState:  runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED,
 	}
+	if target.ComfyWorkflow != nil {
+		if profile, verifyState, err := externalexec.DeriveComfyCapabilityProfile(
+			execRec.AdapterKind,
+			target.CapabilityContract,
+			target.ComfyWorkflow.InputBindings,
+			target.ComfyWorkflow.OutputBindings,
+			target.SupportedFeatures,
+		); err == nil && profile != nil {
+			out.VerificationState = verifyState.ToProto()
+			out.CapabilityProfile = profile.ToProto()
+		}
+	}
+	return out
 }
 
 func discoveredTargetToSafeProjection(execRec ExecutorRecord, item externalexec.DiscoveredTarget) *runtimev1.AIConfigExternalTargetProjection {
@@ -752,6 +958,21 @@ func discoveredTargetToSafeProjection(execRec ExecutorRecord, item externalexec.
 		}
 	}
 	state, reasons := executorEffectiveState(execRec)
+	verification := item.VerificationState.ToProto()
+	if verification == runtimev1.VerificationState_VERIFICATION_STATE_UNSPECIFIED {
+		verification = runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED
+	}
+	var projectedProfile *runtimev1.CapabilityProfile
+	if item.CapabilityProfile != nil {
+		if normalized, err := capabilitydriver.NormalizeCapabilityProfileSpec(item.CapabilityProfile); err == nil && normalized != nil {
+			projectedProfile = normalized.ToProto()
+		}
+	} else if execRec.AdapterKind == externalexec.AdapterOllama {
+		if derived, verifyState, err := externalexec.DeriveOllamaCapabilityProfile(capabilityContract, item.OllamaModel); err == nil && derived != nil {
+			verification = verifyState.ToProto()
+			projectedProfile = derived.ToProto()
+		}
+	}
 	out := &runtimev1.AIConfigExternalTargetProjection{
 		ExecutorRef:        strings.TrimSpace(execRec.ExecutorID),
 		TargetRef:          targetRef,
@@ -763,9 +984,8 @@ func discoveredTargetToSafeProjection(execRec ExecutorRecord, item externalexec.
 		State:              state,
 		Reasons:            reasons,
 		ContentSha256:      strings.TrimSpace(item.ContentSHA256),
-	}
-	if capabilityContract == aicapabilities.TextGenerate && len(item.TextBehaviors) > 0 {
-		out.TextBehaviors = item.TextBehaviors
+		VerificationState:  verification,
+		CapabilityProfile:  projectedProfile,
 	}
 	if item.OllamaModel != nil {
 		out.ModelName = strings.TrimSpace(item.OllamaModel.ModelName)

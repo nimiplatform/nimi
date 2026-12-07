@@ -18,6 +18,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -55,6 +56,7 @@ type V2Options struct {
 // artifact validation logic as ServerAdapter.
 type V2Adapter struct {
 	clientOpts       externalexec.ClientOptions
+	transportPool    *externalexec.PinnedClientPool
 	probeTimeout     time.Duration
 	requestTimeout   time.Duration
 	uploadTimeout    time.Duration
@@ -112,7 +114,22 @@ func NewV2AdapterWithOptions(opts V2Options) *V2Adapter {
 	if a.now == nil {
 		a.now = func() time.Time { return time.Now().UTC() }
 	}
+	a.transportPool = externalexec.NewPinnedClientPool(a.clientOpts, 0, 0, a.now)
 	return a
+}
+
+func (a *V2Adapter) newPinnedClient(ctx context.Context, ep externalexec.ResolvedEndpoint, timeout time.Duration) (*http.Client, error) {
+	if a.transportPool != nil {
+		return a.transportPool.Client(ctx, ep.Locality, ep.BaseURL, timeout)
+	}
+	return externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, timeout, a.clientOpts)
+}
+
+// Close releases idle connections held by pooled origin-confined transports.
+func (a *V2Adapter) Close() {
+	if a != nil && a.transportPool != nil {
+		a.transportPool.CloseIdleConnections()
+	}
 }
 
 // Kind returns externalexec.AdapterComfyAPIV2.
@@ -120,12 +137,18 @@ func (a *V2Adapter) Kind() externalexec.AdapterKind {
 	return externalexec.AdapterComfyAPIV2
 }
 
+// SupportedUploadMediaKinds returns the honest media kinds uploadable via
+// Comfy API v2 POST /api/v2/assets (image, video, and audio).
+func (a *V2Adapter) SupportedUploadMediaKinds() []mediacustody.MediaKind {
+	return externalexec.AdapterComfyAPIV2.SupportedUploadMediaKinds()
+}
+
 // CheckEndpoint probes reachability and optional Bearer authentication on the
 // Comfy API v2 endpoint using a DNS-pinned client without leaking BaseURL,
 // raw IPs, or Bearer tokens.
 func (a *V2Adapter) CheckEndpoint(ctx context.Context, ep externalexec.ResolvedEndpoint) (externalexec.EndpointHealth, error) {
 	started := a.now()
-	client, err := externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, a.probeTimeout, a.clientOpts)
+	client, err := a.newPinnedClient(ctx, ep, a.probeTimeout)
 	if err != nil {
 		_, reason, detail, wrapped := sanitizeTransportError(err, "comfy_api_v2 health probe")
 		return externalexec.EndpointHealth{
@@ -136,7 +159,6 @@ func (a *V2Adapter) CheckEndpoint(ctx context.Context, ep externalexec.ResolvedE
 			CheckedAt:  a.now(),
 		}, wrapped
 	}
-	defer client.CloseIdleConnections()
 
 	probePaths := []string{"/api/v2/health", "/health", "/api/v2/jobs?limit=1"}
 	var lastStatus int
@@ -254,8 +276,8 @@ func (a *V2Adapter) SubmitMediaJob(
 		SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_NOT_DISPATCHED,
 	}
 
-	// 1. Validate frozen capture & reject undeclared input.image BEFORE any I/O.
-	if err := ValidateMediaJobCapture(cap); err != nil {
+	// 1. Validate frozen capture & reject undeclared or unsupported media BEFORE any I/O.
+	if err := ValidateMediaJobCaptureForAdapter(cap, externalexec.AdapterComfyAPIV2); err != nil {
 		return notDispatched, err
 	}
 	if idempotencyKey == "" {
@@ -267,28 +289,34 @@ func (a *V2Adapter) SubmitMediaJob(
 	}
 
 	// 2. Validate endpoint & construct DNS-pinned HTTP client before dispatch.
-	client, err := externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, a.requestTimeout, a.clientOpts)
+	client, err := a.newPinnedClient(ctx, ep, a.requestTimeout)
 	if err != nil {
 		return notDispatched, err
 	}
-	defer client.CloseIdleConnections()
 
-	// 3. Stream authorized input.image artifacts to POST /api/v2/assets and
+	// 3. Stream authorized media artifacts to POST /api/v2/assets and
 	// inject returned asset references into a deep copy of the frozen graph.
 	effectivePromptJSON := cap.FrozenAPIPromptJSON
 	if len(cap.InputArtifacts) > 0 {
-		uploadClient, uploadClientErr := externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, a.uploadTimeout, a.clientOpts)
+		uploadClient, uploadClientErr := a.newPinnedClient(ctx, ep, a.uploadTimeout)
 		if uploadClientErr != nil {
 			return notDispatched, uploadClientErr
 		}
-		defer uploadClient.CloseIdleConnections()
 		uploadedRefs := make(map[string]string, len(cap.InputArtifacts))
 		for _, art := range cap.InputArtifacts {
-			assetRef, uploadErr := a.uploadAsset(ctx, uploadClient, ep, cap, art)
+			slot, slotErr := resolveInputArtifactSlot(art)
+			if slotErr != nil {
+				return notDispatched, grpcerr.WithReasonCodeOptions(
+					codes.FailedPrecondition,
+					runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+					grpcerr.ReasonOptions{Message: "invalid ComfyUI input media slot"},
+				)
+			}
+			assetRef, uploadErr := a.uploadAsset(ctx, uploadClient, ep, cap, art, slot.MediaKind)
 			if uploadErr != nil {
 				return notDispatched, uploadErr
 			}
-			uploadedRefs[strings.TrimSpace(art.LogicalField)] = assetRef
+			uploadedRefs[slot.String()] = assetRef
 		}
 		injected, injectErr := InjectUploadedImageRefs(cap.FrozenAPIPromptJSON, cap.InputBindings, uploadedRefs, externalexec.AdapterComfyAPIV2)
 		if injectErr != nil {
@@ -321,6 +349,10 @@ func (a *V2Adapter) SubmitMediaJob(
 	if err != nil {
 		return notDispatched, err
 	}
+	// Prevent net/http.Transport from automatically replaying POST /api/v2/jobs
+	// over a pooled keep-alive connection when an EOF occurs after dispatch
+	// (Go stdlib treats POST with Idempotency-Key + non-nil GetBody as replayable).
+	req.GetBody = nil
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Idempotency-Key", idempotencyKey)
 	if err := applyEndpointAuth(req, ep); err != nil {
@@ -441,11 +473,10 @@ func (a *V2Adapter) ObserveMediaJob(
 		)
 	}
 
-	client, err := externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, a.requestTimeout, a.clientOpts)
+	client, err := a.newPinnedClient(ctx, ep, a.requestTimeout)
 	if err != nil {
 		return externalexec.ExternalJobObservation{}, err
 	}
-	defer client.CloseIdleConnections()
 
 	// Query authoritative state immediately before opening SSE or sleeping.
 	obs, terminal, qErr := a.queryJobStatus(ctx, client, ep, cap, jobID, onProgress)
@@ -520,7 +551,7 @@ func (a *V2Adapter) CancelMediaJob(
 		}, nil
 	}
 
-	client, err := externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, a.cancelTimeout, a.clientOpts)
+	client, err := a.newPinnedClient(ctx, ep, a.cancelTimeout)
 	if err != nil {
 		_, reason, detail, wrapped := sanitizeTransportError(err, "comfy_api_v2 cancel")
 		return externalexec.ExternalCancelOutcome{
@@ -529,7 +560,6 @@ func (a *V2Adapter) CancelMediaJob(
 			Detail:      detail,
 		}, wrapped
 	}
-	defer client.CloseIdleConnections()
 
 	cancelURL, err := joinOriginPath(ep.BaseURL, "/api/v2/jobs/"+url.PathEscape(jobID)+"/cancel")
 	if err != nil {
@@ -709,14 +739,19 @@ func (a *V2Adapter) uploadAsset(
 	ep externalexec.ResolvedEndpoint,
 	cap *externalexec.MediaJobCapture,
 	art externalexec.InputArtifactRef,
+	mediaKind mediacustody.MediaKind,
 ) (string, error) {
-	body, mimeType, _, err := cap.OpenInputArtifact(ctx, art.ArtifactID)
+	openID := strings.TrimSpace(art.CustodyBodyID)
+	if openID == "" {
+		openID = strings.TrimSpace(art.ArtifactID)
+	}
+	body, mimeType, _, err := cap.OpenInputArtifact(ctx, openID)
 	if err != nil {
 		return "", grpcerr.WrapWithReasonCode(
 			codes.FailedPrecondition,
 			runtimev1.ReasonCode_AI_INPUT_INVALID,
 			err,
-			grpcerr.ReasonOptions{Message: "failed opening authorized input image artifact"},
+			grpcerr.ReasonOptions{Message: "failed opening authorized input media artifact"},
 		)
 	}
 
@@ -725,7 +760,7 @@ func (a *V2Adapter) uploadAsset(
 		effectiveMime = strings.TrimSpace(art.MimeType)
 	}
 	if effectiveMime == "" {
-		effectiveMime = "image/png"
+		effectiveMime = defaultMimeForMediaKind(mediaKind)
 	}
 
 	assetsURL, err := joinOriginPath(ep.BaseURL, "/api/v2/assets")
@@ -734,7 +769,7 @@ func (a *V2Adapter) uploadAsset(
 		return "", err
 	}
 
-	filename := sanitizePathToken(art.ArtifactID) + extensionForImageMime(effectiveMime)
+	filename := sanitizePathToken(openID) + extensionForMediaMime(effectiveMime, mediaKind)
 
 	pr, pw := io.Pipe()
 	mw := multipart.NewWriter(pw)
@@ -936,7 +971,7 @@ func (a *V2Adapter) queryJobStatus(
 			return externalexec.ExternalJobObservation{
 				State:      externalexec.ExternalJobStateFailed,
 				ReasonCode: runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-				Detail:     "Comfy API v2 job completed without required image outputs",
+				Detail:     "Comfy API v2 job completed without required media outputs",
 				ObservedAt: a.now(),
 			}, true, nil
 		}
@@ -967,11 +1002,10 @@ func (a *V2Adapter) consumeOptionalSSE(
 		return
 	}
 	// Use zero client timeout so streaming respects ctx cancellation directly.
-	sseClient, err := externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, 0, a.clientOpts)
+	sseClient, err := a.newPinnedClient(ctx, ep, 0)
 	if err != nil {
 		return
 	}
-	defer sseClient.CloseIdleConnections()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, sseURL, nil)
 	if err != nil {
 		return
@@ -1094,13 +1128,16 @@ func (r v2JobStatusResponse) sanitizedErrorDetail() string {
 }
 
 type v2OutputItem struct {
-	NodeID string `json:"node_id"`
-	Name   string `json:"name"`
-	Type   string `json:"type"`
-	URL    string `json:"url"`
+	NodeID    string `json:"node_id"`
+	OutputKey string `json:"output_key,omitempty"`
+	Name      string `json:"name"`
+	Type      string `json:"type"`
+	URL       string `json:"url"`
 }
 
-// v2 identifies outputs by their producing node and media type.
+// v2 identifies outputs by their producing node (and optional output_key) and
+// media type so CollectMediaArtifacts verifies downloaded bytes against
+// capabilityContract.
 func extractV2Outputs(baseURL string, capabilityContract string, bindings []externalexec.ComfyOutputBinding, raw json.RawMessage) []externalexec.ExternalOutputLocator {
 	var outputs []v2OutputItem
 	if json.Unmarshal(raw, &outputs) != nil {
@@ -1116,7 +1153,14 @@ func extractV2Outputs(baseURL string, capabilityContract string, bindings []exte
 			if err != nil {
 				continue
 			}
-			locators = append(locators, externalexec.ExternalOutputLocator{OutputSlot: binding.OutputSlot, NodeID: binding.NodeID, OutputKey: binding.OutputKey, Filename: output.Name, DownloadURL: downloadURL, ExpectedMimeType: binding.ExpectedMimeType})
+			locators = append(locators, externalexec.ExternalOutputLocator{
+				OutputSlot:       binding.OutputSlot,
+				NodeID:           binding.NodeID,
+				OutputKey:        binding.OutputKey,
+				Filename:         output.Name,
+				DownloadURL:      downloadURL,
+				ExpectedMimeType: binding.ExpectedMimeType,
+			})
 		}
 	}
 	return locators
@@ -1126,21 +1170,31 @@ func v2OutputMatchesBinding(capabilityContract string, binding externalexec.Comf
 	if strings.TrimSpace(output.NodeID) != strings.TrimSpace(binding.NodeID) {
 		return false
 	}
+	bindingKey := strings.ToLower(strings.TrimSpace(binding.OutputKey))
+	if outKey := strings.ToLower(strings.TrimSpace(output.OutputKey)); outKey != "" && bindingKey != "" && outKey != bindingKey {
+		return false
+	}
 	outType := strings.ToLower(strings.TrimSpace(output.Type))
-	outKey := strings.ToLower(strings.TrimSpace(binding.OutputKey))
+	genericType := outType == "" || outType == "output" || outType == "file" || outType == "media"
 	if strings.TrimSpace(capabilityContract) == aicapabilities.VideoGenerate {
-		switch outKey {
+		if outType == "audio" {
+			return false
+		}
+		switch bindingKey {
 		case "videos":
-			return outType == "video"
+			return genericType || outType == "video" || outType == "videos"
 		case "gifs":
-			return outType == "gif" || outType == "video" || outType == "image"
-		case "images":
-			return outType == "image" || outType == "gif"
+			return genericType || outType == "gif" || outType == "gifs" || outType == "video" || outType == "videos" || outType == "image" || outType == "images" || outType == "webp" || outType == "animation" || outType == "animated_image"
+		case "images", "":
+			return genericType || outType == "image" || outType == "images" || outType == "gif" || outType == "gifs" || outType == "webp" || outType == "video" || outType == "videos" || outType == "animation" || outType == "animated_image"
 		default:
 			return false
 		}
 	}
-	return outKey == "images" && outType == "image"
+	if bindingKey != "" && bindingKey != "images" {
+		return false
+	}
+	return genericType || outType == "image" || outType == "images"
 }
 
 func resolveV2IdempotencyKey(cap *externalexec.MediaJobCapture) string {

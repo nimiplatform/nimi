@@ -13,7 +13,6 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -21,6 +20,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
@@ -38,21 +38,28 @@ const (
 )
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.external-ollama-execution
-// dialectImplementedCapabilities defines the exact Nimi CapabilityContracts
-// currently implemented by this Ollama wire dialect (text.generate via /api/chat
-// and text.embed via /api/embed). Capability features (vision -> input.image)
-// and text behaviors (tools -> TOOL_USE) are projected strictly as the
-// intersection of /api/show declarations and implemented dialect support —
-// never a per-model hardcoded whitelist. Reasoning remains unexposed separately.
+// dialectImplementedCapabilities defines the exact top-level Nimi
+// CapabilityContracts implemented by this Ollama wire dialect (text.generate
+// via /api/chat and text.embed via /api/embed). Sub-capabilities for
+// text.generate (tools, vision, thinking) are intersected against /api/show
+// declarations on top of completion; unimplemented tokens (such as insert) are
+// intentionally excluded so projection is strictly /api/show ∩ implemented
+// handlers — never a per-model hardcoded allowlist.
 var dialectImplementedCapabilities = map[string]string{
 	"completion": aicapabilities.TextGenerate,
 	"embedding":  aicapabilities.TextEmbed,
 }
 
+const (
+	ollamaChatWireDialect  = externalexec.OllamaChatWireDialect
+	ollamaEmbedWireDialect = externalexec.OllamaEmbedWireDialect
+)
+
 // Options configures optional Adapter collaborators and timeouts.
 // Production callers should use NewAdapter() directly.
 type Options struct {
 	ClientOptions   externalexec.ClientOptions
+	SnapshotStore   externalexec.OllamaSnapshotStore
 	ProbeTimeout    time.Duration
 	DiscoverTimeout time.Duration
 	RequestTimeout  time.Duration
@@ -63,8 +70,12 @@ type Options struct {
 // @nimi-authority: rule.nimi.runtime.ai-provider.external-ollama-execution
 // Adapter implements externalexec.EndpointInspector and externalexec.TextEmbedExecutor
 // for native Ollama HTTP endpoints.
+//
+// SnapshotStore is read-only from the adapter; services/externalexec is the
+// single generation-guarded writer into SnapshotStore.
 type Adapter struct {
 	clientOptions   externalexec.ClientOptions
+	snapshotStore   externalexec.OllamaSnapshotStore
 	transportPool   *externalexec.PinnedClientPool
 	probeTimeout    time.Duration
 	discoverTimeout time.Duration
@@ -103,6 +114,7 @@ func NewAdapterWithOptions(opts Options) *Adapter {
 	}
 	return &Adapter{
 		clientOptions:   opts.ClientOptions,
+		snapshotStore:   opts.SnapshotStore,
 		transportPool:   externalexec.NewPinnedClientPool(opts.ClientOptions, 0, 0, nowFn),
 		probeTimeout:    probeTimeout,
 		discoverTimeout: discoverTimeout,
@@ -110,6 +122,40 @@ func NewAdapterWithOptions(opts Options) *Adapter {
 		streamTimeout:   opts.StreamTimeout,
 		now:             nowFn,
 	}
+}
+
+// LookupModelSnapshot reads the last persisted versioned (digest, embedding_length)
+// snapshot for (executorID, modelName) directly from SnapshotStore without
+// maintaining an adapter-local cache or making any outbound network calls (D-08).
+func (a *Adapter) LookupModelSnapshot(executorID, modelName string) (externalexec.OllamaModelSnapshot, bool) {
+	if a == nil || a.snapshotStore == nil {
+		return externalexec.OllamaModelSnapshot{}, false
+	}
+	execID := strings.TrimSpace(executorID)
+	canonical := externalexec.CanonicalOllamaModelName(modelName)
+	if execID == "" || canonical == "" {
+		return externalexec.OllamaModelSnapshot{}, false
+	}
+	persisted, ok, err := a.snapshotStore.GetOllamaSnapshot(execID, canonical)
+	if err == nil && ok && persisted.SchemaVersion == externalexec.OllamaModelSnapshotVersion {
+		return persisted.Clone(), true
+	}
+	return externalexec.OllamaModelSnapshot{}, false
+}
+
+// LookupModelSnapshotForDigest returns the versioned snapshot for
+// (executorID, modelName) ONLY when its recorded digest matches expectedDigest,
+// without making any outbound network calls.
+func (a *Adapter) LookupModelSnapshotForDigest(executorID, modelName, expectedDigest string) (externalexec.OllamaModelSnapshot, bool) {
+	wantDigest := strings.TrimSpace(expectedDigest)
+	if wantDigest == "" {
+		return externalexec.OllamaModelSnapshot{}, false
+	}
+	snap, ok := a.LookupModelSnapshot(executorID, modelName)
+	if !ok || strings.TrimSpace(snap.Digest) != wantDigest {
+		return externalexec.OllamaModelSnapshot{}, false
+	}
+	return snap, true
 }
 
 // Close releases idle connections held by pooled origin-confined transports.
@@ -241,10 +287,10 @@ func (a *Adapter) DiscoverTargets(ctx context.Context, ep externalexec.ResolvedE
 	}
 
 	type inspectResult struct {
-		targets []externalexec.DiscoveredTarget
-		warning string
-		err     error
-		fatal   bool
+		targets  []externalexec.DiscoveredTarget
+		warnings []string
+		err      error
+		fatal    bool
 	}
 
 	results := make([]inspectResult, len(tags))
@@ -275,15 +321,23 @@ func (a *Adapter) DiscoverTargets(ctx context.Context, ep externalexec.ResolvedE
 					cancelInspect()
 				}
 				results[i] = inspectResult{
-					err:     showErr,
-					fatal:   fatal,
-					warning: fmt.Sprintf("skipped ollama model %s: metadata inspection unavailable", tag.resolvedName()),
+					err:      showErr,
+					fatal:    fatal,
+					warnings: []string{fmt.Sprintf("skipped ollama model %s: metadata inspection unavailable", tag.resolvedName())},
 				}
 				return
 			}
 
+			builtTargets, capWarnings := buildDiscoveredTargets(tag, showResp)
+			var skipWarns []string
+			if len(builtTargets) == 0 && len(capWarnings) > 0 {
+				for _, w := range capWarnings {
+					skipWarns = append(skipWarns, fmt.Sprintf("skipped ollama model %s: %s", tag.resolvedName(), w))
+				}
+			}
 			results[i] = inspectResult{
-				targets: buildDiscoveredTargets(tag, showResp),
+				targets:  builtTargets,
+				warnings: skipWarns,
 			}
 		}(idx, entry)
 	}
@@ -303,12 +357,15 @@ func (a *Adapter) DiscoverTargets(ctx context.Context, ep externalexec.ResolvedE
 			if firstShowErr == nil {
 				firstShowErr = res.err
 			}
-			if res.warning != "" {
-				skipWarnings = append(skipWarnings, res.warning)
+			if len(res.warnings) > 0 {
+				skipWarnings = append(skipWarnings, res.warnings...)
 			}
 			continue
 		}
 		succeededShow++
+		if len(res.warnings) > 0 {
+			skipWarnings = append(skipWarnings, res.warnings...)
+		}
 		allTargets = append(allTargets, res.targets...)
 	}
 
@@ -479,7 +536,7 @@ func (a *Adapter) fetchShow(ctx context.Context, client *http.Client, ep externa
 	return parsed, nil
 }
 
-func buildDiscoveredTargets(tag ollamaTagModel, show ollamaShowResponse) []externalexec.DiscoveredTarget {
+func buildDiscoveredTargets(tag ollamaTagModel, show ollamaShowResponse) ([]externalexec.DiscoveredTarget, []string) {
 	modelName := tag.resolvedName()
 	digest := strings.TrimSpace(show.Digest)
 	if digest == "" {
@@ -488,7 +545,11 @@ func buildDiscoveredTargets(tag ollamaTagModel, show ollamaShowResponse) []exter
 
 	declaredCaps, supportedCaps, warnings := intersectCapabilities(show)
 	if len(supportedCaps) == 0 {
-		return nil
+		return nil, warnings
+	}
+	declaredSet := make(map[string]struct{}, len(declaredCaps))
+	for _, token := range declaredCaps {
+		declaredSet[token] = struct{}{}
 	}
 
 	ctxLen, embLen := extractModelInfoMetrics(show.ModelInfo)
@@ -538,56 +599,59 @@ func buildDiscoveredTargets(tag ollamaTagModel, show ollamaShowResponse) []exter
 			CapabilityContract: contract,
 			ContentSHA256:      digest,
 			OllamaModel:        meta,
+			VerificationState:  capabilitydriver.VerificationStateUnverified,
 			Warnings:           append([]string(nil), warnings...),
 		}
-		if contract == aicapabilities.TextGenerate {
-			if slices.Contains(declaredCaps, "vision") {
+		switch contract {
+		case aicapabilities.TextGenerate:
+			if _, hasVision := declaredSet["vision"]; hasVision {
 				target.SupportedFeatures = []string{aicapabilities.FeatureInputImage}
 			}
-			target.TextBehaviors = ollamaTextBehaviors(declaredCaps)
+			target.TextBehaviors = projectOllamaTextBehaviors(declaredSet)
+		}
+		if profile, verifyState, err := externalexec.DeriveOllamaCapabilityProfile(contract, meta); err == nil && profile != nil {
+			target.CapabilityProfile = profile
+			target.VerificationState = verifyState
 		}
 		targets = append(targets, target)
 	}
-	return targets
+	return targets, warnings
 }
 
 // intersectCapabilities computes `/api/show` declared capabilities ∩ Nimi Ollama
-// dialect implemented capabilities. When modern Ollama supplies a `capabilities`
-// field (even if empty), only explicit intersection is used. Only when an older
-// Ollama omits `capabilities` entirely does structural GGUF metadata fallback run.
+// dialect implemented capabilities. Capabilities are projected strictly from
+// explicit `/api/show` declarations; when `capabilities` is absent or empty,
+// supported contracts are empty with an honest warning — never guessed from
+// GGUF metadata or model names.
 func intersectCapabilities(show ollamaShowResponse) (declared []string, supported []string, warnings []string) {
-	if show.Capabilities != nil {
-		seenDecl := make(map[string]struct{}, len(*show.Capabilities))
-		seenSupp := make(map[string]struct{}, len(dialectImplementedCapabilities))
-		for _, raw := range *show.Capabilities {
-			token := strings.ToLower(strings.TrimSpace(raw))
-			if token == "" {
-				continue
-			}
-			if _, exists := seenDecl[token]; exists {
-				continue
-			}
-			seenDecl[token] = struct{}{}
-			declared = append(declared, token)
+	if show.Capabilities == nil {
+		return nil, nil, []string{"ollama server omitted /api/show capabilities; refusing to infer capabilities without explicit declaration"}
+	}
+	seenDecl := make(map[string]struct{}, len(*show.Capabilities))
+	seenSupp := make(map[string]struct{}, len(dialectImplementedCapabilities))
+	for _, raw := range *show.Capabilities {
+		token := strings.ToLower(strings.TrimSpace(raw))
+		if token == "" {
+			continue
+		}
+		if _, exists := seenDecl[token]; exists {
+			continue
+		}
+		seenDecl[token] = struct{}{}
+		declared = append(declared, token)
 
-			if contract, implemented := dialectImplementedCapabilities[token]; implemented {
-				if _, ok := seenSupp[contract]; !ok {
-					seenSupp[contract] = struct{}{}
-					supported = append(supported, contract)
-				}
+		if contract, implemented := dialectImplementedCapabilities[token]; implemented {
+			if _, ok := seenSupp[contract]; !ok {
+				seenSupp[contract] = struct{}{}
+				supported = append(supported, contract)
 			}
 		}
-		sortSupportedContracts(supported)
-		return declared, supported, nil
 	}
-
-	// Legacy Ollama fallback (server omitted `capabilities` field completely):
-	// inspect structural GGUF pooling metadata rather than model names.
-	warnings = []string{"ollama server omitted /api/show capabilities; inferred contract from structural metadata"}
-	if hasStructuralEmbeddingPooling(show.ModelInfo) && strings.TrimSpace(show.Template) == "" {
-		return nil, []string{aicapabilities.TextEmbed}, warnings
+	sortSupportedContracts(supported)
+	if len(declared) == 0 {
+		return nil, nil, []string{"ollama model declared empty /api/show capabilities; no supported contracts"}
 	}
-	return nil, []string{aicapabilities.TextGenerate}, warnings
+	return declared, supported, nil
 }
 
 func sortSupportedContracts(contracts []string) {
@@ -608,76 +672,66 @@ func contractOrder(c string) int {
 	}
 }
 
-func hasStructuralEmbeddingPooling(modelInfo map[string]any) bool {
-	if len(modelInfo) == 0 {
-		return false
-	}
-	for k := range modelInfo {
-		lower := strings.ToLower(strings.TrimSpace(k))
-		if lower == "pooling_type" || strings.HasSuffix(lower, ".pooling_type") {
-			return true
-		}
-	}
-	return false
-}
+// @nimi-authority: rule.nimi.runtime.ai-provider.external-ollama-execution
+// projectOllamaTextBehaviors projects tool-use, reasoning, and structured-output
+// behaviors as the strict intersection of /api/show declared capabilities and
+// Nimi's implemented ollama.chat wire handlers.
+func projectOllamaTextBehaviors(
+	declared map[string]struct{},
+) []*runtimev1.TextBehaviorCapabilityProjection {
+	_, hasTools := declared["tools"]
+	_, hasThinking := declared["thinking"]
+	_, hasCompletion := declared["completion"]
 
-// ollamaTextBehaviors projects text behaviors strictly as the intersection of
-// /api/show declared capabilities and implemented Ollama dialect support.
-// TOOL_USE becomes READY when /api/show declares "tools"; REASONING and
-// STRUCTURED_OUTPUT remain explicitly UNAVAILABLE.
-func ollamaTextBehaviors(declaredCaps []string) []*runtimev1.TextBehaviorCapabilityProjection {
-	toolUse := &runtimev1.TextBehaviorCapabilityProjection{
+	toolConfigured := hasTools
+	reasoningConfigured := hasThinking
+	structuredConfigured := hasCompletion
+
+	toolProj := &runtimev1.TextBehaviorCapabilityProjection{
 		Kind:                    runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_TOOL_USE,
-		ImplementationSupported: false,
-		ConfigurationState:      runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE,
-		Reasons: []runtimev1.LocalCapabilityReason{
+		ImplementationSupported: true,
+		ImplementationToolUse:   externalexec.OllamaToolUseCapabilityProjection(),
+	}
+	if toolConfigured {
+		toolProj.ConfigurationState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED
+		toolProj.ConfiguredToolUse = externalexec.OllamaToolUseCapabilityProjection()
+	} else {
+		toolProj.ConfigurationState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE
+		toolProj.Reasons = []runtimev1.LocalCapabilityReason{
 			runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_TEXT_BEHAVIOR_UNAVAILABLE,
-		},
-	}
-	if slices.Contains(declaredCaps, "tools") {
-		makeToolUseProjection := func() *runtimev1.ToolUseCapabilityProjection {
-			return &runtimev1.ToolUseCapabilityProjection{
-				SupportedToolSpecKinds: []runtimev1.ToolSpecKind{
-					runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION,
-				},
-				SupportedToolChoiceModes: []runtimev1.ToolChoiceMode{
-					runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO,
-					runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_NONE,
-				},
-				SupportsSingleCall:            true,
-				SupportsMultipleCalls:         true,
-				SupportsParallelCalls:         true,
-				SupportsSync:                  true,
-				SupportsStream:                true,
-				SupportsToolOnlyResponse:      true,
-				SupportsToolResultRoundTrip:   true,
-				SupportsMixedTextAndToolCalls: true,
-			}
 		}
-		toolUse.ImplementationSupported = true
-		toolUse.ConfigurationState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED
-		toolUse.Reasons = nil
-		toolUse.ImplementationToolUse = makeToolUseProjection()
-		toolUse.ConfiguredToolUse = makeToolUseProjection()
 	}
+
+	reasoningProj := &runtimev1.TextBehaviorCapabilityProjection{
+		Kind:                    runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_REASONING,
+		ImplementationSupported: true,
+	}
+	if reasoningConfigured {
+		reasoningProj.ConfigurationState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED
+	} else {
+		reasoningProj.ConfigurationState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE
+		reasoningProj.Reasons = []runtimev1.LocalCapabilityReason{
+			runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_TEXT_BEHAVIOR_UNAVAILABLE,
+		}
+	}
+
+	structuredProj := &runtimev1.TextBehaviorCapabilityProjection{
+		Kind:                    runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_STRUCTURED_OUTPUT,
+		ImplementationSupported: true,
+	}
+	if structuredConfigured {
+		structuredProj.ConfigurationState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED
+	} else {
+		structuredProj.ConfigurationState = runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE
+		structuredProj.Reasons = []runtimev1.LocalCapabilityReason{
+			runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_TEXT_BEHAVIOR_UNAVAILABLE,
+		}
+	}
+
 	return []*runtimev1.TextBehaviorCapabilityProjection{
-		toolUse,
-		{
-			Kind:                    runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_REASONING,
-			ImplementationSupported: false,
-			ConfigurationState:      runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE,
-			Reasons: []runtimev1.LocalCapabilityReason{
-				runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_TEXT_BEHAVIOR_UNAVAILABLE,
-			},
-		},
-		{
-			Kind:                    runtimev1.TextBehaviorKind_TEXT_BEHAVIOR_KIND_STRUCTURED_OUTPUT,
-			ImplementationSupported: false,
-			ConfigurationState:      runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE,
-			Reasons: []runtimev1.LocalCapabilityReason{
-				runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_TEXT_BEHAVIOR_UNAVAILABLE,
-			},
-		},
+		toolProj,
+		reasoningProj,
+		structuredProj,
 	}
 }
 
@@ -693,7 +747,12 @@ func extractModelInfoMetrics(modelInfo map[string]any) (contextLength *uint64, e
 	if v, ok := lookupModelInfoUint64(modelInfo, arch, "context_length"); ok && v > 0 {
 		contextLength = &v
 	}
-	if v, ok := lookupModelInfoUint64(modelInfo, arch, "embedding_length"); ok && v > 0 && v <= math.MaxUint32 {
+	// D-08: prefer explicit output width (<arch>.embedding_length_out) before
+	// internal embedding_length for architectures whose projection head differs.
+	if v, ok := lookupModelInfoUint64(modelInfo, arch, "embedding_length_out"); ok && v > 0 && v <= math.MaxUint32 {
+		dim := uint32(v)
+		embeddingDimensions = &dim
+	} else if v, ok := lookupModelInfoUint64(modelInfo, arch, "embedding_length"); ok && v > 0 && v <= math.MaxUint32 {
 		dim := uint32(v)
 		embeddingDimensions = &dim
 	}
@@ -970,24 +1029,13 @@ func findMatchingTagModel(tags []ollamaTagModel, requested string) *ollamaTagMod
 			return &tags[i]
 		}
 	}
-	reqCanonical := canonicalOllamaModelName(reqTrim)
+	reqCanonical := externalexec.CanonicalOllamaModelName(reqTrim)
 	for i := range tags {
-		if canonicalOllamaModelName(tags[i].resolvedName()) == reqCanonical {
+		if externalexec.CanonicalOllamaModelName(tags[i].resolvedName()) == reqCanonical {
 			return &tags[i]
 		}
 	}
 	return nil
-}
-
-func canonicalOllamaModelName(name string) string {
-	trimmed := strings.TrimSpace(name)
-	if trimmed == "" {
-		return ""
-	}
-	if !strings.Contains(trimmed, ":") {
-		return trimmed + ":latest"
-	}
-	return trimmed
 }
 
 func withDefaultTimeout(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {

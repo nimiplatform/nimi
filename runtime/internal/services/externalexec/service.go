@@ -752,7 +752,7 @@ func (s *Service) SaveExternalTarget(
 	}
 
 	rawTpl := externalexec.ComfyWorkflowTemplateFromProto(req.GetComfyWorkflow())
-	validated, err := externalexec.ValidateComfyWorkflowTemplate(capabilityContract, req.GetSupportedFeatures(), *rawTpl)
+	validated, err := externalexec.ValidateComfyWorkflowTemplateForAdapter(execRec.AdapterKind, capabilityContract, req.GetSupportedFeatures(), *rawTpl)
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(
 			codes.InvalidArgument,

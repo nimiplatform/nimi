@@ -19,8 +19,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"google.golang.org/grpc/codes"
 )
 
@@ -167,6 +169,7 @@ func (s *wsSession) readLoop() {
 // ComfyUI Server (comfyui_server) endpoints.
 type ServerAdapter struct {
 	clientOpts          externalexec.ClientOptions
+	transportPool       *externalexec.PinnedClientPool
 	probeTimeout        time.Duration
 	requestTimeout      time.Duration
 	uploadTimeout       time.Duration
@@ -250,13 +253,24 @@ func NewServerAdapterWithOptions(opts ServerOptions) *ServerAdapter {
 	if a.now == nil {
 		a.now = func() time.Time { return time.Now().UTC() }
 	}
+	a.transportPool = externalexec.NewPinnedClientPool(a.clientOpts, 0, 0, a.now)
 	return a
 }
 
-// Close terminates any unclaimed live WebSocket sessions owned by the adapter.
+func (a *ServerAdapter) newPinnedClient(ctx context.Context, ep externalexec.ResolvedEndpoint, timeout time.Duration) (*http.Client, error) {
+	if a.transportPool != nil {
+		return a.transportPool.Client(ctx, ep.Locality, ep.BaseURL, timeout)
+	}
+	return externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, timeout, a.clientOpts)
+}
+
+// Close terminates any unclaimed live WebSocket sessions and closes idle pooled connections.
 func (a *ServerAdapter) Close() {
 	if a == nil {
 		return
+	}
+	if a.transportPool != nil {
+		a.transportPool.CloseIdleConnections()
 	}
 	a.sessionsMu.Lock()
 	sessions := a.sessions
@@ -272,12 +286,18 @@ func (a *ServerAdapter) Kind() externalexec.AdapterKind {
 	return externalexec.AdapterComfyUIServer
 }
 
+// SupportedUploadMediaKinds returns the honest media kinds uploadable via
+// native ComfyUI Server POST /upload/image (image only).
+func (a *ServerAdapter) SupportedUploadMediaKinds() []mediacustody.MediaKind {
+	return externalexec.AdapterComfyUIServer.SupportedUploadMediaKinds()
+}
+
 // CheckEndpoint probes GET /system_stats (falling back to GET /object_info on
 // 404) using a DNS-pinned client and reports reachability, version, and devices
 // without ever leaking BaseURL, raw IPs, or Bearer credentials.
 func (a *ServerAdapter) CheckEndpoint(ctx context.Context, ep externalexec.ResolvedEndpoint) (externalexec.EndpointHealth, error) {
 	started := a.now()
-	client, err := externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, a.probeTimeout, a.clientOpts)
+	client, err := a.newPinnedClient(ctx, ep, a.probeTimeout)
 	if err != nil {
 		_, reason, detail, wrapped := sanitizeTransportError(err, "comfyui_server health probe")
 		return externalexec.EndpointHealth{
@@ -288,7 +308,6 @@ func (a *ServerAdapter) CheckEndpoint(ctx context.Context, ep externalexec.Resol
 			CheckedAt:  a.now(),
 		}, wrapped
 	}
-	defer client.CloseIdleConnections()
 
 	statsURL, err := joinOriginPath(ep.BaseURL, "/system_stats")
 	if err != nil {
@@ -488,17 +507,16 @@ func (a *ServerAdapter) SubmitMediaJob(
 		SubmissionOutcome: runtimev1.ScenarioJobSubmissionOutcome_SCENARIO_JOB_SUBMISSION_OUTCOME_NOT_DISPATCHED,
 	}
 
-	// 1. Validate capture & reject undeclared input.image BEFORE any network I/O.
-	if err := ValidateMediaJobCapture(cap); err != nil {
+	// 1. Validate capture & reject undeclared or unsupported media BEFORE any network I/O.
+	if err := ValidateMediaJobCaptureForAdapter(cap, externalexec.AdapterComfyUIServer); err != nil {
 		return notDispatched, err
 	}
 
 	// 2. Validate endpoint & construct DNS-pinned HTTP client before dispatch.
-	client, err := externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, a.requestTimeout, a.clientOpts)
+	client, err := a.newPinnedClient(ctx, ep, a.requestTimeout)
 	if err != nil {
 		return notDispatched, err
 	}
-	defer client.CloseIdleConnections()
 
 	// 3. Preflight required_node_classes against GET /object_info (short-TTL cache).
 	// Always include classes extracted directly from FrozenAPIPromptJSON so a
@@ -521,18 +539,25 @@ func (a *ServerAdapter) SubmitMediaJob(
 	// returned <subfolder>/<name> (or <name>) into a deep copy of the frozen graph.
 	effectivePromptJSON := cap.FrozenAPIPromptJSON
 	if len(cap.InputArtifacts) > 0 {
-		uploadClient, uploadClientErr := externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, a.uploadTimeout, a.clientOpts)
+		uploadClient, uploadClientErr := a.newPinnedClient(ctx, ep, a.uploadTimeout)
 		if uploadClientErr != nil {
 			return notDispatched, uploadClientErr
 		}
-		defer uploadClient.CloseIdleConnections()
 		uploadedRefs := make(map[string]string, len(cap.InputArtifacts))
 		for _, art := range cap.InputArtifacts {
+			slot, slotErr := resolveInputArtifactSlot(art)
+			if slotErr != nil {
+				return notDispatched, grpcerr.WithReasonCodeOptions(
+					codes.FailedPrecondition,
+					runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+					grpcerr.ReasonOptions{Message: "invalid ComfyUI input media slot"},
+				)
+			}
 			imageValue, uploadErr := a.uploadInputImage(ctx, uploadClient, ep, cap, art)
 			if uploadErr != nil {
 				return notDispatched, uploadErr
 			}
-			uploadedRefs[strings.TrimSpace(art.LogicalField)] = imageValue
+			uploadedRefs[slot.String()] = imageValue
 		}
 		injected, injectErr := InjectUploadedImageRefs(cap.FrozenAPIPromptJSON, cap.InputBindings, uploadedRefs, externalexec.AdapterComfyUIServer)
 		if injectErr != nil {
@@ -586,6 +611,9 @@ func (a *ServerAdapter) SubmitMediaJob(
 		a.dropSession(clientID)
 		return notDispatched, err
 	}
+	// Disable automatic net/http.Transport replay on POST /prompt so a lost
+	// response over a pooled connection never silently submits twice.
+	req.GetBody = nil
 	req.Header.Set("Content-Type", "application/json")
 	if err := applyEndpointAuth(req, ep); err != nil {
 		a.dropSession(clientID)
@@ -778,11 +806,10 @@ func (a *ServerAdapter) ObserveMediaJob(
 		)
 	}
 
-	client, err := externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, a.requestTimeout, a.clientOpts)
+	client, err := a.newPinnedClient(ctx, ep, a.requestTimeout)
 	if err != nil {
 		return externalexec.ExternalJobObservation{}, err
 	}
-	defer client.CloseIdleConnections()
 
 	session := a.takeSession(receipt.ClientID)
 	if session != nil {
@@ -918,7 +945,7 @@ func (a *ServerAdapter) CancelMediaJob(
 		}, nil
 	}
 
-	client, err := externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, a.cancelTimeout, a.clientOpts)
+	client, err := a.newPinnedClient(ctx, ep, a.cancelTimeout)
 	if err != nil {
 		_, reason, detail, wrapped := sanitizeTransportError(err, "comfyui_server cancel")
 		return externalexec.ExternalCancelOutcome{
@@ -927,7 +954,6 @@ func (a *ServerAdapter) CancelMediaJob(
 			Detail:      detail,
 		}, wrapped
 	}
-	defer client.CloseIdleConnections()
 
 	cancelURL, err := joinOriginPath(ep.BaseURL, "/api/jobs/"+url.PathEscape(promptID)+"/cancel")
 	if err != nil {
@@ -1052,11 +1078,10 @@ func (a *ServerAdapter) CollectMediaArtifacts(
 		return nil, err
 	}
 
-	client, err := externalexec.NewPinnedClientWithOptions(ctx, ep.Locality, ep.BaseURL, a.downloadTimeout, a.clientOpts)
+	client, err := a.newPinnedClient(ctx, ep, a.downloadTimeout)
 	if err != nil {
 		return nil, err
 	}
-	defer client.CloseIdleConnections()
 
 	viewBaseURL, err := joinOriginPath(ep.BaseURL, "/view")
 	if err != nil {
@@ -1254,7 +1279,11 @@ func (a *ServerAdapter) uploadInputImage(
 	cap *externalexec.MediaJobCapture,
 	art externalexec.InputArtifactRef,
 ) (string, error) {
-	body, mimeType, _, err := cap.OpenInputArtifact(ctx, art.ArtifactID)
+	openID := strings.TrimSpace(art.CustodyBodyID)
+	if openID == "" {
+		openID = strings.TrimSpace(art.ArtifactID)
+	}
+	body, mimeType, _, err := cap.OpenInputArtifact(ctx, openID)
 	if err != nil {
 		return "", grpcerr.WrapWithReasonCode(
 			codes.FailedPrecondition,
@@ -1271,6 +1300,19 @@ func (a *ServerAdapter) uploadInputImage(
 	if effectiveMime == "" {
 		effectiveMime = "image/png"
 	}
+	if !strings.HasPrefix(strings.ToLower(effectiveMime), "image/") {
+		_ = body.Close()
+		return "", aidiagnostic.New(
+			codes.FailedPrecondition,
+			runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+			aidiagnostic.ExecutionDiagnostic{
+				Layer:   aidiagnostic.DialectSurface,
+				Dialect: "comfyui.workflow",
+				Field:   strings.TrimSpace(art.LogicalField),
+			},
+			fmt.Sprintf("comfyui_server /upload/image only supports image media, got %q", effectiveMime),
+		)
+	}
 
 	uploadURL, err := joinOriginPath(ep.BaseURL, "/upload/image")
 	if err != nil {
@@ -1279,7 +1321,7 @@ func (a *ServerAdapter) uploadInputImage(
 	}
 
 	subfolder := "nimi/" + sanitizePathToken(cap.JobID)
-	filename := sanitizePathToken(art.ArtifactID) + extensionForImageMime(effectiveMime)
+	filename := sanitizePathToken(openID) + extensionForImageMime(effectiveMime)
 
 	pr, pw := io.Pipe()
 	mw := multipart.NewWriter(pw)

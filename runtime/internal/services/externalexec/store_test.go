@@ -231,10 +231,16 @@ func TestStore_GenerationMonotonicAndV02InFlightFreezeAndRevocation(t *testing.T
 	}
 
 	for name, checkErr := range map[string]error{
-		"OpenCredentialForCapture": func() error { _, e := store.OpenCredentialForCapture("acct-1", rec.ExecutorID, externalexec.AuthNone); return e }(),
-		"OpenJobCredential":        func() error { _, e := store.OpenJobCredential("acct-1", rec.ExecutorID, "job-1", jobCredRef, externalexec.AuthBearerToken); return e }(),
-		"CheckExecutionAccess":     func() error { _, e := store.CheckExecutionAccess("acct-1", rec.ExecutorID, 0); return e }(),
-		"BeginJobOutbound":         store.BeginJobOutbound(context.Background(), "acct-1", rec.ExecutorID, 0, func() error { return nil }),
+		"OpenCredentialForCapture": func() error {
+			_, e := store.OpenCredentialForCapture("acct-1", rec.ExecutorID, externalexec.AuthNone)
+			return e
+		}(),
+		"OpenJobCredential": func() error {
+			_, e := store.OpenJobCredential("acct-1", rec.ExecutorID, "job-1", jobCredRef, externalexec.AuthBearerToken)
+			return e
+		}(),
+		"CheckExecutionAccess": func() error { _, e := store.CheckExecutionAccess("acct-1", rec.ExecutorID, 0); return e }(),
+		"BeginJobOutbound":     store.BeginJobOutbound(context.Background(), "acct-1", rec.ExecutorID, 0, func() error { return nil }),
 	} {
 		reason, ok := grpcerr.ExtractReasonCode(checkErr)
 		if !ok || reason != runtimev1.ReasonCode_AI_CONNECTOR_DISABLED {

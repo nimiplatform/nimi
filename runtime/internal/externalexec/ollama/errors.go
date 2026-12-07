@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
@@ -471,22 +472,49 @@ func mapOllamaErrorMessage(op string, statusCode int, rawMsg string, ep external
 	}
 }
 
-func invalidOutputError(op, publicMsg string, cause error) error {
+func dialectForOp(op string) string {
+	lower := strings.ToLower(strings.TrimSpace(op))
+	if strings.Contains(lower, "embed") {
+		return "ollama.embed"
+	}
+	return "ollama.chat"
+}
+
+func wireDecodeError(dialect, field, publicMsg string, cause error) error {
 	var wrapped error
 	if cause != nil {
-		wrapped = fmt.Errorf("%w: %s: %w", ErrInvalidResponse, op, cause)
+		wrapped = fmt.Errorf("%w: %s: %w", ErrInvalidResponse, field, cause)
 	} else {
-		wrapped = fmt.Errorf("%w: %s: %s", ErrInvalidResponse, op, publicMsg)
+		wrapped = fmt.Errorf("%w: %s: %s", ErrInvalidResponse, field, publicMsg)
 	}
-	return grpcerr.WrapWithReasonCode(
+	return aidiagnostic.Wrap(
 		codes.Internal,
 		runtimev1.ReasonCode_AI_OUTPUT_INVALID,
-		wrapped,
-		grpcerr.ReasonOptions{
-			ActionHint: "check_ollama_version_and_model_health",
-			Message:    publicMsg,
+		aidiagnostic.ExecutionDiagnostic{
+			Layer:   aidiagnostic.WireDecode,
+			Dialect: dialect,
+			Field:   field,
 		},
-	)
+		publicMsg,
+		wrapped,
+	).WithActionHint("check_ollama_version_and_model_health")
+}
+
+func dialectSurfaceError(dialect, field, publicMsg string) error {
+	return aidiagnostic.New(
+		codes.InvalidArgument,
+		runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED,
+		aidiagnostic.ExecutionDiagnostic{
+			Layer:   aidiagnostic.DialectSurface,
+			Dialect: dialect,
+			Field:   field,
+		},
+		publicMsg,
+	).WithActionHint("inspect_request_parameters")
+}
+
+func invalidOutputError(op, publicMsg string, cause error) error {
+	return wireDecodeError(dialectForOp(op), op, publicMsg, cause)
 }
 
 func invalidInputError(publicMsg string) error {
@@ -505,13 +533,16 @@ func streamBrokenError(publicMsg string, cause error) error {
 	if cause != nil {
 		wrapped = fmt.Errorf("%w: %w", ErrStreamIncomplete, cause)
 	}
-	return grpcerr.WrapWithReasonCode(
+	return aidiagnostic.Wrap(
 		codes.Unavailable,
 		runtimev1.ReasonCode_AI_STREAM_BROKEN,
-		wrapped,
-		grpcerr.ReasonOptions{
-			ActionHint: "retry_request",
-			Message:    publicMsg,
+		aidiagnostic.ExecutionDiagnostic{
+			Layer:     aidiagnostic.WireDecode,
+			Dialect:   "ollama.chat",
+			Field:     "stream",
+			Retryable: true,
 		},
-	)
+		publicMsg,
+		wrapped,
+	).WithActionHint("retry_request")
 }

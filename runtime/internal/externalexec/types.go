@@ -6,12 +6,15 @@ package externalexec
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -37,6 +40,57 @@ func (k AdapterKind) Valid() bool {
 // IsComfy reports whether k uses the ComfyUI workflow template and binding model.
 func (k AdapterKind) IsComfy() bool {
 	return k == AdapterComfyUIServer || k == AdapterComfyAPIV2
+}
+
+// SupportedUploadMediaKinds returns the honest set of media kinds that adapter k
+// can genuinely upload/transmit on the wire:
+//   - comfyui_server (/upload/image): image only
+//   - comfy_api_v2 (/api/v2/assets): image, video, audio
+//   - ollama (/api/chat images[]): image only
+func (k AdapterKind) SupportedUploadMediaKinds() []mediacustody.MediaKind {
+	switch k {
+	case AdapterComfyUIServer:
+		return []mediacustody.MediaKind{mediacustody.MediaKindImage}
+	case AdapterComfyAPIV2:
+		return []mediacustody.MediaKind{
+			mediacustody.MediaKindImage,
+			mediacustody.MediaKindVideo,
+			mediacustody.MediaKindAudio,
+		}
+	case AdapterOllama:
+		return []mediacustody.MediaKind{mediacustody.MediaKindImage}
+	default:
+		return nil
+	}
+}
+
+// SupportsUploadMediaKind reports whether adapter k genuinely supports uploading
+// media inputs of kind on the wire.
+func (k AdapterKind) SupportsUploadMediaKind(kind mediacustody.MediaKind) bool {
+	for _, supported := range k.SupportedUploadMediaKinds() {
+		if supported == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// AcceptedUploadMIMETypes returns the canonical accepted MIME types for kind on
+// adapter k, or nil if kind is not supported by adapter k.
+func (k AdapterKind) AcceptedUploadMIMETypes(kind mediacustody.MediaKind) []string {
+	if !k.SupportsUploadMediaKind(kind) {
+		return nil
+	}
+	switch kind {
+	case mediacustody.MediaKindImage:
+		return []string{"image/png", "image/jpeg", "image/webp", "image/gif"}
+	case mediacustody.MediaKindVideo:
+		return []string{"video/mp4", "video/webm"}
+	case mediacustody.MediaKindAudio:
+		return []string{"audio/wav", "audio/mpeg", "audio/flac", "audio/ogg"}
+	default:
+		return nil
+	}
 }
 
 // DriverDialect returns the canonical Runtime driver dialect identifier for k.
@@ -222,12 +276,33 @@ const (
 	ComfyValueFloat64  ComfyValueType = "float64"
 	ComfyValueBool     ComfyValueType = "bool"
 	ComfyValueImageRef ComfyValueType = "image_ref"
+	ComfyValueVideoRef ComfyValueType = "video_ref"
+	ComfyValueAudioRef ComfyValueType = "audio_ref"
+	ComfyValueMediaRef ComfyValueType = "media_ref"
 )
 
 // Valid reports whether v is a supported ComfyUI binding value type.
 func (v ComfyValueType) Valid() bool {
 	switch v {
-	case ComfyValueString, ComfyValueInt64, ComfyValueFloat64, ComfyValueBool, ComfyValueImageRef:
+	case ComfyValueString,
+		ComfyValueInt64,
+		ComfyValueFloat64,
+		ComfyValueBool,
+		ComfyValueImageRef,
+		ComfyValueVideoRef,
+		ComfyValueAudioRef,
+		ComfyValueMediaRef:
+		return true
+	default:
+		return false
+	}
+}
+
+// IsMediaRef reports whether v binds a canonical media asset reference slot
+// (image_ref, video_ref, audio_ref, or generic media_ref).
+func (v ComfyValueType) IsMediaRef() bool {
+	switch v {
+	case ComfyValueImageRef, ComfyValueVideoRef, ComfyValueAudioRef, ComfyValueMediaRef:
 		return true
 	default:
 		return false
@@ -245,8 +320,12 @@ func (v ComfyValueType) Proto() runtimev1.ExternalComfyValueType {
 		return runtimev1.ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_FLOAT64
 	case ComfyValueBool:
 		return runtimev1.ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_BOOL
-	case ComfyValueImageRef:
+	case ComfyValueImageRef, ComfyValueMediaRef:
 		return runtimev1.ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_IMAGE_REF
+	case ComfyValueVideoRef:
+		return runtimev1.ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_VIDEO_REF
+	case ComfyValueAudioRef:
+		return runtimev1.ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_AUDIO_REF
 	default:
 		return runtimev1.ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_UNSPECIFIED
 	}
@@ -265,6 +344,10 @@ func ComfyValueTypeFromProto(value runtimev1.ExternalComfyValueType) (ComfyValue
 		return ComfyValueBool, true
 	case runtimev1.ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_IMAGE_REF:
 		return ComfyValueImageRef, true
+	case runtimev1.ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_VIDEO_REF:
+		return ComfyValueVideoRef, true
+	case runtimev1.ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_AUDIO_REF:
+		return ComfyValueAudioRef, true
 	default:
 		return "", false
 	}
@@ -378,6 +461,61 @@ func (m *OllamaTargetMetadata) Clone() *OllamaTargetMetadata {
 	return &cp
 }
 
+// OllamaModelSnapshotVersion is the persisted schema version for versioned
+// Ollama /api/show (digest, embedding_length) snapshots (D-08).
+const OllamaModelSnapshotVersion = 1
+
+// OllamaModelSnapshot persists versioned, secret-free model metadata observed
+// from Ollama /api/show (paired with the model digest) so zero-network readers
+// such as Cognition Memory DescribeMemoryEmbedding can resolve deterministic
+// embedding dimensions without initiating outbound calls.
+// Never persists base_url, raw IP addresses, or credentials.
+type OllamaModelSnapshot struct {
+	SchemaVersion       int       `json:"schema_version"`
+	ExecutorID          string    `json:"executor_id"`
+	ExecutorGeneration  uint64    `json:"executor_generation,omitempty"`
+	ModelName           string    `json:"model_name"`
+	Digest              string    `json:"digest"`
+	EmbeddingLength     uint32    `json:"embedding_length,omitempty"`
+	ContextLength       uint64    `json:"context_length,omitempty"`
+	CapabilityContracts []string  `json:"capability_contracts,omitempty"`
+	ObservedAt          time.Time `json:"observed_at"`
+}
+
+// Clone returns a deep copy of s.
+func (s OllamaModelSnapshot) Clone() OllamaModelSnapshot {
+	cp := s
+	cp.CapabilityContracts = append([]string(nil), s.CapabilityContracts...)
+	return cp
+}
+
+// CanonicalOllamaModelName normalizes an Ollama model name by appending the
+// implicit ":latest" tag when no explicit tag or digest is present, while
+// preserving registry host:port prefixes (e.g. "registry.local:5000/model:latest").
+func CanonicalOllamaModelName(name string) string {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return ""
+	}
+	if strings.Contains(trimmed, "@") {
+		return trimmed
+	}
+	lastSlash := strings.LastIndex(trimmed, "/")
+	lastColon := strings.LastIndex(trimmed, ":")
+	if lastColon == -1 || lastColon < lastSlash {
+		return trimmed + ":latest"
+	}
+	return trimmed
+}
+
+// OllamaSnapshotStore queries and cleans versioned OllamaModelSnapshot records
+// strictly from local state without making outbound network calls. Writes are
+// owned exclusively by account+generation-guarded methods on services/externalexec.Store.
+type OllamaSnapshotStore interface {
+	GetOllamaSnapshot(executorID, modelName string) (OllamaModelSnapshot, bool, error)
+	DeleteOllamaSnapshotsForExecutor(executorID string) error
+}
+
 // DiscoveredTarget describes one live-discovered target returned by EndpointInspector.
 type DiscoveredTarget struct {
 	TargetID           string
@@ -387,7 +525,40 @@ type DiscoveredTarget struct {
 	ContentSHA256      string
 	OllamaModel        *OllamaTargetMetadata
 	TextBehaviors      []*runtimev1.TextBehaviorCapabilityProjection
+	CapabilityProfile  *capabilitydriver.CapabilityProfileSpec
+	VerificationState  capabilitydriver.VerificationState
 	Warnings           []string
+}
+
+// ComfyMediaSlotKey uniquely identifies one canonical (role, media_kind, ordinal)
+// media input slot derived deterministically from ordered MediaInputItem values (D-09).
+type ComfyMediaSlotKey struct {
+	Role      mediacustody.Role      `json:"role"`
+	MediaKind mediacustody.MediaKind `json:"media_kind"`
+	Ordinal   int                    `json:"ordinal"`
+}
+
+// String returns the canonical slot identifier:
+//   - indexed reference slots: "reference.image.0", "reference.video.0", "reference.audio.0", ...
+//   - singleton slots: "mask.image", "control.image", "markup.image", "first_frame.image", "last_frame.image"
+func (k ComfyMediaSlotKey) String() string {
+	if k.Role == mediacustody.RoleReference {
+		return fmt.Sprintf("%s.%s.%d", k.Role, k.MediaKind, k.Ordinal)
+	}
+	if k.Ordinal == 0 {
+		return fmt.Sprintf("%s.%s", k.Role, k.MediaKind)
+	}
+	return fmt.Sprintf("%s.%s.%d", k.Role, k.MediaKind, k.Ordinal)
+}
+
+// ComfyMediaSlotSummary describes one consumer-safe logical media slot derived
+// from validated ComfyInputBindings without exposing internal ComfyUI node IDs,
+// input keys, or raw APIPromptJSON.
+type ComfyMediaSlotSummary struct {
+	Key          ComfyMediaSlotKey `json:"key"`
+	CanonicalKey string            `json:"canonical_key"`
+	Required     bool              `json:"required"`
+	FanOutCount  int               `json:"fan_out_count"`
 }
 
 // ComfyInputBinding binds one logical capability field to an exact ComfyUI node input.
@@ -438,9 +609,10 @@ func ComfyInputBindingFromProto(in *runtimev1.ExternalComfyInputBinding) ComfyIn
 	if in == nil {
 		return ComfyInputBinding{}
 	}
+	logicalField := strings.TrimSpace(in.GetLogicalField())
 	valueType, _ := ComfyValueTypeFromProto(in.GetValueType())
 	out := ComfyInputBinding{
-		LogicalField:         strings.TrimSpace(in.GetLogicalField()),
+		LogicalField:         logicalField,
 		NodeID:               strings.TrimSpace(in.GetNodeId()),
 		InputKey:             strings.TrimSpace(in.GetInputKey()),
 		ValueType:            valueType,
@@ -585,18 +757,32 @@ func (t *ComfyWorkflowTemplate) Clone() *ComfyWorkflowTemplate {
 	return cp
 }
 
-// TextToolSpec describes one function tool definition forwarded on external text execution.
-type TextToolSpec struct {
-	Name        string         `json:"name"`
-	Description string         `json:"description,omitempty"`
-	Parameters  map[string]any `json:"parameters,omitempty"`
+// TextToolDefinition describes one function tool exposed to an external text dialect.
+type TextToolDefinition struct {
+	Name                 string          `json:"name"`
+	Description          string          `json:"description,omitempty"`
+	ParametersJSONSchema json.RawMessage `json:"parameters_json_schema,omitempty"`
 }
 
-// TextToolCall describes one function tool invocation in assistant history or model output.
+// TextToolChoice controls tool selection behavior on an external text dialect.
+type TextToolChoice struct {
+	Mode     string `json:"mode,omitempty"` // "", "auto", "none", "required", "tool"
+	ToolName string `json:"tool_name,omitempty"`
+}
+
+// TextToolCall describes one structured function tool call emitted by or
+// replayed into an external text model conversation.
 type TextToolCall struct {
 	ID            string `json:"id"`
 	Name          string `json:"name"`
 	ArgumentsJSON string `json:"arguments_json"`
+}
+
+// TextReasoningOptions controls external text reasoning behavior and visibility.
+type TextReasoningOptions struct {
+	Mode         string `json:"mode,omitempty"`         // "", "default", "off"/"disabled", "on"/"enabled"/"required"/"adaptive"
+	Effort       string `json:"effort,omitempty"`       // "", "low", "medium", "high"
+	Presentation string `json:"presentation,omitempty"` // "", "hidden", "summary"/"visible"
 }
 
 // TextMessage represents one ordered chat turn captured for external text execution.
@@ -604,35 +790,40 @@ type TextMessage struct {
 	Role       string         `json:"role"`
 	Content    string         `json:"content"`
 	Name       string         `json:"name,omitempty"`
-	ToolCallID string         `json:"tool_call_id,omitempty"`
-	ToolCalls  []TextToolCall `json:"tool_calls,omitempty"`
 	Images     [][]byte       `json:"images,omitempty"`
+	ToolCalls  []TextToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string         `json:"tool_call_id,omitempty"`
+	ToolName   string         `json:"tool_name,omitempty"`
+	Thinking   string         `json:"thinking,omitempty"`
 }
 
 // TextCapture freezes all validated inputs for one synchronous or streaming text execution.
 type TextCapture struct {
-	ModelName        string         `json:"model_name"`
-	ModelDigest      string         `json:"model_digest,omitempty"`
-	SystemPrompt     string         `json:"system_prompt,omitempty"`
-	Messages         []TextMessage  `json:"messages"`
-	Tools            []TextToolSpec `json:"tools,omitempty"`
-	ToolChoice       string         `json:"tool_choice,omitempty"`
-	Temperature      *float64       `json:"temperature,omitempty"`
-	TopP             *float64       `json:"top_p,omitempty"`
-	TopK             *int32         `json:"top_k,omitempty"`
-	MaxTokens        *int32         `json:"max_tokens,omitempty"`
-	PresencePenalty  *float64       `json:"presence_penalty,omitempty"`
-	FrequencyPenalty *float64       `json:"frequency_penalty,omitempty"`
-	Stop             []string       `json:"stop,omitempty"`
-	Seed             *int64         `json:"seed,omitempty"`
-	ResponseFormat   string         `json:"response_format,omitempty"`
-	JSONSchema       string         `json:"json_schema,omitempty"`
+	ModelName        string                `json:"model_name"`
+	ModelDigest      string                `json:"model_digest,omitempty"`
+	SystemPrompt     string                `json:"system_prompt,omitempty"`
+	Messages         []TextMessage         `json:"messages"`
+	Temperature      *float64              `json:"temperature,omitempty"`
+	TopP             *float64              `json:"top_p,omitempty"`
+	TopK             *int32                `json:"top_k,omitempty"`
+	MaxTokens        *int32                `json:"max_tokens,omitempty"`
+	PresencePenalty  *float64              `json:"presence_penalty,omitempty"`
+	FrequencyPenalty *float64              `json:"frequency_penalty,omitempty"`
+	Stop             []string              `json:"stop,omitempty"`
+	Seed             *int64                `json:"seed,omitempty"`
+	ResponseFormat   string                `json:"response_format,omitempty"`
+	JSONSchema       string                `json:"json_schema,omitempty"`
+	Tools            []TextToolDefinition  `json:"tools,omitempty"`
+	ToolChoice       *TextToolChoice       `json:"tool_choice,omitempty"`
+	Reasoning        *TextReasoningOptions `json:"reasoning,omitempty"`
+	TurnIndex        *int                  `json:"turn_index,omitempty"`
 }
 
 // TextDelta carries one incremental text or tool-call chunk emitted by ExecuteTextStream.
 type TextDelta struct {
 	Text            string
-	ToolCall        *TextToolCall
+	ReasoningText   string
+	ToolCalls       []TextToolCall
 	PrivateActivity bool
 }
 
@@ -642,6 +833,7 @@ type TextDeltaFunc func(delta TextDelta) error
 // TextOutcome carries the validated terminal output of synchronous or streaming text execution.
 type TextOutcome struct {
 	Text          string
+	ReasoningText string
 	ToolCalls     []TextToolCall
 	FinishReason  runtimev1.FinishReason
 	RawDoneReason string
@@ -671,13 +863,17 @@ type EmbedOutcome struct {
 
 // InputArtifactRef freezes one owned RuntimeArtifact input reference for a media job.
 type InputArtifactRef struct {
-	LogicalField  string `json:"logical_field"`
-	ArtifactID    string `json:"artifact_id"`
-	OwnerAccount  string `json:"owner_account,omitempty"`
-	OwnerAppID    string `json:"owner_app_id,omitempty"`
-	MimeType      string `json:"mime_type,omitempty"`
-	ContentSHA256 string `json:"content_sha256,omitempty"`
-	SizeBytes     int64  `json:"size_bytes,omitempty"`
+	LogicalField  string                 `json:"logical_field"`
+	ArtifactID    string                 `json:"artifact_id"`
+	CustodyBodyID string                 `json:"custody_body_id,omitempty"`
+	Role          mediacustody.Role      `json:"role,omitempty"`
+	MediaKind     mediacustody.MediaKind `json:"media_kind,omitempty"`
+	Ordinal       int                    `json:"ordinal,omitempty"`
+	OwnerAccount  string                 `json:"owner_account,omitempty"`
+	OwnerAppID    string                 `json:"owner_app_id,omitempty"`
+	MimeType      string                 `json:"mime_type,omitempty"`
+	ContentSHA256 string                 `json:"content_sha256,omitempty"`
+	SizeBytes     int64                  `json:"size_bytes,omitempty"`
 }
 
 // MediaJobCapture freezes the complete parameter- and seed-injected payload for an

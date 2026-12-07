@@ -381,7 +381,7 @@ func TestService_ComfyTargetSaveInPlaceUpdateHashAndSafeProjections(t *testing.T
 	}
 
 	// ResolveForExecution resolves active executor + credential + ComfyUI workflow template for services/ai.
-	resolved, err := svc.ResolveForExecution(ctx, "acct-1", execID, target2.GetTargetId())
+	resolved, err := svc.ResolveForCapabilityExecution(ctx, "acct-1", execID, target2.GetTargetId(), "")
 	if err != nil {
 		t.Fatalf("ResolveForExecution: %v", err)
 	}
@@ -403,7 +403,7 @@ func TestService_ComfyTargetSaveInPlaceUpdateHashAndSafeProjections(t *testing.T
 	if state != runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED || len(reasons) == 0 || reasons[0] != runtimev1.ReasonCode_AI_CONNECTOR_DISABLED.String() {
 		t.Fatalf("expected BLOCKED(AI_CONNECTOR_DISABLED), got state=%v reasons=%v proj=%+v", state, reasons, resProj)
 	}
-	if _, err := svc.ResolveForExecution(ctx, "acct-1", execID, target2.GetTargetId()); err == nil {
+	if _, err := svc.ResolveForCapabilityExecution(ctx, "acct-1", execID, target2.GetTargetId(), ""); err == nil {
 		t.Fatalf("ResolveForExecution on disabled executor must fail")
 	}
 
@@ -539,7 +539,7 @@ func TestService_TestAndDiscoverViaStubEndpointInspector(t *testing.T) {
 	}
 
 	// ResolveForExecution resolves live Ollama model + digest.
-	resolved, err := svc.ResolveForExecution(ctx, "acct-1", execID, "qwen3:8b")
+	resolved, err := svc.ResolveForCapabilityExecution(ctx, "acct-1", execID, "qwen3:8b", "")
 	if err != nil {
 		t.Fatalf("ResolveForExecution(ollama): %v", err)
 	}

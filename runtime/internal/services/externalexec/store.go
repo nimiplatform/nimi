@@ -26,10 +26,11 @@ const (
 	// current Runtime's private protected state partition (r012).
 	StatePartitionSubdir = "external_executors"
 
-	executorsFileName    = "executors.json"
-	targetsFileName      = "targets.json"
-	executorSecretPrefix = "extexec-"
-	jobCredentialPrefix  = "extexec-job-"
+	executorsFileName       = "executors.json"
+	targetsFileName         = "targets.json"
+	ollamaSnapshotsFileName = "ollama_snapshots.json"
+	executorSecretPrefix    = "extexec-"
+	jobCredentialPrefix     = "extexec-job-"
 )
 
 var (
@@ -41,6 +42,10 @@ var (
 	ErrTargetNotFound = errors.New("externalexec store: target not found")
 	// ErrExecutorLimitExceeded reports that the per-account ExternalExecutor limit was reached.
 	ErrExecutorLimitExceeded = errors.New("externalexec store: external executor limit exceeded")
+	// ErrStaleExecutorGeneration reports that an operation raced with a newer executor generation.
+	ErrStaleExecutorGeneration = errors.New("externalexec store: executor generation changed")
+	// ErrUnsupportedOllamaSnapshotSchema reports that a persisted or incoming snapshot schema is unsupported.
+	ErrUnsupportedOllamaSnapshotSchema = errors.New("externalexec store: unsupported ollama snapshot schema version")
 )
 
 // ExecutorRecord is the persisted non-secret representation of an ExternalExecutor.
@@ -120,12 +125,13 @@ func WithClock(clock func() time.Time) StoreOption {
 // Runtime's private protected state partition, and stores optional Bearer tokens
 // solely in connector.SecretStore.
 type Store struct {
-	mu            sync.Mutex
-	stateDir      string
-	executorsPath string
-	targetsPath   string
-	secretStore   connector.SecretStore
-	clock         func() time.Time
+	mu                  sync.Mutex
+	stateDir            string
+	executorsPath       string
+	targetsPath         string
+	ollamaSnapshotsPath string
+	secretStore         connector.SecretStore
+	clock               func() time.Time
 }
 
 // StatePartitionDir returns filepath.Join(stateRoot, "external_executors").
@@ -152,6 +158,7 @@ func NewStore(stateRoot string, secretStore connector.SecretStore, options ...St
 	if dir != "" {
 		s.executorsPath = filepath.Join(dir, executorsFileName)
 		s.targetsPath = filepath.Join(dir, targetsFileName)
+		s.ollamaSnapshotsPath = filepath.Join(dir, ollamaSnapshotsFileName)
 	}
 	for _, opt := range options {
 		if opt != nil {
@@ -435,6 +442,11 @@ func (s *Store) UpdateExecutor(accountID, executorID string, mut ExecutorMutatio
 	if err := s.persistExecutorsLocked(records); err != nil {
 		return ExecutorRecord{}, fmt.Errorf("update external executor: %w", err)
 	}
+	if bumpGeneration {
+		if err := s.deleteOllamaSnapshotsForExecutorLocked(rec.ExecutorID); err != nil {
+			return ExecutorRecord{}, fmt.Errorf("update external executor: invalidate ollama snapshots: %w", err)
+		}
+	}
 	return rec.Clone(), nil
 }
 
@@ -481,9 +493,12 @@ func (s *Store) DeleteExecutor(accountID, executorID string) (bool, error) {
 		_ = s.deleteExecutorSecretLocked(sanitizedID)
 	}
 
-	// Step 3: delete saved targets owned by this executor.
+	// Step 3: delete saved targets and persisted Ollama snapshots owned by this executor.
 	if err := s.deleteTargetsForExecutorLocked(accountID, sanitizedID); err != nil {
 		return false, fmt.Errorf("delete external executor: remove targets: %w", err)
+	}
+	if err := s.deleteOllamaSnapshotsForExecutorLocked(sanitizedID); err != nil {
+		return false, fmt.Errorf("delete external executor: remove ollama snapshots: %w", err)
 	}
 
 	// Step 4: remove executor record.
@@ -888,6 +903,7 @@ func (s *Store) ReconcileStartup() error {
 	}
 	dirty := false
 	liveExecutors := make(map[string]string, len(records))
+	liveExecGen := make(map[string]uint64, len(records))
 	filtered := make([]ExecutorRecord, 0, len(records))
 	for _, r := range records {
 		if r.DeletePending {
@@ -911,6 +927,7 @@ func (s *Store) ReconcileStartup() error {
 			}
 		}
 		liveExecutors[r.ExecutorID] = r.OwnerAccountID
+		liveExecGen[r.ExecutorID] = r.Generation
 		filtered = append(filtered, r)
 	}
 	if dirty {
@@ -937,7 +954,199 @@ func (s *Store) ReconcileStartup() error {
 			return fmt.Errorf("reconcile external targets persist: %w", err)
 		}
 	}
+
+	snapshots, err := s.loadOllamaSnapshotsLocked()
+	if err != nil {
+		return fmt.Errorf("reconcile ollama snapshots: %w", err)
+	}
+	liveSnapshots := make([]externalexec.OllamaModelSnapshot, 0, len(snapshots))
+	snapshotsDirty := false
+	for _, snap := range snapshots {
+		if snap.SchemaVersion != externalexec.OllamaModelSnapshotVersion {
+			snapshotsDirty = true
+			continue
+		}
+		gen, ok := liveExecGen[snap.ExecutorID]
+		if !ok || gen == 0 || snap.ExecutorGeneration == 0 || snap.ExecutorGeneration != gen {
+			snapshotsDirty = true
+			continue
+		}
+		liveSnapshots = append(liveSnapshots, snap)
+	}
+	if snapshotsDirty {
+		if err := s.persistOllamaSnapshotsLocked(liveSnapshots); err != nil {
+			return fmt.Errorf("reconcile ollama snapshots persist: %w", err)
+		}
+	}
 	return nil
+}
+
+// Compile-time check that *Store satisfies externalexec.OllamaSnapshotStore.
+var _ externalexec.OllamaSnapshotStore = (*Store)(nil)
+
+// SaveAccountOllamaSnapshots is the single generation-guarded writer for
+// persisted Ollama model snapshots. It verifies account ownership, Ollama
+// adapter kind, valid SchemaVersion, and exact non-zero ExecutorGeneration so
+// an in-flight pre-edit discovery NEVER overwrites a newer endpoint generation.
+func (s *Store) SaveAccountOllamaSnapshots(
+	accountID string,
+	executorID string,
+	expectedGeneration uint64,
+	snapshots []externalexec.OllamaModelSnapshot,
+) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	rec, found, err := s.getExecutorLocked(accountID, executorID)
+	if err != nil {
+		return err
+	}
+	if !found || rec.AdapterKind != externalexec.AdapterOllama {
+		return ErrExecutorNotFound
+	}
+	if expectedGeneration == 0 || rec.Generation == 0 || rec.Generation != expectedGeneration {
+		return ErrStaleExecutorGeneration
+	}
+	scoped := make([]externalexec.OllamaModelSnapshot, 0, len(snapshots))
+	for _, snap := range snapshots {
+		if snap.SchemaVersion != 0 && snap.SchemaVersion != externalexec.OllamaModelSnapshotVersion {
+			return fmt.Errorf("%w: %d", ErrUnsupportedOllamaSnapshotSchema, snap.SchemaVersion)
+		}
+		cp := snap.Clone()
+		cp.SchemaVersion = externalexec.OllamaModelSnapshotVersion
+		cp.ExecutorID = rec.ExecutorID
+		cp.ExecutorGeneration = rec.Generation
+		scoped = append(scoped, cp)
+	}
+	return s.upsertOllamaSnapshotsLocked(scoped)
+}
+
+// EnrichAccountOllamaSnapshot merges an execution-time embedding observation
+// (which lacks full /api/show discovery metadata) into an existing
+// same-generation snapshot ONLY when Digest matches and ObservedAt is monotonic.
+// It never replaces a different digest or fabricates a discovery snapshot.
+func (s *Store) EnrichAccountOllamaSnapshot(
+	accountID string,
+	executorID string,
+	expectedGeneration uint64,
+	observation externalexec.OllamaModelSnapshot,
+) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	rec, found, err := s.getExecutorLocked(accountID, executorID)
+	if err != nil {
+		return err
+	}
+	if !found || rec.AdapterKind != externalexec.AdapterOllama {
+		return ErrExecutorNotFound
+	}
+	if expectedGeneration == 0 || rec.Generation == 0 || rec.Generation != expectedGeneration {
+		return ErrStaleExecutorGeneration
+	}
+	if observation.SchemaVersion != 0 && observation.SchemaVersion != externalexec.OllamaModelSnapshotVersion {
+		return fmt.Errorf("%w: %d", ErrUnsupportedOllamaSnapshotSchema, observation.SchemaVersion)
+	}
+	cp := observation.Clone()
+	cp.SchemaVersion = externalexec.OllamaModelSnapshotVersion
+	cp.ExecutorID = rec.ExecutorID
+	cp.ExecutorGeneration = rec.Generation
+	return s.enrichOllamaSnapshotLocked(cp)
+}
+
+// GetOllamaSnapshot reads one persisted versioned Ollama model snapshot strictly
+// from local disk without making any outbound network calls.
+func (s *Store) GetOllamaSnapshot(executorID, modelName string) (externalexec.OllamaModelSnapshot, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.getOllamaSnapshotLocked(executorID, modelName)
+}
+
+// GetAccountOllamaSnapshot verifies account ownership of executorID (AdapterOllama)
+// and reads one persisted versioned (digest, embedding_length) snapshot strictly
+// from local state without making any outbound network calls (D-08 / K-MEM-004).
+func (s *Store) GetAccountOllamaSnapshot(accountID, executorID, modelName string) (externalexec.OllamaModelSnapshot, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	rec, found, err := s.getExecutorLocked(accountID, executorID)
+	if err != nil {
+		return externalexec.OllamaModelSnapshot{}, false, err
+	}
+	if !found || rec.AdapterKind != externalexec.AdapterOllama || rec.Generation == 0 {
+		return externalexec.OllamaModelSnapshot{}, false, nil
+	}
+	return s.getOllamaSnapshotForGenerationLocked(rec.ExecutorID, rec.Generation, modelName)
+}
+
+// CheckExecutionAccessAndOllamaSnapshot atomically verifies execution access
+// (account ownership, active status, credential presence, Ollama adapter kind)
+// and reads the matching persisted OllamaModelSnapshot under ONE store lock,
+// guaranteeing snapshot.ExecutorGeneration == executor.Generation with zero
+// cross-generation race window and zero outbound network calls.
+func (s *Store) CheckExecutionAccessAndOllamaSnapshot(
+	accountID string,
+	executorID string,
+	modelName string,
+) (ExecutorRecord, externalexec.OllamaModelSnapshot, bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	rec, err := s.checkExecutionAccessLocked(accountID, executorID, 0)
+	if err != nil {
+		return ExecutorRecord{}, externalexec.OllamaModelSnapshot{}, false, err
+	}
+	if rec.AdapterKind != externalexec.AdapterOllama {
+		return ExecutorRecord{}, externalexec.OllamaModelSnapshot{}, false, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED)
+	}
+	if rec.Generation == 0 {
+		return rec, externalexec.OllamaModelSnapshot{}, false, nil
+	}
+	snap, found, err := s.getOllamaSnapshotForGenerationLocked(rec.ExecutorID, rec.Generation, modelName)
+	if err != nil {
+		return ExecutorRecord{}, externalexec.OllamaModelSnapshot{}, false, err
+	}
+	if !found || snap.ExecutorGeneration == 0 || snap.ExecutorGeneration != rec.Generation {
+		return rec, externalexec.OllamaModelSnapshot{}, false, nil
+	}
+	return rec, snap, true, nil
+}
+
+// ListAccountOllamaSnapshots returns all persisted versioned snapshots for an
+// account-owned Ollama executor without making any outbound calls.
+func (s *Store) ListAccountOllamaSnapshots(accountID, executorID string) ([]externalexec.OllamaModelSnapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	rec, found, err := s.getExecutorLocked(accountID, executorID)
+	if err != nil {
+		return nil, err
+	}
+	if !found || rec.AdapterKind != externalexec.AdapterOllama || rec.Generation == 0 {
+		return nil, nil
+	}
+	all, err := s.loadOllamaSnapshotsLocked()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]externalexec.OllamaModelSnapshot, 0)
+	for _, snap := range all {
+		if snap.SchemaVersion != externalexec.OllamaModelSnapshotVersion || snap.ExecutorID != rec.ExecutorID {
+			continue
+		}
+		if snap.ExecutorGeneration == 0 || snap.ExecutorGeneration != rec.Generation {
+			continue
+		}
+		out = append(out, snap.Clone())
+	}
+	return out, nil
+}
+
+// DeleteOllamaSnapshotsForExecutor removes all persisted Ollama snapshots for executorID.
+func (s *Store) DeleteOllamaSnapshotsForExecutor(executorID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.deleteOllamaSnapshotsForExecutorLocked(executorID)
 }
 
 // --- internal helpers (caller holds s.mu) ---
@@ -1095,6 +1304,289 @@ func (s *Store) persistTargetsLocked(records []TargetRecord) error {
 	}
 	data = append(data, '\n')
 	return atomicWriteFile(s.targetsPath, data, 0o600)
+}
+
+func (s *Store) upsertOllamaSnapshotsLocked(incoming []externalexec.OllamaModelSnapshot) error {
+	if err := s.requireStateDirLocked(); err != nil {
+		return err
+	}
+	if len(incoming) == 0 {
+		return nil
+	}
+	records, err := s.loadOllamaSnapshotsLocked()
+	if err != nil {
+		return fmt.Errorf("upsert ollama snapshots: %w", err)
+	}
+	changed := false
+	for _, raw := range incoming {
+		execID, idErr := sanitizeResourceID("executor_id", raw.ExecutorID)
+		if idErr != nil {
+			continue
+		}
+		if raw.ExecutorGeneration == 0 {
+			continue
+		}
+		modelName := strings.TrimSpace(raw.ModelName)
+		canonical := externalexec.CanonicalOllamaModelName(modelName)
+		digest := strings.TrimSpace(raw.Digest)
+		if canonical == "" || digest == "" {
+			continue
+		}
+		snap := raw.Clone()
+		snap.SchemaVersion = externalexec.OllamaModelSnapshotVersion
+		snap.ExecutorID = execID
+		snap.ModelName = modelName
+		snap.Digest = digest
+		if snap.ObservedAt.IsZero() {
+			snap.ObservedAt = s.now().UTC()
+		} else {
+			snap.ObservedAt = snap.ObservedAt.UTC()
+		}
+
+		replaced := false
+		for i := range records {
+			if records[i].ExecutorID == execID && externalexec.CanonicalOllamaModelName(records[i].ModelName) == canonical {
+				existing := records[i]
+				if existing.ExecutorGeneration > snap.ExecutorGeneration {
+					// Never regress from a newer executor generation to an older one.
+					replaced = true
+					break
+				}
+				if existing.ExecutorGeneration == snap.ExecutorGeneration {
+					// Monotonic ObservedAt ordering within the same executor generation:
+					// a late older observation must never regress a newer snapshot.
+					if !existing.ObservedAt.IsZero() && snap.ObservedAt.Before(existing.ObservedAt) {
+						replaced = true
+						break
+					}
+					if existing.Digest == snap.Digest {
+						if snap.EmbeddingLength == 0 && existing.EmbeddingLength > 0 {
+							snap.EmbeddingLength = existing.EmbeddingLength
+						}
+						if snap.ContextLength == 0 && existing.ContextLength > 0 {
+							snap.ContextLength = existing.ContextLength
+						}
+						if len(snap.CapabilityContracts) == 0 && len(existing.CapabilityContracts) > 0 {
+							snap.CapabilityContracts = append([]string(nil), existing.CapabilityContracts...)
+						}
+					}
+				}
+				records[i] = snap
+				replaced = true
+				changed = true
+				break
+			}
+		}
+		if !replaced {
+			records = append(records, snap)
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return s.persistOllamaSnapshotsLocked(records)
+}
+
+func (s *Store) enrichOllamaSnapshotLocked(raw externalexec.OllamaModelSnapshot) error {
+	if err := s.requireStateDirLocked(); err != nil {
+		return err
+	}
+	execID, idErr := sanitizeResourceID("executor_id", raw.ExecutorID)
+	if idErr != nil || raw.ExecutorGeneration == 0 {
+		return nil
+	}
+	modelName := strings.TrimSpace(raw.ModelName)
+	canonical := externalexec.CanonicalOllamaModelName(modelName)
+	digest := strings.TrimSpace(raw.Digest)
+	if canonical == "" || digest == "" {
+		return nil
+	}
+	observedAt := raw.ObservedAt.UTC()
+	if raw.ObservedAt.IsZero() {
+		observedAt = s.now().UTC()
+	}
+	records, err := s.loadOllamaSnapshotsLocked()
+	if err != nil {
+		return fmt.Errorf("enrich ollama snapshot: %w", err)
+	}
+	changed := false
+	for i := range records {
+		if records[i].ExecutorID != execID || externalexec.CanonicalOllamaModelName(records[i].ModelName) != canonical {
+			continue
+		}
+		if records[i].ExecutorGeneration != raw.ExecutorGeneration {
+			return nil
+		}
+		// Execution-time observations lack full /api/show discovery metadata and
+		// may ONLY enrich missing EmbeddingLength / CapabilityContracts when
+		// Digest matches. Discovery exclusively owns model identity and
+		// ObservedAt ordering, so enrichment NEVER advances ObservedAt.
+		if records[i].Digest != digest {
+			return nil
+		}
+		if !records[i].ObservedAt.IsZero() && observedAt.Before(records[i].ObservedAt) {
+			return nil
+		}
+		if records[i].EmbeddingLength == 0 && raw.EmbeddingLength > 0 {
+			records[i].EmbeddingLength = raw.EmbeddingLength
+			changed = true
+		}
+		for _, c := range raw.CapabilityContracts {
+			c = strings.TrimSpace(c)
+			if c == "" {
+				continue
+			}
+			present := false
+			for _, existing := range records[i].CapabilityContracts {
+				if existing == c {
+					present = true
+					break
+				}
+			}
+			if !present {
+				records[i].CapabilityContracts = append(records[i].CapabilityContracts, c)
+				changed = true
+			}
+		}
+		break
+	}
+	if !changed {
+		return nil
+	}
+	return s.persistOllamaSnapshotsLocked(records)
+}
+
+func (s *Store) executorGenerationLocked(executorID string) (uint64, bool, error) {
+	sanitizedID, err := sanitizeResourceID("executor_id", executorID)
+	if err != nil {
+		return 0, false, nil
+	}
+	records, err := s.loadExecutorsLocked()
+	if err != nil {
+		return 0, false, err
+	}
+	for _, r := range records {
+		if r.ExecutorID == sanitizedID && !r.DeletePending {
+			return r.Generation, true, nil
+		}
+	}
+	return 0, false, nil
+}
+
+func (s *Store) getOllamaSnapshotLocked(executorID, modelName string) (externalexec.OllamaModelSnapshot, bool, error) {
+	if err := s.requireStateDirLocked(); err != nil {
+		return externalexec.OllamaModelSnapshot{}, false, err
+	}
+	sanitizedExecID, err := sanitizeResourceID("executor_id", executorID)
+	if err != nil {
+		return externalexec.OllamaModelSnapshot{}, false, nil
+	}
+	currentGen, hasExec, err := s.executorGenerationLocked(sanitizedExecID)
+	if err != nil {
+		return externalexec.OllamaModelSnapshot{}, false, err
+	}
+	if !hasExec || currentGen == 0 {
+		return externalexec.OllamaModelSnapshot{}, false, nil
+	}
+	return s.getOllamaSnapshotForGenerationLocked(sanitizedExecID, currentGen, modelName)
+}
+
+func (s *Store) getOllamaSnapshotForGenerationLocked(
+	sanitizedExecID string,
+	expectedGeneration uint64,
+	modelName string,
+) (externalexec.OllamaModelSnapshot, bool, error) {
+	if err := s.requireStateDirLocked(); err != nil {
+		return externalexec.OllamaModelSnapshot{}, false, err
+	}
+	if expectedGeneration == 0 {
+		return externalexec.OllamaModelSnapshot{}, false, nil
+	}
+	reqTrim := strings.TrimSpace(modelName)
+	reqCanonical := externalexec.CanonicalOllamaModelName(reqTrim)
+	if reqCanonical == "" {
+		return externalexec.OllamaModelSnapshot{}, false, nil
+	}
+	records, err := s.loadOllamaSnapshotsLocked()
+	if err != nil {
+		return externalexec.OllamaModelSnapshot{}, false, err
+	}
+	var canonicalMatch *externalexec.OllamaModelSnapshot
+	for i := range records {
+		rec := records[i]
+		if rec.SchemaVersion != externalexec.OllamaModelSnapshotVersion || rec.ExecutorID != sanitizedExecID {
+			continue
+		}
+		if rec.ExecutorGeneration == 0 || rec.ExecutorGeneration != expectedGeneration {
+			continue
+		}
+		if strings.TrimSpace(rec.ModelName) == reqTrim {
+			return rec.Clone(), true, nil
+		}
+		if canonicalMatch == nil && externalexec.CanonicalOllamaModelName(rec.ModelName) == reqCanonical {
+			cp := rec.Clone()
+			canonicalMatch = &cp
+		}
+	}
+	if canonicalMatch != nil {
+		return *canonicalMatch, true, nil
+	}
+	return externalexec.OllamaModelSnapshot{}, false, nil
+}
+
+func (s *Store) deleteOllamaSnapshotsForExecutorLocked(executorID string) error {
+	if err := s.requireStateDirLocked(); err != nil {
+		return err
+	}
+	sanitizedExecID, err := sanitizeResourceID("executor_id", executorID)
+	if err != nil {
+		return nil
+	}
+	records, err := s.loadOllamaSnapshotsLocked()
+	if err != nil {
+		return err
+	}
+	filtered := make([]externalexec.OllamaModelSnapshot, 0, len(records))
+	changed := false
+	for _, r := range records {
+		if r.ExecutorID == sanitizedExecID {
+			changed = true
+			continue
+		}
+		filtered = append(filtered, r)
+	}
+	if !changed {
+		return nil
+	}
+	return s.persistOllamaSnapshotsLocked(filtered)
+}
+
+func (s *Store) loadOllamaSnapshotsLocked() ([]externalexec.OllamaModelSnapshot, error) {
+	data, err := os.ReadFile(s.ollamaSnapshotsPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read ollama snapshots: %w", err)
+	}
+	if len(bytes.TrimSpace(data)) == 0 {
+		return nil, nil
+	}
+	var records []externalexec.OllamaModelSnapshot
+	if err := json.Unmarshal(data, &records); err != nil {
+		return nil, fmt.Errorf("parse ollama snapshots: %w", err)
+	}
+	return records, nil
+}
+
+func (s *Store) persistOllamaSnapshotsLocked(records []externalexec.OllamaModelSnapshot) error {
+	data, err := json.MarshalIndent(records, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal ollama snapshots: %w", err)
+	}
+	data = append(data, '\n')
+	return atomicWriteFile(s.ollamaSnapshotsPath, data, 0o600)
 }
 
 func (s *Store) writeExecutorSecretLocked(executorID string, token string) error {

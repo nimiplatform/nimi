@@ -143,10 +143,20 @@ func (a *Adapter) ExecuteEmbed(
 					nil,
 				)
 			}
-		} else if showDims > 0 && dims != showDims {
+		} else if showDims > 0 {
+			if dims != showDims {
+				return externalexec.EmbedOutcome{}, invalidOutputError(
+					"execute_embed.show_dims_mismatch",
+					fmt.Sprintf("ollama returned embedding dimension %d, expected %d from model metadata", dims, showDims),
+					nil,
+				)
+			}
+		} else if snap, ok := a.LookupModelSnapshotForDigest(ep.ExecutorID, modelResolved, modelDigest); ok && snap.EmbeddingLength > 0 && dims != int(snap.EmbeddingLength) {
+			// Cross-check against any persisted versioned (digest, embedding_length)
+			// snapshot matching the live digest without initiating any extra outbound call.
 			return externalexec.EmbedOutcome{}, invalidOutputError(
-				"execute_embed.show_dims_mismatch",
-				fmt.Sprintf("ollama returned embedding dimension %d, expected %d from model metadata", dims, showDims),
+				"execute_embed.snapshot_dims_mismatch",
+				fmt.Sprintf("ollama returned embedding dimension %d, expected %d from versioned model snapshot", dims, snap.EmbeddingLength),
 				nil,
 			)
 		}
