@@ -26,11 +26,11 @@ units:
     meaning: The Desktop streaming consumption surface owns renderer subscription lifecycle, incremental presentation, explicit cancellation, timeout, interruption, backpressure, job progress, and retry affordances while Runtime and SDK own stream protocols, LocalAgent outputs, actions, continuations, jobs, presentation timelines, and execution truth.
   - id: rule.nimi.desktop.ai-consumption.r001
     kind: rule
-    title: AIConfig stores route intent with exact safe resource references
+    title: AIConfig stores route intent with exact safe CloudModelTarget and resource references
     modality: must
-    statement: Desktop projects AIConfig per CapabilityContract as Local, Cloud, or External route intent with required standardized features and defaults; Local is route-only and carries no Loadout, model, workflow, node, ModelAsset binding, or machine selection, Cloud carries one exact current-account Connector reference plus CapabilityImplementation and Driver-owned provider-model target, and External carries only the current-account executor_ref and target_ref. The intent contains no account selector, credential, endpoint, or secret.
+    statement: Desktop projects AIConfig per CapabilityContract as Local, Cloud, or External route intent with required standardized features and defaults; Local is route-only and carries no Loadout, model, workflow, node, ModelAsset binding, or machine selection, Cloud carries one exact current-account Connector reference plus CloudModelTarget (provider, model_id, wire_dialect, target_source CATALOG, DISCOVERED, or DIRECT, optional provider_binding_id) with remoteModelCatalogId and all Catalog Overlays retired, and External carries only the current-account executor_ref and target_ref. The intent contains no account selector, credential, endpoint, or secret.
     condition: Whenever Desktop stores, applies, exports, imports, or projects durable AI target identity.
-    failure: Reject legacy or guessed target references, embedded local resource material, Connector-derived routing, account selectors, and any credential-, endpoint-, or secret-bearing target.
+    failure: Reject retired remoteModelCatalogId or Overlay fields, guessed target references, embedded local resource material, Connector-derived routing, account selectors, and any credential-, endpoint-, or secret-bearing target.
     relations:
       - type: applies_to
         target: definition.nimi.desktop.ai-consumption.profile-config
@@ -58,7 +58,7 @@ units:
     kind: rule
     title: AIProfile carries portable configuration intent
     modality: must
-    statement: AIProfile may carry AIConfig route intent, local CapabilityImplementation and Driver-owned portable configuration intent, Cloud CapabilityImplementation and target recommendation, required standardized features, defaults, provenance, license, and display metadata while preserving independent resource occurrences needed by a Driver.
+    statement: AIProfile may carry AIConfig route intent, local CapabilityImplementation and Driver-owned portable configuration intent, portable CloudModelTarget recommendation, required standardized features, defaults, provenance, license, and display metadata while preserving independent resource occurrences needed by a Driver.
     condition: Whenever Desktop imports, exports, previews, applies, or edits an AIProfile.
     failure: Reject a Profile that cannot preserve its portable contract, feature, configuration, occurrence, provenance, and license intent.
     relations:
@@ -88,7 +88,7 @@ units:
     kind: rule
     title: AIConfig is complete current intent for one canonical owner
     modality: must
-    statement: Every revisioned AIConfig belongs to exactly one account-scoped canonical App owner or the singular shared LocalAgent subsystem owner and stores the complete current per-CapabilityContract route intent, required standardized features and defaults, with route-only Local or exact Cloud Connector reference plus implementation-target intent without account selector, credential, endpoint, partial overlay, inheritance, history, per-Agent override, or fallback chain; a Local intent whose current machine selection becomes missing, blocked, or unusable and a Cloud intent whose reference becomes invalid both remain legal saved intent with typed effective failure until the user explicitly changes or clears the route.
+    statement: Every revisioned AIConfig belongs to exactly one account-scoped canonical App owner or the singular shared LocalAgent subsystem owner and stores the complete current per-CapabilityContract route intent, required standardized features and defaults, with route-only Local or exact Cloud Connector reference plus CloudModelTarget intent without account selector, credential, endpoint, partial overlay, inheritance, history, per-Agent override, or fallback chain; a Local intent whose current machine selection becomes missing, blocked, or unusable and a Cloud intent whose reference becomes invalid both remain legal saved intent with typed effective failure until the user explicitly changes or clears the route.
     condition: Whenever a live AIConfig is committed, read, subscribed, or presented.
     failure: Reject partial or inherited configuration, a Local resource reference, a Cloud route without its required exact references, and a write without the expected owner revision, and preserve the prior committed current state on atomic-write failure.
     relations:
@@ -96,21 +96,21 @@ units:
         target: definition.nimi.desktop.ai-consumption.profile-config
   - id: rule.nimi.desktop.ai-consumption.r008
     kind: rule
-    title: AIConfig preserves its canonical envelope
+    title: AIConfig preserves its canonical envelope and projects CapabilityProfile plus VerificationState
     modality: must
-    statement: AIConfig contains its canonical owner, opaque owner revision, per-CapabilityContract Local, Cloud, or External route intent, required standardized-feature set and defaults, with no Local resource identity, an exact Cloud Connector reference plus CapabilityImplementation and Driver-owned provider-model target, or an exact External executor_ref and target_ref. Resource content, machine selection, credentials, endpoints, and account selectors remain outside the envelope, and optional Profile provenance is display-only and never a live binding or re-apply relation.
+    statement: AIConfig contains its canonical owner, opaque owner revision, per-CapabilityContract Local, Cloud, or External route intent, required standardized-feature set, and defaults, with no Local resource identity, an exact Cloud Connector reference plus CloudModelTarget (CATALOG, DISCOVERED, or DIRECT), or an exact External executor_ref and target_ref. Effective selections project unified CapabilityProfile (optional context_window_tokens left absent when unknown, wire_dialect, input_roles, UI-only silent_ignore_fields, capability detail) and orthogonal VerificationState (VERIFIED or UNVERIFIED). Resource content, machine selection, credentials, endpoints, and account selectors remain outside the envelope, and optional Profile provenance is display-only and never a live binding or re-apply relation.
     condition: Whenever Desktop serializes or projects an AIConfig.
-    failure: Reject an envelope without exact owner identity and opaque revision, with a Local resource reference, without a Cloud or External route's exact resource references, with embedded resource or credential material, or treating Profile provenance as a live binding.
+    failure: Reject an envelope without exact owner identity and opaque revision, with a Local resource reference, with retired remoteModelCatalogId or Overlay fields, without a Cloud or External route's exact references, with embedded resource or credential material, or treating Profile provenance as a live binding.
     relations:
       - type: applies_to
         target: definition.nimi.desktop.ai-consumption.profile-config
   - id: rule.nimi.desktop.ai-consumption.r009
     kind: rule
-    title: AIConfig capability payload stays compact
+    title: AIConfig capability payload stays compact around CloudModelTarget
     modality: must
-    statement: AIConfig capability entries contain only CapabilityContract identity, Local, Cloud, or External route intent, the contract-scoped required standardized-feature set, typed defaults, and for Cloud one exact Connector reference plus intended CapabilityImplementation, Driver-owned provider-model target configuration, and portable display provenance. External carries only executor_ref and target_ref. Local Loadout or model identity, account selector, credential, endpoint, Local model content, components, workflow, node environment, ModelAsset bindings, and machine selection are absent.
+    statement: AIConfig capability entries contain only CapabilityContract identity, Local, Cloud, or External route intent, the contract-scoped required standardized-feature set, typed defaults, and for Cloud one exact Connector reference plus CloudModelTarget (provider, model_id, wire_dialect, target_source, optional provider_binding_id) and portable display provenance, or for External executor_ref and target_ref. Retired remoteModelCatalogId, Overlay fields, Local Loadout or model identity, account selector, credential, endpoint, Local model content, components, workflow, node environment, ModelAsset bindings, and machine selection are absent.
     condition: Whenever a capability entry is materialized or persisted in AIConfig.
-    failure: Reject a capability entry that exceeds its owner intent boundary, carries a Local resource reference, omits its Cloud or External route references, or embeds Loadout content, Connector custody, ModelAsset binding, ResolvedAssembly, or other resource-owned state in AIConfig.
+    failure: Reject a capability entry that exceeds its owner intent boundary, carries retired remoteModelCatalogId/Overlay or Local resource references, omits CloudModelTarget or External route references, or embeds Loadout content, Connector custody, ModelAsset binding, or ResolvedAssembly in AIConfig.
     relations:
       - type: applies_to
         target: definition.nimi.desktop.ai-consumption.profile-config
@@ -228,7 +228,7 @@ units:
     kind: rule
     title: Portable export preserves authored intent
     modality: must
-    statement: AIProfile export preserves CapabilityContract and contract-scoped standardized-feature intent, AIConfig route and defaults intent, local CapabilityImplementation, Driver identity, portable configuration and independent resource-occurrence intent, Cloud implementation-target recommendation, provenance, license, and display metadata without machine or account identity.
+    statement: AIProfile export preserves CapabilityContract and contract-scoped standardized-feature intent, AIConfig route and defaults intent, local CapabilityImplementation, Driver identity, portable configuration and independent resource-occurrence intent, portable CloudModelTarget recommendation, provenance, license, and display metadata without machine or account identity.
     condition: Whenever Desktop exports or shares an AIProfile.
     failure: Reject an export that loses required authored intent or collapses distinct resource-occurrence identity or role; no generic occurrence ordering is implied.
     relations:
@@ -336,9 +336,9 @@ units:
         target: definition.nimi.desktop.ai-consumption.profile-config
   - id: rule.nimi.desktop.ai-consumption.r036
     kind: rule
-    title: Cloud execution uses the exact implementation target and current-account Connector
+    title: Cloud execution uses the exact CloudModelTarget and current-account Connector
     modality: must
-    statement: Desktop submits only the canonical CapabilityContract request under the committed owner AIConfig, and for Cloud Runtime consumes its exact committed Connector reference, CapabilityImplementation, and Driver-owned provider-model target, validates Connector ownership, credential custody, App access, and existing policy, and captures those exact inputs before creating the Job without a second per-App or per-Connector authorization, while inline credential material remains unavailable.
+    statement: Desktop submits only the canonical CapabilityContract request under the committed owner AIConfig, and for Cloud Runtime consumes its exact committed Connector reference plus CloudModelTarget, validates Connector ownership, credential custody, App access, and existing policy, and captures those exact inputs before creating the Job without a second per-App or per-Connector authorization, while inline credential material remains unavailable.
     condition: Whenever Desktop constructs an AI provider request.
     failure: Reject inline credentials, connector-as-router, caller-selected hidden targets, and execution without exact committed Cloud inputs.
     relations:
@@ -368,7 +368,7 @@ units:
     kind: rule
     title: LocalAgent identity does not own route resolution
     modality: must
-    statement: localAgentId identifies the authorized LocalAgent and Conversation only; every LocalAgent request uses the same shared LocalAgent AIConfig and at Job submission Runtime atomically dereferences the current machine-selected Loadout for its committed Local CapabilityContract into a complete persisted ResolvedAssembly or captures its exact committed Connector reference plus Cloud implementation-target; missing identity, configuration, machine selection, binding, credential, or feature support returns a typed failure without synthesizing a route or selecting a substitute resource.
+    statement: localAgentId identifies the authorized LocalAgent and Conversation only; every LocalAgent request uses the same shared LocalAgent AIConfig and at Job submission Runtime atomically dereferences the current machine-selected Loadout for its committed Local CapabilityContract into a complete persisted ResolvedAssembly or captures its exact committed Connector reference plus CloudModelTarget; missing identity, configuration, machine selection, binding, credential, or feature support returns a typed failure without synthesizing a route or selecting a substitute resource.
     condition: Whenever Desktop submits a LocalAgent Conversation request.
     failure: Reject the request and present the typed Runtime failure without per-Agent model or route state.
     relations:
@@ -378,7 +378,7 @@ units:
     kind: rule
     title: Text execution consumes deterministic composition
     modality: must
-    statement: Desktop text.generate execution submits under the committed canonical AIConfig and consumes Runtime's exact Job projection; only at Job submission Runtime atomically dereferences the current machine-selected Loadout for the committed Local CapabilityContract into a complete persisted ResolvedAssembly or captures its exact committed Cloud Connector reference and implementation target, then never searches, ranks, probes, rereads mutable owner state after publication, chooses a substitute, or falls back, while Desktop infers nothing from provider, model, endpoint, unselected inventory, process, setup, or launcher state.
+    statement: Desktop text.generate execution submits under the committed canonical AIConfig and consumes Runtime's exact Job projection; only at Job submission Runtime atomically dereferences the current machine-selected Loadout for the committed Local CapabilityContract into a complete persisted ResolvedAssembly or captures its exact committed Cloud Connector reference plus CloudModelTarget, then never searches, ranks, probes, rereads mutable owner state after publication, chooses a substitute, or falls back, while Desktop infers nothing from provider, model, endpoint, unselected inventory, process, setup, or launcher state.
     condition: Whenever an LLM Job is submitted or presented.
     failure: Fail closed with the typed admission or Job reason for the exact captured composition.
     relations:
@@ -418,7 +418,7 @@ units:
     kind: rule
     title: Voice capabilities compose committed routes independently
     modality: must
-    statement: audio.synthesize and voice.create each use their own committed AIConfig CapabilityContract route and at Job submission Runtime atomically dereferences that contract's current machine-selected Loadout into a complete persisted ResolvedAssembly or captures the exact committed Cloud Connector reference and implementation-target; a voice.create typed source determines only its input.text or input.audio feature preflight and creates no independent route, mode, Loadout, provider, or fallback selection, and queued or running Jobs never reread current AIConfig, machine selection, or Loadout. No contract reuses another contract's route, feature, binding, or Job snapshot and none performs execution-time list-options, search, health-check, or fallback selection.
+    statement: audio.synthesize and voice.create each use their own committed AIConfig CapabilityContract route and at Job submission Runtime atomically dereferences that contract's current machine-selected Loadout into a complete persisted ResolvedAssembly or captures the exact committed Cloud Connector reference plus CloudModelTarget; a voice.create typed source determines only its input.text or input.audio feature preflight and creates no independent route, mode, Loadout, provider, or fallback selection, and queued or running Jobs never reread current AIConfig, machine selection, or Loadout. No contract reuses another contract's route, feature, binding, or Job snapshot and none performs execution-time list-options, search, health-check, or fallback selection.
     condition: Whenever Desktop invokes audio synthesis or voice creation.
     failure: Fail closed with the exact typed admission reason instead of returning an empty voice list or substitute execution as success.
     relations:
@@ -458,7 +458,7 @@ units:
     kind: rule
     title: World generation remains Runtime-only
     modality: must
-    statement: Desktop submits, observes, cancels, and fetches world.generate Jobs only through Runtime surfaces under the committed owner AIConfig, with ordinary same-account Cloud execution capturing its exact committed Connector reference, CapabilityImplementation, Driver-owned provider-model target, and request and resolving custody only from that captured Connector, and treats a provider viewer URL only as external handoff; Desktop never resolves routes or uses Connector identity as a capability target.
+    statement: Desktop submits, observes, cancels, and fetches world.generate Jobs only through Runtime surfaces under the committed owner AIConfig, with ordinary same-account Cloud execution capturing its exact committed Connector reference, CloudModelTarget, and request and resolving custody only from that captured Connector, and treats a provider viewer URL only as external handoff; Desktop never resolves routes or uses Connector identity as a capability target.
     condition: Whenever Desktop consumes world.generate.
     failure: Reject direct provider upload, generate, operation, or get-world HTTP calls and any Desktop claim over provider execution truth.
     relations:
@@ -706,11 +706,11 @@ units:
         target: definition.nimi.desktop.ai-consumption.profile-config
   - id: rule.nimi.desktop.ai-consumption.cloud-services-workspace
     kind: rule
-    title: Cloud Services connects catalog browsing to explicit consumer configuration
+    title: Cloud Services provides three-source model binding, default-collapsed dialect picker, and honest VerificationState
     modality: must
-    statement: Cloud Services presents Connector management status separately from credential presence and historical diagnostics, independently reads the admitted Runtime model catalog without requiring Test Connector, preserves unavailable catalog entries and explicit empty, failed or incomplete reads, and exposes safe identity, account scope, billing-mode disclosure and actionable diagnostic reasons without claiming model execution readiness. Configure-use first chooses the existing projected App or singular shared LocalAgent owner and capability, preserves any existing draft, and resolves exact current owner options before the user explicitly commits a whole AIConfig with its expected revision; browsing, prefill, navigation and cancellation never commit configuration, execute AI or invent target identity. Connection search and filtering never change configuration, and selected identity remains clear. All navigation uses the existing Home owner, system-managed connections stay immutable, and account or connection replacement rejects stale asynchronous projections.
-    condition: Whenever Home renders or operates the Cloud Services workspace.
-    failure: Reject catalog-check coupling, a hidden empty or failed catalog, a diagnostic projected as current availability, inferred account or billing facts, guessed execution targets, overwritten drafts, implicit consumer writes, and cross-account or stale results.
+    statement: "Cloud Services presents Connector management status separately from credential presence and historical diagnostics, independently reads built-in Runtime Cloud catalog snapshots without requiring Test Connector or exposing retired Overlay editing, and provides three-source CloudModelTarget selection on every active remote Connector: CATALOG (reviewed built-in Cloud catalog snapshots), DISCOVERED (explicit user-triggered ListConnectorModels LIVE refresh), and DIRECT (inline Custom Model ID form where the Wire Dialect advanced selector defaults to collapsed on official Connectors using the capability's default dialect and expands by default on openai_compatible and nimillm). Desktop clearly distinguishes orthogonal VerificationState (VERIFIED for official default endpoint plus reviewed dialect plus reviewed catalog match versus UNVERIFIED for newly launched, live-discovered, custom-endpoint, or DIRECT models running on the same execution pipeline) without relying on color alone, displays CapabilityProfile.silent_ignore_fields purely as an informational UI notice that never blocks Save or execution, and leaves unknown context_window_tokens honestly absent rather than fabricated. Configure-use chooses the projected App or singular shared LocalAgent owner and capability, preserves drafts, and commits a whole AIConfig with expected revision only on explicit Save; browsing, prefill, navigation, and cancellation never commit configuration or execute AI, system-managed connections stay immutable, and account or connection replacement discards stale asynchronous projections."
+    condition: Whenever Home renders or operates the Cloud Services workspace or Cloud model picker.
+    failure: Reject retired Overlay editing, hidden empty or failed catalog reads, default-expanded advanced dialect clutter on official Connectors or inaccessible dialect choice on openai_compatible, VERIFIED conflated with target_source or execution readiness, silent_ignore_fields blocking Save, fabricated context windows, overwritten drafts, implicit consumer writes, and cross-account or stale results.
     relations:
       - type: applies_to
         target: definition.nimi.desktop.ai-consumption.capability-execution-projection

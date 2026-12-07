@@ -27,7 +27,7 @@ units:
   - id: definition.nimi.runtime.rpc-foundations.capability-composition-plane
     kind: definition
     title: Runtime capability composition plane
-    meaning: The Runtime capability composition plane checks the committed AIConfig route and standardized features together with the current machine-selected Loadout for Local or the exact committed Connector reference plus Cloud CapabilityImplementation target for Cloud, ownership, credentials, App Capability access, policy, and derived admission, then either at Job submission atomically dereferences and captures the selected Local Loadout identity into a complete persisted ResolvedAssembly or captures the committed Cloud references, or before successful realtime.interact Open atomically captures the same exact Local or Cloud execution inputs into bounded session-generation-scoped ephemeral state; queued, running, and resumed Jobs and active Realtime sessions use only their respective captured effective inputs without request-time overrides, machine-selection or current-owner rereads, searching, ranking, probing, warming, re-selection, or substitution.
+    meaning: The Runtime capability composition plane checks the committed AIConfig route and standardized features together with the current machine-selected Loadout for Local or the exact committed Connector reference plus CloudModelTarget for Cloud, ownership, credentials, App Capability access, policy, and derived admission, then either at Job submission atomically dereferences and captures the selected Local Loadout identity into a complete persisted ResolvedAssembly or captures the committed Cloud references, or before successful realtime.interact Open atomically captures the same exact Local or Cloud execution inputs into bounded session-generation-scoped ephemeral state; queued, running, and resumed Jobs and active Realtime sessions use only their respective captured effective inputs without request-time overrides, machine-selection or current-owner rereads, searching, ranking, probing, warming, re-selection, or substitution.
   - id: definition.nimi.runtime.rpc-foundations.streaming-plane
     kind: definition
     title: Runtime streaming plane
@@ -68,11 +68,11 @@ units:
         target: definition.nimi.runtime.rpc-foundations.audit-plane
   - id: rule.nimi.runtime.rpc-foundations.r004
     kind: rule
-    title: Errors preserve owner category
+    title: Errors preserve owner category and 6-layer ExecutionDiagnostic attribution
     modality: must
-    statement: Runtime returns typed categories for unauthenticated, permission denied, unavailable, validation, conflict, readiness, rate limit, resource exhaustion, cancellation, timeout, and internal failure with stable owner-attributed reasons.
+    statement: Runtime returns typed categories for unauthenticated, permission denied, unavailable, validation, conflict, readiness, rate limit, resource exhaustion, cancellation, timeout, and internal failure with stable owner-attributed reasons and, across AI execution errors, streams, and Jobs, strongly typed 6-layer 7-field ExecutionDiagnostic (CONFIG_OR_ROUTING, CUSTODY_OR_INPUT, DIALECT_SURFACE, UPSTREAM_OR_ENGINE, WIRE_DECODE, TRANSPORT; dialect, field, optional upstream_status, upstream_code, sanitized upstream_message up to 256 UTF-8 bytes via shared upstream message sanitization with only typesafe.systemone discarding upstream error bodies, and retryable) plus independent first-party InputCleanupDisposition on ScenarioJob (retiring untyped reason_metadata).
     condition: Whenever a Runtime operation cannot complete successfully.
-    failure: Return a typed failure rather than generic or successful output.
+    failure: Return a typed failure with structured ExecutionDiagnostic rather than generic text, untyped reason_metadata, unsanitized upstream bodies, or synthetic success.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.rpc-foundations.error-plane
@@ -118,11 +118,11 @@ units:
         target: definition.nimi.runtime.rpc-foundations.pagination-plane
   - id: rule.nimi.runtime.rpc-foundations.r009
     kind: rule
-    title: Capability composition descriptions are bounded
+    title: Capability composition descriptions project unified CapabilityProfile and VerificationState
     modality: must
-    statement: Runtime may describe the committed AIConfig route intent, current machine-selected Loadout facts for Local or its safe exact Connector reference and Cloud CapabilityImplementation target for Cloud, supported and required standardized features, and the current derived admission reason without exposing Provider Credentials, Connector custody content, endpoints, raw provider payloads, public readiness, probe, warm, resident, health, ranking, or fallback facts to an ordinary App.
+    statement: Runtime projects committed AIConfig route intent (Local route-only plus current machine-selected Loadout facts, Cloud safe exact Connector reference plus CloudModelTarget, or External safe executor_ref plus target_ref), unified CapabilityProfile (optional context_window_tokens nil when unknown, wire_dialect, MediaRoleCapability input_roles, UI-only silent_ignore_fields, and strongly typed capability-specific detail including text, image, video, embed, speech, realtime, and music without untyped hints), orthogonal VerificationState (VERIFIED or UNVERIFIED), and derived admission reasons without exposing Provider Credentials, Connector custody content, endpoints, raw workflow graphs, raw provider payloads, public readiness, probe, warm, resident, health, ranking, or fallback facts to an ordinary App.
     condition: Whenever an authorized consumer inspects effective capability composition.
-    failure: Return the typed derived admission reason when the committed composition cannot execute and never search for another target.
+    failure: Return the typed derived admission reason and unified CapabilityProfile without searching for another target, exposing split retired fields, fabricating unknown context_window_tokens, or leaking private custody or endpoints.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.rpc-foundations.capability-composition-plane
@@ -244,7 +244,7 @@ units:
     kind: rule
     title: Durable route and Cloud resource intent is secret free
     modality: must
-    statement: AIConfig stores a route-only Local marker or a Cloud route with one safe current-account Connector reference plus the intended Cloud CapabilityImplementation and provider-model target; it carries no secret material, bearer or session proof, Local Loadout or ModelAsset identity, machine selection, Loadout content, ModelAsset binding, Connector custody content, endpoint, account selector, process state, public readiness, or mutable Job binding.
+    statement: AIConfig stores a route-only Local marker, a Cloud route with one safe current-account Connector reference plus CloudModelTarget, or an External route with current-account ExternalExecutor and ExternalTarget references; it carries no secret material, bearer or session proof, Local Loadout or ModelAsset identity, machine selection, Loadout content, ModelAsset binding, Connector custody content, endpoint, account selector, process state, public readiness, or mutable Job binding.
     condition: Whenever Runtime stores or transports durable AI route or Cloud target intent.
     failure: Reject a Local resource reference, a Cloud route without its required exact references, secret or embedded resource material, and keep each resource fact with its canonical owner.
     relations:
@@ -252,11 +252,11 @@ units:
         target: definition.nimi.runtime.rpc-foundations.target-identity-plane
   - id: rule.nimi.runtime.rpc-foundations.r016
     kind: rule
-    title: Job submission captures deterministic composition
+    title: Job submission captures deterministic immutable assemblies with split body ledgers
     modality: must
-    statement: At Job submission Runtime reads the committed AIConfig route and, for Local, the current machine-selected Loadout for the same CapabilityContract, validates the selected Loadout's CapabilityImplementation, versioned Driver dialect and recipeId, typed options, every model_asset_id and expected_content_id, RecipeCustody, content bytes, ownership, standardized features, authorization, Quota, Budget, Rate Limit, request, load plan, and process identity, and atomically persists its exact identity and the complete ResolvedAssembly before publication; for Cloud it validates and captures the exact committed Connector reference, CapabilityImplementation target, credential, access, policy, defaults, and request. Queued, running, and resumed Jobs use only those persisted effective inputs and never reread current AIConfig, Loadout, catalog, inventory, machine selection, process state, or private CAS.
+    statement: "At Job submission Runtime reads the committed AIConfig route, validates media inputs once through L1 mediacustody (staging async bodies into the Job input-body ledger up to 64 slots strictly separated from the output-body ledger up to 16 slots, zero raw media bytes persisted in assemblies, https_url admitted solely for pure pass-through Cloud dialect roles), and atomically persists immutable effective inputs before publication: the Local ResolvedAssembly via embedded Engine Primitives with zero catalog reads (primitive and descriptor identity, VerificationState, exact asset and dependency bindings, CapabilityProfile snapshot, load plan, process identity, and captured media inputs), the Cloud ResolvedAssembly (CloudModelTarget, wire model identity, VerificationState, optional target synthesis model, immutable Connector and credential custody reference, defaults, request, and captured media inputs), or the External ResolvedAssembly (ExternalExecutionCapture with CapabilityProfile snapshot and captured media inputs). Queued, running, and crash-recovered Jobs never reread current AIConfig, Loadout, catalog, inventory, machine selection, process state, or private CAS, and three-state crash recovery preserves persisted receipts while settling unreceipted possible dispatch as OUTCOME_UNCERTAIN without blind re-dispatch."
     condition: Whenever Runtime turns committed capability intent into a Job.
-    failure: Fail closed with the typed admission reason when any exact required fact is missing, invalid, or only partially persisted and never probe, reread, re-resolve ambient inventory, switch provider, or fall back.
+    failure: Fail closed with the typed admission reason and ExecutionDiagnostic when any required fact is missing, invalid, raw-media-bearing, or partially persisted, and never reread catalog offers, probe, re-resolve ambient inventory, switch provider, blindly re-dispatch, or fall back.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.rpc-foundations.target-identity-plane

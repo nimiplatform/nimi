@@ -21,7 +21,7 @@ units:
   - id: definition.nimi.sdks.client-core.runtime-client-plane
     kind: definition
     title: SDK Runtime client plane
-    meaning: The SDK Runtime client plane transports Runtime mediation and projects Runtime-owned LocalAgent, immutable snapshot and lorebook readiness, context capacity, summary availability, AI, Conversation, media, authorization, and failure semantics together with bounded typed Cognition Memory owner results; Runtime retains committed Conversation and Agent events, authorization, outbox delivery, AI Jobs, request-context assembly, and Conversation final commit, Cognition remains long-term Memory and Knowledge canonical owner, Memory Recall is optional, Knowledge V1 is inactive and has no client result surface, and the SDK becomes neither an execution or state owner, Cognition corpus reader, nor shadow source of truth.
+    meaning: The SDK Runtime client plane transports Runtime mediation and projects Runtime-owned LocalAgent, immutable snapshot and lorebook readiness, unified CapabilityProfile plus orthogonal VerificationState (VERIFIED or UNVERIFIED), CloudModelTarget (CATALOG, DISCOVERED, DIRECT), canonical MediaInputItem[] and SpeechTranscribeScenarioSpec.local_only requests, Conversation, media, authorization, and structured NimiError.diagnostic (6-layer ExecutionDiagnostic) semantics together with bounded typed Cognition Memory owner results; Runtime retains committed Conversation and Agent events, authorization, outbox delivery, AI Jobs, request-context assembly, and Conversation final commit, Cognition remains long-term Memory and Knowledge canonical owner, Memory Recall is optional, Knowledge V1 is inactive and has no client result surface, and the SDK becomes neither an execution or state owner, Cognition corpus reader, nor shadow source of truth.
   - id: rule.nimi.sdks.client-core.home-ai-observation
     kind: rule
     title: Home AI observation uses only the protected account facade
@@ -41,7 +41,7 @@ units:
   - id: definition.nimi.sdks.client-core.error-projection-plane
     kind: definition
     title: SDK error projection plane
-    meaning: The SDK error projection plane preserves typed owner failures and explicit unavailable states across supported transports without converting missing authority, connectivity, readiness, or capability into success.
+    meaning: The SDK error projection plane preserves typed owner failures, structured NimiError.diagnostic (6-layer 7-field ExecutionDiagnostic propagated faithfully across Go, Rust/Node, Electron, and TypeScript SDK), and explicit unavailable states across supported transports without regex error scraping or converting missing authority, connectivity, readiness, or capability into success.
   - id: definition.nimi.sdks.client-core.boundary-plane
     kind: definition
     title: SDK boundary plane
@@ -82,11 +82,11 @@ units:
         target: definition.nimi.sdks.client-core.boundary-plane
   - id: rule.nimi.sdks.client-core.r004
     kind: rule
-    title: Ergonomics helpers never own platform truth
+    title: Ergonomics helpers never own platform truth or client-side model allowlists
     modality: must
-    statement: SDK helpers may compose typed public calls, parse projections, assemble streams, and coordinate ephemeral caller behavior, but never own or infer Realm, Runtime, LocalAgent, Conversation, Memory, Knowledge, authorization, provider, route, or product lifecycle truth.
+    statement: SDK helpers may compose typed public calls (including canonical MediaInputItem[], SpeechTranscribeScenarioSpec.local_only, CloudModelTarget, CapabilityProfile, and NimiError.diagnostic), parse projections, assemble streams, and coordinate ephemeral caller behavior, but never own or infer Realm, Runtime, LocalAgent, Conversation, Memory, Knowledge, authorization, provider, route, catalog overlays, silent_ignore_fields execution blocks, or product lifecycle truth.
     condition: Whenever an SDK helper is added or consumed.
-    failure: Reject a helper that creates a second product owner or hides owner failure.
+    failure: Reject a helper that creates a second product owner, adds client-side model or image-count allowlists, blocks execution on UI-only silent_ignore_fields, or hides owner failure.
     relations:
       - type: applies_to
         target: definition.nimi.sdks.client-core.boundary-plane
@@ -234,11 +234,11 @@ units:
         target: definition.nimi.sdks.client-core.transport-plane
   - id: rule.nimi.sdks.client-core.r021
     kind: rule
-    title: Owner failures remain typed
+    title: Owner failures remain typed and carry structured NimiError.diagnostic
     modality: must
-    statement: SDK preserves owner-specific unavailable, unauthenticated, permission, validation, readiness, connectivity, rate-limit, cancellation, and terminal failure states without merging them into a generic success or local fallback. For immediate synchronous calls and streams, preserve a trustworthy terminal result or the owner’s typed interruption cause and resubmission disposition when available. If a transport error, timeout, cancellation or premature stream close leaves the SDK without a trustworthy terminal result and the request may have reached a Cloud provider, project OUTCOME_UNCERTAIN alongside the observed cause. Never infer a Runtime restart or a provider acknowledgement from that observation. For every OUTCOME_UNCERTAIN disposition, tell the user the original outcome is unknown and charges may already have accrued. Suppress safe-retry indications and automatic replay. Only an explicit user action after disclosure of possible additional charges may start a separate request. An interrupted call permits a safe-resubmission indication only with CALLER_MAY_RESUBMIT backed by proof of non-dispatch or a definite stop of exclusively Local execution.
+    statement: "SDK preserves owner-specific unavailable, unauthenticated, permission, validation, readiness, connectivity, rate-limit, cancellation, and terminal failure states together with optional structured NimiError.diagnostic (6-layer RejectionLayer, dialect, field, upstreamStatus, upstreamCode, sanitized upstreamMessage up to 256 UTF-8 bytes, and retryable) propagated faithfully from Runtime across gRPC, Rust/Node protected bridge, and Electron IPC without merging them into generic success, forcing Apps to regex-scrape English error text, or falling back locally. For immediate synchronous calls and streams, preserve a trustworthy terminal result or the owner's typed interruption cause and resubmission disposition when available. If a transport error, timeout, cancellation, or premature stream close leaves the SDK without a trustworthy terminal result and the request may have reached a Cloud provider, project OUTCOME_UNCERTAIN alongside the observed cause. Never infer a Runtime restart or a provider acknowledgement from that observation. For every OUTCOME_UNCERTAIN disposition, NimiError.diagnostic.retryable never overrides OUTCOME_UNCERTAIN: tell the user the original outcome is unknown and charges may already have accrued, suppress safe-retry indications and automatic replay, and permit a separate request only after explicit user action disclosing possible additional charges. An interrupted call permits CALLER_MAY_RESUBMIT only with proof of non-dispatch or definite stop of exclusively Local execution."
     condition: Whenever an SDK operation or stream ends.
-    failure: Return the typed failure with its actual attribution. Reject a generic transport retry hint, an inferred zero charge or a fabricated terminal result for uncertain Cloud execution, including when no Runtime error detail reaches the SDK.
+    failure: Return the typed NimiError with its actual attribution and structured diagnostic; reject dropped ExecutionDiagnostic fields, retryable overriding OUTCOME_UNCERTAIN, generic transport retry hints, inferred zero charges, or fabricated terminal results.
     relations:
       - type: applies_to
         target: definition.nimi.sdks.client-core.error-projection-plane

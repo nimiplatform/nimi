@@ -5,11 +5,11 @@ units:
   - id: definition.nimi.runtime.model-catalog.catalog-plane
     kind: definition
     title: Runtime model catalog plane
-    meaning: The Runtime model catalog plane owns provider-scoped snapshot and source truth for models, voices, pricing, capabilities, and activation, together with catalog resolution order, overlay merge semantics, and lookup fail-close behavior for every catalog consumer.
+    meaning: "The Runtime model catalog plane owns the physically split, embedded discovery and review planes: Cloud reviewed provider snapshots at schema_version 4 (including first-class openai_compatible and nimillm) and Local pure download offers with zero loadout_recipes and zero execution coupling. Catalog supplies discovery, display, CapabilityProfile projection, and optional review metadata (pricing and source_ref) only, has retired all user-level and machine-level Overlay paths, and never serves as an execution approval gate."
   - id: definition.nimi.runtime.model-catalog.local-install-recommendation-plane
     kind: definition
-    title: Runtime local recipe and install recommendation plane
-    meaning: The Runtime local recipe and install recommendation plane owns versioned catalog recipe metadata, concrete entry-level ModelAsset install offers with transfer integrity and stable Runtime-issued opaque offer references, per-Driver-slot non-binding content recommendations and Model Contract parameters, minimal pinned non-model RecipeCustody declarations, host and engine authoring requirements, and deterministic recommendation results; the versioned Driver dialect owns slot topology and fixed request or execution mapping, and catalog owns no download trigger, Loadout, binding, selection, admission, route, mutable execution fact, or Job truth.
+    title: Runtime local install offer and recommendation plane
+    meaning: The Runtime local install offer and recommendation plane owns pure entry-level ModelAsset download offers with transfer integrity, host-fitness evidence, non-binding advisory hints, and stable Runtime-issued opaque offer references, plus deterministic non-binding per-Driver-slot install and prefill recommendations derived against Driver-projected slots; embedded Engine Primitives and versioned Driver dialects exclusively own slot topology, structural Model Contracts, pinned non-model RecipeCustody, and fixed request or execution mapping, and catalog owns no loadout recipe metadata, download trigger, Loadout, binding, selection, admission, route, mutable execution fact, or Job truth.
   - id: definition.nimi.runtime.model-catalog.provider-metadata-plane
     kind: definition
     title: Runtime provider metadata plane
@@ -17,7 +17,7 @@ units:
   - id: definition.nimi.runtime.model-catalog.voice-workflow-catalog-plane
     kind: definition
     title: Runtime voice-workflow catalog plane
-    meaning: The Runtime voice-workflow catalog plane owns synthesis voice blocks, voice workflow model declarations, workflow-to-synthesis compatibility metadata, voice handle policies, language profiles, video capability blocks, and family-scoped catalog declaration admission for local speech including exact audio.cpp TTS, ASR, and reference-voice rows; it never owns provider endpoints, transport paths, multi-step invocation flow, CapabilityImplementationDriver request mapping, AIConfig targets, execution bindings, routes, or Job execution truth.
+    meaning: The Runtime voice-workflow catalog plane owns reviewed Cloud synthesis voice blocks, voice-creation model declarations, voice-creation-to-synthesis compatibility metadata, voice handle policies, language profiles, advisory CapabilityProfile media hints, and pure Local speech download offers with non-binding advisory hints; it never owns provider endpoints, transport paths, multi-step invocation flow, Wire Dialect or Engine Primitive request mapping, Local speech execution admission, AIConfig targets, execution bindings, routes, or Job execution truth.
   - id: definition.nimi.runtime.model-catalog.voice-plane
     kind: definition
     title: Runtime voice plane
@@ -28,31 +28,31 @@ units:
     meaning: General product Workflow is outside the current Runtime core, its future owner and DAG, node, state, event, resume, retry, cancellation, SDK, and protocol semantics remain undecided, and its absence never blocks Local AI, LocalAgent, Conversation, Memory, Knowledge, voice, or ordinary readiness.
   - id: rule.nimi.runtime.model-catalog.r001
     kind: rule
-    title: Catalog snapshot and source layout is fixed
+    title: Catalog snapshot and source layout uses the physical two-plane split
     modality: must
-    statement: Runtime loads built-in model catalog snapshots only from the provider-scoped snapshot files under runtime/catalog/providers, source-provider authoring truth lives only under runtime/catalog/source/providers as one provider source file or one provider directory of merged fragments, and projected registry or spec tables derive from that source without ever serving as the runtime load source or owning an ExecutionHost endpoint, Cloud provider-model target, committed default, execution route, execution selection, or capability execution truth.
-    condition: Whenever Runtime or tooling loads, projects, or edits model catalog truth.
-    failure: Reject catalog loads or projections from any surface outside the declared snapshot and source layout.
+    statement: Runtime embeds and loads Cloud reviewed snapshots exclusively from the dedicated embedded Cloud snapshot plane (authored as schema_version 4 Cloud provider sources including first-class openai_compatible and nimillm) and Local pure download offers exclusively from the dedicated embedded Local offers plane (authored with zero loadout_recipes and zero execution coupling) via independent embedded catalog loaders; legacy merged report files are retired, and neither catalog plane owns an ExecutionHost endpoint, committed Cloud target, Loadout, execution route, selection, or execution approval gate.
+    condition: Whenever Runtime or tooling loads, embeds, projects, or edits model catalog truth.
+    failure: Reject catalog loads from undeclared paths, execution-coupled Local loadout_recipes inside download offers, or catalog rows used as an execution approval gate.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.catalog-plane
   - id: rule.nimi.runtime.model-catalog.r002
     kind: rule
-    title: Snapshot provider schema is fixed
+    title: Cloud provider snapshot schema v4 is compact and consumer-backed
     modality: must
-    statement: Every provider snapshot document declares version, provider, catalog_version, and inventory_mode limited to static_source or dynamic_endpoint, models rows are omitted only by dynamic_endpoint providers that carry provider-level dynamic inventory metadata instead, each models row carries provider, model_id, model_type, updated_at, capabilities, pricing, and source_ref, and voices rows are present whenever TTS-capable models exist with each row carrying voice_set_id, provider, voice_id, name, langs, model_ids, and source_ref.
-    condition: Whenever a provider snapshot document is authored, generated, or loaded.
-    failure: Reject snapshot documents missing required fields or using an undeclared inventory mode.
+    statement: Every Cloud provider snapshot declares schema_version 4, provider, catalog_version, and runtime (endpoint, auth, connector_features, discovery, dialects, dialect_quirks), plus models (permitted empty for open providers such as openai_compatible and nimillm) where each model row carries model_id, optional api_model_id, capabilities, wire_dialect_overrides, context_window_tokens, max_output_tokens, embedding_dimension, compact 1:1 profile, UI-only silent_ignore_fields, and optional non-blocking review metadata pricing and source_ref; voices rows may be present for reviewed preset TTS models, and retired fields (inventory_mode, dynamic_inventory, selection_profiles, provider_extensions, image_request_options, transcription, dead voice_request_options subfields, CatalogOverlayWarning) are absent.
+    condition: Whenever a Cloud provider snapshot document is authored, generated, or loaded.
+    failure: Reject snapshots missing required schema v4 fields, carrying retired zero-consumer fields, or treating optional pricing/source_ref absence as an execution blocker.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.catalog-plane
   - id: rule.nimi.runtime.model-catalog.r003
     kind: rule
-    title: Capability-conditional row fields are exact
+    title: Capability-conditional catalog metadata projects to CapabilityProfile without blocking execution
     modality: must
-    statement: "A remote static_source text.generate row carries a positive context_window_tokens from a source model override or the reviewed conservative provider floor while realtime.interact rows may carry a separately reviewed per-model request-capacity floor and other capability rows never carry it, audio.synthesize rows carry voice_set_id, video.generate rows carry video_generation, and image.generate rows carry image_request_options once image route metadata is admitted. An embedding block contains a positive dimension only for a text.embed row with a verified fixed output width. For Cloud, the exact admitted versioned provider/model contract and its reviewed catalog declaration supply the output dimension captured at Job admission; a variable or unknown width without an already admitted exact output contract is unavailable. For Local, catalog dimension and content references are discovery and recommendation metadata and never an execution allowlist: the selected payload and supported execution options determine the output dimension only through the exact Driver Model Contract, independently of catalog inclusion or an exact catalog content-hash match. Catalog metadata must not contradict the applicable output contract, and Cognition separately owns Memory index generation and compatibility."
-    condition: Whenever capability-conditional snapshot row fields are authored or validated.
-    failure: Reject missing, misplaced, unverified or contradictory capability-conditional catalog fields, catalog content used as Local execution admission, and a catalog dimension substituted for an unknown or invalid Driver output contract.
+    statement: "Reviewed Cloud model rows may declare positive context_window_tokens, max_output_tokens, embedding_dimension, voice_set_id, compact profile hints, and UI-only silent_ignore_fields projected 1:1 into CapabilityProfile without acting as an execution gate: ordinary Cloud and External text.embed admits UNVERIFIED zero-dimension targets and strictly validates returned vector widths at decode, Cognition Memory follows the deterministic three-step dimension chain (verified catalog / Local GGUF <arch>.embedding_length_out / Ollama snapshot, then explicit AIConfig.defaults.dimensions, then CAPABILITY_CATALOG_MISMATCH), and Local download offers remain pure discovery and download metadata with zero execution coupling."
+    condition: Whenever capability-conditional catalog row fields are authored, projected, or validated.
+    failure: Reject contradictory reviewed metadata or catalog absence used to block valid L2 dialect execution, and keep unknown context or embedding dimensions honest rather than fabricated.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.catalog-plane
@@ -68,101 +68,101 @@ units:
         target: definition.nimi.runtime.model-catalog.catalog-plane
   - id: rule.nimi.runtime.model-catalog.r005
     kind: rule
-    title: Catalog entries are source traceable
+    title: Optional catalog source references remain traceable when supplied
     modality: must
-    statement: Every model and voice entry carries a source_ref with a retrieved_at date and either the authoritative provider documentation URL or, only for an authenticated provider-private model route that is not publicly documented, the exact official provider inventory endpoint URL, source_kind authenticated_provider_inventory, and a note explicitly identifying an authenticated non-public inventory observation; documentation for a neighboring public model never proves a private inventory identifier.
-    condition: Whenever a model or voice catalog entry is authored or validated.
-    failure: Reject entries without traceable source references, private identifiers traced only to neighboring public documentation or untyped notes, and inventory observations without the exact endpoint, source kind, date, or explicit non-public observation note.
+    statement: Catalog source_ref metadata is optional non-blocking review provenance rather than an execution prerequisite; when present on a reviewed model or voice entry, it carries a retrieved_at date and either an authoritative provider documentation URL or, for an authenticated non-public inventory observation, the exact official provider inventory endpoint URL, source_kind authenticated_provider_inventory, and an explicit non-public observation note.
+    condition: Whenever an optional source_ref is authored or validated on a catalog entry.
+    failure: Reject malformed present source_ref entries without blocking execution or valid open-provider catalog entries when source_ref is omitted.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.catalog-plane
   - id: rule.nimi.runtime.model-catalog.r006
     kind: rule
-    title: Catalog resolution order is closed
+    title: Built-in embedded catalog is single-source without local overlay resolution
     modality: must
-    statement: Runtime catalog resolution consults the required built-in snapshot first and the optional local custom provider directory second, no remote metadata cache or refresh path exists as a non-scenario catalog source, and the dynamic connector discovery cache for dynamic_endpoint providers stays a runtime execution cache that never becomes a second catalog truth source.
-    condition: Whenever Runtime resolves model catalog truth.
-    failure: Reject catalog reads from undeclared sources and discovery caches claiming catalog authority.
+    statement: Runtime catalog resolution reads exclusively from the built-in embedded Cloud snapshots and embedded Local download offers with no local custom-overlay directory merge; explicit Connector LIVE model discovery (ListConnectorModels LIVE) operates as a separate TTL-cached runtime discovery channel producing DISCOVERED targets without mutating built-in catalog truth.
+    condition: Whenever Runtime resolves built-in model catalog truth.
+    failure: Reject local overlay directories or discovery caches promoted into built-in catalog truth.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.catalog-plane
   - id: rule.nimi.runtime.model-catalog.r007
     kind: rule
-    title: Custom catalog overrides stay local and safe
-    modality: must
-    statement: Custom catalog overrides are local files only that never fetch provider metadata from remote discovery endpoints, pass parse validation before activation, fall back to the last-known-good built-in snapshot on invalid input, and introduce no startup dependency on mutable external metadata.
-    condition: Whenever a custom catalog override is ingested or activated.
-    failure: Reject the override and keep serving the last-known-good built-in snapshot.
+    title: Machine-level custom catalog overrides and CustomDir are retired
+    modality: must_not
+    statement: Runtime loads, merges, or activates machine-level custom catalog directories (CustomDir), sharedOverlays, subjectOverlays, or default overlay config directories; any pre-existing on-disk legacy overlay files left from prior builds are safely ignored on upgrade without touching Connector credentials or committed assets, and newly released or custom models are bound directly through CloudModelTarget DISCOVERED or DIRECT selection.
+    condition: Whenever Runtime starts or loads built-in catalog state.
+    failure: Reject overlay directory activation or startup coupling to local custom catalog files, and keep built-in embedded catalogs authoritative for reviewed metadata only.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.catalog-plane
   - id: rule.nimi.runtime.model-catalog.r008
     kind: rule
-    title: Overlay merge is model grained and user isolated
-    modality: must
-    statement: Custom catalog overlays persist as provider-scoped local fragments merged at model granularity where effective provider state is the built-in document plus overlay upserts, an overlay entry with the same model_id overrides the built-in entry, built-in models unmentioned by overlays remain visible and continue receiving built-in upgrades, and user-created models and overrides stay isolated to the requesting subject user without mutating other users' effective catalogs.
-    condition: Whenever catalog overlays are stored or merged into effective provider state.
-    failure: Reject full-snapshot overlays, lost built-in rows, and cross-user overlay leakage.
+    title: User-level catalog overlay RPCs and merge semantics are retired
+    modality: must_not
+    statement: Runtime, Proto, SDK, or Desktop exposes UpsertModelCatalogProvider, DeleteModelCatalogProvider, UpsertCatalogModelOverlay, DeleteCatalogModelOverlay, CatalogModelInput, CatalogOverlayWarning, or model-grained overlay merge semantics; effective Cloud model selection is served exclusively by three-source CloudModelTarget binding (CATALOG from built-in Cloud snapshots, DISCOVERED from explicit LIVE discovery, and DIRECT from user-entered custom model IDs).
+    condition: Whenever Cloud catalog RPCs or model selection surfaces are defined or invoked.
+    failure: Reject retired overlay RPCs, merge layers, and overlay warning projections without compatibility shims.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.catalog-plane
   - id: rule.nimi.runtime.model-catalog.r009
     kind: rule
-    title: Desktop consumes runtime catalog truth
+    title: Desktop consumes built-in catalog projections alongside DISCOVERED and DIRECT binding
     modality: must
-    statement: Desktop catalog browsing and editing consume runtime model catalog truth resolved from the provider snapshots plus overlay merge semantics, include providers that exist only in runtime catalog truth such as local, and never treat the projected remote-provider table as the catalog page truth source.
-    condition: Whenever Desktop renders or edits the model catalog.
-    failure: Reject desktop catalog surfaces built on projected tables or a second catalog truth.
+    statement: Desktop catalog browsing consumes read-only built-in Runtime Cloud snapshots and Local download offers without overlay editing or merge UI, and guides users to bind newly released or custom Cloud models through Connector DISCOVERED refresh or DIRECT Custom Model ID entry rather than editing catalog files.
+    condition: Whenever Desktop renders Cloud or Local catalog browsing and model selection surfaces.
+    failure: Reject Desktop overlay editors, catalog-file mutation paths, or projected legacy tables masquerading as catalog truth.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.catalog-plane
   - id: rule.nimi.runtime.model-catalog.r010
     kind: rule
-    title: Catalog lookups fail closed
+    title: Catalog metadata lookups stay honest without blocking open execution targets
     modality: must
-    statement: An unknown model returns AI_MODEL_NOT_FOUND, an unsupported voice returns AI_MEDIA_OPTION_UNSUPPORTED, and no catalog lookup silently falls back to legacy hardcoded voice or model lists.
-    condition: Whenever a catalog model or voice lookup fails.
-    failure: Return the exact typed failure without hardcoded fallback rows.
+    statement: A direct built-in catalog metadata query for an absent model returns AI_MODEL_NOT_FOUND without fabricating catalog rows or hardcoded fallback voice lists, while AIConfig saving and scenario execution never reject a valid DISCOVERED or DIRECT CloudModelTarget solely because it is absent from built-in catalog snapshots (deriving VerificationState UNVERIFIED and running on the same L1 and L2 execution pipeline).
+    condition: Whenever a built-in catalog metadata lookup misses or an unregistered CloudModelTarget is saved or executed.
+    failure: Return AI_MODEL_NOT_FOUND only on explicit catalog metadata queries, never fabricate catalog rows, and never emit AI_REMOTE_MODEL_CATALOG_STALE or static catalog AI_MODEL_NOT_FOUND to block valid DISCOVERED or DIRECT execution.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.catalog-plane
   - id: rule.nimi.runtime.model-catalog.r011
     kind: rule
-    title: Capability vocabulary is canonical and closed
+    title: Capability vocabulary is canonical and closed across all 27 platform capabilities
     modality: must
-    statement: Source, snapshot, registry, recommendation, scenario guard, and implementation-support metadata use only the canonical CapabilityContract tokens text.generate, text.annotate, text.decide, text.embed, text.rerank, image.generate, video.generate, world.generate, audio.sound_effect.generate, audio.synthesize, audio.transcribe, audio.separate, music.generate, music.transcribe, audio.voice.convert, voice.create, realtime.interact, vision.locate, image.face_swap, and video.face_swap; text.generate image, audio, video, and original PDF document input support is expressed only by the contract-scoped standardized feature short names input.image, input.audio, input.video, and input.pdf, image.generate reference and mask conditioning support only by input.image and input.mask, video.generate image conditioning support only by input.image, music.generate prior-audio support only by input.audio, voice.create text-description and reference-audio source support only by input.text and input.audio, realtime.interact remains one provider-independent bidirectional text-and-audio contract rather than batch-contract composition, text.decide is a standalone typed decision contract rather than a text.generate output mode, vision.locate is a standalone image-localization contract whose mandatory image input is intrinsic rather than an input.image subtype, image.face_swap and video.face_swap are media identity-replacement contracts whose reference and target media are intrinsic inputs rather than generation aliases, video.face_swap Job and Session forms share one contract resource selection and never imply support for one another, and retired, legacy, prefixed, or capability-subtype aliases are rejected rather than converted on a semantic surface.
-    condition: Whenever a capability token is declared or consumed on a catalog semantic surface.
-    failure: Reject undeclared or retired capability tokens at validation.
+    statement: "Source, snapshot, registry, recommendation, scenario guard, and CapabilityProfile metadata use only the 27 canonical CapabilityContract tokens from config/platform-canonical-capability-catalog.yaml: text.generate, text.annotate, text.decide, text.embed, text.rerank, image.generate, video.generate, world.generate, audio.sound_effect.generate, audio.synthesize, audio.transcribe, audio.separate, audio.speaker.embed, music.generate, music.transcribe, audio.voice.convert, voice.create, realtime.interact, document.layout, document.ocr, vision.locate, image.face_swap, video.face_swap, image.upscale, video.upscale, vision.hand_landmarks, and image.normal_map. Contract-scoped input features and MediaInputRole projections describe media inputs without creating subtype capability rows; video.face_swap Job and Session forms share one contract resource selection without implying each other, and retired, legacy, prefixed, or capability-subtype aliases are rejected rather than converted on a semantic surface."
+    condition: Whenever a capability token is declared or consumed on a catalog or capability semantic surface.
+    failure: Reject undeclared, missing, or retired capability tokens at validation.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.catalog-plane
   - id: rule.nimi.runtime.model-catalog.r012
     kind: rule
-    title: Catalog support requires an implementation and Driver
+    title: Catalog dialect references name admitted Wire Dialects and advisory primitives only
     modality: must
-    statement: Catalog support metadata names only an admitted CapabilityImplementation with a wired CapabilityImplementationDriver, never treats a catalog row, provider row, ModelAsset, adapter label, health result, or active flag as a route, Machine Loadout store selection, derived admission, or execution truth, and fails closed when its implementation or Driver identity is unknown.
-    condition: Whenever catalog support metadata is declared or consumed.
-    failure: Reject support metadata whose exact CapabilityImplementation or Driver is unknown and never infer a route from catalog availability.
+    statement: Cloud catalog runtime.dialects and wire_dialect_overrides reference only admitted protocol.wire_surface Wire Protocol Dialects implemented in runtime/internal/nimillm, and Local offers in runtime/catalog/local/offers.yaml carry only non-binding suggested_primitive and artifact_role hints; neither a catalog row nor a Local offer acts as a route, Machine Loadout selection, derived admission gate, or execution allowlist, and unknown dialect identifiers fail catalog validation closed.
+    condition: Whenever catalog dialect or primitive references are declared or consumed.
+    failure: Reject unknown dialect references at catalog validation and never treat catalog rows as execution admission authority.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.catalog-plane
   - id: rule.nimi.runtime.model-catalog.r013
     kind: rule
-    title: Source schema v3 structure is fixed
+    title: Cloud source schema v4 structure is fixed and free of dead fields
     modality: must
-    statement: A merged source-provider entry uses schema v3 with runtime, models, language_profiles and sources plus admitted voice and workflow metadata, non-binding defaults and selection_profiles. runtime.inventory_mode is static_source or dynamic_endpoint; the latter requires dynamic_inventory and may omit static models. A static_source provider may declare a non-empty unique canonical runtime.capabilities list covering every built-in model capability and reviewed capabilities available only through explicit custom catalog entries; when omitted, provider capability metadata is the union of its model rows. The declaration never creates a model, supplies an output contract, grants execution admission or substitutes for explicit AIConfig selection. Dynamic providers use dynamic_inventory.allowed_capabilities without a second declaration. A built-in default_endpoint is setup metadata used only to initialize an explicit Runtime-managed connection before capture. No catalog field is an already committed provider-model target or supplies an endpoint fallback during execution.
-    condition: Whenever a source-provider entry is merged or validated.
-    failure: Reject an unsupported source shape or metadata used as captured endpoint, committed model target or execution selection.
+    statement: Cloud source-provider entries use schema_version 4 containing provider, catalog_version, runtime (managed_connector_supported, inline_supported, default_endpoint, requires_explicit_endpoint, auth, connector_features, discovery transport/path/cache_ttl_sec, per-capability default and selectable dialects, dialect_quirks), and models (permitted empty for openai_compatible and nimillm). Every exported Cloud catalog field outside explicitly exempt observational pricing and source_ref must be projected to CapabilityProfile or consumed at runtime; retired schema v3 fields (inventory_mode, dynamic_inventory, selection_profiles, provider_extensions, image_request_options, transcription, dead voice_request_options subfields) and selection-freshness execution blocking are removed. Built-in default_endpoint initializes managed Connectors before capture only and never overrides a captured execution endpoint.
+    condition: Whenever a Cloud source-provider entry is authored, generated, or validated.
+    failure: Reject unsupported source shapes, zero-consumer dead fields, or catalog metadata used as a captured endpoint or execution allowlist.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.provider-metadata-plane
   - id: rule.nimi.runtime.model-catalog.r014
     kind: rule
-    title: Context window floors are reviewed source truth
+    title: Context window metadata projects as single optional field without blocking unverified targets
     modality: must
-    statement: A static_source remote source whose models declare text.generate declares a positive provider-default context_window_tokens or a positive per-row override, the value is the reviewed conservative request-capacity floor rather than a guessed general default, the model row override takes precedence over the provider default, and alias expansion inherits the canonical model's exact value. Realtime context composition uses a reviewed per-model request-capacity floor that leaves room for the documented output bound; it never inherits a text-model provider floor or another selected capability's capacity.
-    condition: Whenever source context window capacity is declared or expanded.
-    failure: Fail closed in generation and metadata correctness validation when the floor is missing or inconsistent.
+    statement: Reviewed Cloud text.generate and realtime.interact catalog rows may declare a positive context_window_tokens projected as the single CapabilityProfile.context_window_tokens field (retiring legacy split request_capacity_floor_tokens); UNVERIFIED, DISCOVERED, or DIRECT targets lacking reviewed or live-reported window metadata leave CapabilityProfile.context_window_tokens unset (nil) rather than fabricating a numeric floor or blocking execution, while RuntimeAgent applies its own configurable history-truncation budget when window size is unknown.
+    condition: Whenever context window capacity metadata is authored, projected, or consumed.
+    failure: Reject fabricated or zero context_window_tokens on unverified targets, split capacity-floor fields, or execution blocks caused solely by unknown catalog window size.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.provider-metadata-plane
@@ -170,7 +170,7 @@ units:
     kind: rule
     title: Catalog metadata projects one way from source
     modality: must
-    statement: Provider inventory, capability, pricing, voice, request-option and non-binding setup or recommendation metadata lives in the merged source-provider entry and projects one way into generated registries and tables. Dynamic inventory describes catalog discovery only. A default endpoint may initialize a managed connection before capture; source or projection cannot independently supply a live execution endpoint, committed Connector, provider-model target, route or selection, or override an already captured connection.
+    statement: Provider reviewed model rows, capability profiles, optional pricing and source_ref provenance, voice blocks, and non-binding setup or recommendation metadata live in the schema_version 4 Cloud source-provider entry and project one way into generated Cloud catalog snapshots and provider registries. Live remote model discovery runs exclusively through explicit Connector discovery (ListConnectorModels LIVE producing DISCOVERED targets) rather than retired dynamic-inventory catalog fields. A default endpoint may initialize a managed connection before capture; source or projection cannot independently supply a live execution endpoint, committed Connector, CloudModelTarget, route, or selection, or override an already captured connection.
     condition: Whenever provider catalog metadata is declared, generated, or consumed.
     failure: Reject projections outside the declared source and any use of setup metadata to bypass captured connection or explicit AIConfig selection ownership.
     relations:
@@ -188,21 +188,21 @@ units:
         target: definition.nimi.runtime.model-catalog.provider-metadata-plane
   - id: rule.nimi.runtime.model-catalog.r017
     kind: rule
-    title: Infra providers cannot pose as sources
-    modality: must_not
-    statement: The runtime infrastructure providers nimillm and openai_compatible appear as source-provider capability declarations instead of remaining registry and routing layer identities.
-    condition: Whenever provider identities are declared in catalog source.
-    failure: Reject infra-provider entries at source validation.
+    title: Open infrastructure providers are first-class Cloud catalog sources
+    modality: must
+    statement: "The open providers openai_compatible and nimillm are first-class schema_version 4 Cloud catalog source entries projected into the embedded Cloud snapshot plane, declaring models: [] and their complete selectable generic Wire Protocol Dialect sets (including OpenAI, Anthropic, and Gemini compatible wire surfaces) and retiring hardcoded open-provider registry injection."
+    condition: Whenever Cloud provider registries and catalog sources are authored or generated.
+    failure: Reject hardcoded open-provider registry injection or missing first-class dialect declarations for openai_compatible and nimillm.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.provider-metadata-plane
   - id: rule.nimi.runtime.model-catalog.r018
     kind: rule
-    title: Model option metadata is placed exactly
+    title: Compact model profile projects 1:1 to CapabilityProfile while silent_ignore_fields stays UI-only
     modality: must
-    statement: Voice request options appear only on audio.synthesize models, transcription metadata only on audio.transcribe models, embedding metadata only on text.embed models carrying only model-inherent dimension facts, and image_request_options only on image.generate models expressing response_formats, max_images_per_request, supports_negative_prompt, supports_reference_images, supports_mask, supports_seed, supports_size, supports_aspect_ratio, supports_quality, supports_style, complexity_levels, output_formats, supports_markup, and max_animation_frames as the sole image request-option metadata source. Complexity and output-format lists contain only the exact model's admitted values; markup requires reference-image support, and a positive animation-frame bound requires GIF output support. Omitted optional metadata does not admit a control.
-    condition: Whenever model request-option metadata is authored or consumed.
-    failure: Reject misplaced or reverse-derived model request-option metadata.
+    statement: Cloud catalog model rows declare compact consumer-backed profile metadata projected 1:1 into CapabilityProfile (such as input_modalities, text_behaviors, supported output formats, sizes, aspect ratios, max_n, and role capabilities) alongside UI-only silent_ignore_fields and optional non-blocking pricing and source_ref review metadata; retired dead fields (image_request_options, transcription, unused voice_request_options subfields) are removed, silent_ignore_fields never blocks execution pre-send, and L2 Dialect WireSurface remains the sole pre-dispatch encoding boundary.
+    condition: Whenever Cloud model profile metadata is authored, projected, or consumed.
+    failure: Reject retired dead metadata blocks, unprojected dead profile fields, or silent_ignore_fields promoted into pre-send execution blocking.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.provider-metadata-plane
@@ -260,7 +260,7 @@ units:
     kind: rule
     title: ElevenLabs catalog profile minimum is fixed
     modality: must
-    statement: The ElevenLabs source uses schema v3 and declares synthesize-capable models whose provider-global preset voices enumerate through the static catalog channel with voice_set_ref, voice creation models with typed capability and compatible synthesis-target metadata, an explicit voice-creation-to-synthesis compatibility matrix, and voice handle policies defaulting to provider_persistent persistence with user_scoped scope; provider endpoints, preview or create sequences, transport paths, and request construction remain CapabilityImplementationDriver-private and never become catalog fields.
+    statement: The ElevenLabs Cloud source uses schema_version 4 and declares admitted Wire Dialects plus reviewed synthesize-capable models whose provider-global preset voices enumerate through the static catalog channel with voice_set_ref, voice creation models with typed capability and compatible synthesis-target metadata, an explicit voice-creation-to-synthesis compatibility matrix, and voice handle policies defaulting to provider_persistent persistence with user_scoped scope; provider endpoints, preview or create sequences, transport paths, and request construction remain Wire Dialect-private and never become catalog fields.
     condition: Whenever the ElevenLabs source entry is authored or validated.
     failure: Reject ElevenLabs source entries missing the catalog capability or compatibility metadata or carrying provider endpoint, transport-path, invocation-flow, or request-construction truth.
     relations:
@@ -278,11 +278,11 @@ units:
         target: definition.nimi.runtime.model-catalog.voice-workflow-catalog-plane
   - id: rule.nimi.runtime.model-catalog.r026
     kind: rule
-    title: Video capability blocks are complete
+    title: Video profile hints project via CapabilityProfile while L2 WireSurface enforces dispatch
     modality: must
-    statement: Every video.generate model declares a video_generation block containing modes, input_roles, limits, options, and outputs, the modes set is non-empty and each member comes only from the closed canonical set t2v, i2v_first_frame, i2v_first_last, and i2v_reference, every declared mode carries its input_roles, limits, options, and outputs coverage so every requested role belongs to the declared mode's allowed set, a request naming an undeclared mode is rejected, an optional reference_anchor_roles field is a nonempty duplicate-free any-of set of reference_image, reference_video or reference_audio drawn from the declared i2v_reference input_roles, requires reference mode to be declared, and overrides only the canonical default image-anchor requirement without converting allowed roles into requirements, count caps come only from limits rather than role existence, outputs declare video_url and last_frame_url availability explicitly, and any journey that needs the full canonical mode set expresses that in a selection policy rather than as a per-model catalog fact.
-    condition: Whenever a video capability block is authored or validated, or a video request names a mode.
-    failure: Reject an empty or non-canonical modes set, a declared mode without its role, limit, option, and output coverage, a request for an undeclared mode, and role or output truth inferred from provider documentation.
+    statement: Retired CatalogVideoGeneration proto and catalog gate blocks are removed; reviewed video.generate catalog rows project advisory mode, MediaRoleCapability input_roles (FIRST_FRAME, LAST_FRAME, REFERENCE), and option hints through CapabilityProfile (detail.video and input_roles) for UI guidance, while L2 Video Wire Dialects enforce exact encodable roles, carriers, and limits at dispatch without static per-model catalog allowlists.
+    condition: Whenever video capability metadata is authored, projected, or evaluated.
+    failure: Reject retired CatalogVideoGeneration gate blocks or static catalog video allowlists that block unregistered models sharing an admitted L2 Video Wire Dialect.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.voice-workflow-catalog-plane
@@ -298,11 +298,11 @@ units:
         target: definition.nimi.runtime.model-catalog.voice-workflow-catalog-plane
   - id: rule.nimi.runtime.model-catalog.r028
     kind: rule
-    title: Transcription declarations are reviewed and honest
+    title: Transcription declarations remain honest across Cloud dialects and pure Local offers
     modality: must
-    statement: audio.transcribe is declared only on source providers with a completed Runtime review and a real admitted execution path, unreviewed providers fail closed without infra-provider semantics implying support, and local speech rows expose only concrete install offers, source, role, format, compatibility, handle policy, and admitted capability claims rather than ready, binding, machine selection, execution route, aggregate green state, or capability success; exact configured facts and request-time derived admission remain outside the catalog.
-    condition: Whenever transcription or local workflow capability is declared or projected from catalog truth.
-    failure: Fail closed on unreviewed, unadmitted, or placeholder-backed capability declarations.
+    statement: Cloud audio.transcribe catalog entries reference admitted STT Wire Dialects (openai.audio_transcriptions, openai.chat_transcribe, gemini.transcribe, dashscope.asr, dashscope.asr_ws, openspeech.asr, xai.transcribe), while unregistered models bound to an admitted STT dialect run as UNVERIFIED through the same L1 and L2 pipeline (and obey SpeechTranscribeScenarioSpec.local_only zero-egress refusal when set); Local speech offers in runtime/catalog/local/offers.yaml expose only download metadata, transfer hashes, host fitness, and advisory hints without owning execution admission, Loadouts, or readiness.
+    condition: Whenever transcription metadata or Local speech offers are declared or projected.
+    failure: Reject unadmitted dialect names, execution-coupled Local speech offers, or local_only audio routed off-device.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.voice-workflow-catalog-plane
@@ -318,21 +318,21 @@ units:
         target: definition.nimi.runtime.model-catalog.voice-workflow-catalog-plane
   - id: rule.nimi.runtime.model-catalog.r030
     kind: rule
-    title: Local speech offers preserve concrete subroles
+    title: Local speech download offers decouple from the unified audio.cpp Engine Primitive and local speech Drivers
     modality: must
-    statement: Local speech catalog offers distinguish the existing package-native Qwen3-ASR bundle for the qwen-asr-package Driver from exact Transformers-native Qwen3-ASR-0.6B-hf and Qwen3-ASR-1.7B-hf folder bundles with their separate Driver and managed package set, mark 0.6B-hf as the visible recommended Transformers-native option and 1.7B-hf as an explicit higher-resource option without selecting either, and distinguish Qwen3-TTS-12Hz-0.6B-CustomVoice for plain synthesis, Qwen3-TTS-12Hz-0.6B-Base for reference-audio voice creation, and Qwen3-TTS-12Hz-1.7B-VoiceDesign for text-description voice creation. The pinned audio.cpp offers preserve twenty-four TTS-capable implementations including MiniMax-H3 and Vevo2, eleven offline core-text ASR implementations, and twenty reference-audio voice.create implementations as independent exact family rows with one pinned recommended package variant per row, separate Driver dialect and consumer identities, explicit MioTTS and MioCodec occurrences, and the Inflect-only eSpeak-ng dependency; community, experimental, and work-in-progress upstream labels do not become readiness, and unsupported streaming, timestamp, diarization, or non-WAV claims are absent. Every offer preserves its source, role, format, compatibility, Driver identity, and split environment fact and may feed a visible portable factory AIProfile recommendation; neither catalog nor speech policy owns a default model lane, binding, Loadout, machine selection, AIConfig route, fallback, migration, or Cloud target.
-    condition: Whenever local speech catalog or install-offer truth is declared.
-    failure: Reject fuzzy buckets, implicit family generalization, merged environment topology, a default lane, binding truth, or recommendation presented as live selection.
+    statement: Local speech install offers live in the pure Local download offers plane (runtime/catalog/local/offers.yaml) carrying immutable download sources, per-file SHA-256 transfer integrity, host fitness, and advisory capability_hints, suggested_primitive, and artifact_role metadata (preserving distinct Qwen3-ASR/TTS, VoxCPM, Faster-Whisper, and audio.cpp download variants without execution-coupled loadout_recipes). Execution semantics for all seven audio.cpp capabilities (TTS, ASR, voice.create, music.generate, music.transcribe, audio.separate, audio.voice.convert) converge onto the single embedded audio.cpp Engine Primitive (audiocpp.cli), where GGUF probes read audiocpp.model_spec.json only for actually declared metadata such as built-in voices with zero sample-SHA, LICENSE/README byte-count, or hardcoded platform-specific CUDA locks; neither Local download offers nor speech metadata owns a default lane, binding, Loadout, machine selection, or AIConfig route.
+    condition: Whenever local speech download offers or audio.cpp execution descriptors are authored or validated.
+    failure: Reject loadout_recipes inside Local download offers, sample-SHA or document-byte locks in the audio.cpp Engine Primitive, or download offers presented as live selection or execution gates.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.voice-workflow-catalog-plane
   - id: rule.nimi.runtime.model-catalog.r031
     kind: rule
-    title: Local rows carry closed recipe and ModelAsset offer blocks
+    title: Local offers carry pure download metadata with zero loadout_recipes or execution coupling
     modality: must
-    statement: Every local catalog recipe declares recipe_id and revision, one CapabilityContract, one CapabilityImplementation and exact versioned Driver dialect, slot_metadata for every model slot that the dialect projects for that recipeId including the Driver-projected required or optional-conditional presence and standardized-feature triggers, optional Model Contract parameters, zero or more pinned non-model RecipeCustody entries, and host or engine authoring requirements; each slot metadata entry may carry ordered independent ModelAsset install offers with source, entry, files, per-file sha256, total_size_bytes, immutable recommended content reference, provenance, quantization, and host requirement. A conditional projector offer remains independent from its main model offer and may recommend an exact compatibility cohort, but catalog order, family, filename, co-location, or recommendation never binds or pairs it. Runnable audio TTS and STT offers declare their exact accelerator posture, while numeric RAM, VRAM, unified-memory, parameter-count, and context fitness are emitted only from direct model or measured evidence and omission never means zero capacity or readiness. The catalog recipe owns recommendations, contract parameters, custody pins, and authoring requirements only, while Driver code owns slot topology, conditional triggers, Text Behavior execution mapping, fixed request mapping, loader facts, and load-affecting execution defaults, and catalog owns no binding, Loadout, selection, readiness, route, behavior support promotion, or automatic download.
-    condition: Whenever a local catalog recipe or ModelAsset offer is authored or validated.
-    failure: Reject recipes missing exact identities or Driver-projected slot metadata, offers missing transfer integrity, catalog-defined optionality, pairing, behavior, slot topology or execution mapping, model-bearing custody, or catalog state presented as committed Loadout or execution truth.
+    statement: "Local offers in runtime/catalog/local/offers.yaml carry pure download and host-fit metadata only: source locator, entry, files, per-file sha256 transfer integrity, total_size_bytes, host fitness (ram/vram/context/kv_cache_bytes_per_token from measured or model evidence), provenance, quantization, and non-binding advisory hints (capability_hints, suggested_primitive, artifact_role). Engine Primitive slot topology, conditional feature triggers, Model Contracts, fixed execution mappings, and required execution custody live exclusively in embedded Engine Primitive descriptors and Driver registries; Loadout preparation performs zero catalog reads, and Local download offers own no binding, Loadout, selection, readiness, route, or automatic download."
+    condition: Whenever Local download offers or Engine Primitive descriptors are authored, generated, or validated.
+    failure: Reject loadout_recipes inside Local download offers, Loadout preparation dependencies on catalog offers, offers missing transfer integrity hashes, or download offers treated as execution gates.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.local-install-recommendation-plane
@@ -522,7 +522,7 @@ units:
     kind: rule
     title: LocalAgent voice policy is Runtime owned
     modality: must
-    statement: LocalAgent voice output policy lives on Runtime, including synthesis intent, voice identity, user-visible playback posture, and durable voice artifact retention, while the account-scoped shared LocalAgent AIConfig exclusively owns the audio.synthesize Local-or-Cloud route and exact Cloud Connector reference, implementation, and Driver target, and the Machine Loadout store owns the current Local selection; Runtime captures the exact effective Loadout or committed Cloud identities at Job submission without a second per-Agent permission, and LocalAgent preset discovery captures that same shared audio.synthesize intent and delegates internally to the canonical ListPresetVoices resolver without consulting an App AIConfig or exposing route authority to the caller; Desktop, Zhiyu, Avatar, the voice plane, and the catalog consume projections without deciding route, resource, model binding, or whether a committed assistant message has voice semantics, while voice identity follows the LocalAgent presentation profile rather than Avatar assets, instances, or conversation surfaces.
+    statement: LocalAgent voice output policy lives on Runtime, including synthesis intent, voice identity, user-visible playback posture, and durable voice artifact retention, while the account-scoped shared LocalAgent AIConfig exclusively owns the audio.synthesize Local-or-Cloud route and exact Cloud Connector reference plus CloudModelTarget, and the Machine Loadout store owns the current Local selection; Runtime captures the exact effective Loadout or committed Cloud Connector and CloudModelTarget identities at Job submission without a second per-Agent permission, and LocalAgent preset discovery captures that same shared audio.synthesize intent and delegates internally to the canonical ListPresetVoices resolver without consulting an App AIConfig or exposing route authority to the caller; Desktop, Zhiyu, Avatar, the voice plane, and the catalog consume projections without deciding route, resource, model binding, or whether a committed assistant message has voice semantics, while voice identity follows the LocalAgent presentation profile rather than Avatar assets, instances, or conversation surfaces.
     condition: Whenever agent voice policy is stored, mutated, or consumed.
     failure: Reject consumer-owned policy state and route or identity decisions outside Runtime.
     relations:
@@ -614,11 +614,11 @@ units:
         target: definition.nimi.runtime.model-catalog.voice-workflow-catalog-plane
   - id: rule.nimi.runtime.model-catalog.r059
     kind: rule
-    title: Local llama text catalog cutover follows one unified GGUF recipe identity
+    title: Local llama GGUF download offers decouple from unified llama Engine Primitives
     modality: must
-    statement: When the llama.cpp text v3 release train is promoted, the catalog atomically emits unified recipeId llama.text-generate.gguf.v1 together with recipeId llama.text-generate.gemma4-12b-unified.v1 on dialect llama.cpp/text-generate/v3 and stops emitting dialect llama.cpp/text-generate/v2 and per-model standard recipes llama.text-generate.gemma4.v1, llama.text-generate.qwen35-4b.v1, llama.text-generate.qwen35-4b-vision.v1, llama.text-generate.qwen38-27b.v1, llama.text-generate.lfm3-1.7b.v1, and llama.text-generate.inkling2-mini.v1; Gemma 4 E2B, 26B, Qwen 3.5, Qwen 3.8, LFM3, Inkling 2 Mini, quantizations, and ordinary release variants remain independent install offers for the same required main.gguf slot, compatible projector offers remain independent install offers for the optional-conditional companion.mmproj slot without static cross-model projector defaults on the generic recipe, and recipe default main recommendations reference one coherent single-model cohort so quick-start flows never mix incompatible main and projector variants. Model-size, family, or resource-recommendation differences never create a duplicate standard text recipe. The catalog may recommend model and projector offers but cannot define Text Behavior execution mapping, bind slots, alias old identities, migrate a Loadout or selection, or make old v2 and new v3 recipes simultaneously selectable.
-    condition: Whenever the llama.cpp text v3 catalog candidate is promoted to production.
-    failure: Reject partial catalog promotion, v2 and v3 recipe coexistence, duplicated model-family or size-shaped standard text recipes, cross-model mismatched default recommendations, adapter execution mapping, alias, migration, or selection mutation.
+    statement: Local llama.cpp GGUF model and multimodal projector entries in runtime/catalog/local/offers.yaml are independent pure download offers carrying transfer SHA-256 hashes, host context fitness, and advisory suggested_primitive hints with zero loadout_recipes or execution locks. Unified llama Engine Primitives (llama.openai_chat with --jinja, llama.embed with <arch>.embedding_length_out, and llama.rerank with --reranking) own slot topology and structural GGUF KV introspection directly in runtime/internal/capabilitydriver, while embedded verified llama template cohorts derive VerificationState VERIFIED for reviewed template cohorts without blocking unregistered structurally valid GGUF weights (which execute Day-0 as UNVERIFIED on the same pipeline).
+    condition: Whenever Local llama download offers or llama Engine Primitives are authored, validated, or consumed.
+    failure: Reject execution-coupled llama loadout_recipes in Local download offers, per-model static text/embed/rerank recipe proliferation, or unknown-template execution locks in llama.cpp.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.model-catalog.local-install-recommendation-plane

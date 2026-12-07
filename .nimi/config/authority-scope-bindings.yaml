@@ -305,9 +305,13 @@ scopes:
       - kind: path_glob
         value: "runtime/internal/aicatalog/**/*.go"
       - kind: path_glob
-        value: "runtime/catalog/providers/*.yaml"
+        value: "runtime/catalog/cloud/*.yaml"
       - kind: path_glob
-        value: "runtime/catalog/source/providers/**/*.yaml"
+        value: "runtime/catalog/local/*.yaml"
+      - kind: path_glob
+        value: "runtime/catalog/source/cloud/**/*.yaml"
+      - kind: path_glob
+        value: "runtime/catalog/source/local/**/*.yaml"
       - kind: path_glob
         value: "runtime/internal/services/ai/*voice*.go"
   - scope: sdks.client-core
