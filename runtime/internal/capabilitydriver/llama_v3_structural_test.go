@@ -334,8 +334,8 @@ func TestLlamaV3StructuralProjectorCompatibilityPairsFamiliesAndWidths(t *testin
 	}
 	pair := func(mainRaw, projRaw []byte) runtimev1.LocalCapabilityReason {
 		mainSHA, projSHA := strings.Repeat("a", 64), strings.Repeat("b", 64)
-		mainBind := &runtimev1.ModelAssetExactBinding{RequirementId: MainGGUFRequirementID, ModelAssetId: "main", VerifiedContentId: "sha256:" + mainSHA, EntrySha256: mainSHA}
-		projBind := &runtimev1.ModelAssetExactBinding{RequirementId: CompanionMMProjRequirementID, ModelAssetId: "proj", VerifiedContentId: "sha256:" + projSHA, EntrySha256: projSHA}
+		mainBind := &ModelAssetExactBinding{RequirementId: MainGGUFRequirementID, ModelAssetId: "main", VerifiedContentId: "sha256:" + mainSHA, EntrySha256: mainSHA}
+		projBind := &ModelAssetExactBinding{RequirementId: CompanionMMProjRequirementID, ModelAssetId: "proj", VerifiedContentId: "sha256:" + projSHA, EntrySha256: projSHA}
 		mainProj, r1 := projectLlamaBindingForTest(driver, ModelAssetBindingInput{RecipeID: LlamaGenericGGUFRecipeID, Requirement: requirements[0], Binding: mainBind, Entry: ModelAssetFileFact{RelativePath: "main.gguf_file", SizeBytes: int64(len(mainRaw)), FormatProbe: mainRaw}})
 		if r1 != success {
 			return r1
@@ -344,7 +344,7 @@ func TestLlamaV3StructuralProjectorCompatibilityPairsFamiliesAndWidths(t *testin
 		if r2 != success {
 			return r2
 		}
-		return driver.ValidateCombination(requirements, []*runtimev1.ModelAssetExactBinding{mainBind, projBind}, []ModelAssetDescriptor{mainProj.Descriptor, projProj.Descriptor})
+		return driver.ValidateCombination(requirements, []*ModelAssetExactBinding{mainBind, projBind}, []ModelAssetDescriptor{mainProj.Descriptor, projProj.Descriptor})
 	}
 	inklingMain := buildStructuralLLMGGUFForTest(t, "inkling2_loop", "model", 1048576, 2304, 0, "{{ messages }}", "")
 	inklingProj := buildStructuralProjectorGGUFForTest(t, "inkling2v", "", 2304, 0)
@@ -415,7 +415,7 @@ func TestLlamaStructuredOutputSerializerOmitsTemplateKwargsAndAdmitsExplicitDisa
 	if body["response_format"] == nil {
 		t.Fatalf("missing response_format: %s", wire.Payload)
 	}
-	// Explicit REASONING_ACTIVATION_DISABLED must never be hard-rejected and keeps chat_template_kwargs omitted.
+	// Explicit REASONING_ACTIVATION_DISABLED must disable thinking on wire via chat_template_kwargs.
 	spec.Reasoning = &runtimev1.ReasoningConfig{Activation: runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED}
 	disabledWire, err := LlamaStructuredOutputRequestSerializer(spec, false)
 	if err != nil {
@@ -425,8 +425,9 @@ func TestLlamaStructuredOutputSerializerOmitsTemplateKwargsAndAdmitsExplicitDisa
 	if err := json.Unmarshal(disabledWire.Payload, &disabledBody); err != nil {
 		t.Fatal(err)
 	}
-	if _, hasKwargs := disabledBody["chat_template_kwargs"]; hasKwargs {
-		t.Fatalf("explicit DISABLED on generic template must not inject chat_template_kwargs: %s", disabledWire.Payload)
+	disabledKwargs, _ := disabledBody["chat_template_kwargs"].(map[string]any)
+	if enableThinking, ok := disabledKwargs["enable_thinking"].(bool); !ok || enableThinking {
+		t.Fatalf("explicit DISABLED must emit chat_template_kwargs.enable_thinking=false: %s", disabledWire.Payload)
 	}
 	// Tool use and exact-budget reasoning serialize cleanly for template-capable community GGUFs.
 	toolSpec := &runtimev1.TextGenerateScenarioSpec{
@@ -448,6 +449,38 @@ func TestLlamaStructuredOutputSerializerOmitsTemplateKwargsAndAdmitsExplicitDisa
 	}
 	if toolBody["tools"] == nil || toolBody["reasoning_budget_tokens"] != float64(64) || toolBody["reasoning_format"] != "deepseek" {
 		t.Fatalf("generic template tool+reasoning body = %v", toolBody)
+	}
+	// Effort-based reasoning serializes cleanly for unknown --jinja templates without inventing a token budget.
+	effortSpec := &runtimev1.TextGenerateScenarioSpec{
+		Input: []*runtimev1.ChatMessage{{Role: "user", Content: "Reason briefly"}},
+		Reasoning: &runtimev1.ReasoningConfig{
+			Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE,
+			Intensity:    &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_MEDIUM},
+			Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
+		},
+	}
+	effortWire, err := LlamaStructuredOutputRequestSerializer(effortSpec, false)
+	if err != nil {
+		t.Fatalf("generic template effort reasoning failed: %v", err)
+	}
+	var effortBody map[string]any
+	if err := json.Unmarshal(effortWire.Payload, &effortBody); err != nil {
+		t.Fatal(err)
+	}
+	effortKwargs, _ := effortBody["chat_template_kwargs"].(map[string]any)
+	if effortBody["reasoning_format"] != "deepseek" || effortBody["reasoning_budget_tokens"] != nil ||
+		effortKwargs["enable_thinking"] != true || effortKwargs["reasoning_effort"] != "medium" {
+		t.Fatalf("generic template effort reasoning body = %v", effortBody)
+	}
+	// Strict wire-honesty on decode: unknown template ignoring required tools fails instead of pretending success.
+	requiredToolSpec := &runtimev1.TextGenerateScenarioSpec{
+		Input:      []*runtimev1.ChatMessage{{Role: "user", Content: "Lookup weather"}},
+		Tools:      []*runtimev1.ToolSpec{{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup", InputSchema: schema}},
+		ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED,
+	}
+	ignoredToolsPayload := []byte(`{"choices":[{"finish_reason":"stop","message":{"content":"I cannot call tools."}}]}`)
+	if _, err := LlamaOpenAIChatNonStreamParser(ignoredToolsPayload, requiredToolSpec); textBehaviorReasonForDriverTest(err) != runtimev1.ReasonCode_AI_TOOL_CALL_INVALID {
+		t.Fatalf("unknown template ignoring required tools error = %v, want AI_TOOL_CALL_INVALID", err)
 	}
 }
 
@@ -520,7 +553,7 @@ func TestONNXProbeRejectsExternalDataInsideNestedSubgraphAndNodeAttributes(t *te
 func TestBasicPitchAdmitsUniqueONNXInDirectoryAndRejectsAmbiguousBundles(t *testing.T) {
 	driver := BasicPitchDriver{}
 	reqs, reason := driver.ProjectRecipe(BasicPitchRecipeID, nil, nil)
-	if reason != success || len(reqs) != 1 || reqs[0].GetPolicy() != runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE {
+	if reason != success || len(reqs) != 1 || reqs[0].GetPolicy() != LocalCapabilityRequirementPolicySubstitutable {
 		t.Fatalf("BasicPitch ProjectRecipe = %+v reason=%v", reqs, reason)
 	}
 	validProbe, _ := json.Marshal(onnxModel{
@@ -533,7 +566,7 @@ func TestBasicPitchAdmitsUniqueONNXInDirectoryAndRejectsAmbiguousBundles(t *test
 		},
 	})
 	sha := strings.Repeat("d", 64)
-	binding := &runtimev1.ModelAssetExactBinding{RequirementId: BasicPitchRequirementID, ModelAssetId: "bp-custom", VerifiedContentId: "sha256:" + sha, EntrySha256: sha}
+	binding := &ModelAssetExactBinding{RequirementId: BasicPitchRequirementID, ModelAssetId: "bp-custom", VerifiedContentId: "sha256:" + sha, EntrySha256: sha}
 	// Directory bundle containing LICENSE + custom/pitch_v2.onnx -> admitted!
 	if _, reason := driver.ProjectModelAssetBinding(ModelAssetBindingInput{
 		RecipeID: BasicPitchRecipeID, Requirement: reqs[0], Binding: binding,
@@ -580,7 +613,11 @@ func TestBasicPitchAdmitsUniqueONNXInDirectoryAndRejectsAmbiguousBundles(t *test
 				},
 			},
 			Request: &runtimev1.MusicTranscribeScenarioSpec{
-				SourceAudio:      &runtimev1.MusicAudioInput{ArtifactId: "audio-1"},
+				Inputs: []*runtimev1.MediaInputItem{{
+					Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+					MediaKind: runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+					Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "audio-1"}},
+				}},
 				RequestedParts:   []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS},
 				RequestedFormats: []runtimev1.MusicTranscriptionFormat{runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_MIDI},
 			},

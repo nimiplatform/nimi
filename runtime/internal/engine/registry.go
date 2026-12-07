@@ -30,11 +30,13 @@ type RegistryEntry struct {
 	BinaryPath           string                        `json:"binary_path"`
 	SHA256               string                        `json:"sha256,omitempty"`
 	ExecutionSHA256      string                        `json:"execution_sha256,omitempty"`
-	BinarySHA256         string                        `json:"binary_sha256,omitempty"`
-	AudioCppFileSHA256   map[string]string             `json:"audio_cpp_file_sha256,omitempty"`
-	PackageFileSHA256    map[string]string             `json:"package_file_sha256,omitempty"`
-	SherpaFileSHA256     map[string]string             `json:"sherpa_file_sha256,omitempty"`
-	SherpaFileIdentities map[string]SherpaFileIdentity `json:"sherpa_file_identities,omitempty"`
+	BinarySHA256           string                        `json:"binary_sha256,omitempty"`
+	AudioCppFileSHA256     map[string]string             `json:"audio_cpp_file_sha256,omitempty"`
+	AudioCppFileIdentities map[string]SherpaFileIdentity `json:"audio_cpp_file_identities,omitempty"`
+	PackageFileSHA256      map[string]string             `json:"package_file_sha256,omitempty"`
+	PackageFileIdentities  map[string]SherpaFileIdentity `json:"package_file_identities,omitempty"`
+	SherpaFileSHA256       map[string]string             `json:"sherpa_file_sha256,omitempty"`
+	SherpaFileIdentities   map[string]SherpaFileIdentity `json:"sherpa_file_identities,omitempty"`
 	Platform             string                        `json:"platform"`
 	AssetName            string                        `json:"asset_name,omitempty"`
 	AcceleratorPlane     string                        `json:"accelerator_plane,omitempty"`
@@ -46,10 +48,19 @@ type Registry struct {
 	mu              sync.RWMutex
 	path            string
 	root            string
+	diskStamp       registryFileStamp
 	entries         map[string]*RegistryEntry // key: "engine/version"
-	pendingRebases  map[string]struct{}
 	conflictEntries map[string][]*RegistryEntry
 	loadConflict    string
+}
+
+type registryFileStamp struct {
+	known           bool
+	exists          bool
+	volume          uint64
+	index           uint64
+	size            int64
+	modTimeUnixNano int64
 }
 
 type RegistryConflict struct {
@@ -63,36 +74,68 @@ func NewRegistry(dir string) (*Registry, error) {
 	return openRegistry(dir, filepath.Join(dir, "registry.json"))
 }
 
-func openRegistry(dir, path string) (*Registry, error) {
-	r := &Registry{
-		path:            path,
-		root:            filepath.Clean(dir),
+type registryDiskState struct {
+	entries         map[string]*RegistryEntry
+	conflictEntries map[string][]*RegistryEntry
+	loadConflict    string
+}
+
+func statRegistryFile(path string) registryFileStamp {
+	clean := filepath.Clean(strings.TrimSpace(path))
+	if clean == "" {
+		return registryFileStamp{}
+	}
+	info, err := os.Stat(clean)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return registryFileStamp{known: true, exists: false}
+		}
+		return registryFileStamp{}
+	}
+	stamp := registryFileStamp{
+		known:           true,
+		exists:          true,
+		size:            info.Size(),
+		modTimeUnixNano: info.ModTime().UnixNano(),
+	}
+	if info.Mode().IsRegular() && filepath.IsAbs(clean) {
+		if id, idErr := engineFileIdentityOf(clean); idErr == nil {
+			stamp.volume = id.volume
+			stamp.index = id.index
+			stamp.size = id.size
+			stamp.modTimeUnixNano = id.modTimeUnixNano
+		}
+	}
+	return stamp
+}
+
+func loadRegistryState(root, path string) (registryDiskState, error) {
+	state := registryDiskState{
 		entries:         make(map[string]*RegistryEntry),
-		pendingRebases:  make(map[string]struct{}),
 		conflictEntries: make(map[string][]*RegistryEntry),
 	}
 
 	data, err := os.ReadFile(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return r, nil
+			return state, nil
 		}
-		return nil, fmt.Errorf("read engine registry: %w", err)
+		return state, fmt.Errorf("read engine registry: %w", err)
 	}
 
 	if len(data) == 0 {
-		return r, nil
+		return state, nil
 	}
 
 	var entries []*RegistryEntry
 	if err := json.Unmarshal(data, &entries); err != nil {
-		r.loadConflict = "ENGINE_REGISTRY_DOCUMENT_INVALID"
-		return r, nil
+		state.loadConflict = "ENGINE_REGISTRY_DOCUMENT_INVALID"
+		return state, nil
 	}
 	grouped := make(map[string][]*RegistryEntry)
 	for _, e := range entries {
 		if e == nil {
-			r.loadConflict = "ENGINE_REGISTRY_ENTRY_INVALID"
+			state.loadConflict = "ENGINE_REGISTRY_ENTRY_INVALID"
 			continue
 		}
 		key := registryKey(e.Engine, e.Version)
@@ -100,28 +143,97 @@ func openRegistry(dir, path string) (*Registry, error) {
 	}
 	for key, candidates := range grouped {
 		if len(candidates) != 1 {
-			r.conflictEntries[key] = candidates
+			state.conflictEntries[key] = candidates
 			continue
 		}
 		e := cloneRegistryEntry(candidates[0])
-		resolved, changed, resolveErr := resolveRegistryBinaryPath(r.root, e)
+		resolved, resolveErr := resolveRegistryBinaryPath(root, e)
 		if resolveErr != nil {
-			r.conflictEntries[key] = candidates
+			state.conflictEntries[key] = candidates
 			continue
 		}
 		e.BinaryPath = resolved
-		if changed {
-			r.pendingRebases[key] = struct{}{}
-		}
-		r.entries[key] = e
+		state.entries[key] = e
 	}
-	return r, nil
+	return state, nil
+}
+
+func (r *Registry) applyDiskStateLocked(state registryDiskState, stamp registryFileStamp) {
+	r.entries = state.entries
+	r.conflictEntries = state.conflictEntries
+	r.loadConflict = state.loadConflict
+	r.diskStamp = stamp
+}
+
+func openRegistry(dir, path string) (*Registry, error) {
+	cleanRoot := filepath.Clean(dir)
+	unlock, err := acquireRegistrySharedFileLock(path)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
+	stamp := statRegistryFile(path)
+	state, err := loadRegistryState(cleanRoot, path)
+	if err != nil {
+		return nil, err
+	}
+	return &Registry{
+		path:            path,
+		root:            cleanRoot,
+		diskStamp:       stamp,
+		entries:         state.entries,
+		conflictEntries: state.conflictEntries,
+		loadConflict:    state.loadConflict,
+	}, nil
+}
+
+// refreshIfChanged reloads registry.json under the shared cross-slot file lock
+// whenever another slot or process has created, removed, or replaced it on disk.
+func (r *Registry) refreshIfChanged() {
+	if r == nil {
+		return
+	}
+	r.mu.RLock()
+	path := r.path
+	currentStamp := r.diskStamp
+	r.mu.RUnlock()
+	if strings.TrimSpace(path) == "" {
+		return
+	}
+	observed := statRegistryFile(path)
+	if observed.known && currentStamp.known && observed == currentStamp {
+		return
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if strings.TrimSpace(r.path) == "" {
+		return
+	}
+	observed = statRegistryFile(r.path)
+	if observed.known && r.diskStamp.known && observed == r.diskStamp {
+		return
+	}
+	unlock, err := acquireRegistrySharedFileLock(r.path)
+	if err != nil {
+		return
+	}
+	defer unlock()
+
+	stamp := statRegistryFile(r.path)
+	state, err := loadRegistryState(r.root, r.path)
+	if err != nil {
+		return
+	}
+	r.applyDiskStateLocked(state, stamp)
 }
 
 func (r *Registry) Conflicts() []RegistryConflict {
 	if r == nil {
 		return nil
 	}
+	r.refreshIfChanged()
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	result := make([]RegistryConflict, 0, len(r.conflictEntries)+1)
@@ -135,45 +247,16 @@ func (r *Registry) Conflicts() []RegistryConflict {
 	return result
 }
 
-// commitPendingRebases persists loader-resolved legacy locators only from the
-// Check & Sync owner pass. The returned keys remain available for explicit
-// change=rebased reporting even after the durable write succeeds.
-func (r *Registry) commitPendingRebases() (map[string]struct{}, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	pending := make(map[string]struct{}, len(r.pendingRebases))
-	for key := range r.pendingRebases {
-		pending[key] = struct{}{}
-	}
-	if len(pending) == 0 {
-		return pending, nil
-	}
-	if err := r.persist(); err != nil {
-		return pending, err
-	}
-	r.pendingRebases = make(map[string]struct{})
-	return pending, nil
-}
-
 // Get returns the registry entry for the given engine and version, or nil.
 func (r *Registry) Get(engine EngineKind, version string) *RegistryEntry {
+	if r == nil {
+		return nil
+	}
+	r.refreshIfChanged()
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	key := registryKey(engine, version)
-	if _, pending := r.pendingRebases[key]; pending {
-		return nil
-	}
 	return cloneRegistryEntry(r.entries[key])
-}
-
-func (r *Registry) PendingRebase(engine EngineKind, version string) bool {
-	if r == nil {
-		return false
-	}
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	_, pending := r.pendingRebases[registryKey(engine, version)]
-	return pending
 }
 
 // ConflictReason reports an owner-scoped registry conflict without collapsing
@@ -183,6 +266,7 @@ func (r *Registry) ConflictReason(engine EngineKind, version string) string {
 	if r == nil {
 		return "ENGINE_REGISTRY_UNAVAILABLE"
 	}
+	r.refreshIfChanged()
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	if r.loadConflict != "" {
@@ -198,38 +282,43 @@ func (r *Registry) ConflictReason(engine EngineKind, version string) string {
 func (r *Registry) Put(entry *RegistryEntry) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if len(r.pendingRebases) > 0 {
-		return errors.New("engine registry requires Check & Sync reconciliation before mutation")
-	}
-	if r.loadConflict != "" {
-		return errors.New("engine registry document requires owner reconciliation")
-	}
 
 	cloned := cloneRegistryEntry(entry)
 	if cloned == nil {
 		return errors.New("engine registry entry is required")
 	}
-	if _, conflict := r.conflictEntries[registryKey(cloned.Engine, cloned.Version)]; conflict {
-		return errors.New("engine registry identity requires owner reconciliation")
-	}
 	if strings.TrimSpace(cloned.BinaryPath) != "" {
-		resolved, changed, err := resolveRegistryBinaryPath(r.root, cloned)
-		if err != nil || !filepath.IsAbs(resolved) || changed {
+		resolved, err := resolveRegistryBinaryPath(r.root, cloned)
+		if err != nil || !filepath.IsAbs(resolved) {
 			return fmt.Errorf("engine registry binary must match its owner identity and fixed environments layout")
 		}
 		cloned.BinaryPath = resolved
 	}
-	key := registryKey(cloned.Engine, cloned.Version)
-	previous, existed := r.entries[key]
-	r.entries[key] = cloned
-	if err := r.persist(); err != nil {
-		if existed {
-			r.entries[key] = previous
-		} else {
-			delete(r.entries, key)
-		}
+
+	unlock, err := acquireRegistryFileLock(r.path)
+	if err != nil {
 		return err
 	}
+	defer unlock()
+
+	state, err := loadRegistryState(r.root, r.path)
+	if err != nil {
+		return err
+	}
+	if state.loadConflict != "" {
+		r.applyDiskStateLocked(state, statRegistryFile(r.path))
+		return errors.New("engine registry document requires owner reconciliation")
+	}
+	key := registryKey(cloned.Engine, cloned.Version)
+	if _, conflict := state.conflictEntries[key]; conflict {
+		r.applyDiskStateLocked(state, statRegistryFile(r.path))
+		return errors.New("engine registry identity requires owner reconciliation")
+	}
+	state.entries[key] = cloned
+	if err := persistRegistryState(r.root, r.path, state); err != nil {
+		return err
+	}
+	r.applyDiskStateLocked(state, statRegistryFile(r.path))
 	return nil
 }
 
@@ -237,30 +326,40 @@ func (r *Registry) Put(entry *RegistryEntry) error {
 func (r *Registry) Remove(engine EngineKind, version string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if len(r.pendingRebases) > 0 {
-		return errors.New("engine registry requires Check & Sync reconciliation before mutation")
-	}
-	if r.loadConflict != "" {
-		return errors.New("engine registry document requires owner reconciliation")
-	}
-	if _, conflict := r.conflictEntries[registryKey(engine, version)]; conflict {
-		return errors.New("engine registry identity requires owner reconciliation")
-	}
 
-	key := registryKey(engine, version)
-	previous, existed := r.entries[key]
-	delete(r.entries, key)
-	if err := r.persist(); err != nil {
-		if existed {
-			r.entries[key] = previous
-		}
+	unlock, err := acquireRegistryFileLock(r.path)
+	if err != nil {
 		return err
 	}
+	defer unlock()
+
+	state, err := loadRegistryState(r.root, r.path)
+	if err != nil {
+		return err
+	}
+	if state.loadConflict != "" {
+		r.applyDiskStateLocked(state, statRegistryFile(r.path))
+		return errors.New("engine registry document requires owner reconciliation")
+	}
+	key := registryKey(engine, version)
+	if _, conflict := state.conflictEntries[key]; conflict {
+		r.applyDiskStateLocked(state, statRegistryFile(r.path))
+		return errors.New("engine registry identity requires owner reconciliation")
+	}
+	delete(state.entries, key)
+	if err := persistRegistryState(r.root, r.path, state); err != nil {
+		return err
+	}
+	r.applyDiskStateLocked(state, statRegistryFile(r.path))
 	return nil
 }
 
 // List returns all registry entries.
 func (r *Registry) List() []*RegistryEntry {
+	if r == nil {
+		return nil
+	}
+	r.refreshIfChanged()
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
@@ -282,10 +381,22 @@ func cloneRegistryEntry(entry *RegistryEntry) *RegistryEntry {
 			cloned.AudioCppFileSHA256[name] = digest
 		}
 	}
+	if entry.AudioCppFileIdentities != nil {
+		cloned.AudioCppFileIdentities = make(map[string]SherpaFileIdentity, len(entry.AudioCppFileIdentities))
+		for name, identity := range entry.AudioCppFileIdentities {
+			cloned.AudioCppFileIdentities[name] = identity
+		}
+	}
 	if entry.PackageFileSHA256 != nil {
 		cloned.PackageFileSHA256 = make(map[string]string, len(entry.PackageFileSHA256))
 		for name, digest := range entry.PackageFileSHA256 {
 			cloned.PackageFileSHA256[name] = digest
+		}
+	}
+	if entry.PackageFileIdentities != nil {
+		cloned.PackageFileIdentities = make(map[string]SherpaFileIdentity, len(entry.PackageFileIdentities))
+		for name, identity := range entry.PackageFileIdentities {
+			cloned.PackageFileIdentities[name] = identity
 		}
 	}
 	if entry.SherpaFileSHA256 != nil {
@@ -303,15 +414,21 @@ func cloneRegistryEntry(entry *RegistryEntry) *RegistryEntry {
 	return &cloned
 }
 
-func (r *Registry) persist() error {
-	if r.loadConflict != "" {
+func persistRegistryState(root, path string, state registryDiskState) error {
+	if state.loadConflict != "" {
 		return errors.New("engine registry document requires owner reconciliation")
 	}
-	entries := make([]*RegistryEntry, 0, len(r.entries))
-	for _, e := range r.entries {
+	keys := make([]string, 0, len(state.entries))
+	for key := range state.entries {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	entries := make([]*RegistryEntry, 0, len(state.entries))
+	for _, key := range keys {
+		e := state.entries[key]
 		cloned := cloneRegistryEntry(e)
 		if strings.TrimSpace(cloned.BinaryPath) != "" {
-			relative, err := filepath.Rel(r.root, cloned.BinaryPath)
+			relative, err := filepath.Rel(root, cloned.BinaryPath)
 			if err != nil || filepath.IsAbs(relative) || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 				return fmt.Errorf("engine registry binary escaped environments root")
 			}
@@ -319,8 +436,13 @@ func (r *Registry) persist() error {
 		}
 		entries = append(entries, cloned)
 	}
-	for _, conflicts := range r.conflictEntries {
-		for _, entry := range conflicts {
+	conflictKeys := make([]string, 0, len(state.conflictEntries))
+	for key := range state.conflictEntries {
+		conflictKeys = append(conflictKeys, key)
+	}
+	sort.Strings(conflictKeys)
+	for _, key := range conflictKeys {
+		for _, entry := range state.conflictEntries[key] {
 			entries = append(entries, cloneRegistryEntry(entry))
 		}
 	}
@@ -330,59 +452,81 @@ func (r *Registry) persist() error {
 		return fmt.Errorf("marshal engine registry: %w", err)
 	}
 
-	if err := os.MkdirAll(filepath.Dir(r.path), 0o755); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("create engine registry directory: %w", err)
 	}
-	if err := ensureSharedOwnedDirMode(filepath.Dir(r.path)); err != nil {
+	if err := ensureSharedOwnedDirMode(dir); err != nil {
 		return fmt.Errorf("prepare engine registry directory: %w", err)
 	}
 
-	tmpPath := r.path + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
+	tmpFile, err := os.CreateTemp(dir, ".registry-*.tmp")
+	if err != nil {
+		return fmt.Errorf("create engine registry temp: %w", err)
+	}
+	tmpPath := tmpFile.Name()
+	cleanupTmp := true
+	defer func() {
+		if cleanupTmp {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if _, err := tmpFile.Write(data); err != nil {
+		_ = tmpFile.Close()
 		return fmt.Errorf("write engine registry temp: %w", err)
 	}
-	if err := os.Chmod(tmpPath, 0o644); err != nil {
-		_ = os.Remove(tmpPath)
+	if err := tmpFile.Chmod(0o644); err != nil {
+		_ = tmpFile.Close()
 		return fmt.Errorf("prepare shared engine registry: %w", err)
 	}
-	if err := os.Rename(tmpPath, r.path); err != nil {
-		_ = os.Remove(tmpPath)
+	if err := tmpFile.Sync(); err != nil {
+		_ = tmpFile.Close()
+		return fmt.Errorf("sync engine registry temp: %w", err)
+	}
+	if err := tmpFile.Close(); err != nil {
+		return fmt.Errorf("close engine registry temp: %w", err)
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
 		return fmt.Errorf("rename engine registry: %w", err)
 	}
+	cleanupTmp = false
 	return nil
 }
 
-func resolveRegistryBinaryPath(root string, entry *RegistryEntry) (string, bool, error) {
+func resolveRegistryBinaryPath(root string, entry *RegistryEntry) (string, error) {
 	root = filepath.Clean(strings.TrimSpace(root))
 	if entry == nil {
-		return "", false, errors.New("engine registry entry is required")
+		return "", errors.New("engine registry entry is required")
 	}
 	expected, known, err := registryBinaryPathForOwnerIdentity(root, entry.Engine, entry.Version)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	value := strings.TrimSpace(entry.BinaryPath)
 	if !known {
 		if value == "" {
-			return "", false, nil
+			return "", nil
 		}
-		// Registry identities without an owner-defined layout are retained as
-		// inventory intent, but their private path cannot be reinterpreted.
-		return "", true, nil
+		return "", errors.New("engine registry binary locator is invalid")
 	}
 	if value == "" {
-		return expected, true, nil
+		return expected, nil
 	}
 	if !filepath.IsAbs(value) {
 		cleaned := filepath.Clean(filepath.FromSlash(value))
 		if cleaned == "." || cleaned == ".." || filepath.IsAbs(cleaned) || strings.HasPrefix(cleaned, ".."+string(filepath.Separator)) {
-			return "", false, errors.New("engine registry binary locator is invalid")
+			return "", errors.New("engine registry binary locator is invalid")
 		}
 		resolved := filepath.Join(root, cleaned)
-		return expected, !sameManagedPath(resolved, expected), nil
+		if !sameManagedPath(resolved, expected) {
+			return "", errors.New("engine registry binary locator does not match owner identity")
+		}
+		return expected, nil
 	}
-	cleaned := filepath.Clean(value)
-	return expected, !sameManagedPath(cleaned, expected), nil
+	if !sameManagedPath(filepath.Clean(value), expected) {
+		return "", errors.New("engine registry binary locator does not match owner identity")
+	}
+	return expected, nil
 }
 
 func registryBinaryPathForOwnerIdentity(root string, kind EngineKind, version string) (string, bool, error) {
@@ -570,6 +714,10 @@ func computeLlamaLoaderBundleHashes(dir string, binaryName string) (binarySHA st
 }
 
 func verifyLlamaLoaderBundleWithCache(cache *llamaLoaderBundleCache, binaryPath string, expectedBinarySHA256 string, expectedExecutionSHA256 string) error {
+	return verifyLlamaLoaderBundleWithMode(cache, binaryPath, expectedBinarySHA256, expectedExecutionSHA256, false)
+}
+
+func verifyLlamaLoaderBundleWithMode(cache *llamaLoaderBundleCache, binaryPath string, expectedBinarySHA256 string, expectedExecutionSHA256 string, forceFullHash bool) error {
 	cleanBinary := filepath.Clean(strings.TrimSpace(binaryPath))
 	dir := filepath.Dir(cleanBinary)
 	binaryName := filepath.Base(cleanBinary)
@@ -599,8 +747,10 @@ func verifyLlamaLoaderBundleWithCache(cache *llamaLoaderBundleCache, binaryPath 
 		cache.delete(dir)
 		return snapErr
 	}
-	if proof, ok := cache.get(dir); ok && proof.snapshot == beforeSnap && proof.binarySHA256 == expectedBin && proof.executionSHA256 == expectedExec {
-		return nil
+	if !forceFullHash {
+		if proof, ok := cache.get(dir); ok && proof.snapshot == beforeSnap && proof.binarySHA256 == expectedBin && proof.executionSHA256 == expectedExec {
+			return nil
+		}
 	}
 
 	cache.recordHash()
@@ -635,10 +785,18 @@ func verifyLlamaLoaderBundleWithCache(cache *llamaLoaderBundleCache, binaryPath 
 }
 
 func verifyLlamaRegistryEntryForCurrentHost(entry *RegistryEntry, preferredAssetName string) error {
-	return verifyLlamaRegistryEntryWithCache(nil, entry, preferredAssetName)
+	return verifyLlamaRegistryEntryWithMode(nil, entry, preferredAssetName, true)
 }
 
 func verifyLlamaRegistryEntryWithCache(cache *llamaLoaderBundleCache, entry *RegistryEntry, preferredAssetName string) error {
+	return verifyLlamaRegistryEntryWithMode(cache, entry, preferredAssetName, false)
+}
+
+func verifyLlamaRegistryEntryStrict(cache *llamaLoaderBundleCache, entry *RegistryEntry, preferredAssetName string) error {
+	return verifyLlamaRegistryEntryWithMode(cache, entry, preferredAssetName, true)
+}
+
+func verifyLlamaRegistryEntryWithMode(cache *llamaLoaderBundleCache, entry *RegistryEntry, preferredAssetName string, forceFullHash bool) error {
 	if entry == nil || entry.Engine != EngineLlama || strings.TrimSpace(entry.Version) == "" {
 		return errors.New("llama registry owner identity is incomplete")
 	}
@@ -670,7 +828,7 @@ func verifyLlamaRegistryEntryWithCache(cache *llamaLoaderBundleCache, entry *Reg
 		expectedExec = strings.ToLower(strings.TrimSpace(asset.ExecutionSHA256))
 	}
 	if expectedExec != "" {
-		return verifyLlamaLoaderBundleWithCache(cache, entry.BinaryPath, digest, expectedExec)
+		return verifyLlamaLoaderBundleWithMode(cache, entry.BinaryPath, digest, expectedExec, forceFullHash)
 	}
 	info, err := os.Lstat(strings.TrimSpace(entry.BinaryPath))
 	if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {

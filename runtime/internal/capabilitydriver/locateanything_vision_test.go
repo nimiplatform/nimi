@@ -23,7 +23,7 @@ func TestLocateMLXModelContractRejectsCheckpointCodeSelection(t *testing.T) {
 	entry := ModelAssetFileFact{RelativePath: "model.safetensors", SizeBytes: 6, FormatProbe: probe}
 	input := ModelAssetBindingInput{
 		RecipeID: LocateAnythingRecipeID, Requirement: requirements[0], Entry: entry,
-		Binding: &runtimev1.ModelAssetExactBinding{RequirementId: LocateAnythingModelSlot, ModelAssetId: "imported-locate", VerifiedContentId: "sha256:" + digest, EntrySha256: digest},
+		Binding: &ModelAssetExactBinding{RequirementId: LocateAnythingModelSlot, ModelAssetId: "imported-locate", VerifiedContentId: "sha256:" + digest, EntrySha256: digest},
 		Files: []ModelAssetFileFact{
 			entry,
 			{RelativePath: "config.json", SizeBytes: 1},

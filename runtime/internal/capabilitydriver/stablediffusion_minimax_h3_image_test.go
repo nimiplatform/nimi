@@ -18,7 +18,7 @@ func TestMiniMaxH3ImageModelContracts(t *testing.T) {
 	}
 	project := func(index int, path string, probe []byte) ModelAssetBindingProjection {
 		t.Helper()
-		binding := &runtimev1.ModelAssetExactBinding{
+		binding := &ModelAssetExactBinding{
 			RequirementId: requirements[index].GetRequirementId(), ModelAssetId: "test-asset",
 			VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("a", 64),
 		}

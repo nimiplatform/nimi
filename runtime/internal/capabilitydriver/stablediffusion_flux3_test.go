@@ -16,7 +16,7 @@ func TestFlux3KleinModelContractsRejectBaseAndWrongEncoder(t *testing.T) {
 		t.Fatal(reason, requirements)
 	}
 	project := func(index int, probe []byte) runtimev1.LocalCapabilityReason {
-		_, why := projectLlamaBindingForTest(driver, ModelAssetBindingInput{RecipeID: StableDiffusionFlux3KleinRecipeID, Requirement: requirements[index], Binding: &runtimev1.ModelAssetExactBinding{RequirementId: requirements[index].RequirementId, ModelAssetId: "asset", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("a", 64)}, Entry: ModelAssetFileFact{RelativePath: "model.gguf", SizeBytes: 1 << 30, FormatProbe: probe}})
+		_, why := projectLlamaBindingForTest(driver, ModelAssetBindingInput{RecipeID: StableDiffusionFlux3KleinRecipeID, Requirement: requirements[index], Binding: &ModelAssetExactBinding{RequirementId: requirements[index].RequirementId, ModelAssetId: "asset", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("a", 64)}, Entry: ModelAssetFileFact{RelativePath: "model.gguf", SizeBytes: 1 << 30, FormatProbe: probe}})
 		return why
 	}
 	shapes := map[string][]uint64{

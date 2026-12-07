@@ -61,7 +61,7 @@ func TestHeldModelInstallPlanPreservesCatalogTotalSize(t *testing.T) {
 	const totalSizeBytes int64 = 9_876_543_210
 	const sourceProvenance = "upstream/model converted by exact-owner"
 	svc.mu.Lock()
-	svc.catalog = []*runtimev1.LocalCatalogModelDescriptor{{
+	svc.catalog = []*localCatalogModelDescriptor{{
 		ItemId:           "catalog.total-size",
 		Source:           "verified",
 		TemplateId:       "local.total-size",

@@ -330,37 +330,42 @@ func readyProductControlForReplacementTest(t *testing.T, service *Service, root 
 	return ready
 }
 
-func TestRuntimeProductControlInitializesLegacyRootActivationWithoutReadingRoot(t *testing.T) {
+func TestRuntimeProductControlRejectsLegacySchemaVersionAndIsIdempotentOnV2(t *testing.T) {
 	home := setProductControlHomeForTest(t)
 	service := newTestService(t)
-	root := filepath.Join(home, "legacy-activation-root")
+	root := filepath.Join(home, "v2-activation-root")
 	ready := readyProductControlForReplacementTest(t, service, root)
-	path, err := service.productControlRecordPath()
-	if err != nil {
-		t.Fatal(err)
-	}
-	record := *ready.Record
-	dataRoot := *record.DataRoot
-	dataRoot.RootActivationID = ""
-	record.DataRoot = &dataRoot
-	record.SchemaVersion = productControlLegacySchemaVersion
-	if err := writeProductControlRecord(path, &record); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.RemoveAll(root); err != nil {
-		t.Fatal(err)
-	}
 
+	// Calling InitializeProductControlRootActivation on an existing v2 record is idempotent.
 	response, err := service.InitializeProductControlRootActivation(
 		context.Background(),
 		&runtimev1.InitializeProductControlRootActivationRequest{},
 	)
 	initialized := decodeProductControlProjectionForTest(t, mustProductControlForTest(t, response, err))
-	if initialized.Record == nil || initialized.Record.SchemaVersion != productControlSchemaVersion || initialized.Record.DataRoot == nil || initialized.Record.DataRoot.RootActivationID == "" {
-		t.Fatalf("initialized legacy projection = %+v", initialized)
+	if initialized.Record == nil || initialized.Record.SchemaVersion != productControlSchemaVersion ||
+		initialized.Record.DataRoot == nil || initialized.Record.DataRoot.RootActivationID != ready.Record.DataRoot.RootActivationID {
+		t.Fatalf("v2 idempotent initialization = %+v", initialized)
 	}
-	if initialized.Record.DataRoot.Path != root || initialized.Record.InstallID != ready.Record.InstallID || !initialized.Record.FirstRun.Completed {
-		t.Fatalf("legacy initialization changed canonical truth: %+v", initialized.Record)
+
+	// Legacy schemaVersion=1 records are strictly rejected after pre-release migration removal.
+	path, err := service.productControlRecordPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyJSON := `{"schemaVersion":1,"installId":"inst-legacy","productVersion":"0.1.0","state":"ready_for_use","dataRoot":{"path":` +
+		`"` + filepath.ToSlash(root) + `","status":"ready","selectedAt":"2026-01-01T00:00:00Z","verifiedAt":"2026-01-01T00:00:00Z","selectedAtUnixMs":1,"verifiedAtUnixMs":1},` +
+		`"firstRun":{"completed":true,"completedAt":"2026-01-01T00:00:00Z"},"pointers":{"factoryProfileIndex":null},"repair":{"required":false,"reason":null}}`
+	if err := os.WriteFile(path, []byte(legacyJSON), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readProductControlRecord(path); err == nil {
+		t.Fatal("expected legacy schemaVersion=1 record to be rejected")
+	}
+	if _, err := service.InitializeProductControlRootActivation(
+		context.Background(),
+		&runtimev1.InitializeProductControlRootActivationRequest{},
+	); err == nil {
+		t.Fatal("expected InitializeProductControlRootActivation to reject legacy schemaVersion=1")
 	}
 }
 

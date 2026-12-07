@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
@@ -150,11 +149,15 @@ func TestCUDAOnlyImageRecipeSlotsRemainVisibleAsUnsupportedOnAppleSilicon(t *tes
 		Gpu: &runtimev1.LocalGpuProfile{Available: true, Vendor: "Apple", TotalVramBytes: 128 << 30, MemoryModel: runtimev1.GpuMemoryModel_GPU_MEMORY_MODEL_UNIFIED},
 	}
 	for _, recipeID := range []string{"ideogram4", "qwen-image", "qwen-image-edit-2511"} {
-		recipe, ok := svc.localProviderCatalog.LoadoutRecipe(recipeID)
+		recipe, _, ok := svc.capabilityDrivers.ResolveRecipe(recipeID)
 		if !ok {
 			t.Fatalf("recipe %q missing", recipeID)
 		}
-		for _, slot := range recipe.SlotMetadata {
+		slotRec, ok := svc.localProviderCatalog.SlotRecommendation(recipeID)
+		if !ok {
+			t.Fatalf("slot recommendation %q missing", recipeID)
+		}
+		for _, slot := range slotRec.Slots {
 			ranked := svc.localProviderCatalog.RankVariantsForHost(slot.RecommendedVariantIDs, host)
 			offers, err := svc.projectRecipeSlotOffers(slot.RecommendedVariantIDs, host, nil)
 			if err != nil {
@@ -173,11 +176,10 @@ func TestCUDAOnlyImageRecipeSlotsRemainVisibleAsUnsupportedOnAppleSilicon(t *tes
 		if err != nil {
 			t.Fatal(err)
 		}
-		identity := capabilitydriver.Identity{ImplementationID: recipe.ImplementationID, DriverID: recipe.DriverID, DriverDialect: recipe.DriverDialect}
 		_, requirements, implementationFeatures, err := svc.projectRecipe(
 			recipe.RecipeID,
 			recipe.CapabilityContract,
-			identity.Proto(),
+			recipe.Identity.Proto(),
 			options,
 			normalizeStableStringSet(recipe.SupportedFeatures),
 		)
@@ -186,7 +188,6 @@ func TestCUDAOnlyImageRecipeSlotsRemainVisibleAsUnsupportedOnAppleSilicon(t *tes
 		}
 		projected, err := svc.projectLoadoutRecipeDescriptor(
 			recipe,
-			svc.projectHostRecommendedLoadoutRecipe(recipe, host),
 			requirements,
 			implementationFeatures,
 			host,

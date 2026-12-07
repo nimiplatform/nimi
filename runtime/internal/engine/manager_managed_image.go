@@ -152,7 +152,7 @@ func managedImageBackendInstallSource(spec managedImageBackendPackageSpec) strin
 }
 
 func (m *Manager) startManagedImageBackend(ctx context.Context, cfg EngineConfig) error {
-	cfg.SupervisedRoot = m.baseDir
+	cfg.SupervisedRoot = m.supervisedStateRoot()
 	m.mu.Lock()
 	existing, ok := m.supervisors[engineManagedImageBackend]
 	if m.starting[engineManagedImageBackend] {

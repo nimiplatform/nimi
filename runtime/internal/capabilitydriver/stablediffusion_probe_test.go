@@ -10,12 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
-func sdProbeRequirementForTest(t testing.TB, driver RecipeDriver, recipe, slot string) *runtimev1.LocalCapabilityRequirement {
+func sdProbeRequirementForTest(t testing.TB, driver RecipeDriver, recipe, slot string) *LocalCapabilityRequirement {
 	t.Helper()
 	features, reason := driver.ImplementationSupportedFeatures(recipe)
 	if reason != success {
@@ -37,7 +35,7 @@ func sdProbeRequirementForTest(t testing.TB, driver RecipeDriver, recipe, slot s
 func sdProbeInputForTest(t testing.TB, driver RecipeDriver, recipe, slot, format string, size int64) ModelAssetBindingInput {
 	requirement := sdProbeRequirementForTest(t, driver, recipe, slot)
 	return ModelAssetBindingInput{RecipeID: recipe, Requirement: requirement,
-		Binding: &runtimev1.ModelAssetExactBinding{RequirementId: slot, ModelAssetId: "asset", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("a", 64)},
+		Binding: &ModelAssetExactBinding{RequirementId: slot, ModelAssetId: "asset", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("a", 64)},
 		Entry:   ModelAssetFileFact{RelativePath: "model." + format, SizeBytes: size}}
 }
 
@@ -116,7 +114,7 @@ func TestStableDiffusionProbeTopologyUsesExistingRecipeContract(t *testing.T) {
 			t.Fatalf("recipe=%s changed topology", recipe)
 		}
 		for i := range base {
-			if !proto.Equal(base[i], changed[i]) {
+			if !base[i].Equal(changed[i]) {
 				t.Fatalf("recipe=%s execution options changed model slot", recipe)
 			}
 		}
@@ -149,8 +147,8 @@ func TestStableDiffusionProbeKeepsActualRequirementAndBindingChecks(t *testing.T
 		"unverified-binding": func(value *ModelAssetBindingInput) { value.Binding.EntrySha256 = "" },
 	} {
 		value := input
-		value.Requirement = proto.Clone(input.Requirement).(*runtimev1.LocalCapabilityRequirement)
-		value.Binding = proto.Clone(input.Binding).(*runtimev1.ModelAssetExactBinding)
+		value.Requirement = input.Requirement.Clone()
+		value.Binding = input.Binding.Clone()
 		change(&value)
 		if _, reason := driver.ProjectModelAssetBinding(value); reason == success {
 			t.Fatalf("%s admitted", name)

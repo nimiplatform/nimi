@@ -18,7 +18,7 @@ func TestUpscaleRecipesKeepIndependentModelsAndCapabilities(t *testing.T) {
 			if reason != success || len(requirements) != 2 || requirements[0].RequirementId != UpscaleTransformerSlot || requirements[1].RequirementId != UpscaleVAESlot {
 				t.Fatal(recipe, reason, requirements)
 			}
-			if requirements[0].Policy != runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE || requirements[1].PreferredVerifiedContentId != "" {
+			if requirements[0].Policy != LocalCapabilityRequirementPolicySubstitutable || requirements[1].PreferredVerifiedContentId != "" {
 				t.Fatal("catalog recommendation became an execution content pin")
 			}
 		}

@@ -1,11 +1,14 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"math"
 	"os"
 	"path/filepath"
@@ -541,8 +544,160 @@ func TestQwenInstructionEditTransportUsesThreeSlotRecipeAndReferenceCarrier(t *t
 		t.Fatal(err)
 	}
 	if generateRequest.Mode != managedimagebackend.ImageRequestModeInstructionEdit || generateRequest.Src != "" || generateRequest.Mask != "" ||
-		!reflect.DeepEqual(generateRequest.ReferenceImage, sourceBytes) {
+		!reflect.DeepEqual(generateRequest.ReferenceImages, [][]byte{sourceBytes}) {
 		t.Fatalf("Qwen edit generate transport = %+v", generateRequest)
+	}
+}
+
+func TestImageGenerateRequestForwardsOrderedMultiRefMaskInitStrengthAndControlSeparately(t *testing.T) {
+	root := t.TempDir()
+	requirementIDs := []string{
+		capabilitydriver.StableDiffusionMainRequirementID,
+		capabilitydriver.StableDiffusionTextEncoderRequirementID,
+		capabilitydriver.StableDiffusionVAERequirementID,
+	}
+	bindings := make([]capabilitydriver.InvocationExactBinding, 0, len(requirementIDs))
+	for index, requirementID := range requirementIDs {
+		path := filepath.Join(root, fmt.Sprintf("qwen-multi-%d.bin", index))
+		payload := []byte(requirementID)
+		if err := os.WriteFile(path, payload, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		digestBytes := sha256.Sum256(payload)
+		digest := hex.EncodeToString(digestBytes[:])
+		bindings = append(bindings, capabilitydriver.InvocationExactBinding{
+			RequirementID: requirementID, ModelAssetID: fmt.Sprintf("qwen-multi-asset-%d", index), AbsolutePath: path,
+			VerifiedContentID: "sha256:" + digest, EntrySHA256: digest,
+		})
+	}
+	ref0 := []byte("ORDERED-REF-0-PORTRAIT")
+	ref1 := []byte("ORDERED-REF-1-GARMENT")
+	ref2 := []byte("ORDERED-REF-2-POSE")
+	initImg := []byte("ORDERED-INIT")
+	maskImg := []byte("ORDERED-MASK")
+
+	plan, err := (capabilitydriver.StableDiffusionImageDriver{}).PlanImageInvocation(capabilitydriver.ImageInvocationInput{
+		RecipeID:          capabilitydriver.StableDiffusionQwenImageEditRecipeID,
+		SupportedFeatures: []string{"input.image", "input.mask"},
+		ExactBindings:     bindings,
+		Request: &runtimev1.ImageGenerateScenarioSpec{
+			Prompt:         "compose portrait + garment + pose",
+			NegativePrompt: "blurry",
+			Strength:       proto.Float32(0.6),
+			N:              proto.Int32(2),
+			Seed:           proto.Int64(11),
+		},
+		Inputs: []capabilitydriver.ImageResolvedInput{
+			{Role: capabilitydriver.ImageResolvedInputRoleReference, SourceIdentity: "ref-0", ImageBytes: ref0},
+			{Role: capabilitydriver.ImageResolvedInputRoleReference, SourceIdentity: "ref-1", ImageBytes: ref1},
+			{Role: capabilitydriver.ImageResolvedInputRoleReference, SourceIdentity: "ref-2", ImageBytes: ref2},
+			{Role: capabilitydriver.ImageResolvedInputRoleInit, SourceIdentity: "init-0", ImageBytes: initImg},
+			{Role: capabilitydriver.ImageResolvedInputRoleMask, SourceIdentity: "mask-0", ImageBytes: maskImg},
+		},
+	})
+	if err != nil {
+		t.Fatalf("PlanImageInvocation(multi-ref): %v", err)
+	}
+	req, err := imageGenerateRequest("127.0.0.1:43210", managedimagebackend.ProtocolManagedWrapper, plan, 11)
+	if err != nil {
+		t.Fatalf("imageGenerateRequest(multi-ref): %v", err)
+	}
+	if req.Mode != managedimagebackend.ImageRequestModeInstructionEdit {
+		t.Fatalf("mode = %q, want instruction-edit", req.Mode)
+	}
+	if !reflect.DeepEqual(req.ReferenceImages, [][]byte{ref0, ref1, ref2}) {
+		t.Fatalf("ReferenceImages order/bytes = %q", req.ReferenceImages)
+	}
+	if len(req.ControlImages) != 0 {
+		t.Fatalf("unexpected ControlImages (%d)", len(req.ControlImages))
+	}
+	if !bytes.Equal(req.InitImage, initImg) || !bytes.Equal(req.MaskImage, maskImg) {
+		t.Fatalf("init/mask bytes = %q / %q", req.InitImage, req.MaskImage)
+	}
+	if req.Strength == nil || math.Abs(float64(*req.Strength)-0.6) > 1e-5 {
+		t.Fatalf("strength = %v, want 0.6", req.Strength)
+	}
+	if req.NegativePrompt != "blurry" {
+		t.Fatalf("negative_prompt = %q, want blurry", req.NegativePrompt)
+	}
+
+	// ControlNet request must carry bytes in ControlImages ONLY, never ReferenceImages.
+	sdxlMain := filepath.Join(root, "sdxl.safetensors")
+	sdxlCN := filepath.Join(root, "cn.safetensors")
+	for _, p := range []string{sdxlMain, sdxlCN} {
+		if err := os.WriteFile(p, []byte("weights"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sum := sha256.Sum256([]byte("weights"))
+	digest := hex.EncodeToString(sum[:])
+	var controlPNG bytes.Buffer
+	if err := png.Encode(&controlPNG, image.NewRGBA(image.Rect(0, 0, 64, 64))); err != nil {
+		t.Fatal(err)
+	}
+	controlPlan, err := (capabilitydriver.StableDiffusionImageDriver{}).PlanImageInvocation(capabilitydriver.ImageInvocationInput{
+		RecipeID:          capabilitydriver.StableDiffusionSDXLRecipeID,
+		SupportedFeatures: []string{"input.image"},
+		ExactBindings: []capabilitydriver.InvocationExactBinding{
+			{RequirementID: capabilitydriver.StableDiffusionMainRequirementID, ModelAssetID: "sdxl-main", AbsolutePath: sdxlMain, VerifiedContentID: "sha256:" + digest, EntrySHA256: digest},
+			{RequirementID: capabilitydriver.StableDiffusionControlNetRequirementID, ModelAssetID: "sdxl-cn", AbsolutePath: sdxlCN, VerifiedContentID: "sha256:" + digest, EntrySHA256: digest},
+		},
+		Request: &runtimev1.ImageGenerateScenarioSpec{
+			Prompt: "pose guided", Size: "64x64",
+			Inputs: []*runtimev1.MediaInputItem{{
+				Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_CONTROL,
+				MediaKind: runtimev1.MediaKind_MEDIA_KIND_IMAGE,
+				Attributes: &runtimev1.MediaInputAttributes{
+					ControlType: runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_OPENPOSE,
+					Strength:    proto.Float32(0.8),
+				},
+			}},
+		},
+		Inputs: []capabilitydriver.ImageResolvedInput{
+			{Role: capabilitydriver.ImageResolvedInputRoleControl, SourceIdentity: "ctrl-0", ImageBytes: controlPNG.Bytes()},
+		},
+	})
+	if err != nil {
+		t.Fatalf("PlanImageInvocation(control): %v", err)
+	}
+	controlReq, err := imageGenerateRequest("127.0.0.1:43210", managedimagebackend.ProtocolManagedWrapper, controlPlan, 42)
+	if err != nil {
+		t.Fatalf("imageGenerateRequest(control): %v", err)
+	}
+	if controlReq.Mode != managedimagebackend.ImageRequestModeControl ||
+		len(controlReq.ReferenceImages) != 0 ||
+		!reflect.DeepEqual(controlReq.ControlImages, [][]byte{controlPNG.Bytes()}) ||
+		controlReq.ControlType != "openpose" || math.Abs(float64(controlReq.ControlStrength)-0.8) > 1e-5 {
+		t.Fatalf("control transport confused reference vs control: %+v", controlReq)
+	}
+
+	// SDXL init_image + mask_image + strength routes to ImageRequestModeImageToImage with byte custody.
+	inpaintPlan, err := (capabilitydriver.StableDiffusionImageDriver{}).PlanImageInvocation(capabilitydriver.ImageInvocationInput{
+		RecipeID:          capabilitydriver.StableDiffusionSDXLRecipeID,
+		SupportedFeatures: []string{"input.mask"},
+		ExactBindings: []capabilitydriver.InvocationExactBinding{
+			{RequirementID: capabilitydriver.StableDiffusionMainRequirementID, ModelAssetID: "sdxl-main", AbsolutePath: sdxlMain, VerifiedContentID: "sha256:" + digest, EntrySHA256: digest},
+		},
+		Request: &runtimev1.ImageGenerateScenarioSpec{
+			Prompt: "inpaint", Size: "64x64", Strength: proto.Float32(0.45),
+		},
+		Inputs: []capabilitydriver.ImageResolvedInput{
+			{Role: capabilitydriver.ImageResolvedInputRoleInit, SourceIdentity: "init-sdxl", ImageBytes: initImg},
+			{Role: capabilitydriver.ImageResolvedInputRoleMask, SourceIdentity: "mask-sdxl", ImageBytes: maskImg},
+		},
+	})
+	if err != nil {
+		t.Fatalf("PlanImageInvocation(sdxl-inpaint): %v", err)
+	}
+	inpaintReq, err := imageGenerateRequest("127.0.0.1:43210", managedimagebackend.ProtocolManagedWrapper, inpaintPlan, 42)
+	if err != nil {
+		t.Fatalf("imageGenerateRequest(sdxl-inpaint): %v", err)
+	}
+	if inpaintReq.Mode != managedimagebackend.ImageRequestModeImageToImage ||
+		!bytes.Equal(inpaintReq.InitImage, initImg) || !bytes.Equal(inpaintReq.MaskImage, maskImg) ||
+		inpaintReq.Strength == nil || math.Abs(float64(*inpaintReq.Strength)-0.45) > 1e-5 ||
+		len(inpaintReq.ReferenceImages) != 0 || len(inpaintReq.ControlImages) != 0 {
+		t.Fatalf("sdxl inpaint transport = %+v", inpaintReq)
 	}
 }
 

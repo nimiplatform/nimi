@@ -26,6 +26,34 @@ const (
 
 type FasterWhisperSherpaDriver struct{}
 
+var (
+	_ RecipeCatalogDriver        = FasterWhisperSherpaDriver{}
+	_ CapabilityProfileProjector = FasterWhisperSherpaDriver{}
+)
+
+func (FasterWhisperSherpaDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != AudioTranscribeContract {
+		return nil
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           FasterWhisperSherpaRecipeID,
+		RecipeRevision:     "1",
+		Title:              "Whisper transcription with source-local speaker intervals",
+		CapabilityContract: AudioTranscribeContract,
+		Identity:           identity,
+		SlotDisplayLabels: map[string]string{
+			Qwen3ASRModelRequirementID:    "Whisper recognition model",
+			FasterWhisperVADRequirementID: "Voice activity detection model",
+			SpeechSegmenterSlot:           "Speaker segmentation model",
+			SpeechSpeakerEncoderSlot:      "Speaker representation encoder",
+		},
+	}}
+}
+
+func (FasterWhisperSherpaDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	return projectFasterWhisperProfile(ctx, FasterWhisperSherpaRecipeID, true, Qwen3ASRModelRequirementID, FasterWhisperVADRequirementID, SpeechSegmenterSlot, SpeechSpeakerEncoderSlot)
+}
+
 func (FasterWhisperSherpaDriver) RequiresVideoCodec(string, []string) bool {
 	return true
 }
@@ -39,10 +67,10 @@ func (FasterWhisperSherpaDriver) ImplementationSupportedFeatures(recipe string) 
 	}
 	return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
-func (driver FasterWhisperSherpaDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver FasterWhisperSherpaDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return driver.ProjectRecipe(input.RecipeID, input.PortableConfig, input.SupportedFeatures)
 }
-func (FasterWhisperSherpaDriver) ProjectRecipe(recipe string, options *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (FasterWhisperSherpaDriver) ProjectRecipe(recipe string, options *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if recipe != FasterWhisperSherpaRecipeID {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
@@ -52,7 +80,7 @@ func (FasterWhisperSherpaDriver) ProjectRecipe(recipe string, options *structpb.
 	}
 	for _, entry := range []struct{ id, role, label string }{{SpeechSegmenterSlot, "speech_speaker_segmenter", "Speaker segmentation model"}, {SpeechSpeakerEncoderSlot, "speaker_representation_encoder", "Speaker representation encoder"}} {
 		constraints, _ := structpb.NewStruct(map[string]any{"format": "onnx", "artifact_role": entry.role})
-		requirements = append(requirements, &runtimev1.LocalCapabilityRequirement{RequirementId: entry.id, DisplayLabel: entry.label, ResourceKind: "auxiliary", Role: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED, Policy: runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE, CompatibilityConstraints: constraints})
+		requirements = append(requirements, &LocalCapabilityRequirement{RequirementId: entry.id, DisplayLabel: entry.label, ResourceKind: "auxiliary", Role: LocalCapabilityRequirementRoleCompanion, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED, Policy: LocalCapabilityRequirementPolicySubstitutable, CompatibilityConstraints: constraints})
 	}
 	return requirements, reason
 }
@@ -129,7 +157,7 @@ func (driver FasterWhisperSherpaDriver) ProjectModelAssetBinding(input ModelAsse
 	}
 	return validatedModelAssetBindingProjection(input, ModelAssetDescriptor{Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_AUXILIARY, Engine: "speech", ArtifactRoles: []string{role}, FormatProbe: input.Entry.FormatProbe}, 0, driver.ValidateBinding)
 }
-func (FasterWhisperSherpaDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (FasterWhisperSherpaDriver) ValidateBinding(requirement *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	id := requirement.GetRequirementId()
 	if id == Qwen3ASRModelRequirementID || id == FasterWhisperVADRequirementID {
 		return (FasterWhisperDriver{}).ValidateBinding(requirement, binding, asset)
@@ -148,7 +176,7 @@ func (FasterWhisperSherpaDriver) ValidateBinding(requirement *runtimev1.LocalCap
 	}
 	return validateQwen3SpeechBinding(requirement, binding, asset, id, runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_AUXILIARY, role)
 }
-func (driver FasterWhisperSherpaDriver) ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (driver FasterWhisperSherpaDriver) ValidateCombination(requirements []*LocalCapabilityRequirement, bindings []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if len(requirements) != 4 || len(bindings) != 4 || len(assets) != 4 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_REQUIRED_BINDING_MISSING
 	}
@@ -159,7 +187,7 @@ func (driver FasterWhisperSherpaDriver) ValidateCombination(requirements []*runt
 			return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 		}
 		seen[id] = true
-		var matched *runtimev1.ModelAssetExactBinding
+		var matched *ModelAssetExactBinding
 		for _, binding := range bindings {
 			if binding.GetRequirementId() == id {
 				if matched != nil {

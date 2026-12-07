@@ -224,18 +224,18 @@ func verifyMacOSProductVideoLibrary(path, expectedSHA256 string) error {
 }
 
 func (e *darwinVideoEngine) Load(request VideoModelRequest) (bool, error) {
-	if request.RecipeID != "hyperflow-h3-flash" {
-		return false, videoError(VideoErrorEngineIncompatible, fmt.Errorf("video recipe %q is unavailable on Apple Silicon", request.RecipeID))
-	}
 	if err := validateVideoModelRecipe(request); err != nil {
 		return false, err
 	}
-	for label, path := range map[string]string{
+	paths := map[string]string{
 		"diffusion": request.DiffusionPath,
 		"encoder":   request.EncoderPath,
 		"video VAE": request.VideoVAEPath,
-		"audio VAE": request.AudioVAEPath,
-	} {
+	}
+	if request.AudioVAEPath != "" {
+		paths["audio VAE"] = request.AudioVAEPath
+	}
+	for label, path := range paths {
 		if !filepath.IsAbs(path) || filepath.Clean(path) != path || strings.ContainsRune(path, 0) {
 			return false, videoError(VideoErrorLoad, fmt.Errorf("%s model path is not canonical absolute", label))
 		}
@@ -267,13 +267,20 @@ func (e *darwinVideoEngine) Load(request VideoModelRequest) (bool, error) {
 	defer C.free(raw)
 	C.nimi_sd_ctx_init(&e.api, raw)
 	params := (*sdCtxParams)(raw)
-	for target, value := range map[*uintptr]string{
+	encoderTarget := &params.LLMPath
+	if isSilentFirstFrameConditioning(request.ConditioningMode) {
+		encoderTarget = &params.T5XXLPath
+	}
+	cPaths := map[*uintptr]string{
 		&params.DiffusionModelPath: request.DiffusionPath,
-		&params.LLMPath:            request.EncoderPath,
+		encoderTarget:              request.EncoderPath,
 		&params.VAEPath:            request.VideoVAEPath,
-		&params.AudioVAEPath:       request.AudioVAEPath,
 		&params.Backend:            "metal",
-	} {
+	}
+	if request.AudioVAEPath != "" {
+		cPaths[&params.AudioVAEPath] = request.AudioVAEPath
+	}
+	for target, value := range cPaths {
 		pointer := unsafe.Pointer(C.CString(value))
 		defer C.free(pointer)
 		*target = uintptr(pointer)
@@ -307,7 +314,8 @@ func (e *darwinVideoEngine) Generate(ctx context.Context, request VideoGenerateR
 	if e.ctx == nil {
 		return VideoCandidate{}, videoError(VideoErrorLoad, fmt.Errorf("stable-diffusion video context is not loaded"))
 	}
-	if !request.AudioRequired || (e.model.ConditioningMode == "ref2va-image") != (len(request.ReferenceImage) > 0) {
+	silent := isSilentFirstFrameConditioning(e.model.ConditioningMode)
+	if request.AudioRequired == silent || (e.model.ConditioningMode == "ref2va-image" || e.model.ConditioningMode == "wan22-first-image") != (len(request.ReferenceImage) > 0) {
 		return VideoCandidate{}, videoError(VideoErrorInference, fmt.Errorf("video conditioning payload does not match loaded route"))
 	}
 	if strings.ContainsRune(request.Prompt, 0) || strings.ContainsRune(request.NegativePrompt, 0) {
@@ -328,11 +336,13 @@ func (e *darwinVideoEngine) Generate(ctx context.Context, request VideoGenerateR
 	if err := applyVideoGenerateRecipe(params, e.model, e.convertToken); err != nil {
 		return VideoCandidate{}, err
 	}
-	sigmas := hyperFlowVideoSigmas()
-	sigmaBytes := C.CBytes(unsafe.Slice((*byte)(unsafe.Pointer(&sigmas[0])), int(unsafe.Sizeof(sigmas))))
-	defer C.free(sigmaBytes)
-	params.SampleParams.CustomSigmas = uintptr(sigmaBytes)
-	params.SampleParams.CustomSigmasCount = int32(len(sigmas))
+	if e.model.RecipeID == hyperFlowH3VideoRecipeID {
+		sigmas := hyperFlowVideoSigmas()
+		sigmaBytes := C.CBytes(unsafe.Slice((*byte)(unsafe.Pointer(&sigmas[0])), int(unsafe.Sizeof(sigmas))))
+		defer C.free(sigmaBytes)
+		params.SampleParams.CustomSigmas = uintptr(sigmaBytes)
+		params.SampleParams.CustomSigmasCount = int32(len(sigmas))
+	}
 
 	if len(request.ReferenceImage) > 0 {
 		reference, pixels, err := decodeFFIReferenceImage(request.ReferenceImage)
@@ -341,10 +351,14 @@ func (e *darwinVideoEngine) Generate(ctx context.Context, request VideoGenerateR
 		}
 		reference.Data = C.CBytes(pixels)
 		defer C.free(reference.Data)
-		ref := C.malloc(C.size_t(unsafe.Sizeof(reference)))
-		defer C.free(ref)
-		*(*sdImage)(ref) = reference
-		params.RefImages, params.RefImagesCount = uintptr(ref), 1
+		if silent {
+			params.InitImage = reference
+		} else {
+			ref := C.malloc(C.size_t(unsafe.Sizeof(reference)))
+			defer C.free(ref)
+			*(*sdImage)(ref) = reference
+			params.RefImages, params.RefImagesCount = uintptr(ref), 1
+		}
 	}
 
 	var handle cgo.Handle

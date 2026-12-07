@@ -1,0 +1,1094 @@
+# Canonical stable-diffusion.cpp engine primitives and curated recipe
+# descriptors (D-07, D-14).
+#
+# Curated image, video, and upscale recipes declare their verified structural
+# tensor/architecture contracts and project VerificationStateVerified when
+# bound to verified content. Generic primitives (`sdcpp.checkpoint.generic`
+# and `sdcpp.split.generic`) admit arbitrary well-formed standalone checkpoints
+# and split diffusion/encoder/VAE sets as VerificationStateUnverified without
+# requiring Go code changes.
+schema_version: 1
+
+image_recipes:
+  - recipe_id: sdxl
+    revision: "1"
+    title: "Stable Diffusion XL (SDXL)"
+    capability_contract: image.generate
+    implementation_id: local.image.generate.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp
+    driver_dialect: stable-diffusion.cpp/image-generate/v5
+    wire_dialect: sdcpp.diffusion
+    verified: true
+    is_checkpoint: true
+    model_family: sdxl
+    package_family: sdxl
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features:
+      - input.image
+      - input.mask
+    requires_input_image_feature: false
+    slot_display_labels:
+      main.diffusion: SDXL Base checkpoint
+      companion.controlnet: ControlNet Union ProMax
+    main_slot:
+      label: SDXL Base checkpoint
+      artifact_role: diffusion_model
+      formats: [safetensors]
+      tensor_contract: sdxl-base-checkpoint
+    controlnet_slot:
+      label: ControlNet Union ProMax
+      formats: [safetensors]
+      tensor_contract: sdxl-controlnet-union-promax
+    capabilities:
+      supports_reference_images: false
+      requires_reference_or_init: false
+      supports_init_image: true
+      supports_mask: true
+      supports_control: true
+      supports_negative_prompt: true
+      supports_strength: true
+      max_n: 1
+      dimension_alignment: 8
+    default_execution:
+      steps: 20
+      cfg_scale: 7
+      width: 1024
+      height: 1024
+      seed: 42
+      sampler: euler
+      scheduler: discrete
+      diffusion_flash_attention: true
+      offload_params_to_cpu: true
+
+  - recipe_id: flux1-schnell
+    revision: "1"
+    title: "FLUX.1 Schnell generation"
+    capability_contract: image.generate
+    implementation_id: local.image.generate.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp
+    driver_dialect: stable-diffusion.cpp/image-generate/v5
+    wire_dialect: sdcpp.diffusion
+    verified: true
+    is_checkpoint: false
+    model_family: flux
+    package_family: flux
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features: []
+    requires_input_image_feature: false
+    slot_display_labels:
+      main.diffusion: Diffusion model
+      companion.text-encoder: T5 XXL text encoder
+      companion.vae: VAE
+      companion.clip-l: CLIP-L text encoder
+    main_slot:
+      label: Diffusion model
+      artifact_role: diffusion_model
+      formats: [gguf]
+      gguf_architectures: [flux]
+      tensor_contract: flux1-schnell
+    text_encoder_slot:
+      label: T5 XXL text encoder
+      resource_kind: auxiliary
+      artifact_role: text_encoder
+      formats: [gguf]
+      compatible_families: [t5-v1_1-xxl]
+      gguf_architectures: [t5encoder]
+      tensor_contract: t5-v1_1-xxl-encoder
+    vae_slot:
+      label: VAE
+      formats: [safetensors]
+      compatible_families: [flux1-vae]
+      tensor_contract: flux1-vae-16ch
+    clip_l_slot:
+      label: CLIP-L text encoder
+      resource_kind: auxiliary
+      artifact_role: text_encoder
+      formats: [safetensors]
+      compatible_families: [clip-l]
+      tensor_contract: clip-l-768
+    capabilities:
+      supports_reference_images: false
+      requires_reference_or_init: false
+      supports_init_image: false
+      supports_mask: false
+      supports_control: false
+      supports_negative_prompt: false
+      supports_strength: false
+      max_n: 4
+      dimension_alignment: 8
+    default_execution:
+      steps: 4
+      cfg_scale: 1
+      width: 1024
+      height: 1024
+      seed: 42
+      sampler: euler
+      diffusion_flash_attention: true
+      offload_params_to_cpu: true
+
+  - recipe_id: flux3-klein
+    revision: "1"
+    title: "FLUX3 Klein generation and editing (Windows CUDA)"
+    capability_contract: image.generate
+    implementation_id: local.image.generate.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp
+    driver_dialect: stable-diffusion.cpp/image-generate/v5
+    wire_dialect: sdcpp.diffusion
+    verified: true
+    is_checkpoint: false
+    model_family: flux3
+    package_family: flux3
+    host_platforms:
+      - windows/amd64
+    supported_features:
+      - input.image
+      - input.mask
+    requires_input_image_feature: true
+    slot_display_labels:
+      main.diffusion: Distilled diffusion model
+      companion.text-encoder: Qwen3-VL 4B text encoder
+      companion.vae: FLUX2 VAE
+    main_slot:
+      label: Diffusion model
+      artifact_role: diffusion_model
+      formats: [gguf]
+      gguf_families: [flux3]
+      tensor_contract: flux3-klein
+    text_encoder_slot:
+      label: Text encoder
+      resource_kind: auxiliary
+      artifact_role: text_encoder
+      formats: [gguf]
+      compatible_families: [qwen-vl]
+      gguf_architectures: [qwen3vl]
+      tensor_contract: qwen3-vl-4b-encoder
+      probe_bytes: 8388608
+    vae_slot:
+      label: VAE
+      formats: [safetensors]
+      compatible_families: [flux2-vae]
+      tensor_contract: flux2-vae
+    capabilities:
+      supports_reference_images: true
+      requires_reference_or_init: false
+      supports_init_image: true
+      supports_mask: true
+      supports_control: false
+      supports_negative_prompt: false
+      supports_strength: true
+      max_n: 4
+      dimension_alignment: 8
+    default_execution:
+      steps: 16
+      cfg_scale: 1
+      width: 1024
+      height: 1024
+      seed: 42
+      sampler: euler
+      scheduler: discrete
+      flow_shift: 6.93
+      fixed_flow_shift: true
+      diffusion_flash_attention: true
+      offload_params_to_cpu: true
+
+  - recipe_id: z-image
+    revision: "1"
+    title: "Z-Image Turbo generation"
+    capability_contract: image.generate
+    implementation_id: local.image.generate.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp
+    driver_dialect: stable-diffusion.cpp/image-generate/v5
+    wire_dialect: sdcpp.diffusion
+    verified: true
+    is_checkpoint: false
+    model_family: z-image
+    package_family: z-image
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features: []
+    requires_input_image_feature: false
+    slot_display_labels:
+      main.diffusion: Diffusion model
+      companion.text-encoder: Text encoder
+      companion.vae: VAE
+    main_slot:
+      label: Diffusion model
+      artifact_role: diffusion_model
+      formats: [gguf]
+      gguf_families: [z-image]
+    text_encoder_slot:
+      label: Text encoder
+      resource_kind: auxiliary
+      artifact_role: text_encoder
+      formats: [gguf]
+      compatible_families: [qwen]
+      gguf_architecture_families: [qwen]
+    vae_slot:
+      label: VAE
+      formats: [safetensors]
+      compatible_families: [flux1-vae]
+      tensor_contract: flux1-vae-16ch
+    capabilities:
+      supports_reference_images: false
+      requires_reference_or_init: false
+      supports_init_image: false
+      supports_mask: false
+      supports_control: false
+      supports_negative_prompt: true
+      supports_strength: false
+      max_n: 4
+      dimension_alignment: 8
+    default_execution:
+      steps: 8
+      cfg_scale: 1
+      width: 1024
+      height: 1024
+      seed: 42
+
+  - recipe_id: ideogram4
+    revision: "1"
+    title: "Ideogram4 generation"
+    capability_contract: image.generate
+    implementation_id: local.image.generate.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp
+    driver_dialect: stable-diffusion.cpp/image-generate/v5
+    wire_dialect: sdcpp.diffusion
+    verified: true
+    is_checkpoint: false
+    model_family: ideogram4
+    package_family: ideogram4
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features: []
+    requires_input_image_feature: false
+    slot_display_labels:
+      main.diffusion: Diffusion model
+      companion.text-encoder: Text encoder
+      companion.vae: VAE
+      companion.uncond-diffusion: Unconditional diffusion model
+    main_slot:
+      label: Diffusion model
+      artifact_role: diffusion_model
+      formats: [gguf]
+      gguf_families: [ideogram4]
+    text_encoder_slot:
+      label: Text encoder
+      resource_kind: auxiliary
+      artifact_role: text_encoder
+      formats: [gguf]
+      compatible_families: [qwen-vl]
+      gguf_architecture_families: [qwen-vl]
+    vae_slot:
+      label: VAE
+      formats: [safetensors]
+      compatible_families: [flux2-vae]
+      tensor_contract: flux2-vae
+    uncond_diffusion_slot:
+      label: Unconditional diffusion model
+      artifact_role: uncond_diffusion_model
+      formats: [gguf]
+      gguf_families: [ideogram4]
+    capabilities:
+      supports_reference_images: false
+      requires_reference_or_init: false
+      supports_init_image: false
+      supports_mask: false
+      supports_control: false
+      supports_negative_prompt: true
+      supports_strength: false
+      max_n: 4
+      dimension_alignment: 8
+    default_execution:
+      steps: 20
+      cfg_scale: 7
+      width: 1024
+      height: 1024
+      seed: 42
+
+  - recipe_id: qwen-image
+    revision: "1"
+    title: "Qwen Image generation"
+    capability_contract: image.generate
+    implementation_id: local.image.generate.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp
+    driver_dialect: stable-diffusion.cpp/image-generate/v5
+    wire_dialect: sdcpp.diffusion
+    verified: true
+    is_checkpoint: false
+    model_family: qwen-image
+    package_family: qwen-image
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features: []
+    requires_input_image_feature: false
+    slot_display_labels:
+      main.diffusion: Diffusion model
+      companion.text-encoder: Text encoder
+      companion.vae: VAE
+    main_slot:
+      label: Diffusion model
+      artifact_role: diffusion_model
+      formats: [gguf]
+      gguf_architectures: [qwen_image]
+    text_encoder_slot:
+      label: Text encoder
+      resource_kind: auxiliary
+      artifact_role: text_encoder
+      formats: [gguf]
+      compatible_families: [qwen-vl]
+      gguf_architectures: [qwen2vl]
+    vae_slot:
+      label: VAE
+      formats: [safetensors]
+      compatible_families: [qwen-image-vae]
+      tensor_contract: qwen-image-vae-3d
+    capabilities:
+      supports_reference_images: false
+      requires_reference_or_init: false
+      supports_init_image: false
+      supports_mask: false
+      supports_control: false
+      supports_negative_prompt: true
+      supports_strength: false
+      max_n: 4
+      dimension_alignment: 8
+    default_execution:
+      steps: 20
+      cfg_scale: 2.5
+      width: 1024
+      height: 1024
+      seed: 42
+      sampler: euler
+      flow_shift: 3
+      fixed_flow_shift: true
+      diffusion_flash_attention: true
+      offload_params_to_cpu: true
+
+  - recipe_id: qwen-image-21
+    revision: "1"
+    title: "Qwen Image 2.1 generation"
+    capability_contract: image.generate
+    implementation_id: local.image.generate.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp
+    driver_dialect: stable-diffusion.cpp/image-generate/v5
+    wire_dialect: sdcpp.diffusion
+    verified: true
+    is_checkpoint: false
+    model_family: qwen-image-21
+    package_family: qwen-image-21
+    host_platforms:
+      - windows/amd64
+    supported_features: []
+    requires_input_image_feature: false
+    slot_display_labels:
+      main.diffusion: Diffusion model
+      companion.text-encoder: Qwen3-VL 8B text encoder
+      companion.vae: Qwen Image 2.1 VAE
+    main_slot:
+      label: Diffusion model
+      artifact_role: diffusion_model
+      formats: [gguf]
+      tensor_contract: qwen-image-21-diffusion
+    text_encoder_slot:
+      label: Text encoder
+      resource_kind: auxiliary
+      artifact_role: text_encoder
+      formats: [gguf]
+      compatible_families: [qwen-vl]
+      gguf_architectures: [qwen3vl]
+      tensor_contract: qwen3-vl-8b-encoder
+      probe_bytes: 8388608
+    vae_slot:
+      label: VAE
+      formats: [safetensors]
+      compatible_families: [qwen-image-21-vae]
+      tensor_contract: qwen-image-21-vae
+    capabilities:
+      supports_reference_images: false
+      requires_reference_or_init: false
+      supports_init_image: false
+      supports_mask: false
+      supports_control: false
+      supports_negative_prompt: true
+      supports_strength: false
+      max_n: 1
+      dimension_alignment: 32
+    default_execution:
+      steps: 20
+      cfg_scale: 6
+      width: 1024
+      height: 1024
+      seed: 42
+      sampler: euler
+      diffusion_flash_attention: true
+      offload_params_to_cpu: true
+
+  - recipe_id: qwen-image-edit-2511
+    revision: "1"
+    title: "Qwen Image Edit 2511"
+    capability_contract: image.generate
+    implementation_id: local.image.generate.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp
+    driver_dialect: stable-diffusion.cpp/image-generate/v5
+    wire_dialect: sdcpp.diffusion
+    verified: true
+    is_checkpoint: false
+    qwen_zero_cond_t: true
+    model_family: qwen-image
+    package_family: qwen-image
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features:
+      - input.image
+      - input.mask
+    requires_input_image_feature: true
+    slot_display_labels:
+      main.diffusion: Edit diffusion model
+      companion.text-encoder: Text encoder
+      companion.vae: VAE
+    main_slot:
+      label: Diffusion model
+      artifact_role: edit_diffusion_model
+      formats: [gguf]
+      gguf_architectures: [qwen_image]
+    text_encoder_slot:
+      label: Text encoder
+      resource_kind: auxiliary
+      artifact_role: text_encoder
+      formats: [gguf]
+      compatible_families: [qwen-vl]
+      gguf_architectures: [qwen2vl]
+    vae_slot:
+      label: VAE
+      formats: [safetensors]
+      compatible_families: [qwen-image-vae]
+      tensor_contract: qwen-image-vae-3d
+    capabilities:
+      supports_reference_images: true
+      requires_reference_or_init: true
+      supports_init_image: true
+      supports_mask: true
+      supports_control: false
+      supports_negative_prompt: true
+      supports_strength: true
+      max_n: 4
+      dimension_alignment: 8
+    default_execution:
+      steps: 20
+      cfg_scale: 2.5
+      width: 1024
+      height: 1024
+      seed: 42
+      sampler: euler
+      flow_shift: 3
+      fixed_flow_shift: true
+      diffusion_flash_attention: true
+      offload_params_to_cpu: true
+
+  - recipe_id: minimax-h3-image
+    revision: "1"
+    title: "MiniMax-H3-Image"
+    capability_contract: image.generate
+    implementation_id: local.image.generate.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp
+    driver_dialect: stable-diffusion.cpp/image-generate/v5
+    wire_dialect: sdcpp.diffusion
+    verified: true
+    is_checkpoint: false
+    model_family: minimax-h3-image
+    package_family: minimax-h3-image
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features:
+      - input.image
+      - input.mask
+    requires_input_image_feature: true
+    slot_display_labels:
+      main.diffusion: Diffusion model
+      companion.text-encoder: MiniMax-H3 Qwen3-VL text encoder
+      companion.vae: MiniMax-H3-Image VAE
+    main_slot:
+      label: Diffusion model
+      artifact_role: diffusion_model
+      formats: [safetensors]
+      tensor_contract: minimax-h3-image-pdd
+    text_encoder_slot:
+      label: Text encoder
+      resource_kind: chat
+      artifact_role: llm
+      formats: [gguf]
+      compatible_families: [qwen-vl]
+      tensor_contract: minimax-h3-qwen3-vl-encoder
+    vae_slot:
+      label: VAE
+      formats: [safetensors]
+      compatible_families: [minimax-h3-image-vae]
+      tensor_contract: minimax-h3-image-vae
+    capabilities:
+      supports_reference_images: true
+      requires_reference_or_init: false
+      supports_init_image: true
+      supports_mask: true
+      supports_control: false
+      supports_negative_prompt: true
+      supports_strength: true
+      max_n: 4
+      dimension_alignment: 32
+    default_execution:
+      steps: 6
+      cfg_scale: 1
+      width: 1024
+      height: 1024
+      seed: 42
+      sampler: euler
+      scheduler: discrete
+      locked_execution: true
+      diffusion_flash_attention: true
+      offload_params_to_cpu: true
+
+  - recipe_id: sdcpp.checkpoint.generic
+    revision: "1"
+    title: "Generic stable-diffusion.cpp checkpoint"
+    capability_contract: image.generate
+    implementation_id: local.image.generate.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp
+    driver_dialect: stable-diffusion.cpp/image-generate/v5
+    wire_dialect: sdcpp.diffusion
+    verified: false
+    primitive: checkpoint
+    is_checkpoint: true
+    model_family: sdcpp.checkpoint.generic
+    package_family: sdxl
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features:
+      - input.image
+      - input.mask
+    requires_input_image_feature: false
+    slot_display_labels:
+      main.diffusion: Standalone diffusion checkpoint
+      companion.controlnet: ControlNet adapter
+    main_slot:
+      label: Standalone diffusion checkpoint
+      artifact_role: diffusion_model
+      formats: [safetensors, gguf]
+    controlnet_slot:
+      label: ControlNet adapter
+      formats: [safetensors, gguf]
+    capabilities:
+      supports_reference_images: false
+      requires_reference_or_init: false
+      supports_init_image: true
+      supports_mask: true
+      supports_control: true
+      supports_negative_prompt: true
+      supports_strength: true
+      max_n: 4
+      dimension_alignment: 8
+    default_execution:
+      steps: 20
+      cfg_scale: 7
+      width: 1024
+      height: 1024
+      seed: 42
+      sampler: euler
+      scheduler: discrete
+      diffusion_flash_attention: true
+      offload_params_to_cpu: true
+
+  - recipe_id: sdcpp.split.generic
+    revision: "1"
+    title: "Generic stable-diffusion.cpp split model"
+    capability_contract: image.generate
+    implementation_id: local.image.generate.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp
+    driver_dialect: stable-diffusion.cpp/image-generate/v5
+    wire_dialect: sdcpp.diffusion
+    verified: false
+    primitive: split
+    is_checkpoint: false
+    model_family: sdcpp.split.generic
+    package_family: z-image
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features:
+      - input.image
+      - input.mask
+    requires_input_image_feature: false
+    slot_display_labels:
+      main.diffusion: Diffusion model
+      companion.text-encoder: Text encoder
+      companion.vae: VAE
+    main_slot:
+      label: Diffusion model
+      artifact_role: diffusion_model
+      formats: [gguf, safetensors]
+    text_encoder_slot:
+      label: Text encoder
+      resource_kind: auxiliary
+      artifact_role: text_encoder
+      formats: [gguf, safetensors]
+      probe_bytes: 8388608
+    vae_slot:
+      label: VAE
+      formats: [safetensors, gguf]
+    capabilities:
+      supports_reference_images: true
+      requires_reference_or_init: false
+      supports_init_image: true
+      supports_mask: true
+      supports_control: false
+      supports_negative_prompt: true
+      supports_strength: true
+      max_n: 4
+      dimension_alignment: 8
+    default_execution:
+      steps: 20
+      cfg_scale: 4
+      width: 1024
+      height: 1024
+      seed: 42
+      sampler: euler
+      scheduler: discrete
+      diffusion_flash_attention: true
+      offload_params_to_cpu: true
+
+video_recipes:
+  - recipe_id: minimax-h3
+    revision: "1"
+    title: "MiniMax-H3 video generation"
+    capability_contract: video.generate
+    implementation_id: local.image.generate.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp
+    driver_dialect: stable-diffusion.cpp/minimax-h3-video-generate/v1
+    wire_dialect: sdcpp.video
+    verified: true
+    engine_family: h3
+    hyperflow: false
+    host_platforms:
+      - windows/amd64
+    supported_features:
+      - input.image
+    audio_required: true
+    fps: 24
+    default_width: 512
+    default_height: 288
+    default_frames: 22
+    default_seed: 0
+    max_frames: 512
+    max_duration_sec: 20
+    frame_stride: 17
+    frame_offset: 5
+    dimension_alignment: 32
+    supported_modes:
+      - t2v
+      - i2v_reference
+    supported_resolutions:
+      - "512x288"
+      - "384x288"
+      - "384x384"
+      - "288x384"
+      - "288x512"
+      - "672x288"
+    supported_aspect_ratios:
+      - "16:9"
+      - "4:3"
+      - "1:1"
+      - "3:4"
+      - "9:16"
+      - "21:9"
+    default_execution:
+      cfg_scale: 1
+      flow_shift: 12
+      sample_steps: 0
+      diffusion_flash_attention: true
+      offload_to_cpu: true
+      rng: cpu
+    slots:
+      - id: diffusion.fl2va
+        role: main
+        resource_kind: video
+        artifact_role: diffusion_transformer
+        format: gguf
+        display_label: "MiniMax-H3 FL2VA transformer"
+      - id: diffusion.ref2va
+        role: companion
+        resource_kind: video
+        artifact_role: diffusion_transformer
+        format: gguf
+        display_label: "MiniMax-H3 Ref2VA transformer"
+      - id: encoder.h3-combined
+        role: companion
+        resource_kind: chat
+        artifact_role: llm
+        format: gguf
+        display_label: "MiniMax-H3 combined Qwen3-VL encoder"
+      - id: vae.video
+        role: companion
+        resource_kind: vae
+        format: safetensors
+        display_label: "MiniMax-H3 video VAE"
+      - id: vae.audio
+        role: companion
+        resource_kind: vae
+        format: safetensors
+        display_label: "MiniMax-H3 audio VAE"
+
+  - recipe_id: hyperflow-h3-flash
+    revision: "1"
+    title: "HyperFlow H3 Flash video generation"
+    capability_contract: video.generate
+    implementation_id: local.image.generate.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp
+    driver_dialect: stable-diffusion.cpp/hyperflow-h3-flash-video-generate/v1
+    wire_dialect: sdcpp.video
+    verified: true
+    engine_family: h3
+    hyperflow: true
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features:
+      - input.image
+    audio_required: true
+    fps: 24
+    default_width: 512
+    default_height: 288
+    default_frames: 22
+    default_seed: 0
+    max_frames: 512
+    max_duration_sec: 20
+    frame_stride: 17
+    frame_offset: 5
+    dimension_alignment: 32
+    supported_modes:
+      - t2v
+      - i2v_reference
+    supported_resolutions:
+      - "512x288"
+      - "384x288"
+      - "384x384"
+      - "288x384"
+      - "288x512"
+      - "672x288"
+    supported_aspect_ratios:
+      - "16:9"
+      - "4:3"
+      - "1:1"
+      - "3:4"
+      - "9:16"
+      - "21:9"
+    default_execution:
+      cfg_scale: 1
+      flow_shift: 12
+      sample_steps: 6
+      sample_method: euler
+      diffusion_flash_attention: true
+      offload_to_cpu: true
+      rng: cpu
+    slots:
+      - id: diffusion.fl2va
+        role: main
+        resource_kind: video
+        artifact_role: diffusion_transformer
+        format: safetensors
+        display_label: "HyperFlow H3 Flash FL2VA transformer"
+      - id: diffusion.ref2va
+        role: companion
+        resource_kind: video
+        artifact_role: diffusion_transformer
+        format: safetensors
+        display_label: "HyperFlow H3 Flash Ref2VA transformer"
+      - id: encoder.h3-combined
+        role: companion
+        resource_kind: chat
+        artifact_role: llm
+        format: gguf
+        display_label: "MiniMax-H3 combined Qwen3-VL encoder"
+      - id: vae.video
+        role: companion
+        resource_kind: vae
+        format: safetensors
+        display_label: "MiniMax-H3 video VAE"
+      - id: vae.audio
+        role: companion
+        resource_kind: vae
+        format: safetensors
+        display_label: "MiniMax-H3 audio VAE"
+
+  - recipe_id: wan22-ti2v-5b
+    revision: "1"
+    title: "Wan2.2 TI2V 5B silent video (Windows CUDA)"
+    capability_contract: video.generate
+    implementation_id: local.video.generate.wan22.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp
+    driver_dialect: stable-diffusion.cpp/wan22-ti2v-video-generate/v1
+    wire_dialect: sdcpp.video
+    verified: true
+    engine_family: wan22
+    hyperflow: false
+    host_platforms:
+      - windows/amd64
+    supported_features:
+      - input.image
+    audio_required: false
+    fps: 24
+    default_width: 832
+    default_height: 480
+    default_frames: 33
+    default_seed: 0
+    max_frames: 121
+    max_duration_sec: 5
+    frame_stride: 4
+    frame_offset: 1
+    dimension_alignment: 32
+    max_pixels: 983040
+    supported_modes:
+      - t2v
+      - i2v_first_frame
+    supported_resolutions:
+      - "832x480"
+      - "512x288"
+      - "384x288"
+      - "384x384"
+      - "288x384"
+      - "288x512"
+      - "672x288"
+    supported_aspect_ratios:
+      - "16:9"
+      - "4:3"
+      - "1:1"
+      - "3:4"
+      - "9:16"
+      - "21:9"
+    default_execution:
+      cfg_scale: 6
+      flow_shift: 3
+      sample_steps: 50
+      sample_method: euler
+      diffusion_flash_attention: true
+      offload_to_cpu: true
+      rng: cpu
+    slots:
+      - id: diffusion.wan22-ti2v
+        role: main
+        resource_kind: video
+        artifact_role: diffusion_transformer
+        format: gguf
+        display_label: "Wan2.2 TI2V 5B transformer"
+      - id: encoder.umt5-xxl
+        role: companion
+        resource_kind: auxiliary
+        artifact_role: text_encoder
+        format: gguf
+        display_label: "UMT5 XXL text encoder"
+        probe_bytes: 8388608
+      - id: vae.video
+        role: companion
+        resource_kind: vae
+        format: safetensors
+        display_label: "Wan2.2 48-channel video VAE"
+
+upscale_recipes:
+  - recipe_id: relayvsr-2x.image.upscale
+    revision: "1"
+    title: "RelayVSR 2x image upscaling"
+    capability_contract: image.upscale
+    implementation_id: local.media.upscale.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp.upscale
+    driver_dialect: stable-diffusion.cpp/media-upscale/v1
+    wire_dialect: sdcpp.upscale
+    verified: true
+    model_id: relayvsr-2x
+    family: relayvsr
+    required_scale: 2
+    default_scale: 2
+    default_seed: 42
+    transformer_contract: relayvsr-2x
+    vae_contract: relayvsr-2x-vae
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features: []
+    slot_display_labels:
+      upscale.transformer: Super-resolution model
+      upscale.vae: Super-resolution VAE
+
+  - recipe_id: relayvsr-2x.video.upscale
+    revision: "1"
+    title: "RelayVSR 2x video upscaling"
+    capability_contract: video.upscale
+    implementation_id: local.media.upscale.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp.upscale
+    driver_dialect: stable-diffusion.cpp/media-upscale/v1
+    wire_dialect: sdcpp.upscale
+    verified: true
+    model_id: relayvsr-2x
+    family: relayvsr
+    required_scale: 2
+    default_scale: 2
+    default_seed: 42
+    transformer_contract: relayvsr-2x
+    vae_contract: relayvsr-2x-vae
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features: []
+    slot_display_labels:
+      upscale.transformer: Super-resolution model
+      upscale.vae: Super-resolution VAE
+
+  - recipe_id: relayvsr-4x.image.upscale
+    revision: "1"
+    title: "RelayVSR 4x image upscaling"
+    capability_contract: image.upscale
+    implementation_id: local.media.upscale.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp.upscale
+    driver_dialect: stable-diffusion.cpp/media-upscale/v1
+    wire_dialect: sdcpp.upscale
+    verified: true
+    model_id: relayvsr-4x
+    family: relayvsr
+    required_scale: 4
+    default_scale: 4
+    default_seed: 42
+    transformer_contract: relayvsr-4x
+    vae_contract: relayvsr-4x-vae
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features: []
+    slot_display_labels:
+      upscale.transformer: Super-resolution model
+      upscale.vae: Super-resolution VAE
+
+  - recipe_id: relayvsr-4x.video.upscale
+    revision: "1"
+    title: "RelayVSR 4x video upscaling"
+    capability_contract: video.upscale
+    implementation_id: local.media.upscale.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp.upscale
+    driver_dialect: stable-diffusion.cpp/media-upscale/v1
+    wire_dialect: sdcpp.upscale
+    verified: true
+    model_id: relayvsr-4x
+    family: relayvsr
+    required_scale: 4
+    default_scale: 4
+    default_seed: 42
+    transformer_contract: relayvsr-4x
+    vae_contract: relayvsr-4x-vae
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features: []
+    slot_display_labels:
+      upscale.transformer: Super-resolution model
+      upscale.vae: Super-resolution VAE
+
+  - recipe_id: seedvr2-3b.image.upscale
+    revision: "1"
+    title: "SeedVR2 3B (experimental) image upscaling"
+    capability_contract: image.upscale
+    implementation_id: local.media.upscale.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp.upscale
+    driver_dialect: stable-diffusion.cpp/media-upscale/v1
+    wire_dialect: sdcpp.upscale
+    verified: true
+    model_id: seedvr2-3b
+    family: seedvr2
+    required_scale: 0
+    default_scale: 2
+    default_seed: 42
+    transformer_contract: seedvr2-3b
+    vae_contract: seedvr2-vae
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features: []
+    slot_display_labels:
+      upscale.transformer: Super-resolution model
+      upscale.vae: Super-resolution VAE
+
+  - recipe_id: seedvr2-3b.video.upscale
+    revision: "1"
+    title: "SeedVR2 3B (experimental) video upscaling"
+    capability_contract: video.upscale
+    implementation_id: local.media.upscale.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp.upscale
+    driver_dialect: stable-diffusion.cpp/media-upscale/v1
+    wire_dialect: sdcpp.upscale
+    verified: true
+    model_id: seedvr2-3b
+    family: seedvr2
+    required_scale: 0
+    default_scale: 2
+    default_seed: 42
+    transformer_contract: seedvr2-3b
+    vae_contract: seedvr2-vae
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features: []
+    slot_display_labels:
+      upscale.transformer: Super-resolution model
+      upscale.vae: Super-resolution VAE
+
+  - recipe_id: seedvr2-7b-sharp.image.upscale
+    revision: "1"
+    title: "SeedVR2 7B Sharp (experimental) image upscaling"
+    capability_contract: image.upscale
+    implementation_id: local.media.upscale.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp.upscale
+    driver_dialect: stable-diffusion.cpp/media-upscale/v1
+    wire_dialect: sdcpp.upscale
+    verified: true
+    model_id: seedvr2-7b-sharp
+    family: seedvr2
+    required_scale: 0
+    default_scale: 2
+    default_seed: 42
+    transformer_contract: seedvr2-7b-sharp
+    vae_contract: seedvr2-vae
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features: []
+    slot_display_labels:
+      upscale.transformer: Super-resolution model
+      upscale.vae: Super-resolution VAE
+
+  - recipe_id: seedvr2-7b-sharp.video.upscale
+    revision: "1"
+    title: "SeedVR2 7B Sharp (experimental) video upscaling"
+    capability_contract: video.upscale
+    implementation_id: local.media.upscale.stable-diffusion-cpp
+    driver_id: nimi.runtime.driver.stable-diffusion-cpp.upscale
+    driver_dialect: stable-diffusion.cpp/media-upscale/v1
+    wire_dialect: sdcpp.upscale
+    verified: true
+    model_id: seedvr2-7b-sharp
+    family: seedvr2
+    required_scale: 0
+    default_scale: 2
+    default_seed: 42
+    transformer_contract: seedvr2-7b-sharp
+    vae_contract: seedvr2-vae
+    host_platforms:
+      - windows/amd64
+      - darwin/arm64
+    supported_features: []
+    slot_display_labels:
+      upscale.transformer: Super-resolution model
+      upscale.vae: Super-resolution VAE

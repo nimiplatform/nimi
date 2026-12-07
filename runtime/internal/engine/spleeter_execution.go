@@ -12,17 +12,18 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 )
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.spleeter-local-separation
 func (host *SpeechExecutionHost) executeSpleeterSeparation(ctx context.Context, plan *capabilitydriver.AudioSeparateInvocationPlan, onStart localexecution.SpeechExecutionStartFunc) (localexecution.AudioSeparationResult, error) {
 	p := plan.PythonExecution()
 	group := plan.SpleeterGroup()
-	facts, ok := capabilitydriver.SpleeterFacts(group)
+	binding := plan.NativeModelBinding()
 	fail := func(kind localexecution.FailureKind, e error) (localexecution.AudioSeparationResult, error) {
 		return localexecution.AudioSeparationResult{}, speechHostError(kind, e)
 	}
-	if !ok || p == nil || p.ConsumerID != SpleeterConsumerID || p.InterpreterPath != managedPythonPath(p.ProfileRoot) || p.ScriptPath != filepath.Join(p.ProfileRoot, "spleeter_driver.py") || p.SelectedSourceRecordID == "" || plan.DriverID() != capabilitydriver.SpleeterDriverID || !filepath.IsAbs(plan.SourcePath()) || plan.NativeOutDir() != filepath.Join(filepath.Dir(plan.SourcePath()), "stems") || plan.NativeModelBinding().VerifiedContentID != facts.ContentID {
+	if (group != 2 && group != 4) || p == nil || p.ConsumerID != SpleeterConsumerID || p.InterpreterPath != managedPythonPath(p.ProfileRoot) || p.ScriptPath != filepath.Join(p.ProfileRoot, "spleeter_driver.py") || p.SelectedSourceRecordID == "" || plan.DriverID() != capabilitydriver.SpleeterDriverID || !filepath.IsAbs(plan.SourcePath()) || plan.NativeOutDir() != filepath.Join(filepath.Dir(plan.SourcePath()), "stems") || len(plan.ModelFiles()) == 0 || strings.TrimSpace(binding.VerifiedContentID) == "" || strings.TrimSpace(binding.EntrySHA256) == "" || !filepath.IsAbs(binding.BundleDir) || binding.AbsolutePath != filepath.Join(binding.BundleDir, "model.meta") {
 		return fail(localexecution.FailureContentMismatch, fmt.Errorf("Spleeter captured plan is incomplete"))
 	}
 	identity, e := ResolvePythonDependencyProfileIdentity(p.ConsumerID, "windows/amd64", "cpu")

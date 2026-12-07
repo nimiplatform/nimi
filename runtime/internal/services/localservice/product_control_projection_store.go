@@ -42,15 +42,6 @@ var productControlDataRootFields = []string{
 	"verifiedAtUnixMs",
 }
 
-var productControlLegacyDataRootFields = []string{
-	"path",
-	"status",
-	"selectedAt",
-	"verifiedAt",
-	"selectedAtUnixMs",
-	"verifiedAtUnixMs",
-}
-
 var productControlFirstRunFields = []string{
 	"completed",
 	"completedAt",
@@ -354,7 +345,7 @@ func decodeProductControlRawRecord(fields map[string]json.RawMessage) (*productC
 	if err != nil {
 		return nil, err
 	}
-	dataRoot, err := decodeProductControlRawDataRoot(fields["dataRoot"], int(schemaVersion))
+	dataRoot, err := decodeProductControlRawDataRoot(fields["dataRoot"])
 	if err != nil {
 		return nil, err
 	}
@@ -382,15 +373,11 @@ func decodeProductControlRawRecord(fields map[string]json.RawMessage) (*productC
 	}, nil
 }
 
-func decodeProductControlRawDataRoot(raw json.RawMessage, schemaVersion int) (*productDataRootRecord, error) {
+func decodeProductControlRawDataRoot(raw json.RawMessage) (*productDataRootRecord, error) {
 	if productControlRawIsNull(raw) {
 		return nil, nil
 	}
-	expected := productControlDataRootFields
-	if schemaVersion == productControlLegacySchemaVersion {
-		expected = productControlLegacyDataRootFields
-	}
-	fields, err := decodeProductControlRawObject(raw, expected, "dataRoot")
+	fields, err := decodeProductControlRawObject(raw, productControlDataRootFields, "dataRoot")
 	if err != nil {
 		return nil, err
 	}
@@ -402,12 +389,9 @@ func decodeProductControlRawDataRoot(raw json.RawMessage, schemaVersion int) (*p
 	if err != nil {
 		return nil, err
 	}
-	rootActivationID := ""
-	if schemaVersion == productControlSchemaVersion {
-		rootActivationID, err = decodeProductControlRawText(fields["rootActivationId"], "dataRoot.rootActivationId")
-		if err != nil {
-			return nil, err
-		}
+	rootActivationID, err := decodeProductControlRawText(fields["rootActivationId"], "dataRoot.rootActivationId")
+	if err != nil {
+		return nil, err
 	}
 	selectedAt, err := decodeProductControlRawText(fields["selectedAt"], "dataRoot.selectedAt")
 	if err != nil {
@@ -589,8 +573,8 @@ func validateProductControlRecord(record *productControlRecord) error {
 	if record == nil {
 		return errors.New("product-control record is required")
 	}
-	if record.SchemaVersion != productControlSchemaVersion && record.SchemaVersion != productControlLegacySchemaVersion {
-		return fmt.Errorf("unsupported product-control schemaVersion=%d expected=%d or legacy=%d", record.SchemaVersion, productControlSchemaVersion, productControlLegacySchemaVersion)
+	if record.SchemaVersion != productControlSchemaVersion {
+		return fmt.Errorf("unsupported product-control schemaVersion=%d expected=%d", record.SchemaVersion, productControlSchemaVersion)
 	}
 	if !isKnownProductControlState(record.State) {
 		return fmt.Errorf("unsupported product-control state=%q", record.State)
@@ -615,11 +599,8 @@ func validateProductControlRecord(record *productControlRecord) error {
 		if !isKnownProductDataRootStatus(record.DataRoot.Status) {
 			return fmt.Errorf("unsupported product-control dataRoot.status=%q", record.DataRoot.Status)
 		}
-		if record.SchemaVersion == productControlSchemaVersion && strings.TrimSpace(record.DataRoot.RootActivationID) == "" {
+		if strings.TrimSpace(record.DataRoot.RootActivationID) == "" {
 			return errors.New("product-control dataRoot.rootActivationId is required")
-		}
-		if record.SchemaVersion == productControlLegacySchemaVersion && record.DataRoot.RootActivationID != "" {
-			return errors.New("legacy product-control dataRoot cannot carry rootActivationId")
 		}
 		if strings.TrimSpace(record.DataRoot.SelectedAt) == "" ||
 			strings.TrimSpace(record.DataRoot.SelectedAt) != record.DataRoot.SelectedAt ||

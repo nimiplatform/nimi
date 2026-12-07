@@ -404,7 +404,8 @@ func validateInvocationModelContentContext(ctx context.Context, files []capabili
 }
 
 type invocationModelContentSeal struct {
-	declaredFileSHA256 map[string]string
+	declaredFileSHA256     map[string]string
+	declaredFileIdentities map[string]engineFileIdentity
 }
 
 // sealInvocationModelContentContext re-hashes the complete captured
@@ -1326,7 +1327,7 @@ func (m *Manager) ValidateLlamaDependencySources(config EngineConfig, sources []
 		if !ok || err != nil || codec.ConsumerScope != "media-codec" || codec.Version != spec.version || !sameCleanPath(codec.CanonicalRoot, filepath.Join(m.depsDir, "media-codec", spec.directory)) {
 			return fmt.Errorf("captured llama media codec identity mismatch")
 		}
-		status, err := verifyHotMediaCodecStatus(codec.CanonicalRoot, spec)
+		status, err := verifyHotMediaCodecStatus(codec.CanonicalRoot, spec, m.mediaCodecHotCache())
 		if err != nil {
 			return fmt.Errorf("verify captured llama media codec: %w", err)
 		}

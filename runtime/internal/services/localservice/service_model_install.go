@@ -41,7 +41,7 @@ func verifiedAssetDescriptorForAssetID(
 	return nil
 }
 
-func (s *Service) resolveCatalogItem(req *runtimev1.ResolveModelInstallPlanRequest) *runtimev1.LocalCatalogModelDescriptor {
+func (s *Service) resolveCatalogItem(req *runtimev1.ResolveModelInstallPlanRequest) *localCatalogModelDescriptor {
 	itemID := strings.TrimSpace(req.GetItemId())
 	templateID := strings.TrimSpace(req.GetTemplateId())
 	modelID := strings.TrimSpace(req.GetModelId())
@@ -75,7 +75,7 @@ func (s *Service) ResolveModelInstallPlan(ctx context.Context, req *runtimev1.Re
 		return nil, grpcerr.WithReasonCodeOptions(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID, grpcerr.ReasonOptions{Message: "offer_ref cannot be combined with catalog acquisition input"})
 	}
 
-	var catalogItem *runtimev1.LocalCatalogModelDescriptor
+	var catalogItem *localCatalogModelDescriptor
 	checkpointLayout := ""
 	if offerRef != "" {
 		offer, err := s.resolveCatalogOffer(ctx, offerRef)
@@ -167,8 +167,8 @@ func hasExistingModelInstallPlanInput(req *runtimev1.ResolveModelInstallPlanRequ
 		req.GetEngineConfig() != nil || strings.TrimSpace(req.GetModelType()) != ""
 }
 
-func catalogItemFromOffer(offer catalogOffer) *runtimev1.LocalCatalogModelDescriptor {
-	return &runtimev1.LocalCatalogModelDescriptor{
+func catalogItemFromOffer(offer catalogOffer) *localCatalogModelDescriptor {
+	return &localCatalogModelDescriptor{
 		ItemId: offer.itemID, Source: offer.identity.sourceKind, Title: offer.title, Description: offer.description,
 		ModelId: defaultString(offer.modelID, offer.identity.locator), Repo: offer.identity.locator, Revision: offer.identity.revision,
 		TemplateId: offer.templateID, Capabilities: append([]string(nil), offer.capabilities...),
@@ -291,7 +291,7 @@ func evaluateCatalogModelAcquisitionPlan(plan *runtimev1.LocalInstallPlanDescrip
 func (s *Service) resolveHFCatalogAcquisition(
 	ctx context.Context,
 	req *runtimev1.ResolveModelInstallPlanRequest,
-) (*runtimev1.LocalCatalogModelDescriptor, error) {
+) (*localCatalogModelDescriptor, error) {
 	repo, err := normalizeHFRepo(req.GetRepo())
 	if err != nil {
 		return nil, grpcerr.WrapWithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_LOCAL_HF_REPO_INVALID, err, grpcerr.ReasonOptions{Message: "catalog repository is invalid"})
@@ -302,7 +302,7 @@ func (s *Service) resolveHFCatalogAcquisition(
 	}
 	requestedRevision := strings.TrimSpace(req.GetRevision())
 	sourceRevision := strings.ToLower(requestedRevision)
-	item := &runtimev1.LocalCatalogModelDescriptor{ItemId: "hf_" + slug(repo)}
+	item := &localCatalogModelDescriptor{ItemId: "hf_" + slug(repo)}
 	if !hfCommitRevisionPattern.MatchString(sourceRevision) {
 		if s.hasCustomHFCatalogSearch() {
 			items, err := s.searchHFCatalog(ctx, hfCatalogSearchRequest{Query: repo, Capability: capabilities[0], Limit: hfCatalogDefaultLimit})

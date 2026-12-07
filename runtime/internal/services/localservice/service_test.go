@@ -69,8 +69,8 @@ func newTestService(t *testing.T) *Service {
 	svc.managedPortAvailable = func(int) bool {
 		return true
 	}
-	svc.hfCatalogSearch = func(_ context.Context, _ hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
-		return []*runtimev1.LocalCatalogModelDescriptor{}, nil
+	svc.hfCatalogSearch = func(_ context.Context, _ hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
+		return []*localCatalogModelDescriptor{}, nil
 	}
 	// Tests stand in for the composition root: every reference owner is
 	// already recovered, so reclamation is open.
@@ -448,8 +448,8 @@ func TestResolveModelInstallPlanOfferBridgeUsesExistingPlanLifecycleAndRejectsMi
 
 func TestResolveModelInstallPlanHFCatalogSourceIsEngineNeutral(t *testing.T) {
 	svc := newTestService(t)
-	svc.hfCatalogSearch = func(context.Context, hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
-		return []*runtimev1.LocalCatalogModelDescriptor{{
+	svc.hfCatalogSearch = func(context.Context, hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
+		return []*localCatalogModelDescriptor{{
 			ItemId: "hf_example_model", Source: "huggingface", ModelId: "example/model", Repo: "example/model",
 			Revision: immutableHFRevisionForTest, Capabilities: []string{"text.generate"}, Engine: "llama",
 		}}, nil
@@ -487,7 +487,7 @@ func TestInstallModelFromPlanRejectsPlanWithoutModelAssetPayload(t *testing.T) {
 	svc := newTestService(t)
 	modelAssetsBefore := len(svc.modelAssets)
 	svc.mu.Lock()
-	svc.catalog = append(svc.catalog, &runtimev1.LocalCatalogModelDescriptor{
+	svc.catalog = append(svc.catalog, &localCatalogModelDescriptor{
 		ItemId: "catalog.payload-free", Source: "verified", ModelId: "local/test-attached", Repo: "test/repo",
 		Revision: "main", Capabilities: []string{"text.generate"},
 	})
@@ -510,7 +510,7 @@ func TestInstallModelFromPlanRejectsPlanWithoutModelAssetPayload(t *testing.T) {
 func TestInstallModelFromPlanRejectsUnavailablePlan(t *testing.T) {
 	svc := newTestService(t)
 	svc.mu.Lock()
-	svc.catalog = append(svc.catalog, &runtimev1.LocalCatalogModelDescriptor{
+	svc.catalog = append(svc.catalog, &localCatalogModelDescriptor{
 		ItemId: "catalog.unavailable", Source: "verified", ModelId: "local/unavailable", Repo: "test/repo",
 		Revision: "main", Capabilities: []string{"text.generate"}, Files: []string{"model.gguf"},
 	})
@@ -531,7 +531,7 @@ func TestInstallModelFromPlanRejectsUnavailablePlan(t *testing.T) {
 func TestResolveModelInstallPlanCatalogSupervisedDoesNotRequireMaterializedEngine(t *testing.T) {
 	svc := newTestService(t)
 	svc.mu.Lock()
-	svc.catalog = append(svc.catalog, &runtimev1.LocalCatalogModelDescriptor{
+	svc.catalog = append(svc.catalog, &localCatalogModelDescriptor{
 		ItemId:            "catalog.supervised.model",
 		Source:            "verified",
 		Title:             "Supervised Model",
@@ -569,7 +569,7 @@ func TestResolveModelInstallPlanCatalogSupervisedWithManagerAvailable(t *testing
 	svc := newTestService(t)
 	svc.SetEngineManager(&mockEngineManager{})
 	svc.mu.Lock()
-	svc.catalog = append(svc.catalog, &runtimev1.LocalCatalogModelDescriptor{
+	svc.catalog = append(svc.catalog, &localCatalogModelDescriptor{
 		ItemId:            "catalog.supervised.model.available",
 		Source:            "verified",
 		Title:             "Supervised Model Available",

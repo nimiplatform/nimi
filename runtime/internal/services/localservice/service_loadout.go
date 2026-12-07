@@ -19,7 +19,6 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
-	catalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/modelassetintegrity"
@@ -34,7 +33,6 @@ const loadoutPrepareTTL = 10 * time.Minute
 
 type heldLoadoutPrepare struct {
 	proposal             *runtimev1.Loadout
-	recipe               catalog.LocalLoadoutRecipe
 	ownerKey             string
 	baseCASToken         string
 	expiresAt            time.Time
@@ -43,8 +41,8 @@ type heldLoadoutPrepare struct {
 
 type resolvedLoadoutAxis struct {
 	slot                   *runtimev1.LoadoutModelAxis
-	requirement            *runtimev1.LocalCapabilityRequirement
-	binding                *runtimev1.ModelAssetExactBinding
+	requirement            *capabilitydriver.LocalCapabilityRequirement
+	binding                *capabilitydriver.ModelAssetExactBinding
 	descriptor             capabilitydriver.ModelAssetDescriptor
 	absolutePath           string
 	bundleDir              string
@@ -53,6 +51,7 @@ type resolvedLoadoutAxis struct {
 	contextWindow          uint64
 	embeddingDimension     int
 	embeddingInputProtocol string
+	embeddingPooling       string
 	templateIdentity       string
 	architecture           string
 	tokenizerFacts         capabilitydriver.LlamaTokenizerFacts
@@ -65,54 +64,11 @@ type loadoutValidationResult struct {
 	reasons            []runtimev1.ReasonCode
 	axisReasons        map[string][]runtimev1.ReasonCode
 	axes               []resolvedLoadoutAxis
-	requirements       []*runtimev1.LocalCapabilityRequirement
+	requirements       []*capabilitydriver.LocalCapabilityRequirement
 	configuredFeatures []string
 	driver             capabilitydriver.Driver
 	detailMessage      string
 	detailMetadata     map[string]string
-}
-
-func validateLocalCatalogLoadoutRecipes(local *catalog.LocalProviderCatalog, drivers *capabilitydriver.Registry) error {
-	return local.ValidateLoadoutRecipeSlots(func(recipe catalog.LocalLoadoutRecipe) ([]string, error) {
-		identity := capabilitydriver.Identity{ImplementationID: recipe.ImplementationID, DriverID: recipe.DriverID, DriverDialect: recipe.DriverDialect}
-		driver, reason := drivers.Resolve(recipe.CapabilityContract, identity)
-		if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || driver == nil {
-			return nil, fmt.Errorf("Driver unavailable: %s", reason.String())
-		}
-		options, err := structpb.NewStruct(recipe.DefaultOptions)
-		if err != nil {
-			return nil, fmt.Errorf("default_options: %w", err)
-		}
-		recipeDriver, ok := driver.(capabilitydriver.RecipeDriver)
-		if !ok {
-			return nil, fmt.Errorf("Driver does not support recipe projection")
-		}
-		authoringFeatures := normalizeStableStringSet(recipe.SupportedFeatures)
-		implementationFeatures, reason := recipeDriver.ImplementationSupportedFeatures(recipe.RecipeID)
-		implementationFeatures = normalizeStableStringSet(implementationFeatures)
-		if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
-			return nil, fmt.Errorf("Driver feature declaration: %s", reason.String())
-		}
-		if !stableStringSetsEqual(authoringFeatures, implementationFeatures) {
-			return nil, fmt.Errorf("catalog supported_features do not match Driver declaration")
-		}
-		requirements, reason := recipeDriver.ProjectRecipe(recipe.RecipeID, options, implementationFeatures)
-		if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
-			return nil, fmt.Errorf("recipe projection: %s", reason.String())
-		}
-		requirements = cloneLocalCapabilityRequirements(requirements)
-		if err := normalizeProjectedLoadoutRequirements(requirements, implementationFeatures); err != nil {
-			return nil, fmt.Errorf("recipe projection: %w", err)
-		}
-		slots := make([]string, 0, len(requirements))
-		for _, requirement := range requirements {
-			if requirement == nil {
-				return nil, fmt.Errorf("Driver projected nil slot")
-			}
-			slots = append(slots, requirement.GetRequirementId())
-		}
-		return slots, nil
-	})
 }
 
 func (s *Service) restoreLoadouts() error {
@@ -146,438 +102,6 @@ func (s *Service) restoreLoadouts() error {
 		s.loadoutSelectionRevisions = make(map[string]string)
 	}
 	return nil
-}
-
-func (s *Service) ListLoadoutRecipes(ctx context.Context, request *runtimev1.ListLoadoutRecipesRequest) (*runtimev1.ListLoadoutRecipesResponse, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, status.FromContextError(err).Err()
-	}
-	contract := ""
-	if request != nil {
-		contract = strings.TrimSpace(request.GetCapabilityContract())
-	}
-	hostProfile := collectDeviceProfile(ctx)
-	if err := ctx.Err(); err != nil {
-		return nil, status.FromContextError(err).Err()
-	}
-	items := make([]*runtimev1.LoadoutRecipeDescriptor, 0)
-	for _, recipe := range s.localProviderCatalog.LoadoutRecipes() {
-		if err := ctx.Err(); err != nil {
-			return nil, status.FromContextError(err).Err()
-		}
-		if contract != "" && recipe.CapabilityContract != contract {
-			continue
-		}
-		hostRecommendedRecipe := s.projectHostRecommendedLoadoutRecipe(recipe, hostProfile)
-		options, err := structpb.NewStruct(recipe.DefaultOptions)
-		if err != nil {
-			return nil, loadoutError(codes.Internal, runtimev1.ReasonCode_AI_LOADOUT_CATALOG_SCHEMA_INVALID, err.Error(), nil)
-		}
-		authoringFeatures := normalizeStableStringSet(recipe.SupportedFeatures)
-		identity := capabilitydriver.Identity{ImplementationID: recipe.ImplementationID, DriverID: recipe.DriverID, DriverDialect: recipe.DriverDialect}
-		applicability := runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_SUPPORTED
-		reasons := []runtimev1.ReasonCode{}
-		var contextDriver capabilitydriver.TextContextOptionDriver
-		if driver, reason := s.capabilityDrivers.Resolve(recipe.CapabilityContract, identity); reason == runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED && driver != nil {
-			contextDriver, _ = driver.(capabilitydriver.TextContextOptionDriver)
-			// @nimi-authority: rule.nimi.runtime.local-compute.vevo2-macos-cpu
-			// A CPU weight offer is not admission of a Windows CPU execution plane.
-			if _, isVeVo2 := driver.(capabilitydriver.VeVo2AudioCppDriver); isVeVo2 {
-				if _, _, supported := localEnvironmentTargetForDriver(driver, localEnvironmentHostProfileFromDeviceProfile(hostProfile)); !supported {
-					applicability = runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED
-					reasons = append(reasons, runtimev1.ReasonCode_AI_LOADOUT_DRIVER_UNAVAILABLE)
-				}
-			}
-
-			if hostDriver, ok := driver.(capabilitydriver.HostPlatformRecipeDriver); ok {
-				platformTuple := strings.ToLower(strings.TrimSpace(localRuntimeGOOS)) + "/" + strings.ToLower(strings.TrimSpace(localRuntimeGOARCH))
-				if _, hostReason := hostDriver.ProjectRecipeForHost(recipe.RecipeID, options, authoringFeatures, platformTuple); hostReason == runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED {
-					applicability = runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED
-					reasons = append(reasons, runtimev1.ReasonCode_AI_LOADOUT_DRIVER_UNAVAILABLE)
-				}
-			}
-		} else {
-			applicability = runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNKNOWN
-			reasons = append(reasons, runtimev1.ReasonCode_AI_LOADOUT_DRIVER_UNAVAILABLE)
-		}
-		var requirements []*runtimev1.LocalCapabilityRequirement
-		var implementationFeatures []string
-		if applicability == runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED {
-			// An unsupported host still lists the recipe and its authored slots.
-			// The host-neutral projection is display-only; Prepare keeps the exact
-			// host gate in projectRecipe.
-			driver, _ := s.capabilityDrivers.Resolve(recipe.CapabilityContract, identity)
-			recipeDriver, ok := driver.(capabilitydriver.RecipeDriver)
-			if !ok {
-				return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOADOUT_DRIVER_UNAVAILABLE, "Loadout Driver does not support recipe projection", nil)
-			}
-			var reason runtimev1.LocalCapabilityReason
-			implementationFeatures, reason = recipeDriver.ImplementationSupportedFeatures(recipe.RecipeID)
-			implementationFeatures = normalizeStableStringSet(implementationFeatures)
-			if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || !stableStringSetsEqual(authoringFeatures, implementationFeatures) {
-				return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOADOUT_DRIVER_UNAVAILABLE, "Loadout recipe feature metadata does not match its exact Driver declaration", nil)
-			}
-			requirements, reason = recipeDriver.ProjectRecipe(recipe.RecipeID, options, implementationFeatures)
-			if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || len(requirements) == 0 {
-				return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOADOUT_DRIVER_UNAVAILABLE, "Loadout recipe has no displayable slot projection", nil)
-			}
-			requirements = cloneLocalCapabilityRequirements(requirements)
-		} else {
-			_, requirements, implementationFeatures, err = s.projectRecipe(
-				recipe.RecipeID,
-				recipe.CapabilityContract,
-				identity.Proto(),
-				options,
-				authoringFeatures,
-			)
-			if err != nil {
-				return nil, err
-			}
-		}
-		projected, err := s.projectLoadoutRecipeDescriptor(recipe, hostRecommendedRecipe, requirements, implementationFeatures, hostProfile, applicability, reasons, contextDriver)
-		if err != nil {
-			return nil, loadoutError(codes.Internal, runtimev1.ReasonCode_AI_LOADOUT_CATALOG_SCHEMA_INVALID, err.Error(), nil)
-		}
-		items = append(items, projected)
-	}
-	sortLoadoutRecipeRecommendations(items)
-	return &runtimev1.ListLoadoutRecipesResponse{Recipes: items}, nil
-}
-
-func (s *Service) projectHostRecommendedLoadoutRecipe(recipe catalog.LocalLoadoutRecipe, profile *runtimev1.LocalDeviceProfile) catalog.LocalLoadoutRecipe {
-	// LocalLoadoutRecipe is passed by value, but SlotMetadata is a slice. Copy
-	// the slot records before narrowing the legacy host-picked projection so the
-	// parallel ordered-offer read still sees the catalog-authored candidates.
-	recipe.SlotMetadata = append([]catalog.LocalRecipeSlotMetadata(nil), recipe.SlotMetadata...)
-	for index := range recipe.SlotMetadata {
-		slot := &recipe.SlotMetadata[index]
-		variantID, ok := s.localProviderCatalog.RecommendVariantForHost(slot.RecommendedVariantIDs, profile)
-		if !ok {
-			slot.RecommendedVariantIDs = nil
-			slot.RecommendedContentIDs = nil
-			continue
-		}
-		variant, found := s.localCatalogVariant(variantID)
-		if !found {
-			slot.RecommendedVariantIDs = nil
-			slot.RecommendedContentIDs = nil
-			continue
-		}
-		paths := append([]string(nil), variant.Files...)
-		sort.Strings(paths)
-		files := make([]*runtimev1.ModelAssetFile, 0, len(paths))
-		for _, path := range paths {
-			files = append(files, &runtimev1.ModelAssetFile{RelativePath: path, Sha256: variant.Hashes[path]})
-		}
-		contentID := modelAssetContentID(files)
-		if contentID == "" {
-			slot.RecommendedVariantIDs = nil
-			slot.RecommendedContentIDs = nil
-			continue
-		}
-		slot.RecommendedVariantIDs = []string{variantID}
-		slot.RecommendedContentIDs = []string{contentID}
-	}
-	return recipe
-}
-
-func loadoutRecipeCustodyReferences(recipe catalog.LocalLoadoutRecipe) []*runtimev1.LoadoutRecipeCustodyReference {
-	result := make([]*runtimev1.LoadoutRecipeCustodyReference, 0, len(recipe.Custody))
-	for _, custody := range recipe.Custody {
-		result = append(result, &runtimev1.LoadoutRecipeCustodyReference{
-			CustodyId: recipe.RecipeID + "/" + custody.File, ExpectedContentId: custody.SHA256,
-		})
-	}
-	return result
-}
-
-func (s *Service) projectLoadoutRecipeDescriptor(
-	recipe catalog.LocalLoadoutRecipe,
-	hostRecommendedRecipe catalog.LocalLoadoutRecipe,
-	requirements []*runtimev1.LocalCapabilityRequirement,
-	implementationFeatures []string,
-	hostProfile *runtimev1.LocalDeviceProfile,
-	applicability runtimev1.LocalRecommendationApplicability,
-	reasons []runtimev1.ReasonCode,
-	contextDriver capabilitydriver.TextContextOptionDriver,
-) (*runtimev1.LoadoutRecipeDescriptor, error) {
-	options, err := structpb.NewStruct(recipe.DefaultOptions)
-	if err != nil {
-		return nil, err
-	}
-	var contextOptions *recipeContextOptions
-	if contextDriver != nil {
-		contextOptions = &recipeContextOptions{defaults: options, driver: contextDriver}
-	}
-	recommendedOptions := proto.Clone(options).(*structpb.Struct)
-	contextSlot := ""
-	result := &runtimev1.LoadoutRecipeDescriptor{
-		RecipeId: recipe.RecipeID, Revision: recipe.Revision, Title: recipe.Title,
-		CapabilityContract:              recipe.CapabilityContract,
-		Implementation:                  (&capabilitydriver.Identity{ImplementationID: recipe.ImplementationID, DriverID: recipe.DriverID, DriverDialect: recipe.DriverDialect}).Proto(),
-		DefaultOptions:                  options,
-		ImplementationSupportedFeatures: append([]string(nil), implementationFeatures...),
-		Applicability:                   applicability,
-		Reasons:                         append([]runtimev1.ReasonCode(nil), reasons...),
-	}
-	for _, custody := range recipe.Custody {
-		result.Custody = append(result.Custody, &runtimev1.LoadoutRecipeCustodyDescriptor{
-			File: custody.File, Sha256: custody.SHA256, Source: custody.Source, Role: custody.Role,
-		})
-	}
-	metadataBySlot := make(map[string]catalog.LocalRecipeSlotMetadata, len(recipe.SlotMetadata))
-	for _, slot := range recipe.SlotMetadata {
-		metadataBySlot[slot.SlotID] = slot
-	}
-	hostRecommendationBySlot := make(map[string]catalog.LocalRecipeSlotMetadata, len(hostRecommendedRecipe.SlotMetadata))
-	for _, slot := range hostRecommendedRecipe.SlotMetadata {
-		hostRecommendationBySlot[slot.SlotID] = slot
-	}
-	for _, requirement := range requirements {
-		slot, ok := metadataBySlot[requirement.GetRequirementId()]
-		if !ok {
-			return nil, fmt.Errorf("recipe slot metadata is missing Driver slot %q", requirement.GetRequirementId())
-		}
-		contract, err := structpb.NewStruct(slot.ModelContract)
-		if err != nil {
-			return nil, err
-		}
-		hostRecommendation, ok := hostRecommendationBySlot[requirement.GetRequirementId()]
-		if !ok {
-			return nil, fmt.Errorf("host recommendation is missing Driver slot %q", requirement.GetRequirementId())
-		}
-		offers, err := s.projectRecipeSlotOffers(
-			slot.RecommendedVariantIDs,
-			hostProfile,
-			contextOptions,
-		)
-		if err != nil {
-			return nil, err
-		}
-		var recommendedContextFit *runtimev1.LoadoutRecipeContextFit
-		if len(hostRecommendation.RecommendedVariantIDs) == 1 {
-			recommendedContextFit, err = s.recipeContextFit(hostRecommendation.RecommendedVariantIDs[0], hostProfile, contextOptions)
-			if err != nil {
-				return nil, err
-			}
-		}
-		if recommendedContextFit != nil {
-			if contextSlot != "" {
-				return nil, fmt.Errorf("recipe slots %q and %q both set the recommended context", contextSlot, slot.SlotID)
-			}
-			contextSlot = slot.SlotID
-			recommendedOptions = recommendedContextFit.GetRecommendedOptions()
-		}
-		slotApplicability, slotReasons := recipeSlotApplicability(offers)
-		result.Slots = append(result.Slots, &runtimev1.LoadoutRecipeSlotDescriptor{
-			SlotId: slot.SlotID, DisplayLabel: slot.DisplayLabel,
-			RecommendedContentIds: append([]string(nil), hostRecommendation.RecommendedContentIDs...), ModelContract: contract,
-			RecommendedVariantIds: append([]string(nil), hostRecommendation.RecommendedVariantIDs...), Offers: offers,
-			Presence: requirement.GetPresence(), ConditionalFeatures: append([]string(nil), requirement.GetConditionalFeatures()...),
-			Applicability: slotApplicability, Reasons: slotReasons, RecommendedContextFit: recommendedContextFit,
-		})
-		delete(metadataBySlot, slot.SlotID)
-	}
-	if len(metadataBySlot) != 0 {
-		return nil, fmt.Errorf("recipe slot metadata contains slots outside the Driver projection")
-	}
-	result.RecommendedOptions = recommendedOptions
-	reduceRecipeApplicability(result)
-	return result, nil
-}
-
-// recipeContextOptions is what a recipe needs to express a context fit: its
-// default options and the Driver that owns the context-size option.
-type recipeContextOptions struct {
-	defaults *structpb.Struct
-	driver   capabilitydriver.TextContextOptionDriver
-}
-
-// recipeContextFit projects the model-catalog r061 context fit of one catalog
-// variant on the captured host, or nil when the variant has no context
-// evidence, does not fit at the reference context, or the recipe's Driver
-// owns no context-size option.
-// @nimi-authority: rule.nimi.runtime.model-catalog.r061
-func (s *Service) recipeContextFit(variantID string, hostProfile *runtimev1.LocalDeviceProfile, context *recipeContextOptions) (*runtimev1.LoadoutRecipeContextFit, error) {
-	if context == nil || context.driver == nil || context.defaults == nil {
-		return nil, nil
-	}
-	fit, ok := s.localProviderCatalog.ContextFitForHost(variantID, hostProfile)
-	if !ok {
-		return nil, nil
-	}
-	options, err := context.driver.RecommendedTextContextOptions(context.defaults, fit.RecommendedContextSize, fit.AuthoredContextSize)
-	if err != nil {
-		return nil, fmt.Errorf("variant %q recommended context: %w", variantID, err)
-	}
-	return &runtimev1.LoadoutRecipeContextFit{
-		AuthoredContextSize:    fit.AuthoredContextSize,
-		RecommendedContextSize: fit.RecommendedContextSize,
-		RecommendedOptions:     options,
-	}, nil
-}
-
-func recipeApplicabilityRank(value runtimev1.LocalRecommendationApplicability) int {
-	switch value {
-	case runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_SUPPORTED:
-		return 0
-	case runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNKNOWN:
-		return 1
-	default:
-		return 2
-	}
-}
-
-func sortLoadoutRecipeRecommendations(items []*runtimev1.LoadoutRecipeDescriptor) {
-	sort.SliceStable(items, func(i, j int) bool {
-		return recipeApplicabilityRank(items[i].GetApplicability()) < recipeApplicabilityRank(items[j].GetApplicability())
-	})
-}
-
-type rankedRecipeSlotOffer struct {
-	offer             catalogOffer
-	applicability     runtimev1.LocalRecommendationApplicability
-	reasons           []runtimev1.ReasonCode
-	canonicalOrdinal  int
-	hasCanonicalOrder bool
-	contextFit        *runtimev1.LoadoutRecipeContextFit
-}
-
-func (s *Service) projectRecipeSlotOffers(
-	variantIDs []string,
-	hostProfile *runtimev1.LocalDeviceProfile,
-	context *recipeContextOptions,
-) ([]*runtimev1.LoadoutRecipeOfferDescriptor, error) {
-	ranked := s.localProviderCatalog.RankVariantsForHost(variantIDs, hostProfile)
-	candidates := make([]rankedRecipeSlotOffer, 0, len(ranked))
-	for _, candidate := range ranked {
-		offer, ok := s.catalogOfferForLocalVariant(candidate.Variant.VariantID)
-		if !ok || !catalogOfferInstallable(offer) {
-			continue
-		}
-		contextFit, err := s.recipeContextFit(candidate.Variant.VariantID, hostProfile, context)
-		if err != nil {
-			return nil, err
-		}
-		applicability := runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNKNOWN
-		reasons := []runtimev1.ReasonCode{}
-		switch candidate.Applicability {
-		case catalog.LocalVariantApplicabilitySupported:
-			applicability = runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_SUPPORTED
-		case catalog.LocalVariantApplicabilityUnsupported:
-			applicability = runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED
-			reasons = append(reasons, runtimev1.ReasonCode_AI_LOCAL_MODEL_UNAVAILABLE)
-		default:
-			reasons = append(reasons, runtimev1.ReasonCode_AI_LOCAL_COMPONENT_COMPATIBILITY_UNKNOWN)
-		}
-		candidates = append(candidates, rankedRecipeSlotOffer{
-			offer: offer, applicability: applicability, reasons: reasons,
-			canonicalOrdinal: candidate.Ordinal, hasCanonicalOrder: true, contextFit: contextFit,
-		})
-	}
-	sort.SliceStable(candidates, func(i, j int) bool {
-		left, right := candidates[i], candidates[j]
-		if recipeApplicabilityRank(left.applicability) != recipeApplicabilityRank(right.applicability) {
-			return recipeApplicabilityRank(left.applicability) < recipeApplicabilityRank(right.applicability)
-		}
-		if left.hasCanonicalOrder != right.hasCanonicalOrder {
-			return left.hasCanonicalOrder
-		}
-		if left.hasCanonicalOrder && left.canonicalOrdinal != right.canonicalOrdinal {
-			return left.canonicalOrdinal < right.canonicalOrdinal
-		}
-		return left.offer.offerRef < right.offer.offerRef
-	})
-	result := make([]*runtimev1.LoadoutRecipeOfferDescriptor, 0, len(candidates))
-	for _, candidate := range candidates {
-		result = append(result, &runtimev1.LoadoutRecipeOfferDescriptor{
-			Candidate:             s.projectMarketCandidate(candidate.offer),
-			Applicability:         candidate.applicability,
-			Reasons:               append([]runtimev1.ReasonCode(nil), candidate.reasons...),
-			InstalledModelAssetId: s.catalogOfferInstalledAssetID(candidate.offer),
-			ContextFit:            candidate.contextFit,
-		})
-	}
-	return result, nil
-}
-
-func recipeSlotApplicability(offers []*runtimev1.LoadoutRecipeOfferDescriptor) (runtimev1.LocalRecommendationApplicability, []runtimev1.ReasonCode) {
-	if len(offers) == 0 {
-		return runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNKNOWN,
-			[]runtimev1.ReasonCode{runtimev1.ReasonCode_AI_LOCAL_COMPONENT_COMPATIBILITY_UNKNOWN}
-	}
-	hasUnknown := false
-	for _, offer := range offers {
-		switch offer.GetApplicability() {
-		case runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_SUPPORTED:
-			return runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_SUPPORTED, nil
-		case runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNKNOWN:
-			hasUnknown = true
-		}
-	}
-	if hasUnknown {
-		return runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNKNOWN,
-			[]runtimev1.ReasonCode{runtimev1.ReasonCode_AI_LOCAL_COMPONENT_COMPATIBILITY_UNKNOWN}
-	}
-	return runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED,
-		[]runtimev1.ReasonCode{runtimev1.ReasonCode_AI_LOCAL_MODEL_UNAVAILABLE}
-}
-
-func reduceRecipeApplicability(recipe *runtimev1.LoadoutRecipeDescriptor) {
-	if recipe == nil || recipe.GetApplicability() == runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED {
-		return
-	}
-	reduced := recipe.GetApplicability()
-	reasons := append([]runtimev1.ReasonCode(nil), recipe.GetReasons()...)
-	for _, slot := range recipe.GetSlots() {
-		if slot.GetPresence() != runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED {
-			continue
-		}
-		switch slot.GetApplicability() {
-		case runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED:
-			reduced = runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED
-		case runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNKNOWN:
-			if reduced != runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNSUPPORTED {
-				reduced = runtimev1.LocalRecommendationApplicability_LOCAL_RECOMMENDATION_APPLICABILITY_UNKNOWN
-			}
-		}
-		reasons = append(reasons, slot.GetReasons()...)
-	}
-	recipe.Applicability = reduced
-	recipe.Reasons = normalizeReasonCodes(reasons)
-}
-
-func normalizeReasonCodes(values []runtimev1.ReasonCode) []runtimev1.ReasonCode {
-	seen := map[runtimev1.ReasonCode]bool{}
-	result := make([]runtimev1.ReasonCode, 0, len(values))
-	for _, value := range values {
-		if value == runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED || seen[value] {
-			continue
-		}
-		seen[value] = true
-		result = append(result, value)
-	}
-	return result
-}
-
-func (s *Service) catalogOfferForLocalVariant(variantID string) (catalogOffer, bool) {
-	variantID = strings.TrimSpace(variantID)
-	for _, item := range s.catalogSnapshot() {
-		if strings.TrimSpace(item.GetTemplateId()) != variantID {
-			continue
-		}
-		offer, err := catalogOfferFromCatalogItem(item)
-		if err != nil {
-			return catalogOffer{}, false
-		}
-		return offer, true
-	}
-	return catalogOffer{}, false
-}
-
-func capabilityCategories(capabilities []string) []string {
-	item := &runtimev1.LocalCatalogModelDescriptor{Capabilities: append([]string(nil), capabilities...)}
-	return marketCategoriesForCatalogItem(item)
 }
 
 func (s *Service) GetMachineLoadouts(ctx context.Context, _ *runtimev1.GetMachineLoadoutsRequest) (*runtimev1.GetMachineLoadoutsResponse, error) {
@@ -670,12 +194,12 @@ func (s *Service) PrepareLoadout(ctx context.Context, request *runtimev1.Prepare
 		return nil, loadoutError(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID, "request is required", nil)
 	}
 	recipeID := strings.TrimSpace(request.GetRecipeId())
-	recipe, ok := s.localProviderCatalog.LoadoutRecipe(recipeID)
+	descriptor, _, ok := s.capabilityDrivers.ResolveRecipe(recipeID)
 	if !ok {
 		return nil, loadoutError(codes.NotFound, runtimev1.ReasonCode_AI_LOADOUT_RECIPE_NOT_FOUND, "Loadout recipe was not found", map[string]string{"recipe_id": recipeID})
 	}
 	contract := strings.TrimSpace(request.GetCapabilityContract())
-	if contract == "" || contract != recipe.CapabilityContract || !aicapabilities.IsCanonicalCatalogCapability(contract) {
+	if contract == "" || contract != descriptor.CapabilityContract || !aicapabilities.IsCanonicalCatalogCapability(contract) {
 		return nil, loadoutError(codes.InvalidArgument, runtimev1.ReasonCode_AI_LOCAL_CAPABILITY_MISMATCH, "capability_contract does not match the recipe", nil)
 	}
 	displayName := strings.TrimSpace(request.GetDisplayName())
@@ -714,16 +238,12 @@ func (s *Service) PrepareLoadout(ctx context.Context, request *runtimev1.Prepare
 	}
 	options := cloneStruct(request.GetOptions())
 	if options == nil {
-		options, _ = structpb.NewStruct(recipe.DefaultOptions)
+		options, _ = structpb.NewStruct(descriptor.DefaultOptions)
 	}
-	authoringFeatures := normalizeStableStringSet(recipe.SupportedFeatures)
-	driver, requirements, implementationFeatures, err := s.projectRecipe(recipeID, contract, (&capabilitydriver.Identity{ImplementationID: recipe.ImplementationID, DriverID: recipe.DriverID, DriverDialect: recipe.DriverDialect}).Proto(), options, authoringFeatures)
+	authoringFeatures := normalizeStableStringSet(descriptor.SupportedFeatures)
+	driver, requirements, implementationFeatures, err := s.projectRecipe(recipeID, contract, descriptor.Identity.Proto(), options, authoringFeatures)
 	if err != nil {
 		return nil, err
-	}
-	metadataBySlot := make(map[string]catalog.LocalRecipeSlotMetadata, len(recipe.SlotMetadata))
-	for _, slot := range recipe.SlotMetadata {
-		metadataBySlot[slot.SlotID] = slot
 	}
 	inputs := make(map[string]*runtimev1.LoadoutModelAxisInput, len(request.GetModelAxes()))
 	for _, axis := range request.GetModelAxes() {
@@ -737,32 +257,33 @@ func (s *Service) PrepareLoadout(ctx context.Context, request *runtimev1.Prepare
 	if existing != nil {
 		loadoutID, createdAt = existing.GetLoadoutId(), existing.GetCreatedAt()
 	}
+	// D-07: execution identity is bound strictly to versioned primitive identity
+	// (Implementation + RecipeId + RecipeRevision) and content-addressed slot/dependency bindings.
 	proposal := &runtimev1.Loadout{
 		LoadoutId: loadoutID, CapabilityContract: contract,
-		Implementation: (&capabilitydriver.Identity{ImplementationID: recipe.ImplementationID, DriverID: recipe.DriverID, DriverDialect: recipe.DriverDialect}).Proto(),
-		RecipeId:       recipe.RecipeID, RecipeRevision: recipe.Revision, Options: options,
+		Implementation: descriptor.Identity.Proto(),
+		RecipeId:       descriptor.RecipeID, RecipeRevision: descriptor.RecipeRevision, Options: options,
 		ImplementationSupportedFeatures: append([]string(nil), implementationFeatures...),
 		DisplayName:                     displayName, Provenance: cloneStruct(request.GetProvenance()),
 		CreatedAt: createdAt, UpdatedAt: now.Format(time.RFC3339Nano),
-		RecipeCustody: loadoutRecipeCustodyReferences(recipe),
 	}
 	if existing != nil {
 		// Project the revision the prepare was based on so the caller can bind
 		// its own condition to this exact observed record; Commit rotates it.
 		proposal.Revision = existing.GetRevision()
 	}
-	textBehaviors, behaviorErr := projectLoadoutTextBehaviors(driver, recipe.RecipeID)
+	textBehaviors, behaviorErr := projectLoadoutTextBehaviors(driver, contract, descriptor.RecipeID, options, nil)
 	if behaviorErr != nil {
 		return nil, behaviorErr
 	}
 	proposal.TextBehaviors = textBehaviors
 	for _, requirement := range requirements {
-		metadata, exists := metadataBySlot[requirement.GetRequirementId()]
-		if !exists {
-			return nil, loadoutError(codes.Internal, runtimev1.ReasonCode_AI_LOADOUT_CATALOG_SCHEMA_INVALID, "recipe slot metadata is incomplete", nil)
+		displayLabel := descriptor.SlotDisplayLabel(requirement)
+		if displayLabel == "" {
+			return nil, loadoutError(codes.Internal, runtimev1.ReasonCode_AI_LOADOUT_DRIVER_UNAVAILABLE, "Driver projected a slot without a display label", nil)
 		}
 		axis := &runtimev1.LoadoutModelAxis{
-			SlotId: requirement.GetRequirementId(), DisplayLabel: metadata.DisplayLabel,
+			SlotId: requirement.GetRequirementId(), DisplayLabel: displayLabel,
 			Presence: requirement.GetPresence(), ConditionalFeatures: append([]string(nil), requirement.GetConditionalFeatures()...),
 		}
 		input := inputs[requirement.GetRequirementId()]
@@ -773,10 +294,6 @@ func (s *Service) PrepareLoadout(ctx context.Context, request *runtimev1.Prepare
 				return nil, loadoutError(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID, "model_axes bindings require both model_asset_id and expected_content_id", map[string]string{"slot_id": axis.GetSlotId()})
 			}
 			delete(inputs, requirement.GetRequirementId())
-		} else if requirement.GetPresence() == runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED {
-			if candidate := s.uniqueRecommendedModelAsset(s.recommendedContentIDsForRequirement(metadata, requirement)); candidate != nil {
-				axis.ModelAssetId, axis.ExpectedContentId = candidate.GetModelAssetId(), candidate.GetContentId()
-			}
 		}
 		proposal.ModelAxes = append(proposal.ModelAxes, axis)
 	}
@@ -802,7 +319,7 @@ func (s *Service) PrepareLoadout(ctx context.Context, request *runtimev1.Prepare
 	confirmationRequired := existing != nil && s.isSelectedLoadout(existing.GetLoadoutId()) && loadoutExecutionIdentityChanged(existing, proposal)
 	prepareID := "prepare_" + ulid.Make().String()
 	held := heldLoadoutPrepare{
-		proposal: cloneLoadout(proposal), recipe: recipe,
+		proposal: cloneLoadout(proposal),
 		ownerKey: modelInstallPlanOwnerKey(ctx), baseCASToken: baseCAS, expiresAt: now.Add(loadoutPrepareTTL), confirmationRequired: confirmationRequired,
 	}
 	s.heldLoadoutPrepares[prepareID] = held
@@ -841,7 +358,6 @@ func (s *Service) CommitLoadout(ctx context.Context, request *runtimev1.CommitLo
 	if held.confirmationRequired && !request.GetConfirmedMachineImpact() {
 		return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOADOUT_CONFIRMATION_REQUIRED, "machine-wide impact confirmation is required", nil)
 	}
-	held.proposal.RecipeCustody = loadoutRecipeCustodyReferences(held.recipe)
 	driver, requirements, err := s.projectStoredLoadout(held.proposal)
 	if err != nil {
 		return nil, err
@@ -1032,7 +548,7 @@ func (s *Service) DeleteLoadout(_ context.Context, request *runtimev1.DeleteLoad
 	return &runtimev1.DeleteLoadoutResponse{}, nil
 }
 
-func (s *Service) projectRecipe(recipeID, contract string, implementation *runtimev1.CapabilityImplementationIdentity, options *structpb.Struct, authoringFeatures []string) (capabilitydriver.Driver, []*runtimev1.LocalCapabilityRequirement, []string, error) {
+func (s *Service) projectRecipe(recipeID, contract string, implementation *runtimev1.CapabilityImplementationIdentity, options *structpb.Struct, authoringFeatures []string) (capabilitydriver.Driver, []*capabilitydriver.LocalCapabilityRequirement, []string, error) {
 	authoringFeatures = normalizeStableStringSet(authoringFeatures)
 	driver, reason := s.capabilityDrivers.Resolve(contract, capabilitydriver.IdentityFromProto(implementation))
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || driver == nil {
@@ -1050,7 +566,7 @@ func (s *Service) projectRecipe(recipeID, contract string, implementation *runti
 	if !stableStringSetsEqual(authoringFeatures, implementationFeatures) {
 		return nil, nil, nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOADOUT_DRIVER_UNAVAILABLE, "Loadout recipe feature metadata does not match its exact Driver declaration", nil)
 	}
-	var requirements []*runtimev1.LocalCapabilityRequirement
+	var requirements []*capabilitydriver.LocalCapabilityRequirement
 	if hostDriver, ok := driver.(capabilitydriver.HostPlatformRecipeDriver); ok {
 		platformTuple := strings.ToLower(strings.TrimSpace(localRuntimeGOOS)) + "/" + strings.ToLower(strings.TrimSpace(localRuntimeGOARCH))
 		requirements, reason = hostDriver.ProjectRecipeForHost(recipeID, options, implementationFeatures, platformTuple)
@@ -1070,7 +586,7 @@ func (s *Service) projectRecipe(recipeID, contract string, implementation *runti
 	return driver, requirements, implementationFeatures, nil
 }
 
-func (s *Service) projectStoredLoadout(loadout *runtimev1.Loadout) (capabilitydriver.Driver, []*runtimev1.LocalCapabilityRequirement, error) {
+func (s *Service) projectStoredLoadout(loadout *runtimev1.Loadout) (capabilitydriver.Driver, []*capabilitydriver.LocalCapabilityRequirement, error) {
 	if loadout == nil {
 		return nil, nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOADOUT_DRIVER_UNAVAILABLE, "Loadout is required", nil)
 	}
@@ -1080,7 +596,7 @@ func (s *Service) projectStoredLoadout(loadout *runtimev1.Loadout) (capabilitydr
 		return nil, nil, err
 	}
 	loadout.ImplementationSupportedFeatures = append([]string(nil), implementationFeatures...)
-	behaviors, behaviorErr := projectLoadoutTextBehaviors(driver, loadout.GetRecipeId())
+	behaviors, behaviorErr := projectLoadoutTextBehaviors(driver, loadout.GetCapabilityContract(), loadout.GetRecipeId(), loadout.GetOptions(), loadout.GetConfiguredFeatures())
 	if behaviorErr != nil {
 		return nil, nil, behaviorErr
 	}
@@ -1088,15 +604,30 @@ func (s *Service) projectStoredLoadout(loadout *runtimev1.Loadout) (capabilitydr
 	return driver, requirements, nil
 }
 
-func projectLoadoutTextBehaviors(driver capabilitydriver.Driver, recipeID string) ([]*runtimev1.TextBehaviorCapabilityProjection, error) {
-	behaviorDriver, ok := driver.(capabilitydriver.TextBehaviorProjectionDriver)
+func projectLoadoutTextBehaviors(
+	driver capabilitydriver.Driver,
+	capabilityContract string,
+	recipeID string,
+	options *structpb.Struct,
+	configuredFeatures []string,
+) ([]*runtimev1.TextBehaviorCapabilityProjection, error) {
+	if strings.TrimSpace(capabilityContract) != capabilitydriver.LlamaCapabilityContract {
+		return nil, nil
+	}
+	projector, ok := driver.(capabilitydriver.CapabilityProfileProjector)
 	if !ok {
 		return nil, nil
 	}
-	behaviors, reason := behaviorDriver.TextBehaviorCapabilities(recipeID)
+	spec, _, reason := projector.ProjectCapabilityProfile(capabilitydriver.ProfileContext{
+		CapabilityContract: capabilityContract,
+		RecipeID:           recipeID,
+		PortableConfig:     cloneStruct(options),
+		ConfiguredFeatures: append([]string(nil), configuredFeatures...),
+	})
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOADOUT_DRIVER_UNAVAILABLE, "Loadout text behavior mapping is unavailable", map[string]string{"local_reason": reason.String()})
 	}
+	behaviors := capabilitydriver.TextBehaviorProjectionsFromCapabilityProfile(spec, false)
 	result := make([]*runtimev1.TextBehaviorCapabilityProjection, 0, len(behaviors))
 	for _, behavior := range behaviors {
 		if behavior != nil {
@@ -1110,7 +641,7 @@ func projectLoadoutTextBehaviors(driver capabilitydriver.Driver, recipeID string
 // normalizeProjectedLoadoutRequirements validates Driver-owned slot presence.
 // LocalService never supplies requiredness or infers it from slot names,
 // roles, catalog metadata, or a legacy default.
-func normalizeProjectedLoadoutRequirements(requirements []*runtimev1.LocalCapabilityRequirement, implementationFeatures []string) error {
+func normalizeProjectedLoadoutRequirements(requirements []*capabilitydriver.LocalCapabilityRequirement, implementationFeatures []string) error {
 	featureSet := make(map[string]struct{}, len(implementationFeatures))
 	for _, feature := range implementationFeatures {
 		featureSet[feature] = struct{}{}
@@ -1148,12 +679,12 @@ func normalizeProjectedLoadoutRequirements(requirements []*runtimev1.LocalCapabi
 	return nil
 }
 
-type loadoutModelAxisResolver func(*runtimev1.Loadout, capabilitydriver.Driver, *runtimev1.LocalCapabilityRequirement, *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error)
+type loadoutModelAxisResolver func(*runtimev1.Loadout, capabilitydriver.Driver, *capabilitydriver.LocalCapabilityRequirement, *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error)
 
 type loadoutFileSHA256Resolver func(string, os.FileInfo, string) (string, error)
 
-func (s *Service) validateLoadoutCurrent(ctx context.Context, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirements []*runtimev1.LocalCapabilityRequirement) (loadoutValidationResult, error) {
-	return s.validateLoadoutWithAxisResolver(ctx, loadout, driver, requirements, func(loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *runtimev1.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
+func (s *Service) validateLoadoutCurrent(ctx context.Context, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirements []*capabilitydriver.LocalCapabilityRequirement) (loadoutValidationResult, error) {
+	return s.validateLoadoutWithAxisResolver(ctx, loadout, driver, requirements, func(loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *capabilitydriver.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
 		return s.resolveLoadoutModelAxis(ctx, loadout, driver, requirement, axis, nil)
 	})
 }
@@ -1162,13 +693,13 @@ func (s *Service) validateLoadoutCurrent(ctx context.Context, loadout *runtimev1
 // validation: its axis resolver verifies every declared payload for admission
 // and never trusts the projection cache. pass carries the verifications this
 // admission made before the locks; a caller whose ctx ends stops it.
-func (s *Service) validateLoadoutForJobAdmission(ctx context.Context, pass admissionPass, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirements []*runtimev1.LocalCapabilityRequirement) (loadoutValidationResult, error) {
-	return s.validateLoadoutWithAxisResolver(ctx, loadout, driver, requirements, func(loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *runtimev1.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
+func (s *Service) validateLoadoutForJobAdmission(ctx context.Context, pass admissionPass, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirements []*capabilitydriver.LocalCapabilityRequirement) (loadoutValidationResult, error) {
+	return s.validateLoadoutWithAxisResolver(ctx, loadout, driver, requirements, func(loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *capabilitydriver.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
 		return s.resolveLoadoutModelAxisForAdmission(ctx, pass, loadout, driver, requirement, axis)
 	})
 }
 
-func (s *Service) validateLoadoutWithAxisResolver(ctx context.Context, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirements []*runtimev1.LocalCapabilityRequirement, resolveAxis loadoutModelAxisResolver) (loadoutValidationResult, error) {
+func (s *Service) validateLoadoutWithAxisResolver(ctx context.Context, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirements []*capabilitydriver.LocalCapabilityRequirement, resolveAxis loadoutModelAxisResolver) (loadoutValidationResult, error) {
 	if err := ctx.Err(); err != nil {
 		return loadoutValidationResult{}, err
 	}
@@ -1246,7 +777,7 @@ func (s *Service) validateLoadoutWithAxisResolver(ctx context.Context, loadout *
 		return loadoutValidationResult{}, err
 	}
 	if result.state == runtimev1.LoadoutValidationState_LOADOUT_VALIDATION_STATE_CONFIGURED {
-		bindings := make([]*runtimev1.ModelAssetExactBinding, 0, len(result.axes))
+		bindings := make([]*capabilitydriver.ModelAssetExactBinding, 0, len(result.axes))
 		descriptors := make([]capabilitydriver.ModelAssetDescriptor, 0, len(result.axes))
 		for _, axis := range result.axes {
 			bindings = append(bindings, axis.binding)
@@ -1276,7 +807,7 @@ func (s *Service) validateLoadoutWithAxisResolver(ctx context.Context, loadout *
 	return result, ctx.Err()
 }
 
-func deriveConfiguredLoadoutFeatures(implementationFeatures []string, requirements []*runtimev1.LocalCapabilityRequirement, validation loadoutValidationResult) []string {
+func deriveConfiguredLoadoutFeatures(implementationFeatures []string, requirements []*capabilitydriver.LocalCapabilityRequirement, validation loadoutValidationResult) []string {
 	if validation.state != runtimev1.LoadoutValidationState_LOADOUT_VALIDATION_STATE_CONFIGURED {
 		return nil
 	}
@@ -1312,7 +843,7 @@ func deriveConfiguredLoadoutFeatures(implementationFeatures []string, requiremen
 	return configured
 }
 
-func (s *Service) resolveLoadoutModelAxis(ctx context.Context, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *runtimev1.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis, probePass *modelProbeReadPass) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
+func (s *Service) resolveLoadoutModelAxis(ctx context.Context, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *capabilitydriver.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis, probePass *modelProbeReadPass) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
 	return s.resolveLoadoutModelAxisWithHasher(ctx, loadout, driver, requirement, axis, probePass, false, func(path string, info os.FileInfo, generation string) (string, error) {
 		return s.cachedFileSHA256(ctx, path, info, generation)
 	})
@@ -1326,7 +857,7 @@ func (s *Service) canReuseResidentMLXLocked(loadout *runtimev1.Loadout, director
 		id.GetDriverId() == capabilitydriver.VoxCPMDriverID && s.residentMLXModel(directory, contentID)
 }
 
-func (s *Service) resolveLoadoutModelAxisForAdmission(ctx context.Context, pass admissionPass, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *runtimev1.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
+func (s *Service) resolveLoadoutModelAxisForAdmission(ctx context.Context, pass admissionPass, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *capabilitydriver.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
 	// Admission never consumes display-read facts, even with an inherited context.
 	resolved, reason, err := s.resolveLoadoutModelAxisWithHasher(ctx, loadout, driver, requirement, axis, nil, true, func(path string, info os.FileInfo, generationDigest string) (string, error) {
 		return s.admitPayloadLocked(ctx, pass, path, info, generationDigest)
@@ -1343,7 +874,7 @@ func (s *Service) resolveLoadoutModelAxisForAdmission(ctx context.Context, pass 
 	return resolved, runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED, nil
 }
 
-func (s *Service) resolveLoadoutModelAxisWithHasher(ctx context.Context, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *runtimev1.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis, probePass *modelProbeReadPass, admission bool, fileSHA256 loadoutFileSHA256Resolver) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
+func (s *Service) resolveLoadoutModelAxisWithHasher(ctx context.Context, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *capabilitydriver.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis, probePass *modelProbeReadPass, admission bool, fileSHA256 loadoutFileSHA256Resolver) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
 	s.mu.RLock()
 	asset := cloneModelAsset(s.modelAssets[axis.GetModelAssetId()])
 	directory := s.modelAssetDirectories[axis.GetModelAssetId()]
@@ -1473,7 +1004,7 @@ func (s *Service) resolveLoadoutModelAxisWithHasher(ctx context.Context, loadout
 	if contentMismatch || modelAssetContentID(files) != axis.GetExpectedContentId() || entrySHA == "" || entryPath == "" {
 		return resolvedLoadoutAxis{}, runtimev1.ReasonCode_AI_LOADOUT_MODEL_ASSET_CONTENT_MISMATCH, nil
 	}
-	binding := &runtimev1.ModelAssetExactBinding{RequirementId: requirement.GetRequirementId(), ModelAssetId: asset.GetModelAssetId(), VerifiedContentId: asset.GetContentId(), EntrySha256: entrySHA}
+	binding := &capabilitydriver.ModelAssetExactBinding{RequirementId: requirement.GetRequirementId(), ModelAssetId: asset.GetModelAssetId(), VerifiedContentId: asset.GetContentId(), EntrySha256: entrySHA}
 	if err := ctx.Err(); err != nil {
 		return resolvedLoadoutAxis{}, runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED, err
 	}
@@ -1492,7 +1023,7 @@ func (s *Service) resolveLoadoutModelAxisWithHasher(ctx context.Context, loadout
 		absolutePath: filepath.Clean(entryPath), bundleDir: filepath.Clean(directory), declaredFiles: append([]string(nil), declaredFiles...),
 		entrySHA256: entrySHA, contextWindow: projection.ModelContextWindowTokens, embeddingDimension: projection.EmbeddingDimension,
 		templateIdentity: projection.TemplateIdentity, architecture: projection.Architecture, tokenizerFacts: capabilitydriver.CloneLlamaTokenizerFacts(projection.TokenizerFacts),
-		embeddingInputProtocol: projection.EmbeddingInputProtocol,
+		embeddingInputProtocol: projection.EmbeddingInputProtocol, embeddingPooling: projection.EmbeddingPooling,
 	}, runtimev1.ReasonCode_REASON_CODE_UNSPECIFIED, nil
 }
 
@@ -1515,7 +1046,7 @@ func applyLoadoutValidation(loadout *runtimev1.Loadout, validation loadoutValida
 	for _, axis := range validation.axes {
 		resolved[axis.slot.GetSlotId()] = struct{}{}
 	}
-	requirementBySlot := make(map[string]*runtimev1.LocalCapabilityRequirement, len(validation.requirements))
+	requirementBySlot := make(map[string]*capabilitydriver.LocalCapabilityRequirement, len(validation.requirements))
 	for _, requirement := range validation.requirements {
 		requirementBySlot[requirement.GetRequirementId()] = requirement
 	}
@@ -1546,28 +1077,76 @@ func applyLoadoutValidation(loadout *runtimev1.Loadout, validation loadoutValida
 	applyValidatedLoadoutTextBehaviors(loadout, validation)
 }
 
+func profileBindingFactsFromAxes(axes []resolvedLoadoutAxis) []capabilitydriver.ProfileBindingFacts {
+	if len(axes) == 0 {
+		return nil
+	}
+	bindings := make([]capabilitydriver.ProfileBindingFacts, 0, len(axes))
+	for _, axis := range axes {
+		var embedDim *uint32
+		if axis.embeddingDimension > 0 {
+			v := uint32(axis.embeddingDimension)
+			embedDim = &v
+		}
+		reqID := strings.TrimSpace(axis.requirement.GetRequirementId())
+		if reqID == "" {
+			reqID = strings.TrimSpace(axis.slot.GetSlotId())
+		}
+		modelAssetID := strings.TrimSpace(axis.binding.GetModelAssetId())
+		if modelAssetID == "" {
+			modelAssetID = strings.TrimSpace(axis.slot.GetModelAssetId())
+		}
+		verifiedContentID := strings.TrimSpace(axis.binding.GetVerifiedContentId())
+		if verifiedContentID == "" {
+			verifiedContentID = strings.TrimSpace(axis.slot.GetExpectedContentId())
+		}
+		entrySHA := strings.TrimSpace(axis.binding.GetEntrySha256())
+		if entrySHA == "" {
+			entrySHA = strings.TrimSpace(axis.entrySHA256)
+		}
+		bindings = append(bindings, capabilitydriver.ProfileBindingFacts{
+			RequirementID:            reqID,
+			ModelAssetID:             modelAssetID,
+			VerifiedContentID:        verifiedContentID,
+			EntrySHA256:              entrySHA,
+			ModelContextWindowTokens: capabilitydriver.OptionalContextWindowTokens(axis.contextWindow),
+			EmbeddingDimension:       embedDim,
+			EmbeddingInputProtocol:   axis.embeddingInputProtocol,
+			EmbeddingPooling:         axis.embeddingPooling,
+			TemplateIdentity:         axis.templateIdentity,
+			Architecture:             axis.architecture,
+			TokenizerFacts:           capabilitydriver.CloneLlamaTokenizerFacts(axis.tokenizerFacts),
+		})
+	}
+	return bindings
+}
+
 func applyValidatedLoadoutTextBehaviors(loadout *runtimev1.Loadout, validation loadoutValidationResult) {
 	if loadout == nil {
 		return
 	}
-	driver, ok := validation.driver.(capabilitydriver.TextBehaviorBindingProjectionDriver)
+	if contract := strings.TrimSpace(loadout.GetCapabilityContract()); contract != "" && contract != capabilitydriver.LlamaCapabilityContract {
+		return
+	}
+	projector, ok := validation.driver.(capabilitydriver.CapabilityProfileProjector)
 	if !ok {
 		return
 	}
-	facts := make([]capabilitydriver.TextBehaviorBindingFacts, 0, len(validation.axes))
+	var bindings []capabilitydriver.ProfileBindingFacts
 	if validation.state == runtimev1.LoadoutValidationState_LOADOUT_VALIDATION_STATE_CONFIGURED {
-		for _, axis := range validation.axes {
-			facts = append(facts, capabilitydriver.TextBehaviorBindingFacts{
-				RequirementID: axis.requirement.GetRequirementId(), VerifiedContentID: axis.binding.GetVerifiedContentId(),
-				EntrySHA256: axis.binding.GetEntrySha256(), TemplateIdentity: axis.templateIdentity, Architecture: axis.architecture,
-				TokenizerFacts: capabilitydriver.CloneLlamaTokenizerFacts(axis.tokenizerFacts),
-			})
-		}
+		bindings = profileBindingFactsFromAxes(validation.axes)
 	}
-	behaviors, reason := driver.TextBehaviorCapabilitiesForBindings(loadout.GetRecipeId(), facts)
-	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
+	spec, _, reason := projector.ProjectCapabilityProfile(capabilitydriver.ProfileContext{
+		CapabilityContract: loadout.GetCapabilityContract(),
+		RecipeID:           loadout.GetRecipeId(),
+		PortableConfig:     cloneStruct(loadout.GetOptions()),
+		ConfiguredFeatures: append([]string(nil), loadout.GetConfiguredFeatures()...),
+		Bindings:           bindings,
+	})
+	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || spec == nil || spec.Text == nil {
 		return
 	}
+	behaviors := capabilitydriver.TextBehaviorProjectionsFromCapabilityProfile(spec, len(bindings) > 0)
 	loadout.TextBehaviors = cloneTextBehaviorCapabilityProjections(behaviors)
 }
 
@@ -1594,7 +1173,7 @@ func (s *Service) deriveCurrentLoadoutProjection(ctx context.Context, stored *ru
 		applyLoadoutValidation(loadout, validation)
 		return loadout, validation, nil
 	}
-	validation, validationErr := s.validateLoadoutWithAxisResolver(ctx, loadout, driver, requirements, func(loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *runtimev1.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
+	validation, validationErr := s.validateLoadoutWithAxisResolver(ctx, loadout, driver, requirements, func(loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *capabilitydriver.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
 		return s.resolveLoadoutModelAxis(ctx, loadout, driver, requirement, axis, probePass)
 	})
 	if validationErr != nil {
@@ -1754,71 +1333,6 @@ func canonicalizeLoadoutSelection(selection *runtimev1.LoadoutSelection) {
 		selection.LoadoutId = strings.TrimSpace(selection.GetLoadoutId())
 		selection.EffectiveDefaults = nil
 	}
-}
-
-func (s *Service) recommendedContentIDsForRequirement(metadata catalog.LocalRecipeSlotMetadata, requirement *runtimev1.LocalCapabilityRequirement) []string {
-	backend := ""
-	if requirement != nil && requirement.GetCompatibilityConstraints() != nil {
-		backend = strings.TrimSpace(requirement.GetCompatibilityConstraints().GetFields()["driver_backend"].GetStringValue())
-	}
-	if backend == "" {
-		return append([]string(nil), metadata.RecommendedContentIDs...)
-	}
-	result := make([]string, 0, len(metadata.RecommendedVariantIDs))
-	for _, variantID := range metadata.RecommendedVariantIDs {
-		variant, ok := s.localCatalogVariant(variantID)
-		if !ok || strings.TrimSpace(variant.DriverBackend) != backend {
-			continue
-		}
-		paths := append([]string(nil), variant.Files...)
-		sort.Strings(paths)
-		files := make([]*runtimev1.ModelAssetFile, 0, len(paths))
-		for _, path := range paths {
-			files = append(files, &runtimev1.ModelAssetFile{RelativePath: path, Sha256: variant.Hashes[path]})
-		}
-		result = append(result, modelAssetContentID(files))
-	}
-	return normalizeStableStringSet(result)
-}
-
-func (s *Service) localCatalogVariant(variantID string) (catalog.LocalPlaneVariant, bool) {
-	if s.localProviderCatalog == nil {
-		return catalog.LocalPlaneVariant{}, false
-	}
-	for _, model := range s.localProviderCatalog.LocalPlaneModels() {
-		for _, variant := range model.Variants {
-			if variant.VariantID == variantID {
-				return variant, true
-			}
-		}
-	}
-	return catalog.LocalPlaneVariant{}, false
-}
-
-func (s *Service) uniqueRecommendedModelAsset(contentIDs []string) *runtimev1.ModelAssetRecord {
-	if len(contentIDs) == 0 {
-		return nil
-	}
-	wanted := make(map[string]struct{}, len(contentIDs))
-	for _, id := range contentIDs {
-		wanted[id] = struct{}{}
-	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	var result *runtimev1.ModelAssetRecord
-	for _, asset := range s.modelAssets {
-		if asset == nil {
-			continue
-		}
-		if _, ok := wanted[asset.GetContentId()]; !ok {
-			continue
-		}
-		if result != nil {
-			return nil
-		}
-		result = cloneModelAsset(asset)
-	}
-	return result
 }
 
 func (s *Service) loadoutRowsLocked() []*runtimev1.Loadout {

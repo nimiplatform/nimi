@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"os"
 	"strings"
 	"sync"
@@ -20,6 +21,10 @@ import (
 )
 
 const (
+	// ImageProtocolVersion versions the internal gRPC dynamic-proto wire surface
+	// between Runtime and the managed stable-diffusion.cpp wrapper server.
+	ImageProtocolVersion uint32 = 2
+
 	backendLoadModelMethod     = "/backend.Backend/LoadModel"
 	backendGenerateImageMethod = "/backend.Backend/GenerateImage"
 	backendFreeModelMethod     = "/backend.Backend/Free"
@@ -45,7 +50,11 @@ type ImageRequest struct {
 	Dst             string
 	Src             string
 	Mask            string
-	ReferenceImage  []byte
+	InitImage       []byte
+	MaskImage       []byte
+	ReferenceImages [][]byte
+	ControlImages   [][]byte
+	Strength        *float32
 	OnProgress      func(ImageGenerateProgress) error
 }
 
@@ -126,6 +135,134 @@ var (
 	generateImageEventDescriptor      protoreflect.MessageDescriptor
 )
 
+type resolvedManagedImageInputs struct {
+	srcPath         string
+	maskPath        string
+	initImage       []byte
+	maskImage       []byte
+	referenceImages [][]byte
+	controlImages   [][]byte
+	controlType     string
+	controlStrength float32
+	strength        *float32
+}
+
+func resolveManagedImageInputs(
+	mode ImageRequestMode,
+	src string,
+	mask string,
+	initImage []byte,
+	maskImage []byte,
+	referenceImages [][]byte,
+	controlImages [][]byte,
+	controlType string,
+	controlStrength float32,
+	strength *float32,
+) (resolvedManagedImageInputs, error) {
+	if mode != ImageRequestModeTextToImage && mode != ImageRequestModeImageToImage && mode != ImageRequestModeInstructionEdit && mode != ImageRequestModeControl {
+		return resolvedManagedImageInputs{}, fmt.Errorf("managed image request mode is required")
+	}
+	trimmedSrc := strings.TrimSpace(src)
+	trimmedMask := strings.TrimSpace(mask)
+	trimmedControlType := strings.TrimSpace(controlType)
+	if trimmedSrc != "" && len(initImage) > 0 {
+		return resolvedManagedImageInputs{}, fmt.Errorf("managed image request cannot carry both src path and init_image bytes")
+	}
+	if trimmedMask != "" && len(maskImage) > 0 {
+		return resolvedManagedImageInputs{}, fmt.Errorf("managed image request cannot carry both mask path and mask_image bytes")
+	}
+
+	refs := append([][]byte(nil), referenceImages...)
+	controls := append([][]byte(nil), controlImages...)
+
+	for index, ref := range refs {
+		if len(ref) == 0 {
+			return resolvedManagedImageInputs{}, fmt.Errorf("managed image reference_images[%d] is empty", index)
+		}
+	}
+	for index, ctrl := range controls {
+		if len(ctrl) == 0 {
+			return resolvedManagedImageInputs{}, fmt.Errorf("managed image control_images[%d] is empty", index)
+		}
+	}
+
+	var resolvedStrength *float32
+	if strength != nil {
+		value := *strength
+		if math.IsNaN(float64(value)) || math.IsInf(float64(value), 0) || value < 0 || value > 1 {
+			return resolvedManagedImageInputs{}, fmt.Errorf("managed image strength must be finite and within [0, 1]")
+		}
+		copied := value
+		resolvedStrength = &copied
+	}
+
+	switch mode {
+	case ImageRequestModeTextToImage:
+		if trimmedSrc != "" || trimmedMask != "" || len(initImage) > 0 || len(maskImage) > 0 ||
+			len(refs) > 0 || len(controls) > 0 || trimmedControlType != "" || resolvedStrength != nil {
+			return resolvedManagedImageInputs{}, fmt.Errorf("text-to-image request cannot carry image inputs or edit parameters")
+		}
+	case ImageRequestModeImageToImage:
+		if trimmedSrc == "" && len(initImage) == 0 {
+			return resolvedManagedImageInputs{}, fmt.Errorf("image-to-image request requires a source or init_image")
+		}
+	case ImageRequestModeInstructionEdit:
+		if trimmedSrc != "" || trimmedMask != "" {
+			return resolvedManagedImageInputs{}, fmt.Errorf("instruction-edit request requires resolved byte inputs and rejects raw file paths")
+		}
+		if len(refs) == 0 {
+			return resolvedManagedImageInputs{}, fmt.Errorf("instruction-edit request requires at least one reference image")
+		}
+	case ImageRequestModeControl:
+		if trimmedSrc != "" || trimmedMask != "" {
+			return resolvedManagedImageInputs{}, fmt.Errorf("control-image request requires resolved byte inputs and rejects raw file paths")
+		}
+		if len(controls) == 0 {
+			return resolvedManagedImageInputs{}, fmt.Errorf("control-image request requires a typed control map")
+		}
+	}
+
+	hasBaseImage := trimmedSrc != "" || len(initImage) > 0 || len(refs) > 0
+	if (trimmedMask != "" || len(maskImage) > 0) && !hasBaseImage {
+		return resolvedManagedImageInputs{}, fmt.Errorf("mask_image requires at least one init_image or reference_images input")
+	}
+	if resolvedStrength != nil && !hasBaseImage {
+		return resolvedManagedImageInputs{}, fmt.Errorf("strength requires at least one init_image or reference_images input")
+	}
+	if len(controls) > 1 {
+		return resolvedManagedImageInputs{}, fmt.Errorf("stable-diffusion.cpp /sdcpp/v1/img_gen supports at most one control_image; received %d", len(controls))
+	}
+	if len(controls) == 1 {
+		if !validManagedControlType(trimmedControlType) ||
+			math.IsNaN(float64(controlStrength)) || math.IsInf(float64(controlStrength), 0) ||
+			controlStrength < 0 || controlStrength > 2 {
+			return resolvedManagedImageInputs{}, fmt.Errorf("control-image request requires a valid control_type and control_strength within [0, 2]")
+		}
+	} else if trimmedControlType != "" {
+		return resolvedManagedImageInputs{}, fmt.Errorf("control_type requires a control_image")
+	}
+
+	clonedRefs := make([][]byte, len(refs))
+	for i, ref := range refs {
+		clonedRefs[i] = append([]byte(nil), ref...)
+	}
+	clonedControls := make([][]byte, len(controls))
+	for i, ctrl := range controls {
+		clonedControls[i] = append([]byte(nil), ctrl...)
+	}
+	return resolvedManagedImageInputs{
+		srcPath:         trimmedSrc,
+		maskPath:        trimmedMask,
+		initImage:       append([]byte(nil), initImage...),
+		maskImage:       append([]byte(nil), maskImage...),
+		referenceImages: clonedRefs,
+		controlImages:   clonedControls,
+		controlType:     trimmedControlType,
+		controlStrength: controlStrength,
+		strength:        resolvedStrength,
+	}, nil
+}
+
 func GenerateImage(ctx context.Context, req ImageRequest) (*ImageGenerateResult, error) {
 	if req.Protocol == ProtocolDirectGOSD && strings.TrimSpace(req.Dst) == "" {
 		return nil, fmt.Errorf("direct backend destination is required")
@@ -139,26 +276,30 @@ func GenerateImage(ctx context.Context, req ImageRequest) (*ImageGenerateResult,
 	if req.Mode != ImageRequestModeTextToImage && req.Mode != ImageRequestModeImageToImage && req.Mode != ImageRequestModeInstructionEdit && req.Mode != ImageRequestModeControl {
 		return nil, fmt.Errorf("managed image request mode is required")
 	}
-	if req.Protocol == ProtocolDirectGOSD && (req.Mode == ImageRequestModeInstructionEdit || req.Mode == ImageRequestModeControl) {
-		return nil, fmt.Errorf("direct gosd does not expose the stable-diffusion.cpp %s route", req.Mode)
+	if req.Protocol == ProtocolDirectGOSD {
+		if req.Mode == ImageRequestModeInstructionEdit || req.Mode == ImageRequestModeControl {
+			return nil, fmt.Errorf("direct gosd does not expose the stable-diffusion.cpp %s route", req.Mode)
+		}
+		if len(req.InitImage) > 0 || len(req.MaskImage) > 0 ||
+			len(req.ReferenceImages) > 0 || len(req.ControlImages) > 0 ||
+			strings.TrimSpace(req.ControlType) != "" || req.Strength != nil {
+			return nil, fmt.Errorf("direct gosd does not support managed byte-carried image inputs or strength")
+		}
 	}
-	switch req.Mode {
-	case ImageRequestModeTextToImage:
-		if strings.TrimSpace(req.Src) != "" || strings.TrimSpace(req.Mask) != "" || len(req.ReferenceImage) != 0 {
-			return nil, fmt.Errorf("text-to-image request cannot carry image inputs")
-		}
-	case ImageRequestModeImageToImage:
-		if strings.TrimSpace(req.Src) == "" || len(req.ReferenceImage) != 0 {
-			return nil, fmt.Errorf("image-to-image request requires a source image")
-		}
-	case ImageRequestModeInstructionEdit:
-		if strings.TrimSpace(req.Src) != "" || strings.TrimSpace(req.Mask) != "" || len(req.ReferenceImage) == 0 {
-			return nil, fmt.Errorf("instruction-edit request requires one resolved source image and no path or mask")
-		}
-	case ImageRequestModeControl:
-		if req.Src != "" || req.Mask != "" || len(req.ReferenceImage) == 0 || !validManagedControlType(req.ControlType) {
-			return nil, fmt.Errorf("control-image request requires one typed control map")
-		}
+	resolved, err := resolveManagedImageInputs(
+		req.Mode,
+		req.Src,
+		req.Mask,
+		req.InitImage,
+		req.MaskImage,
+		req.ReferenceImages,
+		req.ControlImages,
+		req.ControlType,
+		req.ControlStrength,
+		req.Strength,
+	)
+	if err != nil {
+		return nil, err
 	}
 	if err := ensureDescriptors(); err != nil {
 		return nil, err
@@ -168,7 +309,10 @@ func GenerateImage(ctx context.Context, req ImageRequest) (*ImageGenerateResult,
 		ctx,
 		strings.TrimSpace(req.BackendAddress),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(int(localexecution.MaxImageArtifactBytes)+(64<<10))),
+		grpc.WithDefaultCallOptions(
+			grpc.MaxCallRecvMsgSize(int(localexecution.MaxImageArtifactBytes)+(64<<10)),
+			grpc.MaxCallSendMsgSize(int(localexecution.MaxImageArtifactBytes)+(64<<10)),
+		),
 		grpc.WithBlock(),
 	)
 	if err != nil {
@@ -194,17 +338,27 @@ func GenerateImage(ctx context.Context, req ImageRequest) (*ImageGenerateResult,
 	setStringField(generateReq, "positive_prompt", req.PositivePrompt)
 	setStringField(generateReq, "negative_prompt", req.NegativePrompt)
 	setStringField(generateReq, "dst", req.Dst)
-	setStringField(generateReq, "src", req.Src)
-	setBytesField(generateReq, "reference_image", req.ReferenceImage)
-	setStringField(generateReq, "control_type", req.ControlType)
-	setFloatField(generateReq, "control_strength", req.ControlStrength)
+	setStringField(generateReq, "src", resolved.srcPath)
 	if req.Protocol == ProtocolDirectGOSD {
-		if strings.TrimSpace(req.Mask) != "" {
-			setStringField(generateReq, "EnableParameters", "mask:"+req.Mask)
+		if resolved.maskPath != "" {
+			setStringField(generateReq, "EnableParameters", "mask:"+resolved.maskPath)
 		}
 	} else {
+		setUint32Field(generateReq, "protocol_version", ImageProtocolVersion)
 		setStringField(generateReq, "mode", string(req.Mode))
-		setStringField(generateReq, "mask", req.Mask)
+		setStringField(generateReq, "mask", resolved.maskPath)
+		setBytesField(generateReq, "init_image", resolved.initImage)
+		setBytesField(generateReq, "mask_image", resolved.maskImage)
+		setRepeatedBytesField(generateReq, "reference_images", resolved.referenceImages)
+		setRepeatedBytesField(generateReq, "control_images", resolved.controlImages)
+		if len(resolved.controlImages) > 0 {
+			setStringField(generateReq, "control_type", resolved.controlType)
+			setFloatField(generateReq, "control_strength", resolved.controlStrength)
+		}
+		if resolved.strength != nil {
+			setBoolField(generateReq, "has_strength", true)
+			setFloatField(generateReq, "strength", *resolved.strength)
+		}
 		setFloatField(generateReq, "cfg_scale", req.CFGScale)
 		setStringField(generateReq, "sampler", req.Sampler)
 		setStringField(generateReq, "scheduler", req.Scheduler)
@@ -244,6 +398,11 @@ func GenerateImage(ctx context.Context, req ImageRequest) (*ImageGenerateResult,
 				"error", err,
 			)
 			return nil, fmt.Errorf("generate managed media image: %w", err)
+		}
+		if req.Protocol == ProtocolManagedWrapper {
+			if err := requireManagedImageProtocolVersion(event); err != nil {
+				return nil, fmt.Errorf("generate managed media image: %w", err)
+			}
 		}
 		progress, hasProgress, done, success, message, diag := readGenerateImageEvent(event)
 		if req.Protocol == ProtocolDirectGOSD && isDirectGOSDResultTerminal(progress, done, success, message, diag) {
@@ -370,6 +529,9 @@ func LoadModel(ctx context.Context, req LoadModelRequest) (*LoadModelDiagnostics
 	setFloatField(loadReq, "flow_shift", req.FlowShift)
 	setBoolField(loadReq, "qwen_image_zero_cond_t", req.QwenImageZeroCondT)
 	setBoolField(loadReq, "checkpoint", req.Checkpoint)
+	if req.Protocol == ProtocolManagedWrapper {
+		setUint32Field(loadReq, "protocol_version", ImageProtocolVersion)
+	}
 
 	loadResp := dynamicpb.NewMessage(resultMessageDescriptor)
 	invokeStartedAt := time.Now()
@@ -396,6 +558,11 @@ func LoadModel(ctx context.Context, req LoadModelRequest) (*LoadModelDiagnostics
 		"model_path", strings.TrimSpace(req.ModelPath),
 		"duration_ms", time.Since(invokeStartedAt).Milliseconds(),
 	)
+	if req.Protocol == ProtocolManagedWrapper {
+		if err := requireManagedImageProtocolVersion(loadResp); err != nil {
+			return nil, fmt.Errorf("load managed media model: %w", err)
+		}
+	}
 	success, message, diag := readResult(loadResp)
 	if !success {
 		return nil, fmt.Errorf("load managed media model failed: %s", defaultMessage(message, "backend returned unsuccessful load result"))
@@ -437,10 +604,18 @@ func FreeModel(ctx context.Context, req LoadModelRequest) error {
 	setFloatField(freeReq, "flow_shift", req.FlowShift)
 	setBoolField(freeReq, "qwen_image_zero_cond_t", req.QwenImageZeroCondT)
 	setBoolField(freeReq, "checkpoint", req.Checkpoint)
+	if req.Protocol == ProtocolManagedWrapper {
+		setUint32Field(freeReq, "protocol_version", ImageProtocolVersion)
+	}
 
 	freeResp := dynamicpb.NewMessage(resultMessageDescriptor)
 	if err := conn.Invoke(ctx, backendFreeModelMethod, freeReq, freeResp); err != nil {
 		return fmt.Errorf("free managed media model: %w", err)
+	}
+	if req.Protocol == ProtocolManagedWrapper {
+		if err := requireManagedImageProtocolVersion(freeResp); err != nil {
+			return fmt.Errorf("free managed media model: %w", err)
+		}
 	}
 	if success, message, _ := readResult(freeResp); !success {
 		return fmt.Errorf("free managed media model failed: %s", defaultMessage(message, "backend returned unsuccessful free result"))
@@ -503,6 +678,12 @@ func ensureDescriptors() error {
 							Number: int32Ptr(5),
 							Label:  descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
 							Type:   descriptorpb.FieldDescriptorProto_TYPE_BOOL.Enum(),
+						},
+						{
+							Name:   stringPtr("protocol_version"),
+							Number: int32Ptr(6),
+							Label:  descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(),
+							Type:   descriptorpb.FieldDescriptorProto_TYPE_UINT32.Enum(),
 						},
 					},
 				},
@@ -569,6 +750,7 @@ func ensureDescriptors() error {
 						{Name: stringPtr("flow_shift"), Number: int32Ptr(66), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_FLOAT.Enum()},
 						{Name: stringPtr("qwen_image_zero_cond_t"), Number: int32Ptr(67), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_BOOL.Enum()},
 						{Name: stringPtr("checkpoint"), Number: int32Ptr(68), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_BOOL.Enum()},
+						{Name: stringPtr("protocol_version"), Number: int32Ptr(69), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_UINT32.Enum()},
 					},
 				},
 				{
@@ -633,9 +815,15 @@ func ensureDescriptors() error {
 						{Name: stringPtr("sampler"), Number: int32Ptr(14), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum()},
 						{Name: stringPtr("scheduler"), Number: int32Ptr(15), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum()},
 						{Name: stringPtr("mask"), Number: int32Ptr(16), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum()},
-						{Name: stringPtr("reference_image"), Number: int32Ptr(17), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_BYTES.Enum()},
+						{Name: stringPtr("reference_images"), Number: int32Ptr(17), Label: descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_BYTES.Enum()},
 						{Name: stringPtr("control_type"), Number: int32Ptr(18), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_STRING.Enum()},
 						{Name: stringPtr("control_strength"), Number: int32Ptr(19), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_FLOAT.Enum()},
+						{Name: stringPtr("protocol_version"), Number: int32Ptr(20), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_UINT32.Enum()},
+						{Name: stringPtr("init_image"), Number: int32Ptr(21), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_BYTES.Enum()},
+						{Name: stringPtr("mask_image"), Number: int32Ptr(22), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_BYTES.Enum()},
+						{Name: stringPtr("control_images"), Number: int32Ptr(23), Label: descriptorpb.FieldDescriptorProto_LABEL_REPEATED.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_BYTES.Enum()},
+						{Name: stringPtr("strength"), Number: int32Ptr(24), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_FLOAT.Enum()},
+						{Name: stringPtr("has_strength"), Number: int32Ptr(25), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_BOOL.Enum()},
 					},
 				},
 				{
@@ -702,6 +890,7 @@ func ensureDescriptors() error {
 							Type:   descriptorpb.FieldDescriptorProto_TYPE_BOOL.Enum(),
 						},
 						{Name: stringPtr("image_bytes"), Number: int32Ptr(11), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_BYTES.Enum()},
+						{Name: stringPtr("protocol_version"), Number: int32Ptr(12), Label: descriptorpb.FieldDescriptorProto_LABEL_OPTIONAL.Enum(), Type: descriptorpb.FieldDescriptorProto_TYPE_UINT32.Enum()},
 					},
 				},
 			},
@@ -791,6 +980,30 @@ func setRepeatedStringField(message *dynamicpb.Message, fieldName string, values
 		}
 		list.Append(protoreflect.ValueOfString(trimmed))
 	}
+}
+
+func setRepeatedBytesField(message *dynamicpb.Message, fieldName string, values [][]byte) {
+	field := message.Descriptor().Fields().ByName(protoreflect.Name(fieldName))
+	if field == nil || len(values) == 0 {
+		return
+	}
+	list := message.Mutable(field).List()
+	for _, value := range values {
+		list.Append(protoreflect.ValueOfBytes(append([]byte(nil), value...)))
+	}
+}
+
+func readRepeatedBytesField(message *dynamicpb.Message, fieldName string) [][]byte {
+	field := message.Descriptor().Fields().ByName(protoreflect.Name(fieldName))
+	if field == nil || !message.Has(field) {
+		return nil
+	}
+	list := message.Get(field).List()
+	out := make([][]byte, 0, list.Len())
+	for index := 0; index < list.Len(); index++ {
+		out = append(out, append([]byte(nil), list.Get(index).Bytes()...))
+	}
+	return out
 }
 
 func setRepeatedComponentBindingField(message *dynamicpb.Message, values []ComponentBinding) {

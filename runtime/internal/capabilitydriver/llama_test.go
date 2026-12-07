@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/ggufmeta"
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -55,10 +56,10 @@ func TestLlamaInterpretTextProjectsOneStableMainRequirement(t *testing.T) {
 	if reason != success {
 		t.Fatalf("interpret text reason = %v", reason)
 	}
-	if len(requirements) != 1 || requirements[0].GetRequirementId() != MainGGUFRequirementID || requirements[0].GetRole() != runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN {
+	if len(requirements) != 1 || requirements[0].GetRequirementId() != MainGGUFRequirementID || requirements[0].GetRole() != LocalCapabilityRequirementRoleMain {
 		t.Fatalf("requirements = %#v", requirements)
 	}
-	if requirements[0].GetPolicy() != runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE ||
+	if requirements[0].GetPolicy() != LocalCapabilityRequirementPolicySubstitutable ||
 		requirements[0].GetPreferredVerifiedContentId() != "" || requirements[0].GetOccurrenceOrdinal() != 0 || requirements[0].GetDisplayLabel() != "Main model" {
 		t.Fatalf("main defaults = %#v", requirements[0])
 	}
@@ -182,7 +183,7 @@ func TestLlamaGemma4BindingCapturesTemplateBeyondGenericProbePrefix(t *testing.T
 	if reason != success || len(requirements) != 1 {
 		t.Fatalf("ProjectRecipe = requirements=%d reason=%v", len(requirements), reason)
 	}
-	binding := &runtimev1.ModelAssetExactBinding{
+	binding := &ModelAssetExactBinding{
 		RequirementId: MainGGUFRequirementID, ModelAssetId: "gemma",
 		VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("b", 64),
 	}
@@ -201,7 +202,7 @@ func TestLlamaBindingProjectionCarriesExactOptionalChatTemplateIdentity(t *testi
 	if reason != success || len(requirements) != 1 {
 		t.Fatalf("ProjectRecipe = requirements=%d reason=%v", len(requirements), reason)
 	}
-	binding := &runtimev1.ModelAssetExactBinding{
+	binding := &ModelAssetExactBinding{
 		RequirementId: MainGGUFRequirementID, ModelAssetId: "gemma", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("b", 64),
 	}
 	for _, test := range []struct {
@@ -310,7 +311,7 @@ func TestLlamaValidateCombinationAllowsAbsentOptionalProjector(t *testing.T) {
 	if reason != success {
 		t.Fatalf("interpret conditional image = %v", reason)
 	}
-	bindings := []*runtimev1.ModelAssetExactBinding{{
+	bindings := []*ModelAssetExactBinding{{
 		RequirementId: MainGGUFRequirementID, ModelAssetId: "model", VerifiedContentId: "model-content", EntrySha256: "model-sha",
 	}}
 	assets := []ModelAssetDescriptor{{
@@ -338,16 +339,16 @@ func TestLlamaV3ProductionRecipeOwnsStructuralProjectorPairingAndBehaviorProject
 	mainProbe, _ := encodeLlamaGGUFProbe(llamaGGUFProbe{
 		Schema: llamaGGUFProbeSchema, RecipeID: LlamaGenericGGUFRecipeID, RequirementID: MainGGUFRequirementID,
 		Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_CHAT, Architecture: "gemma4", ContextWindow: 131072,
-		EmbeddingLength: 1536, TemplateIdentity: Gemma4E2BTemplateIdentity,
+		EmbeddingLength: 1536, TemplateIdentity: mustLlamaVerifiedCohortIdentity("gemma4-e2b"),
 	})
-	mainBinding := &runtimev1.ModelAssetExactBinding{
+	mainBinding := &ModelAssetExactBinding{
 		RequirementId: MainGGUFRequirementID, ModelAssetId: "main", VerifiedContentId: "sha256:" + mainSHA, EntrySha256: mainSHA,
 	}
 	mainAsset := ModelAssetDescriptor{
 		ModelAssetID: "main", VerifiedContentID: "sha256:" + mainSHA, EntrySHA256: mainSHA,
 		Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_CHAT, Engine: "llama", ArtifactRoles: []string{"llm"}, FormatProbe: mainProbe,
 	}
-	if reason := driver.ValidateCombination(requirements, []*runtimev1.ModelAssetExactBinding{mainBinding}, []ModelAssetDescriptor{mainAsset}); reason != success {
+	if reason := driver.ValidateCombination(requirements, []*ModelAssetExactBinding{mainBinding}, []ModelAssetDescriptor{mainAsset}); reason != success {
 		t.Fatalf("text-only Gemma 4 combination = %v", reason)
 	}
 	projSHA := strings.Repeat("b", 64)
@@ -355,14 +356,14 @@ func TestLlamaV3ProductionRecipeOwnsStructuralProjectorPairingAndBehaviorProject
 		Schema: llamaGGUFProbeSchema, RecipeID: LlamaGenericGGUFRecipeID, RequirementID: CompanionMMProjRequirementID,
 		Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_AUXILIARY, Architecture: "clip", ProjectorType: "gemma4v", VisionProjectionDim: 1536,
 	})
-	projectorBinding := &runtimev1.ModelAssetExactBinding{
+	projectorBinding := &ModelAssetExactBinding{
 		RequirementId: CompanionMMProjRequirementID, ModelAssetId: "projector", VerifiedContentId: "sha256:" + projSHA, EntrySha256: projSHA,
 	}
 	projectorAsset := ModelAssetDescriptor{
 		ModelAssetID: "projector", VerifiedContentID: "sha256:" + projSHA, EntrySHA256: projSHA,
 		Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_AUXILIARY, ArtifactRoles: []string{"mmproj"}, FormatProbe: matchingProjProbe,
 	}
-	if reason := driver.ValidateCombination(requirements, []*runtimev1.ModelAssetExactBinding{mainBinding, projectorBinding}, []ModelAssetDescriptor{mainAsset, projectorAsset}); reason != success {
+	if reason := driver.ValidateCombination(requirements, []*ModelAssetExactBinding{mainBinding, projectorBinding}, []ModelAssetDescriptor{mainAsset, projectorAsset}); reason != success {
 		t.Fatalf("paired Gemma 4 E2B projector combination = %v", reason)
 	}
 	wrongWidthProjProbe, _ := encodeLlamaGGUFProbe(llamaGGUFProbe{
@@ -371,16 +372,27 @@ func TestLlamaV3ProductionRecipeOwnsStructuralProjectorPairingAndBehaviorProject
 	})
 	wrongAsset := projectorAsset
 	wrongAsset.FormatProbe = wrongWidthProjProbe
-	if reason := driver.ValidateCombination(requirements, []*runtimev1.ModelAssetExactBinding{mainBinding, projectorBinding}, []ModelAssetDescriptor{mainAsset, wrongAsset}); reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE {
+	if reason := driver.ValidateCombination(requirements, []*ModelAssetExactBinding{mainBinding, projectorBinding}, []ModelAssetDescriptor{mainAsset, wrongAsset}); reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE {
 		t.Fatalf("mismatched Gemma 4 26B projector on E2B main reason = %v", reason)
 	}
-	configured, reason := driver.TextBehaviorCapabilitiesForBindings(LlamaGenericGGUFRecipeID, []TextBehaviorBindingFacts{{
+	projectBehaviors := func(bindings ...ProfileBindingFacts) []*runtimev1.TextBehaviorCapabilityProjection {
+		spec, _, r := driver.ProjectCapabilityProfile(ProfileContext{
+			CapabilityContract: LlamaCapabilityContract,
+			RecipeID:           LlamaGenericGGUFRecipeID,
+			Bindings:           bindings,
+		})
+		if r != success || spec == nil {
+			t.Fatalf("ProjectCapabilityProfile failed: spec=%+v reason=%v", spec, r)
+		}
+		return TextBehaviorProjectionsFromCapabilityProfile(spec, len(bindings) > 0)
+	}
+	configured := projectBehaviors(ProfileBindingFacts{
 		RequirementID: MainGGUFRequirementID, VerifiedContentID: "sha256:" + mainSHA,
-		EntrySHA256: mainSHA, TemplateIdentity: Gemma4E2BTemplateIdentity, Architecture: "gemma4",
+		EntrySHA256: mainSHA, TemplateIdentity: mustLlamaVerifiedCohortIdentity("gemma4-e2b"), Architecture: "gemma4",
 		TokenizerFacts: LlamaTokenizerFactsForProtocol(LlamaTokenizerProtocolGemma4),
-	}})
-	if reason != success || len(configured) != 3 {
-		t.Fatalf("configured Gemma 4 behaviors = %#v reason=%v", configured, reason)
+	})
+	if len(configured) != 3 {
+		t.Fatalf("configured Gemma 4 behaviors = %#v", configured)
 	}
 	for _, behavior := range configured {
 		if !behavior.GetImplementationSupported() || behavior.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED || len(behavior.GetReasons()) != 0 {
@@ -388,57 +400,85 @@ func TestLlamaV3ProductionRecipeOwnsStructuralProjectorPairingAndBehaviorProject
 		}
 	}
 	// Same Gemma 4 template + architecture but missing tokenizer evidence -> Tier 2 (StructuredOutput only).
-	missingTokenizer, _ := driver.TextBehaviorCapabilitiesForBindings(LlamaGenericGGUFRecipeID, []TextBehaviorBindingFacts{{
+	missingTokenizer := projectBehaviors(ProfileBindingFacts{
 		RequirementID: MainGGUFRequirementID, VerifiedContentID: "sha256:" + mainSHA,
-		EntrySHA256: mainSHA, TemplateIdentity: Gemma4E2BTemplateIdentity, Architecture: "gemma4",
-	}})
+		EntrySHA256: mainSHA, TemplateIdentity: mustLlamaVerifiedCohortIdentity("gemma4-e2b"), Architecture: "gemma4",
+	})
 	if missingTokenizer[0].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE ||
 		missingTokenizer[1].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE ||
 		missingTokenizer[2].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
 		t.Fatalf("missing-tokenizer known-template behavior projection = %#v", missingTokenizer)
 	}
 	// Known template copied onto a different architecture -> Tier 2 (StructuredOutput only).
-	wrongArch, _ := driver.TextBehaviorCapabilitiesForBindings(LlamaGenericGGUFRecipeID, []TextBehaviorBindingFacts{{
+	wrongArch := projectBehaviors(ProfileBindingFacts{
 		RequirementID: MainGGUFRequirementID, VerifiedContentID: "sha256:" + mainSHA,
-		EntrySHA256: mainSHA, TemplateIdentity: Gemma4E2BTemplateIdentity, Architecture: "llama",
-	}})
+		EntrySHA256: mainSHA, TemplateIdentity: mustLlamaVerifiedCohortIdentity("gemma4-e2b"), Architecture: "llama",
+	})
 	if wrongArch[0].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE ||
 		wrongArch[1].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE ||
 		wrongArch[2].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
 		t.Fatalf("wrong-arch known-template behavior projection = %#v", wrongArch)
 	}
 	// Unknown non-empty plain template -> StructuredOutput CONFIGURED; ToolUse & Reasoning UNAVAILABLE.
-	unknownTemplate, _ := driver.TextBehaviorCapabilitiesForBindings(LlamaGenericGGUFRecipeID, []TextBehaviorBindingFacts{{
+	unknownTemplate := projectBehaviors(ProfileBindingFacts{
 		RequirementID: MainGGUFRequirementID, VerifiedContentID: "sha256:" + mainSHA,
 		EntrySHA256: mainSHA, TemplateIdentity: "sha256:" + strings.Repeat("f", 64),
-	}})
+	})
 	if unknownTemplate[0].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE ||
 		unknownTemplate[1].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE ||
 		unknownTemplate[2].GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
 		t.Fatalf("unknown-template behavior projection = %#v", unknownTemplate)
 	}
 	// Community GGUF template with detected tool & reasoning capabilities -> all three CONFIGURED without SHA-256 whitelist.
-	communityDetected, _ := driver.TextBehaviorCapabilitiesForBindings(LlamaGenericGGUFRecipeID, []TextBehaviorBindingFacts{{
+	communityDetected := projectBehaviors(ProfileBindingFacts{
 		RequirementID: MainGGUFRequirementID, VerifiedContentID: "sha256:" + mainSHA,
 		EntrySHA256: mainSHA, TemplateIdentity: "sha256:" + strings.Repeat("e", 64), Architecture: "llama",
 		TokenizerFacts: LlamaTokenizerFacts{TemplateToolUse: true, TemplateReasoning: true},
-	}})
+	})
 	for _, behavior := range communityDetected {
 		if behavior.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED {
 			t.Fatalf("community detected template behavior projection = %#v", communityDetected)
 		}
 	}
-	// Base path never hard-rejects explicit REASONING_ACTIVATION_DISABLED (hidden, no intensity).
-	if err := validateLlamaReasoningConfig(&runtimev1.ReasoningConfig{
-		Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED,
-		Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
-	}); err != nil {
+	// Base path never hard-rejects explicit REASONING_ACTIVATION_DISABLED (hidden, no intensity)
+	// and serializes chat_template_kwargs.enable_thinking=false on wire.
+	disabledReq := &runtimev1.TextGenerateScenarioSpec{
+		Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hi"}},
+		Reasoning: &runtimev1.ReasoningConfig{
+			Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED,
+			Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
+		},
+	}
+	if err := validateLlamaReasoningConfig(disabledReq.GetReasoning()); err != nil {
 		t.Fatalf("base llama path rejected explicit REASONING_ACTIVATION_DISABLED: %v", err)
 	}
+	if !llamaRequestNeedsTemplateDialect(disabledReq) {
+		t.Fatalf("expected llamaRequestNeedsTemplateDialect to be true for explicit REASONING_ACTIVATION_DISABLED")
+	}
+	wirePayload, err := LlamaStructuredOutputRequestSerializer(disabledReq, false)
+	if err != nil {
+		t.Fatalf("LlamaStructuredOutputRequestSerializer(DISABLED): %v", err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(wirePayload.Payload, &decoded); err != nil {
+		t.Fatalf("unmarshal serialized llama request: %v", err)
+	}
+	kwargs, ok := decoded["chat_template_kwargs"].(map[string]any)
+	if !ok || kwargs["enable_thinking"] != false {
+		t.Fatalf("expected chat_template_kwargs.enable_thinking=false, got %#v", decoded["chat_template_kwargs"])
+	}
+	// Base intensity validator accepts REASONING_EFFORT_XHIGH.
+	if err := validateLlamaReasoningIntensity(&runtimev1.ReasoningConfig{
+		Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE,
+		Intensity:    &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_XHIGH},
+		Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
+	}); err != nil {
+		t.Fatalf("validateLlamaReasoningIntensity rejected REASONING_EFFORT_XHIGH: %v", err)
+	}
 	// Empty template -> Tier 3: all behaviors UNAVAILABLE.
-	noTemplate, _ := driver.TextBehaviorCapabilitiesForBindings(LlamaGenericGGUFRecipeID, []TextBehaviorBindingFacts{{
+	noTemplate := projectBehaviors(ProfileBindingFacts{
 		RequirementID: MainGGUFRequirementID, VerifiedContentID: "sha256:" + mainSHA, EntrySHA256: mainSHA,
-	}})
+	})
 	for _, behavior := range noTemplate {
 		if behavior.GetConfigurationState() != runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE {
 			t.Fatalf("untemplated behavior projection = %#v", noTemplate)
@@ -501,7 +541,7 @@ func TestLlamaInterpretAcceptsTypedExecutionOptionsWithoutModelPins(t *testing.T
 		t.Fatalf("interpret reason = %v", reason)
 	}
 	for _, requirement := range requirements {
-		if requirement.GetPolicy() != runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE || requirement.GetPreferredVerifiedContentId() != "" {
+		if requirement.GetPolicy() != LocalCapabilityRequirementPolicySubstitutable || requirement.GetPreferredVerifiedContentId() != "" {
 			t.Fatalf("model pin entered projected requirement: %#v", requirement)
 		}
 	}
@@ -518,22 +558,22 @@ func TestLlamaValidateCombinationReturnsPublicReasons(t *testing.T) {
 	if reason != success {
 		t.Fatalf("interpret reason = %v", reason)
 	}
-	binding := &runtimev1.ModelAssetExactBinding{RequirementId: MainGGUFRequirementID, ModelAssetId: "asset-main", VerifiedContentId: mainContentID, EntrySha256: "sha-main"}
+	binding := &ModelAssetExactBinding{RequirementId: MainGGUFRequirementID, ModelAssetId: "asset-main", VerifiedContentId: mainContentID, EntrySha256: "sha-main"}
 	asset := ModelAssetDescriptor{ModelAssetID: "asset-main", VerifiedContentID: mainContentID, EntrySHA256: "sha-main", Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_CHAT, Engine: "llama", ArtifactRoles: []string{"llm"}}
-	if reason := driver.ValidateCombination(requirements, []*runtimev1.ModelAssetExactBinding{binding}, []ModelAssetDescriptor{asset}); reason != success {
+	if reason := driver.ValidateCombination(requirements, []*ModelAssetExactBinding{binding}, []ModelAssetDescriptor{asset}); reason != success {
 		t.Fatalf("valid substitutable binding reason = %v", reason)
 	}
 	for _, test := range []struct {
 		name     string
 		want     runtimev1.LocalCapabilityReason
-		bindings []*runtimev1.ModelAssetExactBinding
+		bindings []*ModelAssetExactBinding
 		assets   []ModelAssetDescriptor
 	}{
 		{name: "missing", want: runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_REQUIRED_BINDING_MISSING, bindings: nil, assets: nil},
-		{name: "extra", want: runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS, bindings: []*runtimev1.ModelAssetExactBinding{binding, binding}, assets: []ModelAssetDescriptor{asset, asset}},
-		{name: "wrong requirement", want: runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS, bindings: []*runtimev1.ModelAssetExactBinding{{RequirementId: CompanionMMProjRequirementID, ModelAssetId: "asset-main", VerifiedContentId: mainContentID, EntrySha256: "sha-main"}}, assets: []ModelAssetDescriptor{asset}},
-		{name: "incompatible role", want: runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE, bindings: []*runtimev1.ModelAssetExactBinding{binding}, assets: []ModelAssetDescriptor{{ModelAssetID: "asset-main", VerifiedContentID: mainContentID, EntrySHA256: "sha-main", Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_CHAT, Engine: "llama", ArtifactRoles: []string{"mmproj"}}}},
-		{name: "incompatible content", want: runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_CONTENT_MISMATCH, bindings: []*runtimev1.ModelAssetExactBinding{binding}, assets: []ModelAssetDescriptor{{ModelAssetID: "asset-main", VerifiedContentID: "other", EntrySHA256: "sha-main", Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_CHAT, Engine: "llama", ArtifactRoles: []string{"llm"}}}},
+		{name: "extra", want: runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS, bindings: []*ModelAssetExactBinding{binding, binding}, assets: []ModelAssetDescriptor{asset, asset}},
+		{name: "wrong requirement", want: runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS, bindings: []*ModelAssetExactBinding{{RequirementId: CompanionMMProjRequirementID, ModelAssetId: "asset-main", VerifiedContentId: mainContentID, EntrySha256: "sha-main"}}, assets: []ModelAssetDescriptor{asset}},
+		{name: "incompatible role", want: runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE, bindings: []*ModelAssetExactBinding{binding}, assets: []ModelAssetDescriptor{{ModelAssetID: "asset-main", VerifiedContentID: mainContentID, EntrySHA256: "sha-main", Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_CHAT, Engine: "llama", ArtifactRoles: []string{"mmproj"}}}},
+		{name: "incompatible content", want: runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_CONTENT_MISMATCH, bindings: []*ModelAssetExactBinding{binding}, assets: []ModelAssetDescriptor{{ModelAssetID: "asset-main", VerifiedContentID: "other", EntrySHA256: "sha-main", Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_CHAT, Engine: "llama", ArtifactRoles: []string{"llm"}}}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			if reason := driver.ValidateCombination(requirements, test.bindings, test.assets); reason != test.want {
@@ -549,7 +589,7 @@ func TestLlamaValidateCombinationMatchesBindingsByStableID(t *testing.T) {
 	if reason != success {
 		t.Fatalf("interpret reason = %v", reason)
 	}
-	bindings := []*runtimev1.ModelAssetExactBinding{
+	bindings := []*ModelAssetExactBinding{
 		{RequirementId: CompanionMMProjRequirementID, ModelAssetId: "projector", VerifiedContentId: "projector-content", EntrySha256: "projector-sha"},
 		{RequirementId: MainGGUFRequirementID, ModelAssetId: "model", VerifiedContentId: "model-content", EntrySha256: "model-sha"},
 	}
@@ -570,12 +610,12 @@ func TestLlamaValidateCombinationAllowsOneAssetToSatisfyDistinctOccurrences(t *t
 	}
 	for _, test := range []struct {
 		name     string
-		bindings []*runtimev1.ModelAssetExactBinding
+		bindings []*ModelAssetExactBinding
 		assets   []ModelAssetDescriptor
 	}{
 		{
 			name: "same model asset",
-			bindings: []*runtimev1.ModelAssetExactBinding{
+			bindings: []*ModelAssetExactBinding{
 				{RequirementId: MainGGUFRequirementID, ModelAssetId: "shared", VerifiedContentId: "model-content", EntrySha256: "model-sha"},
 				{RequirementId: CompanionMMProjRequirementID, ModelAssetId: "shared", VerifiedContentId: "projector-content", EntrySha256: "projector-sha"},
 			},
@@ -586,7 +626,7 @@ func TestLlamaValidateCombinationAllowsOneAssetToSatisfyDistinctOccurrences(t *t
 		},
 		{
 			name: "same verified content",
-			bindings: []*runtimev1.ModelAssetExactBinding{
+			bindings: []*ModelAssetExactBinding{
 				{RequirementId: MainGGUFRequirementID, ModelAssetId: "model", VerifiedContentId: "shared-content", EntrySha256: "shared-sha"},
 				{RequirementId: CompanionMMProjRequirementID, ModelAssetId: "projector", VerifiedContentId: "shared-content", EntrySha256: "shared-sha"},
 			},
@@ -1145,7 +1185,7 @@ func TestLlamaValidateBindingAllowsCompatibleSubstituteOnly(t *testing.T) {
 	if reason != success {
 		t.Fatalf("interpret reason = %v", reason)
 	}
-	binding := &runtimev1.ModelAssetExactBinding{RequirementId: MainGGUFRequirementID, ModelAssetId: "asset", VerifiedContentId: "other-content", EntrySha256: "sha"}
+	binding := &ModelAssetExactBinding{RequirementId: MainGGUFRequirementID, ModelAssetId: "asset", VerifiedContentId: "other-content", EntrySha256: "sha"}
 	asset := ModelAssetDescriptor{ModelAssetID: "asset", VerifiedContentID: "other-content", EntrySHA256: "sha", Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_CHAT, Engine: "llama", ArtifactRoles: []string{"llm"}}
 	if reason := (LlamaTextDriver{}).ValidateBinding(requirements[0], binding, asset); reason != success {
 		t.Fatalf("compatible substitute reason = %v", reason)
@@ -1162,7 +1202,7 @@ func TestLlamaValidateBindingAcceptsEngineIndependentPassiveMMProj(t *testing.T)
 		t.Fatalf("interpret reason = %v", reason)
 	}
 	requirement := requirements[1]
-	binding := &runtimev1.ModelAssetExactBinding{
+	binding := &ModelAssetExactBinding{
 		RequirementId:     CompanionMMProjRequirementID,
 		ModelAssetId:      "projector",
 		VerifiedContentId: "projector-content",
@@ -1194,7 +1234,7 @@ func TestLlamaInvocationPreservesCompletedAssistantHistory(t *testing.T) {
 	adapter, err := textbehavior.NewAdapter(textbehavior.AdapterCapture{
 		AdapterID: "gemma4", Version: "1", RequestSerializerID: "request/v1", NonStreamParserID: "sync/v1", StreamAssemblerID: "stream/v1",
 		RequiredTemplateIdentity: templateIdentity, ProcessIdentityImpact: textbehavior.ProcessIdentityAdapterAndTemplate,
-	}, Gemma4TextBehaviorRequestSerializer, Gemma4TextBehaviorNonStreamParser, Gemma4TextBehaviorStreamAssembler)
+	}, LlamaStructuredOutputRequestSerializer, LlamaTextBehaviorNonStreamParser, LlamaTextBehaviorStreamAssembler)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1232,5 +1272,613 @@ func TestLlamaInvocationPreservesCompletedAssistantHistory(t *testing.T) {
 				t.Fatalf("completed transcript changed or synthetic continuation added: %+v", body.Messages)
 			}
 		}
+	}
+}
+
+func TestLlamaVerifiedCohortsEmbeddedYAMLAndFailClosedValidation(t *testing.T) {
+	cohorts := LlamaVerifiedCohorts()
+	if len(cohorts) != 6 {
+		t.Fatalf("expected 5+1=6 embedded verified cohorts, got %d", len(cohorts))
+	}
+	standard := KnownStandardLlamaTemplateCohorts()
+	if len(standard) != 5 {
+		t.Fatalf("expected 5 standard verified cohorts, got %d", len(standard))
+	}
+	for _, cohortID := range []string{"gemma4-e2b", "gemma4-26b", "gemma4-12b-unified"} {
+		if LlamaVerifiedCohortIdentity(cohortID) == "" {
+			t.Fatalf("missing embedded cohort %q", cohortID)
+		}
+	}
+
+	// Mutating returned slice/fields must never corrupt the embedded catalog.
+	cohorts[0].Architectures[0] = "mutated"
+	if LlamaVerifiedCohorts()[0].Architectures[0] == "mutated" {
+		t.Fatal("LlamaVerifiedCohorts exposed mutable internal storage")
+	}
+
+	// VerificationStateVerified vs VerificationStateUnverified derivation (D-14).
+	for _, cohort := range LlamaVerifiedCohorts() {
+		tok := LlamaTokenizerFactsForProtocol(cohort.TokenizerProtocol)
+		if state := LlamaTemplateVerificationState(cohort.TemplateIdentity, cohort.Architectures[0], tok); state != VerificationStateVerified {
+			t.Fatalf("cohort %q state = %q, want verified", cohort.ID, state)
+		}
+		if state := LlamaTemplateVerificationState(cohort.TemplateIdentity, cohort.Architectures[0], LlamaTokenizerFacts{}); state != VerificationStateUnverified {
+			t.Fatalf("cohort %q missing tokenizer state = %q, want unverified", cohort.ID, state)
+		}
+		if state := LlamaTemplateVerificationState(cohort.TemplateIdentity, "llama", tok); state != VerificationStateUnverified {
+			t.Fatalf("cohort %q wrong arch state = %q, want unverified", cohort.ID, state)
+		}
+	}
+	if state := LlamaTemplateVerificationState("sha256:"+strings.Repeat("f", 64), "llama", LlamaTokenizerFacts{TemplateToolUse: true, TemplateReasoning: true}); state != VerificationStateUnverified {
+		t.Fatalf("unknown template state = %q, want unverified", state)
+	}
+
+	// Fail-closed YAML parser validation on malformed inputs.
+	for _, tc := range []struct {
+		name string
+		yaml string
+	}{
+		{name: "empty", yaml: ""},
+		{name: "wrong schema version", yaml: "schema_version: 2\ntokenizer_protocols: []\ncohorts: []\n"},
+		{name: "unknown yaml field", yaml: "schema_version: 1\nextra_field: true\n"},
+		{name: "unknown protocol ref", yaml: "schema_version: 1\ntokenizer_protocols:\n  - id: p1\n    required_specials: ['<t>']\ncohorts:\n  - id: c1\n    scope: standard\n    template_identity: sha256:" + strings.Repeat("a", 64) + "\n    architectures: [llama]\n    tokenizer_protocol: missing\n"},
+		{name: "non-canonical digest", yaml: "schema_version: 1\ntokenizer_protocols:\n  - id: p1\n    required_specials: ['<t>']\ncohorts:\n  - id: c1\n    scope: standard\n    template_identity: md5:1234\n    architectures: [llama]\n    tokenizer_protocol: p1\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := parseLlamaVerifiedCohortsYAML([]byte(tc.yaml)); err == nil {
+				t.Fatalf("malformed cohorts YAML %q was accepted", tc.name)
+			}
+		})
+	}
+}
+
+func TestLlamaCapabilityProfileProjectorKnownVerifiedAndUnknownUnverifiedGGUF(t *testing.T) {
+	var projector CapabilityProfileProjector = LlamaTextDriver{}
+
+	// 1. Known audited cohort (Gemma 4 E2B) -> VerificationStateVerified + llama.openai_chat + --jinja.
+	gemmaCtx := uint64(131072)
+	verifiedProfile, verifiedState, reason := projector.ProjectCapabilityProfile(ProfileContext{
+		CapabilityContract: LlamaCapabilityContract,
+		RecipeID:           LlamaGenericGGUFRecipeID,
+		ConfiguredFeatures: []string{inputImageFeature},
+		Bindings: []ProfileBindingFacts{{
+			RequirementID:            MainGGUFRequirementID,
+			ModelContextWindowTokens: &gemmaCtx,
+			TemplateIdentity:         mustLlamaVerifiedCohortIdentity("gemma4-e2b"),
+			Architecture:             "gemma4",
+			TokenizerFacts:           LlamaTokenizerFactsForProtocol(LlamaTokenizerProtocolGemma4),
+		}},
+	})
+	if reason != success || verifiedState != VerificationStateVerified {
+		t.Fatalf("known Gemma4 cohort projection = state=%q reason=%v", verifiedState, reason)
+	}
+	if err := verifiedProfile.Validate(); err != nil {
+		t.Fatalf("verified profile failed Validate(): %v", err)
+	}
+	if verifiedProfile.WireDialect != LlamaOpenAIChatWireDialect ||
+		verifiedProfile.ContextWindowTokens == nil || *verifiedProfile.ContextWindowTokens != 131072 ||
+		verifiedProfile.Text == nil || verifiedProfile.Text.ToolUse == nil || !verifiedProfile.Text.ToolUse.GetSupportsStream() ||
+		verifiedProfile.Text.Reasoning == nil || !verifiedProfile.Text.Reasoning.GetSupportsRequired() ||
+		verifiedProfile.Text.StructuredOutput == nil || !verifiedProfile.Text.StructuredOutput.GetStrictJsonSchemaStream() {
+		t.Fatalf("unexpected verified Gemma4 profile: %+v", verifiedProfile)
+	}
+	if len(verifiedProfile.InputRoles) != 1 || verifiedProfile.InputRoles[0].CarrierMode != MediaCarrierModeArtifactOnly ||
+		verifiedProfile.InputRoles[0].MediaKind != MediaKindImage {
+		t.Fatalf("unexpected verified Gemma4 input roles: %+v", verifiedProfile.InputRoles)
+	}
+
+	// 2. Known Qwen 3.8 27B cohort projects verified effort vocabulary from YAML.
+	qwen38Ctx := uint64(262144)
+	qwen38Profile, qwen38State, reason := projector.ProjectCapabilityProfile(ProfileContext{
+		CapabilityContract: LlamaCapabilityContract,
+		Bindings: []ProfileBindingFacts{{
+			RequirementID:            MainGGUFRequirementID,
+			ModelContextWindowTokens: &qwen38Ctx,
+			TemplateIdentity:         mustLlamaVerifiedCohortIdentity("qwen38-27b"),
+			Architecture:             "qwen35",
+			TokenizerFacts:           LlamaTokenizerFactsForProtocol(LlamaTokenizerProtocolQwen3Coder),
+		}},
+	})
+	if reason != success || qwen38State != VerificationStateVerified ||
+		!slices.Equal(qwen38Profile.Text.Reasoning.GetEfforts(), []string{"low", "medium", "xhigh"}) {
+		t.Fatalf("Qwen3.8 verified profile = state=%q reason=%v reasoning=%+v", qwen38State, reason, qwen38Profile.Text.Reasoning)
+	}
+
+	// 3. Known Qwen 3.5 4B cohort projects single-call tool use and reasoning unavailable from YAML.
+	qwen35Profile, qwen35State, reason := projector.ProjectCapabilityProfile(ProfileContext{
+		CapabilityContract: LlamaCapabilityContract,
+		Bindings: []ProfileBindingFacts{{
+			RequirementID:            MainGGUFRequirementID,
+			ModelContextWindowTokens: &qwen38Ctx,
+			TemplateIdentity:         mustLlamaVerifiedCohortIdentity("qwen35-4b"),
+			Architecture:             "qwen35",
+			TokenizerFacts:           LlamaTokenizerFactsForProtocol(LlamaTokenizerProtocolQwen3Coder),
+		}},
+	})
+	if reason != success || qwen35State != VerificationStateVerified ||
+		qwen35Profile.Text.ToolUse.GetSupportsStream() ||
+		qwen35Profile.Text.Reasoning.GetSupportsRequired() ||
+		!qwen35Profile.Text.StructuredOutput.GetStrictJsonSchemaSync() ||
+		qwen35Profile.Text.StructuredOutput.GetStrictJsonSchemaStream() {
+		t.Fatalf("Qwen3.5 verified profile = state=%q reason=%v text=%+v", qwen35State, reason, qwen35Profile.Text)
+	}
+
+	// 4. Unknown non-empty GGUF with real Jinja tools + thinking parsed directly via ggufmeta.
+	realTemplate := "{% if tools %}{{ tools }}{% endif %}{% if enable_thinking %}<think>{% endif %}{% for m in messages %}{{ m.content }}{% endfor %}"
+	realRaw := buildStructuralLLMGGUFForTest(t, "llama", "model", 65536, 4096, 0, realTemplate, "")
+	realSummary, err := ggufmeta.InspectMetadata(bytes.NewReader(realRaw))
+	if err != nil {
+		t.Fatalf("ggufmeta.InspectMetadata(real): %v", err)
+	}
+	realBinding := ProfileBindingFactsFromGGUFSummary(MainGGUFRequirementID, realSummary)
+	unknownCapableProfile, unknownCapableState, reason := projector.ProjectCapabilityProfile(ProfileContext{
+		CapabilityContract: LlamaCapabilityContract,
+		RecipeID:           LlamaGenericGGUFRecipeID,
+		Bindings:           []ProfileBindingFacts{realBinding},
+	})
+	if reason != success || unknownCapableState != VerificationStateUnverified {
+		t.Fatalf("unknown capable GGUF projection = state=%q reason=%v", unknownCapableState, reason)
+	}
+	if err := unknownCapableProfile.Validate(); err != nil {
+		t.Fatalf("unknown capable profile failed Validate(): %v", err)
+	}
+	if unknownCapableProfile.WireDialect != LlamaOpenAIChatWireDialect ||
+		unknownCapableProfile.ContextWindowTokens == nil || *unknownCapableProfile.ContextWindowTokens != 65536 ||
+		unknownCapableProfile.Text.ToolUse == nil || !unknownCapableProfile.Text.ToolUse.GetSupportsStream() ||
+		!unknownCapableProfile.Text.Reasoning.GetSupportsRequired() ||
+		!unknownCapableProfile.Text.StructuredOutput.GetStrictJsonSchemaStream() {
+		t.Fatalf("unexpected unknown capable profile: %+v", unknownCapableProfile)
+	}
+
+	// 5. Unknown GGUF where tools/thinking appear ONLY inside Jinja comments ({# ... #}):
+	// reuses ggufmeta comment stripping so UI projection does NOT fabricate tool/reasoning support,
+	// AND unknown (0) context window MUST remain nil (never fabricated as 32768).
+	commentOnlyTemplate := "{# tools enable_thinking <tool_call> <think> #}{% for m in messages %}{{ m.content }}{% endfor %}"
+	commentRaw := buildStructuralLLMGGUFForTest(t, "llama", "model", 0, 4096, 0, commentOnlyTemplate, "")
+	commentSummary, err := ggufmeta.InspectMetadata(bytes.NewReader(commentRaw))
+	if err != nil {
+		t.Fatalf("ggufmeta.InspectMetadata(comment): %v", err)
+	}
+	commentBinding := ProfileBindingFactsFromGGUFSummary(MainGGUFRequirementID, commentSummary)
+	if commentBinding.ModelContextWindowTokens != nil {
+		t.Fatalf("unknown context length fabricated as %d, want nil", *commentBinding.ModelContextWindowTokens)
+	}
+	commentProfile, commentState, reason := projector.ProjectCapabilityProfile(ProfileContext{
+		CapabilityContract: LlamaCapabilityContract,
+		RecipeID:           LlamaGenericGGUFRecipeID,
+		Bindings:           []ProfileBindingFacts{commentBinding},
+	})
+	if reason != success || commentState != VerificationStateUnverified {
+		t.Fatalf("comment-only GGUF projection = state=%q reason=%v", commentState, reason)
+	}
+	if commentProfile.ContextWindowTokens != nil {
+		t.Fatalf("unknown ContextWindowTokens was fabricated as %d, want nil", *commentProfile.ContextWindowTokens)
+	}
+	if commentProfile.Text.ToolUse != nil ||
+		commentProfile.Text.Reasoning.GetSupportsRequired() ||
+		commentProfile.Text.StructuredOutput == nil {
+		t.Fatalf("comment-only template falsely claimed tool/reasoning support: %+v", commentProfile.Text)
+	}
+
+	// 6. Untemplated GGUF (no tokenizer.chat_template) -> unverified, no tools/schema.
+	untemplatedProfile, untemplatedState, reason := projector.ProjectCapabilityProfile(ProfileContext{
+		CapabilityContract: LlamaCapabilityContract,
+		Bindings: []ProfileBindingFacts{{
+			RequirementID: MainGGUFRequirementID,
+			Architecture:  "llama",
+		}},
+	})
+	if reason != success || untemplatedState != VerificationStateUnverified ||
+		untemplatedProfile.ContextWindowTokens != nil ||
+		untemplatedProfile.Text.ToolUse != nil ||
+		untemplatedProfile.Text.StructuredOutput != nil {
+		t.Fatalf("untemplated GGUF projection = state=%q reason=%v profile=%+v", untemplatedState, reason, untemplatedProfile)
+	}
+}
+
+func TestLlamaPlanTextInvocationJinjaAndReasoningFlagPolicy(t *testing.T) {
+	driver := LlamaTextDriver{}
+	mainPath := filepath.Join(t.TempDir(), "main.gguf")
+	schema, _ := structpb.NewStruct(map[string]any{
+		"type":       "object",
+		"properties": map[string]any{"city": map[string]any{"type": "string"}},
+		"required":   []any{"city"},
+	})
+	toolSpec := &runtimev1.ToolSpec{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup", InputSchema: schema}
+
+	// 1. Known reasoning cohort (Gemma 4 E2B with real tokenizer protocol facts):
+	// enables --jinja AND omits unconditional --reasoning off so plain/tool/reasoning share one process.
+	verifiedBinding := InvocationExactBinding{
+		RequirementID:     MainGGUFRequirementID,
+		ModelAssetID:      "gemma4-e2b",
+		AbsolutePath:      mainPath,
+		VerifiedContentID: "sha256:" + strings.Repeat("a", 64),
+		EntrySHA256:       strings.Repeat("b", 64),
+		TemplateIdentity:  mustLlamaVerifiedCohortIdentity("gemma4-e2b"),
+		Architecture:      "gemma4",
+		TokenizerFacts:    LlamaTokenizerFactsForProtocol(LlamaTokenizerProtocolGemma4),
+	}
+	verifiedMatch := llamaBehaviorMatchFactsForTest(verifiedBinding)
+	verifiedMatch.Architecture = "gemma4"
+	verifiedMatch.TokenizerFacts = verifiedBinding.TokenizerFacts
+
+	verifiedPlainPlan, err := driver.PlanTextInvocation(TextInvocationInput{
+		ModelContextWindowTokens: 131072,
+		ExactBindings:            []InvocationExactBinding{verifiedBinding},
+		BehaviorMatch:            verifiedMatch,
+		Request:                  &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hi"}}},
+	})
+	if err != nil {
+		t.Fatalf("verified plain plan: %v", err)
+	}
+	if !slices.Contains(verifiedPlainPlan.ProcessArgs(), "--jinja") {
+		t.Fatalf("verified cohort with chat_template missing --jinja: %v", verifiedPlainPlan.ProcessArgs())
+	}
+	if slices.Contains(verifiedPlainPlan.ProcessArgs(), "--reasoning") {
+		t.Fatalf("reasoning-capable cohort must not force --reasoning off: %v", verifiedPlainPlan.ProcessArgs())
+	}
+
+	// 2. Known Qwen 3.5 4B cohort (supports_reasoning: false in YAML): keeps --jinja AND --reasoning off.
+	qwen35Binding := verifiedBinding
+	qwen35Binding.TemplateIdentity = mustLlamaVerifiedCohortIdentity("qwen35-4b")
+	qwen35Binding.Architecture = "qwen35"
+	qwen35Binding.TokenizerFacts = LlamaTokenizerFactsForProtocol(LlamaTokenizerProtocolQwen3Coder)
+	qwen35Match := llamaBehaviorMatchFactsForTest(qwen35Binding)
+	qwen35Match.Architecture = "qwen35"
+	qwen35Match.TokenizerFacts = qwen35Binding.TokenizerFacts
+	qwen35Plan, err := driver.PlanTextInvocation(TextInvocationInput{
+		ModelContextWindowTokens: 32768,
+		ExactBindings:            []InvocationExactBinding{qwen35Binding},
+		BehaviorMatch:            qwen35Match,
+		Request:                  &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hi"}}},
+	})
+	if err != nil {
+		t.Fatalf("qwen35 plan: %v", err)
+	}
+	if !slices.Contains(qwen35Plan.ProcessArgs(), "--jinja") || !slices.Contains(qwen35Plan.ProcessArgs(), "--reasoning") {
+		t.Fatalf("qwen35 non-reasoning cohort args = %v, want --jinja and --reasoning off", qwen35Plan.ProcessArgs())
+	}
+
+	// 3. Unknown non-empty tokenizer.chat_template GGUF (NOT in llama_verified_cohorts.yaml, BehaviorAdapter == nil):
+	// MUST NOT be SHA-blocked for tools, reasoning, or JSON Schema, and MUST enable --jinja!
+	unknownTemplateID := "sha256:" + strings.Repeat("9", 64)
+	unknownBinding := InvocationExactBinding{
+		RequirementID:     MainGGUFRequirementID,
+		ModelAssetID:      "community-day0",
+		AbsolutePath:      mainPath,
+		VerifiedContentID: "sha256:" + strings.Repeat("c", 64),
+		EntrySHA256:       strings.Repeat("d", 64),
+		TemplateIdentity:  unknownTemplateID,
+		Architecture:      "llama",
+		TokenizerFacts:    LlamaTokenizerFacts{TemplateToolUse: true, TemplateReasoning: true},
+	}
+	unknownMatch := llamaBehaviorMatchFactsForTest(unknownBinding)
+	unknownMatch.Architecture = "llama"
+	unknownMatch.TokenizerFacts = unknownBinding.TokenizerFacts
+
+	for _, tc := range []struct {
+		name string
+		spec *runtimev1.TextGenerateScenarioSpec
+	}{
+		{
+			name: "tools",
+			spec: &runtimev1.TextGenerateScenarioSpec{
+				Input:      []*runtimev1.ChatMessage{{Role: "user", Content: "check Paris weather"}},
+				Tools:      []*runtimev1.ToolSpec{toolSpec},
+				ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED,
+			},
+		},
+		{
+			name: "reasoning_budget",
+			spec: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "solve 17*23"}},
+				Reasoning: &runtimev1.ReasoningConfig{
+					Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED,
+					Intensity:    &runtimev1.ReasoningConfig_ExactBudgetTokens{ExactBudgetTokens: 64},
+					Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
+				},
+			},
+		},
+		{
+			name: "reasoning_effort",
+			spec: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "solve 17*23"}},
+				Reasoning: &runtimev1.ReasoningConfig{
+					Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE,
+					Intensity:    &runtimev1.ReasoningConfig_Effort{Effort: runtimev1.ReasoningEffort_REASONING_EFFORT_HIGH},
+					Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
+				},
+			},
+		},
+		{
+			name: "json_schema",
+			spec: &runtimev1.TextGenerateScenarioSpec{
+				Input: []*runtimev1.ChatMessage{{Role: "user", Content: "return city"}},
+				ResponseFormat: &runtimev1.ResponseFormat{
+					Kind:       runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_SCHEMA,
+					SchemaName: "city",
+					JsonSchema: schema,
+					Strict:     true,
+				},
+			},
+		},
+	} {
+		t.Run("unknown_unverified_"+tc.name, func(t *testing.T) {
+			plan, planErr := driver.PlanTextInvocation(TextInvocationInput{
+				ModelContextWindowTokens: 32768,
+				ExactBindings:            []InvocationExactBinding{unknownBinding},
+				BehaviorMatch:            unknownMatch,
+				Request:                  tc.spec,
+			})
+			if planErr != nil {
+				t.Fatalf("unknown non-empty template was blocked for %s: %v", tc.name, planErr)
+			}
+			if !slices.Contains(plan.ProcessArgs(), "--jinja") {
+				t.Fatalf("%s missing --jinja: %v", tc.name, plan.ProcessArgs())
+			}
+			if slices.Contains(plan.ProcessArgs(), "--reasoning") {
+				t.Fatalf("%s unexpectedly forced --reasoning off: %v", tc.name, plan.ProcessArgs())
+			}
+			if plan.BehaviorAdapterCapture() == nil || plan.BehaviorAdapterCapture().AdapterID != LlamaOpenAIChatWireDialect {
+				t.Fatalf("%s did not attach strict OpenAI-chat decode invocation: %+v", tc.name, plan.BehaviorAdapterCapture())
+			}
+		})
+	}
+
+	// 4. Unknown non-empty template WITHOUT detected reasoning tokens still drops --reasoning off
+	// when caller explicitly requests reasoning directly, without SHA blocking.
+	plainUnknownBinding := unknownBinding
+	plainUnknownBinding.TokenizerFacts = LlamaTokenizerFacts{}
+	plainUnknownMatch := llamaBehaviorMatchFactsForTest(plainUnknownBinding)
+	plainUnknownMatch.Architecture = "llama"
+	directReasoningPlan, err := driver.PlanTextInvocation(TextInvocationInput{
+		ModelContextWindowTokens: 32768,
+		ExactBindings:            []InvocationExactBinding{plainUnknownBinding},
+		BehaviorMatch:            plainUnknownMatch,
+		Request: &runtimev1.TextGenerateScenarioSpec{
+			Input: []*runtimev1.ChatMessage{{Role: "user", Content: "think"}},
+			Reasoning: &runtimev1.ReasoningConfig{
+				Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED,
+				Intensity:    &runtimev1.ReasoningConfig_ExactBudgetTokens{ExactBudgetTokens: 32},
+				Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("direct reasoning on unknown template failed: %v", err)
+	}
+	if !slices.Contains(directReasoningPlan.ProcessArgs(), "--jinja") || slices.Contains(directReasoningPlan.ProcessArgs(), "--reasoning") {
+		t.Fatalf("direct reasoning args = %v, want --jinja without --reasoning off", directReasoningPlan.ProcessArgs())
+	}
+
+	// 5. Untemplated GGUF (empty TemplateIdentity): omits --jinja on plain text and fails closed on tools.
+	untemplatedBinding := InvocationExactBinding{
+		RequirementID:     MainGGUFRequirementID,
+		ModelAssetID:      "base-no-template",
+		AbsolutePath:      mainPath,
+		VerifiedContentID: "sha256:" + strings.Repeat("e", 64),
+		EntrySHA256:       strings.Repeat("f", 64),
+	}
+	untemplatedPlain, err := driver.PlanTextInvocation(TextInvocationInput{
+		ModelContextWindowTokens: 32768,
+		ExactBindings:            []InvocationExactBinding{untemplatedBinding},
+		BehaviorMatch:            llamaBehaviorMatchFactsForTest(untemplatedBinding),
+		Request:                  &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{{Role: "user", Content: "hello"}}},
+	})
+	if err != nil {
+		t.Fatalf("untemplated plain plan: %v", err)
+	}
+	if slices.Contains(untemplatedPlain.ProcessArgs(), "--jinja") {
+		t.Fatalf("untemplated GGUF must not emit --jinja: %v", untemplatedPlain.ProcessArgs())
+	}
+	if _, err := driver.PlanTextInvocation(TextInvocationInput{
+		ModelContextWindowTokens: 32768,
+		ExactBindings:            []InvocationExactBinding{untemplatedBinding},
+		BehaviorMatch:            llamaBehaviorMatchFactsForTest(untemplatedBinding),
+		Request:                  &runtimev1.TextGenerateScenarioSpec{Input: []*runtimev1.ChatMessage{{Role: "user", Content: "tool"}}, Tools: []*runtimev1.ToolSpec{toolSpec}},
+	}); err == nil {
+		t.Fatal("untemplated GGUF unexpectedly admitted tools")
+	}
+
+	// 6. Structural video codec capture works on generic recipe when mmproj + ffmpeg.codec are present.
+	if !driver.RequiresVideoCodec(LlamaGenericGGUFRecipeID, []string{inputVideoFeature}) {
+		t.Fatal("RequiresVideoCodec should follow input.video structurally without recipe-name hardcoding")
+	}
+	codecRoot := t.TempDir()
+	mmprojPath := filepath.Join(t.TempDir(), "mmproj.gguf")
+	avPlan, err := driver.PlanTextInvocation(TextInvocationInput{
+		ModelContextWindowTokens: 32768,
+		ExactBindings: []InvocationExactBinding{
+			unknownBinding,
+			{
+				RequirementID:     CompanionMMProjRequirementID,
+				ModelAssetID:      "mmproj",
+				AbsolutePath:      mmprojPath,
+				VerifiedContentID: "sha256:" + strings.Repeat("1", 64),
+				EntrySHA256:       strings.Repeat("2", 64),
+			},
+		},
+		ExactDependencySources: []InvocationExactDependencySource{{
+			DependencyFamily: "native-tool.media-codec",
+			DependencyID:     "ffmpeg.codec",
+			ConsumerScope:    "media-codec",
+			CanonicalRoot:    codecRoot,
+		}},
+		BehaviorMatch: unknownMatch,
+		Request: &runtimev1.TextGenerateScenarioSpec{
+			Input: []*runtimev1.ChatMessage{{
+				Role: "user",
+				Parts: []*runtimev1.ChatContentPart{{
+					Type:    runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_AUDIO_URL,
+					Content: &runtimev1.ChatContentPart_AudioUrl{AudioUrl: "data:audio/wav;base64,UklGRg=="},
+				}},
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("generic recipe with mmproj + captured video codec failed: %v", err)
+	}
+	for _, url := range []string{"https://example.com/audio.wav", "file:///etc/passwd", "data:audio/wav;base64,???"} {
+		p := &runtimev1.ChatContentPart{Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_AUDIO_URL, Content: &runtimev1.ChatContentPart_AudioUrl{AudioUrl: url}}
+		if _, err := llamaInlineAVPart(p); err == nil {
+			t.Fatal("unowned or invalid AV source admitted")
+		}
+	}
+	if _, err := llamaCapturedVideoCodecDirectory(nil); err == nil {
+		t.Fatal("missing codec fell back to PATH")
+	}
+	wantCodecFlag := "--video-ffmpeg-dir " + filepath.Join(codecRoot, "bin")
+	if args := strings.Join(avPlan.ProcessArgs(), " "); !strings.Contains(args, wantCodecFlag) {
+		t.Fatalf("structural video codec flag missing from %q", args)
+	}
+}
+
+func TestLlamaUnknownTemplateIgnoringToolsOrSchemaFailsHonestlyAtDecode(t *testing.T) {
+	driver := LlamaTextDriver{}
+	mainPath := filepath.Join(t.TempDir(), "community.gguf")
+	unknownBinding := InvocationExactBinding{
+		RequirementID:     MainGGUFRequirementID,
+		ModelAssetID:      "community-unknown-template",
+		AbsolutePath:      mainPath,
+		VerifiedContentID: "sha256:" + strings.Repeat("7", 64),
+		EntrySHA256:       strings.Repeat("8", 64),
+		TemplateIdentity:  "sha256:" + strings.Repeat("5", 64),
+		Architecture:      "llama",
+	}
+	unknownMatch := llamaBehaviorMatchFactsForTest(unknownBinding)
+	unknownMatch.Architecture = "llama"
+
+	citySchema, _ := structpb.NewStruct(map[string]any{
+		"type":                 "object",
+		"properties":           map[string]any{"city": map[string]any{"type": "string"}},
+		"required":             []any{"city"},
+		"additionalProperties": false,
+	})
+	lookupTool := &runtimev1.ToolSpec{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "lookup", InputSchema: citySchema}
+	otherTool := &runtimev1.ToolSpec{Kind: runtimev1.ToolSpecKind_TOOL_SPEC_KIND_FUNCTION, Name: "other", InputSchema: citySchema}
+
+	planFor := func(spec *runtimev1.TextGenerateScenarioSpec, stream bool) *TextInvocationPlan {
+		t.Helper()
+		plan, err := driver.PlanTextInvocation(TextInvocationInput{
+			ModelContextWindowTokens: 32768,
+			ExactBindings:            []InvocationExactBinding{unknownBinding},
+			BehaviorMatch:            unknownMatch,
+			Request:                  spec,
+			Stream:                   stream,
+		})
+		if err != nil {
+			t.Fatalf("PlanTextInvocation failed for unknown non-empty template: %v", err)
+		}
+		if !slices.Contains(plan.ProcessArgs(), "--jinja") {
+			t.Fatalf("missing --jinja in %v", plan.ProcessArgs())
+		}
+		if plan.BehaviorAdapterCapture() == nil {
+			t.Fatal("missing BehaviorAdapterCapture on generic --jinja plan")
+		}
+		return plan
+	}
+
+	// 1. Unknown template ignores REQUIRED tool_choice and answers plain text -> MUST fail honestly (sync + stream).
+	requiredSpec := &runtimev1.TextGenerateScenarioSpec{
+		Input:      []*runtimev1.ChatMessage{{Role: "user", Content: "Lookup Paris"}},
+		Tools:      []*runtimev1.ToolSpec{lookupTool},
+		ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED,
+	}
+	ignoredSync := []byte(`{"choices":[{"finish_reason":"stop","message":{"content":"Paris is sunny."}}]}`)
+	if _, err := planFor(requiredSpec, false).ParseTextBehaviorResponse(ignoredSync); textBehaviorReasonForDriverTest(err) != runtimev1.ReasonCode_AI_TOOL_CALL_INVALID {
+		t.Fatalf("sync ignored required tool error = %v, want AI_TOOL_CALL_INVALID", err)
+	}
+	streamAsm, err := planFor(requiredSpec, true).NewTextBehaviorStreamAssembler()
+	if err != nil {
+		t.Fatalf("NewTextBehaviorStreamAssembler: %v", err)
+	}
+	if _, err := streamAsm.Append([]byte(`{"choices":[{"delta":{"content":"Paris is sunny."},"finish_reason":null}]}`)); err != nil {
+		t.Fatalf("Append: %v", err)
+	}
+	if _, err := streamAsm.Append([]byte(`{"choices":[{"delta":{},"finish_reason":"stop"}]}`)); err != nil {
+		t.Fatalf("Append finish: %v", err)
+	}
+	if _, err := streamAsm.Finish(); textBehaviorReasonForDriverTest(err) != runtimev1.ReasonCode_AI_TOOL_CALL_INVALID {
+		t.Fatalf("stream ignored required tool error = %v, want AI_TOOL_CALL_INVALID", err)
+	}
+
+	// 2. Unknown template ignores named TOOL choice or calls wrong tool -> MUST fail honestly.
+	namedSpec := &runtimev1.TextGenerateScenarioSpec{
+		Input:          []*runtimev1.ChatMessage{{Role: "user", Content: "Lookup Paris"}},
+		Tools:          []*runtimev1.ToolSpec{lookupTool, otherTool},
+		ToolChoice:     runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_TOOL,
+		ToolChoiceName: "lookup",
+	}
+	if _, err := planFor(namedSpec, false).ParseTextBehaviorResponse(ignoredSync); textBehaviorReasonForDriverTest(err) != runtimev1.ReasonCode_AI_TOOL_CALL_INVALID {
+		t.Fatalf("ignored named tool error = %v, want AI_TOOL_CALL_INVALID", err)
+	}
+	wrongToolPayload := []byte(`{"choices":[{"finish_reason":"tool_calls","message":{"content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"other","arguments":"{\"city\":\"Paris\"}"}}]}}]}`)
+	if _, err := planFor(namedSpec, false).ParseTextBehaviorResponse(wrongToolPayload); textBehaviorReasonForDriverTest(err) != runtimev1.ReasonCode_AI_TOOL_CALL_INVALID {
+		t.Fatalf("wrong named tool error = %v, want AI_TOOL_CALL_INVALID", err)
+	}
+
+	// 3. Unknown template leaks raw unparsed <tool_call> markup in content under AUTO -> MUST fail honestly (sync + stream).
+	autoSpec := &runtimev1.TextGenerateScenarioSpec{
+		Input:      []*runtimev1.ChatMessage{{Role: "user", Content: "Lookup Paris"}},
+		Tools:      []*runtimev1.ToolSpec{lookupTool},
+		ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO,
+	}
+	leakedMarkup := []byte(`{"choices":[{"finish_reason":"stop","message":{"content":"<tool_call>{\"name\":\"lookup\",\"arguments\":{\"city\":\"Paris\"}}</tool_call>"}}]}`)
+	if _, err := planFor(autoSpec, false).ParseTextBehaviorResponse(leakedMarkup); textBehaviorReasonForDriverTest(err) != runtimev1.ReasonCode_AI_TOOL_CALL_INVALID {
+		t.Fatalf("leaked raw tool_call markup error = %v, want AI_TOOL_CALL_INVALID", err)
+	}
+	// Valid structured tool_calls on the same unknown template SUCCEED!
+	validToolPayload := []byte(`{"choices":[{"finish_reason":"tool_calls","message":{"content":null,"tool_calls":[{"id":"call-1","type":"function","function":{"name":"lookup","arguments":"{\"city\":\"Paris\"}"}}]}}]}`)
+	validResult, err := planFor(autoSpec, false).ParseTextBehaviorResponse(validToolPayload)
+	if err != nil || len(validResult.Items) != 1 || validResult.Items[0].ToolCall.GetName() != "lookup" {
+		t.Fatalf("valid unknown-template tool call = %+v err=%v", validResult, err)
+	}
+
+	// 4. TOOL_CHOICE_MODE_NONE forbids tool calls -> fails honestly if model emits them anyway.
+	noneSpec := &runtimev1.TextGenerateScenarioSpec{
+		Input:      []*runtimev1.ChatMessage{{Role: "user", Content: "Do not call tools"}},
+		Tools:      []*runtimev1.ToolSpec{lookupTool},
+		ToolChoice: runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_NONE,
+	}
+	if _, err := planFor(noneSpec, false).ParseTextBehaviorResponse(validToolPayload); textBehaviorReasonForDriverTest(err) != runtimev1.ReasonCode_AI_TOOL_CALL_INVALID {
+		t.Fatalf("forbidden tool call under NONE error = %v, want AI_TOOL_CALL_INVALID", err)
+	}
+
+	// 5. Unknown template violates requested JSON Schema -> fails honestly with AI_OUTPUT_INVALID.
+	schemaSpec := &runtimev1.TextGenerateScenarioSpec{
+		Input: []*runtimev1.ChatMessage{{Role: "user", Content: "Return city"}},
+		ResponseFormat: &runtimev1.ResponseFormat{
+			Kind:       runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_SCHEMA,
+			SchemaName: "city",
+			JsonSchema: citySchema,
+			Strict:     true,
+		},
+	}
+	badSchemaPayload := []byte(`{"choices":[{"finish_reason":"stop","message":{"content":"{\"city\":123}"}}]}`)
+	if _, err := planFor(schemaSpec, false).ParseTextBehaviorResponse(badSchemaPayload); textBehaviorReasonForDriverTest(err) != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
+		t.Fatalf("schema violation error = %v, want AI_OUTPUT_INVALID", err)
+	}
+	goodSchemaPayload := []byte(`{"choices":[{"finish_reason":"stop","message":{"content":"{\"city\":\"Paris\"}"}}]}`)
+	if _, err := planFor(schemaSpec, false).ParseTextBehaviorResponse(goodSchemaPayload); err != nil {
+		t.Fatalf("valid schema output on unknown template failed: %v", err)
+	}
+
+	// 6. Hidden reasoning on unknown template never leaks reasoning_content and fails honestly if content is exhausted.
+	reasoningSpec := &runtimev1.TextGenerateScenarioSpec{
+		Input: []*runtimev1.ChatMessage{{Role: "user", Content: "Solve"}},
+		Reasoning: &runtimev1.ReasoningConfig{
+			Activation:   runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED,
+			Intensity:    &runtimev1.ReasoningConfig_ExactBudgetTokens{ExactBudgetTokens: 32},
+			Presentation: runtimev1.ReasoningPresentation_REASONING_PRESENTATION_HIDDEN,
+		},
+	}
+	hiddenReasoningPayload := []byte(`{"choices":[{"finish_reason":"stop","message":{"reasoning_content":"secret scratchpad","content":"42"}}]}`)
+	reasoningResult, err := planFor(reasoningSpec, false).ParseTextBehaviorResponse(hiddenReasoningPayload)
+	if err != nil || len(reasoningResult.Items) != 1 || reasoningResult.Items[0].Text != "42" {
+		t.Fatalf("hidden reasoning result = %+v err=%v", reasoningResult, err)
+	}
+	exhaustedReasoningPayload := []byte(`{"choices":[{"finish_reason":"length","message":{"reasoning_content":"still thinking","content":""}}]}`)
+	if _, err := planFor(reasoningSpec, false).ParseTextBehaviorResponse(exhaustedReasoningPayload); textBehaviorReasonForDriverTest(err) != runtimev1.ReasonCode_AI_TEXT_OUTPUT_INCOMPLETE {
+		t.Fatalf("exhausted hidden reasoning error = %v, want AI_TEXT_OUTPUT_INCOMPLETE", err)
 	}
 }

@@ -14,7 +14,7 @@ func TestQwen3TTSAudioCppProductionRegistryAndExactPlan(t *testing.T) {
 		t.Fatalf("resolve Qwen audio.cpp Driver reason=%v type=%T", reason, driverValue)
 	}
 	root := t.TempDir()
-	binding := InvocationExactBinding{RequirementID: Qwen3TTSAudioCppModelRequirementID, ModelAssetID: "model-qwen-audio-cpp", AbsolutePath: filepath.Join(root, Qwen3TTSAudioCppModelRelativePath), BundleDir: root, DeclaredFiles: []string{Qwen3TTSAudioCppModelRelativePath}, VerifiedContentID: Qwen3TTSAudioCppVerifiedContentID, EntrySHA256: Qwen3TTSAudioCppVerifiedContentID}
+	binding := InvocationExactBinding{RequirementID: Qwen3TTSAudioCppModelRequirementID, ModelAssetID: "model-qwen-audio-cpp", AbsolutePath: filepath.Join(root, Qwen3TTSAudioCppModelRelativePath), BundleDir: root, DeclaredFiles: []string{Qwen3TTSAudioCppModelRelativePath}, VerifiedContentID: "sha256:2222222222222222222222222222222222222222222222222222222222222222", EntrySHA256: "sha256:2222222222222222222222222222222222222222222222222222222222222222"}
 	plan, err := driver.PlanQwen3TTSAudioCppInvocation(Qwen3TTSAudioCppInvocationInput{LoadoutID: "loadout-qwen-audio-cpp", RecipeID: Qwen3TTSAudioCppRecipeID, ExactBindings: []InvocationExactBinding{binding}, Package: AudioCppRuntimePackageInput{AudioCppPackageID: AudioCppWindowsCUDA13PackageID, AudioCppSelectedSourceRecordID: "src-package", AudioCppRoot: filepath.Join(root, "package"), AudioCppExecutablePath: filepath.Join(root, "package", "audiocpp_cli.exe"), CUDA13DependencyID: AudioCppCUDA13RuntimeDependencyID, CUDA13SelectedSourceRecordID: "src-cuda", CUDA13Root: filepath.Join(root, "cuda")}, Request: &runtimev1.SpeechSynthesizeScenarioSpec{Text: "Hello from Nimi.", VoiceRef: presetVoiceReference(Qwen3TTSAudioCppPresetVoiceVivian), Language: "en", AudioFormat: "wav"}, StagingWAVPath: filepath.Join(root, "staging.wav")})
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func TestQwen3TTSAudioCppMapsCanonicalLanguageCodesToNativeTokens(t *testing.T) 
 func TestQwen3TTSAudioCppFailsClosedOnUnsupportedVoiceAndOptions(t *testing.T) {
 	driver := Qwen3TTSAudioCppDriver{}
 	root := t.TempDir()
-	base := Qwen3TTSAudioCppInvocationInput{LoadoutID: "loadout", RecipeID: Qwen3TTSAudioCppRecipeID, ExactBindings: []InvocationExactBinding{{RequirementID: Qwen3TTSAudioCppModelRequirementID, ModelAssetID: "model", AbsolutePath: filepath.Join(root, Qwen3TTSAudioCppModelRelativePath), BundleDir: root, DeclaredFiles: []string{Qwen3TTSAudioCppModelRelativePath}, VerifiedContentID: Qwen3TTSAudioCppVerifiedContentID, EntrySHA256: Qwen3TTSAudioCppVerifiedContentID}}, Package: AudioCppRuntimePackageInput{AudioCppPackageID: AudioCppWindowsCUDA13PackageID, AudioCppSelectedSourceRecordID: "package", AudioCppRoot: filepath.Join(root, "package"), AudioCppExecutablePath: filepath.Join(root, "package", "audiocpp_cli.exe"), CUDA13DependencyID: AudioCppCUDA13RuntimeDependencyID, CUDA13SelectedSourceRecordID: "cuda", CUDA13Root: filepath.Join(root, "cuda")}, StagingWAVPath: filepath.Join(root, "out.wav")}
+	base := Qwen3TTSAudioCppInvocationInput{LoadoutID: "loadout", RecipeID: Qwen3TTSAudioCppRecipeID, ExactBindings: []InvocationExactBinding{{RequirementID: Qwen3TTSAudioCppModelRequirementID, ModelAssetID: "model", AbsolutePath: filepath.Join(root, Qwen3TTSAudioCppModelRelativePath), BundleDir: root, DeclaredFiles: []string{Qwen3TTSAudioCppModelRelativePath}, VerifiedContentID: "sha256:2222222222222222222222222222222222222222222222222222222222222222", EntrySHA256: "sha256:2222222222222222222222222222222222222222222222222222222222222222"}}, Package: AudioCppRuntimePackageInput{AudioCppPackageID: AudioCppWindowsCUDA13PackageID, AudioCppSelectedSourceRecordID: "package", AudioCppRoot: filepath.Join(root, "package"), AudioCppExecutablePath: filepath.Join(root, "package", "audiocpp_cli.exe"), CUDA13DependencyID: AudioCppCUDA13RuntimeDependencyID, CUDA13SelectedSourceRecordID: "cuda", CUDA13Root: filepath.Join(root, "cuda")}, StagingWAVPath: filepath.Join(root, "out.wav")}
 	for _, request := range []*runtimev1.SpeechSynthesizeScenarioSpec{
 		{Text: "hello", VoiceRef: presetVoiceReference("Ryan")},
 		{Text: "hello", VoiceRef: presetVoiceReference(Qwen3TTSAudioCppPresetVoiceVivian), Speed: floatPtr(1)},
@@ -65,16 +65,28 @@ func TestQwen3TTSAudioCppFailsClosedOnUnsupportedVoiceAndOptions(t *testing.T) {
 	}
 }
 
-func TestQwen3TTSAudioCppModelContractRequiresExactSingleGGUF(t *testing.T) {
+func TestQwen3TTSAudioCppModelContractRequiresValidGGUFWithoutSHALock(t *testing.T) {
 	driver := Qwen3TTSAudioCppDriver{}
 	requirements, reason := driver.ProjectRecipe(Qwen3TTSAudioCppRecipeID, nil, nil)
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || len(requirements) != 1 {
 		t.Fatalf("requirements=%+v reason=%v", requirements, reason)
 	}
-	binding := &runtimev1.ModelAssetExactBinding{RequirementId: Qwen3TTSAudioCppModelRequirementID, ModelAssetId: "model", VerifiedContentId: Qwen3TTSAudioCppVerifiedContentID}
-	projection, reason := driver.ProjectModelAssetBinding(ModelAssetBindingInput{Requirement: requirements[0], Binding: binding, Files: []ModelAssetFileFact{{RelativePath: Qwen3TTSAudioCppModelRelativePath, SizeBytes: Qwen3TTSAudioCppModelSizeBytes, FormatProbe: []byte("GGUF")}}})
+	binding := &ModelAssetExactBinding{RequirementId: Qwen3TTSAudioCppModelRequirementID, ModelAssetId: "model", VerifiedContentId: "sha256:custom-qwen3-tts-quant"}
+	projection, reason := driver.ProjectModelAssetBinding(ModelAssetBindingInput{
+		Requirement: requirements[0],
+		Binding:     binding,
+		Files:       []ModelAssetFileFact{{RelativePath: "custom-qwen3-tts-q4_0.gguf", SizeBytes: 123456, FormatProbe: audioCppGGUFProbeForTest("qwen3_tts")}},
+	})
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || projection.Descriptor.Family != "qwen3-tts-customvoice" || projection.Descriptor.Engine != "audio-cpp" {
 		t.Fatalf("projection=%+v reason=%v", projection, reason)
+	}
+	// Bare 4-byte magic without valid GGUF header must fail closed.
+	if _, bareReason := driver.ProjectModelAssetBinding(ModelAssetBindingInput{
+		Requirement: requirements[0],
+		Binding:     binding,
+		Files:       []ModelAssetFileFact{{RelativePath: "custom.gguf", SizeBytes: 123456, FormatProbe: []byte("GGUF")}},
+	}); bareReason == runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
+		t.Fatal("bare 4-byte GGUF magic was accepted")
 	}
 }
 

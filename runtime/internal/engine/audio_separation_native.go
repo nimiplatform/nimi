@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/audiomedia"
@@ -61,10 +62,12 @@ func (host *SpeechExecutionHost) executeNativeAudioSeparation(ctx context.Contex
 		}
 		_ = os.Remove(backgroundPath)
 	}
+	usesCUDA := strings.Contains(strings.ToLower(strings.TrimSpace(pkg.AudioCppPackageID)), "cuda")
 	outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{
 		executablePath:    pkg.AudioCppExecutablePath,
 		workingDir:        pkg.AudioCppRoot,
 		cuda13Root:        pkg.CUDA13Root,
+		noCUDA:            !usesCUDA,
 		args:              plan.NativeCLIArgs(),
 		stagingOutputPath: paths["vocals"],
 		modelBindings:     []capabilitydriver.InvocationExactBinding{plan.NativeModelBinding()},

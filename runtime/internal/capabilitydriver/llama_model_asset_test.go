@@ -41,7 +41,7 @@ func TestLlamaDriversRejectTruncatedMetadataAcrossTextAndEmbed(t *testing.T) {
 			if _, reason := projectLlamaBindingForTest(test.driver, ModelAssetBindingInput{
 				RecipeID:    test.recipeID,
 				Requirement: requirements[0],
-				Binding: &runtimev1.ModelAssetExactBinding{
+				Binding: &ModelAssetExactBinding{
 					RequirementId: requirements[0].GetRequirementId(), ModelAssetId: "model/test",
 					VerifiedContentId: "sha256:" + digest, EntrySha256: entryDigest,
 				},
@@ -71,7 +71,7 @@ func TestInklingFamilyBindingAdmitsCommunityQuantAndGGUFFileExtension(t *testing
 		raw := buildStructuralLLMGGUFForTest(t, tc.arch, "model", 1048576, 2304, 0, "{{ messages }}", "")
 		projection, reason := projectLlamaBindingForTest(driver, ModelAssetBindingInput{
 			RecipeID: LlamaGenericGGUFRecipeID, Requirement: requirements[0],
-			Binding: &runtimev1.ModelAssetExactBinding{RequirementId: MainGGUFRequirementID, ModelAssetId: "model/test", VerifiedContentId: "sha256:" + communitySHA, EntrySha256: communitySHA},
+			Binding: &ModelAssetExactBinding{RequirementId: MainGGUFRequirementID, ModelAssetId: "model/test", VerifiedContentId: "sha256:" + communitySHA, EntrySha256: communitySHA},
 			Entry:   ModelAssetFileFact{RelativePath: tc.file, SizeBytes: int64(len(raw)), FormatProbe: raw},
 		})
 		if (reason == success) != tc.want || tc.want && projection.ModelContextWindowTokens != 1048576 {

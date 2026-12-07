@@ -12,7 +12,16 @@ import (
 )
 
 func TestBasicPitchNotesUseOneRangeOffsetAndTheSameMIDISequence(t *testing.T) {
-	request := &runtimev1.MusicTranscribeScenarioSpec{SourceAudio: &runtimev1.MusicAudioInput{ArtifactId: "source", Range: &runtimev1.AudioFrameRange{StartFrame: 64000, EndFrame: 192000}}, RequestedParts: []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS}, RequestedFormats: []runtimev1.MusicTranscriptionFormat{runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_MIDI, runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_TIMELINE}}
+	request := &runtimev1.MusicTranscribeScenarioSpec{
+		Inputs: []*runtimev1.MediaInputItem{{
+			Role:       runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+			MediaKind:  runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+			Ref:        &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "source"}},
+			Attributes: &runtimev1.MediaInputAttributes{AudioRange: &runtimev1.AudioFrameRange{StartFrame: 64000, EndFrame: 192000}},
+		}},
+		RequestedParts:   []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS},
+		RequestedFormats: []runtimev1.MusicTranscriptionFormat{runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_MIDI, runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_TIMELINE},
+	}
 	info := &runtimev1.LocalAppAudioInfo{SampleRateHz: 32000, Channels: 1, FrameCount: 256000, DurationMs: 8000}
 	output, err := normalizeBasicPitchNotes(request, info, []byte(`{"version":1,"notes":[{"start":0.1204,"end":0.5608,"pitch":60},{"start":0.4,"end":0.9,"pitch":64}]}`))
 	if err != nil {
@@ -38,8 +47,9 @@ func TestBasicPitchNotesUseOneRangeOffsetAndTheSameMIDISequence(t *testing.T) {
 			if *event.MIDIPitch != note.Pitch {
 				continue
 			}
-			start := float64(event.StartFrame-request.SourceAudio.Range.StartFrame) / 32000
-			end := float64(*event.EndFrame-request.SourceAudio.Range.StartFrame) / 32000
+			sourceStart := MusicTranscribeSourceInput(request).GetAttributes().GetAudioRange().GetStartFrame()
+			start := float64(event.StartFrame-sourceStart) / 32000
+			end := float64(*event.EndFrame-sourceStart) / 32000
 			if math.Abs(start-float64(note.StartTick)/1000) <= 0.001 && math.Abs(end-float64(note.EndTick)/1000) <= 0.001 {
 				matched = true
 				break
@@ -88,7 +98,12 @@ func TestBasicPitchInvocationCapturesNativeONNXRuntimePackage(t *testing.T) {
 				Hashes:            map[string]string{"bin/ffmpeg.exe": ffmpegSHA, "bin/ffprobe.exe": ffprobeSHA},
 			},
 		},
-		Request: &runtimev1.MusicTranscribeScenarioSpec{SourceAudio: &runtimev1.MusicAudioInput{ArtifactId: "owned-source"},
+		Request: &runtimev1.MusicTranscribeScenarioSpec{
+			Inputs: []*runtimev1.MediaInputItem{{
+				Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+				MediaKind: runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+				Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "owned-source"}},
+			}},
 			RequestedParts:   []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS},
 			RequestedFormats: []runtimev1.MusicTranscriptionFormat{runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_MIDI, runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_TIMELINE}},
 		SourceInfo: &runtimev1.LocalAppAudioInfo{SampleRateHz: 22050, Channels: 1, FrameCount: 220500}, StagingDir: root, SourcePath: filepath.Join(root, "source.wav"),
@@ -112,7 +127,7 @@ func TestBasicPitchInvocationCapturesNativeONNXRuntimePackage(t *testing.T) {
 	if gotCodec == nil || gotCodec.FFmpegPath != filepath.Join(codecRoot, "bin", "ffmpeg.exe") || gotCodec.FFprobePath != filepath.Join(codecRoot, "bin", "ffprobe.exe") || gotCodec.FFmpegSHA256 != ffmpegSHA || gotCodec.FFprobeSHA256 != ffprobeSHA {
 		t.Fatalf("captured media codec plan is incorrect: %+v", gotCodec)
 	}
-	if plan.AudioCppPackageID() != "" || plan.CUDA13DependencyID() != "" || plan.TranscriptionRequest().GetSourceAudio().GetRange().GetEndFrame() != input.SourceInfo.FrameCount {
+	if plan.AudioCppPackageID() != "" || plan.CUDA13DependencyID() != "" || MusicTranscribeSourceInput(plan.TranscriptionRequest()).GetAttributes().GetAudioRange().GetEndFrame() != input.SourceInfo.FrameCount {
 		t.Fatal("CPU transcription substrate or source capture changed")
 	}
 	input.DependencySources[0].Hashes["library_sha256"] = strings.Repeat("d", 64)
@@ -168,15 +183,25 @@ func TestBasicPitchProfileHasOnlyImplementedOutputAndHostCombinations(t *testing
 			t.Fatalf("unsupported or unverified host %s admitted", platform)
 		}
 	}
-	p := d.MusicInputCapabilities().GetTranscription()[0]
-	if len(p.GetParts()) != 1 || p.GetParts()[0] != "note-events" || len(p.GetFormats()) != 2 {
-		t.Fatal("unimplemented parts/formats advertised")
+	prof, _, profReason := d.ProjectCapabilityProfile(ProfileContext{CapabilityContract: MusicTranscribeCapabilityContract, RecipeID: BasicPitchRecipeID})
+	if profReason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || prof == nil || prof.Music == nil ||
+		len(prof.Music.TranscriptionParts) != 1 || prof.Music.TranscriptionParts[0] != runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS ||
+		len(prof.Music.TranscriptionOutputFormats) != 2 || !prof.Music.SupportsRange || prof.Music.MaxDurationSeconds == nil || *prof.Music.MaxDurationSeconds != 600 {
+		t.Fatalf("unexpected Basic Pitch typed Music profile: %+v reason=%v", prof, profReason)
 	}
 	for _, part := range []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_LEAD_SHEET, runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_FULL_ARRANGEMENT} {
 		root := t.TempDir()
 		_, err := d.PlanMusicTranscriptionInvocation(MusicTranscriptionInvocationInput{RecipeID: BasicPitchRecipeID,
 			ExactBindings: []InvocationExactBinding{{RequirementID: BasicPitchRequirementID, VerifiedContentID: "sha256:" + strings.Repeat("a", 64), EntrySHA256: strings.Repeat("a", 64), BundleDir: root, AbsolutePath: filepath.Join(root, "custom_pitch.onnx"), DeclaredFiles: []string{"LICENSE", "custom_pitch.onnx"}}},
-			Request:       &runtimev1.MusicTranscribeScenarioSpec{SourceAudio: &runtimev1.MusicAudioInput{ArtifactId: "source"}, RequestedFormats: []runtimev1.MusicTranscriptionFormat{runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_MIDI}, RequestedParts: []runtimev1.MusicTranscriptionPart{part}}})
+			Request: &runtimev1.MusicTranscribeScenarioSpec{
+				Inputs: []*runtimev1.MediaInputItem{{
+					Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+					MediaKind: runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+					Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "source"}},
+				}},
+				RequestedFormats: []runtimev1.MusicTranscriptionFormat{runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_MIDI},
+				RequestedParts:   []runtimev1.MusicTranscriptionPart{part},
+			}})
 		if err == nil || !strings.Contains(err.Error(), "only note-events MIDI and timeline") {
 			t.Fatal("unsupported part did not receive the exact unsupported-composition failure")
 		}

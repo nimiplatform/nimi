@@ -1,0 +1,123 @@
+# Canonical audited llama.cpp chat-template cohorts and tokenizer protocol
+# contracts (D-07, D-14).
+#
+# Cohort matching derives VerificationState (verified vs unverified) ONLY.
+# It MUST NEVER act as an execution admission wall for unknown non-empty
+# tokenizer.chat_template GGUFs, which run through llama-server --jinja as
+# unverified targets and enforce wire-honesty on decode.
+schema_version: 1
+
+tokenizer_protocols:
+  - id: gemma4.v1
+    required_bos: "<bos>"
+    required_specials:
+      - '<|"|>'
+      - "<|channel>"
+      - "<channel|>"
+      - "<|tool_call>"
+      - "<tool_call|>"
+      - "<|turn>"
+      - "<turn|>"
+
+  - id: qwen3-coder.v1
+    required_eos: "<|im_end|>"
+    required_specials:
+      - "</think>"
+      - "</tool_call>"
+      - "<|im_end|>"
+      - "<|im_start|>"
+      - "<think>"
+      - "<tool_call>"
+
+  - id: lfm3.v1
+    required_bos: "<|startoftext|>"
+    required_eos: "<|im_end|>"
+    required_specials:
+      - "</think>"
+      - "<|im_end|>"
+      - "<|im_start|>"
+      - "<|tool_call_end|>"
+      - "<|tool_call_start|>"
+      - "<|tool_list_end|>"
+      - "<|tool_list_start|>"
+      - "<think>"
+
+cohorts:
+  - id: gemma4-e2b
+    scope: standard
+    template_identity: "sha256:33204f1acb5bd0002713e16a593847f24ceeafe711ed88bda2a352dc996a3373" # pragma: allowlist secret -- public template digest
+    architectures:
+      - gemma4
+    tokenizer_protocol: gemma4.v1
+    tool_use_profile: full
+    supports_tool_use: true
+    supports_reasoning: true
+    supports_structured_output: true
+    supports_streaming: true
+    supports_ordered_system_messages: true
+
+  - id: gemma4-26b
+    scope: standard
+    template_identity: "sha256:94899c0f917d93f6fe81c95744d1e8ddab2d21d39228d2e4aec1fb2a25bff413" # pragma: allowlist secret -- public template digest
+    architectures:
+      - gemma4
+    tokenizer_protocol: gemma4.v1
+    tool_use_profile: full
+    supports_tool_use: true
+    supports_reasoning: true
+    supports_structured_output: true
+    supports_streaming: true
+
+  - id: qwen35-4b
+    scope: standard
+    template_identity: "sha256:7f0e529032c25183bcd66c7f238da2d377f43be754a94e2725a58c4e16d2ed67" # pragma: allowlist secret -- public template digest
+    architectures:
+      - qwen35
+      - qwen35moe
+    tokenizer_protocol: qwen3-coder.v1
+    tool_use_profile: single_call_auto_sync
+    supports_tool_use: true
+    supports_reasoning: false
+    supports_structured_output: true
+    supports_streaming: false
+
+  - id: qwen38-27b
+    scope: standard
+    template_identity: "sha256:c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041" # pragma: allowlist secret -- public template digest
+    architectures:
+      - qwen35
+      - qwen35moe
+    tokenizer_protocol: qwen3-coder.v1
+    tool_use_profile: full
+    supports_tool_use: true
+    supports_reasoning: true
+    reasoning_efforts:
+      - low
+      - medium
+      - xhigh
+    supports_structured_output: true
+    supports_streaming: true
+
+  - id: lfm3-1.7b
+    scope: standard
+    template_identity: "sha256:f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818" # pragma: allowlist secret -- public template digest
+    architectures:
+      - lfm3
+    tokenizer_protocol: lfm3.v1
+    tool_use_profile: full
+    supports_tool_use: true
+    supports_reasoning: true
+    supports_structured_output: true
+    supports_streaming: true
+
+  - id: gemma4-12b-unified
+    scope: unified
+    template_identity: "sha256:ae53464bf3be25802b3a5b37def7fd89667067d7577049b3b2d74c4d8de4c6d4" # pragma: allowlist secret -- public template digest
+    architectures:
+      - gemma4
+    tokenizer_protocol: gemma4.v1
+    tool_use_profile: full
+    supports_tool_use: true
+    supports_reasoning: true
+    supports_structured_output: true
+    supports_streaming: true

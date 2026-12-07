@@ -100,7 +100,7 @@ func TestQwen3SpeechProductionRegistryProjectsExactAssetKinds(t *testing.T) {
 			if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || len(requirements) != 1 || requirements[0].GetRequirementId() != test.requirement || requirements[0].GetResourceKind() != test.resourceKind {
 				t.Fatalf("Interpret reason=%v requirements=%+v", reason, requirements)
 			}
-			binding := &runtimev1.ModelAssetExactBinding{RequirementId: test.requirement, ModelAssetId: "asset", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("a", 64)}
+			binding := &ModelAssetExactBinding{RequirementId: test.requirement, ModelAssetId: "asset", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("a", 64)}
 			asset := ModelAssetDescriptor{ModelAssetID: "asset", VerifiedContentID: binding.GetVerifiedContentId(), EntrySHA256: binding.GetEntrySha256(), Kind: test.assetKind, Engine: "speech", ArtifactRoles: []string{test.artifactRole}}
 			if reason := driver.ValidateBinding(requirements[0], binding, asset); reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 				t.Fatalf("ValidateBinding reason=%v", reason)
@@ -155,20 +155,22 @@ func TestQwen3VoiceCreatePlansTypedSourceWithoutChangingSelection(t *testing.T) 
 		name            string
 		feature         string
 		request         *runtimev1.VoiceCreateScenarioSpec
+		refBytes        []byte
+		refMIME         string
 		workflowModelID string
 	}{
-		{name: "reference-audio", feature: "input.audio", workflowModelID: "qwen3-local-voice-clone", request: &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{ReferenceAudioBytes: []byte("audio"), ReferenceAudioMime: "audio/wav", Text: "hello"}}}},
+		{name: "reference-audio", feature: "input.audio", workflowModelID: "qwen3-local-voice-clone", request: &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{Text: "hello"}}}, refBytes: []byte("audio"), refMIME: "audio/wav"},
 		{name: "text-description", feature: "input.text", workflowModelID: "qwen3-local-voice-design", request: &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator", PreviewText: "hello"}}}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			plan, err := (Qwen3VoiceCreateDriver{}).PlanVoiceCreateInvocation(VoiceCreateInvocationInput{ExactBindings: []InvocationExactBinding{binding}, SupportedFeatures: []string{test.feature}, Request: test.request})
+			plan, err := (Qwen3VoiceCreateDriver{}).PlanVoiceCreateInvocation(VoiceCreateInvocationInput{ExactBindings: []InvocationExactBinding{binding}, SupportedFeatures: []string{test.feature}, Request: test.request, ReferenceAudioBytes: test.refBytes, ReferenceAudioMIME: test.refMIME})
 			if err != nil || plan == nil || plan.ModelAssetID() != binding.ModelAssetID || plan.DriverID() != Qwen3TTSDriverID || plan.SourceFeature() != test.feature || plan.WorkflowModelID() != test.workflowModelID {
 				t.Fatalf("plan=%+v error=%v", plan, err)
 			}
 		})
 	}
-	_, err := (Qwen3VoiceCreateDriver{}).PlanVoiceCreateInvocation(VoiceCreateInvocationInput{ExactBindings: []InvocationExactBinding{binding}, SupportedFeatures: []string{"input.text"}, Request: tests[0].request})
+	_, err := (Qwen3VoiceCreateDriver{}).PlanVoiceCreateInvocation(VoiceCreateInvocationInput{ExactBindings: []InvocationExactBinding{binding}, SupportedFeatures: []string{"input.text"}, Request: tests[0].request, ReferenceAudioBytes: tests[0].refBytes, ReferenceAudioMIME: tests[0].refMIME})
 	if invocation, ok := err.(*InvocationError); !ok || invocation.Kind != InvocationFailureUnsupported {
 		t.Fatalf("mismatched selected feature error=%T %v", err, err)
 	}

@@ -20,6 +20,91 @@ const (
 type ONNXImageDriver struct{ Hand bool }
 type imageModelSlot struct{ id, family string }
 
+var (
+	_ CapabilityProfileProjector      = ONNXImageDriver{}
+	_ RecipeCatalogDriver             = ONNXImageDriver{}
+	_ ModelAssetStructuredProbeDriver = ONNXImageDriver{}
+)
+
+func (d ONNXImageDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if d.Hand {
+		if capabilityContract != HandLandmarksContract {
+			return nil
+		}
+		return []RecipeDescriptor{{
+			RecipeID:           d.recipe(),
+			RecipeRevision:     "1",
+			CapabilityContract: capabilityContract,
+			Title:              "Hand landmarks",
+			Identity:           identity,
+			SlotDisplayLabels: map[string]string{
+				"vision.palms": "Palm detector",
+				"vision.hands": "Hand landmark model",
+			},
+		}}
+	}
+	if capabilityContract != MaterialNormalsContract {
+		return nil
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           d.recipe(),
+		RecipeRevision:     "1",
+		CapabilityContract: capabilityContract,
+		Title:              "Material normal maps",
+		Identity:           identity,
+		SlotDisplayLabels: map[string]string{
+			"image.normals": "Surface normal model",
+		},
+	}}
+}
+
+func (d ONNXImageDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	contract := MaterialNormalsContract
+	if d.Hand {
+		contract = HandLandmarksContract
+	}
+	if c := strings.TrimSpace(ctx.CapabilityContract); c != "" && c != contract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	if recipeID := strings.TrimSpace(ctx.RecipeID); recipeID != "" && recipeID != d.recipe() {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	if !musicStructIsEmpty(ctx.PortableConfig) {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	maxOne := uint32(1)
+	maxBytes := uint64(32 << 20)
+	wireDialect := "deepbump.onnx"
+	requiredSlots := []string{"image.normals"}
+	if d.Hand {
+		wireDialect = "mediapipe.onnx"
+		requiredSlots = []string{"vision.palms", "vision.hands"}
+	}
+	normalized, err := NormalizeCapabilityProfileSpec(&CapabilityProfileSpec{
+		WireDialect: wireDialect,
+		InputRoles: []MediaRoleCapabilitySpec{{
+			Role:              MediaInputRoleSource,
+			MediaKind:         MediaKindImage,
+			MinItems:          1,
+			MaxItems:          &maxOne,
+			MaxItemBytes:      &maxBytes,
+			AcceptedMIMETypes: []string{"image/png", "image/jpeg", "image/webp"},
+			CarrierMode:       MediaCarrierModeArtifactOnly,
+		}},
+	})
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, requiredSlots...) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
+
 func (d ONNXImageDriver) Identity() Identity {
 	if d.Hand {
 		return Identity{ImplementationID: "local.vision.hand-landmarks.mediapipe.onnx-cpu", DriverID: "nimi.runtime.driver.onnxruntime.hands", DriverDialect: "onnxruntime/mediapipe/hand-landmarks/v1"}
@@ -47,28 +132,28 @@ func (d ONNXImageDriver) ImplementationSupportedFeatures(recipe string) ([]strin
 func (d ONNXImageDriver) EffectiveRequestDefaults(string, *structpb.Struct) map[string]string {
 	return nil
 }
-func (d ONNXImageDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (d ONNXImageDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if input.RecipeID != d.recipe() || !musicStructIsEmpty(input.PortableConfig) {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
 	if len(input.SupportedFeatures) != 0 {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
 	}
-	var out []*runtimev1.LocalCapabilityRequirement
+	var out []*LocalCapabilityRequirement
 	for _, slot := range d.slots() {
-		role := runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN
+		role := LocalCapabilityRequirementRoleMain
 		if slot.id == "vision.palms" {
-			role = runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION
+			role = LocalCapabilityRequirementRoleCompanion
 		}
 		constraints, _ := structpb.NewStruct(map[string]any{"asset_kind": "vision", "model_family": slot.family, "artifact_role": "vision_model", "format": "onnx"})
-		out = append(out, &runtimev1.LocalCapabilityRequirement{RequirementId: slot.id, Role: role, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED, ResourceKind: "vision", Policy: runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE, CompatibilityConstraints: constraints, DisplayLabel: slot.family})
+		out = append(out, &LocalCapabilityRequirement{RequirementId: slot.id, Role: role, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED, ResourceKind: "vision", Policy: LocalCapabilityRequirementPolicySubstitutable, CompatibilityConstraints: constraints, DisplayLabel: slot.family})
 	}
 	return out, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
-func (d ONNXImageDriver) ProjectRecipe(recipe string, options *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (d ONNXImageDriver) ProjectRecipe(recipe string, options *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return d.Interpret(InterpretInput{RecipeID: recipe, PortableConfig: options, SupportedFeatures: features})
 }
-func (d ONNXImageDriver) ProjectRecipeForHost(recipe string, options *structpb.Struct, features []string, platform string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (d ONNXImageDriver) ProjectRecipeForHost(recipe string, options *structpb.Struct, features []string, platform string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if platform != "windows/amd64" && platform != "darwin/arm64" {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
 	}
@@ -121,7 +206,7 @@ func (d ONNXImageDriver) ProjectModelAssetBinding(input ModelAssetBindingInput) 
 	}
 	return ModelAssetBindingProjection{}, invalid
 }
-func (d ONNXImageDriver) ValidateBinding(req *runtimev1.LocalCapabilityRequirement, b *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (d ONNXImageDriver) ValidateBinding(req *LocalCapabilityRequirement, b *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	invalid := runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE
 	if req.GetRequirementId() != b.GetRequirementId() || b.GetModelAssetId() == "" || b.GetModelAssetId() != asset.ModelAssetID || b.GetVerifiedContentId() == "" || b.GetVerifiedContentId() != asset.VerifiedContentID || b.GetEntrySha256() == "" || b.GetEntrySha256() != asset.EntrySHA256 || asset.Kind != runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_VISION || asset.Engine != "onnxruntime" {
 		return invalid
@@ -137,7 +222,7 @@ func (d ONNXImageDriver) ValidateBinding(req *runtimev1.LocalCapabilityRequireme
 	}
 	return invalid
 }
-func (d ONNXImageDriver) ValidateCombination(reqs []*runtimev1.LocalCapabilityRequirement, bs []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (d ONNXImageDriver) ValidateCombination(reqs []*LocalCapabilityRequirement, bs []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	slots := d.slots()
 	if len(reqs) != len(slots) || len(bs) != len(slots) || len(assets) != len(slots) {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS

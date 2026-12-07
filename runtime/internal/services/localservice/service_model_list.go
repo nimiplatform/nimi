@@ -84,14 +84,14 @@ func (s *Service) SearchCatalogModels(ctx context.Context, req *runtimev1.Search
 		}
 	}
 
-	internal := make([]*runtimev1.LocalCatalogModelDescriptor, 0)
+	internal := make([]*localCatalogModelDescriptor, 0)
 	for _, item := range s.catalogSnapshot() {
 		if !matchesCatalogBrowse(item, query, category) {
 			continue
 		}
 		internal = append(internal, item)
 	}
-	var hfItems []*runtimev1.LocalCatalogModelDescriptor
+	var hfItems []*localCatalogModelDescriptor
 	if !localOnly {
 		hfItems, err = s.searchHFCatalog(ctx, hfCatalogSearchRequest{
 			Query:          query,
@@ -211,14 +211,14 @@ func (s *Service) ListCatalogVariants(ctx context.Context, req *runtimev1.ListCa
 	return &runtimev1.ListCatalogVariantsResponse{Variants: result}, nil
 }
 
-func matchesCatalogBrowse(item *runtimev1.LocalCatalogModelDescriptor, query string, category string) bool {
+func matchesCatalogBrowse(item *localCatalogModelDescriptor, query string, category string) bool {
 	if !matchesCatalogSearch(item, query, "") {
 		return false
 	}
 	return category == "" || stringSetContains(marketCategoriesForCatalogItem(item), category)
 }
 
-func projectCatalogSearchResult(item *runtimev1.LocalCatalogModelDescriptor) (*runtimev1.ModelAssetCatalogSearchResult, error) {
+func projectCatalogSearchResult(item *localCatalogModelDescriptor) (*runtimev1.ModelAssetCatalogSearchResult, error) {
 	if item == nil {
 		return nil, fmt.Errorf("catalog item is required")
 	}
@@ -249,14 +249,14 @@ func projectCatalogSearchResult(item *runtimev1.LocalCatalogModelDescriptor) (*r
 	}, nil
 }
 
-func catalogItemLocator(item *runtimev1.LocalCatalogModelDescriptor) string {
+func catalogItemLocator(item *localCatalogModelDescriptor) string {
 	if item == nil {
 		return ""
 	}
 	return defaultString(strings.TrimSpace(item.GetRepo()), defaultString(strings.TrimSpace(item.GetModelId()), strings.TrimSpace(item.GetTemplateId())))
 }
 
-func marketCategoriesForCatalogItem(item *runtimev1.LocalCatalogModelDescriptor) []string {
+func marketCategoriesForCatalogItem(item *localCatalogModelDescriptor) []string {
 	if item == nil {
 		return nil
 	}
@@ -282,7 +282,7 @@ func marketCategoriesForCatalogItem(item *runtimev1.LocalCatalogModelDescriptor)
 	return normalizeStringSlice(categories)
 }
 
-func catalogOfferFromCatalogItem(item *runtimev1.LocalCatalogModelDescriptor) (catalogOffer, error) {
+func catalogOfferFromCatalogItem(item *localCatalogModelDescriptor) (catalogOffer, error) {
 	if item == nil {
 		return catalogOffer{}, fmt.Errorf("catalog item is required")
 	}
@@ -353,21 +353,21 @@ func catalogOfferFromHFVariant(repo string, revision string, variant hfCatalogVa
 		}
 	}
 	return catalogOffer{
-		identity:       identity,
-		entryPath:      strings.TrimSpace(variant.Entry),
-		offerRef:       offerRef,
-		modelID:        identity.locator,
-		title:          defaultString(variant.Title, identity.locator),
-		description:    strings.TrimSpace(variant.Description),
-		categories:     normalizeStringSlice(variant.Categories),
-		capabilities:   normalizeAssetCapabilities(variant.Capabilities),
-		modelType:      strings.TrimSpace(variant.ModelType),
-		format:         defaultString(variant.Format, catalogOfferFormat(variant.Entry)),
-		files:          append([]string(nil), variant.Files...),
-		hashes:         hashes,
-		totalSizeBytes: totalSizeBytes,
-		license:        defaultString(strings.TrimSpace(variant.License), "unknown"),
-		tags:           normalizeStringSlice(variant.Tags),
+		identity:         identity,
+		entryPath:        strings.TrimSpace(variant.Entry),
+		offerRef:         offerRef,
+		modelID:          identity.locator,
+		title:            defaultString(variant.Title, identity.locator),
+		description:      strings.TrimSpace(variant.Description),
+		categories:       normalizeStringSlice(variant.Categories),
+		capabilities:     normalizeAssetCapabilities(variant.Capabilities),
+		modelType:        strings.TrimSpace(variant.ModelType),
+		format:           defaultString(variant.Format, catalogOfferFormat(variant.Entry)),
+		files:            append([]string(nil), variant.Files...),
+		hashes:           hashes,
+		totalSizeBytes:   totalSizeBytes,
+		license:          defaultString(strings.TrimSpace(variant.License), "unknown"),
+		tags:             normalizeStringSlice(variant.Tags),
 		downloads:        variant.Downloads,
 		likes:            variant.Likes,
 		lastModified:     strings.TrimSpace(variant.LastModified),
@@ -386,9 +386,9 @@ func hfVariantEntryIdentity(format string, entry string) string {
 	return normalizedFormat + ":" + strings.TrimSpace(entry)
 }
 
-func dedupeCatalogItems(items []*runtimev1.LocalCatalogModelDescriptor) []*runtimev1.LocalCatalogModelDescriptor {
+func dedupeCatalogItems(items []*localCatalogModelDescriptor) []*localCatalogModelDescriptor {
 	seen := make(map[string]bool, len(items))
-	out := make([]*runtimev1.LocalCatalogModelDescriptor, 0, len(items))
+	out := make([]*localCatalogModelDescriptor, 0, len(items))
 	for _, item := range items {
 		if item == nil {
 			continue

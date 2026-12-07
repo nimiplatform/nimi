@@ -504,9 +504,9 @@ func TestLlamaTextResponsesPreserveAggregateTokenPresence(t *testing.T) {
 			assert(host.consumeStream(ctx, strings.NewReader("data: "+terminal+"\n\ndata: "+tail+"\n\ndata: [DONE]\n"), func(localexecution.TextDelta) error { return nil }))
 
 			spec := &runtimev1.TextGenerateScenarioSpec{}
-			result, err := capabilitydriver.Gemma4TextBehaviorNonStreamParser([]byte(unary), spec)
+			result, err := capabilitydriver.LlamaTextBehaviorNonStreamParser([]byte(unary), spec)
 			assert(textBehaviorExecutionResult(result), err)
-			stream, err := capabilitydriver.Gemma4TextBehaviorStreamAssembler(spec)
+			stream, err := capabilitydriver.LlamaTextBehaviorStreamAssembler(spec)
 			if err != nil {
 				t.Fatal(err)
 			}

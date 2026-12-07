@@ -11,7 +11,8 @@ import (
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.music-note-events-output
 func normalizeBasicPitchNotes(request *runtimev1.MusicTranscribeScenarioSpec, info *runtimev1.LocalAppAudioInfo, data []byte) (*MusicTranscriptionOutput, error) {
-	if len(data) == 0 || len(data) > musicscore.MaxTimelineBytes || request == nil || request.GetSourceAudio().GetRange() == nil || info == nil {
+	sourceItem := MusicTranscribeSourceInput(request)
+	if len(data) == 0 || len(data) > musicscore.MaxTimelineBytes || request == nil || sourceItem.GetAttributes().GetAudioRange() == nil || info == nil {
 		return nil, fmt.Errorf("Basic Pitch source or native output is missing")
 	}
 	var native struct {
@@ -28,13 +29,13 @@ func normalizeBasicPitchNotes(request *runtimev1.MusicTranscribeScenarioSpec, in
 	if native.Version != 1 || native.Notes == nil || len(native.Notes) > 100000 {
 		return nil, fmt.Errorf("Basic Pitch native version or note count is invalid")
 	}
-	r := request.SourceAudio.Range
+	r := sourceItem.GetAttributes().GetAudioRange()
 	rate := uint64(info.SampleRateHz)
 	span := r.EndFrame - r.StartFrame
 	if rate < 8000 || rate > 96000 || r.EndFrame <= r.StartFrame || r.EndFrame > info.FrameCount {
 		return nil, fmt.Errorf("Basic Pitch captured source range is invalid")
 	}
-	timeline := musicscore.Timeline{Version: 1, SourceArtifactID: request.SourceAudio.ArtifactId, AudioInfo: musicscore.TimelineAudioInfo{SampleRateHz: info.SampleRateHz, Channels: info.Channels, FrameCount: info.FrameCount, DurationMS: info.FrameCount * 1000 / rate}, InputRange: musicscore.TimelineRange{StartFrame: r.StartFrame, EndFrame: r.EndFrame}, Events: []musicscore.TimelineEvent{}}
+	timeline := musicscore.Timeline{Version: 1, SourceArtifactID: sourceItem.GetRef().GetArtifactId(), AudioInfo: musicscore.TimelineAudioInfo{SampleRateHz: info.SampleRateHz, Channels: info.Channels, FrameCount: info.FrameCount, DurationMS: info.FrameCount * 1000 / rate}, InputRange: musicscore.TimelineRange{StartFrame: r.StartFrame, EndFrame: r.EndFrame}, Events: []musicscore.TimelineEvent{}}
 	notes := make([]musicscore.MIDINote, 0, len(native.Notes))
 	for _, raw := range native.Notes {
 		if raw.Start == nil || raw.End == nil || raw.Pitch == nil {

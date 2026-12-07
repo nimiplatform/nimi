@@ -12,15 +12,31 @@ import (
 func TestVoxCPMReferencesAreSeparateCapturedConditions(t *testing.T) {
 	digest := strings.Repeat("b", 64)
 	binding := InvocationExactBinding{RequirementID: VoxCPMModelRequirementID, ModelAssetID: "model", AbsolutePath: filepath.Join(t.TempDir(), "model.safetensors"), VerifiedContentID: "sha256:" + digest, EntrySHA256: digest}
-	request := &runtimev1.SpeechSynthesizeScenarioSpec{Text: "你好", AudioFormat: "wav", IdentityAudio: &runtimev1.SpeechAudioReference{ArtifactId: "identity"}, PerformanceAudio: &runtimev1.SpeechPerformanceReference{ArtifactId: "performance", Text: "  原始示范逐字稿\n"}}
+	request := &runtimev1.SpeechSynthesizeScenarioSpec{
+		Text:        "你好",
+		AudioFormat: "wav",
+		Inputs: []*runtimev1.MediaInputItem{
+			{
+				Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_IDENTITY,
+				MediaKind: runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+				Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "identity"}},
+			},
+			{
+				Role:       runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_PERFORMANCE,
+				MediaKind:  runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+				Ref:        &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "performance"}},
+				Attributes: &runtimev1.MediaInputAttributes{TranscriptText: "  原始示范逐字稿\n"},
+			},
+		},
+	}
 	references := &SpeechReferenceInputs{IdentityAudio: []byte("identity-capture"), PerformanceAudio: []byte("performance-capture")}
 	plan, err := planVoxCPMSynthesisForHost(SpeechSynthesizeInvocationInput{ExactBindings: []InvocationExactBinding{binding}, Request: request, References: references}, "windows/amd64")
 	if err != nil {
 		t.Fatal(err)
 	}
 	references.IdentityAudio[0] = 'x'
-	request.PerformanceAudio.Text = "changed"
-	if string(plan.References().IdentityAudio) != "identity-capture" || string(plan.References().PerformanceAudio) != "performance-capture" || plan.Request().GetPerformanceAudio().GetText() != "  原始示范逐字稿\n" {
+	SpeechSpecPerformanceInput(request).Attributes.TranscriptText = "changed"
+	if string(plan.References().IdentityAudio) != "identity-capture" || string(plan.References().PerformanceAudio) != "performance-capture" || SpeechSpecPerformanceInput(plan.Request()).GetAttributes().GetTranscriptText() != "  原始示范逐字稿\n" {
 		t.Fatal("captured identity, performance or text was changed")
 	}
 	undeclared := &runtimev1.SpeechSynthesizeScenarioSpec{Text: "hello"}
@@ -66,7 +82,7 @@ func TestVoxCPMProductionRegistryExposesOneSynthesisDriver(t *testing.T) {
 		t.Fatalf("VoxCPM MLX bundle layout contract = %#v", mlxConstraints)
 	}
 	digest := strings.Repeat("a", 64)
-	binding := &runtimev1.ModelAssetExactBinding{RequirementId: VoxCPMModelRequirementID, ModelAssetId: "asset", VerifiedContentId: "sha256:" + digest, EntrySha256: digest}
+	binding := &ModelAssetExactBinding{RequirementId: VoxCPMModelRequirementID, ModelAssetId: "asset", VerifiedContentId: "sha256:" + digest, EntrySha256: digest}
 	asset := ModelAssetDescriptor{ModelAssetID: "asset", VerifiedContentID: binding.GetVerifiedContentId(), EntrySHA256: digest, Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_TTS, Family: VoxCPMFamily, Engine: "speech", ArtifactRoles: []string{VoxCPMModelArtifactRole}}
 	if reason := driver.ValidateBinding(requirements[0], binding, asset); reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		t.Fatalf("ValidateBinding reason=%v", reason)

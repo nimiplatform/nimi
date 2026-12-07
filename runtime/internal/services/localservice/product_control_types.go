@@ -1,8 +1,7 @@
 package localservice
 
 const (
-	productControlSchemaVersion       = 2
-	productControlLegacySchemaVersion = 1
+	productControlSchemaVersion = 2
 )
 
 type productControlState string

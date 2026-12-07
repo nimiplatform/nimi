@@ -65,8 +65,9 @@ func (m *Manager) EnsureESpeakNGDependency(ctx context.Context) (ESpeakNGDepende
 		return ESpeakNGDependencyStatus{}, fmt.Errorf("create eSpeak-ng staging root: %w", err)
 	}
 	defer func() { _ = os.RemoveAll(stagingRoot) }()
+	archiveCtx := m.archiveContext(ctx)
 	archivePath := filepath.Join(stagingRoot, ESpeakNGWheelName)
-	hash, err := downloadURLToFileWithProgress(ctx, ESpeakNGWheelURL, archivePath, downloadProgressFromContext(ctx))
+	hash, err := acquireReleaseArchive(archiveCtx, ESpeakNGWheelURL, ESpeakNGWheelSHA256, archivePath, downloadProgressFromContext(ctx))
 	if err != nil {
 		return ESpeakNGDependencyStatus{}, fmt.Errorf("download eSpeak-ng wheel: %w", err)
 	}
@@ -84,6 +85,7 @@ func (m *Manager) EnsureESpeakNGDependency(ctx context.Context) (ESpeakNGDepende
 	if err := installManagedBinaryPayload(targetDir, payload); err != nil {
 		return ESpeakNGDependencyStatus{}, fmt.Errorf("promote eSpeak-ng dependency: %w", err)
 	}
+	reclaimConsumedReleaseArchive(archiveCtx, ESpeakNGWheelSHA256)
 	return espeakNGStatus(targetDir)
 }
 

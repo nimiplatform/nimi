@@ -30,6 +30,7 @@ type audioCppProcessSpec struct {
 	cuda13Root        string
 	pythonProfileRoot string
 	nativeCPU         bool
+	noCUDA            bool
 	args              []string
 	stagingOutputPath string
 	modelBindings     []capabilitydriver.InvocationExactBinding
@@ -53,6 +54,11 @@ func runAudioCppProcess(ctx context.Context, spec audioCppProcessSpec) (audioCpp
 	} else if spec.nativeCPU {
 		if currentGOOS() != "darwin" || currentGOARCH() != "arm64" || spec.cuda13Root != "" || filepath.Dir(spec.executablePath) != spec.workingDir || filepath.Base(spec.executablePath) != "audiocpp_cli" || !audioCppArgsContainPair(spec.args, "--backend", "cpu") {
 			return audioCppProcessOutcome{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("audio.cpp Mac CPU process capture is invalid"))
+		}
+	} else if spec.noCUDA {
+		exeBase := filepath.Base(spec.executablePath)
+		if spec.cuda13Root != "" || (!strings.EqualFold(exeBase, "audiocpp_cli.exe") && exeBase != "audiocpp_cli") {
+			return audioCppProcessOutcome{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("audio.cpp non-CUDA process capture is invalid"))
 		}
 	} else if !filepath.IsAbs(spec.cuda13Root) {
 		return audioCppProcessOutcome{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("audio.cpp CUDA process capture is invalid"))
@@ -81,6 +87,14 @@ func runAudioCppProcess(ctx context.Context, spec audioCppProcessSpec) (audioCpp
 		command.Env = managedCommandProcessEnvironment(os.Environ(), pythonDependencyProfileReadOnlyEnv())
 	} else if spec.nativeCPU {
 		command.Env = os.Environ()
+	} else if spec.noCUDA {
+		if currentGOOS() == "windows" {
+			command.Env = managedCommandProcessEnvironment(os.Environ(), map[string]string{
+				"PATH": spec.workingDir + string(os.PathListSeparator) + os.Getenv("PATH"),
+			})
+		} else {
+			command.Env = os.Environ()
+		}
 	} else {
 		command.Env = append(os.Environ(), "PATH="+spec.cuda13Root+string(os.PathListSeparator)+spec.workingDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	}

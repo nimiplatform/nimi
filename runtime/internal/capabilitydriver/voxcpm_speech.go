@@ -28,12 +28,113 @@ const (
 	VoxCPMMLXDependencyFamily = "native-engine-package.mlx"
 	VoxCPMMLXDependencyID     = "mlx.package"
 	VoxCPMMLXPackageVersion   = "release-0.2.1@nimi-mlx-runner/1"
+	VoxCPMSpeechWireDialect   = "voxcpm.speech"
 )
 
 // VoxCPMDriver owns the one public VoxCPM synthesis dialect. Runtime-private
 // Host composition selects the standard or MLX backend after this exact plan
 // has fixed the capability, Driver identity, model binding, and request.
 type VoxCPMDriver struct{}
+
+var (
+	_ RecipeCatalogDriver        = VoxCPMDriver{}
+	_ CapabilityProfileProjector = VoxCPMDriver{}
+)
+
+func (VoxCPMDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != AudioSynthesizeContract {
+		return nil
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           VoxCPMRecipeID,
+		RecipeRevision:     "3",
+		Title:              "VoxCPM2 speech synthesis",
+		CapabilityContract: AudioSynthesizeContract,
+		Identity:           identity,
+		SlotDisplayLabels:  map[string]string{VoxCPMModelRequirementID: "TTS model"},
+	}}
+}
+
+func (VoxCPMDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != AudioSynthesizeContract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	if rid := strings.TrimSpace(ctx.RecipeID); rid != "" && rid != VoxCPMRecipeID {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	backend := VoxCPMBackendStandard
+	if platform := strings.TrimSpace(ctx.PlatformTuple); platform != "" {
+		resolved, ok := voxCPMBackendForPlatform(platform)
+		if !ok {
+			return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+		}
+		backend = resolved
+	} else if runtime.GOOS == "darwin" {
+		backend = VoxCPMBackendMLX
+	}
+	if !emptySpeechPortableConfig(ctx.PortableConfig) {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	var inputRoles []MediaRoleCapabilitySpec
+	var maxRefBytes *uint64
+	var maxRefSec *uint32
+	refTextMode := runtimev1.CapabilityFieldMode_CAPABILITY_FIELD_MODE_UNSPECIFIED
+	if backend == VoxCPMBackendStandard {
+		one := uint32(1)
+		maxBytes := uint64(32 << 20)
+		maxSec := uint32(30)
+		maxRefBytes = &maxBytes
+		maxRefSec = &maxSec
+		refTextMode = runtimev1.CapabilityFieldMode_CAPABILITY_FIELD_MODE_REQUIRED
+		inputRoles = []MediaRoleCapabilitySpec{
+			{
+				Role:              MediaInputRoleIdentity,
+				MediaKind:         MediaKindAudio,
+				MinItems:          0,
+				MaxItems:          &one,
+				MaxItemBytes:      &maxBytes,
+				AcceptedMIMETypes: []string{"audio/wav"},
+				CarrierMode:       MediaCarrierModeArtifactOnly,
+			},
+			{
+				Role:              MediaInputRolePerformance,
+				MediaKind:         MediaKindAudio,
+				MinItems:          0,
+				MaxItems:          &one,
+				MaxItemBytes:      &maxBytes,
+				AcceptedMIMETypes: []string{"audio/wav"},
+				CarrierMode:       MediaCarrierModeArtifactOnly,
+			},
+		}
+	}
+	spec := &CapabilityProfileSpec{
+		WireDialect: VoxCPMSpeechWireDialect,
+		InputRoles:  inputRoles,
+		Speech: &SpeechCapabilityProfileSpec{
+			SupportedAudioFormats:       []string{"wav"},
+			SupportsNativeStreaming:     false,
+			SupportsLanguageSelection:   false,
+			SupportsVoiceCloning:        backend == VoxCPMBackendStandard,
+			SupportsLocalOnly:           true,
+			SupportedVoiceRefKinds:      []runtimev1.VoiceReferenceKind{runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET},
+			MaxReferenceBytes:           maxRefBytes,
+			MaxReferenceDurationSeconds: maxRefSec,
+			ReferenceTextMode:           refTextMode,
+		},
+	}
+	normalized, err := NormalizeCapabilityProfileSpec(spec)
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, VoxCPMModelRequirementID) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
 
 // VoxCPMMLXPackage is the immutable pair selected at preparation. Runtime
 // verifies both files again before handing the model to the native runner.
@@ -65,18 +166,6 @@ func captureVoxCPMMLXPackage(sources []InvocationExactDependencySource) (*VoxCPM
 	return &VoxCPMMLXPackage{Root: source.CanonicalRoot, RunnerSHA256: source.Hashes["runner_sha256"], MetallibSHA256: source.Hashes["metallib_sha256"]}, nil
 }
 
-type SpeechInputProjector interface {
-	SpeechInputCapabilities() *runtimev1.SpeechInputCapabilities
-}
-
-// @nimi-authority: rule.nimi.runtime.ai-provider.r112
-func (VoxCPMDriver) SpeechInputCapabilities() *runtimev1.SpeechInputCapabilities {
-	if runtime.GOOS != "windows" {
-		return nil
-	}
-	return &runtimev1.SpeechInputCapabilities{SupportsIdentityAudio: true, SupportsPerformanceAudio: true, MaxReferenceBytes: 32 << 20, MaxReferenceDurationSeconds: 30, MaxPerformanceTextBytes: 4096}
-}
-
 func (VoxCPMDriver) ImplementationSupportedFeatures(recipeID string) ([]string, runtimev1.LocalCapabilityReason) {
 	if strings.TrimSpace(recipeID) != VoxCPMRecipeID {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
@@ -95,11 +184,11 @@ func (VoxCPMDriver) ListPresetVoices(bindings []InvocationExactBinding) ([]Speec
 	return []SpeechPresetVoice{{VoiceID: "default", Name: "Default"}}, nil
 }
 
-func (driver VoxCPMDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver VoxCPMDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return driver.interpretForBackend(input, VoxCPMBackendStandard)
 }
 
-func (VoxCPMDriver) interpretForBackend(input InterpretInput, backend string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (VoxCPMDriver) interpretForBackend(input InterpretInput, backend string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if len(input.SupportedFeatures) != 0 {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
 	}
@@ -126,22 +215,22 @@ func (VoxCPMDriver) interpretForBackend(input InterpretInput, backend string) ([
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
 	constraints, _ := structpb.NewStruct(values)
-	return []*runtimev1.LocalCapabilityRequirement{{
+	return []*LocalCapabilityRequirement{{
 		RequirementId:            VoxCPMModelRequirementID,
-		Role:                     runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+		Role:                     LocalCapabilityRequirementRoleMain,
 		Presence:                 runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
 		ResourceKind:             "tts",
-		Policy:                   runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE,
+		Policy:                   LocalCapabilityRequirementPolicySubstitutable,
 		CompatibilityConstraints: constraints,
 		DisplayLabel:             "VoxCPM synthesis model",
 	}}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func (driver VoxCPMDriver) ProjectRecipe(recipeID string, options *structpb.Struct, supportedFeatures []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver VoxCPMDriver) ProjectRecipe(recipeID string, options *structpb.Struct, supportedFeatures []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return driver.projectRecipeForBackend(recipeID, options, supportedFeatures, VoxCPMBackendStandard)
 }
 
-func (driver VoxCPMDriver) ProjectRecipeForHost(recipeID string, options *structpb.Struct, supportedFeatures []string, platformTuple string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver VoxCPMDriver) ProjectRecipeForHost(recipeID string, options *structpb.Struct, supportedFeatures []string, platformTuple string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	backend, ok := voxCPMBackendForPlatform(platformTuple)
 	if !ok {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
@@ -149,7 +238,7 @@ func (driver VoxCPMDriver) ProjectRecipeForHost(recipeID string, options *struct
 	return driver.projectRecipeForBackend(recipeID, options, supportedFeatures, backend)
 }
 
-func (driver VoxCPMDriver) projectRecipeForBackend(recipeID string, options *structpb.Struct, supportedFeatures []string, backend string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver VoxCPMDriver) projectRecipeForBackend(recipeID string, options *structpb.Struct, supportedFeatures []string, backend string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if recipeID != VoxCPMRecipeID {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
@@ -210,7 +299,7 @@ func (driver VoxCPMDriver) ProjectModelAssetBinding(input ModelAssetBindingInput
 	}, 0, driver.ValidateBinding)
 }
 
-func modelAssetRequirementStrings(requirement *runtimev1.LocalCapabilityRequirement, key string) ([]string, bool) {
+func modelAssetRequirementStrings(requirement *LocalCapabilityRequirement, key string) ([]string, bool) {
 	if requirement == nil || requirement.GetCompatibilityConstraints() == nil {
 		return nil, false
 	}
@@ -261,7 +350,7 @@ func voxcpm2MainTensorFacts(tensors map[string]safetensorsTensorFact) bool {
 	return true
 }
 
-func (VoxCPMDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (VoxCPMDriver) ValidateBinding(requirement *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if requirement == nil || binding == nil || requirement.GetRequirementId() != VoxCPMModelRequirementID || binding.GetRequirementId() != VoxCPMModelRequirementID {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}
@@ -280,7 +369,7 @@ func (VoxCPMDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequir
 	return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func (driver VoxCPMDriver) ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (driver VoxCPMDriver) ValidateCombination(requirements []*LocalCapabilityRequirement, bindings []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	return validateQwen3SpeechCombination(requirements, bindings, assets, driver.ValidateBinding)
 }
 
@@ -304,14 +393,16 @@ func planVoxCPMSynthesisForHost(input SpeechSynthesizeInvocationInput, platform 
 	if err != nil {
 		return nil, err
 	}
-	if input.References != nil && ((request.GetIdentityAudio() != nil) != (len(input.References.IdentityAudio) > 0) || (request.GetPerformanceAudio() != nil) != (len(input.References.PerformanceAudio) > 0)) {
+	identityInput := SpeechSpecIdentityInput(request)
+	performanceInput := SpeechSpecPerformanceInput(request)
+	if input.References != nil && ((identityInput != nil) != (len(input.References.IdentityAudio) > 0) || (performanceInput != nil) != (len(input.References.PerformanceAudio) > 0)) {
 		return nil, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("undeclared speech reference bytes"))
 	}
-	if request.GetIdentityAudio() != nil || request.GetPerformanceAudio() != nil {
+	if identityInput != nil || performanceInput != nil {
 		if backend != VoxCPMBackendStandard {
 			return nil, invocationError(InvocationFailureUnsupported, fmt.Errorf("reference-conditioned VoxCPM synthesis is not admitted on this backend"))
 		}
-		if input.References == nil || (request.GetIdentityAudio() != nil) != (len(input.References.IdentityAudio) > 0) || (request.GetPerformanceAudio() != nil) != (len(input.References.PerformanceAudio) > 0) || len(input.References.IdentityAudio) > 32<<20 || len(input.References.PerformanceAudio) > 32<<20 {
+		if input.References == nil || (identityInput != nil) != (len(input.References.IdentityAudio) > 0) || (performanceInput != nil) != (len(input.References.PerformanceAudio) > 0) || len(input.References.IdentityAudio) > 32<<20 || len(input.References.PerformanceAudio) > 32<<20 {
 			return nil, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("VoxCPM captured references are missing or inconsistent"))
 		}
 	}
@@ -340,10 +431,10 @@ func validateVoxCPMSynthesizeRequest(value *runtimev1.SpeechSynthesizeScenarioSp
 	if request == nil || strings.TrimSpace(request.GetText()) == "" {
 		return nil, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("voxcpm text is required"))
 	}
-	if ref := request.GetIdentityAudio(); ref != nil && strings.TrimSpace(ref.GetArtifactId()) == "" {
+	if ref := SpeechSpecIdentityInput(request); ref != nil && strings.TrimSpace(ref.GetRef().GetArtifactId()) == "" {
 		return nil, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("identity audio artifact is required"))
 	}
-	if ref := request.GetPerformanceAudio(); ref != nil && (strings.TrimSpace(ref.GetArtifactId()) == "" || strings.TrimSpace(ref.GetText()) == "" || len(ref.GetText()) > 4096) {
+	if ref := SpeechSpecPerformanceInput(request); ref != nil && (strings.TrimSpace(ref.GetRef().GetArtifactId()) == "" || strings.TrimSpace(ref.GetAttributes().GetTranscriptText()) == "" || len(ref.GetAttributes().GetTranscriptText()) > 4096) {
 		return nil, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("performance audio and exact transcript are required"))
 	}
 	format := strings.ToLower(strings.TrimSpace(request.GetAudioFormat()))

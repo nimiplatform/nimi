@@ -99,7 +99,7 @@ type Service struct {
 	managedSpeechAdmissionToken               string
 	audits                                    []*runtimev1.LocalAuditEvent
 	verified                                  []*runtimev1.LocalVerifiedAssetDescriptor
-	catalog                                   []*runtimev1.LocalCatalogModelDescriptor
+	catalog                                   []*localCatalogModelDescriptor
 	engineMgr                                 EngineManager
 	localEnvironmentHostProfiles              map[string]localEnvironmentHostProfileState
 	localEnvironmentSelectedSources           map[string]localEnvironmentSelectedSourceRecordState
@@ -208,8 +208,6 @@ type entryHashCacheState struct {
 
 type serviceConstructionMode struct {
 	exclusiveStateAccess        bool
-	adoptResolvedModelImports   bool
-	inspectConversionState      bool
 	readPublishedModelManifests bool
 }
 
@@ -222,27 +220,6 @@ func New(logger *slog.Logger, store *auditlog.Store, stateStorePath string, loca
 		localModelsPath = localModelsPathOverride[0]
 	}
 	return newService(logger, store, stateStorePath, localAuditCapacity, localModelsPath, "", serviceConstructionMode{})
-}
-
-// NewForLocalModelRecovery opens state exclusively and without daemon recovery
-// loops. A running daemon holds the same lock, so explicit repair fails fast
-// instead of writing concurrently.
-func NewForLocalModelRecovery(logger *slog.Logger, store *auditlog.Store, stateStorePath string, localAuditCapacity int, localModelsPath string) (*Service, error) {
-	return newService(logger, store, stateStorePath, localAuditCapacity, localModelsPath, "", serviceConstructionMode{
-		exclusiveStateAccess:      true,
-		adoptResolvedModelImports: true,
-	})
-}
-
-// NewForLocalModelConversion reads the conversion inputs without startup
-// isolation or repair writes. Apply still requires the exclusive owner lock;
-// an unlocked instance can only produce a clearly marked preview.
-func NewForLocalModelConversion(logger *slog.Logger, store *auditlog.Store, stateStorePath string, localAuditCapacity int, localModelsPath string, previewUnlocked bool) (*Service, error) {
-	return newService(logger, store, stateStorePath, localAuditCapacity, localModelsPath, "", serviceConstructionMode{
-		exclusiveStateAccess:      !previewUnlocked,
-		adoptResolvedModelImports: true,
-		inspectConversionState:    true,
-	})
 }
 
 // NewWithProductControlDataRoot constructs the service with the data root
@@ -276,8 +253,8 @@ func newService(logger *slog.Logger, store *auditlog.Store, stateStorePath strin
 		return nil, fmt.Errorf("local service: load local provider catalog: %w", catalogErr)
 	}
 	capabilityDrivers := capabilitydriver.NewProductionRegistry()
-	if err := validateLocalCatalogLoadoutRecipes(localProviderCatalog, capabilityDrivers); err != nil {
-		return nil, fmt.Errorf("local service: validate Loadout recipes: %w", err)
+	if err := capabilityDrivers.ValidateTopology(); err != nil {
+		return nil, fmt.Errorf("local service: validate Driver topology: %w", err)
 	}
 	verified, verifiedErr := verifiedAssetsFromLocalCatalog(localProviderCatalog)
 	if verifiedErr != nil {
@@ -297,10 +274,8 @@ func newService(logger *slog.Logger, store *auditlog.Store, stateStorePath strin
 			stateProcessLock.release()
 		}
 	}()
-	if !mode.adoptResolvedModelImports {
-		if err := rejectRetiredMachineConfiguration(resolvedStateStorePath); err != nil {
-			return nil, fmt.Errorf("local service: %w", err)
-		}
+	if err := rejectRetiredMachineConfiguration(resolvedStateStorePath); err != nil {
+		return nil, fmt.Errorf("local service: %w", err)
 	}
 	svc := &Service{
 		logger:                                  logger,
@@ -314,7 +289,7 @@ func newService(logger *slog.Logger, store *auditlog.Store, stateStorePath strin
 		llamaEngineVersion:                      engine.DefaultLlamaConfig().Version,
 		audits:                                  make([]*runtimev1.LocalAuditEvent, 0, localAuditCapacity),
 		verified:                                verified,
-		catalog:                                 make([]*runtimev1.LocalCatalogModelDescriptor, 0, len(verified)),
+		catalog:                                 make([]*localCatalogModelDescriptor, 0, len(verified)),
 		localEnvironmentHostProfiles:            make(map[string]localEnvironmentHostProfileState),
 		localEnvironmentSelectedSources:         make(map[string]localEnvironmentSelectedSourceRecordState),
 		localEnvironmentDependencyJobs:          make(map[string]localEnvironmentDependencyJobState),
@@ -361,32 +336,22 @@ func newService(logger *slog.Logger, store *auditlog.Store, stateStorePath strin
 		entryHashCache:                          make(map[string]entryHashCacheState),
 		admissionPayloadProofs:                  make(map[string]admissionPayloadProof),
 		persistedFileProofs:                     make(map[string]persistedVerifiedFileProof),
-		adoptResolvedModelImports:               mode.adoptResolvedModelImports,
 		managedPortAvailable:                    loopbackPortAvailable,
 	}
 	jobCtx, jobCancel := context.WithCancel(context.Background())
 	svc.jobLifetimeCtx = jobCtx
 	svc.jobLifetimeCancel = jobCancel
-	if mode.inspectConversionState {
-		// Reuse the Loadout decoder/validator, but invalid input must be
-		// reported to the offline operator without modifying its source.
-		svc.loadoutStore.(*diskLoadoutStore).readOnlyLoad = true
-	}
 	if err := svc.restoreLoadouts(); err != nil {
 		jobCancel()
 		return nil, fmt.Errorf("local service: restore Loadouts: %w", err)
 	}
-	if !mode.inspectConversionState {
-		if err := svc.restoreModelAssetStore(); err != nil {
-			jobCancel()
-			return nil, fmt.Errorf("local service: restore ModelAsset inventory: %w", err)
-		}
+	if err := svc.restoreModelAssetStore(); err != nil {
+		jobCancel()
+		return nil, fmt.Errorf("local service: restore ModelAsset inventory: %w", err)
 	}
-	if !mode.adoptResolvedModelImports {
-		if err := svc.restoreState(); err != nil {
-			jobCancel()
-			return nil, err
-		}
+	if err := svc.restoreState(); err != nil {
+		jobCancel()
+		return nil, err
 	}
 	keepStateProcessLock = true
 	return svc, nil

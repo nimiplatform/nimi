@@ -36,7 +36,7 @@ func TestFluxSchnellModelContractsAndIndependentAxes(t *testing.T) {
 		t.Helper()
 		_, why := projectLlamaBindingForTest(driver, ModelAssetBindingInput{
 			RecipeID: StableDiffusionFluxSchnellRecipeID, Requirement: requirements[index],
-			Binding: &runtimev1.ModelAssetExactBinding{RequirementId: requirements[index].RequirementId, ModelAssetId: "asset", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("a", 64)},
+			Binding: &ModelAssetExactBinding{RequirementId: requirements[index].RequirementId, ModelAssetId: "asset", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("a", 64)},
 			Entry:   ModelAssetFileFact{RelativePath: path, SizeBytes: 1 << 30, FormatProbe: probe},
 		})
 		return why

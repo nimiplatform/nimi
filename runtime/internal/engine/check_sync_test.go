@@ -233,7 +233,7 @@ func TestManagedEnvironmentCheckSyncReportsBothManagedCUDAOwnerMaterials(t *test
 	check(NVIDIACUDA13UserSpaceRuntimeDependencyID, "ACCELERATOR_DEPENDENCY_OWNER_MATERIAL_UNAVAILABLE")
 }
 
-func TestManagedEnvironmentCheckSyncPersistsAndReportsLegacyRegistryRebase(t *testing.T) {
+func TestManagedEnvironmentCheckSyncRejectsForeignAbsoluteRegistryLocatorAsConflict(t *testing.T) {
 	dataRoot := t.TempDir()
 	environmentsRoot := filepath.Join(dataRoot, "environments")
 	dependenciesRoot := filepath.Join(dataRoot, "dependencies")
@@ -266,34 +266,20 @@ func TestManagedEnvironmentCheckSyncPersistsAndReportsLegacyRegistryRebase(t *te
 		t.Fatal(err)
 	}
 	if got := manager.registry.Get(EngineLlama, "1.0.0"); got != nil {
-		t.Fatalf("pending legacy rebase was visible before durable Check & Sync: %+v", got)
+		t.Fatalf("foreign absolute registry locator became executable inventory: %+v", got)
 	}
-	before, err := os.ReadFile(registryPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var beforeEntries []*RegistryEntry
-	if err := json.Unmarshal(before, &beforeEntries); err != nil || len(beforeEntries) != 1 || beforeEntries[0].BinaryPath != legacyBinary {
-		t.Fatalf("registry loader rewrote legacy owner state before Check & Sync: %s", before)
+	if reason := manager.registry.ConflictReason(EngineLlama, "1.0.0"); reason != "ENGINE_REGISTRY_IDENTITY_CONFLICT" {
+		t.Fatalf("foreign locator conflict reason = %q, want ENGINE_REGISTRY_IDENTITY_CONFLICT", reason)
 	}
 
 	results := manager.CheckSyncManagedEnvironment(context.Background(), dataRoot)
-	foundRebase := false
+	foundConflict := false
 	for _, result := range results {
-		foundRebase = foundRebase || result.Kind == "engine_package" && result.Reference == "llama/1.0.0" &&
-			result.Status == "unavailable" && result.Change == "rebased" && result.Reason == "ENGINE_REGISTRY_EVIDENCE_INCOMPLETE"
+		foundConflict = foundConflict || result.Kind == "engine_registry" && result.Reference == "llama/1.0.0" &&
+			result.Status == "conflict" && result.Reason == "ENGINE_REGISTRY_IDENTITY_CONFLICT"
 	}
-	if !foundRebase {
-		t.Fatalf("engine registry rebase was not reported by its owner: %+v", results)
-	}
-	after, err := os.ReadFile(registryPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var afterEntries []*RegistryEntry
-	if err := json.Unmarshal(after, &afterEntries); err != nil || len(afterEntries) != 1 ||
-		filepath.IsAbs(afterEntries[0].BinaryPath) || filepath.ToSlash(afterEntries[0].BinaryPath) != "llama/1.0.0/"+llamaBinaryName() {
-		t.Fatalf("owner reconciliation did not persist a root-relative locator: %s", after)
+	if !foundConflict {
+		t.Fatalf("foreign registry locator conflict was not reported by Check & Sync: %+v", results)
 	}
 }
 
@@ -328,21 +314,19 @@ func TestManagedEnvironmentRegistryDoesNotInferForeignAbsoluteSuffix(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	entries := manager.registry.List()
-	want := filepath.Join(environmentsRoot, string(EngineLlama), "1.0.0", llamaBinaryName())
-	if len(entries) != 1 || !sameManagedPath(entries[0].BinaryPath, want) || sameManagedPath(entries[0].BinaryPath, guessed) {
-		t.Fatalf("foreign registry suffix was inferred: entries=%+v guessed=%q want=%q", entries, guessed, want)
+	if entries := manager.registry.List(); len(entries) != 0 {
+		t.Fatalf("foreign registry suffix became executable inventory: entries=%+v guessed=%q", entries, guessed)
 	}
 	results := manager.CheckSyncManagedEnvironment(context.Background(), dataRoot)
 	for _, result := range results {
-		if result.Kind == "engine_package" && result.Reference == "llama/1.0.0" {
-			if result.Status != "unavailable" {
-				t.Fatalf("foreign registry locator produced pseudo-ready material: %+v", result)
+		if result.Kind == "engine_registry" && result.Reference == "llama/1.0.0" {
+			if result.Status != "conflict" {
+				t.Fatalf("foreign registry locator produced non-conflict material: %+v", result)
 			}
 			return
 		}
 	}
-	t.Fatalf("foreign registry inventory result missing: %+v", results)
+	t.Fatalf("foreign registry conflict result missing: %+v", results)
 }
 
 func TestManagedEnvironmentCheckSyncRequiresAndVerifiesRegistrySHAAndPlatform(t *testing.T) {
@@ -426,5 +410,82 @@ func TestCheckSyncSingleTrackSweepsRetiredReleaseArchivesWithoutDuplicateFixedSe
 	}
 	if _, err := os.Stat(unknownUserFile); err != nil {
 		t.Fatalf("Check & Sync deleted unknown non-64-hex user file: %v", err)
+	}
+}
+
+func TestCheckSyncForcesStrictFullSHADespiteWarmHotCache(t *testing.T) {
+	dataRoot := t.TempDir()
+	environmentsRoot := filepath.Join(dataRoot, "environments")
+	dependenciesRoot := filepath.Join(dataRoot, "dependencies")
+	version := DefaultLlamaConfig().Version
+	assetName, err := preferredLlamaAssetNameForCurrentHost(version)
+	if err != nil {
+		t.Skipf("current host has no supported llama package: %v", err)
+	}
+	binaryDir := filepath.Join(environmentsRoot, string(EngineLlama), version)
+	binaryPath := filepath.Join(binaryDir, llamaBinaryName())
+	if err := os.MkdirAll(binaryDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(dependenciesRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(binaryPath, []byte("llama-strict-check-sync-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	binSHA, execSHA, err := computeLlamaLoaderBundleHashes(binaryDir, llamaBinaryName())
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, err := NewRegistry(environmentsRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := &RegistryEntry{
+		Engine:           EngineLlama,
+		Version:          version,
+		BinaryPath:       binaryPath,
+		SHA256:           binSHA,
+		ExecutionSHA256:  execSHA,
+		Platform:         PlatformString(),
+		AssetName:        assetName,
+		AcceleratorPlane: llamaAcceleratorPlaneForAsset(assetName),
+		InstalledAt:      "2026-01-01T00:00:00Z",
+	}
+	if err := registry.Put(entry); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := NewManager(nil, ManagedRoots{Environments: environmentsRoot, Dependencies: dependenciesRoot}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Warm the hot-path cache via normal hot verification (1 full hash, then 0 on repeat).
+	if err := verifyLlamaRegistryEntryWithCache(&manager.llamaBundleCache, entry, assetName); err != nil {
+		t.Fatalf("warm hot verification: %v", err)
+	}
+	if got := manager.llamaBundleCache.hashCount(); got != 1 {
+		t.Fatalf("after warm hot verify hashCount = %d, want 1", got)
+	}
+	if err := verifyLlamaRegistryEntryWithCache(&manager.llamaBundleCache, entry, assetName); err != nil {
+		t.Fatalf("second hot verification: %v", err)
+	}
+	if got := manager.llamaBundleCache.hashCount(); got != 1 {
+		t.Fatalf("hot path unexpectedly re-hashed: hashCount = %d, want 1", got)
+	}
+
+	// Explicit Check & Sync MUST force strict full-SHA hashing even when cache is warm!
+	results := manager.CheckSyncManagedEnvironment(context.Background(), dataRoot)
+	if got := manager.llamaBundleCache.hashCount(); got != 2 {
+		t.Fatalf("explicit Check & Sync skipped strict full-SHA verification: hashCount = %d, want 2", got)
+	}
+	found := false
+	for _, r := range results {
+		if r.Kind == "engine_package" && r.Reference == string(EngineLlama)+"/"+version && r.Status == "available" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected verified llama engine_package from Check & Sync, got %+v", results)
 	}
 }

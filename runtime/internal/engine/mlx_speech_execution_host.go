@@ -100,8 +100,10 @@ type mlxRunnerProcess struct {
 	stdinClosed bool
 	busy        bool
 
-	termOnce sync.Once
-	termErr  error
+	termOnce    sync.Once
+	termErr     error
+	retireOnce  sync.Once
+	cleanupOnce sync.Once
 }
 
 func (p *mlxRunnerProcess) beginWrite(wire []byte) error {
@@ -166,6 +168,10 @@ type MLXSpeechExecutionHost struct {
 	proofs           *verifiedFileProofCache
 	commandBuilder   mlxCommandBuilder
 	processKiller    mlxProcessKiller
+	treeExitedCheck  func(*supervisorProcessLifecycle) (bool, error)
+	treeSignal       func(*supervisorProcessLifecycle, syscall.Signal) error
+	treeRelease      func(*supervisorProcessLifecycle) error
+	onOwnerRelease   func(*mlxRunnerProcess)
 
 	lease    speechExecutionLease
 	seq      atomic.Uint64
@@ -223,6 +229,9 @@ func newMLXSpeechExecutionHost(cfg MLXSpeechHostConfig, builder mlxCommandBuilde
 		proofs:           cfg.Manager.fileProofCache(),
 		commandBuilder:   builder,
 		processKiller:    defaultMLXProcessKiller,
+		treeExitedCheck:  supervisorProcessLifecycleExited,
+		treeSignal:       signalSupervisorProcessLifecycle,
+		treeRelease:      releaseSupervisorProcessLifecycle,
 	}, nil
 }
 
@@ -441,34 +450,98 @@ func (h *MLXSpeechExecutionHost) stopResidentWorker() error {
 	return h.checkRetiringClear()
 }
 
-func (h *MLXSpeechExecutionHost) retainRetiringProcess(proc *mlxRunnerProcess) bool {
-	if proc == nil || processExited(proc.exited) {
+func (h *MLXSpeechExecutionHost) checkLifecycleExited(lifecycle *supervisorProcessLifecycle) (bool, error) {
+	if h != nil && h.treeExitedCheck != nil {
+		return h.treeExitedCheck(lifecycle)
+	}
+	return supervisorProcessLifecycleExited(lifecycle)
+}
+
+func (h *MLXSpeechExecutionHost) signalLifecycle(lifecycle *supervisorProcessLifecycle, sig syscall.Signal) error {
+	if h != nil && h.treeSignal != nil {
+		return h.treeSignal(lifecycle, sig)
+	}
+	return signalSupervisorProcessLifecycle(lifecycle, sig)
+}
+
+func (h *MLXSpeechExecutionHost) releaseLifecycle(lifecycle *supervisorProcessLifecycle) error {
+	if h != nil && h.treeRelease != nil {
+		return h.treeRelease(lifecycle)
+	}
+	return releaseSupervisorProcessLifecycle(lifecycle)
+}
+
+func (h *MLXSpeechExecutionHost) releaseProcessResources(proc *mlxRunnerProcess) {
+	if proc == nil {
+		return
+	}
+	proc.cleanupOnce.Do(func() {
+		_ = h.releaseLifecycle(proc.lifecycle)
+		proc.ownerRelease.release()
+		if h != nil && h.onOwnerRelease != nil {
+			h.onOwnerRelease(proc)
+		}
+	})
+}
+
+func (h *MLXSpeechExecutionHost) processTreeExited(proc *mlxRunnerProcess) bool {
+	if proc == nil || !processExited(proc.exited) {
 		return false
+	}
+	exited, err := h.checkLifecycleExited(proc.lifecycle)
+	return err == nil && exited
+}
+
+func (h *MLXSpeechExecutionHost) retainRetiringProcess(proc *mlxRunnerProcess) bool {
+	if proc == nil || h.processTreeExited(proc) {
+		return false
+	}
+	if processExited(proc.exited) {
+		if exited, err := h.checkLifecycleExited(proc.lifecycle); err == nil && exited {
+			return false
+		}
 	}
 	h.procMu.Lock()
 	h.retiring = proc
 	h.procMu.Unlock()
-	go func() {
-		<-proc.exited
-		_ = releaseSupervisorProcessLifecycle(proc.lifecycle)
-		proc.ownerRelease.release()
-		h.procMu.Lock()
-		if h.retiring == proc {
-			h.retiring = nil
-		}
-		h.procMu.Unlock()
-	}()
+	proc.retireOnce.Do(func() {
+		go func() {
+			if proc.exited != nil {
+				<-proc.exited
+			}
+			ticker := time.NewTicker(25 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				exited, err := h.checkLifecycleExited(proc.lifecycle)
+				if err == nil && exited {
+					break
+				}
+				_ = h.signalLifecycle(proc.lifecycle, syscall.SIGKILL)
+				<-ticker.C
+			}
+			h.releaseProcessResources(proc)
+			h.procMu.Lock()
+			if h.retiring == proc {
+				h.retiring = nil
+			}
+			h.procMu.Unlock()
+		}()
+	})
 	return true
 }
 
 func (h *MLXSpeechExecutionHost) checkRetiringClear() error {
 	h.procMu.Lock()
 	proc := h.retiring
-	if proc != nil && processExited(proc.exited) {
+	clearNow := proc != nil && h.processTreeExited(proc)
+	if clearNow {
 		h.retiring = nil
-		proc = nil
 	}
 	h.procMu.Unlock()
+	if clearNow {
+		h.releaseProcessResources(proc)
+		return nil
+	}
 	if proc == nil {
 		return nil
 	}
@@ -755,21 +828,27 @@ func (h *MLXSpeechExecutionHost) terminateProcess(proc *mlxRunnerProcess, tryGra
 			}
 		}
 
-		treeErr := waitMLXProcessTreeExitBounded(proc.lifecycle, h.treeExitTimeout)
-		proc.ownerRelease.release()
+		treeErr := h.waitProcessTreeExitBounded(proc.lifecycle, h.treeExitTimeout)
 		if treeErr != nil {
-			_ = releaseSupervisorProcessLifecycle(proc.lifecycle)
-			stopErr := fmt.Errorf("confirm MLX runner process-tree exit: %w", treeErr)
-			if h.logger != nil {
-				h.logger.Warn("MLX runner process-tree exit not confirmed; detaching worker", "error", stopErr)
+			// Do NOT release proc.ownerRelease or proc.lifecycle prematurely:
+			// retain the retiring process until OS confirms zero active descendants.
+			// If the process tree exited right after timeout, retainRetiringProcess
+			// returns false and execution falls through to releaseProcessResources.
+			if h.retainRetiringProcess(proc) {
+				stopErr := fmt.Errorf("confirm MLX runner process-tree exit: %w", treeErr)
+				if h.logger != nil {
+					h.logger.Warn("MLX runner process-tree exit not confirmed; retaining retiring process until descendants exit", "error", stopErr)
+				}
+				proc.termErr = executionFailure(localexecution.FailureProcessCrash, stopErr)
+				return
 			}
-			proc.termErr = executionFailure(localexecution.FailureProcessCrash, stopErr)
 		}
+		h.releaseProcessResources(proc)
 	})
 	return proc.termErr
 }
 
-func waitMLXProcessTreeExitBounded(lifecycle *supervisorProcessLifecycle, budget time.Duration) error {
+func (h *MLXSpeechExecutionHost) waitProcessTreeExitBounded(lifecycle *supervisorProcessLifecycle, budget time.Duration) error {
 	if budget <= 0 {
 		budget = mlxProcessTreeExitMax
 	}
@@ -779,15 +858,15 @@ func waitMLXProcessTreeExitBounded(lifecycle *supervisorProcessLifecycle, budget
 
 	killSent := false
 	for {
-		exited, err := supervisorProcessLifecycleExited(lifecycle)
+		exited, err := h.checkLifecycleExited(lifecycle)
 		if err == nil && exited {
-			return releaseSupervisorProcessLifecycle(lifecycle)
+			return nil
 		}
 		if !killSent {
-			killSent = signalSupervisorProcessLifecycle(lifecycle, syscall.SIGKILL) == nil
+			killSent = h.signalLifecycle(lifecycle, syscall.SIGKILL) == nil
 		}
 		if time.Now().After(deadline) {
-			_ = signalSupervisorProcessLifecycle(lifecycle, syscall.SIGKILL)
+			_ = h.signalLifecycle(lifecycle, syscall.SIGKILL)
 			return fmt.Errorf("timed out waiting for MLX runner process tree to exit")
 		}
 		<-ticker.C

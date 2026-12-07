@@ -375,9 +375,6 @@ func (s *Service) currentProductControlCheckSyncActivation() (*productControlRec
 	if record == nil || record.DataRoot == nil {
 		return nil, "", nil
 	}
-	if record.SchemaVersion == productControlLegacySchemaVersion {
-		return nil, "", errors.New("product-control root activation must be initialized before Check & Sync")
-	}
 	if record.State != productControlStateReadyForUse || record.DataRoot.Status != productDataRootStatusReady || strings.TrimSpace(record.DataRoot.RootActivationID) == "" {
 		return nil, "", nil
 	}
@@ -396,7 +393,7 @@ func (s *Service) CurrentProductControlRootActivationID() (string, bool, error) 
 	if err != nil {
 		return "", false, err
 	}
-	if record == nil || record.DataRoot == nil || record.SchemaVersion == productControlLegacySchemaVersion ||
+	if record == nil || record.DataRoot == nil ||
 		record.State != productControlStateReadyForUse || record.DataRoot.Status != productDataRootStatusReady ||
 		strings.TrimSpace(record.DataRoot.RootActivationID) == "" {
 		return "", false, nil

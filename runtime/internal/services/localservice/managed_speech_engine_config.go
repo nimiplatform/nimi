@@ -242,25 +242,26 @@ const (
 )
 
 type speechExecutionModelRegistrationPayload struct {
-	Model              string                                   `json:"model"`
-	Capability         string                                   `json:"capability"`
-	DriverID           string                                   `json:"driver_id"`
-	Driver             string                                   `json:"driver"`
-	Family             string                                   `json:"family"`
-	Backend            string                                   `json:"backend"`
-	CreationSource     string                                   `json:"creation_source,omitempty"`
-	WorkflowModelID    string                                   `json:"workflow_model_id,omitempty"`
-	BundleDir          string                                   `json:"bundle_dir"`
-	EntryPath          string                                   `json:"entry_path"`
-	DeclaredFiles      []string                                 `json:"declared_files"`
-	DeclaredFileSHA256 map[string]string                        `json:"declared_file_sha256"`
-	VerifiedContentID  string                                   `json:"verified_content_id"`
-	EntrySHA256        string                                   `json:"entry_sha256"`
-	Alignment          *speechExecutionModelRegistrationPayload `json:"alignment,omitempty"`
-	VAD                *speechExecutionModelRegistrationPayload `json:"vad,omitempty"`
-	VoiceDesign        *speechExecutionModelRegistrationPayload `json:"voice_design,omitempty"`
-	Segmenter          *speechExecutionModelRegistrationPayload `json:"segmenter,omitempty"`
-	SpeakerEncoder     *speechExecutionModelRegistrationPayload `json:"speaker_encoder,omitempty"`
+	Model                  string                                        `json:"model"`
+	Capability             string                                        `json:"capability"`
+	DriverID               string                                        `json:"driver_id"`
+	Driver                 string                                        `json:"driver"`
+	Family                 string                                        `json:"family"`
+	Backend                string                                        `json:"backend"`
+	CreationSource         string                                        `json:"creation_source,omitempty"`
+	WorkflowModelID        string                                        `json:"workflow_model_id,omitempty"`
+	BundleDir              string                                        `json:"bundle_dir"`
+	EntryPath              string                                        `json:"entry_path"`
+	DeclaredFiles          []string                                      `json:"declared_files"`
+	DeclaredFileSHA256     map[string]string                             `json:"declared_file_sha256"`
+	DeclaredFileIdentities map[string]engine.SpeechExecutionFileIdentity `json:"declared_file_identities,omitempty"`
+	VerifiedContentID      string                                        `json:"verified_content_id"`
+	EntrySHA256            string                                        `json:"entry_sha256"`
+	Alignment              *speechExecutionModelRegistrationPayload      `json:"alignment,omitempty"`
+	VAD                    *speechExecutionModelRegistrationPayload      `json:"vad,omitempty"`
+	VoiceDesign            *speechExecutionModelRegistrationPayload      `json:"voice_design,omitempty"`
+	Segmenter              *speechExecutionModelRegistrationPayload      `json:"segmenter,omitempty"`
+	SpeakerEncoder         *speechExecutionModelRegistrationPayload      `json:"speaker_encoder,omitempty"`
 }
 
 // RegisterSpeechExecutionModel publishes only the captured ResolvedAssembly
@@ -384,10 +385,22 @@ func (s *Service) speechExecutionModelRegistrationPayload(registration engine.Sp
 		DriverID: driverID, Driver: driver, Family: family, Backend: backend,
 		CreationSource: creationSource, WorkflowModelID: workflowModelID,
 		BundleDir: registration.BundleDir, EntryPath: registration.EntryPath,
-		DeclaredFiles:      append([]string(nil), registration.DeclaredFiles...),
-		DeclaredFileSHA256: cloneStringMap(registration.DeclaredFileSHA256),
-		VerifiedContentID:  registration.VerifiedContentID, EntrySHA256: registration.EntrySHA256,
+		DeclaredFiles:          append([]string(nil), registration.DeclaredFiles...),
+		DeclaredFileSHA256:     cloneStringMap(registration.DeclaredFileSHA256),
+		DeclaredFileIdentities: cloneSpeechExecutionFileIdentities(registration.DeclaredFileIdentities),
+		VerifiedContentID:      registration.VerifiedContentID, EntrySHA256: registration.EntrySHA256,
 	}, nil
+}
+
+func cloneSpeechExecutionFileIdentities(values map[string]engine.SpeechExecutionFileIdentity) map[string]engine.SpeechExecutionFileIdentity {
+	if len(values) == 0 {
+		return nil
+	}
+	cloned := make(map[string]engine.SpeechExecutionFileIdentity, len(values))
+	for k, v := range values {
+		cloned[k] = v
+	}
+	return cloned
 }
 
 func speechExecutionRegistrationDriverFacts(capabilityContract string, driverID string) (string, string, string, error) {

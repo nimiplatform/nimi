@@ -5,11 +5,16 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 	"io"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/known/structpb"
 )
 
 const (
@@ -22,22 +27,6 @@ const (
 	SpleeterRecipe4          = "spleeter.4stems.tf-cpu.v1"
 )
 
-type SpleeterModelFacts struct {
-	Group              int
-	ContentID, MetaSHA string
-	MetaBytes          int64
-	Files              map[string]int64
-}
-
-func SpleeterFacts(group int) (SpleeterModelFacts, bool) {
-	switch group {
-	case 2:
-		return SpleeterModelFacts{Group: 2, ContentID: "sha256:64f93fd4a6556b82033fcfd1eefd0352607544de66706eedcbfe77b396b47aee", MetaSHA: "6e1f6d86a22bb452a58cb20e3de87b416f8a79e626ca223e20f763ab2d21ec95", MetaBytes: 805575, Files: map[string]int64{"checkpoint": 67, "model.data-00000-of-00001": 78614080, "model.index": 5244, "model.meta": 805575}}, true
-	case 4:
-		return SpleeterModelFacts{Group: 4, ContentID: "sha256:45aa223901d7d2d1b614b896eab6d63da69a535c32cced32495974fc8a299a30", MetaSHA: "f2c2843e3c8c84c737d0ba642fef798d24056f8dbb0b2e2d58a19de55b20034e", MetaBytes: 1588447, Files: map[string]int64{"checkpoint": 67, "model.data-00000-of-00001": 157228152, "model.index": 10368, "model.meta": 1588447}}, true
-	}
-	return SpleeterModelFacts{}, false
-}
 func spleeterRecipeGroup(recipe string) int {
 	if recipe == SpleeterRecipe2 {
 		return 2
@@ -51,7 +40,12 @@ func spleeterRecipeGroup(recipe string) int {
 // @nimi-authority: rule.nimi.runtime.ai-provider.spleeter-local-separation
 type SpleeterDriver struct{}
 
-var _ AudioSeparateInvocationDriver = SpleeterDriver{}
+var (
+	_ AudioSeparateInvocationDriver   = SpleeterDriver{}
+	_ CapabilityProfileProjector      = SpleeterDriver{}
+	_ RecipeCatalogDriver             = SpleeterDriver{}
+	_ ModelAssetStructuredProbeDriver = SpleeterDriver{}
+)
 
 func (SpleeterDriver) ImplementationSupportedFeatures(recipe string) ([]string, runtimev1.LocalCapabilityReason) {
 	if spleeterRecipeGroup(recipe) == 0 {
@@ -59,16 +53,82 @@ func (SpleeterDriver) ImplementationSupportedFeatures(recipe string) ([]string, 
 	}
 	return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
-func (d SpleeterDriver) ProjectRecipe(recipe string, options *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+
+func (SpleeterDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != AudioSeparateContract {
+		return nil
+	}
+	return []RecipeDescriptor{
+		{
+			RecipeID:           SpleeterRecipe2,
+			RecipeRevision:     "1",
+			CapabilityContract: capabilityContract,
+			Title:              "Spleeter 2 stems CPU",
+			Identity:           identity,
+			SlotDisplayLabels: map[string]string{
+				DemucsModelRequirementID: "Spleeter 2 stems checkpoint",
+			},
+		},
+		{
+			RecipeID:           SpleeterRecipe4,
+			RecipeRevision:     "1",
+			CapabilityContract: capabilityContract,
+			Title:              "Spleeter 4 stems CPU",
+			Identity:           identity,
+			SlotDisplayLabels: map[string]string{
+				DemucsModelRequirementID: "Spleeter 4 stems checkpoint",
+			},
+		},
+	}
+}
+
+func (SpleeterDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != AudioSeparateContract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	recipeID := strings.TrimSpace(ctx.RecipeID)
+	group := spleeterRecipeGroup(recipeID)
+	if group == 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	if !musicStructIsEmpty(ctx.PortableConfig) {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	maxOne := uint32(1)
+	normalized, err := NormalizeCapabilityProfileSpec(&CapabilityProfileSpec{
+		WireDialect: "spleeter.tf_checkpoint",
+		InputRoles: []MediaRoleCapabilitySpec{{
+			Role:              MediaInputRoleSource,
+			MediaKind:         MediaKindAudio,
+			MinItems:          1,
+			MaxItems:          &maxOne,
+			AcceptedMIMETypes: []string{"audio/wav", "audio/mpeg", "audio/flac", "audio/ogg"},
+			CarrierMode:       MediaCarrierModeArtifactOnly,
+		}},
+	})
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, DemucsModelRequirementID) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
+
+func (d SpleeterDriver) ProjectRecipe(recipe string, options *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return d.Interpret(InterpretInput{RecipeID: recipe, PortableConfig: options, SupportedFeatures: features})
 }
-func (d SpleeterDriver) ProjectRecipeForHost(recipe string, options *structpb.Struct, features []string, host string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (d SpleeterDriver) ProjectRecipeForHost(recipe string, options *structpb.Struct, features []string, host string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if host != "windows/amd64" {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
 	}
 	return d.ProjectRecipe(recipe, options, features)
 }
-func (SpleeterDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (SpleeterDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	group := spleeterRecipeGroup(input.RecipeID)
 	if group == 0 || !musicStructIsEmpty(input.PortableConfig) {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
@@ -77,46 +137,245 @@ func (SpleeterDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabil
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
 	}
 	constraints, _ := structpb.NewStruct(map[string]any{"asset_kind": "music", "model_family": "spleeter", "artifact_role": "music_model", "format": "tensorflow-checkpoint", "model_group": group})
-	return []*runtimev1.LocalCapabilityRequirement{{RequirementId: DemucsModelRequirementID, Role: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED, ResourceKind: "music", Policy: runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_STRICT, CompatibilityConstraints: constraints, DisplayLabel: fmt.Sprintf("Spleeter %d stems checkpoint", group)}}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+	return []*LocalCapabilityRequirement{{RequirementId: DemucsModelRequirementID, Role: LocalCapabilityRequirementRoleMain, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED, ResourceKind: "music", Policy: LocalCapabilityRequirementPolicyStrict, CompatibilityConstraints: constraints, DisplayLabel: fmt.Sprintf("Spleeter %d stems checkpoint", group)}}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
 type spleeterProbe struct {
 	Format    string `json:"format"`
 	Group     int    `json:"group"`
-	Variables int    `json:"variables"`
+	Variables int    `json:"variables,omitempty"`
+}
+
+func isSpleeterDataShardPath(relativePath string) bool {
+	if strings.ContainsAny(relativePath, `/\`) || !strings.HasPrefix(relativePath, "model.data-") {
+		return false
+	}
+	rest := strings.TrimPrefix(relativePath, "model.data-")
+	parts := strings.Split(rest, "-of-")
+	if len(parts) != 2 || len(parts[0]) == 0 || len(parts[1]) == 0 {
+		return false
+	}
+	shard, err1 := strconv.Atoi(parts[0])
+	total, err2 := strconv.Atoi(parts[1])
+	return err1 == nil && err2 == nil && total >= 1 && shard >= 0 && shard < total
+}
+
+func validateSpleeterCheckpointFiles(files []ModelAssetFileFact, entry ModelAssetFileFact) bool {
+	if entry.RelativePath != "model.meta" || entry.SizeBytes <= 0 {
+		return false
+	}
+	seen := make(map[string]bool, len(files))
+	hasCheckpoint, hasMeta, hasIndex, hasDataShard := false, false, false, false
+	for _, file := range files {
+		if file.RelativePath == "" || file.SizeBytes <= 0 || seen[file.RelativePath] {
+			return false
+		}
+		if strings.EqualFold(filepath.Ext(file.RelativePath), ".onnx") {
+			return false
+		}
+		seen[file.RelativePath] = true
+		switch {
+		case file.RelativePath == "checkpoint":
+			hasCheckpoint = true
+		case file.RelativePath == "model.meta":
+			hasMeta = true
+		case file.RelativePath == "model.index":
+			hasIndex = true
+		case isSpleeterDataShardPath(file.RelativePath):
+			hasDataShard = true
+		}
+	}
+	return hasCheckpoint && hasMeta && hasIndex && hasDataShard
+}
+
+func validateSpleeterDeclaredFiles(paths []string) error {
+	seen := make(map[string]bool, len(paths))
+	hasCheckpoint, hasMeta, hasIndex, hasDataShard := false, false, false, false
+	for _, p := range paths {
+		if p == "" || seen[p] {
+			return fmt.Errorf("checkpoint file set repeats or is empty")
+		}
+		if strings.EqualFold(filepath.Ext(p), ".onnx") {
+			return fmt.Errorf("checkpoint must be TensorFlow format, not ONNX")
+		}
+		seen[p] = true
+		switch {
+		case p == "checkpoint":
+			hasCheckpoint = true
+		case p == "model.meta":
+			hasMeta = true
+		case p == "model.index":
+			hasIndex = true
+		case isSpleeterDataShardPath(p):
+			hasDataShard = true
+		}
+	}
+	if !hasCheckpoint || !hasMeta || !hasIndex || !hasDataShard {
+		return fmt.Errorf("checkpoint requires checkpoint, model.meta, model.index, and model.data-*-of-* files")
+	}
+	return nil
+}
+
+func inspectSpleeterMetaGraphDef(data []byte) (spleeterProbe, error) {
+	if len(data) == 0 {
+		return spleeterProbe{}, fmt.Errorf("Spleeter MetaGraph is empty")
+	}
+	var graphDef []byte
+	rem := data
+	for fields := 0; len(rem) > 0; fields++ {
+		if fields >= 100000 {
+			return spleeterProbe{}, fmt.Errorf("Spleeter MetaGraph exceeds field bound")
+		}
+		num, kind, n := protowire.ConsumeTag(rem)
+		if n < 0 {
+			return spleeterProbe{}, fmt.Errorf("Spleeter MetaGraph is not valid TensorFlow protobuf")
+		}
+		rem = rem[n:]
+		valLen := protowire.ConsumeFieldValue(num, kind, rem)
+		if valLen < 0 {
+			return spleeterProbe{}, fmt.Errorf("Spleeter MetaGraph has malformed protobuf field")
+		}
+		if num == 2 && kind == protowire.BytesType {
+			raw, consumed := protowire.ConsumeBytes(rem)
+			if consumed < 0 {
+				return spleeterProbe{}, fmt.Errorf("Spleeter MetaGraph graph_def is malformed")
+			}
+			graphDef = raw
+		}
+		rem = rem[valLen:]
+	}
+	if len(graphDef) == 0 {
+		return spleeterProbe{}, fmt.Errorf("Spleeter MetaGraph missing TensorFlow GraphDef")
+	}
+	var (
+		hasSlice3        bool
+		hasLearningPhase bool
+		hasVocals        bool
+		hasAccompaniment bool
+		hasDrums         bool
+		hasBass          bool
+		hasOther         bool
+		variables        int
+	)
+	grem := graphDef
+	for nodes := 0; len(grem) > 0; nodes++ {
+		if nodes >= 200000 {
+			return spleeterProbe{}, fmt.Errorf("Spleeter GraphDef exceeds node bound")
+		}
+		num, kind, n := protowire.ConsumeTag(grem)
+		if n < 0 {
+			return spleeterProbe{}, fmt.Errorf("Spleeter GraphDef is malformed")
+		}
+		grem = grem[n:]
+		valLen := protowire.ConsumeFieldValue(num, kind, grem)
+		if valLen < 0 {
+			return spleeterProbe{}, fmt.Errorf("Spleeter GraphDef has malformed field")
+		}
+		if num == 1 && kind == protowire.BytesType {
+			nodeBytes, consumed := protowire.ConsumeBytes(grem)
+			if consumed < 0 {
+				return spleeterProbe{}, fmt.Errorf("Spleeter NodeDef is malformed")
+			}
+			var nodeName, nodeOp string
+			nrem := nodeBytes
+			for len(nrem) > 0 {
+				nf, nk, nn := protowire.ConsumeTag(nrem)
+				if nn < 0 {
+					return spleeterProbe{}, fmt.Errorf("Spleeter NodeDef tag is malformed")
+				}
+				nrem = nrem[nn:]
+				nv := protowire.ConsumeFieldValue(nf, nk, nrem)
+				if nv < 0 {
+					return spleeterProbe{}, fmt.Errorf("Spleeter NodeDef field is malformed")
+				}
+				if (nf == 1 || nf == 2) && nk == protowire.BytesType {
+					strBytes, c := protowire.ConsumeBytes(nrem)
+					if c < 0 || !utf8.Valid(strBytes) {
+						return spleeterProbe{}, fmt.Errorf("Spleeter NodeDef string is invalid")
+					}
+					if nf == 1 {
+						nodeName = string(strBytes)
+					} else {
+						nodeOp = string(strBytes)
+					}
+				}
+				nrem = nrem[nv:]
+			}
+			switch nodeName {
+			case "strided_slice_3":
+				hasSlice3 = true
+			case "keras_learning_phase":
+				hasLearningPhase = true
+			case "vocals_spectrogram/mul":
+				hasVocals = true
+			case "accompaniment_spectrogram/mul":
+				hasAccompaniment = true
+			case "drums_spectrogram/mul":
+				hasDrums = true
+			case "bass_spectrogram/mul":
+				hasBass = true
+			case "other_spectrogram/mul":
+				hasOther = true
+			}
+			if nodeOp == "VariableV2" || nodeOp == "Variable" || nodeOp == "VarHandleOp" {
+				variables++
+			}
+		}
+		grem = grem[valLen:]
+	}
+	if !hasSlice3 || !hasLearningPhase || !hasVocals {
+		return spleeterProbe{}, fmt.Errorf("Spleeter MetaGraph missing required TensorFlow inference tensors")
+	}
+	group := 0
+	if hasAccompaniment && !hasDrums && !hasBass && !hasOther {
+		group = 2
+	} else if !hasAccompaniment && hasDrums && hasBass && hasOther {
+		group = 4
+	}
+	if group == 0 {
+		return spleeterProbe{}, fmt.Errorf("Spleeter MetaGraph does not declare a valid 2-stem or 4-stem TensorFlow graph")
+	}
+	return spleeterProbe{Format: "tensorflow-checkpoint", Group: group, Variables: variables}, nil
 }
 
 func (d SpleeterDriver) ProjectModelAssetBinding(input ModelAssetBindingInput) (ModelAssetBindingProjection, runtimev1.LocalCapabilityReason) {
+	invalid := runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE
+	group := spleeterRecipeGroup(input.RecipeID)
+	if group == 0 || input.Binding == nil {
+		return ModelAssetBindingProjection{}, invalid
+	}
 	var probe spleeterProbe
-	if json.Unmarshal(input.Entry.FormatProbe, &probe) != nil || probe.Format != "tensorflow-checkpoint" {
-		return ModelAssetBindingProjection{}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE
+	if json.Unmarshal(input.Entry.FormatProbe, &probe) != nil || probe.Format != "tensorflow-checkpoint" || probe.Group != group {
+		return ModelAssetBindingProjection{}, invalid
 	}
-	facts, ok := SpleeterFacts(probe.Group)
-	if !ok || len(input.Files) != 4 || input.Binding.GetVerifiedContentId() != facts.ContentID {
-		return ModelAssetBindingProjection{}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE
-	}
-	for _, file := range input.Files {
-		size, ok := facts.Files[file.RelativePath]
-		if !ok || file.SizeBytes != size {
-			return ModelAssetBindingProjection{}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE
-		}
+	if !validateSpleeterCheckpointFiles(input.Files, input.Entry) {
+		return ModelAssetBindingProjection{}, invalid
 	}
 	descriptor := ModelAssetDescriptor{Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_MUSIC, Family: "spleeter", Engine: "python", ArtifactRoles: []string{"music_model"}, FormatProbe: append([]byte(nil), input.Entry.FormatProbe...)}
 	return validatedModelAssetBindingProjection(input, descriptor, 0, d.ValidateBinding)
 }
-func (SpleeterDriver) ValidateBinding(req *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
-	if req == nil || binding == nil || req.GetRequirementId() != DemucsModelRequirementID || binding.GetRequirementId() != DemucsModelRequirementID || asset.Kind != runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_MUSIC || asset.Family != "spleeter" || asset.Engine != "python" {
+func (SpleeterDriver) ValidateBinding(req *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+	if req == nil || binding == nil || req.GetRequirementId() != DemucsModelRequirementID || binding.GetRequirementId() != DemucsModelRequirementID {
+		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
+	}
+	if binding.GetModelAssetId() == "" || binding.GetModelAssetId() != asset.ModelAssetID {
+		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_NOT_FOUND
+	}
+	if binding.GetVerifiedContentId() == "" || binding.GetEntrySha256() == "" ||
+		binding.GetVerifiedContentId() != asset.VerifiedContentID || binding.GetEntrySha256() != asset.EntrySHA256 {
+		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_CONTENT_MISMATCH
+	}
+	if asset.Kind != runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_MUSIC || asset.Family != "spleeter" || asset.Engine != "python" {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE
 	}
 	group := int(req.GetCompatibilityConstraints().GetFields()["model_group"].GetNumberValue())
-	facts, ok := SpleeterFacts(group)
 	var probe spleeterProbe
-	if !ok || binding.GetVerifiedContentId() != facts.ContentID || json.Unmarshal(asset.FormatProbe, &probe) != nil || probe.Group != group || probe.Format != "tensorflow-checkpoint" || probe.Variables != 1+group*74 {
+	if (group != 2 && group != 4) || json.Unmarshal(asset.FormatProbe, &probe) != nil || probe.Group != group || probe.Format != "tensorflow-checkpoint" {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE
 	}
 	return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
-func (d SpleeterDriver) ValidateCombination(req []*runtimev1.LocalCapabilityRequirement, b []*runtimev1.ModelAssetExactBinding, a []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (d SpleeterDriver) ValidateCombination(req []*LocalCapabilityRequirement, b []*ModelAssetExactBinding, a []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if len(req) != 1 || len(b) != 1 || len(a) != 1 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}
@@ -127,7 +386,7 @@ func (SpleeterDriver) EffectiveRequestDefaults(string, *structpb.Struct) map[str
 }
 func (SpleeterDriver) ModelAssetFormatProbeBytes(input ModelAssetFormatProbeInput) int64 {
 	if input.Entry && input.RelativePath == "model.meta" {
-		return 1588447
+		return MaxAssetFormatProbeBytes
 	}
 	return 4
 }
@@ -135,34 +394,25 @@ func (SpleeterDriver) ProbeModelAsset(input ModelAssetFormatProbeInput, source i
 	if !input.Entry || input.RelativePath != "model.meta" {
 		return nil, nil
 	}
-	for _, group := range []int{2, 4} {
-		facts, _ := SpleeterFacts(group)
-		if size != facts.MetaBytes {
-			continue
-		}
-		data := make([]byte, size)
-		if _, e := source.ReadAt(data, 0); e != nil {
-			return nil, e
-		}
-		sum := sha256.Sum256(data)
-		if hex.EncodeToString(sum[:]) != facts.MetaSHA {
-			return nil, fmt.Errorf("Spleeter MetaGraph hash is not reviewed")
-		}
-		vars := 149
-		if group == 4 {
-			vars = 297
-		}
-		return json.Marshal(spleeterProbe{Format: "tensorflow-checkpoint", Group: group, Variables: vars})
+	if size <= 0 || size > MaxAssetFormatProbeBytes {
+		return nil, fmt.Errorf("Spleeter MetaGraph size %d is outside probe bounds", size)
 	}
-	return nil, fmt.Errorf("Spleeter MetaGraph size is not reviewed")
+	data := make([]byte, size)
+	if _, err := io.ReadFull(io.NewSectionReader(source, 0, size), data); err != nil {
+		return nil, err
+	}
+	probe, err := inspectSpleeterMetaGraphDef(data)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(probe)
 }
 func (SpleeterDriver) PlanAudioSeparateInvocation(input AudioSeparateInvocationInput) (*AudioSeparateInvocationPlan, error) {
 	bad := func(kind InvocationFailureKind, s string) (*AudioSeparateInvocationPlan, error) {
 		return nil, invocationError(kind, fmt.Errorf("Spleeter %s", s))
 	}
 	group := spleeterRecipeGroup(input.RecipeID)
-	facts, ok := SpleeterFacts(group)
-	if !ok || !musicStructIsEmpty(input.PortableConfig) {
+	if group == 0 || !musicStructIsEmpty(input.PortableConfig) {
 		return bad(InvocationFailureInvalidConfig, "recipe is invalid")
 	}
 	if input.Request == nil {
@@ -175,18 +425,15 @@ func (SpleeterDriver) PlanAudioSeparateInvocation(input AudioSeparateInvocationI
 		return bad(InvocationFailureInvalidBinding, "binding is not exact")
 	}
 	binding := input.ExactBindings[0]
-	if binding.RequirementID != DemucsModelRequirementID || binding.VerifiedContentID != facts.ContentID || binding.EntrySHA256 != facts.MetaSHA || !filepath.IsAbs(binding.BundleDir) || binding.AbsolutePath != filepath.Join(binding.BundleDir, "model.meta") || len(binding.DeclaredFiles) != 4 {
-		return bad(InvocationFailureInvalidBinding, "checkpoint identity differs")
+	if binding.RequirementID != DemucsModelRequirementID ||
+		strings.TrimSpace(binding.VerifiedContentID) == "" ||
+		strings.TrimSpace(binding.EntrySHA256) == "" ||
+		!filepath.IsAbs(binding.BundleDir) ||
+		binding.AbsolutePath != filepath.Join(binding.BundleDir, "model.meta") {
+		return bad(InvocationFailureInvalidBinding, "checkpoint identity or entry is invalid")
 	}
-	seenFiles := map[string]bool{}
-	for _, path := range binding.DeclaredFiles {
-		if seenFiles[path] {
-			return bad(InvocationFailureInvalidBinding, "checkpoint file set repeats")
-		}
-		seenFiles[path] = true
-		if _, ok := facts.Files[path]; !ok {
-			return bad(InvocationFailureInvalidBinding, "checkpoint file set differs")
-		}
+	if err := validateSpleeterDeclaredFiles(binding.DeclaredFiles); err != nil {
+		return bad(InvocationFailureInvalidBinding, err.Error())
 	}
 	info := input.SourceInfo
 	if info == nil || info.GetSampleRateHz() != 44100 || info.GetChannels() != 2 || info.GetFrameCount() == 0 || info.GetFrameCount() > 600*44100 || !filepath.IsAbs(input.StagingDir) || input.SourcePath != filepath.Join(input.StagingDir, "source.wav") {
@@ -212,7 +459,6 @@ func (SpleeterDriver) PlanAudioSeparateInvocation(input AudioSeparateInvocationI
 		_, _ = h.Write([]byte{0})
 	}
 	request, _ := proto.Clone(input.Request).(*runtimev1.AudioSeparateScenarioSpec)
-	request.AudioSource = nil
 	out := filepath.Join(input.StagingDir, "stems")
 	return &AudioSeparateInvocationPlan{modelFiles: []InvocationExactBinding{binding}, request: request, mimeType: "audio/wav", nativeProcessKey: hex.EncodeToString(h.Sum(nil)), nativeDriverIdentity: Identity{ImplementationID: SpleeterImplementationID, DriverID: SpleeterDriverID, DriverDialect: SpleeterDriverDialect}, nativeModelRoot: binding.BundleDir, sourcePath: input.SourcePath, sourceInfo: proto.Clone(info).(*runtimev1.LocalAppAudioInfo), nativeOutDir: out, includeInstrument: request.GetIncludeInstrumentParts(), python: python, spleeterGroup: group, nativeCLIArgs: []string{python.ScriptPath, "--model-root", binding.BundleDir, "--group", fmt.Sprint(group), "--audio", input.SourcePath, "--output-dir", out}}, nil
 }

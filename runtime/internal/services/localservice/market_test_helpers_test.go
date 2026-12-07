@@ -3,13 +3,11 @@ package localservice
 import (
 	"strings"
 	"testing"
-
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
 const immutableHFRevisionForTest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-func catalogItemOfferRefForTest(t *testing.T, item *runtimev1.LocalCatalogModelDescriptor) string {
+func catalogItemOfferRefForTest(t *testing.T, item *localCatalogModelDescriptor) string {
 	t.Helper()
 	offer, err := catalogOfferFromCatalogItem(item)
 	if err != nil {
@@ -18,8 +16,8 @@ func catalogItemOfferRefForTest(t *testing.T, item *runtimev1.LocalCatalogModelD
 	return offer.offerRef
 }
 
-func installableCatalogItemForTest(itemID string, repo string, entry string, hashByte string) *runtimev1.LocalCatalogModelDescriptor {
-	return &runtimev1.LocalCatalogModelDescriptor{
+func installableCatalogItemForTest(itemID string, repo string, entry string, hashByte string) *localCatalogModelDescriptor {
+	return &localCatalogModelDescriptor{
 		ItemId:         itemID,
 		Source:         "verified",
 		Title:          itemID,

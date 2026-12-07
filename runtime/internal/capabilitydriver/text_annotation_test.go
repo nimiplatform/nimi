@@ -16,7 +16,7 @@ func spacyBindingInputForTest(t *testing.T, language string, name string, tokeni
 	entry := ModelAssetFileFact{RelativePath: "config.cfg", SizeBytes: 10}
 	return ModelAssetBindingInput{
 		RecipeID: "spacy-md-" + language, Requirement: requirements[0], Entry: entry,
-		Binding: &runtimev1.ModelAssetExactBinding{RequirementId: SpacyModelSlot, ModelAssetId: "model-" + language, VerifiedContentId: "sha256:content", EntrySha256: "entry"},
+		Binding: &ModelAssetExactBinding{RequirementId: SpacyModelSlot, ModelAssetId: "model-" + language, VerifiedContentId: "sha256:content", EntrySha256: "entry"},
 		Files: []ModelAssetFileFact{
 			entry,
 			{RelativePath: "meta.json", SizeBytes: int64(len(meta)), FormatProbe: meta},
@@ -74,7 +74,7 @@ func TestSpacyTransformerKeepsMediumModelOutOfItsLoadout(t *testing.T) {
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || len(requirements) != 1 {
 		t.Fatalf("project transformer recipe: %v", reason)
 	}
-	if requirements[0].GetPolicy() != runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_STRICT {
+	if requirements[0].GetPolicy() != LocalCapabilityRequirementPolicyStrict {
 		t.Fatal("exact transformer model slot must be strict")
 	}
 	asset := ModelAssetDescriptor{
@@ -82,13 +82,52 @@ func TestSpacyTransformerKeepsMediumModelOutOfItsLoadout(t *testing.T) {
 		Kind:   runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_AUXILIARY,
 		Family: "spacy", ArtifactRoles: []string{"text_analysis_model"}, FormatProbe: []byte("en"),
 	}
-	binding := &runtimev1.ModelAssetExactBinding{RequirementId: SpacyModelSlot, ModelAssetId: asset.ModelAssetID, VerifiedContentId: asset.VerifiedContentID, EntrySha256: asset.EntrySHA256}
-	if got := driver.ValidateCombination(requirements, []*runtimev1.ModelAssetExactBinding{binding}, []ModelAssetDescriptor{asset}); got != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE {
+	binding := &ModelAssetExactBinding{RequirementId: SpacyModelSlot, ModelAssetId: asset.ModelAssetID, VerifiedContentId: asset.VerifiedContentID, EntrySha256: asset.EntrySHA256}
+	if got := driver.ValidateCombination(requirements, []*ModelAssetExactBinding{binding}, []ModelAssetDescriptor{asset}); got != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE {
 		t.Fatalf("medium model entered transformer loadout: %v", got)
 	}
-	asset.ModelAssetID, asset.VerifiedContentID, asset.EntrySHA256 = "transformer", spacyTrfModelContentID, spacyTrfConfigSHA256
+	asset.ModelAssetID, asset.VerifiedContentID, asset.EntrySHA256 = "transformer", "sha256:custom-trf-content", "custom-trf-config"
+	asset.ArtifactRoles = []string{"text_analysis_model", spacyTrfArtifactRole}
 	binding.ModelAssetId, binding.VerifiedContentId, binding.EntrySha256 = asset.ModelAssetID, asset.VerifiedContentID, asset.EntrySHA256
-	if got := driver.ValidateCombination(requirements, []*runtimev1.ModelAssetExactBinding{binding}, []ModelAssetDescriptor{asset}); got != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
-		t.Fatalf("exact transformer model rejected: %v", got)
+	if got := driver.ValidateCombination(requirements, []*ModelAssetExactBinding{binding}, []ModelAssetDescriptor{asset}); got != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
+		t.Fatalf("structural transformer model rejected: %v", got)
+	}
+	// Curated transformer asset must not enter medium loadout either.
+	mdReqs, _ := (SpacyDriver{}).ProjectRecipe("spacy-md-en", nil, nil)
+	if got := (SpacyDriver{}).ValidateCombination(mdReqs, []*ModelAssetExactBinding{binding}, []ModelAssetDescriptor{asset}); got != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE {
+		t.Fatalf("transformer model entered medium loadout: %v", got)
+	}
+}
+
+func TestSpacyDeclaredRecipesAndProfiles(t *testing.T) {
+	mdID := Identity{ImplementationID: SpacyImplementationID, DriverID: SpacyDriverID, DriverDialect: SpacyDriverDialect}
+	trfID := Identity{ImplementationID: SpacyImplementationID, DriverID: SpacyDriverID, DriverDialect: SpacyTrfDriverDialect}
+	mdRecipes := (SpacyDriver{}).DeclaredRecipes(TextAnnotateContract, mdID)
+	trfRecipes := (SpacyTrfDriver{}).DeclaredRecipes(TextAnnotateContract, trfID)
+	if len(mdRecipes) != 8 {
+		t.Fatalf("SpacyDriver declared %d recipes, want 8", len(mdRecipes))
+	}
+	if len(trfRecipes) != 3 {
+		t.Fatalf("SpacyTrfDriver declared %d recipes, want 3", len(trfRecipes))
+	}
+	for _, r := range mdRecipes {
+		prof, state, reason := (SpacyDriver{}).ProjectCapabilityProfile(ProfileContext{
+			CapabilityContract: TextAnnotateContract,
+			RecipeID:           r.RecipeID,
+			Bindings:           []ProfileBindingFacts{{RequirementID: SpacyModelSlot, ModelAssetID: "m1", VerifiedContentID: "sha256:md"}},
+		})
+		if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || prof.WireDialect != "spacy.annotate" || state != VerificationStateVerified {
+			t.Fatalf("medium profile %s = %+v, state=%q reason=%v", r.RecipeID, prof, state, reason)
+		}
+	}
+	for _, r := range trfRecipes {
+		prof, state, reason := (SpacyTrfDriver{}).ProjectCapabilityProfile(ProfileContext{
+			CapabilityContract: TextAnnotateContract,
+			RecipeID:           r.RecipeID,
+			Bindings:           []ProfileBindingFacts{{RequirementID: SpacyModelSlot, ModelAssetID: "m2", VerifiedContentID: "sha256:trf"}},
+		})
+		if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || prof.WireDialect != "spacy.annotate" || state != VerificationStateVerified {
+			t.Fatalf("trf profile %s = %+v, state=%q reason=%v", r.RecipeID, prof, state, reason)
+		}
 	}
 }

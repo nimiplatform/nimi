@@ -7,12 +7,12 @@ MIT copyright/permission is retained in spleeter_LICENSE. This adapter has no
 Estimator, training, network model provider, arbitrary loader or output pool.
 """
 import argparse
-import hashlib
 import importlib.metadata
 import json
 import os
 from pathlib import Path
 import platform
+import re
 import struct
 import sys
 import sysconfig
@@ -21,21 +21,13 @@ os.environ['CUDA_VISIBLE_DEVICES'] = '-1'
 os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
 PROTOCOL = 'nimi-spleeter-tf-checkpoint/1'
 CODE_COMMIT = 'c8854001ac8acad34a9bc2bd15f28475541828b1'
-MODEL_RELEASE_COMMIT = '556ef2121492d72398a988af1b38b55176f5973a'
 
 # @nimi-authority: rule.nimi.runtime.ai-provider.spleeter-local-separation
-# These fixed bytes were verified from the official checksummed release. No
-# filename/extension-only checkpoint inference or ambient model lookup occurs.
-MODEL_FILES = {
- 2: {'checkpoint': (67, '011c96b970c1f56137037924fe1a0f0851369b0ee6692e120aea798615326f48'),
- 'model.data-00000-of-00001': (78614080, '7747f9fd2c782306dbec1504360fbb645a097a48446f23486c3ff9c89bc11788'),
- 'model.index': (5244, '55661a09f79c86071fc7077b44b4cf1f01b6d82bbbb83ed94cb68a2f9944e378'),
- 'model.meta': (805575, '6e1f6d86a22bb452a58cb20e3de87b416f8a79e626ca223e20f763ab2d21ec95')},
- 4: {'checkpoint': (67, '011c96b970c1f56137037924fe1a0f0851369b0ee6692e120aea798615326f48'),
- 'model.data-00000-of-00001': (157228152, '3823e0ef50835cca3907c386dc9667a6a9af77b40a20c3ab845a8d6c9592255d'),
- 'model.index': (10368, '99ea41b3ef9bfbc6a34520409427af5ba7a883173e57ea25d6c487584b891b18'),
- 'model.meta': (1588447, 'f2c2843e3c8c84c737d0ba642fef798d24056f8dbb0b2e2d58a19de55b20034e')},
-}
+# Selected-asset content integrity is verified by the Go Execution Host before
+# launch. This driver validates 2/4-stem TensorFlow checkpoint file layout and
+# graph/variable structure without locking to official sample file SHAs.
+REQUIRED_CHECKPOINT_FILES = ('checkpoint', 'model.index', 'model.meta')
+DATA_SHARD_PATTERN = re.compile(r'^model\.data-(\d+)-of-(\d+)$')
 
 def tensorflow_cpu():
  import tensorflow as tf
@@ -55,14 +47,29 @@ def probe_environment():
  {d.metadata['Name'] for d in importlib.metadata.distributions() if d.metadata.get('Name')})}))
 
 def verify_model(root, group):
- if group not in MODEL_FILES: raise ValueError('Spleeter group is unsupported')
- for name, (size, expected) in MODEL_FILES[group].items():
+ if group not in (2, 4): raise ValueError('Spleeter group is unsupported')
+ if root.is_symlink() or not root.is_dir(): raise ValueError('Checkpoint root must be a regular directory')
+ for name in REQUIRED_CHECKPOINT_FILES:
   path = root / name
-  if path.is_symlink() or not path.is_file() or path.stat().st_size != size: raise ValueError('Captured model file changed: '+name)
-  digest = hashlib.sha256()
-  with path.open('rb') as stream:
-   for chunk in iter(lambda: stream.read(1024*1024), b''): digest.update(chunk)
-  if digest.hexdigest() != expected: raise ValueError('Captured model hash changed: '+name)
+  if path.is_symlink() or not path.is_file() or path.stat().st_size <= 0:
+   raise ValueError('Checkpoint structure file missing or invalid: ' + name)
+ shard_total = None
+ seen_shards = set()
+ for entry in root.iterdir():
+  if entry.name.lower().endswith('.onnx'):
+   raise ValueError('Checkpoint must be TensorFlow format, not ONNX')
+  match = DATA_SHARD_PATTERN.match(entry.name)
+  if not match: continue
+  if entry.is_symlink() or not entry.is_file() or entry.stat().st_size <= 0:
+   raise ValueError('Checkpoint data shard is invalid: ' + entry.name)
+  shard_idx, total = int(match.group(1)), int(match.group(2))
+  if total < 1 or shard_idx < 0 or shard_idx >= total:
+   raise ValueError('Checkpoint data shard index is invalid: ' + entry.name)
+  if shard_total is None: shard_total = total
+  elif shard_total != total: raise ValueError('Checkpoint data shard count is inconsistent')
+  seen_shards.add(shard_idx)
+ if shard_total is None or len(seen_shards) != shard_total:
+  raise ValueError('Checkpoint data shards are incomplete')
 
 def write_float_wav(path, value):
  import numpy as np

@@ -55,14 +55,25 @@ func (s *Service) ProjectSelectedLocalLoadout(ctx context.Context, capabilityCon
 		return localexecution.LoadoutOption{}, false, err
 	}
 	implementation, _ := proto.Clone(loadout.GetImplementation()).(*runtimev1.CapabilityImplementationIdentity)
+	var profileBindings []capabilitydriver.ProfileBindingFacts
+	if loadout.GetValidationState() == runtimev1.LoadoutValidationState_LOADOUT_VALIDATION_STATE_CONFIGURED {
+		profileBindings = profileBindingFactsFromAxes(validation.axes)
+	}
 	option := localexecution.LoadoutOption{
-		LoadoutRevision: loadout.GetRevision(), LoadoutID: loadout.GetLoadoutId(), DisplayName: loadout.GetDisplayName(),
+		LoadoutRevision:                 loadout.GetRevision(),
+		LoadoutID:                       loadout.GetLoadoutId(),
+		DisplayName:                     loadout.GetDisplayName(),
 		CapabilityContract:              loadout.GetCapabilityContract(),
+		RecipeID:                        loadout.GetRecipeId(),
+		PortableConfig:                  cloneStruct(loadout.GetOptions()),
+		PlatformTuple:                   strings.ToLower(strings.TrimSpace(localRuntimeGOOS)) + "/" + strings.ToLower(strings.TrimSpace(localRuntimeGOARCH)),
+		Bindings:                        profileBindings,
 		Implementation:                  implementation,
 		ImplementationSupportedFeatures: append([]string(nil), loadout.GetImplementationSupportedFeatures()...),
 		ConfiguredFeatures:              append([]string(nil), loadout.GetConfiguredFeatures()...),
 		TextBehaviors:                   cloneTextBehaviorCapabilityProjections(loadout.GetTextBehaviors()),
-		ValidationState:                 loadout.GetValidationState(), Reasons: append([]runtimev1.ReasonCode(nil), loadout.GetReasons()...),
+		ValidationState:                 loadout.GetValidationState(),
+		Reasons:                         append([]runtimev1.ReasonCode(nil), loadout.GetReasons()...),
 	}
 	// Model configuration alone does not make the selected local route usable.
 	// Project the same current environment contract the owner setup flow uses,
@@ -99,11 +110,6 @@ func (s *Service) ProjectSelectedLocalLoadout(ctx context.Context, capabilityCon
 				DriverDialect: implementation.GetDriverDialect(),
 			},
 			PortableConfig: cloneStruct(loadout.GetOptions()),
-		}
-		for _, custody := range loadout.GetRecipeCustody() {
-			if custody != nil {
-				identity.RecipeCustody = append(identity.RecipeCustody, proto.Clone(custody).(*runtimev1.LoadoutRecipeCustodyReference))
-			}
 		}
 		for _, axis := range validation.axes {
 			if axis.requirement.GetRequirementId() == capabilitydriver.MainGGUFRequirementID {
@@ -247,10 +253,10 @@ func (s *Service) resolveLocalExecutionLockedWithProfile(ctx context.Context, pa
 			TemplateIdentity: axis.templateIdentity, Architecture: axis.architecture, TokenizerFacts: capabilitydriver.CloneLlamaTokenizerFacts(axis.tokenizerFacts),
 			EmbeddingInputProtocol: axis.embeddingInputProtocol,
 		})
-		if requirement.GetRole() == runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN && axis.contextWindow > 0 {
+		if requirement.GetRole() == capabilitydriver.LocalCapabilityRequirementRoleMain && axis.contextWindow > 0 {
 			contextWindow = axis.contextWindow
 		}
-		if requirement.GetRole() == runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN {
+		if requirement.GetRole() == capabilitydriver.LocalCapabilityRequirementRoleMain {
 			embeddingDimension = axis.embeddingDimension
 			executionTarget = &runtimeidentity.Target{Local: &runtimeidentity.LocalTarget{
 				ReadinessRef: "model-asset://" + axis.slot.GetModelAssetId(),
@@ -261,12 +267,6 @@ func (s *Service) resolveLocalExecutionLockedWithProfile(ctx context.Context, pa
 		return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOADOUT_NOT_CONFIGURED, "Loadout has no canonical main ModelAsset execution target", nil)
 	}
 	identity, _ := proto.Clone(loadout.GetImplementation()).(*runtimev1.CapabilityImplementationIdentity)
-	custody := make([]*runtimev1.LoadoutRecipeCustodyReference, 0, len(loadout.GetRecipeCustody()))
-	for _, item := range loadout.GetRecipeCustody() {
-		if item != nil {
-			custody = append(custody, proto.Clone(item).(*runtimev1.LoadoutRecipeCustodyReference))
-		}
-	}
 	dependencySources, dependencyErr := s.resolveSelectedLocalExecutionDependencySourcesWithContextAndProfile(ctx, capabilityContract, driver, identity, profile)
 	if dependencyErr != nil {
 		return nil, dependencyErr
@@ -281,7 +281,7 @@ func (s *Service) resolveLocalExecutionLockedWithProfile(ctx context.Context, pa
 	return &localexecution.SelectedLocalExecution{
 		LoadoutRevision: loadout.GetRevision(), LoadoutID: loadout.GetLoadoutId(),
 		CapabilityContract: capabilityContract, DisplayName: loadout.GetDisplayName(),
-		RecipeID: loadout.GetRecipeId(), RecipeRevision: loadout.GetRecipeRevision(), RecipeCustody: custody,
+		RecipeID: loadout.GetRecipeId(), RecipeRevision: loadout.GetRecipeRevision(),
 		DriverIdentity: identity, PortableConfig: cloneStruct(loadout.GetOptions()),
 		EmbeddingDimension: embeddingDimension, ModelContextWindowTokens: contextWindow, Requirements: cloneLocalCapabilityRequirements(requirements),
 		ExactBindings: exact, ExactDependencySources: dependencySources,
@@ -664,15 +664,24 @@ func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithContextAndPr
 			required = append(required, requiredDependency{family: localEnvironmentFamilyCUDA, dependencyID: cudaUserSpaceRuntimeDependencyID})
 		}
 	default:
+		platformTuple := localEnvironmentPlatformTuple(host)
+		usesCUDA := audioCppPlatformUsesCUDA(platformTuple)
+		musicConsumer := audioCppCUDAConsumerID
+		if !usesCUDA {
+			musicConsumer = audioCppMetalConsumerID
+		}
 		switch {
 		case strings.TrimSpace(capabilityContract) == capabilitydriver.MiniMaxMusic3CapabilityContract && (identity.GetDriverId() == capabilitydriver.MiniMaxMusic3DriverID || identity.GetDriverId() == capabilitydriver.YuE2DriverID):
-			consumer = audioCppCUDAConsumerID
+			consumer = musicConsumer
 		case strings.TrimSpace(capabilityContract) == capabilitydriver.MusicTranscribeCapabilityContract && identity.GetDriverId() == capabilitydriver.SheetSage2DriverID:
-			consumer = audioCppCUDAConsumerID
+			consumer = musicConsumer
 		case strings.TrimSpace(capabilityContract) == capabilitydriver.VoiceConvertCapabilityContract && identity.GetDriverId() == capabilitydriver.SeedVCDriverID:
+			if !usesCUDA {
+				return nil, loadoutError(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONFIGURATION_NOT_CONFIGURED, "Seed-VC audio.cpp voice conversion is unsupported on non-CUDA platforms", nil)
+			}
 			consumer = audioCppCUDAConsumerID
 		case strings.TrimSpace(capabilityContract) == capabilitydriver.AudioSeparateContract && identity.GetDriverId() == capabilitydriver.HTDemucsDriverID:
-			consumer = audioCppCUDAConsumerID
+			consumer = musicConsumer
 		case strings.TrimSpace(capabilityContract) == capabilitydriver.AudioSynthesizeContract && identity.GetDriverId() == capabilitydriver.Qwen3TTSAudioCppDriverID:
 			consumer = audioCppQwen3TTSCUDAConsumerID
 		default:
@@ -684,9 +693,11 @@ func (s *Service) resolveSelectedLocalExecutionDependencySourcesWithContextAndPr
 		}
 		required = []requiredDependency{
 			{family: localEnvironmentFamilyNativeAudioCPP, dependencyID: "audio.cpp.package"},
-			{family: localEnvironmentFamilyCUDA, dependencyID: cuda13UserSpaceRuntimeDependencyID},
 		}
-		if consumer == audioCppInflectTTSConsumerID {
+		if usesCUDA {
+			required = append(required, requiredDependency{family: localEnvironmentFamilyCUDA, dependencyID: cuda13UserSpaceRuntimeDependencyID})
+		}
+		if consumer == audioCppInflectTTSConsumerID && strings.EqualFold(host.OS, "windows") && strings.EqualFold(host.Arch, "amd64") {
 			required = append(required, requiredDependency{family: localEnvironmentFamilyESpeakNG, dependencyID: engine.ESpeakNGDependencyID})
 		}
 	}

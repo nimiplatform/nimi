@@ -37,7 +37,7 @@ func TestONNXCreativeImageModels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 	model := func(key, digest string) string {
 		t.Helper()
 		p := os.Getenv(key)

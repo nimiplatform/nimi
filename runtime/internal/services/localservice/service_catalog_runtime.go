@@ -2,14 +2,14 @@ package localservice
 
 import runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 
-func (s *Service) catalogSnapshot() []*runtimev1.LocalCatalogModelDescriptor {
+func (s *Service) catalogSnapshot() []*localCatalogModelDescriptor {
 	if s == nil {
 		return nil
 	}
 
 	s.mu.RLock()
 	if len(s.catalog) > 0 {
-		items := make([]*runtimev1.LocalCatalogModelDescriptor, 0, len(s.catalog))
+		items := make([]*localCatalogModelDescriptor, 0, len(s.catalog))
 		for _, item := range s.catalog {
 			items = append(items, cloneCatalogItem(item))
 		}
@@ -25,7 +25,7 @@ func (s *Service) catalogSnapshot() []*runtimev1.LocalCatalogModelDescriptor {
 	if len(s.catalog) == 0 {
 		s.catalog = generated
 	}
-	items := make([]*runtimev1.LocalCatalogModelDescriptor, 0, len(s.catalog))
+	items := make([]*localCatalogModelDescriptor, 0, len(s.catalog))
 	for _, item := range s.catalog {
 		items = append(items, cloneCatalogItem(item))
 	}

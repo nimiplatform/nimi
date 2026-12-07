@@ -7,30 +7,37 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
+func testMiniMaxMusic3FileNames() []string {
+	meta := loadAudioCppDescriptorTable().specializedByID["minimax_music3"]
+	files := append([]string(nil), meta.RequiredFiles...)
+	files = append(files, "language_model_q4_0.gguf", "rvq_depth_decoder_q8_0.gguf", "transformer_q4_0.gguf")
+	return files
+}
+
 func testMiniMaxMusic3Files() []ModelAssetFileFact {
-	files := make([]ModelAssetFileFact, 0, len(miniMaxMusic3Files))
-	for name, size := range miniMaxMusic3Files {
+	names := testMiniMaxMusic3FileNames()
+	files := make([]ModelAssetFileFact, 0, len(names))
+	for _, name := range names {
 		probe := []byte(nil)
 		if filepath.Ext(name) == ".gguf" {
-			probe = []byte("GGUF")
+			probe = audioCppGGUFProbeForTest("minimax_music3")
+		} else if filepath.Ext(name) == ".json" {
+			probe = []byte(`{}`)
 		}
-		files = append(files, ModelAssetFileFact{RelativePath: name, SizeBytes: size, FormatProbe: probe})
+		files = append(files, ModelAssetFileFact{RelativePath: name, SizeBytes: 1024, FormatProbe: probe})
 	}
 	return files
 }
 
 func testMiniMaxMusic3Binding(root string) InvocationExactBinding {
-	files := make([]string, 0, len(miniMaxMusic3Files))
-	for name := range miniMaxMusic3Files {
-		files = append(files, name)
-	}
+	files := testMiniMaxMusic3FileNames()
 	return InvocationExactBinding{
 		RequirementID:     MiniMaxMusic3RequirementID,
 		ModelAssetID:      "model-asset-music3",
 		AbsolutePath:      filepath.Join(root, "language_model_q4_0.gguf"),
 		BundleDir:         root,
 		DeclaredFiles:     files,
-		VerifiedContentID: MiniMaxMusic3VerifiedContentID,
+		VerifiedContentID: "sha256:1111111111111111111111111111111111111111111111111111111111111111",
 		EntrySHA256:       "sha256:6f621dd636320403c03e9f755b3e2047f5754d055e0fcc6c0c444ae52ffbfa90",
 	}
 }
@@ -67,8 +74,8 @@ func TestMiniMaxMusic3DriverRegistryModelContractAndPlan(t *testing.T) {
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || len(requirements) != 1 {
 		t.Fatalf("project recipe = %+v reason=%s", requirements, reason)
 	}
-	binding := &runtimev1.ModelAssetExactBinding{RequirementId: MiniMaxMusic3RequirementID, ModelAssetId: "model-asset-music3", VerifiedContentId: MiniMaxMusic3VerifiedContentID, EntrySha256: "sha256:6f621dd636320403c03e9f755b3e2047f5754d055e0fcc6c0c444ae52ffbfa90"}
-	projection, reason := driver.ProjectModelAssetBinding(ModelAssetBindingInput{RecipeID: MiniMaxMusic3RecipeID, Requirement: requirements[0], Binding: binding, Entry: ModelAssetFileFact{RelativePath: "language_model_q4_0.gguf", SizeBytes: miniMaxMusic3Files["language_model_q4_0.gguf"], FormatProbe: []byte("GGUF")}, Files: testMiniMaxMusic3Files()})
+	binding := &ModelAssetExactBinding{RequirementId: MiniMaxMusic3RequirementID, ModelAssetId: "model-asset-music3", VerifiedContentId: "sha256:any-verified-music3-bundle", EntrySha256: "sha256:6f621dd636320403c03e9f755b3e2047f5754d055e0fcc6c0c444ae52ffbfa90"}
+	projection, reason := driver.ProjectModelAssetBinding(ModelAssetBindingInput{RecipeID: MiniMaxMusic3RecipeID, Requirement: requirements[0], Binding: binding, Entry: ModelAssetFileFact{RelativePath: "language_model_q4_0.gguf", SizeBytes: 1024, FormatProbe: audioCppGGUFProbeForTest("minimax_music3")}, Files: testMiniMaxMusic3Files()})
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || projection.Descriptor.Kind != runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_MUSIC {
 		t.Fatalf("project binding = %+v reason=%s", projection, reason)
 	}
@@ -112,7 +119,7 @@ func TestMiniMaxMusic3DriverFailsUnsupportedCanonicalFieldsClosed(t *testing.T) 
 		{name: "style", mutate: func(v *runtimev1.MusicGenerateScenarioSpec) { v.Style = "pop" }},
 		{name: "title", mutate: func(v *runtimev1.MusicGenerateScenarioSpec) { v.Title = "Song" }},
 		{name: "video reference", mutate: func(v *runtimev1.MusicGenerateScenarioSpec) {
-			v.VideoReference = &runtimev1.MusicVideoReference{ArtifactId: "owned-video"}
+			v.Inputs = []*runtimev1.MediaInputItem{{Role: runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, MediaKind: runtimev1.MediaKind_MEDIA_KIND_VIDEO, Ref: &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "owned-video"}}}}
 		}},
 		{name: "instrumental", mutate: func(v *runtimev1.MusicGenerateScenarioSpec) { v.Instrumental = true }},
 		{name: "duration", mutate: func(v *runtimev1.MusicGenerateScenarioSpec) { v.DurationSeconds = 181 }},

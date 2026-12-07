@@ -54,7 +54,6 @@ type Client struct {
 	releaseOnce       sync.Once
 	forceKillTimeout  time.Duration
 	closed            bool
-	poisoned          bool
 	retiring          bool
 	retiringWatchOnce sync.Once
 	closeErr          error
@@ -160,7 +159,6 @@ func StartClient(ctx context.Context, cfg ClientConfig) (*Client, error) {
 					waitDone: bindWaitDone,
 					release:  cfg.ReleaseOwnerGuard,
 					closed:   true,
-					poisoned: true,
 					retiring: true,
 					closeErr: retiringErr,
 				}
@@ -261,7 +259,7 @@ func (c *Client) Poisoned() bool {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.closed || c.poisoned
+	return c.closed
 }
 
 // WaitDone returns the channel closed when the worker process has exited, or
@@ -314,7 +312,7 @@ func (c *Client) call(ctx context.Context, req wireRequest, tensors []TensorValu
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed || c.poisoned {
+	if c.closed {
 		return wireResponse{}, nil, workerError(ErrCodeCanceled, fmt.Errorf("ort worker client is closed"))
 	}
 	if err := ctx.Err(); err != nil {
@@ -430,7 +428,6 @@ func (c *Client) closeLocked(graceful bool) error {
 		return nil
 	}
 	c.closed = true
-	c.poisoned = true
 
 	if graceful && c.stdin != nil {
 		_ = writeFramedMessage(c.stdin, wireRequest{Op: opShutdown}, nil)

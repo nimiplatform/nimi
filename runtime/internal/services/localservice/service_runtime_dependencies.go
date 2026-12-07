@@ -12,9 +12,10 @@ const (
 	cuda13UserSpaceRuntimeDependencyID = engine.NVIDIACUDA13UserSpaceRuntimeDependencyID
 	stableDiffusionCUDAConsumerID      = "stable-diffusion.cpp.cuda"
 	audioCppCUDAConsumerID             = "audio.cpp.cuda"
+	audioCppMetalConsumerID            = "audio.cpp.metal"
 	audioCppVeVo2CPUConsumerID         = "audio.cpp.vevo2.cpu"
 	audioCppQwen3TTSCUDAConsumerID     = "audio.cpp.qwen3-tts.cuda"
-	audioCppInflectTTSConsumerID       = "audio.cpp.inflect-v2.tts.cuda"
+	audioCppInflectTTSConsumerID       = "audio.cpp.inflect-v2.tts"
 )
 
 func audioCppSelectedConsumers() []string {
@@ -28,9 +29,20 @@ func audioCppSelectedConsumers() []string {
 	return normalizeStringSlice(consumers)
 }
 
+func audioCppNonCUDASelectedConsumers() []string {
+	consumers := []string{audioCppVeVo2CPUConsumerID, audioCppMetalConsumerID, audioCppQwen3TTSCUDAConsumerID}
+	for _, registration := range capabilitydriver.AudioCppSpeechRegistrations() {
+		consumers = append(consumers, registration.ConsumerID)
+	}
+	for _, registration := range capabilitydriver.AudioCppReferenceVoiceRegistrations() {
+		consumers = append(consumers, registration.ConsumerID)
+	}
+	return normalizeStringSlice(consumers)
+}
+
 func audioCppConsumerIDKnown(consumer string) bool {
 	consumer = strings.TrimSpace(consumer)
-	if consumer == audioCppVeVo2CPUConsumerID {
+	if consumer == audioCppVeVo2CPUConsumerID || consumer == audioCppMetalConsumerID {
 		return true
 	}
 	for _, candidate := range audioCppSelectedConsumers() {
@@ -49,12 +61,21 @@ func normalizeLocalRuntimeDependencyID(raw string) string {
 	return engine.NormalizeSharedAcceleratorDependencyID(trimmed)
 }
 
-func audioCppSelectedConsumersForPlatform(platform string) []string {
-	if platform == "darwin/arm64" {
-		return []string{audioCppVeVo2CPUConsumerID}
+func audioCppPlatformUsesCUDA(platform string) bool {
+	identity, err := engine.AudioCppPackageForPlatform(strings.TrimSpace(platform))
+	if err != nil {
+		return false
 	}
-	if platform == "windows/amd64" {
+	return strings.Contains(strings.ToLower(strings.TrimSpace(identity.AcceleratorPlane)), "cuda")
+}
+
+func audioCppSelectedConsumersForPlatform(platform string) []string {
+	identity, err := engine.AudioCppPackageForPlatform(strings.TrimSpace(platform))
+	if err != nil {
+		return nil
+	}
+	if strings.Contains(strings.ToLower(strings.TrimSpace(identity.AcceleratorPlane)), "cuda") {
 		return audioCppSelectedConsumers()
 	}
-	return nil
+	return audioCppNonCUDASelectedConsumers()
 }

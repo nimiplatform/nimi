@@ -59,8 +59,10 @@ type ManagedRoots struct {
 
 // Manager is the facade for engine lifecycle management.
 type Manager struct {
-	nativeSetupMu sync.Mutex
-	fixedService  bool
+	nativeSetupMu   sync.Mutex
+	slotLockMu      sync.Mutex
+	slotLockRelease func()
+	fixedService    bool
 	privateState  string
 	privateHandle *os.File
 	logger        *slog.Logger
@@ -89,6 +91,7 @@ type Manager struct {
 	pythonProfileVerifications map[string]pythonDependencyProfileVerificationCacheEntry
 	verifiedFileProofs         verifiedFileProofCache
 	llamaBundleCache           llamaLoaderBundleCache
+	mediaCodecCache            mediaCodecHotCache
 	supervisors                map[EngineKind]*Supervisor
 	retiring                   map[EngineKind]*Supervisor
 	starting                   map[EngineKind]bool
@@ -141,6 +144,20 @@ func NewManager(logger *slog.Logger, roots ManagedRoots, onState StateChangeFunc
 		return nil, fmt.Errorf("prepare dependencies root directory permissions: %w", err)
 	}
 
+	var slotLockRelease func()
+	if strings.TrimSpace(roots.PrivateState) != "" {
+		var lockErr error
+		slotLockRelease, lockErr = acquireEnvironmentSlotSharedLock(baseDir)
+		if lockErr != nil {
+			return nil, fmt.Errorf("acquire shared engine slot lock: %w", lockErr)
+		}
+		defer func() {
+			if resultErr != nil {
+				slotLockRelease()
+			}
+		}()
+	}
+
 	var handle *os.File
 	if roots.FixedService {
 		expected := filepath.Join(filepath.Dir(baseDir), "core")
@@ -168,11 +185,14 @@ func NewManager(logger *slog.Logger, roots ManagedRoots, onState StateChangeFunc
 	if err != nil {
 		return nil, fmt.Errorf("load engine registry: %w", err)
 	}
-	// Engines a previous instance left running end before any engine starts.
-	reclaimStaleSupervisedProcesses(logger, baseDir)
+	// Engines a previous instance of this slot left running end before any engine starts.
+	// Keep supervised.pid / .meta.json under slot-private state when configured so
+	// starting a dev/* slot never terminates fixed-service supervised engines.
+	reclaimStaleSupervisedProcesses(logger, resolveSupervisedStateRoot(roots.PrivateState, baseDir))
 
 	lifetime, endLifetime := context.WithCancel(context.Background())
 	mgr := &Manager{
+		slotLockRelease:                   slotLockRelease,
 		fixedService:                      roots.FixedService,
 		privateState:                      roots.PrivateState,
 		privateHandle:                     handle,
@@ -192,15 +212,59 @@ func NewManager(logger *slog.Logger, roots ManagedRoots, onState StateChangeFunc
 		starting:                          make(map[EngineKind]bool),
 		startStateChanged:                 make(chan struct{}),
 	}
-	if mgr.fixedService {
-		if _, err := mgr.adoptLegacyPrivateEngines(); err != nil {
-			logger.Warn("startup legacy private engine adoption pending", "error", err)
-		}
-	}
 	if err := mgr.sweepReleaseArchives(); err != nil {
 		logger.Warn("startup release archive sweep pending", "error", err)
 	}
 	return mgr, nil
+}
+
+func (m *Manager) supervisedStateRoot() string {
+	if m == nil {
+		return ""
+	}
+	return resolveSupervisedStateRoot(m.privateState, m.baseDir)
+}
+
+func resolveSupervisedStateRoot(privateState, baseDir string) string {
+	if trimmed := strings.TrimSpace(privateState); trimmed != "" && filepath.IsAbs(trimmed) {
+		return filepath.Join(trimmed, "supervised")
+	}
+	return baseDir
+}
+
+func (m *Manager) releaseSlotUseLock() bool {
+	if m == nil {
+		return false
+	}
+	m.slotLockMu.Lock()
+	release := m.slotLockRelease
+	m.slotLockRelease = nil
+	m.slotLockMu.Unlock()
+	if release == nil {
+		return false
+	}
+	release()
+	return true
+}
+
+func (m *Manager) reacquireSlotUseLockIfRunning() {
+	if m == nil || strings.TrimSpace(m.baseDir) == "" {
+		return
+	}
+	m.mu.RLock()
+	stopped := m.stopped
+	m.mu.RUnlock()
+	if stopped {
+		return
+	}
+	m.slotLockMu.Lock()
+	defer m.slotLockMu.Unlock()
+	if m.slotLockRelease != nil {
+		return
+	}
+	if release, err := acquireEnvironmentSlotSharedLock(m.baseDir); err == nil {
+		m.slotLockRelease = release
+	}
 }
 
 // fileProofCache returns the single shared verified-file proof store owned by
@@ -210,6 +274,13 @@ func (m *Manager) fileProofCache() *verifiedFileProofCache {
 		return nil
 	}
 	return &m.verifiedFileProofs
+}
+
+func (m *Manager) mediaCodecHotCache() *mediaCodecHotCache {
+	if m == nil {
+		return nil
+	}
+	return &m.mediaCodecCache
 }
 
 // SeedVerifiedFileProofs records strong file-identity proofs verified by
@@ -399,9 +470,6 @@ func (m *Manager) ensureLlama(ctx context.Context, cfg EngineConfig) (EngineConf
 }
 
 func (m *Manager) ensureLlamaWithDownloader(ctx context.Context, cfg EngineConfig, download func(context.Context, string, EngineKind, string) (string, string, string, error)) (EngineConfig, error) {
-	if m.registry.PendingRebase(EngineLlama, cfg.Version) {
-		return cfg, fmt.Errorf("%w: engine=%s version=%s", ErrEngineRegistryReconciliationRequired, EngineLlama, cfg.Version)
-	}
 	if reason := m.registry.ConflictReason(EngineLlama, cfg.Version); reason != "" {
 		return cfg, fmt.Errorf("%w: engine=%s version=%s reason=%s", ErrEngineRegistryReconciliationRequired, EngineLlama, cfg.Version, reason)
 	}
@@ -465,9 +533,6 @@ func (m *Manager) requireLlamaBinaryDependency(cfg EngineConfig) (EngineConfig, 
 	}
 	if m.registry == nil {
 		return cfg, fmt.Errorf("%w: llama.cpp.package registry unavailable", ErrEngineBinaryDependencyNotReady)
-	}
-	if m.registry.PendingRebase(EngineLlama, cfg.Version) {
-		return cfg, fmt.Errorf("%w: state=reconciliation_required; dependency_family=native-engine-package.llama; dependency_id=llama.cpp.package", ErrEngineRegistryReconciliationRequired)
 	}
 	if reason := m.registry.ConflictReason(EngineLlama, cfg.Version); reason != "" {
 		return cfg, fmt.Errorf("%w: state=conflict; dependency_family=native-engine-package.llama; dependency_id=llama.cpp.package; reason=%s", ErrEngineRegistryReconciliationRequired, reason)
@@ -558,7 +623,7 @@ func (m *Manager) StartEngine(ctx context.Context, cfg EngineConfig) error {
 		defer context.AfterFunc(m.lifetime, cancelStart)()
 	}
 	cfg = m.applySpeechPaths(cfg)
-	cfg.SupervisedRoot = m.baseDir
+	cfg.SupervisedRoot = m.supervisedStateRoot()
 	if cfg.Kind == EngineLlama {
 		var err error
 		cfg, err = m.requireLlamaBinaryDependency(cfg)
@@ -839,6 +904,7 @@ func (m *Manager) StopAllWithin(ctx, forceCtx context.Context) error {
 			if err := m.sweepReleaseArchives(); err != nil && m.logger != nil {
 				m.logger.Warn("shutdown release archive sweep pending", "error", err)
 			}
+			m.releaseSlotUseLock()
 			if m.fixedService {
 				m.mu.RLock()
 				handle := m.privateHandle
@@ -849,9 +915,6 @@ func (m *Manager) StopAllWithin(ctx, forceCtx context.Context) error {
 					} else {
 						if err := m.retirePrivateNativeVersions(); err != nil && m.logger != nil {
 							m.logger.Warn("retired engine cleanup pending", "error", err)
-						}
-						if err := m.reclaimLegacyPrivateEngines(); err != nil && m.logger != nil {
-							m.logger.Warn("legacy private engine cleanup pending", "error", err)
 						}
 					}
 					m.mu.Lock()

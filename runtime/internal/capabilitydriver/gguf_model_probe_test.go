@@ -105,8 +105,8 @@ func demandBindingInput(embedding bool, size int, probe []byte) (Driver, ModelAs
 		driver, recipe, slot = LlamaEmbedDriver{}, LlamaEmbedGGUFRecipeID, EmbeddingGGUFRequirementID
 	}
 	return driver, ModelAssetBindingInput{
-		RecipeID: recipe, Requirement: &runtimev1.LocalCapabilityRequirement{RequirementId: slot},
-		Binding: &runtimev1.ModelAssetExactBinding{RequirementId: slot, ModelAssetId: "fixture", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("b", 64)},
+		RecipeID: recipe, Requirement: &LocalCapabilityRequirement{RequirementId: slot},
+		Binding: &ModelAssetExactBinding{RequirementId: slot, ModelAssetId: "fixture", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("b", 64)},
 		Entry:   ModelAssetFileFact{RelativePath: "model.gguf", SizeBytes: int64(size), FormatProbe: probe},
 	}
 }
@@ -260,9 +260,9 @@ func TestLlamaGGUFBindingAcceptsOnlyItsStructuredContract(t *testing.T) {
 	if _, reason := driver.ProjectModelAssetBinding(input); reason != success {
 		t.Fatal(reason)
 	}
-	input.RecipeID = LlamaGemma412BRecipeID
+	input.RecipeID = "llama.text-generate.retired-recipe.v1"
 	if _, reason := driver.ProjectModelAssetBinding(input); reason == success {
-		t.Fatal("generic GGUF facts reused for unified recipe without re-probing")
+		t.Fatal("generic GGUF facts reused for foreign recipe without re-probing")
 	}
 	input.RecipeID = LlamaGenericGGUFRecipeID
 	input.Binding.EntrySha256 = ""

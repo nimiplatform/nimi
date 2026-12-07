@@ -86,7 +86,7 @@ func (host *SpeechExecutionHost) executeNativeDiarizedFasterWhisper(
 	); err != nil {
 		return localexecution.SpeechTranscriptionResult{}, speechHostError(localexecution.FailureLoad, err)
 	}
-	codecProcessor, err := verifyCapturedMediaCodecProcessor(ctx, mediaCodec)
+	codecProcessor, err := verifyCapturedMediaCodecProcessor(ctx, mediaCodec, host.mediaCodecCache)
 	if err != nil {
 		if ctx != nil && ctx.Err() != nil {
 			return localexecution.SpeechTranscriptionResult{}, host.stopCanceledExecution(ctx.Err(), err)

@@ -51,9 +51,10 @@ type mediaCodecHotCache struct {
 
 const maxMediaCodecHotCacheEntries = 32
 
-var verifiedMediaCodecCache mediaCodecHotCache
-
 func (c *mediaCodecHotCache) getFile(path string) (verifiedEngineFileProof, bool) {
+	if c == nil {
+		return verifiedEngineFileProof{}, false
+	}
 	clean := filepath.Clean(strings.TrimSpace(path))
 	c.mu.RLock()
 	proof, ok := c.fileProofs[clean]
@@ -62,6 +63,9 @@ func (c *mediaCodecHotCache) getFile(path string) (verifiedEngineFileProof, bool
 }
 
 func (c *mediaCodecHotCache) recordFile(path string, identity engineFileIdentity, hash string) {
+	if c == nil {
+		return
+	}
 	clean := filepath.Clean(strings.TrimSpace(path))
 	normalized := strings.ToLower(strings.TrimSpace(hash))
 	if clean == "" || normalized == "" {
@@ -76,6 +80,9 @@ func (c *mediaCodecHotCache) recordFile(path string, identity engineFileIdentity
 }
 
 func (c *mediaCodecHotCache) evictFile(path string) {
+	if c == nil {
+		return
+	}
 	clean := filepath.Clean(strings.TrimSpace(path))
 	c.mu.Lock()
 	delete(c.fileProofs, clean)
@@ -83,6 +90,9 @@ func (c *mediaCodecHotCache) evictFile(path string) {
 }
 
 func (c *mediaCodecHotCache) hasRunProof(root, version string, ffmpegID, ffprobeID engineFileIdentity) bool {
+	if c == nil {
+		return false
+	}
 	clean := filepath.Clean(strings.TrimSpace(root))
 	c.mu.RLock()
 	proof, ok := c.runProofs[clean]
@@ -91,6 +101,9 @@ func (c *mediaCodecHotCache) hasRunProof(root, version string, ffmpegID, ffprobe
 }
 
 func (c *mediaCodecHotCache) recordRunProof(root, version string, ffmpegID, ffprobeID engineFileIdentity) {
+	if c == nil {
+		return
+	}
 	clean := filepath.Clean(strings.TrimSpace(root))
 	if clean == "" {
 		return
@@ -108,6 +121,9 @@ func (c *mediaCodecHotCache) recordRunProof(root, version string, ffmpegID, ffpr
 }
 
 func (c *mediaCodecHotCache) evictRoot(root string) {
+	if c == nil {
+		return
+	}
 	clean := filepath.Clean(strings.TrimSpace(root))
 	prefix := clean + string(filepath.Separator)
 	c.mu.Lock()
@@ -164,21 +180,22 @@ func (m *Manager) ResolveMediaCodecDependency(ctx context.Context) (string, stri
 		return "", "", err
 	}
 	root := filepath.Join(m.depsDir, "media-codec", spec.directory)
-	if _, err := verifyHotMediaCodecStatus(root, spec); err != nil {
+	cache := m.mediaCodecHotCache()
+	if _, err := verifyHotMediaCodecStatus(root, spec, cache); err != nil {
 		return "", "", err
 	}
 	ffmpeg, probe := filepath.Join(root, "bin", "ffmpeg"+spec.suffix), filepath.Join(root, "bin", "ffprobe"+spec.suffix)
 	ffmpegID, ffmpegErr := engineFileIdentityOf(ffmpeg)
 	probeID, probeErr := engineFileIdentityOf(probe)
-	if ffmpegErr == nil && probeErr == nil && verifiedMediaCodecCache.hasRunProof(root, spec.version, ffmpegID, probeID) {
+	if ffmpegErr == nil && probeErr == nil && cache.hasRunProof(root, spec.version, ffmpegID, probeID) {
 		return ffmpeg, probe, nil
 	}
 	if err := videomedia.VerifyCodecRuns(ctx, ffmpeg, probe); err != nil {
-		verifiedMediaCodecCache.evictRoot(root)
+		cache.evictRoot(root)
 		return "", "", err
 	}
 	if ffmpegErr == nil && probeErr == nil {
-		verifiedMediaCodecCache.recordRunProof(root, spec.version, ffmpegID, probeID)
+		cache.recordRunProof(root, spec.version, ffmpegID, probeID)
 	}
 	return ffmpeg, probe, nil
 }
@@ -188,8 +205,8 @@ func (m *Manager) ResolveMediaCodecDependency(ctx context.Context) (string, stri
 // Strong SHA-256 verification runs at install, Check & Sync, or whenever the
 // captured ffmpeg binary has not yet been verified or its canonical file
 // identity (dev/ino or volume/index, size, mtime) changed.
-func verifyCapturedMediaCodecProcessor(ctx context.Context, codec *capabilitydriver.MediaCodecInvocationPlan) (*audiomedia.Processor, error) {
-	return verifyCapturedMediaCodecProcessorWithHasher(ctx, codec, &verifiedMediaCodecCache, hashInvocationContentFileContext)
+func verifyCapturedMediaCodecProcessor(ctx context.Context, codec *capabilitydriver.MediaCodecInvocationPlan, cache *mediaCodecHotCache) (*audiomedia.Processor, error) {
+	return verifyCapturedMediaCodecProcessorWithHasher(ctx, codec, cache, hashInvocationContentFileContext)
 }
 
 func verifyCapturedMediaCodecProcessorWithHasher(
@@ -264,18 +281,19 @@ func (m *Manager) EnsureMediaCodecDependency(ctx context.Context) (MediaCodecDep
 		return MediaCodecDependencyStatus{}, err
 	}
 	target := filepath.Join(m.depsDir, "media-codec", spec.directory)
-	if status, err := mediaCodecStatus(target, spec); err == nil {
+	cache := m.mediaCodecHotCache()
+	if status, err := mediaCodecStatus(target, spec, cache); err == nil {
 		ffmpeg, probe := filepath.Join(target, "bin", "ffmpeg"+spec.suffix), filepath.Join(target, "bin", "ffprobe"+spec.suffix)
 		if err := videomedia.VerifyCodecRuns(ctx, ffmpeg, probe); err == nil {
 			if fID, fErr := engineFileIdentityOf(ffmpeg); fErr == nil {
 				if pID, pErr := engineFileIdentityOf(probe); pErr == nil {
-					verifiedMediaCodecCache.recordRunProof(target, spec.version, fID, pID)
+					cache.recordRunProof(target, spec.version, fID, pID)
 				}
 			}
 			return status, nil
 		}
 	}
-	verifiedMediaCodecCache.evictRoot(target)
+	cache.evictRoot(target)
 	stage, err := os.MkdirTemp(m.depsDir, ".media-codec-*")
 	if err != nil {
 		return MediaCodecDependencyStatus{}, err
@@ -306,7 +324,7 @@ func (m *Manager) EnsureMediaCodecDependency(ctx context.Context) (MediaCodecDep
 	if err := os.WriteFile(filepath.Join(payload, "NOTICE.txt"), []byte(notices), 0644); err != nil {
 		return MediaCodecDependencyStatus{}, err
 	}
-	if _, err := mediaCodecStatus(payload, spec); err != nil {
+	if _, err := mediaCodecStatus(payload, spec, nil); err != nil {
 		return MediaCodecDependencyStatus{}, err
 	}
 	if err := videomedia.VerifyCodecRuns(ctx, filepath.Join(payload, "bin", "ffmpeg"+spec.suffix), filepath.Join(payload, "bin", "ffprobe"+spec.suffix)); err != nil {
@@ -315,7 +333,7 @@ func (m *Manager) EnsureMediaCodecDependency(ctx context.Context) (MediaCodecDep
 	if err := installManagedBinaryPayload(target, payload); err != nil {
 		return MediaCodecDependencyStatus{}, err
 	}
-	status, err := mediaCodecStatus(target, spec)
+	status, err := mediaCodecStatus(target, spec, cache)
 	if err != nil {
 		return MediaCodecDependencyStatus{}, err
 	}
@@ -326,7 +344,7 @@ func (m *Manager) EnsureMediaCodecDependency(ctx context.Context) (MediaCodecDep
 	ffmpeg, probe := filepath.Join(target, "bin", "ffmpeg"+spec.suffix), filepath.Join(target, "bin", "ffprobe"+spec.suffix)
 	if fID, fErr := engineFileIdentityOf(ffmpeg); fErr == nil {
 		if pID, pErr := engineFileIdentityOf(probe); pErr == nil {
-			verifiedMediaCodecCache.recordRunProof(target, spec.version, fID, pID)
+			cache.recordRunProof(target, spec.version, fID, pID)
 		}
 	}
 	return status, nil
@@ -335,26 +353,26 @@ func (m *Manager) EnsureMediaCodecDependency(ctx context.Context) (MediaCodecDep
 // mediaCodecStatus performs strong SHA-256 verification of every managed media
 // codec binary at install, repair, and explicit Check & Sync boundaries,
 // refreshing the hot-path identity cache on success and evicting it on mismatch.
-func mediaCodecStatus(root string, spec mediaCodecSpec) (MediaCodecDependencyStatus, error) {
+func mediaCodecStatus(root string, spec mediaCodecSpec, cache *mediaCodecHotCache) (MediaCodecDependencyStatus, error) {
 	status := MediaCodecDependencyStatus{Version: spec.version, CanonicalRoot: root, Hashes: map[string]string{}}
 	for relative, expected := range spec.hashes {
 		path := filepath.Join(root, filepath.FromSlash(relative))
 		identity, err := engineFileIdentityOf(path)
 		if err != nil {
-			verifiedMediaCodecCache.evictRoot(root)
+			cache.evictRoot(root)
 			return MediaCodecDependencyStatus{}, fmt.Errorf("managed media codec artifact unavailable: %s", relative)
 		}
 		hash, err := sha256File(path)
 		if err != nil || !strings.EqualFold(hash, expected) {
-			verifiedMediaCodecCache.evictRoot(root)
+			cache.evictRoot(root)
 			return MediaCodecDependencyStatus{}, fmt.Errorf("managed media codec artifact identity mismatch: %s", relative)
 		}
 		afterIdentity, err := engineFileIdentityOf(path)
 		if err != nil || afterIdentity != identity {
-			verifiedMediaCodecCache.evictRoot(root)
+			cache.evictRoot(root)
 			return MediaCodecDependencyStatus{}, fmt.Errorf("managed media codec artifact changed during verification: %s", relative)
 		}
-		verifiedMediaCodecCache.recordFile(path, afterIdentity, hash)
+		cache.recordFile(path, afterIdentity, hash)
 		status.VerifiedArtifacts = append(status.VerifiedArtifacts, path)
 		status.Hashes[relative] = hash
 	}
@@ -365,8 +383,8 @@ func mediaCodecStatus(root string, spec mediaCodecSpec) (MediaCodecDependencySta
 // path using canonical path + file identity (dev/ino or volume/index, size,
 // mtime), falling back to strong SHA-256 verification whenever an artifact is
 // uncached or its file identity changed.
-func verifyHotMediaCodecStatus(root string, spec mediaCodecSpec) (MediaCodecDependencyStatus, error) {
-	return verifyHotMediaCodecStatusWithHasher(root, spec, &verifiedMediaCodecCache, sha256File)
+func verifyHotMediaCodecStatus(root string, spec mediaCodecSpec, cache *mediaCodecHotCache) (MediaCodecDependencyStatus, error) {
+	return verifyHotMediaCodecStatusWithHasher(root, spec, cache, sha256File)
 }
 
 func verifyHotMediaCodecStatusWithHasher(

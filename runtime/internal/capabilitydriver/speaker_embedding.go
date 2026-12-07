@@ -6,6 +6,7 @@ import (
 	"io"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"google.golang.org/protobuf/proto"
@@ -14,20 +15,77 @@ import (
 
 // @nimi-authority: rule.nimi.runtime.speaker-representation.sherpa-speaker-encoder
 const (
-	SpeakerEmbedContract                 = "audio.speaker.embed"
-	SherpaSpeakerEmbedImplementationID   = "local.audio.speaker.embed.sherpa-onnx"
-	SherpaSpeakerEmbedDriverID           = "nimi.runtime.driver.sherpa-speaker-encoder"
-	SherpaSpeakerEmbedDriverDialect      = "sherpa-onnx/speaker-embed/v2"
-	SherpaSpeakerEmbedRecipeID           = "sherpa-speaker-encoder.v1"
-	SpeakerEncoderSlot                   = "speaker.encoder"
-	SherpaPackageDependencyFamily        = "native-engine-package.sherpa-onnx"
-	SherpaPackageDependencyID            = "sherpa-onnx.package"
-	SherpaSpeakerEmbedConsumerID         = "sherpa-onnx.speaker-embed.cpu"
-	SherpaSpeakerEmbedPreprocessingID    = "audiomedia-ffmpeg-mono-16k-f32le/v1"
-	SpeakerEncoderProtocol               = "nimi-sherpa-worker/1"
+	SpeakerEmbedContract               = "audio.speaker.embed"
+	SherpaSpeakerEmbedImplementationID = "local.audio.speaker.embed.sherpa-onnx"
+	SherpaSpeakerEmbedDriverID         = "nimi.runtime.driver.sherpa-speaker-encoder"
+	SherpaSpeakerEmbedDriverDialect    = "sherpa-onnx/speaker-embed/v2"
+	SherpaSpeakerEmbedRecipeID         = "sherpa-speaker-encoder.v1"
+	SpeakerEncoderSlot                 = "speaker.encoder"
+	SherpaPackageDependencyFamily      = "native-engine-package.sherpa-onnx"
+	SherpaPackageDependencyID          = "sherpa-onnx.package"
+	SherpaSpeakerEmbedConsumerID       = "sherpa-onnx.speaker-embed.cpu"
+	SherpaSpeakerEmbedPreprocessingID  = "audiomedia-ffmpeg-mono-16k-f32le/v1"
+	SpeakerEncoderProtocol             = "nimi-sherpa-worker/1"
 )
 
 type SherpaSpeakerEmbedDriver struct{}
+
+var (
+	_ CapabilityProfileProjector      = SherpaSpeakerEmbedDriver{}
+	_ RecipeCatalogDriver             = SherpaSpeakerEmbedDriver{}
+	_ ModelAssetStructuredProbeDriver = SherpaSpeakerEmbedDriver{}
+)
+
+func (SherpaSpeakerEmbedDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != SpeakerEmbedContract {
+		return nil
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           SherpaSpeakerEmbedRecipeID,
+		RecipeRevision:     "1",
+		CapabilityContract: capabilityContract,
+		Title:              "Short-audio speaker representation",
+		Identity:           identity,
+		SlotDisplayLabels: map[string]string{
+			SpeakerEncoderSlot: "Speaker representation encoder",
+		},
+	}}
+}
+
+func (SherpaSpeakerEmbedDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != SpeakerEmbedContract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	if recipeID := strings.TrimSpace(ctx.RecipeID); recipeID != "" && recipeID != SherpaSpeakerEmbedRecipeID {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	if len(ctx.PortableConfig.GetFields()) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	maxOne := uint32(1)
+	normalized, err := NormalizeCapabilityProfileSpec(&CapabilityProfileSpec{
+		WireDialect: "sherpa.speaker_embed",
+		InputRoles: []MediaRoleCapabilitySpec{{
+			Role:              MediaInputRoleSource,
+			MediaKind:         MediaKindAudio,
+			MinItems:          1,
+			MaxItems:          &maxOne,
+			AcceptedMIMETypes: []string{"audio/wav", "audio/mpeg", "audio/flac", "audio/ogg"},
+			CarrierMode:       MediaCarrierModeArtifactOnly,
+		}},
+	})
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, SpeakerEncoderSlot) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
 
 func (SherpaSpeakerEmbedDriver) RequiresVideoCodec(string, []string) bool {
 	return true
@@ -36,7 +94,7 @@ func (SherpaSpeakerEmbedDriver) RequiresVideoCodec(string, []string) bool {
 func (SherpaSpeakerEmbedDriver) EffectiveRequestDefaults(string, *structpb.Struct) map[string]string {
 	return nil
 }
-func (driver SherpaSpeakerEmbedDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver SherpaSpeakerEmbedDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return driver.ProjectRecipe(input.RecipeID, input.PortableConfig, input.SupportedFeatures)
 }
 func (SherpaSpeakerEmbedDriver) ImplementationSupportedFeatures(recipeID string) ([]string, runtimev1.LocalCapabilityReason) {
@@ -45,7 +103,7 @@ func (SherpaSpeakerEmbedDriver) ImplementationSupportedFeatures(recipeID string)
 	}
 	return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
-func (SherpaSpeakerEmbedDriver) ProjectRecipe(recipeID string, options *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (SherpaSpeakerEmbedDriver) ProjectRecipe(recipeID string, options *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if recipeID != SherpaSpeakerEmbedRecipeID || len(options.GetFields()) != 0 {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
@@ -53,10 +111,10 @@ func (SherpaSpeakerEmbedDriver) ProjectRecipe(recipeID string, options *structpb
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
 	}
 	constraints, _ := structpb.NewStruct(map[string]any{"format": "onnx", "artifact_role": "speaker_representation_encoder"})
-	return []*runtimev1.LocalCapabilityRequirement{{RequirementId: SpeakerEncoderSlot, DisplayLabel: "Speaker representation encoder", ResourceKind: "auxiliary",
-		Role:                     runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+	return []*LocalCapabilityRequirement{{RequirementId: SpeakerEncoderSlot, DisplayLabel: "Speaker representation encoder", ResourceKind: "auxiliary",
+		Role:                     LocalCapabilityRequirementRoleMain,
 		Presence:                 runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
-		Policy:                   runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE,
+		Policy:                   LocalCapabilityRequirementPolicySubstitutable,
 		CompatibilityConstraints: constraints}}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 func (SherpaSpeakerEmbedDriver) ProbeModelAsset(input ModelAssetFormatProbeInput, source io.ReaderAt, size int64) ([]byte, error) {
@@ -106,7 +164,7 @@ func (driver SherpaSpeakerEmbedDriver) ProjectModelAssetBinding(input ModelAsset
 	projection.EmbeddingDimension = dimension
 	return projection, reason
 }
-func (SherpaSpeakerEmbedDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (SherpaSpeakerEmbedDriver) ValidateBinding(requirement *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if requirement.GetRequirementId() != SpeakerEncoderSlot || binding.GetRequirementId() != SpeakerEncoderSlot {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}
@@ -121,7 +179,7 @@ func (SherpaSpeakerEmbedDriver) ValidateBinding(requirement *runtimev1.LocalCapa
 	}
 	return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
-func (driver SherpaSpeakerEmbedDriver) ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (driver SherpaSpeakerEmbedDriver) ValidateCombination(requirements []*LocalCapabilityRequirement, bindings []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if len(requirements) != 1 || len(bindings) != 1 || len(assets) != 1 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}

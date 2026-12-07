@@ -138,10 +138,10 @@ func (s *Service) catalogReleaseArchiveForPlan(plan *runtimev1.LocalInstallPlanD
 	}, nil
 }
 
-func (s *Service) catalogReleaseArchiveVariant(variantID string) (catalog.ModelEntry, catalog.LocalPlaneVariant, bool) {
+func (s *Service) catalogReleaseArchiveVariant(variantID string) (catalog.LocalModelOffer, catalog.LocalPlaneVariant, bool) {
 	variantID = strings.TrimSpace(variantID)
 	if variantID == "" || s.localProviderCatalog == nil {
-		return catalog.ModelEntry{}, catalog.LocalPlaneVariant{}, false
+		return catalog.LocalModelOffer{}, catalog.LocalPlaneVariant{}, false
 	}
 	for _, row := range s.localProviderCatalog.LocalPlaneModels() {
 		if row.Install == nil || strings.TrimSpace(row.Install.InstallKind) != catalog.LocalInstallKindReleaseArchive {
@@ -153,7 +153,7 @@ func (s *Service) catalogReleaseArchiveVariant(variantID string) (catalog.ModelE
 			}
 		}
 	}
-	return catalog.ModelEntry{}, catalog.LocalPlaneVariant{}, false
+	return catalog.LocalModelOffer{}, catalog.LocalPlaneVariant{}, false
 }
 
 // catalogReleaseArchiveForOffer projects the archive of a verified catalog
@@ -192,7 +192,7 @@ func (s *Service) catalogReleaseArchiveSourceKnown(repo string, revision string)
 	return false
 }
 
-func catalogVariantSource(row catalog.ModelEntry, variant catalog.LocalPlaneVariant) (string, string) {
+func catalogVariantSource(row catalog.LocalModelOffer, variant catalog.LocalPlaneVariant) (string, string) {
 	if repo := strings.TrimSpace(variant.Repo); repo != "" {
 		return repo, strings.TrimSpace(variant.Revision)
 	}

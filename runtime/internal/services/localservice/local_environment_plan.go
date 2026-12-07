@@ -163,7 +163,12 @@ func localEnvironmentTargetForDriver(driver capabilitydriver.Driver, host localE
 		}
 		return "", "", false
 	case capabilitydriver.MiniMaxMusic3AudioCppDriver, capabilitydriver.YuE2AudioCppDriver, capabilitydriver.SheetSage2AudioCppDriver,
-		capabilitydriver.SeedVCAudioCppDriver, capabilitydriver.HTDemucsAudioCppDriver:
+		capabilitydriver.HTDemucsAudioCppDriver:
+		return "local-music-native", audioCppCUDAConsumerID, true
+	case capabilitydriver.SeedVCAudioCppDriver:
+		if strings.EqualFold(strings.TrimSpace(host.OS), "darwin") {
+			return "", "", false
+		}
 		return "local-music-native", audioCppCUDAConsumerID, true
 	case capabilitydriver.VeVo2AudioCppDriver:
 		if host.OS == "darwin" && host.Arch == "arm64" {

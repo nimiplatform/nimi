@@ -1,13 +1,17 @@
 package managedimagebackend
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -904,7 +908,7 @@ func TestBuildStableDiffusionCPPGenerateRequestPreservesExplicitZeroOptions(t *t
 func TestBuildStableDiffusionCPPGenerateRequestUsesNativeCarriersForEditAndImg2Img(t *testing.T) {
 	sourceImage := []byte("source-image")
 	path, payload, err := buildStableDiffusionCPPGenerateRequest(loadModelState{}, imageGenerateState{
-		Mode: ImageRequestModeInstructionEdit, ReferenceImage: sourceImage, PositivePrompt: "make it dusk",
+		Mode: ImageRequestModeInstructionEdit, ReferenceImages: [][]byte{sourceImage}, PositivePrompt: "make it dusk",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -1127,6 +1131,385 @@ func TestStableDiffusionCPPDriverGenerateWithoutLoadFailsClosed(t *testing.T) {
 	_, err := driver.GenerateImage(context.Background(), loadModelState{}, imageGenerateState{}, nil)
 	if err == nil || !strings.Contains(err.Error(), "not loaded") {
 		t.Fatalf("expected generate without load failure, got %v", err)
+	}
+}
+
+func TestServerEndToEndOrderedMultiRefMaskInitAndStrengthReachSDCPPJSONPayload(t *testing.T) {
+	originalPoll := nativeImageJobPollInterval
+	nativeImageJobPollInterval = 5 * time.Millisecond
+	t.Cleanup(func() { nativeImageJobPollInterval = originalPoll })
+
+	cliPath, _ := writeManagedImageExecutableFixtures(t)
+	modelPath, vaePath := writeManagedImageModelFixtures(t)
+	modelsRoot := filepath.Dir(modelPath)
+
+	var (
+		payloadMu       sync.Mutex
+		capturedPayload map[string]any
+	)
+	outputPNG := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3, 4}
+	sdServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/sdcpp/v1/img_gen":
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("decode img_gen payload: %v", err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			payloadMu.Lock()
+			capturedPayload = body
+			payloadMu.Unlock()
+			w.WriteHeader(http.StatusAccepted)
+			_, _ = w.Write([]byte(`{"id":"job_multiref","kind":"img_gen","status":"queued"}`))
+		case "/sdcpp/v1/jobs/job_multiref":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id":     "job_multiref",
+				"kind":   "img_gen",
+				"status": "completed",
+				"result": map[string]any{
+					"output_format": "png",
+					"images": []any{
+						map[string]any{"index": 0, "b64_json": base64.StdEncoding.EncodeToString(outputPNG)},
+					},
+				},
+			})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer sdServer.Close()
+
+	driverAny, err := newStableDiffusionCPPDriver(cliPath, filepath.Dir(cliPath), "")
+	if err != nil {
+		t.Fatalf("newStableDiffusionCPPDriver: %v", err)
+	}
+	driver := driverAny.(*stableDiffusionCPPDriver)
+	commandState := &fakeManagedImageCommandFactoryState{}
+	driver.commandFactory = commandState.factory
+	driver.readinessProbe = func(context.Context, *http.Client, string) error { return nil }
+	// Point the real defaultStableDiffusionCPPGenerateRequester at our httptest sd-server.
+	driver.generateRequester = func(ctx context.Context, _ *http.Client, _ string, loaded loadModelState, req imageGenerateState, onProgress func(imageGenerateProgress) error) ([]byte, error) {
+		return defaultStableDiffusionCPPGenerateRequester(ctx, sdServer.Client(), sdServer.URL, loaded, req, onProgress)
+	}
+
+	srv := &Server{driver: driver}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer func() { _ = listener.Close() }()
+	grpcServer := grpc.NewServer(grpc.UnknownServiceHandler(srv.handleUnknownMethod))
+	defer grpcServer.Stop()
+	go func() { _ = grpcServer.Serve(listener) }()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := LoadModel(ctx, LoadModelRequest{
+		BackendAddress: listener.Addr().String(),
+		Protocol:       ProtocolManagedWrapper,
+		ModelsRoot:     modelsRoot,
+		ModelPath:      modelPath,
+		Components: []ComponentBinding{
+			{OccurrenceID: "vae", Order: 0, Role: "vae", ComponentKind: "vae", EngineSlot: "vae_path", Path: vaePath, Required: true},
+		},
+	}); err != nil {
+		t.Fatalf("LoadModel: %v", err)
+	}
+
+	ref0 := []byte("IMAGE-0-SUBJECT-PORTRAIT")
+	ref1 := []byte("IMAGE-1-OUTFIT-GARMENT")
+	ref2 := []byte("IMAGE-2-POSE-SKELETON")
+	initBytes := []byte("IMAGE-INIT-CANVAS")
+	maskBytes := []byte("IMAGE-MASK-REGION")
+	strength := float32(0.72)
+
+	res, err := GenerateImage(ctx, ImageRequest{
+		BackendAddress:  listener.Addr().String(),
+		Protocol:        ProtocolManagedWrapper,
+		Mode:            ImageRequestModeInstructionEdit,
+		PositivePrompt:  "subject wearing outfit in target pose",
+		NegativePrompt:  "blurry, artifacts",
+		Width:           512,
+		Height:          512,
+		Step:            12,
+		Seed:            42,
+		CFGScale:        2.5,
+		Sampler:         "euler",
+		ReferenceImages: [][]byte{ref0, ref1, ref2},
+		InitImage:       initBytes,
+		MaskImage:       maskBytes,
+		Strength:        &strength,
+	})
+	if err != nil {
+		t.Fatalf("GenerateImage: %v", err)
+	}
+	if !bytes.Equal(res.Payload, outputPNG) {
+		t.Fatalf("result payload mismatch: got %x want %x", res.Payload, outputPNG)
+	}
+
+	payloadMu.Lock()
+	got := capturedPayload
+	payloadMu.Unlock()
+	if got == nil {
+		t.Fatal("sd-server never received /sdcpp/v1/img_gen payload")
+	}
+	rawRefs, ok := got["ref_images"].([]any)
+	if !ok || len(rawRefs) != 3 {
+		t.Fatalf("ref_images = %#v, want 3 ordered entries", got["ref_images"])
+	}
+	wantRefs := []string{
+		base64.StdEncoding.EncodeToString(ref0),
+		base64.StdEncoding.EncodeToString(ref1),
+		base64.StdEncoding.EncodeToString(ref2),
+	}
+	for i, want := range wantRefs {
+		if rawRefs[i] != want {
+			t.Fatalf("ref_images[%d] = %v, want %q", i, rawRefs[i], want)
+		}
+	}
+	if got["init_image"] != base64.StdEncoding.EncodeToString(initBytes) {
+		t.Fatalf("init_image = %v, want %q", got["init_image"], base64.StdEncoding.EncodeToString(initBytes))
+	}
+	if got["mask_image"] != base64.StdEncoding.EncodeToString(maskBytes) {
+		t.Fatalf("mask_image = %v, want %q", got["mask_image"], base64.StdEncoding.EncodeToString(maskBytes))
+	}
+	if gotStrength, ok := got["strength"].(float64); !ok || math.Abs(gotStrength-0.72) > 1e-4 {
+		t.Fatalf("strength = %#v, want ~0.72", got["strength"])
+	}
+	if got["negative_prompt"] != "blurry, artifacts" {
+		t.Fatalf("negative_prompt = %#v", got["negative_prompt"])
+	}
+	if _, leaked := got["control_image"]; leaked {
+		t.Fatalf("unexpected control_image leaked into multi-ref payload: %#v", got)
+	}
+}
+
+func TestBuildStableDiffusionCPPGenerateRequestRejectsUnencodableCombinations(t *testing.T) {
+	loadedWithCN := loadModelState{
+		Options: managedImageOptions{
+			Checkpoint: true,
+			Components: []managedImageComponent{{OccurrenceID: "cn", EngineSlot: "control_net_path", Path: "control.safetensors"}},
+		},
+	}
+	badHigh := float32(1.01)
+	badLow := float32(-0.01)
+	badNaN := float32(math.NaN())
+	validStrength := float32(0.5)
+
+	cases := []struct {
+		name   string
+		loaded loadModelState
+		req    imageGenerateState
+		want   string
+	}{
+		{
+			name:   "multiple control images cannot be silently dropped",
+			loaded: loadedWithCN,
+			req: imageGenerateState{
+				Mode:            ImageRequestModeControl,
+				ControlImages:   [][]byte{[]byte("c0"), []byte("c1")},
+				ControlType:     "canny",
+				ControlStrength: 1,
+			},
+			want: "at most one control_image",
+		},
+		{
+			name:   "control image without loaded controlnet component",
+			loaded: loadModelState{},
+			req: imageGenerateState{
+				Mode:            ImageRequestModeControl,
+				ControlImages:   [][]byte{[]byte("c0")},
+				ControlType:     "canny",
+				ControlStrength: 1,
+			},
+			want: "control_net_path",
+		},
+		{
+			name:   "mask_image without base ref or init image",
+			loaded: loadedWithCN,
+			req: imageGenerateState{
+				Mode:            ImageRequestModeControl,
+				ControlImages:   [][]byte{[]byte("c0")},
+				ControlType:     "canny",
+				ControlStrength: 1,
+				MaskImage:       []byte("mask"),
+			},
+			want: "mask_image requires",
+		},
+		{
+			name:   "strength without base ref or init image",
+			loaded: loadedWithCN,
+			req: imageGenerateState{
+				Mode:            ImageRequestModeControl,
+				ControlImages:   [][]byte{[]byte("c0")},
+				ControlType:     "canny",
+				ControlStrength: 1,
+				Strength:        &validStrength,
+			},
+			want: "strength requires",
+		},
+		{
+			name:   "strength above 1",
+			loaded: loadModelState{},
+			req: imageGenerateState{
+				Mode:            ImageRequestModeInstructionEdit,
+				ReferenceImages: [][]byte{[]byte("ref")},
+				Strength:        &badHigh,
+			},
+			want: "strength must be finite",
+		},
+		{
+			name:   "strength below 0",
+			loaded: loadModelState{},
+			req: imageGenerateState{
+				Mode:            ImageRequestModeInstructionEdit,
+				ReferenceImages: [][]byte{[]byte("ref")},
+				Strength:        &badLow,
+			},
+			want: "strength must be finite",
+		},
+		{
+			name:   "strength NaN",
+			loaded: loadModelState{},
+			req: imageGenerateState{
+				Mode:            ImageRequestModeInstructionEdit,
+				ReferenceImages: [][]byte{[]byte("ref")},
+				Strength:        &badNaN,
+			},
+			want: "strength must be finite",
+		},
+		{
+			name:   "empty entry inside reference_images",
+			loaded: loadModelState{},
+			req: imageGenerateState{
+				Mode:            ImageRequestModeInstructionEdit,
+				ReferenceImages: [][]byte{[]byte("ref0"), {}},
+			},
+			want: "reference_images[1] is empty",
+		},
+		{
+			name:   "conflicting src path and init_image bytes",
+			loaded: loadModelState{},
+			req: imageGenerateState{
+				Mode:      ImageRequestModeImageToImage,
+				Src:       "/tmp/a.png",
+				InitImage: []byte("init"),
+			},
+			want: "both src path and init_image bytes",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, err := buildStableDiffusionCPPGenerateRequest(tc.loaded, tc.req)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want substring %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestStableDiffusionCPPExpandedManagedSlotTableAndPathBoundaries(t *testing.T) {
+	root := t.TempDir()
+	modelPath := filepath.Join(root, "model.gguf")
+	if err := os.WriteFile(modelPath, []byte("main"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loraDir := filepath.Join(root, "loras")
+	if err := os.MkdirAll(loraDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	slots := []struct {
+		slot string
+		flag string
+		path string
+	}{
+		{"clip_g_path", "--clip_g", filepath.Join(root, "clip_g.safetensors")},
+		{"clip_vision_path", "--clip_vision", filepath.Join(root, "clip_vision.safetensors")},
+		{"llm_vision_path", "--llm_vision", filepath.Join(root, "mmproj.gguf")},
+		{"taesd_path", "--taesd", filepath.Join(root, "taesd.safetensors")},
+		{"high_noise_diffusion_model", "--high-noise-diffusion-model", filepath.Join(root, "high_noise.gguf")},
+		{"photo_maker_path", "--photo-maker", filepath.Join(root, "photomaker.bin")},
+		{"lora_model_dir", "--lora-model-dir", loraDir},
+	}
+	components := make([]managedImageComponent, 0, len(slots))
+	for i, entry := range slots {
+		if entry.slot != "lora_model_dir" {
+			if err := os.WriteFile(entry.path, []byte("weights"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		components = append(components, managedImageComponent{
+			OccurrenceID: fmt.Sprintf("occ-%d", i),
+			Order:        int32(i),
+			Role:         entry.slot,
+			EngineSlot:   entry.slot,
+			Path:         entry.path,
+		})
+	}
+	state := loadModelState{
+		ModelsRoot: root,
+		ModelPath:  modelPath,
+		Options:    managedImageOptions{Components: components},
+	}
+	if err := validateManagedImageLoadState(state); err != nil {
+		t.Fatalf("validateManagedImageLoadState(expanded slots): %v", err)
+	}
+	args, err := stableDiffusionCPPResidentStartupArgs(stableDiffusionCPPResidentConfig{
+		ModelPath:  modelPath,
+		Components: components,
+	}, 8188)
+	if err != nil {
+		t.Fatalf("startup args: %v", err)
+	}
+	joined := strings.Join(args, " ")
+	for _, entry := range slots {
+		want := entry.flag + " " + entry.path
+		if !strings.Contains(joined, want) {
+			t.Fatalf("startup args %q missing %q", joined, want)
+		}
+	}
+
+	// File slot must reject a directory; directory slot (lora_model_dir) must reject a regular file.
+	if err := validateManagedImageLoadState(loadModelState{
+		ModelsRoot: root,
+		ModelPath:  modelPath,
+		Options: managedImageOptions{
+			Components: []managedImageComponent{{OccurrenceID: "bad-dir", Role: "vae", EngineSlot: "vae_path", Path: loraDir}},
+		},
+	}); err == nil || !strings.Contains(err.Error(), "requires a regular file") {
+		t.Fatalf("file slot admitted directory: %v", err)
+	}
+	if err := validateManagedImageLoadState(loadModelState{
+		ModelsRoot: root,
+		ModelPath:  modelPath,
+		Options: managedImageOptions{
+			Components: []managedImageComponent{{OccurrenceID: "bad-file", Role: "lora", EngineSlot: "lora_model_dir", Path: modelPath}},
+		},
+	}); err == nil || !strings.Contains(err.Error(), "requires a directory") {
+		t.Fatalf("lora_model_dir slot admitted regular file: %v", err)
+	}
+
+	// Paths escaping ModelsRoot or starting with '-' (flag injection) must fail closed.
+	outsideDir := t.TempDir()
+	outsideFile := filepath.Join(outsideDir, "user_unverified.safetensors")
+	if err := os.WriteFile(outsideFile, []byte("unverified"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := validateManagedImageLoadState(loadModelState{
+		ModelsRoot: root,
+		ModelPath:  modelPath,
+		Options: managedImageOptions{
+			Components: []managedImageComponent{{OccurrenceID: "escape", Role: "vae", EngineSlot: "vae_path", Path: outsideFile}},
+		},
+	}); err == nil || !strings.Contains(err.Error(), "escapes managed root") {
+		t.Fatalf("arbitrary path outside ModelsRoot admitted: %v", err)
+	}
+	if _, err := normalizeStableDiffusionCPPComponents([]managedImageComponent{
+		{OccurrenceID: "flag", Role: "vae", EngineSlot: "vae_path", Path: "--inject-flag"},
+	}); err == nil || !strings.Contains(err.Error(), "must not begin with '-'") {
+		t.Fatalf("leading-dash flag injection path admitted: %v", err)
 	}
 }
 

@@ -21,7 +21,7 @@ func TestHyperSwapRejectsSameWidthWrongContentAndUnreviewedGraph(t *testing.T) {
 	req := requirements[2]
 	data, _ := json.Marshal(hyperSwapTestGraph())
 	customSHA := "1111111111111111111111111111111111111111111111111111111111111111"
-	b := &runtimev1.ModelAssetExactBinding{RequirementId: FaceSwapperSlot, ModelAssetId: "model", VerifiedContentId: "sha256:" + customSHA, EntrySha256: customSHA}
+	b := &ModelAssetExactBinding{RequirementId: FaceSwapperSlot, ModelAssetId: "model", VerifiedContentId: "sha256:" + customSHA, EntrySha256: customSHA}
 	a := ModelAssetDescriptor{ModelAssetID: "model", VerifiedContentID: "sha256:" + customSHA, EntrySHA256: customSHA, Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_VISION, Family: "hyperswap-1a", ArtifactRoles: []string{FaceSwapperSlot}, FormatProbe: data}
 	if d.ValidateBinding(req, b, a) != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		t.Fatal("structurally valid HyperSwap swapper rejected")
@@ -77,7 +77,7 @@ func TestHyperSwapCapturedPlanRequiresCompleteExactGroupAndProfile(t *testing.T)
 func TestHyperSwapMacProjectionDoesNotAdmitOtherFaceBackends(t *testing.T) {
 	for _, platform := range []string{"windows/amd64", "darwin/arm64"} {
 		for _, recipe := range []string{HyperSwapImageRecipeID, HyperSwapVideoRecipeID} {
-			var requirements []*runtimev1.LocalCapabilityRequirement
+			var requirements []*LocalCapabilityRequirement
 			var reason runtimev1.LocalCapabilityReason
 			if recipe == HyperSwapImageRecipeID {
 				requirements, reason = (HyperSwapImageDriver{}).ProjectRecipeForHost(recipe, nil, nil, platform)

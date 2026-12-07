@@ -21,7 +21,7 @@ import (
 type ExactBinding struct {
 	EmbeddingInputProtocol string
 	RequirementID          string
-	RequirementRole        runtimev1.LocalCapabilityRequirementRole
+	RequirementRole        capabilitydriver.LocalCapabilityRequirementRole
 	OccurrenceOrdinal      uint32
 	DisplayLabel           string
 	ModelAssetID           string
@@ -72,7 +72,7 @@ type SelectedLocalExecution struct {
 	// ModelContextWindowTokens is the exact bound model's authored capacity.
 	// Zero means the verified model does not expose a usable capacity fact.
 	ModelContextWindowTokens        uint64
-	Requirements                    []*runtimev1.LocalCapabilityRequirement
+	Requirements                    []*capabilitydriver.LocalCapabilityRequirement
 	ExactBindings                   []ExactBinding
 	ExactDependencySources          []ExactDependencySource
 	ImplementationSupportedFeatures []string
@@ -92,6 +92,10 @@ type LoadoutOption struct {
 	LoadoutID                       string
 	DisplayName                     string
 	CapabilityContract              string
+	RecipeID                        string
+	PortableConfig                  *structpb.Struct
+	PlatformTuple                   string
+	Bindings                        []capabilitydriver.ProfileBindingFacts
 	Implementation                  *runtimev1.CapabilityImplementationIdentity
 	ImplementationSupportedFeatures []string
 	ConfiguredFeatures              []string

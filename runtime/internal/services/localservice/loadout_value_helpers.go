@@ -5,9 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
-	"google.golang.org/protobuf/proto"
 )
 
 func normalizeVerifiedContentID(value string) string {
@@ -45,44 +43,20 @@ func normalizeStableStringSet(values []string) []string {
 	return result
 }
 
-func cloneLocalCapabilityRequirements(inputs []*runtimev1.LocalCapabilityRequirement) []*runtimev1.LocalCapabilityRequirement {
-	result := make([]*runtimev1.LocalCapabilityRequirement, 0, len(inputs))
-	for _, input := range inputs {
-		if input == nil {
-			continue
-		}
-		cloned, _ := proto.Clone(input).(*runtimev1.LocalCapabilityRequirement)
-		result = append(result, cloned)
-	}
-	return result
+func cloneLocalCapabilityRequirements(inputs []*capabilitydriver.LocalCapabilityRequirement) []*capabilitydriver.LocalCapabilityRequirement {
+	return capabilitydriver.CloneLocalCapabilityRequirements(inputs)
 }
 
-func cloneLocalCapabilityRequirement(input *runtimev1.LocalCapabilityRequirement) *runtimev1.LocalCapabilityRequirement {
-	if input == nil {
-		return nil
-	}
-	cloned, _ := proto.Clone(input).(*runtimev1.LocalCapabilityRequirement)
-	return cloned
+func cloneLocalCapabilityRequirement(input *capabilitydriver.LocalCapabilityRequirement) *capabilitydriver.LocalCapabilityRequirement {
+	return input.Clone()
 }
 
-func cloneModelAssetExactBindings(inputs []*runtimev1.ModelAssetExactBinding) []*runtimev1.ModelAssetExactBinding {
-	result := make([]*runtimev1.ModelAssetExactBinding, 0, len(inputs))
-	for _, input := range inputs {
-		if input == nil {
-			continue
-		}
-		cloned, _ := proto.Clone(input).(*runtimev1.ModelAssetExactBinding)
-		result = append(result, cloned)
-	}
-	return result
+func cloneModelAssetExactBindings(inputs []*capabilitydriver.ModelAssetExactBinding) []*capabilitydriver.ModelAssetExactBinding {
+	return capabilitydriver.CloneModelAssetExactBindings(inputs)
 }
 
-func cloneModelAssetExactBinding(input *runtimev1.ModelAssetExactBinding) *runtimev1.ModelAssetExactBinding {
-	if input == nil {
-		return nil
-	}
-	cloned, _ := proto.Clone(input).(*runtimev1.ModelAssetExactBinding)
-	return cloned
+func cloneModelAssetExactBinding(input *capabilitydriver.ModelAssetExactBinding) *capabilitydriver.ModelAssetExactBinding {
+	return input.Clone()
 }
 
 func cloneCapabilityDriverModelAssetDescriptor(input capabilitydriver.ModelAssetDescriptor) capabilitydriver.ModelAssetDescriptor {

@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -63,12 +62,17 @@ func TestSheetSage2NativeExecutionIntegration(t *testing.T) {
 	engineRoot := filepath.Join(root, "engine", "audio-v0.9.6-bin-windows-x64-cuda13.3")
 	input := capabilitydriver.MusicTranscriptionInvocationInput{LoadoutID: "isolated-sheetsage2-verification", RecipeID: capabilitydriver.SheetSage2RecipeID,
 		SourcePath: stagedSource, StagingDir: output, SourceInfo: &runtimev1.LocalAppAudioInfo{SampleRateHz: facts.SampleRateHz, Channels: uint32(facts.Channels), FrameCount: facts.FrameCount, DurationMs: int64(facts.DurationMilliseconds())},
-		Request: &runtimev1.MusicTranscribeScenarioSpec{SourceAudio: &runtimev1.MusicAudioInput{ArtifactId: "isolated-source"},
+		Request: &runtimev1.MusicTranscribeScenarioSpec{
+			Inputs: []*runtimev1.MediaInputItem{{
+				Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+				MediaKind: runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+				Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "isolated-source"}},
+			}},
 			RequestedFormats: []runtimev1.MusicTranscriptionFormat{runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_ABC, runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_TIMELINE},
 			RequestedParts:   []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_LEAD_SHEET}},
 		ExactBindings: []capabilitydriver.InvocationExactBinding{{RequirementID: capabilitydriver.SheetSage2RequirementID, ModelAssetID: "fixed-sheetsage2-original",
 			BundleDir: modelRoot, AbsolutePath: filepath.Join(modelRoot, "sheetsage2-orig.gguf"), DeclaredFiles: []string{"sheetsage2-orig.gguf"},
-			VerifiedContentID: capabilitydriver.SheetSage2VerifiedContentID, EntrySHA256: strings.TrimPrefix(capabilitydriver.SheetSage2VerifiedContentID, "sha256:")}},
+			VerifiedContentID: "sha256:5555555555555555555555555555555555555555555555555555555555555555", EntrySHA256: "5555555555555555555555555555555555555555555555555555555555555555"}},
 		Package: capabilitydriver.AudioCppRuntimePackageInput{AudioCppVersion: "0.9.6", AudioCppPackageID: capabilitydriver.AudioCppWindowsCUDA13PackageID,
 			AudioCppSelectedSourceRecordID: "isolated-v0.9.6-04a37f2", AudioCppRoot: engineRoot, AudioCppExecutablePath: filepath.Join(engineRoot, "audiocpp_cli.exe"),
 			CUDA13DependencyID: capabilitydriver.AudioCppCUDA13RuntimeDependencyID, CUDA13SelectedSourceRecordID: "isolated-v0.9.6-cuda13.3",

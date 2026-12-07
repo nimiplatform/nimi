@@ -110,3 +110,27 @@ func TestTransformerAnnotationProfileOwnsWindowsCPUContract(t *testing.T) {
 		}
 	}
 }
+
+func TestSpacyTextAnnotationRemovesConfigSHAPinsAndExact380Pin(t *testing.T) {
+	for _, legacyPin := range []string{
+		"ec6d73663a9a137377402267eaff233e24aa06ed5079af80caf01566e56e858e", // pragma: allowlist secret -- retired public spaCy config SHA256
+		"f32a73529de2ce52c167e4b12479a904c4559dd03942e1359623a0de5eeb097f", // pragma: allowlist secret -- retired public spaCy config SHA256
+		"5443fc0518bcd3dbcf52e8c2fc21348e3e88ff99276d5e85e945cced174d6000", // pragma: allowlist secret -- retired public spaCy config SHA256
+		"24b1b17065a74a6a3f999dd9c722f5532dc6bb5994b6a7ba5aa4f2ce09d434cc", // pragma: allowlist secret -- retired public spaCy config SHA256
+		`!= "3.8.0"`,
+	} {
+		if strings.Contains(textAnnotationScript, legacyPin) {
+			t.Fatalf("spacy_text_annotation.py still contains hardcoded SHA or exact 3.8.0 pin %q", legacyPin)
+		}
+	}
+	for _, requiredCheck := range []string{
+		"is_supported_spacy_version",
+		"validate_model_structure",
+		"spacy-curated-transformers.",
+		"curated_transformer",
+	} {
+		if !strings.Contains(textAnnotationScript, requiredCheck) {
+			t.Fatalf("spacy_text_annotation.py lost structural validation marker %q", requiredCheck)
+		}
+	}
+}

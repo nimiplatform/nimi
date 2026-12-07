@@ -16,8 +16,14 @@ import (
 func TestUnifiedSDXLUsesRequiredCheckpointAndConditionalControlNet(t *testing.T) {
 	driver := StableDiffusionImageDriver{}
 	features, reason := driver.ImplementationSupportedFeatures(StableDiffusionSDXLRecipeID)
-	if reason != success || len(features) != 1 || features[0] != "input.image" {
+	if reason != success || len(features) != 2 || features[0] != "input.image" || features[1] != "input.mask" {
 		t.Fatalf("SDXL implementation features = %v reason=%v", features, reason)
+	}
+	for _, maskRecipe := range []string{"sdxl", "flux3-klein", "qwen-image-edit-2511", "minimax-h3-image"} {
+		mf, mr := driver.ImplementationSupportedFeatures(maskRecipe)
+		if mr != success || !contains(mf, "input.mask") {
+			t.Fatalf("recipe %q features = %v reason=%v; expected input.mask", maskRecipe, mf, mr)
+		}
 	}
 	requirements, reason := driver.ProjectRecipe(StableDiffusionSDXLRecipeID, nil, features)
 	if reason != success || len(requirements) != 2 ||
@@ -47,12 +53,12 @@ func TestUnifiedSDXLUsesRequiredCheckpointAndConditionalControlNet(t *testing.T)
 		Family: StableDiffusionSDXLRecipeID, ArtifactRoles: []string{"diffusion_model"},
 		VerifiedContentID: "sha256:" + mainSHA, EntrySHA256: mainSHA, FormatProbe: mainProbe,
 	}
-	mainBinding := &runtimev1.ModelAssetExactBinding{
+	mainBinding := &ModelAssetExactBinding{
 		RequirementId: StableDiffusionMainRequirementID, ModelAssetId: mainAsset.ModelAssetID,
 		VerifiedContentId: mainAsset.VerifiedContentID, EntrySha256: mainAsset.EntrySHA256,
 	}
 	// Single-file SDXL combination (no ControlNet bound) must validate cleanly.
-	if combReason := driver.ValidateCombination(requirements, []*runtimev1.ModelAssetExactBinding{mainBinding}, []ModelAssetDescriptor{mainAsset}); combReason != success {
+	if combReason := driver.ValidateCombination(requirements, []*ModelAssetExactBinding{mainBinding}, []ModelAssetDescriptor{mainAsset}); combReason != success {
 		t.Fatalf("single-file SDXL ValidateCombination = %v", combReason)
 	}
 
@@ -72,11 +78,11 @@ func TestUnifiedSDXLUsesRequiredCheckpointAndConditionalControlNet(t *testing.T)
 		Family:            "sdxl-controlnet-union-promax",
 		VerifiedContentID: "sha256:" + cnSHA, EntrySHA256: cnSHA, FormatProbe: controlProbe,
 	}
-	cnBinding := &runtimev1.ModelAssetExactBinding{
+	cnBinding := &ModelAssetExactBinding{
 		RequirementId: StableDiffusionControlNetRequirementID, ModelAssetId: cnAsset.ModelAssetID,
 		VerifiedContentId: cnAsset.VerifiedContentID, EntrySha256: cnAsset.EntrySHA256,
 	}
-	if combReason := driver.ValidateCombination(requirements, []*runtimev1.ModelAssetExactBinding{mainBinding, cnBinding}, []ModelAssetDescriptor{mainAsset, cnAsset}); combReason != success {
+	if combReason := driver.ValidateCombination(requirements, []*ModelAssetExactBinding{mainBinding, cnBinding}, []ModelAssetDescriptor{mainAsset, cnAsset}); combReason != success {
 		t.Fatalf("SDXL + ControlNet ValidateCombination = %v", combReason)
 	}
 
@@ -136,7 +142,7 @@ func TestUnifiedSDXLPlansSingleFileTextToImageAndConditionalControlMap(t *testin
 	// 3. ControlNet bound + typed control map -> control-image plan.
 	request := &runtimev1.ImageGenerateScenarioSpec{
 		Prompt: "A yellow cup", Size: "64x64",
-		ControlImage: &runtimev1.ImageControlInput{Type: runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_CANNY},
+		Inputs: []*runtimev1.MediaInputItem{testImageControlArtifact("owned-map", runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_CANNY)},
 	}
 	input := ImageInvocationInput{
 		RecipeID:          StableDiffusionSDXLRecipeID,
@@ -163,7 +169,7 @@ func TestUnifiedSDXLPlansSingleFileTextToImageAndConditionalControlMap(t *testin
 	}
 
 	// 4. Rejects mask, ordinary reference image (even with ControlNet bound), and control_image without ControlNet.
-	request.MaskArtifactId = "mask"
+	request.Inputs = append(request.Inputs, testImageMaskArtifact("mask"))
 	if _, err := driver.PlanImageInvocation(input); err == nil {
 		t.Fatal("mask was silently accepted")
 	}
@@ -171,7 +177,7 @@ func TestUnifiedSDXLPlansSingleFileTextToImageAndConditionalControlMap(t *testin
 		RecipeID:          StableDiffusionSDXLRecipeID,
 		SupportedFeatures: []string{"input.image"},
 		ExactBindings:     []InvocationExactBinding{mainBinding, cnBinding},
-		Request:           &runtimev1.ImageGenerateScenarioSpec{Prompt: "edit", Size: "64x64", ReferenceImageArtifactId: "ref-1"},
+		Request:           &runtimev1.ImageGenerateScenarioSpec{Prompt: "edit", Size: "64x64", Inputs: []*runtimev1.MediaInputItem{testImageArtifactRef("ref-1")}},
 		Inputs:            []ImageResolvedInput{{Role: ImageResolvedInputRoleSource, SourceIdentity: "ref-1", ImageBytes: source.Bytes()}},
 	}); err == nil {
 		t.Fatal("SDXL admitted ordinary reference image")
@@ -182,7 +188,7 @@ func TestUnifiedSDXLPlansSingleFileTextToImageAndConditionalControlMap(t *testin
 		ExactBindings:     []InvocationExactBinding{mainBinding},
 		Request: &runtimev1.ImageGenerateScenarioSpec{
 			Prompt: "control without slot", Size: "64x64",
-			ControlImage: &runtimev1.ImageControlInput{Type: runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_CANNY},
+			Inputs: []*runtimev1.MediaInputItem{testImageControlArtifact("owned-map", runtimev1.ImageControlType_IMAGE_CONTROL_TYPE_CANNY)},
 		},
 		Inputs: []ImageResolvedInput{{Role: ImageResolvedInputRoleControl, SourceIdentity: "owned-map", ImageBytes: source.Bytes()}},
 	}); err == nil {

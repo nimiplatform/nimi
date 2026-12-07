@@ -46,7 +46,7 @@ func layaBindingInput(t *testing.T, prefix string, mutate func(map[string][]byte
 	}
 	input := ModelAssetBindingInput{
 		RecipeID: LayaTypedDecisionsRecipeID, Requirement: requirements[0],
-		Binding: &runtimev1.ModelAssetExactBinding{RequirementId: LayaModelSlot, ModelAssetId: "asset-laya", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("b", 64)},
+		Binding: &ModelAssetExactBinding{RequirementId: LayaModelSlot, ModelAssetId: "asset-laya", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("b", 64)},
 	}
 	for name, content := range files {
 		fact := ModelAssetFileFact{RelativePath: prefix + name, SizeBytes: int64(len(content)), FormatProbe: content}
@@ -194,7 +194,7 @@ func TestLayaAdmitsInstalledUpstreamCheckpoints(t *testing.T) {
 	for _, root := range roots {
 		input := ModelAssetBindingInput{
 			RecipeID: LayaTypedDecisionsRecipeID, Requirement: requirements[0],
-			Binding: &runtimev1.ModelAssetExactBinding{RequirementId: LayaModelSlot, ModelAssetId: "asset", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("b", 64)},
+			Binding: &ModelAssetExactBinding{RequirementId: LayaModelSlot, ModelAssetId: "asset", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("b", 64)},
 		}
 		for _, name := range []string{"rl_agent_config.json", "model.safetensors", "encoder/config.json", "tokenizer/tokenizer.json", "tokenizer/tokenizer_config.json"} {
 			relative := "ckpt/" + name

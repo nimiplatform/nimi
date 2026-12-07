@@ -13,9 +13,15 @@ func seedVCInvocationFixture(t *testing.T) VoiceConvertInvocationInput {
 	t.Helper()
 	root := t.TempDir()
 	return VoiceConvertInvocationInput{RecipeID: SeedVCRecipeID, Package: nativeAudioCppPackageForTest(root),
-		ExactBindings: []InvocationExactBinding{{RequirementID: SeedVCRequirementID, ModelAssetID: "seed", VerifiedContentID: SeedVCVerifiedContentID, EntrySHA256: SeedVCEntrySHA, BundleDir: root, AbsolutePath: filepath.Join(root, "astral", "bsq2048.safetensors"), DeclaredFiles: append([]string(nil), seedVCDeclaredFiles()...)}},
-		Request:       &runtimev1.AudioVoiceConvertScenarioSpec{SourceKind: runtimev1.VoiceConvertSourceKind_VOICE_CONVERT_SOURCE_KIND_SINGING, SourceVocal: &runtimev1.MusicAudioInput{ArtifactId: "source"}, TargetVoice: &runtimev1.VoiceConvertTargetVoice{Target: &runtimev1.VoiceConvertTargetVoice_ReferenceAudio{ReferenceAudio: &runtimev1.MusicAudioInput{ArtifactId: "reference"}}}},
-		SourceInfo:    &runtimev1.LocalAppAudioInfo{SampleRateHz: 44100, Channels: 1, FrameCount: 418950}, TargetInfo: &runtimev1.LocalAppAudioInfo{SampleRateHz: 44100, Channels: 1, FrameCount: 352800}, StagingDir: root, SourcePath: filepath.Join(root, "source.wav"), TargetPath: filepath.Join(root, "target.wav")}
+		ExactBindings: []InvocationExactBinding{{RequirementID: SeedVCRequirementID, ModelAssetID: "seed", VerifiedContentID: "sha256:3333333333333333333333333333333333333333333333333333333333333333", EntrySHA256: "sha256:4444444444444444444444444444444444444444444444444444444444444444", BundleDir: root, AbsolutePath: filepath.Join(root, "astral", "bsq2048.safetensors"), DeclaredFiles: append([]string(nil), seedVCDeclaredFiles()...)}},
+		Request: &runtimev1.AudioVoiceConvertScenarioSpec{
+			SourceKind: runtimev1.VoiceConvertSourceKind_VOICE_CONVERT_SOURCE_KIND_SINGING,
+			Inputs: []*runtimev1.MediaInputItem{
+				{Role: runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE, MediaKind: runtimev1.MediaKind_MEDIA_KIND_AUDIO, Ref: &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "source"}}},
+				{Role: runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, MediaKind: runtimev1.MediaKind_MEDIA_KIND_AUDIO, Ref: &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "reference"}}},
+			},
+		},
+		SourceInfo: &runtimev1.LocalAppAudioInfo{SampleRateHz: 44100, Channels: 1, FrameCount: 418950}, TargetInfo: &runtimev1.LocalAppAudioInfo{SampleRateHz: 44100, Channels: 1, FrameCount: 352800}, StagingDir: root, SourcePath: filepath.Join(root, "source.wav"), TargetPath: filepath.Join(root, "target.wav")}
 }
 
 func TestSeedVCSingingPlanPreservesKeyAndMapsExplicitShift(t *testing.T) {
@@ -51,8 +57,8 @@ func TestSeedVCSingingPlanPreservesKeyAndMapsExplicitShift(t *testing.T) {
 		if plan.expectedSampleRate != 44100 || plan.expectedChannels != 1 || plan.expectedBitsPerSample != 32 {
 			t.Fatal("wrong native output format")
 		}
-		input.Request.SourceVocal.ArtifactId = "changed"
-		if plan.VoiceConvertRequest().GetSourceVocal().GetArtifactId() != "source" {
+		VoiceConvertSourceInput(input.Request).Ref.Source = &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "changed"}
+		if VoiceConvertSourceInput(plan.VoiceConvertRequest()).GetRef().GetArtifactId() != "source" {
 			t.Fatal("captured source changed")
 		}
 	}
@@ -66,8 +72,13 @@ func TestSeedVCRejectsMissingOtherRouteWeightsAndOversizedReference(t *testing.T
 	}
 	input = seedVCInvocationFixture(t)
 	input.ExactBindings[0].VerifiedContentID = "sha256:" + strings.Repeat("a", 64)
+	if _, err := (SeedVCAudioCppDriver{}).PlanVoiceConvertInvocation(input); err != nil {
+		t.Fatalf("custom verified bundle without sample SHA lock was rejected: %v", err)
+	}
+	input = seedVCInvocationFixture(t)
+	input.ExactBindings[0].VerifiedContentID = ""
 	if _, err := (SeedVCAudioCppDriver{}).PlanVoiceConvertInvocation(input); err == nil {
-		t.Fatal("different bundle admitted")
+		t.Fatal("empty verified content id admitted")
 	}
 	input = seedVCInvocationFixture(t)
 	input.TargetInfo.FrameCount = 25*44100 + 1
@@ -114,7 +125,7 @@ func TestSeedVCActualImportedCompleteBundle(t *testing.T) {
 			entry = fact
 		}
 	}
-	input := ModelAssetBindingInput{RecipeID: SeedVCRecipeID, Requirement: r[0], Binding: &runtimev1.ModelAssetExactBinding{RequirementId: SeedVCRequirementID, ModelAssetId: "seed", VerifiedContentId: SeedVCVerifiedContentID, EntrySha256: SeedVCEntrySHA}, Entry: entry, Files: facts}
+	input := ModelAssetBindingInput{RecipeID: SeedVCRecipeID, Requirement: r[0], Binding: &ModelAssetExactBinding{RequirementId: SeedVCRequirementID, ModelAssetId: "seed", VerifiedContentId: "sha256:3333333333333333333333333333333333333333333333333333333333333333", EntrySha256: "sha256:4444444444444444444444444444444444444444444444444444444444444444"}, Entry: entry, Files: facts}
 	if _, reason := d.ProjectModelAssetBinding(input); reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		t.Fatal("actual complete bundle rejected", reason)
 	}

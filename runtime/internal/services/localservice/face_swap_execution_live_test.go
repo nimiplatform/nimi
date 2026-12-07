@@ -99,7 +99,7 @@ func TestFaceSwapManagedExecution(t *testing.T) {
 				binding.EntrySHA256 = strings.TrimPrefix(file.Sha256, "sha256:")
 			}
 		}
-		exact := &runtimev1.ModelAssetExactBinding{RequirementId: binding.RequirementID, ModelAssetId: binding.ModelAssetID, VerifiedContentId: binding.VerifiedContentID, EntrySha256: binding.EntrySHA256}
+		exact := &capabilitydriver.ModelAssetExactBinding{RequirementId: binding.RequirementID, ModelAssetId: binding.ModelAssetID, VerifiedContentId: binding.VerifiedContentID, EntrySha256: binding.EntrySHA256}
 		_, reason := driver.ProjectModelAssetBinding(capabilitydriver.ModelAssetBindingInput{RecipeID: capabilitydriver.InsightFaceRecipeID, Requirement: requirements[index], Binding: exact, Entry: capabilitydriver.ModelAssetFileFact{RelativePath: asset.Entry, SizeBytes: info.Size(), FormatProbe: probe}})
 		if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 			t.Fatalf("%s model contract: %s", name, reason)

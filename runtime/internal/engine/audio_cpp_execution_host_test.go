@@ -31,7 +31,7 @@ func audioCppTestPlan(t *testing.T, name string) *capabilitydriver.MusicInvocati
 		LoadoutID: "loadout-" + name,
 		RecipeID:  capabilitydriver.MiniMaxMusic3RecipeID,
 		ExactBindings: []capabilitydriver.InvocationExactBinding{{
-			RequirementID: capabilitydriver.MiniMaxMusic3RequirementID, ModelAssetID: "asset", AbsolutePath: filepath.Join(root, "model", "language_model_q4_0.gguf"), BundleDir: filepath.Join(root, "model"), DeclaredFiles: append([]string(nil), audioCppTestDeclaredFiles...), VerifiedContentID: capabilitydriver.MiniMaxMusic3VerifiedContentID,
+			RequirementID: capabilitydriver.MiniMaxMusic3RequirementID, ModelAssetID: "asset", AbsolutePath: filepath.Join(root, "model", "language_model_q4_0.gguf"), BundleDir: filepath.Join(root, "model"), DeclaredFiles: append([]string(nil), audioCppTestDeclaredFiles...), VerifiedContentID: "sha256:1111111111111111111111111111111111111111111111111111111111111111",
 		}},
 		Package: capabilitydriver.MusicRuntimePackageInput{AudioCppVersion: "0.9.6",
 			AudioCppPackageID: capabilitydriver.MiniMaxMusic3AudioCppPackageID, AudioCppSelectedSourceRecordID: "audio-selected", AudioCppRoot: filepath.Join(root, "audio-cpp"), AudioCppExecutablePath: filepath.Join(root, "audio-cpp", "audiocpp_cli.exe"),
@@ -317,5 +317,37 @@ func TestAudioCppProcessStartProbe(t *testing.T) {
 			t.Fatal(err)
 		}
 		return
+	}
+}
+
+func TestValidateAudioCppMusicPlanUnlocksNonCUDAPackages(t *testing.T) {
+	root := t.TempDir()
+	baseInput := capabilitydriver.MusicInvocationInput{
+		LoadoutID: "loadout-macos-metal",
+		RecipeID:  capabilitydriver.MiniMaxMusic3RecipeID,
+		ExactBindings: []capabilitydriver.InvocationExactBinding{{
+			RequirementID:     capabilitydriver.MiniMaxMusic3RequirementID,
+			ModelAssetID:      "asset",
+			AbsolutePath:      filepath.Join(root, "model", "language_model_q4_0.gguf"),
+			BundleDir:         filepath.Join(root, "model"),
+			DeclaredFiles:     append([]string(nil), audioCppTestDeclaredFiles...),
+			VerifiedContentID: "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+		}},
+		Package: capabilitydriver.MusicRuntimePackageInput{
+			AudioCppVersion:                "0.9.6",
+			AudioCppPackageID:              capabilitydriver.AudioCppMacOSPackageID,
+			AudioCppSelectedSourceRecordID: "audio-macos-selected",
+			AudioCppRoot:                   filepath.Join(root, "audio-cpp"),
+			AudioCppExecutablePath:         filepath.Join(root, "audio-cpp", "audiocpp_cli"),
+		},
+		Request:        &runtimev1.MusicGenerateScenarioSpec{Prompt: "Bright pop", Lyrics: "[Verse]\nCity lights."},
+		StagingWAVPath: filepath.Join(root, "staging", "macos-metal.wav"),
+	}
+	plan, err := (capabilitydriver.MiniMaxMusic3AudioCppDriver{}).PlanMusicInvocation(baseInput)
+	if err != nil {
+		t.Fatalf("PlanMusicInvocation(non-CUDA macOS): %v", err)
+	}
+	if err := validateAudioCppMusicPlan(plan); err != nil {
+		t.Fatalf("validateAudioCppMusicPlan rejected non-CUDA macOS package: %v", err)
 	}
 }

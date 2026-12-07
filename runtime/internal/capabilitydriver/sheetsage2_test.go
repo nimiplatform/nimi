@@ -27,7 +27,13 @@ func sheetFixture(t *testing.T) ([]byte, []byte) {
 }
 func sheetRequest() (*runtimev1.MusicTranscribeScenarioSpec, *runtimev1.LocalAppAudioInfo) {
 	// Real 191.6355-second native output is positioned once into a larger source.
-	return &runtimev1.MusicTranscribeScenarioSpec{SourceAudio: &runtimev1.MusicAudioInput{ArtifactId: "source-owned", Range: &runtimev1.AudioFrameRange{StartFrame: 960000, EndFrame: 10158504}},
+	return &runtimev1.MusicTranscribeScenarioSpec{
+			Inputs: []*runtimev1.MediaInputItem{{
+				Role:       runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+				MediaKind:  runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+				Ref:        &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "source-owned"}},
+				Attributes: &runtimev1.MediaInputAttributes{AudioRange: &runtimev1.AudioFrameRange{StartFrame: 960000, EndFrame: 10158504}},
+			}},
 			RequestedFormats: []runtimev1.MusicTranscriptionFormat{runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_ABC, runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_TIMELINE}, RequestedParts: []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_LEAD_SHEET}},
 		&runtimev1.LocalAppAudioInfo{SampleRateHz: 48000, Channels: 2, FrameCount: 10158504, DurationMs: 211635}
 }
@@ -103,7 +109,7 @@ func TestSheetSage2PlanRejectsMIDIAndOwnsOnlyTranscriptionArgs(t *testing.T) {
 	request, info := sheetRequest()
 	input := MusicTranscriptionInvocationInput{RecipeID: SheetSage2RecipeID, LoadoutID: "loadout", Request: request, SourceInfo: info,
 		SourcePath: filepath.Join(root, "source.wav"), StagingDir: root,
-		ExactBindings: []InvocationExactBinding{{RequirementID: SheetSage2RequirementID, VerifiedContentID: SheetSage2VerifiedContentID, AbsolutePath: filepath.Join(root, "model.gguf"), DeclaredFiles: []string{"model.gguf"}}},
+		ExactBindings: []InvocationExactBinding{{RequirementID: SheetSage2RequirementID, VerifiedContentID: "sha256:5555555555555555555555555555555555555555555555555555555555555555", AbsolutePath: filepath.Join(root, "model.gguf"), DeclaredFiles: []string{"model.gguf"}}},
 		Package: AudioCppRuntimePackageInput{AudioCppVersion: "0.9.6", AudioCppPackageID: AudioCppWindowsCUDA13PackageID, AudioCppSelectedSourceRecordID: "package-source", AudioCppRoot: root,
 			AudioCppExecutablePath: filepath.Join(root, "audiocpp_cli.exe"), CUDA13DependencyID: AudioCppCUDA13RuntimeDependencyID, CUDA13SelectedSourceRecordID: "cuda-source", CUDA13Root: root}}
 	plan, err := (SheetSage2AudioCppDriver{}).PlanMusicTranscriptionInvocation(input)

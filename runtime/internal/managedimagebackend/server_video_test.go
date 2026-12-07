@@ -106,27 +106,106 @@ func TestManagedVideoLoadsWanFromVerifiedPackageWithOlderFamilySnapshot(t *testi
 	if _, err := LoadVideoModel(ctx, request); err != nil {
 		t.Fatalf("exact ABI with installation-time family snapshot: %v", err)
 	}
-	request.RecipeID = "unimplemented-video"
+	// Generic/custom valid recipe tokens are admitted on verified archives without a hardcoded recipe whitelist.
+	request.RecipeID = "sdcpp.video.generic"
+	if _, err := LoadVideoModel(ctx, request); err != nil {
+		t.Fatalf("generic valid recipe token rejected on verified archive: %v", err)
+	}
+	// Malformed recipe tokens and invalid conditioning modes remain rejected.
+	request.RecipeID = "bad/recipe"
 	if _, err := LoadVideoModel(ctx, request); err == nil {
-		t.Fatalf("unimplemented recipe: %v", err)
+		t.Fatalf("malformed recipe token was accepted")
+	}
+	request.RecipeID = "sdcpp.video.generic"
+	request.ConditioningMode = "unknown-mode"
+	if _, err := LoadVideoModel(ctx, request); err == nil {
+		t.Fatalf("invalid conditioning mode was accepted")
 	}
 	engine.mu.Lock()
 	defer engine.mu.Unlock()
-	if engine.loads != 1 {
-		t.Fatalf("FFI loads = %d, want only the implemented recipe", engine.loads)
+	if engine.loads != 2 {
+		t.Fatalf("FFI loads = %d, want 2 valid recipes", engine.loads)
 	}
 }
 
 func TestDarwinVideoPackageAdmitsHyperFlowWithExactArchive(t *testing.T) {
 	for _, digest := range []string{stableDiffusionVideoDarwinArchiveSHA256, stableDiffusionVideoDarwinMetalArchiveSHA256} {
 		identity := videoPackageIdentity{ArchiveSHA256: digest}
-		if !identity.supportsRecipe("hyperflow-h3-flash") || identity.supportsRecipe("wan22-ti2v-5b") {
-			t.Fatal("Darwin package must admit the implemented HyperFlow video recipe only")
+		if !identity.hasVerifiedVideoABI() || !identity.supportsRecipe("hyperflow-h3-flash") || !identity.supportsRecipe("sdcpp.video.generic") {
+			t.Fatalf("verified Darwin archive %q must admit valid video recipe IDs", digest)
+		}
+		if identity.supportsRecipe("") || identity.supportsRecipe(" bad/recipe") {
+			t.Fatalf("verified Darwin archive %q must reject empty or malformed recipe IDs", digest)
 		}
 	}
 	identity := videoPackageIdentity{SupportedModelFamilies: []string{"hyperflow-h3-flash"}}
-	if identity.supportsRecipe("hyperflow-h3-flash") {
+	if identity.hasVerifiedVideoABI() || identity.supportsRecipe("hyperflow-h3-flash") {
 		t.Fatal("a family marker cannot replace exact native ABI identity")
+	}
+}
+
+func TestManagedVideoVerifiedArchivesAdmitGenericRecipeAndRejectUnpinned(t *testing.T) {
+	verifiedDigests := []string{
+		stableDiffusionVideoArchiveSHA256,
+		stableDiffusionVideoDarwinArchiveSHA256,
+		stableDiffusionVideoDarwinMetalArchiveSHA256,
+	}
+	validRecipes := []string{
+		"minimax-h3",
+		"hyperflow-h3-flash",
+		"wan22-ti2v-5b",
+		"sdcpp.video.generic",
+		"community-dit-v2.1",
+	}
+	invalidRecipes := []string{
+		"",
+		"   ",
+		" leading-space",
+		"trailing-space ",
+		"bad/path",
+		"bad recipe",
+		"abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789", // pragma: allowlist secret -- synthetic overlong recipe ID fixture
+	}
+	for _, digest := range verifiedDigests {
+		identity := videoPackageIdentity{ArchiveSHA256: digest}
+		if !identity.hasVerifiedVideoABI() {
+			t.Fatalf("verified archive %q failed hasVerifiedVideoABI", digest)
+		}
+		for _, recipe := range validRecipes {
+			if !identity.supportsRecipe(recipe) {
+				t.Fatalf("verified archive %q rejected valid recipe %q", digest, recipe)
+			}
+		}
+		for _, recipe := range invalidRecipes {
+			if identity.supportsRecipe(recipe) {
+				t.Fatalf("verified archive %q admitted invalid recipe %q", digest, recipe)
+			}
+		}
+	}
+	for _, unpinned := range []videoPackageIdentity{
+		{Name: "missing-digest"},
+		{Name: "unknown-digest", ArchiveSHA256: "0000000000000000000000000000000000000000000000000000000000000000"},
+		{Name: "family-only", SupportedModelFamilies: []string{"minimax-h3", "hyperflow-h3-flash", "wan22-ti2v-5b"}},
+	} {
+		if unpinned.hasVerifiedVideoABI() {
+			t.Fatalf("unpinned package %+v passed hasVerifiedVideoABI", unpinned)
+		}
+		for _, recipe := range validRecipes {
+			if unpinned.supportsRecipe(recipe) {
+				t.Fatalf("unpinned package %+v admitted recipe %q", unpinned, recipe)
+			}
+		}
+	}
+
+	// Verify GenerateVideo also gates strictly on verified archive SHA-256 without a static recipe name allowlist.
+	engine := &fakeVideoEngine{candidate: candidateForVideoTest(32, 32, 5, true)}
+	server := &Server{driver: &fakeBackendDriver{}, videoEngine: engine, videoPackage: videoPackageIdentity{Name: "unpinned", ArchiveSHA256: "deadbeef"}, videoLoaded: true}
+	address, stop := startVideoTestServer(t, server)
+	defer stop()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if _, err := GenerateVideo(ctx, validVideoGenerateRequest(address)); VideoErrorKindOf(err) != VideoErrorEngineIncompatible {
+		t.Fatalf("GenerateVideo on unpinned archive = %v, want engine_incompatible", err)
 	}
 }
 
@@ -268,6 +347,24 @@ func TestStableDiffusionVideoFFIMapsPortableRecipeIntoPinnedParameters(t *testin
 
 func TestManagedVideoRecipeRejectsIllegalValues(t *testing.T) {
 	for name, mutate := range map[string]func(*VideoModelRequest){
+		"empty-recipe":     func(request *VideoModelRequest) { request.RecipeID = "" },
+		"bad-recipe":       func(request *VideoModelRequest) { request.RecipeID = "bad/recipe" },
+		"bad-conditioning": func(request *VideoModelRequest) { request.ConditioningMode = "invalid-mode" },
+		"silent-with-avae": func(request *VideoModelRequest) {
+			request.RecipeID = "sdcpp.video.generic"
+			request.ConditioningMode = "wan22-text"
+			request.SampleSteps = 20
+		},
+		"av-missing-avae": func(request *VideoModelRequest) {
+			request.RecipeID = "sdcpp.video.generic"
+			request.ConditioningMode = "fl2va-t2va"
+			request.AudioVAEPath = ""
+		},
+		"hyperflow-steps": func(request *VideoModelRequest) {
+			request.RecipeID = "hyperflow-h3-flash"
+			request.SampleSteps = 8
+			request.SampleMethod = "euler"
+		},
 		"cfg":       func(request *VideoModelRequest) { request.CFGScale = 31 },
 		"flow":      func(request *VideoModelRequest) { request.FlowShift = -1 },
 		"sample":    func(request *VideoModelRequest) { request.SampleMethod = "bad token" },

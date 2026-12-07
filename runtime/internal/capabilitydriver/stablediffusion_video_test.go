@@ -45,7 +45,7 @@ func TestStableDiffusionVideoRegistryAndRequirementProjection(t *testing.T) {
 	}
 	for index, slot := range stableDiffusionVideoSlots {
 		requirement := requirements[index]
-		if requirement.GetRequirementId() != slot.id || requirement.GetPolicy() != runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE ||
+		if requirement.GetRequirementId() != slot.id || requirement.GetPolicy() != LocalCapabilityRequirementPolicySubstitutable ||
 			requirement.GetOccurrenceOrdinal() != 0 || !validStableDiffusionVideoRequirement(requirement, slot) {
 			t.Fatalf("requirement[%d] = %#v", index, requirement)
 		}
@@ -194,7 +194,7 @@ func TestStableDiffusionVideoValidateBindingChecksExactSlotAndBoundedFormat(t *t
 	if reason := driver.ValidateCombination(requirements, bindings[:4], assets[:4]); reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_REQUIRED_BINDING_MISSING {
 		t.Fatalf("missing slot reason = %v", reason)
 	}
-	wrongRequirements := append([]*runtimev1.LocalCapabilityRequirement(nil), requirements...)
+	wrongRequirements := append([]*LocalCapabilityRequirement(nil), requirements...)
 	wrongRequirements[0], wrongRequirements[1] = wrongRequirements[1], wrongRequirements[0]
 	if reason := driver.ValidateCombination(wrongRequirements, bindings, assets); reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE {
 		t.Fatalf("wrong requirement sequence reason = %v", reason)
@@ -573,13 +573,13 @@ func stableDiffusionVideoInvocationBindingsForTest(root string) []InvocationExac
 	}
 }
 
-func stableDiffusionVideoValidationInputsForTest(requirements []*runtimev1.LocalCapabilityRequirement) ([]*runtimev1.ModelAssetExactBinding, []ModelAssetDescriptor) {
-	bindings := make([]*runtimev1.ModelAssetExactBinding, 0, len(requirements))
+func stableDiffusionVideoValidationInputsForTest(requirements []*LocalCapabilityRequirement) ([]*ModelAssetExactBinding, []ModelAssetDescriptor) {
+	bindings := make([]*ModelAssetExactBinding, 0, len(requirements))
 	assets := make([]ModelAssetDescriptor, 0, len(requirements))
 	for index, slot := range stableDiffusionVideoSlots {
 		digest := strings.Repeat(string(rune('a'+index)), 64)
 		modelAssetID := "asset-" + slot.id
-		bindings = append(bindings, &runtimev1.ModelAssetExactBinding{
+		bindings = append(bindings, &ModelAssetExactBinding{
 			RequirementId: slot.id, ModelAssetId: modelAssetID, VerifiedContentId: "sha256:" + digest, EntrySha256: digest,
 		})
 		var probe []byte

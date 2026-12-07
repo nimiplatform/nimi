@@ -175,6 +175,65 @@ type AudioSeparateInvocationDriver interface {
 
 type DemucsDriver struct{}
 
+var (
+	_ AudioSeparateInvocationDriver = DemucsDriver{}
+	_ CapabilityProfileProjector    = DemucsDriver{}
+	_ RecipeCatalogDriver           = DemucsDriver{}
+)
+
+func (DemucsDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != AudioSeparateContract {
+		return nil
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           DemucsRecipeID,
+		RecipeRevision:     "1",
+		CapabilityContract: capabilityContract,
+		Title:              "Demucs separation (weight terms unconfirmed)",
+		Identity:           identity,
+		SlotDisplayLabels: map[string]string{
+			DemucsModelRequirementID: "Demucs checkpoint (explicit research import)",
+		},
+	}}
+}
+
+func (DemucsDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != AudioSeparateContract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	if recipeID := strings.TrimSpace(ctx.RecipeID); recipeID != "" && recipeID != DemucsRecipeID {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	if !emptySpeechPortableConfig(ctx.PortableConfig) {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	maxOne := uint32(1)
+	maxBytes := uint64(32 << 20)
+	normalized, err := NormalizeCapabilityProfileSpec(&CapabilityProfileSpec{
+		WireDialect: "demucs.separate",
+		InputRoles: []MediaRoleCapabilitySpec{{
+			Role:              MediaInputRoleSource,
+			MediaKind:         MediaKindAudio,
+			MinItems:          1,
+			MaxItems:          &maxOne,
+			MaxItemBytes:      &maxBytes,
+			AcceptedMIMETypes: []string{"audio/wav", "audio/mpeg", "audio/flac", "audio/ogg"},
+			CarrierMode:       MediaCarrierModeArtifactOnly,
+		}},
+	})
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, DemucsModelRequirementID) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
+
 // The Demucs format predicate consumes only the ZIP local-header magic.
 // Exact binding and full payload verification remain separate requirements.
 // @nimi-authority: rule.nimi.runtime.ai-provider.demucs-local-separation
@@ -189,7 +248,7 @@ func (DemucsDriver) ImplementationSupportedFeatures(recipeID string) ([]string, 
 	return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func (DemucsDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (DemucsDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if len(input.SupportedFeatures) != 0 {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
 	}
@@ -197,18 +256,18 @@ func (DemucsDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilit
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
 	constraints, _ := structpb.NewStruct(map[string]any{"engine": "speech", "format": "pytorch", "artifact_role": DemucsArtifactRole})
-	return []*runtimev1.LocalCapabilityRequirement{{
+	return []*LocalCapabilityRequirement{{
 		RequirementId:            DemucsModelRequirementID,
-		Role:                     runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+		Role:                     LocalCapabilityRequirementRoleMain,
 		Presence:                 runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
 		ResourceKind:             "music",
-		Policy:                   runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE,
+		Policy:                   LocalCapabilityRequirementPolicySubstitutable,
 		CompatibilityConstraints: constraints,
 		DisplayLabel:             "Source separation model",
 	}}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func (driver DemucsDriver) ProjectRecipe(recipeID string, options *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver DemucsDriver) ProjectRecipe(recipeID string, options *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if recipeID != DemucsRecipeID {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
@@ -225,11 +284,11 @@ func (driver DemucsDriver) ProjectModelAssetBinding(input ModelAssetBindingInput
 	}, 0, driver.ValidateBinding)
 }
 
-func (DemucsDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (DemucsDriver) ValidateBinding(requirement *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	return validateQwen3SpeechBinding(requirement, binding, asset, DemucsModelRequirementID, runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_MUSIC, DemucsArtifactRole)
 }
 
-func (driver DemucsDriver) ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (driver DemucsDriver) ValidateCombination(requirements []*LocalCapabilityRequirement, bindings []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	return validateQwen3SpeechCombination(requirements, bindings, assets, driver.ValidateBinding)
 }
 
@@ -244,7 +303,7 @@ func (DemucsDriver) PlanAudioSeparateInvocation(input AudioSeparateInvocationInp
 	if input.Request == nil || input.Request.GetIncludeInstrumentParts() {
 		return nil, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("Demucs separation returns only vocals and background"))
 	}
-	if input.Request.GetSourceAudio() != nil {
+	if AudioSeparateSourceInput(input.Request) != nil && input.SourcePath != "" {
 		info := input.SourceInfo
 		if len(input.AudioBytes) != 0 || !filepath.IsAbs(input.SourcePath) || !filepath.IsAbs(input.StagingDir) || filepath.Dir(input.SourcePath) != filepath.Clean(input.StagingDir) || info.GetSampleRateHz() != 44100 || info.GetChannels() != 2 || info.GetFrameCount() == 0 || info.GetFrameCount() > 300*44100 {
 			return nil, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("Demucs requires a captured 44100 Hz stereo source of at most 300 seconds"))
@@ -257,6 +316,5 @@ func (DemucsDriver) PlanAudioSeparateInvocation(input AudioSeparateInvocationInp
 		return nil, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("audio separation requires bounded source audio"))
 	}
 	request, _ := proto.Clone(input.Request).(*runtimev1.AudioSeparateScenarioSpec)
-	request.AudioSource = nil
 	return &AudioSeparateInvocationPlan{modelFiles: []InvocationExactBinding{binding}, request: request, audioBytes: append([]byte(nil), input.AudioBytes...), mimeType: strings.TrimSpace(input.MIMEType)}, nil
 }

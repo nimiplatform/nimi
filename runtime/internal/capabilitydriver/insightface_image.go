@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -27,7 +28,77 @@ const (
 
 type InsightFaceImageDriver struct{}
 
-func (driver InsightFaceImageDriver) ProjectRecipeForHost(recipe string, options *structpb.Struct, features []string, platform string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+var (
+	_ CapabilityProfileProjector      = InsightFaceImageDriver{}
+	_ RecipeCatalogDriver             = InsightFaceImageDriver{}
+	_ ModelAssetStructuredProbeDriver = InsightFaceImageDriver{}
+)
+
+func (InsightFaceImageDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != ImageFaceSwapContract {
+		return nil
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           InsightFaceRecipeID,
+		RecipeRevision:     "1",
+		CapabilityContract: capabilityContract,
+		Title:              "Image face replacement",
+		Identity:           identity,
+		SlotDisplayLabels: map[string]string{
+			FaceDetectorSlot:   "Face detector",
+			FaceRecognizerSlot: "Face identity encoder",
+			FaceSwapperSlot:    "Face replacement model",
+		},
+	}}
+}
+
+func (InsightFaceImageDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != ImageFaceSwapContract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	if recipeID := strings.TrimSpace(ctx.RecipeID); recipeID != "" && recipeID != InsightFaceRecipeID {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	if len(ctx.PortableConfig.GetFields()) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	maxOne := uint32(1)
+	accepted := []string{"image/png", "image/jpeg", "image/webp"}
+	normalized, err := NormalizeCapabilityProfileSpec(&CapabilityProfileSpec{
+		WireDialect: "insightface.onnx",
+		InputRoles: []MediaRoleCapabilitySpec{
+			{
+				Role:              MediaInputRoleSource,
+				MediaKind:         MediaKindImage,
+				MinItems:          1,
+				MaxItems:          &maxOne,
+				AcceptedMIMETypes: accepted,
+				CarrierMode:       MediaCarrierModeArtifactOnly,
+			},
+			{
+				Role:              MediaInputRoleIdentity,
+				MediaKind:         MediaKindImage,
+				MinItems:          1,
+				MaxItems:          &maxOne,
+				AcceptedMIMETypes: accepted,
+				CarrierMode:       MediaCarrierModeArtifactOnly,
+			},
+		},
+	})
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, FaceDetectorSlot, FaceRecognizerSlot, FaceSwapperSlot) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
+
+func (driver InsightFaceImageDriver) ProjectRecipeForHost(recipe string, options *structpb.Struct, features []string, platform string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if platform != "windows/amd64" {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
 	}
@@ -45,11 +116,11 @@ func (InsightFaceImageDriver) ImplementationSupportedFeatures(recipe string) ([]
 	return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func (driver InsightFaceImageDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver InsightFaceImageDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return driver.ProjectRecipe(input.RecipeID, input.PortableConfig, input.SupportedFeatures)
 }
 
-func (InsightFaceImageDriver) ProjectRecipe(recipe string, options *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (InsightFaceImageDriver) ProjectRecipe(recipe string, options *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if recipe != InsightFaceRecipeID || len(options.GetFields()) != 0 {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
@@ -59,17 +130,17 @@ func (InsightFaceImageDriver) ProjectRecipe(recipe string, options *structpb.Str
 	return insightFaceModelRequirements(InsightFaceDriverDialect), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func insightFaceModelRequirements(dialect string) []*runtimev1.LocalCapabilityRequirement {
-	var requirements []*runtimev1.LocalCapabilityRequirement
+func insightFaceModelRequirements(dialect string) []*LocalCapabilityRequirement {
+	var requirements []*LocalCapabilityRequirement
 	for _, slot := range []struct{ id, label string }{{FaceDetectorSlot, "Face detector"}, {FaceRecognizerSlot, "Face identity encoder"}, {FaceSwapperSlot, "Face replacement model"}} {
 		constraints, _ := structpb.NewStruct(map[string]any{"format": "onnx", "model_contract": slot.id, "driver_dialect": dialect})
-		role := runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION
+		role := LocalCapabilityRequirementRoleCompanion
 		if slot.id == FaceSwapperSlot {
-			role = runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN
+			role = LocalCapabilityRequirementRoleMain
 		}
-		requirements = append(requirements, &runtimev1.LocalCapabilityRequirement{RequirementId: slot.id, Role: role,
+		requirements = append(requirements, &LocalCapabilityRequirement{RequirementId: slot.id, Role: role,
 			Presence:     runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
-			ResourceKind: "vision", DisplayLabel: slot.label, Policy: runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE, CompatibilityConstraints: constraints})
+			ResourceKind: "vision", DisplayLabel: slot.label, Policy: LocalCapabilityRequirementPolicySubstitutable, CompatibilityConstraints: constraints})
 	}
 	return requirements
 }
@@ -133,7 +204,7 @@ func faceModelInterface(slot string, model onnxModel) bool {
 	return false
 }
 
-func (InsightFaceImageDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (InsightFaceImageDriver) ValidateBinding(requirement *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if requirement.GetRequirementId() != binding.GetRequirementId() {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}
@@ -150,7 +221,7 @@ func (InsightFaceImageDriver) ValidateBinding(requirement *runtimev1.LocalCapabi
 	return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func (driver InsightFaceImageDriver) ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (driver InsightFaceImageDriver) ValidateCombination(requirements []*LocalCapabilityRequirement, bindings []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if len(requirements) != 3 || len(bindings) != 3 || len(assets) != 3 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}

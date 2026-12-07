@@ -460,8 +460,16 @@ def registered_speech_model_state(payload: dict[str, Any]) -> SpeechModelState:
         if not exact_sha256_hex(digest):
             raise ValueError(f"speech model registration declared file identity is invalid: {declared}")
         declared_file_sha256[declared] = digest
+    declared_file_identities = _parse_declared_file_identities(
+        payload.get("declared_file_identities"),
+        declared_files,
+    )
     observed_digests = {
-        declared: verified_sha256_file(declared_paths[declared], declared_file_sha256[declared])
+        declared: verified_sha256_file(
+            declared_paths[declared],
+            declared_file_sha256[declared],
+            trusted_identity=declared_file_identities.get(declared),
+        )
         for declared in declared_files
     }
     if observed_digests != declared_file_sha256:
@@ -528,6 +536,59 @@ def _file_identity_from_stat(info: os.stat_result) -> tuple[int, int, int, int] 
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
 
 
+def _parse_int_field(raw: Any) -> int | None:
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        return None
+    return raw
+
+
+def _parse_declared_file_identities(
+    raw: Any,
+    declared_files: list[str],
+) -> dict[str, tuple[int, int, int, int]]:
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("speech model registration declared file identities are invalid")
+    parsed: dict[str, tuple[int, int, int, int]] = {}
+    for declared in declared_files:
+        entry = raw.get(declared)
+        if entry is None:
+            continue
+        if not isinstance(entry, dict):
+            raise ValueError(f"speech model registration declared file identity is invalid: {declared}")
+        volume = _parse_int_field(entry.get("volume"))
+        index = _parse_int_field(entry.get("index"))
+        size = _parse_int_field(entry.get("size"))
+        mtime_ns = _parse_int_field(entry.get("mtime_unix_nano"))
+        if (
+            volume is None
+            or index is None
+            or size is None
+            or mtime_ns is None
+            or volume < 0
+            or index <= 0
+            or size < 0
+            or mtime_ns == 0
+        ):
+            raise ValueError(f"speech model registration declared file identity is invalid: {declared}")
+        parsed[declared] = (volume, index, size, mtime_ns)
+    return parsed
+
+
+def _trusted_file_identity_matches(
+    observed: tuple[int, int, int, int],
+    trusted: tuple[int, int, int, int],
+) -> bool:
+    obs_dev, obs_ino, obs_size, obs_mtime_ns = observed
+    tr_vol, tr_idx, tr_size, tr_mtime_ns = trusted
+    if obs_ino != tr_idx or obs_size != tr_size or obs_mtime_ns != tr_mtime_ns:
+        return False
+    if os.name == "nt":
+        return obs_dev == tr_vol or (obs_dev & 0xFFFFFFFF) == tr_vol
+    return obs_dev == tr_vol
+
+
 def sha256_file(path: pathlib.Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -536,7 +597,11 @@ def sha256_file(path: pathlib.Path) -> str:
     return digest.hexdigest()
 
 
-def verified_sha256_file(path: pathlib.Path, expected_digest: str) -> str:
+def verified_sha256_file(
+    path: pathlib.Path,
+    expected_digest: str,
+    trusted_identity: tuple[int, int, int, int] | None = None,
+) -> str:
     expected = expected_digest.strip().lower()
     before_info = path.lstat()
     if stat.S_ISLNK(before_info.st_mode) or not stat.S_ISREG(before_info.st_mode):
@@ -548,6 +613,12 @@ def verified_sha256_file(path: pathlib.Path, expected_digest: str) -> str:
             cached = _VERIFIED_FILE_DIGEST_CACHE.get(cache_key)
         if cached is not None and cached[0] == before_identity and cached[1] == expected:
             return cached[1]
+        if trusted_identity is not None and _trusted_file_identity_matches(before_identity, trusted_identity):
+            with _VERIFIED_FILE_DIGEST_LOCK:
+                if len(_VERIFIED_FILE_DIGEST_CACHE) >= _VERIFIED_FILE_DIGEST_CACHE_MAX_ENTRIES:
+                    _VERIFIED_FILE_DIGEST_CACHE.clear()
+                _VERIFIED_FILE_DIGEST_CACHE[cache_key] = (before_identity, expected)
+            return expected
 
     observed = sha256_file(path)
     after_info = path.lstat()

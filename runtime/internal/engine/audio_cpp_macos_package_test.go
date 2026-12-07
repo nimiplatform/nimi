@@ -142,7 +142,7 @@ func TestAudioCppRegistryPersistsCurrentHostExecutableWithoutRebase(t *testing.T
 		t.Fatal(err)
 	}
 	got := reloaded.Get(EngineAudioCPP, AudioCppPackageVersion)
-	if got == nil || got.BinaryPath != entry.BinaryPath || reloaded.PendingRebase(EngineAudioCPP, AudioCppPackageVersion) || len(reloaded.Conflicts()) != 0 {
+	if got == nil || got.BinaryPath != entry.BinaryPath || len(reloaded.Conflicts()) != 0 {
 		t.Fatalf("valid package became unavailable after reload: %+v", got)
 	}
 	wrong := *entry

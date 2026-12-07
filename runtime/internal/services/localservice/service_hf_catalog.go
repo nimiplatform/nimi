@@ -261,7 +261,7 @@ type hfCatalogSearchRequest struct {
 	Limit          int32
 }
 
-type hfCatalogSearchFunc func(ctx context.Context, req hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error)
+type hfCatalogSearchFunc func(ctx context.Context, req hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error)
 type hfCatalogVariantsFunc func(ctx context.Context, repo string, revision string) ([]hfCatalogVariant, error)
 
 type hfCatalogVariant struct {
@@ -328,7 +328,7 @@ func (s *Service) hasCustomHFCatalogSearch() bool {
 	return custom
 }
 
-func (s *Service) searchHFCatalog(ctx context.Context, req hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
+func (s *Service) searchHFCatalog(ctx context.Context, req hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
 	s.mu.RLock()
 	searchFn := s.hfCatalogSearch
 	s.mu.RUnlock()
@@ -365,11 +365,11 @@ func (s *Service) listHFCatalogVariants(ctx context.Context, repo string, revisi
 	return variants, nil
 }
 
-func defaultHFCatalogSearch(ctx context.Context, req hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
+func defaultHFCatalogSearch(ctx context.Context, req hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
 	return fetchHFCatalogSearch(ctx, &http.Client{Timeout: hfCatalogTimeout}, hfCatalogEndpoint, req)
 }
 
-func fetchHFCatalogSearch(ctx context.Context, client *http.Client, endpoint string, req hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
+func fetchHFCatalogSearch(ctx context.Context, client *http.Client, endpoint string, req hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
 	u, err := hfCatalogSearchURLAt(endpoint, req)
 	if err != nil {
 		return nil, err
@@ -402,7 +402,7 @@ func fetchHFCatalogSearch(ctx context.Context, client *http.Client, endpoint str
 		return nil, fmt.Errorf("decode hf response: %w", err)
 	}
 
-	items := make([]*runtimev1.LocalCatalogModelDescriptor, 0, len(rows))
+	items := make([]*localCatalogModelDescriptor, 0, len(rows))
 	for _, row := range rows {
 		item, ok := mapHFRowToCatalogItem(row, req.EngineFilter)
 		if !ok {
@@ -464,7 +464,7 @@ func fetchHFRepoHeadRevision(
 	endpoint string,
 	repoRaw string,
 	revisionRaw string,
-) (*runtimev1.LocalCatalogModelDescriptor, error) {
+) (*localCatalogModelDescriptor, error) {
 	repo, err := normalizeHFRepo(repoRaw)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", errHfRepoInvalid, err)
@@ -517,7 +517,7 @@ func fetchHFRepoHeadRevision(
 	}
 	capabilities := inferCapabilitiesFromHF(details.PipelineTag, details.Tags)
 	kind := inferAssetKindFromCapabilities(capabilities)
-	return &runtimev1.LocalCatalogModelDescriptor{
+	return &localCatalogModelDescriptor{
 		ItemId:       "hf_" + slug(repo),
 		Source:       "huggingface",
 		Title:        defaultString(strings.TrimSpace(details.ModelID), defaultString(strings.TrimSpace(details.ID), repo)),
@@ -761,7 +761,7 @@ func inferCapabilitiesFromHF(pipelineTag string, tags []string) []string {
 }
 
 // @nimi-authority: rule.nimi.runtime.local-compute.r103
-func mapHFRowToCatalogItem(row hfModelSearchEntry, _ string) (*runtimev1.LocalCatalogModelDescriptor, bool) {
+func mapHFRowToCatalogItem(row hfModelSearchEntry, _ string) (*localCatalogModelDescriptor, bool) {
 	repoRaw := defaultString(strings.TrimSpace(row.ID), strings.TrimSpace(row.ModelID))
 	repo, err := normalizeHFRepo(repoRaw)
 	if err != nil {
@@ -778,7 +778,7 @@ func mapHFRowToCatalogItem(row hfModelSearchEntry, _ string) (*runtimev1.LocalCa
 	// particular, any-to-any and unclassified repositories remain discoverable
 	// without guessing a capability or a model kind.
 	license := hfCatalogLicense(row.CardData, row.Tags)
-	return &runtimev1.LocalCatalogModelDescriptor{
+	return &localCatalogModelDescriptor{
 		ItemId:            "hf_" + slug(repo),
 		Source:            "huggingface",
 		Title:             repo,

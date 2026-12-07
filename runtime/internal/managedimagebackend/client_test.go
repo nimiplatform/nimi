@@ -1,6 +1,7 @@
 package managedimagebackend
 
 import (
+	"bytes"
 	"context"
 	"net"
 	"os"
@@ -10,6 +11,7 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/types/dynamicpb"
@@ -55,7 +57,7 @@ func TestLoadModelAndGenerateImage(t *testing.T) {
 			loadModelPath = readStringField(in, "ModelPath")
 			loadModelFile = readStringField(in, "ModelFile")
 			loadOptions = readRepeatedStringField(in, "Options")
-			return stream.SendMsg(successResult("loaded"))
+			return stream.SendMsg(managedSuccessResult("loaded"))
 		case backendGenerateImageMethod:
 			in := dynamicpb.NewMessage(generateImageMessageDescriptor)
 			if err := stream.RecvMsg(in); err != nil {
@@ -65,7 +67,7 @@ func TestLoadModelAndGenerateImage(t *testing.T) {
 			generateSrc = readStringField(in, "src")
 			mask = readStringField(in, "mask")
 			mode = readStringField(in, "mode")
-			if err := stream.SendMsg(progressEvent(4, 8, 50)); err != nil {
+			if err := stream.SendMsg(managedProgressEvent(4, 8, 50)); err != nil {
 				return err
 			}
 			return stream.SendMsg(generateImageTerminalEvent(true, "generated", &ImageGenerateResult{Payload: []byte("png")}))
@@ -168,10 +170,10 @@ func TestGenerateImageCarriesInstructionEditBytesWithoutSourcePath(t *testing.T)
 			return err
 		}
 		received = imageGenerateState{
-			Mode:           ImageRequestMode(readStringField(message, "mode")),
-			Src:            readStringField(message, "src"),
-			Mask:           readStringField(message, "mask"),
-			ReferenceImage: readBytesField(message, "reference_image"),
+			Mode:            ImageRequestMode(readStringField(message, "mode")),
+			Src:             readStringField(message, "src"),
+			Mask:            readStringField(message, "mask"),
+			ReferenceImages: readRepeatedBytesField(message, "reference_images"),
 		}
 		return stream.SendMsg(generateImageTerminalEvent(true, "generated", &ImageGenerateResult{Payload: []byte("png")}))
 	}))
@@ -179,17 +181,17 @@ func TestGenerateImageCarriesInstructionEditBytesWithoutSourcePath(t *testing.T)
 	go func() { _ = server.Serve(listener) }()
 
 	generated, err := GenerateImage(context.Background(), ImageRequest{
-		BackendAddress: listener.Addr().String(),
-		Protocol:       ProtocolManagedWrapper,
-		Mode:           ImageRequestModeInstructionEdit,
-		PositivePrompt: "make it dusk",
-		ReferenceImage: referenceImage,
+		BackendAddress:  listener.Addr().String(),
+		Protocol:        ProtocolManagedWrapper,
+		Mode:            ImageRequestModeInstructionEdit,
+		PositivePrompt:  "make it dusk",
+		ReferenceImages: [][]byte{referenceImage},
 	})
 	if err != nil {
 		t.Fatalf("GenerateImage: %v", err)
 	}
 	if received.Mode != ImageRequestModeInstructionEdit || received.Src != "" || received.Mask != "" ||
-		string(received.ReferenceImage) != string(referenceImage) {
+		len(received.ReferenceImages) != 1 || !bytes.Equal(received.ReferenceImages[0], referenceImage) {
 		t.Fatalf("instruction-edit private carrier = %+v", received)
 	}
 	if string(generated.Payload) != "png" {
@@ -407,7 +409,7 @@ func TestLoadModelReturnsBackendFailure(t *testing.T) {
 		if err := stream.RecvMsg(in); err != nil {
 			return err
 		}
-		return stream.SendMsg(failureResult("load failed"))
+		return stream.SendMsg(managedFailureResult("load failed"))
 	}))
 	defer server.Stop()
 
@@ -483,7 +485,7 @@ func TestFreeModelInvokesBackendFree(t *testing.T) {
 		}
 		freeModelPath = readStringField(in, "ModelPath")
 		freeModelFile = readStringField(in, "ModelFile")
-		return stream.SendMsg(successResult("freed"))
+		return stream.SendMsg(managedSuccessResult("freed"))
 	}))
 	defer server.Stop()
 
@@ -505,6 +507,257 @@ func TestFreeModelInvokesBackendFree(t *testing.T) {
 	}
 	if freeModelFile != "resolved/example/model.gguf" {
 		t.Fatalf("free model file mismatch: got=%q", freeModelFile)
+	}
+}
+
+func managedSuccessResult(message string) *dynamicpb.Message {
+	result := successResult(message)
+	setUint32Field(result, "protocol_version", ImageProtocolVersion)
+	return result
+}
+
+func managedFailureResult(message string) *dynamicpb.Message {
+	result := failureResult(message)
+	setUint32Field(result, "protocol_version", ImageProtocolVersion)
+	return result
+}
+
+func managedProgressEvent(currentStep int32, totalSteps int32, progressPercent int32) *dynamicpb.Message {
+	event := progressEvent(currentStep, totalSteps, progressPercent)
+	setUint32Field(event, "protocol_version", ImageProtocolVersion)
+	return event
+}
+
+func TestGenerateImageCarriesOrderedMultiRefInitMaskStrengthAndControl(t *testing.T) {
+	if err := ensureDescriptors(); err != nil {
+		t.Fatalf("ensureDescriptors: %v", err)
+	}
+	var captured []imageGenerateState
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer func() { _ = listener.Close() }()
+	server := grpc.NewServer(grpc.UnknownServiceHandler(func(_ any, stream grpc.ServerStream) error {
+		in := dynamicpb.NewMessage(generateImageMessageDescriptor)
+		if err := stream.RecvMsg(in); err != nil {
+			return err
+		}
+		if err := requireManagedImageProtocolVersion(in); err != nil {
+			return stream.SendMsg(generateImageTerminalEvent(false, err.Error(), nil))
+		}
+		state, err := decodeGenerateImageState(in)
+		if err != nil {
+			return stream.SendMsg(generateImageTerminalEvent(false, err.Error(), nil))
+		}
+		captured = append(captured, state)
+		return stream.SendMsg(generateImageTerminalEvent(true, "generated", &ImageGenerateResult{Payload: []byte("png")}))
+	}))
+	defer server.Stop()
+	go func() { _ = server.Serve(listener) }()
+
+	// 1. Multi-reference (3 ordered images) + init_image + mask_image + explicit strength=0.0.
+	zeroStrength := float32(0.0)
+	if _, err := GenerateImage(context.Background(), ImageRequest{
+		BackendAddress: listener.Addr().String(),
+		Protocol:       ProtocolManagedWrapper,
+		Mode:           ImageRequestModeInstructionEdit,
+		PositivePrompt: "combine all three",
+		ReferenceImages: [][]byte{
+			[]byte("REF-0-PORTRAIT"),
+			[]byte("REF-1-GARMENT"),
+			[]byte("REF-2-POSE"),
+		},
+		InitImage: []byte("INIT-BASE"),
+		MaskImage: []byte("MASK-ALPHA"),
+		Strength:  &zeroStrength,
+	}); err != nil {
+		t.Fatalf("GenerateImage(multi-ref): %v", err)
+	}
+	// 2. Control image must travel on control_images, never reference_images.
+	if _, err := GenerateImage(context.Background(), ImageRequest{
+		BackendAddress:  listener.Addr().String(),
+		Protocol:        ProtocolManagedWrapper,
+		Mode:            ImageRequestModeControl,
+		PositivePrompt:  "guided pose",
+		ControlImages:   [][]byte{[]byte("CONTROL-CANNY")},
+		ControlType:     "canny",
+		ControlStrength: 0.85,
+	}); err != nil {
+		t.Fatalf("GenerateImage(control): %v", err)
+	}
+
+	if len(captured) != 2 {
+		t.Fatalf("captured = %d, want 2", len(captured))
+	}
+	first := captured[0]
+	if len(first.ReferenceImages) != 3 ||
+		string(first.ReferenceImages[0]) != "REF-0-PORTRAIT" ||
+		string(first.ReferenceImages[1]) != "REF-1-GARMENT" ||
+		string(first.ReferenceImages[2]) != "REF-2-POSE" {
+		t.Fatalf("ordered reference_images corrupted: %q", first.ReferenceImages)
+	}
+	if string(first.InitImage) != "INIT-BASE" || string(first.MaskImage) != "MASK-ALPHA" {
+		t.Fatalf("init/mask mismatch: init=%q mask=%q", first.InitImage, first.MaskImage)
+	}
+	if first.Strength == nil || *first.Strength != 0.0 {
+		t.Fatalf("explicit strength=0.0 lost across proto wire: %v", first.Strength)
+	}
+	if len(first.ControlImages) != 0 {
+		t.Fatalf("multi-ref leaked into control_images: %q", first.ControlImages)
+	}
+	second := captured[1]
+	if len(second.ReferenceImages) != 0 {
+		t.Fatalf("control_image leaked into reference_images: %q", second.ReferenceImages)
+	}
+	if len(second.ControlImages) != 1 || string(second.ControlImages[0]) != "CONTROL-CANNY" ||
+		second.ControlType != "canny" || second.ControlStrength != 0.85 {
+		t.Fatalf("control_images carrier mismatch: %+v", second)
+	}
+}
+
+func TestManagedImageProtocolVersionHandshakeRejectsMismatch(t *testing.T) {
+	if err := ensureDescriptors(); err != nil {
+		t.Fatalf("ensureDescriptors: %v", err)
+	}
+	// A. Client rejects a managed-wrapper server returning an incompatible protocol_version.
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer func() { _ = listener.Close() }()
+	staleServer := grpc.NewServer(grpc.UnknownServiceHandler(func(_ any, stream grpc.ServerStream) error {
+		method, _ := grpc.MethodFromServerStream(stream)
+		switch method {
+		case backendLoadModelMethod:
+			in := dynamicpb.NewMessage(modelOptionsMessageDescriptor)
+			_ = stream.RecvMsg(in)
+			resp := successResult("loaded")
+			setUint32Field(resp, "protocol_version", 1)
+			return stream.SendMsg(resp)
+		case backendGenerateImageMethod:
+			in := dynamicpb.NewMessage(generateImageMessageDescriptor)
+			_ = stream.RecvMsg(in)
+			ev := generateTerminalEvent(true, "generated")
+			setUint32Field(ev, "protocol_version", 1)
+			return stream.SendMsg(ev)
+		default:
+			return status.Error(codes.Unimplemented, method)
+		}
+	}))
+	defer staleServer.Stop()
+	go func() { _ = staleServer.Serve(listener) }()
+
+	if _, err := LoadModel(context.Background(), LoadModelRequest{
+		BackendAddress: listener.Addr().String(),
+		Protocol:       ProtocolManagedWrapper,
+		ModelsRoot:     t.TempDir(),
+		ModelPath:      "model.gguf",
+	}); err == nil || !strings.Contains(err.Error(), "protocol version mismatch") {
+		t.Fatalf("LoadModel mismatch error = %v", err)
+	}
+	if _, err := GenerateImage(context.Background(), ImageRequest{
+		BackendAddress: listener.Addr().String(),
+		Protocol:       ProtocolManagedWrapper,
+		Mode:           ImageRequestModeTextToImage,
+		PositivePrompt: "test",
+	}); err == nil || !strings.Contains(err.Error(), "protocol version mismatch") {
+		t.Fatalf("GenerateImage mismatch error = %v", err)
+	}
+
+	// B. Real Server rejects requests carrying missing or stale protocol_version.
+	realDriver := &fakeBackendDriver{}
+	realServer := &Server{driver: realDriver}
+	realListener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen real: %v", err)
+	}
+	defer func() { _ = realListener.Close() }()
+	realGRPC := grpc.NewServer(grpc.UnknownServiceHandler(realServer.handleUnknownMethod))
+	defer realGRPC.Stop()
+	go func() { _ = realGRPC.Serve(realListener) }()
+
+	conn, err := grpc.Dial(realListener.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	badLoad := dynamicpb.NewMessage(modelOptionsMessageDescriptor)
+	setStringField(badLoad, "ModelFile", "model.gguf")
+	setUint32Field(badLoad, "protocol_version", 1)
+	loadResp := dynamicpb.NewMessage(resultMessageDescriptor)
+	if err := conn.Invoke(context.Background(), backendLoadModelMethod, badLoad, loadResp); err != nil {
+		t.Fatalf("invoke bad load: %v", err)
+	}
+	if ok, msg, _ := readResult(loadResp); ok || !strings.Contains(msg, "protocol version mismatch") {
+		t.Fatalf("real Server admitted stale load protocol version: ok=%t msg=%q", ok, msg)
+	}
+}
+
+func TestGenerateImageRejectsUnencodableClientInputs(t *testing.T) {
+	badStrength := float32(1.5)
+	okStrength := float32(0.5)
+	for _, tc := range []struct {
+		name string
+		req  ImageRequest
+	}{
+		{
+			name: "empty element in reference_images",
+			req: ImageRequest{
+				BackendAddress: "127.0.0.1:1", Protocol: ProtocolManagedWrapper, Mode: ImageRequestModeInstructionEdit,
+				ReferenceImages: [][]byte{[]byte("a"), {}},
+			},
+		},
+		{
+			name: "multiple control_images exceed sd-server singular control_image",
+			req: ImageRequest{
+				BackendAddress: "127.0.0.1:1", Protocol: ProtocolManagedWrapper, Mode: ImageRequestModeControl,
+				ControlImages: [][]byte{[]byte("c1"), []byte("c2")}, ControlType: "canny", ControlStrength: 1,
+			},
+		},
+		{
+			name: "mask_image without base image",
+			req: ImageRequest{
+				BackendAddress: "127.0.0.1:1", Protocol: ProtocolManagedWrapper, Mode: ImageRequestModeControl,
+				ControlImages: [][]byte{[]byte("c1")}, ControlType: "canny", ControlStrength: 1,
+				MaskImage: []byte("mask"),
+			},
+		},
+		{
+			name: "strength out of range",
+			req: ImageRequest{
+				BackendAddress: "127.0.0.1:1", Protocol: ProtocolManagedWrapper, Mode: ImageRequestModeInstructionEdit,
+				ReferenceImages: [][]byte{[]byte("a")}, Strength: &badStrength,
+			},
+		},
+		{
+			name: "text-to-image with strength",
+			req: ImageRequest{
+				BackendAddress: "127.0.0.1:1", Protocol: ProtocolManagedWrapper, Mode: ImageRequestModeTextToImage,
+				Strength: &okStrength,
+			},
+		},
+		{
+			name: "conflicting src path and init_image bytes",
+			req: ImageRequest{
+				BackendAddress: "127.0.0.1:1", Protocol: ProtocolManagedWrapper, Mode: ImageRequestModeImageToImage,
+				Src: "/tmp/src.png", InitImage: []byte("init"),
+			},
+		},
+		{
+			name: "direct gosd rejects byte-carried init_image",
+			req: ImageRequest{
+				BackendAddress: "127.0.0.1:1", Protocol: ProtocolDirectGOSD, Mode: ImageRequestModeImageToImage,
+				Dst: "/tmp/out.png", InitImage: []byte("init"),
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := GenerateImage(context.Background(), tc.req); err == nil {
+				t.Fatalf("expected error for %s, got nil", tc.name)
+			}
+		})
 	}
 }
 

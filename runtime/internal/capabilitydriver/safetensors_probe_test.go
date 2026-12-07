@@ -215,7 +215,7 @@ func TestLocateStructuredProbeKeepsTensorGroupsAndShardIndexValidation(t *testin
 	}
 	digest := strings.Repeat("a", 64)
 	input := ModelAssetBindingInput{RecipeID: LocateAnythingRecipeID, Requirement: requirements[0], Files: files,
-		Binding: &runtimev1.ModelAssetExactBinding{RequirementId: LocateAnythingModelSlot, ModelAssetId: "test", VerifiedContentId: "sha256:" + digest, EntrySha256: digest}}
+		Binding: &ModelAssetExactBinding{RequirementId: LocateAnythingModelSlot, ModelAssetId: "test", VerifiedContentId: "sha256:" + digest, EntrySha256: digest}}
 	input.Entry, _ = modelAssetFileFact(input, "model-1.safetensors")
 	if _, reason := driver.ProjectModelAssetBinding(input); reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		t.Fatalf("complete shards rejected: %v", reason)

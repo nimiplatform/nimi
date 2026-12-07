@@ -53,7 +53,7 @@ func (d *countedEmbeddingProbeDriver) ProjectModelAssetBinding(input capabilityd
 	return projection, reason
 }
 
-func (d *countedEmbeddingProbeDriver) ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []capabilitydriver.ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (d *countedEmbeddingProbeDriver) ValidateCombination(requirements []*capabilitydriver.LocalCapabilityRequirement, bindings []*capabilitydriver.ModelAssetExactBinding, assets []capabilitydriver.ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	d.combinations++
 	return d.LlamaEmbedDriver.ValidateCombination(requirements, bindings, assets)
 }

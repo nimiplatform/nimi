@@ -364,3 +364,195 @@ func TestRegistryPutRollsBackInMemoryWhenPersistenceFails(t *testing.T) {
 		t.Fatalf("failed registry persistence left an in-memory entry: %+v", got)
 	}
 }
+
+func TestRegistryConcurrentCrossSlotPutsPreserveAllEntries(t *testing.T) {
+	dir := t.TempDir()
+	regA, err := NewRegistry(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	regB, err := NewRegistry(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const count = 8
+	errCh := make(chan error, count*2)
+	for i := range count {
+		verA := "slot-a-" + string(rune('a'+i))
+		verB := "slot-b-" + string(rune('a'+i))
+		go func(v string) {
+			errCh <- regA.Put(&RegistryEntry{
+				Engine:     EngineLlama,
+				Version:    v,
+				BinaryPath: filepath.Join(dir, string(EngineLlama), v, llamaBinaryName()),
+				Platform:   PlatformString(),
+			})
+		}(verA)
+		go func(v string) {
+			errCh <- regB.Put(&RegistryEntry{
+				Engine:     EngineLlama,
+				Version:    v,
+				BinaryPath: filepath.Join(dir, string(EngineLlama), v, llamaBinaryName()),
+				Platform:   PlatformString(),
+			})
+		}(verB)
+	}
+	for range count * 2 {
+		if err := <-errCh; err != nil {
+			t.Fatalf("concurrent cross-slot Put failed: %v", err)
+		}
+	}
+
+	reloaded, err := NewRegistry(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(reloaded.List()); got != count*2 {
+		t.Fatalf("reloaded registry has %d entries, want %d (concurrent slot overwrote entries)", got, count*2)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasSuffix(entry.Name(), ".tmp") {
+			t.Fatalf("stale registry temp file left behind: %s", entry.Name())
+		}
+	}
+}
+
+func TestRegistryLongLivedReaderDetectsCrossSlotUpdatesAndConcurrentOpen(t *testing.T) {
+	dir := t.TempDir()
+	regA, err := NewRegistry(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	regB, err := NewRegistry(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := regB.Get(EngineLlama, "cross-slot-v1"); got != nil {
+		t.Fatalf("expected nil before slot A Put, got %+v", got)
+	}
+
+	binaryPath := filepath.Join(dir, string(EngineLlama), "cross-slot-v1", llamaBinaryName())
+	if err := regA.Put(&RegistryEntry{
+		Engine:      EngineLlama,
+		Version:     "cross-slot-v1",
+		BinaryPath:  binaryPath,
+		SHA256:      "deadbeef",
+		Platform:    PlatformString(),
+		InstalledAt: "2026-01-01T00:00:00Z",
+	}); err != nil {
+		t.Fatalf("slot A Put: %v", err)
+	}
+
+	// Long-lived reader B must detect A's on-disk write via Get and List.
+	if got := regB.Get(EngineLlama, "cross-slot-v1"); got == nil || got.SHA256 != "deadbeef" || got.BinaryPath != binaryPath {
+		t.Fatalf("slot B Get did not reload slot A Put: %+v", got)
+	}
+	if list := regB.List(); len(list) != 1 || list[0].Version != "cross-slot-v1" {
+		t.Fatalf("slot B List did not reload slot A Put: %+v", list)
+	}
+
+	// Removal by A must be observed by B.
+	if err := regA.Remove(EngineLlama, "cross-slot-v1"); err != nil {
+		t.Fatalf("slot A Remove: %v", err)
+	}
+	if got := regB.Get(EngineLlama, "cross-slot-v1"); got != nil {
+		t.Fatalf("slot B Get did not observe slot A Remove: %+v", got)
+	}
+
+	// Corrupting registry.json on disk must be detected by B's Conflicts and ConflictReason.
+	if err := os.WriteFile(filepath.Join(dir, "registry.json"), []byte("{not-json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if conflicts := regB.Conflicts(); len(conflicts) != 1 || conflicts[0].Reason != "ENGINE_REGISTRY_DOCUMENT_INVALID" {
+		t.Fatalf("slot B Conflicts did not reload corrupt registry: %+v", conflicts)
+	}
+	if reason := regB.ConflictReason(EngineLlama, "cross-slot-v1"); reason != "ENGINE_REGISTRY_DOCUMENT_INVALID" {
+		t.Fatalf("slot B ConflictReason = %q, want ENGINE_REGISTRY_DOCUMENT_INVALID", reason)
+	}
+
+	// Restore valid empty JSON and stress concurrent writes + openRegistry/Get on Windows.
+	if err := os.WriteFile(filepath.Join(dir, "registry.json"), []byte("[]"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const iterations = 16
+	errCh := make(chan error, iterations*3)
+	for i := range iterations {
+		ver := "stress-" + string(rune('a'+(i%26))) + string(rune('0'+(i/26)))
+		go func(v string) {
+			errCh <- regA.Put(&RegistryEntry{
+				Engine:     EngineLlama,
+				Version:    v,
+				BinaryPath: filepath.Join(dir, string(EngineLlama), v, llamaBinaryName()),
+				Platform:   PlatformString(),
+			})
+		}(ver)
+		go func() {
+			opened, openErr := NewRegistry(dir)
+			if openErr == nil {
+				_ = opened.List()
+			}
+			errCh <- openErr
+		}()
+		go func(v string) {
+			_ = regB.Get(EngineLlama, v)
+			errCh <- nil
+		}(ver)
+	}
+	for range iterations * 3 {
+		if err := <-errCh; err != nil {
+			t.Fatalf("concurrent openRegistry/Put/Get failed: %v", err)
+		}
+	}
+}
+
+func TestPromoteManagedBinaryDirectoryDeletesReadOnlyBackupFiles(t *testing.T) {
+	parent := t.TempDir()
+	dest := filepath.Join(parent, "uv")
+	candidate := filepath.Join(parent, ".uv-stage")
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(candidate, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an older install with a 0o444 read-only uv.manifest.json that
+	// previously caused Windows os.RemoveAll(.uv.replaced-*) to fail.
+	oldManifest := filepath.Join(dest, managedUVManifestFileName)
+	if err := os.WriteFile(oldManifest, []byte(`{"schema_version":1}`), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(oldManifest, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	newExe := filepath.Join(candidate, filepath.Base(managedUVPath(candidate)))
+	if err := os.WriteFile(newExe, []byte("new-uv-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeManagedUVManifest(candidate, managedUVArchiveSpec{ArchiveName: "uv.zip", SHA256: "abc"}); err != nil {
+		t.Fatalf("writeManagedUVManifest: %v", err)
+	}
+	if err := promoteManagedBinaryDirectory(dest, candidate); err != nil {
+		t.Fatalf("promoteManagedBinaryDirectory: %v", err)
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.Contains(entry.Name(), ".replaced-") {
+			t.Fatalf("read-only backup directory leaked after promotion: %s", entry.Name())
+		}
+	}
+	info, err := os.Stat(filepath.Join(dest, managedUVManifestFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0o200 == 0 {
+		t.Fatalf("uv.manifest.json remained read-only: mode=%o", info.Mode().Perm())
+	}
+}

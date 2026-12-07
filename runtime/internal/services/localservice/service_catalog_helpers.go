@@ -8,7 +8,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
-func matchesCatalogSearch(item *runtimev1.LocalCatalogModelDescriptor, query string, capability string) bool {
+func matchesCatalogSearch(item *localCatalogModelDescriptor, query string, capability string) bool {
 	if item == nil {
 		return false
 	}
@@ -65,10 +65,10 @@ func mergeInferencePayload(req *runtimev1.AppendInferenceAuditRequest) *structpb
 	return toStruct(payload)
 }
 
-func defaultCatalogFromVerified(verified []*runtimev1.LocalVerifiedAssetDescriptor) []*runtimev1.LocalCatalogModelDescriptor {
-	items := make([]*runtimev1.LocalCatalogModelDescriptor, 0, len(verified))
+func defaultCatalogFromVerified(verified []*runtimev1.LocalVerifiedAssetDescriptor) []*localCatalogModelDescriptor {
+	items := make([]*localCatalogModelDescriptor, 0, len(verified))
 	for _, item := range verified {
-		items = append(items, &runtimev1.LocalCatalogModelDescriptor{
+		items = append(items, &localCatalogModelDescriptor{
 			ItemId:            "catalog_" + slug(item.GetTemplateId()),
 			Source:            "verified",
 			Title:             item.GetTitle(),

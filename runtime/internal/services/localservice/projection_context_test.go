@@ -145,10 +145,10 @@ func TestProjectionCancellationDoesNotBecomeModelDamageOrVisitNextAxis(t *testin
 		{SlotId: "first", ModelAssetId: "one", ExpectedContentId: "one"},
 		{SlotId: "second", ModelAssetId: "two", ExpectedContentId: "two"},
 	}}
-	requirements := []*runtimev1.LocalCapabilityRequirement{{RequirementId: "first"}, {RequirementId: "second"}}
+	requirements := []*capabilitydriver.LocalCapabilityRequirement{{RequirementId: "first"}, {RequirementId: "second"}}
 	calls := 0
 	result, err := (&Service{}).validateLoadoutWithAxisResolver(ctx, loadout, capabilitydriver.LlamaTextDriver{}, requirements,
-		func(*runtimev1.Loadout, capabilitydriver.Driver, *runtimev1.LocalCapabilityRequirement, *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
+		func(*runtimev1.Loadout, capabilitydriver.Driver, *capabilitydriver.LocalCapabilityRequirement, *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
 			calls++
 			cancel()
 			return resolvedLoadoutAxis{}, runtimev1.ReasonCode_AI_LOADOUT_MODEL_ASSET_CONTENT_MISMATCH, context.Canceled

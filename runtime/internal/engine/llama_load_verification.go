@@ -345,7 +345,14 @@ func sealInvocationBindingWithProofs(
 		if hashed {
 			cache.setAll(map[string]verifiedEngineFileProof{path: proof})
 		}
-		return invocationModelContentSeal{declaredFileSHA256: map[string]string{filepath.Base(binding.AbsolutePath): digest}}, nil
+		fileIdentities := map[string]engineFileIdentity{}
+		if proof.identity.index != 0 || proof.identity.volume != 0 {
+			fileIdentities[filepath.Base(binding.AbsolutePath)] = proof.identity
+		}
+		return invocationModelContentSeal{
+			declaredFileSHA256:     map[string]string{filepath.Base(binding.AbsolutePath): digest},
+			declaredFileIdentities: fileIdentities,
+		}, nil
 	}
 	if bundleDir == "" || len(declared) == 0 || !filepath.IsAbs(bundleDir) || filepath.Clean(bundleDir) != bundleDir {
 		return invocationModelContentSeal{}, modelContentMismatchFailure(fmt.Errorf("captured model bundle identity is incomplete"))
@@ -364,6 +371,7 @@ func sealInvocationBindingWithProofs(
 	entryRelative = filepath.ToSlash(entryRelative)
 	contentHasher := sha256.New()
 	fileHashes := make(map[string]string, len(declared))
+	fileIdentities := make(map[string]engineFileIdentity, len(declared))
 	checkedPaths := make([]string, 0, len(declared))
 	newProofs := make(map[string]verifiedEngineFileProof)
 	entryObserved := false
@@ -389,6 +397,9 @@ func sealInvocationBindingWithProofs(
 			newProofs[fullPath] = proof
 		}
 		fileHashes[relative] = digest
+		if proof.identity.index != 0 || proof.identity.volume != 0 {
+			fileIdentities[relative] = proof.identity
+		}
 		decoded, _ := hex.DecodeString(digest)
 		_, _ = contentHasher.Write(decoded)
 		if relative == entryRelative {
@@ -416,7 +427,10 @@ func sealInvocationBindingWithProofs(
 		return invocationModelContentSeal{}, modelContentMismatchFailure(err)
 	}
 	cache.setAll(newProofs)
-	return invocationModelContentSeal{declaredFileSHA256: fileHashes}, nil
+	return invocationModelContentSeal{
+		declaredFileSHA256:     fileHashes,
+		declaredFileIdentities: fileIdentities,
+	}, nil
 }
 
 func verifyOrHashEngineFile(
@@ -426,11 +440,22 @@ func verifyOrHashEngineFile(
 	assetID string,
 ) (string, verifiedEngineFileProof, bool, error) {
 	if cache == nil {
+		beforeIdentity, idErr := engineFileIdentityOf(path)
 		digest, err := hashInvocationContentFileContext(ctx, path)
 		if err != nil {
 			return "", verifiedEngineFileProof{}, false, err
 		}
-		return digest, verifiedEngineFileProof{}, false, nil
+		var proof verifiedEngineFileProof
+		if idErr == nil {
+			if afterIdentity, afterErr := engineFileIdentityOf(path); afterErr == nil && afterIdentity == beforeIdentity {
+				proof = verifiedEngineFileProof{
+					identity: afterIdentity,
+					sha256:   strings.ToLower(strings.TrimSpace(digest)),
+					assetID:  assetID,
+				}
+			}
+		}
+		return digest, proof, false, nil
 	}
 	identity, err := engineFileIdentityOf(path)
 	if err != nil {

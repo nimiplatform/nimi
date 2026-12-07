@@ -1209,7 +1209,7 @@ func productControlCheckSyncEnvironmentMaterialSupportsRecord(record localEnviro
 		return ok && locator == expected && match("python_profile", digest, locator, "PYTHON_PROFILE_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", false)
 	case localEnvironmentFamilyPythonTorchWheel:
 		return productControlCheckSyncTorchMaterialSupportsRecord(record, ownerMaterial, dataRoot, match)
-	case localEnvironmentFamilyMediaCodec, localEnvironmentFamilyNativeSDCPP:
+	case localEnvironmentFamilyMediaCodec, localEnvironmentFamilyESpeakNG, localEnvironmentFamilyNativeSDCPP:
 		return productControlCheckSyncFixedMaterialSupportsRecord(record, ownerMaterial, dataRoot, match)
 	default:
 		// Other fixed owners retain their intent, but this pass has no direct

@@ -139,9 +139,6 @@ func (m *ProductControlMaintenance) ReplaceProductControlDataRoot(ctx context.Co
 	if record == nil {
 		return nil, errors.New("product-control record is missing; maintenance replacement requires ready_for_use")
 	}
-	if record.SchemaVersion == productControlLegacySchemaVersion {
-		return nil, errors.New("product-control root activation must be initialized before replacement")
-	}
 	if record.State != productControlStateReadyForUse || record.DataRoot == nil || record.DataRoot.Status != productDataRootStatusReady || strings.TrimSpace(record.DataRoot.RootActivationID) == "" {
 		return nil, fmt.Errorf("maintenance data-root replacement requires a valid ready_for_use activation, got state=%s", record.State)
 	}

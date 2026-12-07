@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,8 +38,9 @@ type MusicExecutionHost struct {
 	residentModelAssets
 
 	logger *slog.Logger
-	proofs *verifiedFileProofCache
-	runCLI audioCppCLIRunner
+	proofs          *verifiedFileProofCache
+	mediaCodecCache *mediaCodecHotCache
+	runCLI          audioCppCLIRunner
 
 	// Optional test overrides for spawning/stopping the ort-worker binary.
 	// Production leaves these zero so the current nimi executable and bounded
@@ -98,6 +100,7 @@ func newMusicExecutionHostWithRunner(logger *slog.Logger, runner audioCppCLIRunn
 func (h *MusicExecutionHost) SetModelProofManager(manager *Manager) {
 	if h != nil {
 		h.proofs = manager.fileProofCache()
+		h.mediaCodecCache = manager.mediaCodecHotCache()
 	}
 }
 
@@ -386,13 +389,15 @@ func runAudioCppCLIProcessWithProofs(ctx context.Context, plan *capabilitydriver
 	if plan.IsTranscription() {
 		facts, err := audiomedia.InspectCanonical(ctx, plan.TranscriptionSourcePath())
 		info, request := plan.TranscriptionSourceInfo(), plan.TranscriptionRequest()
-		rangeValue := request.GetSourceAudio().GetRange()
+		rangeValue := capabilitydriver.MusicTranscribeSourceInput(request).GetAttributes().GetAudioRange()
 		if err != nil || facts.SampleRateHz != info.GetSampleRateHz() || uint32(facts.Channels) != info.GetChannels() || facts.FrameCount != rangeValue.GetEndFrame()-rangeValue.GetStartFrame() {
 			return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("music transcription canonical source does not match the captured range"))
 		}
 	}
 	observer := plan.NewOutputObserver()
-	outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: plan.AudioCppExecutablePath(), workingDir: plan.AudioCppRoot(), cuda13Root: plan.CUDA13Root(), nativeCPU: plan.AudioCppPackageID() == capabilitydriver.AudioCppMacOSPackageID, args: args, stagingOutputPath: plan.PrimaryStagingOutputPath(), modelBindings: []capabilitydriver.InvocationExactBinding{plan.ModelBinding()}, fileProofs: proofs, outputObserver: observer})
+	usesCUDA := strings.Contains(strings.ToLower(strings.TrimSpace(plan.AudioCppPackageID())), "cuda")
+	nativeCPU := plan.AudioCppPackageID() == capabilitydriver.AudioCppMacOSPackageID && plan.IsVoiceConvert() && plan.DriverIdentity().DriverID == capabilitydriver.VeVo2DriverID
+	outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: plan.AudioCppExecutablePath(), workingDir: plan.AudioCppRoot(), cuda13Root: plan.CUDA13Root(), nativeCPU: nativeCPU, noCUDA: !usesCUDA, args: args, stagingOutputPath: plan.PrimaryStagingOutputPath(), modelBindings: []capabilitydriver.InvocationExactBinding{plan.ModelBinding()}, fileProofs: proofs, outputObserver: observer})
 	if err != nil {
 		cleanupAudioCppStaging(plan.StagingOutputPaths()...)
 		return localexecution.MusicResult{}, err
@@ -436,15 +441,25 @@ func audioCppCLIArgs(plan *capabilitydriver.MusicInvocationPlan) ([]string, erro
 
 // @nimi-authority: rule.nimi.runtime.local-compute.vevo2-macos-cpu
 func validateAudioCppMusicPlan(plan *capabilitydriver.MusicInvocationPlan) error {
-	if plan == nil || plan.ProcessKey() == "" || len(plan.CLIArgs()) == 0 || plan.AudioCppSelectedSourceRecordID() == "" || !filepath.IsAbs(plan.AudioCppExecutablePath()) || !filepath.IsAbs(plan.ModelRoot()) || !filepath.IsAbs(plan.PrimaryStagingOutputPath()) {
+	if plan == nil || plan.ProcessKey() == "" || len(plan.CLIArgs()) == 0 || plan.AudioCppSelectedSourceRecordID() == "" || !filepath.IsAbs(plan.AudioCppRoot()) || !filepath.IsAbs(plan.AudioCppExecutablePath()) || !filepath.IsAbs(plan.ModelRoot()) || !filepath.IsAbs(plan.PrimaryStagingOutputPath()) {
 		return fmt.Errorf("audio.cpp Music invocation plan is incomplete")
 	}
-	if plan.AudioCppPackageID() == capabilitydriver.AudioCppMacOSPackageID {
-		if currentGOOS() != "darwin" || currentGOARCH() != "arm64" || !plan.IsVoiceConvert() || plan.DriverIdentity().DriverID != capabilitydriver.VeVo2DriverID || plan.RecipeID() != capabilitydriver.VeVo2RecipeID || plan.CUDA13DependencyID() != "" || plan.CUDA13SelectedSourceRecordID() != "" || plan.CUDA13Root() != "" || filepath.Base(plan.AudioCppExecutablePath()) != "audiocpp_cli" || !audioCppArgsContainPair(plan.CLIArgs(), "--backend", "cpu") {
+	if plan.AudioCppPackageID() == capabilitydriver.AudioCppMacOSPackageID && plan.IsVoiceConvert() && plan.DriverIdentity().DriverID == capabilitydriver.VeVo2DriverID {
+		if currentGOOS() != "darwin" || currentGOARCH() != "arm64" || plan.RecipeID() != capabilitydriver.VeVo2RecipeID || plan.CUDA13DependencyID() != "" || plan.CUDA13SelectedSourceRecordID() != "" || plan.CUDA13Root() != "" || filepath.Base(plan.AudioCppExecutablePath()) != "audiocpp_cli" || !audioCppArgsContainPair(plan.CLIArgs(), "--backend", "cpu") {
 			return fmt.Errorf("Mac VeVo2 CPU invocation capture is invalid")
 		}
-	} else if plan.AudioCppPackageID() != capabilitydriver.AudioCppWindowsCUDA13PackageID || plan.CUDA13DependencyID() != capabilitydriver.AudioCppCUDA13RuntimeDependencyID || plan.CUDA13SelectedSourceRecordID() == "" || !filepath.IsAbs(plan.CUDA13Root()) {
-		return fmt.Errorf("audio.cpp CUDA invocation capture is invalid")
+		return nil
+	}
+	if _, _, err := validateAudioCppSpeechPackage(
+		plan.AudioCppPackageID(),
+		plan.AudioCppSelectedSourceRecordID(),
+		plan.AudioCppRoot(),
+		plan.AudioCppExecutablePath(),
+		plan.CUDA13DependencyID(),
+		plan.CUDA13SelectedSourceRecordID(),
+		plan.CUDA13Root(),
+	); err != nil {
+		return err
 	}
 	return nil
 }

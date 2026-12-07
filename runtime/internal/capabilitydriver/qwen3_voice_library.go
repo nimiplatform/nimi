@@ -19,6 +19,72 @@ const (
 
 type Qwen3VoiceLibraryDriver struct{ Qwen3VoiceCreateDriver }
 
+var (
+	_ RecipeCatalogDriver        = Qwen3VoiceLibraryDriver{}
+	_ CapabilityProfileProjector = Qwen3VoiceLibraryDriver{}
+)
+
+func (Qwen3VoiceLibraryDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != VoiceCreateContract {
+		return nil
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           Qwen3VoiceLibraryRecipeID,
+		RecipeRevision:     "1",
+		Title:              "Qwen3 design and reference voice library",
+		CapabilityContract: VoiceCreateContract,
+		Identity:           identity,
+		SupportedFeatures:  []string{"input.audio", "input.text"},
+		SlotDisplayLabels: map[string]string{
+			Qwen3VoiceLibraryBaseRequirementID:   "Reference synthesis model",
+			Qwen3VoiceLibraryDesignRequirementID: "Voice design model",
+		},
+	}}
+}
+
+func (Qwen3VoiceLibraryDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != VoiceCreateContract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	if rid := strings.TrimSpace(ctx.RecipeID); rid != "" && rid != Qwen3VoiceLibraryRecipeID {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	if !emptySpeechPortableConfig(ctx.PortableConfig) {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 && !voiceLibraryFeatures(ctx.ConfiguredFeatures) {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	one := uint32(1)
+	spec := &CapabilityProfileSpec{
+		WireDialect: Qwen3VoiceCreateWireDialect,
+		InputRoles: []MediaRoleCapabilitySpec{{
+			Role:              MediaInputRoleReference,
+			MediaKind:         MediaKindAudio,
+			MinItems:          0,
+			MaxItems:          &one,
+			AcceptedMIMETypes: []string{"audio/wav"},
+			CarrierMode:       MediaCarrierModeArtifactOnly,
+		}},
+		Speech: &SpeechCapabilityProfileSpec{
+			SupportedAudioFormats:  []string{"wav"},
+			SupportsVoiceCloning:   true,
+			SupportsLocalOnly:      true,
+			SupportedVoiceRefKinds: []runtimev1.VoiceReferenceKind{runtimev1.VoiceReferenceKind_VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF},
+			ReferenceTextMode:      runtimev1.CapabilityFieldMode_CAPABILITY_FIELD_MODE_OPTIONAL,
+		},
+	}
+	normalized, err := NormalizeCapabilityProfileSpec(spec)
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, Qwen3VoiceLibraryBaseRequirementID, Qwen3VoiceLibraryDesignRequirementID) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
+
 func (Qwen3VoiceLibraryDriver) ImplementationSupportedFeatures(recipeID string) ([]string, runtimev1.LocalCapabilityReason) {
 	if recipeID != Qwen3VoiceLibraryRecipeID {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
@@ -30,7 +96,7 @@ func voiceLibraryFeatures(features []string) bool {
 	return len(features) == 2 && contains(features, "input.audio") && contains(features, "input.text")
 }
 
-func (Qwen3VoiceLibraryDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (Qwen3VoiceLibraryDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if !voiceLibraryFeatures(input.SupportedFeatures) {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
 	}
@@ -43,11 +109,11 @@ func (Qwen3VoiceLibraryDriver) Interpret(input InterpretInput) ([]*runtimev1.Loc
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		return nil, reason
 	}
-	design[0].Role = runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION
+	design[0].Role = LocalCapabilityRequirementRoleCompanion
 	return append(base, design...), reason
 }
 
-func (driver Qwen3VoiceLibraryDriver) ProjectRecipe(id string, options *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver Qwen3VoiceLibraryDriver) ProjectRecipe(id string, options *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if id != Qwen3VoiceLibraryRecipeID {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
@@ -70,7 +136,7 @@ func (driver Qwen3VoiceLibraryDriver) ProjectModelAssetBinding(input ModelAssetB
 	return projectQwen3SpeechModelAsset(input, id, runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_TTS, voiceLibraryRole(id), driver.ValidateBinding)
 }
 
-func (Qwen3VoiceLibraryDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (Qwen3VoiceLibraryDriver) ValidateBinding(requirement *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	id := requirement.GetRequirementId()
 	if voiceLibraryRole(id) == "" {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
@@ -78,7 +144,7 @@ func (Qwen3VoiceLibraryDriver) ValidateBinding(requirement *runtimev1.LocalCapab
 	return validateQwen3SpeechBinding(requirement, binding, asset, id, runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_TTS, voiceLibraryRole(id))
 }
 
-func (driver Qwen3VoiceLibraryDriver) ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (driver Qwen3VoiceLibraryDriver) ValidateCombination(requirements []*LocalCapabilityRequirement, bindings []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if len(requirements) != 2 || len(bindings) != 2 || len(assets) != 2 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_REQUIRED_BINDING_MISSING
 	}
@@ -89,7 +155,7 @@ func (driver Qwen3VoiceLibraryDriver) ValidateCombination(requirements []*runtim
 			return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 		}
 		seen[id] = true
-		var binding *runtimev1.ModelAssetExactBinding
+		var binding *ModelAssetExactBinding
 		for _, candidate := range bindings {
 			if candidate.GetRequirementId() == id {
 				if binding != nil {
@@ -138,12 +204,17 @@ func (Qwen3VoiceLibraryDriver) PlanVoiceCreateInvocation(input VoiceCreateInvoca
 		}
 		ordered = append(ordered, binding)
 	}
-	request, feature, err := validateQwen3VoiceCreateRequest(input.Request)
+	request, feature, err := validateQwen3VoiceCreateRequest(input.Request, input.ReferenceAudioBytes, input.ReferenceAudioMIME)
 	if err != nil {
 		return nil, err
 	}
 	if feature == "input.text" && strings.TrimSpace(request.GetTextDescription().GetPreviewText()) == "" {
 		return nil, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("voice library design requires preview text to create its reference"))
 	}
-	return &VoiceCreateInvocationPlan{driverID: Qwen3TTSDriverID, modelAssetID: ordered[0].ModelAssetID, modelFiles: ordered, request: request, sourceFeature: feature, workflowModelID: Qwen3VoiceLibraryRecipeID}, nil
+	return &VoiceCreateInvocationPlan{
+		driverID: Qwen3TTSDriverID, modelAssetID: ordered[0].ModelAssetID, modelFiles: ordered,
+		request: request, referenceAudioBytes: append([]byte(nil), input.ReferenceAudioBytes...),
+		referenceAudioMIME: strings.TrimSpace(input.ReferenceAudioMIME),
+		sourceFeature:      feature, workflowModelID: Qwen3VoiceLibraryRecipeID,
+	}, nil
 }

@@ -9,14 +9,31 @@ import (
 	"google.golang.org/protobuf/types/dynamicpb"
 )
 
+func requireManagedImageProtocolVersion(message *dynamicpb.Message) error {
+	if message == nil {
+		return fmt.Errorf("managed image protocol version mismatch: message is required")
+	}
+	version := readUint32Field(message, "protocol_version")
+	if version != ImageProtocolVersion {
+		return fmt.Errorf("managed image protocol version mismatch: got %d want %d", version, ImageProtocolVersion)
+	}
+	return nil
+}
+
 func decodeLoadModelState(message *dynamicpb.Message) (loadModelState, error) {
 	if message == nil {
 		return loadModelState{}, fmt.Errorf("managed image load payload is required")
+	}
+	if version := readUint32Field(message, "protocol_version"); version != 0 && version != ImageProtocolVersion {
+		return loadModelState{}, fmt.Errorf("managed image protocol version mismatch: got %d want %d", version, ImageProtocolVersion)
 	}
 	modelsRoot := strings.TrimSpace(dynamicMessageStringField(message, "ModelPath"))
 	modelPath := resolveManagedImagePath(modelsRoot, dynamicMessageStringField(message, "ModelFile"))
 	if strings.TrimSpace(modelPath) == "" {
 		return loadModelState{}, fmt.Errorf("managed image model path is required")
+	}
+	if err := validateManagedImageDependencyPath(modelsRoot, modelPath, "model"); err != nil {
+		return loadModelState{}, err
 	}
 	rawOptions := dynamicMessageStringListField(message, "Options")
 	if len(rawOptions) != 0 {
@@ -71,7 +88,16 @@ func dynamicMessageComponentBindingsField(message *dynamicpb.Message, modelsRoot
 		}
 		components = append(components, component)
 	}
-	return normalizeStableDiffusionCPPComponents(components)
+	normalized, err := normalizeStableDiffusionCPPComponents(components)
+	if err != nil {
+		return nil, err
+	}
+	for _, component := range normalized {
+		if err := validateManagedImageDependencyPath(modelsRoot, component.Path, component.EngineSlot); err != nil {
+			return nil, err
+		}
+	}
+	return normalized, nil
 }
 
 func dynamicProtoMessageStringField(message protoreflect.Message, fieldName string) string {
@@ -108,9 +134,17 @@ func decodeGenerateImageState(message *dynamicpb.Message) (imageGenerateState, e
 	if message == nil {
 		return imageGenerateState{}, fmt.Errorf("managed image request payload is required")
 	}
+	if version := readUint32Field(message, "protocol_version"); version != 0 && version != ImageProtocolVersion {
+		return imageGenerateState{}, fmt.Errorf("managed image protocol version mismatch: got %d want %d", version, ImageProtocolVersion)
+	}
 	destination := strings.TrimSpace(dynamicMessageStringField(message, "dst"))
 	if destination != "" {
 		return imageGenerateState{}, fmt.Errorf("managed image results use Runtime-owned byte custody")
+	}
+	var strength *float32
+	if dynamicMessageBoolField(message, "has_strength") {
+		value := dynamicMessageFloat32Field(message, "strength")
+		strength = &value
 	}
 	return imageGenerateState{
 		ControlType:     dynamicMessageStringField(message, "control_type"),
@@ -124,7 +158,11 @@ func decodeGenerateImageState(message *dynamicpb.Message) (imageGenerateState, e
 		NegativePrompt:  strings.TrimSpace(dynamicMessageStringField(message, "negative_prompt")),
 		Src:             strings.TrimSpace(dynamicMessageStringField(message, "src")),
 		Mask:            strings.TrimSpace(dynamicMessageStringField(message, "mask")),
-		ReferenceImage:  readBytesField(message, "reference_image"),
+		InitImage:       readBytesField(message, "init_image"),
+		MaskImage:       readBytesField(message, "mask_image"),
+		ReferenceImages: readRepeatedBytesField(message, "reference_images"),
+		ControlImages:   readRepeatedBytesField(message, "control_images"),
+		Strength:        strength,
 		CFGScale:        dynamicMessageFloat32Field(message, "cfg_scale"),
 		Sampler:         strings.TrimSpace(dynamicMessageStringField(message, "sampler")),
 		Scheduler:       strings.TrimSpace(dynamicMessageStringField(message, "scheduler")),
@@ -192,6 +230,7 @@ func dynamicMessageStringListField(message *dynamicpb.Message, fieldName string)
 
 func resultMessage(success bool, message string, diag *LoadModelDiagnostics) *dynamicpb.Message {
 	result := dynamicpb.NewMessage(resultMessageDescriptor)
+	setUint32Field(result, "protocol_version", ImageProtocolVersion)
 	if field := result.Descriptor().Fields().ByName(protoreflect.Name("message")); field != nil && strings.TrimSpace(message) != "" {
 		result.Set(field, protoreflect.ValueOfString(strings.TrimSpace(message)))
 	}
@@ -214,6 +253,7 @@ func resultMessage(success bool, message string, diag *LoadModelDiagnostics) *dy
 
 func generateImageProgressEvent(progress imageGenerateProgress) *dynamicpb.Message {
 	event := dynamicpb.NewMessage(generateImageEventDescriptor)
+	setUint32Field(event, "protocol_version", ImageProtocolVersion)
 	if field := event.Descriptor().Fields().ByName(protoreflect.Name("current_step")); field != nil && progress.CurrentStep > 0 {
 		event.Set(field, protoreflect.ValueOfInt32(progress.CurrentStep))
 	}
@@ -234,6 +274,7 @@ func generateImageProgressEvent(progress imageGenerateProgress) *dynamicpb.Messa
 
 func generateImageTerminalEvent(success bool, message string, diag *ImageGenerateResult) *dynamicpb.Message {
 	event := dynamicpb.NewMessage(generateImageEventDescriptor)
+	setUint32Field(event, "protocol_version", ImageProtocolVersion)
 	if field := event.Descriptor().Fields().ByName(protoreflect.Name("done")); field != nil {
 		event.Set(field, protoreflect.ValueOfBool(true))
 	}

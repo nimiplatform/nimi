@@ -80,7 +80,7 @@ func TestVoxCPMRealModelContract(t *testing.T) {
 			}
 			_, reason = driver.ProjectModelAssetBinding(ModelAssetBindingInput{
 				RecipeID: VoxCPMRecipeID, Requirement: requirements[0], Entry: entry, Files: files,
-				Binding: &runtimev1.ModelAssetExactBinding{RequirementId: VoxCPMModelRequirementID,
+				Binding: &ModelAssetExactBinding{RequirementId: VoxCPMModelRequirementID,
 					ModelAssetId: "real-model-contract-test", VerifiedContentId: "sha256:" + hex.EncodeToString(content.Sum(nil)), EntrySha256: entryDigest},
 			})
 			if (reason == runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED) != tc.admitted {

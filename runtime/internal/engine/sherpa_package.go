@@ -140,9 +140,6 @@ func (m *Manager) ensureSherpaONNXBinaryDependencyWithBundled(ctx context.Contex
 	if err != nil {
 		return EngineBinaryDependencyStatus{}, err
 	}
-	if m.registry.PendingRebase(EngineSherpaONNX, cfg.Version) {
-		return EngineBinaryDependencyStatus{}, fmt.Errorf("%w: engine=%s version=%s", ErrEngineRegistryReconciliationRequired, EngineSherpaONNX, cfg.Version)
-	}
 	if reason := m.registry.ConflictReason(EngineSherpaONNX, cfg.Version); reason != "" {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("%w: engine=%s version=%s reason=%s", ErrEngineRegistryReconciliationRequired, EngineSherpaONNX, cfg.Version, reason)
 	}
@@ -384,9 +381,6 @@ func (m *Manager) requireSherpaONNXBinaryDependencyWithBundled(cfg EngineConfig,
 	}
 	if m.registry == nil {
 		return cfg, fmt.Errorf("%w: sherpa-onnx package registry unavailable", ErrEngineBinaryDependencyNotReady)
-	}
-	if m.registry.PendingRebase(EngineSherpaONNX, cfg.Version) {
-		return cfg, fmt.Errorf("%w: state=reconciliation_required; dependency_family=native-engine-package.sherpa-onnx; dependency_id=sherpa-onnx.package", ErrEngineRegistryReconciliationRequired)
 	}
 	if reason := m.registry.ConflictReason(EngineSherpaONNX, cfg.Version); reason != "" {
 		return cfg, fmt.Errorf("%w: state=conflict; dependency_family=native-engine-package.sherpa-onnx; dependency_id=sherpa-onnx.package; reason=%s", ErrEngineRegistryReconciliationRequired, reason)

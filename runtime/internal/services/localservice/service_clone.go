@@ -53,12 +53,8 @@ func cloneVerifiedAsset(input *runtimev1.LocalVerifiedAssetDescriptor) *runtimev
 	return cloned
 }
 
-func cloneCatalogItem(input *runtimev1.LocalCatalogModelDescriptor) *runtimev1.LocalCatalogModelDescriptor {
-	if input == nil {
-		return nil
-	}
-	cloned, _ := proto.Clone(input).(*runtimev1.LocalCatalogModelDescriptor)
-	return cloned
+func cloneCatalogItem(input *localCatalogModelDescriptor) *localCatalogModelDescriptor {
+	return input.Clone()
 }
 
 func cloneDeviceProfile(input *runtimev1.LocalDeviceProfile) *runtimev1.LocalDeviceProfile {

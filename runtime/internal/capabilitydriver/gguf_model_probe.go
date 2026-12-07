@@ -52,6 +52,7 @@ type llamaGGUFProbe struct {
 	HasVisionEncoder         bool                     `json:"hasVisionEncoder,omitempty"`
 	EmbeddingDimension       int                      `json:"embeddingDimension,omitempty"`
 	EmbeddingInputProtocol   string                   `json:"embeddingInputProtocol,omitempty"`
+	PoolingType              uint64                   `json:"poolingType,omitempty"`
 }
 
 // ggufProbeReader exposes only a bounded prefix range over an opened io.ReaderAt
@@ -382,23 +383,19 @@ func (driver LlamaTextDriver) ProbeModelAsset(input ModelAssetFormatProbeInput, 
 			facts.AudioProjectionDim = audioDim
 		}
 		facts.HasVisionEncoder, _ = summary.BoolValue("clip.has_vision_encoder")
-		if input.RecipeID == LlamaGemma412BRecipeID {
-			if facts.ProjectorType != "gemma4uv" || facts.AudioProjectorType != "gemma4ua" ||
-				facts.VisionProjectionDim == 0 || facts.AudioProjectionDim == 0 {
-				return nil, fmt.Errorf("Gemma 4 unified projector metadata mismatch")
+		if !llamaAdmittedVisionProjectorType(facts.ProjectorType) || facts.VisionProjectionDim == 0 {
+			return nil, fmt.Errorf("GGUF projector type %q or projection_dim %d is unsupported", facts.ProjectorType, facts.VisionProjectionDim)
+		}
+		if facts.AudioProjectorType != "" && facts.AudioProjectionDim == 0 {
+			return nil, fmt.Errorf("GGUF audio projector %q requires positive audio projection_dim", facts.AudioProjectorType)
+		}
+		if facts.ProjectorType == "qwen3vl_merger" {
+			mergerWidth, deepstackLayers, ok := ggufmeta.Qwen3VLProjectorDimensions(summary)
+			if !ok {
+				return nil, fmt.Errorf("GGUF qwen3vl_merger projector lacks valid mm.2.bias tensor header")
 			}
-		} else {
-			if !llamaAdmittedVisionProjectorType(facts.ProjectorType) || facts.VisionProjectionDim == 0 {
-				return nil, fmt.Errorf("GGUF projector type %q or projection_dim %d is unsupported", facts.ProjectorType, facts.VisionProjectionDim)
-			}
-			if facts.ProjectorType == "qwen3vl_merger" {
-				mergerWidth, deepstackLayers, ok := ggufmeta.Qwen3VLProjectorDimensions(summary)
-				if !ok {
-					return nil, fmt.Errorf("GGUF qwen3vl_merger projector lacks valid mm.2.bias tensor header")
-				}
-				facts.ProjectorMergerWidth = mergerWidth
-				facts.ProjectorDeepstackLayers = deepstackLayers
-			}
+			facts.ProjectorMergerWidth = mergerWidth
+			facts.ProjectorDeepstackLayers = deepstackLayers
 		}
 		facts.Kind = runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_AUXILIARY
 	}
@@ -413,62 +410,103 @@ func (driver LlamaEmbedDriver) ProbeModelAsset(input ModelAssetFormatProbeInput,
 	if !input.Entry {
 		return nil, nil
 	}
-	if input.RequirementID != EmbeddingGGUFRequirementID || !ggufmeta.IsGGUFExtension(input.RelativePath) {
+	if !isLlamaEmbedRecipeID(input.RecipeID) || input.RequirementID != EmbeddingGGUFRequirementID || !ggufmeta.IsGGUFExtension(input.RelativePath) {
 		return nil, fmt.Errorf("embedding GGUF entry required")
 	}
-	limit := driver.ModelAssetFormatProbeBytes(input)
-	if input.RecipeID == LlamaEmbeddingGemma2RecipeID {
-		limit = maxStructuredGGUFMetadataBytes
-	}
-	reader, err := newGGUFProbeReader(source, size, limit)
+	reader, err := newGGUFProbeReader(source, size, maxStructuredGGUFMetadataBytes)
 	if err != nil {
 		return nil, err
 	}
-	var summary ggufmeta.Summary
-	if input.RecipeID == LlamaEmbeddingGemma2RecipeID {
-		summary, err = reader.inspectModel(size)
-	} else {
-		summary, err = ggufmeta.InspectEmbeddingMetadata(reader)
-	}
+	summary, err := ggufmeta.InspectEmbeddingMetadata(reader)
 	if failure := reader.actualFailure(); failure != nil {
 		return nil, failure
 	}
 	if err != nil {
 		return nil, err
 	}
-	architecture := ggufmeta.LLMDetectedArchitecture(summary)
-	if !contains(driver.recipeModelArchitectures(input.RecipeID, input.RequirementID), architecture) {
-		return nil, fmt.Errorf("embedding GGUF architecture mismatch")
+	if summary.HasKey("general.type") {
+		modelType, ok := summary.StringValue("general.type")
+		if !ok || modelType != "model" {
+			return nil, fmt.Errorf("embedding GGUF general.type %q is not a model", modelType)
+		}
 	}
-	if input.RecipeID == LlamaEmbeddingGemma2RecipeID {
-		if !embeddingGemma2ModelContract(summary) {
+	architecture := ggufmeta.LLMDetectedArchitecture(summary)
+	if architecture == "" || architecture == "clip" {
+		return nil, fmt.Errorf("embedding GGUF architecture %q is unsupported", architecture)
+	}
+	if architecture == "gemma-embedding2" || input.RecipeID == LlamaEmbeddingGemma2RecipeID {
+		fullReader, fullErr := newGGUFProbeReader(source, size, maxStructuredGGUFMetadataBytes)
+		if fullErr != nil {
+			return nil, fullErr
+		}
+		fullSummary, inspectErr := fullReader.inspectModel(size)
+		if failure := fullReader.actualFailure(); failure != nil {
+			return nil, failure
+		}
+		if inspectErr != nil {
+			return nil, inspectErr
+		}
+		if !embeddingGemma2ModelContract(fullSummary) {
 			return nil, fmt.Errorf("EmbeddingGemma 2 model contract mismatch")
 		}
-		return encodeLlamaGGUFProbe(llamaGGUFProbe{Schema: llamaGGUFProbeSchema, RecipeID: input.RecipeID, RequirementID: input.RequirementID, Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_EMBEDDING, Architecture: architecture, ContextWindow: 8192, EmbeddingDimension: 768, EmbeddingInputProtocol: EmbeddingInputGemma2V1})
+		contextWindow, _ := ggufmeta.LLMContextLength(fullSummary)
+		outputWidth, _ := fullSummary.Uint64Value("gemma-embedding2.embedding_length_out")
+		pooling, _ := fullSummary.Uint64Value("gemma-embedding2.pooling_type")
+		return encodeLlamaGGUFProbe(llamaGGUFProbe{
+			Schema:                 llamaGGUFProbeSchema,
+			RecipeID:               input.RecipeID,
+			RequirementID:          input.RequirementID,
+			Kind:                   runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_EMBEDDING,
+			Architecture:           architecture,
+			ContextWindow:          contextWindow,
+			EmbeddingDimension:     int(outputWidth),
+			EmbeddingInputProtocol: EmbeddingInputGemma2V1,
+			PoolingType:            pooling,
+		})
 	}
-	if input.RecipeID == LlamaQwen3EmbedRecipeID {
-		if pooling, ok := summary.Uint64Value("qwen3.pooling_type"); !ok || pooling != 3 {
-			return nil, fmt.Errorf("qwen3 embedding pooling mismatch")
-		}
-	}
-	dimension, ok := summary.Uint64Value(architecture + ".embedding_length")
-	if !ok || dimension == 0 || dimension > uint64(^uint32(0)>>1) {
-		return nil, fmt.Errorf("invalid embedding width")
-	}
-	if summary.HasKey(architecture + ".embedding_length_out") {
-		if output, ok := summary.Uint64Value(architecture + ".embedding_length_out"); !ok || output != dimension {
-			return nil, fmt.Errorf("embedding output width mismatch")
-		}
-	}
+	var poolingType uint64
 	if summary.HasKey(architecture + ".pooling_type") {
-		if pooling, ok := summary.Uint64Value(architecture + ".pooling_type"); !ok || pooling < 1 || pooling > 3 {
-			return nil, fmt.Errorf("unsupported embedding pooling")
+		pooling, ok := summary.Uint64Value(architecture + ".pooling_type")
+		if !ok || pooling < 1 || pooling > 3 {
+			return nil, fmt.Errorf("unsupported embedding pooling %d", pooling)
 		}
+		poolingType = pooling
+	}
+	if input.RecipeID == LlamaQwen3EmbedRecipeID && poolingType != 3 {
+		return nil, fmt.Errorf("qwen3 embedding recipe requires last pooling (pooling_type=3)")
+	}
+	// D-08: prefer <arch>.embedding_length_out when present, falling back to <arch>.embedding_length.
+	var dimension uint64
+	if summary.HasKey(architecture + ".embedding_length_out") {
+		output, ok := summary.Uint64Value(architecture + ".embedding_length_out")
+		if !ok || output == 0 || output > uint64(^uint32(0)>>1) {
+			return nil, fmt.Errorf("invalid embedding_length_out")
+		}
+		if summary.HasKey(architecture + ".embedding_length") {
+			if internal, ok := summary.Uint64Value(architecture + ".embedding_length"); !ok || internal == 0 {
+				return nil, fmt.Errorf("invalid internal embedding_length")
+			}
+		}
+		dimension = output
+	} else {
+		internal, ok := summary.Uint64Value(architecture + ".embedding_length")
+		if !ok || internal == 0 || internal > uint64(^uint32(0)>>1) {
+			return nil, fmt.Errorf("invalid embedding width")
+		}
+		dimension = internal
 	}
 	contextWindow, _ := ggufmeta.LLMContextLength(summary)
-	facts := llamaGGUFProbe{Schema: llamaGGUFProbeSchema, RecipeID: input.RecipeID, RequirementID: input.RequirementID,
-		Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_EMBEDDING, Architecture: architecture, ContextWindow: contextWindow,
-		EmbeddingDimension: int(dimension), EmbeddingInputProtocol: EmbeddingInputNativeV1}
+	facts := llamaGGUFProbe{
+		Schema:                 llamaGGUFProbeSchema,
+		RecipeID:               input.RecipeID,
+		RequirementID:          input.RequirementID,
+		Kind:                   runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_EMBEDDING,
+		Architecture:           architecture,
+		ContextWindow:          contextWindow,
+		EmbeddingDimension:     int(dimension),
+		EmbeddingInputProtocol: EmbeddingInputNativeV1,
+		PoolingType:            poolingType,
+	}
 	if architecture == "nomic-bert" {
 		facts.EmbeddingInputProtocol = EmbeddingInputNomicV1
 	}

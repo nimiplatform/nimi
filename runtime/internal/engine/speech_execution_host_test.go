@@ -202,9 +202,11 @@ func TestSpeechExecutionHostUsesExactPlanAssetIdentity(t *testing.T) {
 	voiceBinding.RequirementID = capabilitydriver.Qwen3VoiceCreateModelRequirementID
 	voiceBinding.ModelAssetID = voiceHostModelID
 	voicePlan, err := (capabilitydriver.Qwen3VoiceCreateDriver{}).PlanVoiceCreateInvocation(capabilitydriver.VoiceCreateInvocationInput{
-		ExactBindings:     []capabilitydriver.InvocationExactBinding{voiceBinding},
-		SupportedFeatures: []string{"input.audio"},
-		Request:           &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{ReferenceAudioBytes: []byte("RIFF-reference"), ReferenceAudioMime: "audio/wav", Text: "hello"}}},
+		ExactBindings:       []capabilitydriver.InvocationExactBinding{voiceBinding},
+		SupportedFeatures:   []string{"input.audio"},
+		Request:             &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{Text: "hello"}}},
+		ReferenceAudioBytes: []byte("RIFF-reference"),
+		ReferenceAudioMIME:  "audio/wav",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -1155,7 +1157,9 @@ func TestSpeechExecutionHostPersistsAudioCppReferenceVoiceExactly(t *testing.T) 
 	wav := audioCppReferenceWAVForHostTest()
 	plan, err := driver.PlanVoiceCreateInvocation(capabilitydriver.VoiceCreateInvocationInput{
 		ExactBindings: []capabilitydriver.InvocationExactBinding{binding}, SupportedFeatures: []string{"input.audio"},
-		Request:               &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{ReferenceAudioBytes: wav, ReferenceAudioMime: "audio/wav", Text: "reference words"}}},
+		Request:               &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{Text: "reference words"}}},
+		ReferenceAudioBytes:   wav,
+		ReferenceAudioMIME:    "audio/wav",
 		AudioCppReferenceRoot: root, AudioCppProviderVoiceRef: providerRef,
 	})
 	if err != nil {

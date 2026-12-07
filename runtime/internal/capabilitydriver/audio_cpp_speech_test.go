@@ -198,7 +198,7 @@ func TestAudioCppFamilyContractsRejectMismatchedGGUFAndMissingAxes(t *testing.T)
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || len(requirements) != 2 || requirements[1].GetRequirementId() != AudioCppTTSCodecRequirementID {
 		t.Fatalf("MioTTS requirements=%+v reason=%v", requirements, reason)
 	}
-	binding := &runtimev1.ModelAssetExactBinding{RequirementId: AudioCppTTSModelRequirementID, ModelAssetId: "model", VerifiedContentId: "content", EntrySha256: "entry"}
+	binding := &ModelAssetExactBinding{RequirementId: AudioCppTTSModelRequirementID, ModelAssetId: "model", VerifiedContentId: "content", EntrySha256: "entry"}
 	projection, reason := driver.ProjectModelAssetBinding(ModelAssetBindingInput{
 		RecipeID: registration.RecipeID, Requirement: requirements[0], Binding: binding,
 		Entry: ModelAssetFileFact{RelativePath: "wrong.gguf", SizeBytes: 128, FormatProbe: audioCppGGUFProbeForTest("qwen3_tts")},
@@ -426,11 +426,11 @@ func TestAudioCppReferenceVoiceCreatePlanCapturesExactWAV(t *testing.T) {
 	root := t.TempDir()
 	wav := audioCppPCM16WAVForTest()
 	plan, err := driver.PlanVoiceCreateInvocation(VoiceCreateInvocationInput{
-		ExactBindings:     []InvocationExactBinding{audioCppBindingForTest(root, AudioCppTTSModelRequirementID, "glm_tts")},
-		SupportedFeatures: []string{"input.audio"},
-		Request: &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{
-			ReferenceAudioBytes: wav, ReferenceAudioMime: "audio/wav", Text: "Hello reference.",
-		}}},
+		ExactBindings:            []InvocationExactBinding{audioCppBindingForTest(root, AudioCppTTSModelRequirementID, "glm_tts")},
+		SupportedFeatures:        []string{"input.audio"},
+		Request:                  &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{Text: "Hello reference."}}},
+		ReferenceAudioBytes:      wav,
+		ReferenceAudioMIME:       "audio/wav",
 		AudioCppReferenceRoot:    filepath.Join(root, "voices"),
 		AudioCppProviderVoiceRef: AudioCppReferenceVoicePrefix + "01HZZZZZZZZZZZZZZZZZZZZZZZ",
 	})
@@ -451,27 +451,23 @@ func TestAudioCppMiniMaxH3UsesExactEntryContract(t *testing.T) {
 		t.Fatalf("requirements=%+v reason=%v", requirements, reason)
 	}
 	root := t.TempDir()
-	var h3Spec audioCppTTSSpec
-	for _, spec := range audioCppTTSSpecs {
-		if spec.family == "minimax_h3" {
-			h3Spec = spec
-		}
-	}
-	facts := make([]ModelAssetFileFact, 0, 12)
-	for suffix, size := range h3Spec.requiredFileSizes {
+	h3Spec := loadAudioCppDescriptorTable().ttsByFamily["minimax_h3"]
+	facts := make([]ModelAssetFileFact, 0, len(h3Spec.requiredFiles)+len(h3Spec.requiredGGUFPrefixes))
+	for _, suffix := range h3Spec.requiredFiles {
 		probe := []byte(nil)
 		if suffix == "dit.gguf" {
 			probe = audioCppStandaloneProbeForTest("dit")
 		}
-		facts = append(facts, ModelAssetFileFact{RelativePath: filepath.ToSlash(filepath.Join("MiniMax-H3-Q4-GGUF", suffix)), SizeBytes: size, FormatProbe: probe})
+		facts = append(facts, ModelAssetFileFact{RelativePath: filepath.ToSlash(filepath.Join("MiniMax-H3-Q4-GGUF", suffix)), SizeBytes: 1024, FormatProbe: probe})
 	}
+	facts = append(facts, ModelAssetFileFact{RelativePath: "MiniMax-H3-Q4-GGUF/text_encoder_q4_k.gguf", SizeBytes: 1024, FormatProbe: audioCppStandaloneProbeForTest("text_encoder")})
 	entry := ModelAssetFileFact{}
 	for _, fact := range facts {
 		if filepath.Base(fact.RelativePath) == "dit.gguf" {
 			entry = fact
 		}
 	}
-	bindingProto := &runtimev1.ModelAssetExactBinding{RequirementId: AudioCppTTSModelRequirementID, ModelAssetId: "h3", VerifiedContentId: "content", EntrySha256: "entry"}
+	bindingProto := &ModelAssetExactBinding{RequirementId: AudioCppTTSModelRequirementID, ModelAssetId: "h3", VerifiedContentId: "content", EntrySha256: "entry"}
 	if _, reason := driver.ProjectModelAssetBinding(ModelAssetBindingInput{RecipeID: registration.RecipeID, Requirement: requirements[0], Binding: bindingProto, Entry: entry, Files: facts}); reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		t.Fatalf("MiniMax-H3 projection reason=%v", reason)
 	}

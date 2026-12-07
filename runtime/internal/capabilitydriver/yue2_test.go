@@ -13,7 +13,7 @@ func yue2TestInput(t *testing.T) MusicInvocationInput {
 	t.Helper()
 	root := t.TempDir()
 	return MusicInvocationInput{LoadoutID: "yue-candidate", RecipeID: YuE2RecipeID,
-		ExactBindings: []InvocationExactBinding{{RequirementID: YuE2RequirementID, ModelAssetID: "yue2", BundleDir: root, AbsolutePath: filepath.Join(root, "yue2-3b-q8_0.gguf"), VerifiedContentID: YuE2VerifiedContentID, DeclaredFiles: yue2DeclaredFiles()}},
+		ExactBindings: []InvocationExactBinding{{RequirementID: YuE2RequirementID, ModelAssetID: "yue2", BundleDir: root, AbsolutePath: filepath.Join(root, "yue2-3b-q8_0.gguf"), VerifiedContentID: "sha256:6666666666666666666666666666666666666666666666666666666666666666", DeclaredFiles: yue2DeclaredFiles()}},
 		Package:       MusicRuntimePackageInput{AudioCppVersion: "0.9.6", AudioCppPackageID: AudioCppWindowsCUDA13PackageID, AudioCppSelectedSourceRecordID: "fixed-package", AudioCppRoot: root, AudioCppExecutablePath: filepath.Join(root, "audiocpp_cli.exe"), CUDA13DependencyID: AudioCppCUDA13RuntimeDependencyID, CUDA13SelectedSourceRecordID: "fixed-cuda", CUDA13Root: root},
 		Request:       &runtimev1.MusicGenerateScenarioSpec{Prompt: "restrained folk", Lyrics: "[Verse]\nThe river runs"}, StagingWAVPath: filepath.Join(root, "job", "music.wav")}
 }
@@ -61,11 +61,11 @@ func TestYuE2ExactProfileAndNativeInputMapping(t *testing.T) {
 	for _, change := range []func(*MusicInvocationInput){
 		func(v *MusicInvocationInput) { v.Package.AudioCppVersion = "0.6.1" },
 		func(v *MusicInvocationInput) { v.ExactBindings[0].DeclaredFiles = v.ExactBindings[0].DeclaredFiles[:5] },
-		func(v *MusicInvocationInput) { v.ExactBindings[0].VerifiedContentID = MiniMaxMusic3VerifiedContentID },
+		func(v *MusicInvocationInput) { v.ExactBindings[0].VerifiedContentID = "" },
 		func(v *MusicInvocationInput) { v.Request.Instrumental = true },
 		func(v *MusicInvocationInput) { v.Request.NegativePrompt = "ignored" },
 		func(v *MusicInvocationInput) {
-			v.Request.VideoReference = &runtimev1.MusicVideoReference{ArtifactId: "owned-video"}
+			v.Request.Inputs = []*runtimev1.MediaInputItem{{Role: runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE, MediaKind: runtimev1.MediaKind_MEDIA_KIND_VIDEO, Ref: &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "owned-video"}}}}
 		},
 		func(v *MusicInvocationInput) { v.Request.DurationSeconds = 601 },
 		func(v *MusicInvocationInput) { v.Request.Lyrics = strings.Repeat("a", 20000) },

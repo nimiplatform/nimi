@@ -107,7 +107,7 @@ func TestLocalStateRecordIsolationRejectsRetiredModelEnvironmentFamilies(t *test
 func TestInstallModelFromPlanUsesSingleUseOwnerScopedServerPlan(t *testing.T) {
 	svc := newTestService(t)
 	svc.mu.Lock()
-	svc.catalog = append(svc.catalog, &runtimev1.LocalCatalogModelDescriptor{
+	svc.catalog = append(svc.catalog, &localCatalogModelDescriptor{
 		ItemId: "catalog.server-held", Source: "verified", ModelId: "local/server-held", Repo: "owner/repo",
 		Revision: "main", Capabilities: []string{"text.generate"},
 	})
@@ -151,7 +151,7 @@ func TestInstallModelFromPlanUsesSingleUseOwnerScopedServerPlan(t *testing.T) {
 func TestInstallModelFromPlanRejectsExpiredPlanWithoutWrites(t *testing.T) {
 	svc := newTestService(t)
 	svc.mu.Lock()
-	svc.catalog = append(svc.catalog, &runtimev1.LocalCatalogModelDescriptor{
+	svc.catalog = append(svc.catalog, &localCatalogModelDescriptor{
 		ItemId: "catalog.expired", Source: "verified", ModelId: "local/expired", Repo: "owner/repo",
 		Revision: "main", Capabilities: []string{"text.generate"},
 	})

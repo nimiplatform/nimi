@@ -1,234 +1,23 @@
 package localservice
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
-
-func newRepairLegacyFixture(t *testing.T, prefix bool) (*Service, string, string, []byte) {
-	t.Helper()
-	root := t.TempDir()
-	models := filepath.Join(root, "models")
-	state := filepath.Join(root, "accounts", "runtime", "local-state.json")
-	if err := os.MkdirAll(filepath.Dir(state), 0700); err != nil {
-		t.Fatal(err)
-	}
-	payload := []byte("healthy original payload")
-	manifest := writeLegacyLayoutView(t, filepath.Join(models, "resolved", "model_review"), "model_review", "review", "model.bin", map[string][]byte{"model.bin": payload}, "2026-01-01T00:00:00Z")
-	store, _ := json.Marshal(map[string]any{"schemaVersion": 1, "assets": []any{legacyStoreRowForManifest(t, manifest, "resolved/model_review")}})
-	if err := os.WriteFile(filepath.Join(filepath.Dir(state), modelAssetStoreFileName), store, 0600); err != nil {
-		t.Fatal(err)
-	}
-	rows := []any{}
-	if prefix {
-		partial := []byte("partial bytes")
-		sum := sha256.Sum256([]byte("partial bytes plus the rest of the real file"))
-		dir := legacyManagedModelDownloadStageDir(models, "review-source", "transfer_review")
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "weights.bin.download"), partial, 0600); err != nil {
-			t.Fatal(err)
-		}
-		rows = append(rows, map[string]any{"installSessionId": "transfer_review", "assetId": "review-source", "sessionKind": "download", "phase": "download", "state": "failed", "retryable": true, "bytesReceived": len(partial), "bytesTotal": 43, "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z", "managedDownloadSpec": map[string]any{"modelId": "review-source", "entry": "weights.bin", "files": []string{"weights.bin"}, "repo": "review/source", "revision": "main", "hashes": map[string]string{"weights.bin": "sha256:" + hex.EncodeToString(sum[:])}, "totalSizeBytes": 43}})
-	}
-	raw, _ := json.Marshal(map[string]any{"schemaVersion": localStateSchemaVersion, "transfers": rows})
-	if err := os.WriteFile(state, raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	svc, err := NewForLocalModelRecovery(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, state, 8, models)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(svc.Close)
-	return svc, state, models, payload
-}
-
-func TestRepairConversionMustNotReplaceHealthyBytesWithCorruptObject(t *testing.T) {
-	svc, _, models, payload := newRepairLegacyFixture(t, false)
-	sum := sha256.Sum256(payload)
-	object, _ := modelObjectPath(models, hex.EncodeToString(sum[:]))
-	if err := os.MkdirAll(filepath.Dir(object), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(object, bytes.Repeat([]byte("x"), len(payload)), 0600); err != nil {
-		t.Fatal(err)
-	}
-	report, err := svc.ConvertModelStorageToContentAddressed(context.Background(), ModelStorageConversionOptions{Apply: true})
-	if err == nil || report != nil && report.Applied {
-		t.Fatal("corrupt existing object was accepted by conversion")
-	}
-	got, readErr := os.ReadFile(filepath.Join(models, "resolved", "model_review", "model.bin"))
-	if readErr != nil || !bytes.Equal(got, payload) {
-		t.Fatalf("healthy source was destroyed/replaced: applyErr=%v applied=%v payload=%q readErr=%v", err, report != nil && report.Applied, got, readErr)
-	}
-}
-
-func TestRepairConversionReapplyMustPreserveResumablePrefix(t *testing.T) {
-	svc, state, models, _ := newRepairLegacyFixture(t, true)
-	if _, err := svc.ConvertModelStorageToContentAddressed(context.Background(), ModelStorageConversionOptions{Apply: true}); err != nil {
-		t.Fatal(err)
-	}
-	read := func() localStateTransferState {
-		raw, err := os.ReadFile(state)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var snapshot localStateSnapshot
-		if err = json.Unmarshal(raw, &snapshot); err != nil {
-			t.Fatal(err)
-		}
-		for _, row := range snapshot.Transfers {
-			if row.InstallSessionID == "transfer_review" {
-				return row
-			}
-		}
-		t.Fatal("transfer absent")
-		return localStateTransferState{}
-	}
-	first := read()
-	if !first.Retryable || first.ManagedDownloadSpec == nil {
-		t.Fatalf("first apply not resumable: %+v", first)
-	}
-	svc.Close()
-	again, err := NewForLocalModelRecovery(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, state, 8, models)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer again.Close()
-	report, err := again.ConvertModelStorageToContentAddressed(context.Background(), ModelStorageConversionOptions{Apply: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	second := read()
-	if !second.Retryable || second.ManagedDownloadSpec == nil || len(second.ObjectHolds) == 0 {
-		t.Fatalf("second apply dropped resumability: AlreadyConverted=%v retryable=%v spec=%v holds=%v", report.AlreadyConverted, second.Retryable, second.ManagedDownloadSpec != nil, second.ObjectHolds)
-	}
-}
-
-func TestRepairConversionResumesPrefixMovedBeforeStateSave(t *testing.T) {
-	svc, state, models, _ := newRepairLegacyFixture(t, true)
-	oldPath := legacyManagedModelDownloadStageDir(models, "review-source", "transfer_review")
-	newPath := managedModelDownloadStageDir(models, "transfer_review")
-	if err := os.Rename(oldPath, newPath); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := svc.ConvertModelStorageToContentAddressed(context.Background(), ModelStorageConversionOptions{Apply: true}); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(state)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var snapshot localStateSnapshot
-	if err := json.Unmarshal(raw, &snapshot); err != nil {
-		t.Fatal(err)
-	}
-	row := snapshot.Transfers[0]
-	if !row.Retryable || row.ManagedDownloadSpec == nil || len(row.ObjectHolds) != 1 {
-		t.Fatalf("moved prefix lost owner/spec: %+v", row)
-	}
-	if raw, err := os.ReadFile(filepath.Join(newPath, "weights.bin.download")); err != nil || string(raw) != "partial bytes" {
-		t.Fatalf("prefix changed: %q %v", raw, err)
-	}
-}
-
-func TestRepairConversionPreviewNeverRewritesOrProbesState(t *testing.T) {
-	for _, corrupt := range []bool{false, true} {
-		t.Run(fmt.Sprint(corrupt), func(t *testing.T) {
-			svc, state, models, _ := newRepairLegacyFixture(t, false)
-			svc.Close()
-			if corrupt {
-				if err := os.WriteFile(filepath.Join(filepath.Dir(state), loadoutStoreFileName), []byte("{broken"), 0600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			root := filepath.Dir(models)
-			snapshot := func() map[string]string {
-				result := make(map[string]string)
-				err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-					if err != nil {
-						return err
-					}
-					if entry.IsDir() {
-						result[path] = "directory"
-						return nil
-					}
-					raw, err := os.ReadFile(path)
-					if err != nil {
-						return err
-					}
-					sum := sha256.Sum256(raw)
-					result[path] = hex.EncodeToString(sum[:])
-					return nil
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-				return result
-			}
-			before := snapshot()
-			preview, err := NewForLocalModelConversion(slog.New(slog.NewTextHandler(io.Discard, nil)), nil, state, 8, models, true)
-			if corrupt && err == nil {
-				preview.Close()
-				t.Fatal("malformed Loadouts silently accepted")
-			}
-			if !corrupt {
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer preview.Close()
-				if _, err := preview.ConvertModelStorageToContentAddressed(context.Background(), ModelStorageConversionOptions{PreviewUnlocked: true}); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if !reflect.DeepEqual(before, snapshot()) {
-				t.Fatal("preview changed file contents or tree entries")
-			}
-		})
-	}
-}
-
-func TestRepairConversionRelinkPreservesRealRelinkNamedPayload(t *testing.T) {
-	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, "quarantine"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	object, view, neighbor := filepath.Join(root, "object"), filepath.Join(root, "payload"), filepath.Join(root, "payload.relink")
-	for path, payload := range map[string]string{object: "healthy", view: "healthy", neighbor: "different required file"} {
-		if err := os.WriteFile(path, []byte(payload), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := replaceConversionViewFile(root, object, view); err != nil {
-		t.Fatal(err)
-	}
-	if raw, err := os.ReadFile(neighbor); err != nil || string(raw) != "different required file" {
-		t.Fatalf("neighbor overwritten: %q %v", raw, err)
-	}
-	left, _ := os.Stat(object)
-	right, _ := os.Stat(view)
-	if !os.SameFile(left, right) {
-		t.Fatal("replacement did not link object")
-	}
-}
 
 func TestRepairVerificationClaimKeepsItsOwnPrefixExclusive(t *testing.T) {
 	svc := newTestService(t)

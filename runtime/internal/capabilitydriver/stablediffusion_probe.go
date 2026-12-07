@@ -16,12 +16,40 @@ import (
 
 const sdImageGGUFProbeSchema = "sd-image-gguf-probe/v1"
 
-// @nimi-authority: rule.nimi.runtime.ai-provider.flux3-local-image
+// @nimi-authority: rule.nimi.runtime.ai-provider.dialect-local-diffusion
 func (StableDiffusionImageDriver) ModelAssetFormatProbeBytes(input ModelAssetFormatProbeInput) int64 {
-	// These Qwen3-VL encoders have a tensor table after the tokenizer metadata.
-	if input.Entry && input.RequirementID == StableDiffusionTextEncoderRequirementID &&
-		(input.RecipeID == StableDiffusionFlux3KleinRecipeID || input.RecipeID == StableDiffusionQwenImage21RecipeID) {
-		return 8 << 20
+	if !input.Entry {
+		return MaxAssetFormatProbeBytes
+	}
+	desc, ok := LookupSDCppImageDescriptor(input.RecipeID)
+	if !ok {
+		return MaxAssetFormatProbeBytes
+	}
+	switch input.RequirementID {
+	case StableDiffusionMainRequirementID:
+		if desc.MainSlot.ProbeBytes > 0 {
+			return desc.MainSlot.ProbeBytes
+		}
+	case StableDiffusionTextEncoderRequirementID:
+		if desc.TextEncoderSlot != nil && desc.TextEncoderSlot.ProbeBytes > 0 {
+			return desc.TextEncoderSlot.ProbeBytes
+		}
+	case StableDiffusionVAERequirementID:
+		if desc.VAESlot != nil && desc.VAESlot.ProbeBytes > 0 {
+			return desc.VAESlot.ProbeBytes
+		}
+	case StableDiffusionCLIPLRequirementID:
+		if desc.CLIPLSlot != nil && desc.CLIPLSlot.ProbeBytes > 0 {
+			return desc.CLIPLSlot.ProbeBytes
+		}
+	case StableDiffusionUncondDiffusionRequirementID:
+		if desc.UncondDiffusionSlot != nil && desc.UncondDiffusionSlot.ProbeBytes > 0 {
+			return desc.UncondDiffusionSlot.ProbeBytes
+		}
+	case StableDiffusionControlNetRequirementID:
+		if desc.ControlNetSlot != nil && desc.ControlNetSlot.ProbeBytes > 0 {
+			return desc.ControlNetSlot.ProbeBytes
+		}
 	}
 	return MaxAssetFormatProbeBytes
 }
@@ -36,7 +64,7 @@ type sdImageGGUFProbe struct {
 	TensorContract string   `json:"tensorContract,omitempty"`
 }
 
-func sdImageProbeRequirement(recipe, slot string) (*runtimev1.LocalCapabilityRequirement, error) {
+func sdImageProbeRequirement(recipe, slot string) (*LocalCapabilityRequirement, error) {
 	driver := StableDiffusionImageDriver{}
 	features, reason := driver.ImplementationSupportedFeatures(recipe)
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
@@ -54,7 +82,7 @@ func sdImageProbeRequirement(recipe, slot string) (*runtimev1.LocalCapabilityReq
 	return nil, fmt.Errorf("unknown image probe slot")
 }
 
-func sdGGUFFullInspection(requirement *runtimev1.LocalCapabilityRequirement) bool {
+func sdGGUFFullInspection(requirement *LocalCapabilityRequirement) bool {
 	_, family := stableDiffusionRequirementConstraintStrings(requirement, "gguf_families")
 	_, architecture := stableDiffusionRequirementConstraintStrings(requirement, "gguf_architectures")
 	_, architectureFamily := stableDiffusionRequirementConstraintStrings(requirement, "gguf_architecture_families")
@@ -71,8 +99,8 @@ func (driver StableDiffusionImageDriver) ProbeModelAsset(input ModelAssetFormatP
 	if err != nil {
 		return nil, err
 	}
-	format, ok := stableDiffusionRequirementConstraintString(requirement, "format")
-	if !ok || filepath.Ext(strings.ToLower(input.RelativePath)) != "."+format {
+	format, ok := stableDiffusionSlotFormatForPath(requirement, input.RelativePath)
+	if !ok {
 		return nil, fmt.Errorf("image probe format mismatch")
 	}
 	if format == "safetensors" {
@@ -150,7 +178,7 @@ func decodeSDImageGGUFProbe(probe []byte) (sdImageGGUFProbe, error) {
 // Apply the actual requirement's original architecture/family predicates.
 // A tensor contract is interpreted during the full probe, never inferred from
 // a family/name or replaced by a projection-cache hit.
-func sdGGUFRequirementFamily(requirement *runtimev1.LocalCapabilityRequirement, facts sdImageGGUFProbe) (string, bool) {
+func sdGGUFRequirementFamily(requirement *LocalCapabilityRequirement, facts sdImageGGUFProbe) (string, bool) {
 	if requirement.GetRequirementId() != facts.RequirementID || sdGGUFFullInspection(requirement) != facts.Full {
 		return "", false
 	}
@@ -185,11 +213,20 @@ func sdGGUFRequirementFamily(requirement *runtimev1.LocalCapabilityRequirement, 
 	if configured, exists := stableDiffusionRequirementConstraintString(requirement, "model_family"); exists {
 		family = configured
 	} else if family == "" {
-		families, exists := stableDiffusionRequirementConstraintStrings(requirement, "compatible_families")
-		if !exists || len(families) != 1 {
+		if families, exists := stableDiffusionRequirementConstraintStrings(requirement, "compatible_families"); exists {
+			if len(families) != 1 {
+				return "", false
+			}
+			family = families[0]
+		} else if _, hasMulti := stableDiffusionRequirementConstraintStrings(requirement, "formats"); hasMulti {
+			if strings.TrimSpace(facts.Architecture) != "" {
+				family = strings.TrimSpace(facts.Architecture)
+			} else {
+				family = stableDiffusionGenericFamily
+			}
+		} else {
 			return "", false
 		}
-		family = families[0]
 	}
 	return family, true
 }

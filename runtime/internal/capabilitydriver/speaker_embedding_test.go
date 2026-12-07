@@ -63,12 +63,12 @@ func TestSpeakerEncoderExactImportedModelBinding(t *testing.T) {
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		t.Fatal(reason)
 	}
-	binding := &runtimev1.ModelAssetExactBinding{RequirementId: SpeakerEncoderSlot, ModelAssetId: "verified-model", VerifiedContentId: "verified-content", EntrySha256: "verified-file"}
+	binding := &ModelAssetExactBinding{RequirementId: SpeakerEncoderSlot, ModelAssetId: "verified-model", VerifiedContentId: "verified-content", EntrySha256: "verified-file"}
 	projection, reason := driver.ProjectModelAssetBinding(ModelAssetBindingInput{RecipeID: SherpaSpeakerEmbedRecipeID, Requirement: requirements[0], Binding: binding, Entry: ModelAssetFileFact{RelativePath: "renamed-encoder.onnx", SizeBytes: info.Size(), FormatProbe: probe}})
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || projection.EmbeddingDimension != 512 {
 		t.Fatalf("actual speaker binding: %v, %+v", reason, projection)
 	}
-	if reason := driver.ValidateCombination(requirements, []*runtimev1.ModelAssetExactBinding{binding}, []ModelAssetDescriptor{projection.Descriptor}); reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
+	if reason := driver.ValidateCombination(requirements, []*ModelAssetExactBinding{binding}, []ModelAssetDescriptor{projection.Descriptor}); reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		t.Fatal(reason)
 	}
 	binding.VerifiedContentId = "changed-content"

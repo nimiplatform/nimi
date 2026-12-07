@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -61,15 +62,7 @@ func CloneSelectedLocalExecution(input *SelectedLocalExecution) *SelectedLocalEx
 		}
 	}
 	out.ExecutionTarget = input.ExecutionTarget.Clone()
-	out.Requirements = make([]*runtimev1.LocalCapabilityRequirement, 0, len(input.Requirements))
-	for _, requirement := range input.Requirements {
-		if requirement == nil {
-			out.Requirements = append(out.Requirements, nil)
-			continue
-		}
-		cloned, _ := proto.Clone(requirement).(*runtimev1.LocalCapabilityRequirement)
-		out.Requirements = append(out.Requirements, cloned)
-	}
+	out.Requirements = capabilitydriver.CloneLocalCapabilityRequirements(input.Requirements)
 	return out
 }
 

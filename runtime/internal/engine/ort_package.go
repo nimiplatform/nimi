@@ -37,14 +37,11 @@ func (m *Manager) ensureONNXRuntimeBinaryDependency(ctx context.Context, cfg Eng
 	if err != nil {
 		return EngineBinaryDependencyStatus{}, err
 	}
-	if m.registry.PendingRebase(EngineONNXRuntime, cfg.Version) {
-		return EngineBinaryDependencyStatus{}, fmt.Errorf("%w: engine=%s version=%s", ErrEngineRegistryReconciliationRequired, EngineONNXRuntime, cfg.Version)
-	}
 	if reason := m.registry.ConflictReason(EngineONNXRuntime, cfg.Version); reason != "" {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("%w: engine=%s version=%s reason=%s", ErrEngineRegistryReconciliationRequired, EngineONNXRuntime, cfg.Version, reason)
 	}
 	if entry := m.registry.Get(EngineONNXRuntime, cfg.Version); entry != nil {
-		if status, err := m.onnxRuntimeStatusFromRegistryEntry(entry); err == nil {
+		if status, err := m.onnxRuntimeStatusFromRegistryEntryStrict(entry); err == nil {
 			return status, nil
 		}
 	}
@@ -88,20 +85,26 @@ func (m *Manager) ensureONNXRuntimeBinaryDependency(ctx context.Context, cfg Eng
 
 	libraryPath := filepath.Join(targetDir, identity.LibraryName)
 	fileDigests := identity.ExpectedFileSHA256
+	fileIdentities, fileProofs, err := onnxRuntimePackageIdentities(targetDir, identity, fileDigests)
+	if err != nil {
+		return EngineBinaryDependencyStatus{}, fmt.Errorf("capture promoted ONNX Runtime file identities: %w", err)
+	}
 	if err := m.registry.Put(&RegistryEntry{
-		Engine:            EngineONNXRuntime,
-		Version:           cfg.Version,
-		BinaryPath:        libraryPath,
-		SHA256:            identity.ArchiveSHA256,
-		BinarySHA256:      fileDigests[identity.LibraryName],
-		PackageFileSHA256: fileDigests,
-		Platform:          identity.Platform,
-		AssetName:         identity.AssetName,
-		AcceleratorPlane:  identity.AcceleratorPlane,
-		InstalledAt:       time.Now().UTC().Format(time.RFC3339),
+		Engine:                EngineONNXRuntime,
+		Version:               cfg.Version,
+		BinaryPath:            libraryPath,
+		SHA256:                identity.ArchiveSHA256,
+		BinarySHA256:          fileDigests[identity.LibraryName],
+		PackageFileSHA256:     fileDigests,
+		PackageFileIdentities: fileIdentities,
+		Platform:              identity.Platform,
+		AssetName:             identity.AssetName,
+		AcceleratorPlane:      identity.AcceleratorPlane,
+		InstalledAt:           time.Now().UTC().Format(time.RFC3339),
 	}); err != nil {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("persist ONNX Runtime registry entry: %w", err)
 	}
+	m.fileProofCache().setAll(fileProofs)
 	reclaimConsumedReleaseArchive(m.archiveContext(ctx), identity.ArchiveSHA256)
 	entry := m.registry.Get(EngineONNXRuntime, cfg.Version)
 	return m.onnxRuntimeStatusFromRegistryEntry(entry)
@@ -173,9 +176,6 @@ func (m *Manager) requireONNXRuntimeBinaryDependency(cfg EngineConfig) (EngineCo
 	if m.registry == nil {
 		return cfg, fmt.Errorf("%w: onnxruntime package registry unavailable", ErrEngineBinaryDependencyNotReady)
 	}
-	if m.registry.PendingRebase(EngineONNXRuntime, cfg.Version) {
-		return cfg, fmt.Errorf("%w: state=reconciliation_required; dependency_family=native-engine-package.onnxruntime; dependency_id=%s", ErrEngineRegistryReconciliationRequired, ONNXRuntimeDependencyID)
-	}
 	if reason := m.registry.ConflictReason(EngineONNXRuntime, cfg.Version); reason != "" {
 		return cfg, fmt.Errorf("%w: state=conflict; dependency_family=native-engine-package.onnxruntime; dependency_id=%s; reason=%s", ErrEngineRegistryReconciliationRequired, ONNXRuntimeDependencyID, reason)
 	}
@@ -191,6 +191,14 @@ func (m *Manager) requireONNXRuntimeBinaryDependency(cfg EngineConfig) (EngineCo
 }
 
 func (m *Manager) onnxRuntimeStatusFromRegistryEntry(entry *RegistryEntry) (EngineBinaryDependencyStatus, error) {
+	return m.onnxRuntimeStatusFromRegistryEntryMode(entry, false)
+}
+
+func (m *Manager) onnxRuntimeStatusFromRegistryEntryStrict(entry *RegistryEntry) (EngineBinaryDependencyStatus, error) {
+	return m.onnxRuntimeStatusFromRegistryEntryMode(entry, true)
+}
+
+func (m *Manager) onnxRuntimeStatusFromRegistryEntryMode(entry *RegistryEntry, forceFullHash bool) (EngineBinaryDependencyStatus, error) {
 	if entry == nil || entry.Engine != EngineONNXRuntime || strings.TrimSpace(entry.Version) != ONNXRuntimePackageVersion {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("ONNX Runtime package registry entry is missing")
 	}
@@ -203,7 +211,7 @@ func (m *Manager) onnxRuntimeStatusFromRegistryEntry(entry *RegistryEntry) (Engi
 		strings.TrimSpace(entry.AcceleratorPlane) != identity.AcceleratorPlane {
 		return EngineBinaryDependencyStatus{}, fmt.Errorf("ONNX Runtime package source identity mismatch")
 	}
-	size, err := verifyONNXRuntimeRecordedFiles(entry, identity)
+	size, err := verifyONNXRuntimeRecordedFilesWithProofs(entry, identity, m.fileProofCache(), forceFullHash)
 	if err != nil {
 		return EngineBinaryDependencyStatus{}, err
 	}
@@ -221,7 +229,16 @@ func (m *Manager) onnxRuntimeStatusFromRegistryEntry(entry *RegistryEntry) (Engi
 }
 
 func verifyONNXRuntimeRecordedFiles(entry *RegistryEntry, identity ONNXRuntimePackageIdentity) (int64, error) {
-	libraryPath := strings.TrimSpace(entry.BinaryPath)
+	return verifyONNXRuntimeRecordedFilesWithProofs(entry, identity, nil, true)
+}
+
+func verifyONNXRuntimeRecordedFilesWithProofs(
+	entry *RegistryEntry,
+	identity ONNXRuntimePackageIdentity,
+	proofs *verifiedFileProofCache,
+	forceFullHash bool,
+) (int64, error) {
+	libraryPath := filepath.Clean(strings.TrimSpace(entry.BinaryPath))
 	if libraryPath == "" || filepath.Base(libraryPath) != identity.LibraryName {
 		return 0, fmt.Errorf("ONNX Runtime library path is missing or invalid")
 	}
@@ -229,7 +246,10 @@ func verifyONNXRuntimeRecordedFiles(entry *RegistryEntry, identity ONNXRuntimePa
 	if len(entry.PackageFileSHA256) != len(identity.AdmittedFiles) {
 		return 0, fmt.Errorf("ONNX Runtime package file evidence is incomplete")
 	}
-	if err := verifyONNXRuntimeDirectoryFiles(root, identity, entry.PackageFileSHA256); err != nil {
+	if !strings.EqualFold(strings.TrimSpace(entry.PackageFileSHA256[identity.LibraryName]), strings.TrimSpace(entry.BinarySHA256)) {
+		return 0, fmt.Errorf("ONNX Runtime library evidence is inconsistent")
+	}
+	if err := verifyONNXRuntimeDirectoryFilesWithProofs(root, identity, entry.PackageFileSHA256, entry.PackageFileIdentities, proofs, forceFullHash); err != nil {
 		return 0, err
 	}
 	info, err := os.Lstat(libraryPath)
@@ -238,9 +258,6 @@ func verifyONNXRuntimeRecordedFiles(entry *RegistryEntry, identity ONNXRuntimePa
 	}
 	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
 		return 0, fmt.Errorf("ONNX Runtime library must be a regular non-symlink file")
-	}
-	if !strings.EqualFold(strings.TrimSpace(entry.PackageFileSHA256[identity.LibraryName]), strings.TrimSpace(entry.BinarySHA256)) {
-		return 0, fmt.Errorf("ONNX Runtime library evidence is inconsistent")
 	}
 	return info.Size(), nil
 }
@@ -263,26 +280,85 @@ func VerifyONNXRuntimePackageDir(root string, platform string) (string, ONNXRunt
 }
 
 func verifyONNXRuntimeDirectoryFiles(root string, identity ONNXRuntimePackageIdentity, recorded map[string]string) error {
+	return verifyONNXRuntimeDirectoryFilesWithProofs(root, identity, recorded, nil, nil, true)
+}
+
+func verifyONNXRuntimeDirectoryFilesWithProofs(
+	root string,
+	identity ONNXRuntimePackageIdentity,
+	recorded map[string]string,
+	recordedIdentities map[string]SherpaFileIdentity,
+	proofs *verifiedFileProofCache,
+	forceFullHash bool,
+) error {
+	newProofs := make(map[string]verifiedEngineFileProof)
 	for _, name := range identity.AdmittedFiles {
-		artifactPath := filepath.Join(root, name)
+		artifactPath := filepath.Clean(filepath.Join(root, name))
 		info, err := os.Lstat(artifactPath)
 		if err != nil {
+			proofs.evictPaths([]string{artifactPath})
 			return fmt.Errorf("ONNX Runtime package artifact %s is missing: %w", name, err)
 		}
 		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+			proofs.evictPaths([]string{artifactPath})
 			return fmt.Errorf("ONNX Runtime package artifact %s must be a regular non-symlink file", name)
 		}
-		digest, err := sha256File(artifactPath)
-		if err != nil {
-			return fmt.Errorf("hash ONNX Runtime package artifact %s: %w", name, err)
+		pinned := strings.ToLower(strings.TrimSpace(identity.ExpectedFileSHA256[name]))
+		expectedDigest := pinned
+		if recorded != nil {
+			rec := strings.ToLower(strings.TrimSpace(recorded[name]))
+			if !isLowerHexSHA256(rec) {
+				proofs.evictPaths([]string{artifactPath})
+				return fmt.Errorf("ONNX Runtime package artifact %s SHA-256 evidence mismatch", name)
+			}
+			if pinned != "" && !strings.EqualFold(rec, pinned) {
+				proofs.evictPaths([]string{artifactPath})
+				return fmt.Errorf("ONNX Runtime package artifact %s SHA-256 mismatch", name)
+			}
+			expectedDigest = rec
 		}
-		if pinned := strings.TrimSpace(identity.ExpectedFileSHA256[name]); pinned != "" && !strings.EqualFold(digest, pinned) {
+
+		observedIdentity, idErr := engineFileIdentityOf(artifactPath)
+		if !forceFullHash && idErr == nil && isLowerHexSHA256(expectedDigest) {
+			if cached, ok := proofs.get(artifactPath); ok && cached.identity == observedIdentity && strings.EqualFold(cached.sha256, expectedDigest) {
+				continue
+			}
+			if recID, ok := recordedIdentities[name]; ok && persistedFileIdentityMatches(recID, observedIdentity) {
+				newProofs[artifactPath] = verifiedEngineFileProof{
+					identity: observedIdentity,
+					sha256:   expectedDigest,
+				}
+				continue
+			}
+		}
+
+		var digest string
+		var hashErr error
+		if proofs != nil {
+			digest, hashErr = proofs.hash(context.Background(), artifactPath)
+		} else {
+			digest, hashErr = sha256File(artifactPath)
+		}
+		if hashErr != nil {
+			proofs.evictPaths([]string{artifactPath})
+			return fmt.Errorf("hash ONNX Runtime package artifact %s: %w", name, hashErr)
+		}
+		if pinned != "" && !strings.EqualFold(digest, pinned) {
+			proofs.evictPaths([]string{artifactPath})
 			return fmt.Errorf("ONNX Runtime package artifact %s SHA-256 mismatch", name)
 		}
 		if recorded != nil {
-			expectedDigest := strings.TrimSpace(recorded[name])
-			if expectedDigest == "" || !strings.EqualFold(digest, expectedDigest) {
+			if !strings.EqualFold(digest, expectedDigest) {
+				proofs.evictPaths([]string{artifactPath})
 				return fmt.Errorf("ONNX Runtime package artifact %s SHA-256 evidence mismatch", name)
+			}
+		}
+		if idErr == nil && isLowerHexSHA256(strings.ToLower(strings.TrimSpace(digest))) {
+			if afterIdentity, afterErr := engineFileIdentityOf(artifactPath); afterErr == nil && afterIdentity == observedIdentity {
+				newProofs[artifactPath] = verifiedEngineFileProof{
+					identity: afterIdentity,
+					sha256:   strings.ToLower(strings.TrimSpace(digest)),
+				}
 			}
 		}
 	}
@@ -293,5 +369,34 @@ func verifyONNXRuntimeDirectoryFiles(root string, identity ONNXRuntimePackageIde
 			return fmt.Errorf("verify rejected ONNX Runtime entry %s: %w", rejected, err)
 		}
 	}
+	if len(newProofs) > 0 {
+		proofs.setAll(newProofs)
+	}
 	return nil
+}
+
+func onnxRuntimePackageIdentities(
+	root string,
+	identity ONNXRuntimePackageIdentity,
+	digests map[string]string,
+) (map[string]SherpaFileIdentity, map[string]verifiedEngineFileProof, error) {
+	identities := make(map[string]SherpaFileIdentity, len(identity.AdmittedFiles))
+	proofs := make(map[string]verifiedEngineFileProof, len(identity.AdmittedFiles))
+	for _, name := range identity.AdmittedFiles {
+		artifactPath := filepath.Clean(filepath.Join(root, name))
+		id, err := engineFileIdentityOf(artifactPath)
+		if err != nil {
+			return nil, nil, err
+		}
+		digest := strings.ToLower(strings.TrimSpace(digests[name]))
+		if !isLowerHexSHA256(digest) {
+			return nil, nil, fmt.Errorf("ONNX Runtime package artifact %s digest is missing", name)
+		}
+		identities[name] = persistedFileIdentityFromEngine(id)
+		proofs[artifactPath] = verifiedEngineFileProof{
+			identity: id,
+			sha256:   digest,
+		}
+	}
+	return identities, proofs, nil
 }

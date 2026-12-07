@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"math"
 	"strings"
 )
 
 const (
-	VideoProtocolVersion uint32 = 2
+	VideoProtocolVersion     uint32 = 2
+	hyperFlowH3VideoRecipeID        = capabilitydriver.HyperFlowH3VideoRecipeID
 
 	backendLoadVideoModelMethod = "/backend.Backend/LoadVideoModel"
 	backendGenerateVideoMethod  = "/backend.Backend/GenerateVideo"
@@ -80,20 +82,32 @@ type VideoModelRequest struct {
 	RNG                     string
 }
 
+func isSilentFirstFrameConditioning(mode string) bool {
+	return mode == "wan22-text" || mode == "wan22-first-image"
+}
+
+func isAudioVideoConditioning(mode string) bool {
+	return mode == "fl2va-t2va" || mode == "ref2va-image"
+}
+
 func validateVideoModelRecipe(request VideoModelRequest) error {
-	wan := request.RecipeID == "wan22-ti2v-5b"
-	if request.RecipeID != "minimax-h3" && request.RecipeID != "hyperflow-h3-flash" && !wan || request.SampleSteps < 0 || request.SampleSteps > 100 || wan && request.SampleSteps == 0 {
+	if request.RecipeID == "" || !validVideoRecipeToken(request.RecipeID, false) || request.SampleSteps < 0 || request.SampleSteps > 100 {
 		return videoError(VideoErrorLoad, fmt.Errorf("managed video recipe or steps are invalid"))
 	}
-	if request.RecipeID == "hyperflow-h3-flash" && (request.SampleSteps != 6 || request.CFGScale != 1 || request.FlowShift != 12 || request.SampleMethod != "euler" || request.Scheduler != "") {
+	if request.RecipeID == hyperFlowH3VideoRecipeID && (request.SampleSteps != 6 || request.CFGScale != 1 || request.FlowShift != 12 || request.SampleMethod != "euler" || request.Scheduler != "") {
 		return videoError(VideoErrorLoad, fmt.Errorf("HyperFlow H3 Flash requires its six-step Euler schedule"))
 	}
-	if wan {
-		if request.AudioVAEPath != "" || request.ConditioningMode != "wan22-text" && request.ConditioningMode != "wan22-first-image" {
-			return videoError(VideoErrorLoad, fmt.Errorf("invalid Wan2.2 model configuration"))
+	switch {
+	case isSilentFirstFrameConditioning(request.ConditioningMode):
+		if request.AudioVAEPath != "" || request.SampleSteps == 0 {
+			return videoError(VideoErrorLoad, fmt.Errorf("invalid silent video model configuration"))
 		}
-	} else if request.AudioVAEPath == "" || request.ConditioningMode != "fl2va-t2va" && request.ConditioningMode != "ref2va-image" {
-		return videoError(VideoErrorLoad, fmt.Errorf("invalid H3 model configuration"))
+	case isAudioVideoConditioning(request.ConditioningMode):
+		if request.AudioVAEPath == "" {
+			return videoError(VideoErrorLoad, fmt.Errorf("invalid audio-video model configuration"))
+		}
+	default:
+		return videoError(VideoErrorLoad, fmt.Errorf("invalid managed video conditioning mode %q", request.ConditioningMode))
 	}
 	if math.IsNaN(request.CFGScale) || math.IsInf(request.CFGScale, 0) || request.CFGScale < 0 || request.CFGScale > 30 || request.CFGScale > math.MaxFloat32 {
 		return videoError(VideoErrorLoad, fmt.Errorf("managed H3 video cfg scale is invalid"))

@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"strings"
 	"testing"
-
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
 func TestDemucsProbeReadsOnlyItsFourByteFormatContract(t *testing.T) {
@@ -18,8 +16,8 @@ func TestDemucsProbeReadsOnlyItsFourByteFormatContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	input := ModelAssetBindingInput{RecipeID: DemucsRecipeID,
-		Requirement: &runtimev1.LocalCapabilityRequirement{RequirementId: DemucsModelRequirementID},
-		Binding:     &runtimev1.ModelAssetExactBinding{RequirementId: DemucsModelRequirementID, ModelAssetId: "fixture", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("b", 64)},
+		Requirement: &LocalCapabilityRequirement{RequirementId: DemucsModelRequirementID},
+		Binding:     &ModelAssetExactBinding{RequirementId: DemucsModelRequirementID, ModelAssetId: "fixture", VerifiedContentId: "sha256:" + strings.Repeat("a", 64), EntrySha256: strings.Repeat("b", 64)},
 		Entry:       ModelAssetFileFact{RelativePath: "model.th", SizeBytes: int64(len(data)), FormatProbe: probe},
 	}
 	if _, reason := driver.ProjectModelAssetBinding(input); reason != success {

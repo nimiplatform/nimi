@@ -1,9 +1,12 @@
 package capabilitydriver
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
@@ -14,9 +17,13 @@ const DocumentConsumerID = "document.page.python"
 const DocumentLayoutORTConsumerID = "onnxruntime.document"
 const DocumentProtocol = "nimi-document-page/1"
 const DocumentSlot = "document.model"
-const layoutDigest = "fece9af02f618b603ff7921ccec6861d13e7e1f9830e091dfb7e8ad9311e5b21" // pragma: allowlist secret -- public model SHA-256
 
 var documentLanguage = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,31}$`)
+
+var documentLayoutClassNames = []string{
+	"title", "plain text", "abandon", "figure", "figure_caption",
+	"table", "table_caption", "table_footnote", "isolate_formula", "formula_caption",
+}
 
 type DocumentDriver struct {
 	Contract string
@@ -25,6 +32,12 @@ type DocumentDriver struct {
 	Label    string
 	Identity Identity
 }
+
+var (
+	_ CapabilityProfileProjector      = DocumentDriver{}
+	_ RecipeCatalogDriver             = DocumentDriver{}
+	_ ModelAssetStructuredProbeDriver = DocumentDriver{}
+)
 
 var LayoutDriver = DocumentDriver{"document.layout", "docstructbench-layout-v1", "docstructbench", "Document layout model",
 	Identity{ImplementationID: "local.document.layout.docstructbench", DriverID: "nimi.runtime.driver.docstructbench", DriverDialect: "docstructbench/document-layout/v1"}}
@@ -39,13 +52,77 @@ func (d DocumentDriver) ImplementationSupportedFeatures(recipe string) ([]string
 	}
 	return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
+
+func (d DocumentDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != d.Contract {
+		return nil
+	}
+	title := "Document layout"
+	slotLabel := "Document layout model"
+	if d.Contract == OCRDriver.Contract {
+		title = "Document optical character recognition"
+		slotLabel = "Document optical character recognition model"
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           d.Recipe,
+		RecipeRevision:     "1",
+		CapabilityContract: capabilityContract,
+		Title:              title,
+		Identity:           identity,
+		SlotDisplayLabels: map[string]string{
+			DocumentSlot: slotLabel,
+		},
+	}}
+}
+
+func (d DocumentDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != d.Contract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	if recipeID := strings.TrimSpace(ctx.RecipeID); recipeID != "" && recipeID != d.Recipe {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	if len(ctx.PortableConfig.GetFields()) > 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	maxOne := uint32(1)
+	maxBytes := uint64(32 << 20)
+	wireDialect := "doclayout.onnx"
+	if d.Contract == OCRDriver.Contract {
+		wireDialect = "tesseract.ocr"
+	}
+	normalized, err := NormalizeCapabilityProfileSpec(&CapabilityProfileSpec{
+		WireDialect: wireDialect,
+		InputRoles: []MediaRoleCapabilitySpec{{
+			Role:              MediaInputRoleSource,
+			MediaKind:         MediaKindImage,
+			MinItems:          1,
+			MaxItems:          &maxOne,
+			MaxItemBytes:      &maxBytes,
+			AcceptedMIMETypes: []string{"image/png", "image/jpeg", "image/webp"},
+			CarrierMode:       MediaCarrierModeArtifactOnly,
+		}},
+	})
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, DocumentSlot) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
+
 func (d DocumentDriver) EffectiveRequestDefaults(string, *structpb.Struct) map[string]string {
 	return nil
 }
-func (d DocumentDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (d DocumentDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return d.ProjectRecipe(input.RecipeID, input.PortableConfig, input.SupportedFeatures)
 }
-func (d DocumentDriver) ProjectRecipe(recipe string, options *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (d DocumentDriver) ProjectRecipe(recipe string, options *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if recipe != d.Recipe || len(options.GetFields()) > 0 {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
@@ -53,25 +130,155 @@ func (d DocumentDriver) ProjectRecipe(recipe string, options *structpb.Struct, f
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
 	}
 	constraints, _ := structpb.NewStruct(map[string]any{"family": d.Family})
-	return []*runtimev1.LocalCapabilityRequirement{{RequirementId: DocumentSlot, DisplayLabel: d.Label, ResourceKind: "auxiliary",
-		Role: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
-		Policy: runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE, CompatibilityConstraints: constraints}}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+	return []*LocalCapabilityRequirement{{RequirementId: DocumentSlot, DisplayLabel: d.Label, ResourceKind: "auxiliary",
+		Role: LocalCapabilityRequirementRoleMain, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
+		Policy: LocalCapabilityRequirementPolicySubstitutable, CompatibilityConstraints: constraints}}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
-func (d DocumentDriver) ProjectRecipeForHost(recipe string, options *structpb.Struct, features []string, platform string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+
+func (d DocumentDriver) ProjectRecipeForHost(recipe string, options *structpb.Struct, features []string, platform string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if platform != "windows/amd64" && platform != "darwin/arm64" {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
 	}
 	return d.ProjectRecipe(recipe, options, features)
+}
+
+func (d DocumentDriver) ModelAssetFormatProbeBytes(input ModelAssetFormatProbeInput) int64 {
+	if d.Contract == LayoutDriver.Contract {
+		if input.Entry && strings.EqualFold(filepath.Ext(input.RelativePath), ".onnx") {
+			return MaxAssetFormatProbeBytes
+		}
+		return 4
+	}
+	return 4
+}
+
+func (d DocumentDriver) ProbeModelAsset(input ModelAssetFormatProbeInput, source io.ReaderAt, size int64) ([]byte, error) {
+	if d.Contract == LayoutDriver.Contract {
+		if !input.Entry {
+			return nil, nil
+		}
+		if !strings.EqualFold(filepath.Ext(input.RelativePath), ".onnx") {
+			return nil, fmt.Errorf("document layout requires an ONNX model entry")
+		}
+		return probeONNXModel(source, size)
+	}
+	if !strings.HasSuffix(input.RelativePath, ".traineddata") {
+		return nil, nil
+	}
+	if size < 4 {
+		return nil, fmt.Errorf("tesseract traineddata header is truncated")
+	}
+	buf := make([]byte, 4)
+	if _, err := source.ReadAt(buf, 0); err != nil {
+		return nil, err
+	}
+	return buf, nil
+}
+
+func documentLayoutMetadataNamesMatch(raw string) bool {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return false
+	}
+	// Accept JSON map ({"0": "title", ...}) or Python literal dict ({0: 'title', ...}).
+	var jsonNames map[string]string
+	if json.Unmarshal([]byte(trimmed), &jsonNames) == nil {
+		if len(jsonNames) != len(documentLayoutClassNames) {
+			return false
+		}
+		for idx, want := range documentLayoutClassNames {
+			if jsonNames[strconv.Itoa(idx)] != want {
+				return false
+			}
+		}
+		return true
+	}
+	if !strings.HasPrefix(trimmed, "{") || !strings.HasSuffix(trimmed, "}") {
+		return false
+	}
+	inner := strings.TrimSpace(trimmed[1 : len(trimmed)-1])
+	if inner == "" {
+		return false
+	}
+	parts := strings.Split(inner, ",")
+	if len(parts) != len(documentLayoutClassNames) {
+		return false
+	}
+	parsed := make(map[int]string, len(parts))
+	for _, part := range parts {
+		kv := strings.SplitN(part, ":", 2)
+		if len(kv) != 2 {
+			return false
+		}
+		kStr := strings.TrimSpace(kv[0])
+		kStr = strings.Trim(kStr, `"'`)
+		idx, err := strconv.Atoi(kStr)
+		if err != nil {
+			return false
+		}
+		vStr := strings.TrimSpace(kv[1])
+		if len(vStr) < 2 || (vStr[0] != '\'' && vStr[0] != '"') || vStr[len(vStr)-1] != vStr[0] {
+			return false
+		}
+		if _, dup := parsed[idx]; dup {
+			return false
+		}
+		parsed[idx] = vStr[1 : len(vStr)-1]
+	}
+	for idx, want := range documentLayoutClassNames {
+		if parsed[idx] != want {
+			return false
+		}
+	}
+	return true
+}
+
+func documentLayoutModelInterface(model onnxModel) bool {
+	if model.IRVersion == 0 || len(model.Inputs) != 1 || len(model.Outputs) != 1 {
+		return false
+	}
+	in := model.Inputs[0]
+	if in.Name != "images" || in.Type != 1 {
+		return false
+	}
+	if len(in.Shape) != 0 {
+		if len(in.Shape) != 4 || (in.Shape[0] != 1 && in.Shape[0] != -1) || in.Shape[1] != 3 {
+			return false
+		}
+	}
+	out := model.Outputs[0]
+	if out.Type != 1 {
+		return false
+	}
+	if len(out.Shape) != 0 {
+		if len(out.Shape) != 3 || (out.Shape[0] != 1 && out.Shape[0] != -1) || (out.Shape[2] != 6 && out.Shape[2] != -1) {
+			return false
+		}
+	}
+	if stride, err := strconv.Atoi(strings.TrimSpace(model.Metadata["stride"])); err != nil || stride != 32 {
+		return false
+	}
+	return documentLayoutMetadataNamesMatch(model.Metadata["names"])
 }
 func (d DocumentDriver) ProjectModelAssetBinding(in ModelAssetBindingInput) (ModelAssetBindingProjection, runtimev1.LocalCapabilityReason) {
 	invalid := runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE
 	if in.RecipeID != d.Recipe || in.Entry.SizeBytes <= 0 {
 		return ModelAssetBindingProjection{}, invalid
 	}
+	descriptor := ModelAssetDescriptor{
+		Kind:          runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_AUXILIARY,
+		Family:        d.Family,
+		ArtifactRoles: []string{"document_model"},
+	}
 	if d.Contract == LayoutDriver.Contract {
-		if in.Binding.GetEntrySha256() != layoutDigest {
+		if !strings.EqualFold(filepath.Ext(in.Entry.RelativePath), ".onnx") {
 			return ModelAssetBindingProjection{}, invalid
 		}
+		var model onnxModel
+		if json.Unmarshal(in.Entry.FormatProbe, &model) != nil || !documentLayoutModelInterface(model) {
+			return ModelAssetBindingProjection{}, invalid
+		}
+		descriptor.FormatProbe = append([]byte(nil), in.Entry.FormatProbe...)
 	} else {
 		if !validTrainedData(in.Entry) {
 			return ModelAssetBindingProjection{}, invalid
@@ -82,7 +289,7 @@ func (d DocumentDriver) ProjectModelAssetBinding(in ModelAssetBindingInput) (Mod
 			}
 		}
 	}
-	return validatedModelAssetBindingProjection(in, ModelAssetDescriptor{Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_AUXILIARY, Family: d.Family, ArtifactRoles: []string{"document_model"}}, 0, d.ValidateBinding)
+	return validatedModelAssetBindingProjection(in, descriptor, 0, d.ValidateBinding)
 }
 func validTrainedData(f ModelAssetFileFact) bool {
 	name := strings.TrimSuffix(f.RelativePath, ".traineddata")
@@ -93,19 +300,25 @@ func validTrainedData(f ModelAssetFileFact) bool {
 	n := int(f.FormatProbe[0])
 	return f.FormatProbe[1] == 0 && f.FormatProbe[2] == 0 && f.FormatProbe[3] == 0 && n >= 17 && n <= 32 && f.SizeBytes > int64(4+8*n)
 }
-func (d DocumentDriver) ValidateBinding(r *runtimev1.LocalCapabilityRequirement, b *runtimev1.ModelAssetExactBinding, a ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (d DocumentDriver) ValidateBinding(r *LocalCapabilityRequirement, b *ModelAssetExactBinding, a ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if r.GetRequirementId() != DocumentSlot || b.GetRequirementId() != DocumentSlot || b.GetModelAssetId() == "" || b.GetModelAssetId() != a.ModelAssetID {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}
 	if b.GetVerifiedContentId() == "" || b.GetVerifiedContentId() != a.VerifiedContentID || b.GetEntrySha256() == "" || b.GetEntrySha256() != a.EntrySHA256 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_CONTENT_MISMATCH
 	}
-	if a.Kind != runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_AUXILIARY || a.Family != d.Family || !contains(a.ArtifactRoles, "document_model") || (d.Contract == LayoutDriver.Contract && a.EntrySHA256 != layoutDigest) {
+	if a.Kind != runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_AUXILIARY || a.Family != d.Family || !contains(a.ArtifactRoles, "document_model") {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE
+	}
+	if d.Contract == LayoutDriver.Contract {
+		var model onnxModel
+		if json.Unmarshal(a.FormatProbe, &model) != nil || !documentLayoutModelInterface(model) {
+			return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE
+		}
 	}
 	return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
-func (d DocumentDriver) ValidateCombination(r []*runtimev1.LocalCapabilityRequirement, b []*runtimev1.ModelAssetExactBinding, a []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (d DocumentDriver) ValidateCombination(r []*LocalCapabilityRequirement, b []*ModelAssetExactBinding, a []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if len(r) != 1 || len(b) != 1 || len(a) != 1 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}
@@ -146,8 +359,9 @@ func (d DocumentDriver) Plan(recipe, platform string, spec *runtimev1.ScenarioSp
 		if plan.ArtifactID == "" {
 			return nil, fmt.Errorf("page artifact required")
 		}
-		if plan.Binding.EntrySHA256 != layoutDigest {
-			return nil, fmt.Errorf("layout model content changed")
+		if strings.TrimSpace(plan.Binding.VerifiedContentID) == "" || strings.TrimSpace(plan.Binding.EntrySHA256) == "" ||
+			!strings.EqualFold(filepath.Ext(plan.Binding.AbsolutePath), ".onnx") {
+			return nil, fmt.Errorf("layout model requires a verified ONNX checkpoint binding")
 		}
 		var ortSource *InvocationExactDependencySource
 		for index := range sources {

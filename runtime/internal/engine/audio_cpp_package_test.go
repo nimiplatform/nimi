@@ -2,6 +2,7 @@ package engine
 
 import (
 	"archive/zip"
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -78,7 +79,7 @@ func TestAudioCppRegistryEvidenceRejectsCorruptedRuntimeDLL(t *testing.T) {
 		root: filepath.Dir(root), entries: map[string]*RegistryEntry{
 			registryKey(EngineAudioCPP, AudioCppPackageVersion): cloneRegistryEntry(entry),
 		},
-		pendingRebases: make(map[string]struct{}), conflictEntries: make(map[string][]*RegistryEntry),
+		conflictEntries: make(map[string][]*RegistryEntry),
 	}
 	adapter := NewServiceAdapter(manager)
 	if err := adapter.VerifyEngineBinaryDependency("audio-cpp", AudioCppPackageVersion, entry.BinaryPath); err != nil {
@@ -93,5 +94,81 @@ func TestAudioCppRegistryEvidenceRejectsCorruptedRuntimeDLL(t *testing.T) {
 	}
 	if _, err := manager.audioCppStatusFromRegistryEntry(entry); err == nil || !strings.Contains(err.Error(), corrupted+" SHA-256 evidence mismatch") {
 		t.Fatalf("corrupted runtime DLL evidence = %v", err)
+	}
+}
+
+func TestAudioCppHotPathReusesVerifiedFileProofsAndFailsOnTamper(t *testing.T) {
+	platform := runtime.GOOS + "/" + runtime.GOARCH
+	identity, err := AudioCppPackageForPlatform(platform)
+	if err != nil {
+		t.Skipf("audio.cpp unsupported on %s", platform)
+	}
+	root := t.TempDir()
+	for _, name := range identity.AdmittedFiles {
+		mode := os.FileMode(0o644)
+		if name == identity.ExecutableName {
+			mode = 0o755
+		}
+		if err := os.WriteFile(filepath.Join(root, name), []byte("fixture:"+name), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fileDigests, fileIdentities, _, err := audioCppFilesSHA256AndIdentities(root, identity.AdmittedFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := &RegistryEntry{
+		Engine:                 EngineAudioCPP,
+		Version:                AudioCppPackageVersion,
+		BinaryPath:             filepath.Join(root, identity.ExecutableName),
+		SHA256:                 identity.ArchiveSHA256,
+		BinarySHA256:           fileDigests[identity.ExecutableName],
+		AudioCppFileSHA256:     fileDigests,
+		AudioCppFileIdentities: fileIdentities,
+		Platform:               identity.Platform,
+		AssetName:              identity.AssetName,
+		AcceleratorPlane:       identity.AcceleratorPlane,
+	}
+
+	var hashes int
+	manager := &Manager{}
+	manager.verifiedFileProofs.hashFile = func(_ context.Context, path string) (string, error) {
+		hashes++
+		return sha256File(path)
+	}
+
+	// Cold call with persisted AudioCppFileIdentities must skip all 22 file SHA-256 hashes.
+	if _, err := manager.audioCppStatusFromRegistryEntry(entry); err != nil {
+		t.Fatalf("first hot verification: %v", err)
+	}
+	if hashes != 0 {
+		t.Fatalf("persisted identity hot call hashed %d files, want 0", hashes)
+	}
+	// Second warm call hits verifiedFileProofs cache (0 hashes).
+	if _, err := manager.audioCppStatusFromRegistryEntry(entry); err != nil {
+		t.Fatalf("second hot verification: %v", err)
+	}
+	if hashes != 0 {
+		t.Fatalf("warm cache hot call hashed %d files, want 0", hashes)
+	}
+	// Strict install/repair verification always hashes every file once (no duplicate binary hash).
+	if _, err := manager.audioCppStatusFromRegistryEntryStrict(entry); err != nil {
+		t.Fatalf("strict verification: %v", err)
+	}
+	if hashes != len(identity.AdmittedFiles) {
+		t.Fatalf("strict verification hashed %d files, want %d (no duplicate binary SHA)", hashes, len(identity.AdmittedFiles))
+	}
+
+	// Tampering an admitted file must bypass proof cache, re-hash, and fail closed.
+	hashes = 0
+	tampered := identity.AdmittedFiles[0]
+	if err := os.WriteFile(filepath.Join(root, tampered), []byte("tampered-audio-cpp-payload"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := manager.audioCppStatusFromRegistryEntry(entry); err == nil || !strings.Contains(err.Error(), "SHA-256 evidence mismatch") {
+		t.Fatalf("tampered file verification = %v, want SHA-256 evidence mismatch", err)
+	}
+	if hashes == 0 {
+		t.Fatal("tampered file did not trigger full SHA-256 re-verification")
 	}
 }

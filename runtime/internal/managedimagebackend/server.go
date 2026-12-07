@@ -50,7 +50,11 @@ type imageGenerateState struct {
 	NegativePrompt  string
 	Src             string
 	Mask            string
-	ReferenceImage  []byte
+	InitImage       []byte
+	MaskImage       []byte
+	ReferenceImages [][]byte
+	ControlImages   [][]byte
+	Strength        *float32
 	CFGScale        float32
 	Sampler         string
 	Scheduler       string
@@ -216,6 +220,9 @@ func (s *Server) handleLoadModel(stream grpc.ServerStream) error {
 	if err := stream.RecvMsg(req); err != nil {
 		return err
 	}
+	if err := requireManagedImageProtocolVersion(req); err != nil {
+		return stream.SendMsg(resultMessage(false, err.Error(), nil))
+	}
 	state, err := decodeLoadModelState(req)
 	if err != nil {
 		return stream.SendMsg(resultMessage(false, err.Error(), nil))
@@ -247,6 +254,9 @@ func (s *Server) handleGenerateImage(stream grpc.ServerStream) error {
 	if err := stream.RecvMsg(req); err != nil {
 		return err
 	}
+	if err := requireManagedImageProtocolVersion(req); err != nil {
+		return stream.SendMsg(generateImageTerminalEvent(false, err.Error(), nil))
+	}
 	imageReq, err := decodeGenerateImageState(req)
 	if err != nil {
 		return stream.SendMsg(generateImageTerminalEvent(false, err.Error(), nil))
@@ -270,6 +280,9 @@ func (s *Server) handleFree(stream grpc.ServerStream) error {
 	req := dynamicpb.NewMessage(modelOptionsMessageDescriptor)
 	if err := stream.RecvMsg(req); err != nil {
 		return err
+	}
+	if err := requireManagedImageProtocolVersion(req); err != nil {
+		return stream.SendMsg(resultMessage(false, err.Error(), nil))
 	}
 	state, err := decodeLoadModelState(req)
 	if err != nil {

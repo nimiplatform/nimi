@@ -24,6 +24,63 @@ const (
 
 type GroundingDinoDriver struct{}
 
+var (
+	_ CapabilityProfileProjector      = GroundingDinoDriver{}
+	_ RecipeCatalogDriver             = GroundingDinoDriver{}
+	_ ModelAssetStructuredProbeDriver = GroundingDinoDriver{}
+)
+
+func (GroundingDinoDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != VisionLocateContract {
+		return nil
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           GroundingDinoRecipeID,
+		RecipeRevision:     "2",
+		CapabilityContract: capabilityContract,
+		Title:              "Grounding DINO box localization",
+		Identity:           identity,
+		SlotDisplayLabels: map[string]string{
+			GroundingDinoModelSlot: "Grounding DINO model",
+		},
+	}}
+}
+
+func (GroundingDinoDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != VisionLocateContract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	if recipeID := strings.TrimSpace(ctx.RecipeID); recipeID != "" && recipeID != GroundingDinoRecipeID {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	if len(ctx.PortableConfig.GetFields()) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	maxOne := uint32(1)
+	normalized, err := NormalizeCapabilityProfileSpec(&CapabilityProfileSpec{
+		WireDialect: "grounding_dino.locate",
+		InputRoles: []MediaRoleCapabilitySpec{{
+			Role:              MediaInputRoleSource,
+			MediaKind:         MediaKindImage,
+			MinItems:          1,
+			MaxItems:          &maxOne,
+			AcceptedMIMETypes: []string{"image/png", "image/jpeg", "image/webp"},
+			CarrierMode:       MediaCarrierModeArtifactOnly,
+		}},
+	})
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, GroundingDinoModelSlot) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
+
 func (GroundingDinoDriver) ImplementationSupportedFeatures(recipeID string) ([]string, runtimev1.LocalCapabilityReason) {
 	if recipeID != GroundingDinoRecipeID {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
@@ -35,15 +92,15 @@ func (GroundingDinoDriver) EffectiveRequestDefaults(string, *structpb.Struct) ma
 	return nil
 }
 
-func (driver GroundingDinoDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver GroundingDinoDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return driver.ProjectRecipe(input.RecipeID, input.PortableConfig, input.SupportedFeatures)
 }
 
-func (driver GroundingDinoDriver) ProjectRecipe(recipeID string, options *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver GroundingDinoDriver) ProjectRecipe(recipeID string, options *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return driver.ProjectRecipeForHost(recipeID, options, features, "windows/amd64")
 }
 
-func (GroundingDinoDriver) ProjectRecipeForHost(recipeID string, options *structpb.Struct, features []string, platformTuple string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (GroundingDinoDriver) ProjectRecipeForHost(recipeID string, options *structpb.Struct, features []string, platformTuple string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if recipeID != GroundingDinoRecipeID || len(options.GetFields()) != 0 {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
@@ -56,12 +113,12 @@ func (GroundingDinoDriver) ProjectRecipeForHost(recipeID string, options *struct
 	constraints, _ := structpb.NewStruct(map[string]any{
 		"format": "safetensors", "model_type": "grounding-dino", "driver_backend": GroundingDinoBackend,
 	})
-	return []*runtimev1.LocalCapabilityRequirement{{
+	return []*LocalCapabilityRequirement{{
 		RequirementId: GroundingDinoModelSlot,
-		Role:          runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+		Role:          LocalCapabilityRequirementRoleMain,
 		Presence:      runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
 		ResourceKind:  "vision", DisplayLabel: "Grounding DINO model",
-		Policy:                   runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE,
+		Policy:                   LocalCapabilityRequirementPolicySubstitutable,
 		CompatibilityConstraints: constraints,
 	}}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
@@ -185,7 +242,7 @@ func groundingDinoConfigInteger(raw json.RawMessage, fallback int64) (int64, boo
 	return *value, true
 }
 
-func (GroundingDinoDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (GroundingDinoDriver) ValidateBinding(requirement *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if requirement.GetRequirementId() != GroundingDinoModelSlot || binding.GetRequirementId() != GroundingDinoModelSlot {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}
@@ -314,7 +371,7 @@ func groundingDinoTokenizerCompatible(input ModelAssetBindingInput) bool {
 	return true
 }
 
-func (driver GroundingDinoDriver) ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (driver GroundingDinoDriver) ValidateCombination(requirements []*LocalCapabilityRequirement, bindings []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if len(requirements) != 1 || len(bindings) != 1 || len(assets) != 1 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/services/ai"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/metadata"
 )
 
@@ -124,10 +125,27 @@ func TestSpeakerEncoderActualLoadoutAndScenarioJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	artifactStore := runtimeartifact.NewMemoryStore()
+	aiSvc.SetRuntimeArtifactStore(artifactStore)
+	if err := artifactStore.Put("actual-speaker-audio-1", runtimeartifact.ArtifactRecord{
+		Owner:     &runtimeartifact.ArtifactOwner{AppID: "actual-speaker-test", SubjectUserID: "actual-speaker-test-user"},
+		MimeType:  "audio/wav",
+		SizeBytes: int64(len(media)),
+		Bytes:     media,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	submitted, err := aiSvc.SubmitScenarioJob(intentCtx, &runtimev1.SubmitScenarioJobRequest{
 		Head:         &runtimev1.ScenarioRequestHead{AppId: "actual-speaker-test", SubjectUserId: "actual-speaker-test-user"},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_AUDIO_SPEAKER_EMBED, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
-		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_AudioSpeakerEmbed{AudioSpeakerEmbed: &runtimev1.AudioSpeakerEmbedScenarioSpec{MimeType: "audio/wav", AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: media}}}}},
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_AudioSpeakerEmbed{AudioSpeakerEmbed: &runtimev1.AudioSpeakerEmbedScenarioSpec{
+			MimeType: "audio/wav",
+			Inputs: []*runtimev1.MediaInputItem{{
+				Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+				MediaKind: runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+				Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "actual-speaker-audio-1"}},
+			}},
+		}}},
 	})
 	if err != nil {
 		t.Fatal(err)

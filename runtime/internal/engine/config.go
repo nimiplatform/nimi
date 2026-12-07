@@ -145,6 +145,7 @@ type ManagedEnvironmentCheckResult struct {
 	// executable digest or its recorded audio.cpp source archive digest.
 	EngineSHA256  string
 	MediaCodec    *MediaCodecDependencyStatus
+	ESpeakNG      *ESpeakNGDependencyStatus
 	ImageBackend  *ManagedImageBackendDependencyStatus
 	PythonProfile *PythonDependencyProfileManifest
 }
@@ -211,10 +212,10 @@ type EngineConfig struct {
 	// projected through the public Runtime protocol.
 	ExecutionHostIdentity string
 
-	// SupervisedRoot is the data-plane `environments` root the engine manager
-	// installs and supervises under. The Supervisor derives its pid/metadata
-	// file path from this root; it is stamped by the Manager before the
-	// Supervisor is constructed and must not be a home-directory fallback.
+	// SupervisedRoot is the slot-private state directory (or data-plane
+	// `environments` fallback in isolated tests) under which the Supervisor
+	// tracks its supervised.pid and .meta.json files. Stamped by Manager before
+	// constructing Supervisor; never a home-directory fallback.
 	// (K-CFG-018, K-LENG-004)
 	SupervisedRoot string
 

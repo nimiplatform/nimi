@@ -2,12 +2,12 @@ package capabilitydriver
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -19,20 +19,76 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
-const inputImageFeature = "input.image"
+const (
+	inputImageFeature = "input.image"
+	inputAudioFeature = "input.audio"
+	inputVideoFeature = "input.video"
 
-// LlamaTextDriver projects only llama.cpp text resource intent.
+	// LlamaOpenAIChatWireDialect is the canonical D-02 wire dialect projected
+	// by LlamaTextDriver in CapabilityProfileSpec.
+	LlamaOpenAIChatWireDialect = "llama.openai_chat"
+
+	LlamaUnifiedMaxRequestBytes = 64 << 20
+)
+
+// LlamaTextDriver projects llama.cpp text resource intent, CapabilityProfileSpec,
+// and `--jinja` OpenAI-chat invocation plans.
 type LlamaTextDriver struct{}
 
+var (
+	_ CapabilityProfileProjector = LlamaTextDriver{}
+	_ RecipeCatalogDriver        = LlamaTextDriver{}
+)
+
+func (LlamaTextDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	return []RecipeDescriptor{
+		{
+			RecipeID:           LlamaGenericGGUFRecipeID,
+			RecipeRevision:     "1",
+			Title:              "GGUF Chat (llama.cpp)",
+			CapabilityContract: capabilityContract,
+			Identity:           identity,
+			SupportedFeatures:  []string{inputImageFeature},
+			SlotDisplayLabels: map[string]string{
+				MainGGUFRequirementID:        "Main model",
+				CompanionMMProjRequirementID: "Vision projector",
+			},
+		},
+	}
+}
+
+type llamaTextRecipeSpec struct {
+	supportedFeatures      []string
+	supportedArchitectures []string
+	ownedMediaMaxBytes     int64
+}
+
+func llamaTextRecipeSpecFor(recipeID string) (llamaTextRecipeSpec, bool) {
+	switch strings.TrimSpace(recipeID) {
+	case LlamaGenericGGUFRecipeID:
+		return llamaTextRecipeSpec{
+			supportedFeatures:      []string{inputImageFeature},
+			supportedArchitectures: llamaSupportedTextArchitectures,
+			ownedMediaMaxBytes:     LlamaUnifiedMaxRequestBytes,
+		}, true
+	default:
+		return llamaTextRecipeSpec{}, false
+	}
+}
+
 func (LlamaTextDriver) RequiresVideoCodec(recipeID string, configuredFeatures []string) bool {
-	return strings.TrimSpace(recipeID) == LlamaGemma412BRecipeID && contains(configuredFeatures, "input.video")
+	if _, ok := llamaTextRecipeSpecFor(recipeID); !ok {
+		return false
+	}
+	return contains(configuredFeatures, inputVideoFeature)
 }
 
 func (LlamaTextDriver) OwnedMediaMaxRequestBytes(recipeID string) int64 {
-	if strings.TrimSpace(recipeID) == LlamaGemma412BRecipeID {
-		return LlamaUnifiedMaxRequestBytes
+	spec, ok := llamaTextRecipeSpecFor(recipeID)
+	if !ok {
+		return 0
 	}
-	return 0
+	return spec.ownedMediaMaxBytes
 }
 
 // ModelAssetFormatProbeBytes declares the legacy raw-prefix contract ceiling
@@ -41,8 +97,7 @@ func (LlamaTextDriver) OwnedMediaMaxRequestBytes(recipeID string) int64 {
 // over io.ReaderAt with a 64 KiB rolling buffer up to
 // maxStructuredGGUFMetadataBytes (64 MiB) and emits a bounded JSON probe.
 func (LlamaTextDriver) ModelAssetFormatProbeBytes(input ModelAssetFormatProbeInput) int64 {
-	recipeID := strings.TrimSpace(input.RecipeID)
-	if (recipeID == LlamaGenericGGUFRecipeID || recipeID == LlamaGemma412BRecipeID) &&
+	if _, ok := llamaTextRecipeSpecFor(input.RecipeID); ok &&
 		(input.RequirementID == MainGGUFRequirementID || input.RequirementID == CompanionMMProjRequirementID) &&
 		input.Entry && ggufmeta.IsGGUFExtension(input.RelativePath) {
 		return MaxDriverAssetFormatProbeBytes
@@ -51,63 +106,220 @@ func (LlamaTextDriver) ModelAssetFormatProbeBytes(input ModelAssetFormatProbeInp
 }
 
 func (driver LlamaTextDriver) ImplementationSupportedFeatures(recipeID string) ([]string, runtimev1.LocalCapabilityReason) {
-	switch strings.TrimSpace(recipeID) {
-	case LlamaGenericGGUFRecipeID:
-		return []string{inputImageFeature}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
-	case LlamaGemma412BRecipeID:
-		return []string{"input.image", "input.audio", "input.video"}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
-	default:
+	spec, ok := llamaTextRecipeSpecFor(recipeID)
+	if !ok {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	return append([]string(nil), spec.supportedFeatures...), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
+
+// ProfileBindingFactsFromGGUFSummary constructs ProfileBindingFacts directly
+// from a parsed ggufmeta.Summary, reusing ggufmeta.TokenizerFacts and Jinja
+// comment-stripped template capability detection without fabricating defaults.
+func ProfileBindingFactsFromGGUFSummary(requirementID string, summary ggufmeta.Summary) ProfileBindingFacts {
+	ctxLen, _ := ggufmeta.LLMContextLength(summary)
+	templateID, _ := ggufmeta.LLMEffectiveChatTemplateIdentity(summary)
+	templateCaps := ggufmeta.LLMChatTemplateCapabilities(summary)
+	return ProfileBindingFacts{
+		RequirementID:            strings.TrimSpace(requirementID),
+		ModelContextWindowTokens: OptionalContextWindowTokens(ctxLen),
+		TemplateIdentity:         templateID,
+		Architecture:             ggufmeta.LLMDetectedArchitecture(summary),
+		TokenizerFacts:           LlamaTokenizerFactsFromGGUF(summary.Tokenizer, templateCaps.ToolUse, templateCaps.Reasoning),
 	}
 }
 
-func (driver LlamaTextDriver) TextBehaviorCapabilities(recipeID string) ([]*runtimev1.TextBehaviorCapabilityProjection, runtimev1.LocalCapabilityReason) {
-	if len(driver.recipeModelArchitectures(recipeID, MainGGUFRequirementID)) == 0 {
-		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+// ProjectCapabilityProfile implements CapabilityProfileProjector for
+// LlamaTextDriver. Cohort matching against descriptors/llama_verified_cohorts.yaml
+// derives VerificationStateVerified vs VerificationStateUnverified (D-14) ONLY;
+// unknown non-empty tokenizer.chat_template GGUFs project VerificationStateUnverified
+// with `--jinja` enabled and derive tool/reasoning projections honestly from
+// ggufmeta.TokenizerFacts while never fabricating an unknown context window.
+func (driver LlamaTextDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != LlamaCapabilityContract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
 	}
-	return llamaFullTextBehaviorProjections(runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_UNAVAILABLE), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
-}
-
-// @nimi-authority: rule.nimi.runtime.local-compute.r112
-// @nimi-authority: rule.nimi.runtime.ai-provider.r120
-// @nimi-authority: rule.nimi.runtime.ai-provider.r121
-func (driver LlamaTextDriver) TextBehaviorCapabilitiesForBindings(recipeID string, facts []TextBehaviorBindingFacts) ([]*runtimev1.TextBehaviorCapabilityProjection, runtimev1.LocalCapabilityReason) {
-	base, reason := driver.TextBehaviorCapabilities(recipeID)
+	var (
+		recipeSpec llamaTextRecipeSpec
+		hasRecipe  bool
+	)
+	if recipeID := strings.TrimSpace(ctx.RecipeID); recipeID != "" {
+		spec, ok := llamaTextRecipeSpecFor(recipeID)
+		if !ok {
+			return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+		}
+		recipeSpec = spec
+		hasRecipe = true
+	}
+	portable, reason := parsePortableConfig(ctx.PortableConfig, false)
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
-		return base, reason
+		return nil, "", reason
 	}
-	recipeID = strings.TrimSpace(recipeID)
-	var main []TextBehaviorBindingFacts
-	for _, fact := range facts {
-		if fact.RequirementID == MainGGUFRequirementID {
-			main = append(main, fact)
+
+	var mainBindings []ProfileBindingFacts
+	hasMMProj := false
+	for _, binding := range ctx.Bindings {
+		switch strings.TrimSpace(binding.RequirementID) {
+		case MainGGUFRequirementID:
+			mainBindings = append(mainBindings, binding)
+		case CompanionMMProjRequirementID:
+			hasMMProj = true
 		}
 	}
-	switch len(main) {
-	case 0:
-		return base, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
-	case 1:
-		templateID := strings.TrimSpace(main[0].TemplateIdentity)
-		if templateID == "" {
-			return base, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
-		}
-		arch := strings.TrimSpace(main[0].Architecture)
-		if recipeID == LlamaGemma412BRecipeID {
-			if KnownLlamaTemplateCohortAllowed(recipeID, templateID, arch, main[0].TokenizerFacts) {
-				return llamaFullTextBehaviorProjections(runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+	if len(mainBindings) > 1 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
+	}
+
+	var (
+		contextWindow     *uint64
+		verificationState = VerificationStateUnverified
+		hasChatTemplate   bool
+		matchedCohort     LlamaVerifiedCohort
+		cohortMatched     bool
+		mainArch          string
+		mainTokenizer     LlamaTokenizerFacts
+	)
+	if len(mainBindings) == 1 {
+		main := mainBindings[0]
+		mainArch = strings.TrimSpace(main.Architecture)
+		mainTokenizer = main.TokenizerFacts
+		if main.ModelContextWindowTokens != nil && *main.ModelContextWindowTokens > 0 {
+			effective := *main.ModelContextWindowTokens
+			if portable.contextSize > 0 {
+				if uint64(portable.contextSize) > effective {
+					return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+				}
+				effective = uint64(portable.contextSize)
 			}
-			return llamaTemplateDetectedTextBehaviorProjections(main[0].TokenizerFacts), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+			contextWindow = &effective
 		}
-		if KnownLlamaTemplateCohortAllowed(recipeID, templateID, arch, main[0].TokenizerFacts) {
-			if templateID == Qwen35Q4TemplateIdentity {
-				return qwen35TextBehaviorProjections(runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+		templateID := strings.TrimSpace(main.TemplateIdentity)
+		hasChatTemplate = templateID != ""
+		if hasChatTemplate {
+			matchedCohort, cohortMatched = LookupLlamaVerifiedCohort(templateID, mainArch, mainTokenizer)
+			if cohortMatched {
+				verificationState = VerificationStateVerified
 			}
-			return llamaFullTextBehaviorProjections(runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_CONFIGURED), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 		}
-		return llamaTemplateDetectedTextBehaviorProjections(main[0].TokenizerFacts), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
-	default:
-		return llamaFullTextBehaviorProjections(runtimev1.TextBehaviorConfigurationState_TEXT_BEHAVIOR_CONFIGURATION_STATE_AMBIGUOUS), runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 	}
+
+	textProfile := &TextCapabilityProfileSpec{
+		SupportsStreaming: true,
+		Reasoning: &runtimev1.ReasoningInputCapabilities{
+			FollowsModelDefault: true,
+			SupportsDisabled:    true,
+		},
+		Replay: &runtimev1.TextReplayCompatibility{},
+	}
+
+	if cohortMatched {
+		if matchedCohort.SupportsToolUse {
+			if matchedCohort.ToolUseProfile == llamaToolUseProfileSingleCallAutoSync {
+				textProfile.ToolUse = Qwen35ToolUseCapabilityProjection()
+			} else {
+				textProfile.ToolUse = LlamaFunctionToolUseCapabilityProjection()
+			}
+		}
+		if matchedCohort.SupportsReasoning {
+			textProfile.Reasoning.SupportsAdaptive = true
+			textProfile.Reasoning.SupportsRequired = true
+			textProfile.Reasoning.SupportsBudget = true
+			textProfile.Reasoning.Presentations = []string{"hidden"}
+			if len(matchedCohort.ReasoningEfforts) > 0 {
+				textProfile.Reasoning.Efforts = append([]string(nil), matchedCohort.ReasoningEfforts...)
+			}
+		}
+		if matchedCohort.SupportsStructuredOutput {
+			if matchedCohort.ToolUseProfile == llamaToolUseProfileSingleCallAutoSync {
+				textProfile.StructuredOutput = &runtimev1.StructuredOutputCapabilityProjection{
+					StrictJsonSchemaSync: true,
+				}
+			} else {
+				textProfile.StructuredOutput = &runtimev1.StructuredOutputCapabilityProjection{
+					JsonObjectSync:         true,
+					JsonObjectStream:       true,
+					StrictJsonSchemaSync:   true,
+					StrictJsonSchemaStream: true,
+				}
+			}
+		}
+	} else if hasChatTemplate {
+		textProfile.StructuredOutput = &runtimev1.StructuredOutputCapabilityProjection{
+			JsonObjectSync:         true,
+			JsonObjectStream:       true,
+			StrictJsonSchemaSync:   true,
+			StrictJsonSchemaStream: true,
+		}
+		if LlamaTemplateSupportsToolUse(mainTokenizer) {
+			textProfile.ToolUse = LlamaFunctionToolUseCapabilityProjection()
+		}
+		if LlamaTemplateSupportsReasoning(mainTokenizer) {
+			textProfile.Reasoning.SupportsAdaptive = true
+			textProfile.Reasoning.SupportsRequired = true
+			textProfile.Reasoning.SupportsBudget = true
+			textProfile.Reasoning.Presentations = []string{"hidden"}
+		}
+	}
+
+	allowedFeatures := []string{inputImageFeature, inputAudioFeature, inputVideoFeature}
+	if hasRecipe {
+		allowedFeatures = recipeSpec.supportedFeatures
+	}
+	activeFeatures, featureReason := normalizeLlamaFeatures(ctx.ConfiguredFeatures, allowedFeatures)
+	if featureReason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
+		return nil, "", featureReason
+	}
+	if len(activeFeatures) == 0 && hasMMProj {
+		if hasRecipe {
+			activeFeatures = recipeSpec.supportedFeatures
+		} else {
+			activeFeatures = []string{inputImageFeature}
+		}
+	}
+	var inputRoles []MediaRoleCapabilitySpec
+	var attachmentMIMEs []string
+	if contains(activeFeatures, inputImageFeature) {
+		imageMIMEs := []string{"image/png", "image/jpeg", "image/webp"}
+		inputRoles = append(inputRoles, MediaRoleCapabilitySpec{
+			Role:              MediaInputRoleReference,
+			MediaKind:         MediaKindImage,
+			AcceptedMIMETypes: imageMIMEs,
+			CarrierMode:       MediaCarrierModeArtifactOnly,
+		})
+		attachmentMIMEs = append(attachmentMIMEs, imageMIMEs...)
+	}
+	if contains(activeFeatures, inputAudioFeature) {
+		audioMIMEs := []string{"audio/wav", "audio/mpeg"}
+		inputRoles = append(inputRoles, MediaRoleCapabilitySpec{
+			Role:              MediaInputRoleReference,
+			MediaKind:         MediaKindAudio,
+			AcceptedMIMETypes: audioMIMEs,
+			CarrierMode:       MediaCarrierModeArtifactOnly,
+		})
+		attachmentMIMEs = append(attachmentMIMEs, audioMIMEs...)
+	}
+	if contains(activeFeatures, inputVideoFeature) {
+		videoMIMEs := []string{"video/mp4"}
+		inputRoles = append(inputRoles, MediaRoleCapabilitySpec{
+			Role:              MediaInputRoleReference,
+			MediaKind:         MediaKindVideo,
+			AcceptedMIMETypes: videoMIMEs,
+			CarrierMode:       MediaCarrierModeArtifactOnly,
+		})
+		attachmentMIMEs = append(attachmentMIMEs, videoMIMEs...)
+	}
+	textProfile.AcceptedAttachmentMIMEs = attachmentMIMEs
+
+	profile, err := NormalizeCapabilityProfileSpec(&CapabilityProfileSpec{
+		ContextWindowTokens: contextWindow,
+		WireDialect:         LlamaOpenAIChatWireDialect,
+		InputRoles:          inputRoles,
+		Text:                textProfile,
+	})
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	return profile, verificationState, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.r121
@@ -231,15 +443,15 @@ func (LlamaTextDriver) EffectiveRequestDefaults(_ string, _ *structpb.Struct) ma
 	}
 }
 
-func (driver LlamaTextDriver) ProjectRecipe(recipeID string, options *structpb.Struct, supportedFeatures []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver LlamaTextDriver) ProjectRecipe(recipeID string, options *structpb.Struct, supportedFeatures []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if len(driver.recipeModelArchitectures(recipeID, MainGGUFRequirementID)) == 0 {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
 	}
 	return driver.Interpret(InterpretInput{RecipeID: recipeID, PortableConfig: options, SupportedFeatures: supportedFeatures})
 }
 
-func (driver LlamaTextDriver) ProjectRecipeForHost(recipeID string, options *structpb.Struct, supportedFeatures []string, platform string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
-	if strings.TrimSpace(recipeID) == LlamaGemma412BRecipeID && strings.ToLower(strings.TrimSpace(platform)) != "windows/amd64" {
+func (driver LlamaTextDriver) ProjectRecipeForHost(recipeID string, options *structpb.Struct, supportedFeatures []string, _ string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+	if _, ok := llamaTextRecipeSpecFor(recipeID); !ok {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
 	}
 	return driver.ProjectRecipe(recipeID, options, supportedFeatures)
@@ -249,14 +461,19 @@ func (LlamaTextDriver) recipeModelArchitectures(recipeID string, slotID string) 
 	if slotID != MainGGUFRequirementID {
 		return nil
 	}
-	switch strings.TrimSpace(recipeID) {
-	case LlamaGenericGGUFRecipeID:
-		return llamaSupportedTextArchitectures
-	case LlamaGemma412BRecipeID:
-		return []string{"gemma4"}
-	default:
+	spec, ok := llamaTextRecipeSpecFor(recipeID)
+	if !ok {
 		return nil
 	}
+	return spec.supportedArchitectures
+}
+
+func requirementRequiresAudioProjector(requirement *LocalCapabilityRequirement) bool {
+	if requirement == nil {
+		return false
+	}
+	return contains(requirement.GetConditionalFeatures(), inputAudioFeature) ||
+		contains(requirement.GetConditionalFeatures(), inputVideoFeature)
 }
 
 func (driver LlamaTextDriver) ProjectModelAssetBinding(input ModelAssetBindingInput) (ModelAssetBindingProjection, runtimev1.LocalCapabilityReason) {
@@ -279,8 +496,8 @@ func (driver LlamaTextDriver) ProjectModelAssetBinding(input ModelAssetBindingIn
 			facts.ContextWindow != 0 || facts.TemplateIdentity != "" || facts.Architecture != "clip" {
 			return ModelAssetBindingProjection{}, invalid
 		}
-		if strings.TrimSpace(input.RecipeID) == LlamaGemma412BRecipeID {
-			if facts.ProjectorType != "gemma4uv" || facts.AudioProjectorType != "gemma4ua" ||
+		if requirementRequiresAudioProjector(input.Requirement) {
+			if !llamaAdmittedVisionProjectorType(facts.ProjectorType) || facts.AudioProjectorType == "" ||
 				facts.VisionProjectionDim == 0 || facts.AudioProjectionDim == 0 {
 				return ModelAssetBindingProjection{}, invalid
 			}
@@ -300,23 +517,23 @@ func (driver LlamaTextDriver) ProjectModelAssetBinding(input ModelAssetBindingIn
 	if reason == runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		projection.TemplateIdentity = facts.TemplateIdentity
 		projection.Architecture = facts.Architecture
-		projection.TokenizerFacts = LlamaTokenizerFacts{
-			BOSToken:          facts.TokenizerBOSToken,
-			EOSToken:          facts.TokenizerEOSToken,
-			SpecialTokens:     append([]string(nil), facts.TokenizerSpecialTokens...),
-			TemplateToolUse:   facts.TemplateToolUse,
-			TemplateReasoning: facts.TemplateReasoning,
-		}
+		projection.TokenizerFacts = LlamaTokenizerFactsFromGGUF(ggufmeta.TokenizerFacts{
+			BOSToken:      facts.TokenizerBOSToken,
+			EOSToken:      facts.TokenizerEOSToken,
+			SpecialTokens: facts.TokenizerSpecialTokens,
+		}, facts.TemplateToolUse, facts.TemplateReasoning)
 	}
 	return projection, reason
 }
 
-func (LlamaTextDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
-	recipeID := strings.TrimSpace(input.RecipeID)
-	features, reason := normalizedFeatures(input.SupportedFeatures)
-	if recipeID == LlamaGemma412BRecipeID {
-		features, reason = gemma412BFeatures(input.SupportedFeatures)
+func (LlamaTextDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+	allowedFeatures := []string{inputImageFeature}
+	if recipeID := strings.TrimSpace(input.RecipeID); recipeID != "" {
+		if spec, ok := llamaTextRecipeSpecFor(recipeID); ok {
+			allowedFeatures = spec.supportedFeatures
+		}
 	}
+	features, reason := normalizeLlamaFeatures(input.SupportedFeatures, allowedFeatures)
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		return nil, reason
 	}
@@ -324,38 +541,35 @@ func (LlamaTextDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabi
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		return nil, reason
 	}
+	hasAudioVideo := contains(features, inputAudioFeature) || contains(features, inputVideoFeature)
 
 	main := llamaRequirement(
 		MainGGUFRequirementID,
-		runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+		LocalCapabilityRequirementRoleMain,
 		"gguf",
 		"llm",
 		"Main model",
 	)
-	if recipeID == LlamaGemma412BRecipeID {
-		main.CompatibilityConstraints.Fields["gemma4_unified_contract"] = structpb.NewStringValue("v1")
-	}
-	requirements := []*runtimev1.LocalCapabilityRequirement{main}
+	requirements := []*LocalCapabilityRequirement{main}
 	if len(features) > 0 {
 		projector := llamaRequirement(
 			CompanionMMProjRequirementID,
-			runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION,
+			LocalCapabilityRequirementRoleCompanion,
 			"mmproj",
 			"mmproj",
 			"Vision projector",
 		)
 		projector.Presence = runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_OPTIONAL_CONDITIONAL
 		projector.ConditionalFeatures = append([]string(nil), features...)
-		if recipeID == LlamaGemma412BRecipeID {
+		if hasAudioVideo {
 			projector.DisplayLabel = "Unified image and audio projection"
-			projector.CompatibilityConstraints.Fields["gemma4_unified_contract"] = structpb.NewStringValue("v1")
 		}
 		requirements = append(requirements, projector)
 	}
 	return requirements, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func (driver LlamaTextDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (driver LlamaTextDriver) ValidateBinding(requirement *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if requirement == nil || binding == nil || binding.GetRequirementId() != requirement.GetRequirementId() {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}
@@ -374,7 +588,7 @@ func (driver LlamaTextDriver) ValidateBinding(requirement *runtimev1.LocalCapabi
 	return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func (driver LlamaTextDriver) ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (driver LlamaTextDriver) ValidateCombination(requirements []*LocalCapabilityRequirement, bindings []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if len(requirements) == 0 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_REQUIRED_BINDING_MISSING
 	}
@@ -427,7 +641,7 @@ func (driver LlamaTextDriver) ValidateCombination(requirements []*runtimev1.Loca
 		if len(assets[mainIndex].FormatProbe) > 0 || len(assets[projectorIndex].FormatProbe) > 0 {
 			mainFacts, mainErr := decodeLlamaGGUFProbeBytes(assets[mainIndex].FormatProbe)
 			projFacts, projErr := decodeLlamaGGUFProbeBytes(assets[projectorIndex].FormatProbe)
-			if mainErr != nil || projErr != nil || !llamaProjectorCompatibleWithMain(mainFacts, projFacts, gemma4UnifiedCombinationContract(requirements)) {
+			if mainErr != nil || projErr != nil || !llamaProjectorCompatibleWithMain(mainFacts, projFacts, llamaRequirementsRequireAudioProjector(requirements)) {
 				return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE
 			}
 		}
@@ -435,9 +649,9 @@ func (driver LlamaTextDriver) ValidateCombination(requirements []*runtimev1.Loca
 	return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func gemma4UnifiedCombinationContract(requirements []*runtimev1.LocalCapabilityRequirement) bool {
+func llamaRequirementsRequireAudioProjector(requirements []*LocalCapabilityRequirement) bool {
 	for _, requirement := range requirements {
-		if requirement != nil && requirement.GetCompatibilityConstraints().GetFields()["gemma4_unified_contract"].GetStringValue() == "v1" {
+		if requirementRequiresAudioProjector(requirement) {
 			return true
 		}
 	}
@@ -449,7 +663,8 @@ func (driver LlamaTextDriver) PlanTextInvocation(input TextInvocationInput) (*Te
 	if err != nil {
 		return nil, invocationError(InvocationFailureInvalidBinding, err)
 	}
-	behaviorMatch, err := driver.validateTextBehaviorAdapterMatchFacts(input.BehaviorMatch, bindings[MainGGUFRequirementID])
+	mainBinding := bindings[MainGGUFRequirementID]
+	behaviorMatch, err := driver.validateTextBehaviorAdapterMatchFacts(input.BehaviorMatch, mainBinding)
 	if err != nil {
 		return nil, invocationError(InvocationFailureInvalidBinding, err)
 	}
@@ -457,17 +672,19 @@ func (driver LlamaTextDriver) PlanTextInvocation(input TextInvocationInput) (*Te
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		return nil, invocationError(InvocationFailureInvalidConfig, fmt.Errorf("llama portable config: %s", reason.String()))
 	}
+	hasChatTemplate := strings.TrimSpace(mainBinding.TemplateIdentity) != ""
+	hasCapturedVideoCodec := llamaHasCapturedVideoCodec(input.ExactDependencySources)
+	supportsUnifiedAV := hasMMProj && hasCapturedVideoCodec
+
+	mainTokenizerFacts := effectiveLlamaTokenizerFacts(mainBinding.TokenizerFacts, behaviorMatch.TokenizerFacts)
+	matchedCohort, cohortMatched := LookupLlamaVerifiedCohort(mainBinding.TemplateIdentity, mainBinding.Architecture, mainTokenizerFacts)
+	needsOrderedSystem := textbehavior.RequiresOrderedSystemMessages(input.Request)
+
 	requestContentType := "application/json"
 	var requestBody []byte
 	var behaviorInvocation *textbehavior.Invocation
-	unified := input.BehaviorMatch.RecipeID == LlamaGemma412BRecipeID
-	if input.BehaviorAdapter == nil {
-		requestBody, err = llamaTextRequestBody(input.Request, input.Stream, hasMMProj, unified)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		if err := validateLlamaTextRequestMedia(input.Request, hasMMProj, unified); err != nil {
+	if input.BehaviorAdapter != nil {
+		if err := validateLlamaTextRequestMedia(input.Request, hasMMProj, supportsUnifiedAV); err != nil {
 			return nil, err
 		}
 		if err := input.BehaviorAdapter.ValidateTemplateIdentity(behaviorMatch.TemplateIdentity); err != nil {
@@ -486,8 +703,45 @@ func (driver LlamaTextDriver) PlanTextInvocation(input TextInvocationInput) (*Te
 		}
 		requestContentType = serialized.ContentType
 		requestBody = serialized.Payload
+	} else if hasChatTemplate && (llamaRequestNeedsTemplateDialect(input.Request) || needsOrderedSystem) {
+		if err := validateLlamaTextRequestMedia(input.Request, hasMMProj, supportsUnifiedAV); err != nil {
+			return nil, err
+		}
+		if needsOrderedSystem && (!cohortMatched || !matchedCohort.SupportsOrderedSystemMessage) {
+			return nil, invocationError(InvocationFailureTextBehaviorUnsupported, fmt.Errorf("ordered system messages are not supported by this llama.cpp template"))
+		}
+		var (
+			genericAdapter *textbehavior.Adapter
+			adapterErr     error
+		)
+		if needsOrderedSystem {
+			genericAdapter, adapterErr = llamaOpenAIChatOrderedSystemTextBehaviorAdapter()
+		} else {
+			genericAdapter, adapterErr = llamaOpenAIChatTextBehaviorAdapter()
+		}
+		if adapterErr != nil {
+			return nil, invocationError(InvocationFailureInvalidConfig, adapterErr)
+		}
+		behaviorInvocation, err = genericAdapter.Bind(input.Request)
+		if err != nil {
+			return nil, invocationError(InvocationFailureTextBehaviorUnsupported, err)
+		}
+		serialized, serializeErr := behaviorInvocation.Serialize(input.Stream)
+		if serializeErr != nil {
+			if _, typed := grpcerr.ExtractReasonCode(serializeErr); typed {
+				return nil, serializeErr
+			}
+			return nil, invocationError(InvocationFailureInvalidRequest, serializeErr)
+		}
+		requestContentType = serialized.ContentType
+		requestBody = serialized.Payload
+	} else {
+		requestBody, err = llamaTextRequestBody(input.Request, input.Stream, hasMMProj, supportsUnifiedAV)
+		if err != nil {
+			return nil, err
+		}
 	}
-	if input.BehaviorMatch.RecipeID == LlamaGemma412BRecipeID && len(requestBody) > LlamaUnifiedMaxRequestBytes {
+	if llamaRequestContainsInlineAV(input.Request) && len(requestBody) > LlamaUnifiedMaxRequestBytes {
 		return nil, invocationError(InvocationFailureInvalidRequest, fmt.Errorf("unified model request exceeds 64 MiB"))
 	}
 	contextWindow, err := driver.TextContextWindow(input.PortableConfig, input.ModelContextWindowTokens)
@@ -495,24 +749,33 @@ func (driver LlamaTextDriver) PlanTextInvocation(input TextInvocationInput) (*Te
 		return nil, err
 	}
 
+	reasoningSupported := LlamaTemplateSupportsReasoning(mainTokenizerFacts)
+	if cohortMatched && !matchedCohort.SupportsReasoning {
+		reasoningSupported = false
+	}
+	reasoningRequestedDirect := input.BehaviorAdapter == nil && llamaBehaviorReasoningEnabled(input.Request)
+
 	const modelAlias = "nimi-selected-local"
-	// Thinking is a request field (chat_template_kwargs.enable_thinking, with
-	// its budget and format): the pinned llama-server honours it over this
-	// launch default in both directions, so plain, tool, structured and
-	// thinking requests to one model share one resident process.
-	processArgs := append([]string{"--reasoning", "off"},
+	processArgs := make([]string, 0, 16)
+	if !reasoningSupported && !reasoningRequestedDirect {
+		processArgs = append(processArgs, "--reasoning", "off")
+	}
+	if hasChatTemplate {
+		processArgs = append(processArgs, "--jinja")
+	}
+	processArgs = append(processArgs,
 		// @nimi-authority: rule.nimi.runtime.ai-provider.local-app-text-behaviors
 		// Assistant input is completed transcript, not an unfinished response.
 		// llama.cpp otherwise reinterprets a final assistant message as prefill.
 		"--no-prefill-assistant",
-		"--model", bindings[MainGGUFRequirementID].AbsolutePath,
+		"--model", mainBinding.AbsolutePath,
 		"--alias", modelAlias,
 		"--ctx-size", strconv.FormatUint(contextWindow, 10),
 	)
 	if companion, ok := bindings[CompanionMMProjRequirementID]; ok {
 		processArgs = append(processArgs, "--mmproj", companion.AbsolutePath)
 	}
-	if input.BehaviorMatch.RecipeID == LlamaGemma412BRecipeID && hasMMProj {
+	if hasMMProj && hasCapturedVideoCodec {
 		codecDir, err := llamaCapturedVideoCodecDirectory(input.ExactDependencySources)
 		if err != nil {
 			return nil, invocationError(InvocationFailureInvalidConfig, err)
@@ -586,6 +849,77 @@ func (driver LlamaTextDriver) PlanTextInvocation(input TextInvocationInput) (*Te
 		behaviorMatch:      behaviorMatch,
 		behaviorInvocation: behaviorInvocation,
 	}, nil
+}
+
+func effectiveLlamaTokenizerFacts(bindingFacts, matchFacts LlamaTokenizerFacts) LlamaTokenizerFacts {
+	if bindingFacts.BOSToken != "" || bindingFacts.EOSToken != "" || len(bindingFacts.SpecialTokens) > 0 ||
+		bindingFacts.TemplateToolUse || bindingFacts.TemplateReasoning {
+		return bindingFacts
+	}
+	return matchFacts
+}
+
+func llamaHasCapturedVideoCodec(sources []InvocationExactDependencySource) bool {
+	for _, source := range sources {
+		if source.DependencyFamily == "native-tool.media-codec" && source.DependencyID == "ffmpeg.codec" {
+			return true
+		}
+	}
+	return false
+}
+
+func llamaRequestContainsInlineAV(spec *runtimev1.TextGenerateScenarioSpec) bool {
+	if spec == nil {
+		return false
+	}
+	for _, message := range spec.GetInput() {
+		for _, part := range message.GetParts() {
+			switch part.GetType() {
+			case runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_AUDIO_URL,
+				runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_VIDEO_URL:
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func llamaRequestNeedsTemplateDialect(spec *runtimev1.TextGenerateScenarioSpec) bool {
+	if spec == nil {
+		return false
+	}
+	if len(spec.GetTools()) > 0 || spec.GetToolChoice() != runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_UNSPECIFIED ||
+		strings.TrimSpace(spec.GetToolChoiceName()) != "" {
+		return true
+	}
+	if format := spec.GetResponseFormat(); format != nil &&
+		format.GetKind() != runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_UNSPECIFIED &&
+		format.GetKind() != runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_TEXT {
+		return true
+	}
+	if llamaBehaviorReasoningEnabled(spec) ||
+		spec.GetReasoning().GetActivation() == runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED {
+		return true
+	}
+	for _, message := range spec.GetInput() {
+		for _, item := range message.GetTurnItems() {
+			if item == nil {
+				continue
+			}
+			if item.GetToolResult() != nil {
+				return true
+			}
+			if output := item.GetOutput(); output != nil {
+				switch output.GetItem().(type) {
+				case *runtimev1.TextOutputItem_ToolCall,
+					*runtimev1.TextOutputItem_ReasoningSummary,
+					*runtimev1.TextOutputItem_ReasoningContinuity:
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func (driver LlamaTextDriver) validateTextBehaviorAdapterMatchFacts(facts TextBehaviorAdapterMatchFacts, main InvocationExactBinding) (TextBehaviorAdapterMatchFacts, error) {
@@ -877,6 +1211,7 @@ func validateLlamaReasoningIntensity(reasoning *runtimev1.ReasoningConfig) error
 			runtimev1.ReasoningEffort_REASONING_EFFORT_LOW,
 			runtimev1.ReasoningEffort_REASONING_EFFORT_MEDIUM,
 			runtimev1.ReasoningEffort_REASONING_EFFORT_HIGH,
+			runtimev1.ReasoningEffort_REASONING_EFFORT_XHIGH,
 			runtimev1.ReasoningEffort_REASONING_EFFORT_MAXIMUM:
 			return nil
 		default:
@@ -1105,33 +1440,17 @@ func supportedCacheType(value string) bool {
 	}
 }
 
-func normalizedFeatures(features []string) ([]string, runtimev1.LocalCapabilityReason) {
-	set := map[string]struct{}{}
-	for _, feature := range features {
-		if feature != inputImageFeature {
-			return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
-		}
-		set[feature] = struct{}{}
-	}
-	result := make([]string, 0, len(set))
-	for feature := range set {
-		result = append(result, feature)
-	}
-	sort.Strings(result)
-	return result, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
-}
-
-func llamaRequirement(id string, role runtimev1.LocalCapabilityRequirementRole, resourceKind, artifactRole, displayLabel string) *runtimev1.LocalCapabilityRequirement {
+func llamaRequirement(id string, role LocalCapabilityRequirementRole, resourceKind, artifactRole, displayLabel string) *LocalCapabilityRequirement {
 	constraintFields := map[string]any{"artifact_role": artifactRole}
 	if id == MainGGUFRequirementID {
 		constraintFields["engine"] = "llama"
 	}
 	constraints, _ := structpb.NewStruct(constraintFields)
-	return &runtimev1.LocalCapabilityRequirement{
+	return &LocalCapabilityRequirement{
 		RequirementId:            id,
 		Role:                     role,
 		ResourceKind:             resourceKind,
-		Policy:                   runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE,
+		Policy:                   LocalCapabilityRequirementPolicySubstitutable,
 		CompatibilityConstraints: constraints,
 		OccurrenceOrdinal:        0,
 		DisplayLabel:             displayLabel,
@@ -1139,7 +1458,7 @@ func llamaRequirement(id string, role runtimev1.LocalCapabilityRequirementRole, 
 	}
 }
 
-func llamaCompatible(requirement *runtimev1.LocalCapabilityRequirement, asset ModelAssetDescriptor) bool {
+func llamaCompatible(requirement *LocalCapabilityRequirement, asset ModelAssetDescriptor) bool {
 	switch requirement.GetRequirementId() {
 	case MainGGUFRequirementID:
 		return asset.Kind == runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_CHAT && asset.Engine == "llama" && contains(asset.ArtifactRoles, "llm")
@@ -1157,4 +1476,45 @@ func contains(values []string, wanted string) bool {
 		}
 	}
 	return false
+}
+
+func llamaInlineAVPart(part *runtimev1.ChatContentPart) (map[string]any, error) {
+	kind, value := "input_audio", part.GetAudioUrl()
+	allowed := []string{"data:audio/wav;base64,", "data:audio/mpeg;base64,"}
+	if part.GetType() == runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_VIDEO_URL {
+		kind, value = "input_video", part.GetVideoUrl()
+		allowed = []string{"data:video/mp4;base64,"}
+	}
+	for _, prefix := range allowed {
+		if !strings.HasPrefix(value, prefix) {
+			continue
+		}
+		encoded := strings.TrimPrefix(value, prefix)
+		if encoded == "" || len(encoded) > base64.StdEncoding.EncodedLen(32<<20) {
+			break
+		}
+		if _, err := base64.StdEncoding.DecodeString(encoded); err != nil {
+			break
+		}
+		return map[string]any{"type": kind, kind: map[string]any{"data": encoded}}, nil
+	}
+	return nil, invocationError(InvocationFailureUnsupported, fmt.Errorf("unified audio/video input requires bounded owned WAV, MP3 or MP4 content"))
+}
+
+// @nimi-authority: rule.nimi.runtime.local-compute.media-codec-dependency
+func llamaCapturedVideoCodecDirectory(sources []InvocationExactDependencySource) (string, error) {
+	var directory string
+	for _, source := range sources {
+		if source.DependencyFamily != "native-tool.media-codec" || source.DependencyID != "ffmpeg.codec" {
+			continue
+		}
+		if directory != "" || source.ConsumerScope != "media-codec" || !filepath.IsAbs(source.CanonicalRoot) {
+			return "", fmt.Errorf("captured media codec source is invalid")
+		}
+		directory = filepath.Join(source.CanonicalRoot, "bin")
+	}
+	if directory == "" {
+		return "", fmt.Errorf("unified video requires the captured managed media codec")
+	}
+	return directory, nil
 }

@@ -26,8 +26,8 @@ import (
 
 func TestSearchCatalogModelsMergesVerifiedAndHuggingFaceSorted(t *testing.T) {
 	svc := newTestService(t)
-	svc.hfCatalogSearch = func(_ context.Context, _ hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
-		return []*runtimev1.LocalCatalogModelDescriptor{
+	svc.hfCatalogSearch = func(_ context.Context, _ hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
+		return []*localCatalogModelDescriptor{
 			{
 				ItemId:       "hf_zeta_model",
 				Source:       "huggingface",
@@ -92,8 +92,8 @@ func TestSearchCatalogModelsMergesVerifiedAndHuggingFaceSorted(t *testing.T) {
 
 func TestSearchCatalogModelsReturnsUniqueBrowseLocators(t *testing.T) {
 	svc := newTestService(t)
-	svc.hfCatalogSearch = func(_ context.Context, _ hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
-		return []*runtimev1.LocalCatalogModelDescriptor{
+	svc.hfCatalogSearch = func(_ context.Context, _ hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
+		return []*localCatalogModelDescriptor{
 			{
 				ItemId:       "hf_dup_llama",
 				Source:       "huggingface",
@@ -127,7 +127,7 @@ func TestSearchCatalogModelsReturnsUniqueBrowseLocators(t *testing.T) {
 func TestSearchCatalogModelsHFFailurePreservesLocalResults(t *testing.T) {
 	svc := newTestService(t)
 	upstreamErr := errors.New(`hf timeout for C:\private\models?token=secret`)
-	svc.hfCatalogSearch = func(_ context.Context, _ hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
+	svc.hfCatalogSearch = func(_ context.Context, _ hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
 		return nil, upstreamErr
 	}
 
@@ -158,21 +158,21 @@ func TestSearchCatalogModelsHFFailureDuringPagingRestartsLocalDiscovery(t *testi
 			svc := newTestService(t)
 			svc.catalog = nil
 			for index := 0; index < localCount; index++ {
-				svc.catalog = append(svc.catalog, &runtimev1.LocalCatalogModelDescriptor{
+				svc.catalog = append(svc.catalog, &localCatalogModelDescriptor{
 					ItemId: fmt.Sprintf("local-asset-%d", index), Source: "verified",
 					Title: fmt.Sprintf("Z local asset %03d", index), Repo: fmt.Sprintf("org/local-asset-%d", index),
 					Revision: immutableHFRevisionForTest, ModelType: "vae", Verified: index == 0,
 				})
 			}
 			calls := 0
-			svc.hfCatalogSearch = func(context.Context, hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
+			svc.hfCatalogSearch = func(context.Context, hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
 				calls++
 				if calls == 2 {
 					return nil, errors.New("HF connection lost after first page")
 				}
-				items := make([]*runtimev1.LocalCatalogModelDescriptor, 0, 50)
+				items := make([]*localCatalogModelDescriptor, 0, 50)
 				for index := 0; index < 50; index++ {
-					items = append(items, &runtimev1.LocalCatalogModelDescriptor{
+					items = append(items, &localCatalogModelDescriptor{
 						ItemId: fmt.Sprintf("hf-asset-%d", index), Source: "huggingface",
 						Title: fmt.Sprintf("A HF asset %03d", index), Repo: fmt.Sprintf("org/hf-asset-%d", index),
 						Revision: immutableHFRevisionForTest, ModelType: "vae",
@@ -211,7 +211,7 @@ func TestSearchCatalogModelsHFFailureDuringPagingRestartsLocalDiscovery(t *testi
 
 func TestSearchCatalogModelsOutageDoesNotAcceptMalformedOrForeignPageTokens(t *testing.T) {
 	svc := newTestService(t)
-	svc.hfCatalogSearch = func(context.Context, hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
+	svc.hfCatalogSearch = func(context.Context, hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
 		t.Fatal("invalid token must be rejected before external search")
 		return nil, nil
 	}
@@ -231,7 +231,7 @@ func TestSearchCatalogModelsCancellationDoesNotBecomePartialSuccess(t *testing.T
 	svc := newTestService(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	svc.hfCatalogSearch = func(_ context.Context, _ hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
+	svc.hfCatalogSearch = func(_ context.Context, _ hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
 		cancel()
 		return nil, ctx.Err()
 	}
@@ -243,11 +243,11 @@ func TestSearchCatalogModelsCancellationDoesNotBecomePartialSuccess(t *testing.T
 
 func TestSearchCatalogModelsMatchesRepositoryLinks(t *testing.T) {
 	svc := newTestService(t)
-	svc.hfCatalogSearch = func(_ context.Context, req hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
+	svc.hfCatalogSearch = func(_ context.Context, req hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
 		if req.Query != "community/model" {
 			t.Fatalf("unexpected query: %q", req.Query)
 		}
-		return []*runtimev1.LocalCatalogModelDescriptor{{
+		return []*localCatalogModelDescriptor{{
 			ItemId: "hf_community_model", ModelId: "Community/Model", Repo: "Community/Model",
 			Source: "huggingface", Title: "Community/Model", Revision: immutableHFRevisionForTest,
 		}}, nil
@@ -286,9 +286,9 @@ func TestSearchCatalogModelsInvalidHFRepoQueryReturnsReasonCode(t *testing.T) {
 func TestSearchCatalogModelsPassesHFRequestShape(t *testing.T) {
 	svc := newTestService(t)
 	captured := hfCatalogSearchRequest{}
-	svc.hfCatalogSearch = func(_ context.Context, req hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
+	svc.hfCatalogSearch = func(_ context.Context, req hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
 		captured = req
-		return []*runtimev1.LocalCatalogModelDescriptor{}, nil
+		return []*localCatalogModelDescriptor{}, nil
 	}
 
 	if _, err := svc.SearchCatalogModels(context.Background(), &runtimev1.SearchCatalogModelsRequest{
@@ -313,7 +313,7 @@ func TestSearchCatalogModelsPassesHFRequestShape(t *testing.T) {
 func TestSearchCatalogModelsRejectsEmptyQueryBeforeExternalSearch(t *testing.T) {
 	svc := newTestService(t)
 	called := false
-	svc.hfCatalogSearch = func(_ context.Context, _ hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
+	svc.hfCatalogSearch = func(_ context.Context, _ hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
 		called = true
 		return nil, nil
 	}
@@ -329,7 +329,7 @@ func TestSearchCatalogModelsRejectsEmptyQueryBeforeExternalSearch(t *testing.T) 
 func TestSearchCatalogModelsClampsPageSizeBeforeExternalSearch(t *testing.T) {
 	svc := newTestService(t)
 	captured := hfCatalogSearchRequest{}
-	svc.hfCatalogSearch = func(_ context.Context, req hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
+	svc.hfCatalogSearch = func(_ context.Context, req hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
 		captured = req
 		return nil, nil
 	}
@@ -825,7 +825,7 @@ func TestPortableSourceUsesRecordedRevisionAndExactHash(t *testing.T) {
 	svc := newTestService(t)
 	pinned := strings.Repeat("b", 40)
 	hash := strings.Repeat("a", 64)
-	svc.hfCatalogSearch = func(context.Context, hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
+	svc.hfCatalogSearch = func(context.Context, hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
 		t.Fatal("pinned acquisition must not depend on current search results")
 		return nil, nil
 	}
@@ -1016,11 +1016,11 @@ func TestHFCatalogLicenseUsesSourceFactsWithoutGuessing(t *testing.T) {
 
 func TestUnfilteredCatalogSearchIncludesSpeechAndPassiveAssets(t *testing.T) {
 	svc := newTestService(t)
-	svc.catalog = []*runtimev1.LocalCatalogModelDescriptor{
+	svc.catalog = []*localCatalogModelDescriptor{
 		{ItemId: "speech-asset", Source: "verified", Title: "Speech asset", Repo: "org/speech", Revision: immutableHFRevisionForTest, ModelType: "tts", Capabilities: []string{"audio.synthesize"}},
 		{ItemId: "vae-asset", Source: "verified", Title: "VAE asset", Repo: "org/vae", Revision: immutableHFRevisionForTest, ModelType: "vae"},
 	}
-	svc.hfCatalogSearch = func(_ context.Context, request hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
+	svc.hfCatalogSearch = func(_ context.Context, request hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
 		if request.CategoryFilter != "" {
 			t.Fatalf("unfiltered search gained a pipeline category: %q", request.CategoryFilter)
 		}
@@ -1034,7 +1034,7 @@ func TestUnfilteredCatalogSearchIncludesSpeechAndPassiveAssets(t *testing.T) {
 
 func TestVerifiedAssetDiscoverySurvivesHuggingFaceSearchFailure(t *testing.T) {
 	svc := newTestService(t)
-	svc.hfCatalogSearch = func(context.Context, hfCatalogSearchRequest) ([]*runtimev1.LocalCatalogModelDescriptor, error) {
+	svc.hfCatalogSearch = func(context.Context, hfCatalogSearchRequest) ([]*localCatalogModelDescriptor, error) {
 		return nil, errors.New("Hugging Face unavailable")
 	}
 	result, err := svc.SearchCatalogModels(context.Background(), &runtimev1.SearchCatalogModelsRequest{Query: "qwen"})

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math"
 	"net/http"
 	"os"
 	"strings"
@@ -46,7 +45,7 @@ type nativeImageJob struct {
 }
 
 // @nimi-authority: rule.nimi.runtime.local-compute.r067
-// @nimi-authority: rule.nimi.runtime.ai-provider.sdxl-controlnet-union
+// @nimi-authority: rule.nimi.runtime.ai-provider.dialect-local-diffusion
 func defaultStableDiffusionCPPGenerateRequester(
 	ctx context.Context,
 	client *http.Client,
@@ -221,50 +220,59 @@ func buildStableDiffusionCPPGenerateRequest(loaded loadModelState, req imageGene
 		payload["height"] = req.Height
 	}
 
-	switch req.Mode {
-	case ImageRequestModeTextToImage:
-		if strings.TrimSpace(req.Src) != "" || strings.TrimSpace(req.Mask) != "" || len(req.ReferenceImage) != 0 {
-			return "", nil, fmt.Errorf("stable-diffusion.cpp text-to-image request contains image inputs")
+	resolved, err := resolveManagedImageInputs(
+		req.Mode,
+		req.Src,
+		req.Mask,
+		req.InitImage,
+		req.MaskImage,
+		req.ReferenceImages,
+		req.ControlImages,
+		req.ControlType,
+		req.ControlStrength,
+		req.Strength,
+	)
+	if err != nil {
+		return "", nil, err
+	}
+
+	if len(resolved.referenceImages) > 0 {
+		encodedRefs := make([]string, len(resolved.referenceImages))
+		for index, ref := range resolved.referenceImages {
+			encodedRefs[index] = base64.StdEncoding.EncodeToString(ref)
 		}
-		return "/sdcpp/v1/img_gen", payload, nil
-	case ImageRequestModeImageToImage:
-		if strings.TrimSpace(req.Src) == "" || len(req.ReferenceImage) != 0 {
-			return "", nil, fmt.Errorf("stable-diffusion.cpp image-to-image request requires src")
-		}
-		sourceImage, err := loadManagedImageRequestImage(strings.TrimSpace(req.Src))
+		payload["ref_images"] = encodedRefs
+	}
+	if len(resolved.initImage) > 0 {
+		payload["init_image"] = base64.StdEncoding.EncodeToString(resolved.initImage)
+	} else if resolved.srcPath != "" {
+		sourceImage, err := loadManagedImageRequestImage(resolved.srcPath)
 		if err != nil {
 			return "", nil, err
 		}
 		payload["init_image"] = sourceImage
-		if maskPath := strings.TrimSpace(req.Mask); maskPath != "" {
-			maskImage, err := loadManagedImageRequestImage(maskPath)
-			if err != nil {
-				return "", nil, err
-			}
-			payload["mask_image"] = maskImage
-		}
-		return "/sdcpp/v1/img_gen", payload, nil
-	case ImageRequestModeInstructionEdit:
-		if strings.TrimSpace(req.Src) != "" || strings.TrimSpace(req.Mask) != "" || len(req.ReferenceImage) == 0 {
-			return "", nil, fmt.Errorf("stable-diffusion.cpp instruction edit requires resolved image bytes and rejects paths and masks")
-		}
-		payload["ref_images"] = []string{base64.StdEncoding.EncodeToString(req.ReferenceImage)}
-		return "/sdcpp/v1/img_gen", payload, nil
-	case ImageRequestModeControl:
-		if !loaded.Options.Checkpoint || loaded.Options.ComponentsBySlot()["control_net_path"] == "" ||
-			strings.TrimSpace(req.Src) != "" || strings.TrimSpace(req.Mask) != "" || len(req.ReferenceImage) == 0 ||
-			!validManagedControlType(req.ControlType) ||
-			math.IsNaN(float64(req.ControlStrength)) || math.IsInf(float64(req.ControlStrength), 0) ||
-			req.ControlStrength < 0 || req.ControlStrength > 2 {
-			return "", nil, fmt.Errorf("native ControlNet request does not match the loaded checkpoint")
-		}
-		payload["control_image"] = base64.StdEncoding.EncodeToString(req.ReferenceImage)
-		payload["control_type"] = req.ControlType
-		payload["control_strength"] = req.ControlStrength
-		return "/sdcpp/v1/img_gen", payload, nil
-	default:
-		return "", nil, fmt.Errorf("stable-diffusion.cpp request mode is unknown")
 	}
+	if len(resolved.maskImage) > 0 {
+		payload["mask_image"] = base64.StdEncoding.EncodeToString(resolved.maskImage)
+	} else if resolved.maskPath != "" {
+		maskImage, err := loadManagedImageRequestImage(resolved.maskPath)
+		if err != nil {
+			return "", nil, err
+		}
+		payload["mask_image"] = maskImage
+	}
+	if resolved.strength != nil {
+		payload["strength"] = *resolved.strength
+	}
+	if len(resolved.controlImages) > 0 {
+		if loaded.Options.ComponentsBySlot()["control_net_path"] == "" {
+			return "", nil, fmt.Errorf("native ControlNet request requires a loaded control_net_path component")
+		}
+		payload["control_image"] = base64.StdEncoding.EncodeToString(resolved.controlImages[0])
+		payload["control_type"] = resolved.controlType
+		payload["control_strength"] = resolved.controlStrength
+	}
+	return "/sdcpp/v1/img_gen", payload, nil
 }
 
 func loadManagedImageRequestImage(path string) (string, error) {

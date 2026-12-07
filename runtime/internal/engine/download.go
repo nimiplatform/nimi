@@ -456,9 +456,33 @@ func promoteManagedBinaryDirectory(destDir, candidate string) error {
 		return fmt.Errorf("%w: promote engine payload: %v", ErrEngineBinaryDownloadFailed, err)
 	}
 	if destinationExists {
-		_ = os.RemoveAll(backup)
+		_ = removeManagedDirectoryTree(backup)
 	}
 	return nil
+}
+
+// removeManagedDirectoryTree removes a replaced backup directory even when
+// earlier installs left read-only manifest files (which block os.RemoveAll on
+// Windows unless the read-only attribute is cleared first).
+func removeManagedDirectoryTree(root string) error {
+	if err := os.RemoveAll(root); err == nil {
+		return nil
+	}
+	_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return nil
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		if entry.IsDir() {
+			_ = os.Chmod(path, 0o755)
+		} else {
+			_ = os.Chmod(path, 0o644)
+		}
+		return nil
+	})
+	return os.RemoveAll(root)
 }
 
 func copyManagedBinaryPayload(destDir string, stagedDir string) error {

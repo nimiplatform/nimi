@@ -40,10 +40,10 @@ func writeManagedUVManifest(root string, spec managedUVArchiveSpec) error {
 		return err
 	}
 	filename := filepath.Join(root, managedUVManifestFileName)
-	if err := os.WriteFile(filename, payload, 0o444); err != nil {
+	if err := os.WriteFile(filename, payload, 0o644); err != nil {
 		return err
 	}
-	return os.Chmod(filename, 0o444)
+	return os.Chmod(filename, 0o644)
 }
 
 func verifyManagedUVManifest(root string, spec managedUVArchiveSpec) bool {

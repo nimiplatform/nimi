@@ -161,6 +161,23 @@ func checkSyncFixedDependencyFixtures(t *testing.T, root string) ([]localEnviron
 	codecRoot := filepath.Join(root, "dependencies", "media-codec", "fixture-codec")
 	codec := engine.MediaCodecDependencyStatus{Version: "fixture-version", CanonicalRoot: codecRoot,
 		VerifiedArtifacts: []string{filepath.Join(codecRoot, "ffmpeg.exe"), filepath.Join(codecRoot, "ffprobe.exe")}, Hashes: map[string]string{"ffmpeg.exe": "fixture-hash", "ffprobe.exe": "fixture-hash"}}
+	espeakRoot := filepath.Join(root, "dependencies", "espeak-ng", engine.ESpeakNGDependencyVersion)
+	espeak := engine.ESpeakNGDependencyStatus{
+		DependencyID:      engine.ESpeakNGDependencyID,
+		Version:           engine.ESpeakNGDependencyVersion,
+		CanonicalRoot:     espeakRoot,
+		LibraryPath:       filepath.Join(espeakRoot, "espeak-ng.dll"),
+		DataPath:          filepath.Join(espeakRoot, "espeak-ng-data"),
+		VerifiedArtifacts: []string{filepath.Join(espeakRoot, "espeak-ng.dll"), filepath.Join(espeakRoot, "espeak-ng-data", "phontab")},
+		Hashes:            map[string]string{"espeak-ng.dll": "fixture-espeak-dll-hash", "espeak-ng-data/phontab": "fixture-phontab-hash"},
+		SourceSHA256:      engine.ESpeakNGWheelSHA256,
+		Detail:            "espeakng-loader fixture verified",
+	}
+	espeakRecordHashes := map[string]string{
+		"archive_sha256":         engine.ESpeakNGWheelSHA256,
+		"espeak-ng.dll":          "fixture-espeak-dll-hash",
+		"espeak-ng-data/phontab": "fixture-phontab-hash",
+	}
 	sdRoot := filepath.Join(root, "environments", "managed-image-backends", "fixture-sd")
 	sd := engine.ManagedImageBackendDependencyStatus{BackendName: "stablediffusion-ggml", PackageSource: "canonical_runtime_wrapper", PackageFormat: "direct_archive", LaunchMode: "runtime_wrapper",
 		ReleaseTag: "fixture-release", SourceCommit: strings.Repeat("a", 40), ArchiveURL: "https://example.invalid/sd.zip", ArchiveSHA256: strings.Repeat("b", 64), CanonicalRoot: sdRoot, VerifiedArtifacts: []string{filepath.Join(sdRoot, "sd.exe")}}
@@ -177,6 +194,8 @@ func checkSyncFixedDependencyFixtures(t *testing.T, root string) ([]localEnviron
 	records := []localEnvironmentSelectedSourceRecordState{
 		{RecordID: "codec", DependencyFamily: localEnvironmentFamilyMediaCodec, DependencyID: engine.MediaCodecDependencyID, Version: codec.Version, CanonicalRoot: codecRoot,
 			EnvironmentKey: localEnvironmentKey(localEnvironmentFamilyMediaCodec, engine.MediaCodecDependencyID, "", "windows/amd64", root), VerifiedArtifacts: codec.VerifiedArtifacts, Hashes: codec.Hashes, SelectedConsumers: []string{"media-codec"}, CompatibilityEvidence: []string{"ffmpeg_ffprobe_verified"}},
+		{RecordID: "espeak", DependencyFamily: localEnvironmentFamilyESpeakNG, DependencyID: engine.ESpeakNGDependencyID, Version: espeak.Version, CanonicalRoot: espeakRoot,
+			EnvironmentKey: localEnvironmentKey(localEnvironmentFamilyESpeakNG, engine.ESpeakNGDependencyID, "", "windows/amd64", root), VerifiedArtifacts: espeak.VerifiedArtifacts, Hashes: espeakRecordHashes, SelectedConsumers: []string{audioCppInflectTTSConsumerID}, CompatibilityEvidence: []string{espeak.Detail, "wheel=" + engine.ESpeakNGWheelName, "wheel_sha256=" + engine.ESpeakNGWheelSHA256}},
 		{RecordID: "sd", DependencyFamily: localEnvironmentFamilyNativeSDCPP, DependencyID: "stable-diffusion.cpp.package", Version: sd.ReleaseTag, CanonicalRoot: sdRoot,
 			EnvironmentKey: localEnvironmentKey(localEnvironmentFamilyNativeSDCPP, "stable-diffusion.cpp.package", "", "windows/amd64", root), VerifiedArtifacts: sd.VerifiedArtifacts, Hashes: map[string]string{"archive_sha256": sd.ArchiveSHA256}, SelectedConsumers: []string{"stable-diffusion.cpp.cuda"}, CompatibilityEvidence: []string{"package_source=canonical_runtime_wrapper"}},
 		{RecordID: "torch", DependencyFamily: localEnvironmentFamilyPythonTorchWheel, DependencyID: localEnvironmentPythonTorchWheelDependencyID(wheel), Version: wheel.TorchVersion, CanonicalRoot: cache,
@@ -193,6 +212,7 @@ func checkSyncFixedDependencyFixtures(t *testing.T, root string) ([]localEnviron
 	}
 	return records, []engine.ManagedEnvironmentCheckResult{
 		{Kind: "media_codec", Reference: engine.MediaCodecDependencyID + "/" + codec.Version, Locator: "dependencies/media-codec/fixture-codec", Status: "unavailable", Reason: "MEDIA_CODEC_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", MediaCodec: &codec},
+		{Kind: "espeak_ng", Reference: engine.ESpeakNGDependencyID + "/" + espeak.Version, Locator: "dependencies/espeak-ng/" + engine.ESpeakNGDependencyVersion, Status: "unavailable", Reason: "ESPEAK_NG_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", ESpeakNG: &espeak},
 		{Kind: "managed_image_package", Reference: sd.BackendName + "/" + sd.ReleaseTag, Locator: "environments/managed-image-backends/fixture-sd", Status: "unavailable", Reason: "MANAGED_IMAGE_PACKAGE_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", ImageBackend: &sd},
 		{Kind: "python_profile", Reference: profile.ProfileDigest, Locator: "environments/python-profiles/" + profile.ProfileDigest, Status: "unavailable", Reason: "PYTHON_PROFILE_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", PythonProfile: &engine.PythonDependencyProfileManifest{ValidationConsumer: engine.TextDecisionConsumerID, Identity: profile}},
 	}

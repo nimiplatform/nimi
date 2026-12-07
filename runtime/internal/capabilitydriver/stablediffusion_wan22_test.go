@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -66,12 +65,12 @@ func TestWan22VideoIndependentSlotsAndExactModelContracts(t *testing.T) {
 	vae := make([]byte, 8)
 	binary.LittleEndian.PutUint64(vae, uint64(len(header)))
 	vae = append(vae, header...)
-	bindings := []*runtimev1.ModelAssetExactBinding{}
+	bindings := []*ModelAssetExactBinding{}
 	assets := []ModelAssetDescriptor{}
 	for i, probe := range [][]byte{main, encoder, vae} {
 		slot := wan22Slots[i]
 		digest := strings.Repeat(string(rune('a'+i)), 64)
-		bindings = append(bindings, &runtimev1.ModelAssetExactBinding{RequirementId: slot.id, ModelAssetId: slot.id, VerifiedContentId: "sha256:" + digest, EntrySha256: digest})
+		bindings = append(bindings, &ModelAssetExactBinding{RequirementId: slot.id, ModelAssetId: slot.id, VerifiedContentId: "sha256:" + digest, EntrySha256: digest})
 		assets = append(assets, ModelAssetDescriptor{ModelAssetID: slot.id, Kind: slot.assetKind, ArtifactRoles: []string{slot.artifactRole}, VerifiedContentID: "sha256:" + digest, EntrySHA256: digest, FormatProbe: probe})
 	}
 	if reason = d.ValidateCombination(requirements, bindings, assets); reason != 0 {
@@ -114,6 +113,12 @@ func TestWan22VideoPlanOwnsSilentFrameGridAndFirstImage(t *testing.T) {
 	if err != nil || image.ConditioningMode() != VideoConditioningModeWan22Image || image.ProcessKey() == plan.ProcessKey() {
 		t.Fatalf("image plan %v %v", image, err)
 	}
+	input.Request.Inputs = []VideoResolvedInput{{Role: VideoInputRoleFirstFrame, SourceIdentity: "owned-first-frame", ImageBytes: []byte{4, 5, 6}}}
+	firstFrame, err := d.PlanVideoInvocation(input)
+	if err != nil || firstFrame.ConditioningMode() != VideoConditioningModeWan22Image {
+		t.Fatalf("first-frame plan %v %v", firstFrame, err)
+	}
+	input.Request.Inputs = []VideoResolvedInput{{Role: VideoInputRoleReferenceImage, SourceIdentity: "owned-source", ImageBytes: []byte{1, 2, 3}}}
 	input.Request.Inputs[0].ImageBytes[0] = 9
 	ref, _ := image.ReferenceImage()
 	if ref.ImageBytes[0] != 1 {

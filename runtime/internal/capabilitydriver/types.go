@@ -1,8 +1,6 @@
-// Package capabilitydriver interprets exact capability implementation
-// dialects. Local Drivers project and validate verified asset bindings; Cloud
-// Drivers separate target/config validation, request mapping, response/stream
-// normalization, and reason normalization. Drivers have no route,
-// execution-host, fallback, or live-registration ownership.
+// Package capabilitydriver interprets exact Local capability implementation
+// dialects. Local Drivers project and validate verified asset bindings and have
+// no route, execution-host, fallback, or live-registration ownership.
 package capabilitydriver
 
 import (
@@ -31,17 +29,18 @@ const (
 	// length inside one bounded ModelAsset format probe.
 	MaxSafetensorsHeaderBytes = MaxAssetFormatProbeBytes - 8
 
-	LlamaImplementationID       = "local.text.generate.llama-cpp"
-	LlamaDriverID               = "nimi.runtime.driver.llama-cpp"
-	LlamaDriverDialect          = "llama.cpp/text-generate/v3"
-	LlamaEmbedImplementationID  = "local.text.embed.llama-cpp"
-	LlamaEmbedDriverDialect     = "llama.cpp/text-embed/v1"
-	LlamaQwen3EmbedDialect      = "llama.cpp/text-embed/qwen3-last/v1"
-	LlamaEmbeddingGemma2Dialect = "llama.cpp/text-embed/embeddinggemma2-retrieval/v2"
-	LlamaCapabilityContract     = "text.generate"
+	LlamaImplementationID         = "local.text.generate.llama-cpp"
+	LlamaDriverID                 = "nimi.runtime.driver.llama-cpp"
+	LlamaDriverDialect            = "llama.cpp/text-generate/v3"
+	LlamaEmbedImplementationID    = "local.text.embed.llama-cpp"
+	LlamaEmbedDriverDialect       = "llama.cpp/text-embed/v1"
+	LlamaQwen3EmbedDialect        = "llama.cpp/text-embed/qwen3-last/v1"
+	LlamaEmbeddingGemma2Dialect   = "llama.cpp/text-embed/embeddinggemma2-retrieval/v2"
+	LlamaCapabilityContract       = "text.generate"
+	TextEmbedCapabilityContract   = "text.embed"
+	LocalEmbedMaxInputsPerRequest = 16
 
 	LlamaGenericGGUFRecipeID     = "llama.text-generate.gguf.v1"
-	LlamaGemma412BRecipeID       = "llama.text-generate.gemma4-12b-unified.v1"
 	LlamaEmbedGGUFRecipeID       = "llama.text-embed.gguf.v1"
 	LlamaQwen3EmbedRecipeID      = "llama.text-embed.qwen3-last.v1"
 	LlamaEmbeddingGemma2RecipeID = "llama.text-embed.embeddinggemma2-retrieval.v1"
@@ -107,8 +106,8 @@ type ModelAssetFileFact struct {
 // process, endpoint, or host state.
 type ModelAssetBindingInput struct {
 	RecipeID    string
-	Requirement *runtimev1.LocalCapabilityRequirement
-	Binding     *runtimev1.ModelAssetExactBinding
+	Requirement *LocalCapabilityRequirement
+	Binding     *ModelAssetExactBinding
 	Entry       ModelAssetFileFact
 	Files       []ModelAssetFileFact
 }
@@ -162,6 +161,7 @@ func CloneLlamaTokenizerFacts(facts LlamaTokenizerFacts) LlamaTokenizerFacts {
 type ModelAssetBindingProjection struct {
 	EmbeddingDimension       int
 	EmbeddingInputProtocol   string
+	EmbeddingPooling         string
 	Descriptor               ModelAssetDescriptor
 	ModelContextWindowTokens uint64
 	// TemplateIdentity is the canonical digest of the exact model-authored
@@ -183,7 +183,7 @@ func validatedModelAssetBindingProjection(
 	input ModelAssetBindingInput,
 	descriptor ModelAssetDescriptor,
 	contextWindow uint64,
-	validate func(*runtimev1.LocalCapabilityRequirement, *runtimev1.ModelAssetExactBinding, ModelAssetDescriptor) runtimev1.LocalCapabilityReason,
+	validate func(*LocalCapabilityRequirement, *ModelAssetExactBinding, ModelAssetDescriptor) runtimev1.LocalCapabilityReason,
 ) (ModelAssetBindingProjection, runtimev1.LocalCapabilityReason) {
 	descriptor.ModelAssetID = input.Binding.GetModelAssetId()
 	descriptor.VerifiedContentID = input.Binding.GetVerifiedContentId()
@@ -266,13 +266,13 @@ type InterpretInput struct {
 // Driver is the complete production driver contract. Registry identity is
 // owned by Registry rather than by this interface.
 type Driver interface {
-	Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason)
+	Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason)
 	// ProjectModelAssetBinding interprets verified file facts and validates the
 	// resulting descriptor against the exact slot and binding. Generic services
 	// must not reproduce recipe- or format-specific admission rules.
 	ProjectModelAssetBinding(input ModelAssetBindingInput) (ModelAssetBindingProjection, runtimev1.LocalCapabilityReason)
-	ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason
-	ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason
+	ValidateBinding(requirement *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason
+	ValidateCombination(requirements []*LocalCapabilityRequirement, bindings []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason
 	// EffectiveRequestDefaults projects read-only display values for request
 	// parameters the exact Driver will apply when the App intent leaves them
 	// unset. Keys use the canonical AIConfig defaults paths.
@@ -288,35 +288,7 @@ type RecipeDriver interface {
 	// set declared by this Driver dialect. Catalog metadata may be checked
 	// against this value but never supplies the projection truth.
 	ImplementationSupportedFeatures(recipeID string) ([]string, runtimev1.LocalCapabilityReason)
-	ProjectRecipe(recipeID string, options *structpb.Struct, supportedFeatures []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason)
-}
-
-// TextBehaviorProjectionDriver owns the recipe-scoped read-only projection of
-// Tool Use, Reasoning, and Structured Output adapter resolution. Catalog and
-// callers cannot supply or override this truth.
-type TextBehaviorProjectionDriver interface {
-	RecipeDriver
-	TextBehaviorCapabilities(recipeID string) ([]*runtimev1.TextBehaviorCapabilityProjection, runtimev1.LocalCapabilityReason)
-}
-
-// TextBehaviorBindingFacts are the finite verified facts required to project
-// one current Loadout's unique behavior configuration. They contain no path,
-// route, adapter selector, or mutable catalog data.
-type TextBehaviorBindingFacts struct {
-	RequirementID     string
-	VerifiedContentID string
-	EntrySHA256       string
-	TemplateIdentity  string
-	Architecture      string
-	TokenizerFacts    LlamaTokenizerFacts
-}
-
-// TextBehaviorBindingProjectionDriver refines recipe-level implementation
-// support after Loadout binding validation. Zero facts keep behavior
-// unavailable; exactly one admitted match may project configured support.
-type TextBehaviorBindingProjectionDriver interface {
-	TextBehaviorProjectionDriver
-	TextBehaviorCapabilitiesForBindings(recipeID string, facts []TextBehaviorBindingFacts) ([]*runtimev1.TextBehaviorCapabilityProjection, runtimev1.LocalCapabilityReason)
+	ProjectRecipe(recipeID string, options *structpb.Struct, supportedFeatures []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason)
 }
 
 // HostPlatformRecipeDriver is implemented only when one public recipe has
@@ -325,7 +297,7 @@ type TextBehaviorBindingProjectionDriver interface {
 // the current normalized GOOS/GOARCH tuple.
 type HostPlatformRecipeDriver interface {
 	RecipeDriver
-	ProjectRecipeForHost(recipeID string, options *structpb.Struct, supportedFeatures []string, platformTuple string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason)
+	ProjectRecipeForHost(recipeID string, options *structpb.Struct, supportedFeatures []string, platformTuple string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason)
 }
 
 // TextContextOptionDriver maps a Runtime-recommended context size into the
@@ -354,6 +326,7 @@ type OwnedMediaRequestBudgetDriver interface {
 // bindings from a host model directory.
 type InvocationExactBinding struct {
 	EmbeddingInputProtocol string
+	EmbeddingPooling       string
 	RequirementID          string
 	ModelAssetID           string
 	AbsolutePath           string
@@ -479,17 +452,21 @@ type EmbedInvocationInput struct {
 type ImageResolvedInputRole string
 
 const (
-	ImageResolvedInputRoleSource  ImageResolvedInputRole = "source"
-	ImageResolvedInputRoleMask    ImageResolvedInputRole = "mask"
-	ImageResolvedInputRoleControl ImageResolvedInputRole = "control"
+	ImageResolvedInputRoleSource    ImageResolvedInputRole = "source"
+	ImageResolvedInputRoleReference ImageResolvedInputRole = "reference"
+	ImageResolvedInputRoleInit      ImageResolvedInputRole = "init"
+	ImageResolvedInputRoleMask      ImageResolvedInputRole = "mask"
+	ImageResolvedInputRoleControl   ImageResolvedInputRole = "control"
 )
 
 // ImageResolvedInput is one already-authorized, immutable image input captured
 // by the service owner. Drivers never parse a URL or open an input path.
 type ImageResolvedInput struct {
-	Role           ImageResolvedInputRole
-	SourceIdentity string
-	ImageBytes     []byte
+	Role            ImageResolvedInputRole
+	SourceIdentity  string
+	ImageBytes      []byte
+	ControlType     string
+	ControlStrength *float64
 }
 
 // ImageInvocationInput is the complete Driver-owned image invocation input.
@@ -907,6 +884,11 @@ type ImageRequestPlan interface {
 	ImageCount() int
 	Sampler() string
 	Scheduler() string
+	ReferenceImages() []ImageResolvedInput
+	InitImage() (ImageResolvedInput, bool)
+	MaskImage() (ImageResolvedInput, bool)
+	ControlImages() []ImageResolvedInput
+	Strength() (float64, bool)
 }
 
 type stableDiffusionCPPRequestFields struct {
@@ -922,16 +904,25 @@ type stableDiffusionCPPRequestFields struct {
 	scheduler      string
 }
 
-func (p stableDiffusionCPPRequestFields) Prompt() string         { return p.prompt }
-func (p stableDiffusionCPPRequestFields) NegativePrompt() string { return p.negativePrompt }
-func (p stableDiffusionCPPRequestFields) Width() int             { return p.width }
-func (p stableDiffusionCPPRequestFields) Height() int            { return p.height }
-func (p stableDiffusionCPPRequestFields) Steps() int             { return p.steps }
-func (p stableDiffusionCPPRequestFields) CFGScale() float64      { return p.cfgScale }
-func (p stableDiffusionCPPRequestFields) Seed() int64            { return p.seed }
-func (p stableDiffusionCPPRequestFields) ImageCount() int        { return p.imageCount }
-func (p stableDiffusionCPPRequestFields) Sampler() string        { return p.sampler }
-func (p stableDiffusionCPPRequestFields) Scheduler() string      { return p.scheduler }
+func (p stableDiffusionCPPRequestFields) Prompt() string                        { return p.prompt }
+func (p stableDiffusionCPPRequestFields) NegativePrompt() string                { return p.negativePrompt }
+func (p stableDiffusionCPPRequestFields) Width() int                            { return p.width }
+func (p stableDiffusionCPPRequestFields) Height() int                           { return p.height }
+func (p stableDiffusionCPPRequestFields) Steps() int                            { return p.steps }
+func (p stableDiffusionCPPRequestFields) CFGScale() float64                     { return p.cfgScale }
+func (p stableDiffusionCPPRequestFields) Seed() int64                           { return p.seed }
+func (p stableDiffusionCPPRequestFields) ImageCount() int                       { return p.imageCount }
+func (p stableDiffusionCPPRequestFields) Sampler() string                       { return p.sampler }
+func (p stableDiffusionCPPRequestFields) Scheduler() string                     { return p.scheduler }
+func (p stableDiffusionCPPRequestFields) ReferenceImages() []ImageResolvedInput { return nil }
+func (p stableDiffusionCPPRequestFields) InitImage() (ImageResolvedInput, bool) {
+	return ImageResolvedInput{}, false
+}
+func (p stableDiffusionCPPRequestFields) MaskImage() (ImageResolvedInput, bool) {
+	return ImageResolvedInput{}, false
+}
+func (p stableDiffusionCPPRequestFields) ControlImages() []ImageResolvedInput { return nil }
+func (p stableDiffusionCPPRequestFields) Strength() (float64, bool)           { return 0, false }
 
 type StableDiffusionCPPTextToImageRequestPlan struct {
 	stableDiffusionCPPRequestFields
@@ -941,29 +932,106 @@ func (StableDiffusionCPPTextToImageRequestPlan) imageRequestPlanVariant() {}
 
 type StableDiffusionCPPInstructionEditRequestPlan struct {
 	stableDiffusionCPPRequestFields
-	sourceImage ImageResolvedInput
+	sourceImage     ImageResolvedInput
+	referenceImages []ImageResolvedInput
+	initImage       *ImageResolvedInput
+	maskImage       *ImageResolvedInput
+	controlImages   []ImageResolvedInput
+	strength        *float64
 }
 
 func (StableDiffusionCPPInstructionEditRequestPlan) imageRequestPlanVariant() {}
 func (p StableDiffusionCPPInstructionEditRequestPlan) SourceImage() ImageResolvedInput {
-	result := p.sourceImage
-	result.ImageBytes = append([]byte(nil), p.sourceImage.ImageBytes...)
-	return result
+	if p.initImage != nil {
+		return cloneImageResolvedInput(*p.initImage)
+	}
+	if len(p.referenceImages) > 0 {
+		return cloneImageResolvedInput(p.referenceImages[0])
+	}
+	return cloneImageResolvedInput(p.sourceImage)
+}
+func (p StableDiffusionCPPInstructionEditRequestPlan) ReferenceImages() []ImageResolvedInput {
+	if len(p.referenceImages) > 0 {
+		return cloneImageResolvedInputs(p.referenceImages)
+	}
+	if p.initImage == nil && (p.sourceImage.SourceIdentity != "" || len(p.sourceImage.ImageBytes) > 0) {
+		return []ImageResolvedInput{cloneImageResolvedInput(p.sourceImage)}
+	}
+	return nil
+}
+func (p StableDiffusionCPPInstructionEditRequestPlan) InitImage() (ImageResolvedInput, bool) {
+	if p.initImage == nil {
+		return ImageResolvedInput{}, false
+	}
+	return cloneImageResolvedInput(*p.initImage), true
+}
+func (p StableDiffusionCPPInstructionEditRequestPlan) MaskImage() (ImageResolvedInput, bool) {
+	if p.maskImage == nil {
+		return ImageResolvedInput{}, false
+	}
+	return cloneImageResolvedInput(*p.maskImage), true
+}
+func (p StableDiffusionCPPInstructionEditRequestPlan) ControlImages() []ImageResolvedInput {
+	return cloneImageResolvedInputs(p.controlImages)
+}
+func (p StableDiffusionCPPInstructionEditRequestPlan) Strength() (float64, bool) {
+	if p.strength == nil {
+		return 0, false
+	}
+	return *p.strength, true
 }
 
 type StableDiffusionCPPControlRequestPlan struct {
 	stableDiffusionCPPRequestFields
 	controlImage    ImageResolvedInput
+	controlImages   []ImageResolvedInput
 	controlType     string
 	controlStrength float64
+	referenceImages []ImageResolvedInput
+	initImage       *ImageResolvedInput
+	maskImage       *ImageResolvedInput
+	strength        *float64
 }
 
 func (StableDiffusionCPPControlRequestPlan) imageRequestPlanVariant() {}
 func (p StableDiffusionCPPControlRequestPlan) ControlImage() ImageResolvedInput {
+	if len(p.controlImages) > 0 {
+		return cloneImageResolvedInput(p.controlImages[0])
+	}
 	return cloneImageResolvedInput(p.controlImage)
+}
+func (p StableDiffusionCPPControlRequestPlan) ControlImages() []ImageResolvedInput {
+	if len(p.controlImages) > 0 {
+		return cloneImageResolvedInputs(p.controlImages)
+	}
+	if p.controlImage.SourceIdentity != "" || len(p.controlImage.ImageBytes) > 0 {
+		return []ImageResolvedInput{cloneImageResolvedInput(p.controlImage)}
+	}
+	return nil
 }
 func (p StableDiffusionCPPControlRequestPlan) ControlType() string      { return p.controlType }
 func (p StableDiffusionCPPControlRequestPlan) ControlStrength() float64 { return p.controlStrength }
+func (p StableDiffusionCPPControlRequestPlan) ReferenceImages() []ImageResolvedInput {
+	return cloneImageResolvedInputs(p.referenceImages)
+}
+func (p StableDiffusionCPPControlRequestPlan) InitImage() (ImageResolvedInput, bool) {
+	if p.initImage == nil {
+		return ImageResolvedInput{}, false
+	}
+	return cloneImageResolvedInput(*p.initImage), true
+}
+func (p StableDiffusionCPPControlRequestPlan) MaskImage() (ImageResolvedInput, bool) {
+	if p.maskImage == nil {
+		return ImageResolvedInput{}, false
+	}
+	return cloneImageResolvedInput(*p.maskImage), true
+}
+func (p StableDiffusionCPPControlRequestPlan) Strength() (float64, bool) {
+	if p.strength == nil {
+		return 0, false
+	}
+	return *p.strength, true
+}
 
 // ImageResultConstraints is a closed Driver-owned result contract.
 type ImageResultConstraints interface {
@@ -1678,6 +1746,7 @@ type RegistrationKey struct {
 // Registry resolves only an exact capability-contract and three-part identity.
 type Registry struct {
 	drivers map[RegistrationKey]Driver
+	recipes map[string]RecipeDescriptor
 }
 
 func NewRegistry(entries map[RegistrationKey]Driver) (*Registry, error) {
@@ -1689,7 +1758,11 @@ func NewRegistry(entries map[RegistrationKey]Driver) (*Registry, error) {
 		}
 		drivers[key] = driver
 	}
-	return &Registry{drivers: drivers}, nil
+	registry := &Registry{drivers: drivers}
+	if err := registry.indexDeclaredRecipes(); err != nil {
+		return nil, err
+	}
+	return registry, nil
 }
 
 // Resolve returns the driver or the public reason which explains why its

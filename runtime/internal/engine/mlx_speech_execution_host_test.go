@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -672,11 +673,12 @@ func TestMLXSpeechExecutionHostWaitDoneExitOwnershipGate(t *testing.T) {
 	// so terminateProcess falls through cleanly to lifecycle/owner cleanup and next call respawns immediately.
 	alreadyExited := make(chan struct{})
 	close(alreadyExited)
-	if host.retainRetiringProcess(&mlxRunnerProcess{exited: alreadyExited}) {
+	exitedLifecycle := testExitedSupervisorProcessLifecycle()
+	if host.retainRetiringProcess(&mlxRunnerProcess{exited: alreadyExited, lifecycle: exitedLifecycle}) {
 		t.Fatal("State 1: retainRetiringProcess must return false for already-exited proc")
 	}
 	host.procMu.Lock()
-	host.proc = &mlxRunnerProcess{exited: alreadyExited}
+	host.proc = &mlxRunnerProcess{exited: alreadyExited, lifecycle: exitedLifecycle}
 	host.procMu.Unlock()
 	if err := host.stopResidentWorker(); err != nil {
 		t.Fatalf("State 1 stopResidentWorker on already-exited proc: %v", err)
@@ -759,6 +761,244 @@ func TestMLXSpeechExecutionHostWaitDoneExitOwnershipGate(t *testing.T) {
 		t.Fatalf("State 3: spawn count=%d, want 2", spawns)
 	}
 	_ = os.Remove(res.StagingWAVPath)
+}
+
+func TestMLXSpeechExecutionHostRetainsProcessUntilTreeExitConfirmed(t *testing.T) {
+	signalFile := filepath.Join(t.TempDir(), "tree-exit-started")
+	spawnLog := filepath.Join(t.TempDir(), "spawns.log")
+	host, bundleDir := newTestMLXHost(t, "hang_until_killed", signalFile, spawnLog)
+	host.terminateTimeout = 200 * time.Millisecond
+	host.forceWaitTimeout = 200 * time.Millisecond
+	host.treeExitTimeout = 60 * time.Millisecond
+
+	var descendantsExited atomic.Bool
+	var lifecycleReleased atomic.Int32
+	var ownerReleased atomic.Int32
+	host.treeExitedCheck = func(_ *supervisorProcessLifecycle) (bool, error) {
+		return descendantsExited.Load(), nil
+	}
+	host.treeSignal = func(_ *supervisorProcessLifecycle, _ syscall.Signal) error {
+		return nil
+	}
+	host.treeRelease = func(lifecycle *supervisorProcessLifecycle) error {
+		lifecycleReleased.Add(1)
+		return releaseSupervisorProcessLifecycle(lifecycle)
+	}
+	host.onOwnerRelease = func(_ *mlxRunnerProcess) {
+		ownerReleased.Add(1)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := host.Synthesize(ctx, MLXSpeechSynthesizeRequest{
+			Text:              "Trigger tree exit timeout",
+			BundleDir:         bundleDir,
+			VerifiedContentID: "sha256:model-v1",
+			DeclaredFiles:     []string{"config.json", "model.safetensors"},
+		}, nil)
+		errCh <- err
+	}()
+
+	waitForFile(t, signalFile, 5*time.Second)
+	cancel()
+
+	err := <-errCh
+	if err == nil || !strings.Contains(err.Error(), "confirm MLX runner process-tree exit") {
+		t.Fatalf("expected process-tree exit timeout error, got %v", err)
+	}
+	if lifecycleReleased.Load() != 0 {
+		t.Fatalf("lifecycle was prematurely released before descendants exited: count=%d", lifecycleReleased.Load())
+	}
+	if ownerReleased.Load() != 0 {
+		t.Fatalf("ownerRelease was prematurely called before descendants exited: count=%d", ownerReleased.Load())
+	}
+
+	// Next request must be blocked without spawning a second worker while descendants are still alive.
+	t.Setenv(testMLXHelperModeEnv, "normal")
+	_, blockedErr := host.Synthesize(context.Background(), MLXSpeechSynthesizeRequest{
+		Text:              "blocked while descendants remain",
+		BundleDir:         bundleDir,
+		VerifiedContentID: "sha256:model-v1",
+		DeclaredFiles:     []string{"config.json", "model.safetensors"},
+	}, nil)
+	if localexecution.FailureKindOf(blockedErr) != localexecution.FailureProcessCrash {
+		t.Fatalf("expected retryable FailureProcessCrash while descendants live, got %v", blockedErr)
+	}
+	if spawns := len(readNonEmptyLines(t, spawnLog)); spawns != 1 {
+		t.Fatalf("spawn count while descendants live = %d, want 1", spawns)
+	}
+
+	// Once OS confirms zero active descendants, resources release and next request recovers cleanly.
+	descendantsExited.Store(true)
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) && (lifecycleReleased.Load() == 0 || ownerReleased.Load() == 0) {
+		time.Sleep(15 * time.Millisecond)
+	}
+	if lifecycleReleased.Load() != 1 || ownerReleased.Load() != 1 {
+		t.Fatalf("expected lifecycle/owner release after tree exit, got lifecycle=%d owner=%d", lifecycleReleased.Load(), ownerReleased.Load())
+	}
+
+	res, nextErr := host.Synthesize(context.Background(), MLXSpeechSynthesizeRequest{
+		Text:              "recovered after tree exit",
+		BundleDir:         bundleDir,
+		VerifiedContentID: "sha256:model-v1",
+		DeclaredFiles:     []string{"config.json", "model.safetensors"},
+	}, nil)
+	if nextErr != nil {
+		t.Fatalf("expected clean recovery after descendants exited, got %v", nextErr)
+	}
+	if spawns := len(readNonEmptyLines(t, spawnLog)); spawns != 2 {
+		t.Fatalf("spawn count after recovery = %d, want 2", spawns)
+	}
+	_ = os.Remove(res.StagingWAVPath)
+}
+
+func TestMLXSpeechExecutionHostRetainsProcessAcrossOSQueryErrorUntilConfirmedExit(t *testing.T) {
+	signalFile := filepath.Join(t.TempDir(), "query-err-started")
+	spawnLog := filepath.Join(t.TempDir(), "spawns.log")
+	host, bundleDir := newTestMLXHost(t, "hang_until_killed", signalFile, spawnLog)
+	host.terminateTimeout = 200 * time.Millisecond
+	host.forceWaitTimeout = 200 * time.Millisecond
+	host.treeExitTimeout = 60 * time.Millisecond
+
+	// State machine: 0 = running, 1 = OS query error, 2 = confirmed exited.
+	var state atomic.Int32
+	var queryErrorsSeen atomic.Int32
+	var lifecycleReleased atomic.Int32
+	var ownerReleased atomic.Int32
+	host.treeExitedCheck = func(_ *supervisorProcessLifecycle) (bool, error) {
+		switch state.Load() {
+		case 0:
+			return false, nil
+		case 1:
+			queryErrorsSeen.Add(1)
+			return false, errors.New("simulated OS job object query error")
+		default:
+			return true, nil
+		}
+	}
+	host.treeSignal = func(_ *supervisorProcessLifecycle, _ syscall.Signal) error {
+		return nil
+	}
+	host.treeRelease = func(lifecycle *supervisorProcessLifecycle) error {
+		lifecycleReleased.Add(1)
+		return releaseSupervisorProcessLifecycle(lifecycle)
+	}
+	host.onOwnerRelease = func(_ *mlxRunnerProcess) {
+		ownerReleased.Add(1)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := host.Synthesize(ctx, MLXSpeechSynthesizeRequest{
+			Text:              "Trigger OS query error retention",
+			BundleDir:         bundleDir,
+			VerifiedContentID: "sha256:model-v1",
+			DeclaredFiles:     []string{"config.json", "model.safetensors"},
+		}, nil)
+		errCh <- err
+	}()
+
+	waitForFile(t, signalFile, 5*time.Second)
+	// Transition to OS query error before cancellation hits the timeout / reaper.
+	state.Store(1)
+	cancel()
+
+	err := <-errCh
+	if err == nil || !strings.Contains(err.Error(), "confirm MLX runner process-tree exit") {
+		t.Fatalf("expected process-tree exit error during OS query error, got %v", err)
+	}
+
+	// Wait until the background reaper has observed multiple OS query errors.
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && queryErrorsSeen.Load() < 3 {
+		time.Sleep(15 * time.Millisecond)
+	}
+	if queryErrorsSeen.Load() < 3 {
+		t.Fatalf("expected reaper to keep polling across OS query errors, saw %d", queryErrorsSeen.Load())
+	}
+	// Ownership and lifecycle MUST remain retained across OS query errors.
+	if lifecycleReleased.Load() != 0 || ownerReleased.Load() != 0 {
+		t.Fatalf("reaper prematurely released resources on OS query error: lifecycle=%d owner=%d", lifecycleReleased.Load(), ownerReleased.Load())
+	}
+	t.Setenv(testMLXHelperModeEnv, "normal")
+	if _, blockedErr := host.Synthesize(context.Background(), MLXSpeechSynthesizeRequest{
+		Text:              "must stay blocked during query error",
+		BundleDir:         bundleDir,
+		VerifiedContentID: "sha256:model-v1",
+		DeclaredFiles:     []string{"config.json", "model.safetensors"},
+	}, nil); localexecution.FailureKindOf(blockedErr) != localexecution.FailureProcessCrash {
+		t.Fatalf("expected blocked FailureProcessCrash while OS query error persists, got %v", blockedErr)
+	}
+	if spawns := len(readNonEmptyLines(t, spawnLog)); spawns != 1 {
+		t.Fatalf("spawn count during OS query error = %d, want 1", spawns)
+	}
+
+	// Confirm exit: resources release and next synthesis recovers cleanly.
+	state.Store(2)
+	deadline = time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) && (lifecycleReleased.Load() == 0 || ownerReleased.Load() == 0) {
+		time.Sleep(15 * time.Millisecond)
+	}
+	if lifecycleReleased.Load() != 1 || ownerReleased.Load() != 1 {
+		t.Fatalf("expected release after confirmed exit, got lifecycle=%d owner=%d", lifecycleReleased.Load(), ownerReleased.Load())
+	}
+	res, nextErr := host.Synthesize(context.Background(), MLXSpeechSynthesizeRequest{
+		Text:              "recovered after query error cleared",
+		BundleDir:         bundleDir,
+		VerifiedContentID: "sha256:model-v1",
+		DeclaredFiles:     []string{"config.json", "model.safetensors"},
+	}, nil)
+	if nextErr != nil {
+		t.Fatalf("expected clean recovery after confirmed exit, got %v", nextErr)
+	}
+	if spawns := len(readNonEmptyLines(t, spawnLog)); spawns != 2 {
+		t.Fatalf("spawn count after recovery = %d, want 2", spawns)
+	}
+	_ = os.Remove(res.StagingWAVPath)
+}
+
+func TestMLXSpeechExecutionHostReleasesResourcesWhenTreeExitsRightAfterTimeout(t *testing.T) {
+	host, _ := newTestMLXHost(t, "", "", "")
+	host.treeExitTimeout = 30 * time.Millisecond
+
+	var checks atomic.Int32
+	var lifecycleReleased atomic.Int32
+	var ownerReleased atomic.Int32
+	// Simulate waitProcessTreeExitBounded timing out while signalLifecycle runs
+	// on the timeout branch, then the tree confirming exited right as
+	// retainRetiringProcess checks it.
+	var timedOut atomic.Bool
+	host.treeExitedCheck = func(_ *supervisorProcessLifecycle) (bool, error) {
+		checks.Add(1)
+		return timedOut.Load(), nil
+	}
+	host.treeSignal = func(_ *supervisorProcessLifecycle, _ syscall.Signal) error {
+		// Second SIGKILL in waitProcessTreeExitBounded happens right before returning timeout.
+		if checks.Load() >= 2 {
+			timedOut.Store(true)
+		}
+		return nil
+	}
+	host.treeRelease = func(lifecycle *supervisorProcessLifecycle) error {
+		lifecycleReleased.Add(1)
+		return releaseSupervisorProcessLifecycle(lifecycle)
+	}
+	host.onOwnerRelease = func(_ *mlxRunnerProcess) {
+		ownerReleased.Add(1)
+	}
+
+	alreadyExited := make(chan struct{})
+	close(alreadyExited)
+	proc := &mlxRunnerProcess{exited: alreadyExited, lifecycle: testExitedSupervisorProcessLifecycle()}
+	if err := host.terminateProcess(proc, false); err != nil {
+		t.Fatalf("terminateProcess when tree exited right after timeout returned error: %v", err)
+	}
+	if lifecycleReleased.Load() != 1 || ownerReleased.Load() != 1 {
+		t.Fatalf("cleanup skipped when tree exited right after timeout: lifecycle=%d owner=%d", lifecycleReleased.Load(), ownerReleased.Load())
+	}
 }
 
 func createTestDirLink(t *testing.T, target, linkPath string) {

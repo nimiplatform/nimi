@@ -36,18 +36,22 @@ func (identity videoPackageIdentity) String() string {
 	return strings.TrimSpace(identity.Alias)
 }
 
+func (identity videoPackageIdentity) hasVerifiedVideoABI() bool {
+	return identity.ArchiveSHA256 == stableDiffusionVideoArchiveSHA256 ||
+		identity.ArchiveSHA256 == stableDiffusionVideoDarwinArchiveSHA256 ||
+		identity.ArchiveSHA256 == stableDiffusionVideoDarwinMetalArchiveSHA256
+}
+
 func (identity videoPackageIdentity) supportsRecipe(recipe string) bool {
-	if identity.ArchiveSHA256 == stableDiffusionVideoDarwinArchiveSHA256 || identity.ArchiveSHA256 == stableDiffusionVideoDarwinMetalArchiveSHA256 {
-		return recipe == "hyperflow-h3-flash"
-	}
-	if identity.ArchiveSHA256 != stableDiffusionVideoArchiveSHA256 {
+	if !identity.hasVerifiedVideoABI() {
 		return false
 	}
 	// Family labels are a snapshot from installation, not the current Driver
 	// support contract. The Host admits the recipe against its current package
 	// catalog and verifies the installed payload before starting this wrapper.
-	// Bind the wrapper's implemented recipes to the exact native ABI instead.
-	return recipe == "minimax-h3" || recipe == "hyperflow-h3-flash" || recipe == "wan22-ti2v-5b"
+	// Bind admission to the verified native archive ABI rather than a closed
+	// static recipe-name allowlist while rejecting empty or malformed tokens.
+	return recipe != "" && validVideoRecipeToken(recipe, false)
 }
 
 func resolveVideoPackageIdentity(executablePath string) videoPackageIdentity {
@@ -112,7 +116,7 @@ func (s *Server) handleGenerateVideo(stream grpc.ServerStream) error {
 	if err != nil {
 		return stream.SendMsg(videoTerminalEvent(VideoCandidate{}, err))
 	}
-	if !s.videoPackage.supportsRecipe("hyperflow-h3-flash") {
+	if !s.videoPackage.hasVerifiedVideoABI() {
 		err := videoError(VideoErrorEngineIncompatible, fmt.Errorf("managed backend package %q does not match the pinned video ABI", s.videoPackage.String()))
 		return stream.SendMsg(videoTerminalEvent(VideoCandidate{}, err))
 	}

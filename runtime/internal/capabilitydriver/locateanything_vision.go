@@ -25,6 +25,62 @@ const (
 
 type LocateAnythingDriver struct{}
 
+var (
+	_ CapabilityProfileProjector = LocateAnythingDriver{}
+	_ RecipeCatalogDriver        = LocateAnythingDriver{}
+)
+
+func (LocateAnythingDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != VisionLocateContract {
+		return nil
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           LocateAnythingRecipeID,
+		RecipeRevision:     "1",
+		CapabilityContract: capabilityContract,
+		Title:              "LocateAnything image localization",
+		Identity:           identity,
+		SlotDisplayLabels: map[string]string{
+			LocateAnythingModelSlot: "LocateAnything model",
+		},
+	}}
+}
+
+func (LocateAnythingDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != VisionLocateContract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	if recipeID := strings.TrimSpace(ctx.RecipeID); recipeID != "" && recipeID != LocateAnythingRecipeID {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	if len(ctx.PortableConfig.GetFields()) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	maxOne := uint32(1)
+	normalized, err := NormalizeCapabilityProfileSpec(&CapabilityProfileSpec{
+		WireDialect: "locateanything.locate",
+		InputRoles: []MediaRoleCapabilitySpec{{
+			Role:              MediaInputRoleSource,
+			MediaKind:         MediaKindImage,
+			MinItems:          1,
+			MaxItems:          &maxOne,
+			AcceptedMIMETypes: []string{"image/png", "image/jpeg", "image/webp"},
+			CarrierMode:       MediaCarrierModeArtifactOnly,
+		}},
+	})
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, LocateAnythingModelSlot) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
+
 func (LocateAnythingDriver) ImplementationSupportedFeatures(recipeID string) ([]string, runtimev1.LocalCapabilityReason) {
 	if recipeID != LocateAnythingRecipeID {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
@@ -36,15 +92,15 @@ func (LocateAnythingDriver) EffectiveRequestDefaults(string, *structpb.Struct) m
 	return nil
 }
 
-func (driver LocateAnythingDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver LocateAnythingDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return driver.ProjectRecipe(input.RecipeID, input.PortableConfig, input.SupportedFeatures)
 }
 
-func (driver LocateAnythingDriver) ProjectRecipe(recipeID string, options *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver LocateAnythingDriver) ProjectRecipe(recipeID string, options *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return driver.ProjectRecipeForHost(recipeID, options, features, "windows/amd64")
 }
 
-func (LocateAnythingDriver) ProjectRecipeForHost(recipeID string, options *structpb.Struct, features []string, platformTuple string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (LocateAnythingDriver) ProjectRecipeForHost(recipeID string, options *structpb.Struct, features []string, platformTuple string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if recipeID != LocateAnythingRecipeID || len(options.GetFields()) != 0 {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
@@ -58,12 +114,12 @@ func (LocateAnythingDriver) ProjectRecipeForHost(recipeID string, options *struc
 	constraints, _ := structpb.NewStruct(map[string]any{
 		"format": "safetensors", "model_type": "locateanything", "driver_backend": backend,
 	})
-	return []*runtimev1.LocalCapabilityRequirement{{
+	return []*LocalCapabilityRequirement{{
 		RequirementId: LocateAnythingModelSlot,
-		Role:          runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+		Role:          LocalCapabilityRequirementRoleMain,
 		Presence:      runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
 		ResourceKind:  "vision", DisplayLabel: "LocateAnything model",
-		Policy:                   runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE,
+		Policy:                   LocalCapabilityRequirementPolicySubstitutable,
 		CompatibilityConstraints: constraints,
 	}}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
@@ -174,7 +230,7 @@ func (driver LocateAnythingDriver) ProjectModelAssetBinding(input ModelAssetBind
 	}, 0, driver.ValidateBinding)
 }
 
-func (LocateAnythingDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (LocateAnythingDriver) ValidateBinding(requirement *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if requirement.GetRequirementId() != LocateAnythingModelSlot || binding.GetRequirementId() != LocateAnythingModelSlot {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}
@@ -191,7 +247,7 @@ func (LocateAnythingDriver) ValidateBinding(requirement *runtimev1.LocalCapabili
 	return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func (driver LocateAnythingDriver) ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (driver LocateAnythingDriver) ValidateCombination(requirements []*LocalCapabilityRequirement, bindings []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if len(requirements) != 1 || len(bindings) != 1 || len(assets) != 1 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}

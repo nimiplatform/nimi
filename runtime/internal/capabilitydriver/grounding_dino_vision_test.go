@@ -45,7 +45,7 @@ func groundingDinoBindingFixture(t *testing.T, base bool) (ModelAssetBindingInpu
 	config := map[string]any{"model_type": "grounding-dino", "architectures": []string{"GroundingDinoForObjectDetection"}, "d_model": 256, "backbone_config": backbone, "text_config": map[string]any{"model_type": "bert"}, "decoder_bbox_embed_share": true}
 	entry := ModelAssetFileFact{RelativePath: "model.safetensors", SizeBytes: 64, FormatProbe: groundingDinoTestProbe(t, embed)}
 	digest := strings.Repeat("a", 64)
-	input := ModelAssetBindingInput{RecipeID: GroundingDinoRecipeID, Requirement: requirements[0], Entry: entry, Binding: &runtimev1.ModelAssetExactBinding{RequirementId: GroundingDinoModelSlot, ModelAssetId: "model", VerifiedContentId: "sha256:" + digest, EntrySha256: digest}, Files: []ModelAssetFileFact{entry}}
+	input := ModelAssetBindingInput{RecipeID: GroundingDinoRecipeID, Requirement: requirements[0], Entry: entry, Binding: &ModelAssetExactBinding{RequirementId: GroundingDinoModelSlot, ModelAssetId: "model", VerifiedContentId: "sha256:" + digest, EntrySha256: digest}, Files: []ModelAssetFileFact{entry}}
 	vocab := make(map[string]int, 30522)
 	lines := make([]string, 30522)
 	specialIDs := map[int]string{0: "[PAD]", 100: "[UNK]", 101: "[CLS]", 102: "[SEP]", 103: "[MASK]"}

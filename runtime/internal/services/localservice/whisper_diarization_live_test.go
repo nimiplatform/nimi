@@ -21,6 +21,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/services/ai"
+	"github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/metadata"
 )
 
@@ -198,6 +199,15 @@ func TestWhisperDiarizationActualLoadoutAndScenarioJob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	artifacts := runtimeartifact.NewMemoryStore()
+	if err := artifacts.Put("whisper-diarization-audio", runtimeartifact.ArtifactRecord{
+		MimeType: "audio/wav",
+		Owner:    &runtimeartifact.ArtifactOwner{AppID: "actual-speaker-test", SubjectUserID: "actual-speaker-test-user"},
+		Bytes:    media,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	aiSvc.SetRuntimeArtifactStore(artifacts)
 	count := int32(0)
 	if value := os.Getenv("NIMI_TEST_DIARIZATION_SPEAKER_COUNT"); value != "" {
 		parsed, err := strconv.Atoi(value)
@@ -209,7 +219,14 @@ func TestWhisperDiarizationActualLoadoutAndScenarioJob(t *testing.T) {
 	submitted, err := aiSvc.SubmitScenarioJob(intentCtx, &runtimev1.SubmitScenarioJobRequest{
 		Head:         &runtimev1.ScenarioRequestHead{AppId: "actual-speaker-test", SubjectUserId: "actual-speaker-test-user"},
 		ScenarioType: runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE, ExecutionMode: runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB,
-		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{MimeType: "audio/wav", Timestamps: proto.Bool(true), Diarization: proto.Bool(true), SpeakerCount: proto.Int32(count), Prompt: "Nimi，词典", AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{AudioBytes: media}}}}},
+		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{
+			MimeType: "audio/wav", Timestamps: proto.Bool(true), Diarization: proto.Bool(true), SpeakerCount: proto.Int32(count), Prompt: "Nimi，词典",
+			Inputs: []*runtimev1.MediaInputItem{{
+				Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+				MediaKind: runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+				Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "whisper-diarization-audio"}},
+			}},
+		}}},
 	})
 	if err != nil {
 		t.Fatal(err)

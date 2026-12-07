@@ -74,6 +74,25 @@ func productControlCheckSyncFixedMaterialSupportsRecord(record localEnvironmentS
 			if ok && match("media_codec", record.DependencyID+"/"+record.Version, locator, "MEDIA_CODEC_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", false) {
 				return true
 			}
+		case localEnvironmentFamilyESpeakNG:
+			status := row.ESpeakNG
+			if status == nil || record.DependencyID != engine.ESpeakNGDependencyID || status.Version != record.Version ||
+				!productControlPathsEqual(record.CanonicalRoot, status.CanonicalRoot) ||
+				!checkSyncArtifactSetsEqual(record.VerifiedArtifacts, status.VerifiedArtifacts) {
+				continue
+			}
+			expectedHashes := make(map[string]string, len(status.Hashes)+1)
+			expectedHashes["archive_sha256"] = status.SourceSHA256
+			for path, hash := range status.Hashes {
+				expectedHashes[path] = hash
+			}
+			if !reflect.DeepEqual(record.Hashes, expectedHashes) {
+				continue
+			}
+			locator, ok := localEnvironmentOwnerRelativeLocator(dataRoot, status.CanonicalRoot)
+			if ok && match("espeak_ng", record.DependencyID+"/"+record.Version, locator, "ESPEAK_NG_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED", false) {
+				return true
+			}
 		case localEnvironmentFamilyNativeSDCPP:
 			status := row.ImageBackend
 			if status == nil || record.DependencyID != "stable-diffusion.cpp.package" || status.BackendName != "stablediffusion-ggml" || status.ReleaseTag != record.Version ||

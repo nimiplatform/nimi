@@ -22,9 +22,79 @@ const (
 	FasterWhisperDriverDialect    = "faster-whisper/audio-transcribe/v1"
 	FasterWhisperRecipeID         = "faster-whisper-vad"
 	FasterWhisperVADRequirementID = "stt.vad"
+	FasterWhisperASRWireDialect   = "faster_whisper.asr"
 )
 
 type FasterWhisperDriver struct{}
+
+var (
+	_ RecipeCatalogDriver        = FasterWhisperDriver{}
+	_ CapabilityProfileProjector = FasterWhisperDriver{}
+)
+
+func (FasterWhisperDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != AudioTranscribeContract {
+		return nil
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           FasterWhisperRecipeID,
+		RecipeRevision:     "1",
+		Title:              "Whisper transcription with voice activity detection",
+		CapabilityContract: AudioTranscribeContract,
+		Identity:           identity,
+		SlotDisplayLabels: map[string]string{
+			Qwen3ASRModelRequirementID:    "Whisper recognition model",
+			FasterWhisperVADRequirementID: "Voice activity detection model",
+		},
+	}}
+}
+
+func (FasterWhisperDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	return projectFasterWhisperProfile(ctx, FasterWhisperRecipeID, false, Qwen3ASRModelRequirementID, FasterWhisperVADRequirementID)
+}
+
+func projectFasterWhisperProfile(ctx ProfileContext, expectedRecipe string, supportsDiarization bool, requiredSlots ...string) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != AudioTranscribeContract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	if rid := strings.TrimSpace(ctx.RecipeID); rid != "" && rid != expectedRecipe {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	if !emptySpeechPortableConfig(ctx.PortableConfig) {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	one := uint32(1)
+	spec := &CapabilityProfileSpec{
+		WireDialect: FasterWhisperASRWireDialect,
+		InputRoles: []MediaRoleCapabilitySpec{{
+			Role:              MediaInputRoleSource,
+			MediaKind:         MediaKindAudio,
+			MinItems:          1,
+			MaxItems:          &one,
+			AcceptedMIMETypes: []string{"audio/wav"},
+			CarrierMode:       MediaCarrierModeArtifactOnly,
+		}},
+		Speech: &SpeechCapabilityProfileSpec{
+			SupportedAudioFormats:     []string{"wav"},
+			SupportsLanguageSelection: true,
+			SupportsTimestamps:        true,
+			SupportsDiarization:       supportsDiarization,
+			SupportsLocalOnly:         true,
+		},
+	}
+	normalized, err := NormalizeCapabilityProfileSpec(spec)
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, requiredSlots...) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
 
 func (FasterWhisperDriver) EffectiveRequestDefaults(string, *structpb.Struct) map[string]string {
 	return nil
@@ -37,32 +107,32 @@ func (FasterWhisperDriver) ImplementationSupportedFeatures(recipe string) ([]str
 	return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func (FasterWhisperDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (FasterWhisperDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if !emptySpeechPortableConfig(input.PortableConfig) {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
 	if len(input.SupportedFeatures) != 0 {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
 	}
-	var result []*runtimev1.LocalCapabilityRequirement
+	var result []*LocalCapabilityRequirement
 	for _, id := range []string{Qwen3ASRModelRequirementID, FasterWhisperVADRequirementID} {
 		kind, role, format, label := fasterWhisperSlot(id)
 		constraints, _ := structpb.NewStruct(map[string]any{"engine": "speech", "format": format, "artifact_role": role})
 		resourceKind := "stt"
-		position := runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN
+		position := LocalCapabilityRequirementRoleMain
 		if kind == runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_AUXILIARY {
 			resourceKind = "auxiliary"
-			position = runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION
+			position = LocalCapabilityRequirementRoleCompanion
 		}
-		result = append(result, &runtimev1.LocalCapabilityRequirement{RequirementId: id, Role: position,
+		result = append(result, &LocalCapabilityRequirement{RequirementId: id, Role: position,
 			Presence:     runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
-			ResourceKind: resourceKind, Policy: runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE,
+			ResourceKind: resourceKind, Policy: LocalCapabilityRequirementPolicySubstitutable,
 			CompatibilityConstraints: constraints, DisplayLabel: label})
 	}
 	return result, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func (driver FasterWhisperDriver) ProjectRecipe(recipe string, options *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver FasterWhisperDriver) ProjectRecipe(recipe string, options *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if recipe != FasterWhisperRecipeID {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
@@ -156,7 +226,7 @@ func (driver FasterWhisperDriver) ProjectModelAssetBinding(input ModelAssetBindi
 	return validatedModelAssetBindingProjection(input, ModelAssetDescriptor{Kind: kind, Engine: "speech", ArtifactRoles: []string{role}, FormatProbe: input.Entry.FormatProbe}, 0, driver.ValidateBinding)
 }
 
-func (FasterWhisperDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (FasterWhisperDriver) ValidateBinding(requirement *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	id := requirement.GetRequirementId()
 	kind, role, _, _ := fasterWhisperSlot(id)
 	if role == "" {
@@ -165,7 +235,7 @@ func (FasterWhisperDriver) ValidateBinding(requirement *runtimev1.LocalCapabilit
 	return validateQwen3SpeechBinding(requirement, binding, asset, id, kind, role)
 }
 
-func (driver FasterWhisperDriver) ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (driver FasterWhisperDriver) ValidateCombination(requirements []*LocalCapabilityRequirement, bindings []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if len(requirements) != 2 || len(bindings) != 2 || len(assets) != 2 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_REQUIRED_BINDING_MISSING
 	}
@@ -177,7 +247,7 @@ func (driver FasterWhisperDriver) ValidateCombination(requirements []*runtimev1.
 			return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 		}
 		seen[id] = true
-		var match *runtimev1.ModelAssetExactBinding
+		var match *ModelAssetExactBinding
 		for _, candidate := range bindings {
 			if candidate.GetRequirementId() == id {
 				if match != nil {

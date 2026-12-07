@@ -64,7 +64,7 @@ func verifiedAssetKindForPassiveModel(modelType string) (runtimev1.LocalAssetKin
 // @nimi-authority: rule.nimi.runtime.model-catalog.r058
 // @nimi-authority: rule.nimi.runtime.model-catalog.r033
 func projectVerifiedAssetDescriptor(
-	row catalog.ModelEntry,
+	row catalog.LocalModelOffer,
 	variant catalog.LocalPlaneVariant,
 ) (*runtimev1.LocalVerifiedAssetDescriptor, error) {
 	install := row.Install

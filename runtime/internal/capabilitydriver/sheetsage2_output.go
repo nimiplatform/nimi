@@ -47,7 +47,8 @@ func decodeSheetJSON(data []byte, target any) error {
 // Fixed audio.cpp f2b4937 SheetSage2 300-second vocabulary. Native token ids
 // become musical labels and source frames; none enter the public artifact.
 func normalizeSheetSage2Output(request *runtimev1.MusicTranscribeScenarioSpec, info *runtimev1.LocalAppAudioInfo, score, nativeEvents []byte) (*MusicTranscriptionOutput, error) {
-	if request.GetSourceAudio().GetRange() == nil || info.GetSampleRateHz() < 8000 || info.GetSampleRateHz() > 96000 || request.GetSourceAudio().GetRange().GetEndFrame() <= request.GetSourceAudio().GetRange().GetStartFrame() || request.GetSourceAudio().GetRange().GetEndFrame() > info.GetFrameCount() {
+	sourceItem := MusicTranscribeSourceInput(request)
+	if sourceItem.GetAttributes().GetAudioRange() == nil || info.GetSampleRateHz() < 8000 || info.GetSampleRateHz() > 96000 || sourceItem.GetAttributes().GetAudioRange().GetEndFrame() <= sourceItem.GetAttributes().GetAudioRange().GetStartFrame() || sourceItem.GetAttributes().GetAudioRange().GetEndFrame() > info.GetFrameCount() {
 		return nil, fmt.Errorf("SheetSage2 captured source is invalid")
 	}
 	if err := musicscore.ValidateABC(score, false); err != nil {
@@ -83,11 +84,11 @@ func normalizeSheetSage2Output(request *runtimev1.MusicTranscribeScenarioSpec, i
 	if err := decodeSheetJSON(payload, &native); err != nil {
 		return nil, fmt.Errorf("SheetSage2 event payload: %w", err)
 	}
-	if len(native.Events) == 0 || len(native.Events) > 100000 || request.GetSourceAudio().GetRange() == nil || info == nil {
+	if len(native.Events) == 0 || len(native.Events) > 100000 || sourceItem.GetAttributes().GetAudioRange() == nil || info == nil {
 		return nil, fmt.Errorf("SheetSage2 event or source facts are missing")
 	}
-	rangeValue := request.GetSourceAudio().GetRange()
-	timeline := musicscore.Timeline{Version: 1, SourceArtifactID: request.GetSourceAudio().GetArtifactId(),
+	rangeValue := sourceItem.GetAttributes().GetAudioRange()
+	timeline := musicscore.Timeline{Version: 1, SourceArtifactID: sourceItem.GetRef().GetArtifactId(),
 		AudioInfo:  musicscore.TimelineAudioInfo{SampleRateHz: info.GetSampleRateHz(), Channels: info.GetChannels(), FrameCount: info.GetFrameCount(), DurationMS: info.GetFrameCount() * 1000 / uint64(info.GetSampleRateHz())},
 		InputRange: musicscore.TimelineRange{StartFrame: rangeValue.GetStartFrame(), EndFrame: rangeValue.GetEndFrame()}, Events: []musicscore.TimelineEvent{}}
 	frame := func(seconds float64, endpoint bool) (uint64, error) {

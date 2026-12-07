@@ -27,21 +27,23 @@ import (
 // this Host supplies only the configured loopback endpoint.
 type SpeechExecutionHost struct {
 	residentModelAssets
-	materializer SpeechExecutionHostMaterializer
-	proofs       *verifiedFileProofCache
-	audioCppHost localexecution.SpeechExecutionHost
-	mlxHost      *MLXSpeechExecutionHost
-	sherpaWorker *sherpaworker.Client
-	workRoot     string
-	port         int
-	timeout      time.Duration
-	lease        speechExecutionLease
+	materializer    SpeechExecutionHostMaterializer
+	proofs          *verifiedFileProofCache
+	mediaCodecCache *mediaCodecHotCache
+	audioCppHost    localexecution.SpeechExecutionHost
+	mlxHost         *MLXSpeechExecutionHost
+	sherpaWorker    *sherpaworker.Client
+	workRoot        string
+	port            int
+	timeout         time.Duration
+	lease           speechExecutionLease
 }
 
 // SetModelProofManager binds this Host to the Manager's shared verified-file proof cache.
 func (host *SpeechExecutionHost) SetModelProofManager(manager *Manager) {
 	if host != nil {
 		host.proofs = manager.fileProofCache()
+		host.mediaCodecCache = manager.mediaCodecHotCache()
 	}
 }
 
@@ -68,27 +70,38 @@ type speechExecutionWaiter struct {
 
 const maxSpeechExecutionHostTimeout = 30 * time.Minute
 
+// SpeechExecutionFileIdentity carries the verified on-disk file identity
+// (dev/ino on Unix, volume/file-index on Windows), byte size, and mtime_ns
+// observed when Go Runtime verified a model file's SHA-256 digest.
+type SpeechExecutionFileIdentity struct {
+	Volume          uint64 `json:"volume"`
+	Index           uint64 `json:"index"`
+	Size            int64  `json:"size"`
+	ModTimeUnixNano int64  `json:"mtime_unix_nano"`
+}
+
 // @nimi-authority: rule.nimi.runtime.local-compute.r110
 // SpeechExecutionModelRegistration is the Job-captured Loadout binding passed
 // to the exact private Host. Driver family and backend remain materializer-owned
 // facts rather than ModelAsset or request selectors.
 type SpeechExecutionModelRegistration struct {
-	CapabilityContract  string
-	DriverID            string
-	ModelAssetID        string
-	VoiceCreationSource string
-	WorkflowModelID     string
-	BundleDir           string
-	EntryPath           string
-	DeclaredFiles       []string
-	DeclaredFileSHA256  map[string]string
-	VerifiedContentID   string
-	EntrySHA256         string
-	Alignment           *SpeechExecutionModelRegistration
-	VAD                 *SpeechExecutionModelRegistration
-	VoiceDesign         *SpeechExecutionModelRegistration
-	Segmenter           *SpeechExecutionModelRegistration
-	SpeakerEncoder      *SpeechExecutionModelRegistration
+	CapabilityContract     string
+	DriverID               string
+	ModelAssetID           string
+	VoiceCreationSource    string
+	WorkflowModelID        string
+	BundleDir              string
+	EntryPath              string
+	DeclaredFiles          []string
+	DeclaredFileSHA256     map[string]string
+	DeclaredFileIdentities map[string]SpeechExecutionFileIdentity
+	VerifiedContentID      string
+	EntrySHA256            string
+	Alignment              *SpeechExecutionModelRegistration
+	VAD                    *SpeechExecutionModelRegistration
+	VoiceDesign            *SpeechExecutionModelRegistration
+	Segmenter              *SpeechExecutionModelRegistration
+	SpeakerEncoder         *SpeechExecutionModelRegistration
 }
 
 // SpeechExecutionHostMaterializer lazily starts the private Host for exactly
@@ -165,7 +178,7 @@ func (host *SpeechExecutionHost) ExecuteSpeechSynthesis(ctx context.Context, pla
 		References() *capabilitydriver.SpeechReferenceInputs
 	}); ok {
 		if refs := referenced.References(); refs != nil {
-			references = &nimillm.SpeechReferenceAudio{IdentityAudio: refs.IdentityAudio, PerformanceAudio: refs.PerformanceAudio, PerformanceText: request.GetPerformanceAudio().GetText()}
+			references = &nimillm.SpeechReferenceAudio{IdentityAudio: refs.IdentityAudio, PerformanceAudio: refs.PerformanceAudio, PerformanceText: capabilitydriver.SpeechSpecPerformanceInput(request).GetAttributes().GetTranscriptText()}
 		}
 	}
 	aitelemetry.Begin(ctx)
@@ -457,13 +470,14 @@ func localVoiceCreatePayload(plan *capabilitydriver.VoiceCreateInvocationPlan) (
 	switch source := request.GetSource().(type) {
 	case *runtimev1.VoiceCreateScenarioSpec_ReferenceAudio:
 		input := source.ReferenceAudio
-		if input == nil || len(input.GetReferenceAudioBytes()) == 0 {
+		refBytes := plan.ReferenceAudioBytes()
+		if input == nil || len(refBytes) == 0 {
 			return nil, fmt.Errorf("local voice.create reference audio is unavailable")
 		}
 		payload["creation_source"] = "reference_audio"
 		payload["input"] = map[string]any{
-			"reference_audio_base64": base64.StdEncoding.EncodeToString(input.GetReferenceAudioBytes()),
-			"reference_audio_mime":   strings.TrimSpace(input.GetReferenceAudioMime()),
+			"reference_audio_base64": base64.StdEncoding.EncodeToString(refBytes),
+			"reference_audio_mime":   strings.TrimSpace(plan.ReferenceAudioMIME()),
 			"language_hints":         append([]string(nil), input.GetLanguageHints()...),
 			"preferred_name":         strings.TrimSpace(input.GetPreferredName()),
 			"text":                   strings.TrimSpace(input.GetText()),
@@ -675,12 +689,25 @@ func speechExecutionModelRegistration(
 		if strings.TrimSpace(binding.ModelAssetID) == "" || strings.TrimSpace(binding.BundleDir) == "" || strings.TrimSpace(binding.AbsolutePath) == "" || len(binding.DeclaredFiles) == 0 || len(seals[i].declaredFileSHA256) != len(binding.DeclaredFiles) || strings.TrimSpace(binding.VerifiedContentID) == "" || strings.TrimSpace(binding.EntrySHA256) == "" {
 			return SpeechExecutionModelRegistration{}, fmt.Errorf("captured ModelAsset binding and content seal are required")
 		}
+		var fileIdentities map[string]SpeechExecutionFileIdentity
+		if len(seals[i].declaredFileIdentities) > 0 {
+			fileIdentities = make(map[string]SpeechExecutionFileIdentity, len(seals[i].declaredFileIdentities))
+			for rel, id := range seals[i].declaredFileIdentities {
+				fileIdentities[rel] = SpeechExecutionFileIdentity{
+					Volume:          id.volume,
+					Index:           id.index,
+					Size:            id.size,
+					ModTimeUnixNano: id.modTimeUnixNano,
+				}
+			}
+		}
 		registrations[i] = SpeechExecutionModelRegistration{
 			CapabilityContract: capabilityContract, DriverID: driverID, ModelAssetID: binding.ModelAssetID,
 			VoiceCreationSource: voiceCreationSource, WorkflowModelID: workflowModelID,
 			BundleDir: binding.BundleDir, EntryPath: binding.AbsolutePath,
 			DeclaredFiles: append([]string(nil), binding.DeclaredFiles...), DeclaredFileSHA256: cloneStringMap(seals[i].declaredFileSHA256),
-			VerifiedContentID: binding.VerifiedContentID, EntrySHA256: binding.EntrySHA256,
+			DeclaredFileIdentities: fileIdentities,
+			VerifiedContentID:      binding.VerifiedContentID, EntrySHA256: binding.EntrySHA256,
 		}
 	}
 	if aligned {

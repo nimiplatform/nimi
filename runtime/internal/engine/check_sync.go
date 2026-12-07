@@ -48,7 +48,6 @@ func (m *Manager) inspectEnvironmentRoots(ctx context.Context, dataRoot, platfor
 	if ctx.Err() != nil {
 		return []ManagedEnvironmentCheckResult{{Kind: "environment_owner", Status: "failed", Reason: "RUN_INTERRUPTED"}}
 	}
-	rebasedEntries, rebaseErr := registry.commitPendingRebases()
 	results := make([]ManagedEnvironmentCheckResult, 0)
 	for _, conflict := range registry.Conflicts() {
 		results = append(results, ManagedEnvironmentCheckResult{
@@ -56,7 +55,7 @@ func (m *Manager) inspectEnvironmentRoots(ctx context.Context, dataRoot, platfor
 		})
 	}
 	platform = strings.ToLower(strings.TrimSpace(platform))
-	claimedEnvironmentEntries := map[string]struct{}{"registry.json": {}, "python-profiles": {}, "python": {}, "managed-image-backends": {}}
+	claimedEnvironmentEntries := map[string]struct{}{"registry.json": {}, registryLockFileName: {}, environmentSlotLockFileName: {}, "python-profiles": {}, "python": {}, "managed-image-backends": {}}
 	for _, entry := range registry.List() {
 		if ctx.Err() != nil {
 			return append(results, ManagedEnvironmentCheckResult{Kind: "engine_registry", Status: "failed", Reason: "RUN_INTERRUPTED"})
@@ -68,21 +67,13 @@ func (m *Manager) inspectEnvironmentRoots(ctx context.Context, dataRoot, platfor
 		if entry.Engine == EngineLlama || entry.Engine == EngineAudioCPP || entry.Engine == EngineONNXRuntime || entry.Engine == EngineSherpaONNX || entry.Engine == EngineMLX {
 			claimedEnvironmentEntries[string(entry.Engine)] = struct{}{}
 		}
-		if _, rebased := rebasedEntries[registryKey(entry.Engine, entry.Version)]; rebased {
-			result.Change = "rebased"
-			result.Reason = "ENGINE_REGISTRY_ENTRY_REBASED"
-			if rebaseErr != nil {
-				result.Status = "failed"
-				result.Reason = "ENGINE_REGISTRY_REBASE_FAILED"
-			}
-		}
 		if relative, err := filepath.Rel(dataRoot, entry.BinaryPath); err == nil && !filepath.IsAbs(relative) && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 			result.Locator = filepath.ToSlash(relative)
 		}
-		if result.Status != "failed" && !strings.EqualFold(strings.TrimSpace(entry.Platform), platform) {
+		if !strings.EqualFold(strings.TrimSpace(entry.Platform), platform) {
 			result.Status = "incompatible"
 			result.Reason = "ENGINE_PLATFORM_INCOMPATIBLE"
-		} else if result.Status != "failed" {
+		} else {
 			retired, err := m.checkSyncEngineRelease(entry)
 			if err == nil {
 				result.EngineSHA256 = strings.TrimSpace(entry.SHA256)
@@ -92,8 +83,6 @@ func (m *Manager) inspectEnvironmentRoots(ctx context.Context, dataRoot, platfor
 				result.Status, result.Reason = "unavailable", "ENGINE_REGISTRY_EVIDENCE_INCOMPLETE"
 			case retired:
 				result.Status, result.Reason = "incompatible", "ENGINE_RELEASE_NOT_ADMITTED"
-			case result.Change == "rebased":
-				result.Status, result.Reason = "available", "ENGINE_REGISTRY_ENTRY_REBASED_AND_VERIFIED"
 			default:
 				result.Status, result.Reason = "available", "ENGINE_REGISTRY_ENTRY_VERIFIED"
 			}
@@ -232,7 +221,7 @@ func (m *Manager) inspectEnvironmentRoots(ctx context.Context, dataRoot, platfor
 		}
 		results = append(results, result)
 	}
-	results = append(results, checkSyncFixedDependencies(ctx, dataRoot, baseScope, depsScope, true)...)
+	results = append(results, checkSyncFixedDependencies(ctx, dataRoot, baseScope, depsScope, true, m.mediaCodecHotCache())...)
 	results = append(results, unclaimedManagedRootEntries(base, filepath.ToSlash(baseScope), claimedEnvironmentEntries)...)
 	results = append(results, unclaimedManagedRootEntries(filepath.Join(deps, "accelerator-dependencies"), filepath.ToSlash(filepath.Join(depsScope, "accelerator-dependencies")), map[string]struct{}{
 		nvidiaCUDAUserSpaceRuntimeManagedSource.InstallDirName: {}, nvidiaCUDA13UserSpaceRuntimeManagedSource.InstallDirName: {},
@@ -243,6 +232,7 @@ func (m *Manager) inspectEnvironmentRoots(ctx context.Context, dataRoot, platfor
 		"python-package-cache":     {},
 		"accelerator-dependencies": {},
 		"media-codec":              {},
+		"espeak-ng":                {},
 	})...)
 	sort.Slice(results, func(i, j int) bool {
 		return results[i].Kind+"|"+results[i].Reference+"|"+results[i].Locator < results[j].Kind+"|"+results[j].Reference+"|"+results[j].Locator
@@ -263,10 +253,10 @@ func (m *Manager) checkSyncEngineRelease(entry *RegistryEntry) (retired bool, er
 		if err != nil {
 			return retired, err
 		}
-		return retired, verifyLlamaRegistryEntryWithCache(&m.llamaBundleCache, entry, name)
+		return retired, verifyLlamaRegistryEntryStrict(&m.llamaBundleCache, entry, name)
 	case EngineAudioCPP:
 		if entry.Version == AudioCppPackageVersion {
-			_, err := m.audioCppStatusFromRegistryEntry(entry)
+			_, err := m.audioCppStatusFromRegistryEntryStrict(entry)
 			return false, err
 		}
 		identity, err := AudioCppPackageForPlatform(entry.Platform)
@@ -298,7 +288,7 @@ func (m *Manager) checkSyncEngineRelease(entry *RegistryEntry) (retired bool, er
 			return entry.Version != ONNXRuntimePackageVersion, err
 		}
 		if entry.Version == ONNXRuntimePackageVersion {
-			_, err := m.onnxRuntimeStatusFromRegistryEntry(entry)
+			_, err := m.onnxRuntimeStatusFromRegistryEntryStrict(entry)
 			return false, err
 		}
 		identity, err := ONNXRuntimePackageForPlatform(entry.Platform)

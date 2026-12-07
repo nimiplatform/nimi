@@ -73,14 +73,14 @@ func (h *MusicExecutionHost) runNativeBasicPitchProcess(ctx context.Context, pla
 		return localexecution.MusicResult{}, err
 	}
 	facts, err := audiomedia.InspectCanonical(ctx, plan.TranscriptionSourcePath())
-	info, r := plan.TranscriptionSourceInfo(), plan.TranscriptionRequest().GetSourceAudio().GetRange()
+	info, r := plan.TranscriptionSourceInfo(), capabilitydriver.MusicTranscribeSourceInput(plan.TranscriptionRequest()).GetAttributes().GetAudioRange()
 	if err != nil || facts.SampleRateHz != info.GetSampleRateHz() || uint32(facts.Channels) != info.GetChannels() || facts.FrameCount != r.GetEndFrame()-r.GetStartFrame() {
 		return localexecution.MusicResult{}, executionFailure(localexecution.FailureContentMismatch, fmt.Errorf("Basic Pitch canonical source differs from the captured range"))
 	}
 
 	var codecProcessor *audiomedia.Processor
 	if facts.SampleRateHz != basicPitchSampleRate {
-		codecProcessor, err = verifyCapturedMediaCodecProcessor(ctx, o.MediaCodec)
+		codecProcessor, err = verifyCapturedMediaCodecProcessor(ctx, o.MediaCodec, h.mediaCodecCache)
 		if err != nil {
 			if ctx.Err() != nil {
 				return localexecution.MusicResult{}, musicContextFailure(ctx.Err())

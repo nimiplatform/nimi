@@ -21,6 +21,32 @@ const (
 
 type Qwen3ASRAlignedDriver struct{ Qwen3ASRTransformersDriver }
 
+var (
+	_ RecipeCatalogDriver        = Qwen3ASRAlignedDriver{}
+	_ CapabilityProfileProjector = Qwen3ASRAlignedDriver{}
+)
+
+func (Qwen3ASRAlignedDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != AudioTranscribeContract {
+		return nil
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           Qwen3ASRAlignedRecipeID,
+		RecipeRevision:     "1",
+		Title:              "Qwen3 ASR with word alignment",
+		CapabilityContract: AudioTranscribeContract,
+		Identity:           identity,
+		SlotDisplayLabels: map[string]string{
+			Qwen3ASRModelRequirementID:   "Speech recognition model",
+			Qwen3ASRAlignerRequirementID: "Forced alignment model",
+		},
+	}}
+}
+
+func (Qwen3ASRAlignedDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	return projectQwen3ASRProfile(ctx, Qwen3ASRAlignedRecipeID, true, Qwen3ASRModelRequirementID, Qwen3ASRAlignerRequirementID)
+}
+
 func (Qwen3ASRAlignedDriver) ImplementationSupportedFeatures(recipeID string) ([]string, runtimev1.LocalCapabilityReason) {
 	if recipeID != Qwen3ASRAlignedRecipeID {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
@@ -28,7 +54,7 @@ func (Qwen3ASRAlignedDriver) ImplementationSupportedFeatures(recipeID string) ([
 	return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func (Qwen3ASRAlignedDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (Qwen3ASRAlignedDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	main, reason := interpretQwen3Speech(input, Qwen3ASRModelRequirementID, "stt", "stt_transformers_model", "Speech recognition model")
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		return nil, reason
@@ -37,11 +63,11 @@ func (Qwen3ASRAlignedDriver) Interpret(input InterpretInput) ([]*runtimev1.Local
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
 		return nil, reason
 	}
-	aligner[0].Role = runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION
+	aligner[0].Role = LocalCapabilityRequirementRoleCompanion
 	return append(main, aligner...), reason
 }
 
-func (driver Qwen3ASRAlignedDriver) ProjectRecipe(recipeID string, options *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver Qwen3ASRAlignedDriver) ProjectRecipe(recipeID string, options *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if recipeID != Qwen3ASRAlignedRecipeID {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
@@ -70,7 +96,7 @@ func (driver Qwen3ASRAlignedDriver) ProjectModelAssetBinding(input ModelAssetBin
 	return projectQwen3SpeechModelAsset(input, id, alignedASRKind(id), alignedASRRole(id), driver.ValidateBinding)
 }
 
-func (Qwen3ASRAlignedDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (Qwen3ASRAlignedDriver) ValidateBinding(requirement *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	id := requirement.GetRequirementId()
 	if alignedASRRole(id) == "" {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
@@ -78,7 +104,7 @@ func (Qwen3ASRAlignedDriver) ValidateBinding(requirement *runtimev1.LocalCapabil
 	return validateQwen3SpeechBinding(requirement, binding, asset, id, alignedASRKind(id), alignedASRRole(id))
 }
 
-func (driver Qwen3ASRAlignedDriver) ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (driver Qwen3ASRAlignedDriver) ValidateCombination(requirements []*LocalCapabilityRequirement, bindings []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if len(requirements) != 2 || len(bindings) != 2 || len(assets) != 2 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_REQUIRED_BINDING_MISSING
 	}
@@ -89,7 +115,7 @@ func (driver Qwen3ASRAlignedDriver) ValidateCombination(requirements []*runtimev
 			return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 		}
 		seen[id] = true
-		var binding *runtimev1.ModelAssetExactBinding
+		var binding *ModelAssetExactBinding
 		for _, candidate := range bindings {
 			if candidate.GetRequirementId() == id {
 				if binding != nil {

@@ -9,11 +9,15 @@ import (
 )
 
 func checkSyncMediaCodec(ctx context.Context, dataRoot, depsScope string, spec mediaCodecSpec, verifyRuns func(context.Context, string, string) error) ManagedEnvironmentCheckResult {
+	return checkSyncMediaCodecWithCache(ctx, dataRoot, depsScope, spec, verifyRuns, nil)
+}
+
+func checkSyncMediaCodecWithCache(ctx context.Context, dataRoot, depsScope string, spec mediaCodecSpec, verifyRuns func(context.Context, string, string) error, cache *mediaCodecHotCache) ManagedEnvironmentCheckResult {
 	locator := filepath.ToSlash(filepath.Join(depsScope, "media-codec", spec.directory))
 	root := filepath.Join(dataRoot, filepath.FromSlash(locator))
 	result := ManagedEnvironmentCheckResult{Kind: "media_codec", Reference: MediaCodecDependencyID + "/" + spec.version, Locator: locator,
 		Status: "unavailable", Reason: "MEDIA_CODEC_OWNER_MATERIAL_UNAVAILABLE"}
-	status, err := mediaCodecStatus(root, spec)
+	status, err := mediaCodecStatus(root, spec, cache)
 	if err == nil && verifyRuns == nil {
 		result.Reason = "MEDIA_CODEC_PRIVATE_PREPARATION_REQUIRED"
 		return result
@@ -24,6 +28,23 @@ func checkSyncMediaCodec(ctx context.Context, dataRoot, depsScope string, spec m
 	if err == nil {
 		result.Reason = "MEDIA_CODEC_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED"
 		result.MediaCodec = &status
+	}
+	return result
+}
+
+func checkSyncESpeakNG(dataRoot, depsScope string) ManagedEnvironmentCheckResult {
+	locator := filepath.ToSlash(filepath.Join(depsScope, "espeak-ng", ESpeakNGDependencyVersion))
+	root := filepath.Join(dataRoot, filepath.FromSlash(locator))
+	result := ManagedEnvironmentCheckResult{
+		Kind:      "espeak_ng",
+		Reference: ESpeakNGDependencyID + "/" + ESpeakNGDependencyVersion,
+		Locator:   locator,
+		Status:    "unavailable",
+		Reason:    "ESPEAK_NG_OWNER_MATERIAL_UNAVAILABLE",
+	}
+	if status, err := espeakNGStatus(root); err == nil {
+		result.Reason = "ESPEAK_NG_OWNER_MATERIAL_VERIFIED_SELECTION_REQUIRED"
+		result.ESpeakNG = &status
 	}
 	return result
 }
@@ -46,7 +67,7 @@ func checkSyncManagedImagePackage(dataRoot, baseScope string, spec managedImageB
 }
 
 // @nimi-authority: rule.nimi.runtime.local-compute.r077
-func checkSyncFixedDependencies(ctx context.Context, dataRoot, baseScope, depsScope string, execute bool) []ManagedEnvironmentCheckResult {
+func checkSyncFixedDependencies(ctx context.Context, dataRoot, baseScope, depsScope string, execute bool, mediaCodecCache *mediaCodecHotCache) []ManagedEnvironmentCheckResult {
 	var results []ManagedEnvironmentCheckResult
 	codecRoot := filepath.Join(dataRoot, depsScope, "media-codec")
 	knownCodecs := map[string]struct{}{}
@@ -57,10 +78,19 @@ func checkSyncFixedDependencies(ctx context.Context, dataRoot, baseScope, depsSc
 			if !execute {
 				probe = nil
 			}
-			results = append(results, checkSyncMediaCodec(ctx, dataRoot, depsScope, spec, probe))
+			results = append(results, checkSyncMediaCodecWithCache(ctx, dataRoot, depsScope, spec, probe, mediaCodecCache))
 		}
 	}
 	results = append(results, unclaimedManagedRootEntries(codecRoot, filepath.ToSlash(filepath.Join(depsScope, "media-codec")), knownCodecs)...)
+	espeakRoot := filepath.Join(dataRoot, depsScope, "espeak-ng")
+	knownESpeak := map[string]struct{}{}
+	if currentGOOS() == "windows" && currentGOARCH() == "amd64" {
+		knownESpeak[ESpeakNGDependencyVersion] = struct{}{}
+		if _, err := os.Lstat(filepath.Join(espeakRoot, ESpeakNGDependencyVersion)); !os.IsNotExist(err) {
+			results = append(results, checkSyncESpeakNG(dataRoot, depsScope))
+		}
+	}
+	results = append(results, unclaimedManagedRootEntries(espeakRoot, filepath.ToSlash(filepath.Join(depsScope, "espeak-ng")), knownESpeak)...)
 	imageRoot := filepath.Join(dataRoot, baseScope, "managed-image-backends")
 	knownPackages := map[string]struct{}{}
 	if spec, ok := resolveManagedImageBackendPackageSpecForCurrentHost("stablediffusion-ggml"); ok && spec.Supported && spec.PackageFormat == managedImageBackendPackageFormatDirectArchive && spec.LaunchMode == managedImageBackendLaunchModeRuntimeWrapper {

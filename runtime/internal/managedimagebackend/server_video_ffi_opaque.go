@@ -144,7 +144,7 @@ func (e *opaqueVideoEngine) Load(model VideoModelRequest) (bool, error) {
 		return false, err
 	}
 	encoderKey := "llm_path"
-	if model.RecipeID == "wan22-ti2v-5b" {
+	if isSilentFirstFrameConditioning(model.ConditioningMode) {
 		encoderKey = "t5xxl_path"
 	}
 	paths := map[string]string{"diffusion_model_path": model.DiffusionPath, encoderKey: model.EncoderPath, "vae_path": model.VideoVAEPath}
@@ -235,8 +235,8 @@ func (e *opaqueVideoEngine) Generate(ctx context.Context, request VideoGenerateR
 		return VideoCandidate{}, videoError(VideoErrorLoad, fmt.Errorf("stable-diffusion video context is not loaded"))
 	}
 	model := e.model
-	wan := model.RecipeID == "wan22-ti2v-5b"
-	if request.AudioRequired == wan || (model.ConditioningMode == "ref2va-image" || model.ConditioningMode == "wan22-first-image") != (len(request.ReferenceImage) > 0) {
+	silent := isSilentFirstFrameConditioning(model.ConditioningMode)
+	if request.AudioRequired == silent || (model.ConditioningMode == "ref2va-image" || model.ConditioningMode == "wan22-first-image") != (len(request.ReferenceImage) > 0) {
 		return VideoCandidate{}, videoError(VideoErrorInference, fmt.Errorf("video conditioning payload does not match loaded route"))
 	}
 
@@ -252,7 +252,7 @@ func (e *opaqueVideoEngine) Generate(ctx context.Context, request VideoGenerateR
 		return VideoCandidate{}, err
 	}
 	if len(request.ReferenceImage) > 0 {
-		if err := api.setReferenceImage(opts, request.ReferenceImage, wan); err != nil {
+		if err := api.setReferenceImage(opts, request.ReferenceImage, silent); err != nil {
 			return VideoCandidate{}, err
 		}
 	}
@@ -328,7 +328,7 @@ func (api *sdVideoAPI) configureVideo(opts uintptr, model VideoModelRequest, req
 			return api.failure(VideoErrorInference, "set "+key, status)
 		}
 	}
-	if model.RecipeID == "hyperflow-h3-flash" {
+	if model.RecipeID == hyperFlowH3VideoRecipeID {
 		sigmas := hyperFlowVideoSigmas()
 		if status := api.setFloats(opts, "sample.sigmas", &sigmas[0], uintptr(len(sigmas))); status != 0 {
 			return api.failure(VideoErrorInference, "set HyperFlow sigmas", status)

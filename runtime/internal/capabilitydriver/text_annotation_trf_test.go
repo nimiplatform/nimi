@@ -17,7 +17,7 @@ import (
 
 func transformerBindingFixture(t *testing.T, language, name string) ModelAssetBindingInput {
 	t.Helper()
-	raw, err := runtimecatalog.DefaultProvidersFS.ReadFile("providers/local.yaml")
+	raw, err := runtimecatalog.LocalOffersFS.ReadFile("local/offers.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func transformerBindingFixture(t *testing.T, language, name string) ModelAssetBi
 			files = append(files, fact)
 		}
 		return ModelAssetBindingInput{RecipeID: recipe, Requirement: requirements[0], Entry: entry, Files: files,
-			Binding: &runtimev1.ModelAssetExactBinding{RequirementId: SpacyModelSlot, ModelAssetId: modelID, VerifiedContentId: "sha256:" + hex.EncodeToString(hasher.Sum(nil)), EntrySha256: strings.TrimPrefix(variant.Hashes["config.cfg"], "sha256:")}}
+			Binding: &ModelAssetExactBinding{RequirementId: SpacyModelSlot, ModelAssetId: modelID, VerifiedContentId: "sha256:" + hex.EncodeToString(hasher.Sum(nil)), EntrySha256: strings.TrimPrefix(variant.Hashes["config.cfg"], "sha256:")}}
 	}
 	t.Fatalf("catalog model %q missing", modelID)
 	return ModelAssetBindingInput{}
@@ -166,5 +166,65 @@ func TestCuratedTransformerPlansRetainTheCapturedLanguageAndCPUProfile(t *testin
 		if _, err := (SpacyTrfDriver{}).PlanTextAnnotationInvocation(input); err == nil {
 			t.Fatal("request language selected another pipeline")
 		}
+	}
+}
+
+func TestSpacyTrfAcceptsNonLockedDigestAndValidatesConfigStructure(t *testing.T) {
+	driver := SpacyTrfDriver{}
+	input := transformerBindingFixture(t, "en", "core_web_trf")
+	// Replace sample content ID and config SHA with arbitrary digests and add a benign comment + 3.8.1 version.
+	input.Binding = &ModelAssetExactBinding{
+		RequirementId:     SpacyModelSlot,
+		ModelAssetId:      "custom-trf-en",
+		VerifiedContentId: "sha256:" + strings.Repeat("1", 64),
+		EntrySha256:       strings.Repeat("2", 64),
+	}
+	input.Files = append([]ModelAssetFileFact(nil), input.Files...)
+	for i := range input.Files {
+		if input.Files[i].RelativePath == "config.cfg" {
+			updated := append([]byte("# benign header comment\n"), input.Files[i].FormatProbe...)
+			input.Files[i].FormatProbe = updated
+			input.Files[i].SizeBytes = int64(len(updated))
+			input.Entry = input.Files[i]
+		}
+		if input.Files[i].RelativePath == "meta.json" {
+			meta := []byte(`{"lang":"en","name":"core_web_trf","version":"3.8.1"}`)
+			input.Files[i].FormatProbe = meta
+			input.Files[i].SizeBytes = int64(len(meta))
+		}
+	}
+	if _, reason := driver.ProjectModelAssetBinding(input); reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
+		t.Fatalf("non-locked curated transformer with valid config.cfg rejected: %v", reason)
+	}
+	// Structural violations in config.cfg must still fail closed.
+	for name, replace := range map[string]func(string) string{
+		"wrong_factory": func(s string) string {
+			return strings.Replace(s, `factory = "curated_transformer"`, `factory = "tok2vec"`, 1)
+		},
+		"wrong_arch": func(s string) string {
+			return strings.Replace(s, `spacy-curated-transformers.RobertaTransformer.v1`, `spacy.Tok2Vec.v2`, 1)
+		},
+		"missing_ner": func(s string) string {
+			return strings.Replace(s, `"ner"`, `"sentencizer"`, 1)
+		},
+		"wrong_lang": func(s string) string {
+			return strings.Replace(s, `lang = "en"`, `lang = "fr"`, 1)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bad := input
+			bad.Files = append([]ModelAssetFileFact(nil), input.Files...)
+			for i := range bad.Files {
+				if bad.Files[i].RelativePath == "config.cfg" {
+					mutated := []byte(replace(string(bad.Files[i].FormatProbe)))
+					bad.Files[i].FormatProbe = mutated
+					bad.Files[i].SizeBytes = int64(len(mutated))
+					bad.Entry = bad.Files[i]
+				}
+			}
+			if _, reason := driver.ProjectModelAssetBinding(bad); reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE {
+				t.Fatalf("structurally invalid config.cfg (%s) accepted: %v", name, reason)
+			}
+		})
 	}
 }

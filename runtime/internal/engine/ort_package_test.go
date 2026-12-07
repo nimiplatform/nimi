@@ -216,3 +216,72 @@ func TestONNXRuntimeRegistryCheckSyncAndAdapterVerification(t *testing.T) {
 		t.Fatalf("CheckSyncManagedEnvironment did not report onnxruntime package: %+v", results)
 	}
 }
+
+func TestONNXRuntimeHotPathReusesVerifiedFileProofsAndFailsOnTamper(t *testing.T) {
+	platform := runtime.GOOS + "/" + runtime.GOARCH
+	identity, err := ONNXRuntimePackageForPlatform(platform)
+	if err != nil {
+		t.Skipf("ONNX Runtime unsupported on %s", platform)
+	}
+	root := t.TempDir()
+	digests := make(map[string]string, len(identity.AdmittedFiles))
+	for _, name := range identity.AdmittedFiles {
+		p := filepath.Join(root, name)
+		if err := os.WriteFile(p, []byte("ort-fixture:"+name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		h, err := sha256File(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		digests[name] = h
+	}
+	identity.ExpectedFileSHA256 = digests
+	identities, _, err := onnxRuntimePackageIdentities(root, identity, digests)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := &RegistryEntry{
+		Engine:                EngineONNXRuntime,
+		Version:               ONNXRuntimePackageVersion,
+		BinaryPath:            filepath.Join(root, identity.LibraryName),
+		SHA256:                identity.ArchiveSHA256,
+		BinarySHA256:          digests[identity.LibraryName],
+		PackageFileSHA256:     digests,
+		PackageFileIdentities: identities,
+		Platform:              identity.Platform,
+		AssetName:             identity.AssetName,
+		AcceleratorPlane:      identity.AcceleratorPlane,
+	}
+
+	var hashes int
+	var cache verifiedFileProofCache
+	cache.hashFile = func(_ context.Context, path string) (string, error) {
+		hashes++
+		return sha256File(path)
+	}
+
+	if _, err := verifyONNXRuntimeRecordedFilesWithProofs(entry, identity, &cache, false); err != nil {
+		t.Fatalf("persisted identity ORT verification failed: %v", err)
+	}
+	if hashes != 0 {
+		t.Fatalf("persisted identity ORT hot check hashed %d files, want 0", hashes)
+	}
+	if _, err := verifyONNXRuntimeRecordedFilesWithProofs(entry, identity, &cache, false); err != nil {
+		t.Fatalf("warm cache ORT verification failed: %v", err)
+	}
+	if hashes != 0 {
+		t.Fatalf("warm cache ORT hot check hashed %d files, want 0", hashes)
+	}
+
+	// Tampering an admitted file must trigger re-hash and fail closed.
+	if err := os.WriteFile(filepath.Join(root, identity.LibraryName), []byte("tampered-ort-library-bytes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := verifyONNXRuntimeRecordedFilesWithProofs(entry, identity, &cache, false); err == nil || !strings.Contains(err.Error(), "SHA-256") {
+		t.Fatalf("tampered ORT library verification = %v, want SHA-256 mismatch", err)
+	}
+	if hashes == 0 {
+		t.Fatal("tampered ORT library did not trigger full SHA-256 re-verification")
+	}
+}

@@ -37,13 +37,13 @@ func TestStableDiffusionInterpretTxt2ImgProjectsRequiredFamilyComposition(t *tes
 		if requirement.GetResourceKind() == inputImageFeature {
 			t.Fatalf("txt2img projected an input.image resource: %#v", requirements)
 		}
-		if requirement.GetPolicy() != runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE || requirement.GetPreferredVerifiedContentId() != "" {
+		if requirement.GetPolicy() != LocalCapabilityRequirementPolicySubstitutable || requirement.GetPreferredVerifiedContentId() != "" {
 			t.Fatalf("image requirement projected asset-selection intent: %#v", requirement)
 		}
 	}
-	if requirements[0].GetRole() != runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN ||
-		requirements[1].GetRole() != runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION ||
-		requirements[2].GetRole() != runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION {
+	if requirements[0].GetRole() != LocalCapabilityRequirementRoleMain ||
+		requirements[1].GetRole() != LocalCapabilityRequirementRoleCompanion ||
+		requirements[2].GetRole() != LocalCapabilityRequirementRoleCompanion {
 		t.Fatalf("roles = %#v", requirements)
 	}
 	if requirements[1].GetResourceKind() != "auxiliary" || requirements[2].GetResourceKind() != "vae" {
@@ -62,7 +62,7 @@ func TestStableDiffusionProjectsTextEncoderFromBoundedGGUFMetadata(t *testing.T)
 	projection, reason := projectLlamaBindingForTest(driver, ModelAssetBindingInput{
 		RecipeID:    "z-image",
 		Requirement: requirements[1],
-		Binding: &runtimev1.ModelAssetExactBinding{
+		Binding: &ModelAssetExactBinding{
 			RequirementId: requirements[1].GetRequirementId(), ModelAssetId: "model/text-encoder",
 			VerifiedContentId: "sha256:" + contentDigest, EntrySha256: entryDigest,
 		},
@@ -128,17 +128,17 @@ func TestStableDiffusionValidateCombinationRejectsRetiredLoRARequirementTail(t *
 	if reason != success {
 		t.Fatalf("Interpret: %v", reason)
 	}
-	requirements = append(requirements, &runtimev1.LocalCapabilityRequirement{
+	requirements = append(requirements, &LocalCapabilityRequirement{
 		RequirementId:     "companion.lora.1",
-		Role:              runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION,
+		Role:              LocalCapabilityRequirementRoleCompanion,
 		ResourceKind:      "lora",
-		Policy:            runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE,
+		Policy:            LocalCapabilityRequirementPolicySubstitutable,
 		OccurrenceOrdinal: 1,
 		DisplayLabel:      "Retired LoRA",
 	})
 	reason = (StableDiffusionImageDriver{}).ValidateCombination(
 		requirements,
-		make([]*runtimev1.ModelAssetExactBinding, len(requirements)),
+		make([]*ModelAssetExactBinding, len(requirements)),
 		make([]ModelAssetDescriptor, len(requirements)),
 	)
 	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE {
@@ -331,7 +331,7 @@ func TestStableDiffusionQwenRecipesProjectSubstitutableModelContractSlots(t *tes
 				t.Fatalf("ProjectRecipe = %v %#v", reason, requirements)
 			}
 			for _, requirement := range requirements {
-				if requirement.GetPolicy() != runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE ||
+				if requirement.GetPolicy() != LocalCapabilityRequirementPolicySubstitutable ||
 					requirement.GetPreferredVerifiedContentId() != "" {
 					t.Fatalf("catalog recommendation leaked into Driver admission: %#v", requirement)
 				}
@@ -522,18 +522,15 @@ func TestStableDiffusionPlanOwnsResponseFormatAdmission(t *testing.T) {
 	}
 	driver := StableDiffusionImageDriver{}
 
-	for _, responseFormat := range []string{"", "b64_json", "base64", "url", "B64_JSON"} {
-		if _, err := driver.PlanImageInvocation(ImageInvocationInput{
-			RecipeID:       "z-image",
-			PortableConfig: portable,
-			ExactBindings:  bindings,
-			Request: &runtimev1.ImageGenerateScenarioSpec{
-				Prompt:         "image",
-				ResponseFormat: responseFormat,
-			},
-		}); err != nil {
-			t.Fatalf("supported response format %q: %v", responseFormat, err)
-		}
+	if _, err := driver.PlanImageInvocation(ImageInvocationInput{
+		RecipeID:       "z-image",
+		PortableConfig: portable,
+		ExactBindings:  bindings,
+		Request: &runtimev1.ImageGenerateScenarioSpec{
+			Prompt: "image",
+		},
+	}); err != nil {
+		t.Fatalf("basic image invocation: %v", err)
 	}
 
 	_, err := driver.PlanImageInvocation(ImageInvocationInput{
@@ -541,13 +538,40 @@ func TestStableDiffusionPlanOwnsResponseFormatAdmission(t *testing.T) {
 		PortableConfig: portable,
 		ExactBindings:  bindings,
 		Request: &runtimev1.ImageGenerateScenarioSpec{
-			Prompt:         "image",
-			ResponseFormat: "binary",
+			Prompt:       "image",
+			OutputFormat: "binary",
 		},
 	})
 	var invocationErr *InvocationError
-	if !errors.As(err, &invocationErr) || invocationErr.Kind != InvocationFailureInvalidOption {
-		t.Fatalf("unsupported response format error=%v kind=%v", err, invocationErr)
+	if !errors.As(err, &invocationErr) || invocationErr.Kind != InvocationFailureUnsupported {
+		t.Fatalf("unsupported output format error=%v kind=%v", err, invocationErr)
+	}
+}
+
+func TestStableDiffusionQwenImageEditReferenceMinItemsZeroWhenSourceAllowed(t *testing.T) {
+	profile, _, reason := (StableDiffusionImageDriver{}).ProjectCapabilityProfile(ProfileContext{
+		CapabilityContract: StableDiffusionCapabilityContract,
+		RecipeID:           StableDiffusionQwenImageEditRecipeID,
+		PlatformTuple:      "windows/amd64",
+	})
+	if reason != success || profile == nil {
+		t.Fatalf("qwen-image-edit profile failed: profile=%+v reason=%v", profile, reason)
+	}
+	var refRole, srcRole *MediaRoleCapabilitySpec
+	for i := range profile.InputRoles {
+		r := &profile.InputRoles[i]
+		switch r.Role {
+		case MediaInputRoleReference:
+			refRole = r
+		case MediaInputRoleSource:
+			srcRole = r
+		}
+	}
+	if refRole == nil || srcRole == nil {
+		t.Fatalf("expected both REFERENCE and SOURCE roles on qwen-image-edit, got %+v", profile.InputRoles)
+	}
+	if refRole.MinItems != 0 {
+		t.Fatalf("qwen-image-edit REFERENCE min_items = %d, want 0 (SOURCE alone is valid)", refRole.MinItems)
 	}
 }
 
@@ -755,66 +779,289 @@ func TestStableDiffusionRecipesOwnImageInputSemantics(t *testing.T) {
 		"modelFamily": "qwen-image", "recipeId": "qwen-image-edit-2511",
 	})
 	driver := StableDiffusionImageDriver{}
+
+	// Legitimate negative cases: missing required source, raw unresolved mask/reference
+	// identifiers bypassing L1 custody, or invalid edit parameters.
 	for _, test := range []struct {
-		name     string
-		portable *structpb.Struct
-		features []string
-		inputs   []ImageResolvedInput
-		mask     string
-		maskID   string
-		strength *float32
-		negative string
-		n        *int32
+		name       string
+		features   []string
+		inputs     []ImageResolvedInput
+		specInputs []*runtimev1.MediaInputItem
+		strength   *float32
+		wantKind   InvocationFailureKind
 	}{
 		{
-			name: "edit missing source", portable: portable,
+			name:     "edit missing source",
 			features: []string{aicapabilities.FeatureInputImage},
+			wantKind: InvocationFailureUnsupported,
 		},
 		{
-			name: "edit multiple sources", portable: portable,
-			features: []string{aicapabilities.FeatureInputImage}, inputs: []ImageResolvedInput{
-				{Role: ImageResolvedInputRoleSource, SourceIdentity: "artifact_source_a", ImageBytes: []byte("a")},
-				{Role: ImageResolvedInputRoleSource, SourceIdentity: "artifact_source_b", ImageBytes: []byte("b")},
-			},
+			name:       "edit rejects unresolved mask path",
+			features:   []string{aicapabilities.FeatureInputImage},
+			inputs:     []ImageResolvedInput{{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_source", ImageBytes: []byte("source")}},
+			specInputs: []*runtimev1.MediaInputItem{testImageMaskURL("mask.png")},
+			wantKind:   InvocationFailureUnsupported,
 		},
 		{
-			name: "edit rejects mask", portable: portable,
-			features: []string{aicapabilities.FeatureInputImage}, inputs: []ImageResolvedInput{{Role: ImageResolvedInputRoleSource, SourceIdentity: "artifact_source", ImageBytes: []byte("source")}}, mask: "mask.png",
-		},
-		{
-			name: "edit rejects mask artifact", portable: portable,
-			features: []string{aicapabilities.FeatureInputImage}, inputs: []ImageResolvedInput{
-				{Role: ImageResolvedInputRoleSource, SourceIdentity: "artifact_source", ImageBytes: []byte("source")},
+			name:     "edit rejects unresolved mask artifact id",
+			features: []string{aicapabilities.FeatureInputImage},
+			inputs: []ImageResolvedInput{
+				{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_source", ImageBytes: []byte("source")},
 				{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask", ImageBytes: []byte("mask")},
-			}, maskID: "artifact_mask",
+			},
+			specInputs: []*runtimev1.MediaInputItem{testImageMaskArtifact("artifact_mask")},
+			wantKind:   InvocationFailureUnsupported,
 		},
 		{
-			name: "edit rejects strength", portable: portable,
-			features: []string{aicapabilities.FeatureInputImage}, inputs: []ImageResolvedInput{{Role: ImageResolvedInputRoleSource, SourceIdentity: "artifact_source", ImageBytes: []byte("source")}}, strength: testFloat32(0.5),
+			name:       "edit rejects unresolved reference artifact id",
+			features:   []string{aicapabilities.FeatureInputImage},
+			inputs:     []ImageResolvedInput{{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_source", ImageBytes: []byte("source")}},
+			specInputs: []*runtimev1.MediaInputItem{testImageArtifactRef("artifact_source")},
+			wantKind:   InvocationFailureUnsupported,
 		},
 		{
-			name: "edit rejects multiple outputs", portable: portable,
-			features: []string{aicapabilities.FeatureInputImage}, inputs: []ImageResolvedInput{{Role: ImageResolvedInputRoleSource, SourceIdentity: "artifact_source", ImageBytes: []byte("source")}}, n: testInt32(2),
+			name:     "edit rejects out-of-range strength",
+			features: []string{aicapabilities.FeatureInputImage},
+			inputs:   []ImageResolvedInput{{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_source", ImageBytes: []byte("source")}},
+			strength: testFloat32(1.5),
+			wantKind: InvocationFailureInvalidOption,
 		},
 		{
-			name: "edit rejects negative prompt", portable: portable,
-			features: []string{aicapabilities.FeatureInputImage}, inputs: []ImageResolvedInput{{Role: ImageResolvedInputRoleSource, SourceIdentity: "artifact_source", ImageBytes: []byte("source")}}, negative: "do not change the background",
+			name:     "edit rejects multiple masks",
+			features: []string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask},
+			inputs: []ImageResolvedInput{
+				{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_source", ImageBytes: []byte("source")},
+				{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask_1", ImageBytes: []byte("m1")},
+				{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask_2", ImageBytes: []byte("m2")},
+			},
+			wantKind: InvocationFailureUnsupported,
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, err := driver.PlanImageInvocation(ImageInvocationInput{
 				RecipeID:          StableDiffusionQwenImageEditRecipeID,
-				PortableConfig:    test.portable,
+				PortableConfig:    portable,
 				SupportedFeatures: test.features,
 				ExactBindings:     bindings,
-				Request:           &runtimev1.ImageGenerateScenarioSpec{Prompt: "edit", NegativePrompt: test.negative, Mask: test.mask, MaskArtifactId: test.maskID, Strength: test.strength, N: test.n},
-				Inputs:            test.inputs,
+				Request: &runtimev1.ImageGenerateScenarioSpec{
+					Prompt:   "edit",
+					Inputs:   test.specInputs,
+					Strength: test.strength,
+				},
+				Inputs: test.inputs,
 			})
 			var invocationErr *InvocationError
-			if !errors.As(err, &invocationErr) || invocationErr.Kind != InvocationFailureUnsupported {
-				t.Fatalf("recipe input error = %v", err)
+			if !errors.As(err, &invocationErr) || invocationErr.Kind != test.wantKind {
+				t.Fatalf("recipe input error = %v, want kind %s", err, test.wantKind)
 			}
 		})
+	}
+
+	// Category A evolution: ordered multi-reference (2-3+) + mask + init + strength
+	// + negative_prompt + n>1 are admitted per descriptor capability without
+	// hardcoded single-image/qwen-image-edit model bans.
+	t.Run("ordered multi-reference with mask init strength negative_prompt and batch n>1", func(t *testing.T) {
+		inputs := []ImageResolvedInput{
+			{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_portrait", ImageBytes: []byte("IMG-0-PORTRAIT")},
+			{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_garment", ImageBytes: []byte("IMG-1-GARMENT")},
+			{Role: ImageResolvedInputRoleReference, SourceIdentity: "artifact_pose", ImageBytes: []byte("IMG-2-POSE")},
+			{Role: ImageResolvedInputRoleInit, SourceIdentity: "artifact_init", ImageBytes: []byte("IMG-INIT")},
+			{Role: ImageResolvedInputRoleMask, SourceIdentity: "artifact_mask", ImageBytes: []byte("IMG-MASK")},
+		}
+		plan, err := driver.PlanImageInvocation(ImageInvocationInput{
+			RecipeID:          StableDiffusionQwenImageEditRecipeID,
+			PortableConfig:    portable,
+			SupportedFeatures: []string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask},
+			ExactBindings:     bindings,
+			Request: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt:         "compose portrait wearing garment in pose",
+				NegativePrompt: "blurry, watermark",
+				Strength:       testFloat32(0.65),
+				N:              testInt32(3),
+				Seed:           testInt64(100),
+			},
+			Inputs: inputs,
+		})
+		if err != nil {
+			t.Fatalf("multi-ref edit PlanImageInvocation failed: %v", err)
+		}
+		if err := plan.Validate(); err != nil {
+			t.Fatalf("multi-ref edit plan.Validate() failed: %v", err)
+		}
+		edit, ok := plan.RequestPlan().(StableDiffusionCPPInstructionEditRequestPlan)
+		if !ok {
+			t.Fatalf("request plan type = %T, want StableDiffusionCPPInstructionEditRequestPlan", plan.RequestPlan())
+		}
+		refs := edit.ReferenceImages()
+		if len(refs) != 3 {
+			t.Fatalf("len(ReferenceImages) = %d, want 3", len(refs))
+		}
+		wantOrder := []struct {
+			id   string
+			body string
+		}{
+			{"artifact_portrait", "IMG-0-PORTRAIT"},
+			{"artifact_garment", "IMG-1-GARMENT"},
+			{"artifact_pose", "IMG-2-POSE"},
+		}
+		for i, want := range wantOrder {
+			if refs[i].SourceIdentity != want.id || string(refs[i].ImageBytes) != want.body {
+				t.Fatalf("ref[%d] = (%q, %q), want (%q, %q)", i, refs[i].SourceIdentity, refs[i].ImageBytes, want.id, want.body)
+			}
+		}
+		initImg, hasInit := edit.InitImage()
+		if !hasInit || initImg.SourceIdentity != "artifact_init" || string(initImg.ImageBytes) != "IMG-INIT" {
+			t.Fatalf("InitImage = (%+v, %t)", initImg, hasInit)
+		}
+		maskImg, hasMask := edit.MaskImage()
+		if !hasMask || maskImg.SourceIdentity != "artifact_mask" || string(maskImg.ImageBytes) != "IMG-MASK" {
+			t.Fatalf("MaskImage = (%+v, %t)", maskImg, hasMask)
+		}
+		strength, hasStrength := edit.Strength()
+		if !hasStrength || math.Abs(strength-0.65) > 1e-6 {
+			t.Fatalf("Strength = (%v, %t), want (0.65, true)", strength, hasStrength)
+		}
+		if edit.NegativePrompt() != "blurry, watermark" || edit.ImageCount() != 3 {
+			t.Fatalf("negative=%q count=%d", edit.NegativePrompt(), edit.ImageCount())
+		}
+		// Mutating original input slices must not mutate captured plan bytes.
+		inputs[0].ImageBytes[0] = 'X'
+		refs[1].ImageBytes[0] = 'Y'
+		if string(edit.ReferenceImages()[0].ImageBytes) != "IMG-0-PORTRAIT" || string(edit.ReferenceImages()[1].ImageBytes) != "IMG-1-GARMENT" {
+			t.Fatal("mutating caller input leaked into captured multi-ref plan")
+		}
+	})
+
+	t.Run("flux3-klein supports multi-ref mask strength and n>1", func(t *testing.T) {
+		plan, err := driver.PlanImageInvocation(ImageInvocationInput{
+			RecipeID:          StableDiffusionFlux3KleinRecipeID,
+			SupportedFeatures: []string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask},
+			ExactBindings:     bindings,
+			Request: &runtimev1.ImageGenerateScenarioSpec{
+				Prompt:   "merge two scenes",
+				Strength: testFloat32(0.5),
+				N:        testInt32(2),
+			},
+			Inputs: []ImageResolvedInput{
+				{Role: ImageResolvedInputRoleReference, SourceIdentity: "ref-a", ImageBytes: []byte("A")},
+				{Role: ImageResolvedInputRoleReference, SourceIdentity: "ref-b", ImageBytes: []byte("B")},
+				{Role: ImageResolvedInputRoleMask, SourceIdentity: "mask-1", ImageBytes: []byte("M")},
+			},
+		})
+		if err != nil {
+			t.Fatalf("flux3-klein multi-ref plan failed: %v", err)
+		}
+		if err := plan.Validate(); err != nil {
+			t.Fatalf("flux3-klein multi-ref plan validate failed: %v", err)
+		}
+		if got := len(plan.RequestPlan().ReferenceImages()); got != 2 || plan.ImageCount() != 2 {
+			t.Fatalf("flux3-klein refs=%d count=%d, want 2/2", got, plan.ImageCount())
+		}
+	})
+}
+
+func TestStableDiffusionCapabilityProfileProjector(t *testing.T) {
+	var projector CapabilityProfileProjector = StableDiffusionImageDriver{}
+	verifiedMain := ProfileBindingFacts{
+		RequirementID:     StableDiffusionMainRequirementID,
+		ModelAssetID:      "asset-main",
+		VerifiedContentID: "sha256:" + strings.Repeat("a", 64),
+		EntrySHA256:       strings.Repeat("a", 64),
+	}
+
+	// 1. Qwen edit with verified main binding -> VERIFIED + REFERENCE(min=1,unbounded)/SOURCE/MASK + sdcpp.diffusion.
+	editProfile, editState, editReason := projector.ProjectCapabilityProfile(ProfileContext{
+		CapabilityContract: StableDiffusionCapabilityContract,
+		RecipeID:           StableDiffusionQwenImageEditRecipeID,
+		ConfiguredFeatures: []string{aicapabilities.FeatureInputImage, aicapabilities.FeatureInputMask},
+		PlatformTuple:      "windows/amd64",
+		Bindings:           []ProfileBindingFacts{verifiedMain},
+	})
+	if editReason != success || editState != VerificationStateVerified || editProfile == nil {
+		t.Fatalf("qwen-edit profile = (%+v, %q, %v)", editProfile, editState, editReason)
+	}
+	if err := editProfile.Validate(); err != nil {
+		t.Fatalf("qwen-edit profile.Validate(): %v", err)
+	}
+	if editProfile.WireDialect != StableDiffusionWireDialect || editProfile.ContextWindowTokens != nil {
+		t.Fatalf("dialect=%q ctx=%v", editProfile.WireDialect, editProfile.ContextWindowTokens)
+	}
+	if editProfile.Image == nil || editProfile.Image.MaxN == nil || *editProfile.Image.MaxN != 4 ||
+		!editProfile.Image.SupportsNegativePrompt || !editProfile.Image.SupportsStrength || !editProfile.Image.SupportsSeed {
+		t.Fatalf("qwen-edit image detail = %+v", editProfile.Image)
+	}
+	rolesByKey := map[MediaInputRole]MediaRoleCapabilitySpec{}
+	for _, r := range editProfile.InputRoles {
+		rolesByKey[r.Role] = r
+		if r.CarrierMode != MediaCarrierModeArtifactOnly {
+			t.Fatalf("local image role %s carrier = %q, want artifact_only", r.Role, r.CarrierMode)
+		}
+	}
+	if refRole, ok := rolesByKey[MediaInputRoleReference]; !ok || refRole.MinItems != 0 || refRole.MaxItems != nil {
+		t.Fatalf("qwen-edit REFERENCE role = %+v (ok=%t)", refRole, ok)
+	}
+	if maskRole, ok := rolesByKey[MediaInputRoleMask]; !ok || maskRole.MaxItems == nil || *maskRole.MaxItems != 1 {
+		t.Fatalf("qwen-edit MASK role = %+v (ok=%t)", maskRole, ok)
+	}
+	if _, hasControl := rolesByKey[MediaInputRoleControl]; hasControl {
+		t.Fatalf("qwen-edit unexpectedly projected CONTROL role")
+	}
+
+	// 2. Same recipe without verified main binding -> UNVERIFIED (2-state VerificationState).
+	_, unverifiedState, unverifiedReason := projector.ProjectCapabilityProfile(ProfileContext{
+		CapabilityContract: StableDiffusionCapabilityContract,
+		RecipeID:           StableDiffusionQwenImageEditRecipeID,
+		ConfiguredFeatures: []string{aicapabilities.FeatureInputImage},
+	})
+	if unverifiedReason != success || unverifiedState != VerificationStateUnverified {
+		t.Fatalf("unverified projection = (%q, %v), want (unverified, unspecified)", unverifiedState, unverifiedReason)
+	}
+
+	// 3. SDXL without ControlNet omits CONTROL; with ControlNet projects CONTROL + 8 control types.
+	sdxlNoCN, _, reason := projector.ProjectCapabilityProfile(ProfileContext{
+		CapabilityContract: StableDiffusionCapabilityContract,
+		RecipeID:           StableDiffusionSDXLRecipeID,
+		Bindings:           []ProfileBindingFacts{verifiedMain},
+	})
+	if reason != success || sdxlNoCN == nil || len(sdxlNoCN.Image.SupportedControlTypes) != 0 {
+		t.Fatalf("sdxl without ControlNet = (%+v, %v)", sdxlNoCN, reason)
+	}
+	for _, r := range sdxlNoCN.InputRoles {
+		if r.Role == MediaInputRoleControl || r.Role == MediaInputRoleReference {
+			t.Fatalf("sdxl without ControlNet projected unexpected role %s", r.Role)
+		}
+	}
+	sdxlWithCN, sdxlState, reason := projector.ProjectCapabilityProfile(ProfileContext{
+		CapabilityContract: StableDiffusionCapabilityContract,
+		RecipeID:           StableDiffusionSDXLRecipeID,
+		ConfiguredFeatures: []string{aicapabilities.FeatureInputImage},
+		Bindings: []ProfileBindingFacts{
+			verifiedMain,
+			{RequirementID: StableDiffusionControlNetRequirementID, ModelAssetID: "asset-cn"},
+		},
+	})
+	if reason != success || sdxlState != VerificationStateVerified || len(sdxlWithCN.Image.SupportedControlTypes) != 8 {
+		t.Fatalf("sdxl with ControlNet = (%+v, %q, %v)", sdxlWithCN, sdxlState, reason)
+	}
+	sawControl := false
+	for _, r := range sdxlWithCN.InputRoles {
+		if r.Role == MediaInputRoleControl && r.MaxItems != nil && *r.MaxItems == 1 {
+			sawControl = true
+		}
+	}
+	if !sawControl {
+		t.Fatalf("sdxl with ControlNet missing CONTROL role: %+v", sdxlWithCN.InputRoles)
+	}
+
+	// 4. Rejects wrong contract, unknown recipe, and unsupported host tuple.
+	if _, _, r := projector.ProjectCapabilityProfile(ProfileContext{CapabilityContract: "text.generate", RecipeID: StableDiffusionSDXLRecipeID}); r != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED {
+		t.Fatalf("wrong contract reason = %v", r)
+	}
+	if _, _, r := projector.ProjectCapabilityProfile(ProfileContext{CapabilityContract: StableDiffusionCapabilityContract, RecipeID: "nonexistent"}); r != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED {
+		t.Fatalf("unknown recipe reason = %v", r)
+	}
+	if _, _, r := projector.ProjectCapabilityProfile(ProfileContext{CapabilityContract: StableDiffusionCapabilityContract, RecipeID: StableDiffusionFlux3KleinRecipeID, PlatformTuple: "darwin/arm64"}); r != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED {
+		t.Fatalf("unsupported host reason = %v", r)
 	}
 }
 

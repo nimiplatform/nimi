@@ -300,7 +300,8 @@ func runAudioCppSpeechSynthesisCLIProcessWithProofs(ctx context.Context, plan ca
 	case *capabilitydriver.Qwen3TTSAudioCppInvocationPlan:
 		return runQwen3TTSAudioCppCLIProcessWithProofs(ctx, exact, proofs)
 	case *capabilitydriver.AudioCppTTSSynthesizePlan:
-		if err := validateAudioCppTTSSynthesizePlan(exact); err != nil {
+		_, usesCUDA, err := validateAudioCppTTSSynthesizePlanWithPackage(exact)
+		if err != nil {
 			return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureContentMismatch, err)
 		}
 		if referencePath := exact.ReferenceWAVPath(); referencePath != "" {
@@ -316,7 +317,7 @@ func runAudioCppSpeechSynthesisCLIProcessWithProofs(ctx context.Context, plan ca
 			}
 			defer cleanupAudioCppStaging(referencePath, referencePath+".tmp")
 		}
-		outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: exact.AudioCppExecutablePath(), workingDir: exact.AudioCppRoot(), cuda13Root: exact.CUDA13Root(), args: exact.CLIArgs(), stagingOutputPath: exact.StagingWAVPath(), modelBindings: exact.ModelFiles(), fileProofs: proofs})
+		outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: exact.AudioCppExecutablePath(), workingDir: exact.AudioCppRoot(), cuda13Root: exact.CUDA13Root(), noCUDA: !usesCUDA, args: exact.CLIArgs(), stagingOutputPath: exact.StagingWAVPath(), modelBindings: exact.ModelFiles(), fileProofs: proofs})
 		if err != nil {
 			return localexecution.SpeechSynthesisResult{}, err
 		}
@@ -335,7 +336,8 @@ func runAudioCppSpeechTranscriptionCLIProcessWithProofs(ctx context.Context, pla
 	if !ok {
 		return localexecution.SpeechTranscriptionResult{}, executionFailure(localexecution.FailureLoad, fmt.Errorf("audio.cpp speech transcription plan is unavailable"))
 	}
-	if err := validateAudioCppASRTranscribePlan(exact); err != nil {
+	_, usesCUDA, err := validateAudioCppASRTranscribePlanWithPackage(exact)
+	if err != nil {
 		return localexecution.SpeechTranscriptionResult{}, executionFailure(localexecution.FailureContentMismatch, err)
 	}
 	audioPath, textPath := exact.StagingAudioPath(), exact.StagingTextOutPath()
@@ -350,7 +352,7 @@ func runAudioCppSpeechTranscriptionCLIProcessWithProofs(ctx context.Context, pla
 		return localexecution.SpeechTranscriptionResult{}, executionFailure(localexecution.FailureLoad, fmt.Errorf("write audio.cpp ASR staging input"))
 	}
 	defer cleanupAudioCppStaging(audioPath, audioPath+".tmp")
-	outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: exact.AudioCppExecutablePath(), workingDir: exact.AudioCppRoot(), cuda13Root: exact.CUDA13Root(), args: exact.CLIArgs(), stagingOutputPath: textPath, modelBindings: exact.ModelFiles(), fileProofs: proofs})
+	outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: exact.AudioCppExecutablePath(), workingDir: exact.AudioCppRoot(), cuda13Root: exact.CUDA13Root(), noCUDA: !usesCUDA, args: exact.CLIArgs(), stagingOutputPath: textPath, modelBindings: exact.ModelFiles(), fileProofs: proofs})
 	if err != nil {
 		return localexecution.SpeechTranscriptionResult{}, err
 	}
@@ -374,11 +376,12 @@ func runQwen3TTSAudioCppCLIProcess(ctx context.Context, plan *capabilitydriver.Q
 }
 
 func runQwen3TTSAudioCppCLIProcessWithProofs(ctx context.Context, plan *capabilitydriver.Qwen3TTSAudioCppInvocationPlan, proofs *verifiedFileProofCache) (localexecution.SpeechSynthesisResult, error) {
-	if err := validateQwen3TTSAudioCppPlan(plan); err != nil {
+	backend, usesCUDA, err := validateQwen3TTSAudioCppPlanWithPackage(plan)
+	if err != nil {
 		return localexecution.SpeechSynthesisResult{}, executionFailure(localexecution.FailureContentMismatch, err)
 	}
-	args := qwen3TTSAudioCppCLIArgs(plan)
-	outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: plan.AudioCppExecutablePath(), workingDir: plan.AudioCppRoot(), cuda13Root: plan.CUDA13Root(), args: args, stagingOutputPath: plan.StagingWAVPath(), modelBindings: plan.ModelFiles(), fileProofs: proofs})
+	args := qwen3TTSAudioCppCLIArgsWithBackend(plan, backend)
+	outcome, err := runAudioCppProcess(ctx, audioCppProcessSpec{executablePath: plan.AudioCppExecutablePath(), workingDir: plan.AudioCppRoot(), cuda13Root: plan.CUDA13Root(), noCUDA: !usesCUDA, args: args, stagingOutputPath: plan.StagingWAVPath(), modelBindings: plan.ModelFiles(), fileProofs: proofs})
 	if err != nil {
 		return localexecution.SpeechSynthesisResult{}, err
 	}
@@ -386,8 +389,24 @@ func runQwen3TTSAudioCppCLIProcessWithProofs(ctx context.Context, plan *capabili
 }
 
 func qwen3TTSAudioCppCLIArgs(plan *capabilitydriver.Qwen3TTSAudioCppInvocationPlan) []string {
+	backend, _, err := validateAudioCppSpeechPackage(
+		plan.AudioCppPackageID(),
+		plan.AudioCppSelectedSourceRecordID(),
+		plan.AudioCppRoot(),
+		plan.AudioCppExecutablePath(),
+		plan.CUDA13DependencyID(),
+		plan.CUDA13SelectedSourceRecordID(),
+		plan.CUDA13Root(),
+	)
+	if err != nil || backend == "" {
+		backend = "cpu"
+	}
+	return qwen3TTSAudioCppCLIArgsWithBackend(plan, backend)
+}
+
+func qwen3TTSAudioCppCLIArgsWithBackend(plan *capabilitydriver.Qwen3TTSAudioCppInvocationPlan, backend string) []string {
 	doSample, temperature, topK, topP, repetition := plan.Sampling()
-	args := []string{"--task", "tts", "--family", "qwen3_tts", "--model", plan.ModelPath(), "--backend", "cuda", "--session-option", "qwen3_tts.mem_saver=" + strconv.FormatBool(plan.MemorySaver()), "--text", plan.Text(), "--speaker", plan.Speaker()}
+	args := []string{"--task", "tts", "--family", "qwen3_tts", "--model", plan.ModelPath(), "--backend", backend, "--session-option", "qwen3_tts.mem_saver=" + strconv.FormatBool(plan.MemorySaver()), "--text", plan.Text(), "--speaker", plan.Speaker()}
 	if plan.CLILanguage() != "" {
 		args = append(args, "--language", plan.CLILanguage())
 	}
@@ -395,28 +414,112 @@ func qwen3TTSAudioCppCLIArgs(plan *capabilitydriver.Qwen3TTSAudioCppInvocationPl
 	return args
 }
 
-func validateQwen3TTSAudioCppPlan(plan *capabilitydriver.Qwen3TTSAudioCppInvocationPlan) error {
-	if plan == nil || plan.ProcessKey() == "" || plan.DriverID() != capabilitydriver.Qwen3TTSAudioCppDriverID || plan.AudioCppPackageID() != capabilitydriver.AudioCppWindowsCUDA13PackageID || plan.CUDA13DependencyID() != capabilitydriver.AudioCppCUDA13RuntimeDependencyID || plan.AudioCppSelectedSourceRecordID() == "" || plan.CUDA13SelectedSourceRecordID() == "" || !filepath.IsAbs(plan.AudioCppExecutablePath()) || !filepath.IsAbs(plan.CUDA13Root()) || !filepath.IsAbs(plan.ModelPath()) || !filepath.IsAbs(plan.StagingWAVPath()) || strings.TrimSpace(plan.Text()) == "" || plan.Speaker() != capabilitydriver.Qwen3TTSAudioCppPresetVoiceVivian {
-		return fmt.Errorf("Qwen3-TTS audio.cpp invocation plan is incomplete")
+func validateAudioCppSpeechPackage(packageID, selectedSourceRecordID, root, executablePath, cudaDependencyID, cudaSelectedSourceRecordID, cudaRoot string) (string, bool, error) {
+	pkgID := strings.TrimSpace(packageID)
+	if pkgID == "" || strings.TrimSpace(selectedSourceRecordID) == "" || !filepath.IsAbs(root) || !filepath.IsAbs(executablePath) {
+		return "", false, fmt.Errorf("audio.cpp runtime package descriptor is incomplete")
 	}
-	return nil
+	lowerID := strings.ToLower(pkgID)
+	exeBase := filepath.Base(executablePath)
+	switch {
+	case strings.Contains(lowerID, "windows"):
+		if !strings.EqualFold(exeBase, "audiocpp_cli.exe") {
+			return "", false, fmt.Errorf("audio.cpp Windows package requires audiocpp_cli.exe")
+		}
+	case strings.Contains(lowerID, "darwin") || strings.Contains(lowerID, "linux"):
+		if exeBase != "audiocpp_cli" {
+			return "", false, fmt.Errorf("audio.cpp POSIX package requires audiocpp_cli")
+		}
+	default:
+		if !strings.EqualFold(exeBase, "audiocpp_cli.exe") && exeBase != "audiocpp_cli" {
+			return "", false, fmt.Errorf("audio.cpp package executable %q is invalid", exeBase)
+		}
+	}
+	hasAnyCUDA := strings.TrimSpace(cudaDependencyID) != "" || strings.TrimSpace(cudaSelectedSourceRecordID) != "" || strings.TrimSpace(cudaRoot) != ""
+	if strings.Contains(lowerID, "cuda") {
+		if strings.TrimSpace(cudaDependencyID) == "" || strings.TrimSpace(cudaSelectedSourceRecordID) == "" || !filepath.IsAbs(cudaRoot) {
+			return "", false, fmt.Errorf("audio.cpp CUDA package requires captured CUDA runtime dependency")
+		}
+		return "cuda", true, nil
+	}
+	if hasAnyCUDA {
+		return "", false, fmt.Errorf("non-CUDA audio.cpp package %q must not carry CUDA runtime dependencies", pkgID)
+	}
+	switch {
+	case strings.Contains(lowerID, "metal"):
+		return "metal", false, nil
+	case strings.Contains(lowerID, "vulkan"):
+		return "vulkan", false, nil
+	case strings.Contains(lowerID, "rocm"):
+		return "rocm", false, nil
+	case strings.Contains(lowerID, "cpu"):
+		return "cpu", false, nil
+	default:
+		return "", false, fmt.Errorf("audio.cpp package %q does not identify a supported execution backend", pkgID)
+	}
+}
+
+func validateQwen3TTSAudioCppPlan(plan *capabilitydriver.Qwen3TTSAudioCppInvocationPlan) error {
+	_, _, err := validateQwen3TTSAudioCppPlanWithPackage(plan)
+	return err
+}
+
+func validateQwen3TTSAudioCppPlanWithPackage(plan *capabilitydriver.Qwen3TTSAudioCppInvocationPlan) (string, bool, error) {
+	if plan == nil || plan.ProcessKey() == "" || plan.DriverID() != capabilitydriver.Qwen3TTSAudioCppDriverID || !filepath.IsAbs(plan.ModelPath()) || !filepath.IsAbs(plan.StagingWAVPath()) || strings.TrimSpace(plan.Text()) == "" || strings.TrimSpace(plan.Speaker()) == "" {
+		return "", false, fmt.Errorf("Qwen3-TTS audio.cpp invocation plan is incomplete")
+	}
+	return validateAudioCppSpeechPackage(
+		plan.AudioCppPackageID(),
+		plan.AudioCppSelectedSourceRecordID(),
+		plan.AudioCppRoot(),
+		plan.AudioCppExecutablePath(),
+		plan.CUDA13DependencyID(),
+		plan.CUDA13SelectedSourceRecordID(),
+		plan.CUDA13Root(),
+	)
 }
 
 func validateAudioCppTTSSynthesizePlan(plan *capabilitydriver.AudioCppTTSSynthesizePlan) error {
-	if plan == nil || plan.ProcessKey() == "" || plan.DriverID() == "" || plan.Family() == "" || plan.ModelAssetID() == "" || len(plan.ModelFiles()) == 0 || plan.AudioCppPackageID() != capabilitydriver.AudioCppWindowsCUDA13PackageID || plan.CUDA13DependencyID() != capabilitydriver.AudioCppCUDA13RuntimeDependencyID || plan.AudioCppSelectedSourceRecordID() == "" || plan.CUDA13SelectedSourceRecordID() == "" || !filepath.IsAbs(plan.AudioCppExecutablePath()) || !filepath.IsAbs(plan.CUDA13Root()) || !filepath.IsAbs(plan.StagingWAVPath()) || len(plan.CLIArgs()) == 0 || !audioCppArgsContainPair(plan.CLIArgs(), "--out", plan.StagingWAVPath()) {
-		return fmt.Errorf("audio.cpp TTS invocation plan is incomplete")
+	_, _, err := validateAudioCppTTSSynthesizePlanWithPackage(plan)
+	return err
+}
+
+func validateAudioCppTTSSynthesizePlanWithPackage(plan *capabilitydriver.AudioCppTTSSynthesizePlan) (string, bool, error) {
+	if plan == nil || plan.ProcessKey() == "" || plan.DriverID() == "" || plan.Family() == "" || plan.ModelAssetID() == "" || len(plan.ModelFiles()) == 0 || !filepath.IsAbs(plan.StagingWAVPath()) || len(plan.CLIArgs()) == 0 || !audioCppArgsContainPair(plan.CLIArgs(), "--out", plan.StagingWAVPath()) {
+		return "", false, fmt.Errorf("audio.cpp TTS invocation plan is incomplete")
 	}
 	if (plan.ReferenceWAVPath() == "") != (plan.ReferenceWAVSizeBytes() == 0) || plan.ReferenceWAVPath() != "" && (!filepath.IsAbs(plan.ReferenceWAVPath()) || !strings.EqualFold(filepath.Ext(plan.ReferenceWAVPath()), ".wav")) {
-		return fmt.Errorf("audio.cpp TTS reference plan is incomplete")
+		return "", false, fmt.Errorf("audio.cpp TTS reference plan is incomplete")
 	}
-	return nil
+	return validateAudioCppSpeechPackage(
+		plan.AudioCppPackageID(),
+		plan.AudioCppSelectedSourceRecordID(),
+		plan.AudioCppRoot(),
+		plan.AudioCppExecutablePath(),
+		plan.CUDA13DependencyID(),
+		plan.CUDA13SelectedSourceRecordID(),
+		plan.CUDA13Root(),
+	)
 }
 
 func validateAudioCppASRTranscribePlan(plan *capabilitydriver.AudioCppASRTranscribePlan) error {
-	if plan == nil || plan.ProcessKey() == "" || plan.DriverID() == "" || plan.Family() == "" || plan.ModelAssetID() == "" || len(plan.ModelFiles()) == 0 || plan.AudioSizeBytes() == 0 || plan.AudioCppPackageID() != capabilitydriver.AudioCppWindowsCUDA13PackageID || plan.CUDA13DependencyID() != capabilitydriver.AudioCppCUDA13RuntimeDependencyID || plan.AudioCppSelectedSourceRecordID() == "" || plan.CUDA13SelectedSourceRecordID() == "" || !filepath.IsAbs(plan.AudioCppExecutablePath()) || !filepath.IsAbs(plan.CUDA13Root()) || !filepath.IsAbs(plan.StagingAudioPath()) || !filepath.IsAbs(plan.StagingTextOutPath()) || len(plan.CLIArgs()) == 0 || !audioCppArgsContainPair(plan.CLIArgs(), "--audio", plan.StagingAudioPath()) || !audioCppArgsContainPair(plan.CLIArgs(), "--text-out", plan.StagingTextOutPath()) {
-		return fmt.Errorf("audio.cpp ASR invocation plan is incomplete")
+	_, _, err := validateAudioCppASRTranscribePlanWithPackage(plan)
+	return err
+}
+
+func validateAudioCppASRTranscribePlanWithPackage(plan *capabilitydriver.AudioCppASRTranscribePlan) (string, bool, error) {
+	if plan == nil || plan.ProcessKey() == "" || plan.DriverID() == "" || plan.Family() == "" || plan.ModelAssetID() == "" || len(plan.ModelFiles()) == 0 || plan.AudioSizeBytes() == 0 || !filepath.IsAbs(plan.StagingAudioPath()) || !filepath.IsAbs(plan.StagingTextOutPath()) || len(plan.CLIArgs()) == 0 || !audioCppArgsContainPair(plan.CLIArgs(), "--audio", plan.StagingAudioPath()) || !audioCppArgsContainPair(plan.CLIArgs(), "--text-out", plan.StagingTextOutPath()) {
+		return "", false, fmt.Errorf("audio.cpp ASR invocation plan is incomplete")
 	}
-	return nil
+	return validateAudioCppSpeechPackage(
+		plan.AudioCppPackageID(),
+		plan.AudioCppSelectedSourceRecordID(),
+		plan.AudioCppRoot(),
+		plan.AudioCppExecutablePath(),
+		plan.CUDA13DependencyID(),
+		plan.CUDA13SelectedSourceRecordID(),
+		plan.CUDA13Root(),
+	)
 }
 
 func audioCppArgsContainPair(args []string, key, value string) bool {

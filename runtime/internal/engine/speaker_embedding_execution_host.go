@@ -71,7 +71,7 @@ func (host *SpeakerEmbeddingExecutionHost) ExecuteSpeakerEmbedding(ctx context.C
 	if err := verifyCapturedSherpaPackage(plan.PackageRoot, plan.PackageVersion, plan.ArchiveSHA256, plan.PackageDigest); err != nil {
 		return nil, executionFailure(localexecution.FailureLoad, err)
 	}
-	codecProcessor, err := verifyCapturedMediaCodecProcessor(ctx, plan.MediaCodec)
+	codecProcessor, err := verifyCapturedMediaCodecProcessor(ctx, plan.MediaCodec, host.manager.mediaCodecHotCache())
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, executionFailure(localexecution.FailureCanceled, ctx.Err())

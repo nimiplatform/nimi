@@ -26,7 +26,80 @@ const (
 
 type HyperSwapImageDriver struct{}
 
-func (d HyperSwapImageDriver) ProjectRecipeForHost(recipe string, opts *structpb.Struct, features []string, platform string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+var (
+	_ CapabilityProfileProjector      = HyperSwapImageDriver{}
+	_ RecipeCatalogDriver             = HyperSwapImageDriver{}
+	_ ModelAssetStructuredProbeDriver = HyperSwapImageDriver{}
+	_ CapabilityProfileProjector      = HyperSwapVideoDriver{}
+	_ RecipeCatalogDriver             = HyperSwapVideoDriver{}
+	_ ModelAssetStructuredProbeDriver = HyperSwapVideoDriver{}
+)
+
+func (HyperSwapImageDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != ImageFaceSwapContract {
+		return nil
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           HyperSwapImageRecipeID,
+		RecipeRevision:     "1",
+		CapabilityContract: capabilityContract,
+		Title:              "HyperSwap 1a image face replacement",
+		Identity:           identity,
+		SlotDisplayLabels: map[string]string{
+			FaceDetectorSlot:   "SCRFD five-point detector",
+			FaceRecognizerSlot: "ArcFace 512-dim identity encoder",
+			FaceSwapperSlot:    "HyperSwap 1a 256 model",
+		},
+	}}
+}
+
+func (HyperSwapImageDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != ImageFaceSwapContract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	if recipeID := strings.TrimSpace(ctx.RecipeID); recipeID != "" && recipeID != HyperSwapImageRecipeID {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	if len(ctx.PortableConfig.GetFields()) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	maxOne := uint32(1)
+	accepted := []string{"image/png", "image/jpeg", "image/webp"}
+	normalized, err := NormalizeCapabilityProfileSpec(&CapabilityProfileSpec{
+		WireDialect: "hyperswap.onnx",
+		InputRoles: []MediaRoleCapabilitySpec{
+			{
+				Role:              MediaInputRoleSource,
+				MediaKind:         MediaKindImage,
+				MinItems:          1,
+				MaxItems:          &maxOne,
+				AcceptedMIMETypes: accepted,
+				CarrierMode:       MediaCarrierModeArtifactOnly,
+			},
+			{
+				Role:              MediaInputRoleIdentity,
+				MediaKind:         MediaKindImage,
+				MinItems:          1,
+				MaxItems:          &maxOne,
+				AcceptedMIMETypes: accepted,
+				CarrierMode:       MediaCarrierModeArtifactOnly,
+			},
+		},
+	})
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, FaceDetectorSlot, FaceRecognizerSlot, FaceSwapperSlot) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
+
+func (d HyperSwapImageDriver) ProjectRecipeForHost(recipe string, opts *structpb.Struct, features []string, platform string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if platform != "windows/amd64" && platform != "darwin/arm64" {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
 	}
@@ -42,10 +115,10 @@ func (HyperSwapImageDriver) ImplementationSupportedFeatures(recipe string) ([]st
 	}
 	return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
-func (d HyperSwapImageDriver) Interpret(i InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (d HyperSwapImageDriver) Interpret(i InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return d.ProjectRecipe(i.RecipeID, i.PortableConfig, i.SupportedFeatures)
 }
-func (HyperSwapImageDriver) ProjectRecipe(recipe string, opts *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (HyperSwapImageDriver) ProjectRecipe(recipe string, opts *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if recipe != HyperSwapImageRecipeID || len(opts.GetFields()) != 0 {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
@@ -92,7 +165,7 @@ func (d HyperSwapImageDriver) ProjectModelAssetBinding(i ModelAssetBindingInput)
 	}
 	return validatedModelAssetBindingProjection(i, ModelAssetDescriptor{Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_VISION, Family: "hyperswap-1a", ArtifactRoles: []string{i.Requirement.GetRequirementId()}, FormatProbe: i.Entry.FormatProbe}, 0, d.ValidateBinding)
 }
-func (HyperSwapImageDriver) ValidateBinding(req *runtimev1.LocalCapabilityRequirement, b *runtimev1.ModelAssetExactBinding, a ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (HyperSwapImageDriver) ValidateBinding(req *LocalCapabilityRequirement, b *ModelAssetExactBinding, a ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	invalid := runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_LOCAL_ASSET_INCOMPATIBLE
 	if req.GetRequirementId() != b.GetRequirementId() || b.GetModelAssetId() == "" || b.GetModelAssetId() != a.ModelAssetID || b.GetVerifiedContentId() == "" || b.GetVerifiedContentId() != a.VerifiedContentID || b.GetEntrySha256() == "" || b.GetEntrySha256() != a.EntrySHA256 || a.Kind != runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_VISION || a.Family != "hyperswap-1a" || !contains(a.ArtifactRoles, req.GetRequirementId()) {
 		return invalid
@@ -103,7 +176,7 @@ func (HyperSwapImageDriver) ValidateBinding(req *runtimev1.LocalCapabilityRequir
 	}
 	return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
-func (d HyperSwapImageDriver) ValidateCombination(r []*runtimev1.LocalCapabilityRequirement, b []*runtimev1.ModelAssetExactBinding, a []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (d HyperSwapImageDriver) ValidateCombination(r []*LocalCapabilityRequirement, b []*ModelAssetExactBinding, a []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if len(r) != 3 || len(b) != 3 || len(a) != 3 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}
@@ -140,7 +213,70 @@ func planHyperSwapModels(b []InvocationExactBinding, deps []InvocationExactDepen
 
 type HyperSwapVideoDriver struct{ HyperSwapImageDriver }
 
-func (d HyperSwapVideoDriver) ProjectRecipeForHost(recipe string, opts *structpb.Struct, features []string, platform string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (HyperSwapVideoDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != VideoFaceSwapContract {
+		return nil
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           HyperSwapVideoRecipeID,
+		RecipeRevision:     "1",
+		CapabilityContract: capabilityContract,
+		Title:              "HyperSwap 1a video face replacement",
+		Identity:           identity,
+		SlotDisplayLabels: map[string]string{
+			FaceDetectorSlot:   "SCRFD five-point detector",
+			FaceRecognizerSlot: "ArcFace 512-dim identity encoder",
+			FaceSwapperSlot:    "HyperSwap 1a 256 model",
+		},
+	}}
+}
+
+func (HyperSwapVideoDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != VideoFaceSwapContract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	if recipeID := strings.TrimSpace(ctx.RecipeID); recipeID != "" && recipeID != HyperSwapVideoRecipeID {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	if len(ctx.PortableConfig.GetFields()) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	maxOne := uint32(1)
+	normalized, err := NormalizeCapabilityProfileSpec(&CapabilityProfileSpec{
+		WireDialect: "hyperswap.onnx",
+		InputRoles: []MediaRoleCapabilitySpec{
+			{
+				Role:              MediaInputRoleSource,
+				MediaKind:         MediaKindVideo,
+				MinItems:          1,
+				MaxItems:          &maxOne,
+				AcceptedMIMETypes: []string{"video/mp4", "video/webm", "video/quicktime"},
+				CarrierMode:       MediaCarrierModeArtifactOnly,
+			},
+			{
+				Role:              MediaInputRoleIdentity,
+				MediaKind:         MediaKindImage,
+				MinItems:          1,
+				MaxItems:          &maxOne,
+				AcceptedMIMETypes: []string{"image/png", "image/jpeg", "image/webp"},
+				CarrierMode:       MediaCarrierModeArtifactOnly,
+			},
+		},
+	})
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, FaceDetectorSlot, FaceRecognizerSlot, FaceSwapperSlot) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
+
+func (d HyperSwapVideoDriver) ProjectRecipeForHost(recipe string, opts *structpb.Struct, features []string, platform string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if platform != "windows/amd64" && platform != "darwin/arm64" {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
 	}
@@ -153,10 +289,10 @@ func (d HyperSwapVideoDriver) ImplementationSupportedFeatures(recipe string) ([]
 	}
 	return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
-func (d HyperSwapVideoDriver) Interpret(i InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (d HyperSwapVideoDriver) Interpret(i InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return d.ProjectRecipe(i.RecipeID, i.PortableConfig, i.SupportedFeatures)
 }
-func (d HyperSwapVideoDriver) ProjectRecipe(recipe string, o *structpb.Struct, f []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (d HyperSwapVideoDriver) ProjectRecipe(recipe string, o *structpb.Struct, f []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if recipe != HyperSwapVideoRecipeID {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
 	}

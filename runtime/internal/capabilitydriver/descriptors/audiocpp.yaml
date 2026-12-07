@@ -1,0 +1,688 @@
+# Canonical embedded descriptor table for the unified audio.cpp CLI primitive (D-12).
+# Consolidates all 7 audio.cpp capabilities (28 TTS + Qwen3-TTS CustomVoice + 11 ASR +
+# 24 reference-voice + 2 music generation + 1 audio separation + 1 music transcription +
+# 2 voice conversion) plus generic audiocpp.cli metadata.
+# Zero sample SHA-256 locks, zero LICENSE/README byte-count locks, zero Windows CUDA13 hardlocks.
+schema_version: 1
+primitive_id: audiocpp.cli
+wire_dialect: audiocpp.cli
+min_float32_package_version: "0.9.6"
+supported_backends:
+  - cuda
+  - metal
+  - vulkan
+  - rocm
+  - cpu
+
+language_token_tables:
+  qwen3_tts:
+    de: german
+    en: english
+    es: spanish
+    fr: french
+    it: italian
+    ja: japanese
+    ko: korean
+    pt: portuguese
+    ru: russian
+    zh: chinese
+  qwen3_asr:
+    auto: Auto
+    zh: Chinese
+    en: English
+    yue: Cantonese
+    ar: Arabic
+    de: German
+    fr: French
+    es: Spanish
+    pt: Portuguese
+    id: Indonesian
+    it: Italian
+    ko: Korean
+    ru: Russian
+    th: Thai
+    vi: Vietnamese
+    ja: Japanese
+    tr: Turkish
+    hi: Hindi
+    ms: Malay
+    nl: Dutch
+    sv: Swedish
+    da: Danish
+    fi: Finnish
+    pl: Polish
+    cs: Czech
+    fil: Filipino
+    fa: Persian
+    el: Greek
+    ro: Romanian
+    hu: Hungarian
+    mk: Macedonian
+
+tts_families:
+  - family: fish_drama3
+    display_name: "Fish Audio Drama 3 · Built with Fish Audio"
+    recipe_title: "Fish Audio Drama 3 Small - Built with Fish Audio synthesis"
+    reference_recipe_title: "Fish Audio Drama 3 Small - Built with Fish Audio reference voice"
+    slot_display_label: "Fish Audio Drama 3 Small - Built with Fish Audio GGUF"
+    cli_task: tts
+    reference_policy: optional
+    reference_argument: "--voice-ref"
+    languages: [auto]
+    no_language_argument: true
+
+  - family: kitten_tts2
+    display_name: "Kitten TTS 2 · Powered by KittenML"
+    recipe_title: "Kitten TTS 2 - Powered by KittenML synthesis"
+    reference_recipe_title: "Kitten TTS 2 - Powered by KittenML reference voice"
+    slot_display_label: "Kitten TTS 2 - Powered by KittenML GGUF"
+    cli_task: tts
+    reference_policy: optional
+    reference_text_required: true
+    reference_argument: "--voice-ref"
+    preset_argument: "--voice-id"
+    embedded_preset_voices: true
+    languages: [auto]
+    no_language_argument: true
+    reference_min_seconds: 1
+    reference_max_seconds: 30
+
+  - family: plapre
+    display_name: "Plapre 3 Danish"
+    recipe_title: "Plapre 3 Danish synthesis"
+    reference_recipe_title: "Plapre 3 Danish reference voice"
+    slot_display_label: "Plapre 3 Danish GGUF"
+    cli_task: tts
+    reference_policy: optional
+    reference_argument: "--voice-ref"
+    preset_argument: "--voice-id"
+    embedded_preset_voices: true
+    languages: [da]
+    no_language_argument: true
+
+  - family: chatterbox
+    display_name: "Chatterbox"
+    recipe_title: "Chatterbox audio.cpp synthesis"
+    reference_recipe_title: "Chatterbox audio.cpp reference voice"
+    slot_display_label: "Chatterbox GGUF"
+    cli_task: clon
+    reference_policy: required
+    reference_argument: "--voice-ref"
+    languages: [ar, da, de, el, en, es, fi, fr, hi, it, ko, ms, nl, "no", pl, pt, sv, sw, tr]
+
+  - family: confucius4_tts
+    display_name: "Confucius4-TTS"
+    recipe_title: "Confucius4-TTS audio.cpp synthesis"
+    reference_recipe_title: "Confucius4-TTS audio.cpp reference voice"
+    slot_display_label: "Confucius4-TTS GGUF"
+    cli_task: clon
+    reference_policy: required
+    reference_argument: "--voice-ref"
+    languages: [zh, en, ja, ko, de, fr, es, id, it, th, pt, ru, ms, vi]
+
+  - family: dots_tts
+    display_name: "DotTTS"
+    recipe_title: "DotTTS audio.cpp synthesis"
+    reference_recipe_title: "DotTTS audio.cpp reference voice"
+    slot_display_label: "DotTTS GGUF"
+    cli_task: tts
+    reference_policy: required
+    reference_argument: "--voice-ref"
+
+  - family: dramabox
+    display_name: "DramaBox"
+    recipe_title: "DramaBox audio.cpp synthesis"
+    reference_recipe_title: "DramaBox audio.cpp reference voice"
+    slot_display_label: "DramaBox GGUF"
+    cli_task: tts
+    reference_policy: optional
+    reference_argument: "--voice-ref"
+    languages: [en]
+
+  - family: fish_audio
+    display_name: "Fish Audio S2 Pro"
+    recipe_title: "Fish Audio S2 Pro audio.cpp synthesis"
+    reference_recipe_title: "Fish Audio S2 Pro audio.cpp reference voice"
+    slot_display_label: "Fish Audio S2 Pro GGUF"
+    cli_task: tts
+    reference_policy: optional
+    reference_argument: "--voice-ref"
+
+  - family: glm_tts
+    display_name: "GLM-TTS"
+    recipe_title: "GLM-TTS audio.cpp synthesis"
+    reference_recipe_title: "GLM-TTS audio.cpp reference voice"
+    slot_display_label: "GLM-TTS GGUF"
+    cli_task: tts
+    reference_policy: required
+    reference_text_required: true
+    reference_argument: "--voice-ref"
+    languages: [zh, en]
+
+  - family: higgs_audio_tts
+    display_name: "Higgs Audio v3 TTS"
+    recipe_title: "Higgs Audio v3 TTS audio.cpp synthesis"
+    reference_recipe_title: "Higgs Audio v3 TTS audio.cpp reference voice"
+    slot_display_label: "Higgs Audio v3 TTS GGUF"
+    cli_task: tts
+    reference_policy: required
+    reference_argument: "--voice-ref"
+
+  - family: index_tts2
+    display_name: "IndexTTS2"
+    recipe_title: "IndexTTS2 audio.cpp synthesis"
+    reference_recipe_title: "IndexTTS2 audio.cpp reference voice"
+    slot_display_label: "IndexTTS2 GGUF"
+    cli_task: tts
+    reference_policy: required
+    reference_argument: "--voice-ref"
+    supports_emotion: true
+    languages: [zh, en, ja, es, ar]
+
+  - family: inflect_v2
+    display_name: "Inflect Micro v2"
+    recipe_title: "Inflect Micro v2 audio.cpp synthesis"
+    slot_display_label: "Inflect Micro v2 GGUF"
+    cli_task: tts
+    reference_policy: forbidden
+    preset_argument: "@none"
+    default_preset: default
+    preset_voices: [default]
+    preset_voice_languages: [en]
+    speaking_rate_option: speaking_rate
+    speaking_rate_min: 0.5
+    speaking_rate_max: 2.0
+    requires_espeak: true
+    languages: [en]
+
+  - family: irodori_tts
+    display_name: "Irodori-TTS"
+    recipe_title: "Irodori-TTS audio.cpp synthesis"
+    reference_recipe_title: "Irodori-TTS audio.cpp reference voice"
+    slot_display_label: "Irodori-TTS GGUF"
+    cli_task: tts
+    reference_policy: optional
+    reference_argument: "--voice-ref"
+    languages: [ja]
+
+  - family: miotts
+    display_name: "MioTTS"
+    recipe_title: "MioTTS audio.cpp synthesis"
+    reference_recipe_title: "MioTTS audio.cpp reference voice"
+    slot_display_label: "MioTTS GGUF"
+    cli_task: tts
+    reference_policy: required
+    reference_argument: "--voice-ref"
+    requires_codec: true
+    languages: [en, ja]
+
+  - family: moss_tts_local
+    display_name: "MOSS-TTS-Local"
+    recipe_title: "MOSS-TTS-Local audio.cpp synthesis"
+    reference_recipe_title: "MOSS-TTS-Local audio.cpp reference voice"
+    slot_display_label: "MOSS-TTS-Local GGUF"
+    cli_task: tts
+    reference_policy: optional
+    reference_argument: "--voice-ref"
+    languages: [ar, cs, da, de, el, en, es, fa, fi, fr, he, hi, hu, it, ja, ko, mk, ms, nl, pl, pt, ro, ru, sv, sw, th, tl, tr, vi, yue, zh]
+
+  - family: moss_tts_nano
+    display_name: "MOSS-TTS-Nano"
+    recipe_title: "MOSS-TTS-Nano audio.cpp synthesis"
+    reference_recipe_title: "MOSS-TTS-Nano audio.cpp reference voice"
+    slot_display_label: "MOSS-TTS-Nano GGUF"
+    cli_task: tts
+    reference_policy: optional
+    reference_argument: "--voice-ref"
+    languages: [ar, cs, da, de, el, en, es, fa, fr, hu, it, ja, ko, pl, pt, ru, sv, tr, zh]
+
+  - family: minimax_h3
+    display_name: "MiniMax-H3 Dialogue"
+    recipe_title: "MiniMax-H3 Dialogue audio.cpp synthesis"
+    slot_display_label: "MiniMax-H3 Dialogue GGUF bundle"
+    dialect_version: 1
+    cli_task: gen
+    reference_policy: forbidden
+    preset_argument: "@none"
+    default_preset: default
+    preset_voices: [default]
+    model_uses_standalone_dit_entry: true
+    required_files:
+      - configuration.json
+      - FL2VA/processor/chat_template.json
+      - FL2VA/processor/merges.txt
+      - FL2VA/processor/preprocessor_config.json
+      - FL2VA/processor/tokenizer.json
+      - FL2VA/processor/video_preprocessor_config.json
+      - FL2VA/processor/vocab.json
+      - dit.gguf
+      - audio_vae_folded_f16.gguf
+      - video_vae.gguf
+    required_gguf_prefixes:
+      - text_encoder
+    languages: [auto]
+
+  - family: neutts
+    display_name: "NeuTTS 2E"
+    recipe_title: "NeuTTS audio.cpp synthesis"
+    slot_display_label: "NeuTTS GGUF"
+    cli_task: tts
+    reference_policy: forbidden
+    preset_argument: "--voice-id"
+    default_preset: emily
+    preset_voices: [dave, emily, greta, jo, juliette, mateo, paul, sophie, steven]
+    preset_voice_languages: [en]
+    supports_emotion: true
+    emotion_values: [angry, disgusted, sad, happy, fearful, neutral, surprised]
+    languages: [en]
+
+  - family: omnivoice
+    display_name: "OmniVoice"
+    recipe_title: "OmniVoice audio.cpp synthesis"
+    reference_recipe_title: "OmniVoice audio.cpp reference voice"
+    slot_display_label: "OmniVoice GGUF"
+    cli_task: tts
+    reference_policy: required
+    reference_text_required: true
+    reference_argument: "--voice-ref"
+    speaking_rate_option: speed
+
+  - family: outetts
+    display_name: "Llama-OuteTTS 1.0"
+    recipe_title: "Llama-OuteTTS 1.0 audio.cpp synthesis"
+    reference_recipe_title: "Llama-OuteTTS 1.0 audio.cpp reference voice"
+    slot_display_label: "Llama-OuteTTS 1.0 GGUF"
+    cli_task: tts
+    reference_policy: optional
+    reference_text_required: true
+    reference_argument: "--voice-ref"
+    languages: [ar, be, bn, de, en, es, fa, fr, hu, it, ja, ka, ko, lt, lv, nl, pl, pt, ru, sw, ta, uk, zh]
+
+  - family: pocket_tts
+    display_name: "PocketTTS English"
+    recipe_title: "PocketTTS audio.cpp synthesis"
+    reference_recipe_title: "PocketTTS audio.cpp reference voice"
+    slot_display_label: "PocketTTS GGUF"
+    dialect_version: 1
+    cli_task: tts
+    reference_policy: optional
+    reference_argument: "--voice-ref"
+    preset_argument: "--voice-id"
+    default_preset: alba
+    preset_voices: [alba]
+    preset_voice_languages: [en]
+    required_files:
+      - embeddings/alba.safetensors
+    languages: [en]
+
+  - family: qwen3_tts
+    implementation_id: local.audio.synthesize.qwen3-tts-base.audio-cpp
+    display_name: "Qwen3-TTS Base"
+    recipe_title: "Qwen3-TTS Base audio.cpp synthesis"
+    reference_recipe_title: "Qwen3-TTS Base audio.cpp reference voice"
+    slot_display_label: "Qwen3-TTS Base GGUF"
+    cli_task: tts
+    reference_policy: required
+    reference_text_required: true
+    reference_argument: "--voice-ref"
+    languages: [zh, en, ja, ko, de, fr, ru, pt, es, it]
+    language_token_table: qwen3_tts
+
+  - family: supertonic
+    display_name: "Supertonic 3"
+    recipe_title: "Supertonic 3 audio.cpp synthesis"
+    slot_display_label: "Supertonic 3 GGUF"
+    cli_task: tts
+    reference_policy: forbidden
+    preset_argument: "--voice-id"
+    default_preset: M1
+    preset_voices: [M1, M2, M3, M4, M5, F1, F2, F3, F4, F5]
+    speaking_rate_option: speaking_rate
+    languages: [en, ko, ja, ar, bg, cs, da, de, el, es, et, fi, fr, hi, hr, hu, id, it, lt, lv, nl, pl, pt, ro, ru, sk, sl, sv, tr, uk, vi]
+
+  - family: vevo2
+    display_name: "Vevo2"
+    recipe_title: "Vevo2 audio.cpp synthesis"
+    reference_recipe_title: "Vevo2 audio.cpp reference voice"
+    slot_display_label: "Vevo2 GGUF"
+    cli_task: tts
+    reference_policy: required
+    reference_argument: "--target-voice"
+    languages: [en, zh]
+
+  - family: vibevoice
+    display_name: "VibeVoice 1.5B"
+    recipe_title: "VibeVoice audio.cpp synthesis"
+    reference_recipe_title: "VibeVoice audio.cpp reference voice"
+    slot_display_label: "VibeVoice GGUF"
+    cli_task: tts
+    reference_policy: required
+    reference_argument: voice_samples
+    text_prefix: "Speaker 1: "
+    languages: [en, zh]
+
+  - family: vietneu_tts
+    display_name: "VieNeu-TTS v3 Turbo"
+    recipe_title: "VieNeu-TTS v3 Turbo audio.cpp synthesis"
+    reference_recipe_title: "VieNeu-TTS v3 Turbo audio.cpp reference voice"
+    slot_display_label: "VieNeu-TTS v3 Turbo GGUF"
+    cli_task: tts
+    reference_policy: optional
+    reference_argument: "--voice-ref"
+    languages: [vi, en]
+
+  - family: voxcpm2
+    display_name: "VoxCPM2 GGUF"
+    recipe_title: "VoxCPM2 audio.cpp synthesis"
+    reference_recipe_title: "VoxCPM2 audio.cpp reference voice"
+    slot_display_label: "VoxCPM2 GGUF"
+    cli_task: tts
+    reference_policy: optional
+    reference_argument: "--voice-ref"
+    languages: [ar, my, zh, da, nl, en, fi, fr, de, el, he, hi, id, it, ja, km, ko, lo, ms, "no", pl, pt, ru, es, sw, sv, tl, th, tr, vi]
+
+  - family: voxmel_tts
+    display_name: "VoxMel 0.6B"
+    recipe_title: "VoxMel 0.6B synthesis"
+    reference_recipe_title: "VoxMel 0.6B reference voice"
+    slot_display_label: "VoxMel 0.6B GGUF"
+    cli_task: tts
+    reference_task: clon
+    reference_policy: optional
+    reference_text_required: true
+    reference_argument: "--voice-ref"
+    languages: [auto, en, zh]
+    no_language_argument: true
+
+asr_families:
+  - family: citrinet_asr
+    display_name: "Citrinet ASR"
+    recipe_title: "Citrinet ASR audio.cpp transcription"
+    slot_display_label: "Citrinet ASR GGUF"
+    language_policy: fixed
+    fixed_language: en
+
+  - family: fun_asr_nano
+    display_name: "Fun-ASR-Nano"
+    recipe_title: "Fun-ASR-Nano audio.cpp transcription"
+    slot_display_label: "Fun-ASR-Nano GGUF"
+    language_policy: any
+    forced_languages: [auto, zh, en, ja]
+    supports_prompt: true
+
+  - family: higgs_audio_stt
+    display_name: "Higgs Audio v3 STT"
+    recipe_title: "Higgs Audio v3 STT audio.cpp transcription"
+    slot_display_label: "Higgs Audio v3 STT GGUF"
+    language_policy: fixed
+    fixed_language: en
+    supports_prompt: true
+
+  - family: hviske_asr
+    display_name: "Hviske v5.3"
+    recipe_title: "Hviske v5.3 audio.cpp transcription"
+    slot_display_label: "Hviske v5.3 GGUF"
+    language_policy: fixed
+    fixed_language: da
+
+  - family: kroko_asr
+    display_name: "Kroko ASR English"
+    recipe_title: "Kroko ASR English audio.cpp transcription"
+    slot_display_label: "Kroko ASR English GGUF"
+    language_policy: fixed
+    fixed_language: en
+
+  - family: nemotron_asr
+    display_name: "Nemotron 3.5 ASR"
+    recipe_title: "Nemotron 3.5 ASR audio.cpp transcription"
+    slot_display_label: "Nemotron 3.5 ASR GGUF"
+    language_policy: any
+    forced_languages: [auto, ar-AR, bg-BG, cs-CZ, da-DK, de-DE, el-GR, en-GB, en-US, es-ES, es-US, et-EE, fi-FI, fr-CA, fr-FR, he-IL, hi-IN, hr-HR, hu-HU, it-IT, ja-JP, ko-KR, lt-LT, lv-LV, mt-MT, nb-NO, nl-NL, nn-NO, pl-PL, pt-BR, pt-PT, ro-RO, ru-RU, sk-SK, sl-SI, sv-SE, th-TH, tr-TR, uk-UA, vi-VN, zh-CN]
+
+  - family: parakeet_tdt
+    display_name: "Parakeet-TDT 0.6B v3"
+    recipe_title: "Parakeet-TDT 0.6B v3 audio.cpp transcription"
+    slot_display_label: "Parakeet-TDT 0.6B v3 GGUF"
+    language_policy: auto_only
+
+  - family: qwen3_asr
+    display_name: "Qwen3-ASR 1.7B"
+    recipe_title: "Qwen3-ASR 1.7B audio.cpp transcription"
+    slot_display_label: "Qwen3-ASR 1.7B GGUF"
+    language_policy: any
+    forced_languages: [auto, zh, en, yue, ar, de, fr, es, pt, id, it, ko, ru, th, vi, ja, tr, hi, ms, nl, sv, da, fi, pl, cs, fil, fa, el, hu, mk, ro]
+    language_token_table: qwen3_asr
+    supports_prompt: true
+
+  - family: sense_asr
+    display_name: "SenseVoice Small"
+    recipe_title: "SenseVoice Small audio.cpp transcription"
+    slot_display_label: "SenseVoice Small GGUF"
+    language_policy: any
+    forced_languages: [auto, zh, en, yue, ja, ko, nospeech]
+    fixed_chunk_mode: none
+
+  - family: vibevoice_asr
+    display_name: "VibeVoice ASR"
+    recipe_title: "VibeVoice ASR audio.cpp transcription"
+    slot_display_label: "VibeVoice ASR GGUF"
+    language_policy: auto_only
+    supports_prompt: true
+
+  - family: voxtral_realtime
+    display_name: "Voxtral Mini 4B Realtime"
+    recipe_title: "Voxtral Realtime audio.cpp transcription"
+    slot_display_label: "Voxtral Realtime GGUF"
+    language_policy: auto_only
+
+specialized_families:
+  - id: qwen3_tts_customvoice
+    capability_contract: audio.synthesize
+    recipe_id: qwen3-tts-customvoice.audio-cpp.v1
+    recipe_revision: "1"
+    title: "Qwen3 TTS CustomVoice audio.cpp synthesis"
+    implementation_id: local.audio.synthesize.qwen3-tts.audio-cpp
+    driver_id: nimi.runtime.driver.audio-cpp.qwen3-tts
+    driver_dialect: audio.cpp/qwen3-tts-customvoice/audio-synthesize/v1
+    family: qwen3_tts
+    model_family: qwen3-tts-customvoice
+    cli_task: tts
+    slot_id: tts.model
+    slot_display_label: "Qwen3-TTS CustomVoice 1.7B Q8_0 GGUF"
+    resource_kind: tts
+    artifact_role: tts_model
+    format: gguf
+    default_preset: Vivian
+    preset_voices: [Vivian]
+    languages: [de, en, es, fr, it, ja, ko, pt, ru, zh]
+    language_token_table: qwen3_tts
+    expected_sample_rate: 24000
+    expected_channels: 1
+    expected_bits_per_sample: 16
+
+  - id: minimax_music3
+    capability_contract: music.generate
+    recipe_id: minimax-music3.audio-cpp.v1
+    recipe_revision: "1"
+    title: "MiniMax-Music3 audio.cpp music generation"
+    implementation_id: local.music.generate.minimax-music3.audio-cpp
+    driver_id: nimi.runtime.driver.audio-cpp.minimax-music3
+    driver_dialect: audio.cpp/minimax-music3/music-generate/v1
+    family: minimax_music3
+    model_family: minimax-music3
+    cli_task: gen
+    slot_id: music.bundle
+    slot_display_label: "MiniMax-Music3 Q4/Q8/Q4 bundle"
+    resource_kind: music
+    artifact_role: music_model
+    format: gguf-bundle
+    requires_float32_version: true
+    max_duration_seconds: 180
+    default_duration_seconds: 20
+    expected_sample_rate: 44100
+    expected_channels: 2
+    expected_bits_per_sample: 32
+    required_files:
+      - config.json
+      - config/condition_encoder.json
+      - config/language_model.json
+      - config/rvq_depth_decoder.json
+      - config/transformer.json
+      - config/vocoder.json
+      - tokenizer/tokenizer.json
+      - tokenizer/tokenizer_config.json
+      - condition_encoder.gguf
+      - vocoder.gguf
+    required_gguf_prefixes:
+      - language_model
+      - rvq_depth_decoder
+      - transformer
+
+  - id: yue2
+    capability_contract: music.generate
+    recipe_id: yue2.audio-cpp.v1
+    recipe_revision: "1"
+    title: "YuE2 score-guided music (non-commercial)"
+    implementation_id: local.music.generate.yue2.audio-cpp
+    driver_id: nimi.runtime.driver.audio-cpp.yue2
+    driver_dialect: audio.cpp/yue2/music-generate/v1
+    family: yue2
+    model_family: yue2
+    cli_task: gen
+    slot_id: music.bundle
+    slot_display_label: "YuE2 Q8 with F16 VAE (CC-BY-NC-4.0)"
+    resource_kind: music
+    artifact_role: music_model
+    format: gguf-bundle
+    requires_float32_version: true
+    max_duration_seconds: 600
+    default_duration_seconds: 20
+    expected_sample_rate: 48000
+    expected_channels: 2
+    expected_bits_per_sample: 32
+    required_files:
+      - sidecars/yue2-generation-config.json
+      - sidecars/yue2-model-config.json
+      - sidecars/yue2-qwen.tiktoken
+      - sidecars/yue2-vae-config.json
+    required_gguf_prefixes:
+      - yue2-vae
+
+  - id: htdemucs
+    capability_contract: audio.separate
+    recipe_id: htdemucs.audio-cpp.v1
+    recipe_revision: "1"
+    title: "HTDemucs separation (weight terms unconfirmed)"
+    implementation_id: local.audio.separate.htdemucs.audio-cpp
+    driver_id: nimi.runtime.driver.audio-cpp.htdemucs
+    driver_dialect: audio.cpp/htdemucs/audio-separate/v1
+    family: htdemucs
+    model_family: htdemucs
+    cli_task: sep
+    slot_id: separation.model
+    slot_display_label: "HTDemucs checkpoint (explicit research import)"
+    resource_kind: music
+    artifact_role: music_model
+    format: gguf
+    requires_float32_version: true
+    max_duration_seconds: 600
+    expected_sample_rate: 44100
+    expected_channels: 2
+    expected_bits_per_sample: 32
+
+  - id: sheetsage2
+    capability_contract: music.transcribe
+    recipe_id: sheetsage2.audio-cpp.v1
+    recipe_revision: "1"
+    title: "SheetSage2 music transcription (non-commercial)"
+    implementation_id: local.music.transcribe.sheetsage2.audio-cpp
+    driver_id: nimi.runtime.driver.audio-cpp.sheetsage2
+    driver_dialect: audio.cpp/sheetsage2/music-transcribe/v1
+    family: sheetsage2
+    model_family: sheetsage2
+    cli_task: midi
+    slot_id: music.model
+    slot_display_label: "SheetSage2 original FP32 (CC-BY-NC-4.0)"
+    resource_kind: music
+    artifact_role: music_model
+    format: gguf
+    requires_float32_version: true
+    max_duration_seconds: 600
+
+  - id: vevo2
+    capability_contract: audio.voice.convert
+    recipe_id: vevo2.audio-cpp.v1
+    recipe_revision: "1"
+    title: "VeVo2 singing voice conversion (non-commercial)"
+    implementation_id: local.audio.voice.convert.vevo2.audio-cpp
+    driver_id: nimi.runtime.driver.audio-cpp.vevo2
+    driver_dialect: audio.cpp/vevo2/voice-convert/v1
+    family: vevo2
+    model_family: vevo2
+    cli_task: svc
+    task_route: style_preserved_svc
+    slot_id: voice.model
+    slot_display_label: "VeVo2 q8 (CC-BY-NC-ND-4.0)"
+    resource_kind: music
+    artifact_role: music_model
+    format: gguf
+    requires_float32_version: true
+    supported_platforms: [windows/amd64, darwin/arm64]
+    max_duration_seconds: 600
+    max_target_seconds: 600
+    expected_sample_rate: 24000
+    expected_channels: 1
+    expected_bits_per_sample: 32
+
+  - id: seed_vc
+    capability_contract: audio.voice.convert
+    recipe_id: seed-vc.v1-svc.audio-cpp.v1
+    recipe_revision: "1"
+    title: "Seed-VC singing voice conversion"
+    implementation_id: local.audio.voice.convert.seed-vc.audio-cpp
+    driver_id: nimi.runtime.driver.audio-cpp.seed-vc
+    driver_dialect: audio.cpp/seed-vc/voice-convert/v1
+    family: seed_vc
+    model_family: seed-vc
+    cli_task: svc
+    task_route: v1_svc
+    slot_id: voice.model
+    slot_display_label: "Seed-VC v1_svc complete native assets"
+    resource_kind: music
+    artifact_role: music_model
+    format: safetensors-bundle
+    requires_float32_version: true
+    max_duration_seconds: 600
+    max_target_seconds: 25
+    expected_sample_rate: 44100
+    expected_channels: 1
+    expected_bits_per_sample: 32
+    required_files:
+      - astral/bsq2048.json
+      - astral/bsq2048.safetensors
+      - astral/bsq32.json
+      - astral/bsq32.safetensors
+      - bigvgan/v2_22khz_80band_256x/config.json
+      - bigvgan/v2_22khz_80band_256x/model.safetensors
+      - bigvgan/v2_44khz_128band_512x/config.json
+      - bigvgan/v2_44khz_128band_512x/model.safetensors
+      - campplus/model.safetensors
+      - hift/config.json
+      - hift/model.safetensors
+      - hubert-large-ll60k/config.json
+      - hubert-large-ll60k/model.safetensors
+      - rmvpe/model.safetensors
+      - seed_vc_manifest.json
+      - v1/svc.json
+      - v1/svc.safetensors
+      - v1/whisper_bigvgan.json
+      - v1/whisper_bigvgan.safetensors
+      - v1/xlsr_hift.json
+      - v1/xlsr_hift.safetensors
+      - v2/ar.safetensors
+      - v2/cfm.safetensors
+      - v2/vc_wrapper.json
+      - wav2vec2-xls-r-300m/config.json
+      - wav2vec2-xls-r-300m/model.safetensors
+      - whisper-small/config.json
+      - whisper-small/model.safetensors

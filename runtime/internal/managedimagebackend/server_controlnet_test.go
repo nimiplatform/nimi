@@ -66,7 +66,7 @@ func TestNativeControlImageSubmitsTypedParametersAndForwardsSamplingProgress(t *
 	}))
 	defer server.Close()
 	loaded := loadModelState{Options: managedImageOptions{Checkpoint: true, Components: []managedImageComponent{{EngineSlot: "control_net_path", Path: "control.safetensors"}}}}
-	request := imageGenerateState{Mode: ImageRequestModeControl, PositivePrompt: "yellow cup", Width: 64, Height: 64, Step: 20, Seed: 42, CFGScale: 7, Sampler: "euler", Scheduler: "discrete", ReferenceImage: encoded.Bytes(), ControlType: "canny", ControlStrength: 1}
+	request := imageGenerateState{Mode: ImageRequestModeControl, PositivePrompt: "yellow cup", Width: 64, Height: 64, Step: 20, Seed: 42, CFGScale: 7, Sampler: "euler", Scheduler: "discrete", ControlImages: [][]byte{encoded.Bytes()}, ControlType: "canny", ControlStrength: 1}
 	var observed []imageGenerateProgress
 	got, err := defaultStableDiffusionCPPGenerateRequester(context.Background(), server.Client(), server.URL, loaded, request, func(p imageGenerateProgress) error {
 		observed = append(observed, p)
@@ -107,7 +107,7 @@ func TestNativeControlImageCancelsItsExactJob(t *testing.T) {
 	}))
 	defer server.Close()
 	loaded := loadModelState{Options: managedImageOptions{Checkpoint: true, Components: []managedImageComponent{{EngineSlot: "control_net_path", Path: "control.safetensors"}}}}
-	_, err := defaultStableDiffusionCPPGenerateRequester(ctx, server.Client(), server.URL, loaded, imageGenerateState{Mode: ImageRequestModeControl, ReferenceImage: []byte("captured map"), ControlType: "tile", ControlStrength: 1}, nil)
+	_, err := defaultStableDiffusionCPPGenerateRequester(ctx, server.Client(), server.URL, loaded, imageGenerateState{Mode: ImageRequestModeControl, ControlImages: [][]byte{[]byte("captured map")}, ControlType: "tile", ControlStrength: 1}, nil)
 	if !errors.Is(err, context.Canceled) || polls.Load() != 1 {
 		t.Fatalf("polls=%d error=%v", polls.Load(), err)
 	}

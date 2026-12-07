@@ -6,6 +6,7 @@ import (
 	"math"
 	"sort"
 	"strings"
+	"sync"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/ggufmeta"
@@ -14,101 +15,50 @@ import (
 	"google.golang.org/grpc/codes"
 )
 
-// Verified chat-template identities and tokenizer protocol contracts for Tier 1
-// local llama.cpp/text-generate/v3 Text Behavior adapters. Matching proves the
-// effective chat template, architecture family, and tokenizer BOS/EOS +
-// control/user-defined special tokens actually consumed by pinned llama.cpp
-// b12648 without per-sample weight SHA-256 whitelists.
+// Audited chat-template cohort identities and tokenizer protocol contracts are
+// owned by descriptors/llama_verified_cohorts.yaml (embedded via
+// llama_verified_cohorts.go). Matching proves VerificationStateVerified vs
+// VerificationStateUnverified (D-14) and NEVER blocks unknown non-empty
+// tokenizer.chat_template GGUFs from running via llama-server --jinja.
 // @nimi-authority: rule.nimi.runtime.local-compute.r112
 // @nimi-authority: rule.nimi.runtime.ai-provider.r120
 const (
-	Gemma4E2BTemplateIdentity = "sha256:33204f1acb5bd0002713e16a593847f24ceeafe711ed88bda2a352dc996a3373" // pragma: allowlist secret -- public template digest
-	Gemma426BTemplateIdentity = "sha256:94899c0f917d93f6fe81c95744d1e8ddab2d21d39228d2e4aec1fb2a25bff413" // pragma: allowlist secret -- public template digest
-	Gemma412BTemplateIdentity = "sha256:ae53464bf3be25802b3a5b37def7fd89667067d7577049b3b2d74c4d8de4c6d4" // pragma: allowlist secret -- public template digest
-	Qwen35Q4TemplateIdentity  = "sha256:7f0e529032c25183bcd66c7f238da2d377f43be754a94e2725a58c4e16d2ed67" // pragma: allowlist secret -- public template digest
-	Qwen38Q4TemplateIdentity  = "sha256:c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041" // pragma: allowlist secret -- public template digest
-	LFM3Q4TemplateIdentity    = "sha256:f45005c50cd2a97329722bf3a2dee9f16c04cdf825a589b280fb7e99e6827818" // pragma: allowlist secret -- public template digest
-
 	LlamaTokenizerProtocolGemma4     = "gemma4.v1"
 	LlamaTokenizerProtocolQwen3Coder = "qwen3-coder.v1"
 	LlamaTokenizerProtocolLFM3       = "lfm3.v1"
 )
 
-type llamaTokenizerProtocolSpec struct {
-	requiredBOS      string
-	requiredEOS      string
-	requiredSpecials []string
-}
-
-var llamaTokenizerProtocolSpecs = map[string]llamaTokenizerProtocolSpec{
-	LlamaTokenizerProtocolGemma4: {
-		requiredBOS: "<bos>",
-		requiredSpecials: []string{
-			"<|\"|>",
-			"<|channel>",
-			"<channel|>",
-			"<|tool_call>",
-			"<tool_call|>",
-			"<|turn>",
-			"<turn|>",
-		},
-	},
-	LlamaTokenizerProtocolQwen3Coder: {
-		requiredEOS: "<|im_end|>",
-		requiredSpecials: []string{
-			"</think>",
-			"</tool_call>",
-			"<|im_end|>",
-			"<|im_start|>",
-			"<think>",
-			"<tool_call>",
-		},
-	},
-	LlamaTokenizerProtocolLFM3: {
-		requiredBOS: "<|startoftext|>",
-		requiredEOS: "<|im_end|>",
-		requiredSpecials: []string{
-			"</think>",
-			"<|im_end|>",
-			"<|im_start|>",
-			"<|tool_call_end|>",
-			"<|tool_call_start|>",
-			"<|tool_list_end|>",
-			"<|tool_list_start|>",
-			"<think>",
-		},
-	},
-}
-
-// LlamaTokenizerProtocolKnown reports whether protocol names a verified Tier 1
-// tokenizer protocol contract.
+// LlamaTokenizerProtocolKnown reports whether protocol names an audited
+// tokenizer protocol contract in descriptors/llama_verified_cohorts.yaml.
 func LlamaTokenizerProtocolKnown(protocol string) bool {
-	_, ok := llamaTokenizerProtocolSpecs[strings.TrimSpace(protocol)]
+	table := loadLlamaVerifiedCohortsTable()
+	_, ok := table.protocolsByID[strings.TrimSpace(protocol)]
 	return ok
 }
 
 // LlamaTokenizerProtocolSatisfied reports whether observed GGUF tokenizer facts
 // supply every BOS/EOS and control/user-defined special token consumed by the
-// named pinned llama.cpp b12648 chat/PEG parser protocol.
+// named pinned llama.cpp chat/PEG parser protocol.
 func LlamaTokenizerProtocolSatisfied(facts LlamaTokenizerFacts, protocol string) bool {
-	spec, ok := llamaTokenizerProtocolSpecs[strings.TrimSpace(protocol)]
+	table := loadLlamaVerifiedCohortsTable()
+	spec, ok := table.protocolsByID[strings.TrimSpace(protocol)]
 	if !ok {
 		return false
 	}
-	if spec.requiredBOS != "" && facts.BOSToken != spec.requiredBOS {
+	if spec.RequiredBOS != "" && facts.BOSToken != spec.RequiredBOS {
 		return false
 	}
-	if spec.requiredEOS != "" && facts.EOSToken != spec.requiredEOS {
+	if spec.RequiredEOS != "" && facts.EOSToken != spec.RequiredEOS {
 		return false
 	}
-	if len(spec.requiredSpecials) == 0 {
+	if len(spec.RequiredSpecials) == 0 {
 		return true
 	}
 	present := make(map[string]struct{}, len(facts.SpecialTokens))
 	for _, token := range facts.SpecialTokens {
 		present[token] = struct{}{}
 	}
-	for _, required := range spec.requiredSpecials {
+	for _, required := range spec.RequiredSpecials {
 		if _, found := present[required]; !found {
 			return false
 		}
@@ -119,44 +69,49 @@ func LlamaTokenizerProtocolSatisfied(facts LlamaTokenizerFacts, protocol string)
 // LlamaTokenizerFactsForProtocol returns canonical tokenizer facts satisfying
 // protocol for deterministic test fixtures.
 func LlamaTokenizerFactsForProtocol(protocol string) LlamaTokenizerFacts {
-	spec, ok := llamaTokenizerProtocolSpecs[strings.TrimSpace(protocol)]
+	table := loadLlamaVerifiedCohortsTable()
+	spec, ok := table.protocolsByID[strings.TrimSpace(protocol)]
 	if !ok {
 		return LlamaTokenizerFacts{}
 	}
-	specials := append([]string(nil), spec.requiredSpecials...)
+	specials := append([]string(nil), spec.RequiredSpecials...)
 	sort.Strings(specials)
 	return LlamaTokenizerFacts{
-		BOSToken:      spec.requiredBOS,
-		EOSToken:      spec.requiredEOS,
+		BOSToken:      spec.RequiredBOS,
+		EOSToken:      spec.RequiredEOS,
 		SpecialTokens: specials,
 	}
 }
 
-// KnownLlamaTemplateCohort pairs a verified effective chat-template digest with
+// KnownLlamaTemplateCohort pairs an audited effective chat-template digest with
 // the exact llama.cpp architecture family(ies) and tokenizer protocol contract
-// for which that Tier 1 behavior was verified.
+// loaded from descriptors/llama_verified_cohorts.yaml.
 type KnownLlamaTemplateCohort struct {
 	TemplateIdentity  string
 	Architectures     []string
 	TokenizerProtocol string
 }
 
-// KnownStandardLlamaTemplateCohorts returns the complete Tier 1 cohort table
-// for LlamaGenericGGUFRecipeID so Tier 1 and Tier 2 remain strictly mutually
-// exclusive on (TemplateIdentity, Architecture, TokenizerFacts) and never
-// produce AMBIGUOUS.
+// KnownStandardLlamaTemplateCohorts returns the standard-scope audited cohorts
+// loaded from descriptors/llama_verified_cohorts.yaml.
 func KnownStandardLlamaTemplateCohorts() []KnownLlamaTemplateCohort {
-	return []KnownLlamaTemplateCohort{
-		{TemplateIdentity: Gemma4E2BTemplateIdentity, Architectures: []string{"gemma4"}, TokenizerProtocol: LlamaTokenizerProtocolGemma4},
-		{TemplateIdentity: Gemma426BTemplateIdentity, Architectures: []string{"gemma4"}, TokenizerProtocol: LlamaTokenizerProtocolGemma4},
-		{TemplateIdentity: Qwen35Q4TemplateIdentity, Architectures: []string{"qwen35", "qwen35moe"}, TokenizerProtocol: LlamaTokenizerProtocolQwen3Coder},
-		{TemplateIdentity: Qwen38Q4TemplateIdentity, Architectures: []string{"qwen35", "qwen35moe"}, TokenizerProtocol: LlamaTokenizerProtocolQwen3Coder},
-		{TemplateIdentity: LFM3Q4TemplateIdentity, Architectures: []string{"lfm3"}, TokenizerProtocol: LlamaTokenizerProtocolLFM3},
+	table := loadLlamaVerifiedCohortsTable()
+	out := make([]KnownLlamaTemplateCohort, 0, len(table.cohorts))
+	for _, cohort := range table.cohorts {
+		if cohort.Scope != llamaCohortScopeStandard {
+			continue
+		}
+		out = append(out, KnownLlamaTemplateCohort{
+			TemplateIdentity:  cohort.TemplateIdentity,
+			Architectures:     append([]string(nil), cohort.Architectures...),
+			TokenizerProtocol: cohort.TokenizerProtocol,
+		})
 	}
+	return out
 }
 
 // KnownLlamaTemplateCohortMatches reports whether (templateID, architecture,
-// tokenizer) satisfies the exact Tier 1 cohort contract.
+// tokenizer) satisfies the exact audited cohort contract.
 func KnownLlamaTemplateCohortMatches(cohort KnownLlamaTemplateCohort, templateID, architecture string, tokenizer LlamaTokenizerFacts) bool {
 	if cohort.TemplateIdentity == "" || templateID != cohort.TemplateIdentity {
 		return false
@@ -171,31 +126,16 @@ func KnownLlamaTemplateCohortMatches(cohort KnownLlamaTemplateCohort, templateID
 }
 
 // KnownLlamaTemplateCohortAllowed reports whether (recipeID, templateID,
-// architecture, tokenizer) belongs to an exact verified Tier 1 Text Behavior
-// cohort. Missing tokenizer evidence degrades cleanly to Tier 2.
+// architecture, tokenizer) matches an audited cohort in
+// descriptors/llama_verified_cohorts.yaml. Missing tokenizer evidence or
+// unknown templates yield false (VerificationStateUnverified) and remain
+// executable via llama-server --jinja.
 func KnownLlamaTemplateCohortAllowed(recipeID, templateID, architecture string, tokenizer LlamaTokenizerFacts) bool {
-	recipeID = strings.TrimSpace(recipeID)
-	templateID = strings.TrimSpace(templateID)
-	architecture = strings.TrimSpace(architecture)
-	if templateID == "" || architecture == "" {
+	if _, ok := llamaTextRecipeSpecFor(recipeID); !ok {
 		return false
 	}
-	if recipeID == LlamaGemma412BRecipeID {
-		return KnownLlamaTemplateCohortMatches(KnownLlamaTemplateCohort{
-			TemplateIdentity:  Gemma412BTemplateIdentity,
-			Architectures:     []string{"gemma4"},
-			TokenizerProtocol: LlamaTokenizerProtocolGemma4,
-		}, templateID, architecture, tokenizer)
-	}
-	if recipeID != LlamaGenericGGUFRecipeID {
-		return false
-	}
-	for _, cohort := range KnownStandardLlamaTemplateCohorts() {
-		if KnownLlamaTemplateCohortMatches(cohort, templateID, architecture, tokenizer) {
-			return true
-		}
-	}
-	return false
+	_, matched := LookupLlamaVerifiedCohort(templateID, architecture, tokenizer)
+	return matched
 }
 
 // llamaSupportedTextArchitectures lists generative LLM architectures registered
@@ -368,10 +308,10 @@ func Qwen35ToolUseCapabilityProjection() *runtimev1.ToolUseCapabilityProjection 
 	}
 }
 
-func gemma412BFeatures(features []string) ([]string, runtimev1.LocalCapabilityReason) {
+func normalizeLlamaFeatures(features []string, allowed []string) ([]string, runtimev1.LocalCapabilityReason) {
 	set := map[string]struct{}{}
 	for _, feature := range features {
-		if feature != "input.image" && feature != "input.audio" && feature != "input.video" {
+		if !contains(allowed, feature) {
 			return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
 		}
 		set[feature] = struct{}{}
@@ -421,14 +361,12 @@ func llamaProjectorCompatibleWithMain(mainFacts, projFacts llamaGGUFProbe, unifi
 		mainInputWidth = mainFacts.EmbeddingLength * (1 + mainFacts.DeepstackLayers)
 	}
 	if unified {
-		if mainArch != "gemma4" || projType != "gemma4uv" || audioType != "gemma4ua" {
+		if audioType == "" || projFacts.AudioProjectionDim == 0 {
 			return false
 		}
-		if projFacts.AudioProjectionDim == 0 {
+		if projFacts.AudioProjectionDim != mainFacts.EmbeddingLength {
 			return false
 		}
-		return projFacts.VisionProjectionDim == mainFacts.EmbeddingLength &&
-			projFacts.AudioProjectionDim == mainFacts.EmbeddingLength
 	}
 	if audioType == "gemma4ua" || projType == "gemma4uv" {
 		return mainArch == "gemma4" && projFacts.VisionProjectionDim == mainFacts.EmbeddingLength
@@ -490,22 +428,31 @@ func LlamaTemplateSupportsReasoning(facts LlamaTokenizerFacts) bool {
 	return false
 }
 
-// LlamaStructuredOutputRequestSerializer serializes generic non-Tier-1 GGUF
-// chat-template requests (Structured Output, detected Tool Use, detected
-// Reasoning, and explicit REASONING_ACTIVATION_DISABLED) for pinned llama.cpp.
-// When reasoning is unspecified or explicitly disabled, template-specific
-// chat_template_kwargs are omitted so llama-server's `--reasoning off` default
-// stays clean across arbitrary community templates.
+// LlamaStructuredOutputRequestSerializer serializes OpenAI-chat `--jinja`
+// requests (Structured Output, Tool Use, Reasoning via budget or effort, and
+// LlamaStructuredOutputRequestSerializer serializes OpenAI-chat `--jinja`
+// requests (Structured Output, Tool Use, Reasoning, and explicit
+// REASONING_ACTIVATION_DISABLED) for llama-server without requiring a
+// template SHA-256 whitelist. When reasoning is unspecified, template-specific
+// chat_template_kwargs are omitted; when reasoning is explicitly DISABLED,
+// chat_template_kwargs sets enable_thinking=false so reasoning-capable models
+// honor the off control on wire.
 // @nimi-authority: rule.nimi.runtime.ai-provider.r088
 // @nimi-authority: rule.nimi.runtime.ai-provider.r120
 // @nimi-authority: rule.nimi.runtime.ai-provider.r123
 func LlamaStructuredOutputRequestSerializer(spec *runtimev1.TextGenerateScenarioSpec, stream bool) (textbehavior.SerializedRequest, error) {
+	return serializeLlamaOpenAIChatRequest(spec, stream, false)
+}
+
+func serializeLlamaOpenAIChatRequest(spec *runtimev1.TextGenerateScenarioSpec, stream bool, allowOrderedSystem bool) (textbehavior.SerializedRequest, error) {
 	if spec == nil {
 		return textbehavior.SerializedRequest{}, fmt.Errorf("llama template behavior request is missing")
 	}
-	if textbehavior.RequiresOrderedSystemMessages(spec) {
+	if !allowOrderedSystem && textbehavior.RequiresOrderedSystemMessages(spec) {
 		return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
 	}
+	var reasoningBudget uint32
+	var reasoningEffort string
 	if reasoning := spec.GetReasoning(); reasoning != nil {
 		presentation := reasoning.GetPresentation()
 		if presentation == runtimev1.ReasoningPresentation_REASONING_PRESENTATION_UNSPECIFIED {
@@ -522,15 +469,26 @@ func LlamaStructuredOutputRequestSerializer(spec *runtimev1.TextGenerateScenario
 			}
 		case runtimev1.ReasoningActivation_REASONING_ACTIVATION_ADAPTIVE,
 			runtimev1.ReasoningActivation_REASONING_ACTIVATION_REQUIRED:
-			budget, ok := reasoning.GetIntensity().(*runtimev1.ReasoningConfig_ExactBudgetTokens)
-			if !ok || budget.ExactBudgetTokens == 0 {
+			switch intensity := reasoning.GetIntensity().(type) {
+			case *runtimev1.ReasoningConfig_ExactBudgetTokens:
+				if intensity.ExactBudgetTokens == 0 {
+					return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
+				}
+				reasoningBudget = intensity.ExactBudgetTokens
+			case *runtimev1.ReasoningConfig_Effort:
+				level, ok := llamaReasoningEffortWireValue(intensity.Effort)
+				if !ok {
+					return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
+				}
+				reasoningEffort = level
+			default:
 				return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
 			}
 		default:
 			return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 		}
 	}
-	messages, err := gemma4BehaviorMessages(spec)
+	messages, err := llamaBehaviorMessages(spec)
 	if err != nil {
 		return textbehavior.SerializedRequest{}, err
 	}
@@ -538,25 +496,213 @@ func LlamaStructuredOutputRequestSerializer(spec *runtimev1.TextGenerateScenario
 	if stream {
 		body["stream_options"] = map[string]any{"include_usage": true}
 	}
-	gemma4ApplySampling(body, spec)
-	if err := gemma4ApplyTools(body, spec); err != nil {
+	llamaApplySampling(body, spec)
+	if err := llamaApplyTools(body, spec); err != nil {
 		return textbehavior.SerializedRequest{}, err
 	}
-	if err := gemma4ApplyResponseFormat(body, spec); err != nil {
+	if err := llamaApplyResponseFormat(body, spec); err != nil {
 		return textbehavior.SerializedRequest{}, err
 	}
-	if reasoning := spec.GetReasoning(); reasoning != nil && llamaBehaviorReasoningEnabled(spec) {
-		budget, ok := reasoning.GetIntensity().(*runtimev1.ReasoningConfig_ExactBudgetTokens)
-		if !ok || budget.ExactBudgetTokens == 0 {
+	if llamaBehaviorReasoningEnabled(spec) {
+		body["reasoning_format"] = "deepseek"
+		kwargs := map[string]any{"enable_thinking": true}
+		if reasoningBudget > 0 {
+			body["reasoning_budget_tokens"] = reasoningBudget
+		} else if reasoningEffort != "" {
+			kwargs["reasoning_effort"] = reasoningEffort
+		} else {
 			return textbehavior.SerializedRequest{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_TEXT_BEHAVIOR_UNSUPPORTED)
 		}
-		body["reasoning_budget_tokens"] = budget.ExactBudgetTokens
-		body["reasoning_format"] = "deepseek"
-		body["chat_template_kwargs"] = map[string]any{"enable_thinking": true}
+		body["chat_template_kwargs"] = kwargs
+	} else if spec.GetReasoning().GetActivation() == runtimev1.ReasoningActivation_REASONING_ACTIVATION_DISABLED {
+		body["chat_template_kwargs"] = map[string]any{"enable_thinking": false}
 	}
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return textbehavior.SerializedRequest{}, fmt.Errorf("encode llama template behavior request: %w", err)
 	}
 	return textbehavior.SerializedRequest{ContentType: "application/json", Payload: payload}, nil
+}
+
+func llamaReasoningEffortWireValue(effort runtimev1.ReasoningEffort) (string, bool) {
+	switch effort {
+	case runtimev1.ReasoningEffort_REASONING_EFFORT_MINIMAL:
+		return "minimal", true
+	case runtimev1.ReasoningEffort_REASONING_EFFORT_LOW:
+		return "low", true
+	case runtimev1.ReasoningEffort_REASONING_EFFORT_MEDIUM:
+		return "medium", true
+	case runtimev1.ReasoningEffort_REASONING_EFFORT_HIGH:
+		return "high", true
+	case runtimev1.ReasoningEffort_REASONING_EFFORT_XHIGH:
+		return "xhigh", true
+	case runtimev1.ReasoningEffort_REASONING_EFFORT_MAXIMUM:
+		return "maximum", true
+	default:
+		return "", false
+	}
+}
+
+// LlamaOpenAIChatNonStreamParser decodes a llama-server `--jinja` OpenAI-chat
+// non-stream response and enforces strict wire-honesty: unknown templates that
+// silently ignore required/named tool choices, leak raw unparsed tool-call
+// markup in text content, emit forbidden tool calls under TOOL_CHOICE_MODE_NONE,
+// or violate requested JSON Object / JSON Schema fail closed rather than
+// pretending success.
+func LlamaOpenAIChatNonStreamParser(payload []byte, spec *runtimev1.TextGenerateScenarioSpec) (textbehavior.NormalizedResult, error) {
+	result, err := LlamaTextBehaviorNonStreamParser(payload, spec)
+	if err != nil {
+		return textbehavior.NormalizedResult{}, err
+	}
+	if err := validateLlamaToolChoiceContract(spec, result.Items); err != nil {
+		return textbehavior.NormalizedResult{}, err
+	}
+	return result, nil
+}
+
+// LlamaOpenAIChatStreamAssembler returns a streaming OpenAI-chat assembler for
+// llama-server `--jinja` that keeps hidden reasoning private and enforces
+// strict tool-choice and JSON Schema wire-honesty on Finish().
+func LlamaOpenAIChatStreamAssembler(spec *runtimev1.TextGenerateScenarioSpec) (textbehavior.StreamFragmentAssembler, error) {
+	inner, err := LlamaTextBehaviorStreamAssembler(spec)
+	if err != nil {
+		return nil, err
+	}
+	return &llamaOpenAIChatStreamAssembler{inner: inner, spec: spec}, nil
+}
+
+type llamaOpenAIChatStreamAssembler struct {
+	inner textbehavior.StreamFragmentAssembler
+	spec  *runtimev1.TextGenerateScenarioSpec
+}
+
+func (a *llamaOpenAIChatStreamAssembler) Append(payload []byte) ([]textbehavior.OrderedDelta, error) {
+	return a.inner.Append(payload)
+}
+
+func (a *llamaOpenAIChatStreamAssembler) Finish() (textbehavior.NormalizedResult, error) {
+	result, err := a.inner.Finish()
+	if err != nil {
+		return textbehavior.NormalizedResult{}, err
+	}
+	if err := validateLlamaToolChoiceContract(a.spec, result.Items); err != nil {
+		return textbehavior.NormalizedResult{}, err
+	}
+	return result, nil
+}
+
+var (
+	llamaOpenAIChatAdapterOnce               sync.Once
+	llamaOpenAIChatAdapterCached             *textbehavior.Adapter
+	llamaOpenAIChatAdapterErr                error
+	llamaOpenAIChatOrderedSystemAdapterOnce  sync.Once
+	llamaOpenAIChatOrderedSystemAdapterCache *textbehavior.Adapter
+	llamaOpenAIChatOrderedSystemAdapterErr   error
+)
+
+// llamaOpenAIChatTextBehaviorAdapter returns the template-SHA-free generic
+// OpenAI-chat `--jinja` behavior adapter used by LlamaTextDriver when a GGUF
+// carries any non-empty tokenizer.chat_template.
+func llamaOpenAIChatTextBehaviorAdapter() (*textbehavior.Adapter, error) {
+	llamaOpenAIChatAdapterOnce.Do(func() {
+		llamaOpenAIChatAdapterCached, llamaOpenAIChatAdapterErr = textbehavior.NewAdapter(
+			textbehavior.AdapterCapture{
+				AdapterID:             "llama.openai_chat",
+				Version:               "1",
+				RequestSerializerID:   "llama.openai_chat/request/v1",
+				NonStreamParserID:     "llama.openai_chat/nonstream/v1",
+				StreamAssemblerID:     "llama.openai_chat/stream/v1",
+				ProcessIdentityImpact: textbehavior.ProcessIdentityUnaffected,
+			},
+			LlamaStructuredOutputRequestSerializer,
+			LlamaOpenAIChatNonStreamParser,
+			LlamaOpenAIChatStreamAssembler,
+		)
+	})
+	return llamaOpenAIChatAdapterCached, llamaOpenAIChatAdapterErr
+}
+
+func llamaOpenAIChatOrderedSystemTextBehaviorAdapter() (*textbehavior.Adapter, error) {
+	llamaOpenAIChatOrderedSystemAdapterOnce.Do(func() {
+		llamaOpenAIChatOrderedSystemAdapterCache, llamaOpenAIChatOrderedSystemAdapterErr = textbehavior.NewAdapter(
+			textbehavior.AdapterCapture{
+				AdapterID:             "llama.openai_chat.ordered_system",
+				Version:               "1",
+				RequestSerializerID:   "llama.openai_chat/ordered-system-request/v1",
+				NonStreamParserID:     "llama.openai_chat/nonstream/v1",
+				StreamAssemblerID:     "llama.openai_chat/stream/v1",
+				ProcessIdentityImpact: textbehavior.ProcessIdentityUnaffected,
+			},
+			func(spec *runtimev1.TextGenerateScenarioSpec, stream bool) (textbehavior.SerializedRequest, error) {
+				return serializeLlamaOpenAIChatRequest(spec, stream, true)
+			},
+			LlamaOpenAIChatNonStreamParser,
+			LlamaOpenAIChatStreamAssembler,
+		)
+	})
+	return llamaOpenAIChatOrderedSystemAdapterCache, llamaOpenAIChatOrderedSystemAdapterErr
+}
+
+var llamaUnparsedToolCallMarkers = []string{
+	"<tool_call>",
+	"</tool_call>",
+	"<|tool_call>",
+	"<tool_call|>",
+	"<|tool_call_start|>",
+	"<|tool_call_end|>",
+	"[TOOL_CALLS]",
+	"<function_call>",
+	"</function_call>",
+}
+
+func validateLlamaToolChoiceContract(spec *runtimev1.TextGenerateScenarioSpec, items []textbehavior.OrderedItem) error {
+	if spec == nil || len(spec.GetTools()) == 0 {
+		return nil
+	}
+	var toolCalls []*runtimev1.ToolCall
+	var textBuf strings.Builder
+	for _, item := range items {
+		switch item.Kind {
+		case textbehavior.OrderedItemToolCall:
+			if item.ToolCall != nil {
+				toolCalls = append(toolCalls, item.ToolCall)
+			}
+		case textbehavior.OrderedItemText:
+			textBuf.WriteString(item.Text)
+		}
+	}
+	switch spec.GetToolChoice() {
+	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED:
+		if len(toolCalls) == 0 {
+			return llamaToolCallInvalid()
+		}
+	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_TOOL:
+		wanted := strings.TrimSpace(spec.GetToolChoiceName())
+		if wanted == "" || len(toolCalls) == 0 {
+			return llamaToolCallInvalid()
+		}
+		for _, call := range toolCalls {
+			if call.GetName() != wanted {
+				return llamaToolCallInvalid()
+			}
+		}
+	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_NONE:
+		if len(toolCalls) > 0 {
+			return llamaToolCallInvalid()
+		}
+		return nil
+	}
+	// If tools were offered (AUTO/UNSPECIFIED) and no structured tool_calls were
+	// parsed, raw unparsed tool-call control syntax in assistant text indicates
+	// that the unknown GGUF template failed to cooperate with llama-server's
+	// tool parser; fail honestly instead of pretending plain-text success.
+	if len(toolCalls) == 0 {
+		text := textBuf.String()
+		for _, marker := range llamaUnparsedToolCallMarkers {
+			if strings.Contains(text, marker) {
+				return llamaToolCallInvalid()
+			}
+		}
+	}
+	return nil
 }

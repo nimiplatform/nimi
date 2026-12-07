@@ -141,88 +141,6 @@ func (s *Service) recordVerifiedFileSHA256WithAsset(path string, info os.FileInf
 	return persisted, true
 }
 
-// cacheVerifiedModelAssetGeneration carries a digest proof produced by the
-// confirmation/import flow into later Loadout resolution. verificationRoot is
-// the pre-promotion directory when an atomic rename changed only the paths.
-func (s *Service) cacheVerifiedModelAssetGeneration(asset *runtimev1.ModelAssetRecord, directory string, verificationRoot ...string) {
-	if s == nil || asset == nil || strings.TrimSpace(asset.GetContentId()) == "" {
-		return
-	}
-	assetID := strings.TrimSpace(asset.GetModelAssetId())
-	proofRoot := directory
-	if len(verificationRoot) > 0 && strings.TrimSpace(verificationRoot[0]) != "" {
-		proofRoot = verificationRoot[0]
-	}
-	type verifiedFile struct {
-		path  string
-		state entryHashCacheState
-	}
-	verified := make([]verifiedFile, 0, len(asset.GetFiles()))
-	for _, file := range asset.GetFiles() {
-		if file == nil || !safeModelAssetRelativePath(file.GetRelativePath()) {
-			return
-		}
-		relative := filepath.FromSlash(file.GetRelativePath())
-		path := filepath.Join(directory, relative)
-		proofPath := filepath.Clean(filepath.Join(proofRoot, relative))
-		identity, info, err := modelFileIdentityOf(path)
-		if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() != file.GetSizeBytes() {
-			return
-		}
-		s.mu.RLock()
-		proof, ok := s.entryHashCache[proofPath]
-		s.mu.RUnlock()
-		declaredDigest := strings.ToLower(strings.TrimSpace(file.GetSha256()))
-		if !ok || proof.size != info.Size() || proof.modTimeUnixNano != info.ModTime().UnixNano() || proof.sha256 != declaredDigest {
-			return
-		}
-		proof.identity = identity
-		proof.generationDigest = modelAssetFileVerificationGeneration(asset, file)
-		verified = append(verified, verifiedFile{path: filepath.Clean(path), state: proof})
-	}
-	engineProofs := make([]engine.VerifiedFileProof, 0, len(verified))
-	persistedUpdates := make(map[string]persistedVerifiedFileProof, len(verified))
-	s.mu.Lock()
-	if s.entryHashCache == nil {
-		s.entryHashCache = make(map[string]entryHashCacheState)
-	}
-	if s.admissionPayloadProofs == nil {
-		s.admissionPayloadProofs = make(map[string]admissionPayloadProof)
-	}
-	for _, file := range verified {
-		s.entryHashCache[file.path] = file.state
-		s.admissionPayloadProofs[file.path] = admissionPayloadProof{
-			identity:        file.state.identity,
-			size:            file.state.size,
-			modTimeUnixNano: file.state.modTimeUnixNano,
-			generation:      file.state.generationDigest,
-			sha256:          file.state.sha256,
-			modelAssetID:    assetID,
-		}
-		engineProofs = append(engineProofs, engine.VerifiedFileProof{
-			Path:            file.path,
-			Volume:          file.state.identity.Volume,
-			Index:           file.state.identity.Index,
-			Size:            file.state.size,
-			ModTimeUnixNano: file.state.modTimeUnixNano,
-			SHA256:          file.state.sha256,
-			ModelAssetID:    assetID,
-		})
-		persistedUpdates[file.path] = persistedVerifiedFileProof{
-			Volume:          file.state.identity.Volume,
-			Index:           file.state.identity.Index,
-			Size:            file.state.size,
-			ModTimeUnixNano: file.state.modTimeUnixNano,
-			SHA256:          file.state.sha256,
-			Generation:      file.state.generationDigest,
-			ModelAssetID:    assetID,
-		}
-	}
-	s.mu.Unlock()
-	s.seedEngineVerifiedFileProofs(engineProofs...)
-	s.recordPersistedFileProofs(persistedUpdates)
-}
-
 // restoreVerifiedModelAssetGeneration rehydrates cached strong-verification
 // proofs on startup ONLY when each file's current on-disk physical identity
 // (volume/index, size, modTimeUnixNano) matches the persisted strong proof
@@ -328,9 +246,7 @@ func (s *Service) cachedFileSHA256(ctx context.Context, path string, info os.Fil
 	if !statInfo.Mode().IsRegular() || statInfo.Mode()&os.ModeSymlink != 0 {
 		return "", fmt.Errorf("file is not a direct regular file: %s", cacheKey)
 	}
-	if info == nil {
-		info = statInfo
-	}
+	_ = info
 	generation := strings.TrimSpace(generationDigest)
 	modTimeUnixNano := statInfo.ModTime().UnixNano()
 	size := statInfo.Size()

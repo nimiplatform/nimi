@@ -140,7 +140,11 @@ func TestBasicPitchExecutionChecksNativeORTPackageBeforeSource(t *testing.T) {
 			codecSource,
 		},
 		Request: &runtimev1.MusicTranscribeScenarioSpec{
-			SourceAudio:      &runtimev1.MusicAudioInput{ArtifactId: "owned-source"},
+			Inputs: []*runtimev1.MediaInputItem{{
+				Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+				MediaKind: runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+				Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "owned-source"}},
+			}},
 			RequestedParts:   []runtimev1.MusicTranscriptionPart{runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS},
 			RequestedFormats: []runtimev1.MusicTranscriptionFormat{runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_MIDI},
 		},
@@ -302,13 +306,17 @@ func TestLiveMusicExecutionHostBasicPitchEndToEndReuseAndCancel(t *testing.T) {
 				liveCodecSource,
 			},
 			Request: &runtimev1.MusicTranscribeScenarioSpec{
-				SourceAudio: &runtimev1.MusicAudioInput{
-					ArtifactId: "golden-music-mix",
-					Range: &runtimev1.AudioFrameRange{
-						StartFrame: bpGolden.SliceMeta.StartFrame,
-						EndFrame:   bpGolden.SliceMeta.EndFrame,
+				Inputs: []*runtimev1.MediaInputItem{{
+					Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+					MediaKind: runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+					Ref:       &runtimev1.MediaInputRef{Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: "golden-music-mix"}},
+					Attributes: &runtimev1.MediaInputAttributes{
+						AudioRange: &runtimev1.AudioFrameRange{
+							StartFrame: bpGolden.SliceMeta.StartFrame,
+							EndFrame:   bpGolden.SliceMeta.EndFrame,
+						},
 					},
-				},
+				}},
 				RequestedParts: []runtimev1.MusicTranscriptionPart{
 					runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS,
 				},

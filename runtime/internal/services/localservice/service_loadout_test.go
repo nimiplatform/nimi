@@ -184,36 +184,36 @@ func TestRetiredAudioSpeechDialectRequiresANewLoadoutForTheCurrentRecipe(t *test
 	}
 }
 
-func TestMusic3CatalogRecommendationMatchesDriverContentIdentity(t *testing.T) {
+func TestMusic3CatalogRecommendationHasContentIdentity(t *testing.T) {
 	svc := newLoadoutTestService(t, t.TempDir())
-	recipe, ok := svc.localProviderCatalog.LoadoutRecipe(capabilitydriver.MiniMaxMusic3RecipeID)
-	if !ok || len(recipe.SlotMetadata) != 1 || len(recipe.SlotMetadata[0].RecommendedContentIDs) != 1 {
-		t.Fatalf("Music3 recipe recommendation = %+v", recipe)
+	rec, ok := svc.localProviderCatalog.SlotRecommendation(capabilitydriver.MiniMaxMusic3RecipeID)
+	if !ok || len(rec.Slots) != 1 || len(rec.Slots[0].RecommendedContentIDs) != 1 {
+		t.Fatalf("Music3 recipe recommendation = %+v", rec)
 	}
-	if got := recipe.SlotMetadata[0].RecommendedContentIDs[0]; got != capabilitydriver.MiniMaxMusic3VerifiedContentID {
-		t.Fatalf("Music3 recommendation content ID = %q, Driver expects %q", got, capabilitydriver.MiniMaxMusic3VerifiedContentID)
+	if got := rec.Slots[0].RecommendedContentIDs[0]; !strings.HasPrefix(got, "sha256:") {
+		t.Fatalf("Music3 recommendation content ID = %q, expected sha256 digest", got)
 	}
 }
 
-func TestQwen3TTSAudioCppCatalogRecommendationMatchesDriverContentIdentity(t *testing.T) {
+func TestQwen3TTSAudioCppCatalogRecommendationHasContentIdentity(t *testing.T) {
 	svc := newLoadoutTestService(t, t.TempDir())
-	recipe, ok := svc.localProviderCatalog.LoadoutRecipe(capabilitydriver.Qwen3TTSAudioCppRecipeID)
-	if !ok || len(recipe.SlotMetadata) != 1 || len(recipe.SlotMetadata[0].RecommendedContentIDs) != 1 {
-		t.Fatalf("Qwen3-TTS audio.cpp recipe recommendation = %+v", recipe)
+	rec, ok := svc.localProviderCatalog.SlotRecommendation(capabilitydriver.Qwen3TTSAudioCppRecipeID)
+	if !ok || len(rec.Slots) != 1 || len(rec.Slots[0].RecommendedContentIDs) != 1 {
+		t.Fatalf("Qwen3-TTS audio.cpp recipe recommendation = %+v", rec)
 	}
-	if got := recipe.SlotMetadata[0].RecommendedContentIDs[0]; got != capabilitydriver.Qwen3TTSAudioCppVerifiedContentID {
-		t.Fatalf("Qwen3-TTS audio.cpp recommendation content ID = %q, Driver expects %q", got, capabilitydriver.Qwen3TTSAudioCppVerifiedContentID)
+	if got := rec.Slots[0].RecommendedContentIDs[0]; !strings.HasPrefix(got, "sha256:") {
+		t.Fatalf("Qwen3-TTS audio.cpp recommendation content ID = %q, expected sha256 digest", got)
 	}
 }
 
 func TestPrepareLoadoutExplicitAbsentAxisSuppressesReceiverRecommendation(t *testing.T) {
 	svc := newLoadoutTestService(t, t.TempDir())
-	recipe, ok := svc.localProviderCatalog.LoadoutRecipe(capabilitydriver.LlamaGenericGGUFRecipeID)
-	if !ok || len(recipe.SlotMetadata) != 2 || len(recipe.SlotMetadata[0].RecommendedContentIDs) == 0 {
-		t.Fatalf("unified GGUF recipe recommendation = %+v", recipe)
+	rec, ok := svc.localProviderCatalog.SlotRecommendation(capabilitydriver.LlamaGenericGGUFRecipeID)
+	if !ok || len(rec.Slots) != 2 || len(rec.Slots[0].RecommendedContentIDs) == 0 {
+		t.Fatalf("unified GGUF recipe recommendation = %+v", rec)
 	}
 	recommended := &runtimev1.ModelAssetRecord{
-		ModelAssetId: "receiver-recommended", ContentId: recipe.SlotMetadata[0].RecommendedContentIDs[0], ContentVerified: true,
+		ModelAssetId: "receiver-recommended", ContentId: rec.Slots[0].RecommendedContentIDs[0], ContentVerified: true,
 	}
 	svc.mu.Lock()
 	svc.modelAssets[recommended.GetModelAssetId()] = recommended
@@ -248,31 +248,21 @@ func TestPrepareLoadoutExplicitAbsentAxisSuppressesReceiverRecommendation(t *tes
 func TestStoredLoadoutSurvivesCatalogRecipeRevisionUpgradeAndRemovalWithoutExecutionCatalogReads(t *testing.T) {
 	setLocalRuntimePlatformForTest(t, "darwin", "arm64")
 	svc, asset := loadoutEmbeddingFixture(t)
-	prepared := prepareEmbeddingLoadoutForTest(t, svc, context.Background(), "", "custody snapshot", asset)
-	fakeRecipe, ok := svc.localProviderCatalog.LoadoutRecipe(capabilitydriver.LlamaEmbedGGUFRecipeID)
-	if !ok {
-		t.Fatal("embedding recipe fixture is unavailable")
-	}
-	fakeRecipe.Custody = []catalog.LocalRecipeCustody{{
-		File: "loader/config.json", SHA256: "sha256:" + strings.Repeat("a", 64), Source: "test-fixture", Role: "loader-config",
-	}}
-	held := svc.heldLoadoutPrepares[prepared.GetPrepareId()]
-	held.recipe = fakeRecipe
-	svc.heldLoadoutPrepares[prepared.GetPrepareId()] = held
-
+	// D-07: PrepareLoadout, CommitLoadout, SelectLoadout, and ResolveLocalExecution
+	// must all succeed with zero static aicatalog dependency.
+	svc.localProviderCatalog = nil
+	prepared := prepareEmbeddingLoadoutForTest(t, svc, context.Background(), "", "driver-owned primitive identity", asset)
 	committed := commitLoadoutForTest(t, svc, context.Background(), prepared.GetPrepareId(), false)
 	currentRecipeRevision := committed.GetRecipeRevision()
-	if got := committed.GetRecipeCustody(); len(got) != 1 || got[0].GetCustodyId() != capabilitydriver.LlamaEmbedGGUFRecipeID+"/loader/config.json" || got[0].GetExpectedContentId() != "sha256:"+strings.Repeat("a", 64) {
-		t.Fatalf("committed recipe custody = %+v", got)
+	if got := committed.GetRecipeCustody(); len(got) != 0 {
+		t.Fatalf("new Loadout should bind versioned primitive + exact content-addressed bindings, not static catalog custody: %+v", got)
 	}
-	svc.mu.RLock()
-	stored := cloneLoadout(svc.loadouts[committed.GetLoadoutId()])
-	svc.mu.RUnlock()
-	if !proto.Equal(stored.GetRecipeCustody()[0], committed.GetRecipeCustody()[0]) {
-		t.Fatalf("stored Loadout did not retain self-contained custody: %+v", stored)
+	if committed.GetRecipeId() != capabilitydriver.LlamaEmbedGGUFRecipeID || currentRecipeRevision == "" ||
+		committed.GetImplementation().GetDriverDialect() != capabilitydriver.LlamaEmbedDriverDialect {
+		t.Fatalf("committed primitive identity = %+v", committed)
 	}
-	// Model a Loadout committed under the previous catalog revision. The stored
-	// recipe revision is immutable input; the current catalog must not rewrite it.
+	// Model a Loadout committed under a previous primitive revision. The stored
+	// recipe revision is immutable input; execution must not rewrite it.
 	svc.mu.Lock()
 	svc.loadouts[committed.GetLoadoutId()].RecipeRevision = "previous-revision"
 	persistErr := svc.loadoutStore.Save(svc.loadoutRowsLocked(), svc.loadoutSelectionRowsLocked(), svc.loadoutSelectionRevisions)
@@ -283,20 +273,22 @@ func TestStoredLoadoutSurvivesCatalogRecipeRevisionUpgradeAndRemovalWithoutExecu
 	if _, err := svc.SelectLoadout(context.Background(), &runtimev1.SelectLoadoutRequest{CapabilityContract: capabilitydriver.TextEmbedCapabilityContract, LoadoutId: committed.GetLoadoutId(), ConfirmedMachineImpact: true}); err != nil {
 		t.Fatal(err)
 	}
-	svc.localProviderCatalog = nil
 	resolved, err := svc.ResolveLocalExecution(capabilitydriver.TextEmbedCapabilityContract, selectedLoadoutRefForTest(t, svc, capabilitydriver.TextEmbedCapabilityContract))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if resolved.RecipeRevision != "previous-revision" {
-		t.Fatalf("catalog upgrade rewrote stored recipe revision: %q", resolved.RecipeRevision)
+		t.Fatalf("stored recipe revision was rewritten: %q", resolved.RecipeRevision)
 	}
-	if got := resolved.RecipeCustody; len(got) != 1 || !proto.Equal(got[0], committed.GetRecipeCustody()[0]) {
-		t.Fatalf("resolved frozen recipe custody = %+v", got)
+	if len(resolved.RecipeCustody) != 0 || len(resolved.ExactBindings) != 1 ||
+		resolved.ExactBindings[0].VerifiedContentID != asset.GetContentId() ||
+		len(resolved.ExactDependencySources) == 0 {
+		t.Fatalf("resolved execution identity missing exact bindings/deps: %+v", resolved)
 	}
 
 	newSvc, newAsset := loadoutEmbeddingFixture(t)
-	newPrepared := prepareEmbeddingLoadoutForTest(t, newSvc, context.Background(), "", "current catalog recommendation", newAsset)
+	newSvc.localProviderCatalog = nil
+	newPrepared := prepareEmbeddingLoadoutForTest(t, newSvc, context.Background(), "", "fresh driver-owned prepare", newAsset)
 	if got := newPrepared.GetProposedLoadout().GetRecipeRevision(); got != currentRecipeRevision || got == "previous-revision" {
 		t.Fatalf("new Loadout recipe revision = %q, want current %q", got, currentRecipeRevision)
 	}
@@ -422,19 +414,23 @@ func TestVoxCPMRecommendationsFollowPrivateHostBackend(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			setLocalRuntimePlatformForTest(t, test.goos, test.goarch)
 			svc := newLoadoutTestService(t, t.TempDir())
-			recipe, ok := svc.localProviderCatalog.LoadoutRecipe(capabilitydriver.VoxCPMRecipeID)
-			if !ok || len(recipe.SlotMetadata) != 1 {
-				t.Fatalf("VoxCPM recipe = %+v", recipe)
+			recipe, _, ok := svc.capabilityDrivers.ResolveRecipe(capabilitydriver.VoxCPMRecipeID)
+			if !ok {
+				t.Fatalf("VoxCPM driver recipe missing")
+			}
+			slotRec, ok := svc.localProviderCatalog.SlotRecommendation(capabilitydriver.VoxCPMRecipeID)
+			if !ok || len(slotRec.Slots) != 1 {
+				t.Fatalf("VoxCPM slot recommendation = %+v", slotRec)
 			}
 			_, requirements, _, err := svc.projectRecipe(
 				recipe.RecipeID, recipe.CapabilityContract,
-				(&capabilitydriver.Identity{ImplementationID: recipe.ImplementationID, DriverID: recipe.DriverID, DriverDialect: recipe.DriverDialect}).Proto(),
+				recipe.Identity.Proto(),
 				&structpb.Struct{}, nil,
 			)
 			if err != nil || len(requirements) != 1 || requirements[0].GetCompatibilityConstraints().GetFields()["driver_backend"].GetStringValue() != test.backend {
 				t.Fatalf("private VoxCPM projection = %+v err=%v", requirements, err)
 			}
-			contentIDs := svc.recommendedContentIDsForRequirement(recipe.SlotMetadata[0], requirements[0])
+			contentIDs := svc.recommendedContentIDsForRequirement(slotRec.Slots[0], requirements[0])
 			if len(contentIDs) != test.wantVariants || !strings.HasPrefix(contentIDs[0], "sha256:") {
 				t.Fatalf("private VoxCPM recommendations = %+v", contentIDs)
 			}
@@ -973,12 +969,17 @@ func TestQwen3SpeechLoadoutsResolveExecutableSelectedAssembly(t *testing.T) {
 				}
 			case capabilitydriver.VoiceCreateInvocationDriver:
 				request := &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_TextDescription{TextDescription: &runtimev1.VoiceT2VInput{InstructionText: "warm narrator", PreviewText: "hello"}}}
+				var refBytes []byte
+				var refMIME string
 				if len(test.features) == 1 && test.features[0] == "input.audio" {
-					request = &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{ReferenceAudioBytes: []byte("audio"), ReferenceAudioMime: "audio/wav", Text: "hello"}}}
+					request = &runtimev1.VoiceCreateScenarioSpec{Source: &runtimev1.VoiceCreateScenarioSpec_ReferenceAudio{ReferenceAudio: &runtimev1.VoiceV2VInput{Text: "hello"}}}
+					refBytes = []byte("audio")
+					refMIME = "audio/wav"
 				}
 				plan, planErr := typed.PlanVoiceCreateInvocation(capabilitydriver.VoiceCreateInvocationInput{
 					PortableConfig: resolved.PortableConfig, ExactBindings: []capabilitydriver.InvocationExactBinding{invocationBinding},
 					SupportedFeatures: test.features, Request: request,
+					ReferenceAudioBytes: refBytes, ReferenceAudioMIME: refMIME,
 				})
 				if planErr != nil || plan == nil || plan.ModelAssetID() != asset.GetModelAssetId() {
 					t.Fatalf("PlanVoiceCreateInvocation(%s): plan=%+v err=%v", test.recipeID, plan, planErr)
@@ -1620,12 +1621,12 @@ func TestLoadoutBlockedValidationDominatesLaterUnresolvedAxis(t *testing.T) {
 		{SlotId: "blocked", ModelAssetId: "missing", ExpectedContentId: contentID},
 		{SlotId: "unresolved"},
 	}}
-	requirements := []*runtimev1.LocalCapabilityRequirement{
+	requirements := []*capabilitydriver.LocalCapabilityRequirement{
 		{RequirementId: "blocked"},
 		{RequirementId: "unresolved"},
 	}
 	result, validationErr := svc.validateLoadoutWithAxisResolver(context.Background(), loadout, capabilitydriver.LlamaTextDriver{}, requirements,
-		func(_ *runtimev1.Loadout, _ capabilitydriver.Driver, requirement *runtimev1.LocalCapabilityRequirement, _ *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
+		func(_ *runtimev1.Loadout, _ capabilitydriver.Driver, requirement *capabilitydriver.LocalCapabilityRequirement, _ *runtimev1.LoadoutModelAxis) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
 			if requirement.GetRequirementId() == "blocked" {
 				return resolvedLoadoutAxis{}, runtimev1.ReasonCode_AI_LOADOUT_MODEL_ASSET_NOT_FOUND, nil
 			}
@@ -1650,10 +1651,10 @@ func TestLoadoutBlockedValidationDominatesLaterUnresolvedAxis(t *testing.T) {
 }
 
 func TestApplyLoadoutValidationProjectsOptionalConditionalAbsence(t *testing.T) {
-	mainRequirement := &runtimev1.LocalCapabilityRequirement{
+	mainRequirement := &capabilitydriver.LocalCapabilityRequirement{
 		RequirementId: "main", Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
 	}
-	conditionalRequirement := &runtimev1.LocalCapabilityRequirement{
+	conditionalRequirement := &capabilitydriver.LocalCapabilityRequirement{
 		RequirementId:       "projector",
 		Presence:            runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_OPTIONAL_CONDITIONAL,
 		ConditionalFeatures: []string{"input.image"},
@@ -1667,7 +1668,7 @@ func TestApplyLoadoutValidationProjectsOptionalConditionalAbsence(t *testing.T) 
 	validation := loadoutValidationResult{
 		state:        runtimev1.LoadoutValidationState_LOADOUT_VALIDATION_STATE_CONFIGURED,
 		axes:         []resolvedLoadoutAxis{{slot: mainAxis, requirement: mainRequirement}},
-		requirements: []*runtimev1.LocalCapabilityRequirement{mainRequirement, conditionalRequirement},
+		requirements: []*capabilitydriver.LocalCapabilityRequirement{mainRequirement, conditionalRequirement},
 		axisReasons:  map[string][]runtimev1.ReasonCode{},
 	}
 	validation.configuredFeatures = deriveConfiguredLoadoutFeatures(loadout.GetImplementationSupportedFeatures(), validation.requirements, validation)
@@ -1709,8 +1710,9 @@ func TestListLoadoutRecipesProjectsSpeechCatalogAndCustody(t *testing.T) {
 	}
 
 	all := list("")
-	if len(all) != 137 {
-		t.Fatalf("all Loadout recipes = %d, want 137", len(all))
+	wantRecipes := len(svc.capabilityDrivers.Recipes())
+	if len(all) != wantRecipes || wantRecipes < 137 {
+		t.Fatalf("all Loadout recipes = %d, want Driver registry count %d (>= 137)", len(all), wantRecipes)
 	}
 	byID := make(map[string]*runtimev1.LoadoutRecipeDescriptor, len(all))
 	for _, recipe := range all {
@@ -1825,6 +1827,7 @@ func TestListLoadoutRecipesProjectsSpeechCatalogAndCustody(t *testing.T) {
 		"llama.text-generate.gemma-4-e2b-it.v1",
 		"llama.text-generate.gemma-4-26b-a4b-it.v1",
 		"llama.text-generate.gemma4.v1",
+		"llama.text-generate.gemma4-12b-unified.v1",
 		"llama.text-generate.qwen35-4b.v1",
 		"llama.text-generate.qwen35-4b-vision.v1",
 		"llama.text-generate.qwen38-27b.v1",
@@ -1871,17 +1874,17 @@ func TestListLoadoutRecipesProjectsSpeechCatalogAndCustody(t *testing.T) {
 	if len(music) != 2 {
 		t.Fatalf("music recipes = %+v", music)
 	}
-	for _, expected := range []struct{ recipe, implementation, content string }{
-		{capabilitydriver.MiniMaxMusic3RecipeID, capabilitydriver.MiniMaxMusic3ImplementationID, capabilitydriver.MiniMaxMusic3VerifiedContentID},
-		{capabilitydriver.YuE2RecipeID, capabilitydriver.YuE2ImplementationID, capabilitydriver.YuE2VerifiedContentID},
+	for _, expected := range []struct{ recipe, implementation string }{
+		{capabilitydriver.MiniMaxMusic3RecipeID, capabilitydriver.MiniMaxMusic3ImplementationID},
+		{capabilitydriver.YuE2RecipeID, capabilitydriver.YuE2ImplementationID},
 	} {
 		item := byID[expected.recipe]
 		if item == nil || item.GetImplementation().GetImplementationId() != expected.implementation || len(item.GetSlots()) != 1 || item.GetSlots()[0].GetSlotId() != "music.bundle" {
 			t.Fatalf("music recipe missing: %s", expected.recipe)
 		}
-		metadata, ok := svc.localProviderCatalog.LoadoutRecipe(expected.recipe)
-		if !ok || len(metadata.SlotMetadata) != 1 || len(metadata.SlotMetadata[0].RecommendedContentIDs) != 1 || metadata.SlotMetadata[0].RecommendedContentIDs[0] != expected.content {
-			t.Fatalf("music catalog digest drift: %s %+v", expected.recipe, metadata)
+		metadata, ok := svc.localProviderCatalog.SlotRecommendation(expected.recipe)
+		if !ok || len(metadata.Slots) != 1 || len(metadata.Slots[0].RecommendedContentIDs) != 1 || !strings.HasPrefix(metadata.Slots[0].RecommendedContentIDs[0], "sha256:") {
+			t.Fatalf("music catalog digest missing: %s %+v", expected.recipe, metadata)
 		}
 	}
 
@@ -1911,12 +1914,12 @@ func TestListLoadoutRecipesProjectsSpeechCatalogAndCustody(t *testing.T) {
 	if qwenAudioCpp.GetImplementation().GetImplementationId() != capabilitydriver.Qwen3TTSAudioCppImplementationID || qwenAudioCpp.GetImplementation().GetDriverId() != capabilitydriver.Qwen3TTSAudioCppDriverID {
 		t.Fatalf("Qwen audio.cpp recipe = %+v", qwenAudioCpp)
 	}
-	rawQwenAudioCpp, ok := svc.localProviderCatalog.LoadoutRecipe(capabilitydriver.Qwen3TTSAudioCppRecipeID)
-	if !ok || len(rawQwenAudioCpp.SlotMetadata) != 1 {
-		t.Fatalf("raw Qwen audio.cpp recipe = %+v", rawQwenAudioCpp)
+	rawQwenAudioCpp, ok := svc.localProviderCatalog.SlotRecommendation(capabilitydriver.Qwen3TTSAudioCppRecipeID)
+	if !ok || len(rawQwenAudioCpp.Slots) != 1 {
+		t.Fatalf("raw Qwen audio.cpp slot recommendation = %+v", rawQwenAudioCpp)
 	}
 	_, recommendedOnHost := svc.localProviderCatalog.RecommendVariantForHost(
-		rawQwenAudioCpp.SlotMetadata[0].RecommendedVariantIDs,
+		rawQwenAudioCpp.Slots[0].RecommendedVariantIDs,
 		collectDeviceProfile(context.Background()),
 	)
 	projectedOffers := qwenAudioCpp.GetSlots()[0].GetOffers()
@@ -1955,12 +1958,10 @@ func TestListLoadoutRecipesProjectsSpeechCatalogAndCustody(t *testing.T) {
 		t.Fatalf("VoxCPM custody = %+v, want empty", voxcpm.GetCustody())
 	}
 	contract := voxcpm.GetSlots()[0].GetModelContract().AsMap()
-	backendContracts, _ := contract["backend_contracts"].(map[string]any)
-	standardContract, _ := backendContracts[capabilitydriver.VoxCPMBackendStandard].(map[string]any)
-	mlxContract, _ := backendContracts[capabilitydriver.VoxCPMBackendMLX].(map[string]any)
-	if contract["format"] != "safetensors" || contract["architecture"] != "voxcpm2" || contract["artifact_role"] != "tts_model" ||
-		standardContract["tensor_contract"] != "voxcpm2-main-v1" || mlxContract["tensor_contract"] != "voxcpm2-mlx-bundle-v1" {
-		t.Fatalf("VoxCPM Model Contract = %+v", contract)
+	if contract["architecture"] != "voxcpm2" ||
+		contract["driver_backend"] != capabilitydriver.VoxCPMBackendMLX ||
+		contract["tensor_contract"] != "voxcpm2-mlx-bundle-v1" {
+		t.Fatalf("VoxCPM Driver-projected Model Contract = %+v", contract)
 	}
 	gotRecommendation := voxcpm.GetSlots()[0].GetOffers()
 	if len(gotRecommendation) == 0 {
@@ -1977,56 +1978,42 @@ func TestListLoadoutRecipesProjectsSpeechCatalogAndCustody(t *testing.T) {
 	}
 }
 
-func TestCatalogLoadoutRecipeSlotValidatorUsesLiveDriverProjection(t *testing.T) {
+func TestLocalSlotRecommendationsAlignWithLiveDriverProjection(t *testing.T) {
 	local, err := catalog.LoadBuiltInLocalProviderCatalog()
 	if err != nil {
 		t.Fatal(err)
 	}
 	registry := capabilitydriver.NewProductionRegistry()
-	project := func(recipe catalog.LocalLoadoutRecipe) ([]string, error) {
-		driver, reason := registry.Resolve(recipe.CapabilityContract, capabilitydriver.Identity{ImplementationID: recipe.ImplementationID, DriverID: recipe.DriverID, DriverDialect: recipe.DriverDialect})
-		if reason != 0 {
-			return nil, errors.New(reason.String())
+	recs := local.SlotRecommendations()
+	if len(recs) == 0 {
+		t.Fatal("expected non-empty local slot recommendations")
+	}
+	for _, rec := range recs {
+		recipe, driver, ok := registry.ResolveRecipe(rec.RecipeID)
+		if !ok {
+			t.Fatalf("slot recommendation %q references unknown Driver recipe", rec.RecipeID)
+		}
+		if recipe.CapabilityContract != rec.CapabilityContract {
+			t.Fatalf("slot recommendation %q capability %q != Driver %q", rec.RecipeID, rec.CapabilityContract, recipe.CapabilityContract)
 		}
 		recipeDriver, ok := driver.(capabilitydriver.RecipeDriver)
 		if !ok {
-			return nil, errors.New("Driver does not support recipe projection")
+			t.Fatalf("Driver for %q does not support recipe projection", rec.RecipeID)
 		}
 		options, _ := structpb.NewStruct(recipe.DefaultOptions)
-		features, reason := recipeDriver.ImplementationSupportedFeatures(recipe.RecipeID)
-		if reason != 0 || !stableStringSetsEqual(features, recipe.SupportedFeatures) {
-			return nil, errors.New("catalog supported_features do not match Driver declaration")
-		}
-		requirements, reason := recipeDriver.ProjectRecipe(recipe.RecipeID, options, features)
+		requirements, reason := recipeDriver.ProjectRecipe(recipe.RecipeID, options, recipe.SupportedFeatures)
 		if reason != 0 {
-			return nil, errors.New(reason.String())
+			t.Fatalf("ProjectRecipe for %q failed: %v", rec.RecipeID, reason)
 		}
-		ids := make([]string, 0, len(requirements))
-		for _, requirement := range requirements {
-			ids = append(ids, requirement.GetRequirementId())
+		projectedSlots := make(map[string]struct{}, len(requirements))
+		for _, req := range requirements {
+			projectedSlots[req.GetRequirementId()] = struct{}{}
 		}
-		return ids, nil
-	}
-	if err := local.ValidateLoadoutRecipeSlots(project); err != nil {
-		t.Fatalf("exact catalog: %v", err)
-	}
-	if err := local.ValidateLoadoutRecipeSlots(func(recipe catalog.LocalLoadoutRecipe) ([]string, error) {
-		ids, err := project(recipe)
-		return append(ids, "missing.from.metadata"), err
-	}); err == nil {
-		t.Fatal("missing metadata slot was admitted")
-	}
-	if err := local.ValidateLoadoutRecipeSlots(func(recipe catalog.LocalLoadoutRecipe) ([]string, error) { return nil, nil }); err == nil {
-		t.Fatal("extra metadata slot was admitted")
-	}
-	if err := local.ValidateLoadoutRecipeSlots(func(recipe catalog.LocalLoadoutRecipe) ([]string, error) {
-		ids, err := project(recipe)
-		if len(ids) > 0 {
-			ids = append(ids, ids[0])
+		for _, slot := range rec.Slots {
+			if _, exists := projectedSlots[slot.SlotID]; !exists {
+				t.Fatalf("slot recommendation %q references slot %q not projected by Driver", rec.RecipeID, slot.SlotID)
+			}
 		}
-		return ids, err
-	}); err == nil {
-		t.Fatal("duplicate Driver slot was admitted")
 	}
 }
 
@@ -2052,13 +2039,11 @@ func TestModelAssetFormatProbeLimitUsesDriverScopedGGUFMetadataBudget(t *testing
 
 func TestProjectRecipeUsesDriverFeatureDeclarationAndRejectsCatalogDrift(t *testing.T) {
 	svc := newLoadoutTestService(t, t.TempDir())
-	recipe, ok := svc.localProviderCatalog.LoadoutRecipe(capabilitydriver.Qwen3VoiceCloneRecipeID)
+	recipe, _, ok := svc.capabilityDrivers.ResolveRecipe(capabilitydriver.Qwen3VoiceCloneRecipeID)
 	if !ok {
 		t.Fatal("voice clone recipe is unavailable")
 	}
-	identity := (&capabilitydriver.Identity{
-		ImplementationID: recipe.ImplementationID, DriverID: recipe.DriverID, DriverDialect: recipe.DriverDialect,
-	}).Proto()
+	identity := recipe.Identity.Proto()
 	_, requirements, features, err := svc.projectRecipe(
 		recipe.RecipeID, recipe.CapabilityContract, identity, &structpb.Struct{}, []string{"input.audio"},
 	)
@@ -2176,18 +2161,18 @@ func assertUnavailableTextBehaviorProjections(t *testing.T, values []*runtimev1.
 
 func TestApplyValidatedLoadoutTextBehaviorsUsesTemplateIdentityWithoutWeightWhitelist(t *testing.T) {
 	sha := strings.Repeat("a", 64)
-	mainRequirement := &runtimev1.LocalCapabilityRequirement{RequirementId: capabilitydriver.MainGGUFRequirementID}
+	mainRequirement := &capabilitydriver.LocalCapabilityRequirement{RequirementId: capabilitydriver.MainGGUFRequirementID}
 	loadout := &runtimev1.Loadout{RecipeId: capabilitydriver.LlamaGenericGGUFRecipeID}
 	validation := loadoutValidationResult{
 		state:  runtimev1.LoadoutValidationState_LOADOUT_VALIDATION_STATE_CONFIGURED,
 		driver: capabilitydriver.LlamaTextDriver{},
 		axes: []resolvedLoadoutAxis{{
 			requirement: mainRequirement,
-			binding: &runtimev1.ModelAssetExactBinding{
+			binding: &capabilitydriver.ModelAssetExactBinding{
 				RequirementId:     capabilitydriver.MainGGUFRequirementID,
 				VerifiedContentId: "sha256:" + sha, EntrySha256: sha,
 			},
-			templateIdentity: capabilitydriver.Gemma4E2BTemplateIdentity,
+			templateIdentity: capabilitydriver.LlamaVerifiedCohortIdentity("gemma4-e2b"),
 			architecture:     "gemma4",
 			tokenizerFacts:   capabilitydriver.LlamaTokenizerFactsForProtocol(capabilitydriver.LlamaTokenizerProtocolGemma4),
 		}},

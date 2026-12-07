@@ -204,20 +204,7 @@ func (s *Service) InitializeProductControlRootActivation(_ context.Context, _ *r
 			Path: path, Exists: true, State: record.State, Record: record,
 		}, nil)
 	}
-	if record.SchemaVersion != productControlLegacySchemaVersion || record.DataRoot == nil {
-		return nil, fmt.Errorf("product-control root activation initialization is unavailable for schemaVersion=%d state=%s", record.SchemaVersion, record.State)
-	}
-	if record.State != productControlStateReadyForUse && record.State != productControlStateDataRootSelected && record.State != productControlStateRepairRequired && record.State != productControlStateBlocked {
-		return nil, fmt.Errorf("product-control root activation initialization is unavailable in state=%s", record.State)
-	}
-	record.SchemaVersion = productControlSchemaVersion
-	record.DataRoot.RootActivationID = mintProductControlRootActivationID()
-	if err := writeProductControlRecord(path, record); err != nil {
-		return nil, fmt.Errorf("initialize product-control root activation: %w", err)
-	}
-	return productControlJSON(productControlRecordProjection{
-		Path: path, Exists: true, State: record.State, Record: record,
-	}, nil)
+	return nil, fmt.Errorf("product-control root activation initialization is unavailable for schemaVersion=%d state=%s", record.SchemaVersion, record.State)
 }
 
 func mintProductControlRootActivationID() string {

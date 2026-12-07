@@ -503,7 +503,7 @@ func TestLocalEnvironmentSelectedSourceLockedMergeDoesNotPersistPartialPromotion
 }
 
 // TestStartLocalEnvironmentDependencyJobRunsExecutorAsynchronously asserts the
-// wave-4 contract: Start returns a non-terminal job immediately for a slow
+// async contract: Start returns a non-terminal job immediately for a slow
 // executor (the RPC no longer blocks for the materializer download), and the
 // detached background goroutine drives the job to a terminal state observable
 // by polling.
@@ -761,7 +761,7 @@ func TestLocalEnvironmentDependencyJobRepairRequiredSurvivesRestart(t *testing.T
 	}
 }
 
-// TestLocalEnvironmentDependencyJobCarriesDownloadProgress is the wave-5
+// TestLocalEnvironmentDependencyJobCarriesDownloadProgress is a progress-projection
 // regression: while a job is downloading, the K-RPC-025 progress projection
 // carries the bounded bytes / percent / speed / eta the executor publishes; on
 // the terminal transition the progress is cleared so no stale %/rate/ETA is

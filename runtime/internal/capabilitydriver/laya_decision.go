@@ -64,6 +64,77 @@ func IsLayaRecipe(recipeID string) bool {
 // route, selection, capture and the resident execution Host.
 type LayaDriver struct{}
 
+var (
+	_ CapabilityProfileProjector      = LayaDriver{}
+	_ RecipeCatalogDriver             = LayaDriver{}
+	_ ModelAssetStructuredProbeDriver = LayaDriver{}
+)
+
+func (LayaDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != TextDecideContract {
+		return nil
+	}
+	return []RecipeDescriptor{
+		{
+			RecipeID:           LayaTypedDecisionsRecipeID,
+			RecipeRevision:     "1",
+			CapabilityContract: capabilityContract,
+			Title:              "Laya typed decisions (English)",
+			Identity:           identity,
+			SlotDisplayLabels: map[string]string{
+				LayaModelSlot: "Laya typed-decisions checkpoint",
+			},
+		},
+		{
+			RecipeID:           LayaMultilingualRecipeID,
+			RecipeRevision:     "1",
+			CapabilityContract: capabilityContract,
+			Title:              "Laya multilingual decisions",
+			Identity:           identity,
+			SlotDisplayLabels: map[string]string{
+				LayaModelSlot: "Laya multilingual checkpoint",
+			},
+		},
+		{
+			RecipeID:           LayaBrowserV10sRecipeID,
+			RecipeRevision:     "1",
+			CapabilityContract: capabilityContract,
+			Title:              "Laya browser steps (v10s)",
+			Identity:           identity,
+			SlotDisplayLabels: map[string]string{
+				LayaModelSlot: "Laya browser checkpoint (v10s)",
+			},
+		},
+	}
+}
+
+func (LayaDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != TextDecideContract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	recipeID := strings.TrimSpace(ctx.RecipeID)
+	if !IsLayaRecipe(recipeID) {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	if len(ctx.PortableConfig.GetFields()) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	normalized, err := NormalizeCapabilityProfileSpec(&CapabilityProfileSpec{
+		WireDialect: "laya.decide",
+	})
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, LayaModelSlot) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
+
 func layaRegistrationKey() RegistrationKey {
 	return RegistrationKey{CapabilityContract: TextDecideContract, Identity: Identity{ImplementationID: LayaImplementationID, DriverID: LayaDriverID, DriverDialect: LayaDriverDialect}}
 }
@@ -77,11 +148,11 @@ func (LayaDriver) ImplementationSupportedFeatures(recipeID string) ([]string, ru
 	return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func (driver LayaDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (driver LayaDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return driver.ProjectRecipe(input.RecipeID, input.PortableConfig, input.SupportedFeatures)
 }
 
-func (LayaDriver) ProjectRecipe(recipeID string, options *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (LayaDriver) ProjectRecipe(recipeID string, options *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if !IsLayaRecipe(recipeID) || len(options.GetFields()) != 0 {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
@@ -89,11 +160,11 @@ func (LayaDriver) ProjectRecipe(recipeID string, options *structpb.Struct, featu
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
 	}
 	constraints, _ := structpb.NewStruct(map[string]any{"format": LayaModelFormat, "family": LayaModelFamily, "artifact_role": LayaArtifactRole})
-	return []*runtimev1.LocalCapabilityRequirement{{
+	return []*LocalCapabilityRequirement{{
 		RequirementId: LayaModelSlot, DisplayLabel: "Laya decision checkpoint", ResourceKind: "auxiliary",
-		Role:                     runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN,
+		Role:                     LocalCapabilityRequirementRoleMain,
 		Presence:                 runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED,
-		Policy:                   runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE,
+		Policy:                   LocalCapabilityRequirementPolicySubstitutable,
 		CompatibilityConstraints: constraints,
 	}}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
@@ -211,7 +282,7 @@ func (driver LayaDriver) ProjectModelAssetBinding(input ModelAssetBindingInput) 
 	}, 0, driver.ValidateBinding)
 }
 
-func (LayaDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (LayaDriver) ValidateBinding(requirement *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if requirement.GetRequirementId() != LayaModelSlot || binding.GetRequirementId() != LayaModelSlot {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}
@@ -228,7 +299,7 @@ func (LayaDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirem
 	return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
-func (driver LayaDriver) ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (driver LayaDriver) ValidateCombination(requirements []*LocalCapabilityRequirement, bindings []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if len(requirements) != 1 || len(bindings) != 1 || len(assets) != 1 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}

@@ -756,19 +756,81 @@ func imageGenerateRequest(address string, protocol managedimagebackend.Protocol,
 		Width: int32(requestPlan.Width()), Height: int32(requestPlan.Height()), Step: int32(requestPlan.Steps()), Seed: int32(resolvedSeed),
 		PositivePrompt: requestPlan.Prompt(), NegativePrompt: requestPlan.NegativePrompt(),
 	}
+	copyResolvedInputBytes := func(inputs []capabilitydriver.ImageResolvedInput, label string) ([][]byte, error) {
+		if len(inputs) == 0 {
+			return nil, nil
+		}
+		out := make([][]byte, 0, len(inputs))
+		for index, item := range inputs {
+			if item.SourceIdentity == "" || item.SourceIdentity != strings.TrimSpace(item.SourceIdentity) || len(item.ImageBytes) == 0 {
+				return nil, fmt.Errorf("image %s[%d] is incomplete", label, index)
+			}
+			out = append(out, append([]byte(nil), item.ImageBytes...))
+		}
+		return out, nil
+	}
+	attachResolvedInputs := func(rp capabilitydriver.ImageRequestPlan) error {
+		refs, err := copyResolvedInputBytes(rp.ReferenceImages(), "reference")
+		if err != nil {
+			return err
+		}
+		request.ReferenceImages = refs
+		if initImg, hasInit := rp.InitImage(); hasInit {
+			if initImg.SourceIdentity == "" || initImg.SourceIdentity != strings.TrimSpace(initImg.SourceIdentity) || len(initImg.ImageBytes) == 0 {
+				return fmt.Errorf("image init_image is incomplete")
+			}
+			request.InitImage = append([]byte(nil), initImg.ImageBytes...)
+		}
+		if maskImg, hasMask := rp.MaskImage(); hasMask {
+			if maskImg.SourceIdentity == "" || maskImg.SourceIdentity != strings.TrimSpace(maskImg.SourceIdentity) || len(maskImg.ImageBytes) == 0 {
+				return fmt.Errorf("image mask_image is incomplete")
+			}
+			request.MaskImage = append([]byte(nil), maskImg.ImageBytes...)
+		}
+		planControls := rp.ControlImages()
+		controls, err := copyResolvedInputBytes(planControls, "control")
+		if err != nil {
+			return err
+		}
+		if len(controls) > 0 {
+			request.ControlImages = controls
+			if planControls[0].ControlType != "" {
+				request.ControlType = planControls[0].ControlType
+			}
+			if planControls[0].ControlStrength != nil {
+				request.ControlStrength = float32(*planControls[0].ControlStrength)
+			}
+		}
+		if strength, hasStrength := rp.Strength(); hasStrength {
+			value := float32(strength)
+			request.Strength = &value
+		}
+		return nil
+	}
+
 	switch typed := requestPlan.(type) {
 	case capabilitydriver.StableDiffusionCPPTextToImageRequestPlan:
 		request.Mode = managedimagebackend.ImageRequestModeTextToImage
 	case capabilitydriver.StableDiffusionCPPInstructionEditRequestPlan:
-		source := typed.SourceImage()
-		if source.SourceIdentity == "" || source.SourceIdentity != strings.TrimSpace(source.SourceIdentity) || len(source.ImageBytes) == 0 {
-			return managedimagebackend.ImageRequest{}, fmt.Errorf("image instruction-edit source is incomplete")
+		if err := attachResolvedInputs(typed); err != nil {
+			return managedimagebackend.ImageRequest{}, err
 		}
-		request.Mode = managedimagebackend.ImageRequestModeInstructionEdit
-		request.ReferenceImage = append([]byte(nil), source.ImageBytes...)
+		switch {
+		case len(request.ReferenceImages) > 0:
+			request.Mode = managedimagebackend.ImageRequestModeInstructionEdit
+		case len(request.InitImage) > 0:
+			request.Mode = managedimagebackend.ImageRequestModeImageToImage
+		default:
+			return managedimagebackend.ImageRequest{}, fmt.Errorf("image instruction-edit requires at least one reference or init image")
+		}
 	case capabilitydriver.StableDiffusionCPPControlRequestPlan:
+		if err := attachResolvedInputs(typed); err != nil {
+			return managedimagebackend.ImageRequest{}, err
+		}
+		if len(request.ControlImages) == 0 {
+			return managedimagebackend.ImageRequest{}, fmt.Errorf("image control request requires at least one control image")
+		}
 		request.Mode = managedimagebackend.ImageRequestModeControl
-		request.ReferenceImage = typed.ControlImage().ImageBytes
 		request.ControlType = typed.ControlType()
 		request.ControlStrength = float32(typed.ControlStrength())
 	default:

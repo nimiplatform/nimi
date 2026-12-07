@@ -34,6 +34,75 @@ type BasicPitchDriver struct{}
 
 var _ MusicTranscriptionInvocationDriver = BasicPitchDriver{}
 var _ ONNXRuntimeMusicTranscriptionDriver = BasicPitchDriver{}
+var _ CapabilityProfileProjector = BasicPitchDriver{}
+var _ RecipeCatalogDriver = BasicPitchDriver{}
+var _ ModelAssetStructuredProbeDriver = BasicPitchDriver{}
+
+func (BasicPitchDriver) DeclaredRecipes(capabilityContract string, identity Identity) []RecipeDescriptor {
+	if capabilityContract != MusicTranscribeCapabilityContract {
+		return nil
+	}
+	return []RecipeDescriptor{{
+		RecipeID:           BasicPitchRecipeID,
+		RecipeRevision:     "1",
+		CapabilityContract: capabilityContract,
+		Title:              "Basic Pitch note estimates",
+		Identity:           identity,
+		SlotDisplayLabels: map[string]string{
+			BasicPitchRequirementID: "Basic Pitch ONNX model",
+		},
+	}}
+}
+
+func (BasicPitchDriver) ProjectCapabilityProfile(ctx ProfileContext) (*CapabilityProfileSpec, VerificationState, runtimev1.LocalCapabilityReason) {
+	if contract := strings.TrimSpace(ctx.CapabilityContract); contract != "" && contract != MusicTranscribeCapabilityContract {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_IMPLEMENTATION_UNSUPPORTED
+	}
+	if recipeID := strings.TrimSpace(ctx.RecipeID); recipeID != "" && recipeID != BasicPitchRecipeID {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
+	}
+	if !musicStructIsEmpty(ctx.PortableConfig) {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	if len(ctx.ConfiguredFeatures) != 0 {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
+	}
+	maxOne := uint32(1)
+	maxBytes := uint64(512 << 20)
+	maxDur := uint32(600)
+	normalized, err := NormalizeCapabilityProfileSpec(&CapabilityProfileSpec{
+		WireDialect: "basic_pitch.onnx",
+		InputRoles: []MediaRoleCapabilitySpec{{
+			Role:              MediaInputRoleSource,
+			MediaKind:         MediaKindAudio,
+			MinItems:          1,
+			MaxItems:          &maxOne,
+			MaxItemBytes:      &maxBytes,
+			AcceptedMIMETypes: []string{"audio/wav", "audio/mpeg", "audio/flac", "audio/ogg"},
+			CarrierMode:       MediaCarrierModeArtifactOnly,
+		}},
+		Music: &MusicCapabilityProfileSpec{
+			MaxDurationSeconds: &maxDur,
+			TranscriptionParts: []runtimev1.MusicTranscriptionPart{
+				runtimev1.MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS,
+			},
+			TranscriptionOutputFormats: []runtimev1.MusicTranscriptionFormat{
+				runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_MIDI,
+				runtimev1.MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_TIMELINE,
+			},
+			SupportsRange:          true,
+			SupportedOutputFormats: []string{"midi", "timeline"},
+		},
+	})
+	if err != nil {
+		return nil, "", runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
+	}
+	state := VerificationStateUnverified
+	if profileBindingsHaveVerifiedSlots(ctx.Bindings, BasicPitchRequirementID) {
+		state = VerificationStateVerified
+	}
+	return normalized, state, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+}
 
 func (BasicPitchDriver) MusicONNXRuntimeConsumerID() string { return BasicPitchONNXRuntimeConsumerID }
 
@@ -43,17 +112,17 @@ func (BasicPitchDriver) ImplementationSupportedFeatures(recipe string) ([]string
 	}
 	return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
-func (d BasicPitchDriver) ProjectRecipe(recipe string, options *structpb.Struct, features []string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (d BasicPitchDriver) ProjectRecipe(recipe string, options *structpb.Struct, features []string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	return d.Interpret(InterpretInput{RecipeID: recipe, PortableConfig: options, SupportedFeatures: features})
 }
 
-func (d BasicPitchDriver) ProjectRecipeForHost(recipe string, options *structpb.Struct, features []string, platformTuple string) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (d BasicPitchDriver) ProjectRecipeForHost(recipe string, options *structpb.Struct, features []string, platformTuple string) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if platformTuple != "windows/amd64" && platformTuple != "darwin/arm64" {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_DRIVER_DIALECT_UNSUPPORTED
 	}
 	return d.ProjectRecipe(recipe, options, features)
 }
-func (BasicPitchDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
+func (BasicPitchDriver) Interpret(input InterpretInput) ([]*LocalCapabilityRequirement, runtimev1.LocalCapabilityReason) {
 	if input.RecipeID != BasicPitchRecipeID || !musicStructIsEmpty(input.PortableConfig) {
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_PORTABLE_CONFIG_INVALID
 	}
@@ -61,7 +130,7 @@ func (BasicPitchDriver) Interpret(input InterpretInput) ([]*runtimev1.LocalCapab
 		return nil, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_FEATURE_UNSUPPORTED
 	}
 	constraints, _ := structpb.NewStruct(map[string]any{"asset_kind": "music", "model_family": "basic-pitch", "artifact_role": "music_model", "format": "onnx"})
-	return []*runtimev1.LocalCapabilityRequirement{{RequirementId: BasicPitchRequirementID, Role: runtimev1.LocalCapabilityRequirementRole_LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED, ResourceKind: "music", Policy: runtimev1.LocalCapabilityRequirementPolicy_LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE, CompatibilityConstraints: constraints, DisplayLabel: "Basic Pitch ONNX model"}}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
+	return []*LocalCapabilityRequirement{{RequirementId: BasicPitchRequirementID, Role: LocalCapabilityRequirementRoleMain, Presence: runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED, ResourceKind: "music", Policy: LocalCapabilityRequirementPolicySubstitutable, CompatibilityConstraints: constraints, DisplayLabel: "Basic Pitch ONNX model"}}, runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
 
 func basicPitchUniqueONNXFileFact(input ModelAssetBindingInput) (ModelAssetFileFact, bool) {
@@ -131,7 +200,7 @@ func (BasicPitchDriver) ProjectModelAssetBinding(input ModelAssetBindingInput) (
 	descriptor := ModelAssetDescriptor{Kind: runtimev1.LocalAssetKind_LOCAL_ASSET_KIND_MUSIC, Family: "basic-pitch", Engine: "onnxruntime", ArtifactRoles: []string{"music_model"}, FormatProbe: append([]byte(nil), onnxFile.FormatProbe...)}
 	return validatedModelAssetBindingProjection(input, descriptor, 0, (BasicPitchDriver{}).ValidateBinding)
 }
-func (BasicPitchDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRequirement, binding *runtimev1.ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (BasicPitchDriver) ValidateBinding(requirement *LocalCapabilityRequirement, binding *ModelAssetExactBinding, asset ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if requirement == nil || binding == nil || requirement.GetRequirementId() != BasicPitchRequirementID || binding.GetRequirementId() != BasicPitchRequirementID ||
 		binding.GetModelAssetId() == "" || binding.GetModelAssetId() != asset.ModelAssetID ||
 		binding.GetVerifiedContentId() == "" || binding.GetVerifiedContentId() != asset.VerifiedContentID ||
@@ -145,7 +214,7 @@ func (BasicPitchDriver) ValidateBinding(requirement *runtimev1.LocalCapabilityRe
 	}
 	return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED
 }
-func (d BasicPitchDriver) ValidateCombination(requirements []*runtimev1.LocalCapabilityRequirement, bindings []*runtimev1.ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
+func (d BasicPitchDriver) ValidateCombination(requirements []*LocalCapabilityRequirement, bindings []*ModelAssetExactBinding, assets []ModelAssetDescriptor) runtimev1.LocalCapabilityReason {
 	if len(requirements) != 1 || len(bindings) != 1 || len(assets) != 1 {
 		return runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_BINDING_AMBIGUOUS
 	}
@@ -153,9 +222,6 @@ func (d BasicPitchDriver) ValidateCombination(requirements []*runtimev1.LocalCap
 }
 func (BasicPitchDriver) EffectiveRequestDefaults(string, *structpb.Struct) map[string]string {
 	return nil
-}
-func (BasicPitchDriver) MusicInputCapabilities() *runtimev1.MusicInputCapabilities {
-	return &runtimev1.MusicInputCapabilities{Transcription: []*runtimev1.MusicTranscriptionInputProfile{{Formats: []string{"midi", "timeline"}, Parts: []string{"note-events"}, MaxDurationSeconds: 600, MaxSourceBytes: 512 << 20, SupportsRange: true}}}
 }
 func (BasicPitchDriver) ModelAssetFormatProbeBytes(input ModelAssetFormatProbeInput) int64 {
 	if strings.ToLower(filepath.Ext(input.RelativePath)) == ".onnx" {
@@ -222,13 +288,17 @@ func (BasicPitchDriver) PlanMusicTranscriptionInvocation(input MusicTranscriptio
 		return bad(InvocationFailureInvalidRequest, "canonical source facts or staging are invalid")
 	}
 	request := proto.Clone(r).(*runtimev1.MusicTranscribeScenarioSpec)
-	if request.SourceAudio == nil || request.SourceAudio.ArtifactId == "" {
+	sourceItem := MusicTranscribeSourceInput(request)
+	if sourceItem == nil || sourceItem.GetRef().GetArtifactId() == "" {
 		return bad(InvocationFailureInvalidRequest, "source identity is missing")
 	}
-	if request.SourceAudio.Range == nil {
-		request.SourceAudio.Range = &runtimev1.AudioFrameRange{EndFrame: info.GetFrameCount()}
+	if sourceItem.Attributes == nil {
+		sourceItem.Attributes = &runtimev1.MediaInputAttributes{}
 	}
-	span := request.SourceAudio.Range
+	if sourceItem.Attributes.AudioRange == nil {
+		sourceItem.Attributes.AudioRange = &runtimev1.AudioFrameRange{EndFrame: info.GetFrameCount()}
+	}
+	span := sourceItem.Attributes.AudioRange
 	if span.GetEndFrame() <= span.GetStartFrame() || span.GetEndFrame() > info.GetFrameCount() {
 		return bad(InvocationFailureInvalidRequest, "source range is invalid")
 	}

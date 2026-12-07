@@ -43,12 +43,6 @@ func TestNewRejectsRetiredMachineConfigurationUntilExplicitRecovery(t *testing.T
 	if _, err := New(nil, auditlog.New(16, 16), statePath, 16); err == nil || !strings.Contains(err.Error(), "explicit local-model-recovery tool") {
 		t.Fatalf("retired machine configuration was not rejected: %v", err)
 	}
-
-	recovery, err := NewForLocalModelRecovery(nil, auditlog.New(16, 16), statePath, 16, filepath.Join(stateDir, "models"))
-	if err != nil {
-		t.Fatalf("explicit recovery constructor: %v", err)
-	}
-	recovery.Close()
 }
 
 func TestLoadLocalStateSnapshotQuarantinesUnsupportedSchemaVersion(t *testing.T) {

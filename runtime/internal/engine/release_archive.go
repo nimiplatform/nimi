@@ -287,10 +287,15 @@ func (m *Manager) installedAdmittedArchiveDigests() map[string]bool {
 		}
 		if spec, err := mediaCodecSpecFor(currentGOOS(), currentGOARCH()); err == nil {
 			target := filepath.Join(m.depsDir, "media-codec", spec.directory)
-			if _, err := verifyHotMediaCodecStatus(target, spec); err == nil {
+			if _, err := verifyHotMediaCodecStatus(target, spec, m.mediaCodecHotCache()); err == nil {
 				for _, archive := range spec.archives {
 					add(archive.sha256)
 				}
+			}
+		}
+		if currentGOOS() == "windows" && currentGOARCH() == "amd64" {
+			if _, err := espeakNGStatus(filepath.Join(m.depsDir, "espeak-ng", ESpeakNGDependencyVersion)); err == nil {
+				add(ESpeakNGWheelSHA256)
 			}
 		}
 		for _, id := range []string{NVIDIACUDAUserSpaceRuntimeDependencyID, NVIDIACUDA13UserSpaceRuntimeDependencyID} {

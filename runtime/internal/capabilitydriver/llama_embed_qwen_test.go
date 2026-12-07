@@ -41,7 +41,7 @@ func TestQwen3EmbeddingModelContractRequiresLastPooling(t *testing.T) {
 		t.Fatalf("Qwen recipe requirements=%+v reason=%v", requirements, reason)
 	}
 	digest := strings.Repeat("a", 64)
-	binding := &runtimev1.ModelAssetExactBinding{RequirementId: EmbeddingGGUFRequirementID, ModelAssetId: "qwen-asset",
+	binding := &ModelAssetExactBinding{RequirementId: EmbeddingGGUFRequirementID, ModelAssetId: "qwen-asset",
 		VerifiedContentId: "sha256:" + digest, EntrySha256: digest}
 	projection, reason := projectLlamaBindingForTest(driver, ModelAssetBindingInput{RecipeID: LlamaQwen3EmbedRecipeID,
 		Requirement: requirements[0], Binding: binding,
@@ -58,10 +58,11 @@ func TestQwen3EmbeddingModelContractRequiresLastPooling(t *testing.T) {
 		}
 	}
 	generic, _ := driver.ProjectRecipe(LlamaEmbedGGUFRecipeID, nil, nil)
-	if _, reason := projectLlamaBindingForTest(driver, ModelAssetBindingInput{RecipeID: LlamaEmbedGGUFRecipeID,
+	genericProj, reason := projectLlamaBindingForTest(driver, ModelAssetBindingInput{RecipeID: LlamaEmbedGGUFRecipeID,
 		Requirement: generic[0], Binding: binding,
-		Entry: ModelAssetFileFact{RelativePath: "qwen3.gguf", SizeBytes: 639150592, FormatProbe: qwen3EmbeddingGGUFProbe(t, 3)}}); reason == runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED {
-		t.Fatal("generic embedding recipe still admitted Qwen3 without its versioned pooling contract")
+		Entry: ModelAssetFileFact{RelativePath: "qwen3.gguf", SizeBytes: 639150592, FormatProbe: qwen3EmbeddingGGUFProbe(t, 3)}})
+	if reason != runtimev1.LocalCapabilityReason_LOCAL_CAPABILITY_REASON_UNSPECIFIED || genericProj.EmbeddingPooling != "last" || genericProj.EmbeddingDimension != 1024 {
+		t.Fatalf("generic embedding recipe must admit Qwen3 via KV pooling_type=3: projection=%+v reason=%v", genericProj, reason)
 	}
 }
 

@@ -43,3 +43,25 @@ func TestSpleeterProfileIsExactCPUWithoutTorch(t *testing.T) {
 		t.Fatal("wrong probe accepted")
 	}
 }
+
+func TestSpleeterDriverRemovesOfficialSampleSHALockWhileKeepingStructureValidation(t *testing.T) {
+	for _, legacyDigest := range []string{
+		"011c96b970c1f56137037924fe1a0f0851369b0ee6692e120aea798615326f48", // pragma: allowlist secret -- retired public Spleeter checkpoint SHA256
+		"7747f9fd2c782306dbec1504360fbb645a097a48446f23486c3ff9c89bc11788", // pragma: allowlist secret -- retired public Spleeter checkpoint SHA256
+		"3823e0ef50835cca3907c386dc9667a6a9af77b40a20c3ab845a8d6c9592255d", // pragma: allowlist secret -- retired public Spleeter checkpoint SHA256
+	} {
+		if strings.Contains(spleeterDriver, legacyDigest) {
+			t.Fatalf("spleeter_driver.py still contains official sample SHA hardlock %s", legacyDigest)
+		}
+	}
+	for _, requiredCheck := range []string{
+		"REQUIRED_CHECKPOINT_FILES",
+		"DATA_SHARD_PATTERN",
+		"Checkpoint variable set differs",
+		"strided_slice_3:0",
+	} {
+		if !strings.Contains(spleeterDriver, requiredCheck) {
+			t.Fatalf("spleeter_driver.py lost structural checkpoint validation marker %q", requiredCheck)
+		}
+	}
+}

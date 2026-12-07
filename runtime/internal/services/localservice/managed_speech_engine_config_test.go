@@ -198,7 +198,11 @@ func TestRegisterSpeechExecutionModelPostsCapturedBindingAndDriverFacts(t *testi
 		ModelAssetID:       "model-asset/loadout-qwen3-tts", BundleDir: bundleDir, EntryPath: entryPath,
 		DeclaredFiles:      []string{"model.safetensors", "config.json"},
 		DeclaredFileSHA256: map[string]string{"model.safetensors": digest, "config.json": digest},
-		VerifiedContentID:  "sha256:" + digest, EntrySHA256: digest,
+		DeclaredFileIdentities: map[string]engine.SpeechExecutionFileIdentity{
+			"model.safetensors": {Volume: 1, Index: 10, Size: 1024, ModTimeUnixNano: 1700000000000000000},
+			"config.json":       {Volume: 1, Index: 11, Size: 64, ModTimeUnixNano: 1700000000000000001},
+		},
+		VerifiedContentID: "sha256:" + digest, EntrySHA256: digest,
 	})
 	if err != nil {
 		t.Fatalf("register speech model: %v", err)
@@ -208,8 +212,17 @@ func TestRegisterSpeechExecutionModelPostsCapturedBindingAndDriverFacts(t *testi
 		payload.DriverID != capabilitydriver.Qwen3TTSDriverID || payload.Driver != "qwen3_tts" || payload.Family != "qwen3_tts" || payload.Backend != "qwen_tts" ||
 		payload.BundleDir != bundleDir || payload.EntryPath != entryPath || strings.Join(payload.DeclaredFiles, ",") != "model.safetensors,config.json" ||
 		payload.DeclaredFileSHA256["model.safetensors"] != digest || payload.DeclaredFileSHA256["config.json"] != digest ||
+		payload.DeclaredFileIdentities["model.safetensors"].Index != 10 || payload.DeclaredFileIdentities["model.safetensors"].Size != 1024 ||
+		payload.DeclaredFileIdentities["config.json"].ModTimeUnixNano != 1700000000000000001 ||
 		payload.VerifiedContentID != "sha256:"+digest || payload.EntrySHA256 != digest {
 		t.Fatalf("speech model registration payload = %+v", payload)
+	}
+	rawJSON, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("marshal registration payload: %v", err)
+	}
+	if !strings.Contains(string(rawJSON), `"declared_file_identities"`) {
+		t.Fatalf("registration JSON missing declared_file_identities key: %s", string(rawJSON))
 	}
 }
 

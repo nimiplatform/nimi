@@ -112,13 +112,14 @@ func renderProductControlSharedRawVector(
 
 func productControlBindingRecordForTest(dataRoot string) map[string]any {
 	return map[string]any{
-		"schemaVersion":  1,
+		"schemaVersion":  2,
 		"installId":      "binding-test",
 		"productVersion": "test",
 		"state":          "data_root_selected",
 		"dataRoot": map[string]any{
 			"path":             dataRoot,
 			"status":           "selected",
+			"rootActivationId": "rootact_binding_test",
 			"selectedAt":       "2026-07-26T00:00:00.000Z",
 			"verifiedAt":       "2026-07-26T00:00:01.000Z",
 			"selectedAtUnixMs": 1,

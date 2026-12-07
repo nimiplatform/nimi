@@ -37,14 +37,14 @@ func TestVerifiedCatalogDoesNotExposeUnspecifiedAssetKindsOrUnclearedDemucsOffer
 		}
 	}
 	seen := map[string]bool{}
-	for _, recipe := range local.LoadoutRecipes() {
-		if recipe.RecipeID != "demucs-vocals-background" && recipe.RecipeID != "htdemucs.audio-cpp.v1" {
+	for _, rec := range local.SlotRecommendations() {
+		if rec.RecipeID != "demucs-vocals-background" && rec.RecipeID != "htdemucs.audio-cpp.v1" {
 			continue
 		}
-		seen[recipe.RecipeID] = true
-		for _, slot := range recipe.SlotMetadata {
+		seen[rec.RecipeID] = true
+		for _, slot := range rec.Slots {
 			if len(slot.RecommendedVariantIDs) != 0 {
-				t.Fatalf("%s must retain explicit import without recommending weights of unconfirmed license", recipe.RecipeID)
+				t.Fatalf("%s must retain explicit import without recommending weights of unconfirmed license", rec.RecipeID)
 			}
 		}
 	}
@@ -90,7 +90,7 @@ func TestVerifiedCatalogTextEncoderTitleUsesTheSelectedQuantization(t *testing.T
 }
 
 func TestProjectVerifiedVoxCPMAssetCarriesCanonicalFamilyAndPrivateBackend(t *testing.T) {
-	row := catalog.ModelEntry{
+	row := catalog.LocalModelOffer{
 		ModelID:      "voxcpm2-local",
 		ModelType:    "tts",
 		Family:       "voxcpm",
@@ -145,7 +145,7 @@ func TestProjectVerifiedVoxCPMAssetCarriesCanonicalFamilyAndPrivateBackend(t *te
 }
 
 func TestProjectVerifiedAssetDescriptorOmitsUnknownCapacityMetadata(t *testing.T) {
-	row := catalog.ModelEntry{
+	row := catalog.LocalModelOffer{
 		ModelID:      "audio-cpp-capacity-test",
 		ModelType:    "stt",
 		Family:       "capacity_test",
@@ -211,7 +211,7 @@ func TestProjectVerifiedAssetDescriptorOmitsUnknownCapacityMetadata(t *testing.T
 
 func TestProjectVerifiedSingleFileDescriptorDoesNotDoublePrefixContentIdentity(t *testing.T) {
 	const digest = "25bddc99a7cc6d28214f12dd676ed0afa9b0a805d6477f85c275bb113cb8acee" // pragma: allowlist secret -- public model digest
-	descriptor, err := projectVerifiedAssetDescriptor(catalog.ModelEntry{
+	descriptor, err := projectVerifiedAssetDescriptor(catalog.LocalModelOffer{
 		ModelID:      "single-file-chat",
 		Capabilities: []string{"text.generate"},
 		Install: &catalog.LocalPlaneInstall{
@@ -233,7 +233,7 @@ func TestProjectVerifiedSingleFileDescriptorDoesNotDoublePrefixContentIdentity(t
 }
 
 func TestProjectVerifiedAssetDescriptorCarriesCanonicalMultiFileContentIdentity(t *testing.T) {
-	row := catalog.ModelEntry{
+	row := catalog.LocalModelOffer{
 		ModelID:      "multi-file-chat",
 		Capabilities: []string{"text.generate"},
 		Install: &catalog.LocalPlaneInstall{
