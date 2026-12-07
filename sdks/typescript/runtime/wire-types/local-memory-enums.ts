@@ -188,12 +188,6 @@ export enum LocalAssetKind {
   AUXILIARY = 14,
 }
 
-export enum LocalCapabilityInterpretability {
-  UNSPECIFIED = 0,
-  INTERPRETABLE = 1,
-  UNAVAILABLE = 2,
-}
-
 export enum LocalCapabilityReason {
   UNSPECIFIED = 0,
   DRIVER_NOT_FOUND = 1,
@@ -212,12 +206,6 @@ export enum LocalCapabilityReason {
   TEXT_BEHAVIOR_AMBIGUOUS = 14,
 }
 
-export enum LocalCapabilityRequirementPolicy {
-  UNSPECIFIED = 0,
-  STRICT = 1,
-  SUBSTITUTABLE = 2,
-}
-
 export enum LocalCapabilityRequirementPresence {
   UNSPECIFIED = 0,
   REQUIRED = 1,
@@ -231,17 +219,10 @@ export enum LocalCapabilityRequirementResolution {
   NOT_CONFIGURED = 3,
 }
 
-export enum LocalCapabilityRequirementRole {
-  UNSPECIFIED = 0,
-  MAIN = 1,
-  COMPANION = 2,
-}
-
 export enum LocalDevelopmentShellKind {
   UNSPECIFIED = 0,
   ELECTRON = 1,
-  TAURI = 2,
-  WEB = 3,
+  WEB = 2,
 }
 
 export enum LocalEngineRuntimeMode {
@@ -294,9 +275,6 @@ export enum ModelAssetSourceFreshness {
 export enum ModelCatalogProviderSource {
   UNSPECIFIED = 0,
   BUILTIN = 1,
-  CUSTOM = 2,
-  REMOTE = 3,
-  OVERRIDDEN = 4,
 }
 
 export enum RuntimeHealthStatus {

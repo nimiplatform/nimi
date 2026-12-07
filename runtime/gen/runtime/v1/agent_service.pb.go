@@ -140,346 +140,6 @@ func (AgentExecutionState) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{1}
 }
 
-type AgentTrackType int32
-
-const (
-	AgentTrackType_AGENT_TRACK_TYPE_UNSPECIFIED AgentTrackType = 0
-	AgentTrackType_AGENT_TRACK_TYPE_CHAT        AgentTrackType = 1
-	AgentTrackType_AGENT_TRACK_TYPE_LIFE        AgentTrackType = 2
-)
-
-// Enum value maps for AgentTrackType.
-var (
-	AgentTrackType_name = map[int32]string{
-		0: "AGENT_TRACK_TYPE_UNSPECIFIED",
-		1: "AGENT_TRACK_TYPE_CHAT",
-		2: "AGENT_TRACK_TYPE_LIFE",
-	}
-	AgentTrackType_value = map[string]int32{
-		"AGENT_TRACK_TYPE_UNSPECIFIED": 0,
-		"AGENT_TRACK_TYPE_CHAT":        1,
-		"AGENT_TRACK_TYPE_LIFE":        2,
-	}
-)
-
-func (x AgentTrackType) Enum() *AgentTrackType {
-	p := new(AgentTrackType)
-	*p = x
-	return p
-}
-
-func (x AgentTrackType) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (AgentTrackType) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[2].Descriptor()
-}
-
-func (AgentTrackType) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[2]
-}
-
-func (x AgentTrackType) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use AgentTrackType.Descriptor instead.
-func (AgentTrackType) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{2}
-}
-
-// K-AGCORE-041 HookIntent trigger family is limited to `time` and `event`.
-// Non-admitted trigger families (turn_completed, scheduled_time absolute,
-// state_condition, world_event, compound) are not part of the mounted
-// vocabulary and must not be reintroduced by implementation rename.
-type HookTriggerFamily int32
-
-const (
-	HookTriggerFamily_HOOK_TRIGGER_FAMILY_UNSPECIFIED HookTriggerFamily = 0
-	HookTriggerFamily_HOOK_TRIGGER_FAMILY_TIME        HookTriggerFamily = 1
-	HookTriggerFamily_HOOK_TRIGGER_FAMILY_EVENT       HookTriggerFamily = 2
-)
-
-// Enum value maps for HookTriggerFamily.
-var (
-	HookTriggerFamily_name = map[int32]string{
-		0: "HOOK_TRIGGER_FAMILY_UNSPECIFIED",
-		1: "HOOK_TRIGGER_FAMILY_TIME",
-		2: "HOOK_TRIGGER_FAMILY_EVENT",
-	}
-	HookTriggerFamily_value = map[string]int32{
-		"HOOK_TRIGGER_FAMILY_UNSPECIFIED": 0,
-		"HOOK_TRIGGER_FAMILY_TIME":        1,
-		"HOOK_TRIGGER_FAMILY_EVENT":       2,
-	}
-)
-
-func (x HookTriggerFamily) Enum() *HookTriggerFamily {
-	p := new(HookTriggerFamily)
-	*p = x
-	return p
-}
-
-func (x HookTriggerFamily) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (HookTriggerFamily) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[3].Descriptor()
-}
-
-func (HookTriggerFamily) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[3]
-}
-
-func (x HookTriggerFamily) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use HookTriggerFamily.Descriptor instead.
-func (HookTriggerFamily) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{3}
-}
-
-// K-AGCORE-041 admitted effect is limited to `follow-up-turn`. Widening
-// beyond this matrix requires a later dedicated runtime rule.
-type HookEffect int32
-
-const (
-	HookEffect_HOOK_EFFECT_UNSPECIFIED    HookEffect = 0
-	HookEffect_HOOK_EFFECT_FOLLOW_UP_TURN HookEffect = 1
-)
-
-// Enum value maps for HookEffect.
-var (
-	HookEffect_name = map[int32]string{
-		0: "HOOK_EFFECT_UNSPECIFIED",
-		1: "HOOK_EFFECT_FOLLOW_UP_TURN",
-	}
-	HookEffect_value = map[string]int32{
-		"HOOK_EFFECT_UNSPECIFIED":    0,
-		"HOOK_EFFECT_FOLLOW_UP_TURN": 1,
-	}
-)
-
-func (x HookEffect) Enum() *HookEffect {
-	p := new(HookEffect)
-	*p = x
-	return p
-}
-
-func (x HookEffect) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (HookEffect) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[4].Descriptor()
-}
-
-func (HookEffect) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[4]
-}
-
-func (x HookEffect) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use HookEffect.Descriptor instead.
-func (HookEffect) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{4}
-}
-
-// K-AGCORE-041 admission states that must remain reconstructable through
-// committed runtime truth.
-type HookAdmissionState int32
-
-const (
-	HookAdmissionState_HOOK_ADMISSION_STATE_UNSPECIFIED HookAdmissionState = 0
-	HookAdmissionState_HOOK_ADMISSION_STATE_PROPOSED    HookAdmissionState = 1
-	HookAdmissionState_HOOK_ADMISSION_STATE_PENDING     HookAdmissionState = 2
-	HookAdmissionState_HOOK_ADMISSION_STATE_REJECTED    HookAdmissionState = 3
-	HookAdmissionState_HOOK_ADMISSION_STATE_RUNNING     HookAdmissionState = 4
-	HookAdmissionState_HOOK_ADMISSION_STATE_COMPLETED   HookAdmissionState = 5
-	HookAdmissionState_HOOK_ADMISSION_STATE_FAILED      HookAdmissionState = 6
-	HookAdmissionState_HOOK_ADMISSION_STATE_CANCELED    HookAdmissionState = 7
-	HookAdmissionState_HOOK_ADMISSION_STATE_RESCHEDULED HookAdmissionState = 8
-)
-
-// Enum value maps for HookAdmissionState.
-var (
-	HookAdmissionState_name = map[int32]string{
-		0: "HOOK_ADMISSION_STATE_UNSPECIFIED",
-		1: "HOOK_ADMISSION_STATE_PROPOSED",
-		2: "HOOK_ADMISSION_STATE_PENDING",
-		3: "HOOK_ADMISSION_STATE_REJECTED",
-		4: "HOOK_ADMISSION_STATE_RUNNING",
-		5: "HOOK_ADMISSION_STATE_COMPLETED",
-		6: "HOOK_ADMISSION_STATE_FAILED",
-		7: "HOOK_ADMISSION_STATE_CANCELED",
-		8: "HOOK_ADMISSION_STATE_RESCHEDULED",
-	}
-	HookAdmissionState_value = map[string]int32{
-		"HOOK_ADMISSION_STATE_UNSPECIFIED": 0,
-		"HOOK_ADMISSION_STATE_PROPOSED":    1,
-		"HOOK_ADMISSION_STATE_PENDING":     2,
-		"HOOK_ADMISSION_STATE_REJECTED":    3,
-		"HOOK_ADMISSION_STATE_RUNNING":     4,
-		"HOOK_ADMISSION_STATE_COMPLETED":   5,
-		"HOOK_ADMISSION_STATE_FAILED":      6,
-		"HOOK_ADMISSION_STATE_CANCELED":    7,
-		"HOOK_ADMISSION_STATE_RESCHEDULED": 8,
-	}
-)
-
-func (x HookAdmissionState) Enum() *HookAdmissionState {
-	p := new(HookAdmissionState)
-	*p = x
-	return p
-}
-
-func (x HookAdmissionState) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (HookAdmissionState) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[5].Descriptor()
-}
-
-func (HookAdmissionState) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[5]
-}
-
-func (x HookAdmissionState) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use HookAdmissionState.Descriptor instead.
-func (HookAdmissionState) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{5}
-}
-
-type AgentEventType int32
-
-const (
-	AgentEventType_AGENT_EVENT_TYPE_UNSPECIFIED  AgentEventType = 0
-	AgentEventType_AGENT_EVENT_TYPE_LIFECYCLE    AgentEventType = 1
-	AgentEventType_AGENT_EVENT_TYPE_HOOK         AgentEventType = 2
-	AgentEventType_AGENT_EVENT_TYPE_BUDGET       AgentEventType = 4
-	AgentEventType_AGENT_EVENT_TYPE_STATE        AgentEventType = 6
-	AgentEventType_AGENT_EVENT_TYPE_PRESENTATION AgentEventType = 7
-	AgentEventType_AGENT_EVENT_TYPE_PROACTIVE    AgentEventType = 9
-)
-
-// Enum value maps for AgentEventType.
-var (
-	AgentEventType_name = map[int32]string{
-		0: "AGENT_EVENT_TYPE_UNSPECIFIED",
-		1: "AGENT_EVENT_TYPE_LIFECYCLE",
-		2: "AGENT_EVENT_TYPE_HOOK",
-		4: "AGENT_EVENT_TYPE_BUDGET",
-		6: "AGENT_EVENT_TYPE_STATE",
-		7: "AGENT_EVENT_TYPE_PRESENTATION",
-		9: "AGENT_EVENT_TYPE_PROACTIVE",
-	}
-	AgentEventType_value = map[string]int32{
-		"AGENT_EVENT_TYPE_UNSPECIFIED":  0,
-		"AGENT_EVENT_TYPE_LIFECYCLE":    1,
-		"AGENT_EVENT_TYPE_HOOK":         2,
-		"AGENT_EVENT_TYPE_BUDGET":       4,
-		"AGENT_EVENT_TYPE_STATE":        6,
-		"AGENT_EVENT_TYPE_PRESENTATION": 7,
-		"AGENT_EVENT_TYPE_PROACTIVE":    9,
-	}
-)
-
-func (x AgentEventType) Enum() *AgentEventType {
-	p := new(AgentEventType)
-	*p = x
-	return p
-}
-
-func (x AgentEventType) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (AgentEventType) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[6].Descriptor()
-}
-
-func (AgentEventType) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[6]
-}
-
-func (x AgentEventType) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use AgentEventType.Descriptor instead.
-func (AgentEventType) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{6}
-}
-
-// K-AGCORE-037 AgentStateEventFamily discriminates runtime.agent.state.* event
-// families. Mapping is 1:1 to the mounted public family names
-// (runtime.agent.state.{status_text_changed|execution_state_changed|
-// emotion_changed|posture_changed}). Consumers MUST dispatch on `family`;
-// reading payload fields alone is not a substitute for the discriminator.
-type AgentStateEventFamily int32
-
-const (
-	AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_UNSPECIFIED             AgentStateEventFamily = 0
-	AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_STATUS_TEXT_CHANGED     AgentStateEventFamily = 1
-	AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_EXECUTION_STATE_CHANGED AgentStateEventFamily = 2
-	AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_EMOTION_CHANGED         AgentStateEventFamily = 3
-	AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_POSTURE_CHANGED         AgentStateEventFamily = 4
-)
-
-// Enum value maps for AgentStateEventFamily.
-var (
-	AgentStateEventFamily_name = map[int32]string{
-		0: "AGENT_STATE_EVENT_FAMILY_UNSPECIFIED",
-		1: "AGENT_STATE_EVENT_FAMILY_STATUS_TEXT_CHANGED",
-		2: "AGENT_STATE_EVENT_FAMILY_EXECUTION_STATE_CHANGED",
-		3: "AGENT_STATE_EVENT_FAMILY_EMOTION_CHANGED",
-		4: "AGENT_STATE_EVENT_FAMILY_POSTURE_CHANGED",
-	}
-	AgentStateEventFamily_value = map[string]int32{
-		"AGENT_STATE_EVENT_FAMILY_UNSPECIFIED":             0,
-		"AGENT_STATE_EVENT_FAMILY_STATUS_TEXT_CHANGED":     1,
-		"AGENT_STATE_EVENT_FAMILY_EXECUTION_STATE_CHANGED": 2,
-		"AGENT_STATE_EVENT_FAMILY_EMOTION_CHANGED":         3,
-		"AGENT_STATE_EVENT_FAMILY_POSTURE_CHANGED":         4,
-	}
-)
-
-func (x AgentStateEventFamily) Enum() *AgentStateEventFamily {
-	p := new(AgentStateEventFamily)
-	*p = x
-	return p
-}
-
-func (x AgentStateEventFamily) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (AgentStateEventFamily) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[7].Descriptor()
-}
-
-func (AgentStateEventFamily) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[7]
-}
-
-func (x AgentStateEventFamily) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use AgentStateEventFamily.Descriptor instead.
-func (AgentStateEventFamily) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{7}
-}
-
 // K-AGCORE-143 AgentProactiveEventFamily discriminates
 // runtime.agent.proactive.* event families. The family maps 1:1 to
 // runtime.agent.proactive.{suggested|delivered|suppressed}.
@@ -519,11 +179,11 @@ func (x AgentProactiveEventFamily) String() string {
 }
 
 func (AgentProactiveEventFamily) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[8].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[2].Descriptor()
 }
 
 func (AgentProactiveEventFamily) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[8]
+	return &file_runtime_v1_agent_service_proto_enumTypes[2]
 }
 
 func (x AgentProactiveEventFamily) Number() protoreflect.EnumNumber {
@@ -532,7 +192,7 @@ func (x AgentProactiveEventFamily) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentProactiveEventFamily.Descriptor instead.
 func (AgentProactiveEventFamily) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{8}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{2}
 }
 
 type AgentProactiveTriggerSource int32
@@ -568,11 +228,11 @@ func (x AgentProactiveTriggerSource) String() string {
 }
 
 func (AgentProactiveTriggerSource) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[9].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[3].Descriptor()
 }
 
 func (AgentProactiveTriggerSource) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[9]
+	return &file_runtime_v1_agent_service_proto_enumTypes[3]
 }
 
 func (x AgentProactiveTriggerSource) Number() protoreflect.EnumNumber {
@@ -581,7 +241,7 @@ func (x AgentProactiveTriggerSource) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentProactiveTriggerSource.Descriptor instead.
 func (AgentProactiveTriggerSource) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{9}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{3}
 }
 
 type AgentProactiveEffectClass int32
@@ -614,11 +274,11 @@ func (x AgentProactiveEffectClass) String() string {
 }
 
 func (AgentProactiveEffectClass) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[10].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[4].Descriptor()
 }
 
 func (AgentProactiveEffectClass) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[10]
+	return &file_runtime_v1_agent_service_proto_enumTypes[4]
 }
 
 func (x AgentProactiveEffectClass) Number() protoreflect.EnumNumber {
@@ -627,7 +287,7 @@ func (x AgentProactiveEffectClass) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentProactiveEffectClass.Descriptor instead.
 func (AgentProactiveEffectClass) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{10}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{4}
 }
 
 type AgentProactiveDeliveryChannel int32
@@ -663,11 +323,11 @@ func (x AgentProactiveDeliveryChannel) String() string {
 }
 
 func (AgentProactiveDeliveryChannel) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[11].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[5].Descriptor()
 }
 
 func (AgentProactiveDeliveryChannel) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[11]
+	return &file_runtime_v1_agent_service_proto_enumTypes[5]
 }
 
 func (x AgentProactiveDeliveryChannel) Number() protoreflect.EnumNumber {
@@ -676,7 +336,7 @@ func (x AgentProactiveDeliveryChannel) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentProactiveDeliveryChannel.Descriptor instead.
 func (AgentProactiveDeliveryChannel) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{11}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{5}
 }
 
 type AgentProactiveOptInState int32
@@ -727,11 +387,11 @@ func (x AgentProactiveOptInState) String() string {
 }
 
 func (AgentProactiveOptInState) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[12].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[6].Descriptor()
 }
 
 func (AgentProactiveOptInState) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[12]
+	return &file_runtime_v1_agent_service_proto_enumTypes[6]
 }
 
 func (x AgentProactiveOptInState) Number() protoreflect.EnumNumber {
@@ -740,7 +400,7 @@ func (x AgentProactiveOptInState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentProactiveOptInState.Descriptor instead.
 func (AgentProactiveOptInState) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{12}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{6}
 }
 
 type AgentProactiveQuietHoursState int32
@@ -779,11 +439,11 @@ func (x AgentProactiveQuietHoursState) String() string {
 }
 
 func (AgentProactiveQuietHoursState) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[13].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[7].Descriptor()
 }
 
 func (AgentProactiveQuietHoursState) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[13]
+	return &file_runtime_v1_agent_service_proto_enumTypes[7]
 }
 
 func (x AgentProactiveQuietHoursState) Number() protoreflect.EnumNumber {
@@ -792,7 +452,7 @@ func (x AgentProactiveQuietHoursState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentProactiveQuietHoursState.Descriptor instead.
 func (AgentProactiveQuietHoursState) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{13}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{7}
 }
 
 type AgentProactiveFrequencyCapState int32
@@ -831,11 +491,11 @@ func (x AgentProactiveFrequencyCapState) String() string {
 }
 
 func (AgentProactiveFrequencyCapState) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[14].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[8].Descriptor()
 }
 
 func (AgentProactiveFrequencyCapState) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[14]
+	return &file_runtime_v1_agent_service_proto_enumTypes[8]
 }
 
 func (x AgentProactiveFrequencyCapState) Number() protoreflect.EnumNumber {
@@ -844,7 +504,7 @@ func (x AgentProactiveFrequencyCapState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentProactiveFrequencyCapState.Descriptor instead.
 func (AgentProactiveFrequencyCapState) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{14}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{8}
 }
 
 type AgentProactiveSuppressionReason int32
@@ -913,11 +573,11 @@ func (x AgentProactiveSuppressionReason) String() string {
 }
 
 func (AgentProactiveSuppressionReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[15].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[9].Descriptor()
 }
 
 func (AgentProactiveSuppressionReason) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[15]
+	return &file_runtime_v1_agent_service_proto_enumTypes[9]
 }
 
 func (x AgentProactiveSuppressionReason) Number() protoreflect.EnumNumber {
@@ -926,7 +586,7 @@ func (x AgentProactiveSuppressionReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentProactiveSuppressionReason.Descriptor instead.
 func (AgentProactiveSuppressionReason) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{15}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{9}
 }
 
 type AgentAutonomyMode int32
@@ -968,11 +628,11 @@ func (x AgentAutonomyMode) String() string {
 }
 
 func (AgentAutonomyMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[16].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[10].Descriptor()
 }
 
 func (AgentAutonomyMode) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[16]
+	return &file_runtime_v1_agent_service_proto_enumTypes[10]
 }
 
 func (x AgentAutonomyMode) Number() protoreflect.EnumNumber {
@@ -981,7 +641,7 @@ func (x AgentAutonomyMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentAutonomyMode.Descriptor instead.
 func (AgentAutonomyMode) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{16}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{10}
 }
 
 type ConversationAnchorStatus int32
@@ -1017,11 +677,11 @@ func (x ConversationAnchorStatus) String() string {
 }
 
 func (ConversationAnchorStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[17].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[11].Descriptor()
 }
 
 func (ConversationAnchorStatus) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[17]
+	return &file_runtime_v1_agent_service_proto_enumTypes[11]
 }
 
 func (x ConversationAnchorStatus) Number() protoreflect.EnumNumber {
@@ -1030,7 +690,7 @@ func (x ConversationAnchorStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ConversationAnchorStatus.Descriptor instead.
 func (ConversationAnchorStatus) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{17}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{11}
 }
 
 type LocalAppAgentIntroductionTopicKind int32
@@ -1072,11 +732,11 @@ func (x LocalAppAgentIntroductionTopicKind) String() string {
 }
 
 func (LocalAppAgentIntroductionTopicKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[18].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[12].Descriptor()
 }
 
 func (LocalAppAgentIntroductionTopicKind) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[18]
+	return &file_runtime_v1_agent_service_proto_enumTypes[12]
 }
 
 func (x LocalAppAgentIntroductionTopicKind) Number() protoreflect.EnumNumber {
@@ -1085,7 +745,7 @@ func (x LocalAppAgentIntroductionTopicKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LocalAppAgentIntroductionTopicKind.Descriptor instead.
 func (LocalAppAgentIntroductionTopicKind) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{18}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{12}
 }
 
 // Product actions are stable Manager semantics, not AppOperationIds or access
@@ -1151,11 +811,11 @@ func (x LocalAppAgentManagerProductAction) String() string {
 }
 
 func (LocalAppAgentManagerProductAction) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[19].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[13].Descriptor()
 }
 
 func (LocalAppAgentManagerProductAction) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[19]
+	return &file_runtime_v1_agent_service_proto_enumTypes[13]
 }
 
 func (x LocalAppAgentManagerProductAction) Number() protoreflect.EnumNumber {
@@ -1164,7 +824,7 @@ func (x LocalAppAgentManagerProductAction) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LocalAppAgentManagerProductAction.Descriptor instead.
 func (LocalAppAgentManagerProductAction) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{19}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{13}
 }
 
 type LocalAppAgentManagerActionAvailabilityState int32
@@ -1200,11 +860,11 @@ func (x LocalAppAgentManagerActionAvailabilityState) String() string {
 }
 
 func (LocalAppAgentManagerActionAvailabilityState) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[20].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[14].Descriptor()
 }
 
 func (LocalAppAgentManagerActionAvailabilityState) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[20]
+	return &file_runtime_v1_agent_service_proto_enumTypes[14]
 }
 
 func (x LocalAppAgentManagerActionAvailabilityState) Number() protoreflect.EnumNumber {
@@ -1213,7 +873,7 @@ func (x LocalAppAgentManagerActionAvailabilityState) Number() protoreflect.EnumN
 
 // Deprecated: Use LocalAppAgentManagerActionAvailabilityState.Descriptor instead.
 func (LocalAppAgentManagerActionAvailabilityState) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{20}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{14}
 }
 
 type LocalAppAgentManagerActionUnavailableReason int32
@@ -1261,11 +921,11 @@ func (x LocalAppAgentManagerActionUnavailableReason) String() string {
 }
 
 func (LocalAppAgentManagerActionUnavailableReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[21].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[15].Descriptor()
 }
 
 func (LocalAppAgentManagerActionUnavailableReason) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[21]
+	return &file_runtime_v1_agent_service_proto_enumTypes[15]
 }
 
 func (x LocalAppAgentManagerActionUnavailableReason) Number() protoreflect.EnumNumber {
@@ -1274,7 +934,7 @@ func (x LocalAppAgentManagerActionUnavailableReason) Number() protoreflect.EnumN
 
 // Deprecated: Use LocalAppAgentManagerActionUnavailableReason.Descriptor instead.
 func (LocalAppAgentManagerActionUnavailableReason) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{21}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{15}
 }
 
 type LocalAppConversationMessageRole int32
@@ -1313,11 +973,11 @@ func (x LocalAppConversationMessageRole) String() string {
 }
 
 func (LocalAppConversationMessageRole) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[22].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[16].Descriptor()
 }
 
 func (LocalAppConversationMessageRole) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[22]
+	return &file_runtime_v1_agent_service_proto_enumTypes[16]
 }
 
 func (x LocalAppConversationMessageRole) Number() protoreflect.EnumNumber {
@@ -1326,7 +986,7 @@ func (x LocalAppConversationMessageRole) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LocalAppConversationMessageRole.Descriptor instead.
 func (LocalAppConversationMessageRole) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{22}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{16}
 }
 
 type LocalAppConversationMediaKind int32
@@ -1359,11 +1019,11 @@ func (x LocalAppConversationMediaKind) String() string {
 }
 
 func (LocalAppConversationMediaKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[23].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[17].Descriptor()
 }
 
 func (LocalAppConversationMediaKind) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[23]
+	return &file_runtime_v1_agent_service_proto_enumTypes[17]
 }
 
 func (x LocalAppConversationMediaKind) Number() protoreflect.EnumNumber {
@@ -1372,7 +1032,7 @@ func (x LocalAppConversationMediaKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LocalAppConversationMediaKind.Descriptor instead.
 func (LocalAppConversationMediaKind) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{23}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{17}
 }
 
 type LocalAppConversationTurnStatus int32
@@ -1414,11 +1074,11 @@ func (x LocalAppConversationTurnStatus) String() string {
 }
 
 func (LocalAppConversationTurnStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[24].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[18].Descriptor()
 }
 
 func (LocalAppConversationTurnStatus) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[24]
+	return &file_runtime_v1_agent_service_proto_enumTypes[18]
 }
 
 func (x LocalAppConversationTurnStatus) Number() protoreflect.EnumNumber {
@@ -1427,7 +1087,7 @@ func (x LocalAppConversationTurnStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LocalAppConversationTurnStatus.Descriptor instead.
 func (LocalAppConversationTurnStatus) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{24}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{18}
 }
 
 type LocalAppConversationTurnPhase int32
@@ -1463,11 +1123,11 @@ func (x LocalAppConversationTurnPhase) String() string {
 }
 
 func (LocalAppConversationTurnPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[25].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[19].Descriptor()
 }
 
 func (LocalAppConversationTurnPhase) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[25]
+	return &file_runtime_v1_agent_service_proto_enumTypes[19]
 }
 
 func (x LocalAppConversationTurnPhase) Number() protoreflect.EnumNumber {
@@ -1476,7 +1136,7 @@ func (x LocalAppConversationTurnPhase) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LocalAppConversationTurnPhase.Descriptor instead.
 func (LocalAppConversationTurnPhase) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{25}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{19}
 }
 
 type LocalAppConversationActionStatus int32
@@ -1518,11 +1178,11 @@ func (x LocalAppConversationActionStatus) String() string {
 }
 
 func (LocalAppConversationActionStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[26].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[20].Descriptor()
 }
 
 func (LocalAppConversationActionStatus) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[26]
+	return &file_runtime_v1_agent_service_proto_enumTypes[20]
 }
 
 func (x LocalAppConversationActionStatus) Number() protoreflect.EnumNumber {
@@ -1531,7 +1191,7 @@ func (x LocalAppConversationActionStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LocalAppConversationActionStatus.Descriptor instead.
 func (LocalAppConversationActionStatus) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{26}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{20}
 }
 
 type LocalAppConversationVoiceState int32
@@ -1567,11 +1227,11 @@ func (x LocalAppConversationVoiceState) String() string {
 }
 
 func (LocalAppConversationVoiceState) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[27].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[21].Descriptor()
 }
 
 func (LocalAppConversationVoiceState) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[27]
+	return &file_runtime_v1_agent_service_proto_enumTypes[21]
 }
 
 func (x LocalAppConversationVoiceState) Number() protoreflect.EnumNumber {
@@ -1580,7 +1240,7 @@ func (x LocalAppConversationVoiceState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LocalAppConversationVoiceState.Descriptor instead.
 func (LocalAppConversationVoiceState) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{27}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{21}
 }
 
 type LocalAppConversationReasoningState int32
@@ -1619,11 +1279,11 @@ func (x LocalAppConversationReasoningState) String() string {
 }
 
 func (LocalAppConversationReasoningState) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[28].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[22].Descriptor()
 }
 
 func (LocalAppConversationReasoningState) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[28]
+	return &file_runtime_v1_agent_service_proto_enumTypes[22]
 }
 
 func (x LocalAppConversationReasoningState) Number() protoreflect.EnumNumber {
@@ -1632,7 +1292,7 @@ func (x LocalAppConversationReasoningState) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use LocalAppConversationReasoningState.Descriptor instead.
 func (LocalAppConversationReasoningState) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{28}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{22}
 }
 
 type LocalAppConversationLiveChildLifecycle int32
@@ -1674,11 +1334,11 @@ func (x LocalAppConversationLiveChildLifecycle) String() string {
 }
 
 func (LocalAppConversationLiveChildLifecycle) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_service_proto_enumTypes[29].Descriptor()
+	return file_runtime_v1_agent_service_proto_enumTypes[23].Descriptor()
 }
 
 func (LocalAppConversationLiveChildLifecycle) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_service_proto_enumTypes[29]
+	return &file_runtime_v1_agent_service_proto_enumTypes[23]
 }
 
 func (x LocalAppConversationLiveChildLifecycle) Number() protoreflect.EnumNumber {
@@ -1687,20 +1347,20 @@ func (x LocalAppConversationLiveChildLifecycle) Number() protoreflect.EnumNumber
 
 // Deprecated: Use LocalAppConversationLiveChildLifecycle.Descriptor instead.
 func (LocalAppConversationLiveChildLifecycle) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{29}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{23}
 }
 
 type AgentAutonomyConfig struct {
 	state                     protoimpl.MessageState  `protogen:"open.v1"`
 	DailyTokenBudget          int64                   `protobuf:"varint,1,opt,name=daily_token_budget,json=dailyTokenBudget,proto3" json:"daily_token_budget,omitempty"`
-	MaxBackgroundOutputTokens int64                   `protobuf:"varint,9,opt,name=max_background_output_tokens,json=maxBackgroundOutputTokens,proto3" json:"max_background_output_tokens,omitempty"`
-	MinPlanningInterval       *durationpb.Duration    `protobuf:"bytes,11,opt,name=min_planning_interval,json=minPlanningInterval,proto3" json:"min_planning_interval,omitempty"`
-	SuspendUntil              *timestamppb.Timestamp  `protobuf:"bytes,4,opt,name=suspend_until,json=suspendUntil,proto3" json:"suspend_until,omitempty"`
-	Mode                      AgentAutonomyMode       `protobuf:"varint,5,opt,name=mode,proto3,enum=nimi.runtime.v1.AgentAutonomyMode" json:"mode,omitempty"`
-	FreeContactEnabled        bool                    `protobuf:"varint,6,opt,name=free_contact_enabled,json=freeContactEnabled,proto3" json:"free_contact_enabled,omitempty"`
-	QuietHours                *AgentContactQuietHours `protobuf:"bytes,7,opt,name=quiet_hours,json=quietHours,proto3" json:"quiet_hours,omitempty"`
-	MaxFreeContactsPerDay     uint32                  `protobuf:"varint,8,opt,name=max_free_contacts_per_day,json=maxFreeContactsPerDay,proto3" json:"max_free_contacts_per_day,omitempty"`
-	Extensions                *structpb.Struct        `protobuf:"bytes,10,opt,name=extensions,proto3" json:"extensions,omitempty"`
+	SuspendUntil              *timestamppb.Timestamp  `protobuf:"bytes,2,opt,name=suspend_until,json=suspendUntil,proto3" json:"suspend_until,omitempty"`
+	Mode                      AgentAutonomyMode       `protobuf:"varint,3,opt,name=mode,proto3,enum=nimi.runtime.v1.AgentAutonomyMode" json:"mode,omitempty"`
+	FreeContactEnabled        bool                    `protobuf:"varint,4,opt,name=free_contact_enabled,json=freeContactEnabled,proto3" json:"free_contact_enabled,omitempty"`
+	QuietHours                *AgentContactQuietHours `protobuf:"bytes,5,opt,name=quiet_hours,json=quietHours,proto3" json:"quiet_hours,omitempty"`
+	MaxFreeContactsPerDay     uint32                  `protobuf:"varint,6,opt,name=max_free_contacts_per_day,json=maxFreeContactsPerDay,proto3" json:"max_free_contacts_per_day,omitempty"`
+	MaxBackgroundOutputTokens int64                   `protobuf:"varint,7,opt,name=max_background_output_tokens,json=maxBackgroundOutputTokens,proto3" json:"max_background_output_tokens,omitempty"`
+	Extensions                *structpb.Struct        `protobuf:"bytes,8,opt,name=extensions,proto3" json:"extensions,omitempty"`
+	MinPlanningInterval       *durationpb.Duration    `protobuf:"bytes,9,opt,name=min_planning_interval,json=minPlanningInterval,proto3" json:"min_planning_interval,omitempty"`
 	unknownFields             protoimpl.UnknownFields
 	sizeCache                 protoimpl.SizeCache
 }
@@ -1742,20 +1402,6 @@ func (x *AgentAutonomyConfig) GetDailyTokenBudget() int64 {
 	return 0
 }
 
-func (x *AgentAutonomyConfig) GetMaxBackgroundOutputTokens() int64 {
-	if x != nil {
-		return x.MaxBackgroundOutputTokens
-	}
-	return 0
-}
-
-func (x *AgentAutonomyConfig) GetMinPlanningInterval() *durationpb.Duration {
-	if x != nil {
-		return x.MinPlanningInterval
-	}
-	return nil
-}
-
 func (x *AgentAutonomyConfig) GetSuspendUntil() *timestamppb.Timestamp {
 	if x != nil {
 		return x.SuspendUntil
@@ -1791,9 +1437,23 @@ func (x *AgentAutonomyConfig) GetMaxFreeContactsPerDay() uint32 {
 	return 0
 }
 
+func (x *AgentAutonomyConfig) GetMaxBackgroundOutputTokens() int64 {
+	if x != nil {
+		return x.MaxBackgroundOutputTokens
+	}
+	return 0
+}
+
 func (x *AgentAutonomyConfig) GetExtensions() *structpb.Struct {
 	if x != nil {
 		return x.Extensions
+	}
+	return nil
+}
+
+func (x *AgentAutonomyConfig) GetMinPlanningInterval() *durationpb.Duration {
+	if x != nil {
+		return x.MinPlanningInterval
 	}
 	return nil
 }
@@ -1901,16 +1561,16 @@ type LocalAgentRecord struct {
 	UpdatedAt                   *timestamppb.Timestamp         `protobuf:"bytes,7,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	PresentationProfile         *AgentPresentationProfile      `protobuf:"bytes,8,opt,name=presentation_profile,json=presentationProfile,proto3" json:"presentation_profile,omitempty"`
 	PresentationProfileRevision uint64                         `protobuf:"varint,9,opt,name=presentation_profile_revision,json=presentationProfileRevision,proto3" json:"presentation_profile_revision,omitempty"`
-	OwnerUserId                 string                         `protobuf:"bytes,21,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
-	RuntimeSourceRef            string                         `protobuf:"bytes,22,opt,name=runtime_source_ref,json=runtimeSourceRef,proto3" json:"runtime_source_ref,omitempty"`
-	SourceContextStatus         *LocalAgentSourceContextStatus `protobuf:"bytes,23,opt,name=source_context_status,json=sourceContextStatus,proto3" json:"source_context_status,omitempty"`
+	OwnerUserId                 string                         `protobuf:"bytes,10,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
+	RuntimeSourceRef            string                         `protobuf:"bytes,11,opt,name=runtime_source_ref,json=runtimeSourceRef,proto3" json:"runtime_source_ref,omitempty"`
+	SourceContextStatus         *LocalAgentSourceContextStatus `protobuf:"bytes,12,opt,name=source_context_status,json=sourceContextStatus,proto3" json:"source_context_status,omitempty"`
 	// Exactly one previous committed selection is retained for explicit
 	// restore-as-new-commit. Its embedded revision records where it came from;
 	// clients must commit the selection against the current profile revision.
-	PreviousPresentationProfile *AgentPresentationProfile `protobuf:"bytes,24,opt,name=previous_presentation_profile,json=previousPresentationProfile,proto3" json:"previous_presentation_profile,omitempty"`
+	PreviousPresentationProfile *AgentPresentationProfile `protobuf:"bytes,13,opt,name=previous_presentation_profile,json=previousPresentationProfile,proto3" json:"previous_presentation_profile,omitempty"`
 	// Resource Pack selection shares presentation_profile_revision but is never
 	// copied into or restored through previous_presentation_profile.
-	ResourcePackSelection *AgentResourcePackSelection `protobuf:"bytes,25,opt,name=resource_pack_selection,json=resourcePackSelection,proto3" json:"resource_pack_selection,omitempty"`
+	ResourcePackSelection *AgentResourcePackSelection `protobuf:"bytes,14,opt,name=resource_pack_selection,json=resourcePackSelection,proto3" json:"resource_pack_selection,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -2614,880 +2274,6 @@ func (*AgentStateMutation_PutAttribute) isAgentStateMutation_Mutation() {}
 
 func (*AgentStateMutation_RemoveAttribute) isAgentStateMutation_Mutation() {}
 
-// K-AGCORE-041 HookIntent admitted trigger detail shapes.
-// `time(delay)` uses a relative delay applied at admission time.
-// `event(user_idle, idle_for)` and `event(chat_ended)` are the only admitted
-// event-family details. No absolute-time, turn-completed, state-condition,
-// world-event, or compound trigger is admitted in the v1 matrix.
-type HookTriggerTimeDetail struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Delay         *durationpb.Duration   `protobuf:"bytes,1,opt,name=delay,proto3" json:"delay,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *HookTriggerTimeDetail) Reset() {
-	*x = HookTriggerTimeDetail{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[12]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *HookTriggerTimeDetail) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*HookTriggerTimeDetail) ProtoMessage() {}
-
-func (x *HookTriggerTimeDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[12]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use HookTriggerTimeDetail.ProtoReflect.Descriptor instead.
-func (*HookTriggerTimeDetail) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{12}
-}
-
-func (x *HookTriggerTimeDetail) GetDelay() *durationpb.Duration {
-	if x != nil {
-		return x.Delay
-	}
-	return nil
-}
-
-type HookTriggerEventUserIdleDetail struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	IdleFor       *durationpb.Duration   `protobuf:"bytes,1,opt,name=idle_for,json=idleFor,proto3" json:"idle_for,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *HookTriggerEventUserIdleDetail) Reset() {
-	*x = HookTriggerEventUserIdleDetail{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[13]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *HookTriggerEventUserIdleDetail) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*HookTriggerEventUserIdleDetail) ProtoMessage() {}
-
-func (x *HookTriggerEventUserIdleDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[13]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use HookTriggerEventUserIdleDetail.ProtoReflect.Descriptor instead.
-func (*HookTriggerEventUserIdleDetail) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{13}
-}
-
-func (x *HookTriggerEventUserIdleDetail) GetIdleFor() *durationpb.Duration {
-	if x != nil {
-		return x.IdleFor
-	}
-	return nil
-}
-
-type HookTriggerEventChatEndedDetail struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *HookTriggerEventChatEndedDetail) Reset() {
-	*x = HookTriggerEventChatEndedDetail{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[14]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *HookTriggerEventChatEndedDetail) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*HookTriggerEventChatEndedDetail) ProtoMessage() {}
-
-func (x *HookTriggerEventChatEndedDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[14]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use HookTriggerEventChatEndedDetail.ProtoReflect.Descriptor instead.
-func (*HookTriggerEventChatEndedDetail) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{14}
-}
-
-type HookTriggerDetail struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Detail:
-	//
-	//	*HookTriggerDetail_Time
-	//	*HookTriggerDetail_EventUserIdle
-	//	*HookTriggerDetail_EventChatEnded
-	Detail        isHookTriggerDetail_Detail `protobuf_oneof:"detail"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *HookTriggerDetail) Reset() {
-	*x = HookTriggerDetail{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[15]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *HookTriggerDetail) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*HookTriggerDetail) ProtoMessage() {}
-
-func (x *HookTriggerDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[15]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use HookTriggerDetail.ProtoReflect.Descriptor instead.
-func (*HookTriggerDetail) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{15}
-}
-
-func (x *HookTriggerDetail) GetDetail() isHookTriggerDetail_Detail {
-	if x != nil {
-		return x.Detail
-	}
-	return nil
-}
-
-func (x *HookTriggerDetail) GetTime() *HookTriggerTimeDetail {
-	if x != nil {
-		if x, ok := x.Detail.(*HookTriggerDetail_Time); ok {
-			return x.Time
-		}
-	}
-	return nil
-}
-
-func (x *HookTriggerDetail) GetEventUserIdle() *HookTriggerEventUserIdleDetail {
-	if x != nil {
-		if x, ok := x.Detail.(*HookTriggerDetail_EventUserIdle); ok {
-			return x.EventUserIdle
-		}
-	}
-	return nil
-}
-
-func (x *HookTriggerDetail) GetEventChatEnded() *HookTriggerEventChatEndedDetail {
-	if x != nil {
-		if x, ok := x.Detail.(*HookTriggerDetail_EventChatEnded); ok {
-			return x.EventChatEnded
-		}
-	}
-	return nil
-}
-
-type isHookTriggerDetail_Detail interface {
-	isHookTriggerDetail_Detail()
-}
-
-type HookTriggerDetail_Time struct {
-	Time *HookTriggerTimeDetail `protobuf:"bytes,10,opt,name=time,proto3,oneof"`
-}
-
-type HookTriggerDetail_EventUserIdle struct {
-	EventUserIdle *HookTriggerEventUserIdleDetail `protobuf:"bytes,11,opt,name=event_user_idle,json=eventUserIdle,proto3,oneof"`
-}
-
-type HookTriggerDetail_EventChatEnded struct {
-	EventChatEnded *HookTriggerEventChatEndedDetail `protobuf:"bytes,12,opt,name=event_chat_ended,json=eventChatEnded,proto3,oneof"`
-}
-
-func (*HookTriggerDetail_Time) isHookTriggerDetail_Detail() {}
-
-func (*HookTriggerDetail_EventUserIdle) isHookTriggerDetail_Detail() {}
-
-func (*HookTriggerDetail_EventChatEnded) isHookTriggerDetail_Detail() {}
-
-// K-AGCORE-041 HookIntent minimum typed shape.
-// `intent_id` is hook identity across the admission lifecycle.
-// `trigger_family` + `trigger_detail` + `effect` + `admission_state` together
-// form the committed runtime truth projected on `runtime.agent.hook.*`.
-// Origin linkage (`conversation_anchor_id`, `originating_turn_id`,
-// `originating_stream_id`) is preserved when present but never fabricated.
-type HookIntent struct {
-	state                protoimpl.MessageState `protogen:"open.v1"`
-	IntentId             string                 `protobuf:"bytes,1,opt,name=intent_id,json=intentId,proto3" json:"intent_id,omitempty"`
-	AgentId              string                 `protobuf:"bytes,2,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
-	ConversationAnchorId string                 `protobuf:"bytes,3,opt,name=conversation_anchor_id,json=conversationAnchorId,proto3" json:"conversation_anchor_id,omitempty"`
-	OriginatingTurnId    string                 `protobuf:"bytes,4,opt,name=originating_turn_id,json=originatingTurnId,proto3" json:"originating_turn_id,omitempty"`
-	OriginatingStreamId  string                 `protobuf:"bytes,5,opt,name=originating_stream_id,json=originatingStreamId,proto3" json:"originating_stream_id,omitempty"`
-	TriggerFamily        HookTriggerFamily      `protobuf:"varint,6,opt,name=trigger_family,json=triggerFamily,proto3,enum=nimi.runtime.v1.HookTriggerFamily" json:"trigger_family,omitempty"`
-	TriggerDetail        *HookTriggerDetail     `protobuf:"bytes,7,opt,name=trigger_detail,json=triggerDetail,proto3" json:"trigger_detail,omitempty"`
-	Effect               HookEffect             `protobuf:"varint,8,opt,name=effect,proto3,enum=nimi.runtime.v1.HookEffect" json:"effect,omitempty"`
-	AdmissionState       HookAdmissionState     `protobuf:"varint,9,opt,name=admission_state,json=admissionState,proto3,enum=nimi.runtime.v1.HookAdmissionState" json:"admission_state,omitempty"`
-	NotBefore            *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=not_before,json=notBefore,proto3" json:"not_before,omitempty"`
-	ExpiresAt            *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	Reason               string                 `protobuf:"bytes,12,opt,name=reason,proto3" json:"reason,omitempty"`
-	// Optional manager-visible purpose, authored separately from private reason.
-	// Display-only; missing or overlong text never changes task admission.
-	PublicPurpose string `protobuf:"bytes,13,opt,name=public_purpose,json=publicPurpose,proto3" json:"public_purpose,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *HookIntent) Reset() {
-	*x = HookIntent{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[16]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *HookIntent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*HookIntent) ProtoMessage() {}
-
-func (x *HookIntent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[16]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use HookIntent.ProtoReflect.Descriptor instead.
-func (*HookIntent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{16}
-}
-
-func (x *HookIntent) GetIntentId() string {
-	if x != nil {
-		return x.IntentId
-	}
-	return ""
-}
-
-func (x *HookIntent) GetAgentId() string {
-	if x != nil {
-		return x.AgentId
-	}
-	return ""
-}
-
-func (x *HookIntent) GetConversationAnchorId() string {
-	if x != nil {
-		return x.ConversationAnchorId
-	}
-	return ""
-}
-
-func (x *HookIntent) GetOriginatingTurnId() string {
-	if x != nil {
-		return x.OriginatingTurnId
-	}
-	return ""
-}
-
-func (x *HookIntent) GetOriginatingStreamId() string {
-	if x != nil {
-		return x.OriginatingStreamId
-	}
-	return ""
-}
-
-func (x *HookIntent) GetTriggerFamily() HookTriggerFamily {
-	if x != nil {
-		return x.TriggerFamily
-	}
-	return HookTriggerFamily_HOOK_TRIGGER_FAMILY_UNSPECIFIED
-}
-
-func (x *HookIntent) GetTriggerDetail() *HookTriggerDetail {
-	if x != nil {
-		return x.TriggerDetail
-	}
-	return nil
-}
-
-func (x *HookIntent) GetEffect() HookEffect {
-	if x != nil {
-		return x.Effect
-	}
-	return HookEffect_HOOK_EFFECT_UNSPECIFIED
-}
-
-func (x *HookIntent) GetAdmissionState() HookAdmissionState {
-	if x != nil {
-		return x.AdmissionState
-	}
-	return HookAdmissionState_HOOK_ADMISSION_STATE_UNSPECIFIED
-}
-
-func (x *HookIntent) GetNotBefore() *timestamppb.Timestamp {
-	if x != nil {
-		return x.NotBefore
-	}
-	return nil
-}
-
-func (x *HookIntent) GetExpiresAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.ExpiresAt
-	}
-	return nil
-}
-
-func (x *HookIntent) GetReason() string {
-	if x != nil {
-		return x.Reason
-	}
-	return ""
-}
-
-func (x *HookIntent) GetPublicPurpose() string {
-	if x != nil {
-		return x.PublicPurpose
-	}
-	return ""
-}
-
-// HookExecutionOutcome projects a single admission-state transition of a
-// `HookIntent`. `reason_code` is populated only on rejected/failed states;
-// `reason` is populated only on canceled state. `observed_at` is the
-// committed transition time.
-type HookExecutionOutcome struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Intent        *HookIntent            `protobuf:"bytes,1,opt,name=intent,proto3" json:"intent,omitempty"`
-	ObservedAt    *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
-	ReasonCode    ReasonCode             `protobuf:"varint,3,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
-	Message       string                 `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
-	Reason        string                 `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *HookExecutionOutcome) Reset() {
-	*x = HookExecutionOutcome{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[17]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *HookExecutionOutcome) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*HookExecutionOutcome) ProtoMessage() {}
-
-func (x *HookExecutionOutcome) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[17]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use HookExecutionOutcome.ProtoReflect.Descriptor instead.
-func (*HookExecutionOutcome) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{17}
-}
-
-func (x *HookExecutionOutcome) GetIntent() *HookIntent {
-	if x != nil {
-		return x.Intent
-	}
-	return nil
-}
-
-func (x *HookExecutionOutcome) GetObservedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.ObservedAt
-	}
-	return nil
-}
-
-func (x *HookExecutionOutcome) GetReasonCode() ReasonCode {
-	if x != nil {
-		return x.ReasonCode
-	}
-	return ReasonCode_REASON_CODE_UNSPECIFIED
-}
-
-func (x *HookExecutionOutcome) GetMessage() string {
-	if x != nil {
-		return x.Message
-	}
-	return ""
-}
-
-func (x *HookExecutionOutcome) GetReason() string {
-	if x != nil {
-		return x.Reason
-	}
-	return ""
-}
-
-type AgentLifecycleEventDetail struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	PreviousStatus AgentLifecycleStatus   `protobuf:"varint,1,opt,name=previous_status,json=previousStatus,proto3,enum=nimi.runtime.v1.AgentLifecycleStatus" json:"previous_status,omitempty"`
-	CurrentStatus  AgentLifecycleStatus   `protobuf:"varint,2,opt,name=current_status,json=currentStatus,proto3,enum=nimi.runtime.v1.AgentLifecycleStatus" json:"current_status,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *AgentLifecycleEventDetail) Reset() {
-	*x = AgentLifecycleEventDetail{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[18]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AgentLifecycleEventDetail) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AgentLifecycleEventDetail) ProtoMessage() {}
-
-func (x *AgentLifecycleEventDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[18]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AgentLifecycleEventDetail.ProtoReflect.Descriptor instead.
-func (*AgentLifecycleEventDetail) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{18}
-}
-
-func (x *AgentLifecycleEventDetail) GetPreviousStatus() AgentLifecycleStatus {
-	if x != nil {
-		return x.PreviousStatus
-	}
-	return AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_UNSPECIFIED
-}
-
-func (x *AgentLifecycleEventDetail) GetCurrentStatus() AgentLifecycleStatus {
-	if x != nil {
-		return x.CurrentStatus
-	}
-	return AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_UNSPECIFIED
-}
-
-// AgentHookEventDetail projects a `runtime.agent.hook.*` event per
-// K-AGCORE-042. `family` is the first-class runtime-owned discriminator
-// (mirror of `intent.admission_state`) and maps 1:1 to the mounted public
-// seam family name (`runtime.agent.hook.intent_proposed` / `pending` /
-// `rejected` / `running` / `completed` / `failed` / `canceled` /
-// `rescheduled`). Consumers MUST read `family` to dispatch; reading
-// `intent.admission_state` alone is admitted but treated as an internal
-// consistency check, not as the discriminator.
-type AgentHookEventDetail struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Family        HookAdmissionState     `protobuf:"varint,1,opt,name=family,proto3,enum=nimi.runtime.v1.HookAdmissionState" json:"family,omitempty"`
-	Intent        *HookIntent            `protobuf:"bytes,2,opt,name=intent,proto3" json:"intent,omitempty"`
-	ObservedAt    *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=observed_at,json=observedAt,proto3" json:"observed_at,omitempty"`
-	ReasonCode    ReasonCode             `protobuf:"varint,4,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
-	Message       string                 `protobuf:"bytes,5,opt,name=message,proto3" json:"message,omitempty"`
-	Reason        string                 `protobuf:"bytes,6,opt,name=reason,proto3" json:"reason,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AgentHookEventDetail) Reset() {
-	*x = AgentHookEventDetail{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[19]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AgentHookEventDetail) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AgentHookEventDetail) ProtoMessage() {}
-
-func (x *AgentHookEventDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[19]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AgentHookEventDetail.ProtoReflect.Descriptor instead.
-func (*AgentHookEventDetail) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{19}
-}
-
-func (x *AgentHookEventDetail) GetFamily() HookAdmissionState {
-	if x != nil {
-		return x.Family
-	}
-	return HookAdmissionState_HOOK_ADMISSION_STATE_UNSPECIFIED
-}
-
-func (x *AgentHookEventDetail) GetIntent() *HookIntent {
-	if x != nil {
-		return x.Intent
-	}
-	return nil
-}
-
-func (x *AgentHookEventDetail) GetObservedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.ObservedAt
-	}
-	return nil
-}
-
-func (x *AgentHookEventDetail) GetReasonCode() ReasonCode {
-	if x != nil {
-		return x.ReasonCode
-	}
-	return ReasonCode_REASON_CODE_UNSPECIFIED
-}
-
-func (x *AgentHookEventDetail) GetMessage() string {
-	if x != nil {
-		return x.Message
-	}
-	return ""
-}
-
-func (x *AgentHookEventDetail) GetReason() string {
-	if x != nil {
-		return x.Reason
-	}
-	return ""
-}
-
-type AgentBudgetEventDetail struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	BudgetExhausted bool                   `protobuf:"varint,1,opt,name=budget_exhausted,json=budgetExhausted,proto3" json:"budget_exhausted,omitempty"`
-	RemainingTokens int64                  `protobuf:"varint,2,opt,name=remaining_tokens,json=remainingTokens,proto3" json:"remaining_tokens,omitempty"`
-	WindowStartedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=window_started_at,json=windowStartedAt,proto3" json:"window_started_at,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *AgentBudgetEventDetail) Reset() {
-	*x = AgentBudgetEventDetail{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[20]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AgentBudgetEventDetail) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AgentBudgetEventDetail) ProtoMessage() {}
-
-func (x *AgentBudgetEventDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[20]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AgentBudgetEventDetail.ProtoReflect.Descriptor instead.
-func (*AgentBudgetEventDetail) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{20}
-}
-
-func (x *AgentBudgetEventDetail) GetBudgetExhausted() bool {
-	if x != nil {
-		return x.BudgetExhausted
-	}
-	return false
-}
-
-func (x *AgentBudgetEventDetail) GetRemainingTokens() int64 {
-	if x != nil {
-		return x.RemainingTokens
-	}
-	return 0
-}
-
-func (x *AgentBudgetEventDetail) GetWindowStartedAt() *timestamppb.Timestamp {
-	if x != nil {
-		return x.WindowStartedAt
-	}
-	return nil
-}
-
-// K-AGCORE-037 PostureProjection is the canonical schema alias for
-// runtime.agent.state.posture_changed.detail.current_posture. Only the
-// narrow read-only projection admitted through K-AGCORE-037 may cross the
-// public RuntimeAgentService surface; runtime-private posture truth (truth
-// basis ids, transition reason, posture class) is not exposed here.
-type AgentPostureProjection struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ActionFamily  string                 `protobuf:"bytes,1,opt,name=action_family,json=actionFamily,proto3" json:"action_family,omitempty"`
-	InterruptMode string                 `protobuf:"bytes,2,opt,name=interrupt_mode,json=interruptMode,proto3" json:"interrupt_mode,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AgentPostureProjection) Reset() {
-	*x = AgentPostureProjection{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[21]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AgentPostureProjection) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AgentPostureProjection) ProtoMessage() {}
-
-func (x *AgentPostureProjection) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[21]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AgentPostureProjection.ProtoReflect.Descriptor instead.
-func (*AgentPostureProjection) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{21}
-}
-
-func (x *AgentPostureProjection) GetActionFamily() string {
-	if x != nil {
-		return x.ActionFamily
-	}
-	return ""
-}
-
-func (x *AgentPostureProjection) GetInterruptMode() string {
-	if x != nil {
-		return x.InterruptMode
-	}
-	return ""
-}
-
-// AgentStateEventDetail projects runtime.agent.state.* events per
-// K-AGCORE-037 / state_envelope. `agent_id` is REQUIRED at the AgentEvent
-// envelope level; origin linkage (`conversation_anchor_id` /
-// `originating_turn_id` / `originating_stream_id`) is OPTIONAL and is carried
-// ONLY when the state projection is traceable to a specific continuity
-// branch. Runtime MUST NOT fabricate origin linkage for no-origin state
-// transitions (admin posture change, lifecycle-driven state, etc.).
-type AgentStateEventDetail struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Family AgentStateEventFamily  `protobuf:"varint,1,opt,name=family,proto3,enum=nimi.runtime.v1.AgentStateEventFamily" json:"family,omitempty"`
-	// Optional origin linkage (state_envelope.optional_origin_fields).
-	ConversationAnchorId string `protobuf:"bytes,2,opt,name=conversation_anchor_id,json=conversationAnchorId,proto3" json:"conversation_anchor_id,omitempty"`
-	OriginatingTurnId    string `protobuf:"bytes,3,opt,name=originating_turn_id,json=originatingTurnId,proto3" json:"originating_turn_id,omitempty"`
-	OriginatingStreamId  string `protobuf:"bytes,4,opt,name=originating_stream_id,json=originatingStreamId,proto3" json:"originating_stream_id,omitempty"`
-	// Family-specific payload fields. Exactly one family's block is populated
-	// per event; discriminator is `family`.
-	CurrentStatusText      string                  `protobuf:"bytes,10,opt,name=current_status_text,json=currentStatusText,proto3" json:"current_status_text,omitempty"`
-	PreviousStatusText     string                  `protobuf:"bytes,11,opt,name=previous_status_text,json=previousStatusText,proto3" json:"previous_status_text,omitempty"`
-	HasPreviousStatusText  bool                    `protobuf:"varint,12,opt,name=has_previous_status_text,json=hasPreviousStatusText,proto3" json:"has_previous_status_text,omitempty"`
-	CurrentExecutionState  AgentExecutionState     `protobuf:"varint,20,opt,name=current_execution_state,json=currentExecutionState,proto3,enum=nimi.runtime.v1.AgentExecutionState" json:"current_execution_state,omitempty"`
-	PreviousExecutionState AgentExecutionState     `protobuf:"varint,21,opt,name=previous_execution_state,json=previousExecutionState,proto3,enum=nimi.runtime.v1.AgentExecutionState" json:"previous_execution_state,omitempty"`
-	CurrentEmotion         string                  `protobuf:"bytes,30,opt,name=current_emotion,json=currentEmotion,proto3" json:"current_emotion,omitempty"`
-	PreviousEmotion        string                  `protobuf:"bytes,31,opt,name=previous_emotion,json=previousEmotion,proto3" json:"previous_emotion,omitempty"`
-	EmotionSource          string                  `protobuf:"bytes,32,opt,name=emotion_source,json=emotionSource,proto3" json:"emotion_source,omitempty"`
-	CurrentPosture         *AgentPostureProjection `protobuf:"bytes,40,opt,name=current_posture,json=currentPosture,proto3" json:"current_posture,omitempty"`
-	PreviousPosture        *AgentPostureProjection `protobuf:"bytes,41,opt,name=previous_posture,json=previousPosture,proto3" json:"previous_posture,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
-}
-
-func (x *AgentStateEventDetail) Reset() {
-	*x = AgentStateEventDetail{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[22]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AgentStateEventDetail) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AgentStateEventDetail) ProtoMessage() {}
-
-func (x *AgentStateEventDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[22]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AgentStateEventDetail.ProtoReflect.Descriptor instead.
-func (*AgentStateEventDetail) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{22}
-}
-
-func (x *AgentStateEventDetail) GetFamily() AgentStateEventFamily {
-	if x != nil {
-		return x.Family
-	}
-	return AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_UNSPECIFIED
-}
-
-func (x *AgentStateEventDetail) GetConversationAnchorId() string {
-	if x != nil {
-		return x.ConversationAnchorId
-	}
-	return ""
-}
-
-func (x *AgentStateEventDetail) GetOriginatingTurnId() string {
-	if x != nil {
-		return x.OriginatingTurnId
-	}
-	return ""
-}
-
-func (x *AgentStateEventDetail) GetOriginatingStreamId() string {
-	if x != nil {
-		return x.OriginatingStreamId
-	}
-	return ""
-}
-
-func (x *AgentStateEventDetail) GetCurrentStatusText() string {
-	if x != nil {
-		return x.CurrentStatusText
-	}
-	return ""
-}
-
-func (x *AgentStateEventDetail) GetPreviousStatusText() string {
-	if x != nil {
-		return x.PreviousStatusText
-	}
-	return ""
-}
-
-func (x *AgentStateEventDetail) GetHasPreviousStatusText() bool {
-	if x != nil {
-		return x.HasPreviousStatusText
-	}
-	return false
-}
-
-func (x *AgentStateEventDetail) GetCurrentExecutionState() AgentExecutionState {
-	if x != nil {
-		return x.CurrentExecutionState
-	}
-	return AgentExecutionState_AGENT_EXECUTION_STATE_UNSPECIFIED
-}
-
-func (x *AgentStateEventDetail) GetPreviousExecutionState() AgentExecutionState {
-	if x != nil {
-		return x.PreviousExecutionState
-	}
-	return AgentExecutionState_AGENT_EXECUTION_STATE_UNSPECIFIED
-}
-
-func (x *AgentStateEventDetail) GetCurrentEmotion() string {
-	if x != nil {
-		return x.CurrentEmotion
-	}
-	return ""
-}
-
-func (x *AgentStateEventDetail) GetPreviousEmotion() string {
-	if x != nil {
-		return x.PreviousEmotion
-	}
-	return ""
-}
-
-func (x *AgentStateEventDetail) GetEmotionSource() string {
-	if x != nil {
-		return x.EmotionSource
-	}
-	return ""
-}
-
-func (x *AgentStateEventDetail) GetCurrentPosture() *AgentPostureProjection {
-	if x != nil {
-		return x.CurrentPosture
-	}
-	return nil
-}
-
-func (x *AgentStateEventDetail) GetPreviousPosture() *AgentPostureProjection {
-	if x != nil {
-		return x.PreviousPosture
-	}
-	return nil
-}
-
 // AgentProactiveEventDetail projects runtime.agent.proactive.* per K-AGCORE-143; required audit/origin fields must not be fabricated.
 type AgentProactiveEventDetail struct {
 	state                protoimpl.MessageState          `protogen:"open.v1"`
@@ -3517,7 +2303,7 @@ type AgentProactiveEventDetail struct {
 
 func (x *AgentProactiveEventDetail) Reset() {
 	*x = AgentProactiveEventDetail{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[23]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3529,7 +2315,7 @@ func (x *AgentProactiveEventDetail) String() string {
 func (*AgentProactiveEventDetail) ProtoMessage() {}
 
 func (x *AgentProactiveEventDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[23]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3542,7 +2328,7 @@ func (x *AgentProactiveEventDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentProactiveEventDetail.ProtoReflect.Descriptor instead.
 func (*AgentProactiveEventDetail) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{23}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *AgentProactiveEventDetail) GetFamily() AgentProactiveEventFamily {
@@ -3706,7 +2492,7 @@ type AgentProactiveInterruptibilityProjection struct {
 
 func (x *AgentProactiveInterruptibilityProjection) Reset() {
 	*x = AgentProactiveInterruptibilityProjection{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[24]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3718,7 +2504,7 @@ func (x *AgentProactiveInterruptibilityProjection) String() string {
 func (*AgentProactiveInterruptibilityProjection) ProtoMessage() {}
 
 func (x *AgentProactiveInterruptibilityProjection) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[24]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3731,7 +2517,7 @@ func (x *AgentProactiveInterruptibilityProjection) ProtoReflect() protoreflect.M
 
 // Deprecated: Use AgentProactiveInterruptibilityProjection.ProtoReflect.Descriptor instead.
 func (*AgentProactiveInterruptibilityProjection) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{24}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AgentProactiveInterruptibilityProjection) GetProjectionId() string {
@@ -3818,208 +2604,6 @@ func (x *AgentProactiveInterruptibilityProjection) GetUnsupportedFields() []stri
 	return nil
 }
 
-type AgentEvent struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	EventType        AgentEventType         `protobuf:"varint,1,opt,name=event_type,json=eventType,proto3,enum=nimi.runtime.v1.AgentEventType" json:"event_type,omitempty"`
-	Sequence         uint64                 `protobuf:"varint,2,opt,name=sequence,proto3" json:"sequence,omitempty"`
-	AgentId          string                 `protobuf:"bytes,3,opt,name=agent_id,json=agentId,proto3" json:"agent_id,omitempty"`
-	Timestamp        *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
-	LocalAgentRef    string                 `protobuf:"bytes,20,opt,name=local_agent_ref,json=localAgentRef,proto3" json:"local_agent_ref,omitempty"`
-	OwnerUserId      string                 `protobuf:"bytes,21,opt,name=owner_user_id,json=ownerUserId,proto3" json:"owner_user_id,omitempty"`
-	RuntimeSourceRef string                 `protobuf:"bytes,22,opt,name=runtime_source_ref,json=runtimeSourceRef,proto3" json:"runtime_source_ref,omitempty"`
-	// Types that are valid to be assigned to Detail:
-	//
-	//	*AgentEvent_Lifecycle
-	//	*AgentEvent_Hook
-	//	*AgentEvent_Budget
-	//	*AgentEvent_State
-	//	*AgentEvent_Presentation
-	//	*AgentEvent_Proactive
-	Detail        isAgentEvent_Detail `protobuf_oneof:"detail"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AgentEvent) Reset() {
-	*x = AgentEvent{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[25]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AgentEvent) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AgentEvent) ProtoMessage() {}
-
-func (x *AgentEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[25]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AgentEvent.ProtoReflect.Descriptor instead.
-func (*AgentEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{25}
-}
-
-func (x *AgentEvent) GetEventType() AgentEventType {
-	if x != nil {
-		return x.EventType
-	}
-	return AgentEventType_AGENT_EVENT_TYPE_UNSPECIFIED
-}
-
-func (x *AgentEvent) GetSequence() uint64 {
-	if x != nil {
-		return x.Sequence
-	}
-	return 0
-}
-
-func (x *AgentEvent) GetAgentId() string {
-	if x != nil {
-		return x.AgentId
-	}
-	return ""
-}
-
-func (x *AgentEvent) GetTimestamp() *timestamppb.Timestamp {
-	if x != nil {
-		return x.Timestamp
-	}
-	return nil
-}
-
-func (x *AgentEvent) GetLocalAgentRef() string {
-	if x != nil {
-		return x.LocalAgentRef
-	}
-	return ""
-}
-
-func (x *AgentEvent) GetOwnerUserId() string {
-	if x != nil {
-		return x.OwnerUserId
-	}
-	return ""
-}
-
-func (x *AgentEvent) GetRuntimeSourceRef() string {
-	if x != nil {
-		return x.RuntimeSourceRef
-	}
-	return ""
-}
-
-func (x *AgentEvent) GetDetail() isAgentEvent_Detail {
-	if x != nil {
-		return x.Detail
-	}
-	return nil
-}
-
-func (x *AgentEvent) GetLifecycle() *AgentLifecycleEventDetail {
-	if x != nil {
-		if x, ok := x.Detail.(*AgentEvent_Lifecycle); ok {
-			return x.Lifecycle
-		}
-	}
-	return nil
-}
-
-func (x *AgentEvent) GetHook() *AgentHookEventDetail {
-	if x != nil {
-		if x, ok := x.Detail.(*AgentEvent_Hook); ok {
-			return x.Hook
-		}
-	}
-	return nil
-}
-
-func (x *AgentEvent) GetBudget() *AgentBudgetEventDetail {
-	if x != nil {
-		if x, ok := x.Detail.(*AgentEvent_Budget); ok {
-			return x.Budget
-		}
-	}
-	return nil
-}
-
-func (x *AgentEvent) GetState() *AgentStateEventDetail {
-	if x != nil {
-		if x, ok := x.Detail.(*AgentEvent_State); ok {
-			return x.State
-		}
-	}
-	return nil
-}
-
-func (x *AgentEvent) GetPresentation() *AgentPresentationEventDetail {
-	if x != nil {
-		if x, ok := x.Detail.(*AgentEvent_Presentation); ok {
-			return x.Presentation
-		}
-	}
-	return nil
-}
-
-func (x *AgentEvent) GetProactive() *AgentProactiveEventDetail {
-	if x != nil {
-		if x, ok := x.Detail.(*AgentEvent_Proactive); ok {
-			return x.Proactive
-		}
-	}
-	return nil
-}
-
-type isAgentEvent_Detail interface {
-	isAgentEvent_Detail()
-}
-
-type AgentEvent_Lifecycle struct {
-	Lifecycle *AgentLifecycleEventDetail `protobuf:"bytes,10,opt,name=lifecycle,proto3,oneof"`
-}
-
-type AgentEvent_Hook struct {
-	Hook *AgentHookEventDetail `protobuf:"bytes,11,opt,name=hook,proto3,oneof"`
-}
-
-type AgentEvent_Budget struct {
-	Budget *AgentBudgetEventDetail `protobuf:"bytes,13,opt,name=budget,proto3,oneof"`
-}
-
-type AgentEvent_State struct {
-	State *AgentStateEventDetail `protobuf:"bytes,15,opt,name=state,proto3,oneof"`
-}
-
-type AgentEvent_Presentation struct {
-	Presentation *AgentPresentationEventDetail `protobuf:"bytes,16,opt,name=presentation,proto3,oneof"`
-}
-
-type AgentEvent_Proactive struct {
-	Proactive *AgentProactiveEventDetail `protobuf:"bytes,18,opt,name=proactive,proto3,oneof"`
-}
-
-func (*AgentEvent_Lifecycle) isAgentEvent_Detail() {}
-
-func (*AgentEvent_Hook) isAgentEvent_Detail() {}
-
-func (*AgentEvent_Budget) isAgentEvent_Detail() {}
-
-func (*AgentEvent_State) isAgentEvent_Detail() {}
-
-func (*AgentEvent_Presentation) isAgentEvent_Detail() {}
-
-func (*AgentEvent_Proactive) isAgentEvent_Detail() {}
-
 type TerminateAgentRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Context       *AgentRequestContext   `protobuf:"bytes,1,opt,name=context,proto3" json:"context,omitempty"`
@@ -4031,7 +2615,7 @@ type TerminateAgentRequest struct {
 
 func (x *TerminateAgentRequest) Reset() {
 	*x = TerminateAgentRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[26]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4043,7 +2627,7 @@ func (x *TerminateAgentRequest) String() string {
 func (*TerminateAgentRequest) ProtoMessage() {}
 
 func (x *TerminateAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[26]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4056,7 +2640,7 @@ func (x *TerminateAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminateAgentRequest.ProtoReflect.Descriptor instead.
 func (*TerminateAgentRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{26}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *TerminateAgentRequest) GetContext() *AgentRequestContext {
@@ -4089,7 +2673,7 @@ type TerminateAgentResponse struct {
 
 func (x *TerminateAgentResponse) Reset() {
 	*x = TerminateAgentResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[27]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4101,7 +2685,7 @@ func (x *TerminateAgentResponse) String() string {
 func (*TerminateAgentResponse) ProtoMessage() {}
 
 func (x *TerminateAgentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[27]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4114,7 +2698,7 @@ func (x *TerminateAgentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TerminateAgentResponse.ProtoReflect.Descriptor instead.
 func (*TerminateAgentResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{27}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *TerminateAgentResponse) GetAck() *Ack {
@@ -4134,7 +2718,7 @@ type GetAgentRequest struct {
 
 func (x *GetAgentRequest) Reset() {
 	*x = GetAgentRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[28]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4146,7 +2730,7 @@ func (x *GetAgentRequest) String() string {
 func (*GetAgentRequest) ProtoMessage() {}
 
 func (x *GetAgentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[28]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4159,7 +2743,7 @@ func (x *GetAgentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentRequest.ProtoReflect.Descriptor instead.
 func (*GetAgentRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{28}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *GetAgentRequest) GetContext() *AgentRequestContext {
@@ -4185,7 +2769,7 @@ type GetAgentResponse struct {
 
 func (x *GetAgentResponse) Reset() {
 	*x = GetAgentResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[29]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4197,7 +2781,7 @@ func (x *GetAgentResponse) String() string {
 func (*GetAgentResponse) ProtoMessage() {}
 
 func (x *GetAgentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[29]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4210,7 +2794,7 @@ func (x *GetAgentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentResponse.ProtoReflect.Descriptor instead.
 func (*GetAgentResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{29}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *GetAgentResponse) GetAgent() *LocalAgentRecord {
@@ -4233,7 +2817,7 @@ type ListAgentsRequest struct {
 
 func (x *ListAgentsRequest) Reset() {
 	*x = ListAgentsRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[30]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4245,7 +2829,7 @@ func (x *ListAgentsRequest) String() string {
 func (*ListAgentsRequest) ProtoMessage() {}
 
 func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[30]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4258,7 +2842,7 @@ func (x *ListAgentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentsRequest.ProtoReflect.Descriptor instead.
 func (*ListAgentsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{30}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ListAgentsRequest) GetContext() *AgentRequestContext {
@@ -4306,7 +2890,7 @@ type ListAgentsResponse struct {
 
 func (x *ListAgentsResponse) Reset() {
 	*x = ListAgentsResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[31]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4318,7 +2902,7 @@ func (x *ListAgentsResponse) String() string {
 func (*ListAgentsResponse) ProtoMessage() {}
 
 func (x *ListAgentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[31]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4331,7 +2915,7 @@ func (x *ListAgentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAgentsResponse.ProtoReflect.Descriptor instead.
 func (*ListAgentsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{31}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ListAgentsResponse) GetAgents() []*LocalAgentRecord {
@@ -4358,7 +2942,7 @@ type GetAgentStateRequest struct {
 
 func (x *GetAgentStateRequest) Reset() {
 	*x = GetAgentStateRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[32]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4370,7 +2954,7 @@ func (x *GetAgentStateRequest) String() string {
 func (*GetAgentStateRequest) ProtoMessage() {}
 
 func (x *GetAgentStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[32]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4383,7 +2967,7 @@ func (x *GetAgentStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentStateRequest.ProtoReflect.Descriptor instead.
 func (*GetAgentStateRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{32}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *GetAgentStateRequest) GetContext() *AgentRequestContext {
@@ -4409,7 +2993,7 @@ type GetAgentStateResponse struct {
 
 func (x *GetAgentStateResponse) Reset() {
 	*x = GetAgentStateResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[33]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4421,7 +3005,7 @@ func (x *GetAgentStateResponse) String() string {
 func (*GetAgentStateResponse) ProtoMessage() {}
 
 func (x *GetAgentStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[33]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4434,7 +3018,7 @@ func (x *GetAgentStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentStateResponse.ProtoReflect.Descriptor instead.
 func (*GetAgentStateResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{33}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *GetAgentStateResponse) GetState() *AgentStateProjection {
@@ -4455,7 +3039,7 @@ type UpdateAgentStateRequest struct {
 
 func (x *UpdateAgentStateRequest) Reset() {
 	*x = UpdateAgentStateRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[34]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4467,7 +3051,7 @@ func (x *UpdateAgentStateRequest) String() string {
 func (*UpdateAgentStateRequest) ProtoMessage() {}
 
 func (x *UpdateAgentStateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[34]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4480,7 +3064,7 @@ func (x *UpdateAgentStateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAgentStateRequest.ProtoReflect.Descriptor instead.
 func (*UpdateAgentStateRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{34}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *UpdateAgentStateRequest) GetContext() *AgentRequestContext {
@@ -4513,7 +3097,7 @@ type UpdateAgentStateResponse struct {
 
 func (x *UpdateAgentStateResponse) Reset() {
 	*x = UpdateAgentStateResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[35]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4525,7 +3109,7 @@ func (x *UpdateAgentStateResponse) String() string {
 func (*UpdateAgentStateResponse) ProtoMessage() {}
 
 func (x *UpdateAgentStateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[35]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4538,7 +3122,7 @@ func (x *UpdateAgentStateResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateAgentStateResponse.ProtoReflect.Descriptor instead.
 func (*UpdateAgentStateResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{35}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *UpdateAgentStateResponse) GetState() *AgentStateProjection {
@@ -4558,7 +3142,7 @@ type EnableAutonomyRequest struct {
 
 func (x *EnableAutonomyRequest) Reset() {
 	*x = EnableAutonomyRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[36]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4570,7 +3154,7 @@ func (x *EnableAutonomyRequest) String() string {
 func (*EnableAutonomyRequest) ProtoMessage() {}
 
 func (x *EnableAutonomyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[36]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4583,7 +3167,7 @@ func (x *EnableAutonomyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnableAutonomyRequest.ProtoReflect.Descriptor instead.
 func (*EnableAutonomyRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{36}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *EnableAutonomyRequest) GetContext() *AgentRequestContext {
@@ -4609,7 +3193,7 @@ type EnableAutonomyResponse struct {
 
 func (x *EnableAutonomyResponse) Reset() {
 	*x = EnableAutonomyResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[37]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4621,7 +3205,7 @@ func (x *EnableAutonomyResponse) String() string {
 func (*EnableAutonomyResponse) ProtoMessage() {}
 
 func (x *EnableAutonomyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[37]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4634,7 +3218,7 @@ func (x *EnableAutonomyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnableAutonomyResponse.ProtoReflect.Descriptor instead.
 func (*EnableAutonomyResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{37}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *EnableAutonomyResponse) GetAutonomy() *AgentAutonomyState {
@@ -4655,7 +3239,7 @@ type DisableAutonomyRequest struct {
 
 func (x *DisableAutonomyRequest) Reset() {
 	*x = DisableAutonomyRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[38]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4667,7 +3251,7 @@ func (x *DisableAutonomyRequest) String() string {
 func (*DisableAutonomyRequest) ProtoMessage() {}
 
 func (x *DisableAutonomyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[38]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4680,7 +3264,7 @@ func (x *DisableAutonomyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableAutonomyRequest.ProtoReflect.Descriptor instead.
 func (*DisableAutonomyRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{38}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *DisableAutonomyRequest) GetContext() *AgentRequestContext {
@@ -4713,7 +3297,7 @@ type DisableAutonomyResponse struct {
 
 func (x *DisableAutonomyResponse) Reset() {
 	*x = DisableAutonomyResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[39]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4725,7 +3309,7 @@ func (x *DisableAutonomyResponse) String() string {
 func (*DisableAutonomyResponse) ProtoMessage() {}
 
 func (x *DisableAutonomyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[39]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4738,7 +3322,7 @@ func (x *DisableAutonomyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisableAutonomyResponse.ProtoReflect.Descriptor instead.
 func (*DisableAutonomyResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{39}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *DisableAutonomyResponse) GetAutonomy() *AgentAutonomyState {
@@ -4765,7 +3349,7 @@ type SetAutonomyConfigRequest struct {
 
 func (x *SetAutonomyConfigRequest) Reset() {
 	*x = SetAutonomyConfigRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[40]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4777,7 +3361,7 @@ func (x *SetAutonomyConfigRequest) String() string {
 func (*SetAutonomyConfigRequest) ProtoMessage() {}
 
 func (x *SetAutonomyConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[40]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4790,7 +3374,7 @@ func (x *SetAutonomyConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAutonomyConfigRequest.ProtoReflect.Descriptor instead.
 func (*SetAutonomyConfigRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{40}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *SetAutonomyConfigRequest) GetContext() *AgentRequestContext {
@@ -4837,7 +3421,7 @@ type SetAutonomyConfigResponse struct {
 
 func (x *SetAutonomyConfigResponse) Reset() {
 	*x = SetAutonomyConfigResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[41]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4849,7 +3433,7 @@ func (x *SetAutonomyConfigResponse) String() string {
 func (*SetAutonomyConfigResponse) ProtoMessage() {}
 
 func (x *SetAutonomyConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[41]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4862,7 +3446,7 @@ func (x *SetAutonomyConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetAutonomyConfigResponse.ProtoReflect.Descriptor instead.
 func (*SetAutonomyConfigResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{41}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SetAutonomyConfigResponse) GetAutonomy() *AgentAutonomyState {
@@ -4890,7 +3474,7 @@ type SetAgentPresentationProfileRequest struct {
 
 func (x *SetAgentPresentationProfileRequest) Reset() {
 	*x = SetAgentPresentationProfileRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[42]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4902,7 +3486,7 @@ func (x *SetAgentPresentationProfileRequest) String() string {
 func (*SetAgentPresentationProfileRequest) ProtoMessage() {}
 
 func (x *SetAgentPresentationProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[42]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4915,7 +3499,7 @@ func (x *SetAgentPresentationProfileRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use SetAgentPresentationProfileRequest.ProtoReflect.Descriptor instead.
 func (*SetAgentPresentationProfileRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{42}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SetAgentPresentationProfileRequest) GetContext() *AgentRequestContext {
@@ -5013,7 +3597,7 @@ type SetAgentPresentationProfileResponse struct {
 
 func (x *SetAgentPresentationProfileResponse) Reset() {
 	*x = SetAgentPresentationProfileResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[43]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5025,7 +3609,7 @@ func (x *SetAgentPresentationProfileResponse) String() string {
 func (*SetAgentPresentationProfileResponse) ProtoMessage() {}
 
 func (x *SetAgentPresentationProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[43]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5038,7 +3622,7 @@ func (x *SetAgentPresentationProfileResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use SetAgentPresentationProfileResponse.ProtoReflect.Descriptor instead.
 func (*SetAgentPresentationProfileResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{43}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *SetAgentPresentationProfileResponse) GetProfile() *AgentPresentationProfile {
@@ -5064,15 +3648,15 @@ func (x *SetAgentPresentationProfileResponse) GetPreviousProfile() *AgentPresent
 
 type GetAgentPresentationAssetRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	AssetRef      string                 `protobuf:"bytes,3,opt,name=asset_ref,json=assetRef,proto3" json:"asset_ref,omitempty"`
-	AgentHandle   string                 `protobuf:"bytes,4,opt,name=agent_handle,json=agentHandle,proto3" json:"agent_handle,omitempty"`
+	AssetRef      string                 `protobuf:"bytes,1,opt,name=asset_ref,json=assetRef,proto3" json:"asset_ref,omitempty"`
+	AgentHandle   string                 `protobuf:"bytes,2,opt,name=agent_handle,json=agentHandle,proto3" json:"agent_handle,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetAgentPresentationAssetRequest) Reset() {
 	*x = GetAgentPresentationAssetRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[44]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5084,7 +3668,7 @@ func (x *GetAgentPresentationAssetRequest) String() string {
 func (*GetAgentPresentationAssetRequest) ProtoMessage() {}
 
 func (x *GetAgentPresentationAssetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[44]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5097,7 +3681,7 @@ func (x *GetAgentPresentationAssetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetAgentPresentationAssetRequest.ProtoReflect.Descriptor instead.
 func (*GetAgentPresentationAssetRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{44}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *GetAgentPresentationAssetRequest) GetAssetRef() string {
@@ -5129,7 +3713,7 @@ type GetAgentPresentationAssetResponse struct {
 
 func (x *GetAgentPresentationAssetResponse) Reset() {
 	*x = GetAgentPresentationAssetResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[45]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5141,7 +3725,7 @@ func (x *GetAgentPresentationAssetResponse) String() string {
 func (*GetAgentPresentationAssetResponse) ProtoMessage() {}
 
 func (x *GetAgentPresentationAssetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[45]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5154,7 +3738,7 @@ func (x *GetAgentPresentationAssetResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetAgentPresentationAssetResponse.ProtoReflect.Descriptor instead.
 func (*GetAgentPresentationAssetResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{45}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *GetAgentPresentationAssetResponse) GetAssetRef() string {
@@ -5226,7 +3810,7 @@ type TranscribeAgentVoiceInputRequest struct {
 
 func (x *TranscribeAgentVoiceInputRequest) Reset() {
 	*x = TranscribeAgentVoiceInputRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[46]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5238,7 +3822,7 @@ func (x *TranscribeAgentVoiceInputRequest) String() string {
 func (*TranscribeAgentVoiceInputRequest) ProtoMessage() {}
 
 func (x *TranscribeAgentVoiceInputRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[46]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5251,7 +3835,7 @@ func (x *TranscribeAgentVoiceInputRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TranscribeAgentVoiceInputRequest.ProtoReflect.Descriptor instead.
 func (*TranscribeAgentVoiceInputRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{46}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *TranscribeAgentVoiceInputRequest) GetContext() *AgentRequestContext {
@@ -5307,7 +3891,7 @@ type TranscribeAgentVoiceInputResponse struct {
 
 func (x *TranscribeAgentVoiceInputResponse) Reset() {
 	*x = TranscribeAgentVoiceInputResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[47]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5319,7 +3903,7 @@ func (x *TranscribeAgentVoiceInputResponse) String() string {
 func (*TranscribeAgentVoiceInputResponse) ProtoMessage() {}
 
 func (x *TranscribeAgentVoiceInputResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[47]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5332,7 +3916,7 @@ func (x *TranscribeAgentVoiceInputResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use TranscribeAgentVoiceInputResponse.ProtoReflect.Descriptor instead.
 func (*TranscribeAgentVoiceInputResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{47}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *TranscribeAgentVoiceInputResponse) GetText() string {
@@ -5382,7 +3966,7 @@ type ConversationAnchor struct {
 
 func (x *ConversationAnchor) Reset() {
 	*x = ConversationAnchor{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[48]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5394,7 +3978,7 @@ func (x *ConversationAnchor) String() string {
 func (*ConversationAnchor) ProtoMessage() {}
 
 func (x *ConversationAnchor) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[48]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5407,7 +3991,7 @@ func (x *ConversationAnchor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConversationAnchor.ProtoReflect.Descriptor instead.
 func (*ConversationAnchor) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{48}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *ConversationAnchor) GetConversationAnchorId() string {
@@ -5507,7 +4091,7 @@ type ConversationAnchorSnapshot struct {
 
 func (x *ConversationAnchorSnapshot) Reset() {
 	*x = ConversationAnchorSnapshot{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[49]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5519,7 +4103,7 @@ func (x *ConversationAnchorSnapshot) String() string {
 func (*ConversationAnchorSnapshot) ProtoMessage() {}
 
 func (x *ConversationAnchorSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[49]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5532,7 +4116,7 @@ func (x *ConversationAnchorSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ConversationAnchorSnapshot.ProtoReflect.Descriptor instead.
 func (*ConversationAnchorSnapshot) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{49}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ConversationAnchorSnapshot) GetAnchor() *ConversationAnchor {
@@ -5585,7 +4169,7 @@ type OpenConversationAnchorRequest struct {
 
 func (x *OpenConversationAnchorRequest) Reset() {
 	*x = OpenConversationAnchorRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[50]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5597,7 +4181,7 @@ func (x *OpenConversationAnchorRequest) String() string {
 func (*OpenConversationAnchorRequest) ProtoMessage() {}
 
 func (x *OpenConversationAnchorRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[50]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5610,7 +4194,7 @@ func (x *OpenConversationAnchorRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenConversationAnchorRequest.ProtoReflect.Descriptor instead.
 func (*OpenConversationAnchorRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{50}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *OpenConversationAnchorRequest) GetContext() *AgentRequestContext {
@@ -5671,7 +4255,7 @@ type OpenConversationAnchorResponse struct {
 
 func (x *OpenConversationAnchorResponse) Reset() {
 	*x = OpenConversationAnchorResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[51]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5683,7 +4267,7 @@ func (x *OpenConversationAnchorResponse) String() string {
 func (*OpenConversationAnchorResponse) ProtoMessage() {}
 
 func (x *OpenConversationAnchorResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[51]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5696,7 +4280,7 @@ func (x *OpenConversationAnchorResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenConversationAnchorResponse.ProtoReflect.Descriptor instead.
 func (*OpenConversationAnchorResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{51}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *OpenConversationAnchorResponse) GetSnapshot() *ConversationAnchorSnapshot {
@@ -5724,7 +4308,7 @@ type LocalAppAgentReference struct {
 
 func (x *LocalAppAgentReference) Reset() {
 	*x = LocalAppAgentReference{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[52]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5736,7 +4320,7 @@ func (x *LocalAppAgentReference) String() string {
 func (*LocalAppAgentReference) ProtoMessage() {}
 
 func (x *LocalAppAgentReference) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[52]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5749,7 +4333,7 @@ func (x *LocalAppAgentReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppAgentReference.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentReference) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{52}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *LocalAppAgentReference) GetAgentHandle() string {
@@ -5795,7 +4379,7 @@ type ListLocalAppAgentReferencesRequest struct {
 
 func (x *ListLocalAppAgentReferencesRequest) Reset() {
 	*x = ListLocalAppAgentReferencesRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[53]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5807,7 +4391,7 @@ func (x *ListLocalAppAgentReferencesRequest) String() string {
 func (*ListLocalAppAgentReferencesRequest) ProtoMessage() {}
 
 func (x *ListLocalAppAgentReferencesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[53]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5820,7 +4404,7 @@ func (x *ListLocalAppAgentReferencesRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use ListLocalAppAgentReferencesRequest.ProtoReflect.Descriptor instead.
 func (*ListLocalAppAgentReferencesRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{53}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{41}
 }
 
 type ListLocalAppAgentReferencesResponse struct {
@@ -5832,7 +4416,7 @@ type ListLocalAppAgentReferencesResponse struct {
 
 func (x *ListLocalAppAgentReferencesResponse) Reset() {
 	*x = ListLocalAppAgentReferencesResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[54]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5844,7 +4428,7 @@ func (x *ListLocalAppAgentReferencesResponse) String() string {
 func (*ListLocalAppAgentReferencesResponse) ProtoMessage() {}
 
 func (x *ListLocalAppAgentReferencesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[54]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5857,7 +4441,7 @@ func (x *ListLocalAppAgentReferencesResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ListLocalAppAgentReferencesResponse.ProtoReflect.Descriptor instead.
 func (*ListLocalAppAgentReferencesResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{54}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ListLocalAppAgentReferencesResponse) GetReferences() []*LocalAppAgentReference {
@@ -5886,7 +4470,7 @@ type LocalAppCharacterSource struct {
 
 func (x *LocalAppCharacterSource) Reset() {
 	*x = LocalAppCharacterSource{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[55]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5898,7 +4482,7 @@ func (x *LocalAppCharacterSource) String() string {
 func (*LocalAppCharacterSource) ProtoMessage() {}
 
 func (x *LocalAppCharacterSource) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[55]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5911,7 +4495,7 @@ func (x *LocalAppCharacterSource) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppCharacterSource.ProtoReflect.Descriptor instead.
 func (*LocalAppCharacterSource) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{55}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *LocalAppCharacterSource) GetSourceRef() *CharacterSourceRefV3 {
@@ -5997,7 +4581,7 @@ type ListLocalAppCharacterSourcesRequest struct {
 
 func (x *ListLocalAppCharacterSourcesRequest) Reset() {
 	*x = ListLocalAppCharacterSourcesRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[56]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6009,7 +4593,7 @@ func (x *ListLocalAppCharacterSourcesRequest) String() string {
 func (*ListLocalAppCharacterSourcesRequest) ProtoMessage() {}
 
 func (x *ListLocalAppCharacterSourcesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[56]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6022,7 +4606,7 @@ func (x *ListLocalAppCharacterSourcesRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ListLocalAppCharacterSourcesRequest.ProtoReflect.Descriptor instead.
 func (*ListLocalAppCharacterSourcesRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{56}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ListLocalAppCharacterSourcesRequest) GetQuery() string {
@@ -6063,7 +4647,7 @@ type ListLocalAppCharacterSourcesResponse struct {
 
 func (x *ListLocalAppCharacterSourcesResponse) Reset() {
 	*x = ListLocalAppCharacterSourcesResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[57]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6075,7 +4659,7 @@ func (x *ListLocalAppCharacterSourcesResponse) String() string {
 func (*ListLocalAppCharacterSourcesResponse) ProtoMessage() {}
 
 func (x *ListLocalAppCharacterSourcesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[57]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6088,7 +4672,7 @@ func (x *ListLocalAppCharacterSourcesResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ListLocalAppCharacterSourcesResponse.ProtoReflect.Descriptor instead.
 func (*ListLocalAppCharacterSourcesResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{57}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ListLocalAppCharacterSourcesResponse) GetItems() []*LocalAppCharacterSource {
@@ -6115,7 +4699,7 @@ type ConnectLocalAppCharacterSourceRequest struct {
 
 func (x *ConnectLocalAppCharacterSourceRequest) Reset() {
 	*x = ConnectLocalAppCharacterSourceRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[58]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6127,7 +4711,7 @@ func (x *ConnectLocalAppCharacterSourceRequest) String() string {
 func (*ConnectLocalAppCharacterSourceRequest) ProtoMessage() {}
 
 func (x *ConnectLocalAppCharacterSourceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[58]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6140,7 +4724,7 @@ func (x *ConnectLocalAppCharacterSourceRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ConnectLocalAppCharacterSourceRequest.ProtoReflect.Descriptor instead.
 func (*ConnectLocalAppCharacterSourceRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{58}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *ConnectLocalAppCharacterSourceRequest) GetSourceRef() *CharacterSourceRefV3 {
@@ -6167,7 +4751,7 @@ type ConnectLocalAppCharacterSourceResponse struct {
 
 func (x *ConnectLocalAppCharacterSourceResponse) Reset() {
 	*x = ConnectLocalAppCharacterSourceResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[59]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6179,7 +4763,7 @@ func (x *ConnectLocalAppCharacterSourceResponse) String() string {
 func (*ConnectLocalAppCharacterSourceResponse) ProtoMessage() {}
 
 func (x *ConnectLocalAppCharacterSourceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[59]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6192,7 +4776,7 @@ func (x *ConnectLocalAppCharacterSourceResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use ConnectLocalAppCharacterSourceResponse.ProtoReflect.Descriptor instead.
 func (*ConnectLocalAppCharacterSourceResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{59}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *ConnectLocalAppCharacterSourceResponse) GetPartner() *LocalAppAgentReference {
@@ -6219,7 +4803,7 @@ type GetLocalAppAgentIntroductionRequest struct {
 
 func (x *GetLocalAppAgentIntroductionRequest) Reset() {
 	*x = GetLocalAppAgentIntroductionRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[60]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6231,7 +4815,7 @@ func (x *GetLocalAppAgentIntroductionRequest) String() string {
 func (*GetLocalAppAgentIntroductionRequest) ProtoMessage() {}
 
 func (x *GetLocalAppAgentIntroductionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[60]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6244,7 +4828,7 @@ func (x *GetLocalAppAgentIntroductionRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use GetLocalAppAgentIntroductionRequest.ProtoReflect.Descriptor instead.
 func (*GetLocalAppAgentIntroductionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{60}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *GetLocalAppAgentIntroductionRequest) GetAgentHandle() string {
@@ -6263,7 +4847,7 @@ type GetLocalAppAgentIntroductionResponse struct {
 
 func (x *GetLocalAppAgentIntroductionResponse) Reset() {
 	*x = GetLocalAppAgentIntroductionResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[61]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6275,7 +4859,7 @@ func (x *GetLocalAppAgentIntroductionResponse) String() string {
 func (*GetLocalAppAgentIntroductionResponse) ProtoMessage() {}
 
 func (x *GetLocalAppAgentIntroductionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[61]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6288,7 +4872,7 @@ func (x *GetLocalAppAgentIntroductionResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use GetLocalAppAgentIntroductionResponse.ProtoReflect.Descriptor instead.
 func (*GetLocalAppAgentIntroductionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{61}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *GetLocalAppAgentIntroductionResponse) GetIntroduction() *LocalAppAgentIntroduction {
@@ -6306,19 +4890,19 @@ type LocalAppAgentIntroduction struct {
 	Greeting          *string                `protobuf:"bytes,4,opt,name=greeting,proto3,oneof" json:"greeting,omitempty"`
 	ReferenceImageUrl *string                `protobuf:"bytes,5,opt,name=reference_image_url,json=referenceImageUrl,proto3,oneof" json:"reference_image_url,omitempty"`
 	// Original reference audio; never a lossy playback preview.
-	VoiceSampleUrl         *string                           `protobuf:"bytes,6,opt,name=voice_sample_url,json=voiceSampleUrl,proto3,oneof" json:"voice_sample_url,omitempty"`
-	VoiceSampleDurationSec *float64                          `protobuf:"fixed64,7,opt,name=voice_sample_duration_sec,json=voiceSampleDurationSec,proto3,oneof" json:"voice_sample_duration_sec,omitempty"`
-	QuestionTopics         []*LocalAppAgentIntroductionTopic `protobuf:"bytes,8,rep,name=question_topics,json=questionTopics,proto3" json:"question_topics,omitempty"`
-	VoicePreviewUrl        *string                           `protobuf:"bytes,9,opt,name=voice_preview_url,json=voicePreviewUrl,proto3,oneof" json:"voice_preview_url,omitempty"`
-	VoiceSampleContentHash *string                           `protobuf:"bytes,10,opt,name=voice_sample_content_hash,json=voiceSampleContentHash,proto3,oneof" json:"voice_sample_content_hash,omitempty"`
-	VoiceSampleMimeType    *string                           `protobuf:"bytes,11,opt,name=voice_sample_mime_type,json=voiceSampleMimeType,proto3,oneof" json:"voice_sample_mime_type,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	VoiceSampleUrl             *string                           `protobuf:"bytes,6,opt,name=voice_sample_url,json=voiceSampleUrl,proto3,oneof" json:"voice_sample_url,omitempty"`
+	VoiceSampleDurationSeconds *float64                          `protobuf:"fixed64,7,opt,name=voice_sample_duration_seconds,json=voiceSampleDurationSeconds,proto3,oneof" json:"voice_sample_duration_seconds,omitempty"`
+	QuestionTopics             []*LocalAppAgentIntroductionTopic `protobuf:"bytes,8,rep,name=question_topics,json=questionTopics,proto3" json:"question_topics,omitempty"`
+	VoicePreviewUrl            *string                           `protobuf:"bytes,9,opt,name=voice_preview_url,json=voicePreviewUrl,proto3,oneof" json:"voice_preview_url,omitempty"`
+	VoiceSampleContentHash     *string                           `protobuf:"bytes,10,opt,name=voice_sample_content_hash,json=voiceSampleContentHash,proto3,oneof" json:"voice_sample_content_hash,omitempty"`
+	VoiceSampleMimeType        *string                           `protobuf:"bytes,11,opt,name=voice_sample_mime_type,json=voiceSampleMimeType,proto3,oneof" json:"voice_sample_mime_type,omitempty"`
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *LocalAppAgentIntroduction) Reset() {
 	*x = LocalAppAgentIntroduction{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[62]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6330,7 +4914,7 @@ func (x *LocalAppAgentIntroduction) String() string {
 func (*LocalAppAgentIntroduction) ProtoMessage() {}
 
 func (x *LocalAppAgentIntroduction) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[62]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6343,7 +4927,7 @@ func (x *LocalAppAgentIntroduction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppAgentIntroduction.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentIntroduction) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{62}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *LocalAppAgentIntroduction) GetWorldName() string {
@@ -6388,9 +4972,9 @@ func (x *LocalAppAgentIntroduction) GetVoiceSampleUrl() string {
 	return ""
 }
 
-func (x *LocalAppAgentIntroduction) GetVoiceSampleDurationSec() float64 {
-	if x != nil && x.VoiceSampleDurationSec != nil {
-		return *x.VoiceSampleDurationSec
+func (x *LocalAppAgentIntroduction) GetVoiceSampleDurationSeconds() float64 {
+	if x != nil && x.VoiceSampleDurationSeconds != nil {
+		return *x.VoiceSampleDurationSeconds
 	}
 	return 0
 }
@@ -6433,7 +5017,7 @@ type LocalAppAgentIntroductionTopic struct {
 
 func (x *LocalAppAgentIntroductionTopic) Reset() {
 	*x = LocalAppAgentIntroductionTopic{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[63]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6445,7 +5029,7 @@ func (x *LocalAppAgentIntroductionTopic) String() string {
 func (*LocalAppAgentIntroductionTopic) ProtoMessage() {}
 
 func (x *LocalAppAgentIntroductionTopic) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[63]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6458,7 +5042,7 @@ func (x *LocalAppAgentIntroductionTopic) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppAgentIntroductionTopic.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentIntroductionTopic) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{63}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *LocalAppAgentIntroductionTopic) GetKind() LocalAppAgentIntroductionTopicKind {
@@ -6485,7 +5069,7 @@ type ResolveDesktopAgentReferenceRequest struct {
 
 func (x *ResolveDesktopAgentReferenceRequest) Reset() {
 	*x = ResolveDesktopAgentReferenceRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[64]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6497,7 +5081,7 @@ func (x *ResolveDesktopAgentReferenceRequest) String() string {
 func (*ResolveDesktopAgentReferenceRequest) ProtoMessage() {}
 
 func (x *ResolveDesktopAgentReferenceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[64]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6510,7 +5094,7 @@ func (x *ResolveDesktopAgentReferenceRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use ResolveDesktopAgentReferenceRequest.ProtoReflect.Descriptor instead.
 func (*ResolveDesktopAgentReferenceRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{64}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ResolveDesktopAgentReferenceRequest) GetLocalAgentRef() string {
@@ -6529,7 +5113,7 @@ type ResolveDesktopAgentReferenceResponse struct {
 
 func (x *ResolveDesktopAgentReferenceResponse) Reset() {
 	*x = ResolveDesktopAgentReferenceResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[65]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6541,7 +5125,7 @@ func (x *ResolveDesktopAgentReferenceResponse) String() string {
 func (*ResolveDesktopAgentReferenceResponse) ProtoMessage() {}
 
 func (x *ResolveDesktopAgentReferenceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[65]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6554,7 +5138,7 @@ func (x *ResolveDesktopAgentReferenceResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use ResolveDesktopAgentReferenceResponse.ProtoReflect.Descriptor instead.
 func (*ResolveDesktopAgentReferenceResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{65}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ResolveDesktopAgentReferenceResponse) GetReference() *LocalAppAgentReference {
@@ -6576,7 +5160,7 @@ type ResolveLocalAppAvatarHostTargetRequest struct {
 
 func (x *ResolveLocalAppAvatarHostTargetRequest) Reset() {
 	*x = ResolveLocalAppAvatarHostTargetRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[66]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6588,7 +5172,7 @@ func (x *ResolveLocalAppAvatarHostTargetRequest) String() string {
 func (*ResolveLocalAppAvatarHostTargetRequest) ProtoMessage() {}
 
 func (x *ResolveLocalAppAvatarHostTargetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[66]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6601,7 +5185,7 @@ func (x *ResolveLocalAppAvatarHostTargetRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use ResolveLocalAppAvatarHostTargetRequest.ProtoReflect.Descriptor instead.
 func (*ResolveLocalAppAvatarHostTargetRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{66}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *ResolveLocalAppAvatarHostTargetRequest) GetAgentHandle() string {
@@ -6627,7 +5211,7 @@ type ResolveLocalAppAvatarHostTargetResponse struct {
 
 func (x *ResolveLocalAppAvatarHostTargetResponse) Reset() {
 	*x = ResolveLocalAppAvatarHostTargetResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[67]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6639,7 +5223,7 @@ func (x *ResolveLocalAppAvatarHostTargetResponse) String() string {
 func (*ResolveLocalAppAvatarHostTargetResponse) ProtoMessage() {}
 
 func (x *ResolveLocalAppAvatarHostTargetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[67]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6652,7 +5236,7 @@ func (x *ResolveLocalAppAvatarHostTargetResponse) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use ResolveLocalAppAvatarHostTargetResponse.ProtoReflect.Descriptor instead.
 func (*ResolveLocalAppAvatarHostTargetResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{67}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *ResolveLocalAppAvatarHostTargetResponse) GetAvatarHostTargetRef() string {
@@ -6674,7 +5258,7 @@ type RevalidateLocalAppAvatarHostTargetRequest struct {
 
 func (x *RevalidateLocalAppAvatarHostTargetRequest) Reset() {
 	*x = RevalidateLocalAppAvatarHostTargetRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[68]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6686,7 +5270,7 @@ func (x *RevalidateLocalAppAvatarHostTargetRequest) String() string {
 func (*RevalidateLocalAppAvatarHostTargetRequest) ProtoMessage() {}
 
 func (x *RevalidateLocalAppAvatarHostTargetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[68]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6699,7 +5283,7 @@ func (x *RevalidateLocalAppAvatarHostTargetRequest) ProtoReflect() protoreflect.
 
 // Deprecated: Use RevalidateLocalAppAvatarHostTargetRequest.ProtoReflect.Descriptor instead.
 func (*RevalidateLocalAppAvatarHostTargetRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{68}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *RevalidateLocalAppAvatarHostTargetRequest) GetAvatarHostTargetRef() string {
@@ -6718,7 +5302,7 @@ type RevalidateLocalAppAvatarHostTargetResponse struct {
 
 func (x *RevalidateLocalAppAvatarHostTargetResponse) Reset() {
 	*x = RevalidateLocalAppAvatarHostTargetResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[69]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6730,7 +5314,7 @@ func (x *RevalidateLocalAppAvatarHostTargetResponse) String() string {
 func (*RevalidateLocalAppAvatarHostTargetResponse) ProtoMessage() {}
 
 func (x *RevalidateLocalAppAvatarHostTargetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[69]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6743,7 +5327,7 @@ func (x *RevalidateLocalAppAvatarHostTargetResponse) ProtoReflect() protoreflect
 
 // Deprecated: Use RevalidateLocalAppAvatarHostTargetResponse.ProtoReflect.Descriptor instead.
 func (*RevalidateLocalAppAvatarHostTargetResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{69}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *RevalidateLocalAppAvatarHostTargetResponse) GetAvatarHostTargetRef() string {
@@ -6773,7 +5357,7 @@ type LocalAppAgentManagerSourceProjection struct {
 
 func (x *LocalAppAgentManagerSourceProjection) Reset() {
 	*x = LocalAppAgentManagerSourceProjection{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[70]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6785,7 +5369,7 @@ func (x *LocalAppAgentManagerSourceProjection) String() string {
 func (*LocalAppAgentManagerSourceProjection) ProtoMessage() {}
 
 func (x *LocalAppAgentManagerSourceProjection) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[70]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6798,7 +5382,7 @@ func (x *LocalAppAgentManagerSourceProjection) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use LocalAppAgentManagerSourceProjection.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentManagerSourceProjection) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{70}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *LocalAppAgentManagerSourceProjection) GetReady() bool {
@@ -6882,7 +5466,7 @@ type LocalAppAgentManagerContextProjection struct {
 
 func (x *LocalAppAgentManagerContextProjection) Reset() {
 	*x = LocalAppAgentManagerContextProjection{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[71]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6894,7 +5478,7 @@ func (x *LocalAppAgentManagerContextProjection) String() string {
 func (*LocalAppAgentManagerContextProjection) ProtoMessage() {}
 
 func (x *LocalAppAgentManagerContextProjection) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[71]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6907,7 +5491,7 @@ func (x *LocalAppAgentManagerContextProjection) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use LocalAppAgentManagerContextProjection.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentManagerContextProjection) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{71}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *LocalAppAgentManagerContextProjection) GetReady() bool {
@@ -7040,7 +5624,7 @@ type LocalAppAgentManagerActionAvailability struct {
 
 func (x *LocalAppAgentManagerActionAvailability) Reset() {
 	*x = LocalAppAgentManagerActionAvailability{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[72]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7052,7 +5636,7 @@ func (x *LocalAppAgentManagerActionAvailability) String() string {
 func (*LocalAppAgentManagerActionAvailability) ProtoMessage() {}
 
 func (x *LocalAppAgentManagerActionAvailability) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[72]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7065,7 +5649,7 @@ func (x *LocalAppAgentManagerActionAvailability) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use LocalAppAgentManagerActionAvailability.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentManagerActionAvailability) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{72}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *LocalAppAgentManagerActionAvailability) GetAction() LocalAppAgentManagerProductAction {
@@ -7106,7 +5690,7 @@ type LocalAppAgentManagerSnapshot struct {
 
 func (x *LocalAppAgentManagerSnapshot) Reset() {
 	*x = LocalAppAgentManagerSnapshot{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[73]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7118,7 +5702,7 @@ func (x *LocalAppAgentManagerSnapshot) String() string {
 func (*LocalAppAgentManagerSnapshot) ProtoMessage() {}
 
 func (x *LocalAppAgentManagerSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[73]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7131,7 +5715,7 @@ func (x *LocalAppAgentManagerSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppAgentManagerSnapshot.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentManagerSnapshot) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{73}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *LocalAppAgentManagerSnapshot) GetLifecycleStatus() AgentLifecycleStatus {
@@ -7207,7 +5791,7 @@ type GetLocalAppAgentManagerSnapshotRequest struct {
 
 func (x *GetLocalAppAgentManagerSnapshotRequest) Reset() {
 	*x = GetLocalAppAgentManagerSnapshotRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[74]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7219,7 +5803,7 @@ func (x *GetLocalAppAgentManagerSnapshotRequest) String() string {
 func (*GetLocalAppAgentManagerSnapshotRequest) ProtoMessage() {}
 
 func (x *GetLocalAppAgentManagerSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[74]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7232,7 +5816,7 @@ func (x *GetLocalAppAgentManagerSnapshotRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use GetLocalAppAgentManagerSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*GetLocalAppAgentManagerSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{74}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *GetLocalAppAgentManagerSnapshotRequest) GetAgentHandle() string {
@@ -7258,7 +5842,7 @@ type GetLocalAppAgentManagerSnapshotResponse struct {
 
 func (x *GetLocalAppAgentManagerSnapshotResponse) Reset() {
 	*x = GetLocalAppAgentManagerSnapshotResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[75]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7270,7 +5854,7 @@ func (x *GetLocalAppAgentManagerSnapshotResponse) String() string {
 func (*GetLocalAppAgentManagerSnapshotResponse) ProtoMessage() {}
 
 func (x *GetLocalAppAgentManagerSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[75]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7283,7 +5867,7 @@ func (x *GetLocalAppAgentManagerSnapshotResponse) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use GetLocalAppAgentManagerSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*GetLocalAppAgentManagerSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{75}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *GetLocalAppAgentManagerSnapshotResponse) GetSnapshot() *LocalAppAgentManagerSnapshot {
@@ -7304,7 +5888,7 @@ type OpenLocalAppConversationRequest struct {
 
 func (x *OpenLocalAppConversationRequest) Reset() {
 	*x = OpenLocalAppConversationRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[76]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7316,7 +5900,7 @@ func (x *OpenLocalAppConversationRequest) String() string {
 func (*OpenLocalAppConversationRequest) ProtoMessage() {}
 
 func (x *OpenLocalAppConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[76]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7329,7 +5913,7 @@ func (x *OpenLocalAppConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenLocalAppConversationRequest.ProtoReflect.Descriptor instead.
 func (*OpenLocalAppConversationRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{76}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *OpenLocalAppConversationRequest) GetAgentHandle() string {
@@ -7349,7 +5933,7 @@ type OpenLocalAppConversationResponse struct {
 
 func (x *OpenLocalAppConversationResponse) Reset() {
 	*x = OpenLocalAppConversationResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[77]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7361,7 +5945,7 @@ func (x *OpenLocalAppConversationResponse) String() string {
 func (*OpenLocalAppConversationResponse) ProtoMessage() {}
 
 func (x *OpenLocalAppConversationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[77]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7374,7 +5958,7 @@ func (x *OpenLocalAppConversationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenLocalAppConversationResponse.ProtoReflect.Descriptor instead.
 func (*OpenLocalAppConversationResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{77}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *OpenLocalAppConversationResponse) GetConversationAnchorId() string {
@@ -7396,16 +5980,16 @@ type SendLocalAppConversationTurnRequest struct {
 	AgentHandle          string                           `protobuf:"bytes,1,opt,name=agent_handle,json=agentHandle,proto3" json:"agent_handle,omitempty"`
 	ConversationAnchorId string                           `protobuf:"bytes,2,opt,name=conversation_anchor_id,json=conversationAnchorId,proto3" json:"conversation_anchor_id,omitempty"`
 	RequestId            string                           `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
-	Parts                []*LocalAppConversationInputPart `protobuf:"bytes,5,rep,name=parts,proto3" json:"parts,omitempty"`
-	RetryOfTurnId        *string                          `protobuf:"bytes,7,opt,name=retry_of_turn_id,json=retryOfTurnId,proto3,oneof" json:"retry_of_turn_id,omitempty"`
-	Quote                *LocalAppConversationQuoteIntent `protobuf:"bytes,9,opt,name=quote,proto3" json:"quote,omitempty"`
+	Parts                []*LocalAppConversationInputPart `protobuf:"bytes,4,rep,name=parts,proto3" json:"parts,omitempty"`
+	RetryOfTurnId        *string                          `protobuf:"bytes,5,opt,name=retry_of_turn_id,json=retryOfTurnId,proto3,oneof" json:"retry_of_turn_id,omitempty"`
+	Quote                *LocalAppConversationQuoteIntent `protobuf:"bytes,6,opt,name=quote,proto3" json:"quote,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
 
 func (x *SendLocalAppConversationTurnRequest) Reset() {
 	*x = SendLocalAppConversationTurnRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[78]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7417,7 +6001,7 @@ func (x *SendLocalAppConversationTurnRequest) String() string {
 func (*SendLocalAppConversationTurnRequest) ProtoMessage() {}
 
 func (x *SendLocalAppConversationTurnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[78]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7430,7 +6014,7 @@ func (x *SendLocalAppConversationTurnRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use SendLocalAppConversationTurnRequest.ProtoReflect.Descriptor instead.
 func (*SendLocalAppConversationTurnRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{78}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *SendLocalAppConversationTurnRequest) GetAgentHandle() string {
@@ -7487,7 +6071,7 @@ type LocalAppConversationQuoteIntent struct {
 
 func (x *LocalAppConversationQuoteIntent) Reset() {
 	*x = LocalAppConversationQuoteIntent{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[79]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7499,7 +6083,7 @@ func (x *LocalAppConversationQuoteIntent) String() string {
 func (*LocalAppConversationQuoteIntent) ProtoMessage() {}
 
 func (x *LocalAppConversationQuoteIntent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[79]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7512,7 +6096,7 @@ func (x *LocalAppConversationQuoteIntent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationQuoteIntent.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationQuoteIntent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{79}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *LocalAppConversationQuoteIntent) GetSourceMessageId() string {
@@ -7558,7 +6142,7 @@ type LocalAppConversationQuote struct {
 
 func (x *LocalAppConversationQuote) Reset() {
 	*x = LocalAppConversationQuote{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[80]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7570,7 +6154,7 @@ func (x *LocalAppConversationQuote) String() string {
 func (*LocalAppConversationQuote) ProtoMessage() {}
 
 func (x *LocalAppConversationQuote) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[80]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7583,7 +6167,7 @@ func (x *LocalAppConversationQuote) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationQuote.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationQuote) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{80}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *LocalAppConversationQuote) GetSourceMessageId() string {
@@ -7644,7 +6228,7 @@ type SendLocalAppConversationTurnResponse struct {
 
 func (x *SendLocalAppConversationTurnResponse) Reset() {
 	*x = SendLocalAppConversationTurnResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[81]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7656,7 +6240,7 @@ func (x *SendLocalAppConversationTurnResponse) String() string {
 func (*SendLocalAppConversationTurnResponse) ProtoMessage() {}
 
 func (x *SendLocalAppConversationTurnResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[81]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7669,7 +6253,7 @@ func (x *SendLocalAppConversationTurnResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use SendLocalAppConversationTurnResponse.ProtoReflect.Descriptor instead.
 func (*SendLocalAppConversationTurnResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{81}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *SendLocalAppConversationTurnResponse) GetTurnId() string {
@@ -7688,7 +6272,7 @@ type LocalAppConversationInputArtifactRef struct {
 
 func (x *LocalAppConversationInputArtifactRef) Reset() {
 	*x = LocalAppConversationInputArtifactRef{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[82]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7700,7 +6284,7 @@ func (x *LocalAppConversationInputArtifactRef) String() string {
 func (*LocalAppConversationInputArtifactRef) ProtoMessage() {}
 
 func (x *LocalAppConversationInputArtifactRef) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[82]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7713,7 +6297,7 @@ func (x *LocalAppConversationInputArtifactRef) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use LocalAppConversationInputArtifactRef.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationInputArtifactRef) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{82}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *LocalAppConversationInputArtifactRef) GetArtifactId() string {
@@ -7736,7 +6320,7 @@ type LocalAppConversationInputPart struct {
 
 func (x *LocalAppConversationInputPart) Reset() {
 	*x = LocalAppConversationInputPart{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[83]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7748,7 +6332,7 @@ func (x *LocalAppConversationInputPart) String() string {
 func (*LocalAppConversationInputPart) ProtoMessage() {}
 
 func (x *LocalAppConversationInputPart) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[83]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7761,7 +6345,7 @@ func (x *LocalAppConversationInputPart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationInputPart.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationInputPart) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{83}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *LocalAppConversationInputPart) GetPart() isLocalAppConversationInputPart_Part {
@@ -7818,7 +6402,7 @@ type UploadLocalAppConversationAttachmentRequest struct {
 
 func (x *UploadLocalAppConversationAttachmentRequest) Reset() {
 	*x = UploadLocalAppConversationAttachmentRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[84]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7830,7 +6414,7 @@ func (x *UploadLocalAppConversationAttachmentRequest) String() string {
 func (*UploadLocalAppConversationAttachmentRequest) ProtoMessage() {}
 
 func (x *UploadLocalAppConversationAttachmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[84]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7843,7 +6427,7 @@ func (x *UploadLocalAppConversationAttachmentRequest) ProtoReflect() protoreflec
 
 // Deprecated: Use UploadLocalAppConversationAttachmentRequest.ProtoReflect.Descriptor instead.
 func (*UploadLocalAppConversationAttachmentRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{84}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *UploadLocalAppConversationAttachmentRequest) GetAgentHandle() string {
@@ -7891,7 +6475,7 @@ type UploadLocalAppConversationAttachmentResponse struct {
 
 func (x *UploadLocalAppConversationAttachmentResponse) Reset() {
 	*x = UploadLocalAppConversationAttachmentResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[85]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7903,7 +6487,7 @@ func (x *UploadLocalAppConversationAttachmentResponse) String() string {
 func (*UploadLocalAppConversationAttachmentResponse) ProtoMessage() {}
 
 func (x *UploadLocalAppConversationAttachmentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[85]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7916,7 +6500,7 @@ func (x *UploadLocalAppConversationAttachmentResponse) ProtoReflect() protorefle
 
 // Deprecated: Use UploadLocalAppConversationAttachmentResponse.ProtoReflect.Descriptor instead.
 func (*UploadLocalAppConversationAttachmentResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{85}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *UploadLocalAppConversationAttachmentResponse) GetArtifactId() string {
@@ -7944,7 +6528,7 @@ type ReadLocalAppConversationArtifactRequest struct {
 
 func (x *ReadLocalAppConversationArtifactRequest) Reset() {
 	*x = ReadLocalAppConversationArtifactRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[86]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7956,7 +6540,7 @@ func (x *ReadLocalAppConversationArtifactRequest) String() string {
 func (*ReadLocalAppConversationArtifactRequest) ProtoMessage() {}
 
 func (x *ReadLocalAppConversationArtifactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[86]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7969,7 +6553,7 @@ func (x *ReadLocalAppConversationArtifactRequest) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use ReadLocalAppConversationArtifactRequest.ProtoReflect.Descriptor instead.
 func (*ReadLocalAppConversationArtifactRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{86}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *ReadLocalAppConversationArtifactRequest) GetAgentHandle() string {
@@ -8005,7 +6589,7 @@ type ReadLocalAppConversationArtifactResponse struct {
 
 func (x *ReadLocalAppConversationArtifactResponse) Reset() {
 	*x = ReadLocalAppConversationArtifactResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[87]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8017,7 +6601,7 @@ func (x *ReadLocalAppConversationArtifactResponse) String() string {
 func (*ReadLocalAppConversationArtifactResponse) ProtoMessage() {}
 
 func (x *ReadLocalAppConversationArtifactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[87]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8030,7 +6614,7 @@ func (x *ReadLocalAppConversationArtifactResponse) ProtoReflect() protoreflect.M
 
 // Deprecated: Use ReadLocalAppConversationArtifactResponse.ProtoReflect.Descriptor instead.
 func (*ReadLocalAppConversationArtifactResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{87}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *ReadLocalAppConversationArtifactResponse) GetArtifactId() string {
@@ -8074,7 +6658,7 @@ type TranscribeLocalAppConversationVoiceRequest struct {
 
 func (x *TranscribeLocalAppConversationVoiceRequest) Reset() {
 	*x = TranscribeLocalAppConversationVoiceRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[88]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8086,7 +6670,7 @@ func (x *TranscribeLocalAppConversationVoiceRequest) String() string {
 func (*TranscribeLocalAppConversationVoiceRequest) ProtoMessage() {}
 
 func (x *TranscribeLocalAppConversationVoiceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[88]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8099,7 +6683,7 @@ func (x *TranscribeLocalAppConversationVoiceRequest) ProtoReflect() protoreflect
 
 // Deprecated: Use TranscribeLocalAppConversationVoiceRequest.ProtoReflect.Descriptor instead.
 func (*TranscribeLocalAppConversationVoiceRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{88}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *TranscribeLocalAppConversationVoiceRequest) GetAgentHandle() string {
@@ -8146,7 +6730,7 @@ type TranscribeLocalAppConversationVoiceResponse struct {
 
 func (x *TranscribeLocalAppConversationVoiceResponse) Reset() {
 	*x = TranscribeLocalAppConversationVoiceResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[89]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8158,7 +6742,7 @@ func (x *TranscribeLocalAppConversationVoiceResponse) String() string {
 func (*TranscribeLocalAppConversationVoiceResponse) ProtoMessage() {}
 
 func (x *TranscribeLocalAppConversationVoiceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[89]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8171,7 +6755,7 @@ func (x *TranscribeLocalAppConversationVoiceResponse) ProtoReflect() protoreflec
 
 // Deprecated: Use TranscribeLocalAppConversationVoiceResponse.ProtoReflect.Descriptor instead.
 func (*TranscribeLocalAppConversationVoiceResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{89}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *TranscribeLocalAppConversationVoiceResponse) GetText() string {
@@ -8193,7 +6777,7 @@ type RenderLocalAppConversationVoiceRequest struct {
 
 func (x *RenderLocalAppConversationVoiceRequest) Reset() {
 	*x = RenderLocalAppConversationVoiceRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[90]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8205,7 +6789,7 @@ func (x *RenderLocalAppConversationVoiceRequest) String() string {
 func (*RenderLocalAppConversationVoiceRequest) ProtoMessage() {}
 
 func (x *RenderLocalAppConversationVoiceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[90]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8218,7 +6802,7 @@ func (x *RenderLocalAppConversationVoiceRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use RenderLocalAppConversationVoiceRequest.ProtoReflect.Descriptor instead.
 func (*RenderLocalAppConversationVoiceRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{90}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *RenderLocalAppConversationVoiceRequest) GetAgentHandle() string {
@@ -8258,7 +6842,7 @@ type RenderLocalAppConversationVoiceResponse struct {
 
 func (x *RenderLocalAppConversationVoiceResponse) Reset() {
 	*x = RenderLocalAppConversationVoiceResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[91]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8270,7 +6854,7 @@ func (x *RenderLocalAppConversationVoiceResponse) String() string {
 func (*RenderLocalAppConversationVoiceResponse) ProtoMessage() {}
 
 func (x *RenderLocalAppConversationVoiceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[91]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8283,7 +6867,7 @@ func (x *RenderLocalAppConversationVoiceResponse) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use RenderLocalAppConversationVoiceResponse.ProtoReflect.Descriptor instead.
 func (*RenderLocalAppConversationVoiceResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{91}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *RenderLocalAppConversationVoiceResponse) GetVoice() *LocalAppConversationVoice {
@@ -8305,7 +6889,7 @@ type InterruptLocalAppConversationTurnRequest struct {
 
 func (x *InterruptLocalAppConversationTurnRequest) Reset() {
 	*x = InterruptLocalAppConversationTurnRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[92]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8317,7 +6901,7 @@ func (x *InterruptLocalAppConversationTurnRequest) String() string {
 func (*InterruptLocalAppConversationTurnRequest) ProtoMessage() {}
 
 func (x *InterruptLocalAppConversationTurnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[92]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8330,7 +6914,7 @@ func (x *InterruptLocalAppConversationTurnRequest) ProtoReflect() protoreflect.M
 
 // Deprecated: Use InterruptLocalAppConversationTurnRequest.ProtoReflect.Descriptor instead.
 func (*InterruptLocalAppConversationTurnRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{92}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *InterruptLocalAppConversationTurnRequest) GetAgentHandle() string {
@@ -8363,7 +6947,7 @@ type InterruptLocalAppConversationTurnResponse struct {
 
 func (x *InterruptLocalAppConversationTurnResponse) Reset() {
 	*x = InterruptLocalAppConversationTurnResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[93]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8375,7 +6959,7 @@ func (x *InterruptLocalAppConversationTurnResponse) String() string {
 func (*InterruptLocalAppConversationTurnResponse) ProtoMessage() {}
 
 func (x *InterruptLocalAppConversationTurnResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[93]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8388,7 +6972,7 @@ func (x *InterruptLocalAppConversationTurnResponse) ProtoReflect() protoreflect.
 
 // Deprecated: Use InterruptLocalAppConversationTurnResponse.ProtoReflect.Descriptor instead.
 func (*InterruptLocalAppConversationTurnResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{93}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *InterruptLocalAppConversationTurnResponse) GetTurnId() string {
@@ -8408,7 +6992,7 @@ type SubscribeLocalAppConversationEventsRequest struct {
 
 func (x *SubscribeLocalAppConversationEventsRequest) Reset() {
 	*x = SubscribeLocalAppConversationEventsRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[94]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8420,7 +7004,7 @@ func (x *SubscribeLocalAppConversationEventsRequest) String() string {
 func (*SubscribeLocalAppConversationEventsRequest) ProtoMessage() {}
 
 func (x *SubscribeLocalAppConversationEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[94]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8433,7 +7017,7 @@ func (x *SubscribeLocalAppConversationEventsRequest) ProtoReflect() protoreflect
 
 // Deprecated: Use SubscribeLocalAppConversationEventsRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeLocalAppConversationEventsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{94}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *SubscribeLocalAppConversationEventsRequest) GetAgentHandle() string {
@@ -8460,7 +7044,7 @@ type GetLocalAppConversationSnapshotRequest struct {
 
 func (x *GetLocalAppConversationSnapshotRequest) Reset() {
 	*x = GetLocalAppConversationSnapshotRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[95]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8472,7 +7056,7 @@ func (x *GetLocalAppConversationSnapshotRequest) String() string {
 func (*GetLocalAppConversationSnapshotRequest) ProtoMessage() {}
 
 func (x *GetLocalAppConversationSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[95]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8485,7 +7069,7 @@ func (x *GetLocalAppConversationSnapshotRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use GetLocalAppConversationSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*GetLocalAppConversationSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{95}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *GetLocalAppConversationSnapshotRequest) GetAgentHandle() string {
@@ -8513,7 +7097,7 @@ type ReadLocalAppConversationMessageRequest struct {
 
 func (x *ReadLocalAppConversationMessageRequest) Reset() {
 	*x = ReadLocalAppConversationMessageRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[96]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8525,7 +7109,7 @@ func (x *ReadLocalAppConversationMessageRequest) String() string {
 func (*ReadLocalAppConversationMessageRequest) ProtoMessage() {}
 
 func (x *ReadLocalAppConversationMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[96]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8538,7 +7122,7 @@ func (x *ReadLocalAppConversationMessageRequest) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use ReadLocalAppConversationMessageRequest.ProtoReflect.Descriptor instead.
 func (*ReadLocalAppConversationMessageRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{96}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *ReadLocalAppConversationMessageRequest) GetAgentHandle() string {
@@ -8576,7 +7160,7 @@ type LocalAppConversationMessageWindow struct {
 
 func (x *LocalAppConversationMessageWindow) Reset() {
 	*x = LocalAppConversationMessageWindow{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[97]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8588,7 +7172,7 @@ func (x *LocalAppConversationMessageWindow) String() string {
 func (*LocalAppConversationMessageWindow) ProtoMessage() {}
 
 func (x *LocalAppConversationMessageWindow) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[97]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8601,7 +7185,7 @@ func (x *LocalAppConversationMessageWindow) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use LocalAppConversationMessageWindow.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationMessageWindow) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{97}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *LocalAppConversationMessageWindow) GetMessages() []*LocalAppConversationMessage {
@@ -8660,7 +7244,7 @@ type ReadLocalAppConversationMessageResponse struct {
 
 func (x *ReadLocalAppConversationMessageResponse) Reset() {
 	*x = ReadLocalAppConversationMessageResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[98]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8672,7 +7256,7 @@ func (x *ReadLocalAppConversationMessageResponse) String() string {
 func (*ReadLocalAppConversationMessageResponse) ProtoMessage() {}
 
 func (x *ReadLocalAppConversationMessageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[98]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8685,7 +7269,7 @@ func (x *ReadLocalAppConversationMessageResponse) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use ReadLocalAppConversationMessageResponse.ProtoReflect.Descriptor instead.
 func (*ReadLocalAppConversationMessageResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{98}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *ReadLocalAppConversationMessageResponse) GetConversationAnchorId() string {
@@ -8734,19 +7318,19 @@ type LocalAppConversationMessage struct {
 	state     protoimpl.MessageState             `protogen:"open.v1"`
 	TurnId    string                             `protobuf:"bytes,1,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
 	Role      LocalAppConversationMessageRole    `protobuf:"varint,2,opt,name=role,proto3,enum=nimi.runtime.v1.LocalAppConversationMessageRole" json:"role,omitempty"`
-	MessageId string                             `protobuf:"bytes,4,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	Parts     []*LocalAppConversationMessagePart `protobuf:"bytes,5,rep,name=parts,proto3" json:"parts,omitempty"`
+	MessageId string                             `protobuf:"bytes,3,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
+	Parts     []*LocalAppConversationMessagePart `protobuf:"bytes,4,rep,name=parts,proto3" json:"parts,omitempty"`
 	// Only a saved assistant text prefix may be partial. User input admission
 	// and complete replies are separate durable facts.
-	Partial       bool                       `protobuf:"varint,6,opt,name=partial,proto3" json:"partial,omitempty"`
-	Quote         *LocalAppConversationQuote `protobuf:"bytes,7,opt,name=quote,proto3" json:"quote,omitempty"`
+	Partial       bool                       `protobuf:"varint,5,opt,name=partial,proto3" json:"partial,omitempty"`
+	Quote         *LocalAppConversationQuote `protobuf:"bytes,6,opt,name=quote,proto3" json:"quote,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LocalAppConversationMessage) Reset() {
 	*x = LocalAppConversationMessage{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[99]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8758,7 +7342,7 @@ func (x *LocalAppConversationMessage) String() string {
 func (*LocalAppConversationMessage) ProtoMessage() {}
 
 func (x *LocalAppConversationMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[99]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8771,7 +7355,7 @@ func (x *LocalAppConversationMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationMessage.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationMessage) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{99}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *LocalAppConversationMessage) GetTurnId() string {
@@ -8825,7 +7409,7 @@ type LocalAppConversationTextPart struct {
 
 func (x *LocalAppConversationTextPart) Reset() {
 	*x = LocalAppConversationTextPart{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[100]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8837,7 +7421,7 @@ func (x *LocalAppConversationTextPart) String() string {
 func (*LocalAppConversationTextPart) ProtoMessage() {}
 
 func (x *LocalAppConversationTextPart) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[100]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8850,7 +7434,7 @@ func (x *LocalAppConversationTextPart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationTextPart.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationTextPart) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{100}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *LocalAppConversationTextPart) GetText() string {
@@ -8872,7 +7456,7 @@ type LocalAppConversationArtifactPart struct {
 
 func (x *LocalAppConversationArtifactPart) Reset() {
 	*x = LocalAppConversationArtifactPart{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[101]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8884,7 +7468,7 @@ func (x *LocalAppConversationArtifactPart) String() string {
 func (*LocalAppConversationArtifactPart) ProtoMessage() {}
 
 func (x *LocalAppConversationArtifactPart) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[101]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8897,7 +7481,7 @@ func (x *LocalAppConversationArtifactPart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationArtifactPart.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationArtifactPart) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{101}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *LocalAppConversationArtifactPart) GetArtifactId() string {
@@ -8941,7 +7525,7 @@ type LocalAppConversationMessagePart struct {
 
 func (x *LocalAppConversationMessagePart) Reset() {
 	*x = LocalAppConversationMessagePart{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[102]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8953,7 +7537,7 @@ func (x *LocalAppConversationMessagePart) String() string {
 func (*LocalAppConversationMessagePart) ProtoMessage() {}
 
 func (x *LocalAppConversationMessagePart) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[102]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8966,7 +7550,7 @@ func (x *LocalAppConversationMessagePart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationMessagePart.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationMessagePart) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{102}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *LocalAppConversationMessagePart) GetPart() isLocalAppConversationMessagePart_Part {
@@ -9030,7 +7614,7 @@ type LocalAppConversationTurn struct {
 
 func (x *LocalAppConversationTurn) Reset() {
 	*x = LocalAppConversationTurn{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[103]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9042,7 +7626,7 @@ func (x *LocalAppConversationTurn) String() string {
 func (*LocalAppConversationTurn) ProtoMessage() {}
 
 func (x *LocalAppConversationTurn) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[103]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9055,7 +7639,7 @@ func (x *LocalAppConversationTurn) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationTurn.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationTurn) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{103}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *LocalAppConversationTurn) GetTurnId() string {
@@ -9151,7 +7735,7 @@ type LocalAppConversationAction struct {
 
 func (x *LocalAppConversationAction) Reset() {
 	*x = LocalAppConversationAction{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[104]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9163,7 +7747,7 @@ func (x *LocalAppConversationAction) String() string {
 func (*LocalAppConversationAction) ProtoMessage() {}
 
 func (x *LocalAppConversationAction) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[104]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9176,7 +7760,7 @@ func (x *LocalAppConversationAction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationAction.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationAction) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{104}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *LocalAppConversationAction) GetActionId() string {
@@ -9250,7 +7834,7 @@ type LocalAppConversationVoice struct {
 
 func (x *LocalAppConversationVoice) Reset() {
 	*x = LocalAppConversationVoice{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[105]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9262,7 +7846,7 @@ func (x *LocalAppConversationVoice) String() string {
 func (*LocalAppConversationVoice) ProtoMessage() {}
 
 func (x *LocalAppConversationVoice) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[105]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9275,7 +7859,7 @@ func (x *LocalAppConversationVoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationVoice.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationVoice) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{105}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *LocalAppConversationVoice) GetVoiceId() string {
@@ -9339,7 +7923,7 @@ type LocalAppConversationFollowUp struct {
 
 func (x *LocalAppConversationFollowUp) Reset() {
 	*x = LocalAppConversationFollowUp{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[106]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9351,7 +7935,7 @@ func (x *LocalAppConversationFollowUp) String() string {
 func (*LocalAppConversationFollowUp) ProtoMessage() {}
 
 func (x *LocalAppConversationFollowUp) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[106]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9364,7 +7948,7 @@ func (x *LocalAppConversationFollowUp) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationFollowUp.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationFollowUp) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{106}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *LocalAppConversationFollowUp) GetTaskId() string {
@@ -9397,17 +7981,17 @@ func (x *LocalAppConversationFollowUp) GetSourceTurnId() string {
 
 type LocalAppConversationState struct {
 	state              protoimpl.MessageState        `protogen:"open.v1"`
-	FreeContactEnabled bool                          `protobuf:"varint,6,opt,name=free_contact_enabled,json=freeContactEnabled,proto3" json:"free_contact_enabled,omitempty"`
-	MaxFollowUpTurns   uint32                        `protobuf:"varint,3,opt,name=max_follow_up_turns,json=maxFollowUpTurns,proto3" json:"max_follow_up_turns,omitempty"`
-	PendingFollowUp    *LocalAppConversationFollowUp `protobuf:"bytes,4,opt,name=pending_follow_up,json=pendingFollowUp,proto3" json:"pending_follow_up,omitempty"`
-	TextTurnId         *string                       `protobuf:"bytes,5,opt,name=text_turn_id,json=textTurnId,proto3,oneof" json:"text_turn_id,omitempty"`
+	MaxFollowUpTurns   uint32                        `protobuf:"varint,1,opt,name=max_follow_up_turns,json=maxFollowUpTurns,proto3" json:"max_follow_up_turns,omitempty"`
+	PendingFollowUp    *LocalAppConversationFollowUp `protobuf:"bytes,2,opt,name=pending_follow_up,json=pendingFollowUp,proto3" json:"pending_follow_up,omitempty"`
+	TextTurnId         *string                       `protobuf:"bytes,3,opt,name=text_turn_id,json=textTurnId,proto3,oneof" json:"text_turn_id,omitempty"`
+	FreeContactEnabled bool                          `protobuf:"varint,4,opt,name=free_contact_enabled,json=freeContactEnabled,proto3" json:"free_contact_enabled,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
 
 func (x *LocalAppConversationState) Reset() {
 	*x = LocalAppConversationState{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[107]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9419,7 +8003,7 @@ func (x *LocalAppConversationState) String() string {
 func (*LocalAppConversationState) ProtoMessage() {}
 
 func (x *LocalAppConversationState) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[107]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9432,14 +8016,7 @@ func (x *LocalAppConversationState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationState.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationState) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{107}
-}
-
-func (x *LocalAppConversationState) GetFreeContactEnabled() bool {
-	if x != nil {
-		return x.FreeContactEnabled
-	}
-	return false
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *LocalAppConversationState) GetMaxFollowUpTurns() uint32 {
@@ -9463,6 +8040,13 @@ func (x *LocalAppConversationState) GetTextTurnId() string {
 	return ""
 }
 
+func (x *LocalAppConversationState) GetFreeContactEnabled() bool {
+	if x != nil {
+		return x.FreeContactEnabled
+	}
+	return false
+}
+
 type CancelLocalAppConversationFollowUpRequest struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	AgentHandle          string                 `protobuf:"bytes,1,opt,name=agent_handle,json=agentHandle,proto3" json:"agent_handle,omitempty"`
@@ -9475,7 +8059,7 @@ type CancelLocalAppConversationFollowUpRequest struct {
 
 func (x *CancelLocalAppConversationFollowUpRequest) Reset() {
 	*x = CancelLocalAppConversationFollowUpRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[108]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9487,7 +8071,7 @@ func (x *CancelLocalAppConversationFollowUpRequest) String() string {
 func (*CancelLocalAppConversationFollowUpRequest) ProtoMessage() {}
 
 func (x *CancelLocalAppConversationFollowUpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[108]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9500,7 +8084,7 @@ func (x *CancelLocalAppConversationFollowUpRequest) ProtoReflect() protoreflect.
 
 // Deprecated: Use CancelLocalAppConversationFollowUpRequest.ProtoReflect.Descriptor instead.
 func (*CancelLocalAppConversationFollowUpRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{108}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *CancelLocalAppConversationFollowUpRequest) GetAgentHandle() string {
@@ -9540,7 +8124,7 @@ type CancelLocalAppConversationFollowUpResponse struct {
 
 func (x *CancelLocalAppConversationFollowUpResponse) Reset() {
 	*x = CancelLocalAppConversationFollowUpResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[109]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9552,7 +8136,7 @@ func (x *CancelLocalAppConversationFollowUpResponse) String() string {
 func (*CancelLocalAppConversationFollowUpResponse) ProtoMessage() {}
 
 func (x *CancelLocalAppConversationFollowUpResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[109]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9565,7 +8149,7 @@ func (x *CancelLocalAppConversationFollowUpResponse) ProtoReflect() protoreflect
 
 // Deprecated: Use CancelLocalAppConversationFollowUpResponse.ProtoReflect.Descriptor instead.
 func (*CancelLocalAppConversationFollowUpResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{109}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *CancelLocalAppConversationFollowUpResponse) GetState() *LocalAppConversationState {
@@ -9578,20 +8162,20 @@ func (x *CancelLocalAppConversationFollowUpResponse) GetState() *LocalAppConvers
 type LocalAppConversationSnapshot struct {
 	state                protoimpl.MessageState         `protogen:"open.v1"`
 	ConversationAnchorId string                         `protobuf:"bytes,1,opt,name=conversation_anchor_id,json=conversationAnchorId,proto3" json:"conversation_anchor_id,omitempty"`
-	Messages             []*LocalAppConversationMessage `protobuf:"bytes,3,rep,name=messages,proto3" json:"messages,omitempty"`
-	TruncatedBefore      bool                           `protobuf:"varint,4,opt,name=truncated_before,json=truncatedBefore,proto3" json:"truncated_before,omitempty"`
-	ThroughSequence      uint64                         `protobuf:"varint,5,opt,name=through_sequence,json=throughSequence,proto3" json:"through_sequence,omitempty"`
-	Turns                []*LocalAppConversationTurn    `protobuf:"bytes,6,rep,name=turns,proto3" json:"turns,omitempty"`
-	Actions              []*LocalAppConversationAction  `protobuf:"bytes,7,rep,name=actions,proto3" json:"actions,omitempty"`
-	Voices               []*LocalAppConversationVoice   `protobuf:"bytes,8,rep,name=voices,proto3" json:"voices,omitempty"`
-	State                *LocalAppConversationState     `protobuf:"bytes,9,opt,name=state,proto3" json:"state,omitempty"`
+	Messages             []*LocalAppConversationMessage `protobuf:"bytes,2,rep,name=messages,proto3" json:"messages,omitempty"`
+	TruncatedBefore      bool                           `protobuf:"varint,3,opt,name=truncated_before,json=truncatedBefore,proto3" json:"truncated_before,omitempty"`
+	ThroughSequence      uint64                         `protobuf:"varint,4,opt,name=through_sequence,json=throughSequence,proto3" json:"through_sequence,omitempty"`
+	Turns                []*LocalAppConversationTurn    `protobuf:"bytes,5,rep,name=turns,proto3" json:"turns,omitempty"`
+	Actions              []*LocalAppConversationAction  `protobuf:"bytes,6,rep,name=actions,proto3" json:"actions,omitempty"`
+	Voices               []*LocalAppConversationVoice   `protobuf:"bytes,7,rep,name=voices,proto3" json:"voices,omitempty"`
+	State                *LocalAppConversationState     `protobuf:"bytes,8,opt,name=state,proto3" json:"state,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
 
 func (x *LocalAppConversationSnapshot) Reset() {
 	*x = LocalAppConversationSnapshot{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[110]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9603,7 +8187,7 @@ func (x *LocalAppConversationSnapshot) String() string {
 func (*LocalAppConversationSnapshot) ProtoMessage() {}
 
 func (x *LocalAppConversationSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[110]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9616,7 +8200,7 @@ func (x *LocalAppConversationSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationSnapshot.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationSnapshot) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{110}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *LocalAppConversationSnapshot) GetConversationAnchorId() string {
@@ -9684,7 +8268,7 @@ type GetLocalAppConversationSnapshotResponse struct {
 
 func (x *GetLocalAppConversationSnapshotResponse) Reset() {
 	*x = GetLocalAppConversationSnapshotResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[111]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9696,7 +8280,7 @@ func (x *GetLocalAppConversationSnapshotResponse) String() string {
 func (*GetLocalAppConversationSnapshotResponse) ProtoMessage() {}
 
 func (x *GetLocalAppConversationSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[111]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9709,7 +8293,7 @@ func (x *GetLocalAppConversationSnapshotResponse) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use GetLocalAppConversationSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*GetLocalAppConversationSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{111}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *GetLocalAppConversationSnapshotResponse) GetSnapshot() *LocalAppConversationSnapshot {
@@ -9722,15 +8306,15 @@ func (x *GetLocalAppConversationSnapshotResponse) GetSnapshot() *LocalAppConvers
 type LocalAppConversationTurnAccepted struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	TurnId        string                 `protobuf:"bytes,1,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
-	RequestId     *string                `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3,oneof" json:"request_id,omitempty"`
-	Origin        string                 `protobuf:"bytes,4,opt,name=origin,proto3" json:"origin,omitempty"`
+	RequestId     *string                `protobuf:"bytes,2,opt,name=request_id,json=requestId,proto3,oneof" json:"request_id,omitempty"`
+	Origin        string                 `protobuf:"bytes,3,opt,name=origin,proto3" json:"origin,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LocalAppConversationTurnAccepted) Reset() {
 	*x = LocalAppConversationTurnAccepted{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[112]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9742,7 +8326,7 @@ func (x *LocalAppConversationTurnAccepted) String() string {
 func (*LocalAppConversationTurnAccepted) ProtoMessage() {}
 
 func (x *LocalAppConversationTurnAccepted) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[112]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9755,7 +8339,7 @@ func (x *LocalAppConversationTurnAccepted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationTurnAccepted.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationTurnAccepted) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{112}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *LocalAppConversationTurnAccepted) GetTurnId() string {
@@ -9788,7 +8372,7 @@ type LocalAppConversationTurnStarted struct {
 
 func (x *LocalAppConversationTurnStarted) Reset() {
 	*x = LocalAppConversationTurnStarted{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[113]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9800,7 +8384,7 @@ func (x *LocalAppConversationTurnStarted) String() string {
 func (*LocalAppConversationTurnStarted) ProtoMessage() {}
 
 func (x *LocalAppConversationTurnStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[113]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9813,7 +8397,7 @@ func (x *LocalAppConversationTurnStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationTurnStarted.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationTurnStarted) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{113}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *LocalAppConversationTurnStarted) GetTurnId() string {
@@ -9833,7 +8417,7 @@ type LocalAppConversationTextDelta struct {
 
 func (x *LocalAppConversationTextDelta) Reset() {
 	*x = LocalAppConversationTextDelta{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[114]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9845,7 +8429,7 @@ func (x *LocalAppConversationTextDelta) String() string {
 func (*LocalAppConversationTextDelta) ProtoMessage() {}
 
 func (x *LocalAppConversationTextDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[114]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9858,7 +8442,7 @@ func (x *LocalAppConversationTextDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationTextDelta.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationTextDelta) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{114}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *LocalAppConversationTextDelta) GetTurnId() string {
@@ -9885,7 +8469,7 @@ type LocalAppConversationReasoningStatus struct {
 
 func (x *LocalAppConversationReasoningStatus) Reset() {
 	*x = LocalAppConversationReasoningStatus{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[115]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9897,7 +8481,7 @@ func (x *LocalAppConversationReasoningStatus) String() string {
 func (*LocalAppConversationReasoningStatus) ProtoMessage() {}
 
 func (x *LocalAppConversationReasoningStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[115]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9910,7 +8494,7 @@ func (x *LocalAppConversationReasoningStatus) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use LocalAppConversationReasoningStatus.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationReasoningStatus) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{115}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *LocalAppConversationReasoningStatus) GetTurnId() string {
@@ -9929,14 +8513,14 @@ func (x *LocalAppConversationReasoningStatus) GetState() LocalAppConversationRea
 
 type LocalAppConversationMessageCommitted struct {
 	state         protoimpl.MessageState       `protogen:"open.v1"`
-	Message       *LocalAppConversationMessage `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	Message       *LocalAppConversationMessage `protobuf:"bytes,1,opt,name=message,proto3" json:"message,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LocalAppConversationMessageCommitted) Reset() {
 	*x = LocalAppConversationMessageCommitted{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[116]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9948,7 +8532,7 @@ func (x *LocalAppConversationMessageCommitted) String() string {
 func (*LocalAppConversationMessageCommitted) ProtoMessage() {}
 
 func (x *LocalAppConversationMessageCommitted) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[116]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9961,7 +8545,7 @@ func (x *LocalAppConversationMessageCommitted) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use LocalAppConversationMessageCommitted.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationMessageCommitted) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{116}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *LocalAppConversationMessageCommitted) GetMessage() *LocalAppConversationMessage {
@@ -9983,7 +8567,7 @@ type LocalAppConversationTurnCompleted struct {
 
 func (x *LocalAppConversationTurnCompleted) Reset() {
 	*x = LocalAppConversationTurnCompleted{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[117]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9995,7 +8579,7 @@ func (x *LocalAppConversationTurnCompleted) String() string {
 func (*LocalAppConversationTurnCompleted) ProtoMessage() {}
 
 func (x *LocalAppConversationTurnCompleted) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[117]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10008,7 +8592,7 @@ func (x *LocalAppConversationTurnCompleted) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use LocalAppConversationTurnCompleted.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationTurnCompleted) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{117}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *LocalAppConversationTurnCompleted) GetTurnId() string {
@@ -10050,7 +8634,7 @@ type LocalAppConversationTurnFailed struct {
 
 func (x *LocalAppConversationTurnFailed) Reset() {
 	*x = LocalAppConversationTurnFailed{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[118]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10062,7 +8646,7 @@ func (x *LocalAppConversationTurnFailed) String() string {
 func (*LocalAppConversationTurnFailed) ProtoMessage() {}
 
 func (x *LocalAppConversationTurnFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[118]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10075,7 +8659,7 @@ func (x *LocalAppConversationTurnFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationTurnFailed.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationTurnFailed) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{118}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *LocalAppConversationTurnFailed) GetTurnId() string {
@@ -10109,7 +8693,7 @@ type LocalAppConversationTurnInterrupted struct {
 
 func (x *LocalAppConversationTurnInterrupted) Reset() {
 	*x = LocalAppConversationTurnInterrupted{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[119]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10121,7 +8705,7 @@ func (x *LocalAppConversationTurnInterrupted) String() string {
 func (*LocalAppConversationTurnInterrupted) ProtoMessage() {}
 
 func (x *LocalAppConversationTurnInterrupted) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[119]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10134,7 +8718,7 @@ func (x *LocalAppConversationTurnInterrupted) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use LocalAppConversationTurnInterrupted.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationTurnInterrupted) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{119}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *LocalAppConversationTurnInterrupted) GetTurnId() string {
@@ -10160,7 +8744,7 @@ type LocalAppConversationActionEvent struct {
 
 func (x *LocalAppConversationActionEvent) Reset() {
 	*x = LocalAppConversationActionEvent{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[120]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10172,7 +8756,7 @@ func (x *LocalAppConversationActionEvent) String() string {
 func (*LocalAppConversationActionEvent) ProtoMessage() {}
 
 func (x *LocalAppConversationActionEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[120]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10185,7 +8769,7 @@ func (x *LocalAppConversationActionEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationActionEvent.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationActionEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{120}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *LocalAppConversationActionEvent) GetAction() *LocalAppConversationAction {
@@ -10208,7 +8792,7 @@ type LocalAppConversationArtifactReady struct {
 
 func (x *LocalAppConversationArtifactReady) Reset() {
 	*x = LocalAppConversationArtifactReady{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[121]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10220,7 +8804,7 @@ func (x *LocalAppConversationArtifactReady) String() string {
 func (*LocalAppConversationArtifactReady) ProtoMessage() {}
 
 func (x *LocalAppConversationArtifactReady) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[121]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10233,7 +8817,7 @@ func (x *LocalAppConversationArtifactReady) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use LocalAppConversationArtifactReady.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationArtifactReady) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{121}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *LocalAppConversationArtifactReady) GetTurnId() string {
@@ -10280,7 +8864,7 @@ type LocalAppConversationVoiceEvent struct {
 
 func (x *LocalAppConversationVoiceEvent) Reset() {
 	*x = LocalAppConversationVoiceEvent{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[122]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10292,7 +8876,7 @@ func (x *LocalAppConversationVoiceEvent) String() string {
 func (*LocalAppConversationVoiceEvent) ProtoMessage() {}
 
 func (x *LocalAppConversationVoiceEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[122]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10305,7 +8889,7 @@ func (x *LocalAppConversationVoiceEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationVoiceEvent.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationVoiceEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{122}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *LocalAppConversationVoiceEvent) GetVoice() *LocalAppConversationVoice {
@@ -10330,7 +8914,7 @@ type LocalAppConversationLiveAction struct {
 
 func (x *LocalAppConversationLiveAction) Reset() {
 	*x = LocalAppConversationLiveAction{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[123]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10342,7 +8926,7 @@ func (x *LocalAppConversationLiveAction) String() string {
 func (*LocalAppConversationLiveAction) ProtoMessage() {}
 
 func (x *LocalAppConversationLiveAction) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[123]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10355,7 +8939,7 @@ func (x *LocalAppConversationLiveAction) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationLiveAction.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationLiveAction) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{123}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *LocalAppConversationLiveAction) GetTurnId() string {
@@ -10422,7 +9006,7 @@ type LocalAppConversationLiveTool struct {
 
 func (x *LocalAppConversationLiveTool) Reset() {
 	*x = LocalAppConversationLiveTool{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[124]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10434,7 +9018,7 @@ func (x *LocalAppConversationLiveTool) String() string {
 func (*LocalAppConversationLiveTool) ProtoMessage() {}
 
 func (x *LocalAppConversationLiveTool) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[124]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10447,7 +9031,7 @@ func (x *LocalAppConversationLiveTool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationLiveTool.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationLiveTool) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{124}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *LocalAppConversationLiveTool) GetTurnId() string {
@@ -10530,7 +9114,7 @@ type LocalAppConversationEvent struct {
 
 func (x *LocalAppConversationEvent) Reset() {
 	*x = LocalAppConversationEvent{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[125]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10542,7 +9126,7 @@ func (x *LocalAppConversationEvent) String() string {
 func (*LocalAppConversationEvent) ProtoMessage() {}
 
 func (x *LocalAppConversationEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[125]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10555,7 +9139,7 @@ func (x *LocalAppConversationEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppConversationEvent.ProtoReflect.Descriptor instead.
 func (*LocalAppConversationEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{125}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *LocalAppConversationEvent) GetConversationAnchorId() string {
@@ -10746,75 +9330,75 @@ type isLocalAppConversationEvent_Event interface {
 }
 
 type LocalAppConversationEvent_TurnAccepted struct {
-	TurnAccepted *LocalAppConversationTurnAccepted `protobuf:"bytes,10,opt,name=turn_accepted,json=turnAccepted,proto3,oneof"`
+	TurnAccepted *LocalAppConversationTurnAccepted `protobuf:"bytes,3,opt,name=turn_accepted,json=turnAccepted,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_TurnStarted struct {
-	TurnStarted *LocalAppConversationTurnStarted `protobuf:"bytes,11,opt,name=turn_started,json=turnStarted,proto3,oneof"`
+	TurnStarted *LocalAppConversationTurnStarted `protobuf:"bytes,4,opt,name=turn_started,json=turnStarted,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_MessageCommitted struct {
-	MessageCommitted *LocalAppConversationMessageCommitted `protobuf:"bytes,13,opt,name=message_committed,json=messageCommitted,proto3,oneof"`
+	MessageCommitted *LocalAppConversationMessageCommitted `protobuf:"bytes,5,opt,name=message_committed,json=messageCommitted,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_TurnCompleted struct {
-	TurnCompleted *LocalAppConversationTurnCompleted `protobuf:"bytes,14,opt,name=turn_completed,json=turnCompleted,proto3,oneof"`
+	TurnCompleted *LocalAppConversationTurnCompleted `protobuf:"bytes,6,opt,name=turn_completed,json=turnCompleted,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_TurnFailed struct {
-	TurnFailed *LocalAppConversationTurnFailed `protobuf:"bytes,15,opt,name=turn_failed,json=turnFailed,proto3,oneof"`
+	TurnFailed *LocalAppConversationTurnFailed `protobuf:"bytes,7,opt,name=turn_failed,json=turnFailed,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_TurnInterrupted struct {
-	TurnInterrupted *LocalAppConversationTurnInterrupted `protobuf:"bytes,16,opt,name=turn_interrupted,json=turnInterrupted,proto3,oneof"`
+	TurnInterrupted *LocalAppConversationTurnInterrupted `protobuf:"bytes,8,opt,name=turn_interrupted,json=turnInterrupted,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_ActionPlanned struct {
-	ActionPlanned *LocalAppConversationActionEvent `protobuf:"bytes,17,opt,name=action_planned,json=actionPlanned,proto3,oneof"`
+	ActionPlanned *LocalAppConversationActionEvent `protobuf:"bytes,9,opt,name=action_planned,json=actionPlanned,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_ActionStarted struct {
-	ActionStarted *LocalAppConversationActionEvent `protobuf:"bytes,18,opt,name=action_started,json=actionStarted,proto3,oneof"`
+	ActionStarted *LocalAppConversationActionEvent `protobuf:"bytes,10,opt,name=action_started,json=actionStarted,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_ArtifactReady struct {
-	ArtifactReady *LocalAppConversationArtifactReady `protobuf:"bytes,19,opt,name=artifact_ready,json=artifactReady,proto3,oneof"`
+	ArtifactReady *LocalAppConversationArtifactReady `protobuf:"bytes,11,opt,name=artifact_ready,json=artifactReady,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_ActionCompleted struct {
-	ActionCompleted *LocalAppConversationActionEvent `protobuf:"bytes,20,opt,name=action_completed,json=actionCompleted,proto3,oneof"`
+	ActionCompleted *LocalAppConversationActionEvent `protobuf:"bytes,12,opt,name=action_completed,json=actionCompleted,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_ActionFailed struct {
-	ActionFailed *LocalAppConversationActionEvent `protobuf:"bytes,21,opt,name=action_failed,json=actionFailed,proto3,oneof"`
+	ActionFailed *LocalAppConversationActionEvent `protobuf:"bytes,13,opt,name=action_failed,json=actionFailed,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_VoiceReady struct {
-	VoiceReady *LocalAppConversationVoiceEvent `protobuf:"bytes,22,opt,name=voice_ready,json=voiceReady,proto3,oneof"`
+	VoiceReady *LocalAppConversationVoiceEvent `protobuf:"bytes,14,opt,name=voice_ready,json=voiceReady,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_VoiceFailed struct {
-	VoiceFailed *LocalAppConversationVoiceEvent `protobuf:"bytes,23,opt,name=voice_failed,json=voiceFailed,proto3,oneof"`
+	VoiceFailed *LocalAppConversationVoiceEvent `protobuf:"bytes,15,opt,name=voice_failed,json=voiceFailed,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_TextDelta struct {
-	TextDelta *LocalAppConversationTextDelta `protobuf:"bytes,24,opt,name=text_delta,json=textDelta,proto3,oneof"`
+	TextDelta *LocalAppConversationTextDelta `protobuf:"bytes,16,opt,name=text_delta,json=textDelta,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_ReasoningStatus struct {
-	ReasoningStatus *LocalAppConversationReasoningStatus `protobuf:"bytes,25,opt,name=reasoning_status,json=reasoningStatus,proto3,oneof"`
+	ReasoningStatus *LocalAppConversationReasoningStatus `protobuf:"bytes,17,opt,name=reasoning_status,json=reasoningStatus,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_LiveAction struct {
-	LiveAction *LocalAppConversationLiveAction `protobuf:"bytes,26,opt,name=live_action,json=liveAction,proto3,oneof"`
+	LiveAction *LocalAppConversationLiveAction `protobuf:"bytes,18,opt,name=live_action,json=liveAction,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_LiveTool struct {
-	LiveTool *LocalAppConversationLiveTool `protobuf:"bytes,27,opt,name=live_tool,json=liveTool,proto3,oneof"`
+	LiveTool *LocalAppConversationLiveTool `protobuf:"bytes,19,opt,name=live_tool,json=liveTool,proto3,oneof"`
 }
 
 type LocalAppConversationEvent_StateChanged struct {
-	StateChanged *LocalAppConversationState `protobuf:"bytes,28,opt,name=state_changed,json=stateChanged,proto3,oneof"`
+	StateChanged *LocalAppConversationState `protobuf:"bytes,20,opt,name=state_changed,json=stateChanged,proto3,oneof"`
 }
 
 func (*LocalAppConversationEvent_TurnAccepted) isLocalAppConversationEvent_Event() {}
@@ -10864,7 +9448,7 @@ type GetConversationAnchorSnapshotRequest struct {
 
 func (x *GetConversationAnchorSnapshotRequest) Reset() {
 	*x = GetConversationAnchorSnapshotRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[126]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10876,7 +9460,7 @@ func (x *GetConversationAnchorSnapshotRequest) String() string {
 func (*GetConversationAnchorSnapshotRequest) ProtoMessage() {}
 
 func (x *GetConversationAnchorSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[126]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10889,7 +9473,7 @@ func (x *GetConversationAnchorSnapshotRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use GetConversationAnchorSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*GetConversationAnchorSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{126}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *GetConversationAnchorSnapshotRequest) GetContext() *AgentRequestContext {
@@ -10922,7 +9506,7 @@ type GetConversationAnchorSnapshotResponse struct {
 
 func (x *GetConversationAnchorSnapshotResponse) Reset() {
 	*x = GetConversationAnchorSnapshotResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[127]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10934,7 +9518,7 @@ func (x *GetConversationAnchorSnapshotResponse) String() string {
 func (*GetConversationAnchorSnapshotResponse) ProtoMessage() {}
 
 func (x *GetConversationAnchorSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[127]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10947,7 +9531,7 @@ func (x *GetConversationAnchorSnapshotResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use GetConversationAnchorSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*GetConversationAnchorSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{127}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *GetConversationAnchorSnapshotResponse) GetSnapshot() *ConversationAnchorSnapshot {
@@ -10970,7 +9554,7 @@ type GetPublicChatSessionSnapshotRequest struct {
 
 func (x *GetPublicChatSessionSnapshotRequest) Reset() {
 	*x = GetPublicChatSessionSnapshotRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[128]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10982,7 +9566,7 @@ func (x *GetPublicChatSessionSnapshotRequest) String() string {
 func (*GetPublicChatSessionSnapshotRequest) ProtoMessage() {}
 
 func (x *GetPublicChatSessionSnapshotRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[128]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10995,7 +9579,7 @@ func (x *GetPublicChatSessionSnapshotRequest) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use GetPublicChatSessionSnapshotRequest.ProtoReflect.Descriptor instead.
 func (*GetPublicChatSessionSnapshotRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{128}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *GetPublicChatSessionSnapshotRequest) GetContext() *AgentRequestContext {
@@ -11042,7 +9626,7 @@ type GetPublicChatSessionSnapshotResponse struct {
 
 func (x *GetPublicChatSessionSnapshotResponse) Reset() {
 	*x = GetPublicChatSessionSnapshotResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[129]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11054,7 +9638,7 @@ func (x *GetPublicChatSessionSnapshotResponse) String() string {
 func (*GetPublicChatSessionSnapshotResponse) ProtoMessage() {}
 
 func (x *GetPublicChatSessionSnapshotResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[129]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11067,7 +9651,7 @@ func (x *GetPublicChatSessionSnapshotResponse) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use GetPublicChatSessionSnapshotResponse.ProtoReflect.Descriptor instead.
 func (*GetPublicChatSessionSnapshotResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{129}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *GetPublicChatSessionSnapshotResponse) GetSnapshot() *structpb.Struct {
@@ -11089,7 +9673,7 @@ type ReadConversationArtifactRequest struct {
 
 func (x *ReadConversationArtifactRequest) Reset() {
 	*x = ReadConversationArtifactRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[130]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11101,7 +9685,7 @@ func (x *ReadConversationArtifactRequest) String() string {
 func (*ReadConversationArtifactRequest) ProtoMessage() {}
 
 func (x *ReadConversationArtifactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[130]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11114,7 +9698,7 @@ func (x *ReadConversationArtifactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadConversationArtifactRequest.ProtoReflect.Descriptor instead.
 func (*ReadConversationArtifactRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{130}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *ReadConversationArtifactRequest) GetContext() *AgentRequestContext {
@@ -11157,7 +9741,7 @@ type ReadConversationArtifactResponse struct {
 
 func (x *ReadConversationArtifactResponse) Reset() {
 	*x = ReadConversationArtifactResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[131]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11169,7 +9753,7 @@ func (x *ReadConversationArtifactResponse) String() string {
 func (*ReadConversationArtifactResponse) ProtoMessage() {}
 
 func (x *ReadConversationArtifactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[131]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11182,7 +9766,7 @@ func (x *ReadConversationArtifactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadConversationArtifactResponse.ProtoReflect.Descriptor instead.
 func (*ReadConversationArtifactResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{131}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *ReadConversationArtifactResponse) GetArtifactId() string {
@@ -11230,7 +9814,7 @@ type AgentConversationSummary struct {
 
 func (x *AgentConversationSummary) Reset() {
 	*x = AgentConversationSummary{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[132]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11242,7 +9826,7 @@ func (x *AgentConversationSummary) String() string {
 func (*AgentConversationSummary) ProtoMessage() {}
 
 func (x *AgentConversationSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[132]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11255,7 +9839,7 @@ func (x *AgentConversationSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentConversationSummary.ProtoReflect.Descriptor instead.
 func (*AgentConversationSummary) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{132}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *AgentConversationSummary) GetAnchor() *ConversationAnchor {
@@ -11334,7 +9918,7 @@ type ListAgentConversationSummariesRequest struct {
 
 func (x *ListAgentConversationSummariesRequest) Reset() {
 	*x = ListAgentConversationSummariesRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[133]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11346,7 +9930,7 @@ func (x *ListAgentConversationSummariesRequest) String() string {
 func (*ListAgentConversationSummariesRequest) ProtoMessage() {}
 
 func (x *ListAgentConversationSummariesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[133]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11359,7 +9943,7 @@ func (x *ListAgentConversationSummariesRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ListAgentConversationSummariesRequest.ProtoReflect.Descriptor instead.
 func (*ListAgentConversationSummariesRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{133}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *ListAgentConversationSummariesRequest) GetContext() *AgentRequestContext {
@@ -11407,7 +9991,7 @@ type ListAgentConversationSummariesResponse struct {
 
 func (x *ListAgentConversationSummariesResponse) Reset() {
 	*x = ListAgentConversationSummariesResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[134]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11419,7 +10003,7 @@ func (x *ListAgentConversationSummariesResponse) String() string {
 func (*ListAgentConversationSummariesResponse) ProtoMessage() {}
 
 func (x *ListAgentConversationSummariesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[134]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11432,7 +10016,7 @@ func (x *ListAgentConversationSummariesResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use ListAgentConversationSummariesResponse.ProtoReflect.Descriptor instead.
 func (*ListAgentConversationSummariesResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{134}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *ListAgentConversationSummariesResponse) GetSummaries() []*AgentConversationSummary {
@@ -11461,7 +10045,7 @@ type GetSharedLocalAgentAIConfigRequest struct {
 
 func (x *GetSharedLocalAgentAIConfigRequest) Reset() {
 	*x = GetSharedLocalAgentAIConfigRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[135]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11473,7 +10057,7 @@ func (x *GetSharedLocalAgentAIConfigRequest) String() string {
 func (*GetSharedLocalAgentAIConfigRequest) ProtoMessage() {}
 
 func (x *GetSharedLocalAgentAIConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[135]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11486,7 +10070,7 @@ func (x *GetSharedLocalAgentAIConfigRequest) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use GetSharedLocalAgentAIConfigRequest.ProtoReflect.Descriptor instead.
 func (*GetSharedLocalAgentAIConfigRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{135}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *GetSharedLocalAgentAIConfigRequest) GetContext() *AgentRequestContext {
@@ -11508,7 +10092,7 @@ type GetSharedLocalAgentAIConfigResponse struct {
 
 func (x *GetSharedLocalAgentAIConfigResponse) Reset() {
 	*x = GetSharedLocalAgentAIConfigResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[136]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11520,7 +10104,7 @@ func (x *GetSharedLocalAgentAIConfigResponse) String() string {
 func (*GetSharedLocalAgentAIConfigResponse) ProtoMessage() {}
 
 func (x *GetSharedLocalAgentAIConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[136]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11533,7 +10117,7 @@ func (x *GetSharedLocalAgentAIConfigResponse) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use GetSharedLocalAgentAIConfigResponse.ProtoReflect.Descriptor instead.
 func (*GetSharedLocalAgentAIConfigResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{136}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *GetSharedLocalAgentAIConfigResponse) GetConfig() *AIConfig {
@@ -11575,7 +10159,7 @@ type OverwriteSharedLocalAgentAIConfigRequest struct {
 
 func (x *OverwriteSharedLocalAgentAIConfigRequest) Reset() {
 	*x = OverwriteSharedLocalAgentAIConfigRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[137]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11587,7 +10171,7 @@ func (x *OverwriteSharedLocalAgentAIConfigRequest) String() string {
 func (*OverwriteSharedLocalAgentAIConfigRequest) ProtoMessage() {}
 
 func (x *OverwriteSharedLocalAgentAIConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[137]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11600,7 +10184,7 @@ func (x *OverwriteSharedLocalAgentAIConfigRequest) ProtoReflect() protoreflect.M
 
 // Deprecated: Use OverwriteSharedLocalAgentAIConfigRequest.ProtoReflect.Descriptor instead.
 func (*OverwriteSharedLocalAgentAIConfigRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{137}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *OverwriteSharedLocalAgentAIConfigRequest) GetContext() *AgentRequestContext {
@@ -11638,7 +10222,7 @@ type OverwriteSharedLocalAgentAIConfigResponse struct {
 
 func (x *OverwriteSharedLocalAgentAIConfigResponse) Reset() {
 	*x = OverwriteSharedLocalAgentAIConfigResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[138]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11650,7 +10234,7 @@ func (x *OverwriteSharedLocalAgentAIConfigResponse) String() string {
 func (*OverwriteSharedLocalAgentAIConfigResponse) ProtoMessage() {}
 
 func (x *OverwriteSharedLocalAgentAIConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[138]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11663,7 +10247,7 @@ func (x *OverwriteSharedLocalAgentAIConfigResponse) ProtoReflect() protoreflect.
 
 // Deprecated: Use OverwriteSharedLocalAgentAIConfigResponse.ProtoReflect.Descriptor instead.
 func (*OverwriteSharedLocalAgentAIConfigResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{138}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *OverwriteSharedLocalAgentAIConfigResponse) GetConfig() *AIConfig {
@@ -11726,7 +10310,7 @@ type ListSharedLocalAgentAIConfigOptionsRequest struct {
 
 func (x *ListSharedLocalAgentAIConfigOptionsRequest) Reset() {
 	*x = ListSharedLocalAgentAIConfigOptionsRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[139]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11738,7 +10322,7 @@ func (x *ListSharedLocalAgentAIConfigOptionsRequest) String() string {
 func (*ListSharedLocalAgentAIConfigOptionsRequest) ProtoMessage() {}
 
 func (x *ListSharedLocalAgentAIConfigOptionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[139]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11751,7 +10335,7 @@ func (x *ListSharedLocalAgentAIConfigOptionsRequest) ProtoReflect() protoreflect
 
 // Deprecated: Use ListSharedLocalAgentAIConfigOptionsRequest.ProtoReflect.Descriptor instead.
 func (*ListSharedLocalAgentAIConfigOptionsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{139}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *ListSharedLocalAgentAIConfigOptionsRequest) GetContext() *AgentRequestContext {
@@ -11886,7 +10470,7 @@ type ListSharedLocalAgentAIConfigOptionsResponse struct {
 
 func (x *ListSharedLocalAgentAIConfigOptionsResponse) Reset() {
 	*x = ListSharedLocalAgentAIConfigOptionsResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[140]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11898,7 +10482,7 @@ func (x *ListSharedLocalAgentAIConfigOptionsResponse) String() string {
 func (*ListSharedLocalAgentAIConfigOptionsResponse) ProtoMessage() {}
 
 func (x *ListSharedLocalAgentAIConfigOptionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[140]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11911,7 +10495,7 @@ func (x *ListSharedLocalAgentAIConfigOptionsResponse) ProtoReflect() protoreflec
 
 // Deprecated: Use ListSharedLocalAgentAIConfigOptionsResponse.ProtoReflect.Descriptor instead.
 func (*ListSharedLocalAgentAIConfigOptionsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{140}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *ListSharedLocalAgentAIConfigOptionsResponse) GetResult() isListSharedLocalAgentAIConfigOptionsResponse_Result {
@@ -12042,7 +10626,7 @@ type PreviewSharedLocalAgentAIProfileRequest struct {
 
 func (x *PreviewSharedLocalAgentAIProfileRequest) Reset() {
 	*x = PreviewSharedLocalAgentAIProfileRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[141]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12054,7 +10638,7 @@ func (x *PreviewSharedLocalAgentAIProfileRequest) String() string {
 func (*PreviewSharedLocalAgentAIProfileRequest) ProtoMessage() {}
 
 func (x *PreviewSharedLocalAgentAIProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[141]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12067,7 +10651,7 @@ func (x *PreviewSharedLocalAgentAIProfileRequest) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use PreviewSharedLocalAgentAIProfileRequest.ProtoReflect.Descriptor instead.
 func (*PreviewSharedLocalAgentAIProfileRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{141}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *PreviewSharedLocalAgentAIProfileRequest) GetContext() *AgentRequestContext {
@@ -12094,7 +10678,7 @@ type PreviewSharedLocalAgentAIProfileResponse struct {
 
 func (x *PreviewSharedLocalAgentAIProfileResponse) Reset() {
 	*x = PreviewSharedLocalAgentAIProfileResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[142]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12106,7 +10690,7 @@ func (x *PreviewSharedLocalAgentAIProfileResponse) String() string {
 func (*PreviewSharedLocalAgentAIProfileResponse) ProtoMessage() {}
 
 func (x *PreviewSharedLocalAgentAIProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[142]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12119,7 +10703,7 @@ func (x *PreviewSharedLocalAgentAIProfileResponse) ProtoReflect() protoreflect.M
 
 // Deprecated: Use PreviewSharedLocalAgentAIProfileResponse.ProtoReflect.Descriptor instead.
 func (*PreviewSharedLocalAgentAIProfileResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{142}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *PreviewSharedLocalAgentAIProfileResponse) GetBefore() *AIConfig {
@@ -12146,7 +10730,7 @@ type ApplySharedLocalAgentAIProfileRequest struct {
 
 func (x *ApplySharedLocalAgentAIProfileRequest) Reset() {
 	*x = ApplySharedLocalAgentAIProfileRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[143]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12158,7 +10742,7 @@ func (x *ApplySharedLocalAgentAIProfileRequest) String() string {
 func (*ApplySharedLocalAgentAIProfileRequest) ProtoMessage() {}
 
 func (x *ApplySharedLocalAgentAIProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[143]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12171,7 +10755,7 @@ func (x *ApplySharedLocalAgentAIProfileRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use ApplySharedLocalAgentAIProfileRequest.ProtoReflect.Descriptor instead.
 func (*ApplySharedLocalAgentAIProfileRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{143}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *ApplySharedLocalAgentAIProfileRequest) GetContext() *AgentRequestContext {
@@ -12197,7 +10781,7 @@ type ApplySharedLocalAgentAIProfileResponse struct {
 
 func (x *ApplySharedLocalAgentAIProfileResponse) Reset() {
 	*x = ApplySharedLocalAgentAIProfileResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[144]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12209,7 +10793,7 @@ func (x *ApplySharedLocalAgentAIProfileResponse) String() string {
 func (*ApplySharedLocalAgentAIProfileResponse) ProtoMessage() {}
 
 func (x *ApplySharedLocalAgentAIProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[144]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12222,7 +10806,7 @@ func (x *ApplySharedLocalAgentAIProfileResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use ApplySharedLocalAgentAIProfileResponse.ProtoReflect.Descriptor instead.
 func (*ApplySharedLocalAgentAIProfileResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{144}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *ApplySharedLocalAgentAIProfileResponse) GetConfig() *AIConfig {
@@ -12247,7 +10831,7 @@ type PortableAIProfileRecord struct {
 
 func (x *PortableAIProfileRecord) Reset() {
 	*x = PortableAIProfileRecord{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[145]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12259,7 +10843,7 @@ func (x *PortableAIProfileRecord) String() string {
 func (*PortableAIProfileRecord) ProtoMessage() {}
 
 func (x *PortableAIProfileRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[145]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12272,7 +10856,7 @@ func (x *PortableAIProfileRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PortableAIProfileRecord.ProtoReflect.Descriptor instead.
 func (*PortableAIProfileRecord) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{145}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *PortableAIProfileRecord) GetProfileId() string {
@@ -12320,7 +10904,7 @@ type ImportPortableAIProfileRequest struct {
 
 func (x *ImportPortableAIProfileRequest) Reset() {
 	*x = ImportPortableAIProfileRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[146]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12332,7 +10916,7 @@ func (x *ImportPortableAIProfileRequest) String() string {
 func (*ImportPortableAIProfileRequest) ProtoMessage() {}
 
 func (x *ImportPortableAIProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[146]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12345,7 +10929,7 @@ func (x *ImportPortableAIProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportPortableAIProfileRequest.ProtoReflect.Descriptor instead.
 func (*ImportPortableAIProfileRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{146}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *ImportPortableAIProfileRequest) GetContext() *AgentRequestContext {
@@ -12371,7 +10955,7 @@ type ImportPortableAIProfileResponse struct {
 
 func (x *ImportPortableAIProfileResponse) Reset() {
 	*x = ImportPortableAIProfileResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[147]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12383,7 +10967,7 @@ func (x *ImportPortableAIProfileResponse) String() string {
 func (*ImportPortableAIProfileResponse) ProtoMessage() {}
 
 func (x *ImportPortableAIProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[147]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12396,7 +10980,7 @@ func (x *ImportPortableAIProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImportPortableAIProfileResponse.ProtoReflect.Descriptor instead.
 func (*ImportPortableAIProfileResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{147}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *ImportPortableAIProfileResponse) GetProfile() *PortableAIProfileRecord {
@@ -12415,7 +10999,7 @@ type ListPortableAIProfilesRequest struct {
 
 func (x *ListPortableAIProfilesRequest) Reset() {
 	*x = ListPortableAIProfilesRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[148]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12427,7 +11011,7 @@ func (x *ListPortableAIProfilesRequest) String() string {
 func (*ListPortableAIProfilesRequest) ProtoMessage() {}
 
 func (x *ListPortableAIProfilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[148]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12440,7 +11024,7 @@ func (x *ListPortableAIProfilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPortableAIProfilesRequest.ProtoReflect.Descriptor instead.
 func (*ListPortableAIProfilesRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{148}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *ListPortableAIProfilesRequest) GetContext() *AgentRequestContext {
@@ -12459,7 +11043,7 @@ type ListPortableAIProfilesResponse struct {
 
 func (x *ListPortableAIProfilesResponse) Reset() {
 	*x = ListPortableAIProfilesResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[149]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[137]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12471,7 +11055,7 @@ func (x *ListPortableAIProfilesResponse) String() string {
 func (*ListPortableAIProfilesResponse) ProtoMessage() {}
 
 func (x *ListPortableAIProfilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[149]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[137]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12484,7 +11068,7 @@ func (x *ListPortableAIProfilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListPortableAIProfilesResponse.ProtoReflect.Descriptor instead.
 func (*ListPortableAIProfilesResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{149}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{137}
 }
 
 func (x *ListPortableAIProfilesResponse) GetProfiles() []*PortableAIProfileRecord {
@@ -12507,7 +11091,7 @@ type DeletePortableAIProfileRequest struct {
 
 func (x *DeletePortableAIProfileRequest) Reset() {
 	*x = DeletePortableAIProfileRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[150]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12519,7 +11103,7 @@ func (x *DeletePortableAIProfileRequest) String() string {
 func (*DeletePortableAIProfileRequest) ProtoMessage() {}
 
 func (x *DeletePortableAIProfileRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[150]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12532,7 +11116,7 @@ func (x *DeletePortableAIProfileRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePortableAIProfileRequest.ProtoReflect.Descriptor instead.
 func (*DeletePortableAIProfileRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{150}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *DeletePortableAIProfileRequest) GetContext() *AgentRequestContext {
@@ -12557,7 +11141,7 @@ type DeletePortableAIProfileResponse struct {
 
 func (x *DeletePortableAIProfileResponse) Reset() {
 	*x = DeletePortableAIProfileResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[151]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12569,7 +11153,7 @@ func (x *DeletePortableAIProfileResponse) String() string {
 func (*DeletePortableAIProfileResponse) ProtoMessage() {}
 
 func (x *DeletePortableAIProfileResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[151]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12582,7 +11166,7 @@ func (x *DeletePortableAIProfileResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeletePortableAIProfileResponse.ProtoReflect.Descriptor instead.
 func (*DeletePortableAIProfileResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{151}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{139}
 }
 
 type OpenLocalAppAgentRealtimeRequest struct {
@@ -12597,7 +11181,7 @@ type OpenLocalAppAgentRealtimeRequest struct {
 
 func (x *OpenLocalAppAgentRealtimeRequest) Reset() {
 	*x = OpenLocalAppAgentRealtimeRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[152]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12609,7 +11193,7 @@ func (x *OpenLocalAppAgentRealtimeRequest) String() string {
 func (*OpenLocalAppAgentRealtimeRequest) ProtoMessage() {}
 
 func (x *OpenLocalAppAgentRealtimeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[152]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12622,7 +11206,7 @@ func (x *OpenLocalAppAgentRealtimeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenLocalAppAgentRealtimeRequest.ProtoReflect.Descriptor instead.
 func (*OpenLocalAppAgentRealtimeRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{152}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *OpenLocalAppAgentRealtimeRequest) GetAgentHandle() string {
@@ -12668,7 +11252,7 @@ type OpenLocalAppAgentRealtimeResponse struct {
 
 func (x *OpenLocalAppAgentRealtimeResponse) Reset() {
 	*x = OpenLocalAppAgentRealtimeResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[153]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12680,7 +11264,7 @@ func (x *OpenLocalAppAgentRealtimeResponse) String() string {
 func (*OpenLocalAppAgentRealtimeResponse) ProtoMessage() {}
 
 func (x *OpenLocalAppAgentRealtimeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[153]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12693,7 +11277,7 @@ func (x *OpenLocalAppAgentRealtimeResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use OpenLocalAppAgentRealtimeResponse.ProtoReflect.Descriptor instead.
 func (*OpenLocalAppAgentRealtimeResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{153}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *OpenLocalAppAgentRealtimeResponse) GetConversationAnchorId() string {
@@ -12755,7 +11339,7 @@ type LocalAppAgentRealtimeTextInput struct {
 
 func (x *LocalAppAgentRealtimeTextInput) Reset() {
 	*x = LocalAppAgentRealtimeTextInput{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[154]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12767,7 +11351,7 @@ func (x *LocalAppAgentRealtimeTextInput) String() string {
 func (*LocalAppAgentRealtimeTextInput) ProtoMessage() {}
 
 func (x *LocalAppAgentRealtimeTextInput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[154]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12780,7 +11364,7 @@ func (x *LocalAppAgentRealtimeTextInput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppAgentRealtimeTextInput.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentRealtimeTextInput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{154}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *LocalAppAgentRealtimeTextInput) GetRequestId() string {
@@ -12809,7 +11393,7 @@ type LocalAppAgentRealtimeAudioFrameInput struct {
 
 func (x *LocalAppAgentRealtimeAudioFrameInput) Reset() {
 	*x = LocalAppAgentRealtimeAudioFrameInput{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[155]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12821,7 +11405,7 @@ func (x *LocalAppAgentRealtimeAudioFrameInput) String() string {
 func (*LocalAppAgentRealtimeAudioFrameInput) ProtoMessage() {}
 
 func (x *LocalAppAgentRealtimeAudioFrameInput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[155]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12834,7 +11418,7 @@ func (x *LocalAppAgentRealtimeAudioFrameInput) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use LocalAppAgentRealtimeAudioFrameInput.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentRealtimeAudioFrameInput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{155}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *LocalAppAgentRealtimeAudioFrameInput) GetInputTrackId() string {
@@ -12875,7 +11459,7 @@ type LocalAppAgentRealtimeCaptureStopped struct {
 
 func (x *LocalAppAgentRealtimeCaptureStopped) Reset() {
 	*x = LocalAppAgentRealtimeCaptureStopped{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[156]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12887,7 +11471,7 @@ func (x *LocalAppAgentRealtimeCaptureStopped) String() string {
 func (*LocalAppAgentRealtimeCaptureStopped) ProtoMessage() {}
 
 func (x *LocalAppAgentRealtimeCaptureStopped) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[156]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12900,7 +11484,7 @@ func (x *LocalAppAgentRealtimeCaptureStopped) ProtoReflect() protoreflect.Messag
 
 // Deprecated: Use LocalAppAgentRealtimeCaptureStopped.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentRealtimeCaptureStopped) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{156}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *LocalAppAgentRealtimeCaptureStopped) GetInputTrackId() string {
@@ -12934,7 +11518,7 @@ type AppendLocalAppAgentRealtimeInputRequest struct {
 
 func (x *AppendLocalAppAgentRealtimeInputRequest) Reset() {
 	*x = AppendLocalAppAgentRealtimeInputRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[157]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12946,7 +11530,7 @@ func (x *AppendLocalAppAgentRealtimeInputRequest) String() string {
 func (*AppendLocalAppAgentRealtimeInputRequest) ProtoMessage() {}
 
 func (x *AppendLocalAppAgentRealtimeInputRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[157]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12959,7 +11543,7 @@ func (x *AppendLocalAppAgentRealtimeInputRequest) ProtoReflect() protoreflect.Me
 
 // Deprecated: Use AppendLocalAppAgentRealtimeInputRequest.ProtoReflect.Descriptor instead.
 func (*AppendLocalAppAgentRealtimeInputRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{157}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *AppendLocalAppAgentRealtimeInputRequest) GetRealtimeSessionId() string {
@@ -13052,7 +11636,7 @@ type AppendLocalAppAgentRealtimeInputResponse struct {
 
 func (x *AppendLocalAppAgentRealtimeInputResponse) Reset() {
 	*x = AppendLocalAppAgentRealtimeInputResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[158]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13064,7 +11648,7 @@ func (x *AppendLocalAppAgentRealtimeInputResponse) String() string {
 func (*AppendLocalAppAgentRealtimeInputResponse) ProtoMessage() {}
 
 func (x *AppendLocalAppAgentRealtimeInputResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[158]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13077,7 +11661,7 @@ func (x *AppendLocalAppAgentRealtimeInputResponse) ProtoReflect() protoreflect.M
 
 // Deprecated: Use AppendLocalAppAgentRealtimeInputResponse.ProtoReflect.Descriptor instead.
 func (*AppendLocalAppAgentRealtimeInputResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{158}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *AppendLocalAppAgentRealtimeInputResponse) GetAck() *Ack {
@@ -13105,7 +11689,7 @@ type SubscribeLocalAppAgentRealtimeEventsRequest struct {
 
 func (x *SubscribeLocalAppAgentRealtimeEventsRequest) Reset() {
 	*x = SubscribeLocalAppAgentRealtimeEventsRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[159]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13117,7 +11701,7 @@ func (x *SubscribeLocalAppAgentRealtimeEventsRequest) String() string {
 func (*SubscribeLocalAppAgentRealtimeEventsRequest) ProtoMessage() {}
 
 func (x *SubscribeLocalAppAgentRealtimeEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[159]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13130,7 +11714,7 @@ func (x *SubscribeLocalAppAgentRealtimeEventsRequest) ProtoReflect() protoreflec
 
 // Deprecated: Use SubscribeLocalAppAgentRealtimeEventsRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeLocalAppAgentRealtimeEventsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{159}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *SubscribeLocalAppAgentRealtimeEventsRequest) GetRealtimeSessionId() string {
@@ -13165,7 +11749,7 @@ type GetLocalAppAgentRealtimeStatusRequest struct {
 
 func (x *GetLocalAppAgentRealtimeStatusRequest) Reset() {
 	*x = GetLocalAppAgentRealtimeStatusRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[160]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13177,7 +11761,7 @@ func (x *GetLocalAppAgentRealtimeStatusRequest) String() string {
 func (*GetLocalAppAgentRealtimeStatusRequest) ProtoMessage() {}
 
 func (x *GetLocalAppAgentRealtimeStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[160]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13190,7 +11774,7 @@ func (x *GetLocalAppAgentRealtimeStatusRequest) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use GetLocalAppAgentRealtimeStatusRequest.ProtoReflect.Descriptor instead.
 func (*GetLocalAppAgentRealtimeStatusRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{160}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *GetLocalAppAgentRealtimeStatusRequest) GetRealtimeSessionId() string {
@@ -13223,7 +11807,7 @@ type GetLocalAppAgentRealtimeStatusResponse struct {
 
 func (x *GetLocalAppAgentRealtimeStatusResponse) Reset() {
 	*x = GetLocalAppAgentRealtimeStatusResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[161]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13235,7 +11819,7 @@ func (x *GetLocalAppAgentRealtimeStatusResponse) String() string {
 func (*GetLocalAppAgentRealtimeStatusResponse) ProtoMessage() {}
 
 func (x *GetLocalAppAgentRealtimeStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[161]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13248,7 +11832,7 @@ func (x *GetLocalAppAgentRealtimeStatusResponse) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use GetLocalAppAgentRealtimeStatusResponse.ProtoReflect.Descriptor instead.
 func (*GetLocalAppAgentRealtimeStatusResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{161}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *GetLocalAppAgentRealtimeStatusResponse) GetControl() *RealtimeControlStatus {
@@ -13271,7 +11855,7 @@ type InterruptLocalAppAgentRealtimeOutputRequest struct {
 
 func (x *InterruptLocalAppAgentRealtimeOutputRequest) Reset() {
 	*x = InterruptLocalAppAgentRealtimeOutputRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[162]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13283,7 +11867,7 @@ func (x *InterruptLocalAppAgentRealtimeOutputRequest) String() string {
 func (*InterruptLocalAppAgentRealtimeOutputRequest) ProtoMessage() {}
 
 func (x *InterruptLocalAppAgentRealtimeOutputRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[162]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13296,7 +11880,7 @@ func (x *InterruptLocalAppAgentRealtimeOutputRequest) ProtoReflect() protoreflec
 
 // Deprecated: Use InterruptLocalAppAgentRealtimeOutputRequest.ProtoReflect.Descriptor instead.
 func (*InterruptLocalAppAgentRealtimeOutputRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{162}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *InterruptLocalAppAgentRealtimeOutputRequest) GetRealtimeSessionId() string {
@@ -13344,7 +11928,7 @@ type InterruptLocalAppAgentRealtimeOutputResponse struct {
 
 func (x *InterruptLocalAppAgentRealtimeOutputResponse) Reset() {
 	*x = InterruptLocalAppAgentRealtimeOutputResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[163]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13356,7 +11940,7 @@ func (x *InterruptLocalAppAgentRealtimeOutputResponse) String() string {
 func (*InterruptLocalAppAgentRealtimeOutputResponse) ProtoMessage() {}
 
 func (x *InterruptLocalAppAgentRealtimeOutputResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[163]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13369,7 +11953,7 @@ func (x *InterruptLocalAppAgentRealtimeOutputResponse) ProtoReflect() protorefle
 
 // Deprecated: Use InterruptLocalAppAgentRealtimeOutputResponse.ProtoReflect.Descriptor instead.
 func (*InterruptLocalAppAgentRealtimeOutputResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{163}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *InterruptLocalAppAgentRealtimeOutputResponse) GetAck() *Ack {
@@ -13397,7 +11981,7 @@ type CloseLocalAppAgentRealtimeRequest struct {
 
 func (x *CloseLocalAppAgentRealtimeRequest) Reset() {
 	*x = CloseLocalAppAgentRealtimeRequest{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[164]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13409,7 +11993,7 @@ func (x *CloseLocalAppAgentRealtimeRequest) String() string {
 func (*CloseLocalAppAgentRealtimeRequest) ProtoMessage() {}
 
 func (x *CloseLocalAppAgentRealtimeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[164]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13422,7 +12006,7 @@ func (x *CloseLocalAppAgentRealtimeRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CloseLocalAppAgentRealtimeRequest.ProtoReflect.Descriptor instead.
 func (*CloseLocalAppAgentRealtimeRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{164}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *CloseLocalAppAgentRealtimeRequest) GetRealtimeSessionId() string {
@@ -13456,7 +12040,7 @@ type CloseLocalAppAgentRealtimeResponse struct {
 
 func (x *CloseLocalAppAgentRealtimeResponse) Reset() {
 	*x = CloseLocalAppAgentRealtimeResponse{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[165]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13468,7 +12052,7 @@ func (x *CloseLocalAppAgentRealtimeResponse) String() string {
 func (*CloseLocalAppAgentRealtimeResponse) ProtoMessage() {}
 
 func (x *CloseLocalAppAgentRealtimeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[165]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13481,7 +12065,7 @@ func (x *CloseLocalAppAgentRealtimeResponse) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use CloseLocalAppAgentRealtimeResponse.ProtoReflect.Descriptor instead.
 func (*CloseLocalAppAgentRealtimeResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{165}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *CloseLocalAppAgentRealtimeResponse) GetAck() *Ack {
@@ -13510,7 +12094,7 @@ type LocalAppAgentRealtimeInputAccepted struct {
 
 func (x *LocalAppAgentRealtimeInputAccepted) Reset() {
 	*x = LocalAppAgentRealtimeInputAccepted{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[166]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13522,7 +12106,7 @@ func (x *LocalAppAgentRealtimeInputAccepted) String() string {
 func (*LocalAppAgentRealtimeInputAccepted) ProtoMessage() {}
 
 func (x *LocalAppAgentRealtimeInputAccepted) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[166]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13535,7 +12119,7 @@ func (x *LocalAppAgentRealtimeInputAccepted) ProtoReflect() protoreflect.Message
 
 // Deprecated: Use LocalAppAgentRealtimeInputAccepted.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentRealtimeInputAccepted) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{166}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *LocalAppAgentRealtimeInputAccepted) GetInputTrackId() string {
@@ -13577,7 +12161,7 @@ type LocalAppAgentRealtimeSpeechStatus struct {
 
 func (x *LocalAppAgentRealtimeSpeechStatus) Reset() {
 	*x = LocalAppAgentRealtimeSpeechStatus{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[167]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13589,7 +12173,7 @@ func (x *LocalAppAgentRealtimeSpeechStatus) String() string {
 func (*LocalAppAgentRealtimeSpeechStatus) ProtoMessage() {}
 
 func (x *LocalAppAgentRealtimeSpeechStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[167]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13602,7 +12186,7 @@ func (x *LocalAppAgentRealtimeSpeechStatus) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use LocalAppAgentRealtimeSpeechStatus.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentRealtimeSpeechStatus) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{167}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *LocalAppAgentRealtimeSpeechStatus) GetInputTrackId() string {
@@ -13638,7 +12222,7 @@ type LocalAppAgentRealtimeTranscript struct {
 
 func (x *LocalAppAgentRealtimeTranscript) Reset() {
 	*x = LocalAppAgentRealtimeTranscript{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[168]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13650,7 +12234,7 @@ func (x *LocalAppAgentRealtimeTranscript) String() string {
 func (*LocalAppAgentRealtimeTranscript) ProtoMessage() {}
 
 func (x *LocalAppAgentRealtimeTranscript) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[168]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13663,7 +12247,7 @@ func (x *LocalAppAgentRealtimeTranscript) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppAgentRealtimeTranscript.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentRealtimeTranscript) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{168}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *LocalAppAgentRealtimeTranscript) GetInputTrackId() string {
@@ -13706,7 +12290,7 @@ type LocalAppAgentRealtimeTextOutput struct {
 
 func (x *LocalAppAgentRealtimeTextOutput) Reset() {
 	*x = LocalAppAgentRealtimeTextOutput{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[169]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13718,7 +12302,7 @@ func (x *LocalAppAgentRealtimeTextOutput) String() string {
 func (*LocalAppAgentRealtimeTextOutput) ProtoMessage() {}
 
 func (x *LocalAppAgentRealtimeTextOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[169]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13731,7 +12315,7 @@ func (x *LocalAppAgentRealtimeTextOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppAgentRealtimeTextOutput.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentRealtimeTextOutput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{169}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *LocalAppAgentRealtimeTextOutput) GetRequestId() string {
@@ -13775,7 +12359,7 @@ type LocalAppAgentRealtimeAudioFrameOutput struct {
 
 func (x *LocalAppAgentRealtimeAudioFrameOutput) Reset() {
 	*x = LocalAppAgentRealtimeAudioFrameOutput{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[170]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13787,7 +12371,7 @@ func (x *LocalAppAgentRealtimeAudioFrameOutput) String() string {
 func (*LocalAppAgentRealtimeAudioFrameOutput) ProtoMessage() {}
 
 func (x *LocalAppAgentRealtimeAudioFrameOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[170]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13800,7 +12384,7 @@ func (x *LocalAppAgentRealtimeAudioFrameOutput) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use LocalAppAgentRealtimeAudioFrameOutput.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentRealtimeAudioFrameOutput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{170}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *LocalAppAgentRealtimeAudioFrameOutput) GetRequestId() string {
@@ -13850,7 +12434,7 @@ type LocalAppAgentRealtimeOutputTrackStatus struct {
 
 func (x *LocalAppAgentRealtimeOutputTrackStatus) Reset() {
 	*x = LocalAppAgentRealtimeOutputTrackStatus{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[171]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13862,7 +12446,7 @@ func (x *LocalAppAgentRealtimeOutputTrackStatus) String() string {
 func (*LocalAppAgentRealtimeOutputTrackStatus) ProtoMessage() {}
 
 func (x *LocalAppAgentRealtimeOutputTrackStatus) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[171]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13875,7 +12459,7 @@ func (x *LocalAppAgentRealtimeOutputTrackStatus) ProtoReflect() protoreflect.Mes
 
 // Deprecated: Use LocalAppAgentRealtimeOutputTrackStatus.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentRealtimeOutputTrackStatus) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{171}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *LocalAppAgentRealtimeOutputTrackStatus) GetRequestId() string {
@@ -13915,7 +12499,7 @@ type LocalAppAgentRealtimeTerminal struct {
 
 func (x *LocalAppAgentRealtimeTerminal) Reset() {
 	*x = LocalAppAgentRealtimeTerminal{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[172]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13927,7 +12511,7 @@ func (x *LocalAppAgentRealtimeTerminal) String() string {
 func (*LocalAppAgentRealtimeTerminal) ProtoMessage() {}
 
 func (x *LocalAppAgentRealtimeTerminal) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[172]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13940,7 +12524,7 @@ func (x *LocalAppAgentRealtimeTerminal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppAgentRealtimeTerminal.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentRealtimeTerminal) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{172}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *LocalAppAgentRealtimeTerminal) GetReasonCode() ReasonCode {
@@ -13969,7 +12553,7 @@ type LocalAppAgentRealtimeEvent struct {
 
 func (x *LocalAppAgentRealtimeEvent) Reset() {
 	*x = LocalAppAgentRealtimeEvent{}
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[173]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13981,7 +12565,7 @@ func (x *LocalAppAgentRealtimeEvent) String() string {
 func (*LocalAppAgentRealtimeEvent) ProtoMessage() {}
 
 func (x *LocalAppAgentRealtimeEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_service_proto_msgTypes[173]
+	mi := &file_runtime_v1_agent_service_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13994,7 +12578,7 @@ func (x *LocalAppAgentRealtimeEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppAgentRealtimeEvent.ProtoReflect.Descriptor instead.
 func (*LocalAppAgentRealtimeEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{173}
+	return file_runtime_v1_agent_service_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *LocalAppAgentRealtimeEvent) GetControl() *RealtimeControlStatus {
@@ -14124,21 +12708,20 @@ var File_runtime_v1_agent_service_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\n" +
-	"\x1eruntime/v1/agent_service.proto\x12\x0fnimi.runtime.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1druntime/v1/agent_common.proto\x1a runtime/v1/agent_configure.proto\x1a!runtime/v1/agent_embodiment.proto\x1a\x1druntime/v1/agent_utopia.proto\x1a#runtime/v1/agent_presentation.proto\x1a-runtime/v1/agent_source_materialization.proto\x1a\x1bruntime/v1/agent_work.proto\x1a\x1bruntime/v1/agent_life.proto\x1a\x1cruntime/v1/ai_realtime.proto\x1a)runtime/v1/capability_configuration.proto\x1a\x17runtime/v1/common.proto\x1a!runtime/v1/cognition_memory.proto\x1a\"runtime/v1/delegated_control.proto\x1a!runtime/v1/realtime_control.proto\"\xef\x04\n" +
+	"\x1eruntime/v1/agent_service.proto\x12\x0fnimi.runtime.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1druntime/v1/agent_common.proto\x1a runtime/v1/agent_configure.proto\x1a!runtime/v1/agent_embodiment.proto\x1a\x1druntime/v1/agent_utopia.proto\x1a#runtime/v1/agent_presentation.proto\x1a-runtime/v1/agent_source_materialization.proto\x1a\x1bruntime/v1/agent_work.proto\x1a\x1bruntime/v1/agent_life.proto\x1a\x1cruntime/v1/ai_realtime.proto\x1a)runtime/v1/capability_configuration.proto\x1a\x17runtime/v1/common.proto\x1a!runtime/v1/cognition_memory.proto\x1a\"runtime/v1/delegated_control.proto\x1a!runtime/v1/realtime_control.proto\"\xbb\x04\n" +
 	"\x13AgentAutonomyConfig\x12,\n" +
 	"\x12daily_token_budget\x18\x01 \x01(\x03R\x10dailyTokenBudget\x12?\n" +
-	"\x1cmax_background_output_tokens\x18\t \x01(\x03R\x19maxBackgroundOutputTokens\x12M\n" +
-	"\x15min_planning_interval\x18\v \x01(\v2\x19.google.protobuf.DurationR\x13minPlanningInterval\x12?\n" +
-	"\rsuspend_until\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\fsuspendUntil\x126\n" +
-	"\x04mode\x18\x05 \x01(\x0e2\".nimi.runtime.v1.AgentAutonomyModeR\x04mode\x120\n" +
-	"\x14free_contact_enabled\x18\x06 \x01(\bR\x12freeContactEnabled\x12H\n" +
-	"\vquiet_hours\x18\a \x01(\v2'.nimi.runtime.v1.AgentContactQuietHoursR\n" +
+	"\rsuspend_until\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\fsuspendUntil\x126\n" +
+	"\x04mode\x18\x03 \x01(\x0e2\".nimi.runtime.v1.AgentAutonomyModeR\x04mode\x120\n" +
+	"\x14free_contact_enabled\x18\x04 \x01(\bR\x12freeContactEnabled\x12H\n" +
+	"\vquiet_hours\x18\x05 \x01(\v2'.nimi.runtime.v1.AgentContactQuietHoursR\n" +
 	"quietHours\x128\n" +
-	"\x19max_free_contacts_per_day\x18\b \x01(\rR\x15maxFreeContactsPerDay\x127\n" +
+	"\x19max_free_contacts_per_day\x18\x06 \x01(\rR\x15maxFreeContactsPerDay\x12?\n" +
+	"\x1cmax_background_output_tokens\x18\a \x01(\x03R\x19maxBackgroundOutputTokens\x127\n" +
 	"\n" +
-	"extensions\x18\n" +
-	" \x01(\v2\x17.google.protobuf.StructR\n" +
-	"extensionsJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04R\x13max_tokens_per_hookR\x11min_hook_interval\"\xf3\x02\n" +
+	"extensions\x18\b \x01(\v2\x17.google.protobuf.StructR\n" +
+	"extensions\x12M\n" +
+	"\x15min_planning_interval\x18\t \x01(\v2\x19.google.protobuf.DurationR\x13minPlanningInterval\"\xf3\x02\n" +
 	"\x12AgentAutonomyState\x12\x18\n" +
 	"\aenabled\x18\x01 \x01(\bR\aenabled\x12<\n" +
 	"\x06config\x18\x02 \x01(\v2$.nimi.runtime.v1.AgentAutonomyConfigR\x06config\x121\n" +
@@ -14146,7 +12729,7 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\x11window_started_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x0fwindowStartedAt\x12)\n" +
 	"\x10budget_exhausted\x18\x05 \x01(\bR\x0fbudgetExhausted\x12C\n" +
 	"\x0fsuspended_until\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x0esuspendedUntil\x12\x1a\n" +
-	"\brevision\x18\a \x01(\x04R\brevision\"\xd7\a\n" +
+	"\brevision\x18\a \x01(\x04R\brevision\"\xc7\a\n" +
 	"\x10LocalAgentRecord\x12&\n" +
 	"\x0flocal_agent_ref\x18\x01 \x01(\tR\rlocalAgentRef\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12P\n" +
@@ -14159,11 +12742,12 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"updated_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12\\\n" +
 	"\x14presentation_profile\x18\b \x01(\v2).nimi.runtime.v1.AgentPresentationProfileR\x13presentationProfile\x12B\n" +
 	"\x1dpresentation_profile_revision\x18\t \x01(\x04R\x1bpresentationProfileRevision\x12\"\n" +
-	"\rowner_user_id\x18\x15 \x01(\tR\vownerUserId\x12,\n" +
-	"\x12runtime_source_ref\x18\x16 \x01(\tR\x10runtimeSourceRef\x12b\n" +
-	"\x15source_context_status\x18\x17 \x01(\v2..nimi.runtime.v1.LocalAgentSourceContextStatusR\x13sourceContextStatus\x12m\n" +
-	"\x1dprevious_presentation_profile\x18\x18 \x01(\v2).nimi.runtime.v1.AgentPresentationProfileR\x1bpreviousPresentationProfile\x12c\n" +
-	"\x17resource_pack_selection\x18\x19 \x01(\v2+.nimi.runtime.v1.AgentResourcePackSelectionR\x15resourcePackSelectionJ\x04\b\x14\x10\x15R\bagent_id\"\xc8\x04\n" +
+	"\rowner_user_id\x18\n" +
+	" \x01(\tR\vownerUserId\x12,\n" +
+	"\x12runtime_source_ref\x18\v \x01(\tR\x10runtimeSourceRef\x12b\n" +
+	"\x15source_context_status\x18\f \x01(\v2..nimi.runtime.v1.LocalAgentSourceContextStatusR\x13sourceContextStatus\x12m\n" +
+	"\x1dprevious_presentation_profile\x18\r \x01(\v2).nimi.runtime.v1.AgentPresentationProfileR\x1bpreviousPresentationProfile\x12c\n" +
+	"\x17resource_pack_selection\x18\x0e \x01(\v2+.nimi.runtime.v1.AgentResourcePackSelectionR\x15resourcePackSelection\"\xc8\x04\n" +
 	"\x14AgentStateProjection\x12M\n" +
 	"\x0fexecution_state\x18\x01 \x01(\x0e2$.nimi.runtime.v1.AgentExecutionStateR\x0eexecutionState\x12\x1f\n" +
 	"\vstatus_text\x18\x02 \x01(\tR\n" +
@@ -14203,79 +12787,7 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\rput_attribute\x18\x06 \x01(\v2'.nimi.runtime.v1.AgentStatePutAttributeH\x00R\fputAttribute\x12W\n" +
 	"\x10remove_attribute\x18\a \x01(\v2*.nimi.runtime.v1.AgentStateRemoveAttributeH\x00R\x0fremoveAttributeB\n" +
 	"\n" +
-	"\bmutation\"H\n" +
-	"\x15HookTriggerTimeDetail\x12/\n" +
-	"\x05delay\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\x05delay\"V\n" +
-	"\x1eHookTriggerEventUserIdleDetail\x124\n" +
-	"\bidle_for\x18\x01 \x01(\v2\x19.google.protobuf.DurationR\aidleFor\"!\n" +
-	"\x1fHookTriggerEventChatEndedDetail\"\x94\x02\n" +
-	"\x11HookTriggerDetail\x12<\n" +
-	"\x04time\x18\n" +
-	" \x01(\v2&.nimi.runtime.v1.HookTriggerTimeDetailH\x00R\x04time\x12Y\n" +
-	"\x0fevent_user_idle\x18\v \x01(\v2/.nimi.runtime.v1.HookTriggerEventUserIdleDetailH\x00R\reventUserIdle\x12\\\n" +
-	"\x10event_chat_ended\x18\f \x01(\v20.nimi.runtime.v1.HookTriggerEventChatEndedDetailH\x00R\x0eeventChatEndedB\b\n" +
-	"\x06detail\"\xac\x05\n" +
-	"\n" +
-	"HookIntent\x12\x1b\n" +
-	"\tintent_id\x18\x01 \x01(\tR\bintentId\x12\x19\n" +
-	"\bagent_id\x18\x02 \x01(\tR\aagentId\x124\n" +
-	"\x16conversation_anchor_id\x18\x03 \x01(\tR\x14conversationAnchorId\x12.\n" +
-	"\x13originating_turn_id\x18\x04 \x01(\tR\x11originatingTurnId\x122\n" +
-	"\x15originating_stream_id\x18\x05 \x01(\tR\x13originatingStreamId\x12I\n" +
-	"\x0etrigger_family\x18\x06 \x01(\x0e2\".nimi.runtime.v1.HookTriggerFamilyR\rtriggerFamily\x12I\n" +
-	"\x0etrigger_detail\x18\a \x01(\v2\".nimi.runtime.v1.HookTriggerDetailR\rtriggerDetail\x123\n" +
-	"\x06effect\x18\b \x01(\x0e2\x1b.nimi.runtime.v1.HookEffectR\x06effect\x12L\n" +
-	"\x0fadmission_state\x18\t \x01(\x0e2#.nimi.runtime.v1.HookAdmissionStateR\x0eadmissionState\x129\n" +
-	"\n" +
-	"not_before\x18\n" +
-	" \x01(\v2\x1a.google.protobuf.TimestampR\tnotBefore\x129\n" +
-	"\n" +
-	"expires_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12\x16\n" +
-	"\x06reason\x18\f \x01(\tR\x06reason\x12%\n" +
-	"\x0epublic_purpose\x18\r \x01(\tR\rpublicPurpose\"\xf8\x01\n" +
-	"\x14HookExecutionOutcome\x123\n" +
-	"\x06intent\x18\x01 \x01(\v2\x1b.nimi.runtime.v1.HookIntentR\x06intent\x12;\n" +
-	"\vobserved_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"observedAt\x12<\n" +
-	"\vreason_code\x18\x03 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
-	"reasonCode\x12\x18\n" +
-	"\amessage\x18\x04 \x01(\tR\amessage\x12\x16\n" +
-	"\x06reason\x18\x05 \x01(\tR\x06reason\"\xb9\x01\n" +
-	"\x19AgentLifecycleEventDetail\x12N\n" +
-	"\x0fprevious_status\x18\x01 \x01(\x0e2%.nimi.runtime.v1.AgentLifecycleStatusR\x0epreviousStatus\x12L\n" +
-	"\x0ecurrent_status\x18\x02 \x01(\x0e2%.nimi.runtime.v1.AgentLifecycleStatusR\rcurrentStatus\"\xb5\x02\n" +
-	"\x14AgentHookEventDetail\x12;\n" +
-	"\x06family\x18\x01 \x01(\x0e2#.nimi.runtime.v1.HookAdmissionStateR\x06family\x123\n" +
-	"\x06intent\x18\x02 \x01(\v2\x1b.nimi.runtime.v1.HookIntentR\x06intent\x12;\n" +
-	"\vobserved_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\n" +
-	"observedAt\x12<\n" +
-	"\vreason_code\x18\x04 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
-	"reasonCode\x12\x18\n" +
-	"\amessage\x18\x05 \x01(\tR\amessage\x12\x16\n" +
-	"\x06reason\x18\x06 \x01(\tR\x06reason\"\xb6\x01\n" +
-	"\x16AgentBudgetEventDetail\x12)\n" +
-	"\x10budget_exhausted\x18\x01 \x01(\bR\x0fbudgetExhausted\x12)\n" +
-	"\x10remaining_tokens\x18\x02 \x01(\x03R\x0fremainingTokens\x12F\n" +
-	"\x11window_started_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x0fwindowStartedAt\"d\n" +
-	"\x16AgentPostureProjection\x12#\n" +
-	"\raction_family\x18\x01 \x01(\tR\factionFamily\x12%\n" +
-	"\x0einterrupt_mode\x18\x02 \x01(\tR\rinterruptMode\"\xeb\x06\n" +
-	"\x15AgentStateEventDetail\x12>\n" +
-	"\x06family\x18\x01 \x01(\x0e2&.nimi.runtime.v1.AgentStateEventFamilyR\x06family\x124\n" +
-	"\x16conversation_anchor_id\x18\x02 \x01(\tR\x14conversationAnchorId\x12.\n" +
-	"\x13originating_turn_id\x18\x03 \x01(\tR\x11originatingTurnId\x122\n" +
-	"\x15originating_stream_id\x18\x04 \x01(\tR\x13originatingStreamId\x12.\n" +
-	"\x13current_status_text\x18\n" +
-	" \x01(\tR\x11currentStatusText\x120\n" +
-	"\x14previous_status_text\x18\v \x01(\tR\x12previousStatusText\x127\n" +
-	"\x18has_previous_status_text\x18\f \x01(\bR\x15hasPreviousStatusText\x12\\\n" +
-	"\x17current_execution_state\x18\x14 \x01(\x0e2$.nimi.runtime.v1.AgentExecutionStateR\x15currentExecutionState\x12^\n" +
-	"\x18previous_execution_state\x18\x15 \x01(\x0e2$.nimi.runtime.v1.AgentExecutionStateR\x16previousExecutionState\x12'\n" +
-	"\x0fcurrent_emotion\x18\x1e \x01(\tR\x0ecurrentEmotion\x12)\n" +
-	"\x10previous_emotion\x18\x1f \x01(\tR\x0fpreviousEmotion\x12%\n" +
-	"\x0eemotion_source\x18  \x01(\tR\remotionSource\x12P\n" +
-	"\x0fcurrent_posture\x18( \x01(\v2'.nimi.runtime.v1.AgentPostureProjectionR\x0ecurrentPosture\x12R\n" +
-	"\x10previous_posture\x18) \x01(\v2'.nimi.runtime.v1.AgentPostureProjectionR\x0fpreviousPosture\"\xc4\t\n" +
+	"\bmutation\"\xc4\t\n" +
 	"\x19AgentProactiveEventDetail\x12B\n" +
 	"\x06family\x18\x01 \x01(\x0e2*.nimi.runtime.v1.AgentProactiveEventFamilyR\x06family\x12#\n" +
 	"\rprojection_id\x18\x02 \x01(\tR\fprojectionId\x12'\n" +
@@ -14318,25 +12830,7 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\x14last_delivered_event\x18\n" +
 	" \x01(\v2*.nimi.runtime.v1.AgentProactiveEventDetailR\x12lastDeliveredEvent\x12^\n" +
 	"\x15last_suppressed_event\x18\v \x01(\v2*.nimi.runtime.v1.AgentProactiveEventDetailR\x13lastSuppressedEvent\x12-\n" +
-	"\x12unsupported_fields\x18\f \x03(\tR\x11unsupportedFields\"\xa3\x06\n" +
-	"\n" +
-	"AgentEvent\x12>\n" +
-	"\n" +
-	"event_type\x18\x01 \x01(\x0e2\x1f.nimi.runtime.v1.AgentEventTypeR\teventType\x12\x1a\n" +
-	"\bsequence\x18\x02 \x01(\x04R\bsequence\x12\x19\n" +
-	"\bagent_id\x18\x03 \x01(\tR\aagentId\x128\n" +
-	"\ttimestamp\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12&\n" +
-	"\x0flocal_agent_ref\x18\x14 \x01(\tR\rlocalAgentRef\x12\"\n" +
-	"\rowner_user_id\x18\x15 \x01(\tR\vownerUserId\x12,\n" +
-	"\x12runtime_source_ref\x18\x16 \x01(\tR\x10runtimeSourceRef\x12J\n" +
-	"\tlifecycle\x18\n" +
-	" \x01(\v2*.nimi.runtime.v1.AgentLifecycleEventDetailH\x00R\tlifecycle\x12;\n" +
-	"\x04hook\x18\v \x01(\v2%.nimi.runtime.v1.AgentHookEventDetailH\x00R\x04hook\x12A\n" +
-	"\x06budget\x18\r \x01(\v2'.nimi.runtime.v1.AgentBudgetEventDetailH\x00R\x06budget\x12>\n" +
-	"\x05state\x18\x0f \x01(\v2&.nimi.runtime.v1.AgentStateEventDetailH\x00R\x05state\x12S\n" +
-	"\fpresentation\x18\x10 \x01(\v2-.nimi.runtime.v1.AgentPresentationEventDetailH\x00R\fpresentation\x12J\n" +
-	"\tproactive\x18\x12 \x01(\v2*.nimi.runtime.v1.AgentProactiveEventDetailH\x00R\tproactiveB\b\n" +
-	"\x06detailJ\x04\b\f\x10\rJ\x04\b\x0e\x10\x0fJ\x04\b\x11\x10\x12R\x06memoryR\vreplicationR\favatar_debug\"\x8a\x01\n" +
+	"\x12unsupported_fields\x18\f \x03(\tR\x11unsupportedFields\"\x8a\x01\n" +
 	"\x15TerminateAgentRequest\x12>\n" +
 	"\acontext\x18\x01 \x01(\v2$.nimi.runtime.v1.AgentRequestContextR\acontext\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x12\x16\n" +
@@ -14406,10 +12900,10 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"#SetAgentPresentationProfileResponse\x12C\n" +
 	"\aprofile\x18\x01 \x01(\v2).nimi.runtime.v1.AgentPresentationProfileR\aprofile\x12-\n" +
 	"\x12committed_revision\x18\x02 \x01(\x04R\x11committedRevision\x12T\n" +
-	"\x10previous_profile\x18\x03 \x01(\v2).nimi.runtime.v1.AgentPresentationProfileR\x0fpreviousProfile\"\x81\x01\n" +
+	"\x10previous_profile\x18\x03 \x01(\v2).nimi.runtime.v1.AgentPresentationProfileR\x0fpreviousProfile\"b\n" +
 	" GetAgentPresentationAssetRequest\x12\x1b\n" +
-	"\tasset_ref\x18\x03 \x01(\tR\bassetRef\x12!\n" +
-	"\fagent_handle\x18\x04 \x01(\tR\vagentHandleJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03R\acontextR\bagent_id\"\xc1\x02\n" +
+	"\tasset_ref\x18\x01 \x01(\tR\bassetRef\x12!\n" +
+	"\fagent_handle\x18\x02 \x01(\tR\vagentHandle\"\xc1\x02\n" +
 	"!GetAgentPresentationAssetResponse\x12\x1b\n" +
 	"\tasset_ref\x18\x01 \x01(\tR\bassetRef\x12?\n" +
 	"\x04role\x18\x02 \x01(\x0e2+.nimi.runtime.v1.AgentPresentationAssetRoleR\x04role\x12P\n" +
@@ -14514,7 +13008,7 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"#GetLocalAppAgentIntroductionRequest\x12!\n" +
 	"\fagent_handle\x18\x01 \x01(\tR\vagentHandle\"v\n" +
 	"$GetLocalAppAgentIntroductionResponse\x12N\n" +
-	"\fintroduction\x18\x01 \x01(\v2*.nimi.runtime.v1.LocalAppAgentIntroductionR\fintroduction\"\x80\x06\n" +
+	"\fintroduction\x18\x01 \x01(\v2*.nimi.runtime.v1.LocalAppAgentIntroductionR\fintroduction\"\x8c\x06\n" +
 	"\x19LocalAppAgentIntroduction\x12\"\n" +
 	"\n" +
 	"world_name\x18\x01 \x01(\tH\x00R\tworldName\x88\x01\x01\x12\x15\n" +
@@ -14522,8 +13016,8 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\x04role\x18\x03 \x01(\tH\x02R\x04role\x88\x01\x01\x12\x1f\n" +
 	"\bgreeting\x18\x04 \x01(\tH\x03R\bgreeting\x88\x01\x01\x123\n" +
 	"\x13reference_image_url\x18\x05 \x01(\tH\x04R\x11referenceImageUrl\x88\x01\x01\x12-\n" +
-	"\x10voice_sample_url\x18\x06 \x01(\tH\x05R\x0evoiceSampleUrl\x88\x01\x01\x12>\n" +
-	"\x19voice_sample_duration_sec\x18\a \x01(\x01H\x06R\x16voiceSampleDurationSec\x88\x01\x01\x12X\n" +
+	"\x10voice_sample_url\x18\x06 \x01(\tH\x05R\x0evoiceSampleUrl\x88\x01\x01\x12F\n" +
+	"\x1dvoice_sample_duration_seconds\x18\a \x01(\x01H\x06R\x1avoiceSampleDurationSeconds\x88\x01\x01\x12X\n" +
 	"\x0fquestion_topics\x18\b \x03(\v2/.nimi.runtime.v1.LocalAppAgentIntroductionTopicR\x0equestionTopics\x12/\n" +
 	"\x11voice_preview_url\x18\t \x01(\tH\aR\x0fvoicePreviewUrl\x88\x01\x01\x12>\n" +
 	"\x19voice_sample_content_hash\x18\n" +
@@ -14534,8 +13028,8 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\x05_roleB\v\n" +
 	"\t_greetingB\x16\n" +
 	"\x14_reference_image_urlB\x13\n" +
-	"\x11_voice_sample_urlB\x1c\n" +
-	"\x1a_voice_sample_duration_secB\x14\n" +
+	"\x11_voice_sample_urlB \n" +
+	"\x1e_voice_sample_duration_secondsB\x14\n" +
 	"\x12_voice_preview_urlB\x1c\n" +
 	"\x1a_voice_sample_content_hashB\x19\n" +
 	"\x17_voice_sample_mime_type\"}\n" +
@@ -14595,7 +13089,7 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"&LocalAppAgentManagerActionAvailability\x12J\n" +
 	"\x06action\x18\x01 \x01(\x0e22.nimi.runtime.v1.LocalAppAgentManagerProductActionR\x06action\x12R\n" +
 	"\x05state\x18\x02 \x01(\x0e2<.nimi.runtime.v1.LocalAppAgentManagerActionAvailabilityStateR\x05state\x12T\n" +
-	"\x06reason\x18\x03 \x01(\x0e2<.nimi.runtime.v1.LocalAppAgentManagerActionUnavailableReasonR\x06reason\"\xd9\x05\n" +
+	"\x06reason\x18\x03 \x01(\x0e2<.nimi.runtime.v1.LocalAppAgentManagerActionUnavailableReasonR\x06reason\"\xc6\x05\n" +
 	"\x1cLocalAppAgentManagerSnapshot\x12P\n" +
 	"\x10lifecycle_status\x18\x01 \x01(\x0e2%.nimi.runtime.v1.AgentLifecycleStatusR\x0flifecycleStatus\x12M\n" +
 	"\x0fexecution_state\x18\x02 \x01(\x0e2$.nimi.runtime.v1.AgentExecutionStateR\x0eexecutionState\x12\x1f\n" +
@@ -14606,8 +13100,7 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\acontext\x18\x06 \x01(\v26.nimi.runtime.v1.LocalAppAgentManagerContextProjectionR\acontext\x12h\n" +
 	"\x13action_availability\x18\a \x03(\v27.nimi.runtime.v1.LocalAppAgentManagerActionAvailabilityR\x12actionAvailability\x12n\n" +
 	"\x14conversation_context\x18\b \x01(\v2;.nimi.runtime.v1.LocalAppAgentConversationContextProjectionR\x13conversationContext\x12@\n" +
-	"\x04life\x18\t \x01(\v2,.nimi.runtime.v1.LocalAppAgentLifeProjectionR\x04lifeJ\x04\b\n" +
-	"\x10\vR\vcommitments\"\xa1\x01\n" +
+	"\x04life\x18\t \x01(\v2,.nimi.runtime.v1.LocalAppAgentLifeProjectionR\x04life\"\xa1\x01\n" +
 	"&GetLocalAppAgentManagerSnapshotRequest\x12!\n" +
 	"\fagent_handle\x18\x01 \x01(\tR\vagentHandle\x129\n" +
 	"\x16conversation_anchor_id\x18\x02 \x01(\tH\x00R\x14conversationAnchorId\x88\x01\x01B\x19\n" +
@@ -14619,16 +13112,16 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	" OpenLocalAppConversationResponse\x124\n" +
 	"\x16conversation_anchor_id\x18\x01 \x01(\tR\x14conversationAnchorId\x12)\n" +
 	"\x0eactive_turn_id\x18\x02 \x01(\tH\x00R\factiveTurnId\x88\x01\x01B\x11\n" +
-	"\x0f_active_turn_id\"\x96\x03\n" +
+	"\x0f_active_turn_id\"\xee\x02\n" +
 	"#SendLocalAppConversationTurnRequest\x12!\n" +
 	"\fagent_handle\x18\x01 \x01(\tR\vagentHandle\x124\n" +
 	"\x16conversation_anchor_id\x18\x02 \x01(\tR\x14conversationAnchorId\x12\x1d\n" +
 	"\n" +
 	"request_id\x18\x03 \x01(\tR\trequestId\x12D\n" +
-	"\x05parts\x18\x05 \x03(\v2..nimi.runtime.v1.LocalAppConversationInputPartR\x05parts\x12,\n" +
-	"\x10retry_of_turn_id\x18\a \x01(\tH\x00R\rretryOfTurnId\x88\x01\x01\x12F\n" +
-	"\x05quote\x18\t \x01(\v20.nimi.runtime.v1.LocalAppConversationQuoteIntentR\x05quoteB\x13\n" +
-	"\x11_retry_of_turn_idJ\x04\b\x04\x10\x05J\x04\b\x06\x10\aJ\x04\b\b\x10\tR\x04textR\x04workR\btimezone\"\x9f\x01\n" +
+	"\x05parts\x18\x04 \x03(\v2..nimi.runtime.v1.LocalAppConversationInputPartR\x05parts\x12,\n" +
+	"\x10retry_of_turn_id\x18\x05 \x01(\tH\x00R\rretryOfTurnId\x88\x01\x01\x12F\n" +
+	"\x05quote\x18\x06 \x01(\v20.nimi.runtime.v1.LocalAppConversationQuoteIntentR\x05quoteB\x13\n" +
+	"\x11_retry_of_turn_id\"\x9f\x01\n" +
 	"\x1fLocalAppConversationQuoteIntent\x12*\n" +
 	"\x11source_message_id\x18\x01 \x01(\tR\x0fsourceMessageId\x12\x16\n" +
 	"\x06format\x18\x02 \x01(\tR\x06format\x12\x1d\n" +
@@ -14731,15 +13224,15 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\fquote_format\x18\x05 \x01(\tH\x01R\vquoteFormat\x88\x01\x01\x12J\n" +
 	"\x06window\x18\x06 \x01(\v22.nimi.runtime.v1.LocalAppConversationMessageWindowR\x06windowB\r\n" +
 	"\v_quote_textB\x0f\n" +
-	"\r_quote_format\"\xcb\x02\n" +
+	"\r_quote_format\"\xbf\x02\n" +
 	"\x1bLocalAppConversationMessage\x12\x17\n" +
 	"\aturn_id\x18\x01 \x01(\tR\x06turnId\x12D\n" +
 	"\x04role\x18\x02 \x01(\x0e20.nimi.runtime.v1.LocalAppConversationMessageRoleR\x04role\x12\x1d\n" +
 	"\n" +
-	"message_id\x18\x04 \x01(\tR\tmessageId\x12F\n" +
-	"\x05parts\x18\x05 \x03(\v20.nimi.runtime.v1.LocalAppConversationMessagePartR\x05parts\x12\x18\n" +
-	"\apartial\x18\x06 \x01(\bR\apartial\x12@\n" +
-	"\x05quote\x18\a \x01(\v2*.nimi.runtime.v1.LocalAppConversationQuoteR\x05quoteJ\x04\b\x03\x10\x04R\x04text\"2\n" +
+	"message_id\x18\x03 \x01(\tR\tmessageId\x12F\n" +
+	"\x05parts\x18\x04 \x03(\v20.nimi.runtime.v1.LocalAppConversationMessagePartR\x05parts\x12\x18\n" +
+	"\apartial\x18\x05 \x01(\bR\apartial\x12@\n" +
+	"\x05quote\x18\x06 \x01(\v2*.nimi.runtime.v1.LocalAppConversationQuoteR\x05quote\"2\n" +
 	"\x1cLocalAppConversationTextPart\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\"\xe8\x01\n" +
 	" LocalAppConversationArtifactPart\x12\x1f\n" +
@@ -14753,7 +13246,7 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\x1fLocalAppConversationMessagePart\x12C\n" +
 	"\x04text\x18\x01 \x01(\v2-.nimi.runtime.v1.LocalAppConversationTextPartH\x00R\x04text\x12O\n" +
 	"\bartifact\x18\x02 \x01(\v21.nimi.runtime.v1.LocalAppConversationArtifactPartH\x00R\bartifactB\x06\n" +
-	"\x04part\"\xf4\x04\n" +
+	"\x04part\"\xdd\x04\n" +
 	"\x18LocalAppConversationTurn\x12\x17\n" +
 	"\aturn_id\x18\x01 \x01(\tR\x06turnId\x12G\n" +
 	"\x06status\x18\x02 \x01(\x0e2/.nimi.runtime.v1.LocalAppConversationTurnStatusR\x06status\x12D\n" +
@@ -14774,7 +13267,7 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\b_messageB\r\n" +
 	"\v_request_idB\x13\n" +
 	"\x11_retry_of_turn_idB\x10\n" +
-	"\x0e_input_turn_idJ\x04\b\f\x10\rR\x0fcontrol_outcome\"\xc0\x03\n" +
+	"\x0e_input_turn_id\"\xc0\x03\n" +
 	"\x1aLocalAppConversationAction\x12\x1b\n" +
 	"\taction_id\x18\x01 \x01(\tR\bactionId\x12\x17\n" +
 	"\aturn_id\x18\x02 \x01(\tR\x06turnId\x12/\n" +
@@ -14808,38 +13301,38 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\atask_id\x18\x01 \x01(\tR\x06taskId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\x12?\n" +
 	"\rscheduled_for\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\fscheduledFor\x12$\n" +
-	"\x0esource_turn_id\x18\x04 \x01(\tR\fsourceTurnId\"\xc9\x02\n" +
-	"\x19LocalAppConversationState\x120\n" +
-	"\x14free_contact_enabled\x18\x06 \x01(\bR\x12freeContactEnabled\x12-\n" +
-	"\x13max_follow_up_turns\x18\x03 \x01(\rR\x10maxFollowUpTurns\x12Y\n" +
-	"\x11pending_follow_up\x18\x04 \x01(\v2-.nimi.runtime.v1.LocalAppConversationFollowUpR\x0fpendingFollowUp\x12%\n" +
-	"\ftext_turn_id\x18\x05 \x01(\tH\x00R\n" +
-	"textTurnId\x88\x01\x01B\x0f\n" +
-	"\r_text_turn_idJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03R\x11follow_up_enabledR\x19follow_up_policy_revision\"\xca\x01\n" +
+	"\x0esource_turn_id\x18\x04 \x01(\tR\fsourceTurnId\"\x8f\x02\n" +
+	"\x19LocalAppConversationState\x12-\n" +
+	"\x13max_follow_up_turns\x18\x01 \x01(\rR\x10maxFollowUpTurns\x12Y\n" +
+	"\x11pending_follow_up\x18\x02 \x01(\v2-.nimi.runtime.v1.LocalAppConversationFollowUpR\x0fpendingFollowUp\x12%\n" +
+	"\ftext_turn_id\x18\x03 \x01(\tH\x00R\n" +
+	"textTurnId\x88\x01\x01\x120\n" +
+	"\x14free_contact_enabled\x18\x04 \x01(\bR\x12freeContactEnabledB\x0f\n" +
+	"\r_text_turn_id\"\xca\x01\n" +
 	")CancelLocalAppConversationFollowUpRequest\x12!\n" +
 	"\fagent_handle\x18\x01 \x01(\tR\vagentHandle\x124\n" +
 	"\x16conversation_anchor_id\x18\x02 \x01(\tR\x14conversationAnchorId\x12\x17\n" +
 	"\atask_id\x18\x03 \x01(\tR\x06taskId\x12+\n" +
 	"\x11expected_revision\x18\x04 \x01(\x04R\x10expectedRevision\"n\n" +
 	"*CancelLocalAppConversationFollowUpResponse\x12@\n" +
-	"\x05state\x18\x01 \x01(\v2*.nimi.runtime.v1.LocalAppConversationStateR\x05state\"\x98\x04\n" +
+	"\x05state\x18\x01 \x01(\v2*.nimi.runtime.v1.LocalAppConversationStateR\x05state\"\x82\x04\n" +
 	"\x1cLocalAppConversationSnapshot\x124\n" +
 	"\x16conversation_anchor_id\x18\x01 \x01(\tR\x14conversationAnchorId\x12H\n" +
-	"\bmessages\x18\x03 \x03(\v2,.nimi.runtime.v1.LocalAppConversationMessageR\bmessages\x12)\n" +
-	"\x10truncated_before\x18\x04 \x01(\bR\x0ftruncatedBefore\x12)\n" +
-	"\x10through_sequence\x18\x05 \x01(\x04R\x0fthroughSequence\x12?\n" +
-	"\x05turns\x18\x06 \x03(\v2).nimi.runtime.v1.LocalAppConversationTurnR\x05turns\x12E\n" +
-	"\aactions\x18\a \x03(\v2+.nimi.runtime.v1.LocalAppConversationActionR\aactions\x12B\n" +
-	"\x06voices\x18\b \x03(\v2*.nimi.runtime.v1.LocalAppConversationVoiceR\x06voices\x12@\n" +
-	"\x05state\x18\t \x01(\v2*.nimi.runtime.v1.LocalAppConversationStateR\x05stateJ\x04\b\x02\x10\x03R\x0eactive_turn_id\"t\n" +
+	"\bmessages\x18\x02 \x03(\v2,.nimi.runtime.v1.LocalAppConversationMessageR\bmessages\x12)\n" +
+	"\x10truncated_before\x18\x03 \x01(\bR\x0ftruncatedBefore\x12)\n" +
+	"\x10through_sequence\x18\x04 \x01(\x04R\x0fthroughSequence\x12?\n" +
+	"\x05turns\x18\x05 \x03(\v2).nimi.runtime.v1.LocalAppConversationTurnR\x05turns\x12E\n" +
+	"\aactions\x18\x06 \x03(\v2+.nimi.runtime.v1.LocalAppConversationActionR\aactions\x12B\n" +
+	"\x06voices\x18\a \x03(\v2*.nimi.runtime.v1.LocalAppConversationVoiceR\x06voices\x12@\n" +
+	"\x05state\x18\b \x01(\v2*.nimi.runtime.v1.LocalAppConversationStateR\x05state\"t\n" +
 	"'GetLocalAppConversationSnapshotResponse\x12I\n" +
-	"\bsnapshot\x18\x01 \x01(\v2-.nimi.runtime.v1.LocalAppConversationSnapshotR\bsnapshot\"\x8c\x01\n" +
+	"\bsnapshot\x18\x01 \x01(\v2-.nimi.runtime.v1.LocalAppConversationSnapshotR\bsnapshot\"\x86\x01\n" +
 	" LocalAppConversationTurnAccepted\x12\x17\n" +
 	"\aturn_id\x18\x01 \x01(\tR\x06turnId\x12\"\n" +
 	"\n" +
-	"request_id\x18\x03 \x01(\tH\x00R\trequestId\x88\x01\x01\x12\x16\n" +
-	"\x06origin\x18\x04 \x01(\tR\x06originB\r\n" +
-	"\v_request_idJ\x04\b\x02\x10\x03\":\n" +
+	"request_id\x18\x02 \x01(\tH\x00R\trequestId\x88\x01\x01\x12\x16\n" +
+	"\x06origin\x18\x03 \x01(\tR\x06originB\r\n" +
+	"\v_request_id\":\n" +
 	"\x1fLocalAppConversationTurnStarted\x12\x17\n" +
 	"\aturn_id\x18\x01 \x01(\tR\x06turnId\"N\n" +
 	"\x1dLocalAppConversationTextDelta\x12\x17\n" +
@@ -14847,10 +13340,9 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\x05delta\x18\x02 \x01(\tR\x05delta\"\x89\x01\n" +
 	"#LocalAppConversationReasoningStatus\x12\x17\n" +
 	"\aturn_id\x18\x01 \x01(\tR\x06turnId\x12I\n" +
-	"\x05state\x18\x02 \x01(\x0e23.nimi.runtime.v1.LocalAppConversationReasoningStateR\x05state\"\x9b\x01\n" +
+	"\x05state\x18\x02 \x01(\x0e23.nimi.runtime.v1.LocalAppConversationReasoningStateR\x05state\"n\n" +
 	"$LocalAppConversationMessageCommitted\x12F\n" +
-	"\amessage\x18\x04 \x01(\v2,.nimi.runtime.v1.LocalAppConversationMessageR\amessageJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04R\aturn_idR\n" +
-	"message_idR\x04text\"\xe5\x01\n" +
+	"\amessage\x18\x01 \x01(\v2,.nimi.runtime.v1.LocalAppConversationMessageR\amessage\"\xce\x01\n" +
 	"!LocalAppConversationTurnCompleted\x12\x17\n" +
 	"\aturn_id\x18\x01 \x01(\tR\x06turnId\x12'\n" +
 	"\x0fterminal_reason\x18\x02 \x01(\tR\x0eterminalReason\x12<\n" +
@@ -14858,17 +13350,17 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"reasonCode\x12\x1d\n" +
 	"\amessage\x18\x04 \x01(\tH\x00R\amessage\x88\x01\x01B\n" +
 	"\n" +
-	"\b_messageJ\x04\b\x05\x10\x06R\x0fcontrol_outcome\"\x9c\x01\n" +
+	"\b_message\"\x85\x01\n" +
 	"\x1eLocalAppConversationTurnFailed\x12\x17\n" +
 	"\aturn_id\x18\x01 \x01(\tR\x06turnId\x12\x1f\n" +
 	"\vreason_code\x18\x02 \x01(\tR\n" +
 	"reasonCode\x12\x1d\n" +
 	"\amessage\x18\x03 \x01(\tH\x00R\amessage\x88\x01\x01B\n" +
 	"\n" +
-	"\b_messageJ\x04\b\x04\x10\x05R\x0fcontrol_outcome\"m\n" +
+	"\b_message\"V\n" +
 	"#LocalAppConversationTurnInterrupted\x12\x17\n" +
 	"\aturn_id\x18\x01 \x01(\tR\x06turnId\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reasonJ\x04\b\x03\x10\x04R\x0fcontrol_outcome\"f\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"f\n" +
 	"\x1fLocalAppConversationActionEvent\x12C\n" +
 	"\x06action\x18\x01 \x01(\v2+.nimi.runtime.v1.LocalAppConversationActionR\x06action\"\xdf\x01\n" +
 	"!LocalAppConversationArtifactReady\x12\x17\n" +
@@ -14901,34 +13393,34 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"\vreason_code\x18\a \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
 	"reasonCodeB\v\n" +
 	"\t_progressB\t\n" +
-	"\a_result\"\xc5\r\n" +
+	"\a_result\"\xbf\r\n" +
 	"\x19LocalAppConversationEvent\x124\n" +
 	"\x16conversation_anchor_id\x18\x01 \x01(\tR\x14conversationAnchorId\x12\x1a\n" +
 	"\bsequence\x18\x02 \x01(\x04R\bsequence\x12X\n" +
-	"\rturn_accepted\x18\n" +
-	" \x01(\v21.nimi.runtime.v1.LocalAppConversationTurnAcceptedH\x00R\fturnAccepted\x12U\n" +
-	"\fturn_started\x18\v \x01(\v20.nimi.runtime.v1.LocalAppConversationTurnStartedH\x00R\vturnStarted\x12d\n" +
-	"\x11message_committed\x18\r \x01(\v25.nimi.runtime.v1.LocalAppConversationMessageCommittedH\x00R\x10messageCommitted\x12[\n" +
-	"\x0eturn_completed\x18\x0e \x01(\v22.nimi.runtime.v1.LocalAppConversationTurnCompletedH\x00R\rturnCompleted\x12R\n" +
-	"\vturn_failed\x18\x0f \x01(\v2/.nimi.runtime.v1.LocalAppConversationTurnFailedH\x00R\n" +
+	"\rturn_accepted\x18\x03 \x01(\v21.nimi.runtime.v1.LocalAppConversationTurnAcceptedH\x00R\fturnAccepted\x12U\n" +
+	"\fturn_started\x18\x04 \x01(\v20.nimi.runtime.v1.LocalAppConversationTurnStartedH\x00R\vturnStarted\x12d\n" +
+	"\x11message_committed\x18\x05 \x01(\v25.nimi.runtime.v1.LocalAppConversationMessageCommittedH\x00R\x10messageCommitted\x12[\n" +
+	"\x0eturn_completed\x18\x06 \x01(\v22.nimi.runtime.v1.LocalAppConversationTurnCompletedH\x00R\rturnCompleted\x12R\n" +
+	"\vturn_failed\x18\a \x01(\v2/.nimi.runtime.v1.LocalAppConversationTurnFailedH\x00R\n" +
 	"turnFailed\x12a\n" +
-	"\x10turn_interrupted\x18\x10 \x01(\v24.nimi.runtime.v1.LocalAppConversationTurnInterruptedH\x00R\x0fturnInterrupted\x12Y\n" +
-	"\x0eaction_planned\x18\x11 \x01(\v20.nimi.runtime.v1.LocalAppConversationActionEventH\x00R\ractionPlanned\x12Y\n" +
-	"\x0eaction_started\x18\x12 \x01(\v20.nimi.runtime.v1.LocalAppConversationActionEventH\x00R\ractionStarted\x12[\n" +
-	"\x0eartifact_ready\x18\x13 \x01(\v22.nimi.runtime.v1.LocalAppConversationArtifactReadyH\x00R\rartifactReady\x12]\n" +
-	"\x10action_completed\x18\x14 \x01(\v20.nimi.runtime.v1.LocalAppConversationActionEventH\x00R\x0factionCompleted\x12W\n" +
-	"\raction_failed\x18\x15 \x01(\v20.nimi.runtime.v1.LocalAppConversationActionEventH\x00R\factionFailed\x12R\n" +
-	"\vvoice_ready\x18\x16 \x01(\v2/.nimi.runtime.v1.LocalAppConversationVoiceEventH\x00R\n" +
+	"\x10turn_interrupted\x18\b \x01(\v24.nimi.runtime.v1.LocalAppConversationTurnInterruptedH\x00R\x0fturnInterrupted\x12Y\n" +
+	"\x0eaction_planned\x18\t \x01(\v20.nimi.runtime.v1.LocalAppConversationActionEventH\x00R\ractionPlanned\x12Y\n" +
+	"\x0eaction_started\x18\n" +
+	" \x01(\v20.nimi.runtime.v1.LocalAppConversationActionEventH\x00R\ractionStarted\x12[\n" +
+	"\x0eartifact_ready\x18\v \x01(\v22.nimi.runtime.v1.LocalAppConversationArtifactReadyH\x00R\rartifactReady\x12]\n" +
+	"\x10action_completed\x18\f \x01(\v20.nimi.runtime.v1.LocalAppConversationActionEventH\x00R\x0factionCompleted\x12W\n" +
+	"\raction_failed\x18\r \x01(\v20.nimi.runtime.v1.LocalAppConversationActionEventH\x00R\factionFailed\x12R\n" +
+	"\vvoice_ready\x18\x0e \x01(\v2/.nimi.runtime.v1.LocalAppConversationVoiceEventH\x00R\n" +
 	"voiceReady\x12T\n" +
-	"\fvoice_failed\x18\x17 \x01(\v2/.nimi.runtime.v1.LocalAppConversationVoiceEventH\x00R\vvoiceFailed\x12O\n" +
+	"\fvoice_failed\x18\x0f \x01(\v2/.nimi.runtime.v1.LocalAppConversationVoiceEventH\x00R\vvoiceFailed\x12O\n" +
 	"\n" +
-	"text_delta\x18\x18 \x01(\v2..nimi.runtime.v1.LocalAppConversationTextDeltaH\x00R\ttextDelta\x12a\n" +
-	"\x10reasoning_status\x18\x19 \x01(\v24.nimi.runtime.v1.LocalAppConversationReasoningStatusH\x00R\x0freasoningStatus\x12R\n" +
-	"\vlive_action\x18\x1a \x01(\v2/.nimi.runtime.v1.LocalAppConversationLiveActionH\x00R\n" +
+	"text_delta\x18\x10 \x01(\v2..nimi.runtime.v1.LocalAppConversationTextDeltaH\x00R\ttextDelta\x12a\n" +
+	"\x10reasoning_status\x18\x11 \x01(\v24.nimi.runtime.v1.LocalAppConversationReasoningStatusH\x00R\x0freasoningStatus\x12R\n" +
+	"\vlive_action\x18\x12 \x01(\v2/.nimi.runtime.v1.LocalAppConversationLiveActionH\x00R\n" +
 	"liveAction\x12L\n" +
-	"\tlive_tool\x18\x1b \x01(\v2-.nimi.runtime.v1.LocalAppConversationLiveToolH\x00R\bliveTool\x12Q\n" +
-	"\rstate_changed\x18\x1c \x01(\v2*.nimi.runtime.v1.LocalAppConversationStateH\x00R\fstateChangedB\a\n" +
-	"\x05eventJ\x04\b\f\x10\r\"\xb7\x01\n" +
+	"\tlive_tool\x18\x13 \x01(\v2-.nimi.runtime.v1.LocalAppConversationLiveToolH\x00R\bliveTool\x12Q\n" +
+	"\rstate_changed\x18\x14 \x01(\v2*.nimi.runtime.v1.LocalAppConversationStateH\x00R\fstateChangedB\a\n" +
+	"\x05event\"\xb7\x01\n" +
 	"$GetConversationAnchorSnapshotRequest\x12>\n" +
 	"\acontext\x18\x01 \x01(\v2$.nimi.runtime.v1.AgentRequestContextR\acontext\x12\x19\n" +
 	"\bagent_id\x18\x02 \x01(\tR\aagentId\x124\n" +
@@ -15194,43 +13686,7 @@ const file_runtime_v1_agent_service_proto_rawDesc = "" +
 	"!AGENT_EXECUTION_STATE_CHAT_ACTIVE\x10\x02\x12&\n" +
 	"\"AGENT_EXECUTION_STATE_LIFE_PENDING\x10\x03\x12&\n" +
 	"\"AGENT_EXECUTION_STATE_LIFE_RUNNING\x10\x04\x12#\n" +
-	"\x1fAGENT_EXECUTION_STATE_SUSPENDED\x10\x05*h\n" +
-	"\x0eAgentTrackType\x12 \n" +
-	"\x1cAGENT_TRACK_TYPE_UNSPECIFIED\x10\x00\x12\x19\n" +
-	"\x15AGENT_TRACK_TYPE_CHAT\x10\x01\x12\x19\n" +
-	"\x15AGENT_TRACK_TYPE_LIFE\x10\x02*u\n" +
-	"\x11HookTriggerFamily\x12#\n" +
-	"\x1fHOOK_TRIGGER_FAMILY_UNSPECIFIED\x10\x00\x12\x1c\n" +
-	"\x18HOOK_TRIGGER_FAMILY_TIME\x10\x01\x12\x1d\n" +
-	"\x19HOOK_TRIGGER_FAMILY_EVENT\x10\x02*I\n" +
-	"\n" +
-	"HookEffect\x12\x1b\n" +
-	"\x17HOOK_EFFECT_UNSPECIFIED\x10\x00\x12\x1e\n" +
-	"\x1aHOOK_EFFECT_FOLLOW_UP_TURN\x10\x01*\xd2\x02\n" +
-	"\x12HookAdmissionState\x12$\n" +
-	" HOOK_ADMISSION_STATE_UNSPECIFIED\x10\x00\x12!\n" +
-	"\x1dHOOK_ADMISSION_STATE_PROPOSED\x10\x01\x12 \n" +
-	"\x1cHOOK_ADMISSION_STATE_PENDING\x10\x02\x12!\n" +
-	"\x1dHOOK_ADMISSION_STATE_REJECTED\x10\x03\x12 \n" +
-	"\x1cHOOK_ADMISSION_STATE_RUNNING\x10\x04\x12\"\n" +
-	"\x1eHOOK_ADMISSION_STATE_COMPLETED\x10\x05\x12\x1f\n" +
-	"\x1bHOOK_ADMISSION_STATE_FAILED\x10\x06\x12!\n" +
-	"\x1dHOOK_ADMISSION_STATE_CANCELED\x10\a\x12$\n" +
-	" HOOK_ADMISSION_STATE_RESCHEDULED\x10\b*\xd1\x02\n" +
-	"\x0eAgentEventType\x12 \n" +
-	"\x1cAGENT_EVENT_TYPE_UNSPECIFIED\x10\x00\x12\x1e\n" +
-	"\x1aAGENT_EVENT_TYPE_LIFECYCLE\x10\x01\x12\x19\n" +
-	"\x15AGENT_EVENT_TYPE_HOOK\x10\x02\x12\x1b\n" +
-	"\x17AGENT_EVENT_TYPE_BUDGET\x10\x04\x12\x1a\n" +
-	"\x16AGENT_EVENT_TYPE_STATE\x10\x06\x12!\n" +
-	"\x1dAGENT_EVENT_TYPE_PRESENTATION\x10\a\x12\x1e\n" +
-	"\x1aAGENT_EVENT_TYPE_PROACTIVE\x10\t\"\x04\b\x03\x10\x03\"\x04\b\x05\x10\x05\"\x04\b\b\x10\b*\x17AGENT_EVENT_TYPE_MEMORY*\x1cAGENT_EVENT_TYPE_REPLICATION*\x1dAGENT_EVENT_TYPE_AVATAR_DEBUG*\x85\x02\n" +
-	"\x15AgentStateEventFamily\x12(\n" +
-	"$AGENT_STATE_EVENT_FAMILY_UNSPECIFIED\x10\x00\x120\n" +
-	",AGENT_STATE_EVENT_FAMILY_STATUS_TEXT_CHANGED\x10\x01\x124\n" +
-	"0AGENT_STATE_EVENT_FAMILY_EXECUTION_STATE_CHANGED\x10\x02\x12,\n" +
-	"(AGENT_STATE_EVENT_FAMILY_EMOTION_CHANGED\x10\x03\x12,\n" +
-	"(AGENT_STATE_EVENT_FAMILY_POSTURE_CHANGED\x10\x04*\xce\x01\n" +
+	"\x1fAGENT_EXECUTION_STATE_SUSPENDED\x10\x05*\xce\x01\n" +
 	"\x19AgentProactiveEventFamily\x12,\n" +
 	"(AGENT_PROACTIVE_EVENT_FAMILY_UNSPECIFIED\x10\x00\x12*\n" +
 	"&AGENT_PROACTIVE_EVENT_FAMILY_SUGGESTED\x10\x01\x12*\n" +
@@ -15459,784 +13915,731 @@ func file_runtime_v1_agent_service_proto_rawDescGZIP() []byte {
 	return file_runtime_v1_agent_service_proto_rawDescData
 }
 
-var file_runtime_v1_agent_service_proto_enumTypes = make([]protoimpl.EnumInfo, 30)
-var file_runtime_v1_agent_service_proto_msgTypes = make([]protoimpl.MessageInfo, 175)
+var file_runtime_v1_agent_service_proto_enumTypes = make([]protoimpl.EnumInfo, 24)
+var file_runtime_v1_agent_service_proto_msgTypes = make([]protoimpl.MessageInfo, 163)
 var file_runtime_v1_agent_service_proto_goTypes = []any{
 	(AgentLifecycleStatus)(0),                                   // 0: nimi.runtime.v1.AgentLifecycleStatus
 	(AgentExecutionState)(0),                                    // 1: nimi.runtime.v1.AgentExecutionState
-	(AgentTrackType)(0),                                         // 2: nimi.runtime.v1.AgentTrackType
-	(HookTriggerFamily)(0),                                      // 3: nimi.runtime.v1.HookTriggerFamily
-	(HookEffect)(0),                                             // 4: nimi.runtime.v1.HookEffect
-	(HookAdmissionState)(0),                                     // 5: nimi.runtime.v1.HookAdmissionState
-	(AgentEventType)(0),                                         // 6: nimi.runtime.v1.AgentEventType
-	(AgentStateEventFamily)(0),                                  // 7: nimi.runtime.v1.AgentStateEventFamily
-	(AgentProactiveEventFamily)(0),                              // 8: nimi.runtime.v1.AgentProactiveEventFamily
-	(AgentProactiveTriggerSource)(0),                            // 9: nimi.runtime.v1.AgentProactiveTriggerSource
-	(AgentProactiveEffectClass)(0),                              // 10: nimi.runtime.v1.AgentProactiveEffectClass
-	(AgentProactiveDeliveryChannel)(0),                          // 11: nimi.runtime.v1.AgentProactiveDeliveryChannel
-	(AgentProactiveOptInState)(0),                               // 12: nimi.runtime.v1.AgentProactiveOptInState
-	(AgentProactiveQuietHoursState)(0),                          // 13: nimi.runtime.v1.AgentProactiveQuietHoursState
-	(AgentProactiveFrequencyCapState)(0),                        // 14: nimi.runtime.v1.AgentProactiveFrequencyCapState
-	(AgentProactiveSuppressionReason)(0),                        // 15: nimi.runtime.v1.AgentProactiveSuppressionReason
-	(AgentAutonomyMode)(0),                                      // 16: nimi.runtime.v1.AgentAutonomyMode
-	(ConversationAnchorStatus)(0),                               // 17: nimi.runtime.v1.ConversationAnchorStatus
-	(LocalAppAgentIntroductionTopicKind)(0),                     // 18: nimi.runtime.v1.LocalAppAgentIntroductionTopicKind
-	(LocalAppAgentManagerProductAction)(0),                      // 19: nimi.runtime.v1.LocalAppAgentManagerProductAction
-	(LocalAppAgentManagerActionAvailabilityState)(0),            // 20: nimi.runtime.v1.LocalAppAgentManagerActionAvailabilityState
-	(LocalAppAgentManagerActionUnavailableReason)(0),            // 21: nimi.runtime.v1.LocalAppAgentManagerActionUnavailableReason
-	(LocalAppConversationMessageRole)(0),                        // 22: nimi.runtime.v1.LocalAppConversationMessageRole
-	(LocalAppConversationMediaKind)(0),                          // 23: nimi.runtime.v1.LocalAppConversationMediaKind
-	(LocalAppConversationTurnStatus)(0),                         // 24: nimi.runtime.v1.LocalAppConversationTurnStatus
-	(LocalAppConversationTurnPhase)(0),                          // 25: nimi.runtime.v1.LocalAppConversationTurnPhase
-	(LocalAppConversationActionStatus)(0),                       // 26: nimi.runtime.v1.LocalAppConversationActionStatus
-	(LocalAppConversationVoiceState)(0),                         // 27: nimi.runtime.v1.LocalAppConversationVoiceState
-	(LocalAppConversationReasoningState)(0),                     // 28: nimi.runtime.v1.LocalAppConversationReasoningState
-	(LocalAppConversationLiveChildLifecycle)(0),                 // 29: nimi.runtime.v1.LocalAppConversationLiveChildLifecycle
-	(*AgentAutonomyConfig)(nil),                                 // 30: nimi.runtime.v1.AgentAutonomyConfig
-	(*AgentAutonomyState)(nil),                                  // 31: nimi.runtime.v1.AgentAutonomyState
-	(*LocalAgentRecord)(nil),                                    // 32: nimi.runtime.v1.LocalAgentRecord
-	(*AgentStateProjection)(nil),                                // 33: nimi.runtime.v1.AgentStateProjection
-	(*AgentStateSetStatusText)(nil),                             // 34: nimi.runtime.v1.AgentStateSetStatusText
-	(*AgentStateSetWorldContext)(nil),                           // 35: nimi.runtime.v1.AgentStateSetWorldContext
-	(*AgentStateClearWorldContext)(nil),                         // 36: nimi.runtime.v1.AgentStateClearWorldContext
-	(*AgentStateSetDyadicContext)(nil),                          // 37: nimi.runtime.v1.AgentStateSetDyadicContext
-	(*AgentStateClearDyadicContext)(nil),                        // 38: nimi.runtime.v1.AgentStateClearDyadicContext
-	(*AgentStatePutAttribute)(nil),                              // 39: nimi.runtime.v1.AgentStatePutAttribute
-	(*AgentStateRemoveAttribute)(nil),                           // 40: nimi.runtime.v1.AgentStateRemoveAttribute
-	(*AgentStateMutation)(nil),                                  // 41: nimi.runtime.v1.AgentStateMutation
-	(*HookTriggerTimeDetail)(nil),                               // 42: nimi.runtime.v1.HookTriggerTimeDetail
-	(*HookTriggerEventUserIdleDetail)(nil),                      // 43: nimi.runtime.v1.HookTriggerEventUserIdleDetail
-	(*HookTriggerEventChatEndedDetail)(nil),                     // 44: nimi.runtime.v1.HookTriggerEventChatEndedDetail
-	(*HookTriggerDetail)(nil),                                   // 45: nimi.runtime.v1.HookTriggerDetail
-	(*HookIntent)(nil),                                          // 46: nimi.runtime.v1.HookIntent
-	(*HookExecutionOutcome)(nil),                                // 47: nimi.runtime.v1.HookExecutionOutcome
-	(*AgentLifecycleEventDetail)(nil),                           // 48: nimi.runtime.v1.AgentLifecycleEventDetail
-	(*AgentHookEventDetail)(nil),                                // 49: nimi.runtime.v1.AgentHookEventDetail
-	(*AgentBudgetEventDetail)(nil),                              // 50: nimi.runtime.v1.AgentBudgetEventDetail
-	(*AgentPostureProjection)(nil),                              // 51: nimi.runtime.v1.AgentPostureProjection
-	(*AgentStateEventDetail)(nil),                               // 52: nimi.runtime.v1.AgentStateEventDetail
-	(*AgentProactiveEventDetail)(nil),                           // 53: nimi.runtime.v1.AgentProactiveEventDetail
-	(*AgentProactiveInterruptibilityProjection)(nil),            // 54: nimi.runtime.v1.AgentProactiveInterruptibilityProjection
-	(*AgentEvent)(nil),                                          // 55: nimi.runtime.v1.AgentEvent
-	(*TerminateAgentRequest)(nil),                               // 56: nimi.runtime.v1.TerminateAgentRequest
-	(*TerminateAgentResponse)(nil),                              // 57: nimi.runtime.v1.TerminateAgentResponse
-	(*GetAgentRequest)(nil),                                     // 58: nimi.runtime.v1.GetAgentRequest
-	(*GetAgentResponse)(nil),                                    // 59: nimi.runtime.v1.GetAgentResponse
-	(*ListAgentsRequest)(nil),                                   // 60: nimi.runtime.v1.ListAgentsRequest
-	(*ListAgentsResponse)(nil),                                  // 61: nimi.runtime.v1.ListAgentsResponse
-	(*GetAgentStateRequest)(nil),                                // 62: nimi.runtime.v1.GetAgentStateRequest
-	(*GetAgentStateResponse)(nil),                               // 63: nimi.runtime.v1.GetAgentStateResponse
-	(*UpdateAgentStateRequest)(nil),                             // 64: nimi.runtime.v1.UpdateAgentStateRequest
-	(*UpdateAgentStateResponse)(nil),                            // 65: nimi.runtime.v1.UpdateAgentStateResponse
-	(*EnableAutonomyRequest)(nil),                               // 66: nimi.runtime.v1.EnableAutonomyRequest
-	(*EnableAutonomyResponse)(nil),                              // 67: nimi.runtime.v1.EnableAutonomyResponse
-	(*DisableAutonomyRequest)(nil),                              // 68: nimi.runtime.v1.DisableAutonomyRequest
-	(*DisableAutonomyResponse)(nil),                             // 69: nimi.runtime.v1.DisableAutonomyResponse
-	(*SetAutonomyConfigRequest)(nil),                            // 70: nimi.runtime.v1.SetAutonomyConfigRequest
-	(*SetAutonomyConfigResponse)(nil),                           // 71: nimi.runtime.v1.SetAutonomyConfigResponse
-	(*SetAgentPresentationProfileRequest)(nil),                  // 72: nimi.runtime.v1.SetAgentPresentationProfileRequest
-	(*SetAgentPresentationProfileResponse)(nil),                 // 73: nimi.runtime.v1.SetAgentPresentationProfileResponse
-	(*GetAgentPresentationAssetRequest)(nil),                    // 74: nimi.runtime.v1.GetAgentPresentationAssetRequest
-	(*GetAgentPresentationAssetResponse)(nil),                   // 75: nimi.runtime.v1.GetAgentPresentationAssetResponse
-	(*TranscribeAgentVoiceInputRequest)(nil),                    // 76: nimi.runtime.v1.TranscribeAgentVoiceInputRequest
-	(*TranscribeAgentVoiceInputResponse)(nil),                   // 77: nimi.runtime.v1.TranscribeAgentVoiceInputResponse
-	(*ConversationAnchor)(nil),                                  // 78: nimi.runtime.v1.ConversationAnchor
-	(*ConversationAnchorSnapshot)(nil),                          // 79: nimi.runtime.v1.ConversationAnchorSnapshot
-	(*OpenConversationAnchorRequest)(nil),                       // 80: nimi.runtime.v1.OpenConversationAnchorRequest
-	(*OpenConversationAnchorResponse)(nil),                      // 81: nimi.runtime.v1.OpenConversationAnchorResponse
-	(*LocalAppAgentReference)(nil),                              // 82: nimi.runtime.v1.LocalAppAgentReference
-	(*ListLocalAppAgentReferencesRequest)(nil),                  // 83: nimi.runtime.v1.ListLocalAppAgentReferencesRequest
-	(*ListLocalAppAgentReferencesResponse)(nil),                 // 84: nimi.runtime.v1.ListLocalAppAgentReferencesResponse
-	(*LocalAppCharacterSource)(nil),                             // 85: nimi.runtime.v1.LocalAppCharacterSource
-	(*ListLocalAppCharacterSourcesRequest)(nil),                 // 86: nimi.runtime.v1.ListLocalAppCharacterSourcesRequest
-	(*ListLocalAppCharacterSourcesResponse)(nil),                // 87: nimi.runtime.v1.ListLocalAppCharacterSourcesResponse
-	(*ConnectLocalAppCharacterSourceRequest)(nil),               // 88: nimi.runtime.v1.ConnectLocalAppCharacterSourceRequest
-	(*ConnectLocalAppCharacterSourceResponse)(nil),              // 89: nimi.runtime.v1.ConnectLocalAppCharacterSourceResponse
-	(*GetLocalAppAgentIntroductionRequest)(nil),                 // 90: nimi.runtime.v1.GetLocalAppAgentIntroductionRequest
-	(*GetLocalAppAgentIntroductionResponse)(nil),                // 91: nimi.runtime.v1.GetLocalAppAgentIntroductionResponse
-	(*LocalAppAgentIntroduction)(nil),                           // 92: nimi.runtime.v1.LocalAppAgentIntroduction
-	(*LocalAppAgentIntroductionTopic)(nil),                      // 93: nimi.runtime.v1.LocalAppAgentIntroductionTopic
-	(*ResolveDesktopAgentReferenceRequest)(nil),                 // 94: nimi.runtime.v1.ResolveDesktopAgentReferenceRequest
-	(*ResolveDesktopAgentReferenceResponse)(nil),                // 95: nimi.runtime.v1.ResolveDesktopAgentReferenceResponse
-	(*ResolveLocalAppAvatarHostTargetRequest)(nil),              // 96: nimi.runtime.v1.ResolveLocalAppAvatarHostTargetRequest
-	(*ResolveLocalAppAvatarHostTargetResponse)(nil),             // 97: nimi.runtime.v1.ResolveLocalAppAvatarHostTargetResponse
-	(*RevalidateLocalAppAvatarHostTargetRequest)(nil),           // 98: nimi.runtime.v1.RevalidateLocalAppAvatarHostTargetRequest
-	(*RevalidateLocalAppAvatarHostTargetResponse)(nil),          // 99: nimi.runtime.v1.RevalidateLocalAppAvatarHostTargetResponse
-	(*LocalAppAgentManagerSourceProjection)(nil),                // 100: nimi.runtime.v1.LocalAppAgentManagerSourceProjection
-	(*LocalAppAgentManagerContextProjection)(nil),               // 101: nimi.runtime.v1.LocalAppAgentManagerContextProjection
-	(*LocalAppAgentManagerActionAvailability)(nil),              // 102: nimi.runtime.v1.LocalAppAgentManagerActionAvailability
-	(*LocalAppAgentManagerSnapshot)(nil),                        // 103: nimi.runtime.v1.LocalAppAgentManagerSnapshot
-	(*GetLocalAppAgentManagerSnapshotRequest)(nil),              // 104: nimi.runtime.v1.GetLocalAppAgentManagerSnapshotRequest
-	(*GetLocalAppAgentManagerSnapshotResponse)(nil),             // 105: nimi.runtime.v1.GetLocalAppAgentManagerSnapshotResponse
-	(*OpenLocalAppConversationRequest)(nil),                     // 106: nimi.runtime.v1.OpenLocalAppConversationRequest
-	(*OpenLocalAppConversationResponse)(nil),                    // 107: nimi.runtime.v1.OpenLocalAppConversationResponse
-	(*SendLocalAppConversationTurnRequest)(nil),                 // 108: nimi.runtime.v1.SendLocalAppConversationTurnRequest
-	(*LocalAppConversationQuoteIntent)(nil),                     // 109: nimi.runtime.v1.LocalAppConversationQuoteIntent
-	(*LocalAppConversationQuote)(nil),                           // 110: nimi.runtime.v1.LocalAppConversationQuote
-	(*SendLocalAppConversationTurnResponse)(nil),                // 111: nimi.runtime.v1.SendLocalAppConversationTurnResponse
-	(*LocalAppConversationInputArtifactRef)(nil),                // 112: nimi.runtime.v1.LocalAppConversationInputArtifactRef
-	(*LocalAppConversationInputPart)(nil),                       // 113: nimi.runtime.v1.LocalAppConversationInputPart
-	(*UploadLocalAppConversationAttachmentRequest)(nil),         // 114: nimi.runtime.v1.UploadLocalAppConversationAttachmentRequest
-	(*UploadLocalAppConversationAttachmentResponse)(nil),        // 115: nimi.runtime.v1.UploadLocalAppConversationAttachmentResponse
-	(*ReadLocalAppConversationArtifactRequest)(nil),             // 116: nimi.runtime.v1.ReadLocalAppConversationArtifactRequest
-	(*ReadLocalAppConversationArtifactResponse)(nil),            // 117: nimi.runtime.v1.ReadLocalAppConversationArtifactResponse
-	(*TranscribeLocalAppConversationVoiceRequest)(nil),          // 118: nimi.runtime.v1.TranscribeLocalAppConversationVoiceRequest
-	(*TranscribeLocalAppConversationVoiceResponse)(nil),         // 119: nimi.runtime.v1.TranscribeLocalAppConversationVoiceResponse
-	(*RenderLocalAppConversationVoiceRequest)(nil),              // 120: nimi.runtime.v1.RenderLocalAppConversationVoiceRequest
-	(*RenderLocalAppConversationVoiceResponse)(nil),             // 121: nimi.runtime.v1.RenderLocalAppConversationVoiceResponse
-	(*InterruptLocalAppConversationTurnRequest)(nil),            // 122: nimi.runtime.v1.InterruptLocalAppConversationTurnRequest
-	(*InterruptLocalAppConversationTurnResponse)(nil),           // 123: nimi.runtime.v1.InterruptLocalAppConversationTurnResponse
-	(*SubscribeLocalAppConversationEventsRequest)(nil),          // 124: nimi.runtime.v1.SubscribeLocalAppConversationEventsRequest
-	(*GetLocalAppConversationSnapshotRequest)(nil),              // 125: nimi.runtime.v1.GetLocalAppConversationSnapshotRequest
-	(*ReadLocalAppConversationMessageRequest)(nil),              // 126: nimi.runtime.v1.ReadLocalAppConversationMessageRequest
-	(*LocalAppConversationMessageWindow)(nil),                   // 127: nimi.runtime.v1.LocalAppConversationMessageWindow
-	(*ReadLocalAppConversationMessageResponse)(nil),             // 128: nimi.runtime.v1.ReadLocalAppConversationMessageResponse
-	(*LocalAppConversationMessage)(nil),                         // 129: nimi.runtime.v1.LocalAppConversationMessage
-	(*LocalAppConversationTextPart)(nil),                        // 130: nimi.runtime.v1.LocalAppConversationTextPart
-	(*LocalAppConversationArtifactPart)(nil),                    // 131: nimi.runtime.v1.LocalAppConversationArtifactPart
-	(*LocalAppConversationMessagePart)(nil),                     // 132: nimi.runtime.v1.LocalAppConversationMessagePart
-	(*LocalAppConversationTurn)(nil),                            // 133: nimi.runtime.v1.LocalAppConversationTurn
-	(*LocalAppConversationAction)(nil),                          // 134: nimi.runtime.v1.LocalAppConversationAction
-	(*LocalAppConversationVoice)(nil),                           // 135: nimi.runtime.v1.LocalAppConversationVoice
-	(*LocalAppConversationFollowUp)(nil),                        // 136: nimi.runtime.v1.LocalAppConversationFollowUp
-	(*LocalAppConversationState)(nil),                           // 137: nimi.runtime.v1.LocalAppConversationState
-	(*CancelLocalAppConversationFollowUpRequest)(nil),           // 138: nimi.runtime.v1.CancelLocalAppConversationFollowUpRequest
-	(*CancelLocalAppConversationFollowUpResponse)(nil),          // 139: nimi.runtime.v1.CancelLocalAppConversationFollowUpResponse
-	(*LocalAppConversationSnapshot)(nil),                        // 140: nimi.runtime.v1.LocalAppConversationSnapshot
-	(*GetLocalAppConversationSnapshotResponse)(nil),             // 141: nimi.runtime.v1.GetLocalAppConversationSnapshotResponse
-	(*LocalAppConversationTurnAccepted)(nil),                    // 142: nimi.runtime.v1.LocalAppConversationTurnAccepted
-	(*LocalAppConversationTurnStarted)(nil),                     // 143: nimi.runtime.v1.LocalAppConversationTurnStarted
-	(*LocalAppConversationTextDelta)(nil),                       // 144: nimi.runtime.v1.LocalAppConversationTextDelta
-	(*LocalAppConversationReasoningStatus)(nil),                 // 145: nimi.runtime.v1.LocalAppConversationReasoningStatus
-	(*LocalAppConversationMessageCommitted)(nil),                // 146: nimi.runtime.v1.LocalAppConversationMessageCommitted
-	(*LocalAppConversationTurnCompleted)(nil),                   // 147: nimi.runtime.v1.LocalAppConversationTurnCompleted
-	(*LocalAppConversationTurnFailed)(nil),                      // 148: nimi.runtime.v1.LocalAppConversationTurnFailed
-	(*LocalAppConversationTurnInterrupted)(nil),                 // 149: nimi.runtime.v1.LocalAppConversationTurnInterrupted
-	(*LocalAppConversationActionEvent)(nil),                     // 150: nimi.runtime.v1.LocalAppConversationActionEvent
-	(*LocalAppConversationArtifactReady)(nil),                   // 151: nimi.runtime.v1.LocalAppConversationArtifactReady
-	(*LocalAppConversationVoiceEvent)(nil),                      // 152: nimi.runtime.v1.LocalAppConversationVoiceEvent
-	(*LocalAppConversationLiveAction)(nil),                      // 153: nimi.runtime.v1.LocalAppConversationLiveAction
-	(*LocalAppConversationLiveTool)(nil),                        // 154: nimi.runtime.v1.LocalAppConversationLiveTool
-	(*LocalAppConversationEvent)(nil),                           // 155: nimi.runtime.v1.LocalAppConversationEvent
-	(*GetConversationAnchorSnapshotRequest)(nil),                // 156: nimi.runtime.v1.GetConversationAnchorSnapshotRequest
-	(*GetConversationAnchorSnapshotResponse)(nil),               // 157: nimi.runtime.v1.GetConversationAnchorSnapshotResponse
-	(*GetPublicChatSessionSnapshotRequest)(nil),                 // 158: nimi.runtime.v1.GetPublicChatSessionSnapshotRequest
-	(*GetPublicChatSessionSnapshotResponse)(nil),                // 159: nimi.runtime.v1.GetPublicChatSessionSnapshotResponse
-	(*ReadConversationArtifactRequest)(nil),                     // 160: nimi.runtime.v1.ReadConversationArtifactRequest
-	(*ReadConversationArtifactResponse)(nil),                    // 161: nimi.runtime.v1.ReadConversationArtifactResponse
-	(*AgentConversationSummary)(nil),                            // 162: nimi.runtime.v1.AgentConversationSummary
-	(*ListAgentConversationSummariesRequest)(nil),               // 163: nimi.runtime.v1.ListAgentConversationSummariesRequest
-	(*ListAgentConversationSummariesResponse)(nil),              // 164: nimi.runtime.v1.ListAgentConversationSummariesResponse
-	(*GetSharedLocalAgentAIConfigRequest)(nil),                  // 165: nimi.runtime.v1.GetSharedLocalAgentAIConfigRequest
-	(*GetSharedLocalAgentAIConfigResponse)(nil),                 // 166: nimi.runtime.v1.GetSharedLocalAgentAIConfigResponse
-	(*OverwriteSharedLocalAgentAIConfigRequest)(nil),            // 167: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigRequest
-	(*OverwriteSharedLocalAgentAIConfigResponse)(nil),           // 168: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigResponse
-	(*ListSharedLocalAgentAIConfigOptionsRequest)(nil),          // 169: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest
-	(*ListSharedLocalAgentAIConfigOptionsResponse)(nil),         // 170: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse
-	(*PreviewSharedLocalAgentAIProfileRequest)(nil),             // 171: nimi.runtime.v1.PreviewSharedLocalAgentAIProfileRequest
-	(*PreviewSharedLocalAgentAIProfileResponse)(nil),            // 172: nimi.runtime.v1.PreviewSharedLocalAgentAIProfileResponse
-	(*ApplySharedLocalAgentAIProfileRequest)(nil),               // 173: nimi.runtime.v1.ApplySharedLocalAgentAIProfileRequest
-	(*ApplySharedLocalAgentAIProfileResponse)(nil),              // 174: nimi.runtime.v1.ApplySharedLocalAgentAIProfileResponse
-	(*PortableAIProfileRecord)(nil),                             // 175: nimi.runtime.v1.PortableAIProfileRecord
-	(*ImportPortableAIProfileRequest)(nil),                      // 176: nimi.runtime.v1.ImportPortableAIProfileRequest
-	(*ImportPortableAIProfileResponse)(nil),                     // 177: nimi.runtime.v1.ImportPortableAIProfileResponse
-	(*ListPortableAIProfilesRequest)(nil),                       // 178: nimi.runtime.v1.ListPortableAIProfilesRequest
-	(*ListPortableAIProfilesResponse)(nil),                      // 179: nimi.runtime.v1.ListPortableAIProfilesResponse
-	(*DeletePortableAIProfileRequest)(nil),                      // 180: nimi.runtime.v1.DeletePortableAIProfileRequest
-	(*DeletePortableAIProfileResponse)(nil),                     // 181: nimi.runtime.v1.DeletePortableAIProfileResponse
-	(*OpenLocalAppAgentRealtimeRequest)(nil),                    // 182: nimi.runtime.v1.OpenLocalAppAgentRealtimeRequest
-	(*OpenLocalAppAgentRealtimeResponse)(nil),                   // 183: nimi.runtime.v1.OpenLocalAppAgentRealtimeResponse
-	(*LocalAppAgentRealtimeTextInput)(nil),                      // 184: nimi.runtime.v1.LocalAppAgentRealtimeTextInput
-	(*LocalAppAgentRealtimeAudioFrameInput)(nil),                // 185: nimi.runtime.v1.LocalAppAgentRealtimeAudioFrameInput
-	(*LocalAppAgentRealtimeCaptureStopped)(nil),                 // 186: nimi.runtime.v1.LocalAppAgentRealtimeCaptureStopped
-	(*AppendLocalAppAgentRealtimeInputRequest)(nil),             // 187: nimi.runtime.v1.AppendLocalAppAgentRealtimeInputRequest
-	(*AppendLocalAppAgentRealtimeInputResponse)(nil),            // 188: nimi.runtime.v1.AppendLocalAppAgentRealtimeInputResponse
-	(*SubscribeLocalAppAgentRealtimeEventsRequest)(nil),         // 189: nimi.runtime.v1.SubscribeLocalAppAgentRealtimeEventsRequest
-	(*GetLocalAppAgentRealtimeStatusRequest)(nil),               // 190: nimi.runtime.v1.GetLocalAppAgentRealtimeStatusRequest
-	(*GetLocalAppAgentRealtimeStatusResponse)(nil),              // 191: nimi.runtime.v1.GetLocalAppAgentRealtimeStatusResponse
-	(*InterruptLocalAppAgentRealtimeOutputRequest)(nil),         // 192: nimi.runtime.v1.InterruptLocalAppAgentRealtimeOutputRequest
-	(*InterruptLocalAppAgentRealtimeOutputResponse)(nil),        // 193: nimi.runtime.v1.InterruptLocalAppAgentRealtimeOutputResponse
-	(*CloseLocalAppAgentRealtimeRequest)(nil),                   // 194: nimi.runtime.v1.CloseLocalAppAgentRealtimeRequest
-	(*CloseLocalAppAgentRealtimeResponse)(nil),                  // 195: nimi.runtime.v1.CloseLocalAppAgentRealtimeResponse
-	(*LocalAppAgentRealtimeInputAccepted)(nil),                  // 196: nimi.runtime.v1.LocalAppAgentRealtimeInputAccepted
-	(*LocalAppAgentRealtimeSpeechStatus)(nil),                   // 197: nimi.runtime.v1.LocalAppAgentRealtimeSpeechStatus
-	(*LocalAppAgentRealtimeTranscript)(nil),                     // 198: nimi.runtime.v1.LocalAppAgentRealtimeTranscript
-	(*LocalAppAgentRealtimeTextOutput)(nil),                     // 199: nimi.runtime.v1.LocalAppAgentRealtimeTextOutput
-	(*LocalAppAgentRealtimeAudioFrameOutput)(nil),               // 200: nimi.runtime.v1.LocalAppAgentRealtimeAudioFrameOutput
-	(*LocalAppAgentRealtimeOutputTrackStatus)(nil),              // 201: nimi.runtime.v1.LocalAppAgentRealtimeOutputTrackStatus
-	(*LocalAppAgentRealtimeTerminal)(nil),                       // 202: nimi.runtime.v1.LocalAppAgentRealtimeTerminal
-	(*LocalAppAgentRealtimeEvent)(nil),                          // 203: nimi.runtime.v1.LocalAppAgentRealtimeEvent
-	nil,                                                         // 204: nimi.runtime.v1.AgentStateProjection.AttributesEntry
-	(*durationpb.Duration)(nil),                                 // 205: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil),                               // 206: google.protobuf.Timestamp
-	(*AgentContactQuietHours)(nil),                              // 207: nimi.runtime.v1.AgentContactQuietHours
-	(*structpb.Struct)(nil),                                     // 208: google.protobuf.Struct
-	(*AgentPresentationProfile)(nil),                            // 209: nimi.runtime.v1.AgentPresentationProfile
-	(*LocalAgentSourceContextStatus)(nil),                       // 210: nimi.runtime.v1.LocalAgentSourceContextStatus
-	(*AgentResourcePackSelection)(nil),                          // 211: nimi.runtime.v1.AgentResourcePackSelection
-	(ReasonCode)(0),                                             // 212: nimi.runtime.v1.ReasonCode
-	(*AgentPresentationEventDetail)(nil),                        // 213: nimi.runtime.v1.AgentPresentationEventDetail
-	(*AgentRequestContext)(nil),                                 // 214: nimi.runtime.v1.AgentRequestContext
-	(*Ack)(nil),                                                 // 215: nimi.runtime.v1.Ack
-	(*ClearAgentPresentationProfile)(nil),                       // 216: nimi.runtime.v1.ClearAgentPresentationProfile
-	(*AgentPresentationProfilePatch)(nil),                       // 217: nimi.runtime.v1.AgentPresentationProfilePatch
-	(*AgentPresentationAssetMaterial)(nil),                      // 218: nimi.runtime.v1.AgentPresentationAssetMaterial
-	(AgentPresentationAssetRole)(0),                             // 219: nimi.runtime.v1.AgentPresentationAssetRole
-	(AgentPresentationBackendKind)(0),                           // 220: nimi.runtime.v1.AgentPresentationBackendKind
-	(*AgentTurnContextSummary)(nil),                             // 221: nimi.runtime.v1.AgentTurnContextSummary
-	(*CharacterSourceRefV3)(nil),                                // 222: nimi.runtime.v1.CharacterSourceRefV3
-	(AgentLocalSourceContextState)(0),                           // 223: nimi.runtime.v1.AgentLocalSourceContextState
-	(AgentContextProjectionReasonCode)(0),                       // 224: nimi.runtime.v1.AgentContextProjectionReasonCode
-	(*LocalAgentSourceCoverageSectionStatus)(nil),               // 225: nimi.runtime.v1.LocalAgentSourceCoverageSectionStatus
-	(AgentTurnContextState)(0),                                  // 226: nimi.runtime.v1.AgentTurnContextState
-	(*AgentTurnContextLaneSummary)(nil),                         // 227: nimi.runtime.v1.AgentTurnContextLaneSummary
-	(*AgentTurnContextTruncationSummary)(nil),                   // 228: nimi.runtime.v1.AgentTurnContextTruncationSummary
-	(AgentSourceCognitionStatus)(0),                             // 229: nimi.runtime.v1.AgentSourceCognitionStatus
-	(AgentConversationSummaryStatus)(0),                         // 230: nimi.runtime.v1.AgentConversationSummaryStatus
-	(*LocalAppAgentConversationContextProjection)(nil),          // 231: nimi.runtime.v1.LocalAppAgentConversationContextProjection
-	(*LocalAppAgentLifeProjection)(nil),                         // 232: nimi.runtime.v1.LocalAppAgentLifeProjection
-	(*AIConfig)(nil),                                            // 233: nimi.runtime.v1.AIConfig
-	(*AIConfigEffectiveSelection)(nil),                          // 234: nimi.runtime.v1.AIConfigEffectiveSelection
-	(*LocalAgentCapabilityParticipation)(nil),                   // 235: nimi.runtime.v1.LocalAgentCapabilityParticipation
-	(*AIConfigCapabilityIntent)(nil),                            // 236: nimi.runtime.v1.AIConfigCapabilityIntent
-	(*AIConfigLocalLoadoutOptionsQuery)(nil),                    // 237: nimi.runtime.v1.AIConfigLocalLoadoutOptionsQuery
-	(*AIConfigCloudConnectorOptionsQuery)(nil),                  // 238: nimi.runtime.v1.AIConfigCloudConnectorOptionsQuery
-	(*AIConfigCloudTargetOptionsQuery)(nil),                     // 239: nimi.runtime.v1.AIConfigCloudTargetOptionsQuery
-	(*SharedLocalAgentPresetVoiceOptionsQuery)(nil),             // 240: nimi.runtime.v1.SharedLocalAgentPresetVoiceOptionsQuery
-	(*AIConfigExternalExecutorOptionsQuery)(nil),                // 241: nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery
-	(*AIConfigExternalTargetOptionsQuery)(nil),                  // 242: nimi.runtime.v1.AIConfigExternalTargetOptionsQuery
-	(*AIConfigLocalLoadoutOptions)(nil),                         // 243: nimi.runtime.v1.AIConfigLocalLoadoutOptions
-	(*AIConfigCloudConnectorOptions)(nil),                       // 244: nimi.runtime.v1.AIConfigCloudConnectorOptions
-	(*AIConfigCloudTargetOptions)(nil),                          // 245: nimi.runtime.v1.AIConfigCloudTargetOptions
-	(*SharedLocalAgentPresetVoiceOptions)(nil),                  // 246: nimi.runtime.v1.SharedLocalAgentPresetVoiceOptions
-	(*AIConfigExternalExecutorOptions)(nil),                     // 247: nimi.runtime.v1.AIConfigExternalExecutorOptions
-	(*AIConfigExternalTargetOptions)(nil),                       // 248: nimi.runtime.v1.AIConfigExternalTargetOptions
-	(*AiRealtimeAudioFormat)(nil),                               // 249: nimi.runtime.v1.AiRealtimeAudioFormat
-	(AiRealtimeTurnDetectionMode)(0),                            // 250: nimi.runtime.v1.AiRealtimeTurnDetectionMode
-	(*RealtimeControlStatus)(nil),                               // 251: nimi.runtime.v1.RealtimeControlStatus
-	(AiRealtimeSpeechState)(0),                                  // 252: nimi.runtime.v1.AiRealtimeSpeechState
-	(AiRealtimeOutputTrackLifecycle)(0),                         // 253: nimi.runtime.v1.AiRealtimeOutputTrackLifecycle
-	(*MaterializeRealmSourceRequest)(nil),                       // 254: nimi.runtime.v1.MaterializeRealmSourceRequest
-	(*GetLocalAppAgentUtopiaSnapshotRequest)(nil),               // 255: nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotRequest
-	(*UpdateLocalAppAgentUtopiaSettingsRequest)(nil),            // 256: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest
-	(*ListLocalAppAgentWorkReferencesRequest)(nil),              // 257: nimi.runtime.v1.ListLocalAppAgentWorkReferencesRequest
-	(*StartLocalAppAgentWorkRequest)(nil),                       // 258: nimi.runtime.v1.StartLocalAppAgentWorkRequest
-	(*GetLocalAppAgentWorkRequest)(nil),                         // 259: nimi.runtime.v1.GetLocalAppAgentWorkRequest
-	(*GetLocalAppAgentWorkStatusRequest)(nil),                   // 260: nimi.runtime.v1.GetLocalAppAgentWorkStatusRequest
-	(*ListLocalAppAgentWorkToolCallsRequest)(nil),               // 261: nimi.runtime.v1.ListLocalAppAgentWorkToolCallsRequest
-	(*SubmitLocalAppAgentWorkToolResultRequest)(nil),            // 262: nimi.runtime.v1.SubmitLocalAppAgentWorkToolResultRequest
-	(*CancelLocalAppAgentWorkRequest)(nil),                      // 263: nimi.runtime.v1.CancelLocalAppAgentWorkRequest
-	(*SubscribeLocalAppAgentWorkEventsRequest)(nil),             // 264: nimi.runtime.v1.SubscribeLocalAppAgentWorkEventsRequest
-	(*GetLocalAppEmbodimentSnapshotRequest)(nil),                // 265: nimi.runtime.v1.GetLocalAppEmbodimentSnapshotRequest
-	(*SubscribeLocalAppEmbodimentEventsRequest)(nil),            // 266: nimi.runtime.v1.SubscribeLocalAppEmbodimentEventsRequest
-	(*ListDelegatedProviderProfilesRequest)(nil),                // 267: nimi.runtime.v1.ListDelegatedProviderProfilesRequest
-	(*ListDelegatedApprovalRequestsRequest)(nil),                // 268: nimi.runtime.v1.ListDelegatedApprovalRequestsRequest
-	(*SubmitDelegatedApprovalDecisionRequest)(nil),              // 269: nimi.runtime.v1.SubmitDelegatedApprovalDecisionRequest
-	(*ListDelegatedDiagnosticsRequest)(nil),                     // 270: nimi.runtime.v1.ListDelegatedDiagnosticsRequest
-	(*GetDelegatedReplayTraceRequest)(nil),                      // 271: nimi.runtime.v1.GetDelegatedReplayTraceRequest
-	(*GetDelegatedControlSurfaceSnapshotRequest)(nil),           // 272: nimi.runtime.v1.GetDelegatedControlSurfaceSnapshotRequest
-	(*UpdateLocalAppAgentConversationContextRequest)(nil),       // 273: nimi.runtime.v1.UpdateLocalAppAgentConversationContextRequest
-	(*GetLocalAppSharedLocalAgentAIConfigRequest)(nil),          // 274: nimi.runtime.v1.GetLocalAppSharedLocalAgentAIConfigRequest
-	(*OverwriteLocalAppSharedLocalAgentAIConfigRequest)(nil),    // 275: nimi.runtime.v1.OverwriteLocalAppSharedLocalAgentAIConfigRequest
-	(*ListLocalAppSharedLocalAgentAIConfigOptionsRequest)(nil),  // 276: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest
-	(*GetLocalAppAgentAutonomySnapshotRequest)(nil),             // 277: nimi.runtime.v1.GetLocalAppAgentAutonomySnapshotRequest
-	(*UpdateLocalAppAgentAutonomyRequest)(nil),                  // 278: nimi.runtime.v1.UpdateLocalAppAgentAutonomyRequest
-	(*GetLocalAppAgentPresentationSnapshotRequest)(nil),         // 279: nimi.runtime.v1.GetLocalAppAgentPresentationSnapshotRequest
-	(*CommitLocalAppAgentPresentationRequest)(nil),              // 280: nimi.runtime.v1.CommitLocalAppAgentPresentationRequest
-	(*InspectLocalAppAgentMemoryRequest)(nil),                   // 281: nimi.runtime.v1.InspectLocalAppAgentMemoryRequest
-	(*CorrectLocalAppAgentMemoryRequest)(nil),                   // 282: nimi.runtime.v1.CorrectLocalAppAgentMemoryRequest
-	(*ForgetLocalAppAgentMemoryRequest)(nil),                    // 283: nimi.runtime.v1.ForgetLocalAppAgentMemoryRequest
-	(*SetLocalAppAgentMemoryEnabledRequest)(nil),                // 284: nimi.runtime.v1.SetLocalAppAgentMemoryEnabledRequest
-	(*DeleteAllLocalAppAgentMemoryRequest)(nil),                 // 285: nimi.runtime.v1.DeleteAllLocalAppAgentMemoryRequest
-	(*MaterializeRealmSourceResponse)(nil),                      // 286: nimi.runtime.v1.MaterializeRealmSourceResponse
-	(*GetLocalAppAgentUtopiaSnapshotResponse)(nil),              // 287: nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotResponse
-	(*UpdateLocalAppAgentUtopiaSettingsResponse)(nil),           // 288: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsResponse
-	(*ListLocalAppAgentWorkReferencesResponse)(nil),             // 289: nimi.runtime.v1.ListLocalAppAgentWorkReferencesResponse
-	(*StartLocalAppAgentWorkResponse)(nil),                      // 290: nimi.runtime.v1.StartLocalAppAgentWorkResponse
-	(*GetLocalAppAgentWorkResponse)(nil),                        // 291: nimi.runtime.v1.GetLocalAppAgentWorkResponse
-	(*GetLocalAppAgentWorkStatusResponse)(nil),                  // 292: nimi.runtime.v1.GetLocalAppAgentWorkStatusResponse
-	(*ListLocalAppAgentWorkToolCallsResponse)(nil),              // 293: nimi.runtime.v1.ListLocalAppAgentWorkToolCallsResponse
-	(*SubmitLocalAppAgentWorkToolResultResponse)(nil),           // 294: nimi.runtime.v1.SubmitLocalAppAgentWorkToolResultResponse
-	(*CancelLocalAppAgentWorkResponse)(nil),                     // 295: nimi.runtime.v1.CancelLocalAppAgentWorkResponse
-	(*LocalAppAgentWorkEvent)(nil),                              // 296: nimi.runtime.v1.LocalAppAgentWorkEvent
-	(*GetLocalAppEmbodimentSnapshotResponse)(nil),               // 297: nimi.runtime.v1.GetLocalAppEmbodimentSnapshotResponse
-	(*LocalAppEmbodimentEvent)(nil),                             // 298: nimi.runtime.v1.LocalAppEmbodimentEvent
-	(*ListDelegatedProviderProfilesResponse)(nil),               // 299: nimi.runtime.v1.ListDelegatedProviderProfilesResponse
-	(*ListDelegatedApprovalRequestsResponse)(nil),               // 300: nimi.runtime.v1.ListDelegatedApprovalRequestsResponse
-	(*SubmitDelegatedApprovalDecisionResponse)(nil),             // 301: nimi.runtime.v1.SubmitDelegatedApprovalDecisionResponse
-	(*ListDelegatedDiagnosticsResponse)(nil),                    // 302: nimi.runtime.v1.ListDelegatedDiagnosticsResponse
-	(*GetDelegatedReplayTraceResponse)(nil),                     // 303: nimi.runtime.v1.GetDelegatedReplayTraceResponse
-	(*GetDelegatedControlSurfaceSnapshotResponse)(nil),          // 304: nimi.runtime.v1.GetDelegatedControlSurfaceSnapshotResponse
-	(*UpdateLocalAppAgentConversationContextResponse)(nil),      // 305: nimi.runtime.v1.UpdateLocalAppAgentConversationContextResponse
-	(*GetLocalAppSharedLocalAgentAIConfigResponse)(nil),         // 306: nimi.runtime.v1.GetLocalAppSharedLocalAgentAIConfigResponse
-	(*OverwriteLocalAppSharedLocalAgentAIConfigResponse)(nil),   // 307: nimi.runtime.v1.OverwriteLocalAppSharedLocalAgentAIConfigResponse
-	(*ListLocalAppSharedLocalAgentAIConfigOptionsResponse)(nil), // 308: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse
-	(*LocalAppAgentAutonomySnapshotResponse)(nil),               // 309: nimi.runtime.v1.LocalAppAgentAutonomySnapshotResponse
-	(*LocalAppAgentUpdateAutonomyResponse)(nil),                 // 310: nimi.runtime.v1.LocalAppAgentUpdateAutonomyResponse
-	(*LocalAppAgentPresentationSnapshotResponse)(nil),           // 311: nimi.runtime.v1.LocalAppAgentPresentationSnapshotResponse
-	(*LocalAppAgentCommitPresentationResponse)(nil),             // 312: nimi.runtime.v1.LocalAppAgentCommitPresentationResponse
-	(*InspectLocalAppAgentMemoryResponse)(nil),                  // 313: nimi.runtime.v1.InspectLocalAppAgentMemoryResponse
-	(*CorrectLocalAppAgentMemoryResponse)(nil),                  // 314: nimi.runtime.v1.CorrectLocalAppAgentMemoryResponse
-	(*ForgetLocalAppAgentMemoryResponse)(nil),                   // 315: nimi.runtime.v1.ForgetLocalAppAgentMemoryResponse
-	(*SetLocalAppAgentMemoryEnabledResponse)(nil),               // 316: nimi.runtime.v1.SetLocalAppAgentMemoryEnabledResponse
-	(*DeleteAllLocalAppAgentMemoryResponse)(nil),                // 317: nimi.runtime.v1.DeleteAllLocalAppAgentMemoryResponse
+	(AgentProactiveEventFamily)(0),                              // 2: nimi.runtime.v1.AgentProactiveEventFamily
+	(AgentProactiveTriggerSource)(0),                            // 3: nimi.runtime.v1.AgentProactiveTriggerSource
+	(AgentProactiveEffectClass)(0),                              // 4: nimi.runtime.v1.AgentProactiveEffectClass
+	(AgentProactiveDeliveryChannel)(0),                          // 5: nimi.runtime.v1.AgentProactiveDeliveryChannel
+	(AgentProactiveOptInState)(0),                               // 6: nimi.runtime.v1.AgentProactiveOptInState
+	(AgentProactiveQuietHoursState)(0),                          // 7: nimi.runtime.v1.AgentProactiveQuietHoursState
+	(AgentProactiveFrequencyCapState)(0),                        // 8: nimi.runtime.v1.AgentProactiveFrequencyCapState
+	(AgentProactiveSuppressionReason)(0),                        // 9: nimi.runtime.v1.AgentProactiveSuppressionReason
+	(AgentAutonomyMode)(0),                                      // 10: nimi.runtime.v1.AgentAutonomyMode
+	(ConversationAnchorStatus)(0),                               // 11: nimi.runtime.v1.ConversationAnchorStatus
+	(LocalAppAgentIntroductionTopicKind)(0),                     // 12: nimi.runtime.v1.LocalAppAgentIntroductionTopicKind
+	(LocalAppAgentManagerProductAction)(0),                      // 13: nimi.runtime.v1.LocalAppAgentManagerProductAction
+	(LocalAppAgentManagerActionAvailabilityState)(0),            // 14: nimi.runtime.v1.LocalAppAgentManagerActionAvailabilityState
+	(LocalAppAgentManagerActionUnavailableReason)(0),            // 15: nimi.runtime.v1.LocalAppAgentManagerActionUnavailableReason
+	(LocalAppConversationMessageRole)(0),                        // 16: nimi.runtime.v1.LocalAppConversationMessageRole
+	(LocalAppConversationMediaKind)(0),                          // 17: nimi.runtime.v1.LocalAppConversationMediaKind
+	(LocalAppConversationTurnStatus)(0),                         // 18: nimi.runtime.v1.LocalAppConversationTurnStatus
+	(LocalAppConversationTurnPhase)(0),                          // 19: nimi.runtime.v1.LocalAppConversationTurnPhase
+	(LocalAppConversationActionStatus)(0),                       // 20: nimi.runtime.v1.LocalAppConversationActionStatus
+	(LocalAppConversationVoiceState)(0),                         // 21: nimi.runtime.v1.LocalAppConversationVoiceState
+	(LocalAppConversationReasoningState)(0),                     // 22: nimi.runtime.v1.LocalAppConversationReasoningState
+	(LocalAppConversationLiveChildLifecycle)(0),                 // 23: nimi.runtime.v1.LocalAppConversationLiveChildLifecycle
+	(*AgentAutonomyConfig)(nil),                                 // 24: nimi.runtime.v1.AgentAutonomyConfig
+	(*AgentAutonomyState)(nil),                                  // 25: nimi.runtime.v1.AgentAutonomyState
+	(*LocalAgentRecord)(nil),                                    // 26: nimi.runtime.v1.LocalAgentRecord
+	(*AgentStateProjection)(nil),                                // 27: nimi.runtime.v1.AgentStateProjection
+	(*AgentStateSetStatusText)(nil),                             // 28: nimi.runtime.v1.AgentStateSetStatusText
+	(*AgentStateSetWorldContext)(nil),                           // 29: nimi.runtime.v1.AgentStateSetWorldContext
+	(*AgentStateClearWorldContext)(nil),                         // 30: nimi.runtime.v1.AgentStateClearWorldContext
+	(*AgentStateSetDyadicContext)(nil),                          // 31: nimi.runtime.v1.AgentStateSetDyadicContext
+	(*AgentStateClearDyadicContext)(nil),                        // 32: nimi.runtime.v1.AgentStateClearDyadicContext
+	(*AgentStatePutAttribute)(nil),                              // 33: nimi.runtime.v1.AgentStatePutAttribute
+	(*AgentStateRemoveAttribute)(nil),                           // 34: nimi.runtime.v1.AgentStateRemoveAttribute
+	(*AgentStateMutation)(nil),                                  // 35: nimi.runtime.v1.AgentStateMutation
+	(*AgentProactiveEventDetail)(nil),                           // 36: nimi.runtime.v1.AgentProactiveEventDetail
+	(*AgentProactiveInterruptibilityProjection)(nil),            // 37: nimi.runtime.v1.AgentProactiveInterruptibilityProjection
+	(*TerminateAgentRequest)(nil),                               // 38: nimi.runtime.v1.TerminateAgentRequest
+	(*TerminateAgentResponse)(nil),                              // 39: nimi.runtime.v1.TerminateAgentResponse
+	(*GetAgentRequest)(nil),                                     // 40: nimi.runtime.v1.GetAgentRequest
+	(*GetAgentResponse)(nil),                                    // 41: nimi.runtime.v1.GetAgentResponse
+	(*ListAgentsRequest)(nil),                                   // 42: nimi.runtime.v1.ListAgentsRequest
+	(*ListAgentsResponse)(nil),                                  // 43: nimi.runtime.v1.ListAgentsResponse
+	(*GetAgentStateRequest)(nil),                                // 44: nimi.runtime.v1.GetAgentStateRequest
+	(*GetAgentStateResponse)(nil),                               // 45: nimi.runtime.v1.GetAgentStateResponse
+	(*UpdateAgentStateRequest)(nil),                             // 46: nimi.runtime.v1.UpdateAgentStateRequest
+	(*UpdateAgentStateResponse)(nil),                            // 47: nimi.runtime.v1.UpdateAgentStateResponse
+	(*EnableAutonomyRequest)(nil),                               // 48: nimi.runtime.v1.EnableAutonomyRequest
+	(*EnableAutonomyResponse)(nil),                              // 49: nimi.runtime.v1.EnableAutonomyResponse
+	(*DisableAutonomyRequest)(nil),                              // 50: nimi.runtime.v1.DisableAutonomyRequest
+	(*DisableAutonomyResponse)(nil),                             // 51: nimi.runtime.v1.DisableAutonomyResponse
+	(*SetAutonomyConfigRequest)(nil),                            // 52: nimi.runtime.v1.SetAutonomyConfigRequest
+	(*SetAutonomyConfigResponse)(nil),                           // 53: nimi.runtime.v1.SetAutonomyConfigResponse
+	(*SetAgentPresentationProfileRequest)(nil),                  // 54: nimi.runtime.v1.SetAgentPresentationProfileRequest
+	(*SetAgentPresentationProfileResponse)(nil),                 // 55: nimi.runtime.v1.SetAgentPresentationProfileResponse
+	(*GetAgentPresentationAssetRequest)(nil),                    // 56: nimi.runtime.v1.GetAgentPresentationAssetRequest
+	(*GetAgentPresentationAssetResponse)(nil),                   // 57: nimi.runtime.v1.GetAgentPresentationAssetResponse
+	(*TranscribeAgentVoiceInputRequest)(nil),                    // 58: nimi.runtime.v1.TranscribeAgentVoiceInputRequest
+	(*TranscribeAgentVoiceInputResponse)(nil),                   // 59: nimi.runtime.v1.TranscribeAgentVoiceInputResponse
+	(*ConversationAnchor)(nil),                                  // 60: nimi.runtime.v1.ConversationAnchor
+	(*ConversationAnchorSnapshot)(nil),                          // 61: nimi.runtime.v1.ConversationAnchorSnapshot
+	(*OpenConversationAnchorRequest)(nil),                       // 62: nimi.runtime.v1.OpenConversationAnchorRequest
+	(*OpenConversationAnchorResponse)(nil),                      // 63: nimi.runtime.v1.OpenConversationAnchorResponse
+	(*LocalAppAgentReference)(nil),                              // 64: nimi.runtime.v1.LocalAppAgentReference
+	(*ListLocalAppAgentReferencesRequest)(nil),                  // 65: nimi.runtime.v1.ListLocalAppAgentReferencesRequest
+	(*ListLocalAppAgentReferencesResponse)(nil),                 // 66: nimi.runtime.v1.ListLocalAppAgentReferencesResponse
+	(*LocalAppCharacterSource)(nil),                             // 67: nimi.runtime.v1.LocalAppCharacterSource
+	(*ListLocalAppCharacterSourcesRequest)(nil),                 // 68: nimi.runtime.v1.ListLocalAppCharacterSourcesRequest
+	(*ListLocalAppCharacterSourcesResponse)(nil),                // 69: nimi.runtime.v1.ListLocalAppCharacterSourcesResponse
+	(*ConnectLocalAppCharacterSourceRequest)(nil),               // 70: nimi.runtime.v1.ConnectLocalAppCharacterSourceRequest
+	(*ConnectLocalAppCharacterSourceResponse)(nil),              // 71: nimi.runtime.v1.ConnectLocalAppCharacterSourceResponse
+	(*GetLocalAppAgentIntroductionRequest)(nil),                 // 72: nimi.runtime.v1.GetLocalAppAgentIntroductionRequest
+	(*GetLocalAppAgentIntroductionResponse)(nil),                // 73: nimi.runtime.v1.GetLocalAppAgentIntroductionResponse
+	(*LocalAppAgentIntroduction)(nil),                           // 74: nimi.runtime.v1.LocalAppAgentIntroduction
+	(*LocalAppAgentIntroductionTopic)(nil),                      // 75: nimi.runtime.v1.LocalAppAgentIntroductionTopic
+	(*ResolveDesktopAgentReferenceRequest)(nil),                 // 76: nimi.runtime.v1.ResolveDesktopAgentReferenceRequest
+	(*ResolveDesktopAgentReferenceResponse)(nil),                // 77: nimi.runtime.v1.ResolveDesktopAgentReferenceResponse
+	(*ResolveLocalAppAvatarHostTargetRequest)(nil),              // 78: nimi.runtime.v1.ResolveLocalAppAvatarHostTargetRequest
+	(*ResolveLocalAppAvatarHostTargetResponse)(nil),             // 79: nimi.runtime.v1.ResolveLocalAppAvatarHostTargetResponse
+	(*RevalidateLocalAppAvatarHostTargetRequest)(nil),           // 80: nimi.runtime.v1.RevalidateLocalAppAvatarHostTargetRequest
+	(*RevalidateLocalAppAvatarHostTargetResponse)(nil),          // 81: nimi.runtime.v1.RevalidateLocalAppAvatarHostTargetResponse
+	(*LocalAppAgentManagerSourceProjection)(nil),                // 82: nimi.runtime.v1.LocalAppAgentManagerSourceProjection
+	(*LocalAppAgentManagerContextProjection)(nil),               // 83: nimi.runtime.v1.LocalAppAgentManagerContextProjection
+	(*LocalAppAgentManagerActionAvailability)(nil),              // 84: nimi.runtime.v1.LocalAppAgentManagerActionAvailability
+	(*LocalAppAgentManagerSnapshot)(nil),                        // 85: nimi.runtime.v1.LocalAppAgentManagerSnapshot
+	(*GetLocalAppAgentManagerSnapshotRequest)(nil),              // 86: nimi.runtime.v1.GetLocalAppAgentManagerSnapshotRequest
+	(*GetLocalAppAgentManagerSnapshotResponse)(nil),             // 87: nimi.runtime.v1.GetLocalAppAgentManagerSnapshotResponse
+	(*OpenLocalAppConversationRequest)(nil),                     // 88: nimi.runtime.v1.OpenLocalAppConversationRequest
+	(*OpenLocalAppConversationResponse)(nil),                    // 89: nimi.runtime.v1.OpenLocalAppConversationResponse
+	(*SendLocalAppConversationTurnRequest)(nil),                 // 90: nimi.runtime.v1.SendLocalAppConversationTurnRequest
+	(*LocalAppConversationQuoteIntent)(nil),                     // 91: nimi.runtime.v1.LocalAppConversationQuoteIntent
+	(*LocalAppConversationQuote)(nil),                           // 92: nimi.runtime.v1.LocalAppConversationQuote
+	(*SendLocalAppConversationTurnResponse)(nil),                // 93: nimi.runtime.v1.SendLocalAppConversationTurnResponse
+	(*LocalAppConversationInputArtifactRef)(nil),                // 94: nimi.runtime.v1.LocalAppConversationInputArtifactRef
+	(*LocalAppConversationInputPart)(nil),                       // 95: nimi.runtime.v1.LocalAppConversationInputPart
+	(*UploadLocalAppConversationAttachmentRequest)(nil),         // 96: nimi.runtime.v1.UploadLocalAppConversationAttachmentRequest
+	(*UploadLocalAppConversationAttachmentResponse)(nil),        // 97: nimi.runtime.v1.UploadLocalAppConversationAttachmentResponse
+	(*ReadLocalAppConversationArtifactRequest)(nil),             // 98: nimi.runtime.v1.ReadLocalAppConversationArtifactRequest
+	(*ReadLocalAppConversationArtifactResponse)(nil),            // 99: nimi.runtime.v1.ReadLocalAppConversationArtifactResponse
+	(*TranscribeLocalAppConversationVoiceRequest)(nil),          // 100: nimi.runtime.v1.TranscribeLocalAppConversationVoiceRequest
+	(*TranscribeLocalAppConversationVoiceResponse)(nil),         // 101: nimi.runtime.v1.TranscribeLocalAppConversationVoiceResponse
+	(*RenderLocalAppConversationVoiceRequest)(nil),              // 102: nimi.runtime.v1.RenderLocalAppConversationVoiceRequest
+	(*RenderLocalAppConversationVoiceResponse)(nil),             // 103: nimi.runtime.v1.RenderLocalAppConversationVoiceResponse
+	(*InterruptLocalAppConversationTurnRequest)(nil),            // 104: nimi.runtime.v1.InterruptLocalAppConversationTurnRequest
+	(*InterruptLocalAppConversationTurnResponse)(nil),           // 105: nimi.runtime.v1.InterruptLocalAppConversationTurnResponse
+	(*SubscribeLocalAppConversationEventsRequest)(nil),          // 106: nimi.runtime.v1.SubscribeLocalAppConversationEventsRequest
+	(*GetLocalAppConversationSnapshotRequest)(nil),              // 107: nimi.runtime.v1.GetLocalAppConversationSnapshotRequest
+	(*ReadLocalAppConversationMessageRequest)(nil),              // 108: nimi.runtime.v1.ReadLocalAppConversationMessageRequest
+	(*LocalAppConversationMessageWindow)(nil),                   // 109: nimi.runtime.v1.LocalAppConversationMessageWindow
+	(*ReadLocalAppConversationMessageResponse)(nil),             // 110: nimi.runtime.v1.ReadLocalAppConversationMessageResponse
+	(*LocalAppConversationMessage)(nil),                         // 111: nimi.runtime.v1.LocalAppConversationMessage
+	(*LocalAppConversationTextPart)(nil),                        // 112: nimi.runtime.v1.LocalAppConversationTextPart
+	(*LocalAppConversationArtifactPart)(nil),                    // 113: nimi.runtime.v1.LocalAppConversationArtifactPart
+	(*LocalAppConversationMessagePart)(nil),                     // 114: nimi.runtime.v1.LocalAppConversationMessagePart
+	(*LocalAppConversationTurn)(nil),                            // 115: nimi.runtime.v1.LocalAppConversationTurn
+	(*LocalAppConversationAction)(nil),                          // 116: nimi.runtime.v1.LocalAppConversationAction
+	(*LocalAppConversationVoice)(nil),                           // 117: nimi.runtime.v1.LocalAppConversationVoice
+	(*LocalAppConversationFollowUp)(nil),                        // 118: nimi.runtime.v1.LocalAppConversationFollowUp
+	(*LocalAppConversationState)(nil),                           // 119: nimi.runtime.v1.LocalAppConversationState
+	(*CancelLocalAppConversationFollowUpRequest)(nil),           // 120: nimi.runtime.v1.CancelLocalAppConversationFollowUpRequest
+	(*CancelLocalAppConversationFollowUpResponse)(nil),          // 121: nimi.runtime.v1.CancelLocalAppConversationFollowUpResponse
+	(*LocalAppConversationSnapshot)(nil),                        // 122: nimi.runtime.v1.LocalAppConversationSnapshot
+	(*GetLocalAppConversationSnapshotResponse)(nil),             // 123: nimi.runtime.v1.GetLocalAppConversationSnapshotResponse
+	(*LocalAppConversationTurnAccepted)(nil),                    // 124: nimi.runtime.v1.LocalAppConversationTurnAccepted
+	(*LocalAppConversationTurnStarted)(nil),                     // 125: nimi.runtime.v1.LocalAppConversationTurnStarted
+	(*LocalAppConversationTextDelta)(nil),                       // 126: nimi.runtime.v1.LocalAppConversationTextDelta
+	(*LocalAppConversationReasoningStatus)(nil),                 // 127: nimi.runtime.v1.LocalAppConversationReasoningStatus
+	(*LocalAppConversationMessageCommitted)(nil),                // 128: nimi.runtime.v1.LocalAppConversationMessageCommitted
+	(*LocalAppConversationTurnCompleted)(nil),                   // 129: nimi.runtime.v1.LocalAppConversationTurnCompleted
+	(*LocalAppConversationTurnFailed)(nil),                      // 130: nimi.runtime.v1.LocalAppConversationTurnFailed
+	(*LocalAppConversationTurnInterrupted)(nil),                 // 131: nimi.runtime.v1.LocalAppConversationTurnInterrupted
+	(*LocalAppConversationActionEvent)(nil),                     // 132: nimi.runtime.v1.LocalAppConversationActionEvent
+	(*LocalAppConversationArtifactReady)(nil),                   // 133: nimi.runtime.v1.LocalAppConversationArtifactReady
+	(*LocalAppConversationVoiceEvent)(nil),                      // 134: nimi.runtime.v1.LocalAppConversationVoiceEvent
+	(*LocalAppConversationLiveAction)(nil),                      // 135: nimi.runtime.v1.LocalAppConversationLiveAction
+	(*LocalAppConversationLiveTool)(nil),                        // 136: nimi.runtime.v1.LocalAppConversationLiveTool
+	(*LocalAppConversationEvent)(nil),                           // 137: nimi.runtime.v1.LocalAppConversationEvent
+	(*GetConversationAnchorSnapshotRequest)(nil),                // 138: nimi.runtime.v1.GetConversationAnchorSnapshotRequest
+	(*GetConversationAnchorSnapshotResponse)(nil),               // 139: nimi.runtime.v1.GetConversationAnchorSnapshotResponse
+	(*GetPublicChatSessionSnapshotRequest)(nil),                 // 140: nimi.runtime.v1.GetPublicChatSessionSnapshotRequest
+	(*GetPublicChatSessionSnapshotResponse)(nil),                // 141: nimi.runtime.v1.GetPublicChatSessionSnapshotResponse
+	(*ReadConversationArtifactRequest)(nil),                     // 142: nimi.runtime.v1.ReadConversationArtifactRequest
+	(*ReadConversationArtifactResponse)(nil),                    // 143: nimi.runtime.v1.ReadConversationArtifactResponse
+	(*AgentConversationSummary)(nil),                            // 144: nimi.runtime.v1.AgentConversationSummary
+	(*ListAgentConversationSummariesRequest)(nil),               // 145: nimi.runtime.v1.ListAgentConversationSummariesRequest
+	(*ListAgentConversationSummariesResponse)(nil),              // 146: nimi.runtime.v1.ListAgentConversationSummariesResponse
+	(*GetSharedLocalAgentAIConfigRequest)(nil),                  // 147: nimi.runtime.v1.GetSharedLocalAgentAIConfigRequest
+	(*GetSharedLocalAgentAIConfigResponse)(nil),                 // 148: nimi.runtime.v1.GetSharedLocalAgentAIConfigResponse
+	(*OverwriteSharedLocalAgentAIConfigRequest)(nil),            // 149: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigRequest
+	(*OverwriteSharedLocalAgentAIConfigResponse)(nil),           // 150: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigResponse
+	(*ListSharedLocalAgentAIConfigOptionsRequest)(nil),          // 151: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest
+	(*ListSharedLocalAgentAIConfigOptionsResponse)(nil),         // 152: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse
+	(*PreviewSharedLocalAgentAIProfileRequest)(nil),             // 153: nimi.runtime.v1.PreviewSharedLocalAgentAIProfileRequest
+	(*PreviewSharedLocalAgentAIProfileResponse)(nil),            // 154: nimi.runtime.v1.PreviewSharedLocalAgentAIProfileResponse
+	(*ApplySharedLocalAgentAIProfileRequest)(nil),               // 155: nimi.runtime.v1.ApplySharedLocalAgentAIProfileRequest
+	(*ApplySharedLocalAgentAIProfileResponse)(nil),              // 156: nimi.runtime.v1.ApplySharedLocalAgentAIProfileResponse
+	(*PortableAIProfileRecord)(nil),                             // 157: nimi.runtime.v1.PortableAIProfileRecord
+	(*ImportPortableAIProfileRequest)(nil),                      // 158: nimi.runtime.v1.ImportPortableAIProfileRequest
+	(*ImportPortableAIProfileResponse)(nil),                     // 159: nimi.runtime.v1.ImportPortableAIProfileResponse
+	(*ListPortableAIProfilesRequest)(nil),                       // 160: nimi.runtime.v1.ListPortableAIProfilesRequest
+	(*ListPortableAIProfilesResponse)(nil),                      // 161: nimi.runtime.v1.ListPortableAIProfilesResponse
+	(*DeletePortableAIProfileRequest)(nil),                      // 162: nimi.runtime.v1.DeletePortableAIProfileRequest
+	(*DeletePortableAIProfileResponse)(nil),                     // 163: nimi.runtime.v1.DeletePortableAIProfileResponse
+	(*OpenLocalAppAgentRealtimeRequest)(nil),                    // 164: nimi.runtime.v1.OpenLocalAppAgentRealtimeRequest
+	(*OpenLocalAppAgentRealtimeResponse)(nil),                   // 165: nimi.runtime.v1.OpenLocalAppAgentRealtimeResponse
+	(*LocalAppAgentRealtimeTextInput)(nil),                      // 166: nimi.runtime.v1.LocalAppAgentRealtimeTextInput
+	(*LocalAppAgentRealtimeAudioFrameInput)(nil),                // 167: nimi.runtime.v1.LocalAppAgentRealtimeAudioFrameInput
+	(*LocalAppAgentRealtimeCaptureStopped)(nil),                 // 168: nimi.runtime.v1.LocalAppAgentRealtimeCaptureStopped
+	(*AppendLocalAppAgentRealtimeInputRequest)(nil),             // 169: nimi.runtime.v1.AppendLocalAppAgentRealtimeInputRequest
+	(*AppendLocalAppAgentRealtimeInputResponse)(nil),            // 170: nimi.runtime.v1.AppendLocalAppAgentRealtimeInputResponse
+	(*SubscribeLocalAppAgentRealtimeEventsRequest)(nil),         // 171: nimi.runtime.v1.SubscribeLocalAppAgentRealtimeEventsRequest
+	(*GetLocalAppAgentRealtimeStatusRequest)(nil),               // 172: nimi.runtime.v1.GetLocalAppAgentRealtimeStatusRequest
+	(*GetLocalAppAgentRealtimeStatusResponse)(nil),              // 173: nimi.runtime.v1.GetLocalAppAgentRealtimeStatusResponse
+	(*InterruptLocalAppAgentRealtimeOutputRequest)(nil),         // 174: nimi.runtime.v1.InterruptLocalAppAgentRealtimeOutputRequest
+	(*InterruptLocalAppAgentRealtimeOutputResponse)(nil),        // 175: nimi.runtime.v1.InterruptLocalAppAgentRealtimeOutputResponse
+	(*CloseLocalAppAgentRealtimeRequest)(nil),                   // 176: nimi.runtime.v1.CloseLocalAppAgentRealtimeRequest
+	(*CloseLocalAppAgentRealtimeResponse)(nil),                  // 177: nimi.runtime.v1.CloseLocalAppAgentRealtimeResponse
+	(*LocalAppAgentRealtimeInputAccepted)(nil),                  // 178: nimi.runtime.v1.LocalAppAgentRealtimeInputAccepted
+	(*LocalAppAgentRealtimeSpeechStatus)(nil),                   // 179: nimi.runtime.v1.LocalAppAgentRealtimeSpeechStatus
+	(*LocalAppAgentRealtimeTranscript)(nil),                     // 180: nimi.runtime.v1.LocalAppAgentRealtimeTranscript
+	(*LocalAppAgentRealtimeTextOutput)(nil),                     // 181: nimi.runtime.v1.LocalAppAgentRealtimeTextOutput
+	(*LocalAppAgentRealtimeAudioFrameOutput)(nil),               // 182: nimi.runtime.v1.LocalAppAgentRealtimeAudioFrameOutput
+	(*LocalAppAgentRealtimeOutputTrackStatus)(nil),              // 183: nimi.runtime.v1.LocalAppAgentRealtimeOutputTrackStatus
+	(*LocalAppAgentRealtimeTerminal)(nil),                       // 184: nimi.runtime.v1.LocalAppAgentRealtimeTerminal
+	(*LocalAppAgentRealtimeEvent)(nil),                          // 185: nimi.runtime.v1.LocalAppAgentRealtimeEvent
+	nil,                                                         // 186: nimi.runtime.v1.AgentStateProjection.AttributesEntry
+	(*timestamppb.Timestamp)(nil),                               // 187: google.protobuf.Timestamp
+	(*AgentContactQuietHours)(nil),                              // 188: nimi.runtime.v1.AgentContactQuietHours
+	(*structpb.Struct)(nil),                                     // 189: google.protobuf.Struct
+	(*durationpb.Duration)(nil),                                 // 190: google.protobuf.Duration
+	(*AgentPresentationProfile)(nil),                            // 191: nimi.runtime.v1.AgentPresentationProfile
+	(*LocalAgentSourceContextStatus)(nil),                       // 192: nimi.runtime.v1.LocalAgentSourceContextStatus
+	(*AgentResourcePackSelection)(nil),                          // 193: nimi.runtime.v1.AgentResourcePackSelection
+	(*AgentRequestContext)(nil),                                 // 194: nimi.runtime.v1.AgentRequestContext
+	(*Ack)(nil),                                                 // 195: nimi.runtime.v1.Ack
+	(*ClearAgentPresentationProfile)(nil),                       // 196: nimi.runtime.v1.ClearAgentPresentationProfile
+	(*AgentPresentationProfilePatch)(nil),                       // 197: nimi.runtime.v1.AgentPresentationProfilePatch
+	(*AgentPresentationAssetMaterial)(nil),                      // 198: nimi.runtime.v1.AgentPresentationAssetMaterial
+	(AgentPresentationAssetRole)(0),                             // 199: nimi.runtime.v1.AgentPresentationAssetRole
+	(AgentPresentationBackendKind)(0),                           // 200: nimi.runtime.v1.AgentPresentationBackendKind
+	(*AgentTurnContextSummary)(nil),                             // 201: nimi.runtime.v1.AgentTurnContextSummary
+	(*CharacterSourceRefV3)(nil),                                // 202: nimi.runtime.v1.CharacterSourceRefV3
+	(AgentLocalSourceContextState)(0),                           // 203: nimi.runtime.v1.AgentLocalSourceContextState
+	(AgentContextProjectionReasonCode)(0),                       // 204: nimi.runtime.v1.AgentContextProjectionReasonCode
+	(*LocalAgentSourceCoverageSectionStatus)(nil),               // 205: nimi.runtime.v1.LocalAgentSourceCoverageSectionStatus
+	(AgentTurnContextState)(0),                                  // 206: nimi.runtime.v1.AgentTurnContextState
+	(*AgentTurnContextLaneSummary)(nil),                         // 207: nimi.runtime.v1.AgentTurnContextLaneSummary
+	(*AgentTurnContextTruncationSummary)(nil),                   // 208: nimi.runtime.v1.AgentTurnContextTruncationSummary
+	(AgentSourceCognitionStatus)(0),                             // 209: nimi.runtime.v1.AgentSourceCognitionStatus
+	(AgentConversationSummaryStatus)(0),                         // 210: nimi.runtime.v1.AgentConversationSummaryStatus
+	(*LocalAppAgentConversationContextProjection)(nil),          // 211: nimi.runtime.v1.LocalAppAgentConversationContextProjection
+	(*LocalAppAgentLifeProjection)(nil),                         // 212: nimi.runtime.v1.LocalAppAgentLifeProjection
+	(ReasonCode)(0),                                             // 213: nimi.runtime.v1.ReasonCode
+	(*AIConfig)(nil),                                            // 214: nimi.runtime.v1.AIConfig
+	(*AIConfigEffectiveSelection)(nil),                          // 215: nimi.runtime.v1.AIConfigEffectiveSelection
+	(*LocalAgentCapabilityParticipation)(nil),                   // 216: nimi.runtime.v1.LocalAgentCapabilityParticipation
+	(*AIConfigCapabilityIntent)(nil),                            // 217: nimi.runtime.v1.AIConfigCapabilityIntent
+	(*AIConfigLocalLoadoutOptionsQuery)(nil),                    // 218: nimi.runtime.v1.AIConfigLocalLoadoutOptionsQuery
+	(*AIConfigCloudConnectorOptionsQuery)(nil),                  // 219: nimi.runtime.v1.AIConfigCloudConnectorOptionsQuery
+	(*AIConfigCloudTargetOptionsQuery)(nil),                     // 220: nimi.runtime.v1.AIConfigCloudTargetOptionsQuery
+	(*SharedLocalAgentPresetVoiceOptionsQuery)(nil),             // 221: nimi.runtime.v1.SharedLocalAgentPresetVoiceOptionsQuery
+	(*AIConfigExternalExecutorOptionsQuery)(nil),                // 222: nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery
+	(*AIConfigExternalTargetOptionsQuery)(nil),                  // 223: nimi.runtime.v1.AIConfigExternalTargetOptionsQuery
+	(*AIConfigLocalLoadoutOptions)(nil),                         // 224: nimi.runtime.v1.AIConfigLocalLoadoutOptions
+	(*AIConfigCloudConnectorOptions)(nil),                       // 225: nimi.runtime.v1.AIConfigCloudConnectorOptions
+	(*AIConfigCloudTargetOptions)(nil),                          // 226: nimi.runtime.v1.AIConfigCloudTargetOptions
+	(*SharedLocalAgentPresetVoiceOptions)(nil),                  // 227: nimi.runtime.v1.SharedLocalAgentPresetVoiceOptions
+	(*AIConfigExternalExecutorOptions)(nil),                     // 228: nimi.runtime.v1.AIConfigExternalExecutorOptions
+	(*AIConfigExternalTargetOptions)(nil),                       // 229: nimi.runtime.v1.AIConfigExternalTargetOptions
+	(*AiRealtimeAudioFormat)(nil),                               // 230: nimi.runtime.v1.AiRealtimeAudioFormat
+	(AiRealtimeTurnDetectionMode)(0),                            // 231: nimi.runtime.v1.AiRealtimeTurnDetectionMode
+	(*RealtimeControlStatus)(nil),                               // 232: nimi.runtime.v1.RealtimeControlStatus
+	(AiRealtimeSpeechState)(0),                                  // 233: nimi.runtime.v1.AiRealtimeSpeechState
+	(AiRealtimeOutputTrackLifecycle)(0),                         // 234: nimi.runtime.v1.AiRealtimeOutputTrackLifecycle
+	(*MaterializeRealmSourceRequest)(nil),                       // 235: nimi.runtime.v1.MaterializeRealmSourceRequest
+	(*GetLocalAppAgentUtopiaSnapshotRequest)(nil),               // 236: nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotRequest
+	(*UpdateLocalAppAgentUtopiaSettingsRequest)(nil),            // 237: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest
+	(*ListLocalAppAgentWorkReferencesRequest)(nil),              // 238: nimi.runtime.v1.ListLocalAppAgentWorkReferencesRequest
+	(*StartLocalAppAgentWorkRequest)(nil),                       // 239: nimi.runtime.v1.StartLocalAppAgentWorkRequest
+	(*GetLocalAppAgentWorkRequest)(nil),                         // 240: nimi.runtime.v1.GetLocalAppAgentWorkRequest
+	(*GetLocalAppAgentWorkStatusRequest)(nil),                   // 241: nimi.runtime.v1.GetLocalAppAgentWorkStatusRequest
+	(*ListLocalAppAgentWorkToolCallsRequest)(nil),               // 242: nimi.runtime.v1.ListLocalAppAgentWorkToolCallsRequest
+	(*SubmitLocalAppAgentWorkToolResultRequest)(nil),            // 243: nimi.runtime.v1.SubmitLocalAppAgentWorkToolResultRequest
+	(*CancelLocalAppAgentWorkRequest)(nil),                      // 244: nimi.runtime.v1.CancelLocalAppAgentWorkRequest
+	(*SubscribeLocalAppAgentWorkEventsRequest)(nil),             // 245: nimi.runtime.v1.SubscribeLocalAppAgentWorkEventsRequest
+	(*GetLocalAppEmbodimentSnapshotRequest)(nil),                // 246: nimi.runtime.v1.GetLocalAppEmbodimentSnapshotRequest
+	(*SubscribeLocalAppEmbodimentEventsRequest)(nil),            // 247: nimi.runtime.v1.SubscribeLocalAppEmbodimentEventsRequest
+	(*ListDelegatedProviderProfilesRequest)(nil),                // 248: nimi.runtime.v1.ListDelegatedProviderProfilesRequest
+	(*ListDelegatedApprovalRequestsRequest)(nil),                // 249: nimi.runtime.v1.ListDelegatedApprovalRequestsRequest
+	(*SubmitDelegatedApprovalDecisionRequest)(nil),              // 250: nimi.runtime.v1.SubmitDelegatedApprovalDecisionRequest
+	(*ListDelegatedDiagnosticsRequest)(nil),                     // 251: nimi.runtime.v1.ListDelegatedDiagnosticsRequest
+	(*GetDelegatedReplayTraceRequest)(nil),                      // 252: nimi.runtime.v1.GetDelegatedReplayTraceRequest
+	(*GetDelegatedControlSurfaceSnapshotRequest)(nil),           // 253: nimi.runtime.v1.GetDelegatedControlSurfaceSnapshotRequest
+	(*UpdateLocalAppAgentConversationContextRequest)(nil),       // 254: nimi.runtime.v1.UpdateLocalAppAgentConversationContextRequest
+	(*GetLocalAppSharedLocalAgentAIConfigRequest)(nil),          // 255: nimi.runtime.v1.GetLocalAppSharedLocalAgentAIConfigRequest
+	(*OverwriteLocalAppSharedLocalAgentAIConfigRequest)(nil),    // 256: nimi.runtime.v1.OverwriteLocalAppSharedLocalAgentAIConfigRequest
+	(*ListLocalAppSharedLocalAgentAIConfigOptionsRequest)(nil),  // 257: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest
+	(*GetLocalAppAgentAutonomySnapshotRequest)(nil),             // 258: nimi.runtime.v1.GetLocalAppAgentAutonomySnapshotRequest
+	(*UpdateLocalAppAgentAutonomyRequest)(nil),                  // 259: nimi.runtime.v1.UpdateLocalAppAgentAutonomyRequest
+	(*GetLocalAppAgentPresentationSnapshotRequest)(nil),         // 260: nimi.runtime.v1.GetLocalAppAgentPresentationSnapshotRequest
+	(*CommitLocalAppAgentPresentationRequest)(nil),              // 261: nimi.runtime.v1.CommitLocalAppAgentPresentationRequest
+	(*InspectLocalAppAgentMemoryRequest)(nil),                   // 262: nimi.runtime.v1.InspectLocalAppAgentMemoryRequest
+	(*CorrectLocalAppAgentMemoryRequest)(nil),                   // 263: nimi.runtime.v1.CorrectLocalAppAgentMemoryRequest
+	(*ForgetLocalAppAgentMemoryRequest)(nil),                    // 264: nimi.runtime.v1.ForgetLocalAppAgentMemoryRequest
+	(*SetLocalAppAgentMemoryEnabledRequest)(nil),                // 265: nimi.runtime.v1.SetLocalAppAgentMemoryEnabledRequest
+	(*DeleteAllLocalAppAgentMemoryRequest)(nil),                 // 266: nimi.runtime.v1.DeleteAllLocalAppAgentMemoryRequest
+	(*MaterializeRealmSourceResponse)(nil),                      // 267: nimi.runtime.v1.MaterializeRealmSourceResponse
+	(*GetLocalAppAgentUtopiaSnapshotResponse)(nil),              // 268: nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotResponse
+	(*UpdateLocalAppAgentUtopiaSettingsResponse)(nil),           // 269: nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsResponse
+	(*ListLocalAppAgentWorkReferencesResponse)(nil),             // 270: nimi.runtime.v1.ListLocalAppAgentWorkReferencesResponse
+	(*StartLocalAppAgentWorkResponse)(nil),                      // 271: nimi.runtime.v1.StartLocalAppAgentWorkResponse
+	(*GetLocalAppAgentWorkResponse)(nil),                        // 272: nimi.runtime.v1.GetLocalAppAgentWorkResponse
+	(*GetLocalAppAgentWorkStatusResponse)(nil),                  // 273: nimi.runtime.v1.GetLocalAppAgentWorkStatusResponse
+	(*ListLocalAppAgentWorkToolCallsResponse)(nil),              // 274: nimi.runtime.v1.ListLocalAppAgentWorkToolCallsResponse
+	(*SubmitLocalAppAgentWorkToolResultResponse)(nil),           // 275: nimi.runtime.v1.SubmitLocalAppAgentWorkToolResultResponse
+	(*CancelLocalAppAgentWorkResponse)(nil),                     // 276: nimi.runtime.v1.CancelLocalAppAgentWorkResponse
+	(*LocalAppAgentWorkEvent)(nil),                              // 277: nimi.runtime.v1.LocalAppAgentWorkEvent
+	(*GetLocalAppEmbodimentSnapshotResponse)(nil),               // 278: nimi.runtime.v1.GetLocalAppEmbodimentSnapshotResponse
+	(*LocalAppEmbodimentEvent)(nil),                             // 279: nimi.runtime.v1.LocalAppEmbodimentEvent
+	(*ListDelegatedProviderProfilesResponse)(nil),               // 280: nimi.runtime.v1.ListDelegatedProviderProfilesResponse
+	(*ListDelegatedApprovalRequestsResponse)(nil),               // 281: nimi.runtime.v1.ListDelegatedApprovalRequestsResponse
+	(*SubmitDelegatedApprovalDecisionResponse)(nil),             // 282: nimi.runtime.v1.SubmitDelegatedApprovalDecisionResponse
+	(*ListDelegatedDiagnosticsResponse)(nil),                    // 283: nimi.runtime.v1.ListDelegatedDiagnosticsResponse
+	(*GetDelegatedReplayTraceResponse)(nil),                     // 284: nimi.runtime.v1.GetDelegatedReplayTraceResponse
+	(*GetDelegatedControlSurfaceSnapshotResponse)(nil),          // 285: nimi.runtime.v1.GetDelegatedControlSurfaceSnapshotResponse
+	(*UpdateLocalAppAgentConversationContextResponse)(nil),      // 286: nimi.runtime.v1.UpdateLocalAppAgentConversationContextResponse
+	(*GetLocalAppSharedLocalAgentAIConfigResponse)(nil),         // 287: nimi.runtime.v1.GetLocalAppSharedLocalAgentAIConfigResponse
+	(*OverwriteLocalAppSharedLocalAgentAIConfigResponse)(nil),   // 288: nimi.runtime.v1.OverwriteLocalAppSharedLocalAgentAIConfigResponse
+	(*ListLocalAppSharedLocalAgentAIConfigOptionsResponse)(nil), // 289: nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse
+	(*LocalAppAgentAutonomySnapshotResponse)(nil),               // 290: nimi.runtime.v1.LocalAppAgentAutonomySnapshotResponse
+	(*LocalAppAgentUpdateAutonomyResponse)(nil),                 // 291: nimi.runtime.v1.LocalAppAgentUpdateAutonomyResponse
+	(*LocalAppAgentPresentationSnapshotResponse)(nil),           // 292: nimi.runtime.v1.LocalAppAgentPresentationSnapshotResponse
+	(*LocalAppAgentCommitPresentationResponse)(nil),             // 293: nimi.runtime.v1.LocalAppAgentCommitPresentationResponse
+	(*InspectLocalAppAgentMemoryResponse)(nil),                  // 294: nimi.runtime.v1.InspectLocalAppAgentMemoryResponse
+	(*CorrectLocalAppAgentMemoryResponse)(nil),                  // 295: nimi.runtime.v1.CorrectLocalAppAgentMemoryResponse
+	(*ForgetLocalAppAgentMemoryResponse)(nil),                   // 296: nimi.runtime.v1.ForgetLocalAppAgentMemoryResponse
+	(*SetLocalAppAgentMemoryEnabledResponse)(nil),               // 297: nimi.runtime.v1.SetLocalAppAgentMemoryEnabledResponse
+	(*DeleteAllLocalAppAgentMemoryResponse)(nil),                // 298: nimi.runtime.v1.DeleteAllLocalAppAgentMemoryResponse
 }
 var file_runtime_v1_agent_service_proto_depIdxs = []int32{
-	205, // 0: nimi.runtime.v1.AgentAutonomyConfig.min_planning_interval:type_name -> google.protobuf.Duration
-	206, // 1: nimi.runtime.v1.AgentAutonomyConfig.suspend_until:type_name -> google.protobuf.Timestamp
-	16,  // 2: nimi.runtime.v1.AgentAutonomyConfig.mode:type_name -> nimi.runtime.v1.AgentAutonomyMode
-	207, // 3: nimi.runtime.v1.AgentAutonomyConfig.quiet_hours:type_name -> nimi.runtime.v1.AgentContactQuietHours
-	208, // 4: nimi.runtime.v1.AgentAutonomyConfig.extensions:type_name -> google.protobuf.Struct
-	30,  // 5: nimi.runtime.v1.AgentAutonomyState.config:type_name -> nimi.runtime.v1.AgentAutonomyConfig
-	206, // 6: nimi.runtime.v1.AgentAutonomyState.window_started_at:type_name -> google.protobuf.Timestamp
-	206, // 7: nimi.runtime.v1.AgentAutonomyState.suspended_until:type_name -> google.protobuf.Timestamp
+	187, // 0: nimi.runtime.v1.AgentAutonomyConfig.suspend_until:type_name -> google.protobuf.Timestamp
+	10,  // 1: nimi.runtime.v1.AgentAutonomyConfig.mode:type_name -> nimi.runtime.v1.AgentAutonomyMode
+	188, // 2: nimi.runtime.v1.AgentAutonomyConfig.quiet_hours:type_name -> nimi.runtime.v1.AgentContactQuietHours
+	189, // 3: nimi.runtime.v1.AgentAutonomyConfig.extensions:type_name -> google.protobuf.Struct
+	190, // 4: nimi.runtime.v1.AgentAutonomyConfig.min_planning_interval:type_name -> google.protobuf.Duration
+	24,  // 5: nimi.runtime.v1.AgentAutonomyState.config:type_name -> nimi.runtime.v1.AgentAutonomyConfig
+	187, // 6: nimi.runtime.v1.AgentAutonomyState.window_started_at:type_name -> google.protobuf.Timestamp
+	187, // 7: nimi.runtime.v1.AgentAutonomyState.suspended_until:type_name -> google.protobuf.Timestamp
 	0,   // 8: nimi.runtime.v1.LocalAgentRecord.lifecycle_status:type_name -> nimi.runtime.v1.AgentLifecycleStatus
-	31,  // 9: nimi.runtime.v1.LocalAgentRecord.autonomy:type_name -> nimi.runtime.v1.AgentAutonomyState
-	208, // 10: nimi.runtime.v1.LocalAgentRecord.metadata:type_name -> google.protobuf.Struct
-	206, // 11: nimi.runtime.v1.LocalAgentRecord.created_at:type_name -> google.protobuf.Timestamp
-	206, // 12: nimi.runtime.v1.LocalAgentRecord.updated_at:type_name -> google.protobuf.Timestamp
-	209, // 13: nimi.runtime.v1.LocalAgentRecord.presentation_profile:type_name -> nimi.runtime.v1.AgentPresentationProfile
-	210, // 14: nimi.runtime.v1.LocalAgentRecord.source_context_status:type_name -> nimi.runtime.v1.LocalAgentSourceContextStatus
-	209, // 15: nimi.runtime.v1.LocalAgentRecord.previous_presentation_profile:type_name -> nimi.runtime.v1.AgentPresentationProfile
-	211, // 16: nimi.runtime.v1.LocalAgentRecord.resource_pack_selection:type_name -> nimi.runtime.v1.AgentResourcePackSelection
+	25,  // 9: nimi.runtime.v1.LocalAgentRecord.autonomy:type_name -> nimi.runtime.v1.AgentAutonomyState
+	189, // 10: nimi.runtime.v1.LocalAgentRecord.metadata:type_name -> google.protobuf.Struct
+	187, // 11: nimi.runtime.v1.LocalAgentRecord.created_at:type_name -> google.protobuf.Timestamp
+	187, // 12: nimi.runtime.v1.LocalAgentRecord.updated_at:type_name -> google.protobuf.Timestamp
+	191, // 13: nimi.runtime.v1.LocalAgentRecord.presentation_profile:type_name -> nimi.runtime.v1.AgentPresentationProfile
+	192, // 14: nimi.runtime.v1.LocalAgentRecord.source_context_status:type_name -> nimi.runtime.v1.LocalAgentSourceContextStatus
+	191, // 15: nimi.runtime.v1.LocalAgentRecord.previous_presentation_profile:type_name -> nimi.runtime.v1.AgentPresentationProfile
+	193, // 16: nimi.runtime.v1.LocalAgentRecord.resource_pack_selection:type_name -> nimi.runtime.v1.AgentResourcePackSelection
 	1,   // 17: nimi.runtime.v1.AgentStateProjection.execution_state:type_name -> nimi.runtime.v1.AgentExecutionState
-	204, // 18: nimi.runtime.v1.AgentStateProjection.attributes:type_name -> nimi.runtime.v1.AgentStateProjection.AttributesEntry
-	206, // 19: nimi.runtime.v1.AgentStateProjection.updated_at:type_name -> google.protobuf.Timestamp
-	54,  // 20: nimi.runtime.v1.AgentStateProjection.proactive_interruptibility:type_name -> nimi.runtime.v1.AgentProactiveInterruptibilityProjection
-	34,  // 21: nimi.runtime.v1.AgentStateMutation.set_status_text:type_name -> nimi.runtime.v1.AgentStateSetStatusText
-	35,  // 22: nimi.runtime.v1.AgentStateMutation.set_world_context:type_name -> nimi.runtime.v1.AgentStateSetWorldContext
-	36,  // 23: nimi.runtime.v1.AgentStateMutation.clear_world_context:type_name -> nimi.runtime.v1.AgentStateClearWorldContext
-	37,  // 24: nimi.runtime.v1.AgentStateMutation.set_dyadic_context:type_name -> nimi.runtime.v1.AgentStateSetDyadicContext
-	38,  // 25: nimi.runtime.v1.AgentStateMutation.clear_dyadic_context:type_name -> nimi.runtime.v1.AgentStateClearDyadicContext
-	39,  // 26: nimi.runtime.v1.AgentStateMutation.put_attribute:type_name -> nimi.runtime.v1.AgentStatePutAttribute
-	40,  // 27: nimi.runtime.v1.AgentStateMutation.remove_attribute:type_name -> nimi.runtime.v1.AgentStateRemoveAttribute
-	205, // 28: nimi.runtime.v1.HookTriggerTimeDetail.delay:type_name -> google.protobuf.Duration
-	205, // 29: nimi.runtime.v1.HookTriggerEventUserIdleDetail.idle_for:type_name -> google.protobuf.Duration
-	42,  // 30: nimi.runtime.v1.HookTriggerDetail.time:type_name -> nimi.runtime.v1.HookTriggerTimeDetail
-	43,  // 31: nimi.runtime.v1.HookTriggerDetail.event_user_idle:type_name -> nimi.runtime.v1.HookTriggerEventUserIdleDetail
-	44,  // 32: nimi.runtime.v1.HookTriggerDetail.event_chat_ended:type_name -> nimi.runtime.v1.HookTriggerEventChatEndedDetail
-	3,   // 33: nimi.runtime.v1.HookIntent.trigger_family:type_name -> nimi.runtime.v1.HookTriggerFamily
-	45,  // 34: nimi.runtime.v1.HookIntent.trigger_detail:type_name -> nimi.runtime.v1.HookTriggerDetail
-	4,   // 35: nimi.runtime.v1.HookIntent.effect:type_name -> nimi.runtime.v1.HookEffect
-	5,   // 36: nimi.runtime.v1.HookIntent.admission_state:type_name -> nimi.runtime.v1.HookAdmissionState
-	206, // 37: nimi.runtime.v1.HookIntent.not_before:type_name -> google.protobuf.Timestamp
-	206, // 38: nimi.runtime.v1.HookIntent.expires_at:type_name -> google.protobuf.Timestamp
-	46,  // 39: nimi.runtime.v1.HookExecutionOutcome.intent:type_name -> nimi.runtime.v1.HookIntent
-	206, // 40: nimi.runtime.v1.HookExecutionOutcome.observed_at:type_name -> google.protobuf.Timestamp
-	212, // 41: nimi.runtime.v1.HookExecutionOutcome.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	0,   // 42: nimi.runtime.v1.AgentLifecycleEventDetail.previous_status:type_name -> nimi.runtime.v1.AgentLifecycleStatus
-	0,   // 43: nimi.runtime.v1.AgentLifecycleEventDetail.current_status:type_name -> nimi.runtime.v1.AgentLifecycleStatus
-	5,   // 44: nimi.runtime.v1.AgentHookEventDetail.family:type_name -> nimi.runtime.v1.HookAdmissionState
-	46,  // 45: nimi.runtime.v1.AgentHookEventDetail.intent:type_name -> nimi.runtime.v1.HookIntent
-	206, // 46: nimi.runtime.v1.AgentHookEventDetail.observed_at:type_name -> google.protobuf.Timestamp
-	212, // 47: nimi.runtime.v1.AgentHookEventDetail.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	206, // 48: nimi.runtime.v1.AgentBudgetEventDetail.window_started_at:type_name -> google.protobuf.Timestamp
-	7,   // 49: nimi.runtime.v1.AgentStateEventDetail.family:type_name -> nimi.runtime.v1.AgentStateEventFamily
-	1,   // 50: nimi.runtime.v1.AgentStateEventDetail.current_execution_state:type_name -> nimi.runtime.v1.AgentExecutionState
-	1,   // 51: nimi.runtime.v1.AgentStateEventDetail.previous_execution_state:type_name -> nimi.runtime.v1.AgentExecutionState
-	51,  // 52: nimi.runtime.v1.AgentStateEventDetail.current_posture:type_name -> nimi.runtime.v1.AgentPostureProjection
-	51,  // 53: nimi.runtime.v1.AgentStateEventDetail.previous_posture:type_name -> nimi.runtime.v1.AgentPostureProjection
-	8,   // 54: nimi.runtime.v1.AgentProactiveEventDetail.family:type_name -> nimi.runtime.v1.AgentProactiveEventFamily
-	9,   // 55: nimi.runtime.v1.AgentProactiveEventDetail.trigger_source:type_name -> nimi.runtime.v1.AgentProactiveTriggerSource
-	10,  // 56: nimi.runtime.v1.AgentProactiveEventDetail.effect_class:type_name -> nimi.runtime.v1.AgentProactiveEffectClass
-	11,  // 57: nimi.runtime.v1.AgentProactiveEventDetail.delivery_channel:type_name -> nimi.runtime.v1.AgentProactiveDeliveryChannel
-	16,  // 58: nimi.runtime.v1.AgentProactiveEventDetail.mode:type_name -> nimi.runtime.v1.AgentAutonomyMode
-	12,  // 59: nimi.runtime.v1.AgentProactiveEventDetail.opt_in_state:type_name -> nimi.runtime.v1.AgentProactiveOptInState
-	13,  // 60: nimi.runtime.v1.AgentProactiveEventDetail.quiet_hours:type_name -> nimi.runtime.v1.AgentProactiveQuietHoursState
-	14,  // 61: nimi.runtime.v1.AgentProactiveEventDetail.frequency_cap:type_name -> nimi.runtime.v1.AgentProactiveFrequencyCapState
-	15,  // 62: nimi.runtime.v1.AgentProactiveEventDetail.suppression_reason:type_name -> nimi.runtime.v1.AgentProactiveSuppressionReason
-	206, // 63: nimi.runtime.v1.AgentProactiveEventDetail.observed_at:type_name -> google.protobuf.Timestamp
-	16,  // 64: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.mode:type_name -> nimi.runtime.v1.AgentAutonomyMode
-	12,  // 65: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.opt_in_state:type_name -> nimi.runtime.v1.AgentProactiveOptInState
-	11,  // 66: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.delivery_channel:type_name -> nimi.runtime.v1.AgentProactiveDeliveryChannel
-	13,  // 67: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.quiet_hours:type_name -> nimi.runtime.v1.AgentProactiveQuietHoursState
-	14,  // 68: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.frequency_cap:type_name -> nimi.runtime.v1.AgentProactiveFrequencyCapState
-	53,  // 69: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.suggested_event:type_name -> nimi.runtime.v1.AgentProactiveEventDetail
-	53,  // 70: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.last_delivered_event:type_name -> nimi.runtime.v1.AgentProactiveEventDetail
-	53,  // 71: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.last_suppressed_event:type_name -> nimi.runtime.v1.AgentProactiveEventDetail
-	6,   // 72: nimi.runtime.v1.AgentEvent.event_type:type_name -> nimi.runtime.v1.AgentEventType
-	206, // 73: nimi.runtime.v1.AgentEvent.timestamp:type_name -> google.protobuf.Timestamp
-	48,  // 74: nimi.runtime.v1.AgentEvent.lifecycle:type_name -> nimi.runtime.v1.AgentLifecycleEventDetail
-	49,  // 75: nimi.runtime.v1.AgentEvent.hook:type_name -> nimi.runtime.v1.AgentHookEventDetail
-	50,  // 76: nimi.runtime.v1.AgentEvent.budget:type_name -> nimi.runtime.v1.AgentBudgetEventDetail
-	52,  // 77: nimi.runtime.v1.AgentEvent.state:type_name -> nimi.runtime.v1.AgentStateEventDetail
-	213, // 78: nimi.runtime.v1.AgentEvent.presentation:type_name -> nimi.runtime.v1.AgentPresentationEventDetail
-	53,  // 79: nimi.runtime.v1.AgentEvent.proactive:type_name -> nimi.runtime.v1.AgentProactiveEventDetail
-	214, // 80: nimi.runtime.v1.TerminateAgentRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	215, // 81: nimi.runtime.v1.TerminateAgentResponse.ack:type_name -> nimi.runtime.v1.Ack
-	214, // 82: nimi.runtime.v1.GetAgentRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	32,  // 83: nimi.runtime.v1.GetAgentResponse.agent:type_name -> nimi.runtime.v1.LocalAgentRecord
-	214, // 84: nimi.runtime.v1.ListAgentsRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	0,   // 85: nimi.runtime.v1.ListAgentsRequest.lifecycle_filter:type_name -> nimi.runtime.v1.AgentLifecycleStatus
-	32,  // 86: nimi.runtime.v1.ListAgentsResponse.agents:type_name -> nimi.runtime.v1.LocalAgentRecord
-	214, // 87: nimi.runtime.v1.GetAgentStateRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	33,  // 88: nimi.runtime.v1.GetAgentStateResponse.state:type_name -> nimi.runtime.v1.AgentStateProjection
-	214, // 89: nimi.runtime.v1.UpdateAgentStateRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	41,  // 90: nimi.runtime.v1.UpdateAgentStateRequest.mutations:type_name -> nimi.runtime.v1.AgentStateMutation
-	33,  // 91: nimi.runtime.v1.UpdateAgentStateResponse.state:type_name -> nimi.runtime.v1.AgentStateProjection
-	214, // 92: nimi.runtime.v1.EnableAutonomyRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	31,  // 93: nimi.runtime.v1.EnableAutonomyResponse.autonomy:type_name -> nimi.runtime.v1.AgentAutonomyState
-	214, // 94: nimi.runtime.v1.DisableAutonomyRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	31,  // 95: nimi.runtime.v1.DisableAutonomyResponse.autonomy:type_name -> nimi.runtime.v1.AgentAutonomyState
-	214, // 96: nimi.runtime.v1.SetAutonomyConfigRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	30,  // 97: nimi.runtime.v1.SetAutonomyConfigRequest.config:type_name -> nimi.runtime.v1.AgentAutonomyConfig
-	31,  // 98: nimi.runtime.v1.SetAutonomyConfigResponse.autonomy:type_name -> nimi.runtime.v1.AgentAutonomyState
-	214, // 99: nimi.runtime.v1.SetAgentPresentationProfileRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	209, // 100: nimi.runtime.v1.SetAgentPresentationProfileRequest.profile:type_name -> nimi.runtime.v1.AgentPresentationProfile
-	216, // 101: nimi.runtime.v1.SetAgentPresentationProfileRequest.clear:type_name -> nimi.runtime.v1.ClearAgentPresentationProfile
-	217, // 102: nimi.runtime.v1.SetAgentPresentationProfileRequest.patch:type_name -> nimi.runtime.v1.AgentPresentationProfilePatch
-	218, // 103: nimi.runtime.v1.SetAgentPresentationProfileRequest.imported_assets:type_name -> nimi.runtime.v1.AgentPresentationAssetMaterial
-	209, // 104: nimi.runtime.v1.SetAgentPresentationProfileResponse.profile:type_name -> nimi.runtime.v1.AgentPresentationProfile
-	209, // 105: nimi.runtime.v1.SetAgentPresentationProfileResponse.previous_profile:type_name -> nimi.runtime.v1.AgentPresentationProfile
-	219, // 106: nimi.runtime.v1.GetAgentPresentationAssetResponse.role:type_name -> nimi.runtime.v1.AgentPresentationAssetRole
-	220, // 107: nimi.runtime.v1.GetAgentPresentationAssetResponse.backend_kind:type_name -> nimi.runtime.v1.AgentPresentationBackendKind
-	214, // 108: nimi.runtime.v1.TranscribeAgentVoiceInputRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	17,  // 109: nimi.runtime.v1.ConversationAnchor.status:type_name -> nimi.runtime.v1.ConversationAnchorStatus
-	206, // 110: nimi.runtime.v1.ConversationAnchor.created_at:type_name -> google.protobuf.Timestamp
-	206, // 111: nimi.runtime.v1.ConversationAnchor.updated_at:type_name -> google.protobuf.Timestamp
-	208, // 112: nimi.runtime.v1.ConversationAnchor.metadata:type_name -> google.protobuf.Struct
-	78,  // 113: nimi.runtime.v1.ConversationAnchorSnapshot.anchor:type_name -> nimi.runtime.v1.ConversationAnchor
-	210, // 114: nimi.runtime.v1.ConversationAnchorSnapshot.source_context_status:type_name -> nimi.runtime.v1.LocalAgentSourceContextStatus
-	221, // 115: nimi.runtime.v1.ConversationAnchorSnapshot.turn_context_summary:type_name -> nimi.runtime.v1.AgentTurnContextSummary
-	214, // 116: nimi.runtime.v1.OpenConversationAnchorRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	208, // 117: nimi.runtime.v1.OpenConversationAnchorRequest.metadata:type_name -> google.protobuf.Struct
-	79,  // 118: nimi.runtime.v1.OpenConversationAnchorResponse.snapshot:type_name -> nimi.runtime.v1.ConversationAnchorSnapshot
-	82,  // 119: nimi.runtime.v1.ListLocalAppAgentReferencesResponse.references:type_name -> nimi.runtime.v1.LocalAppAgentReference
-	222, // 120: nimi.runtime.v1.LocalAppCharacterSource.source_ref:type_name -> nimi.runtime.v1.CharacterSourceRefV3
-	82,  // 121: nimi.runtime.v1.LocalAppCharacterSource.existing_partner:type_name -> nimi.runtime.v1.LocalAppAgentReference
-	222, // 122: nimi.runtime.v1.ListLocalAppCharacterSourcesRequest.source_ref:type_name -> nimi.runtime.v1.CharacterSourceRefV3
-	85,  // 123: nimi.runtime.v1.ListLocalAppCharacterSourcesResponse.items:type_name -> nimi.runtime.v1.LocalAppCharacterSource
-	222, // 124: nimi.runtime.v1.ConnectLocalAppCharacterSourceRequest.source_ref:type_name -> nimi.runtime.v1.CharacterSourceRefV3
-	82,  // 125: nimi.runtime.v1.ConnectLocalAppCharacterSourceResponse.partner:type_name -> nimi.runtime.v1.LocalAppAgentReference
-	92,  // 126: nimi.runtime.v1.GetLocalAppAgentIntroductionResponse.introduction:type_name -> nimi.runtime.v1.LocalAppAgentIntroduction
-	93,  // 127: nimi.runtime.v1.LocalAppAgentIntroduction.question_topics:type_name -> nimi.runtime.v1.LocalAppAgentIntroductionTopic
-	18,  // 128: nimi.runtime.v1.LocalAppAgentIntroductionTopic.kind:type_name -> nimi.runtime.v1.LocalAppAgentIntroductionTopicKind
-	82,  // 129: nimi.runtime.v1.ResolveDesktopAgentReferenceResponse.reference:type_name -> nimi.runtime.v1.LocalAppAgentReference
-	223, // 130: nimi.runtime.v1.LocalAppAgentManagerSourceProjection.state:type_name -> nimi.runtime.v1.AgentLocalSourceContextState
-	224, // 131: nimi.runtime.v1.LocalAppAgentManagerSourceProjection.reason_code:type_name -> nimi.runtime.v1.AgentContextProjectionReasonCode
-	206, // 132: nimi.runtime.v1.LocalAppAgentManagerSourceProjection.captured_at:type_name -> google.protobuf.Timestamp
-	225, // 133: nimi.runtime.v1.LocalAppAgentManagerSourceProjection.coverage_sections:type_name -> nimi.runtime.v1.LocalAgentSourceCoverageSectionStatus
-	226, // 134: nimi.runtime.v1.LocalAppAgentManagerContextProjection.state:type_name -> nimi.runtime.v1.AgentTurnContextState
-	224, // 135: nimi.runtime.v1.LocalAppAgentManagerContextProjection.reason_code:type_name -> nimi.runtime.v1.AgentContextProjectionReasonCode
-	227, // 136: nimi.runtime.v1.LocalAppAgentManagerContextProjection.lanes:type_name -> nimi.runtime.v1.AgentTurnContextLaneSummary
-	228, // 137: nimi.runtime.v1.LocalAppAgentManagerContextProjection.truncation:type_name -> nimi.runtime.v1.AgentTurnContextTruncationSummary
-	229, // 138: nimi.runtime.v1.LocalAppAgentManagerContextProjection.source_adapter_status:type_name -> nimi.runtime.v1.AgentSourceCognitionStatus
-	229, // 139: nimi.runtime.v1.LocalAppAgentManagerContextProjection.source_selection_status:type_name -> nimi.runtime.v1.AgentSourceCognitionStatus
-	230, // 140: nimi.runtime.v1.LocalAppAgentManagerContextProjection.conversation_summary_status:type_name -> nimi.runtime.v1.AgentConversationSummaryStatus
-	19,  // 141: nimi.runtime.v1.LocalAppAgentManagerActionAvailability.action:type_name -> nimi.runtime.v1.LocalAppAgentManagerProductAction
-	20,  // 142: nimi.runtime.v1.LocalAppAgentManagerActionAvailability.state:type_name -> nimi.runtime.v1.LocalAppAgentManagerActionAvailabilityState
-	21,  // 143: nimi.runtime.v1.LocalAppAgentManagerActionAvailability.reason:type_name -> nimi.runtime.v1.LocalAppAgentManagerActionUnavailableReason
-	0,   // 144: nimi.runtime.v1.LocalAppAgentManagerSnapshot.lifecycle_status:type_name -> nimi.runtime.v1.AgentLifecycleStatus
-	1,   // 145: nimi.runtime.v1.LocalAppAgentManagerSnapshot.execution_state:type_name -> nimi.runtime.v1.AgentExecutionState
-	100, // 146: nimi.runtime.v1.LocalAppAgentManagerSnapshot.source:type_name -> nimi.runtime.v1.LocalAppAgentManagerSourceProjection
-	101, // 147: nimi.runtime.v1.LocalAppAgentManagerSnapshot.context:type_name -> nimi.runtime.v1.LocalAppAgentManagerContextProjection
-	102, // 148: nimi.runtime.v1.LocalAppAgentManagerSnapshot.action_availability:type_name -> nimi.runtime.v1.LocalAppAgentManagerActionAvailability
-	231, // 149: nimi.runtime.v1.LocalAppAgentManagerSnapshot.conversation_context:type_name -> nimi.runtime.v1.LocalAppAgentConversationContextProjection
-	232, // 150: nimi.runtime.v1.LocalAppAgentManagerSnapshot.life:type_name -> nimi.runtime.v1.LocalAppAgentLifeProjection
-	103, // 151: nimi.runtime.v1.GetLocalAppAgentManagerSnapshotResponse.snapshot:type_name -> nimi.runtime.v1.LocalAppAgentManagerSnapshot
-	113, // 152: nimi.runtime.v1.SendLocalAppConversationTurnRequest.parts:type_name -> nimi.runtime.v1.LocalAppConversationInputPart
-	109, // 153: nimi.runtime.v1.SendLocalAppConversationTurnRequest.quote:type_name -> nimi.runtime.v1.LocalAppConversationQuoteIntent
-	22,  // 154: nimi.runtime.v1.LocalAppConversationQuote.source_role:type_name -> nimi.runtime.v1.LocalAppConversationMessageRole
-	130, // 155: nimi.runtime.v1.LocalAppConversationInputPart.text:type_name -> nimi.runtime.v1.LocalAppConversationTextPart
-	112, // 156: nimi.runtime.v1.LocalAppConversationInputPart.artifact_ref:type_name -> nimi.runtime.v1.LocalAppConversationInputArtifactRef
-	135, // 157: nimi.runtime.v1.RenderLocalAppConversationVoiceResponse.voice:type_name -> nimi.runtime.v1.LocalAppConversationVoice
-	129, // 158: nimi.runtime.v1.LocalAppConversationMessageWindow.messages:type_name -> nimi.runtime.v1.LocalAppConversationMessage
-	133, // 159: nimi.runtime.v1.LocalAppConversationMessageWindow.turns:type_name -> nimi.runtime.v1.LocalAppConversationTurn
-	134, // 160: nimi.runtime.v1.LocalAppConversationMessageWindow.actions:type_name -> nimi.runtime.v1.LocalAppConversationAction
-	135, // 161: nimi.runtime.v1.LocalAppConversationMessageWindow.voices:type_name -> nimi.runtime.v1.LocalAppConversationVoice
-	129, // 162: nimi.runtime.v1.ReadLocalAppConversationMessageResponse.message:type_name -> nimi.runtime.v1.LocalAppConversationMessage
-	127, // 163: nimi.runtime.v1.ReadLocalAppConversationMessageResponse.window:type_name -> nimi.runtime.v1.LocalAppConversationMessageWindow
-	22,  // 164: nimi.runtime.v1.LocalAppConversationMessage.role:type_name -> nimi.runtime.v1.LocalAppConversationMessageRole
-	132, // 165: nimi.runtime.v1.LocalAppConversationMessage.parts:type_name -> nimi.runtime.v1.LocalAppConversationMessagePart
-	110, // 166: nimi.runtime.v1.LocalAppConversationMessage.quote:type_name -> nimi.runtime.v1.LocalAppConversationQuote
-	23,  // 167: nimi.runtime.v1.LocalAppConversationArtifactPart.media_kind:type_name -> nimi.runtime.v1.LocalAppConversationMediaKind
-	130, // 168: nimi.runtime.v1.LocalAppConversationMessagePart.text:type_name -> nimi.runtime.v1.LocalAppConversationTextPart
-	131, // 169: nimi.runtime.v1.LocalAppConversationMessagePart.artifact:type_name -> nimi.runtime.v1.LocalAppConversationArtifactPart
-	24,  // 170: nimi.runtime.v1.LocalAppConversationTurn.status:type_name -> nimi.runtime.v1.LocalAppConversationTurnStatus
-	25,  // 171: nimi.runtime.v1.LocalAppConversationTurn.phase:type_name -> nimi.runtime.v1.LocalAppConversationTurnPhase
-	212, // 172: nimi.runtime.v1.LocalAppConversationTurn.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	26,  // 173: nimi.runtime.v1.LocalAppConversationAction.status:type_name -> nimi.runtime.v1.LocalAppConversationActionStatus
-	212, // 174: nimi.runtime.v1.LocalAppConversationAction.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	27,  // 175: nimi.runtime.v1.LocalAppConversationVoice.state:type_name -> nimi.runtime.v1.LocalAppConversationVoiceState
-	212, // 176: nimi.runtime.v1.LocalAppConversationVoice.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	206, // 177: nimi.runtime.v1.LocalAppConversationFollowUp.scheduled_for:type_name -> google.protobuf.Timestamp
-	136, // 178: nimi.runtime.v1.LocalAppConversationState.pending_follow_up:type_name -> nimi.runtime.v1.LocalAppConversationFollowUp
-	137, // 179: nimi.runtime.v1.CancelLocalAppConversationFollowUpResponse.state:type_name -> nimi.runtime.v1.LocalAppConversationState
-	129, // 180: nimi.runtime.v1.LocalAppConversationSnapshot.messages:type_name -> nimi.runtime.v1.LocalAppConversationMessage
-	133, // 181: nimi.runtime.v1.LocalAppConversationSnapshot.turns:type_name -> nimi.runtime.v1.LocalAppConversationTurn
-	134, // 182: nimi.runtime.v1.LocalAppConversationSnapshot.actions:type_name -> nimi.runtime.v1.LocalAppConversationAction
-	135, // 183: nimi.runtime.v1.LocalAppConversationSnapshot.voices:type_name -> nimi.runtime.v1.LocalAppConversationVoice
-	137, // 184: nimi.runtime.v1.LocalAppConversationSnapshot.state:type_name -> nimi.runtime.v1.LocalAppConversationState
-	140, // 185: nimi.runtime.v1.GetLocalAppConversationSnapshotResponse.snapshot:type_name -> nimi.runtime.v1.LocalAppConversationSnapshot
-	28,  // 186: nimi.runtime.v1.LocalAppConversationReasoningStatus.state:type_name -> nimi.runtime.v1.LocalAppConversationReasoningState
-	129, // 187: nimi.runtime.v1.LocalAppConversationMessageCommitted.message:type_name -> nimi.runtime.v1.LocalAppConversationMessage
-	212, // 188: nimi.runtime.v1.LocalAppConversationTurnCompleted.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	134, // 189: nimi.runtime.v1.LocalAppConversationActionEvent.action:type_name -> nimi.runtime.v1.LocalAppConversationAction
-	135, // 190: nimi.runtime.v1.LocalAppConversationVoiceEvent.voice:type_name -> nimi.runtime.v1.LocalAppConversationVoice
-	29,  // 191: nimi.runtime.v1.LocalAppConversationLiveAction.lifecycle:type_name -> nimi.runtime.v1.LocalAppConversationLiveChildLifecycle
-	212, // 192: nimi.runtime.v1.LocalAppConversationLiveAction.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	29,  // 193: nimi.runtime.v1.LocalAppConversationLiveTool.lifecycle:type_name -> nimi.runtime.v1.LocalAppConversationLiveChildLifecycle
-	212, // 194: nimi.runtime.v1.LocalAppConversationLiveTool.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	142, // 195: nimi.runtime.v1.LocalAppConversationEvent.turn_accepted:type_name -> nimi.runtime.v1.LocalAppConversationTurnAccepted
-	143, // 196: nimi.runtime.v1.LocalAppConversationEvent.turn_started:type_name -> nimi.runtime.v1.LocalAppConversationTurnStarted
-	146, // 197: nimi.runtime.v1.LocalAppConversationEvent.message_committed:type_name -> nimi.runtime.v1.LocalAppConversationMessageCommitted
-	147, // 198: nimi.runtime.v1.LocalAppConversationEvent.turn_completed:type_name -> nimi.runtime.v1.LocalAppConversationTurnCompleted
-	148, // 199: nimi.runtime.v1.LocalAppConversationEvent.turn_failed:type_name -> nimi.runtime.v1.LocalAppConversationTurnFailed
-	149, // 200: nimi.runtime.v1.LocalAppConversationEvent.turn_interrupted:type_name -> nimi.runtime.v1.LocalAppConversationTurnInterrupted
-	150, // 201: nimi.runtime.v1.LocalAppConversationEvent.action_planned:type_name -> nimi.runtime.v1.LocalAppConversationActionEvent
-	150, // 202: nimi.runtime.v1.LocalAppConversationEvent.action_started:type_name -> nimi.runtime.v1.LocalAppConversationActionEvent
-	151, // 203: nimi.runtime.v1.LocalAppConversationEvent.artifact_ready:type_name -> nimi.runtime.v1.LocalAppConversationArtifactReady
-	150, // 204: nimi.runtime.v1.LocalAppConversationEvent.action_completed:type_name -> nimi.runtime.v1.LocalAppConversationActionEvent
-	150, // 205: nimi.runtime.v1.LocalAppConversationEvent.action_failed:type_name -> nimi.runtime.v1.LocalAppConversationActionEvent
-	152, // 206: nimi.runtime.v1.LocalAppConversationEvent.voice_ready:type_name -> nimi.runtime.v1.LocalAppConversationVoiceEvent
-	152, // 207: nimi.runtime.v1.LocalAppConversationEvent.voice_failed:type_name -> nimi.runtime.v1.LocalAppConversationVoiceEvent
-	144, // 208: nimi.runtime.v1.LocalAppConversationEvent.text_delta:type_name -> nimi.runtime.v1.LocalAppConversationTextDelta
-	145, // 209: nimi.runtime.v1.LocalAppConversationEvent.reasoning_status:type_name -> nimi.runtime.v1.LocalAppConversationReasoningStatus
-	153, // 210: nimi.runtime.v1.LocalAppConversationEvent.live_action:type_name -> nimi.runtime.v1.LocalAppConversationLiveAction
-	154, // 211: nimi.runtime.v1.LocalAppConversationEvent.live_tool:type_name -> nimi.runtime.v1.LocalAppConversationLiveTool
-	137, // 212: nimi.runtime.v1.LocalAppConversationEvent.state_changed:type_name -> nimi.runtime.v1.LocalAppConversationState
-	214, // 213: nimi.runtime.v1.GetConversationAnchorSnapshotRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	79,  // 214: nimi.runtime.v1.GetConversationAnchorSnapshotResponse.snapshot:type_name -> nimi.runtime.v1.ConversationAnchorSnapshot
-	214, // 215: nimi.runtime.v1.GetPublicChatSessionSnapshotRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	208, // 216: nimi.runtime.v1.GetPublicChatSessionSnapshotResponse.snapshot:type_name -> google.protobuf.Struct
-	214, // 217: nimi.runtime.v1.ReadConversationArtifactRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	78,  // 218: nimi.runtime.v1.AgentConversationSummary.anchor:type_name -> nimi.runtime.v1.ConversationAnchor
-	206, // 219: nimi.runtime.v1.AgentConversationSummary.updated_at:type_name -> google.protobuf.Timestamp
-	210, // 220: nimi.runtime.v1.AgentConversationSummary.source_context_status:type_name -> nimi.runtime.v1.LocalAgentSourceContextStatus
-	221, // 221: nimi.runtime.v1.AgentConversationSummary.last_turn_context_summary:type_name -> nimi.runtime.v1.AgentTurnContextSummary
-	214, // 222: nimi.runtime.v1.ListAgentConversationSummariesRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	17,  // 223: nimi.runtime.v1.ListAgentConversationSummariesRequest.status_filter:type_name -> nimi.runtime.v1.ConversationAnchorStatus
-	162, // 224: nimi.runtime.v1.ListAgentConversationSummariesResponse.summaries:type_name -> nimi.runtime.v1.AgentConversationSummary
-	214, // 225: nimi.runtime.v1.GetSharedLocalAgentAIConfigRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	233, // 226: nimi.runtime.v1.GetSharedLocalAgentAIConfigResponse.config:type_name -> nimi.runtime.v1.AIConfig
-	234, // 227: nimi.runtime.v1.GetSharedLocalAgentAIConfigResponse.effective_selections:type_name -> nimi.runtime.v1.AIConfigEffectiveSelection
-	235, // 228: nimi.runtime.v1.GetSharedLocalAgentAIConfigResponse.participation:type_name -> nimi.runtime.v1.LocalAgentCapabilityParticipation
-	214, // 229: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	236, // 230: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigRequest.capabilities:type_name -> nimi.runtime.v1.AIConfigCapabilityIntent
-	233, // 231: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigResponse.config:type_name -> nimi.runtime.v1.AIConfig
-	212, // 232: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	234, // 233: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigResponse.effective_selections:type_name -> nimi.runtime.v1.AIConfigEffectiveSelection
-	235, // 234: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigResponse.participation:type_name -> nimi.runtime.v1.LocalAgentCapabilityParticipation
-	214, // 235: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	237, // 236: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptionsQuery
-	238, // 237: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptionsQuery
-	239, // 238: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptionsQuery
-	240, // 239: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest.preset_voices:type_name -> nimi.runtime.v1.SharedLocalAgentPresetVoiceOptionsQuery
-	241, // 240: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest.external_executors:type_name -> nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery
-	242, // 241: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest.external_targets:type_name -> nimi.runtime.v1.AIConfigExternalTargetOptionsQuery
-	243, // 242: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptions
-	244, // 243: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptions
-	245, // 244: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptions
-	246, // 245: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse.preset_voices:type_name -> nimi.runtime.v1.SharedLocalAgentPresetVoiceOptions
-	247, // 246: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse.external_executors:type_name -> nimi.runtime.v1.AIConfigExternalExecutorOptions
-	248, // 247: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse.external_targets:type_name -> nimi.runtime.v1.AIConfigExternalTargetOptions
-	214, // 248: nimi.runtime.v1.PreviewSharedLocalAgentAIProfileRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	233, // 249: nimi.runtime.v1.PreviewSharedLocalAgentAIProfileResponse.before:type_name -> nimi.runtime.v1.AIConfig
-	233, // 250: nimi.runtime.v1.PreviewSharedLocalAgentAIProfileResponse.after:type_name -> nimi.runtime.v1.AIConfig
-	214, // 251: nimi.runtime.v1.ApplySharedLocalAgentAIProfileRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	233, // 252: nimi.runtime.v1.ApplySharedLocalAgentAIProfileResponse.config:type_name -> nimi.runtime.v1.AIConfig
-	206, // 253: nimi.runtime.v1.PortableAIProfileRecord.imported_at:type_name -> google.protobuf.Timestamp
-	206, // 254: nimi.runtime.v1.PortableAIProfileRecord.updated_at:type_name -> google.protobuf.Timestamp
-	214, // 255: nimi.runtime.v1.ImportPortableAIProfileRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	175, // 256: nimi.runtime.v1.ImportPortableAIProfileResponse.profile:type_name -> nimi.runtime.v1.PortableAIProfileRecord
-	214, // 257: nimi.runtime.v1.ListPortableAIProfilesRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	175, // 258: nimi.runtime.v1.ListPortableAIProfilesResponse.profiles:type_name -> nimi.runtime.v1.PortableAIProfileRecord
-	214, // 259: nimi.runtime.v1.DeletePortableAIProfileRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
-	249, // 260: nimi.runtime.v1.OpenLocalAppAgentRealtimeRequest.input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	250, // 261: nimi.runtime.v1.OpenLocalAppAgentRealtimeRequest.turn_detection:type_name -> nimi.runtime.v1.AiRealtimeTurnDetectionMode
-	249, // 262: nimi.runtime.v1.OpenLocalAppAgentRealtimeResponse.negotiated_input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	249, // 263: nimi.runtime.v1.OpenLocalAppAgentRealtimeResponse.negotiated_output_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	251, // 264: nimi.runtime.v1.OpenLocalAppAgentRealtimeResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	184, // 265: nimi.runtime.v1.AppendLocalAppAgentRealtimeInputRequest.text:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeTextInput
-	185, // 266: nimi.runtime.v1.AppendLocalAppAgentRealtimeInputRequest.audio_frame:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeAudioFrameInput
-	186, // 267: nimi.runtime.v1.AppendLocalAppAgentRealtimeInputRequest.capture_stopped:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeCaptureStopped
-	215, // 268: nimi.runtime.v1.AppendLocalAppAgentRealtimeInputResponse.ack:type_name -> nimi.runtime.v1.Ack
-	251, // 269: nimi.runtime.v1.AppendLocalAppAgentRealtimeInputResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	251, // 270: nimi.runtime.v1.GetLocalAppAgentRealtimeStatusResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	215, // 271: nimi.runtime.v1.InterruptLocalAppAgentRealtimeOutputResponse.ack:type_name -> nimi.runtime.v1.Ack
-	251, // 272: nimi.runtime.v1.InterruptLocalAppAgentRealtimeOutputResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	215, // 273: nimi.runtime.v1.CloseLocalAppAgentRealtimeResponse.ack:type_name -> nimi.runtime.v1.Ack
-	251, // 274: nimi.runtime.v1.CloseLocalAppAgentRealtimeResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	252, // 275: nimi.runtime.v1.LocalAppAgentRealtimeSpeechStatus.state:type_name -> nimi.runtime.v1.AiRealtimeSpeechState
-	249, // 276: nimi.runtime.v1.LocalAppAgentRealtimeAudioFrameOutput.format:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
-	253, // 277: nimi.runtime.v1.LocalAppAgentRealtimeOutputTrackStatus.lifecycle:type_name -> nimi.runtime.v1.AiRealtimeOutputTrackLifecycle
-	212, // 278: nimi.runtime.v1.LocalAppAgentRealtimeOutputTrackStatus.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	212, // 279: nimi.runtime.v1.LocalAppAgentRealtimeTerminal.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	251, // 280: nimi.runtime.v1.LocalAppAgentRealtimeEvent.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
-	196, // 281: nimi.runtime.v1.LocalAppAgentRealtimeEvent.input_accepted:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeInputAccepted
-	197, // 282: nimi.runtime.v1.LocalAppAgentRealtimeEvent.speech_status:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeSpeechStatus
-	198, // 283: nimi.runtime.v1.LocalAppAgentRealtimeEvent.transcript:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeTranscript
-	199, // 284: nimi.runtime.v1.LocalAppAgentRealtimeEvent.text_output:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeTextOutput
-	200, // 285: nimi.runtime.v1.LocalAppAgentRealtimeEvent.audio_frame:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeAudioFrameOutput
-	201, // 286: nimi.runtime.v1.LocalAppAgentRealtimeEvent.output_track:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeOutputTrackStatus
-	202, // 287: nimi.runtime.v1.LocalAppAgentRealtimeEvent.terminal:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeTerminal
-	254, // 288: nimi.runtime.v1.RuntimeAgentService.MaterializeRealmSource:input_type -> nimi.runtime.v1.MaterializeRealmSourceRequest
-	56,  // 289: nimi.runtime.v1.RuntimeAgentService.TerminateAgent:input_type -> nimi.runtime.v1.TerminateAgentRequest
-	58,  // 290: nimi.runtime.v1.RuntimeAgentService.GetAgent:input_type -> nimi.runtime.v1.GetAgentRequest
-	60,  // 291: nimi.runtime.v1.RuntimeAgentService.ListAgents:input_type -> nimi.runtime.v1.ListAgentsRequest
-	90,  // 292: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentIntroduction:input_type -> nimi.runtime.v1.GetLocalAppAgentIntroductionRequest
-	83,  // 293: nimi.runtime.v1.RuntimeAgentService.ListLocalAppAgentReferences:input_type -> nimi.runtime.v1.ListLocalAppAgentReferencesRequest
-	86,  // 294: nimi.runtime.v1.RuntimeAgentService.ListLocalAppCharacterSources:input_type -> nimi.runtime.v1.ListLocalAppCharacterSourcesRequest
-	88,  // 295: nimi.runtime.v1.RuntimeAgentService.ConnectLocalAppCharacterSource:input_type -> nimi.runtime.v1.ConnectLocalAppCharacterSourceRequest
-	255, // 296: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentUtopiaSnapshot:input_type -> nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotRequest
-	256, // 297: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentUtopiaSettings:input_type -> nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest
-	94,  // 298: nimi.runtime.v1.RuntimeAgentService.ResolveDesktopAgentReference:input_type -> nimi.runtime.v1.ResolveDesktopAgentReferenceRequest
-	96,  // 299: nimi.runtime.v1.RuntimeAgentService.ResolveLocalAppAvatarHostTarget:input_type -> nimi.runtime.v1.ResolveLocalAppAvatarHostTargetRequest
-	98,  // 300: nimi.runtime.v1.RuntimeAgentService.RevalidateLocalAppAvatarHostTarget:input_type -> nimi.runtime.v1.RevalidateLocalAppAvatarHostTargetRequest
-	106, // 301: nimi.runtime.v1.RuntimeAgentService.OpenLocalAppConversation:input_type -> nimi.runtime.v1.OpenLocalAppConversationRequest
-	108, // 302: nimi.runtime.v1.RuntimeAgentService.SendLocalAppConversationTurn:input_type -> nimi.runtime.v1.SendLocalAppConversationTurnRequest
-	257, // 303: nimi.runtime.v1.RuntimeAgentService.ListLocalAppAgentWorkReferences:input_type -> nimi.runtime.v1.ListLocalAppAgentWorkReferencesRequest
-	258, // 304: nimi.runtime.v1.RuntimeAgentService.StartLocalAppAgentWork:input_type -> nimi.runtime.v1.StartLocalAppAgentWorkRequest
-	259, // 305: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentWork:input_type -> nimi.runtime.v1.GetLocalAppAgentWorkRequest
-	260, // 306: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentWorkStatus:input_type -> nimi.runtime.v1.GetLocalAppAgentWorkStatusRequest
-	261, // 307: nimi.runtime.v1.RuntimeAgentService.ListLocalAppAgentWorkToolCalls:input_type -> nimi.runtime.v1.ListLocalAppAgentWorkToolCallsRequest
-	262, // 308: nimi.runtime.v1.RuntimeAgentService.SubmitLocalAppAgentWorkToolResult:input_type -> nimi.runtime.v1.SubmitLocalAppAgentWorkToolResultRequest
-	263, // 309: nimi.runtime.v1.RuntimeAgentService.CancelLocalAppAgentWork:input_type -> nimi.runtime.v1.CancelLocalAppAgentWorkRequest
-	264, // 310: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppAgentWorkEvents:input_type -> nimi.runtime.v1.SubscribeLocalAppAgentWorkEventsRequest
-	114, // 311: nimi.runtime.v1.RuntimeAgentService.UploadLocalAppConversationAttachment:input_type -> nimi.runtime.v1.UploadLocalAppConversationAttachmentRequest
-	116, // 312: nimi.runtime.v1.RuntimeAgentService.ReadLocalAppConversationArtifact:input_type -> nimi.runtime.v1.ReadLocalAppConversationArtifactRequest
-	118, // 313: nimi.runtime.v1.RuntimeAgentService.TranscribeLocalAppConversationVoice:input_type -> nimi.runtime.v1.TranscribeLocalAppConversationVoiceRequest
-	120, // 314: nimi.runtime.v1.RuntimeAgentService.RenderLocalAppConversationVoice:input_type -> nimi.runtime.v1.RenderLocalAppConversationVoiceRequest
-	122, // 315: nimi.runtime.v1.RuntimeAgentService.InterruptLocalAppConversationTurn:input_type -> nimi.runtime.v1.InterruptLocalAppConversationTurnRequest
-	124, // 316: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppConversationEvents:input_type -> nimi.runtime.v1.SubscribeLocalAppConversationEventsRequest
-	125, // 317: nimi.runtime.v1.RuntimeAgentService.GetLocalAppConversationSnapshot:input_type -> nimi.runtime.v1.GetLocalAppConversationSnapshotRequest
-	126, // 318: nimi.runtime.v1.RuntimeAgentService.ReadLocalAppConversationMessage:input_type -> nimi.runtime.v1.ReadLocalAppConversationMessageRequest
-	138, // 319: nimi.runtime.v1.RuntimeAgentService.CancelLocalAppConversationFollowUp:input_type -> nimi.runtime.v1.CancelLocalAppConversationFollowUpRequest
-	182, // 320: nimi.runtime.v1.RuntimeAgentService.OpenLocalAppAgentRealtime:input_type -> nimi.runtime.v1.OpenLocalAppAgentRealtimeRequest
-	187, // 321: nimi.runtime.v1.RuntimeAgentService.AppendLocalAppAgentRealtimeInput:input_type -> nimi.runtime.v1.AppendLocalAppAgentRealtimeInputRequest
-	189, // 322: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppAgentRealtimeEvents:input_type -> nimi.runtime.v1.SubscribeLocalAppAgentRealtimeEventsRequest
-	190, // 323: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentRealtimeStatus:input_type -> nimi.runtime.v1.GetLocalAppAgentRealtimeStatusRequest
-	192, // 324: nimi.runtime.v1.RuntimeAgentService.InterruptLocalAppAgentRealtimeOutput:input_type -> nimi.runtime.v1.InterruptLocalAppAgentRealtimeOutputRequest
-	194, // 325: nimi.runtime.v1.RuntimeAgentService.CloseLocalAppAgentRealtime:input_type -> nimi.runtime.v1.CloseLocalAppAgentRealtimeRequest
-	265, // 326: nimi.runtime.v1.RuntimeAgentService.GetLocalAppEmbodimentSnapshot:input_type -> nimi.runtime.v1.GetLocalAppEmbodimentSnapshotRequest
-	266, // 327: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppEmbodimentEvents:input_type -> nimi.runtime.v1.SubscribeLocalAppEmbodimentEventsRequest
-	80,  // 328: nimi.runtime.v1.RuntimeAgentService.OpenConversationAnchor:input_type -> nimi.runtime.v1.OpenConversationAnchorRequest
-	156, // 329: nimi.runtime.v1.RuntimeAgentService.GetConversationAnchorSnapshot:input_type -> nimi.runtime.v1.GetConversationAnchorSnapshotRequest
-	158, // 330: nimi.runtime.v1.RuntimeAgentService.GetPublicChatSessionSnapshot:input_type -> nimi.runtime.v1.GetPublicChatSessionSnapshotRequest
-	160, // 331: nimi.runtime.v1.RuntimeAgentService.ReadConversationArtifact:input_type -> nimi.runtime.v1.ReadConversationArtifactRequest
-	163, // 332: nimi.runtime.v1.RuntimeAgentService.ListAgentConversationSummaries:input_type -> nimi.runtime.v1.ListAgentConversationSummariesRequest
-	62,  // 333: nimi.runtime.v1.RuntimeAgentService.GetAgentState:input_type -> nimi.runtime.v1.GetAgentStateRequest
-	64,  // 334: nimi.runtime.v1.RuntimeAgentService.UpdateAgentState:input_type -> nimi.runtime.v1.UpdateAgentStateRequest
-	72,  // 335: nimi.runtime.v1.RuntimeAgentService.SetAgentPresentationProfile:input_type -> nimi.runtime.v1.SetAgentPresentationProfileRequest
-	74,  // 336: nimi.runtime.v1.RuntimeAgentService.GetAgentPresentationAsset:input_type -> nimi.runtime.v1.GetAgentPresentationAssetRequest
-	66,  // 337: nimi.runtime.v1.RuntimeAgentService.EnableAutonomy:input_type -> nimi.runtime.v1.EnableAutonomyRequest
-	68,  // 338: nimi.runtime.v1.RuntimeAgentService.DisableAutonomy:input_type -> nimi.runtime.v1.DisableAutonomyRequest
-	70,  // 339: nimi.runtime.v1.RuntimeAgentService.SetAutonomyConfig:input_type -> nimi.runtime.v1.SetAutonomyConfigRequest
-	267, // 340: nimi.runtime.v1.RuntimeAgentService.ListDelegatedProviderProfiles:input_type -> nimi.runtime.v1.ListDelegatedProviderProfilesRequest
-	268, // 341: nimi.runtime.v1.RuntimeAgentService.ListDelegatedApprovalRequests:input_type -> nimi.runtime.v1.ListDelegatedApprovalRequestsRequest
-	269, // 342: nimi.runtime.v1.RuntimeAgentService.SubmitDelegatedApprovalDecision:input_type -> nimi.runtime.v1.SubmitDelegatedApprovalDecisionRequest
-	270, // 343: nimi.runtime.v1.RuntimeAgentService.ListDelegatedDiagnostics:input_type -> nimi.runtime.v1.ListDelegatedDiagnosticsRequest
-	271, // 344: nimi.runtime.v1.RuntimeAgentService.GetDelegatedReplayTrace:input_type -> nimi.runtime.v1.GetDelegatedReplayTraceRequest
-	272, // 345: nimi.runtime.v1.RuntimeAgentService.GetDelegatedControlSurfaceSnapshot:input_type -> nimi.runtime.v1.GetDelegatedControlSurfaceSnapshotRequest
-	76,  // 346: nimi.runtime.v1.RuntimeAgentService.TranscribeAgentVoiceInput:input_type -> nimi.runtime.v1.TranscribeAgentVoiceInputRequest
-	165, // 347: nimi.runtime.v1.RuntimeAgentService.GetSharedLocalAgentAIConfig:input_type -> nimi.runtime.v1.GetSharedLocalAgentAIConfigRequest
-	167, // 348: nimi.runtime.v1.RuntimeAgentService.OverwriteSharedLocalAgentAIConfig:input_type -> nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigRequest
-	169, // 349: nimi.runtime.v1.RuntimeAgentService.ListSharedLocalAgentAIConfigOptions:input_type -> nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest
-	171, // 350: nimi.runtime.v1.RuntimeAgentService.PreviewSharedLocalAgentAIProfile:input_type -> nimi.runtime.v1.PreviewSharedLocalAgentAIProfileRequest
-	173, // 351: nimi.runtime.v1.RuntimeAgentService.ApplySharedLocalAgentAIProfile:input_type -> nimi.runtime.v1.ApplySharedLocalAgentAIProfileRequest
-	176, // 352: nimi.runtime.v1.RuntimeAgentService.ImportPortableAIProfile:input_type -> nimi.runtime.v1.ImportPortableAIProfileRequest
-	178, // 353: nimi.runtime.v1.RuntimeAgentService.ListPortableAIProfiles:input_type -> nimi.runtime.v1.ListPortableAIProfilesRequest
-	180, // 354: nimi.runtime.v1.RuntimeAgentService.DeletePortableAIProfile:input_type -> nimi.runtime.v1.DeletePortableAIProfileRequest
-	104, // 355: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentManagerSnapshot:input_type -> nimi.runtime.v1.GetLocalAppAgentManagerSnapshotRequest
-	273, // 356: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentConversationContext:input_type -> nimi.runtime.v1.UpdateLocalAppAgentConversationContextRequest
-	274, // 357: nimi.runtime.v1.RuntimeAgentService.GetLocalAppSharedLocalAgentAIConfig:input_type -> nimi.runtime.v1.GetLocalAppSharedLocalAgentAIConfigRequest
-	275, // 358: nimi.runtime.v1.RuntimeAgentService.OverwriteLocalAppSharedLocalAgentAIConfig:input_type -> nimi.runtime.v1.OverwriteLocalAppSharedLocalAgentAIConfigRequest
-	276, // 359: nimi.runtime.v1.RuntimeAgentService.ListLocalAppSharedLocalAgentAIConfigOptions:input_type -> nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest
-	277, // 360: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentAutonomySnapshot:input_type -> nimi.runtime.v1.GetLocalAppAgentAutonomySnapshotRequest
-	278, // 361: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentAutonomy:input_type -> nimi.runtime.v1.UpdateLocalAppAgentAutonomyRequest
-	279, // 362: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentPresentationSnapshot:input_type -> nimi.runtime.v1.GetLocalAppAgentPresentationSnapshotRequest
-	280, // 363: nimi.runtime.v1.RuntimeAgentService.CommitLocalAppAgentPresentation:input_type -> nimi.runtime.v1.CommitLocalAppAgentPresentationRequest
-	281, // 364: nimi.runtime.v1.RuntimeAgentService.InspectLocalAppAgentMemory:input_type -> nimi.runtime.v1.InspectLocalAppAgentMemoryRequest
-	282, // 365: nimi.runtime.v1.RuntimeAgentService.CorrectLocalAppAgentMemory:input_type -> nimi.runtime.v1.CorrectLocalAppAgentMemoryRequest
-	283, // 366: nimi.runtime.v1.RuntimeAgentService.ForgetLocalAppAgentMemory:input_type -> nimi.runtime.v1.ForgetLocalAppAgentMemoryRequest
-	284, // 367: nimi.runtime.v1.RuntimeAgentService.SetLocalAppAgentMemoryEnabled:input_type -> nimi.runtime.v1.SetLocalAppAgentMemoryEnabledRequest
-	285, // 368: nimi.runtime.v1.RuntimeAgentService.DeleteAllLocalAppAgentMemory:input_type -> nimi.runtime.v1.DeleteAllLocalAppAgentMemoryRequest
-	286, // 369: nimi.runtime.v1.RuntimeAgentService.MaterializeRealmSource:output_type -> nimi.runtime.v1.MaterializeRealmSourceResponse
-	57,  // 370: nimi.runtime.v1.RuntimeAgentService.TerminateAgent:output_type -> nimi.runtime.v1.TerminateAgentResponse
-	59,  // 371: nimi.runtime.v1.RuntimeAgentService.GetAgent:output_type -> nimi.runtime.v1.GetAgentResponse
-	61,  // 372: nimi.runtime.v1.RuntimeAgentService.ListAgents:output_type -> nimi.runtime.v1.ListAgentsResponse
-	91,  // 373: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentIntroduction:output_type -> nimi.runtime.v1.GetLocalAppAgentIntroductionResponse
-	84,  // 374: nimi.runtime.v1.RuntimeAgentService.ListLocalAppAgentReferences:output_type -> nimi.runtime.v1.ListLocalAppAgentReferencesResponse
-	87,  // 375: nimi.runtime.v1.RuntimeAgentService.ListLocalAppCharacterSources:output_type -> nimi.runtime.v1.ListLocalAppCharacterSourcesResponse
-	89,  // 376: nimi.runtime.v1.RuntimeAgentService.ConnectLocalAppCharacterSource:output_type -> nimi.runtime.v1.ConnectLocalAppCharacterSourceResponse
-	287, // 377: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentUtopiaSnapshot:output_type -> nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotResponse
-	288, // 378: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentUtopiaSettings:output_type -> nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsResponse
-	95,  // 379: nimi.runtime.v1.RuntimeAgentService.ResolveDesktopAgentReference:output_type -> nimi.runtime.v1.ResolveDesktopAgentReferenceResponse
-	97,  // 380: nimi.runtime.v1.RuntimeAgentService.ResolveLocalAppAvatarHostTarget:output_type -> nimi.runtime.v1.ResolveLocalAppAvatarHostTargetResponse
-	99,  // 381: nimi.runtime.v1.RuntimeAgentService.RevalidateLocalAppAvatarHostTarget:output_type -> nimi.runtime.v1.RevalidateLocalAppAvatarHostTargetResponse
-	107, // 382: nimi.runtime.v1.RuntimeAgentService.OpenLocalAppConversation:output_type -> nimi.runtime.v1.OpenLocalAppConversationResponse
-	111, // 383: nimi.runtime.v1.RuntimeAgentService.SendLocalAppConversationTurn:output_type -> nimi.runtime.v1.SendLocalAppConversationTurnResponse
-	289, // 384: nimi.runtime.v1.RuntimeAgentService.ListLocalAppAgentWorkReferences:output_type -> nimi.runtime.v1.ListLocalAppAgentWorkReferencesResponse
-	290, // 385: nimi.runtime.v1.RuntimeAgentService.StartLocalAppAgentWork:output_type -> nimi.runtime.v1.StartLocalAppAgentWorkResponse
-	291, // 386: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentWork:output_type -> nimi.runtime.v1.GetLocalAppAgentWorkResponse
-	292, // 387: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentWorkStatus:output_type -> nimi.runtime.v1.GetLocalAppAgentWorkStatusResponse
-	293, // 388: nimi.runtime.v1.RuntimeAgentService.ListLocalAppAgentWorkToolCalls:output_type -> nimi.runtime.v1.ListLocalAppAgentWorkToolCallsResponse
-	294, // 389: nimi.runtime.v1.RuntimeAgentService.SubmitLocalAppAgentWorkToolResult:output_type -> nimi.runtime.v1.SubmitLocalAppAgentWorkToolResultResponse
-	295, // 390: nimi.runtime.v1.RuntimeAgentService.CancelLocalAppAgentWork:output_type -> nimi.runtime.v1.CancelLocalAppAgentWorkResponse
-	296, // 391: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppAgentWorkEvents:output_type -> nimi.runtime.v1.LocalAppAgentWorkEvent
-	115, // 392: nimi.runtime.v1.RuntimeAgentService.UploadLocalAppConversationAttachment:output_type -> nimi.runtime.v1.UploadLocalAppConversationAttachmentResponse
-	117, // 393: nimi.runtime.v1.RuntimeAgentService.ReadLocalAppConversationArtifact:output_type -> nimi.runtime.v1.ReadLocalAppConversationArtifactResponse
-	119, // 394: nimi.runtime.v1.RuntimeAgentService.TranscribeLocalAppConversationVoice:output_type -> nimi.runtime.v1.TranscribeLocalAppConversationVoiceResponse
-	121, // 395: nimi.runtime.v1.RuntimeAgentService.RenderLocalAppConversationVoice:output_type -> nimi.runtime.v1.RenderLocalAppConversationVoiceResponse
-	123, // 396: nimi.runtime.v1.RuntimeAgentService.InterruptLocalAppConversationTurn:output_type -> nimi.runtime.v1.InterruptLocalAppConversationTurnResponse
-	155, // 397: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppConversationEvents:output_type -> nimi.runtime.v1.LocalAppConversationEvent
-	141, // 398: nimi.runtime.v1.RuntimeAgentService.GetLocalAppConversationSnapshot:output_type -> nimi.runtime.v1.GetLocalAppConversationSnapshotResponse
-	128, // 399: nimi.runtime.v1.RuntimeAgentService.ReadLocalAppConversationMessage:output_type -> nimi.runtime.v1.ReadLocalAppConversationMessageResponse
-	139, // 400: nimi.runtime.v1.RuntimeAgentService.CancelLocalAppConversationFollowUp:output_type -> nimi.runtime.v1.CancelLocalAppConversationFollowUpResponse
-	183, // 401: nimi.runtime.v1.RuntimeAgentService.OpenLocalAppAgentRealtime:output_type -> nimi.runtime.v1.OpenLocalAppAgentRealtimeResponse
-	188, // 402: nimi.runtime.v1.RuntimeAgentService.AppendLocalAppAgentRealtimeInput:output_type -> nimi.runtime.v1.AppendLocalAppAgentRealtimeInputResponse
-	203, // 403: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppAgentRealtimeEvents:output_type -> nimi.runtime.v1.LocalAppAgentRealtimeEvent
-	191, // 404: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentRealtimeStatus:output_type -> nimi.runtime.v1.GetLocalAppAgentRealtimeStatusResponse
-	193, // 405: nimi.runtime.v1.RuntimeAgentService.InterruptLocalAppAgentRealtimeOutput:output_type -> nimi.runtime.v1.InterruptLocalAppAgentRealtimeOutputResponse
-	195, // 406: nimi.runtime.v1.RuntimeAgentService.CloseLocalAppAgentRealtime:output_type -> nimi.runtime.v1.CloseLocalAppAgentRealtimeResponse
-	297, // 407: nimi.runtime.v1.RuntimeAgentService.GetLocalAppEmbodimentSnapshot:output_type -> nimi.runtime.v1.GetLocalAppEmbodimentSnapshotResponse
-	298, // 408: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppEmbodimentEvents:output_type -> nimi.runtime.v1.LocalAppEmbodimentEvent
-	81,  // 409: nimi.runtime.v1.RuntimeAgentService.OpenConversationAnchor:output_type -> nimi.runtime.v1.OpenConversationAnchorResponse
-	157, // 410: nimi.runtime.v1.RuntimeAgentService.GetConversationAnchorSnapshot:output_type -> nimi.runtime.v1.GetConversationAnchorSnapshotResponse
-	159, // 411: nimi.runtime.v1.RuntimeAgentService.GetPublicChatSessionSnapshot:output_type -> nimi.runtime.v1.GetPublicChatSessionSnapshotResponse
-	161, // 412: nimi.runtime.v1.RuntimeAgentService.ReadConversationArtifact:output_type -> nimi.runtime.v1.ReadConversationArtifactResponse
-	164, // 413: nimi.runtime.v1.RuntimeAgentService.ListAgentConversationSummaries:output_type -> nimi.runtime.v1.ListAgentConversationSummariesResponse
-	63,  // 414: nimi.runtime.v1.RuntimeAgentService.GetAgentState:output_type -> nimi.runtime.v1.GetAgentStateResponse
-	65,  // 415: nimi.runtime.v1.RuntimeAgentService.UpdateAgentState:output_type -> nimi.runtime.v1.UpdateAgentStateResponse
-	73,  // 416: nimi.runtime.v1.RuntimeAgentService.SetAgentPresentationProfile:output_type -> nimi.runtime.v1.SetAgentPresentationProfileResponse
-	75,  // 417: nimi.runtime.v1.RuntimeAgentService.GetAgentPresentationAsset:output_type -> nimi.runtime.v1.GetAgentPresentationAssetResponse
-	67,  // 418: nimi.runtime.v1.RuntimeAgentService.EnableAutonomy:output_type -> nimi.runtime.v1.EnableAutonomyResponse
-	69,  // 419: nimi.runtime.v1.RuntimeAgentService.DisableAutonomy:output_type -> nimi.runtime.v1.DisableAutonomyResponse
-	71,  // 420: nimi.runtime.v1.RuntimeAgentService.SetAutonomyConfig:output_type -> nimi.runtime.v1.SetAutonomyConfigResponse
-	299, // 421: nimi.runtime.v1.RuntimeAgentService.ListDelegatedProviderProfiles:output_type -> nimi.runtime.v1.ListDelegatedProviderProfilesResponse
-	300, // 422: nimi.runtime.v1.RuntimeAgentService.ListDelegatedApprovalRequests:output_type -> nimi.runtime.v1.ListDelegatedApprovalRequestsResponse
-	301, // 423: nimi.runtime.v1.RuntimeAgentService.SubmitDelegatedApprovalDecision:output_type -> nimi.runtime.v1.SubmitDelegatedApprovalDecisionResponse
-	302, // 424: nimi.runtime.v1.RuntimeAgentService.ListDelegatedDiagnostics:output_type -> nimi.runtime.v1.ListDelegatedDiagnosticsResponse
-	303, // 425: nimi.runtime.v1.RuntimeAgentService.GetDelegatedReplayTrace:output_type -> nimi.runtime.v1.GetDelegatedReplayTraceResponse
-	304, // 426: nimi.runtime.v1.RuntimeAgentService.GetDelegatedControlSurfaceSnapshot:output_type -> nimi.runtime.v1.GetDelegatedControlSurfaceSnapshotResponse
-	77,  // 427: nimi.runtime.v1.RuntimeAgentService.TranscribeAgentVoiceInput:output_type -> nimi.runtime.v1.TranscribeAgentVoiceInputResponse
-	166, // 428: nimi.runtime.v1.RuntimeAgentService.GetSharedLocalAgentAIConfig:output_type -> nimi.runtime.v1.GetSharedLocalAgentAIConfigResponse
-	168, // 429: nimi.runtime.v1.RuntimeAgentService.OverwriteSharedLocalAgentAIConfig:output_type -> nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigResponse
-	170, // 430: nimi.runtime.v1.RuntimeAgentService.ListSharedLocalAgentAIConfigOptions:output_type -> nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse
-	172, // 431: nimi.runtime.v1.RuntimeAgentService.PreviewSharedLocalAgentAIProfile:output_type -> nimi.runtime.v1.PreviewSharedLocalAgentAIProfileResponse
-	174, // 432: nimi.runtime.v1.RuntimeAgentService.ApplySharedLocalAgentAIProfile:output_type -> nimi.runtime.v1.ApplySharedLocalAgentAIProfileResponse
-	177, // 433: nimi.runtime.v1.RuntimeAgentService.ImportPortableAIProfile:output_type -> nimi.runtime.v1.ImportPortableAIProfileResponse
-	179, // 434: nimi.runtime.v1.RuntimeAgentService.ListPortableAIProfiles:output_type -> nimi.runtime.v1.ListPortableAIProfilesResponse
-	181, // 435: nimi.runtime.v1.RuntimeAgentService.DeletePortableAIProfile:output_type -> nimi.runtime.v1.DeletePortableAIProfileResponse
-	105, // 436: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentManagerSnapshot:output_type -> nimi.runtime.v1.GetLocalAppAgentManagerSnapshotResponse
-	305, // 437: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentConversationContext:output_type -> nimi.runtime.v1.UpdateLocalAppAgentConversationContextResponse
-	306, // 438: nimi.runtime.v1.RuntimeAgentService.GetLocalAppSharedLocalAgentAIConfig:output_type -> nimi.runtime.v1.GetLocalAppSharedLocalAgentAIConfigResponse
-	307, // 439: nimi.runtime.v1.RuntimeAgentService.OverwriteLocalAppSharedLocalAgentAIConfig:output_type -> nimi.runtime.v1.OverwriteLocalAppSharedLocalAgentAIConfigResponse
-	308, // 440: nimi.runtime.v1.RuntimeAgentService.ListLocalAppSharedLocalAgentAIConfigOptions:output_type -> nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse
-	309, // 441: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentAutonomySnapshot:output_type -> nimi.runtime.v1.LocalAppAgentAutonomySnapshotResponse
-	310, // 442: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentAutonomy:output_type -> nimi.runtime.v1.LocalAppAgentUpdateAutonomyResponse
-	311, // 443: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentPresentationSnapshot:output_type -> nimi.runtime.v1.LocalAppAgentPresentationSnapshotResponse
-	312, // 444: nimi.runtime.v1.RuntimeAgentService.CommitLocalAppAgentPresentation:output_type -> nimi.runtime.v1.LocalAppAgentCommitPresentationResponse
-	313, // 445: nimi.runtime.v1.RuntimeAgentService.InspectLocalAppAgentMemory:output_type -> nimi.runtime.v1.InspectLocalAppAgentMemoryResponse
-	314, // 446: nimi.runtime.v1.RuntimeAgentService.CorrectLocalAppAgentMemory:output_type -> nimi.runtime.v1.CorrectLocalAppAgentMemoryResponse
-	315, // 447: nimi.runtime.v1.RuntimeAgentService.ForgetLocalAppAgentMemory:output_type -> nimi.runtime.v1.ForgetLocalAppAgentMemoryResponse
-	316, // 448: nimi.runtime.v1.RuntimeAgentService.SetLocalAppAgentMemoryEnabled:output_type -> nimi.runtime.v1.SetLocalAppAgentMemoryEnabledResponse
-	317, // 449: nimi.runtime.v1.RuntimeAgentService.DeleteAllLocalAppAgentMemory:output_type -> nimi.runtime.v1.DeleteAllLocalAppAgentMemoryResponse
-	369, // [369:450] is the sub-list for method output_type
-	288, // [288:369] is the sub-list for method input_type
-	288, // [288:288] is the sub-list for extension type_name
-	288, // [288:288] is the sub-list for extension extendee
-	0,   // [0:288] is the sub-list for field type_name
+	186, // 18: nimi.runtime.v1.AgentStateProjection.attributes:type_name -> nimi.runtime.v1.AgentStateProjection.AttributesEntry
+	187, // 19: nimi.runtime.v1.AgentStateProjection.updated_at:type_name -> google.protobuf.Timestamp
+	37,  // 20: nimi.runtime.v1.AgentStateProjection.proactive_interruptibility:type_name -> nimi.runtime.v1.AgentProactiveInterruptibilityProjection
+	28,  // 21: nimi.runtime.v1.AgentStateMutation.set_status_text:type_name -> nimi.runtime.v1.AgentStateSetStatusText
+	29,  // 22: nimi.runtime.v1.AgentStateMutation.set_world_context:type_name -> nimi.runtime.v1.AgentStateSetWorldContext
+	30,  // 23: nimi.runtime.v1.AgentStateMutation.clear_world_context:type_name -> nimi.runtime.v1.AgentStateClearWorldContext
+	31,  // 24: nimi.runtime.v1.AgentStateMutation.set_dyadic_context:type_name -> nimi.runtime.v1.AgentStateSetDyadicContext
+	32,  // 25: nimi.runtime.v1.AgentStateMutation.clear_dyadic_context:type_name -> nimi.runtime.v1.AgentStateClearDyadicContext
+	33,  // 26: nimi.runtime.v1.AgentStateMutation.put_attribute:type_name -> nimi.runtime.v1.AgentStatePutAttribute
+	34,  // 27: nimi.runtime.v1.AgentStateMutation.remove_attribute:type_name -> nimi.runtime.v1.AgentStateRemoveAttribute
+	2,   // 28: nimi.runtime.v1.AgentProactiveEventDetail.family:type_name -> nimi.runtime.v1.AgentProactiveEventFamily
+	3,   // 29: nimi.runtime.v1.AgentProactiveEventDetail.trigger_source:type_name -> nimi.runtime.v1.AgentProactiveTriggerSource
+	4,   // 30: nimi.runtime.v1.AgentProactiveEventDetail.effect_class:type_name -> nimi.runtime.v1.AgentProactiveEffectClass
+	5,   // 31: nimi.runtime.v1.AgentProactiveEventDetail.delivery_channel:type_name -> nimi.runtime.v1.AgentProactiveDeliveryChannel
+	10,  // 32: nimi.runtime.v1.AgentProactiveEventDetail.mode:type_name -> nimi.runtime.v1.AgentAutonomyMode
+	6,   // 33: nimi.runtime.v1.AgentProactiveEventDetail.opt_in_state:type_name -> nimi.runtime.v1.AgentProactiveOptInState
+	7,   // 34: nimi.runtime.v1.AgentProactiveEventDetail.quiet_hours:type_name -> nimi.runtime.v1.AgentProactiveQuietHoursState
+	8,   // 35: nimi.runtime.v1.AgentProactiveEventDetail.frequency_cap:type_name -> nimi.runtime.v1.AgentProactiveFrequencyCapState
+	9,   // 36: nimi.runtime.v1.AgentProactiveEventDetail.suppression_reason:type_name -> nimi.runtime.v1.AgentProactiveSuppressionReason
+	187, // 37: nimi.runtime.v1.AgentProactiveEventDetail.observed_at:type_name -> google.protobuf.Timestamp
+	10,  // 38: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.mode:type_name -> nimi.runtime.v1.AgentAutonomyMode
+	6,   // 39: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.opt_in_state:type_name -> nimi.runtime.v1.AgentProactiveOptInState
+	5,   // 40: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.delivery_channel:type_name -> nimi.runtime.v1.AgentProactiveDeliveryChannel
+	7,   // 41: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.quiet_hours:type_name -> nimi.runtime.v1.AgentProactiveQuietHoursState
+	8,   // 42: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.frequency_cap:type_name -> nimi.runtime.v1.AgentProactiveFrequencyCapState
+	36,  // 43: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.suggested_event:type_name -> nimi.runtime.v1.AgentProactiveEventDetail
+	36,  // 44: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.last_delivered_event:type_name -> nimi.runtime.v1.AgentProactiveEventDetail
+	36,  // 45: nimi.runtime.v1.AgentProactiveInterruptibilityProjection.last_suppressed_event:type_name -> nimi.runtime.v1.AgentProactiveEventDetail
+	194, // 46: nimi.runtime.v1.TerminateAgentRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	195, // 47: nimi.runtime.v1.TerminateAgentResponse.ack:type_name -> nimi.runtime.v1.Ack
+	194, // 48: nimi.runtime.v1.GetAgentRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	26,  // 49: nimi.runtime.v1.GetAgentResponse.agent:type_name -> nimi.runtime.v1.LocalAgentRecord
+	194, // 50: nimi.runtime.v1.ListAgentsRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	0,   // 51: nimi.runtime.v1.ListAgentsRequest.lifecycle_filter:type_name -> nimi.runtime.v1.AgentLifecycleStatus
+	26,  // 52: nimi.runtime.v1.ListAgentsResponse.agents:type_name -> nimi.runtime.v1.LocalAgentRecord
+	194, // 53: nimi.runtime.v1.GetAgentStateRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	27,  // 54: nimi.runtime.v1.GetAgentStateResponse.state:type_name -> nimi.runtime.v1.AgentStateProjection
+	194, // 55: nimi.runtime.v1.UpdateAgentStateRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	35,  // 56: nimi.runtime.v1.UpdateAgentStateRequest.mutations:type_name -> nimi.runtime.v1.AgentStateMutation
+	27,  // 57: nimi.runtime.v1.UpdateAgentStateResponse.state:type_name -> nimi.runtime.v1.AgentStateProjection
+	194, // 58: nimi.runtime.v1.EnableAutonomyRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	25,  // 59: nimi.runtime.v1.EnableAutonomyResponse.autonomy:type_name -> nimi.runtime.v1.AgentAutonomyState
+	194, // 60: nimi.runtime.v1.DisableAutonomyRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	25,  // 61: nimi.runtime.v1.DisableAutonomyResponse.autonomy:type_name -> nimi.runtime.v1.AgentAutonomyState
+	194, // 62: nimi.runtime.v1.SetAutonomyConfigRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	24,  // 63: nimi.runtime.v1.SetAutonomyConfigRequest.config:type_name -> nimi.runtime.v1.AgentAutonomyConfig
+	25,  // 64: nimi.runtime.v1.SetAutonomyConfigResponse.autonomy:type_name -> nimi.runtime.v1.AgentAutonomyState
+	194, // 65: nimi.runtime.v1.SetAgentPresentationProfileRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	191, // 66: nimi.runtime.v1.SetAgentPresentationProfileRequest.profile:type_name -> nimi.runtime.v1.AgentPresentationProfile
+	196, // 67: nimi.runtime.v1.SetAgentPresentationProfileRequest.clear:type_name -> nimi.runtime.v1.ClearAgentPresentationProfile
+	197, // 68: nimi.runtime.v1.SetAgentPresentationProfileRequest.patch:type_name -> nimi.runtime.v1.AgentPresentationProfilePatch
+	198, // 69: nimi.runtime.v1.SetAgentPresentationProfileRequest.imported_assets:type_name -> nimi.runtime.v1.AgentPresentationAssetMaterial
+	191, // 70: nimi.runtime.v1.SetAgentPresentationProfileResponse.profile:type_name -> nimi.runtime.v1.AgentPresentationProfile
+	191, // 71: nimi.runtime.v1.SetAgentPresentationProfileResponse.previous_profile:type_name -> nimi.runtime.v1.AgentPresentationProfile
+	199, // 72: nimi.runtime.v1.GetAgentPresentationAssetResponse.role:type_name -> nimi.runtime.v1.AgentPresentationAssetRole
+	200, // 73: nimi.runtime.v1.GetAgentPresentationAssetResponse.backend_kind:type_name -> nimi.runtime.v1.AgentPresentationBackendKind
+	194, // 74: nimi.runtime.v1.TranscribeAgentVoiceInputRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	11,  // 75: nimi.runtime.v1.ConversationAnchor.status:type_name -> nimi.runtime.v1.ConversationAnchorStatus
+	187, // 76: nimi.runtime.v1.ConversationAnchor.created_at:type_name -> google.protobuf.Timestamp
+	187, // 77: nimi.runtime.v1.ConversationAnchor.updated_at:type_name -> google.protobuf.Timestamp
+	189, // 78: nimi.runtime.v1.ConversationAnchor.metadata:type_name -> google.protobuf.Struct
+	60,  // 79: nimi.runtime.v1.ConversationAnchorSnapshot.anchor:type_name -> nimi.runtime.v1.ConversationAnchor
+	192, // 80: nimi.runtime.v1.ConversationAnchorSnapshot.source_context_status:type_name -> nimi.runtime.v1.LocalAgentSourceContextStatus
+	201, // 81: nimi.runtime.v1.ConversationAnchorSnapshot.turn_context_summary:type_name -> nimi.runtime.v1.AgentTurnContextSummary
+	194, // 82: nimi.runtime.v1.OpenConversationAnchorRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	189, // 83: nimi.runtime.v1.OpenConversationAnchorRequest.metadata:type_name -> google.protobuf.Struct
+	61,  // 84: nimi.runtime.v1.OpenConversationAnchorResponse.snapshot:type_name -> nimi.runtime.v1.ConversationAnchorSnapshot
+	64,  // 85: nimi.runtime.v1.ListLocalAppAgentReferencesResponse.references:type_name -> nimi.runtime.v1.LocalAppAgentReference
+	202, // 86: nimi.runtime.v1.LocalAppCharacterSource.source_ref:type_name -> nimi.runtime.v1.CharacterSourceRefV3
+	64,  // 87: nimi.runtime.v1.LocalAppCharacterSource.existing_partner:type_name -> nimi.runtime.v1.LocalAppAgentReference
+	202, // 88: nimi.runtime.v1.ListLocalAppCharacterSourcesRequest.source_ref:type_name -> nimi.runtime.v1.CharacterSourceRefV3
+	67,  // 89: nimi.runtime.v1.ListLocalAppCharacterSourcesResponse.items:type_name -> nimi.runtime.v1.LocalAppCharacterSource
+	202, // 90: nimi.runtime.v1.ConnectLocalAppCharacterSourceRequest.source_ref:type_name -> nimi.runtime.v1.CharacterSourceRefV3
+	64,  // 91: nimi.runtime.v1.ConnectLocalAppCharacterSourceResponse.partner:type_name -> nimi.runtime.v1.LocalAppAgentReference
+	74,  // 92: nimi.runtime.v1.GetLocalAppAgentIntroductionResponse.introduction:type_name -> nimi.runtime.v1.LocalAppAgentIntroduction
+	75,  // 93: nimi.runtime.v1.LocalAppAgentIntroduction.question_topics:type_name -> nimi.runtime.v1.LocalAppAgentIntroductionTopic
+	12,  // 94: nimi.runtime.v1.LocalAppAgentIntroductionTopic.kind:type_name -> nimi.runtime.v1.LocalAppAgentIntroductionTopicKind
+	64,  // 95: nimi.runtime.v1.ResolveDesktopAgentReferenceResponse.reference:type_name -> nimi.runtime.v1.LocalAppAgentReference
+	203, // 96: nimi.runtime.v1.LocalAppAgentManagerSourceProjection.state:type_name -> nimi.runtime.v1.AgentLocalSourceContextState
+	204, // 97: nimi.runtime.v1.LocalAppAgentManagerSourceProjection.reason_code:type_name -> nimi.runtime.v1.AgentContextProjectionReasonCode
+	187, // 98: nimi.runtime.v1.LocalAppAgentManagerSourceProjection.captured_at:type_name -> google.protobuf.Timestamp
+	205, // 99: nimi.runtime.v1.LocalAppAgentManagerSourceProjection.coverage_sections:type_name -> nimi.runtime.v1.LocalAgentSourceCoverageSectionStatus
+	206, // 100: nimi.runtime.v1.LocalAppAgentManagerContextProjection.state:type_name -> nimi.runtime.v1.AgentTurnContextState
+	204, // 101: nimi.runtime.v1.LocalAppAgentManagerContextProjection.reason_code:type_name -> nimi.runtime.v1.AgentContextProjectionReasonCode
+	207, // 102: nimi.runtime.v1.LocalAppAgentManagerContextProjection.lanes:type_name -> nimi.runtime.v1.AgentTurnContextLaneSummary
+	208, // 103: nimi.runtime.v1.LocalAppAgentManagerContextProjection.truncation:type_name -> nimi.runtime.v1.AgentTurnContextTruncationSummary
+	209, // 104: nimi.runtime.v1.LocalAppAgentManagerContextProjection.source_adapter_status:type_name -> nimi.runtime.v1.AgentSourceCognitionStatus
+	209, // 105: nimi.runtime.v1.LocalAppAgentManagerContextProjection.source_selection_status:type_name -> nimi.runtime.v1.AgentSourceCognitionStatus
+	210, // 106: nimi.runtime.v1.LocalAppAgentManagerContextProjection.conversation_summary_status:type_name -> nimi.runtime.v1.AgentConversationSummaryStatus
+	13,  // 107: nimi.runtime.v1.LocalAppAgentManagerActionAvailability.action:type_name -> nimi.runtime.v1.LocalAppAgentManagerProductAction
+	14,  // 108: nimi.runtime.v1.LocalAppAgentManagerActionAvailability.state:type_name -> nimi.runtime.v1.LocalAppAgentManagerActionAvailabilityState
+	15,  // 109: nimi.runtime.v1.LocalAppAgentManagerActionAvailability.reason:type_name -> nimi.runtime.v1.LocalAppAgentManagerActionUnavailableReason
+	0,   // 110: nimi.runtime.v1.LocalAppAgentManagerSnapshot.lifecycle_status:type_name -> nimi.runtime.v1.AgentLifecycleStatus
+	1,   // 111: nimi.runtime.v1.LocalAppAgentManagerSnapshot.execution_state:type_name -> nimi.runtime.v1.AgentExecutionState
+	82,  // 112: nimi.runtime.v1.LocalAppAgentManagerSnapshot.source:type_name -> nimi.runtime.v1.LocalAppAgentManagerSourceProjection
+	83,  // 113: nimi.runtime.v1.LocalAppAgentManagerSnapshot.context:type_name -> nimi.runtime.v1.LocalAppAgentManagerContextProjection
+	84,  // 114: nimi.runtime.v1.LocalAppAgentManagerSnapshot.action_availability:type_name -> nimi.runtime.v1.LocalAppAgentManagerActionAvailability
+	211, // 115: nimi.runtime.v1.LocalAppAgentManagerSnapshot.conversation_context:type_name -> nimi.runtime.v1.LocalAppAgentConversationContextProjection
+	212, // 116: nimi.runtime.v1.LocalAppAgentManagerSnapshot.life:type_name -> nimi.runtime.v1.LocalAppAgentLifeProjection
+	85,  // 117: nimi.runtime.v1.GetLocalAppAgentManagerSnapshotResponse.snapshot:type_name -> nimi.runtime.v1.LocalAppAgentManagerSnapshot
+	95,  // 118: nimi.runtime.v1.SendLocalAppConversationTurnRequest.parts:type_name -> nimi.runtime.v1.LocalAppConversationInputPart
+	91,  // 119: nimi.runtime.v1.SendLocalAppConversationTurnRequest.quote:type_name -> nimi.runtime.v1.LocalAppConversationQuoteIntent
+	16,  // 120: nimi.runtime.v1.LocalAppConversationQuote.source_role:type_name -> nimi.runtime.v1.LocalAppConversationMessageRole
+	112, // 121: nimi.runtime.v1.LocalAppConversationInputPart.text:type_name -> nimi.runtime.v1.LocalAppConversationTextPart
+	94,  // 122: nimi.runtime.v1.LocalAppConversationInputPart.artifact_ref:type_name -> nimi.runtime.v1.LocalAppConversationInputArtifactRef
+	117, // 123: nimi.runtime.v1.RenderLocalAppConversationVoiceResponse.voice:type_name -> nimi.runtime.v1.LocalAppConversationVoice
+	111, // 124: nimi.runtime.v1.LocalAppConversationMessageWindow.messages:type_name -> nimi.runtime.v1.LocalAppConversationMessage
+	115, // 125: nimi.runtime.v1.LocalAppConversationMessageWindow.turns:type_name -> nimi.runtime.v1.LocalAppConversationTurn
+	116, // 126: nimi.runtime.v1.LocalAppConversationMessageWindow.actions:type_name -> nimi.runtime.v1.LocalAppConversationAction
+	117, // 127: nimi.runtime.v1.LocalAppConversationMessageWindow.voices:type_name -> nimi.runtime.v1.LocalAppConversationVoice
+	111, // 128: nimi.runtime.v1.ReadLocalAppConversationMessageResponse.message:type_name -> nimi.runtime.v1.LocalAppConversationMessage
+	109, // 129: nimi.runtime.v1.ReadLocalAppConversationMessageResponse.window:type_name -> nimi.runtime.v1.LocalAppConversationMessageWindow
+	16,  // 130: nimi.runtime.v1.LocalAppConversationMessage.role:type_name -> nimi.runtime.v1.LocalAppConversationMessageRole
+	114, // 131: nimi.runtime.v1.LocalAppConversationMessage.parts:type_name -> nimi.runtime.v1.LocalAppConversationMessagePart
+	92,  // 132: nimi.runtime.v1.LocalAppConversationMessage.quote:type_name -> nimi.runtime.v1.LocalAppConversationQuote
+	17,  // 133: nimi.runtime.v1.LocalAppConversationArtifactPart.media_kind:type_name -> nimi.runtime.v1.LocalAppConversationMediaKind
+	112, // 134: nimi.runtime.v1.LocalAppConversationMessagePart.text:type_name -> nimi.runtime.v1.LocalAppConversationTextPart
+	113, // 135: nimi.runtime.v1.LocalAppConversationMessagePart.artifact:type_name -> nimi.runtime.v1.LocalAppConversationArtifactPart
+	18,  // 136: nimi.runtime.v1.LocalAppConversationTurn.status:type_name -> nimi.runtime.v1.LocalAppConversationTurnStatus
+	19,  // 137: nimi.runtime.v1.LocalAppConversationTurn.phase:type_name -> nimi.runtime.v1.LocalAppConversationTurnPhase
+	213, // 138: nimi.runtime.v1.LocalAppConversationTurn.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	20,  // 139: nimi.runtime.v1.LocalAppConversationAction.status:type_name -> nimi.runtime.v1.LocalAppConversationActionStatus
+	213, // 140: nimi.runtime.v1.LocalAppConversationAction.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	21,  // 141: nimi.runtime.v1.LocalAppConversationVoice.state:type_name -> nimi.runtime.v1.LocalAppConversationVoiceState
+	213, // 142: nimi.runtime.v1.LocalAppConversationVoice.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	187, // 143: nimi.runtime.v1.LocalAppConversationFollowUp.scheduled_for:type_name -> google.protobuf.Timestamp
+	118, // 144: nimi.runtime.v1.LocalAppConversationState.pending_follow_up:type_name -> nimi.runtime.v1.LocalAppConversationFollowUp
+	119, // 145: nimi.runtime.v1.CancelLocalAppConversationFollowUpResponse.state:type_name -> nimi.runtime.v1.LocalAppConversationState
+	111, // 146: nimi.runtime.v1.LocalAppConversationSnapshot.messages:type_name -> nimi.runtime.v1.LocalAppConversationMessage
+	115, // 147: nimi.runtime.v1.LocalAppConversationSnapshot.turns:type_name -> nimi.runtime.v1.LocalAppConversationTurn
+	116, // 148: nimi.runtime.v1.LocalAppConversationSnapshot.actions:type_name -> nimi.runtime.v1.LocalAppConversationAction
+	117, // 149: nimi.runtime.v1.LocalAppConversationSnapshot.voices:type_name -> nimi.runtime.v1.LocalAppConversationVoice
+	119, // 150: nimi.runtime.v1.LocalAppConversationSnapshot.state:type_name -> nimi.runtime.v1.LocalAppConversationState
+	122, // 151: nimi.runtime.v1.GetLocalAppConversationSnapshotResponse.snapshot:type_name -> nimi.runtime.v1.LocalAppConversationSnapshot
+	22,  // 152: nimi.runtime.v1.LocalAppConversationReasoningStatus.state:type_name -> nimi.runtime.v1.LocalAppConversationReasoningState
+	111, // 153: nimi.runtime.v1.LocalAppConversationMessageCommitted.message:type_name -> nimi.runtime.v1.LocalAppConversationMessage
+	213, // 154: nimi.runtime.v1.LocalAppConversationTurnCompleted.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	116, // 155: nimi.runtime.v1.LocalAppConversationActionEvent.action:type_name -> nimi.runtime.v1.LocalAppConversationAction
+	117, // 156: nimi.runtime.v1.LocalAppConversationVoiceEvent.voice:type_name -> nimi.runtime.v1.LocalAppConversationVoice
+	23,  // 157: nimi.runtime.v1.LocalAppConversationLiveAction.lifecycle:type_name -> nimi.runtime.v1.LocalAppConversationLiveChildLifecycle
+	213, // 158: nimi.runtime.v1.LocalAppConversationLiveAction.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	23,  // 159: nimi.runtime.v1.LocalAppConversationLiveTool.lifecycle:type_name -> nimi.runtime.v1.LocalAppConversationLiveChildLifecycle
+	213, // 160: nimi.runtime.v1.LocalAppConversationLiveTool.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	124, // 161: nimi.runtime.v1.LocalAppConversationEvent.turn_accepted:type_name -> nimi.runtime.v1.LocalAppConversationTurnAccepted
+	125, // 162: nimi.runtime.v1.LocalAppConversationEvent.turn_started:type_name -> nimi.runtime.v1.LocalAppConversationTurnStarted
+	128, // 163: nimi.runtime.v1.LocalAppConversationEvent.message_committed:type_name -> nimi.runtime.v1.LocalAppConversationMessageCommitted
+	129, // 164: nimi.runtime.v1.LocalAppConversationEvent.turn_completed:type_name -> nimi.runtime.v1.LocalAppConversationTurnCompleted
+	130, // 165: nimi.runtime.v1.LocalAppConversationEvent.turn_failed:type_name -> nimi.runtime.v1.LocalAppConversationTurnFailed
+	131, // 166: nimi.runtime.v1.LocalAppConversationEvent.turn_interrupted:type_name -> nimi.runtime.v1.LocalAppConversationTurnInterrupted
+	132, // 167: nimi.runtime.v1.LocalAppConversationEvent.action_planned:type_name -> nimi.runtime.v1.LocalAppConversationActionEvent
+	132, // 168: nimi.runtime.v1.LocalAppConversationEvent.action_started:type_name -> nimi.runtime.v1.LocalAppConversationActionEvent
+	133, // 169: nimi.runtime.v1.LocalAppConversationEvent.artifact_ready:type_name -> nimi.runtime.v1.LocalAppConversationArtifactReady
+	132, // 170: nimi.runtime.v1.LocalAppConversationEvent.action_completed:type_name -> nimi.runtime.v1.LocalAppConversationActionEvent
+	132, // 171: nimi.runtime.v1.LocalAppConversationEvent.action_failed:type_name -> nimi.runtime.v1.LocalAppConversationActionEvent
+	134, // 172: nimi.runtime.v1.LocalAppConversationEvent.voice_ready:type_name -> nimi.runtime.v1.LocalAppConversationVoiceEvent
+	134, // 173: nimi.runtime.v1.LocalAppConversationEvent.voice_failed:type_name -> nimi.runtime.v1.LocalAppConversationVoiceEvent
+	126, // 174: nimi.runtime.v1.LocalAppConversationEvent.text_delta:type_name -> nimi.runtime.v1.LocalAppConversationTextDelta
+	127, // 175: nimi.runtime.v1.LocalAppConversationEvent.reasoning_status:type_name -> nimi.runtime.v1.LocalAppConversationReasoningStatus
+	135, // 176: nimi.runtime.v1.LocalAppConversationEvent.live_action:type_name -> nimi.runtime.v1.LocalAppConversationLiveAction
+	136, // 177: nimi.runtime.v1.LocalAppConversationEvent.live_tool:type_name -> nimi.runtime.v1.LocalAppConversationLiveTool
+	119, // 178: nimi.runtime.v1.LocalAppConversationEvent.state_changed:type_name -> nimi.runtime.v1.LocalAppConversationState
+	194, // 179: nimi.runtime.v1.GetConversationAnchorSnapshotRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	61,  // 180: nimi.runtime.v1.GetConversationAnchorSnapshotResponse.snapshot:type_name -> nimi.runtime.v1.ConversationAnchorSnapshot
+	194, // 181: nimi.runtime.v1.GetPublicChatSessionSnapshotRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	189, // 182: nimi.runtime.v1.GetPublicChatSessionSnapshotResponse.snapshot:type_name -> google.protobuf.Struct
+	194, // 183: nimi.runtime.v1.ReadConversationArtifactRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	60,  // 184: nimi.runtime.v1.AgentConversationSummary.anchor:type_name -> nimi.runtime.v1.ConversationAnchor
+	187, // 185: nimi.runtime.v1.AgentConversationSummary.updated_at:type_name -> google.protobuf.Timestamp
+	192, // 186: nimi.runtime.v1.AgentConversationSummary.source_context_status:type_name -> nimi.runtime.v1.LocalAgentSourceContextStatus
+	201, // 187: nimi.runtime.v1.AgentConversationSummary.last_turn_context_summary:type_name -> nimi.runtime.v1.AgentTurnContextSummary
+	194, // 188: nimi.runtime.v1.ListAgentConversationSummariesRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	11,  // 189: nimi.runtime.v1.ListAgentConversationSummariesRequest.status_filter:type_name -> nimi.runtime.v1.ConversationAnchorStatus
+	144, // 190: nimi.runtime.v1.ListAgentConversationSummariesResponse.summaries:type_name -> nimi.runtime.v1.AgentConversationSummary
+	194, // 191: nimi.runtime.v1.GetSharedLocalAgentAIConfigRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	214, // 192: nimi.runtime.v1.GetSharedLocalAgentAIConfigResponse.config:type_name -> nimi.runtime.v1.AIConfig
+	215, // 193: nimi.runtime.v1.GetSharedLocalAgentAIConfigResponse.effective_selections:type_name -> nimi.runtime.v1.AIConfigEffectiveSelection
+	216, // 194: nimi.runtime.v1.GetSharedLocalAgentAIConfigResponse.participation:type_name -> nimi.runtime.v1.LocalAgentCapabilityParticipation
+	194, // 195: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	217, // 196: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigRequest.capabilities:type_name -> nimi.runtime.v1.AIConfigCapabilityIntent
+	214, // 197: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigResponse.config:type_name -> nimi.runtime.v1.AIConfig
+	213, // 198: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigResponse.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	215, // 199: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigResponse.effective_selections:type_name -> nimi.runtime.v1.AIConfigEffectiveSelection
+	216, // 200: nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigResponse.participation:type_name -> nimi.runtime.v1.LocalAgentCapabilityParticipation
+	194, // 201: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	218, // 202: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptionsQuery
+	219, // 203: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptionsQuery
+	220, // 204: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptionsQuery
+	221, // 205: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest.preset_voices:type_name -> nimi.runtime.v1.SharedLocalAgentPresetVoiceOptionsQuery
+	222, // 206: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest.external_executors:type_name -> nimi.runtime.v1.AIConfigExternalExecutorOptionsQuery
+	223, // 207: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest.external_targets:type_name -> nimi.runtime.v1.AIConfigExternalTargetOptionsQuery
+	224, // 208: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse.local_loadouts:type_name -> nimi.runtime.v1.AIConfigLocalLoadoutOptions
+	225, // 209: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse.cloud_connectors:type_name -> nimi.runtime.v1.AIConfigCloudConnectorOptions
+	226, // 210: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse.cloud_targets:type_name -> nimi.runtime.v1.AIConfigCloudTargetOptions
+	227, // 211: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse.preset_voices:type_name -> nimi.runtime.v1.SharedLocalAgentPresetVoiceOptions
+	228, // 212: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse.external_executors:type_name -> nimi.runtime.v1.AIConfigExternalExecutorOptions
+	229, // 213: nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse.external_targets:type_name -> nimi.runtime.v1.AIConfigExternalTargetOptions
+	194, // 214: nimi.runtime.v1.PreviewSharedLocalAgentAIProfileRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	214, // 215: nimi.runtime.v1.PreviewSharedLocalAgentAIProfileResponse.before:type_name -> nimi.runtime.v1.AIConfig
+	214, // 216: nimi.runtime.v1.PreviewSharedLocalAgentAIProfileResponse.after:type_name -> nimi.runtime.v1.AIConfig
+	194, // 217: nimi.runtime.v1.ApplySharedLocalAgentAIProfileRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	214, // 218: nimi.runtime.v1.ApplySharedLocalAgentAIProfileResponse.config:type_name -> nimi.runtime.v1.AIConfig
+	187, // 219: nimi.runtime.v1.PortableAIProfileRecord.imported_at:type_name -> google.protobuf.Timestamp
+	187, // 220: nimi.runtime.v1.PortableAIProfileRecord.updated_at:type_name -> google.protobuf.Timestamp
+	194, // 221: nimi.runtime.v1.ImportPortableAIProfileRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	157, // 222: nimi.runtime.v1.ImportPortableAIProfileResponse.profile:type_name -> nimi.runtime.v1.PortableAIProfileRecord
+	194, // 223: nimi.runtime.v1.ListPortableAIProfilesRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	157, // 224: nimi.runtime.v1.ListPortableAIProfilesResponse.profiles:type_name -> nimi.runtime.v1.PortableAIProfileRecord
+	194, // 225: nimi.runtime.v1.DeletePortableAIProfileRequest.context:type_name -> nimi.runtime.v1.AgentRequestContext
+	230, // 226: nimi.runtime.v1.OpenLocalAppAgentRealtimeRequest.input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	231, // 227: nimi.runtime.v1.OpenLocalAppAgentRealtimeRequest.turn_detection:type_name -> nimi.runtime.v1.AiRealtimeTurnDetectionMode
+	230, // 228: nimi.runtime.v1.OpenLocalAppAgentRealtimeResponse.negotiated_input_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	230, // 229: nimi.runtime.v1.OpenLocalAppAgentRealtimeResponse.negotiated_output_audio:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	232, // 230: nimi.runtime.v1.OpenLocalAppAgentRealtimeResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	166, // 231: nimi.runtime.v1.AppendLocalAppAgentRealtimeInputRequest.text:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeTextInput
+	167, // 232: nimi.runtime.v1.AppendLocalAppAgentRealtimeInputRequest.audio_frame:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeAudioFrameInput
+	168, // 233: nimi.runtime.v1.AppendLocalAppAgentRealtimeInputRequest.capture_stopped:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeCaptureStopped
+	195, // 234: nimi.runtime.v1.AppendLocalAppAgentRealtimeInputResponse.ack:type_name -> nimi.runtime.v1.Ack
+	232, // 235: nimi.runtime.v1.AppendLocalAppAgentRealtimeInputResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	232, // 236: nimi.runtime.v1.GetLocalAppAgentRealtimeStatusResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	195, // 237: nimi.runtime.v1.InterruptLocalAppAgentRealtimeOutputResponse.ack:type_name -> nimi.runtime.v1.Ack
+	232, // 238: nimi.runtime.v1.InterruptLocalAppAgentRealtimeOutputResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	195, // 239: nimi.runtime.v1.CloseLocalAppAgentRealtimeResponse.ack:type_name -> nimi.runtime.v1.Ack
+	232, // 240: nimi.runtime.v1.CloseLocalAppAgentRealtimeResponse.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	233, // 241: nimi.runtime.v1.LocalAppAgentRealtimeSpeechStatus.state:type_name -> nimi.runtime.v1.AiRealtimeSpeechState
+	230, // 242: nimi.runtime.v1.LocalAppAgentRealtimeAudioFrameOutput.format:type_name -> nimi.runtime.v1.AiRealtimeAudioFormat
+	234, // 243: nimi.runtime.v1.LocalAppAgentRealtimeOutputTrackStatus.lifecycle:type_name -> nimi.runtime.v1.AiRealtimeOutputTrackLifecycle
+	213, // 244: nimi.runtime.v1.LocalAppAgentRealtimeOutputTrackStatus.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	213, // 245: nimi.runtime.v1.LocalAppAgentRealtimeTerminal.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	232, // 246: nimi.runtime.v1.LocalAppAgentRealtimeEvent.control:type_name -> nimi.runtime.v1.RealtimeControlStatus
+	178, // 247: nimi.runtime.v1.LocalAppAgentRealtimeEvent.input_accepted:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeInputAccepted
+	179, // 248: nimi.runtime.v1.LocalAppAgentRealtimeEvent.speech_status:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeSpeechStatus
+	180, // 249: nimi.runtime.v1.LocalAppAgentRealtimeEvent.transcript:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeTranscript
+	181, // 250: nimi.runtime.v1.LocalAppAgentRealtimeEvent.text_output:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeTextOutput
+	182, // 251: nimi.runtime.v1.LocalAppAgentRealtimeEvent.audio_frame:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeAudioFrameOutput
+	183, // 252: nimi.runtime.v1.LocalAppAgentRealtimeEvent.output_track:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeOutputTrackStatus
+	184, // 253: nimi.runtime.v1.LocalAppAgentRealtimeEvent.terminal:type_name -> nimi.runtime.v1.LocalAppAgentRealtimeTerminal
+	235, // 254: nimi.runtime.v1.RuntimeAgentService.MaterializeRealmSource:input_type -> nimi.runtime.v1.MaterializeRealmSourceRequest
+	38,  // 255: nimi.runtime.v1.RuntimeAgentService.TerminateAgent:input_type -> nimi.runtime.v1.TerminateAgentRequest
+	40,  // 256: nimi.runtime.v1.RuntimeAgentService.GetAgent:input_type -> nimi.runtime.v1.GetAgentRequest
+	42,  // 257: nimi.runtime.v1.RuntimeAgentService.ListAgents:input_type -> nimi.runtime.v1.ListAgentsRequest
+	72,  // 258: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentIntroduction:input_type -> nimi.runtime.v1.GetLocalAppAgentIntroductionRequest
+	65,  // 259: nimi.runtime.v1.RuntimeAgentService.ListLocalAppAgentReferences:input_type -> nimi.runtime.v1.ListLocalAppAgentReferencesRequest
+	68,  // 260: nimi.runtime.v1.RuntimeAgentService.ListLocalAppCharacterSources:input_type -> nimi.runtime.v1.ListLocalAppCharacterSourcesRequest
+	70,  // 261: nimi.runtime.v1.RuntimeAgentService.ConnectLocalAppCharacterSource:input_type -> nimi.runtime.v1.ConnectLocalAppCharacterSourceRequest
+	236, // 262: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentUtopiaSnapshot:input_type -> nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotRequest
+	237, // 263: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentUtopiaSettings:input_type -> nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsRequest
+	76,  // 264: nimi.runtime.v1.RuntimeAgentService.ResolveDesktopAgentReference:input_type -> nimi.runtime.v1.ResolveDesktopAgentReferenceRequest
+	78,  // 265: nimi.runtime.v1.RuntimeAgentService.ResolveLocalAppAvatarHostTarget:input_type -> nimi.runtime.v1.ResolveLocalAppAvatarHostTargetRequest
+	80,  // 266: nimi.runtime.v1.RuntimeAgentService.RevalidateLocalAppAvatarHostTarget:input_type -> nimi.runtime.v1.RevalidateLocalAppAvatarHostTargetRequest
+	88,  // 267: nimi.runtime.v1.RuntimeAgentService.OpenLocalAppConversation:input_type -> nimi.runtime.v1.OpenLocalAppConversationRequest
+	90,  // 268: nimi.runtime.v1.RuntimeAgentService.SendLocalAppConversationTurn:input_type -> nimi.runtime.v1.SendLocalAppConversationTurnRequest
+	238, // 269: nimi.runtime.v1.RuntimeAgentService.ListLocalAppAgentWorkReferences:input_type -> nimi.runtime.v1.ListLocalAppAgentWorkReferencesRequest
+	239, // 270: nimi.runtime.v1.RuntimeAgentService.StartLocalAppAgentWork:input_type -> nimi.runtime.v1.StartLocalAppAgentWorkRequest
+	240, // 271: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentWork:input_type -> nimi.runtime.v1.GetLocalAppAgentWorkRequest
+	241, // 272: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentWorkStatus:input_type -> nimi.runtime.v1.GetLocalAppAgentWorkStatusRequest
+	242, // 273: nimi.runtime.v1.RuntimeAgentService.ListLocalAppAgentWorkToolCalls:input_type -> nimi.runtime.v1.ListLocalAppAgentWorkToolCallsRequest
+	243, // 274: nimi.runtime.v1.RuntimeAgentService.SubmitLocalAppAgentWorkToolResult:input_type -> nimi.runtime.v1.SubmitLocalAppAgentWorkToolResultRequest
+	244, // 275: nimi.runtime.v1.RuntimeAgentService.CancelLocalAppAgentWork:input_type -> nimi.runtime.v1.CancelLocalAppAgentWorkRequest
+	245, // 276: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppAgentWorkEvents:input_type -> nimi.runtime.v1.SubscribeLocalAppAgentWorkEventsRequest
+	96,  // 277: nimi.runtime.v1.RuntimeAgentService.UploadLocalAppConversationAttachment:input_type -> nimi.runtime.v1.UploadLocalAppConversationAttachmentRequest
+	98,  // 278: nimi.runtime.v1.RuntimeAgentService.ReadLocalAppConversationArtifact:input_type -> nimi.runtime.v1.ReadLocalAppConversationArtifactRequest
+	100, // 279: nimi.runtime.v1.RuntimeAgentService.TranscribeLocalAppConversationVoice:input_type -> nimi.runtime.v1.TranscribeLocalAppConversationVoiceRequest
+	102, // 280: nimi.runtime.v1.RuntimeAgentService.RenderLocalAppConversationVoice:input_type -> nimi.runtime.v1.RenderLocalAppConversationVoiceRequest
+	104, // 281: nimi.runtime.v1.RuntimeAgentService.InterruptLocalAppConversationTurn:input_type -> nimi.runtime.v1.InterruptLocalAppConversationTurnRequest
+	106, // 282: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppConversationEvents:input_type -> nimi.runtime.v1.SubscribeLocalAppConversationEventsRequest
+	107, // 283: nimi.runtime.v1.RuntimeAgentService.GetLocalAppConversationSnapshot:input_type -> nimi.runtime.v1.GetLocalAppConversationSnapshotRequest
+	108, // 284: nimi.runtime.v1.RuntimeAgentService.ReadLocalAppConversationMessage:input_type -> nimi.runtime.v1.ReadLocalAppConversationMessageRequest
+	120, // 285: nimi.runtime.v1.RuntimeAgentService.CancelLocalAppConversationFollowUp:input_type -> nimi.runtime.v1.CancelLocalAppConversationFollowUpRequest
+	164, // 286: nimi.runtime.v1.RuntimeAgentService.OpenLocalAppAgentRealtime:input_type -> nimi.runtime.v1.OpenLocalAppAgentRealtimeRequest
+	169, // 287: nimi.runtime.v1.RuntimeAgentService.AppendLocalAppAgentRealtimeInput:input_type -> nimi.runtime.v1.AppendLocalAppAgentRealtimeInputRequest
+	171, // 288: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppAgentRealtimeEvents:input_type -> nimi.runtime.v1.SubscribeLocalAppAgentRealtimeEventsRequest
+	172, // 289: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentRealtimeStatus:input_type -> nimi.runtime.v1.GetLocalAppAgentRealtimeStatusRequest
+	174, // 290: nimi.runtime.v1.RuntimeAgentService.InterruptLocalAppAgentRealtimeOutput:input_type -> nimi.runtime.v1.InterruptLocalAppAgentRealtimeOutputRequest
+	176, // 291: nimi.runtime.v1.RuntimeAgentService.CloseLocalAppAgentRealtime:input_type -> nimi.runtime.v1.CloseLocalAppAgentRealtimeRequest
+	246, // 292: nimi.runtime.v1.RuntimeAgentService.GetLocalAppEmbodimentSnapshot:input_type -> nimi.runtime.v1.GetLocalAppEmbodimentSnapshotRequest
+	247, // 293: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppEmbodimentEvents:input_type -> nimi.runtime.v1.SubscribeLocalAppEmbodimentEventsRequest
+	62,  // 294: nimi.runtime.v1.RuntimeAgentService.OpenConversationAnchor:input_type -> nimi.runtime.v1.OpenConversationAnchorRequest
+	138, // 295: nimi.runtime.v1.RuntimeAgentService.GetConversationAnchorSnapshot:input_type -> nimi.runtime.v1.GetConversationAnchorSnapshotRequest
+	140, // 296: nimi.runtime.v1.RuntimeAgentService.GetPublicChatSessionSnapshot:input_type -> nimi.runtime.v1.GetPublicChatSessionSnapshotRequest
+	142, // 297: nimi.runtime.v1.RuntimeAgentService.ReadConversationArtifact:input_type -> nimi.runtime.v1.ReadConversationArtifactRequest
+	145, // 298: nimi.runtime.v1.RuntimeAgentService.ListAgentConversationSummaries:input_type -> nimi.runtime.v1.ListAgentConversationSummariesRequest
+	44,  // 299: nimi.runtime.v1.RuntimeAgentService.GetAgentState:input_type -> nimi.runtime.v1.GetAgentStateRequest
+	46,  // 300: nimi.runtime.v1.RuntimeAgentService.UpdateAgentState:input_type -> nimi.runtime.v1.UpdateAgentStateRequest
+	54,  // 301: nimi.runtime.v1.RuntimeAgentService.SetAgentPresentationProfile:input_type -> nimi.runtime.v1.SetAgentPresentationProfileRequest
+	56,  // 302: nimi.runtime.v1.RuntimeAgentService.GetAgentPresentationAsset:input_type -> nimi.runtime.v1.GetAgentPresentationAssetRequest
+	48,  // 303: nimi.runtime.v1.RuntimeAgentService.EnableAutonomy:input_type -> nimi.runtime.v1.EnableAutonomyRequest
+	50,  // 304: nimi.runtime.v1.RuntimeAgentService.DisableAutonomy:input_type -> nimi.runtime.v1.DisableAutonomyRequest
+	52,  // 305: nimi.runtime.v1.RuntimeAgentService.SetAutonomyConfig:input_type -> nimi.runtime.v1.SetAutonomyConfigRequest
+	248, // 306: nimi.runtime.v1.RuntimeAgentService.ListDelegatedProviderProfiles:input_type -> nimi.runtime.v1.ListDelegatedProviderProfilesRequest
+	249, // 307: nimi.runtime.v1.RuntimeAgentService.ListDelegatedApprovalRequests:input_type -> nimi.runtime.v1.ListDelegatedApprovalRequestsRequest
+	250, // 308: nimi.runtime.v1.RuntimeAgentService.SubmitDelegatedApprovalDecision:input_type -> nimi.runtime.v1.SubmitDelegatedApprovalDecisionRequest
+	251, // 309: nimi.runtime.v1.RuntimeAgentService.ListDelegatedDiagnostics:input_type -> nimi.runtime.v1.ListDelegatedDiagnosticsRequest
+	252, // 310: nimi.runtime.v1.RuntimeAgentService.GetDelegatedReplayTrace:input_type -> nimi.runtime.v1.GetDelegatedReplayTraceRequest
+	253, // 311: nimi.runtime.v1.RuntimeAgentService.GetDelegatedControlSurfaceSnapshot:input_type -> nimi.runtime.v1.GetDelegatedControlSurfaceSnapshotRequest
+	58,  // 312: nimi.runtime.v1.RuntimeAgentService.TranscribeAgentVoiceInput:input_type -> nimi.runtime.v1.TranscribeAgentVoiceInputRequest
+	147, // 313: nimi.runtime.v1.RuntimeAgentService.GetSharedLocalAgentAIConfig:input_type -> nimi.runtime.v1.GetSharedLocalAgentAIConfigRequest
+	149, // 314: nimi.runtime.v1.RuntimeAgentService.OverwriteSharedLocalAgentAIConfig:input_type -> nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigRequest
+	151, // 315: nimi.runtime.v1.RuntimeAgentService.ListSharedLocalAgentAIConfigOptions:input_type -> nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsRequest
+	153, // 316: nimi.runtime.v1.RuntimeAgentService.PreviewSharedLocalAgentAIProfile:input_type -> nimi.runtime.v1.PreviewSharedLocalAgentAIProfileRequest
+	155, // 317: nimi.runtime.v1.RuntimeAgentService.ApplySharedLocalAgentAIProfile:input_type -> nimi.runtime.v1.ApplySharedLocalAgentAIProfileRequest
+	158, // 318: nimi.runtime.v1.RuntimeAgentService.ImportPortableAIProfile:input_type -> nimi.runtime.v1.ImportPortableAIProfileRequest
+	160, // 319: nimi.runtime.v1.RuntimeAgentService.ListPortableAIProfiles:input_type -> nimi.runtime.v1.ListPortableAIProfilesRequest
+	162, // 320: nimi.runtime.v1.RuntimeAgentService.DeletePortableAIProfile:input_type -> nimi.runtime.v1.DeletePortableAIProfileRequest
+	86,  // 321: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentManagerSnapshot:input_type -> nimi.runtime.v1.GetLocalAppAgentManagerSnapshotRequest
+	254, // 322: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentConversationContext:input_type -> nimi.runtime.v1.UpdateLocalAppAgentConversationContextRequest
+	255, // 323: nimi.runtime.v1.RuntimeAgentService.GetLocalAppSharedLocalAgentAIConfig:input_type -> nimi.runtime.v1.GetLocalAppSharedLocalAgentAIConfigRequest
+	256, // 324: nimi.runtime.v1.RuntimeAgentService.OverwriteLocalAppSharedLocalAgentAIConfig:input_type -> nimi.runtime.v1.OverwriteLocalAppSharedLocalAgentAIConfigRequest
+	257, // 325: nimi.runtime.v1.RuntimeAgentService.ListLocalAppSharedLocalAgentAIConfigOptions:input_type -> nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsRequest
+	258, // 326: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentAutonomySnapshot:input_type -> nimi.runtime.v1.GetLocalAppAgentAutonomySnapshotRequest
+	259, // 327: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentAutonomy:input_type -> nimi.runtime.v1.UpdateLocalAppAgentAutonomyRequest
+	260, // 328: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentPresentationSnapshot:input_type -> nimi.runtime.v1.GetLocalAppAgentPresentationSnapshotRequest
+	261, // 329: nimi.runtime.v1.RuntimeAgentService.CommitLocalAppAgentPresentation:input_type -> nimi.runtime.v1.CommitLocalAppAgentPresentationRequest
+	262, // 330: nimi.runtime.v1.RuntimeAgentService.InspectLocalAppAgentMemory:input_type -> nimi.runtime.v1.InspectLocalAppAgentMemoryRequest
+	263, // 331: nimi.runtime.v1.RuntimeAgentService.CorrectLocalAppAgentMemory:input_type -> nimi.runtime.v1.CorrectLocalAppAgentMemoryRequest
+	264, // 332: nimi.runtime.v1.RuntimeAgentService.ForgetLocalAppAgentMemory:input_type -> nimi.runtime.v1.ForgetLocalAppAgentMemoryRequest
+	265, // 333: nimi.runtime.v1.RuntimeAgentService.SetLocalAppAgentMemoryEnabled:input_type -> nimi.runtime.v1.SetLocalAppAgentMemoryEnabledRequest
+	266, // 334: nimi.runtime.v1.RuntimeAgentService.DeleteAllLocalAppAgentMemory:input_type -> nimi.runtime.v1.DeleteAllLocalAppAgentMemoryRequest
+	267, // 335: nimi.runtime.v1.RuntimeAgentService.MaterializeRealmSource:output_type -> nimi.runtime.v1.MaterializeRealmSourceResponse
+	39,  // 336: nimi.runtime.v1.RuntimeAgentService.TerminateAgent:output_type -> nimi.runtime.v1.TerminateAgentResponse
+	41,  // 337: nimi.runtime.v1.RuntimeAgentService.GetAgent:output_type -> nimi.runtime.v1.GetAgentResponse
+	43,  // 338: nimi.runtime.v1.RuntimeAgentService.ListAgents:output_type -> nimi.runtime.v1.ListAgentsResponse
+	73,  // 339: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentIntroduction:output_type -> nimi.runtime.v1.GetLocalAppAgentIntroductionResponse
+	66,  // 340: nimi.runtime.v1.RuntimeAgentService.ListLocalAppAgentReferences:output_type -> nimi.runtime.v1.ListLocalAppAgentReferencesResponse
+	69,  // 341: nimi.runtime.v1.RuntimeAgentService.ListLocalAppCharacterSources:output_type -> nimi.runtime.v1.ListLocalAppCharacterSourcesResponse
+	71,  // 342: nimi.runtime.v1.RuntimeAgentService.ConnectLocalAppCharacterSource:output_type -> nimi.runtime.v1.ConnectLocalAppCharacterSourceResponse
+	268, // 343: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentUtopiaSnapshot:output_type -> nimi.runtime.v1.GetLocalAppAgentUtopiaSnapshotResponse
+	269, // 344: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentUtopiaSettings:output_type -> nimi.runtime.v1.UpdateLocalAppAgentUtopiaSettingsResponse
+	77,  // 345: nimi.runtime.v1.RuntimeAgentService.ResolveDesktopAgentReference:output_type -> nimi.runtime.v1.ResolveDesktopAgentReferenceResponse
+	79,  // 346: nimi.runtime.v1.RuntimeAgentService.ResolveLocalAppAvatarHostTarget:output_type -> nimi.runtime.v1.ResolveLocalAppAvatarHostTargetResponse
+	81,  // 347: nimi.runtime.v1.RuntimeAgentService.RevalidateLocalAppAvatarHostTarget:output_type -> nimi.runtime.v1.RevalidateLocalAppAvatarHostTargetResponse
+	89,  // 348: nimi.runtime.v1.RuntimeAgentService.OpenLocalAppConversation:output_type -> nimi.runtime.v1.OpenLocalAppConversationResponse
+	93,  // 349: nimi.runtime.v1.RuntimeAgentService.SendLocalAppConversationTurn:output_type -> nimi.runtime.v1.SendLocalAppConversationTurnResponse
+	270, // 350: nimi.runtime.v1.RuntimeAgentService.ListLocalAppAgentWorkReferences:output_type -> nimi.runtime.v1.ListLocalAppAgentWorkReferencesResponse
+	271, // 351: nimi.runtime.v1.RuntimeAgentService.StartLocalAppAgentWork:output_type -> nimi.runtime.v1.StartLocalAppAgentWorkResponse
+	272, // 352: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentWork:output_type -> nimi.runtime.v1.GetLocalAppAgentWorkResponse
+	273, // 353: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentWorkStatus:output_type -> nimi.runtime.v1.GetLocalAppAgentWorkStatusResponse
+	274, // 354: nimi.runtime.v1.RuntimeAgentService.ListLocalAppAgentWorkToolCalls:output_type -> nimi.runtime.v1.ListLocalAppAgentWorkToolCallsResponse
+	275, // 355: nimi.runtime.v1.RuntimeAgentService.SubmitLocalAppAgentWorkToolResult:output_type -> nimi.runtime.v1.SubmitLocalAppAgentWorkToolResultResponse
+	276, // 356: nimi.runtime.v1.RuntimeAgentService.CancelLocalAppAgentWork:output_type -> nimi.runtime.v1.CancelLocalAppAgentWorkResponse
+	277, // 357: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppAgentWorkEvents:output_type -> nimi.runtime.v1.LocalAppAgentWorkEvent
+	97,  // 358: nimi.runtime.v1.RuntimeAgentService.UploadLocalAppConversationAttachment:output_type -> nimi.runtime.v1.UploadLocalAppConversationAttachmentResponse
+	99,  // 359: nimi.runtime.v1.RuntimeAgentService.ReadLocalAppConversationArtifact:output_type -> nimi.runtime.v1.ReadLocalAppConversationArtifactResponse
+	101, // 360: nimi.runtime.v1.RuntimeAgentService.TranscribeLocalAppConversationVoice:output_type -> nimi.runtime.v1.TranscribeLocalAppConversationVoiceResponse
+	103, // 361: nimi.runtime.v1.RuntimeAgentService.RenderLocalAppConversationVoice:output_type -> nimi.runtime.v1.RenderLocalAppConversationVoiceResponse
+	105, // 362: nimi.runtime.v1.RuntimeAgentService.InterruptLocalAppConversationTurn:output_type -> nimi.runtime.v1.InterruptLocalAppConversationTurnResponse
+	137, // 363: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppConversationEvents:output_type -> nimi.runtime.v1.LocalAppConversationEvent
+	123, // 364: nimi.runtime.v1.RuntimeAgentService.GetLocalAppConversationSnapshot:output_type -> nimi.runtime.v1.GetLocalAppConversationSnapshotResponse
+	110, // 365: nimi.runtime.v1.RuntimeAgentService.ReadLocalAppConversationMessage:output_type -> nimi.runtime.v1.ReadLocalAppConversationMessageResponse
+	121, // 366: nimi.runtime.v1.RuntimeAgentService.CancelLocalAppConversationFollowUp:output_type -> nimi.runtime.v1.CancelLocalAppConversationFollowUpResponse
+	165, // 367: nimi.runtime.v1.RuntimeAgentService.OpenLocalAppAgentRealtime:output_type -> nimi.runtime.v1.OpenLocalAppAgentRealtimeResponse
+	170, // 368: nimi.runtime.v1.RuntimeAgentService.AppendLocalAppAgentRealtimeInput:output_type -> nimi.runtime.v1.AppendLocalAppAgentRealtimeInputResponse
+	185, // 369: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppAgentRealtimeEvents:output_type -> nimi.runtime.v1.LocalAppAgentRealtimeEvent
+	173, // 370: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentRealtimeStatus:output_type -> nimi.runtime.v1.GetLocalAppAgentRealtimeStatusResponse
+	175, // 371: nimi.runtime.v1.RuntimeAgentService.InterruptLocalAppAgentRealtimeOutput:output_type -> nimi.runtime.v1.InterruptLocalAppAgentRealtimeOutputResponse
+	177, // 372: nimi.runtime.v1.RuntimeAgentService.CloseLocalAppAgentRealtime:output_type -> nimi.runtime.v1.CloseLocalAppAgentRealtimeResponse
+	278, // 373: nimi.runtime.v1.RuntimeAgentService.GetLocalAppEmbodimentSnapshot:output_type -> nimi.runtime.v1.GetLocalAppEmbodimentSnapshotResponse
+	279, // 374: nimi.runtime.v1.RuntimeAgentService.SubscribeLocalAppEmbodimentEvents:output_type -> nimi.runtime.v1.LocalAppEmbodimentEvent
+	63,  // 375: nimi.runtime.v1.RuntimeAgentService.OpenConversationAnchor:output_type -> nimi.runtime.v1.OpenConversationAnchorResponse
+	139, // 376: nimi.runtime.v1.RuntimeAgentService.GetConversationAnchorSnapshot:output_type -> nimi.runtime.v1.GetConversationAnchorSnapshotResponse
+	141, // 377: nimi.runtime.v1.RuntimeAgentService.GetPublicChatSessionSnapshot:output_type -> nimi.runtime.v1.GetPublicChatSessionSnapshotResponse
+	143, // 378: nimi.runtime.v1.RuntimeAgentService.ReadConversationArtifact:output_type -> nimi.runtime.v1.ReadConversationArtifactResponse
+	146, // 379: nimi.runtime.v1.RuntimeAgentService.ListAgentConversationSummaries:output_type -> nimi.runtime.v1.ListAgentConversationSummariesResponse
+	45,  // 380: nimi.runtime.v1.RuntimeAgentService.GetAgentState:output_type -> nimi.runtime.v1.GetAgentStateResponse
+	47,  // 381: nimi.runtime.v1.RuntimeAgentService.UpdateAgentState:output_type -> nimi.runtime.v1.UpdateAgentStateResponse
+	55,  // 382: nimi.runtime.v1.RuntimeAgentService.SetAgentPresentationProfile:output_type -> nimi.runtime.v1.SetAgentPresentationProfileResponse
+	57,  // 383: nimi.runtime.v1.RuntimeAgentService.GetAgentPresentationAsset:output_type -> nimi.runtime.v1.GetAgentPresentationAssetResponse
+	49,  // 384: nimi.runtime.v1.RuntimeAgentService.EnableAutonomy:output_type -> nimi.runtime.v1.EnableAutonomyResponse
+	51,  // 385: nimi.runtime.v1.RuntimeAgentService.DisableAutonomy:output_type -> nimi.runtime.v1.DisableAutonomyResponse
+	53,  // 386: nimi.runtime.v1.RuntimeAgentService.SetAutonomyConfig:output_type -> nimi.runtime.v1.SetAutonomyConfigResponse
+	280, // 387: nimi.runtime.v1.RuntimeAgentService.ListDelegatedProviderProfiles:output_type -> nimi.runtime.v1.ListDelegatedProviderProfilesResponse
+	281, // 388: nimi.runtime.v1.RuntimeAgentService.ListDelegatedApprovalRequests:output_type -> nimi.runtime.v1.ListDelegatedApprovalRequestsResponse
+	282, // 389: nimi.runtime.v1.RuntimeAgentService.SubmitDelegatedApprovalDecision:output_type -> nimi.runtime.v1.SubmitDelegatedApprovalDecisionResponse
+	283, // 390: nimi.runtime.v1.RuntimeAgentService.ListDelegatedDiagnostics:output_type -> nimi.runtime.v1.ListDelegatedDiagnosticsResponse
+	284, // 391: nimi.runtime.v1.RuntimeAgentService.GetDelegatedReplayTrace:output_type -> nimi.runtime.v1.GetDelegatedReplayTraceResponse
+	285, // 392: nimi.runtime.v1.RuntimeAgentService.GetDelegatedControlSurfaceSnapshot:output_type -> nimi.runtime.v1.GetDelegatedControlSurfaceSnapshotResponse
+	59,  // 393: nimi.runtime.v1.RuntimeAgentService.TranscribeAgentVoiceInput:output_type -> nimi.runtime.v1.TranscribeAgentVoiceInputResponse
+	148, // 394: nimi.runtime.v1.RuntimeAgentService.GetSharedLocalAgentAIConfig:output_type -> nimi.runtime.v1.GetSharedLocalAgentAIConfigResponse
+	150, // 395: nimi.runtime.v1.RuntimeAgentService.OverwriteSharedLocalAgentAIConfig:output_type -> nimi.runtime.v1.OverwriteSharedLocalAgentAIConfigResponse
+	152, // 396: nimi.runtime.v1.RuntimeAgentService.ListSharedLocalAgentAIConfigOptions:output_type -> nimi.runtime.v1.ListSharedLocalAgentAIConfigOptionsResponse
+	154, // 397: nimi.runtime.v1.RuntimeAgentService.PreviewSharedLocalAgentAIProfile:output_type -> nimi.runtime.v1.PreviewSharedLocalAgentAIProfileResponse
+	156, // 398: nimi.runtime.v1.RuntimeAgentService.ApplySharedLocalAgentAIProfile:output_type -> nimi.runtime.v1.ApplySharedLocalAgentAIProfileResponse
+	159, // 399: nimi.runtime.v1.RuntimeAgentService.ImportPortableAIProfile:output_type -> nimi.runtime.v1.ImportPortableAIProfileResponse
+	161, // 400: nimi.runtime.v1.RuntimeAgentService.ListPortableAIProfiles:output_type -> nimi.runtime.v1.ListPortableAIProfilesResponse
+	163, // 401: nimi.runtime.v1.RuntimeAgentService.DeletePortableAIProfile:output_type -> nimi.runtime.v1.DeletePortableAIProfileResponse
+	87,  // 402: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentManagerSnapshot:output_type -> nimi.runtime.v1.GetLocalAppAgentManagerSnapshotResponse
+	286, // 403: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentConversationContext:output_type -> nimi.runtime.v1.UpdateLocalAppAgentConversationContextResponse
+	287, // 404: nimi.runtime.v1.RuntimeAgentService.GetLocalAppSharedLocalAgentAIConfig:output_type -> nimi.runtime.v1.GetLocalAppSharedLocalAgentAIConfigResponse
+	288, // 405: nimi.runtime.v1.RuntimeAgentService.OverwriteLocalAppSharedLocalAgentAIConfig:output_type -> nimi.runtime.v1.OverwriteLocalAppSharedLocalAgentAIConfigResponse
+	289, // 406: nimi.runtime.v1.RuntimeAgentService.ListLocalAppSharedLocalAgentAIConfigOptions:output_type -> nimi.runtime.v1.ListLocalAppSharedLocalAgentAIConfigOptionsResponse
+	290, // 407: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentAutonomySnapshot:output_type -> nimi.runtime.v1.LocalAppAgentAutonomySnapshotResponse
+	291, // 408: nimi.runtime.v1.RuntimeAgentService.UpdateLocalAppAgentAutonomy:output_type -> nimi.runtime.v1.LocalAppAgentUpdateAutonomyResponse
+	292, // 409: nimi.runtime.v1.RuntimeAgentService.GetLocalAppAgentPresentationSnapshot:output_type -> nimi.runtime.v1.LocalAppAgentPresentationSnapshotResponse
+	293, // 410: nimi.runtime.v1.RuntimeAgentService.CommitLocalAppAgentPresentation:output_type -> nimi.runtime.v1.LocalAppAgentCommitPresentationResponse
+	294, // 411: nimi.runtime.v1.RuntimeAgentService.InspectLocalAppAgentMemory:output_type -> nimi.runtime.v1.InspectLocalAppAgentMemoryResponse
+	295, // 412: nimi.runtime.v1.RuntimeAgentService.CorrectLocalAppAgentMemory:output_type -> nimi.runtime.v1.CorrectLocalAppAgentMemoryResponse
+	296, // 413: nimi.runtime.v1.RuntimeAgentService.ForgetLocalAppAgentMemory:output_type -> nimi.runtime.v1.ForgetLocalAppAgentMemoryResponse
+	297, // 414: nimi.runtime.v1.RuntimeAgentService.SetLocalAppAgentMemoryEnabled:output_type -> nimi.runtime.v1.SetLocalAppAgentMemoryEnabledResponse
+	298, // 415: nimi.runtime.v1.RuntimeAgentService.DeleteAllLocalAppAgentMemory:output_type -> nimi.runtime.v1.DeleteAllLocalAppAgentMemoryResponse
+	335, // [335:416] is the sub-list for method output_type
+	254, // [254:335] is the sub-list for method input_type
+	254, // [254:254] is the sub-list for extension type_name
+	254, // [254:254] is the sub-list for extension extendee
+	0,   // [0:254] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_agent_service_proto_init() }
@@ -16267,55 +14670,42 @@ func file_runtime_v1_agent_service_proto_init() {
 		(*AgentStateMutation_PutAttribute)(nil),
 		(*AgentStateMutation_RemoveAttribute)(nil),
 	}
-	file_runtime_v1_agent_service_proto_msgTypes[15].OneofWrappers = []any{
-		(*HookTriggerDetail_Time)(nil),
-		(*HookTriggerDetail_EventUserIdle)(nil),
-		(*HookTriggerDetail_EventChatEnded)(nil),
-	}
-	file_runtime_v1_agent_service_proto_msgTypes[25].OneofWrappers = []any{
-		(*AgentEvent_Lifecycle)(nil),
-		(*AgentEvent_Hook)(nil),
-		(*AgentEvent_Budget)(nil),
-		(*AgentEvent_State)(nil),
-		(*AgentEvent_Presentation)(nil),
-		(*AgentEvent_Proactive)(nil),
-	}
-	file_runtime_v1_agent_service_proto_msgTypes[30].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[40].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[42].OneofWrappers = []any{
+	file_runtime_v1_agent_service_proto_msgTypes[18].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[28].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[30].OneofWrappers = []any{
 		(*SetAgentPresentationProfileRequest_Profile)(nil),
 		(*SetAgentPresentationProfileRequest_Clear)(nil),
 		(*SetAgentPresentationProfileRequest_Patch)(nil),
 	}
-	file_runtime_v1_agent_service_proto_msgTypes[52].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[55].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[40].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[43].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[50].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[54].OneofWrappers = []any{}
 	file_runtime_v1_agent_service_proto_msgTypes[62].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[65].OneofWrappers = []any{}
 	file_runtime_v1_agent_service_proto_msgTypes[66].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[74].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[77].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[78].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[83].OneofWrappers = []any{
+	file_runtime_v1_agent_service_proto_msgTypes[71].OneofWrappers = []any{
 		(*LocalAppConversationInputPart_Text)(nil),
 		(*LocalAppConversationInputPart_ArtifactRef)(nil),
 	}
-	file_runtime_v1_agent_service_proto_msgTypes[84].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[92].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[98].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[101].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[102].OneofWrappers = []any{
+	file_runtime_v1_agent_service_proto_msgTypes[72].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[80].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[86].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[89].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[90].OneofWrappers = []any{
 		(*LocalAppConversationMessagePart_Text)(nil),
 		(*LocalAppConversationMessagePart_Artifact)(nil),
 	}
-	file_runtime_v1_agent_service_proto_msgTypes[103].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[104].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[91].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[92].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[93].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[95].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[100].OneofWrappers = []any{}
 	file_runtime_v1_agent_service_proto_msgTypes[105].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[107].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[106].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[111].OneofWrappers = []any{}
 	file_runtime_v1_agent_service_proto_msgTypes[112].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[117].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[118].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[123].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[124].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[125].OneofWrappers = []any{
+	file_runtime_v1_agent_service_proto_msgTypes[113].OneofWrappers = []any{
 		(*LocalAppConversationEvent_TurnAccepted)(nil),
 		(*LocalAppConversationEvent_TurnStarted)(nil),
 		(*LocalAppConversationEvent_MessageCommitted)(nil),
@@ -16335,7 +14725,7 @@ func file_runtime_v1_agent_service_proto_init() {
 		(*LocalAppConversationEvent_LiveTool)(nil),
 		(*LocalAppConversationEvent_StateChanged)(nil),
 	}
-	file_runtime_v1_agent_service_proto_msgTypes[139].OneofWrappers = []any{
+	file_runtime_v1_agent_service_proto_msgTypes[127].OneofWrappers = []any{
 		(*ListSharedLocalAgentAIConfigOptionsRequest_LocalLoadouts)(nil),
 		(*ListSharedLocalAgentAIConfigOptionsRequest_CloudConnectors)(nil),
 		(*ListSharedLocalAgentAIConfigOptionsRequest_CloudTargets)(nil),
@@ -16343,7 +14733,7 @@ func file_runtime_v1_agent_service_proto_init() {
 		(*ListSharedLocalAgentAIConfigOptionsRequest_ExternalExecutors)(nil),
 		(*ListSharedLocalAgentAIConfigOptionsRequest_ExternalTargets)(nil),
 	}
-	file_runtime_v1_agent_service_proto_msgTypes[140].OneofWrappers = []any{
+	file_runtime_v1_agent_service_proto_msgTypes[128].OneofWrappers = []any{
 		(*ListSharedLocalAgentAIConfigOptionsResponse_LocalLoadouts)(nil),
 		(*ListSharedLocalAgentAIConfigOptionsResponse_CloudConnectors)(nil),
 		(*ListSharedLocalAgentAIConfigOptionsResponse_CloudTargets)(nil),
@@ -16351,13 +14741,13 @@ func file_runtime_v1_agent_service_proto_init() {
 		(*ListSharedLocalAgentAIConfigOptionsResponse_ExternalExecutors)(nil),
 		(*ListSharedLocalAgentAIConfigOptionsResponse_ExternalTargets)(nil),
 	}
-	file_runtime_v1_agent_service_proto_msgTypes[152].OneofWrappers = []any{}
-	file_runtime_v1_agent_service_proto_msgTypes[157].OneofWrappers = []any{
+	file_runtime_v1_agent_service_proto_msgTypes[140].OneofWrappers = []any{}
+	file_runtime_v1_agent_service_proto_msgTypes[145].OneofWrappers = []any{
 		(*AppendLocalAppAgentRealtimeInputRequest_Text)(nil),
 		(*AppendLocalAppAgentRealtimeInputRequest_AudioFrame)(nil),
 		(*AppendLocalAppAgentRealtimeInputRequest_CaptureStopped)(nil),
 	}
-	file_runtime_v1_agent_service_proto_msgTypes[173].OneofWrappers = []any{
+	file_runtime_v1_agent_service_proto_msgTypes[161].OneofWrappers = []any{
 		(*LocalAppAgentRealtimeEvent_InputAccepted)(nil),
 		(*LocalAppAgentRealtimeEvent_SpeechStatus)(nil),
 		(*LocalAppAgentRealtimeEvent_Transcript)(nil),
@@ -16371,8 +14761,8 @@ func file_runtime_v1_agent_service_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_agent_service_proto_rawDesc), len(file_runtime_v1_agent_service_proto_rawDesc)),
-			NumEnums:      30,
-			NumMessages:   175,
+			NumEnums:      24,
+			NumMessages:   163,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

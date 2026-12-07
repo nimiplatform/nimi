@@ -194,13 +194,11 @@ const (
 	ReasonCode_SESSION_EXPIRED                   ReasonCode = 7
 	ReasonCode_PRINCIPAL_UNAUTHORIZED            ReasonCode = 8
 	// App authorization (100–114): stable legacy range.
-	ReasonCode_APP_AUTHORIZATION_DENIED ReasonCode = 100
-	ReasonCode_APP_GRANT_INVALID        ReasonCode = 101
-	ReasonCode_APP_TOKEN_EXPIRED        ReasonCode = 102
-	ReasonCode_APP_TOKEN_REVOKED        ReasonCode = 103
-	// 104 → reserved (moved to APP_SCOPE_FORBIDDEN = 503)
-	ReasonCode_APP_SCOPE_CATALOG_UNPUBLISHED ReasonCode = 105
-	// 106 → reserved (moved to APP_SCOPE_REVOKED = 504)
+	ReasonCode_APP_AUTHORIZATION_DENIED         ReasonCode = 100
+	ReasonCode_APP_GRANT_INVALID                ReasonCode = 101
+	ReasonCode_APP_TOKEN_EXPIRED                ReasonCode = 102
+	ReasonCode_APP_TOKEN_REVOKED                ReasonCode = 103
+	ReasonCode_APP_SCOPE_CATALOG_UNPUBLISHED    ReasonCode = 105
 	ReasonCode_APP_DELEGATION_FORBIDDEN         ReasonCode = 107
 	ReasonCode_APP_DELEGATION_DEPTH_EXCEEDED    ReasonCode = 108
 	ReasonCode_APP_RESOURCE_SELECTOR_INVALID    ReasonCode = 109
@@ -210,10 +208,9 @@ const (
 	ReasonCode_EXTERNAL_PRINCIPAL_PROOF_MISSING ReasonCode = 113
 	ReasonCode_EXTERNAL_PRINCIPAL_PROOF_INVALID ReasonCode = 114
 	// AI legacy range (200–213): frozen per spec numbering_note.
-	ReasonCode_AI_MODEL_NOT_FOUND      ReasonCode = 200
-	ReasonCode_AI_MODEL_NOT_READY      ReasonCode = 201
-	ReasonCode_AI_PROVIDER_UNAVAILABLE ReasonCode = 202
-	// 203 → reserved (moved to AI_PROVIDER_TIMEOUT = 394)
+	ReasonCode_AI_MODEL_NOT_FOUND                    ReasonCode = 200
+	ReasonCode_AI_MODEL_NOT_READY                    ReasonCode = 201
+	ReasonCode_AI_PROVIDER_UNAVAILABLE               ReasonCode = 202
 	ReasonCode_AI_ROUTE_UNSUPPORTED                  ReasonCode = 204
 	ReasonCode_AI_ROUTE_FALLBACK_DENIED              ReasonCode = 205
 	ReasonCode_AI_INPUT_INVALID                      ReasonCode = 206
@@ -273,9 +270,8 @@ const (
 	ReasonCode_AI_LOCAL_COMPONENT_COMPATIBILITY_UNKNOWN ReasonCode = 378
 	ReasonCode_AI_LOCAL_COMPONENT_INCOMPATIBLE          ReasonCode = 379
 	// MODEL_ROUTE family (380+)
-	ReasonCode_AI_MODEL_PROVIDER_MISMATCH          ReasonCode = 380
-	ReasonCode_AI_REMOTE_MODEL_CATALOG_ID_REQUIRED ReasonCode = 381
-	ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE       ReasonCode = 382
+	ReasonCode_AI_MODEL_PROVIDER_MISMATCH    ReasonCode = 380
+	ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE ReasonCode = 382
 	// PROVIDER family (390+)
 	ReasonCode_AI_PROVIDER_ENDPOINT_FORBIDDEN ReasonCode = 390
 	ReasonCode_AI_PROVIDER_AUTH_FAILED        ReasonCode = 391
@@ -319,11 +315,12 @@ const (
 	ReasonCode_AI_MEDIA_STORAGE_UNAVAILABLE         ReasonCode = 452
 	ReasonCode_AI_MEDIA_STORAGE_OPTION_UNSUPPORTED  ReasonCode = 453
 	ReasonCode_AI_MEDIA_STORAGE_CLEANUP_UNCONFIRMED ReasonCode = 454
-	ReasonCode_APP_SCOPE_FORBIDDEN                  ReasonCode = 503
-	ReasonCode_APP_SCOPE_REVOKED                    ReasonCode = 504
-	ReasonCode_APP_MESSAGE_PAYLOAD_TOO_LARGE        ReasonCode = 550
-	ReasonCode_APP_MESSAGE_RATE_LIMITED             ReasonCode = 551
-	ReasonCode_APP_MESSAGE_LOOP_DETECTED            ReasonCode = 552
+	// APP_AUTH family (500+)
+	ReasonCode_APP_SCOPE_FORBIDDEN           ReasonCode = 503
+	ReasonCode_APP_SCOPE_REVOKED             ReasonCode = 504
+	ReasonCode_APP_MESSAGE_PAYLOAD_TOO_LARGE ReasonCode = 550
+	ReasonCode_APP_MESSAGE_RATE_LIMITED      ReasonCode = 551
+	ReasonCode_APP_MESSAGE_LOOP_DETECTED     ReasonCode = 552
 	// LOCAL_SPEECH family (560+)
 	ReasonCode_AI_LOCAL_SPEECH_PREFLIGHT_BLOCKED              ReasonCode = 560
 	ReasonCode_AI_LOCAL_SPEECH_DOWNLOAD_CONFIRMATION_REQUIRED ReasonCode = 561
@@ -696,7 +693,6 @@ var (
 		378: "AI_LOCAL_COMPONENT_COMPATIBILITY_UNKNOWN",
 		379: "AI_LOCAL_COMPONENT_INCOMPATIBLE",
 		380: "AI_MODEL_PROVIDER_MISMATCH",
-		381: "AI_REMOTE_MODEL_CATALOG_ID_REQUIRED",
 		382: "AI_REMOTE_MODEL_CATALOG_STALE",
 		390: "AI_PROVIDER_ENDPOINT_FORBIDDEN",
 		391: "AI_PROVIDER_AUTH_FAILED",
@@ -1026,7 +1022,6 @@ var (
 		"AI_LOCAL_COMPONENT_COMPATIBILITY_UNKNOWN":             378,
 		"AI_LOCAL_COMPONENT_INCOMPATIBLE":                      379,
 		"AI_MODEL_PROVIDER_MISMATCH":                           380,
-		"AI_REMOTE_MODEL_CATALOG_ID_REQUIRED":                  381,
 		"AI_REMOTE_MODEL_CATALOG_STALE":                        382,
 		"AI_PROVIDER_ENDPOINT_FORBIDDEN":                       390,
 		"AI_PROVIDER_AUTH_FAILED":                              391,
@@ -1364,8 +1359,8 @@ type CallerKind int32
 const (
 	CallerKind_CALLER_KIND_UNSPECIFIED         CallerKind = 0
 	CallerKind_CALLER_KIND_DESKTOP_CORE        CallerKind = 1
-	CallerKind_CALLER_KIND_THIRD_PARTY_APP     CallerKind = 3
-	CallerKind_CALLER_KIND_THIRD_PARTY_SERVICE CallerKind = 4
+	CallerKind_CALLER_KIND_THIRD_PARTY_APP     CallerKind = 2
+	CallerKind_CALLER_KIND_THIRD_PARTY_SERVICE CallerKind = 3
 )
 
 // Enum value maps for CallerKind.
@@ -1373,14 +1368,14 @@ var (
 	CallerKind_name = map[int32]string{
 		0: "CALLER_KIND_UNSPECIFIED",
 		1: "CALLER_KIND_DESKTOP_CORE",
-		3: "CALLER_KIND_THIRD_PARTY_APP",
-		4: "CALLER_KIND_THIRD_PARTY_SERVICE",
+		2: "CALLER_KIND_THIRD_PARTY_APP",
+		3: "CALLER_KIND_THIRD_PARTY_SERVICE",
 	}
 	CallerKind_value = map[string]int32{
 		"CALLER_KIND_UNSPECIFIED":         0,
 		"CALLER_KIND_DESKTOP_CORE":        1,
-		"CALLER_KIND_THIRD_PARTY_APP":     3,
-		"CALLER_KIND_THIRD_PARTY_SERVICE": 4,
+		"CALLER_KIND_THIRD_PARTY_APP":     2,
+		"CALLER_KIND_THIRD_PARTY_SERVICE": 3,
 	}
 )
 
@@ -1409,6 +1404,781 @@ func (x CallerKind) Number() protoreflect.EnumNumber {
 // Deprecated: Use CallerKind.Descriptor instead.
 func (CallerKind) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_common_proto_rawDescGZIP(), []int{5}
+}
+
+type ImageControlType int32
+
+const (
+	ImageControlType_IMAGE_CONTROL_TYPE_UNSPECIFIED ImageControlType = 0
+	ImageControlType_IMAGE_CONTROL_TYPE_OPENPOSE    ImageControlType = 1
+	ImageControlType_IMAGE_CONTROL_TYPE_DEPTH       ImageControlType = 2
+	ImageControlType_IMAGE_CONTROL_TYPE_SCRIBBLE    ImageControlType = 3
+	ImageControlType_IMAGE_CONTROL_TYPE_CANNY       ImageControlType = 4
+	ImageControlType_IMAGE_CONTROL_TYPE_NORMAL      ImageControlType = 5
+	ImageControlType_IMAGE_CONTROL_TYPE_SEGMENT     ImageControlType = 6
+	ImageControlType_IMAGE_CONTROL_TYPE_TILE        ImageControlType = 7
+	ImageControlType_IMAGE_CONTROL_TYPE_REPAINT     ImageControlType = 8
+)
+
+// Enum value maps for ImageControlType.
+var (
+	ImageControlType_name = map[int32]string{
+		0: "IMAGE_CONTROL_TYPE_UNSPECIFIED",
+		1: "IMAGE_CONTROL_TYPE_OPENPOSE",
+		2: "IMAGE_CONTROL_TYPE_DEPTH",
+		3: "IMAGE_CONTROL_TYPE_SCRIBBLE",
+		4: "IMAGE_CONTROL_TYPE_CANNY",
+		5: "IMAGE_CONTROL_TYPE_NORMAL",
+		6: "IMAGE_CONTROL_TYPE_SEGMENT",
+		7: "IMAGE_CONTROL_TYPE_TILE",
+		8: "IMAGE_CONTROL_TYPE_REPAINT",
+	}
+	ImageControlType_value = map[string]int32{
+		"IMAGE_CONTROL_TYPE_UNSPECIFIED": 0,
+		"IMAGE_CONTROL_TYPE_OPENPOSE":    1,
+		"IMAGE_CONTROL_TYPE_DEPTH":       2,
+		"IMAGE_CONTROL_TYPE_SCRIBBLE":    3,
+		"IMAGE_CONTROL_TYPE_CANNY":       4,
+		"IMAGE_CONTROL_TYPE_NORMAL":      5,
+		"IMAGE_CONTROL_TYPE_SEGMENT":     6,
+		"IMAGE_CONTROL_TYPE_TILE":        7,
+		"IMAGE_CONTROL_TYPE_REPAINT":     8,
+	}
+)
+
+func (x ImageControlType) Enum() *ImageControlType {
+	p := new(ImageControlType)
+	*p = x
+	return p
+}
+
+func (x ImageControlType) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ImageControlType) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[6].Descriptor()
+}
+
+func (ImageControlType) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[6]
+}
+
+func (x ImageControlType) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ImageControlType.Descriptor instead.
+func (ImageControlType) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{6}
+}
+
+type CapabilityFieldMode int32
+
+const (
+	CapabilityFieldMode_CAPABILITY_FIELD_MODE_UNSPECIFIED CapabilityFieldMode = 0
+	CapabilityFieldMode_CAPABILITY_FIELD_MODE_UNSUPPORTED CapabilityFieldMode = 1
+	CapabilityFieldMode_CAPABILITY_FIELD_MODE_OPTIONAL    CapabilityFieldMode = 2
+	CapabilityFieldMode_CAPABILITY_FIELD_MODE_REQUIRED    CapabilityFieldMode = 3
+)
+
+// Enum value maps for CapabilityFieldMode.
+var (
+	CapabilityFieldMode_name = map[int32]string{
+		0: "CAPABILITY_FIELD_MODE_UNSPECIFIED",
+		1: "CAPABILITY_FIELD_MODE_UNSUPPORTED",
+		2: "CAPABILITY_FIELD_MODE_OPTIONAL",
+		3: "CAPABILITY_FIELD_MODE_REQUIRED",
+	}
+	CapabilityFieldMode_value = map[string]int32{
+		"CAPABILITY_FIELD_MODE_UNSPECIFIED": 0,
+		"CAPABILITY_FIELD_MODE_UNSUPPORTED": 1,
+		"CAPABILITY_FIELD_MODE_OPTIONAL":    2,
+		"CAPABILITY_FIELD_MODE_REQUIRED":    3,
+	}
+)
+
+func (x CapabilityFieldMode) Enum() *CapabilityFieldMode {
+	p := new(CapabilityFieldMode)
+	*p = x
+	return p
+}
+
+func (x CapabilityFieldMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (CapabilityFieldMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[7].Descriptor()
+}
+
+func (CapabilityFieldMode) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[7]
+}
+
+func (x CapabilityFieldMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use CapabilityFieldMode.Descriptor instead.
+func (CapabilityFieldMode) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{7}
+}
+
+type VoiceReferenceKind int32
+
+const (
+	VoiceReferenceKind_VOICE_REFERENCE_KIND_UNSPECIFIED        VoiceReferenceKind = 0
+	VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET             VoiceReferenceKind = 1
+	VoiceReferenceKind_VOICE_REFERENCE_KIND_VOICE_ASSET        VoiceReferenceKind = 2
+	VoiceReferenceKind_VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF VoiceReferenceKind = 3
+)
+
+// Enum value maps for VoiceReferenceKind.
+var (
+	VoiceReferenceKind_name = map[int32]string{
+		0: "VOICE_REFERENCE_KIND_UNSPECIFIED",
+		1: "VOICE_REFERENCE_KIND_PRESET",
+		2: "VOICE_REFERENCE_KIND_VOICE_ASSET",
+		3: "VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF",
+	}
+	VoiceReferenceKind_value = map[string]int32{
+		"VOICE_REFERENCE_KIND_UNSPECIFIED":        0,
+		"VOICE_REFERENCE_KIND_PRESET":             1,
+		"VOICE_REFERENCE_KIND_VOICE_ASSET":        2,
+		"VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF": 3,
+	}
+)
+
+func (x VoiceReferenceKind) Enum() *VoiceReferenceKind {
+	p := new(VoiceReferenceKind)
+	*p = x
+	return p
+}
+
+func (x VoiceReferenceKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (VoiceReferenceKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[8].Descriptor()
+}
+
+func (VoiceReferenceKind) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[8]
+}
+
+func (x VoiceReferenceKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use VoiceReferenceKind.Descriptor instead.
+func (VoiceReferenceKind) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{8}
+}
+
+type MusicScoreFormat int32
+
+const (
+	MusicScoreFormat_MUSIC_SCORE_FORMAT_UNSPECIFIED MusicScoreFormat = 0
+	MusicScoreFormat_MUSIC_SCORE_FORMAT_ABC         MusicScoreFormat = 1
+	MusicScoreFormat_MUSIC_SCORE_FORMAT_MIDI        MusicScoreFormat = 2
+)
+
+// Enum value maps for MusicScoreFormat.
+var (
+	MusicScoreFormat_name = map[int32]string{
+		0: "MUSIC_SCORE_FORMAT_UNSPECIFIED",
+		1: "MUSIC_SCORE_FORMAT_ABC",
+		2: "MUSIC_SCORE_FORMAT_MIDI",
+	}
+	MusicScoreFormat_value = map[string]int32{
+		"MUSIC_SCORE_FORMAT_UNSPECIFIED": 0,
+		"MUSIC_SCORE_FORMAT_ABC":         1,
+		"MUSIC_SCORE_FORMAT_MIDI":        2,
+	}
+)
+
+func (x MusicScoreFormat) Enum() *MusicScoreFormat {
+	p := new(MusicScoreFormat)
+	*p = x
+	return p
+}
+
+func (x MusicScoreFormat) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MusicScoreFormat) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[9].Descriptor()
+}
+
+func (MusicScoreFormat) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[9]
+}
+
+func (x MusicScoreFormat) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MusicScoreFormat.Descriptor instead.
+func (MusicScoreFormat) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{9}
+}
+
+type MusicScoreConditioning int32
+
+const (
+	MusicScoreConditioning_MUSIC_SCORE_CONDITIONING_UNSPECIFIED        MusicScoreConditioning = 0
+	MusicScoreConditioning_MUSIC_SCORE_CONDITIONING_MELODY_ONLY        MusicScoreConditioning = 1
+	MusicScoreConditioning_MUSIC_SCORE_CONDITIONING_MELODY_AND_HARMONY MusicScoreConditioning = 2
+)
+
+// Enum value maps for MusicScoreConditioning.
+var (
+	MusicScoreConditioning_name = map[int32]string{
+		0: "MUSIC_SCORE_CONDITIONING_UNSPECIFIED",
+		1: "MUSIC_SCORE_CONDITIONING_MELODY_ONLY",
+		2: "MUSIC_SCORE_CONDITIONING_MELODY_AND_HARMONY",
+	}
+	MusicScoreConditioning_value = map[string]int32{
+		"MUSIC_SCORE_CONDITIONING_UNSPECIFIED":        0,
+		"MUSIC_SCORE_CONDITIONING_MELODY_ONLY":        1,
+		"MUSIC_SCORE_CONDITIONING_MELODY_AND_HARMONY": 2,
+	}
+)
+
+func (x MusicScoreConditioning) Enum() *MusicScoreConditioning {
+	p := new(MusicScoreConditioning)
+	*p = x
+	return p
+}
+
+func (x MusicScoreConditioning) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MusicScoreConditioning) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[10].Descriptor()
+}
+
+func (MusicScoreConditioning) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[10]
+}
+
+func (x MusicScoreConditioning) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MusicScoreConditioning.Descriptor instead.
+func (MusicScoreConditioning) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{10}
+}
+
+type MusicTranscriptionFormat int32
+
+const (
+	MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_UNSPECIFIED MusicTranscriptionFormat = 0
+	MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_ABC         MusicTranscriptionFormat = 1
+	MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_MIDI        MusicTranscriptionFormat = 2
+	MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_TIMELINE    MusicTranscriptionFormat = 3
+)
+
+// Enum value maps for MusicTranscriptionFormat.
+var (
+	MusicTranscriptionFormat_name = map[int32]string{
+		0: "MUSIC_TRANSCRIPTION_FORMAT_UNSPECIFIED",
+		1: "MUSIC_TRANSCRIPTION_FORMAT_ABC",
+		2: "MUSIC_TRANSCRIPTION_FORMAT_MIDI",
+		3: "MUSIC_TRANSCRIPTION_FORMAT_TIMELINE",
+	}
+	MusicTranscriptionFormat_value = map[string]int32{
+		"MUSIC_TRANSCRIPTION_FORMAT_UNSPECIFIED": 0,
+		"MUSIC_TRANSCRIPTION_FORMAT_ABC":         1,
+		"MUSIC_TRANSCRIPTION_FORMAT_MIDI":        2,
+		"MUSIC_TRANSCRIPTION_FORMAT_TIMELINE":    3,
+	}
+)
+
+func (x MusicTranscriptionFormat) Enum() *MusicTranscriptionFormat {
+	p := new(MusicTranscriptionFormat)
+	*p = x
+	return p
+}
+
+func (x MusicTranscriptionFormat) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MusicTranscriptionFormat) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[11].Descriptor()
+}
+
+func (MusicTranscriptionFormat) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[11]
+}
+
+func (x MusicTranscriptionFormat) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MusicTranscriptionFormat.Descriptor instead.
+func (MusicTranscriptionFormat) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{11}
+}
+
+type MusicTranscriptionPart int32
+
+const (
+	MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_UNSPECIFIED      MusicTranscriptionPart = 0
+	MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_VOCAL_MELODY     MusicTranscriptionPart = 1
+	MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_LEAD_SHEET       MusicTranscriptionPart = 2
+	MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_FULL_ARRANGEMENT MusicTranscriptionPart = 3
+	// Estimated polyphonic notes without instrument or vocal-role claims.
+	MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS MusicTranscriptionPart = 4
+)
+
+// Enum value maps for MusicTranscriptionPart.
+var (
+	MusicTranscriptionPart_name = map[int32]string{
+		0: "MUSIC_TRANSCRIPTION_PART_UNSPECIFIED",
+		1: "MUSIC_TRANSCRIPTION_PART_VOCAL_MELODY",
+		2: "MUSIC_TRANSCRIPTION_PART_LEAD_SHEET",
+		3: "MUSIC_TRANSCRIPTION_PART_FULL_ARRANGEMENT",
+		4: "MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS",
+	}
+	MusicTranscriptionPart_value = map[string]int32{
+		"MUSIC_TRANSCRIPTION_PART_UNSPECIFIED":      0,
+		"MUSIC_TRANSCRIPTION_PART_VOCAL_MELODY":     1,
+		"MUSIC_TRANSCRIPTION_PART_LEAD_SHEET":       2,
+		"MUSIC_TRANSCRIPTION_PART_FULL_ARRANGEMENT": 3,
+		"MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS":      4,
+	}
+)
+
+func (x MusicTranscriptionPart) Enum() *MusicTranscriptionPart {
+	p := new(MusicTranscriptionPart)
+	*p = x
+	return p
+}
+
+func (x MusicTranscriptionPart) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MusicTranscriptionPart) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[12].Descriptor()
+}
+
+func (MusicTranscriptionPart) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[12]
+}
+
+func (x MusicTranscriptionPart) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MusicTranscriptionPart.Descriptor instead.
+func (MusicTranscriptionPart) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{12}
+}
+
+// Explicit user intent; 2:1 dimensions alone do not establish a 360 panorama.
+type WorldImageProjection int32
+
+const (
+	WorldImageProjection_WORLD_IMAGE_PROJECTION_UNSPECIFIED         WorldImageProjection = 0
+	WorldImageProjection_WORLD_IMAGE_PROJECTION_ORDINARY            WorldImageProjection = 1
+	WorldImageProjection_WORLD_IMAGE_PROJECTION_EQUIRECTANGULAR_360 WorldImageProjection = 2
+)
+
+// Enum value maps for WorldImageProjection.
+var (
+	WorldImageProjection_name = map[int32]string{
+		0: "WORLD_IMAGE_PROJECTION_UNSPECIFIED",
+		1: "WORLD_IMAGE_PROJECTION_ORDINARY",
+		2: "WORLD_IMAGE_PROJECTION_EQUIRECTANGULAR_360",
+	}
+	WorldImageProjection_value = map[string]int32{
+		"WORLD_IMAGE_PROJECTION_UNSPECIFIED":         0,
+		"WORLD_IMAGE_PROJECTION_ORDINARY":            1,
+		"WORLD_IMAGE_PROJECTION_EQUIRECTANGULAR_360": 2,
+	}
+)
+
+func (x WorldImageProjection) Enum() *WorldImageProjection {
+	p := new(WorldImageProjection)
+	*p = x
+	return p
+}
+
+func (x WorldImageProjection) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (WorldImageProjection) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[13].Descriptor()
+}
+
+func (WorldImageProjection) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[13]
+}
+
+func (x WorldImageProjection) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use WorldImageProjection.Descriptor instead.
+func (WorldImageProjection) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{13}
+}
+
+type MediaInputRole int32
+
+const (
+	MediaInputRole_MEDIA_INPUT_ROLE_UNSPECIFIED MediaInputRole = 0
+	MediaInputRole_MEDIA_INPUT_ROLE_SOURCE      MediaInputRole = 1
+	MediaInputRole_MEDIA_INPUT_ROLE_REFERENCE   MediaInputRole = 2
+	MediaInputRole_MEDIA_INPUT_ROLE_MASK        MediaInputRole = 3
+	MediaInputRole_MEDIA_INPUT_ROLE_MARKUP      MediaInputRole = 4
+	MediaInputRole_MEDIA_INPUT_ROLE_CONTROL     MediaInputRole = 5
+	MediaInputRole_MEDIA_INPUT_ROLE_IDENTITY    MediaInputRole = 6
+	MediaInputRole_MEDIA_INPUT_ROLE_PERFORMANCE MediaInputRole = 7
+	MediaInputRole_MEDIA_INPUT_ROLE_FIRST_FRAME MediaInputRole = 8
+	MediaInputRole_MEDIA_INPUT_ROLE_LAST_FRAME  MediaInputRole = 9
+	MediaInputRole_MEDIA_INPUT_ROLE_SCORE       MediaInputRole = 10
+)
+
+// Enum value maps for MediaInputRole.
+var (
+	MediaInputRole_name = map[int32]string{
+		0:  "MEDIA_INPUT_ROLE_UNSPECIFIED",
+		1:  "MEDIA_INPUT_ROLE_SOURCE",
+		2:  "MEDIA_INPUT_ROLE_REFERENCE",
+		3:  "MEDIA_INPUT_ROLE_MASK",
+		4:  "MEDIA_INPUT_ROLE_MARKUP",
+		5:  "MEDIA_INPUT_ROLE_CONTROL",
+		6:  "MEDIA_INPUT_ROLE_IDENTITY",
+		7:  "MEDIA_INPUT_ROLE_PERFORMANCE",
+		8:  "MEDIA_INPUT_ROLE_FIRST_FRAME",
+		9:  "MEDIA_INPUT_ROLE_LAST_FRAME",
+		10: "MEDIA_INPUT_ROLE_SCORE",
+	}
+	MediaInputRole_value = map[string]int32{
+		"MEDIA_INPUT_ROLE_UNSPECIFIED": 0,
+		"MEDIA_INPUT_ROLE_SOURCE":      1,
+		"MEDIA_INPUT_ROLE_REFERENCE":   2,
+		"MEDIA_INPUT_ROLE_MASK":        3,
+		"MEDIA_INPUT_ROLE_MARKUP":      4,
+		"MEDIA_INPUT_ROLE_CONTROL":     5,
+		"MEDIA_INPUT_ROLE_IDENTITY":    6,
+		"MEDIA_INPUT_ROLE_PERFORMANCE": 7,
+		"MEDIA_INPUT_ROLE_FIRST_FRAME": 8,
+		"MEDIA_INPUT_ROLE_LAST_FRAME":  9,
+		"MEDIA_INPUT_ROLE_SCORE":       10,
+	}
+)
+
+func (x MediaInputRole) Enum() *MediaInputRole {
+	p := new(MediaInputRole)
+	*p = x
+	return p
+}
+
+func (x MediaInputRole) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MediaInputRole) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[14].Descriptor()
+}
+
+func (MediaInputRole) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[14]
+}
+
+func (x MediaInputRole) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MediaInputRole.Descriptor instead.
+func (MediaInputRole) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{14}
+}
+
+type MediaKind int32
+
+const (
+	MediaKind_MEDIA_KIND_UNSPECIFIED MediaKind = 0
+	MediaKind_MEDIA_KIND_IMAGE       MediaKind = 1
+	MediaKind_MEDIA_KIND_VIDEO       MediaKind = 2
+	MediaKind_MEDIA_KIND_AUDIO       MediaKind = 3
+	MediaKind_MEDIA_KIND_DOCUMENT    MediaKind = 4
+	MediaKind_MEDIA_KIND_SCORE       MediaKind = 5
+)
+
+// Enum value maps for MediaKind.
+var (
+	MediaKind_name = map[int32]string{
+		0: "MEDIA_KIND_UNSPECIFIED",
+		1: "MEDIA_KIND_IMAGE",
+		2: "MEDIA_KIND_VIDEO",
+		3: "MEDIA_KIND_AUDIO",
+		4: "MEDIA_KIND_DOCUMENT",
+		5: "MEDIA_KIND_SCORE",
+	}
+	MediaKind_value = map[string]int32{
+		"MEDIA_KIND_UNSPECIFIED": 0,
+		"MEDIA_KIND_IMAGE":       1,
+		"MEDIA_KIND_VIDEO":       2,
+		"MEDIA_KIND_AUDIO":       3,
+		"MEDIA_KIND_DOCUMENT":    4,
+		"MEDIA_KIND_SCORE":       5,
+	}
+)
+
+func (x MediaKind) Enum() *MediaKind {
+	p := new(MediaKind)
+	*p = x
+	return p
+}
+
+func (x MediaKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MediaKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[15].Descriptor()
+}
+
+func (MediaKind) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[15]
+}
+
+func (x MediaKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MediaKind.Descriptor instead.
+func (MediaKind) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{15}
+}
+
+type MediaCarrierMode int32
+
+const (
+	MediaCarrierMode_MEDIA_CARRIER_MODE_UNSPECIFIED           MediaCarrierMode = 0
+	MediaCarrierMode_MEDIA_CARRIER_MODE_ARTIFACT_ONLY         MediaCarrierMode = 1
+	MediaCarrierMode_MEDIA_CARRIER_MODE_HTTPS_URL_ONLY        MediaCarrierMode = 2
+	MediaCarrierMode_MEDIA_CARRIER_MODE_ARTIFACT_OR_HTTPS_URL MediaCarrierMode = 3
+)
+
+// Enum value maps for MediaCarrierMode.
+var (
+	MediaCarrierMode_name = map[int32]string{
+		0: "MEDIA_CARRIER_MODE_UNSPECIFIED",
+		1: "MEDIA_CARRIER_MODE_ARTIFACT_ONLY",
+		2: "MEDIA_CARRIER_MODE_HTTPS_URL_ONLY",
+		3: "MEDIA_CARRIER_MODE_ARTIFACT_OR_HTTPS_URL",
+	}
+	MediaCarrierMode_value = map[string]int32{
+		"MEDIA_CARRIER_MODE_UNSPECIFIED":           0,
+		"MEDIA_CARRIER_MODE_ARTIFACT_ONLY":         1,
+		"MEDIA_CARRIER_MODE_HTTPS_URL_ONLY":        2,
+		"MEDIA_CARRIER_MODE_ARTIFACT_OR_HTTPS_URL": 3,
+	}
+)
+
+func (x MediaCarrierMode) Enum() *MediaCarrierMode {
+	p := new(MediaCarrierMode)
+	*p = x
+	return p
+}
+
+func (x MediaCarrierMode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (MediaCarrierMode) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[16].Descriptor()
+}
+
+func (MediaCarrierMode) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[16]
+}
+
+func (x MediaCarrierMode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use MediaCarrierMode.Descriptor instead.
+func (MediaCarrierMode) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{16}
+}
+
+type VerificationState int32
+
+const (
+	VerificationState_VERIFICATION_STATE_UNSPECIFIED VerificationState = 0
+	VerificationState_VERIFICATION_STATE_VERIFIED    VerificationState = 1
+	VerificationState_VERIFICATION_STATE_UNVERIFIED  VerificationState = 2
+)
+
+// Enum value maps for VerificationState.
+var (
+	VerificationState_name = map[int32]string{
+		0: "VERIFICATION_STATE_UNSPECIFIED",
+		1: "VERIFICATION_STATE_VERIFIED",
+		2: "VERIFICATION_STATE_UNVERIFIED",
+	}
+	VerificationState_value = map[string]int32{
+		"VERIFICATION_STATE_UNSPECIFIED": 0,
+		"VERIFICATION_STATE_VERIFIED":    1,
+		"VERIFICATION_STATE_UNVERIFIED":  2,
+	}
+)
+
+func (x VerificationState) Enum() *VerificationState {
+	p := new(VerificationState)
+	*p = x
+	return p
+}
+
+func (x VerificationState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (VerificationState) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[17].Descriptor()
+}
+
+func (VerificationState) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[17]
+}
+
+func (x VerificationState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use VerificationState.Descriptor instead.
+func (VerificationState) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{17}
+}
+
+type RejectionLayer int32
+
+const (
+	RejectionLayer_REJECTION_LAYER_UNSPECIFIED        RejectionLayer = 0
+	RejectionLayer_REJECTION_LAYER_CONFIG_OR_ROUTING  RejectionLayer = 1
+	RejectionLayer_REJECTION_LAYER_CUSTODY_OR_INPUT   RejectionLayer = 2
+	RejectionLayer_REJECTION_LAYER_DIALECT_SURFACE    RejectionLayer = 3
+	RejectionLayer_REJECTION_LAYER_UPSTREAM_OR_ENGINE RejectionLayer = 4
+	RejectionLayer_REJECTION_LAYER_WIRE_DECODE        RejectionLayer = 5
+	RejectionLayer_REJECTION_LAYER_TRANSPORT          RejectionLayer = 6
+)
+
+// Enum value maps for RejectionLayer.
+var (
+	RejectionLayer_name = map[int32]string{
+		0: "REJECTION_LAYER_UNSPECIFIED",
+		1: "REJECTION_LAYER_CONFIG_OR_ROUTING",
+		2: "REJECTION_LAYER_CUSTODY_OR_INPUT",
+		3: "REJECTION_LAYER_DIALECT_SURFACE",
+		4: "REJECTION_LAYER_UPSTREAM_OR_ENGINE",
+		5: "REJECTION_LAYER_WIRE_DECODE",
+		6: "REJECTION_LAYER_TRANSPORT",
+	}
+	RejectionLayer_value = map[string]int32{
+		"REJECTION_LAYER_UNSPECIFIED":        0,
+		"REJECTION_LAYER_CONFIG_OR_ROUTING":  1,
+		"REJECTION_LAYER_CUSTODY_OR_INPUT":   2,
+		"REJECTION_LAYER_DIALECT_SURFACE":    3,
+		"REJECTION_LAYER_UPSTREAM_OR_ENGINE": 4,
+		"REJECTION_LAYER_WIRE_DECODE":        5,
+		"REJECTION_LAYER_TRANSPORT":          6,
+	}
+)
+
+func (x RejectionLayer) Enum() *RejectionLayer {
+	p := new(RejectionLayer)
+	*p = x
+	return p
+}
+
+func (x RejectionLayer) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (RejectionLayer) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[18].Descriptor()
+}
+
+func (RejectionLayer) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[18]
+}
+
+func (x RejectionLayer) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use RejectionLayer.Descriptor instead.
+func (RejectionLayer) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{18}
+}
+
+type InputCleanupState int32
+
+const (
+	InputCleanupState_INPUT_CLEANUP_STATE_UNSPECIFIED  InputCleanupState = 0
+	InputCleanupState_INPUT_CLEANUP_STATE_NOT_REQUIRED InputCleanupState = 1
+	InputCleanupState_INPUT_CLEANUP_STATE_DELETED      InputCleanupState = 2
+	InputCleanupState_INPUT_CLEANUP_STATE_UNCONFIRMED  InputCleanupState = 3
+	InputCleanupState_INPUT_CLEANUP_STATE_FAILED       InputCleanupState = 4
+)
+
+// Enum value maps for InputCleanupState.
+var (
+	InputCleanupState_name = map[int32]string{
+		0: "INPUT_CLEANUP_STATE_UNSPECIFIED",
+		1: "INPUT_CLEANUP_STATE_NOT_REQUIRED",
+		2: "INPUT_CLEANUP_STATE_DELETED",
+		3: "INPUT_CLEANUP_STATE_UNCONFIRMED",
+		4: "INPUT_CLEANUP_STATE_FAILED",
+	}
+	InputCleanupState_value = map[string]int32{
+		"INPUT_CLEANUP_STATE_UNSPECIFIED":  0,
+		"INPUT_CLEANUP_STATE_NOT_REQUIRED": 1,
+		"INPUT_CLEANUP_STATE_DELETED":      2,
+		"INPUT_CLEANUP_STATE_UNCONFIRMED":  3,
+		"INPUT_CLEANUP_STATE_FAILED":       4,
+	}
+)
+
+func (x InputCleanupState) Enum() *InputCleanupState {
+	p := new(InputCleanupState)
+	*p = x
+	return p
+}
+
+func (x InputCleanupState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (InputCleanupState) Descriptor() protoreflect.EnumDescriptor {
+	return file_runtime_v1_common_proto_enumTypes[19].Descriptor()
+}
+
+func (InputCleanupState) Type() protoreflect.EnumType {
+	return &file_runtime_v1_common_proto_enumTypes[19]
+}
+
+func (x InputCleanupState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use InputCleanupState.Descriptor instead.
+func (InputCleanupState) EnumDescriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{19}
 }
 
 type UsageStats struct {
@@ -1607,6 +2377,461 @@ func (x *Ack) GetActionHint() string {
 	return ""
 }
 
+// A half-open range on the referenced canonical PCM artifact's own timeline.
+type AudioFrameRange struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	StartFrame    uint64                 `protobuf:"varint,1,opt,name=start_frame,json=startFrame,proto3" json:"start_frame,omitempty"`
+	EndFrame      uint64                 `protobuf:"varint,2,opt,name=end_frame,json=endFrame,proto3" json:"end_frame,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AudioFrameRange) Reset() {
+	*x = AudioFrameRange{}
+	mi := &file_runtime_v1_common_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AudioFrameRange) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AudioFrameRange) ProtoMessage() {}
+
+func (x *AudioFrameRange) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_common_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AudioFrameRange.ProtoReflect.Descriptor instead.
+func (*AudioFrameRange) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *AudioFrameRange) GetStartFrame() uint64 {
+	if x != nil {
+		return x.StartFrame
+	}
+	return 0
+}
+
+func (x *AudioFrameRange) GetEndFrame() uint64 {
+	if x != nil {
+		return x.EndFrame
+	}
+	return 0
+}
+
+type MediaInputRef struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Source:
+	//
+	//	*MediaInputRef_ArtifactId
+	//	*MediaInputRef_HttpsUrl
+	Source        isMediaInputRef_Source `protobuf_oneof:"source"`
+	DisplayName   string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MediaInputRef) Reset() {
+	*x = MediaInputRef{}
+	mi := &file_runtime_v1_common_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MediaInputRef) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MediaInputRef) ProtoMessage() {}
+
+func (x *MediaInputRef) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_common_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MediaInputRef.ProtoReflect.Descriptor instead.
+func (*MediaInputRef) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *MediaInputRef) GetSource() isMediaInputRef_Source {
+	if x != nil {
+		return x.Source
+	}
+	return nil
+}
+
+func (x *MediaInputRef) GetArtifactId() string {
+	if x != nil {
+		if x, ok := x.Source.(*MediaInputRef_ArtifactId); ok {
+			return x.ArtifactId
+		}
+	}
+	return ""
+}
+
+func (x *MediaInputRef) GetHttpsUrl() string {
+	if x != nil {
+		if x, ok := x.Source.(*MediaInputRef_HttpsUrl); ok {
+			return x.HttpsUrl
+		}
+	}
+	return ""
+}
+
+func (x *MediaInputRef) GetDisplayName() string {
+	if x != nil {
+		return x.DisplayName
+	}
+	return ""
+}
+
+type isMediaInputRef_Source interface {
+	isMediaInputRef_Source()
+}
+
+type MediaInputRef_ArtifactId struct {
+	ArtifactId string `protobuf:"bytes,1,opt,name=artifact_id,json=artifactId,proto3,oneof"`
+}
+
+type MediaInputRef_HttpsUrl struct {
+	HttpsUrl string `protobuf:"bytes,2,opt,name=https_url,json=httpsUrl,proto3,oneof"`
+}
+
+func (*MediaInputRef_ArtifactId) isMediaInputRef_Source() {}
+
+func (*MediaInputRef_HttpsUrl) isMediaInputRef_Source() {}
+
+type MediaInputAttributes struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	ControlType     ImageControlType       `protobuf:"varint,1,opt,name=control_type,json=controlType,proto3,enum=nimi.runtime.v1.ImageControlType" json:"control_type,omitempty"`
+	Strength        *float32               `protobuf:"fixed32,2,opt,name=strength,proto3,oneof" json:"strength,omitempty"`
+	AudioRange      *AudioFrameRange       `protobuf:"bytes,3,opt,name=audio_range,json=audioRange,proto3" json:"audio_range,omitempty"`
+	TranscriptText  string                 `protobuf:"bytes,4,opt,name=transcript_text,json=transcriptText,proto3" json:"transcript_text,omitempty"`
+	WorldProjection WorldImageProjection   `protobuf:"varint,5,opt,name=world_projection,json=worldProjection,proto3,enum=nimi.runtime.v1.WorldImageProjection" json:"world_projection,omitempty"`
+	AzimuthDegrees  *int32                 `protobuf:"varint,6,opt,name=azimuth_degrees,json=azimuthDegrees,proto3,oneof" json:"azimuth_degrees,omitempty"`
+	ScoreFormat     MusicScoreFormat       `protobuf:"varint,7,opt,name=score_format,json=scoreFormat,proto3,enum=nimi.runtime.v1.MusicScoreFormat" json:"score_format,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *MediaInputAttributes) Reset() {
+	*x = MediaInputAttributes{}
+	mi := &file_runtime_v1_common_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MediaInputAttributes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MediaInputAttributes) ProtoMessage() {}
+
+func (x *MediaInputAttributes) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_common_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MediaInputAttributes.ProtoReflect.Descriptor instead.
+func (*MediaInputAttributes) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *MediaInputAttributes) GetControlType() ImageControlType {
+	if x != nil {
+		return x.ControlType
+	}
+	return ImageControlType_IMAGE_CONTROL_TYPE_UNSPECIFIED
+}
+
+func (x *MediaInputAttributes) GetStrength() float32 {
+	if x != nil && x.Strength != nil {
+		return *x.Strength
+	}
+	return 0
+}
+
+func (x *MediaInputAttributes) GetAudioRange() *AudioFrameRange {
+	if x != nil {
+		return x.AudioRange
+	}
+	return nil
+}
+
+func (x *MediaInputAttributes) GetTranscriptText() string {
+	if x != nil {
+		return x.TranscriptText
+	}
+	return ""
+}
+
+func (x *MediaInputAttributes) GetWorldProjection() WorldImageProjection {
+	if x != nil {
+		return x.WorldProjection
+	}
+	return WorldImageProjection_WORLD_IMAGE_PROJECTION_UNSPECIFIED
+}
+
+func (x *MediaInputAttributes) GetAzimuthDegrees() int32 {
+	if x != nil && x.AzimuthDegrees != nil {
+		return *x.AzimuthDegrees
+	}
+	return 0
+}
+
+func (x *MediaInputAttributes) GetScoreFormat() MusicScoreFormat {
+	if x != nil {
+		return x.ScoreFormat
+	}
+	return MusicScoreFormat_MUSIC_SCORE_FORMAT_UNSPECIFIED
+}
+
+type MediaInputItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Role          MediaInputRole         `protobuf:"varint,1,opt,name=role,proto3,enum=nimi.runtime.v1.MediaInputRole" json:"role,omitempty"`
+	Ref           *MediaInputRef         `protobuf:"bytes,2,opt,name=ref,proto3" json:"ref,omitempty"`
+	Attributes    *MediaInputAttributes  `protobuf:"bytes,3,opt,name=attributes,proto3" json:"attributes,omitempty"`
+	MediaKind     MediaKind              `protobuf:"varint,4,opt,name=media_kind,json=mediaKind,proto3,enum=nimi.runtime.v1.MediaKind" json:"media_kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MediaInputItem) Reset() {
+	*x = MediaInputItem{}
+	mi := &file_runtime_v1_common_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MediaInputItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MediaInputItem) ProtoMessage() {}
+
+func (x *MediaInputItem) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_common_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MediaInputItem.ProtoReflect.Descriptor instead.
+func (*MediaInputItem) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *MediaInputItem) GetRole() MediaInputRole {
+	if x != nil {
+		return x.Role
+	}
+	return MediaInputRole_MEDIA_INPUT_ROLE_UNSPECIFIED
+}
+
+func (x *MediaInputItem) GetRef() *MediaInputRef {
+	if x != nil {
+		return x.Ref
+	}
+	return nil
+}
+
+func (x *MediaInputItem) GetAttributes() *MediaInputAttributes {
+	if x != nil {
+		return x.Attributes
+	}
+	return nil
+}
+
+func (x *MediaInputItem) GetMediaKind() MediaKind {
+	if x != nil {
+		return x.MediaKind
+	}
+	return MediaKind_MEDIA_KIND_UNSPECIFIED
+}
+
+type ExecutionDiagnostic struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	Layer           RejectionLayer         `protobuf:"varint,1,opt,name=layer,proto3,enum=nimi.runtime.v1.RejectionLayer" json:"layer,omitempty"`
+	Dialect         string                 `protobuf:"bytes,2,opt,name=dialect,proto3" json:"dialect,omitempty"`
+	Field           string                 `protobuf:"bytes,3,opt,name=field,proto3" json:"field,omitempty"`
+	UpstreamStatus  *int32                 `protobuf:"varint,4,opt,name=upstream_status,json=upstreamStatus,proto3,oneof" json:"upstream_status,omitempty"`
+	UpstreamCode    string                 `protobuf:"bytes,5,opt,name=upstream_code,json=upstreamCode,proto3" json:"upstream_code,omitempty"`
+	UpstreamMessage string                 `protobuf:"bytes,6,opt,name=upstream_message,json=upstreamMessage,proto3" json:"upstream_message,omitempty"`
+	Retryable       bool                   `protobuf:"varint,7,opt,name=retryable,proto3" json:"retryable,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ExecutionDiagnostic) Reset() {
+	*x = ExecutionDiagnostic{}
+	mi := &file_runtime_v1_common_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ExecutionDiagnostic) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ExecutionDiagnostic) ProtoMessage() {}
+
+func (x *ExecutionDiagnostic) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_common_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ExecutionDiagnostic.ProtoReflect.Descriptor instead.
+func (*ExecutionDiagnostic) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *ExecutionDiagnostic) GetLayer() RejectionLayer {
+	if x != nil {
+		return x.Layer
+	}
+	return RejectionLayer_REJECTION_LAYER_UNSPECIFIED
+}
+
+func (x *ExecutionDiagnostic) GetDialect() string {
+	if x != nil {
+		return x.Dialect
+	}
+	return ""
+}
+
+func (x *ExecutionDiagnostic) GetField() string {
+	if x != nil {
+		return x.Field
+	}
+	return ""
+}
+
+func (x *ExecutionDiagnostic) GetUpstreamStatus() int32 {
+	if x != nil && x.UpstreamStatus != nil {
+		return *x.UpstreamStatus
+	}
+	return 0
+}
+
+func (x *ExecutionDiagnostic) GetUpstreamCode() string {
+	if x != nil {
+		return x.UpstreamCode
+	}
+	return ""
+}
+
+func (x *ExecutionDiagnostic) GetUpstreamMessage() string {
+	if x != nil {
+		return x.UpstreamMessage
+	}
+	return ""
+}
+
+func (x *ExecutionDiagnostic) GetRetryable() bool {
+	if x != nil {
+		return x.Retryable
+	}
+	return false
+}
+
+type InputCleanupDisposition struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Scope         string                 `protobuf:"bytes,1,opt,name=scope,proto3" json:"scope,omitempty"`
+	State         InputCleanupState      `protobuf:"varint,2,opt,name=state,proto3,enum=nimi.runtime.v1.InputCleanupState" json:"state,omitempty"`
+	ReasonCode    ReasonCode             `protobuf:"varint,3,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *InputCleanupDisposition) Reset() {
+	*x = InputCleanupDisposition{}
+	mi := &file_runtime_v1_common_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *InputCleanupDisposition) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*InputCleanupDisposition) ProtoMessage() {}
+
+func (x *InputCleanupDisposition) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_common_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use InputCleanupDisposition.ProtoReflect.Descriptor instead.
+func (*InputCleanupDisposition) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_common_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *InputCleanupDisposition) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *InputCleanupDisposition) GetState() InputCleanupState {
+	if x != nil {
+		return x.State
+	}
+	return InputCleanupState_INPUT_CLEANUP_STATE_UNSPECIFIED
+}
+
+func (x *InputCleanupDisposition) GetReasonCode() ReasonCode {
+	if x != nil {
+		return x.ReasonCode
+	}
+	return ReasonCode_REASON_CODE_UNSPECIFIED
+}
+
 var File_runtime_v1_common_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_common_proto_rawDesc = "" +
@@ -1631,7 +2856,50 @@ const file_runtime_v1_common_proto_rawDesc = "" +
 	"\vreason_code\x18\x02 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
 	"reasonCode\x12\x1f\n" +
 	"\vaction_hint\x18\x03 \x01(\tR\n" +
-	"actionHint*\xa3\x01\n" +
+	"actionHint\"O\n" +
+	"\x0fAudioFrameRange\x12\x1f\n" +
+	"\vstart_frame\x18\x01 \x01(\x04R\n" +
+	"startFrame\x12\x1b\n" +
+	"\tend_frame\x18\x02 \x01(\x04R\bendFrame\"~\n" +
+	"\rMediaInputRef\x12!\n" +
+	"\vartifact_id\x18\x01 \x01(\tH\x00R\n" +
+	"artifactId\x12\x1d\n" +
+	"\thttps_url\x18\x02 \x01(\tH\x00R\bhttpsUrl\x12!\n" +
+	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayNameB\b\n" +
+	"\x06source\"\xd0\x03\n" +
+	"\x14MediaInputAttributes\x12D\n" +
+	"\fcontrol_type\x18\x01 \x01(\x0e2!.nimi.runtime.v1.ImageControlTypeR\vcontrolType\x12\x1f\n" +
+	"\bstrength\x18\x02 \x01(\x02H\x00R\bstrength\x88\x01\x01\x12A\n" +
+	"\vaudio_range\x18\x03 \x01(\v2 .nimi.runtime.v1.AudioFrameRangeR\n" +
+	"audioRange\x12'\n" +
+	"\x0ftranscript_text\x18\x04 \x01(\tR\x0etranscriptText\x12P\n" +
+	"\x10world_projection\x18\x05 \x01(\x0e2%.nimi.runtime.v1.WorldImageProjectionR\x0fworldProjection\x12,\n" +
+	"\x0fazimuth_degrees\x18\x06 \x01(\x05H\x01R\x0eazimuthDegrees\x88\x01\x01\x12D\n" +
+	"\fscore_format\x18\a \x01(\x0e2!.nimi.runtime.v1.MusicScoreFormatR\vscoreFormatB\v\n" +
+	"\t_strengthB\x12\n" +
+	"\x10_azimuth_degrees\"\xf9\x01\n" +
+	"\x0eMediaInputItem\x123\n" +
+	"\x04role\x18\x01 \x01(\x0e2\x1f.nimi.runtime.v1.MediaInputRoleR\x04role\x120\n" +
+	"\x03ref\x18\x02 \x01(\v2\x1e.nimi.runtime.v1.MediaInputRefR\x03ref\x12E\n" +
+	"\n" +
+	"attributes\x18\x03 \x01(\v2%.nimi.runtime.v1.MediaInputAttributesR\n" +
+	"attributes\x129\n" +
+	"\n" +
+	"media_kind\x18\x04 \x01(\x0e2\x1a.nimi.runtime.v1.MediaKindR\tmediaKind\"\xac\x02\n" +
+	"\x13ExecutionDiagnostic\x125\n" +
+	"\x05layer\x18\x01 \x01(\x0e2\x1f.nimi.runtime.v1.RejectionLayerR\x05layer\x12\x18\n" +
+	"\adialect\x18\x02 \x01(\tR\adialect\x12\x14\n" +
+	"\x05field\x18\x03 \x01(\tR\x05field\x12,\n" +
+	"\x0fupstream_status\x18\x04 \x01(\x05H\x00R\x0eupstreamStatus\x88\x01\x01\x12#\n" +
+	"\rupstream_code\x18\x05 \x01(\tR\fupstreamCode\x12)\n" +
+	"\x10upstream_message\x18\x06 \x01(\tR\x0fupstreamMessage\x12\x1c\n" +
+	"\tretryable\x18\a \x01(\bR\tretryableB\x12\n" +
+	"\x10_upstream_status\"\xa7\x01\n" +
+	"\x17InputCleanupDisposition\x12\x14\n" +
+	"\x05scope\x18\x01 \x01(\tR\x05scope\x128\n" +
+	"\x05state\x18\x02 \x01(\x0e2\".nimi.runtime.v1.InputCleanupStateR\x05state\x12<\n" +
+	"\vreason_code\x18\x03 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
+	"reasonCode*\xa3\x01\n" +
 	"\x10TextBehaviorKind\x12\"\n" +
 	"\x1eTEXT_BEHAVIOR_KIND_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bTEXT_BEHAVIOR_KIND_TOOL_USE\x10\x01\x12 \n" +
@@ -1646,7 +2914,7 @@ const file_runtime_v1_common_proto_rawDesc = "" +
 	"\x15TOOL_CHOICE_MODE_AUTO\x10\x01\x12\x19\n" +
 	"\x15TOOL_CHOICE_MODE_NONE\x10\x02\x12\x1d\n" +
 	"\x19TOOL_CHOICE_MODE_REQUIRED\x10\x03\x12\x19\n" +
-	"\x15TOOL_CHOICE_MODE_TOOL\x10\x04*\xd0e\n" +
+	"\x15TOOL_CHOICE_MODE_TOOL\x10\x04*\xaaY\n" +
 	"\n" +
 	"ReasonCode\x12\x1b\n" +
 	"\x17REASON_CODE_UNSPECIFIED\x10\x00\x12\x13\n" +
@@ -1725,8 +2993,7 @@ const file_runtime_v1_common_proto_rawDesc = "" +
 	"#AI_LOCAL_PROFILE_OVERRIDE_FORBIDDEN\x10\xf9\x02\x12-\n" +
 	"(AI_LOCAL_COMPONENT_COMPATIBILITY_UNKNOWN\x10\xfa\x02\x12$\n" +
 	"\x1fAI_LOCAL_COMPONENT_INCOMPATIBLE\x10\xfb\x02\x12\x1f\n" +
-	"\x1aAI_MODEL_PROVIDER_MISMATCH\x10\xfc\x02\x12(\n" +
-	"#AI_REMOTE_MODEL_CATALOG_ID_REQUIRED\x10\xfd\x02\x12\"\n" +
+	"\x1aAI_MODEL_PROVIDER_MISMATCH\x10\xfc\x02\x12\"\n" +
 	"\x1dAI_REMOTE_MODEL_CATALOG_STALE\x10\xfe\x02\x12#\n" +
 	"\x1eAI_PROVIDER_ENDPOINT_FORBIDDEN\x10\x86\x03\x12\x1c\n" +
 	"\x17AI_PROVIDER_AUTH_FAILED\x10\x87\x03\x12\x19\n" +
@@ -1977,19 +3244,104 @@ const file_runtime_v1_common_proto_rawDesc = "" +
 	" AGENT_SESSION_MEMORY_INVALIDATED\x10\x8d\x06\x12\x1e\n" +
 	"\x19AGENT_BODY_LEASE_CONFLICT\x10\x8e\x06\x12 \n" +
 	"\x1bAGENT_ALARM_BUDGET_EXCEEDED\x10\x8f\x06\x12-\n" +
-	"(AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED\x10\x90\x06\"\x04\bu\x10u\"\x06\b\xbe\x02\x10\xbe\x02\"\x06\b\xbf\x02\x10\xbf\x02\"\x06\b\xaa\x03\x10\xaa\x03\"\x06\b\xab\x03\x10\xab\x03\"\x06\b\xb8\x03\x10\xbb\x03\"\x06\b\xf4\x03\x10\xf6\x03\"\x06\b\xa9\x04\x10\xaf\x04\"\x06\b\xce\x04\x10\xd5\x04\"\x06\b\xba\x04\x10\xc4\x04\"\x06\b\xe2\x04\x10\xe2\x04\"\x06\b\xfe\x04\x10\x81\x05\"\x06\b\x8b\x05\x10\x8d\x05\"\x06\b\x93\x05\x10\x93\x05\"\x06\b\x94\x05\x10\x94\x05\"\x06\b\x9c\x05\x10\x9c\x05\"\x06\b\x9d\x05\x10\x9d\x05\"\x04\bh\x10h\"\x04\bj\x10j\"\x04\bs\x10s\"\x04\bt\x10t\"\x04\bv\x10v\"\x06\b\xcb\x01\x10\xcb\x01\"\x06\b\x90\x03\x10\x90\x03\"\x06\b\x91\x03\x10\x91\x03*%AI_CONNECTOR_GRANT_SELECTION_REQUIRED*\x1aAI_CONNECTOR_GRANT_REVOKED*\x16AI_VOICE_JOB_NOT_FOUND*\x1cAI_VOICE_JOB_NOT_CANCELLABLE*\x0eWF_DAG_INVALID*\x17WF_NODE_CONFIG_MISMATCH*\n" +
-	"WF_TIMEOUT*\x11WF_TASK_NOT_FOUND* APP_INSTALL_DESCRIPTOR_NOT_FOUND*\x1bAPP_INSTALL_DIGEST_MISMATCH*\x1cAPP_INSTALL_MANIFEST_INVALID*\x1dAPP_INSTALL_STORAGE_VIOLATION*\x1bAPP_INSTALL_DOWNLOAD_FAILED*\x19APP_INSTALL_UNPACK_FAILED*\x14APP_INSTALL_INTERNAL*\x18APP_UPDATE_NOT_AVAILABLE*\x18APP_UPDATE_NOT_INSTALLED* APP_UPDATE_CONFIRMATION_REQUIRED*\x16APP_UPDATE_SWAP_FAILED*\x19APP_REPAIR_ACTION_INVALID*\x1dAPP_REPAIR_NO_RECOVERABLE_JOB*\x19APP_REPAIR_NOT_REPAIRABLE*\x1bAPP_LIFECYCLE_JOB_CANCELLED*\x19WORKSPACE_BINDING_MISSING*\x1bWORKSPACE_BINDING_MALFORMED*\x1bWORKSPACE_BINDING_NOT_FOUND*\x19WORKSPACE_BINDING_REVOKED*\x19WORKSPACE_BINDING_EXPIRED*\x18WORKSPACE_BINDING_REPLAY*%WORKSPACE_BINDING_ACCOUNT_UNAVAILABLE*!WORKSPACE_BINDING_CALLER_MISMATCH*$WORKSPACE_BINDING_WORKSPACE_MISMATCH*%WORKSPACE_BINDING_ENV_DEVICE_MISMATCH*\x1fWORKSPACE_BINDING_SCOPE_MISSING*\x1fAPP_OPEN_PERMISSION_NOT_GRANTED*\x19LIFECYCLE_INTENT_REQUIRED*\x19LIFECYCLE_INTENT_MISMATCH*\x17LIFECYCLE_INTENT_REPLAY*\x18LIFECYCLE_INTENT_EXPIRED*\x1dLOCAL_APP_PERMISSION_REQUIRED*\x1bLOCAL_APP_PERMISSION_DENIED*\x1cLOCAL_APP_PERMISSION_REVOKED*$LOCAL_APP_REMEMBERED_PROJECT_DORMANT*\"LOCAL_APP_RISK_DISCLOSURE_REQUIRED**LOCAL_APP_PERMISSION_RESERVED_NOT_ADMITTED*\x1cLOCAL_APP_PERMISSION_UNKNOWN*\xa9\x01\n" +
+	"(AI_LOCAL_MODEL_STORAGE_PERMISSION_DENIED\x10\x90\x06*\xa9\x01\n" +
 	"\x15ExternalPrincipalType\x12'\n" +
 	"#EXTERNAL_PRINCIPAL_TYPE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dEXTERNAL_PRINCIPAL_TYPE_AGENT\x10\x01\x12\x1f\n" +
 	"\x1bEXTERNAL_PRINCIPAL_TYPE_APP\x10\x02\x12#\n" +
-	"\x1fEXTERNAL_PRINCIPAL_TYPE_SERVICE\x10\x03*\x93\x01\n" +
+	"\x1fEXTERNAL_PRINCIPAL_TYPE_SERVICE\x10\x03*\x8d\x01\n" +
 	"\n" +
 	"CallerKind\x12\x1b\n" +
 	"\x17CALLER_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
 	"\x18CALLER_KIND_DESKTOP_CORE\x10\x01\x12\x1f\n" +
-	"\x1bCALLER_KIND_THIRD_PARTY_APP\x10\x03\x12#\n" +
-	"\x1fCALLER_KIND_THIRD_PARTY_SERVICE\x10\x04\"\x04\b\x02\x10\x02B?Z=github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1b\x06proto3"
+	"\x1bCALLER_KIND_THIRD_PARTY_APP\x10\x02\x12#\n" +
+	"\x1fCALLER_KIND_THIRD_PARTY_SERVICE\x10\x03*\xb0\x02\n" +
+	"\x10ImageControlType\x12\"\n" +
+	"\x1eIMAGE_CONTROL_TYPE_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bIMAGE_CONTROL_TYPE_OPENPOSE\x10\x01\x12\x1c\n" +
+	"\x18IMAGE_CONTROL_TYPE_DEPTH\x10\x02\x12\x1f\n" +
+	"\x1bIMAGE_CONTROL_TYPE_SCRIBBLE\x10\x03\x12\x1c\n" +
+	"\x18IMAGE_CONTROL_TYPE_CANNY\x10\x04\x12\x1d\n" +
+	"\x19IMAGE_CONTROL_TYPE_NORMAL\x10\x05\x12\x1e\n" +
+	"\x1aIMAGE_CONTROL_TYPE_SEGMENT\x10\x06\x12\x1b\n" +
+	"\x17IMAGE_CONTROL_TYPE_TILE\x10\a\x12\x1e\n" +
+	"\x1aIMAGE_CONTROL_TYPE_REPAINT\x10\b*\xab\x01\n" +
+	"\x13CapabilityFieldMode\x12%\n" +
+	"!CAPABILITY_FIELD_MODE_UNSPECIFIED\x10\x00\x12%\n" +
+	"!CAPABILITY_FIELD_MODE_UNSUPPORTED\x10\x01\x12\"\n" +
+	"\x1eCAPABILITY_FIELD_MODE_OPTIONAL\x10\x02\x12\"\n" +
+	"\x1eCAPABILITY_FIELD_MODE_REQUIRED\x10\x03*\xae\x01\n" +
+	"\x12VoiceReferenceKind\x12$\n" +
+	" VOICE_REFERENCE_KIND_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bVOICE_REFERENCE_KIND_PRESET\x10\x01\x12$\n" +
+	" VOICE_REFERENCE_KIND_VOICE_ASSET\x10\x02\x12+\n" +
+	"'VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF\x10\x03*o\n" +
+	"\x10MusicScoreFormat\x12\"\n" +
+	"\x1eMUSIC_SCORE_FORMAT_UNSPECIFIED\x10\x00\x12\x1a\n" +
+	"\x16MUSIC_SCORE_FORMAT_ABC\x10\x01\x12\x1b\n" +
+	"\x17MUSIC_SCORE_FORMAT_MIDI\x10\x02*\x9d\x01\n" +
+	"\x16MusicScoreConditioning\x12(\n" +
+	"$MUSIC_SCORE_CONDITIONING_UNSPECIFIED\x10\x00\x12(\n" +
+	"$MUSIC_SCORE_CONDITIONING_MELODY_ONLY\x10\x01\x12/\n" +
+	"+MUSIC_SCORE_CONDITIONING_MELODY_AND_HARMONY\x10\x02*\xb8\x01\n" +
+	"\x18MusicTranscriptionFormat\x12*\n" +
+	"&MUSIC_TRANSCRIPTION_FORMAT_UNSPECIFIED\x10\x00\x12\"\n" +
+	"\x1eMUSIC_TRANSCRIPTION_FORMAT_ABC\x10\x01\x12#\n" +
+	"\x1fMUSIC_TRANSCRIPTION_FORMAT_MIDI\x10\x02\x12'\n" +
+	"#MUSIC_TRANSCRIPTION_FORMAT_TIMELINE\x10\x03*\xef\x01\n" +
+	"\x16MusicTranscriptionPart\x12(\n" +
+	"$MUSIC_TRANSCRIPTION_PART_UNSPECIFIED\x10\x00\x12)\n" +
+	"%MUSIC_TRANSCRIPTION_PART_VOCAL_MELODY\x10\x01\x12'\n" +
+	"#MUSIC_TRANSCRIPTION_PART_LEAD_SHEET\x10\x02\x12-\n" +
+	")MUSIC_TRANSCRIPTION_PART_FULL_ARRANGEMENT\x10\x03\x12(\n" +
+	"$MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS\x10\x04*\x93\x01\n" +
+	"\x14WorldImageProjection\x12&\n" +
+	"\"WORLD_IMAGE_PROJECTION_UNSPECIFIED\x10\x00\x12#\n" +
+	"\x1fWORLD_IMAGE_PROJECTION_ORDINARY\x10\x01\x12.\n" +
+	"*WORLD_IMAGE_PROJECTION_EQUIRECTANGULAR_360\x10\x02*\xe5\x02\n" +
+	"\x0eMediaInputRole\x12 \n" +
+	"\x1cMEDIA_INPUT_ROLE_UNSPECIFIED\x10\x00\x12\x1b\n" +
+	"\x17MEDIA_INPUT_ROLE_SOURCE\x10\x01\x12\x1e\n" +
+	"\x1aMEDIA_INPUT_ROLE_REFERENCE\x10\x02\x12\x19\n" +
+	"\x15MEDIA_INPUT_ROLE_MASK\x10\x03\x12\x1b\n" +
+	"\x17MEDIA_INPUT_ROLE_MARKUP\x10\x04\x12\x1c\n" +
+	"\x18MEDIA_INPUT_ROLE_CONTROL\x10\x05\x12\x1d\n" +
+	"\x19MEDIA_INPUT_ROLE_IDENTITY\x10\x06\x12 \n" +
+	"\x1cMEDIA_INPUT_ROLE_PERFORMANCE\x10\a\x12 \n" +
+	"\x1cMEDIA_INPUT_ROLE_FIRST_FRAME\x10\b\x12\x1f\n" +
+	"\x1bMEDIA_INPUT_ROLE_LAST_FRAME\x10\t\x12\x1a\n" +
+	"\x16MEDIA_INPUT_ROLE_SCORE\x10\n" +
+	"*\x98\x01\n" +
+	"\tMediaKind\x12\x1a\n" +
+	"\x16MEDIA_KIND_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10MEDIA_KIND_IMAGE\x10\x01\x12\x14\n" +
+	"\x10MEDIA_KIND_VIDEO\x10\x02\x12\x14\n" +
+	"\x10MEDIA_KIND_AUDIO\x10\x03\x12\x17\n" +
+	"\x13MEDIA_KIND_DOCUMENT\x10\x04\x12\x14\n" +
+	"\x10MEDIA_KIND_SCORE\x10\x05*\xb1\x01\n" +
+	"\x10MediaCarrierMode\x12\"\n" +
+	"\x1eMEDIA_CARRIER_MODE_UNSPECIFIED\x10\x00\x12$\n" +
+	" MEDIA_CARRIER_MODE_ARTIFACT_ONLY\x10\x01\x12%\n" +
+	"!MEDIA_CARRIER_MODE_HTTPS_URL_ONLY\x10\x02\x12,\n" +
+	"(MEDIA_CARRIER_MODE_ARTIFACT_OR_HTTPS_URL\x10\x03*{\n" +
+	"\x11VerificationState\x12\"\n" +
+	"\x1eVERIFICATION_STATE_UNSPECIFIED\x10\x00\x12\x1f\n" +
+	"\x1bVERIFICATION_STATE_VERIFIED\x10\x01\x12!\n" +
+	"\x1dVERIFICATION_STATE_UNVERIFIED\x10\x02*\x8b\x02\n" +
+	"\x0eRejectionLayer\x12\x1f\n" +
+	"\x1bREJECTION_LAYER_UNSPECIFIED\x10\x00\x12%\n" +
+	"!REJECTION_LAYER_CONFIG_OR_ROUTING\x10\x01\x12$\n" +
+	" REJECTION_LAYER_CUSTODY_OR_INPUT\x10\x02\x12#\n" +
+	"\x1fREJECTION_LAYER_DIALECT_SURFACE\x10\x03\x12&\n" +
+	"\"REJECTION_LAYER_UPSTREAM_OR_ENGINE\x10\x04\x12\x1f\n" +
+	"\x1bREJECTION_LAYER_WIRE_DECODE\x10\x05\x12\x1d\n" +
+	"\x19REJECTION_LAYER_TRANSPORT\x10\x06*\xc4\x01\n" +
+	"\x11InputCleanupState\x12#\n" +
+	"\x1fINPUT_CLEANUP_STATE_UNSPECIFIED\x10\x00\x12$\n" +
+	" INPUT_CLEANUP_STATE_NOT_REQUIRED\x10\x01\x12\x1f\n" +
+	"\x1bINPUT_CLEANUP_STATE_DELETED\x10\x02\x12#\n" +
+	"\x1fINPUT_CLEANUP_STATE_UNCONFIRMED\x10\x03\x12\x1e\n" +
+	"\x1aINPUT_CLEANUP_STATE_FAILED\x10\x04B?Z=github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_runtime_v1_common_proto_rawDescOnce sync.Once
@@ -2003,27 +3355,58 @@ func file_runtime_v1_common_proto_rawDescGZIP() []byte {
 	return file_runtime_v1_common_proto_rawDescData
 }
 
-var file_runtime_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_runtime_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
+var file_runtime_v1_common_proto_enumTypes = make([]protoimpl.EnumInfo, 20)
+var file_runtime_v1_common_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_runtime_v1_common_proto_goTypes = []any{
-	(TextBehaviorKind)(0),      // 0: nimi.runtime.v1.TextBehaviorKind
-	(ToolSpecKind)(0),          // 1: nimi.runtime.v1.ToolSpecKind
-	(ToolChoiceMode)(0),        // 2: nimi.runtime.v1.ToolChoiceMode
-	(ReasonCode)(0),            // 3: nimi.runtime.v1.ReasonCode
-	(ExternalPrincipalType)(0), // 4: nimi.runtime.v1.ExternalPrincipalType
-	(CallerKind)(0),            // 5: nimi.runtime.v1.CallerKind
-	(*UsageStats)(nil),         // 6: nimi.runtime.v1.UsageStats
-	(*ErrorInfo)(nil),          // 7: nimi.runtime.v1.ErrorInfo
-	(*Ack)(nil),                // 8: nimi.runtime.v1.Ack
+	(TextBehaviorKind)(0),           // 0: nimi.runtime.v1.TextBehaviorKind
+	(ToolSpecKind)(0),               // 1: nimi.runtime.v1.ToolSpecKind
+	(ToolChoiceMode)(0),             // 2: nimi.runtime.v1.ToolChoiceMode
+	(ReasonCode)(0),                 // 3: nimi.runtime.v1.ReasonCode
+	(ExternalPrincipalType)(0),      // 4: nimi.runtime.v1.ExternalPrincipalType
+	(CallerKind)(0),                 // 5: nimi.runtime.v1.CallerKind
+	(ImageControlType)(0),           // 6: nimi.runtime.v1.ImageControlType
+	(CapabilityFieldMode)(0),        // 7: nimi.runtime.v1.CapabilityFieldMode
+	(VoiceReferenceKind)(0),         // 8: nimi.runtime.v1.VoiceReferenceKind
+	(MusicScoreFormat)(0),           // 9: nimi.runtime.v1.MusicScoreFormat
+	(MusicScoreConditioning)(0),     // 10: nimi.runtime.v1.MusicScoreConditioning
+	(MusicTranscriptionFormat)(0),   // 11: nimi.runtime.v1.MusicTranscriptionFormat
+	(MusicTranscriptionPart)(0),     // 12: nimi.runtime.v1.MusicTranscriptionPart
+	(WorldImageProjection)(0),       // 13: nimi.runtime.v1.WorldImageProjection
+	(MediaInputRole)(0),             // 14: nimi.runtime.v1.MediaInputRole
+	(MediaKind)(0),                  // 15: nimi.runtime.v1.MediaKind
+	(MediaCarrierMode)(0),           // 16: nimi.runtime.v1.MediaCarrierMode
+	(VerificationState)(0),          // 17: nimi.runtime.v1.VerificationState
+	(RejectionLayer)(0),             // 18: nimi.runtime.v1.RejectionLayer
+	(InputCleanupState)(0),          // 19: nimi.runtime.v1.InputCleanupState
+	(*UsageStats)(nil),              // 20: nimi.runtime.v1.UsageStats
+	(*ErrorInfo)(nil),               // 21: nimi.runtime.v1.ErrorInfo
+	(*Ack)(nil),                     // 22: nimi.runtime.v1.Ack
+	(*AudioFrameRange)(nil),         // 23: nimi.runtime.v1.AudioFrameRange
+	(*MediaInputRef)(nil),           // 24: nimi.runtime.v1.MediaInputRef
+	(*MediaInputAttributes)(nil),    // 25: nimi.runtime.v1.MediaInputAttributes
+	(*MediaInputItem)(nil),          // 26: nimi.runtime.v1.MediaInputItem
+	(*ExecutionDiagnostic)(nil),     // 27: nimi.runtime.v1.ExecutionDiagnostic
+	(*InputCleanupDisposition)(nil), // 28: nimi.runtime.v1.InputCleanupDisposition
 }
 var file_runtime_v1_common_proto_depIdxs = []int32{
-	3, // 0: nimi.runtime.v1.ErrorInfo.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	3, // 1: nimi.runtime.v1.Ack.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	2, // [2:2] is the sub-list for method output_type
-	2, // [2:2] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	3,  // 0: nimi.runtime.v1.ErrorInfo.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	3,  // 1: nimi.runtime.v1.Ack.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	6,  // 2: nimi.runtime.v1.MediaInputAttributes.control_type:type_name -> nimi.runtime.v1.ImageControlType
+	23, // 3: nimi.runtime.v1.MediaInputAttributes.audio_range:type_name -> nimi.runtime.v1.AudioFrameRange
+	13, // 4: nimi.runtime.v1.MediaInputAttributes.world_projection:type_name -> nimi.runtime.v1.WorldImageProjection
+	9,  // 5: nimi.runtime.v1.MediaInputAttributes.score_format:type_name -> nimi.runtime.v1.MusicScoreFormat
+	14, // 6: nimi.runtime.v1.MediaInputItem.role:type_name -> nimi.runtime.v1.MediaInputRole
+	24, // 7: nimi.runtime.v1.MediaInputItem.ref:type_name -> nimi.runtime.v1.MediaInputRef
+	25, // 8: nimi.runtime.v1.MediaInputItem.attributes:type_name -> nimi.runtime.v1.MediaInputAttributes
+	15, // 9: nimi.runtime.v1.MediaInputItem.media_kind:type_name -> nimi.runtime.v1.MediaKind
+	18, // 10: nimi.runtime.v1.ExecutionDiagnostic.layer:type_name -> nimi.runtime.v1.RejectionLayer
+	19, // 11: nimi.runtime.v1.InputCleanupDisposition.state:type_name -> nimi.runtime.v1.InputCleanupState
+	3,  // 12: nimi.runtime.v1.InputCleanupDisposition.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_common_proto_init() }
@@ -2031,13 +3414,19 @@ func file_runtime_v1_common_proto_init() {
 	if File_runtime_v1_common_proto != nil {
 		return
 	}
+	file_runtime_v1_common_proto_msgTypes[4].OneofWrappers = []any{
+		(*MediaInputRef_ArtifactId)(nil),
+		(*MediaInputRef_HttpsUrl)(nil),
+	}
+	file_runtime_v1_common_proto_msgTypes[5].OneofWrappers = []any{}
+	file_runtime_v1_common_proto_msgTypes[7].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_common_proto_rawDesc), len(file_runtime_v1_common_proto_rawDesc)),
-			NumEnums:      6,
-			NumMessages:   3,
+			NumEnums:      20,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

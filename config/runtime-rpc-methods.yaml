@@ -201,17 +201,9 @@ services:
         type: unary
       - name: ListModelCatalogProviders
         type: unary
-      - name: UpsertModelCatalogProvider
-        type: unary
-      - name: DeleteModelCatalogProvider
-        type: unary
       - name: ListCatalogProviderModels
         type: unary
       - name: GetCatalogModelDetail
-        type: unary
-      - name: UpsertCatalogModelOverlay
-        type: unary
-      - name: DeleteCatalogModelOverlay
         type: unary
   - name: RuntimeExternalExecutorService
     source_rule: K-RPC-003

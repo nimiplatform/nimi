@@ -18,12 +18,6 @@ message CapabilityImplementationIdentity {
   string driver_dialect = 3;
 }
 
-enum LocalCapabilityInterpretability {
-  LOCAL_CAPABILITY_INTERPRETABILITY_UNSPECIFIED = 0;
-  LOCAL_CAPABILITY_INTERPRETABILITY_INTERPRETABLE = 1;
-  LOCAL_CAPABILITY_INTERPRETABILITY_UNAVAILABLE = 2;
-}
-
 enum LocalCapabilityRequirementResolution {
   LOCAL_CAPABILITY_REQUIREMENT_RESOLUTION_UNSPECIFIED = 0;
   LOCAL_CAPABILITY_REQUIREMENT_RESOLUTION_UNRESOLVED = 1;
@@ -32,24 +26,12 @@ enum LocalCapabilityRequirementResolution {
   LOCAL_CAPABILITY_REQUIREMENT_RESOLUTION_NOT_CONFIGURED = 3;
 }
 
-enum LocalCapabilityRequirementPolicy {
-  LOCAL_CAPABILITY_REQUIREMENT_POLICY_UNSPECIFIED = 0;
-  LOCAL_CAPABILITY_REQUIREMENT_POLICY_STRICT = 1;
-  LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE = 2;
-}
-
 // Presence is Driver dialect truth. Catalog metadata may project it but cannot
 // author or override it.
 enum LocalCapabilityRequirementPresence {
   LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_UNSPECIFIED = 0;
   LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_REQUIRED = 1;
   LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_OPTIONAL_CONDITIONAL = 2;
-}
-
-enum LocalCapabilityRequirementRole {
-  LOCAL_CAPABILITY_REQUIREMENT_ROLE_UNSPECIFIED = 0;
-  LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN = 1;
-  LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION = 2;
 }
 
 enum LocalCapabilityReason {
@@ -103,32 +85,6 @@ message TextBehaviorCapabilityProjection {
   ToolUseCapabilityProjection configured_tool_use = 6;
 }
 
-message LocalCapabilityRequirement {
-  string requirement_id = 1;
-  LocalCapabilityRequirementRole role = 2;
-  string resource_kind = 3;
-  LocalCapabilityRequirementPolicy policy = 4;
-  string preferred_verified_content_id = 5;
-  google.protobuf.Struct compatibility_constraints = 6;
-  // Zero denotes an unordered or singleton role occurrence. Positive values
-  // are one-based and carry only an order explicitly declared by the Driver.
-  uint32 occurrence_ordinal = 7;
-  string display_label = 8;
-  LocalCapabilityRequirementPresence presence = 9;
-  // Non-empty exactly when presence is OPTIONAL_CONDITIONAL.
-  repeated string conditional_features = 10;
-}
-
-message ModelAssetExactBinding {
-  string requirement_id = 1;
-  string model_asset_id = 2;
-  // For a single-file occurrence these identify the verified entry bytes. For
-  // an explicitly sharded bundle they identify the canonical SHA-256 over its
-  // ordered bundle entry digests.
-  string verified_content_id = 3;
-  string entry_sha256 = 4;
-}
-
 // === Machine Loadouts ===
 
 enum LoadoutValidationState {
@@ -164,22 +120,20 @@ message Loadout {
   google.protobuf.Struct options = 6;
   repeated LoadoutModelAxis model_axes = 7;
   repeated LoadoutRecipeCustodyReference recipe_custody = 8;
-  reserved 9;
-  reserved "supported_features";
-  LoadoutValidationState validation_state = 10;
-  repeated ReasonCode reasons = 11;
-  string display_name = 12;
-  google.protobuf.Struct provenance = 13;
-  string created_at = 14;
-  string updated_at = 15;
+  LoadoutValidationState validation_state = 9;
+  repeated ReasonCode reasons = 10;
+  string display_name = 11;
+  google.protobuf.Struct provenance = 12;
+  string created_at = 13;
+  string updated_at = 14;
   // Both projections are Runtime-derived and never accepted from a caller.
-  repeated string implementation_supported_features = 16;
-  repeated string configured_features = 17;
-  repeated TextBehaviorCapabilityProjection text_behaviors = 18;
+  repeated string implementation_supported_features = 15;
+  repeated string configured_features = 16;
+  repeated TextBehaviorCapabilityProjection text_behaviors = 17;
   // Runtime-issued opaque per-record revision rotated on every committed
   // write. Never accepted from a caller; consumed only as an expected
   // condition for candidate updates and selection.
-  string revision = 19;
+  string revision = 18;
 }
 
 message LoadoutSelection {
@@ -231,12 +185,10 @@ message LoadoutRecipeOfferDescriptor {
   ModelAssetMarketCandidate candidate = 1;
   LocalRecommendationApplicability applicability = 2;
   repeated ReasonCode reasons = 3;
-  reserved 4;
-  reserved "installed";
-  string installed_model_asset_id = 5;
+  string installed_model_asset_id = 4;
   // Absent when the model carries no context evidence or the offer does not
   // fit this host at the reference context.
-  LoadoutRecipeContextFit context_fit = 6;
+  LoadoutRecipeContextFit context_fit = 5;
 }
 
 message LoadoutRecipeSlotDescriptor {
@@ -261,17 +213,15 @@ message LoadoutRecipeDescriptor {
   string capability_contract = 4;
   CapabilityImplementationIdentity implementation = 5;
   google.protobuf.Struct default_options = 6;
-  reserved 7;
-  reserved "supported_features";
-  repeated LoadoutRecipeSlotDescriptor slots = 8;
-  repeated LoadoutRecipeCustodyDescriptor custody = 9;
-  repeated string implementation_supported_features = 10;
-  LocalRecommendationApplicability applicability = 11;
-  repeated ReasonCode reasons = 12;
+  repeated LoadoutRecipeSlotDescriptor slots = 7;
+  repeated LoadoutRecipeCustodyDescriptor custody = 8;
+  repeated string implementation_supported_features = 9;
+  LocalRecommendationApplicability applicability = 10;
+  repeated ReasonCode reasons = 11;
   // Options of the host-recommended configuration: default_options, plus the
   // Driver's explicit context-size option when a recommended slot's context
   // fit is reduced.
-  google.protobuf.Struct recommended_options = 13;
+  google.protobuf.Struct recommended_options = 12;
 }
 
 message ListLoadoutRecipesRequest {
@@ -292,16 +242,14 @@ message PrepareLoadoutRequest {
   string capability_contract = 2;
   string recipe_id = 3;
   google.protobuf.Struct options = 4;
-  reserved 5;
-  reserved "supported_features";
-  repeated LoadoutModelAxisInput model_axes = 6;
-  string display_name = 7;
-  google.protobuf.Struct provenance = 8;
+  repeated LoadoutModelAxisInput model_axes = 5;
+  string display_name = 6;
+  google.protobuf.Struct provenance = 7;
   // When loadout_id names an existing saved Loadout, Runtime verifies at the
   // mutation boundary that the record still carries this revision, covering
   // external edits made after the caller's observation (for example during a
   // download). Empty performs no caller condition check.
-  string expected_loadout_revision = 9;
+  string expected_loadout_revision = 8;
 }
 
 message PrepareLoadoutResponse {
@@ -324,14 +272,12 @@ message UpdateLoadoutRequest {
   string capability_contract = 2;
   string recipe_id = 3;
   google.protobuf.Struct options = 4;
-  reserved 5;
-  reserved "supported_features";
-  repeated LoadoutModelAxisInput model_axes = 6;
-  string display_name = 7;
-  google.protobuf.Struct provenance = 8;
-  bool confirmed_machine_impact = 9;
+  repeated LoadoutModelAxisInput model_axes = 5;
+  string display_name = 6;
+  google.protobuf.Struct provenance = 7;
+  bool confirmed_machine_impact = 8;
   // Same expected-condition semantics as PrepareLoadoutRequest.
-  string expected_loadout_revision = 10;
+  string expected_loadout_revision = 9;
 }
 message UpdateLoadoutResponse { Loadout loadout = 1; }
 
@@ -411,20 +357,28 @@ message AIConfigOwner {
 message AIConfigLocalIntent {
   // Local is a route-only marker. The machine Loadout store owns the current
   // per-CapabilityContract selection used at new Job admission.
-  reserved 1;
-  reserved "loadout_ref";
 }
 
-// AIConfigCloudIntent carries only the exact Cloud implementation and its
-// Driver-owned provider-model target selected through Nimi-owned configuration.
-// Connector credential material never belongs here; connector_ref is the
-// stable Runtime resource selected by the owner.
+enum CloudModelTargetSource {
+  CLOUD_MODEL_TARGET_SOURCE_UNSPECIFIED = 0;
+  CLOUD_MODEL_TARGET_SOURCE_CATALOG = 1;
+  CLOUD_MODEL_TARGET_SOURCE_DISCOVERED = 2;
+  CLOUD_MODEL_TARGET_SOURCE_DIRECT = 3;
+}
+
+message CloudModelTarget {
+  string provider = 1;
+  string model_id = 2;
+  string wire_dialect = 3;
+  CloudModelTargetSource target_source = 4;
+  string provider_binding_id = 5;
+}
+
+// AIConfigCloudIntent carries only the stable Connector reference and its
+// canonical CloudModelTarget. Connector credential material never belongs here.
 message AIConfigCloudIntent {
-  CapabilityImplementationIdentity implementation = 1;
-  google.protobuf.Struct provider_model_target = 2;
-  reserved 3;
-  reserved "connector_grant_id";
-  string connector_ref = 4;
+  string connector_ref = 1;
+  CloudModelTarget target = 2;
 }
 
 // AIConfigExternalIntent names an explicitly registered ExternalExecutor and
@@ -467,80 +421,119 @@ enum AIConfigEffectiveState {
   AI_CONFIG_EFFECTIVE_STATE_UNAVAILABLE = 4;
 }
 
-// Safe input capabilities of the exact voice.create resource. Absence means
-// unknown or not applicable, never inferred support. This is not Job admission.
-message VoiceReferenceInputCapabilities {
-  bool supports_bytes = 1;
-  bool supports_uri = 2;
-  // unsupported | optional | required
-  string text_mode = 3;
-  repeated string mime_types = 4;
+message MediaRoleCapability {
+  MediaInputRole role = 1;
+  MediaKind media_kind = 2;
+  uint32 min_items = 3;
+  optional uint32 max_items = 4;
+  optional uint64 max_item_bytes = 5;
+  repeated string accepted_mime_types = 6;
+  MediaCarrierMode carrier_mode = 7;
 }
 
-// Each row is one legal input combination of the exact selected implementation.
-// Limits are upper bounds, not an execution authorization or quality guarantee.
-message MusicGenerationInputProfile {
-  // unsupported | optional | required
-  string lyrics_mode = 1;
-  // unsupported | required
-  string score_mode = 2;
-  // abc | midi; empty when score_mode is unsupported.
-  repeated string score_formats = 3;
-  // melody-only | melody-and-harmony
-  repeated string score_conditioning = 4;
+message TextCapabilityProfile {
+  ToolUseCapabilityProjection tool_use = 1;
+  ReasoningInputCapabilities reasoning = 2;
+  StructuredOutputCapabilityProjection structured_output = 3;
+  TextReplayCompatibility replay = 4;
+  bool supports_streaming = 5;
+  repeated string accepted_attachment_mimes = 6;
+}
+
+message ImageCapabilityProfile {
+  repeated ImageControlType supported_control_types = 1;
+  repeated string supported_output_formats = 2;
+  repeated string supported_sizes = 3;
+  repeated string supported_aspect_ratios = 4;
+  optional uint32 max_n = 5;
+  bool supports_negative_prompt = 6;
+  bool supports_seed = 7;
+  bool supports_strength = 8;
+  optional uint64 max_total_input_bytes = 9;
+  repeated uint32 supported_scales = 10;
+}
+
+message VideoCapabilityProfile {
+  repeated string supported_modes = 1;
+  repeated string supported_resolutions = 2;
+  repeated string supported_aspect_ratios = 3;
+  repeated uint32 supported_duration_seconds = 4;
+  bool supports_generate_audio = 5;
+  bool supports_return_last_frame = 6;
+  bool supports_negative_prompt = 7;
+  bool supports_seed = 8;
+  optional uint64 max_total_input_bytes = 9;
+  repeated uint32 supported_scales = 10;
+}
+
+message EmbedCapabilityProfile {
+  optional uint32 output_dimension = 1;
+  bool supports_custom_dimensions = 2;
+  repeated string supported_purposes = 3;
+  optional uint32 max_batch_size = 4;
+}
+
+message SpeechCapabilityProfile {
+  repeated string supported_audio_formats = 1;
+  repeated string supported_languages = 2;
+  bool supports_native_streaming = 3;
+  bool supports_language_selection = 4;
+  bool supports_timestamps = 5;
+  bool supports_diarization = 6;
+  bool supports_voice_cloning = 7;
+  bool supports_local_only = 8;
+  repeated VoiceReferenceKind supported_voice_ref_kinds = 9;
+  optional uint64 max_reference_bytes = 10;
+  optional uint32 max_reference_duration_seconds = 11;
+  CapabilityFieldMode reference_text_mode = 12;
+  optional int32 min_semitone_shift = 13;
+  optional int32 max_semitone_shift = 14;
+  optional uint32 max_source_duration_seconds = 15;
+  bool supports_semitone_shift = 16;
+  bool supports_range = 17;
+}
+
+message RealtimeCapabilityProfile {
+  repeated string supported_input_codecs = 1;
+  repeated string supported_output_codecs = 2;
+  repeated string supported_turn_detections = 3;
+  repeated string supported_interaction_modes = 4;
+  bool supports_audio_output = 5;
+  bool supports_text_input = 6;
+  bool supports_owner_context_input = 7;
+}
+
+message MusicCapabilityProfile {
+  CapabilityFieldMode lyrics_mode = 1;
+  optional uint32 max_duration_seconds = 2;
+  optional uint32 default_duration_seconds = 3;
+  bool supports_seed = 4;
   bool supports_instrumental = 5;
-  bool supports_seed = 6;
-  bool supports_generated_score = 7;
-  bool supports_audio_reference = 8;
-  uint32 max_duration_seconds = 9;
-  uint32 default_duration_seconds = 10;
-  uint32 max_prompt_bytes = 11;
-  uint32 max_lyrics_bytes = 12;
-  uint32 max_score_bytes = 13;
-  uint32 max_audio_reference_bytes = 14;
-  // unsupported | optional | required
-  string video_reference_mode = 15;
-  uint32 max_video_reference_bytes = 16;
+  bool supports_generated_score = 6;
+  CapabilityFieldMode score_mode = 7;
+  repeated MusicScoreFormat score_formats = 8;
+  repeated MusicScoreConditioning score_conditioning = 9;
+  optional uint64 max_score_bytes = 10;
+  repeated MusicTranscriptionPart transcription_parts = 11;
+  repeated MusicTranscriptionFormat transcription_output_formats = 12;
+  bool supports_range = 13;
+  repeated string supported_output_formats = 14;
 }
 
-message SpeechInputCapabilities {
-  bool supports_identity_audio = 1;
-  bool supports_performance_audio = 2;
-  uint32 max_reference_bytes = 3;
-  uint32 max_reference_duration_seconds = 4;
-  uint32 max_performance_text_bytes = 5;
-}
-
-message MusicInputCapabilities {
-  repeated MusicGenerationInputProfile generation = 1;
-  repeated MusicTranscriptionInputProfile transcription = 2;
-  repeated VoiceConvertInputProfile voice_convert = 3;
-}
-
-message MusicTranscriptionInputProfile {
-  // abc | midi | timeline
-  repeated string formats = 1;
-  // vocal-melody | lead-sheet | full-arrangement
-  repeated string parts = 2;
-  uint32 max_duration_seconds = 3;
-  uint32 max_source_bytes = 4;
-  bool supports_range = 5;
-}
-
-// One legal voice-conversion input combination of the exact implementation.
-message VoiceConvertInputProfile {
-  // singing
-  repeated string source_kinds = 1;
-  // reference-audio | preset | voice-asset
-  repeated string target_kinds = 2;
-  uint32 max_source_seconds = 3;
-  uint32 max_target_seconds = 4;
-  bool supports_range = 5;
-  bool supports_semitone_shift = 6;
-  int32 min_semitone_shift = 7;
-  int32 max_semitone_shift = 8;
-  uint32 max_source_bytes = 9;
-  uint32 max_target_bytes = 10;
+message CapabilityProfile {
+  optional uint64 context_window_tokens = 1;
+  string wire_dialect = 2;
+  repeated MediaRoleCapability input_roles = 3;
+  repeated string silent_ignore_fields = 4;
+  oneof detail {
+    TextCapabilityProfile text = 5;
+    ImageCapabilityProfile image = 6;
+    VideoCapabilityProfile video = 7;
+    EmbedCapabilityProfile embed = 8;
+    SpeechCapabilityProfile speech = 9;
+    RealtimeCapabilityProfile realtime = 10;
+    MusicCapabilityProfile music = 11;
+  }
 }
 
 message AIConfigLocalResourceProjection {
@@ -548,16 +541,12 @@ message AIConfigLocalResourceProjection {
   string label = 2;
   string capability_contract = 3;
   CapabilityImplementationIdentity implementation = 4;
-  reserved 5;
-  reserved "supported_features";
-  AIConfigEffectiveState state = 6;
-  repeated string reasons = 7;
-  repeated string implementation_supported_features = 8;
-  repeated string configured_features = 9;
-  repeated TextBehaviorCapabilityProjection text_behaviors = 10;
-  VoiceReferenceInputCapabilities reference_audio_input = 11;
-  MusicInputCapabilities music_input = 12;
-  SpeechInputCapabilities speech_input = 13;
+  AIConfigEffectiveState state = 5;
+  repeated string reasons = 6;
+  repeated string implementation_supported_features = 7;
+  repeated string configured_features = 8;
+  VerificationState verification_state = 9;
+  CapabilityProfile capability_profile = 10;
 }
 
 message AIConfigCloudConnectorProjection {
@@ -566,21 +555,22 @@ message AIConfigCloudConnectorProjection {
   string provider = 3;
   AIConfigEffectiveState state = 4;
   repeated string reasons = 5;
+  // Exact canonical wire dialects admitted by Runtime for this Connector's
+  // provider and the queried capability_contract.
+  repeated string selectable_dialects = 6;
+  bool supports_live_discovery = 7;
 }
 
 message AIConfigCloudTargetProjection {
   string connector_ref = 1;
   string label = 2;
   string capability_contract = 3;
-  CapabilityImplementationIdentity implementation = 4;
-  google.protobuf.Struct provider_model_target = 5;
-  repeated string supported_features = 6;
-  AIConfigEffectiveState state = 7;
-  repeated string reasons = 8;
-  VoiceReferenceInputCapabilities reference_audio_input = 9;
-  MusicInputCapabilities music_input = 10;
-  SpeechInputCapabilities speech_input = 11;
-  repeated TextBehaviorCapabilityProjection text_behaviors = 12;
+  repeated string supported_features = 4;
+  AIConfigEffectiveState state = 5;
+  repeated string reasons = 6;
+  VerificationState verification_state = 7;
+  CapabilityProfile capability_profile = 8;
+  CloudModelTarget target = 9;
 }
 
 message AIConfigCloudResourceProjection {
@@ -616,7 +606,8 @@ message AIConfigExternalTargetProjection {
   string model_name = 11;
   optional uint64 context_length = 12;
   optional uint32 embedding_dimensions = 13;
-  repeated TextBehaviorCapabilityProjection text_behaviors = 14;
+  VerificationState verification_state = 14;
+  CapabilityProfile capability_profile = 15;
 }
 
 message AIConfigExternalResourceProjection {
@@ -629,23 +620,14 @@ message AIConfigEffectiveSelection {
   AIConfigEffectiveState state = 2;
   oneof resource {
     AIConfigLocalResourceProjection local = 3;
-    AIConfigCloudResourceProjection cloud = 5;
-    AIConfigExternalResourceProjection external = 12;
+    AIConfigCloudResourceProjection cloud = 4;
+    AIConfigExternalResourceProjection external = 5;
   }
-  repeated string reasons = 4;
-  // Present only for a ready text.generate selection. Informational adapter
-  // compatibility, never routing authority or a promise of other behavior.
-  TextReplayCompatibility text_replay = 6;
-  // Exact selected adapter's primitive controls, never a combination or route
-  // promise. Absent means unconfirmed. Omission follows its model default.
-  ReasoningInputCapabilities reasoning_input = 7;
-  // Exact combined token window of the selected Local Driver and Loadout.
-  optional uint64 context_window_tokens = 8;
-  // Reviewed conservative request-capacity floor for an exact Cloud catalog row.
-  optional uint64 request_capacity_floor_tokens = 9;
+  repeated string reasons = 6;
   // Stable guard for the exact selected Local Loadout, including its committed revision.
-  optional string local_loadout_revision = 10;
-  StructuredOutputCapabilityProjection structured_output = 11;
+  optional string local_loadout_revision = 7;
+  VerificationState verification_state = 8;
+  CapabilityProfile capability_profile = 9;
 }
 
 // Primitive format and delivery support of the uniquely selected text adapter.

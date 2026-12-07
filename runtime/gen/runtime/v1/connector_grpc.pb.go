@@ -19,21 +19,17 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	RuntimeConnectorService_CreateConnector_FullMethodName            = "/nimi.runtime.v1.RuntimeConnectorService/CreateConnector"
-	RuntimeConnectorService_GetConnector_FullMethodName               = "/nimi.runtime.v1.RuntimeConnectorService/GetConnector"
-	RuntimeConnectorService_ListConnectors_FullMethodName             = "/nimi.runtime.v1.RuntimeConnectorService/ListConnectors"
-	RuntimeConnectorService_UpdateConnector_FullMethodName            = "/nimi.runtime.v1.RuntimeConnectorService/UpdateConnector"
-	RuntimeConnectorService_DeleteConnector_FullMethodName            = "/nimi.runtime.v1.RuntimeConnectorService/DeleteConnector"
-	RuntimeConnectorService_TestConnector_FullMethodName              = "/nimi.runtime.v1.RuntimeConnectorService/TestConnector"
-	RuntimeConnectorService_ListConnectorModels_FullMethodName        = "/nimi.runtime.v1.RuntimeConnectorService/ListConnectorModels"
-	RuntimeConnectorService_ListProviderCatalog_FullMethodName        = "/nimi.runtime.v1.RuntimeConnectorService/ListProviderCatalog"
-	RuntimeConnectorService_ListModelCatalogProviders_FullMethodName  = "/nimi.runtime.v1.RuntimeConnectorService/ListModelCatalogProviders"
-	RuntimeConnectorService_UpsertModelCatalogProvider_FullMethodName = "/nimi.runtime.v1.RuntimeConnectorService/UpsertModelCatalogProvider"
-	RuntimeConnectorService_DeleteModelCatalogProvider_FullMethodName = "/nimi.runtime.v1.RuntimeConnectorService/DeleteModelCatalogProvider"
-	RuntimeConnectorService_ListCatalogProviderModels_FullMethodName  = "/nimi.runtime.v1.RuntimeConnectorService/ListCatalogProviderModels"
-	RuntimeConnectorService_GetCatalogModelDetail_FullMethodName      = "/nimi.runtime.v1.RuntimeConnectorService/GetCatalogModelDetail"
-	RuntimeConnectorService_UpsertCatalogModelOverlay_FullMethodName  = "/nimi.runtime.v1.RuntimeConnectorService/UpsertCatalogModelOverlay"
-	RuntimeConnectorService_DeleteCatalogModelOverlay_FullMethodName  = "/nimi.runtime.v1.RuntimeConnectorService/DeleteCatalogModelOverlay"
+	RuntimeConnectorService_CreateConnector_FullMethodName           = "/nimi.runtime.v1.RuntimeConnectorService/CreateConnector"
+	RuntimeConnectorService_GetConnector_FullMethodName              = "/nimi.runtime.v1.RuntimeConnectorService/GetConnector"
+	RuntimeConnectorService_ListConnectors_FullMethodName            = "/nimi.runtime.v1.RuntimeConnectorService/ListConnectors"
+	RuntimeConnectorService_UpdateConnector_FullMethodName           = "/nimi.runtime.v1.RuntimeConnectorService/UpdateConnector"
+	RuntimeConnectorService_DeleteConnector_FullMethodName           = "/nimi.runtime.v1.RuntimeConnectorService/DeleteConnector"
+	RuntimeConnectorService_TestConnector_FullMethodName             = "/nimi.runtime.v1.RuntimeConnectorService/TestConnector"
+	RuntimeConnectorService_ListConnectorModels_FullMethodName       = "/nimi.runtime.v1.RuntimeConnectorService/ListConnectorModels"
+	RuntimeConnectorService_ListProviderCatalog_FullMethodName       = "/nimi.runtime.v1.RuntimeConnectorService/ListProviderCatalog"
+	RuntimeConnectorService_ListModelCatalogProviders_FullMethodName = "/nimi.runtime.v1.RuntimeConnectorService/ListModelCatalogProviders"
+	RuntimeConnectorService_ListCatalogProviderModels_FullMethodName = "/nimi.runtime.v1.RuntimeConnectorService/ListCatalogProviderModels"
+	RuntimeConnectorService_GetCatalogModelDetail_FullMethodName     = "/nimi.runtime.v1.RuntimeConnectorService/GetCatalogModelDetail"
 )
 
 // RuntimeConnectorServiceClient is the client API for RuntimeConnectorService service.
@@ -49,12 +45,8 @@ type RuntimeConnectorServiceClient interface {
 	ListConnectorModels(ctx context.Context, in *ListConnectorModelsRequest, opts ...grpc.CallOption) (*ListConnectorModelsResponse, error)
 	ListProviderCatalog(ctx context.Context, in *ListProviderCatalogRequest, opts ...grpc.CallOption) (*ListProviderCatalogResponse, error)
 	ListModelCatalogProviders(ctx context.Context, in *ListModelCatalogProvidersRequest, opts ...grpc.CallOption) (*ListModelCatalogProvidersResponse, error)
-	UpsertModelCatalogProvider(ctx context.Context, in *UpsertModelCatalogProviderRequest, opts ...grpc.CallOption) (*UpsertModelCatalogProviderResponse, error)
-	DeleteModelCatalogProvider(ctx context.Context, in *DeleteModelCatalogProviderRequest, opts ...grpc.CallOption) (*DeleteModelCatalogProviderResponse, error)
 	ListCatalogProviderModels(ctx context.Context, in *ListCatalogProviderModelsRequest, opts ...grpc.CallOption) (*ListCatalogProviderModelsResponse, error)
 	GetCatalogModelDetail(ctx context.Context, in *GetCatalogModelDetailRequest, opts ...grpc.CallOption) (*GetCatalogModelDetailResponse, error)
-	UpsertCatalogModelOverlay(ctx context.Context, in *UpsertCatalogModelOverlayRequest, opts ...grpc.CallOption) (*UpsertCatalogModelOverlayResponse, error)
-	DeleteCatalogModelOverlay(ctx context.Context, in *DeleteCatalogModelOverlayRequest, opts ...grpc.CallOption) (*DeleteCatalogModelOverlayResponse, error)
 }
 
 type runtimeConnectorServiceClient struct {
@@ -155,26 +147,6 @@ func (c *runtimeConnectorServiceClient) ListModelCatalogProviders(ctx context.Co
 	return out, nil
 }
 
-func (c *runtimeConnectorServiceClient) UpsertModelCatalogProvider(ctx context.Context, in *UpsertModelCatalogProviderRequest, opts ...grpc.CallOption) (*UpsertModelCatalogProviderResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(UpsertModelCatalogProviderResponse)
-	err := c.cc.Invoke(ctx, RuntimeConnectorService_UpsertModelCatalogProvider_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeConnectorServiceClient) DeleteModelCatalogProvider(ctx context.Context, in *DeleteModelCatalogProviderRequest, opts ...grpc.CallOption) (*DeleteModelCatalogProviderResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeleteModelCatalogProviderResponse)
-	err := c.cc.Invoke(ctx, RuntimeConnectorService_DeleteModelCatalogProvider_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 func (c *runtimeConnectorServiceClient) ListCatalogProviderModels(ctx context.Context, in *ListCatalogProviderModelsRequest, opts ...grpc.CallOption) (*ListCatalogProviderModelsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListCatalogProviderModelsResponse)
@@ -195,26 +167,6 @@ func (c *runtimeConnectorServiceClient) GetCatalogModelDetail(ctx context.Contex
 	return out, nil
 }
 
-func (c *runtimeConnectorServiceClient) UpsertCatalogModelOverlay(ctx context.Context, in *UpsertCatalogModelOverlayRequest, opts ...grpc.CallOption) (*UpsertCatalogModelOverlayResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(UpsertCatalogModelOverlayResponse)
-	err := c.cc.Invoke(ctx, RuntimeConnectorService_UpsertCatalogModelOverlay_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *runtimeConnectorServiceClient) DeleteCatalogModelOverlay(ctx context.Context, in *DeleteCatalogModelOverlayRequest, opts ...grpc.CallOption) (*DeleteCatalogModelOverlayResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(DeleteCatalogModelOverlayResponse)
-	err := c.cc.Invoke(ctx, RuntimeConnectorService_DeleteCatalogModelOverlay_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // RuntimeConnectorServiceServer is the server API for RuntimeConnectorService service.
 // All implementations should embed UnimplementedRuntimeConnectorServiceServer
 // for forward compatibility.
@@ -228,12 +180,8 @@ type RuntimeConnectorServiceServer interface {
 	ListConnectorModels(context.Context, *ListConnectorModelsRequest) (*ListConnectorModelsResponse, error)
 	ListProviderCatalog(context.Context, *ListProviderCatalogRequest) (*ListProviderCatalogResponse, error)
 	ListModelCatalogProviders(context.Context, *ListModelCatalogProvidersRequest) (*ListModelCatalogProvidersResponse, error)
-	UpsertModelCatalogProvider(context.Context, *UpsertModelCatalogProviderRequest) (*UpsertModelCatalogProviderResponse, error)
-	DeleteModelCatalogProvider(context.Context, *DeleteModelCatalogProviderRequest) (*DeleteModelCatalogProviderResponse, error)
 	ListCatalogProviderModels(context.Context, *ListCatalogProviderModelsRequest) (*ListCatalogProviderModelsResponse, error)
 	GetCatalogModelDetail(context.Context, *GetCatalogModelDetailRequest) (*GetCatalogModelDetailResponse, error)
-	UpsertCatalogModelOverlay(context.Context, *UpsertCatalogModelOverlayRequest) (*UpsertCatalogModelOverlayResponse, error)
-	DeleteCatalogModelOverlay(context.Context, *DeleteCatalogModelOverlayRequest) (*DeleteCatalogModelOverlayResponse, error)
 }
 
 // UnimplementedRuntimeConnectorServiceServer should be embedded to have
@@ -270,23 +218,11 @@ func (UnimplementedRuntimeConnectorServiceServer) ListProviderCatalog(context.Co
 func (UnimplementedRuntimeConnectorServiceServer) ListModelCatalogProviders(context.Context, *ListModelCatalogProvidersRequest) (*ListModelCatalogProvidersResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListModelCatalogProviders not implemented")
 }
-func (UnimplementedRuntimeConnectorServiceServer) UpsertModelCatalogProvider(context.Context, *UpsertModelCatalogProviderRequest) (*UpsertModelCatalogProviderResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method UpsertModelCatalogProvider not implemented")
-}
-func (UnimplementedRuntimeConnectorServiceServer) DeleteModelCatalogProvider(context.Context, *DeleteModelCatalogProviderRequest) (*DeleteModelCatalogProviderResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method DeleteModelCatalogProvider not implemented")
-}
 func (UnimplementedRuntimeConnectorServiceServer) ListCatalogProviderModels(context.Context, *ListCatalogProviderModelsRequest) (*ListCatalogProviderModelsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ListCatalogProviderModels not implemented")
 }
 func (UnimplementedRuntimeConnectorServiceServer) GetCatalogModelDetail(context.Context, *GetCatalogModelDetailRequest) (*GetCatalogModelDetailResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetCatalogModelDetail not implemented")
-}
-func (UnimplementedRuntimeConnectorServiceServer) UpsertCatalogModelOverlay(context.Context, *UpsertCatalogModelOverlayRequest) (*UpsertCatalogModelOverlayResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method UpsertCatalogModelOverlay not implemented")
-}
-func (UnimplementedRuntimeConnectorServiceServer) DeleteCatalogModelOverlay(context.Context, *DeleteCatalogModelOverlayRequest) (*DeleteCatalogModelOverlayResponse, error) {
-	return nil, status.Error(codes.Unimplemented, "method DeleteCatalogModelOverlay not implemented")
 }
 func (UnimplementedRuntimeConnectorServiceServer) testEmbeddedByValue() {}
 
@@ -470,42 +406,6 @@ func _RuntimeConnectorService_ListModelCatalogProviders_Handler(srv interface{},
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RuntimeConnectorService_UpsertModelCatalogProvider_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UpsertModelCatalogProviderRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeConnectorServiceServer).UpsertModelCatalogProvider(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeConnectorService_UpsertModelCatalogProvider_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeConnectorServiceServer).UpsertModelCatalogProvider(ctx, req.(*UpsertModelCatalogProviderRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeConnectorService_DeleteModelCatalogProvider_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DeleteModelCatalogProviderRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeConnectorServiceServer).DeleteModelCatalogProvider(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeConnectorService_DeleteModelCatalogProvider_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeConnectorServiceServer).DeleteModelCatalogProvider(ctx, req.(*DeleteModelCatalogProviderRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 func _RuntimeConnectorService_ListCatalogProviderModels_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ListCatalogProviderModelsRequest)
 	if err := dec(in); err != nil {
@@ -538,42 +438,6 @@ func _RuntimeConnectorService_GetCatalogModelDetail_Handler(srv interface{}, ctx
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(RuntimeConnectorServiceServer).GetCatalogModelDetail(ctx, req.(*GetCatalogModelDetailRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeConnectorService_UpsertCatalogModelOverlay_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(UpsertCatalogModelOverlayRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeConnectorServiceServer).UpsertCatalogModelOverlay(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeConnectorService_UpsertCatalogModelOverlay_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeConnectorServiceServer).UpsertCatalogModelOverlay(ctx, req.(*UpsertCatalogModelOverlayRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _RuntimeConnectorService_DeleteCatalogModelOverlay_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(DeleteCatalogModelOverlayRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RuntimeConnectorServiceServer).DeleteCatalogModelOverlay(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RuntimeConnectorService_DeleteCatalogModelOverlay_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RuntimeConnectorServiceServer).DeleteCatalogModelOverlay(ctx, req.(*DeleteCatalogModelOverlayRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -622,28 +486,12 @@ var RuntimeConnectorService_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _RuntimeConnectorService_ListModelCatalogProviders_Handler,
 		},
 		{
-			MethodName: "UpsertModelCatalogProvider",
-			Handler:    _RuntimeConnectorService_UpsertModelCatalogProvider_Handler,
-		},
-		{
-			MethodName: "DeleteModelCatalogProvider",
-			Handler:    _RuntimeConnectorService_DeleteModelCatalogProvider_Handler,
-		},
-		{
 			MethodName: "ListCatalogProviderModels",
 			Handler:    _RuntimeConnectorService_ListCatalogProviderModels_Handler,
 		},
 		{
 			MethodName: "GetCatalogModelDetail",
 			Handler:    _RuntimeConnectorService_GetCatalogModelDetail_Handler,
-		},
-		{
-			MethodName: "UpsertCatalogModelOverlay",
-			Handler:    _RuntimeConnectorService_UpsertCatalogModelOverlay_Handler,
-		},
-		{
-			MethodName: "DeleteCatalogModelOverlay",
-			Handler:    _RuntimeConnectorService_DeleteCatalogModelOverlay_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

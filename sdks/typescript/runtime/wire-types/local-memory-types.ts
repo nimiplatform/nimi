@@ -140,7 +140,6 @@ export type {
 };
 
 import type {
-  LocalCatalogModelDescriptor,
   LocalHostRequirements,
   LocalInstallPlanDescriptor,
   LocalProviderHints,
@@ -154,7 +153,6 @@ import type {
 } from "../../core-generated/runtime-protobuf/runtime/v1/local_runtime_asset_catalog";
 
 export type {
-  LocalCatalogModelDescriptor,
   LocalHostRequirements,
   LocalInstallPlanDescriptor,
   LocalProviderHints,

@@ -75,123 +75,6 @@ func (AgentPresentationAssetRole) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{0}
 }
 
-// K-AGCORE-037 AgentPresentationEventFamily discriminates Runtime-owned
-// activity semantics plus common Conversation voice correlation. Renderer
-// motion mapping, audio clocks, mouth/viseme parameters, and playback remain
-// outside this contract.
-type AgentPresentationEventFamily int32
-
-const (
-	AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_UNSPECIFIED              AgentPresentationEventFamily = 0
-	AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_ACTIVITY_REQUESTED       AgentPresentationEventFamily = 1
-	AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_READY       AgentPresentationEventFamily = 7
-	AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_ARTIFACT_AVAILABLE AgentPresentationEventFamily = 8
-	AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_TERMINAL    AgentPresentationEventFamily = 9
-)
-
-// Enum value maps for AgentPresentationEventFamily.
-var (
-	AgentPresentationEventFamily_name = map[int32]string{
-		0: "AGENT_PRESENTATION_EVENT_FAMILY_UNSPECIFIED",
-		1: "AGENT_PRESENTATION_EVENT_FAMILY_ACTIVITY_REQUESTED",
-		7: "AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_READY",
-		8: "AGENT_PRESENTATION_EVENT_FAMILY_VOICE_ARTIFACT_AVAILABLE",
-		9: "AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_TERMINAL",
-	}
-	AgentPresentationEventFamily_value = map[string]int32{
-		"AGENT_PRESENTATION_EVENT_FAMILY_UNSPECIFIED":              0,
-		"AGENT_PRESENTATION_EVENT_FAMILY_ACTIVITY_REQUESTED":       1,
-		"AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_READY":       7,
-		"AGENT_PRESENTATION_EVENT_FAMILY_VOICE_ARTIFACT_AVAILABLE": 8,
-		"AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_TERMINAL":    9,
-	}
-)
-
-func (x AgentPresentationEventFamily) Enum() *AgentPresentationEventFamily {
-	p := new(AgentPresentationEventFamily)
-	*p = x
-	return p
-}
-
-func (x AgentPresentationEventFamily) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (AgentPresentationEventFamily) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_presentation_proto_enumTypes[1].Descriptor()
-}
-
-func (AgentPresentationEventFamily) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_presentation_proto_enumTypes[1]
-}
-
-func (x AgentPresentationEventFamily) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use AgentPresentationEventFamily.Descriptor instead.
-func (AgentPresentationEventFamily) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{1}
-}
-
-type AgentVoiceTimingPhase int32
-
-const (
-	AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_UNSPECIFIED AgentVoiceTimingPhase = 0
-	AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_ACTIVE      AgentVoiceTimingPhase = 1
-	AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_COMPLETED   AgentVoiceTimingPhase = 2
-	AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_FAILED      AgentVoiceTimingPhase = 3
-	AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_INTERRUPTED AgentVoiceTimingPhase = 4
-	AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_CANCELED    AgentVoiceTimingPhase = 5
-)
-
-// Enum value maps for AgentVoiceTimingPhase.
-var (
-	AgentVoiceTimingPhase_name = map[int32]string{
-		0: "AGENT_VOICE_TIMING_PHASE_UNSPECIFIED",
-		1: "AGENT_VOICE_TIMING_PHASE_ACTIVE",
-		2: "AGENT_VOICE_TIMING_PHASE_COMPLETED",
-		3: "AGENT_VOICE_TIMING_PHASE_FAILED",
-		4: "AGENT_VOICE_TIMING_PHASE_INTERRUPTED",
-		5: "AGENT_VOICE_TIMING_PHASE_CANCELED",
-	}
-	AgentVoiceTimingPhase_value = map[string]int32{
-		"AGENT_VOICE_TIMING_PHASE_UNSPECIFIED": 0,
-		"AGENT_VOICE_TIMING_PHASE_ACTIVE":      1,
-		"AGENT_VOICE_TIMING_PHASE_COMPLETED":   2,
-		"AGENT_VOICE_TIMING_PHASE_FAILED":      3,
-		"AGENT_VOICE_TIMING_PHASE_INTERRUPTED": 4,
-		"AGENT_VOICE_TIMING_PHASE_CANCELED":    5,
-	}
-)
-
-func (x AgentVoiceTimingPhase) Enum() *AgentVoiceTimingPhase {
-	p := new(AgentVoiceTimingPhase)
-	*p = x
-	return p
-}
-
-func (x AgentVoiceTimingPhase) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (AgentVoiceTimingPhase) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_presentation_proto_enumTypes[2].Descriptor()
-}
-
-func (AgentVoiceTimingPhase) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_presentation_proto_enumTypes[2]
-}
-
-func (x AgentVoiceTimingPhase) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use AgentVoiceTimingPhase.Descriptor instead.
-func (AgentVoiceTimingPhase) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{2}
-}
-
 type AgentPresentationBackendKind int32
 
 const (
@@ -234,11 +117,11 @@ func (x AgentPresentationBackendKind) String() string {
 }
 
 func (AgentPresentationBackendKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_agent_presentation_proto_enumTypes[3].Descriptor()
+	return file_runtime_v1_agent_presentation_proto_enumTypes[1].Descriptor()
 }
 
 func (AgentPresentationBackendKind) Type() protoreflect.EnumType {
-	return &file_runtime_v1_agent_presentation_proto_enumTypes[3]
+	return &file_runtime_v1_agent_presentation_proto_enumTypes[1]
 }
 
 func (x AgentPresentationBackendKind) Number() protoreflect.EnumNumber {
@@ -247,7 +130,7 @@ func (x AgentPresentationBackendKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AgentPresentationBackendKind.Descriptor instead.
 func (AgentPresentationBackendKind) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{3}
+	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{1}
 }
 
 type AgentPresentationAssetMaterial struct {
@@ -636,194 +519,6 @@ func (*ClearAgentPresentationProfile) Descriptor() ([]byte, []int) {
 	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{4}
 }
 
-// AgentPresentationEventDetail projects bounded Runtime presentation and
-// Conversation voice-correlation events. `agent_id` is REQUIRED at the
-// AgentEvent envelope level; `conversation_anchor_id`, `turn_id`, and
-// `stream_id` are ALSO REQUIRED on every presentation event because
-// presentation is stream-scoped transient projection derived from committed
-// runtime interpretation. Runtime MUST NOT emit presentation events without
-// real stream-identity linkage.
-type AgentPresentationEventDetail struct {
-	state                protoimpl.MessageState       `protogen:"open.v1"`
-	Family               AgentPresentationEventFamily `protobuf:"varint,1,opt,name=family,proto3,enum=nimi.runtime.v1.AgentPresentationEventFamily" json:"family,omitempty"`
-	ConversationAnchorId string                       `protobuf:"bytes,2,opt,name=conversation_anchor_id,json=conversationAnchorId,proto3" json:"conversation_anchor_id,omitempty"`
-	TurnId               string                       `protobuf:"bytes,3,opt,name=turn_id,json=turnId,proto3" json:"turn_id,omitempty"`
-	StreamId             string                       `protobuf:"bytes,4,opt,name=stream_id,json=streamId,proto3" json:"stream_id,omitempty"`
-	// activity_requested
-	ActivityName      string                `protobuf:"bytes,10,opt,name=activity_name,json=activityName,proto3" json:"activity_name,omitempty"`
-	ActivityCategory  string                `protobuf:"bytes,11,opt,name=activity_category,json=activityCategory,proto3" json:"activity_category,omitempty"`
-	ActivityIntensity string                `protobuf:"bytes,12,opt,name=activity_intensity,json=activityIntensity,proto3" json:"activity_intensity,omitempty"`
-	ActivitySource    string                `protobuf:"bytes,13,opt,name=activity_source,json=activitySource,proto3" json:"activity_source,omitempty"`
-	AudioArtifactId   string                `protobuf:"bytes,60,opt,name=audio_artifact_id,json=audioArtifactId,proto3" json:"audio_artifact_id,omitempty"`
-	AudioMimeType     string                `protobuf:"bytes,61,opt,name=audio_mime_type,json=audioMimeType,proto3" json:"audio_mime_type,omitempty"`
-	MessageId         string                `protobuf:"bytes,64,opt,name=message_id,json=messageId,proto3" json:"message_id,omitempty"`
-	ArtifactSequence  uint64                `protobuf:"varint,65,opt,name=artifact_sequence,json=artifactSequence,proto3" json:"artifact_sequence,omitempty"`
-	ArtifactComplete  bool                  `protobuf:"varint,66,opt,name=artifact_complete,json=artifactComplete,proto3" json:"artifact_complete,omitempty"`
-	VoiceTimingPhase  AgentVoiceTimingPhase `protobuf:"varint,68,opt,name=voice_timing_phase,json=voiceTimingPhase,proto3,enum=nimi.runtime.v1.AgentVoiceTimingPhase" json:"voice_timing_phase,omitempty"`
-	TerminalReason    string                `protobuf:"bytes,71,opt,name=terminal_reason,json=terminalReason,proto3" json:"terminal_reason,omitempty"`
-	Reason            string                `protobuf:"bytes,72,opt,name=reason,proto3" json:"reason,omitempty"`
-	DurationMs        int64                 `protobuf:"varint,73,opt,name=duration_ms,json=durationMs,proto3" json:"duration_ms,omitempty"`
-	DeadlineOffsetMs  int64                 `protobuf:"varint,74,opt,name=deadline_offset_ms,json=deadlineOffsetMs,proto3" json:"deadline_offset_ms,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
-}
-
-func (x *AgentPresentationEventDetail) Reset() {
-	*x = AgentPresentationEventDetail{}
-	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[5]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AgentPresentationEventDetail) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AgentPresentationEventDetail) ProtoMessage() {}
-
-func (x *AgentPresentationEventDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_agent_presentation_proto_msgTypes[5]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AgentPresentationEventDetail.ProtoReflect.Descriptor instead.
-func (*AgentPresentationEventDetail) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_agent_presentation_proto_rawDescGZIP(), []int{5}
-}
-
-func (x *AgentPresentationEventDetail) GetFamily() AgentPresentationEventFamily {
-	if x != nil {
-		return x.Family
-	}
-	return AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_UNSPECIFIED
-}
-
-func (x *AgentPresentationEventDetail) GetConversationAnchorId() string {
-	if x != nil {
-		return x.ConversationAnchorId
-	}
-	return ""
-}
-
-func (x *AgentPresentationEventDetail) GetTurnId() string {
-	if x != nil {
-		return x.TurnId
-	}
-	return ""
-}
-
-func (x *AgentPresentationEventDetail) GetStreamId() string {
-	if x != nil {
-		return x.StreamId
-	}
-	return ""
-}
-
-func (x *AgentPresentationEventDetail) GetActivityName() string {
-	if x != nil {
-		return x.ActivityName
-	}
-	return ""
-}
-
-func (x *AgentPresentationEventDetail) GetActivityCategory() string {
-	if x != nil {
-		return x.ActivityCategory
-	}
-	return ""
-}
-
-func (x *AgentPresentationEventDetail) GetActivityIntensity() string {
-	if x != nil {
-		return x.ActivityIntensity
-	}
-	return ""
-}
-
-func (x *AgentPresentationEventDetail) GetActivitySource() string {
-	if x != nil {
-		return x.ActivitySource
-	}
-	return ""
-}
-
-func (x *AgentPresentationEventDetail) GetAudioArtifactId() string {
-	if x != nil {
-		return x.AudioArtifactId
-	}
-	return ""
-}
-
-func (x *AgentPresentationEventDetail) GetAudioMimeType() string {
-	if x != nil {
-		return x.AudioMimeType
-	}
-	return ""
-}
-
-func (x *AgentPresentationEventDetail) GetMessageId() string {
-	if x != nil {
-		return x.MessageId
-	}
-	return ""
-}
-
-func (x *AgentPresentationEventDetail) GetArtifactSequence() uint64 {
-	if x != nil {
-		return x.ArtifactSequence
-	}
-	return 0
-}
-
-func (x *AgentPresentationEventDetail) GetArtifactComplete() bool {
-	if x != nil {
-		return x.ArtifactComplete
-	}
-	return false
-}
-
-func (x *AgentPresentationEventDetail) GetVoiceTimingPhase() AgentVoiceTimingPhase {
-	if x != nil {
-		return x.VoiceTimingPhase
-	}
-	return AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_UNSPECIFIED
-}
-
-func (x *AgentPresentationEventDetail) GetTerminalReason() string {
-	if x != nil {
-		return x.TerminalReason
-	}
-	return ""
-}
-
-func (x *AgentPresentationEventDetail) GetReason() string {
-	if x != nil {
-		return x.Reason
-	}
-	return ""
-}
-
-func (x *AgentPresentationEventDetail) GetDurationMs() int64 {
-	if x != nil {
-		return x.DurationMs
-	}
-	return 0
-}
-
-func (x *AgentPresentationEventDetail) GetDeadlineOffsetMs() int64 {
-	if x != nil {
-		return x.DeadlineOffsetMs
-	}
-	return 0
-}
-
 var File_runtime_v1_agent_presentation_proto protoreflect.FileDescriptor
 
 const file_runtime_v1_agent_presentation_proto_rawDesc = "" +
@@ -871,48 +566,12 @@ const file_runtime_v1_agent_presentation_proto_rawDesc = "" +
 	"\x18_default_voice_referenceB\x12\n" +
 	"\x10_avatar_autoplayB\x17\n" +
 	"\x15_background_asset_ref\"\x1f\n" +
-	"\x1dClearAgentPresentationProfile\"\x94\n" +
-	"\n" +
-	"\x1cAgentPresentationEventDetail\x12E\n" +
-	"\x06family\x18\x01 \x01(\x0e2-.nimi.runtime.v1.AgentPresentationEventFamilyR\x06family\x124\n" +
-	"\x16conversation_anchor_id\x18\x02 \x01(\tR\x14conversationAnchorId\x12\x17\n" +
-	"\aturn_id\x18\x03 \x01(\tR\x06turnId\x12\x1b\n" +
-	"\tstream_id\x18\x04 \x01(\tR\bstreamId\x12#\n" +
-	"\ractivity_name\x18\n" +
-	" \x01(\tR\factivityName\x12+\n" +
-	"\x11activity_category\x18\v \x01(\tR\x10activityCategory\x12-\n" +
-	"\x12activity_intensity\x18\f \x01(\tR\x11activityIntensity\x12'\n" +
-	"\x0factivity_source\x18\r \x01(\tR\x0eactivitySource\x12*\n" +
-	"\x11audio_artifact_id\x18< \x01(\tR\x0faudioArtifactId\x12&\n" +
-	"\x0faudio_mime_type\x18= \x01(\tR\raudioMimeType\x12\x1d\n" +
-	"\n" +
-	"message_id\x18@ \x01(\tR\tmessageId\x12+\n" +
-	"\x11artifact_sequence\x18A \x01(\x04R\x10artifactSequence\x12+\n" +
-	"\x11artifact_complete\x18B \x01(\bR\x10artifactComplete\x12T\n" +
-	"\x12voice_timing_phase\x18D \x01(\x0e2&.nimi.runtime.v1.AgentVoiceTimingPhaseR\x10voiceTimingPhase\x12'\n" +
-	"\x0fterminal_reason\x18G \x01(\tR\x0eterminalReason\x12\x16\n" +
-	"\x06reason\x18H \x01(\tR\x06reason\x12\x1f\n" +
-	"\vduration_ms\x18I \x01(\x03R\n" +
-	"durationMs\x12,\n" +
-	"\x12deadline_offset_ms\x18J \x01(\x03R\x10deadlineOffsetMsJ\x04\b\x14\x10\x15J\x04\b\x15\x10\x16J\x04\b\x16\x10\x17J\x04\b\x1e\x10\x1fJ\x04\b\x1f\x10 J\x04\b(\x10)J\x04\b)\x10*J\x04\b*\x10+J\x04\b2\x103J\x04\b3\x104J\x04\b4\x105J\x04\b5\x106J\x04\b6\x107J\x04\b7\x108J\x04\b8\x109J\x04\b>\x10?J\x04\b?\x10@J\x04\bC\x10DJ\x04\bE\x10FJ\x04\bF\x10GJ\x04\bK\x10LR\tmotion_idR\x0fmotion_priorityR\x1bmotion_expected_duration_msR\rexpression_idR\x1fexpression_expected_duration_msR\apose_idR\x19pose_expected_duration_msR\x10previous_pose_idR\x12lookat_target_kindR\blookat_xR\blookat_yR\blookat_zR\flookat_has_xR\flookat_has_yR\flookat_has_zR\x0fvoice_stream_idR\x13chunk_transport_refR\x11voice_output_modeR\x0fplayback_targetR\x0efinal_artifactR\x11final_artifact_id*\xd4\x01\n" +
+	"\x1dClearAgentPresentationProfile*\xd4\x01\n" +
 	"\x1aAgentPresentationAssetRole\x12-\n" +
 	")AGENT_PRESENTATION_ASSET_ROLE_UNSPECIFIED\x10\x00\x12(\n" +
 	"$AGENT_PRESENTATION_ASSET_ROLE_AVATAR\x10\x01\x12,\n" +
 	"(AGENT_PRESENTATION_ASSET_ROLE_BACKGROUND\x10\x02\x12/\n" +
-	"+AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK\x10\x03*\xce\x04\n" +
-	"\x1cAgentPresentationEventFamily\x12/\n" +
-	"+AGENT_PRESENTATION_EVENT_FAMILY_UNSPECIFIED\x10\x00\x126\n" +
-	"2AGENT_PRESENTATION_EVENT_FAMILY_ACTIVITY_REQUESTED\x10\x01\x126\n" +
-	"2AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_READY\x10\a\x12<\n" +
-	"8AGENT_PRESENTATION_EVENT_FAMILY_VOICE_ARTIFACT_AVAILABLE\x10\b\x129\n" +
-	"5AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_TERMINAL\x10\t\"\x04\b\x02\x10\x02\"\x04\b\x03\x10\x03\"\x04\b\x04\x10\x04\"\x04\b\x05\x10\x05\"\x04\b\x06\x10\x06*0AGENT_PRESENTATION_EVENT_FAMILY_MOTION_REQUESTED*4AGENT_PRESENTATION_EVENT_FAMILY_EXPRESSION_REQUESTED*.AGENT_PRESENTATION_EVENT_FAMILY_POSE_REQUESTED*,AGENT_PRESENTATION_EVENT_FAMILY_POSE_CLEARED*0AGENT_PRESENTATION_EVENT_FAMILY_LOOKAT_REQUESTED*\x84\x02\n" +
-	"\x15AgentVoiceTimingPhase\x12(\n" +
-	"$AGENT_VOICE_TIMING_PHASE_UNSPECIFIED\x10\x00\x12#\n" +
-	"\x1fAGENT_VOICE_TIMING_PHASE_ACTIVE\x10\x01\x12&\n" +
-	"\"AGENT_VOICE_TIMING_PHASE_COMPLETED\x10\x02\x12#\n" +
-	"\x1fAGENT_VOICE_TIMING_PHASE_FAILED\x10\x03\x12(\n" +
-	"$AGENT_VOICE_TIMING_PHASE_INTERRUPTED\x10\x04\x12%\n" +
-	"!AGENT_VOICE_TIMING_PHASE_CANCELED\x10\x05*\xab\x02\n" +
+	"+AGENT_PRESENTATION_ASSET_ROLE_RESOURCE_PACK\x10\x03*\xab\x02\n" +
 	"\x1cAgentPresentationBackendKind\x12/\n" +
 	"+AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED\x10\x00\x12'\n" +
 	"#AGENT_PRESENTATION_BACKEND_KIND_VRM\x10\x01\x12*\n" +
@@ -933,31 +592,26 @@ func file_runtime_v1_agent_presentation_proto_rawDescGZIP() []byte {
 	return file_runtime_v1_agent_presentation_proto_rawDescData
 }
 
-var file_runtime_v1_agent_presentation_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_runtime_v1_agent_presentation_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_runtime_v1_agent_presentation_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_runtime_v1_agent_presentation_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
 var file_runtime_v1_agent_presentation_proto_goTypes = []any{
 	(AgentPresentationAssetRole)(0),        // 0: nimi.runtime.v1.AgentPresentationAssetRole
-	(AgentPresentationEventFamily)(0),      // 1: nimi.runtime.v1.AgentPresentationEventFamily
-	(AgentVoiceTimingPhase)(0),             // 2: nimi.runtime.v1.AgentVoiceTimingPhase
-	(AgentPresentationBackendKind)(0),      // 3: nimi.runtime.v1.AgentPresentationBackendKind
-	(*AgentPresentationAssetMaterial)(nil), // 4: nimi.runtime.v1.AgentPresentationAssetMaterial
-	(*AgentResourcePackSelection)(nil),     // 5: nimi.runtime.v1.AgentResourcePackSelection
-	(*AgentPresentationProfile)(nil),       // 6: nimi.runtime.v1.AgentPresentationProfile
-	(*AgentPresentationProfilePatch)(nil),  // 7: nimi.runtime.v1.AgentPresentationProfilePatch
-	(*ClearAgentPresentationProfile)(nil),  // 8: nimi.runtime.v1.ClearAgentPresentationProfile
-	(*AgentPresentationEventDetail)(nil),   // 9: nimi.runtime.v1.AgentPresentationEventDetail
+	(AgentPresentationBackendKind)(0),      // 1: nimi.runtime.v1.AgentPresentationBackendKind
+	(*AgentPresentationAssetMaterial)(nil), // 2: nimi.runtime.v1.AgentPresentationAssetMaterial
+	(*AgentResourcePackSelection)(nil),     // 3: nimi.runtime.v1.AgentResourcePackSelection
+	(*AgentPresentationProfile)(nil),       // 4: nimi.runtime.v1.AgentPresentationProfile
+	(*AgentPresentationProfilePatch)(nil),  // 5: nimi.runtime.v1.AgentPresentationProfilePatch
+	(*ClearAgentPresentationProfile)(nil),  // 6: nimi.runtime.v1.ClearAgentPresentationProfile
 }
 var file_runtime_v1_agent_presentation_proto_depIdxs = []int32{
 	0, // 0: nimi.runtime.v1.AgentPresentationAssetMaterial.role:type_name -> nimi.runtime.v1.AgentPresentationAssetRole
-	3, // 1: nimi.runtime.v1.AgentPresentationProfile.backend_kind:type_name -> nimi.runtime.v1.AgentPresentationBackendKind
-	3, // 2: nimi.runtime.v1.AgentPresentationProfilePatch.backend_kind:type_name -> nimi.runtime.v1.AgentPresentationBackendKind
-	1, // 3: nimi.runtime.v1.AgentPresentationEventDetail.family:type_name -> nimi.runtime.v1.AgentPresentationEventFamily
-	2, // 4: nimi.runtime.v1.AgentPresentationEventDetail.voice_timing_phase:type_name -> nimi.runtime.v1.AgentVoiceTimingPhase
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	1, // 1: nimi.runtime.v1.AgentPresentationProfile.backend_kind:type_name -> nimi.runtime.v1.AgentPresentationBackendKind
+	1, // 2: nimi.runtime.v1.AgentPresentationProfilePatch.backend_kind:type_name -> nimi.runtime.v1.AgentPresentationBackendKind
+	3, // [3:3] is the sub-list for method output_type
+	3, // [3:3] is the sub-list for method input_type
+	3, // [3:3] is the sub-list for extension type_name
+	3, // [3:3] is the sub-list for extension extendee
+	0, // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_agent_presentation_proto_init() }
@@ -971,8 +625,8 @@ func file_runtime_v1_agent_presentation_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_agent_presentation_proto_rawDesc), len(file_runtime_v1_agent_presentation_proto_rawDesc)),
-			NumEnums:      4,
-			NumMessages:   6,
+			NumEnums:      2,
+			NumMessages:   5,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

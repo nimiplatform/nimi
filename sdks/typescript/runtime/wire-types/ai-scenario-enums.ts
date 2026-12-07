@@ -113,6 +113,13 @@ export enum CanonicalChannelMode {
   STEREO_TO_MONO = 3,
 }
 
+export enum CapabilityFieldMode {
+  UNSPECIFIED = 0,
+  UNSUPPORTED = 1,
+  OPTIONAL = 2,
+  REQUIRED = 3,
+}
+
 export enum CharacterSourceKindV3 {
   UNSPECIFIED = 0,
   WORLD_CHARACTER = 1,
@@ -126,7 +133,13 @@ export enum ChatContentPartType {
   VIDEO_URL = 3,
   AUDIO_URL = 4,
   ARTIFACT_REF = 5,
-  PDF_DOCUMENT = 6,
+}
+
+export enum CloudModelTargetSource {
+  UNSPECIFIED = 0,
+  CATALOG = 1,
+  DISCOVERED = 2,
+  DIRECT = 3,
 }
 
 export enum CognitionMemoryEpistemicStatus {
@@ -265,6 +278,14 @@ export enum ImageControlType {
   REPAINT = 8,
 }
 
+export enum InputCleanupState {
+  UNSPECIFIED = 0,
+  NOT_REQUIRED = 1,
+  DELETED = 2,
+  UNCONFIRMED = 3,
+  FAILED = 4,
+}
+
 export enum IntegrationConnectionSetupAction {
   UNSPECIFIED = 0,
   CREATE_NEW_TARGET = 1,
@@ -277,18 +298,34 @@ export enum LoadoutValidationState {
   BLOCKED = 3,
 }
 
-export enum Modal {
+export enum MediaCarrierMode {
   UNSPECIFIED = 0,
-  TEXT = 1,
-  IMAGE = 2,
-  VIDEO = 3,
-  TTS = 4,
-  STT = 5,
-  EMBEDDING = 6,
-  MUSIC = 7,
-  WORLD = 8,
-  VISION = 9,
-  SOUND_EFFECT = 10,
+  ARTIFACT_ONLY = 1,
+  HTTPS_URL_ONLY = 2,
+  ARTIFACT_OR_HTTPS_URL = 3,
+}
+
+export enum MediaInputRole {
+  UNSPECIFIED = 0,
+  SOURCE = 1,
+  REFERENCE = 2,
+  MASK = 3,
+  MARKUP = 4,
+  CONTROL = 5,
+  IDENTITY = 6,
+  PERFORMANCE = 7,
+  FIRST_FRAME = 8,
+  LAST_FRAME = 9,
+  SCORE = 10,
+}
+
+export enum MediaKind {
+  UNSPECIFIED = 0,
+  IMAGE = 1,
+  VIDEO = 2,
+  AUDIO = 3,
+  DOCUMENT = 4,
+  SCORE = 5,
 }
 
 export enum MusicGenerationTermination {
@@ -452,6 +489,16 @@ export enum ReasoningPresentation {
   SUMMARY = 2,
 }
 
+export enum RejectionLayer {
+  UNSPECIFIED = 0,
+  CONFIG_OR_ROUTING = 1,
+  CUSTODY_OR_INPUT = 2,
+  DIALECT_SURFACE = 3,
+  UPSTREAM_OR_ENGINE = 4,
+  WIRE_DECODE = 5,
+  TRANSPORT = 6,
+}
+
 export enum RemoteAccessConnectionState {
   UNSPECIFIED = 0,
   DISABLED = 1,
@@ -554,26 +601,26 @@ export enum ScenarioType {
   VIDEO_GENERATE = 4,
   SPEECH_SYNTHESIZE = 5,
   SPEECH_TRANSCRIBE = 6,
-  MUSIC_GENERATE = 9,
-  WORLD_GENERATE = 10,
-  VOICE_CREATE = 11,
-  VISION_LOCATE = 12,
-  IMAGE_FACE_SWAP = 13,
-  VIDEO_FACE_SWAP = 14,
-  AUDIO_SEPARATE = 15,
-  TEXT_ANNOTATE = 16,
-  MUSIC_TRANSCRIBE = 17,
-  AUDIO_VOICE_CONVERT = 18,
-  TEXT_DECIDE = 19,
-  AUDIO_SPEAKER_EMBED = 20,
-  IMAGE_UPSCALE = 21,
-  VIDEO_UPSCALE = 22,
-  TEXT_RERANK = 23,
-  SOUND_EFFECT_GENERATE = 24,
-  DOCUMENT_LAYOUT = 25,
-  DOCUMENT_OCR = 26,
-  VISION_HAND_LANDMARKS = 27,
-  IMAGE_NORMAL_MAP = 28,
+  MUSIC_GENERATE = 7,
+  WORLD_GENERATE = 8,
+  VOICE_CREATE = 9,
+  VISION_LOCATE = 10,
+  IMAGE_FACE_SWAP = 11,
+  VIDEO_FACE_SWAP = 12,
+  AUDIO_SEPARATE = 13,
+  TEXT_ANNOTATE = 14,
+  MUSIC_TRANSCRIBE = 15,
+  AUDIO_VOICE_CONVERT = 16,
+  TEXT_DECIDE = 17,
+  AUDIO_SPEAKER_EMBED = 18,
+  IMAGE_UPSCALE = 19,
+  VIDEO_UPSCALE = 20,
+  TEXT_RERANK = 21,
+  SOUND_EFFECT_GENERATE = 22,
+  DOCUMENT_LAYOUT = 23,
+  DOCUMENT_OCR = 24,
+  VISION_HAND_LANDMARKS = 25,
+  IMAGE_NORMAL_MAP = 26,
 }
 
 export enum SchedulingState {
@@ -625,9 +672,9 @@ export enum StreamEventType {
   STREAM_EVENT_TYPE_UNSPECIFIED = 0,
   STREAM_EVENT_STARTED = 1,
   STREAM_EVENT_DELTA = 2,
-  STREAM_EVENT_USAGE = 5,
-  STREAM_EVENT_COMPLETED = 6,
-  STREAM_EVENT_FAILED = 7,
+  STREAM_EVENT_USAGE = 3,
+  STREAM_EVENT_COMPLETED = 4,
+  STREAM_EVENT_FAILED = 5,
 }
 
 export enum TextBehaviorConfigurationState {
@@ -683,23 +730,10 @@ export enum UsageWindow {
   DAY = 3,
 }
 
-export enum VideoContentRole {
+export enum VerificationState {
   UNSPECIFIED = 0,
-  PROMPT = 1,
-  FIRST_FRAME = 2,
-  LAST_FRAME = 3,
-  REFERENCE_IMAGE = 4,
-  REFERENCE_VIDEO = 5,
-  REFERENCE_AUDIO = 6,
-}
-
-export enum VideoContentType {
-  UNSPECIFIED = 0,
-  TEXT = 1,
-  IMAGE_URL = 2,
-  VIDEO_URL = 3,
-  AUDIO_URL = 4,
-  ARTIFACT_REF = 5,
+  VERIFIED = 1,
+  UNVERIFIED = 2,
 }
 
 export enum VideoMode {

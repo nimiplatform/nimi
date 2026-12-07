@@ -96,6 +96,7 @@ import { AIConfigCapabilityIntent } from "./capability_configuration";
 import { LocalAgentCapabilityParticipation } from "./agent_configure";
 import { AIConfigEffectiveSelection } from "./capability_configuration";
 import { AIConfig } from "./capability_configuration";
+import { ReasonCode } from "./common";
 import { LocalAppAgentLifeProjection } from "./agent_life";
 import { LocalAppAgentConversationContextProjection } from "./agent_configure";
 import { AgentConversationSummaryStatus } from "./agent_source_materialization";
@@ -115,15 +116,13 @@ import { AgentPresentationProfilePatch } from "./agent_presentation";
 import { ClearAgentPresentationProfile } from "./agent_presentation";
 import { Ack } from "./common";
 import { AgentRequestContext } from "./agent_common";
-import { AgentPresentationEventDetail } from "./agent_presentation";
-import { ReasonCode } from "./common";
 import { AgentResourcePackSelection } from "./agent_presentation";
 import { LocalAgentSourceContextStatus } from "./agent_source_materialization";
 import { AgentPresentationProfile } from "./agent_presentation";
+import { Duration } from "../../google/protobuf/duration";
 import { Struct } from "../../google/protobuf/struct";
 import { AgentContactQuietHours } from "./agent_configure";
 import { Timestamp } from "../../google/protobuf/timestamp";
-import { Duration } from "../../google/protobuf/duration";
 /**
  * @generated from protobuf message nimi.runtime.v1.AgentAutonomyConfig
  */
@@ -133,37 +132,37 @@ export interface AgentAutonomyConfig {
      */
     dailyTokenBudget: string;
     /**
-     * @generated from protobuf field: int64 max_background_output_tokens = 9
-     */
-    maxBackgroundOutputTokens: string;
-    /**
-     * @generated from protobuf field: google.protobuf.Duration min_planning_interval = 11
-     */
-    minPlanningInterval?: Duration;
-    /**
-     * @generated from protobuf field: google.protobuf.Timestamp suspend_until = 4
+     * @generated from protobuf field: google.protobuf.Timestamp suspend_until = 2
      */
     suspendUntil?: Timestamp;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentAutonomyMode mode = 5
+     * @generated from protobuf field: nimi.runtime.v1.AgentAutonomyMode mode = 3
      */
     mode: AgentAutonomyMode;
     /**
-     * @generated from protobuf field: bool free_contact_enabled = 6
+     * @generated from protobuf field: bool free_contact_enabled = 4
      */
     freeContactEnabled: boolean;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentContactQuietHours quiet_hours = 7
+     * @generated from protobuf field: nimi.runtime.v1.AgentContactQuietHours quiet_hours = 5
      */
     quietHours?: AgentContactQuietHours;
     /**
-     * @generated from protobuf field: uint32 max_free_contacts_per_day = 8
+     * @generated from protobuf field: uint32 max_free_contacts_per_day = 6
      */
     maxFreeContactsPerDay: number;
     /**
-     * @generated from protobuf field: google.protobuf.Struct extensions = 10
+     * @generated from protobuf field: int64 max_background_output_tokens = 7
+     */
+    maxBackgroundOutputTokens: string;
+    /**
+     * @generated from protobuf field: google.protobuf.Struct extensions = 8
      */
     extensions?: Struct;
+    /**
+     * @generated from protobuf field: google.protobuf.Duration min_planning_interval = 9
+     */
+    minPlanningInterval?: Duration;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.AgentAutonomyState
@@ -239,15 +238,15 @@ export interface LocalAgentRecord {
      */
     presentationProfileRevision: string;
     /**
-     * @generated from protobuf field: string owner_user_id = 21
+     * @generated from protobuf field: string owner_user_id = 10
      */
     ownerUserId: string;
     /**
-     * @generated from protobuf field: string runtime_source_ref = 22
+     * @generated from protobuf field: string runtime_source_ref = 11
      */
     runtimeSourceRef: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.LocalAgentSourceContextStatus source_context_status = 23
+     * @generated from protobuf field: nimi.runtime.v1.LocalAgentSourceContextStatus source_context_status = 12
      */
     sourceContextStatus?: LocalAgentSourceContextStatus;
     /**
@@ -255,14 +254,14 @@ export interface LocalAgentRecord {
      * restore-as-new-commit. Its embedded revision records where it came from;
      * clients must commit the selection against the current profile revision.
      *
-     * @generated from protobuf field: nimi.runtime.v1.AgentPresentationProfile previous_presentation_profile = 24
+     * @generated from protobuf field: nimi.runtime.v1.AgentPresentationProfile previous_presentation_profile = 13
      */
     previousPresentationProfile?: AgentPresentationProfile;
     /**
      * Resource Pack selection shares presentation_profile_revision but is never
      * copied into or restored through previous_presentation_profile.
      *
-     * @generated from protobuf field: nimi.runtime.v1.AgentResourcePackSelection resource_pack_selection = 25
+     * @generated from protobuf field: nimi.runtime.v1.AgentResourcePackSelection resource_pack_selection = 14
      */
     resourcePackSelection?: AgentResourcePackSelection;
 }
@@ -429,322 +428,6 @@ export interface AgentStateMutation {
     };
 }
 /**
- * K-AGCORE-041 HookIntent admitted trigger detail shapes.
- * `time(delay)` uses a relative delay applied at admission time.
- * `event(user_idle, idle_for)` and `event(chat_ended)` are the only admitted
- * event-family details. No absolute-time, turn-completed, state-condition,
- * world-event, or compound trigger is admitted in the v1 matrix.
- *
- * @generated from protobuf message nimi.runtime.v1.HookTriggerTimeDetail
- */
-export interface HookTriggerTimeDetail {
-    /**
-     * @generated from protobuf field: google.protobuf.Duration delay = 1
-     */
-    delay?: Duration;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.HookTriggerEventUserIdleDetail
- */
-export interface HookTriggerEventUserIdleDetail {
-    /**
-     * @generated from protobuf field: google.protobuf.Duration idle_for = 1
-     */
-    idleFor?: Duration;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.HookTriggerEventChatEndedDetail
- */
-export interface HookTriggerEventChatEndedDetail {
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.HookTriggerDetail
- */
-export interface HookTriggerDetail {
-    /**
-     * @generated from protobuf oneof: detail
-     */
-    detail: {
-        oneofKind: "time";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.HookTriggerTimeDetail time = 10
-         */
-        time: HookTriggerTimeDetail;
-    } | {
-        oneofKind: "eventUserIdle";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.HookTriggerEventUserIdleDetail event_user_idle = 11
-         */
-        eventUserIdle: HookTriggerEventUserIdleDetail;
-    } | {
-        oneofKind: "eventChatEnded";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.HookTriggerEventChatEndedDetail event_chat_ended = 12
-         */
-        eventChatEnded: HookTriggerEventChatEndedDetail;
-    } | {
-        oneofKind: undefined;
-    };
-}
-/**
- * K-AGCORE-041 HookIntent minimum typed shape.
- * `intent_id` is hook identity across the admission lifecycle.
- * `trigger_family` + `trigger_detail` + `effect` + `admission_state` together
- * form the committed runtime truth projected on `runtime.agent.hook.*`.
- * Origin linkage (`conversation_anchor_id`, `originating_turn_id`,
- * `originating_stream_id`) is preserved when present but never fabricated.
- *
- * @generated from protobuf message nimi.runtime.v1.HookIntent
- */
-export interface HookIntent {
-    /**
-     * @generated from protobuf field: string intent_id = 1
-     */
-    intentId: string;
-    /**
-     * @generated from protobuf field: string agent_id = 2
-     */
-    agentId: string;
-    /**
-     * @generated from protobuf field: string conversation_anchor_id = 3
-     */
-    conversationAnchorId: string;
-    /**
-     * @generated from protobuf field: string originating_turn_id = 4
-     */
-    originatingTurnId: string;
-    /**
-     * @generated from protobuf field: string originating_stream_id = 5
-     */
-    originatingStreamId: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.HookTriggerFamily trigger_family = 6
-     */
-    triggerFamily: HookTriggerFamily;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.HookTriggerDetail trigger_detail = 7
-     */
-    triggerDetail?: HookTriggerDetail;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.HookEffect effect = 8
-     */
-    effect: HookEffect;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.HookAdmissionState admission_state = 9
-     */
-    admissionState: HookAdmissionState;
-    /**
-     * @generated from protobuf field: google.protobuf.Timestamp not_before = 10
-     */
-    notBefore?: Timestamp;
-    /**
-     * @generated from protobuf field: google.protobuf.Timestamp expires_at = 11
-     */
-    expiresAt?: Timestamp;
-    /**
-     * @generated from protobuf field: string reason = 12
-     */
-    reason: string;
-    /**
-     * Optional manager-visible purpose, authored separately from private reason.
-     * Display-only; missing or overlong text never changes task admission.
-     *
-     * @generated from protobuf field: string public_purpose = 13
-     */
-    publicPurpose: string;
-}
-/**
- * HookExecutionOutcome projects a single admission-state transition of a
- * `HookIntent`. `reason_code` is populated only on rejected/failed states;
- * `reason` is populated only on canceled state. `observed_at` is the
- * committed transition time.
- *
- * @generated from protobuf message nimi.runtime.v1.HookExecutionOutcome
- */
-export interface HookExecutionOutcome {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.HookIntent intent = 1
-     */
-    intent?: HookIntent;
-    /**
-     * @generated from protobuf field: google.protobuf.Timestamp observed_at = 2
-     */
-    observedAt?: Timestamp;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 3
-     */
-    reasonCode: ReasonCode;
-    /**
-     * @generated from protobuf field: string message = 4
-     */
-    message: string;
-    /**
-     * @generated from protobuf field: string reason = 5
-     */
-    reason: string;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.AgentLifecycleEventDetail
- */
-export interface AgentLifecycleEventDetail {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentLifecycleStatus previous_status = 1
-     */
-    previousStatus: AgentLifecycleStatus;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentLifecycleStatus current_status = 2
-     */
-    currentStatus: AgentLifecycleStatus;
-}
-/**
- * AgentHookEventDetail projects a `runtime.agent.hook.*` event per
- * K-AGCORE-042. `family` is the first-class runtime-owned discriminator
- * (mirror of `intent.admission_state`) and maps 1:1 to the mounted public
- * seam family name (`runtime.agent.hook.intent_proposed` / `pending` /
- * `rejected` / `running` / `completed` / `failed` / `canceled` /
- * `rescheduled`). Consumers MUST read `family` to dispatch; reading
- * `intent.admission_state` alone is admitted but treated as an internal
- * consistency check, not as the discriminator.
- *
- * @generated from protobuf message nimi.runtime.v1.AgentHookEventDetail
- */
-export interface AgentHookEventDetail {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.HookAdmissionState family = 1
-     */
-    family: HookAdmissionState;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.HookIntent intent = 2
-     */
-    intent?: HookIntent;
-    /**
-     * @generated from protobuf field: google.protobuf.Timestamp observed_at = 3
-     */
-    observedAt?: Timestamp;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 4
-     */
-    reasonCode: ReasonCode;
-    /**
-     * @generated from protobuf field: string message = 5
-     */
-    message: string;
-    /**
-     * @generated from protobuf field: string reason = 6
-     */
-    reason: string;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.AgentBudgetEventDetail
- */
-export interface AgentBudgetEventDetail {
-    /**
-     * @generated from protobuf field: bool budget_exhausted = 1
-     */
-    budgetExhausted: boolean;
-    /**
-     * @generated from protobuf field: int64 remaining_tokens = 2
-     */
-    remainingTokens: string;
-    /**
-     * @generated from protobuf field: google.protobuf.Timestamp window_started_at = 3
-     */
-    windowStartedAt?: Timestamp;
-}
-/**
- * K-AGCORE-037 PostureProjection is the canonical schema alias for
- * runtime.agent.state.posture_changed.detail.current_posture. Only the
- * narrow read-only projection admitted through K-AGCORE-037 may cross the
- * public RuntimeAgentService surface; runtime-private posture truth (truth
- * basis ids, transition reason, posture class) is not exposed here.
- *
- * @generated from protobuf message nimi.runtime.v1.AgentPostureProjection
- */
-export interface AgentPostureProjection {
-    /**
-     * @generated from protobuf field: string action_family = 1
-     */
-    actionFamily: string;
-    /**
-     * @generated from protobuf field: string interrupt_mode = 2
-     */
-    interruptMode: string;
-}
-/**
- * AgentStateEventDetail projects runtime.agent.state.* events per
- * K-AGCORE-037 / state_envelope. `agent_id` is REQUIRED at the AgentEvent
- * envelope level; origin linkage (`conversation_anchor_id` /
- * `originating_turn_id` / `originating_stream_id`) is OPTIONAL and is carried
- * ONLY when the state projection is traceable to a specific continuity
- * branch. Runtime MUST NOT fabricate origin linkage for no-origin state
- * transitions (admin posture change, lifecycle-driven state, etc.).
- *
- * @generated from protobuf message nimi.runtime.v1.AgentStateEventDetail
- */
-export interface AgentStateEventDetail {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentStateEventFamily family = 1
-     */
-    family: AgentStateEventFamily;
-    /**
-     * Optional origin linkage (state_envelope.optional_origin_fields).
-     *
-     * @generated from protobuf field: string conversation_anchor_id = 2
-     */
-    conversationAnchorId: string;
-    /**
-     * @generated from protobuf field: string originating_turn_id = 3
-     */
-    originatingTurnId: string;
-    /**
-     * @generated from protobuf field: string originating_stream_id = 4
-     */
-    originatingStreamId: string;
-    /**
-     * Family-specific payload fields. Exactly one family's block is populated
-     * per event; discriminator is `family`.
-     *
-     * @generated from protobuf field: string current_status_text = 10
-     */
-    currentStatusText: string;
-    /**
-     * @generated from protobuf field: string previous_status_text = 11
-     */
-    previousStatusText: string;
-    /**
-     * @generated from protobuf field: bool has_previous_status_text = 12
-     */
-    hasPreviousStatusText: boolean;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentExecutionState current_execution_state = 20
-     */
-    currentExecutionState: AgentExecutionState;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentExecutionState previous_execution_state = 21
-     */
-    previousExecutionState: AgentExecutionState;
-    /**
-     * @generated from protobuf field: string current_emotion = 30
-     */
-    currentEmotion: string;
-    /**
-     * @generated from protobuf field: string previous_emotion = 31
-     */
-    previousEmotion: string;
-    /**
-     * @generated from protobuf field: string emotion_source = 32
-     */
-    emotionSource: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentPostureProjection current_posture = 40
-     */
-    currentPosture?: AgentPostureProjection;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentPostureProjection previous_posture = 41
-     */
-    previousPosture?: AgentPostureProjection;
-}
-/**
  * AgentProactiveEventDetail projects runtime.agent.proactive.* per K-AGCORE-143; required audit/origin fields must not be fabricated.
  *
  * @generated from protobuf message nimi.runtime.v1.AgentProactiveEventDetail
@@ -885,81 +568,6 @@ export interface AgentProactiveInterruptibilityProjection {
      * @generated from protobuf field: repeated string unsupported_fields = 12
      */
     unsupportedFields: string[];
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.AgentEvent
- */
-export interface AgentEvent {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AgentEventType event_type = 1
-     */
-    eventType: AgentEventType;
-    /**
-     * @generated from protobuf field: uint64 sequence = 2
-     */
-    sequence: string;
-    /**
-     * @generated from protobuf field: string agent_id = 3
-     */
-    agentId: string;
-    /**
-     * @generated from protobuf field: google.protobuf.Timestamp timestamp = 4
-     */
-    timestamp?: Timestamp;
-    /**
-     * @generated from protobuf field: string local_agent_ref = 20
-     */
-    localAgentRef: string;
-    /**
-     * @generated from protobuf field: string owner_user_id = 21
-     */
-    ownerUserId: string;
-    /**
-     * @generated from protobuf field: string runtime_source_ref = 22
-     */
-    runtimeSourceRef: string;
-    /**
-     * @generated from protobuf oneof: detail
-     */
-    detail: {
-        oneofKind: "lifecycle";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.AgentLifecycleEventDetail lifecycle = 10
-         */
-        lifecycle: AgentLifecycleEventDetail;
-    } | {
-        oneofKind: "hook";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.AgentHookEventDetail hook = 11
-         */
-        hook: AgentHookEventDetail;
-    } | {
-        oneofKind: "budget";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.AgentBudgetEventDetail budget = 13
-         */
-        budget: AgentBudgetEventDetail;
-    } | {
-        oneofKind: "state";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.AgentStateEventDetail state = 15
-         */
-        state: AgentStateEventDetail;
-    } | {
-        oneofKind: "presentation";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.AgentPresentationEventDetail presentation = 16
-         */
-        presentation: AgentPresentationEventDetail;
-    } | {
-        oneofKind: "proactive";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.AgentProactiveEventDetail proactive = 18
-         */
-        proactive: AgentProactiveEventDetail;
-    } | {
-        oneofKind: undefined;
-    };
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.TerminateAgentRequest
@@ -1249,11 +857,11 @@ export interface SetAgentPresentationProfileResponse {
  */
 export interface GetAgentPresentationAssetRequest {
     /**
-     * @generated from protobuf field: string asset_ref = 3
+     * @generated from protobuf field: string asset_ref = 1
      */
     assetRef: string;
     /**
-     * @generated from protobuf field: string agent_handle = 4
+     * @generated from protobuf field: string agent_handle = 2
      */
     agentHandle: string;
 }
@@ -1677,9 +1285,9 @@ export interface LocalAppAgentIntroduction {
      */
     voiceSampleUrl?: string;
     /**
-     * @generated from protobuf field: optional double voice_sample_duration_sec = 7
+     * @generated from protobuf field: optional double voice_sample_duration_seconds = 7
      */
-    voiceSampleDurationSec?: number;
+    voiceSampleDurationSeconds?: number;
     /**
      * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppAgentIntroductionTopic question_topics = 8
      */
@@ -2014,15 +1622,15 @@ export interface SendLocalAppConversationTurnRequest {
      */
     requestId: string;
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppConversationInputPart parts = 5
+     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppConversationInputPart parts = 4
      */
     parts: LocalAppConversationInputPart[];
     /**
-     * @generated from protobuf field: optional string retry_of_turn_id = 7
+     * @generated from protobuf field: optional string retry_of_turn_id = 5
      */
     retryOfTurnId?: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationQuoteIntent quote = 9
+     * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationQuoteIntent quote = 6
      */
     quote?: LocalAppConversationQuoteIntent;
 }
@@ -2403,22 +2011,22 @@ export interface LocalAppConversationMessage {
      */
     role: LocalAppConversationMessageRole;
     /**
-     * @generated from protobuf field: string message_id = 4
+     * @generated from protobuf field: string message_id = 3
      */
     messageId: string;
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppConversationMessagePart parts = 5
+     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppConversationMessagePart parts = 4
      */
     parts: LocalAppConversationMessagePart[];
     /**
      * Only a saved assistant text prefix may be partial. User input admission
      * and complete replies are separate durable facts.
      *
-     * @generated from protobuf field: bool partial = 6
+     * @generated from protobuf field: bool partial = 5
      */
     partial: boolean;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationQuote quote = 7
+     * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationQuote quote = 6
      */
     quote?: LocalAppConversationQuote;
 }
@@ -2622,21 +2230,21 @@ export interface LocalAppConversationFollowUp {
  */
 export interface LocalAppConversationState {
     /**
-     * @generated from protobuf field: bool free_contact_enabled = 6
-     */
-    freeContactEnabled: boolean;
-    /**
-     * @generated from protobuf field: uint32 max_follow_up_turns = 3
+     * @generated from protobuf field: uint32 max_follow_up_turns = 1
      */
     maxFollowUpTurns: number;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationFollowUp pending_follow_up = 4
+     * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationFollowUp pending_follow_up = 2
      */
     pendingFollowUp?: LocalAppConversationFollowUp;
     /**
-     * @generated from protobuf field: optional string text_turn_id = 5
+     * @generated from protobuf field: optional string text_turn_id = 3
      */
     textTurnId?: string;
+    /**
+     * @generated from protobuf field: bool free_contact_enabled = 4
+     */
+    freeContactEnabled: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.CancelLocalAppConversationFollowUpRequest
@@ -2677,31 +2285,31 @@ export interface LocalAppConversationSnapshot {
      */
     conversationAnchorId: string;
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppConversationMessage messages = 3
+     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppConversationMessage messages = 2
      */
     messages: LocalAppConversationMessage[];
     /**
-     * @generated from protobuf field: bool truncated_before = 4
+     * @generated from protobuf field: bool truncated_before = 3
      */
     truncatedBefore: boolean;
     /**
-     * @generated from protobuf field: uint64 through_sequence = 5
+     * @generated from protobuf field: uint64 through_sequence = 4
      */
     throughSequence: string;
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppConversationTurn turns = 6
+     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppConversationTurn turns = 5
      */
     turns: LocalAppConversationTurn[];
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppConversationAction actions = 7
+     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppConversationAction actions = 6
      */
     actions: LocalAppConversationAction[];
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppConversationVoice voices = 8
+     * @generated from protobuf field: repeated nimi.runtime.v1.LocalAppConversationVoice voices = 7
      */
     voices: LocalAppConversationVoice[];
     /**
-     * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationState state = 9
+     * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationState state = 8
      */
     state?: LocalAppConversationState;
 }
@@ -2723,11 +2331,11 @@ export interface LocalAppConversationTurnAccepted {
      */
     turnId: string;
     /**
-     * @generated from protobuf field: optional string request_id = 3
+     * @generated from protobuf field: optional string request_id = 2
      */
     requestId?: string;
     /**
-     * @generated from protobuf field: string origin = 4
+     * @generated from protobuf field: string origin = 3
      */
     origin: string;
 }
@@ -2771,7 +2379,7 @@ export interface LocalAppConversationReasoningStatus {
  */
 export interface LocalAppConversationMessageCommitted {
     /**
-     * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationMessage message = 4
+     * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationMessage message = 1
      */
     message?: LocalAppConversationMessage;
 }
@@ -2953,109 +2561,109 @@ export interface LocalAppConversationEvent {
     event: {
         oneofKind: "turnAccepted";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationTurnAccepted turn_accepted = 10
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationTurnAccepted turn_accepted = 3
          */
         turnAccepted: LocalAppConversationTurnAccepted;
     } | {
         oneofKind: "turnStarted";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationTurnStarted turn_started = 11
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationTurnStarted turn_started = 4
          */
         turnStarted: LocalAppConversationTurnStarted;
     } | {
         oneofKind: "messageCommitted";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationMessageCommitted message_committed = 13
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationMessageCommitted message_committed = 5
          */
         messageCommitted: LocalAppConversationMessageCommitted;
     } | {
         oneofKind: "turnCompleted";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationTurnCompleted turn_completed = 14
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationTurnCompleted turn_completed = 6
          */
         turnCompleted: LocalAppConversationTurnCompleted;
     } | {
         oneofKind: "turnFailed";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationTurnFailed turn_failed = 15
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationTurnFailed turn_failed = 7
          */
         turnFailed: LocalAppConversationTurnFailed;
     } | {
         oneofKind: "turnInterrupted";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationTurnInterrupted turn_interrupted = 16
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationTurnInterrupted turn_interrupted = 8
          */
         turnInterrupted: LocalAppConversationTurnInterrupted;
     } | {
         oneofKind: "actionPlanned";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationActionEvent action_planned = 17
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationActionEvent action_planned = 9
          */
         actionPlanned: LocalAppConversationActionEvent;
     } | {
         oneofKind: "actionStarted";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationActionEvent action_started = 18
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationActionEvent action_started = 10
          */
         actionStarted: LocalAppConversationActionEvent;
     } | {
         oneofKind: "artifactReady";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationArtifactReady artifact_ready = 19
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationArtifactReady artifact_ready = 11
          */
         artifactReady: LocalAppConversationArtifactReady;
     } | {
         oneofKind: "actionCompleted";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationActionEvent action_completed = 20
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationActionEvent action_completed = 12
          */
         actionCompleted: LocalAppConversationActionEvent;
     } | {
         oneofKind: "actionFailed";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationActionEvent action_failed = 21
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationActionEvent action_failed = 13
          */
         actionFailed: LocalAppConversationActionEvent;
     } | {
         oneofKind: "voiceReady";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationVoiceEvent voice_ready = 22
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationVoiceEvent voice_ready = 14
          */
         voiceReady: LocalAppConversationVoiceEvent;
     } | {
         oneofKind: "voiceFailed";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationVoiceEvent voice_failed = 23
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationVoiceEvent voice_failed = 15
          */
         voiceFailed: LocalAppConversationVoiceEvent;
     } | {
         oneofKind: "textDelta";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationTextDelta text_delta = 24
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationTextDelta text_delta = 16
          */
         textDelta: LocalAppConversationTextDelta;
     } | {
         oneofKind: "reasoningStatus";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationReasoningStatus reasoning_status = 25
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationReasoningStatus reasoning_status = 17
          */
         reasoningStatus: LocalAppConversationReasoningStatus;
     } | {
         oneofKind: "liveAction";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationLiveAction live_action = 26
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationLiveAction live_action = 18
          */
         liveAction: LocalAppConversationLiveAction;
     } | {
         oneofKind: "liveTool";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationLiveTool live_tool = 27
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationLiveTool live_tool = 19
          */
         liveTool: LocalAppConversationLiveTool;
     } | {
         oneofKind: "stateChanged";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationState state_changed = 28
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppConversationState state_changed = 20
          */
         stateChanged: LocalAppConversationState;
     } | {
@@ -4085,169 +3693,6 @@ export enum AgentExecutionState {
     SUSPENDED = 5
 }
 /**
- * @generated from protobuf enum nimi.runtime.v1.AgentTrackType
- */
-export enum AgentTrackType {
-    /**
-     * @generated from protobuf enum value: AGENT_TRACK_TYPE_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: AGENT_TRACK_TYPE_CHAT = 1;
-     */
-    CHAT = 1,
-    /**
-     * @generated from protobuf enum value: AGENT_TRACK_TYPE_LIFE = 2;
-     */
-    LIFE = 2
-}
-/**
- * K-AGCORE-041 HookIntent trigger family is limited to `time` and `event`.
- * Non-admitted trigger families (turn_completed, scheduled_time absolute,
- * state_condition, world_event, compound) are not part of the mounted
- * vocabulary and must not be reintroduced by implementation rename.
- *
- * @generated from protobuf enum nimi.runtime.v1.HookTriggerFamily
- */
-export enum HookTriggerFamily {
-    /**
-     * @generated from protobuf enum value: HOOK_TRIGGER_FAMILY_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: HOOK_TRIGGER_FAMILY_TIME = 1;
-     */
-    TIME = 1,
-    /**
-     * @generated from protobuf enum value: HOOK_TRIGGER_FAMILY_EVENT = 2;
-     */
-    EVENT = 2
-}
-/**
- * K-AGCORE-041 admitted effect is limited to `follow-up-turn`. Widening
- * beyond this matrix requires a later dedicated runtime rule.
- *
- * @generated from protobuf enum nimi.runtime.v1.HookEffect
- */
-export enum HookEffect {
-    /**
-     * @generated from protobuf enum value: HOOK_EFFECT_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: HOOK_EFFECT_FOLLOW_UP_TURN = 1;
-     */
-    FOLLOW_UP_TURN = 1
-}
-/**
- * K-AGCORE-041 admission states that must remain reconstructable through
- * committed runtime truth.
- *
- * @generated from protobuf enum nimi.runtime.v1.HookAdmissionState
- */
-export enum HookAdmissionState {
-    /**
-     * @generated from protobuf enum value: HOOK_ADMISSION_STATE_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: HOOK_ADMISSION_STATE_PROPOSED = 1;
-     */
-    PROPOSED = 1,
-    /**
-     * @generated from protobuf enum value: HOOK_ADMISSION_STATE_PENDING = 2;
-     */
-    PENDING = 2,
-    /**
-     * @generated from protobuf enum value: HOOK_ADMISSION_STATE_REJECTED = 3;
-     */
-    REJECTED = 3,
-    /**
-     * @generated from protobuf enum value: HOOK_ADMISSION_STATE_RUNNING = 4;
-     */
-    RUNNING = 4,
-    /**
-     * @generated from protobuf enum value: HOOK_ADMISSION_STATE_COMPLETED = 5;
-     */
-    COMPLETED = 5,
-    /**
-     * @generated from protobuf enum value: HOOK_ADMISSION_STATE_FAILED = 6;
-     */
-    FAILED = 6,
-    /**
-     * @generated from protobuf enum value: HOOK_ADMISSION_STATE_CANCELED = 7;
-     */
-    CANCELED = 7,
-    /**
-     * @generated from protobuf enum value: HOOK_ADMISSION_STATE_RESCHEDULED = 8;
-     */
-    RESCHEDULED = 8
-}
-/**
- * @generated from protobuf enum nimi.runtime.v1.AgentEventType
- */
-export enum AgentEventType {
-    /**
-     * @generated from protobuf enum value: AGENT_EVENT_TYPE_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: AGENT_EVENT_TYPE_LIFECYCLE = 1;
-     */
-    LIFECYCLE = 1,
-    /**
-     * @generated from protobuf enum value: AGENT_EVENT_TYPE_HOOK = 2;
-     */
-    HOOK = 2,
-    /**
-     * @generated from protobuf enum value: AGENT_EVENT_TYPE_BUDGET = 4;
-     */
-    BUDGET = 4,
-    /**
-     * @generated from protobuf enum value: AGENT_EVENT_TYPE_STATE = 6;
-     */
-    STATE = 6,
-    /**
-     * @generated from protobuf enum value: AGENT_EVENT_TYPE_PRESENTATION = 7;
-     */
-    PRESENTATION = 7,
-    /**
-     * @generated from protobuf enum value: AGENT_EVENT_TYPE_PROACTIVE = 9;
-     */
-    PROACTIVE = 9
-}
-/**
- * K-AGCORE-037 AgentStateEventFamily discriminates runtime.agent.state.* event
- * families. Mapping is 1:1 to the mounted public family names
- * (runtime.agent.state.{status_text_changed|execution_state_changed|
- * emotion_changed|posture_changed}). Consumers MUST dispatch on `family`;
- * reading payload fields alone is not a substitute for the discriminator.
- *
- * @generated from protobuf enum nimi.runtime.v1.AgentStateEventFamily
- */
-export enum AgentStateEventFamily {
-    /**
-     * @generated from protobuf enum value: AGENT_STATE_EVENT_FAMILY_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: AGENT_STATE_EVENT_FAMILY_STATUS_TEXT_CHANGED = 1;
-     */
-    STATUS_TEXT_CHANGED = 1,
-    /**
-     * @generated from protobuf enum value: AGENT_STATE_EVENT_FAMILY_EXECUTION_STATE_CHANGED = 2;
-     */
-    EXECUTION_STATE_CHANGED = 2,
-    /**
-     * @generated from protobuf enum value: AGENT_STATE_EVENT_FAMILY_EMOTION_CHANGED = 3;
-     */
-    EMOTION_CHANGED = 3,
-    /**
-     * @generated from protobuf enum value: AGENT_STATE_EVENT_FAMILY_POSTURE_CHANGED = 4;
-     */
-    POSTURE_CHANGED = 4
-}
-/**
  * K-AGCORE-143 AgentProactiveEventFamily discriminates
  * runtime.agent.proactive.* event families. The family maps 1:1 to
  * runtime.agent.proactive.{suggested|delivered|suppressed}.
@@ -4802,23 +4247,23 @@ class AgentAutonomyConfig$Type extends MessageType<AgentAutonomyConfig> {
     constructor() {
         super("nimi.runtime.v1.AgentAutonomyConfig", [
             { no: 1, name: "daily_token_budget", kind: "scalar", T: 3 /*ScalarType.INT64*/ },
-            { no: 9, name: "max_background_output_tokens", kind: "scalar", T: 3 /*ScalarType.INT64*/ },
-            { no: 11, name: "min_planning_interval", kind: "message", T: () => Duration },
-            { no: 4, name: "suspend_until", kind: "message", T: () => Timestamp },
-            { no: 5, name: "mode", kind: "enum", T: () => ["nimi.runtime.v1.AgentAutonomyMode", AgentAutonomyMode, "AGENT_AUTONOMY_MODE_"] },
-            { no: 6, name: "free_contact_enabled", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 7, name: "quiet_hours", kind: "message", T: () => AgentContactQuietHours },
-            { no: 8, name: "max_free_contacts_per_day", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 10, name: "extensions", kind: "message", T: () => Struct }
+            { no: 2, name: "suspend_until", kind: "message", T: () => Timestamp },
+            { no: 3, name: "mode", kind: "enum", T: () => ["nimi.runtime.v1.AgentAutonomyMode", AgentAutonomyMode, "AGENT_AUTONOMY_MODE_"] },
+            { no: 4, name: "free_contact_enabled", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 5, name: "quiet_hours", kind: "message", T: () => AgentContactQuietHours },
+            { no: 6, name: "max_free_contacts_per_day", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 7, name: "max_background_output_tokens", kind: "scalar", T: 3 /*ScalarType.INT64*/ },
+            { no: 8, name: "extensions", kind: "message", T: () => Struct },
+            { no: 9, name: "min_planning_interval", kind: "message", T: () => Duration }
         ]);
     }
     create(value?: PartialMessage<AgentAutonomyConfig>): AgentAutonomyConfig {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.dailyTokenBudget = "0";
-        message.maxBackgroundOutputTokens = "0";
         message.mode = 0;
         message.freeContactEnabled = false;
         message.maxFreeContactsPerDay = 0;
+        message.maxBackgroundOutputTokens = "0";
         if (value !== undefined)
             reflectionMergePartial<AgentAutonomyConfig>(this, message, value);
         return message;
@@ -4831,29 +4276,29 @@ class AgentAutonomyConfig$Type extends MessageType<AgentAutonomyConfig> {
                 case /* int64 daily_token_budget */ 1:
                     message.dailyTokenBudget = reader.int64().toString();
                     break;
-                case /* int64 max_background_output_tokens */ 9:
-                    message.maxBackgroundOutputTokens = reader.int64().toString();
-                    break;
-                case /* google.protobuf.Duration min_planning_interval */ 11:
-                    message.minPlanningInterval = Duration.internalBinaryRead(reader, reader.uint32(), options, message.minPlanningInterval);
-                    break;
-                case /* google.protobuf.Timestamp suspend_until */ 4:
+                case /* google.protobuf.Timestamp suspend_until */ 2:
                     message.suspendUntil = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.suspendUntil);
                     break;
-                case /* nimi.runtime.v1.AgentAutonomyMode mode */ 5:
+                case /* nimi.runtime.v1.AgentAutonomyMode mode */ 3:
                     message.mode = reader.int32();
                     break;
-                case /* bool free_contact_enabled */ 6:
+                case /* bool free_contact_enabled */ 4:
                     message.freeContactEnabled = reader.bool();
                     break;
-                case /* nimi.runtime.v1.AgentContactQuietHours quiet_hours */ 7:
+                case /* nimi.runtime.v1.AgentContactQuietHours quiet_hours */ 5:
                     message.quietHours = AgentContactQuietHours.internalBinaryRead(reader, reader.uint32(), options, message.quietHours);
                     break;
-                case /* uint32 max_free_contacts_per_day */ 8:
+                case /* uint32 max_free_contacts_per_day */ 6:
                     message.maxFreeContactsPerDay = reader.uint32();
                     break;
-                case /* google.protobuf.Struct extensions */ 10:
+                case /* int64 max_background_output_tokens */ 7:
+                    message.maxBackgroundOutputTokens = reader.int64().toString();
+                    break;
+                case /* google.protobuf.Struct extensions */ 8:
                     message.extensions = Struct.internalBinaryRead(reader, reader.uint32(), options, message.extensions);
+                    break;
+                case /* google.protobuf.Duration min_planning_interval */ 9:
+                    message.minPlanningInterval = Duration.internalBinaryRead(reader, reader.uint32(), options, message.minPlanningInterval);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -4870,30 +4315,30 @@ class AgentAutonomyConfig$Type extends MessageType<AgentAutonomyConfig> {
         /* int64 daily_token_budget = 1; */
         if (message.dailyTokenBudget !== "0")
             writer.tag(1, WireType.Varint).int64(message.dailyTokenBudget);
-        /* google.protobuf.Timestamp suspend_until = 4; */
+        /* google.protobuf.Timestamp suspend_until = 2; */
         if (message.suspendUntil)
-            Timestamp.internalBinaryWrite(message.suspendUntil, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AgentAutonomyMode mode = 5; */
+            Timestamp.internalBinaryWrite(message.suspendUntil, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AgentAutonomyMode mode = 3; */
         if (message.mode !== 0)
-            writer.tag(5, WireType.Varint).int32(message.mode);
-        /* bool free_contact_enabled = 6; */
+            writer.tag(3, WireType.Varint).int32(message.mode);
+        /* bool free_contact_enabled = 4; */
         if (message.freeContactEnabled !== false)
-            writer.tag(6, WireType.Varint).bool(message.freeContactEnabled);
-        /* nimi.runtime.v1.AgentContactQuietHours quiet_hours = 7; */
+            writer.tag(4, WireType.Varint).bool(message.freeContactEnabled);
+        /* nimi.runtime.v1.AgentContactQuietHours quiet_hours = 5; */
         if (message.quietHours)
-            AgentContactQuietHours.internalBinaryWrite(message.quietHours, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
-        /* uint32 max_free_contacts_per_day = 8; */
+            AgentContactQuietHours.internalBinaryWrite(message.quietHours, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* uint32 max_free_contacts_per_day = 6; */
         if (message.maxFreeContactsPerDay !== 0)
-            writer.tag(8, WireType.Varint).uint32(message.maxFreeContactsPerDay);
-        /* int64 max_background_output_tokens = 9; */
+            writer.tag(6, WireType.Varint).uint32(message.maxFreeContactsPerDay);
+        /* int64 max_background_output_tokens = 7; */
         if (message.maxBackgroundOutputTokens !== "0")
-            writer.tag(9, WireType.Varint).int64(message.maxBackgroundOutputTokens);
-        /* google.protobuf.Struct extensions = 10; */
+            writer.tag(7, WireType.Varint).int64(message.maxBackgroundOutputTokens);
+        /* google.protobuf.Struct extensions = 8; */
         if (message.extensions)
-            Struct.internalBinaryWrite(message.extensions, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Duration min_planning_interval = 11; */
+            Struct.internalBinaryWrite(message.extensions, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
+        /* google.protobuf.Duration min_planning_interval = 9; */
         if (message.minPlanningInterval)
-            Duration.internalBinaryWrite(message.minPlanningInterval, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
+            Duration.internalBinaryWrite(message.minPlanningInterval, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -5009,11 +4454,11 @@ class LocalAgentRecord$Type extends MessageType<LocalAgentRecord> {
             { no: 7, name: "updated_at", kind: "message", T: () => Timestamp },
             { no: 8, name: "presentation_profile", kind: "message", T: () => AgentPresentationProfile },
             { no: 9, name: "presentation_profile_revision", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
-            { no: 21, name: "owner_user_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 22, name: "runtime_source_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 23, name: "source_context_status", kind: "message", T: () => LocalAgentSourceContextStatus },
-            { no: 24, name: "previous_presentation_profile", kind: "message", T: () => AgentPresentationProfile },
-            { no: 25, name: "resource_pack_selection", kind: "message", T: () => AgentResourcePackSelection }
+            { no: 10, name: "owner_user_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 11, name: "runtime_source_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 12, name: "source_context_status", kind: "message", T: () => LocalAgentSourceContextStatus },
+            { no: 13, name: "previous_presentation_profile", kind: "message", T: () => AgentPresentationProfile },
+            { no: 14, name: "resource_pack_selection", kind: "message", T: () => AgentResourcePackSelection }
         ]);
     }
     create(value?: PartialMessage<LocalAgentRecord>): LocalAgentRecord {
@@ -5060,19 +4505,19 @@ class LocalAgentRecord$Type extends MessageType<LocalAgentRecord> {
                 case /* uint64 presentation_profile_revision */ 9:
                     message.presentationProfileRevision = reader.uint64().toString();
                     break;
-                case /* string owner_user_id */ 21:
+                case /* string owner_user_id */ 10:
                     message.ownerUserId = reader.string();
                     break;
-                case /* string runtime_source_ref */ 22:
+                case /* string runtime_source_ref */ 11:
                     message.runtimeSourceRef = reader.string();
                     break;
-                case /* nimi.runtime.v1.LocalAgentSourceContextStatus source_context_status */ 23:
+                case /* nimi.runtime.v1.LocalAgentSourceContextStatus source_context_status */ 12:
                     message.sourceContextStatus = LocalAgentSourceContextStatus.internalBinaryRead(reader, reader.uint32(), options, message.sourceContextStatus);
                     break;
-                case /* nimi.runtime.v1.AgentPresentationProfile previous_presentation_profile */ 24:
+                case /* nimi.runtime.v1.AgentPresentationProfile previous_presentation_profile */ 13:
                     message.previousPresentationProfile = AgentPresentationProfile.internalBinaryRead(reader, reader.uint32(), options, message.previousPresentationProfile);
                     break;
-                case /* nimi.runtime.v1.AgentResourcePackSelection resource_pack_selection */ 25:
+                case /* nimi.runtime.v1.AgentResourcePackSelection resource_pack_selection */ 14:
                     message.resourcePackSelection = AgentResourcePackSelection.internalBinaryRead(reader, reader.uint32(), options, message.resourcePackSelection);
                     break;
                 default:
@@ -5114,21 +4559,21 @@ class LocalAgentRecord$Type extends MessageType<LocalAgentRecord> {
         /* uint64 presentation_profile_revision = 9; */
         if (message.presentationProfileRevision !== "0")
             writer.tag(9, WireType.Varint).uint64(message.presentationProfileRevision);
-        /* string owner_user_id = 21; */
+        /* string owner_user_id = 10; */
         if (message.ownerUserId !== "")
-            writer.tag(21, WireType.LengthDelimited).string(message.ownerUserId);
-        /* string runtime_source_ref = 22; */
+            writer.tag(10, WireType.LengthDelimited).string(message.ownerUserId);
+        /* string runtime_source_ref = 11; */
         if (message.runtimeSourceRef !== "")
-            writer.tag(22, WireType.LengthDelimited).string(message.runtimeSourceRef);
-        /* nimi.runtime.v1.LocalAgentSourceContextStatus source_context_status = 23; */
+            writer.tag(11, WireType.LengthDelimited).string(message.runtimeSourceRef);
+        /* nimi.runtime.v1.LocalAgentSourceContextStatus source_context_status = 12; */
         if (message.sourceContextStatus)
-            LocalAgentSourceContextStatus.internalBinaryWrite(message.sourceContextStatus, writer.tag(23, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AgentPresentationProfile previous_presentation_profile = 24; */
+            LocalAgentSourceContextStatus.internalBinaryWrite(message.sourceContextStatus, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AgentPresentationProfile previous_presentation_profile = 13; */
         if (message.previousPresentationProfile)
-            AgentPresentationProfile.internalBinaryWrite(message.previousPresentationProfile, writer.tag(24, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AgentResourcePackSelection resource_pack_selection = 25; */
+            AgentPresentationProfile.internalBinaryWrite(message.previousPresentationProfile, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AgentResourcePackSelection resource_pack_selection = 14; */
         if (message.resourcePackSelection)
-            AgentResourcePackSelection.internalBinaryWrite(message.resourcePackSelection, writer.tag(25, WireType.LengthDelimited).fork(), options).join();
+            AgentResourcePackSelection.internalBinaryWrite(message.resourcePackSelection, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -5686,829 +5131,6 @@ class AgentStateMutation$Type extends MessageType<AgentStateMutation> {
  */
 export const AgentStateMutation = new AgentStateMutation$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class HookTriggerTimeDetail$Type extends MessageType<HookTriggerTimeDetail> {
-    constructor() {
-        super("nimi.runtime.v1.HookTriggerTimeDetail", [
-            { no: 1, name: "delay", kind: "message", T: () => Duration }
-        ]);
-    }
-    create(value?: PartialMessage<HookTriggerTimeDetail>): HookTriggerTimeDetail {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        if (value !== undefined)
-            reflectionMergePartial<HookTriggerTimeDetail>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: HookTriggerTimeDetail): HookTriggerTimeDetail {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* google.protobuf.Duration delay */ 1:
-                    message.delay = Duration.internalBinaryRead(reader, reader.uint32(), options, message.delay);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: HookTriggerTimeDetail, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* google.protobuf.Duration delay = 1; */
-        if (message.delay)
-            Duration.internalBinaryWrite(message.delay, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.HookTriggerTimeDetail
- */
-export const HookTriggerTimeDetail = new HookTriggerTimeDetail$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class HookTriggerEventUserIdleDetail$Type extends MessageType<HookTriggerEventUserIdleDetail> {
-    constructor() {
-        super("nimi.runtime.v1.HookTriggerEventUserIdleDetail", [
-            { no: 1, name: "idle_for", kind: "message", T: () => Duration }
-        ]);
-    }
-    create(value?: PartialMessage<HookTriggerEventUserIdleDetail>): HookTriggerEventUserIdleDetail {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        if (value !== undefined)
-            reflectionMergePartial<HookTriggerEventUserIdleDetail>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: HookTriggerEventUserIdleDetail): HookTriggerEventUserIdleDetail {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* google.protobuf.Duration idle_for */ 1:
-                    message.idleFor = Duration.internalBinaryRead(reader, reader.uint32(), options, message.idleFor);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: HookTriggerEventUserIdleDetail, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* google.protobuf.Duration idle_for = 1; */
-        if (message.idleFor)
-            Duration.internalBinaryWrite(message.idleFor, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.HookTriggerEventUserIdleDetail
- */
-export const HookTriggerEventUserIdleDetail = new HookTriggerEventUserIdleDetail$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class HookTriggerEventChatEndedDetail$Type extends MessageType<HookTriggerEventChatEndedDetail> {
-    constructor() {
-        super("nimi.runtime.v1.HookTriggerEventChatEndedDetail", []);
-    }
-    create(value?: PartialMessage<HookTriggerEventChatEndedDetail>): HookTriggerEventChatEndedDetail {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        if (value !== undefined)
-            reflectionMergePartial<HookTriggerEventChatEndedDetail>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: HookTriggerEventChatEndedDetail): HookTriggerEventChatEndedDetail {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: HookTriggerEventChatEndedDetail, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.HookTriggerEventChatEndedDetail
- */
-export const HookTriggerEventChatEndedDetail = new HookTriggerEventChatEndedDetail$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class HookTriggerDetail$Type extends MessageType<HookTriggerDetail> {
-    constructor() {
-        super("nimi.runtime.v1.HookTriggerDetail", [
-            { no: 10, name: "time", kind: "message", oneof: "detail", T: () => HookTriggerTimeDetail },
-            { no: 11, name: "event_user_idle", kind: "message", oneof: "detail", T: () => HookTriggerEventUserIdleDetail },
-            { no: 12, name: "event_chat_ended", kind: "message", oneof: "detail", T: () => HookTriggerEventChatEndedDetail }
-        ]);
-    }
-    create(value?: PartialMessage<HookTriggerDetail>): HookTriggerDetail {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.detail = { oneofKind: undefined };
-        if (value !== undefined)
-            reflectionMergePartial<HookTriggerDetail>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: HookTriggerDetail): HookTriggerDetail {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.HookTriggerTimeDetail time */ 10:
-                    message.detail = {
-                        oneofKind: "time",
-                        time: HookTriggerTimeDetail.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).time)
-                    };
-                    break;
-                case /* nimi.runtime.v1.HookTriggerEventUserIdleDetail event_user_idle */ 11:
-                    message.detail = {
-                        oneofKind: "eventUserIdle",
-                        eventUserIdle: HookTriggerEventUserIdleDetail.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).eventUserIdle)
-                    };
-                    break;
-                case /* nimi.runtime.v1.HookTriggerEventChatEndedDetail event_chat_ended */ 12:
-                    message.detail = {
-                        oneofKind: "eventChatEnded",
-                        eventChatEnded: HookTriggerEventChatEndedDetail.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).eventChatEnded)
-                    };
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: HookTriggerDetail, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.HookTriggerTimeDetail time = 10; */
-        if (message.detail.oneofKind === "time")
-            HookTriggerTimeDetail.internalBinaryWrite(message.detail.time, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.HookTriggerEventUserIdleDetail event_user_idle = 11; */
-        if (message.detail.oneofKind === "eventUserIdle")
-            HookTriggerEventUserIdleDetail.internalBinaryWrite(message.detail.eventUserIdle, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.HookTriggerEventChatEndedDetail event_chat_ended = 12; */
-        if (message.detail.oneofKind === "eventChatEnded")
-            HookTriggerEventChatEndedDetail.internalBinaryWrite(message.detail.eventChatEnded, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.HookTriggerDetail
- */
-export const HookTriggerDetail = new HookTriggerDetail$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class HookIntent$Type extends MessageType<HookIntent> {
-    constructor() {
-        super("nimi.runtime.v1.HookIntent", [
-            { no: 1, name: "intent_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "agent_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "conversation_anchor_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "originating_turn_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "originating_stream_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "trigger_family", kind: "enum", T: () => ["nimi.runtime.v1.HookTriggerFamily", HookTriggerFamily, "HOOK_TRIGGER_FAMILY_"] },
-            { no: 7, name: "trigger_detail", kind: "message", T: () => HookTriggerDetail },
-            { no: 8, name: "effect", kind: "enum", T: () => ["nimi.runtime.v1.HookEffect", HookEffect, "HOOK_EFFECT_"] },
-            { no: 9, name: "admission_state", kind: "enum", T: () => ["nimi.runtime.v1.HookAdmissionState", HookAdmissionState, "HOOK_ADMISSION_STATE_"] },
-            { no: 10, name: "not_before", kind: "message", T: () => Timestamp },
-            { no: 11, name: "expires_at", kind: "message", T: () => Timestamp },
-            { no: 12, name: "reason", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 13, name: "public_purpose", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<HookIntent>): HookIntent {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.intentId = "";
-        message.agentId = "";
-        message.conversationAnchorId = "";
-        message.originatingTurnId = "";
-        message.originatingStreamId = "";
-        message.triggerFamily = 0;
-        message.effect = 0;
-        message.admissionState = 0;
-        message.reason = "";
-        message.publicPurpose = "";
-        if (value !== undefined)
-            reflectionMergePartial<HookIntent>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: HookIntent): HookIntent {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string intent_id */ 1:
-                    message.intentId = reader.string();
-                    break;
-                case /* string agent_id */ 2:
-                    message.agentId = reader.string();
-                    break;
-                case /* string conversation_anchor_id */ 3:
-                    message.conversationAnchorId = reader.string();
-                    break;
-                case /* string originating_turn_id */ 4:
-                    message.originatingTurnId = reader.string();
-                    break;
-                case /* string originating_stream_id */ 5:
-                    message.originatingStreamId = reader.string();
-                    break;
-                case /* nimi.runtime.v1.HookTriggerFamily trigger_family */ 6:
-                    message.triggerFamily = reader.int32();
-                    break;
-                case /* nimi.runtime.v1.HookTriggerDetail trigger_detail */ 7:
-                    message.triggerDetail = HookTriggerDetail.internalBinaryRead(reader, reader.uint32(), options, message.triggerDetail);
-                    break;
-                case /* nimi.runtime.v1.HookEffect effect */ 8:
-                    message.effect = reader.int32();
-                    break;
-                case /* nimi.runtime.v1.HookAdmissionState admission_state */ 9:
-                    message.admissionState = reader.int32();
-                    break;
-                case /* google.protobuf.Timestamp not_before */ 10:
-                    message.notBefore = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.notBefore);
-                    break;
-                case /* google.protobuf.Timestamp expires_at */ 11:
-                    message.expiresAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.expiresAt);
-                    break;
-                case /* string reason */ 12:
-                    message.reason = reader.string();
-                    break;
-                case /* string public_purpose */ 13:
-                    message.publicPurpose = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: HookIntent, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string intent_id = 1; */
-        if (message.intentId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.intentId);
-        /* string agent_id = 2; */
-        if (message.agentId !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.agentId);
-        /* string conversation_anchor_id = 3; */
-        if (message.conversationAnchorId !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.conversationAnchorId);
-        /* string originating_turn_id = 4; */
-        if (message.originatingTurnId !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.originatingTurnId);
-        /* string originating_stream_id = 5; */
-        if (message.originatingStreamId !== "")
-            writer.tag(5, WireType.LengthDelimited).string(message.originatingStreamId);
-        /* nimi.runtime.v1.HookTriggerFamily trigger_family = 6; */
-        if (message.triggerFamily !== 0)
-            writer.tag(6, WireType.Varint).int32(message.triggerFamily);
-        /* nimi.runtime.v1.HookTriggerDetail trigger_detail = 7; */
-        if (message.triggerDetail)
-            HookTriggerDetail.internalBinaryWrite(message.triggerDetail, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.HookEffect effect = 8; */
-        if (message.effect !== 0)
-            writer.tag(8, WireType.Varint).int32(message.effect);
-        /* nimi.runtime.v1.HookAdmissionState admission_state = 9; */
-        if (message.admissionState !== 0)
-            writer.tag(9, WireType.Varint).int32(message.admissionState);
-        /* google.protobuf.Timestamp not_before = 10; */
-        if (message.notBefore)
-            Timestamp.internalBinaryWrite(message.notBefore, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Timestamp expires_at = 11; */
-        if (message.expiresAt)
-            Timestamp.internalBinaryWrite(message.expiresAt, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* string reason = 12; */
-        if (message.reason !== "")
-            writer.tag(12, WireType.LengthDelimited).string(message.reason);
-        /* string public_purpose = 13; */
-        if (message.publicPurpose !== "")
-            writer.tag(13, WireType.LengthDelimited).string(message.publicPurpose);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.HookIntent
- */
-export const HookIntent = new HookIntent$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class HookExecutionOutcome$Type extends MessageType<HookExecutionOutcome> {
-    constructor() {
-        super("nimi.runtime.v1.HookExecutionOutcome", [
-            { no: 1, name: "intent", kind: "message", T: () => HookIntent },
-            { no: 2, name: "observed_at", kind: "message", T: () => Timestamp },
-            { no: 3, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
-            { no: 4, name: "message", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "reason", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<HookExecutionOutcome>): HookExecutionOutcome {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.reasonCode = 0;
-        message.message = "";
-        message.reason = "";
-        if (value !== undefined)
-            reflectionMergePartial<HookExecutionOutcome>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: HookExecutionOutcome): HookExecutionOutcome {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.HookIntent intent */ 1:
-                    message.intent = HookIntent.internalBinaryRead(reader, reader.uint32(), options, message.intent);
-                    break;
-                case /* google.protobuf.Timestamp observed_at */ 2:
-                    message.observedAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.observedAt);
-                    break;
-                case /* nimi.runtime.v1.ReasonCode reason_code */ 3:
-                    message.reasonCode = reader.int32();
-                    break;
-                case /* string message */ 4:
-                    message.message = reader.string();
-                    break;
-                case /* string reason */ 5:
-                    message.reason = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: HookExecutionOutcome, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.HookIntent intent = 1; */
-        if (message.intent)
-            HookIntent.internalBinaryWrite(message.intent, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Timestamp observed_at = 2; */
-        if (message.observedAt)
-            Timestamp.internalBinaryWrite(message.observedAt, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ReasonCode reason_code = 3; */
-        if (message.reasonCode !== 0)
-            writer.tag(3, WireType.Varint).int32(message.reasonCode);
-        /* string message = 4; */
-        if (message.message !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.message);
-        /* string reason = 5; */
-        if (message.reason !== "")
-            writer.tag(5, WireType.LengthDelimited).string(message.reason);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.HookExecutionOutcome
- */
-export const HookExecutionOutcome = new HookExecutionOutcome$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class AgentLifecycleEventDetail$Type extends MessageType<AgentLifecycleEventDetail> {
-    constructor() {
-        super("nimi.runtime.v1.AgentLifecycleEventDetail", [
-            { no: 1, name: "previous_status", kind: "enum", T: () => ["nimi.runtime.v1.AgentLifecycleStatus", AgentLifecycleStatus, "AGENT_LIFECYCLE_STATUS_"] },
-            { no: 2, name: "current_status", kind: "enum", T: () => ["nimi.runtime.v1.AgentLifecycleStatus", AgentLifecycleStatus, "AGENT_LIFECYCLE_STATUS_"] }
-        ]);
-    }
-    create(value?: PartialMessage<AgentLifecycleEventDetail>): AgentLifecycleEventDetail {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.previousStatus = 0;
-        message.currentStatus = 0;
-        if (value !== undefined)
-            reflectionMergePartial<AgentLifecycleEventDetail>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AgentLifecycleEventDetail): AgentLifecycleEventDetail {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.AgentLifecycleStatus previous_status */ 1:
-                    message.previousStatus = reader.int32();
-                    break;
-                case /* nimi.runtime.v1.AgentLifecycleStatus current_status */ 2:
-                    message.currentStatus = reader.int32();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: AgentLifecycleEventDetail, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.AgentLifecycleStatus previous_status = 1; */
-        if (message.previousStatus !== 0)
-            writer.tag(1, WireType.Varint).int32(message.previousStatus);
-        /* nimi.runtime.v1.AgentLifecycleStatus current_status = 2; */
-        if (message.currentStatus !== 0)
-            writer.tag(2, WireType.Varint).int32(message.currentStatus);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.AgentLifecycleEventDetail
- */
-export const AgentLifecycleEventDetail = new AgentLifecycleEventDetail$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class AgentHookEventDetail$Type extends MessageType<AgentHookEventDetail> {
-    constructor() {
-        super("nimi.runtime.v1.AgentHookEventDetail", [
-            { no: 1, name: "family", kind: "enum", T: () => ["nimi.runtime.v1.HookAdmissionState", HookAdmissionState, "HOOK_ADMISSION_STATE_"] },
-            { no: 2, name: "intent", kind: "message", T: () => HookIntent },
-            { no: 3, name: "observed_at", kind: "message", T: () => Timestamp },
-            { no: 4, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
-            { no: 5, name: "message", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "reason", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<AgentHookEventDetail>): AgentHookEventDetail {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.family = 0;
-        message.reasonCode = 0;
-        message.message = "";
-        message.reason = "";
-        if (value !== undefined)
-            reflectionMergePartial<AgentHookEventDetail>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AgentHookEventDetail): AgentHookEventDetail {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.HookAdmissionState family */ 1:
-                    message.family = reader.int32();
-                    break;
-                case /* nimi.runtime.v1.HookIntent intent */ 2:
-                    message.intent = HookIntent.internalBinaryRead(reader, reader.uint32(), options, message.intent);
-                    break;
-                case /* google.protobuf.Timestamp observed_at */ 3:
-                    message.observedAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.observedAt);
-                    break;
-                case /* nimi.runtime.v1.ReasonCode reason_code */ 4:
-                    message.reasonCode = reader.int32();
-                    break;
-                case /* string message */ 5:
-                    message.message = reader.string();
-                    break;
-                case /* string reason */ 6:
-                    message.reason = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: AgentHookEventDetail, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.HookAdmissionState family = 1; */
-        if (message.family !== 0)
-            writer.tag(1, WireType.Varint).int32(message.family);
-        /* nimi.runtime.v1.HookIntent intent = 2; */
-        if (message.intent)
-            HookIntent.internalBinaryWrite(message.intent, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Timestamp observed_at = 3; */
-        if (message.observedAt)
-            Timestamp.internalBinaryWrite(message.observedAt, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ReasonCode reason_code = 4; */
-        if (message.reasonCode !== 0)
-            writer.tag(4, WireType.Varint).int32(message.reasonCode);
-        /* string message = 5; */
-        if (message.message !== "")
-            writer.tag(5, WireType.LengthDelimited).string(message.message);
-        /* string reason = 6; */
-        if (message.reason !== "")
-            writer.tag(6, WireType.LengthDelimited).string(message.reason);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.AgentHookEventDetail
- */
-export const AgentHookEventDetail = new AgentHookEventDetail$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class AgentBudgetEventDetail$Type extends MessageType<AgentBudgetEventDetail> {
-    constructor() {
-        super("nimi.runtime.v1.AgentBudgetEventDetail", [
-            { no: 1, name: "budget_exhausted", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 2, name: "remaining_tokens", kind: "scalar", T: 3 /*ScalarType.INT64*/ },
-            { no: 3, name: "window_started_at", kind: "message", T: () => Timestamp }
-        ]);
-    }
-    create(value?: PartialMessage<AgentBudgetEventDetail>): AgentBudgetEventDetail {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.budgetExhausted = false;
-        message.remainingTokens = "0";
-        if (value !== undefined)
-            reflectionMergePartial<AgentBudgetEventDetail>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AgentBudgetEventDetail): AgentBudgetEventDetail {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* bool budget_exhausted */ 1:
-                    message.budgetExhausted = reader.bool();
-                    break;
-                case /* int64 remaining_tokens */ 2:
-                    message.remainingTokens = reader.int64().toString();
-                    break;
-                case /* google.protobuf.Timestamp window_started_at */ 3:
-                    message.windowStartedAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.windowStartedAt);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: AgentBudgetEventDetail, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* bool budget_exhausted = 1; */
-        if (message.budgetExhausted !== false)
-            writer.tag(1, WireType.Varint).bool(message.budgetExhausted);
-        /* int64 remaining_tokens = 2; */
-        if (message.remainingTokens !== "0")
-            writer.tag(2, WireType.Varint).int64(message.remainingTokens);
-        /* google.protobuf.Timestamp window_started_at = 3; */
-        if (message.windowStartedAt)
-            Timestamp.internalBinaryWrite(message.windowStartedAt, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.AgentBudgetEventDetail
- */
-export const AgentBudgetEventDetail = new AgentBudgetEventDetail$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class AgentPostureProjection$Type extends MessageType<AgentPostureProjection> {
-    constructor() {
-        super("nimi.runtime.v1.AgentPostureProjection", [
-            { no: 1, name: "action_family", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "interrupt_mode", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<AgentPostureProjection>): AgentPostureProjection {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.actionFamily = "";
-        message.interruptMode = "";
-        if (value !== undefined)
-            reflectionMergePartial<AgentPostureProjection>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AgentPostureProjection): AgentPostureProjection {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string action_family */ 1:
-                    message.actionFamily = reader.string();
-                    break;
-                case /* string interrupt_mode */ 2:
-                    message.interruptMode = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: AgentPostureProjection, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string action_family = 1; */
-        if (message.actionFamily !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.actionFamily);
-        /* string interrupt_mode = 2; */
-        if (message.interruptMode !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.interruptMode);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.AgentPostureProjection
- */
-export const AgentPostureProjection = new AgentPostureProjection$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class AgentStateEventDetail$Type extends MessageType<AgentStateEventDetail> {
-    constructor() {
-        super("nimi.runtime.v1.AgentStateEventDetail", [
-            { no: 1, name: "family", kind: "enum", T: () => ["nimi.runtime.v1.AgentStateEventFamily", AgentStateEventFamily, "AGENT_STATE_EVENT_FAMILY_"] },
-            { no: 2, name: "conversation_anchor_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "originating_turn_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "originating_stream_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 10, name: "current_status_text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 11, name: "previous_status_text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 12, name: "has_previous_status_text", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 20, name: "current_execution_state", kind: "enum", T: () => ["nimi.runtime.v1.AgentExecutionState", AgentExecutionState, "AGENT_EXECUTION_STATE_"] },
-            { no: 21, name: "previous_execution_state", kind: "enum", T: () => ["nimi.runtime.v1.AgentExecutionState", AgentExecutionState, "AGENT_EXECUTION_STATE_"] },
-            { no: 30, name: "current_emotion", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 31, name: "previous_emotion", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 32, name: "emotion_source", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 40, name: "current_posture", kind: "message", T: () => AgentPostureProjection },
-            { no: 41, name: "previous_posture", kind: "message", T: () => AgentPostureProjection }
-        ]);
-    }
-    create(value?: PartialMessage<AgentStateEventDetail>): AgentStateEventDetail {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.family = 0;
-        message.conversationAnchorId = "";
-        message.originatingTurnId = "";
-        message.originatingStreamId = "";
-        message.currentStatusText = "";
-        message.previousStatusText = "";
-        message.hasPreviousStatusText = false;
-        message.currentExecutionState = 0;
-        message.previousExecutionState = 0;
-        message.currentEmotion = "";
-        message.previousEmotion = "";
-        message.emotionSource = "";
-        if (value !== undefined)
-            reflectionMergePartial<AgentStateEventDetail>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AgentStateEventDetail): AgentStateEventDetail {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.AgentStateEventFamily family */ 1:
-                    message.family = reader.int32();
-                    break;
-                case /* string conversation_anchor_id */ 2:
-                    message.conversationAnchorId = reader.string();
-                    break;
-                case /* string originating_turn_id */ 3:
-                    message.originatingTurnId = reader.string();
-                    break;
-                case /* string originating_stream_id */ 4:
-                    message.originatingStreamId = reader.string();
-                    break;
-                case /* string current_status_text */ 10:
-                    message.currentStatusText = reader.string();
-                    break;
-                case /* string previous_status_text */ 11:
-                    message.previousStatusText = reader.string();
-                    break;
-                case /* bool has_previous_status_text */ 12:
-                    message.hasPreviousStatusText = reader.bool();
-                    break;
-                case /* nimi.runtime.v1.AgentExecutionState current_execution_state */ 20:
-                    message.currentExecutionState = reader.int32();
-                    break;
-                case /* nimi.runtime.v1.AgentExecutionState previous_execution_state */ 21:
-                    message.previousExecutionState = reader.int32();
-                    break;
-                case /* string current_emotion */ 30:
-                    message.currentEmotion = reader.string();
-                    break;
-                case /* string previous_emotion */ 31:
-                    message.previousEmotion = reader.string();
-                    break;
-                case /* string emotion_source */ 32:
-                    message.emotionSource = reader.string();
-                    break;
-                case /* nimi.runtime.v1.AgentPostureProjection current_posture */ 40:
-                    message.currentPosture = AgentPostureProjection.internalBinaryRead(reader, reader.uint32(), options, message.currentPosture);
-                    break;
-                case /* nimi.runtime.v1.AgentPostureProjection previous_posture */ 41:
-                    message.previousPosture = AgentPostureProjection.internalBinaryRead(reader, reader.uint32(), options, message.previousPosture);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: AgentStateEventDetail, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.AgentStateEventFamily family = 1; */
-        if (message.family !== 0)
-            writer.tag(1, WireType.Varint).int32(message.family);
-        /* string conversation_anchor_id = 2; */
-        if (message.conversationAnchorId !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.conversationAnchorId);
-        /* string originating_turn_id = 3; */
-        if (message.originatingTurnId !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.originatingTurnId);
-        /* string originating_stream_id = 4; */
-        if (message.originatingStreamId !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.originatingStreamId);
-        /* string current_status_text = 10; */
-        if (message.currentStatusText !== "")
-            writer.tag(10, WireType.LengthDelimited).string(message.currentStatusText);
-        /* string previous_status_text = 11; */
-        if (message.previousStatusText !== "")
-            writer.tag(11, WireType.LengthDelimited).string(message.previousStatusText);
-        /* bool has_previous_status_text = 12; */
-        if (message.hasPreviousStatusText !== false)
-            writer.tag(12, WireType.Varint).bool(message.hasPreviousStatusText);
-        /* nimi.runtime.v1.AgentExecutionState current_execution_state = 20; */
-        if (message.currentExecutionState !== 0)
-            writer.tag(20, WireType.Varint).int32(message.currentExecutionState);
-        /* nimi.runtime.v1.AgentExecutionState previous_execution_state = 21; */
-        if (message.previousExecutionState !== 0)
-            writer.tag(21, WireType.Varint).int32(message.previousExecutionState);
-        /* string current_emotion = 30; */
-        if (message.currentEmotion !== "")
-            writer.tag(30, WireType.LengthDelimited).string(message.currentEmotion);
-        /* string previous_emotion = 31; */
-        if (message.previousEmotion !== "")
-            writer.tag(31, WireType.LengthDelimited).string(message.previousEmotion);
-        /* string emotion_source = 32; */
-        if (message.emotionSource !== "")
-            writer.tag(32, WireType.LengthDelimited).string(message.emotionSource);
-        /* nimi.runtime.v1.AgentPostureProjection current_posture = 40; */
-        if (message.currentPosture)
-            AgentPostureProjection.internalBinaryWrite(message.currentPosture, writer.tag(40, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AgentPostureProjection previous_posture = 41; */
-        if (message.previousPosture)
-            AgentPostureProjection.internalBinaryWrite(message.previousPosture, writer.tag(41, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.AgentStateEventDetail
- */
-export const AgentStateEventDetail = new AgentStateEventDetail$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class AgentProactiveEventDetail$Type extends MessageType<AgentProactiveEventDetail> {
     constructor() {
         super("nimi.runtime.v1.AgentProactiveEventDetail", [
@@ -6838,161 +5460,6 @@ class AgentProactiveInterruptibilityProjection$Type extends MessageType<AgentPro
  * @generated MessageType for protobuf message nimi.runtime.v1.AgentProactiveInterruptibilityProjection
  */
 export const AgentProactiveInterruptibilityProjection = new AgentProactiveInterruptibilityProjection$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class AgentEvent$Type extends MessageType<AgentEvent> {
-    constructor() {
-        super("nimi.runtime.v1.AgentEvent", [
-            { no: 1, name: "event_type", kind: "enum", T: () => ["nimi.runtime.v1.AgentEventType", AgentEventType, "AGENT_EVENT_TYPE_"] },
-            { no: 2, name: "sequence", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
-            { no: 3, name: "agent_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "timestamp", kind: "message", T: () => Timestamp },
-            { no: 20, name: "local_agent_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 21, name: "owner_user_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 22, name: "runtime_source_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 10, name: "lifecycle", kind: "message", oneof: "detail", T: () => AgentLifecycleEventDetail },
-            { no: 11, name: "hook", kind: "message", oneof: "detail", T: () => AgentHookEventDetail },
-            { no: 13, name: "budget", kind: "message", oneof: "detail", T: () => AgentBudgetEventDetail },
-            { no: 15, name: "state", kind: "message", oneof: "detail", T: () => AgentStateEventDetail },
-            { no: 16, name: "presentation", kind: "message", oneof: "detail", T: () => AgentPresentationEventDetail },
-            { no: 18, name: "proactive", kind: "message", oneof: "detail", T: () => AgentProactiveEventDetail }
-        ]);
-    }
-    create(value?: PartialMessage<AgentEvent>): AgentEvent {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.eventType = 0;
-        message.sequence = "0";
-        message.agentId = "";
-        message.localAgentRef = "";
-        message.ownerUserId = "";
-        message.runtimeSourceRef = "";
-        message.detail = { oneofKind: undefined };
-        if (value !== undefined)
-            reflectionMergePartial<AgentEvent>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AgentEvent): AgentEvent {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.AgentEventType event_type */ 1:
-                    message.eventType = reader.int32();
-                    break;
-                case /* uint64 sequence */ 2:
-                    message.sequence = reader.uint64().toString();
-                    break;
-                case /* string agent_id */ 3:
-                    message.agentId = reader.string();
-                    break;
-                case /* google.protobuf.Timestamp timestamp */ 4:
-                    message.timestamp = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.timestamp);
-                    break;
-                case /* string local_agent_ref */ 20:
-                    message.localAgentRef = reader.string();
-                    break;
-                case /* string owner_user_id */ 21:
-                    message.ownerUserId = reader.string();
-                    break;
-                case /* string runtime_source_ref */ 22:
-                    message.runtimeSourceRef = reader.string();
-                    break;
-                case /* nimi.runtime.v1.AgentLifecycleEventDetail lifecycle */ 10:
-                    message.detail = {
-                        oneofKind: "lifecycle",
-                        lifecycle: AgentLifecycleEventDetail.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).lifecycle)
-                    };
-                    break;
-                case /* nimi.runtime.v1.AgentHookEventDetail hook */ 11:
-                    message.detail = {
-                        oneofKind: "hook",
-                        hook: AgentHookEventDetail.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).hook)
-                    };
-                    break;
-                case /* nimi.runtime.v1.AgentBudgetEventDetail budget */ 13:
-                    message.detail = {
-                        oneofKind: "budget",
-                        budget: AgentBudgetEventDetail.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).budget)
-                    };
-                    break;
-                case /* nimi.runtime.v1.AgentStateEventDetail state */ 15:
-                    message.detail = {
-                        oneofKind: "state",
-                        state: AgentStateEventDetail.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).state)
-                    };
-                    break;
-                case /* nimi.runtime.v1.AgentPresentationEventDetail presentation */ 16:
-                    message.detail = {
-                        oneofKind: "presentation",
-                        presentation: AgentPresentationEventDetail.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).presentation)
-                    };
-                    break;
-                case /* nimi.runtime.v1.AgentProactiveEventDetail proactive */ 18:
-                    message.detail = {
-                        oneofKind: "proactive",
-                        proactive: AgentProactiveEventDetail.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).proactive)
-                    };
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: AgentEvent, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.AgentEventType event_type = 1; */
-        if (message.eventType !== 0)
-            writer.tag(1, WireType.Varint).int32(message.eventType);
-        /* uint64 sequence = 2; */
-        if (message.sequence !== "0")
-            writer.tag(2, WireType.Varint).uint64(message.sequence);
-        /* string agent_id = 3; */
-        if (message.agentId !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.agentId);
-        /* google.protobuf.Timestamp timestamp = 4; */
-        if (message.timestamp)
-            Timestamp.internalBinaryWrite(message.timestamp, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AgentLifecycleEventDetail lifecycle = 10; */
-        if (message.detail.oneofKind === "lifecycle")
-            AgentLifecycleEventDetail.internalBinaryWrite(message.detail.lifecycle, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AgentHookEventDetail hook = 11; */
-        if (message.detail.oneofKind === "hook")
-            AgentHookEventDetail.internalBinaryWrite(message.detail.hook, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AgentBudgetEventDetail budget = 13; */
-        if (message.detail.oneofKind === "budget")
-            AgentBudgetEventDetail.internalBinaryWrite(message.detail.budget, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AgentStateEventDetail state = 15; */
-        if (message.detail.oneofKind === "state")
-            AgentStateEventDetail.internalBinaryWrite(message.detail.state, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AgentPresentationEventDetail presentation = 16; */
-        if (message.detail.oneofKind === "presentation")
-            AgentPresentationEventDetail.internalBinaryWrite(message.detail.presentation, writer.tag(16, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AgentProactiveEventDetail proactive = 18; */
-        if (message.detail.oneofKind === "proactive")
-            AgentProactiveEventDetail.internalBinaryWrite(message.detail.proactive, writer.tag(18, WireType.LengthDelimited).fork(), options).join();
-        /* string local_agent_ref = 20; */
-        if (message.localAgentRef !== "")
-            writer.tag(20, WireType.LengthDelimited).string(message.localAgentRef);
-        /* string owner_user_id = 21; */
-        if (message.ownerUserId !== "")
-            writer.tag(21, WireType.LengthDelimited).string(message.ownerUserId);
-        /* string runtime_source_ref = 22; */
-        if (message.runtimeSourceRef !== "")
-            writer.tag(22, WireType.LengthDelimited).string(message.runtimeSourceRef);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.AgentEvent
- */
-export const AgentEvent = new AgentEvent$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class TerminateAgentRequest$Type extends MessageType<TerminateAgentRequest> {
     constructor() {
@@ -8035,8 +6502,8 @@ export const SetAgentPresentationProfileResponse = new SetAgentPresentationProfi
 class GetAgentPresentationAssetRequest$Type extends MessageType<GetAgentPresentationAssetRequest> {
     constructor() {
         super("nimi.runtime.v1.GetAgentPresentationAssetRequest", [
-            { no: 3, name: "asset_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "agent_handle", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 1, name: "asset_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "agent_handle", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<GetAgentPresentationAssetRequest>): GetAgentPresentationAssetRequest {
@@ -8052,10 +6519,10 @@ class GetAgentPresentationAssetRequest$Type extends MessageType<GetAgentPresenta
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* string asset_ref */ 3:
+                case /* string asset_ref */ 1:
                     message.assetRef = reader.string();
                     break;
-                case /* string agent_handle */ 4:
+                case /* string agent_handle */ 2:
                     message.agentHandle = reader.string();
                     break;
                 default:
@@ -8070,12 +6537,12 @@ class GetAgentPresentationAssetRequest$Type extends MessageType<GetAgentPresenta
         return message;
     }
     internalBinaryWrite(message: GetAgentPresentationAssetRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string asset_ref = 3; */
+        /* string asset_ref = 1; */
         if (message.assetRef !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.assetRef);
-        /* string agent_handle = 4; */
+            writer.tag(1, WireType.LengthDelimited).string(message.assetRef);
+        /* string agent_handle = 2; */
         if (message.agentHandle !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.agentHandle);
+            writer.tag(2, WireType.LengthDelimited).string(message.agentHandle);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -9292,7 +7759,7 @@ class LocalAppAgentIntroduction$Type extends MessageType<LocalAppAgentIntroducti
             { no: 4, name: "greeting", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "reference_image_url", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 6, name: "voice_sample_url", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 7, name: "voice_sample_duration_sec", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ },
+            { no: 7, name: "voice_sample_duration_seconds", kind: "scalar", opt: true, T: 1 /*ScalarType.DOUBLE*/ },
             { no: 8, name: "question_topics", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppAgentIntroductionTopic },
             { no: 9, name: "voice_preview_url", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
             { no: 10, name: "voice_sample_content_hash", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
@@ -9329,8 +7796,8 @@ class LocalAppAgentIntroduction$Type extends MessageType<LocalAppAgentIntroducti
                 case /* optional string voice_sample_url */ 6:
                     message.voiceSampleUrl = reader.string();
                     break;
-                case /* optional double voice_sample_duration_sec */ 7:
-                    message.voiceSampleDurationSec = reader.double();
+                case /* optional double voice_sample_duration_seconds */ 7:
+                    message.voiceSampleDurationSeconds = reader.double();
                     break;
                 case /* repeated nimi.runtime.v1.LocalAppAgentIntroductionTopic question_topics */ 8:
                     message.questionTopics.push(LocalAppAgentIntroductionTopic.internalBinaryRead(reader, reader.uint32(), options));
@@ -9374,9 +7841,9 @@ class LocalAppAgentIntroduction$Type extends MessageType<LocalAppAgentIntroducti
         /* optional string voice_sample_url = 6; */
         if (message.voiceSampleUrl !== undefined)
             writer.tag(6, WireType.LengthDelimited).string(message.voiceSampleUrl);
-        /* optional double voice_sample_duration_sec = 7; */
-        if (message.voiceSampleDurationSec !== undefined)
-            writer.tag(7, WireType.Bit64).double(message.voiceSampleDurationSec);
+        /* optional double voice_sample_duration_seconds = 7; */
+        if (message.voiceSampleDurationSeconds !== undefined)
+            writer.tag(7, WireType.Bit64).double(message.voiceSampleDurationSeconds);
         /* repeated nimi.runtime.v1.LocalAppAgentIntroductionTopic question_topics = 8; */
         for (let i = 0; i < message.questionTopics.length; i++)
             LocalAppAgentIntroductionTopic.internalBinaryWrite(message.questionTopics[i], writer.tag(8, WireType.LengthDelimited).fork(), options).join();
@@ -10397,9 +8864,9 @@ class SendLocalAppConversationTurnRequest$Type extends MessageType<SendLocalAppC
             { no: 1, name: "agent_handle", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "conversation_anchor_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "request_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "parts", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppConversationInputPart },
-            { no: 7, name: "retry_of_turn_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "quote", kind: "message", T: () => LocalAppConversationQuoteIntent }
+            { no: 4, name: "parts", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppConversationInputPart },
+            { no: 5, name: "retry_of_turn_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "quote", kind: "message", T: () => LocalAppConversationQuoteIntent }
         ]);
     }
     create(value?: PartialMessage<SendLocalAppConversationTurnRequest>): SendLocalAppConversationTurnRequest {
@@ -10426,13 +8893,13 @@ class SendLocalAppConversationTurnRequest$Type extends MessageType<SendLocalAppC
                 case /* string request_id */ 3:
                     message.requestId = reader.string();
                     break;
-                case /* repeated nimi.runtime.v1.LocalAppConversationInputPart parts */ 5:
+                case /* repeated nimi.runtime.v1.LocalAppConversationInputPart parts */ 4:
                     message.parts.push(LocalAppConversationInputPart.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* optional string retry_of_turn_id */ 7:
+                case /* optional string retry_of_turn_id */ 5:
                     message.retryOfTurnId = reader.string();
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationQuoteIntent quote */ 9:
+                case /* nimi.runtime.v1.LocalAppConversationQuoteIntent quote */ 6:
                     message.quote = LocalAppConversationQuoteIntent.internalBinaryRead(reader, reader.uint32(), options, message.quote);
                     break;
                 default:
@@ -10456,15 +8923,15 @@ class SendLocalAppConversationTurnRequest$Type extends MessageType<SendLocalAppC
         /* string request_id = 3; */
         if (message.requestId !== "")
             writer.tag(3, WireType.LengthDelimited).string(message.requestId);
-        /* repeated nimi.runtime.v1.LocalAppConversationInputPart parts = 5; */
+        /* repeated nimi.runtime.v1.LocalAppConversationInputPart parts = 4; */
         for (let i = 0; i < message.parts.length; i++)
-            LocalAppConversationInputPart.internalBinaryWrite(message.parts[i], writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        /* optional string retry_of_turn_id = 7; */
+            LocalAppConversationInputPart.internalBinaryWrite(message.parts[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* optional string retry_of_turn_id = 5; */
         if (message.retryOfTurnId !== undefined)
-            writer.tag(7, WireType.LengthDelimited).string(message.retryOfTurnId);
-        /* nimi.runtime.v1.LocalAppConversationQuoteIntent quote = 9; */
+            writer.tag(5, WireType.LengthDelimited).string(message.retryOfTurnId);
+        /* nimi.runtime.v1.LocalAppConversationQuoteIntent quote = 6; */
         if (message.quote)
-            LocalAppConversationQuoteIntent.internalBinaryWrite(message.quote, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
+            LocalAppConversationQuoteIntent.internalBinaryWrite(message.quote, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -11763,10 +10230,10 @@ class LocalAppConversationMessage$Type extends MessageType<LocalAppConversationM
         super("nimi.runtime.v1.LocalAppConversationMessage", [
             { no: 1, name: "turn_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "role", kind: "enum", T: () => ["nimi.runtime.v1.LocalAppConversationMessageRole", LocalAppConversationMessageRole, "LOCAL_APP_CONVERSATION_MESSAGE_ROLE_"] },
-            { no: 4, name: "message_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "parts", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppConversationMessagePart },
-            { no: 6, name: "partial", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 7, name: "quote", kind: "message", T: () => LocalAppConversationQuote }
+            { no: 3, name: "message_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "parts", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppConversationMessagePart },
+            { no: 5, name: "partial", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 6, name: "quote", kind: "message", T: () => LocalAppConversationQuote }
         ]);
     }
     create(value?: PartialMessage<LocalAppConversationMessage>): LocalAppConversationMessage {
@@ -11791,16 +10258,16 @@ class LocalAppConversationMessage$Type extends MessageType<LocalAppConversationM
                 case /* nimi.runtime.v1.LocalAppConversationMessageRole role */ 2:
                     message.role = reader.int32();
                     break;
-                case /* string message_id */ 4:
+                case /* string message_id */ 3:
                     message.messageId = reader.string();
                     break;
-                case /* repeated nimi.runtime.v1.LocalAppConversationMessagePart parts */ 5:
+                case /* repeated nimi.runtime.v1.LocalAppConversationMessagePart parts */ 4:
                     message.parts.push(LocalAppConversationMessagePart.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* bool partial */ 6:
+                case /* bool partial */ 5:
                     message.partial = reader.bool();
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationQuote quote */ 7:
+                case /* nimi.runtime.v1.LocalAppConversationQuote quote */ 6:
                     message.quote = LocalAppConversationQuote.internalBinaryRead(reader, reader.uint32(), options, message.quote);
                     break;
                 default:
@@ -11821,18 +10288,18 @@ class LocalAppConversationMessage$Type extends MessageType<LocalAppConversationM
         /* nimi.runtime.v1.LocalAppConversationMessageRole role = 2; */
         if (message.role !== 0)
             writer.tag(2, WireType.Varint).int32(message.role);
-        /* string message_id = 4; */
+        /* string message_id = 3; */
         if (message.messageId !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.messageId);
-        /* repeated nimi.runtime.v1.LocalAppConversationMessagePart parts = 5; */
+            writer.tag(3, WireType.LengthDelimited).string(message.messageId);
+        /* repeated nimi.runtime.v1.LocalAppConversationMessagePart parts = 4; */
         for (let i = 0; i < message.parts.length; i++)
-            LocalAppConversationMessagePart.internalBinaryWrite(message.parts[i], writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        /* bool partial = 6; */
+            LocalAppConversationMessagePart.internalBinaryWrite(message.parts[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* bool partial = 5; */
         if (message.partial !== false)
-            writer.tag(6, WireType.Varint).bool(message.partial);
-        /* nimi.runtime.v1.LocalAppConversationQuote quote = 7; */
+            writer.tag(5, WireType.Varint).bool(message.partial);
+        /* nimi.runtime.v1.LocalAppConversationQuote quote = 6; */
         if (message.quote)
-            LocalAppConversationQuote.internalBinaryWrite(message.quote, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+            LocalAppConversationQuote.internalBinaryWrite(message.quote, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -12409,16 +10876,16 @@ export const LocalAppConversationFollowUp = new LocalAppConversationFollowUp$Typ
 class LocalAppConversationState$Type extends MessageType<LocalAppConversationState> {
     constructor() {
         super("nimi.runtime.v1.LocalAppConversationState", [
-            { no: 6, name: "free_contact_enabled", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 3, name: "max_follow_up_turns", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 4, name: "pending_follow_up", kind: "message", T: () => LocalAppConversationFollowUp },
-            { no: 5, name: "text_turn_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ }
+            { no: 1, name: "max_follow_up_turns", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 2, name: "pending_follow_up", kind: "message", T: () => LocalAppConversationFollowUp },
+            { no: 3, name: "text_turn_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "free_contact_enabled", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<LocalAppConversationState>): LocalAppConversationState {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.freeContactEnabled = false;
         message.maxFollowUpTurns = 0;
+        message.freeContactEnabled = false;
         if (value !== undefined)
             reflectionMergePartial<LocalAppConversationState>(this, message, value);
         return message;
@@ -12428,17 +10895,17 @@ class LocalAppConversationState$Type extends MessageType<LocalAppConversationSta
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* bool free_contact_enabled */ 6:
-                    message.freeContactEnabled = reader.bool();
-                    break;
-                case /* uint32 max_follow_up_turns */ 3:
+                case /* uint32 max_follow_up_turns */ 1:
                     message.maxFollowUpTurns = reader.uint32();
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationFollowUp pending_follow_up */ 4:
+                case /* nimi.runtime.v1.LocalAppConversationFollowUp pending_follow_up */ 2:
                     message.pendingFollowUp = LocalAppConversationFollowUp.internalBinaryRead(reader, reader.uint32(), options, message.pendingFollowUp);
                     break;
-                case /* optional string text_turn_id */ 5:
+                case /* optional string text_turn_id */ 3:
                     message.textTurnId = reader.string();
+                    break;
+                case /* bool free_contact_enabled */ 4:
+                    message.freeContactEnabled = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -12452,18 +10919,18 @@ class LocalAppConversationState$Type extends MessageType<LocalAppConversationSta
         return message;
     }
     internalBinaryWrite(message: LocalAppConversationState, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* uint32 max_follow_up_turns = 3; */
+        /* uint32 max_follow_up_turns = 1; */
         if (message.maxFollowUpTurns !== 0)
-            writer.tag(3, WireType.Varint).uint32(message.maxFollowUpTurns);
-        /* nimi.runtime.v1.LocalAppConversationFollowUp pending_follow_up = 4; */
+            writer.tag(1, WireType.Varint).uint32(message.maxFollowUpTurns);
+        /* nimi.runtime.v1.LocalAppConversationFollowUp pending_follow_up = 2; */
         if (message.pendingFollowUp)
-            LocalAppConversationFollowUp.internalBinaryWrite(message.pendingFollowUp, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* optional string text_turn_id = 5; */
+            LocalAppConversationFollowUp.internalBinaryWrite(message.pendingFollowUp, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* optional string text_turn_id = 3; */
         if (message.textTurnId !== undefined)
-            writer.tag(5, WireType.LengthDelimited).string(message.textTurnId);
-        /* bool free_contact_enabled = 6; */
+            writer.tag(3, WireType.LengthDelimited).string(message.textTurnId);
+        /* bool free_contact_enabled = 4; */
         if (message.freeContactEnabled !== false)
-            writer.tag(6, WireType.Varint).bool(message.freeContactEnabled);
+            writer.tag(4, WireType.Varint).bool(message.freeContactEnabled);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -12596,13 +11063,13 @@ class LocalAppConversationSnapshot$Type extends MessageType<LocalAppConversation
     constructor() {
         super("nimi.runtime.v1.LocalAppConversationSnapshot", [
             { no: 1, name: "conversation_anchor_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "messages", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppConversationMessage },
-            { no: 4, name: "truncated_before", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 5, name: "through_sequence", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
-            { no: 6, name: "turns", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppConversationTurn },
-            { no: 7, name: "actions", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppConversationAction },
-            { no: 8, name: "voices", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppConversationVoice },
-            { no: 9, name: "state", kind: "message", T: () => LocalAppConversationState }
+            { no: 2, name: "messages", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppConversationMessage },
+            { no: 3, name: "truncated_before", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 4, name: "through_sequence", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
+            { no: 5, name: "turns", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppConversationTurn },
+            { no: 6, name: "actions", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppConversationAction },
+            { no: 7, name: "voices", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LocalAppConversationVoice },
+            { no: 8, name: "state", kind: "message", T: () => LocalAppConversationState }
         ]);
     }
     create(value?: PartialMessage<LocalAppConversationSnapshot>): LocalAppConversationSnapshot {
@@ -12626,25 +11093,25 @@ class LocalAppConversationSnapshot$Type extends MessageType<LocalAppConversation
                 case /* string conversation_anchor_id */ 1:
                     message.conversationAnchorId = reader.string();
                     break;
-                case /* repeated nimi.runtime.v1.LocalAppConversationMessage messages */ 3:
+                case /* repeated nimi.runtime.v1.LocalAppConversationMessage messages */ 2:
                     message.messages.push(LocalAppConversationMessage.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* bool truncated_before */ 4:
+                case /* bool truncated_before */ 3:
                     message.truncatedBefore = reader.bool();
                     break;
-                case /* uint64 through_sequence */ 5:
+                case /* uint64 through_sequence */ 4:
                     message.throughSequence = reader.uint64().toString();
                     break;
-                case /* repeated nimi.runtime.v1.LocalAppConversationTurn turns */ 6:
+                case /* repeated nimi.runtime.v1.LocalAppConversationTurn turns */ 5:
                     message.turns.push(LocalAppConversationTurn.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* repeated nimi.runtime.v1.LocalAppConversationAction actions */ 7:
+                case /* repeated nimi.runtime.v1.LocalAppConversationAction actions */ 6:
                     message.actions.push(LocalAppConversationAction.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* repeated nimi.runtime.v1.LocalAppConversationVoice voices */ 8:
+                case /* repeated nimi.runtime.v1.LocalAppConversationVoice voices */ 7:
                     message.voices.push(LocalAppConversationVoice.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationState state */ 9:
+                case /* nimi.runtime.v1.LocalAppConversationState state */ 8:
                     message.state = LocalAppConversationState.internalBinaryRead(reader, reader.uint32(), options, message.state);
                     break;
                 default:
@@ -12662,27 +11129,27 @@ class LocalAppConversationSnapshot$Type extends MessageType<LocalAppConversation
         /* string conversation_anchor_id = 1; */
         if (message.conversationAnchorId !== "")
             writer.tag(1, WireType.LengthDelimited).string(message.conversationAnchorId);
-        /* repeated nimi.runtime.v1.LocalAppConversationMessage messages = 3; */
+        /* repeated nimi.runtime.v1.LocalAppConversationMessage messages = 2; */
         for (let i = 0; i < message.messages.length; i++)
-            LocalAppConversationMessage.internalBinaryWrite(message.messages[i], writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        /* bool truncated_before = 4; */
+            LocalAppConversationMessage.internalBinaryWrite(message.messages[i], writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* bool truncated_before = 3; */
         if (message.truncatedBefore !== false)
-            writer.tag(4, WireType.Varint).bool(message.truncatedBefore);
-        /* uint64 through_sequence = 5; */
+            writer.tag(3, WireType.Varint).bool(message.truncatedBefore);
+        /* uint64 through_sequence = 4; */
         if (message.throughSequence !== "0")
-            writer.tag(5, WireType.Varint).uint64(message.throughSequence);
-        /* repeated nimi.runtime.v1.LocalAppConversationTurn turns = 6; */
+            writer.tag(4, WireType.Varint).uint64(message.throughSequence);
+        /* repeated nimi.runtime.v1.LocalAppConversationTurn turns = 5; */
         for (let i = 0; i < message.turns.length; i++)
-            LocalAppConversationTurn.internalBinaryWrite(message.turns[i], writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.LocalAppConversationAction actions = 7; */
+            LocalAppConversationTurn.internalBinaryWrite(message.turns[i], writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.LocalAppConversationAction actions = 6; */
         for (let i = 0; i < message.actions.length; i++)
-            LocalAppConversationAction.internalBinaryWrite(message.actions[i], writer.tag(7, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.LocalAppConversationVoice voices = 8; */
+            LocalAppConversationAction.internalBinaryWrite(message.actions[i], writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.LocalAppConversationVoice voices = 7; */
         for (let i = 0; i < message.voices.length; i++)
-            LocalAppConversationVoice.internalBinaryWrite(message.voices[i], writer.tag(8, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationState state = 9; */
+            LocalAppConversationVoice.internalBinaryWrite(message.voices[i], writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationState state = 8; */
         if (message.state)
-            LocalAppConversationState.internalBinaryWrite(message.state, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
+            LocalAppConversationState.internalBinaryWrite(message.state, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -12744,8 +11211,8 @@ class LocalAppConversationTurnAccepted$Type extends MessageType<LocalAppConversa
     constructor() {
         super("nimi.runtime.v1.LocalAppConversationTurnAccepted", [
             { no: 1, name: "turn_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "request_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "origin", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 2, name: "request_id", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "origin", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<LocalAppConversationTurnAccepted>): LocalAppConversationTurnAccepted {
@@ -12764,10 +11231,10 @@ class LocalAppConversationTurnAccepted$Type extends MessageType<LocalAppConversa
                 case /* string turn_id */ 1:
                     message.turnId = reader.string();
                     break;
-                case /* optional string request_id */ 3:
+                case /* optional string request_id */ 2:
                     message.requestId = reader.string();
                     break;
-                case /* string origin */ 4:
+                case /* string origin */ 3:
                     message.origin = reader.string();
                     break;
                 default:
@@ -12785,12 +11252,12 @@ class LocalAppConversationTurnAccepted$Type extends MessageType<LocalAppConversa
         /* string turn_id = 1; */
         if (message.turnId !== "")
             writer.tag(1, WireType.LengthDelimited).string(message.turnId);
-        /* optional string request_id = 3; */
+        /* optional string request_id = 2; */
         if (message.requestId !== undefined)
-            writer.tag(3, WireType.LengthDelimited).string(message.requestId);
-        /* string origin = 4; */
+            writer.tag(2, WireType.LengthDelimited).string(message.requestId);
+        /* string origin = 3; */
         if (message.origin !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.origin);
+            writer.tag(3, WireType.LengthDelimited).string(message.origin);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -12962,7 +11429,7 @@ export const LocalAppConversationReasoningStatus = new LocalAppConversationReaso
 class LocalAppConversationMessageCommitted$Type extends MessageType<LocalAppConversationMessageCommitted> {
     constructor() {
         super("nimi.runtime.v1.LocalAppConversationMessageCommitted", [
-            { no: 4, name: "message", kind: "message", T: () => LocalAppConversationMessage }
+            { no: 1, name: "message", kind: "message", T: () => LocalAppConversationMessage }
         ]);
     }
     create(value?: PartialMessage<LocalAppConversationMessageCommitted>): LocalAppConversationMessageCommitted {
@@ -12976,7 +11443,7 @@ class LocalAppConversationMessageCommitted$Type extends MessageType<LocalAppConv
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* nimi.runtime.v1.LocalAppConversationMessage message */ 4:
+                case /* nimi.runtime.v1.LocalAppConversationMessage message */ 1:
                     message.message = LocalAppConversationMessage.internalBinaryRead(reader, reader.uint32(), options, message.message);
                     break;
                 default:
@@ -12991,9 +11458,9 @@ class LocalAppConversationMessageCommitted$Type extends MessageType<LocalAppConv
         return message;
     }
     internalBinaryWrite(message: LocalAppConversationMessageCommitted, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.LocalAppConversationMessage message = 4; */
+        /* nimi.runtime.v1.LocalAppConversationMessage message = 1; */
         if (message.message)
-            LocalAppConversationMessage.internalBinaryWrite(message.message, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+            LocalAppConversationMessage.internalBinaryWrite(message.message, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -13554,24 +12021,24 @@ class LocalAppConversationEvent$Type extends MessageType<LocalAppConversationEve
         super("nimi.runtime.v1.LocalAppConversationEvent", [
             { no: 1, name: "conversation_anchor_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "sequence", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
-            { no: 10, name: "turn_accepted", kind: "message", oneof: "event", T: () => LocalAppConversationTurnAccepted },
-            { no: 11, name: "turn_started", kind: "message", oneof: "event", T: () => LocalAppConversationTurnStarted },
-            { no: 13, name: "message_committed", kind: "message", oneof: "event", T: () => LocalAppConversationMessageCommitted },
-            { no: 14, name: "turn_completed", kind: "message", oneof: "event", T: () => LocalAppConversationTurnCompleted },
-            { no: 15, name: "turn_failed", kind: "message", oneof: "event", T: () => LocalAppConversationTurnFailed },
-            { no: 16, name: "turn_interrupted", kind: "message", oneof: "event", T: () => LocalAppConversationTurnInterrupted },
-            { no: 17, name: "action_planned", kind: "message", oneof: "event", T: () => LocalAppConversationActionEvent },
-            { no: 18, name: "action_started", kind: "message", oneof: "event", T: () => LocalAppConversationActionEvent },
-            { no: 19, name: "artifact_ready", kind: "message", oneof: "event", T: () => LocalAppConversationArtifactReady },
-            { no: 20, name: "action_completed", kind: "message", oneof: "event", T: () => LocalAppConversationActionEvent },
-            { no: 21, name: "action_failed", kind: "message", oneof: "event", T: () => LocalAppConversationActionEvent },
-            { no: 22, name: "voice_ready", kind: "message", oneof: "event", T: () => LocalAppConversationVoiceEvent },
-            { no: 23, name: "voice_failed", kind: "message", oneof: "event", T: () => LocalAppConversationVoiceEvent },
-            { no: 24, name: "text_delta", kind: "message", oneof: "event", T: () => LocalAppConversationTextDelta },
-            { no: 25, name: "reasoning_status", kind: "message", oneof: "event", T: () => LocalAppConversationReasoningStatus },
-            { no: 26, name: "live_action", kind: "message", oneof: "event", T: () => LocalAppConversationLiveAction },
-            { no: 27, name: "live_tool", kind: "message", oneof: "event", T: () => LocalAppConversationLiveTool },
-            { no: 28, name: "state_changed", kind: "message", oneof: "event", T: () => LocalAppConversationState }
+            { no: 3, name: "turn_accepted", kind: "message", oneof: "event", T: () => LocalAppConversationTurnAccepted },
+            { no: 4, name: "turn_started", kind: "message", oneof: "event", T: () => LocalAppConversationTurnStarted },
+            { no: 5, name: "message_committed", kind: "message", oneof: "event", T: () => LocalAppConversationMessageCommitted },
+            { no: 6, name: "turn_completed", kind: "message", oneof: "event", T: () => LocalAppConversationTurnCompleted },
+            { no: 7, name: "turn_failed", kind: "message", oneof: "event", T: () => LocalAppConversationTurnFailed },
+            { no: 8, name: "turn_interrupted", kind: "message", oneof: "event", T: () => LocalAppConversationTurnInterrupted },
+            { no: 9, name: "action_planned", kind: "message", oneof: "event", T: () => LocalAppConversationActionEvent },
+            { no: 10, name: "action_started", kind: "message", oneof: "event", T: () => LocalAppConversationActionEvent },
+            { no: 11, name: "artifact_ready", kind: "message", oneof: "event", T: () => LocalAppConversationArtifactReady },
+            { no: 12, name: "action_completed", kind: "message", oneof: "event", T: () => LocalAppConversationActionEvent },
+            { no: 13, name: "action_failed", kind: "message", oneof: "event", T: () => LocalAppConversationActionEvent },
+            { no: 14, name: "voice_ready", kind: "message", oneof: "event", T: () => LocalAppConversationVoiceEvent },
+            { no: 15, name: "voice_failed", kind: "message", oneof: "event", T: () => LocalAppConversationVoiceEvent },
+            { no: 16, name: "text_delta", kind: "message", oneof: "event", T: () => LocalAppConversationTextDelta },
+            { no: 17, name: "reasoning_status", kind: "message", oneof: "event", T: () => LocalAppConversationReasoningStatus },
+            { no: 18, name: "live_action", kind: "message", oneof: "event", T: () => LocalAppConversationLiveAction },
+            { no: 19, name: "live_tool", kind: "message", oneof: "event", T: () => LocalAppConversationLiveTool },
+            { no: 20, name: "state_changed", kind: "message", oneof: "event", T: () => LocalAppConversationState }
         ]);
     }
     create(value?: PartialMessage<LocalAppConversationEvent>): LocalAppConversationEvent {
@@ -13594,109 +12061,109 @@ class LocalAppConversationEvent$Type extends MessageType<LocalAppConversationEve
                 case /* uint64 sequence */ 2:
                     message.sequence = reader.uint64().toString();
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationTurnAccepted turn_accepted */ 10:
+                case /* nimi.runtime.v1.LocalAppConversationTurnAccepted turn_accepted */ 3:
                     message.event = {
                         oneofKind: "turnAccepted",
                         turnAccepted: LocalAppConversationTurnAccepted.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).turnAccepted)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationTurnStarted turn_started */ 11:
+                case /* nimi.runtime.v1.LocalAppConversationTurnStarted turn_started */ 4:
                     message.event = {
                         oneofKind: "turnStarted",
                         turnStarted: LocalAppConversationTurnStarted.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).turnStarted)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationMessageCommitted message_committed */ 13:
+                case /* nimi.runtime.v1.LocalAppConversationMessageCommitted message_committed */ 5:
                     message.event = {
                         oneofKind: "messageCommitted",
                         messageCommitted: LocalAppConversationMessageCommitted.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).messageCommitted)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationTurnCompleted turn_completed */ 14:
+                case /* nimi.runtime.v1.LocalAppConversationTurnCompleted turn_completed */ 6:
                     message.event = {
                         oneofKind: "turnCompleted",
                         turnCompleted: LocalAppConversationTurnCompleted.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).turnCompleted)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationTurnFailed turn_failed */ 15:
+                case /* nimi.runtime.v1.LocalAppConversationTurnFailed turn_failed */ 7:
                     message.event = {
                         oneofKind: "turnFailed",
                         turnFailed: LocalAppConversationTurnFailed.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).turnFailed)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationTurnInterrupted turn_interrupted */ 16:
+                case /* nimi.runtime.v1.LocalAppConversationTurnInterrupted turn_interrupted */ 8:
                     message.event = {
                         oneofKind: "turnInterrupted",
                         turnInterrupted: LocalAppConversationTurnInterrupted.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).turnInterrupted)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationActionEvent action_planned */ 17:
+                case /* nimi.runtime.v1.LocalAppConversationActionEvent action_planned */ 9:
                     message.event = {
                         oneofKind: "actionPlanned",
                         actionPlanned: LocalAppConversationActionEvent.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).actionPlanned)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationActionEvent action_started */ 18:
+                case /* nimi.runtime.v1.LocalAppConversationActionEvent action_started */ 10:
                     message.event = {
                         oneofKind: "actionStarted",
                         actionStarted: LocalAppConversationActionEvent.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).actionStarted)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationArtifactReady artifact_ready */ 19:
+                case /* nimi.runtime.v1.LocalAppConversationArtifactReady artifact_ready */ 11:
                     message.event = {
                         oneofKind: "artifactReady",
                         artifactReady: LocalAppConversationArtifactReady.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).artifactReady)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationActionEvent action_completed */ 20:
+                case /* nimi.runtime.v1.LocalAppConversationActionEvent action_completed */ 12:
                     message.event = {
                         oneofKind: "actionCompleted",
                         actionCompleted: LocalAppConversationActionEvent.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).actionCompleted)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationActionEvent action_failed */ 21:
+                case /* nimi.runtime.v1.LocalAppConversationActionEvent action_failed */ 13:
                     message.event = {
                         oneofKind: "actionFailed",
                         actionFailed: LocalAppConversationActionEvent.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).actionFailed)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationVoiceEvent voice_ready */ 22:
+                case /* nimi.runtime.v1.LocalAppConversationVoiceEvent voice_ready */ 14:
                     message.event = {
                         oneofKind: "voiceReady",
                         voiceReady: LocalAppConversationVoiceEvent.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).voiceReady)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationVoiceEvent voice_failed */ 23:
+                case /* nimi.runtime.v1.LocalAppConversationVoiceEvent voice_failed */ 15:
                     message.event = {
                         oneofKind: "voiceFailed",
                         voiceFailed: LocalAppConversationVoiceEvent.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).voiceFailed)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationTextDelta text_delta */ 24:
+                case /* nimi.runtime.v1.LocalAppConversationTextDelta text_delta */ 16:
                     message.event = {
                         oneofKind: "textDelta",
                         textDelta: LocalAppConversationTextDelta.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).textDelta)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationReasoningStatus reasoning_status */ 25:
+                case /* nimi.runtime.v1.LocalAppConversationReasoningStatus reasoning_status */ 17:
                     message.event = {
                         oneofKind: "reasoningStatus",
                         reasoningStatus: LocalAppConversationReasoningStatus.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).reasoningStatus)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationLiveAction live_action */ 26:
+                case /* nimi.runtime.v1.LocalAppConversationLiveAction live_action */ 18:
                     message.event = {
                         oneofKind: "liveAction",
                         liveAction: LocalAppConversationLiveAction.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).liveAction)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationLiveTool live_tool */ 27:
+                case /* nimi.runtime.v1.LocalAppConversationLiveTool live_tool */ 19:
                     message.event = {
                         oneofKind: "liveTool",
                         liveTool: LocalAppConversationLiveTool.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).liveTool)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppConversationState state_changed */ 28:
+                case /* nimi.runtime.v1.LocalAppConversationState state_changed */ 20:
                     message.event = {
                         oneofKind: "stateChanged",
                         stateChanged: LocalAppConversationState.internalBinaryRead(reader, reader.uint32(), options, (message.event as any).stateChanged)
@@ -13720,60 +12187,60 @@ class LocalAppConversationEvent$Type extends MessageType<LocalAppConversationEve
         /* uint64 sequence = 2; */
         if (message.sequence !== "0")
             writer.tag(2, WireType.Varint).uint64(message.sequence);
-        /* nimi.runtime.v1.LocalAppConversationTurnAccepted turn_accepted = 10; */
+        /* nimi.runtime.v1.LocalAppConversationTurnAccepted turn_accepted = 3; */
         if (message.event.oneofKind === "turnAccepted")
-            LocalAppConversationTurnAccepted.internalBinaryWrite(message.event.turnAccepted, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationTurnStarted turn_started = 11; */
+            LocalAppConversationTurnAccepted.internalBinaryWrite(message.event.turnAccepted, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationTurnStarted turn_started = 4; */
         if (message.event.oneofKind === "turnStarted")
-            LocalAppConversationTurnStarted.internalBinaryWrite(message.event.turnStarted, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationMessageCommitted message_committed = 13; */
+            LocalAppConversationTurnStarted.internalBinaryWrite(message.event.turnStarted, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationMessageCommitted message_committed = 5; */
         if (message.event.oneofKind === "messageCommitted")
-            LocalAppConversationMessageCommitted.internalBinaryWrite(message.event.messageCommitted, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationTurnCompleted turn_completed = 14; */
+            LocalAppConversationMessageCommitted.internalBinaryWrite(message.event.messageCommitted, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationTurnCompleted turn_completed = 6; */
         if (message.event.oneofKind === "turnCompleted")
-            LocalAppConversationTurnCompleted.internalBinaryWrite(message.event.turnCompleted, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationTurnFailed turn_failed = 15; */
+            LocalAppConversationTurnCompleted.internalBinaryWrite(message.event.turnCompleted, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationTurnFailed turn_failed = 7; */
         if (message.event.oneofKind === "turnFailed")
-            LocalAppConversationTurnFailed.internalBinaryWrite(message.event.turnFailed, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationTurnInterrupted turn_interrupted = 16; */
+            LocalAppConversationTurnFailed.internalBinaryWrite(message.event.turnFailed, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationTurnInterrupted turn_interrupted = 8; */
         if (message.event.oneofKind === "turnInterrupted")
-            LocalAppConversationTurnInterrupted.internalBinaryWrite(message.event.turnInterrupted, writer.tag(16, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationActionEvent action_planned = 17; */
+            LocalAppConversationTurnInterrupted.internalBinaryWrite(message.event.turnInterrupted, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationActionEvent action_planned = 9; */
         if (message.event.oneofKind === "actionPlanned")
-            LocalAppConversationActionEvent.internalBinaryWrite(message.event.actionPlanned, writer.tag(17, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationActionEvent action_started = 18; */
+            LocalAppConversationActionEvent.internalBinaryWrite(message.event.actionPlanned, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationActionEvent action_started = 10; */
         if (message.event.oneofKind === "actionStarted")
-            LocalAppConversationActionEvent.internalBinaryWrite(message.event.actionStarted, writer.tag(18, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationArtifactReady artifact_ready = 19; */
+            LocalAppConversationActionEvent.internalBinaryWrite(message.event.actionStarted, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationArtifactReady artifact_ready = 11; */
         if (message.event.oneofKind === "artifactReady")
-            LocalAppConversationArtifactReady.internalBinaryWrite(message.event.artifactReady, writer.tag(19, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationActionEvent action_completed = 20; */
+            LocalAppConversationArtifactReady.internalBinaryWrite(message.event.artifactReady, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationActionEvent action_completed = 12; */
         if (message.event.oneofKind === "actionCompleted")
-            LocalAppConversationActionEvent.internalBinaryWrite(message.event.actionCompleted, writer.tag(20, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationActionEvent action_failed = 21; */
+            LocalAppConversationActionEvent.internalBinaryWrite(message.event.actionCompleted, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationActionEvent action_failed = 13; */
         if (message.event.oneofKind === "actionFailed")
-            LocalAppConversationActionEvent.internalBinaryWrite(message.event.actionFailed, writer.tag(21, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationVoiceEvent voice_ready = 22; */
+            LocalAppConversationActionEvent.internalBinaryWrite(message.event.actionFailed, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationVoiceEvent voice_ready = 14; */
         if (message.event.oneofKind === "voiceReady")
-            LocalAppConversationVoiceEvent.internalBinaryWrite(message.event.voiceReady, writer.tag(22, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationVoiceEvent voice_failed = 23; */
+            LocalAppConversationVoiceEvent.internalBinaryWrite(message.event.voiceReady, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationVoiceEvent voice_failed = 15; */
         if (message.event.oneofKind === "voiceFailed")
-            LocalAppConversationVoiceEvent.internalBinaryWrite(message.event.voiceFailed, writer.tag(23, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationTextDelta text_delta = 24; */
+            LocalAppConversationVoiceEvent.internalBinaryWrite(message.event.voiceFailed, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationTextDelta text_delta = 16; */
         if (message.event.oneofKind === "textDelta")
-            LocalAppConversationTextDelta.internalBinaryWrite(message.event.textDelta, writer.tag(24, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationReasoningStatus reasoning_status = 25; */
+            LocalAppConversationTextDelta.internalBinaryWrite(message.event.textDelta, writer.tag(16, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationReasoningStatus reasoning_status = 17; */
         if (message.event.oneofKind === "reasoningStatus")
-            LocalAppConversationReasoningStatus.internalBinaryWrite(message.event.reasoningStatus, writer.tag(25, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationLiveAction live_action = 26; */
+            LocalAppConversationReasoningStatus.internalBinaryWrite(message.event.reasoningStatus, writer.tag(17, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationLiveAction live_action = 18; */
         if (message.event.oneofKind === "liveAction")
-            LocalAppConversationLiveAction.internalBinaryWrite(message.event.liveAction, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationLiveTool live_tool = 27; */
+            LocalAppConversationLiveAction.internalBinaryWrite(message.event.liveAction, writer.tag(18, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationLiveTool live_tool = 19; */
         if (message.event.oneofKind === "liveTool")
-            LocalAppConversationLiveTool.internalBinaryWrite(message.event.liveTool, writer.tag(27, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppConversationState state_changed = 28; */
+            LocalAppConversationLiveTool.internalBinaryWrite(message.event.liveTool, writer.tag(19, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppConversationState state_changed = 20; */
         if (message.event.oneofKind === "stateChanged")
-            LocalAppConversationState.internalBinaryWrite(message.event.stateChanged, writer.tag(28, WireType.LengthDelimited).fork(), options).join();
+            LocalAppConversationState.internalBinaryWrite(message.event.stateChanged, writer.tag(20, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

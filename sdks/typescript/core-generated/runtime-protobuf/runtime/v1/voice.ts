@@ -14,6 +14,7 @@ import { MessageType } from "@protobuf-ts/runtime";
 import { Ack } from "./common";
 import { Struct } from "../../google/protobuf/struct";
 import { Timestamp } from "../../google/protobuf/timestamp";
+import { VoiceReferenceKind } from "./common";
 /**
  * @generated from protobuf message nimi.runtime.v1.VoiceReference
  */
@@ -105,7 +106,7 @@ export interface VoiceAsset {
      */
     subjectUserId: string;
     /**
-     * @generated from protobuf field: string provider = 5
+     * @generated from protobuf field: string provider = 4
      */
     provider: string;
     /**
@@ -113,43 +114,43 @@ export interface VoiceAsset {
      * voice asset compatibility facts only. Exact execution identity remains
      * Runtime-private and is never projected through this artifact response.
      *
-     * @generated from protobuf field: string model_id = 6
+     * @generated from protobuf field: string model_id = 5
      */
     modelId: string;
     /**
-     * @generated from protobuf field: string target_model_id = 7
+     * @generated from protobuf field: string target_model_id = 6
      */
     targetModelId: string;
     /**
-     * @generated from protobuf field: string provider_voice_ref = 8
+     * @generated from protobuf field: string provider_voice_ref = 7
      */
     providerVoiceRef: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceAssetPersistence persistence = 9
+     * @generated from protobuf field: nimi.runtime.v1.VoiceAssetPersistence persistence = 8
      */
     persistence: VoiceAssetPersistence;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceAssetStatus status = 10
+     * @generated from protobuf field: nimi.runtime.v1.VoiceAssetStatus status = 9
      */
     status: VoiceAssetStatus;
     /**
-     * @generated from protobuf field: google.protobuf.Timestamp created_at = 11
+     * @generated from protobuf field: google.protobuf.Timestamp created_at = 10
      */
     createdAt?: Timestamp;
     /**
-     * @generated from protobuf field: google.protobuf.Timestamp updated_at = 12
+     * @generated from protobuf field: google.protobuf.Timestamp updated_at = 11
      */
     updatedAt?: Timestamp;
     /**
-     * @generated from protobuf field: google.protobuf.Timestamp expires_at = 13
+     * @generated from protobuf field: google.protobuf.Timestamp expires_at = 12
      */
     expiresAt?: Timestamp;
     /**
-     * @generated from protobuf field: google.protobuf.Struct metadata = 14
+     * @generated from protobuf field: google.protobuf.Struct metadata = 13
      */
     metadata?: Struct;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceCreationSource creation_source = 17
+     * @generated from protobuf field: nimi.runtime.v1.VoiceCreationSource creation_source = 14
      */
     creationSource: VoiceCreationSource;
 }
@@ -158,27 +159,15 @@ export interface VoiceAsset {
  */
 export interface VoiceV2VInput {
     /**
-     * @generated from protobuf field: bytes reference_audio_bytes = 1
-     */
-    referenceAudioBytes: Uint8Array;
-    /**
-     * @generated from protobuf field: string reference_audio_uri = 2
-     */
-    referenceAudioUri: string;
-    /**
-     * @generated from protobuf field: string reference_audio_mime = 3
-     */
-    referenceAudioMime: string;
-    /**
-     * @generated from protobuf field: repeated string language_hints = 4
+     * @generated from protobuf field: repeated string language_hints = 1
      */
     languageHints: string[];
     /**
-     * @generated from protobuf field: string preferred_name = 5
+     * @generated from protobuf field: string preferred_name = 2
      */
     preferredName: string;
     /**
-     * @generated from protobuf field: string text = 6
+     * @generated from protobuf field: string text = 3
      */
     text: string;
 }
@@ -242,23 +231,23 @@ export interface ListVoiceAssetsRequest {
      */
     targetModelId: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceAssetStatus status = 6
+     * @generated from protobuf field: nimi.runtime.v1.VoiceAssetStatus status = 5
      */
     status: VoiceAssetStatus;
     /**
-     * @generated from protobuf field: int32 page_size = 7
+     * @generated from protobuf field: int32 page_size = 6
      */
     pageSize: number;
     /**
-     * @generated from protobuf field: string page_token = 8
+     * @generated from protobuf field: string page_token = 7
      */
     pageToken: string;
     /**
-     * @generated from protobuf field: string connector_id = 9
+     * @generated from protobuf field: string connector_id = 8
      */
     connectorId: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceCreationSource creation_source = 10
+     * @generated from protobuf field: nimi.runtime.v1.VoiceCreationSource creation_source = 9
      */
     creationSource: VoiceCreationSource;
 }
@@ -374,27 +363,6 @@ export enum VoiceOutputMode {
      * @generated from protobuf enum value: VOICE_OUTPUT_MODE_TEXT_ONLY = 4;
      */
     TEXT_ONLY = 4
-}
-/**
- * @generated from protobuf enum nimi.runtime.v1.VoiceReferenceKind
- */
-export enum VoiceReferenceKind {
-    /**
-     * @generated from protobuf enum value: VOICE_REFERENCE_KIND_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: VOICE_REFERENCE_KIND_PRESET = 1;
-     */
-    PRESET = 1,
-    /**
-     * @generated from protobuf enum value: VOICE_REFERENCE_KIND_VOICE_ASSET = 2;
-     */
-    VOICE_ASSET = 2,
-    /**
-     * @generated from protobuf enum value: VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF = 3;
-     */
-    PROVIDER_VOICE_REF = 3
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.VoiceAssetPersistence
@@ -634,17 +602,17 @@ class VoiceAsset$Type extends MessageType<VoiceAsset> {
             { no: 1, name: "voice_asset_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "app_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "subject_user_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "provider", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 7, name: "target_model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 8, name: "provider_voice_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "persistence", kind: "enum", T: () => ["nimi.runtime.v1.VoiceAssetPersistence", VoiceAssetPersistence, "VOICE_ASSET_PERSISTENCE_"] },
-            { no: 10, name: "status", kind: "enum", T: () => ["nimi.runtime.v1.VoiceAssetStatus", VoiceAssetStatus, "VOICE_ASSET_STATUS_"] },
-            { no: 11, name: "created_at", kind: "message", T: () => Timestamp },
-            { no: 12, name: "updated_at", kind: "message", T: () => Timestamp },
-            { no: 13, name: "expires_at", kind: "message", T: () => Timestamp },
-            { no: 14, name: "metadata", kind: "message", T: () => Struct },
-            { no: 17, name: "creation_source", kind: "enum", T: () => ["nimi.runtime.v1.VoiceCreationSource", VoiceCreationSource, "VOICE_CREATION_SOURCE_"] }
+            { no: 4, name: "provider", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "target_model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "provider_voice_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "persistence", kind: "enum", T: () => ["nimi.runtime.v1.VoiceAssetPersistence", VoiceAssetPersistence, "VOICE_ASSET_PERSISTENCE_"] },
+            { no: 9, name: "status", kind: "enum", T: () => ["nimi.runtime.v1.VoiceAssetStatus", VoiceAssetStatus, "VOICE_ASSET_STATUS_"] },
+            { no: 10, name: "created_at", kind: "message", T: () => Timestamp },
+            { no: 11, name: "updated_at", kind: "message", T: () => Timestamp },
+            { no: 12, name: "expires_at", kind: "message", T: () => Timestamp },
+            { no: 13, name: "metadata", kind: "message", T: () => Struct },
+            { no: 14, name: "creation_source", kind: "enum", T: () => ["nimi.runtime.v1.VoiceCreationSource", VoiceCreationSource, "VOICE_CREATION_SOURCE_"] }
         ]);
     }
     create(value?: PartialMessage<VoiceAsset>): VoiceAsset {
@@ -677,37 +645,37 @@ class VoiceAsset$Type extends MessageType<VoiceAsset> {
                 case /* string subject_user_id */ 3:
                     message.subjectUserId = reader.string();
                     break;
-                case /* string provider */ 5:
+                case /* string provider */ 4:
                     message.provider = reader.string();
                     break;
-                case /* string model_id */ 6:
+                case /* string model_id */ 5:
                     message.modelId = reader.string();
                     break;
-                case /* string target_model_id */ 7:
+                case /* string target_model_id */ 6:
                     message.targetModelId = reader.string();
                     break;
-                case /* string provider_voice_ref */ 8:
+                case /* string provider_voice_ref */ 7:
                     message.providerVoiceRef = reader.string();
                     break;
-                case /* nimi.runtime.v1.VoiceAssetPersistence persistence */ 9:
+                case /* nimi.runtime.v1.VoiceAssetPersistence persistence */ 8:
                     message.persistence = reader.int32();
                     break;
-                case /* nimi.runtime.v1.VoiceAssetStatus status */ 10:
+                case /* nimi.runtime.v1.VoiceAssetStatus status */ 9:
                     message.status = reader.int32();
                     break;
-                case /* google.protobuf.Timestamp created_at */ 11:
+                case /* google.protobuf.Timestamp created_at */ 10:
                     message.createdAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.createdAt);
                     break;
-                case /* google.protobuf.Timestamp updated_at */ 12:
+                case /* google.protobuf.Timestamp updated_at */ 11:
                     message.updatedAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.updatedAt);
                     break;
-                case /* google.protobuf.Timestamp expires_at */ 13:
+                case /* google.protobuf.Timestamp expires_at */ 12:
                     message.expiresAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.expiresAt);
                     break;
-                case /* google.protobuf.Struct metadata */ 14:
+                case /* google.protobuf.Struct metadata */ 13:
                     message.metadata = Struct.internalBinaryRead(reader, reader.uint32(), options, message.metadata);
                     break;
-                case /* nimi.runtime.v1.VoiceCreationSource creation_source */ 17:
+                case /* nimi.runtime.v1.VoiceCreationSource creation_source */ 14:
                     message.creationSource = reader.int32();
                     break;
                 default:
@@ -731,39 +699,39 @@ class VoiceAsset$Type extends MessageType<VoiceAsset> {
         /* string subject_user_id = 3; */
         if (message.subjectUserId !== "")
             writer.tag(3, WireType.LengthDelimited).string(message.subjectUserId);
-        /* string provider = 5; */
+        /* string provider = 4; */
         if (message.provider !== "")
-            writer.tag(5, WireType.LengthDelimited).string(message.provider);
-        /* string model_id = 6; */
+            writer.tag(4, WireType.LengthDelimited).string(message.provider);
+        /* string model_id = 5; */
         if (message.modelId !== "")
-            writer.tag(6, WireType.LengthDelimited).string(message.modelId);
-        /* string target_model_id = 7; */
+            writer.tag(5, WireType.LengthDelimited).string(message.modelId);
+        /* string target_model_id = 6; */
         if (message.targetModelId !== "")
-            writer.tag(7, WireType.LengthDelimited).string(message.targetModelId);
-        /* string provider_voice_ref = 8; */
+            writer.tag(6, WireType.LengthDelimited).string(message.targetModelId);
+        /* string provider_voice_ref = 7; */
         if (message.providerVoiceRef !== "")
-            writer.tag(8, WireType.LengthDelimited).string(message.providerVoiceRef);
-        /* nimi.runtime.v1.VoiceAssetPersistence persistence = 9; */
+            writer.tag(7, WireType.LengthDelimited).string(message.providerVoiceRef);
+        /* nimi.runtime.v1.VoiceAssetPersistence persistence = 8; */
         if (message.persistence !== 0)
-            writer.tag(9, WireType.Varint).int32(message.persistence);
-        /* nimi.runtime.v1.VoiceAssetStatus status = 10; */
+            writer.tag(8, WireType.Varint).int32(message.persistence);
+        /* nimi.runtime.v1.VoiceAssetStatus status = 9; */
         if (message.status !== 0)
-            writer.tag(10, WireType.Varint).int32(message.status);
-        /* google.protobuf.Timestamp created_at = 11; */
+            writer.tag(9, WireType.Varint).int32(message.status);
+        /* google.protobuf.Timestamp created_at = 10; */
         if (message.createdAt)
-            Timestamp.internalBinaryWrite(message.createdAt, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Timestamp updated_at = 12; */
+            Timestamp.internalBinaryWrite(message.createdAt, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
+        /* google.protobuf.Timestamp updated_at = 11; */
         if (message.updatedAt)
-            Timestamp.internalBinaryWrite(message.updatedAt, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Timestamp expires_at = 13; */
+            Timestamp.internalBinaryWrite(message.updatedAt, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
+        /* google.protobuf.Timestamp expires_at = 12; */
         if (message.expiresAt)
-            Timestamp.internalBinaryWrite(message.expiresAt, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Struct metadata = 14; */
+            Timestamp.internalBinaryWrite(message.expiresAt, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
+        /* google.protobuf.Struct metadata = 13; */
         if (message.metadata)
-            Struct.internalBinaryWrite(message.metadata, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VoiceCreationSource creation_source = 17; */
+            Struct.internalBinaryWrite(message.metadata, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VoiceCreationSource creation_source = 14; */
         if (message.creationSource !== 0)
-            writer.tag(17, WireType.Varint).int32(message.creationSource);
+            writer.tag(14, WireType.Varint).int32(message.creationSource);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -778,19 +746,13 @@ export const VoiceAsset = new VoiceAsset$Type();
 class VoiceV2VInput$Type extends MessageType<VoiceV2VInput> {
     constructor() {
         super("nimi.runtime.v1.VoiceV2VInput", [
-            { no: 1, name: "reference_audio_bytes", kind: "scalar", T: 12 /*ScalarType.BYTES*/ },
-            { no: 2, name: "reference_audio_uri", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "reference_audio_mime", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "language_hints", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "preferred_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "text", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 1, name: "language_hints", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "preferred_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "text", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<VoiceV2VInput>): VoiceV2VInput {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.referenceAudioBytes = new Uint8Array(0);
-        message.referenceAudioUri = "";
-        message.referenceAudioMime = "";
         message.languageHints = [];
         message.preferredName = "";
         message.text = "";
@@ -803,22 +765,13 @@ class VoiceV2VInput$Type extends MessageType<VoiceV2VInput> {
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* bytes reference_audio_bytes */ 1:
-                    message.referenceAudioBytes = reader.bytes();
-                    break;
-                case /* string reference_audio_uri */ 2:
-                    message.referenceAudioUri = reader.string();
-                    break;
-                case /* string reference_audio_mime */ 3:
-                    message.referenceAudioMime = reader.string();
-                    break;
-                case /* repeated string language_hints */ 4:
+                case /* repeated string language_hints */ 1:
                     message.languageHints.push(reader.string());
                     break;
-                case /* string preferred_name */ 5:
+                case /* string preferred_name */ 2:
                     message.preferredName = reader.string();
                     break;
-                case /* string text */ 6:
+                case /* string text */ 3:
                     message.text = reader.string();
                     break;
                 default:
@@ -833,24 +786,15 @@ class VoiceV2VInput$Type extends MessageType<VoiceV2VInput> {
         return message;
     }
     internalBinaryWrite(message: VoiceV2VInput, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* bytes reference_audio_bytes = 1; */
-        if (message.referenceAudioBytes.length)
-            writer.tag(1, WireType.LengthDelimited).bytes(message.referenceAudioBytes);
-        /* string reference_audio_uri = 2; */
-        if (message.referenceAudioUri !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.referenceAudioUri);
-        /* string reference_audio_mime = 3; */
-        if (message.referenceAudioMime !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.referenceAudioMime);
-        /* repeated string language_hints = 4; */
+        /* repeated string language_hints = 1; */
         for (let i = 0; i < message.languageHints.length; i++)
-            writer.tag(4, WireType.LengthDelimited).string(message.languageHints[i]);
-        /* string preferred_name = 5; */
+            writer.tag(1, WireType.LengthDelimited).string(message.languageHints[i]);
+        /* string preferred_name = 2; */
         if (message.preferredName !== "")
-            writer.tag(5, WireType.LengthDelimited).string(message.preferredName);
-        /* string text = 6; */
+            writer.tag(2, WireType.LengthDelimited).string(message.preferredName);
+        /* string text = 3; */
         if (message.text !== "")
-            writer.tag(6, WireType.LengthDelimited).string(message.text);
+            writer.tag(3, WireType.LengthDelimited).string(message.text);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -1033,11 +977,11 @@ class ListVoiceAssetsRequest$Type extends MessageType<ListVoiceAssetsRequest> {
             { no: 2, name: "subject_user_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "target_model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "status", kind: "enum", T: () => ["nimi.runtime.v1.VoiceAssetStatus", VoiceAssetStatus, "VOICE_ASSET_STATUS_"] },
-            { no: 7, name: "page_size", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
-            { no: 8, name: "page_token", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "connector_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 10, name: "creation_source", kind: "enum", T: () => ["nimi.runtime.v1.VoiceCreationSource", VoiceCreationSource, "VOICE_CREATION_SOURCE_"] }
+            { no: 5, name: "status", kind: "enum", T: () => ["nimi.runtime.v1.VoiceAssetStatus", VoiceAssetStatus, "VOICE_ASSET_STATUS_"] },
+            { no: 6, name: "page_size", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
+            { no: 7, name: "page_token", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "connector_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 9, name: "creation_source", kind: "enum", T: () => ["nimi.runtime.v1.VoiceCreationSource", VoiceCreationSource, "VOICE_CREATION_SOURCE_"] }
         ]);
     }
     create(value?: PartialMessage<ListVoiceAssetsRequest>): ListVoiceAssetsRequest {
@@ -1072,19 +1016,19 @@ class ListVoiceAssetsRequest$Type extends MessageType<ListVoiceAssetsRequest> {
                 case /* string target_model_id */ 4:
                     message.targetModelId = reader.string();
                     break;
-                case /* nimi.runtime.v1.VoiceAssetStatus status */ 6:
+                case /* nimi.runtime.v1.VoiceAssetStatus status */ 5:
                     message.status = reader.int32();
                     break;
-                case /* int32 page_size */ 7:
+                case /* int32 page_size */ 6:
                     message.pageSize = reader.int32();
                     break;
-                case /* string page_token */ 8:
+                case /* string page_token */ 7:
                     message.pageToken = reader.string();
                     break;
-                case /* string connector_id */ 9:
+                case /* string connector_id */ 8:
                     message.connectorId = reader.string();
                     break;
-                case /* nimi.runtime.v1.VoiceCreationSource creation_source */ 10:
+                case /* nimi.runtime.v1.VoiceCreationSource creation_source */ 9:
                     message.creationSource = reader.int32();
                     break;
                 default:
@@ -1111,21 +1055,21 @@ class ListVoiceAssetsRequest$Type extends MessageType<ListVoiceAssetsRequest> {
         /* string target_model_id = 4; */
         if (message.targetModelId !== "")
             writer.tag(4, WireType.LengthDelimited).string(message.targetModelId);
-        /* nimi.runtime.v1.VoiceAssetStatus status = 6; */
+        /* nimi.runtime.v1.VoiceAssetStatus status = 5; */
         if (message.status !== 0)
-            writer.tag(6, WireType.Varint).int32(message.status);
-        /* int32 page_size = 7; */
+            writer.tag(5, WireType.Varint).int32(message.status);
+        /* int32 page_size = 6; */
         if (message.pageSize !== 0)
-            writer.tag(7, WireType.Varint).int32(message.pageSize);
-        /* string page_token = 8; */
+            writer.tag(6, WireType.Varint).int32(message.pageSize);
+        /* string page_token = 7; */
         if (message.pageToken !== "")
-            writer.tag(8, WireType.LengthDelimited).string(message.pageToken);
-        /* string connector_id = 9; */
+            writer.tag(7, WireType.LengthDelimited).string(message.pageToken);
+        /* string connector_id = 8; */
         if (message.connectorId !== "")
-            writer.tag(9, WireType.LengthDelimited).string(message.connectorId);
-        /* nimi.runtime.v1.VoiceCreationSource creation_source = 10; */
+            writer.tag(8, WireType.LengthDelimited).string(message.connectorId);
+        /* nimi.runtime.v1.VoiceCreationSource creation_source = 9; */
         if (message.creationSource !== 0)
-            writer.tag(10, WireType.Varint).int32(message.creationSource);
+            writer.tag(9, WireType.Varint).int32(message.creationSource);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

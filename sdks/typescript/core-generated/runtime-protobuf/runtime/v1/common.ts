@@ -71,6 +71,152 @@ export interface Ack {
     actionHint: string;
 }
 /**
+ * A half-open range on the referenced canonical PCM artifact's own timeline.
+ *
+ * @generated from protobuf message nimi.runtime.v1.AudioFrameRange
+ */
+export interface AudioFrameRange {
+    /**
+     * @generated from protobuf field: uint64 start_frame = 1
+     */
+    startFrame: string;
+    /**
+     * @generated from protobuf field: uint64 end_frame = 2
+     */
+    endFrame: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.MediaInputRef
+ */
+export interface MediaInputRef {
+    /**
+     * @generated from protobuf oneof: source
+     */
+    source: {
+        oneofKind: "artifactId";
+        /**
+         * @generated from protobuf field: string artifact_id = 1
+         */
+        artifactId: string;
+    } | {
+        oneofKind: "httpsUrl";
+        /**
+         * @generated from protobuf field: string https_url = 2
+         */
+        httpsUrl: string;
+    } | {
+        oneofKind: undefined;
+    };
+    /**
+     * @generated from protobuf field: string display_name = 3
+     */
+    displayName: string;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.MediaInputAttributes
+ */
+export interface MediaInputAttributes {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ImageControlType control_type = 1
+     */
+    controlType: ImageControlType;
+    /**
+     * @generated from protobuf field: optional float strength = 2
+     */
+    strength?: number;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.AudioFrameRange audio_range = 3
+     */
+    audioRange?: AudioFrameRange;
+    /**
+     * @generated from protobuf field: string transcript_text = 4
+     */
+    transcriptText: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.WorldImageProjection world_projection = 5
+     */
+    worldProjection: WorldImageProjection;
+    /**
+     * @generated from protobuf field: optional int32 azimuth_degrees = 6
+     */
+    azimuthDegrees?: number;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.MusicScoreFormat score_format = 7
+     */
+    scoreFormat: MusicScoreFormat;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.MediaInputItem
+ */
+export interface MediaInputItem {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.MediaInputRole role = 1
+     */
+    role: MediaInputRole;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.MediaInputRef ref = 2
+     */
+    ref?: MediaInputRef;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.MediaInputAttributes attributes = 3
+     */
+    attributes?: MediaInputAttributes;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.MediaKind media_kind = 4
+     */
+    mediaKind: MediaKind;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ExecutionDiagnostic
+ */
+export interface ExecutionDiagnostic {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.RejectionLayer layer = 1
+     */
+    layer: RejectionLayer;
+    /**
+     * @generated from protobuf field: string dialect = 2
+     */
+    dialect: string;
+    /**
+     * @generated from protobuf field: string field = 3
+     */
+    field: string;
+    /**
+     * @generated from protobuf field: optional int32 upstream_status = 4
+     */
+    upstreamStatus?: number;
+    /**
+     * @generated from protobuf field: string upstream_code = 5
+     */
+    upstreamCode: string;
+    /**
+     * @generated from protobuf field: string upstream_message = 6
+     */
+    upstreamMessage: string;
+    /**
+     * @generated from protobuf field: bool retryable = 7
+     */
+    retryable: boolean;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.InputCleanupDisposition
+ */
+export interface InputCleanupDisposition {
+    /**
+     * @generated from protobuf field: string scope = 1
+     */
+    scope: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.InputCleanupState state = 2
+     */
+    state: InputCleanupState;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 3
+     */
+    reasonCode: ReasonCode;
+}
+/**
  * Provider-neutral typed behaviors within text.generate. These do not create
  * additional top-level CapabilityContract tokens.
  *
@@ -199,14 +345,10 @@ export enum ReasonCode {
      */
     APP_TOKEN_REVOKED = 103,
     /**
-     * 104 → reserved (moved to APP_SCOPE_FORBIDDEN = 503)
-     *
      * @generated from protobuf enum value: APP_SCOPE_CATALOG_UNPUBLISHED = 105;
      */
     APP_SCOPE_CATALOG_UNPUBLISHED = 105,
     /**
-     * 106 → reserved (moved to APP_SCOPE_REVOKED = 504)
-     *
      * @generated from protobuf enum value: APP_DELEGATION_FORBIDDEN = 107;
      */
     APP_DELEGATION_FORBIDDEN = 107,
@@ -253,8 +395,6 @@ export enum ReasonCode {
      */
     AI_PROVIDER_UNAVAILABLE = 202,
     /**
-     * 203 → reserved (moved to AI_PROVIDER_TIMEOUT = 394)
-     *
      * @generated from protobuf enum value: AI_ROUTE_UNSUPPORTED = 204;
      */
     AI_ROUTE_UNSUPPORTED = 204,
@@ -479,10 +619,6 @@ export enum ReasonCode {
      */
     AI_MODEL_PROVIDER_MISMATCH = 380,
     /**
-     * @generated from protobuf enum value: AI_REMOTE_MODEL_CATALOG_ID_REQUIRED = 381;
-     */
-    AI_REMOTE_MODEL_CATALOG_ID_REQUIRED = 381,
-    /**
      * @generated from protobuf enum value: AI_REMOTE_MODEL_CATALOG_STALE = 382;
      */
     AI_REMOTE_MODEL_CATALOG_STALE = 382,
@@ -643,6 +779,8 @@ export enum ReasonCode {
      */
     AI_MEDIA_STORAGE_CLEANUP_UNCONFIRMED = 454,
     /**
+     * APP_AUTH family (500+)
+     *
      * @generated from protobuf enum value: APP_SCOPE_FORBIDDEN = 503;
      */
     APP_SCOPE_FORBIDDEN = 503,
@@ -1648,13 +1786,371 @@ export enum CallerKind {
      */
     DESKTOP_CORE = 1,
     /**
-     * @generated from protobuf enum value: CALLER_KIND_THIRD_PARTY_APP = 3;
+     * @generated from protobuf enum value: CALLER_KIND_THIRD_PARTY_APP = 2;
      */
-    THIRD_PARTY_APP = 3,
+    THIRD_PARTY_APP = 2,
     /**
-     * @generated from protobuf enum value: CALLER_KIND_THIRD_PARTY_SERVICE = 4;
+     * @generated from protobuf enum value: CALLER_KIND_THIRD_PARTY_SERVICE = 3;
      */
-    THIRD_PARTY_SERVICE = 4
+    THIRD_PARTY_SERVICE = 3
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.ImageControlType
+ */
+export enum ImageControlType {
+    /**
+     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_OPENPOSE = 1;
+     */
+    OPENPOSE = 1,
+    /**
+     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_DEPTH = 2;
+     */
+    DEPTH = 2,
+    /**
+     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_SCRIBBLE = 3;
+     */
+    SCRIBBLE = 3,
+    /**
+     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_CANNY = 4;
+     */
+    CANNY = 4,
+    /**
+     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_NORMAL = 5;
+     */
+    NORMAL = 5,
+    /**
+     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_SEGMENT = 6;
+     */
+    SEGMENT = 6,
+    /**
+     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_TILE = 7;
+     */
+    TILE = 7,
+    /**
+     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_REPAINT = 8;
+     */
+    REPAINT = 8
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.CapabilityFieldMode
+ */
+export enum CapabilityFieldMode {
+    /**
+     * @generated from protobuf enum value: CAPABILITY_FIELD_MODE_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: CAPABILITY_FIELD_MODE_UNSUPPORTED = 1;
+     */
+    UNSUPPORTED = 1,
+    /**
+     * @generated from protobuf enum value: CAPABILITY_FIELD_MODE_OPTIONAL = 2;
+     */
+    OPTIONAL = 2,
+    /**
+     * @generated from protobuf enum value: CAPABILITY_FIELD_MODE_REQUIRED = 3;
+     */
+    REQUIRED = 3
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.VoiceReferenceKind
+ */
+export enum VoiceReferenceKind {
+    /**
+     * @generated from protobuf enum value: VOICE_REFERENCE_KIND_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: VOICE_REFERENCE_KIND_PRESET = 1;
+     */
+    PRESET = 1,
+    /**
+     * @generated from protobuf enum value: VOICE_REFERENCE_KIND_VOICE_ASSET = 2;
+     */
+    VOICE_ASSET = 2,
+    /**
+     * @generated from protobuf enum value: VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF = 3;
+     */
+    PROVIDER_VOICE_REF = 3
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.MusicScoreFormat
+ */
+export enum MusicScoreFormat {
+    /**
+     * @generated from protobuf enum value: MUSIC_SCORE_FORMAT_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: MUSIC_SCORE_FORMAT_ABC = 1;
+     */
+    ABC = 1,
+    /**
+     * @generated from protobuf enum value: MUSIC_SCORE_FORMAT_MIDI = 2;
+     */
+    MIDI = 2
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.MusicScoreConditioning
+ */
+export enum MusicScoreConditioning {
+    /**
+     * @generated from protobuf enum value: MUSIC_SCORE_CONDITIONING_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: MUSIC_SCORE_CONDITIONING_MELODY_ONLY = 1;
+     */
+    MELODY_ONLY = 1,
+    /**
+     * @generated from protobuf enum value: MUSIC_SCORE_CONDITIONING_MELODY_AND_HARMONY = 2;
+     */
+    MELODY_AND_HARMONY = 2
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.MusicTranscriptionFormat
+ */
+export enum MusicTranscriptionFormat {
+    /**
+     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_FORMAT_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_FORMAT_ABC = 1;
+     */
+    ABC = 1,
+    /**
+     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_FORMAT_MIDI = 2;
+     */
+    MIDI = 2,
+    /**
+     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_FORMAT_TIMELINE = 3;
+     */
+    TIMELINE = 3
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.MusicTranscriptionPart
+ */
+export enum MusicTranscriptionPart {
+    /**
+     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_PART_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_PART_VOCAL_MELODY = 1;
+     */
+    VOCAL_MELODY = 1,
+    /**
+     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_PART_LEAD_SHEET = 2;
+     */
+    LEAD_SHEET = 2,
+    /**
+     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_PART_FULL_ARRANGEMENT = 3;
+     */
+    FULL_ARRANGEMENT = 3,
+    /**
+     * Estimated polyphonic notes without instrument or vocal-role claims.
+     *
+     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS = 4;
+     */
+    NOTE_EVENTS = 4
+}
+/**
+ * Explicit user intent; 2:1 dimensions alone do not establish a 360 panorama.
+ *
+ * @generated from protobuf enum nimi.runtime.v1.WorldImageProjection
+ */
+export enum WorldImageProjection {
+    /**
+     * @generated from protobuf enum value: WORLD_IMAGE_PROJECTION_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: WORLD_IMAGE_PROJECTION_ORDINARY = 1;
+     */
+    ORDINARY = 1,
+    /**
+     * @generated from protobuf enum value: WORLD_IMAGE_PROJECTION_EQUIRECTANGULAR_360 = 2;
+     */
+    EQUIRECTANGULAR_360 = 2
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.MediaInputRole
+ */
+export enum MediaInputRole {
+    /**
+     * @generated from protobuf enum value: MEDIA_INPUT_ROLE_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: MEDIA_INPUT_ROLE_SOURCE = 1;
+     */
+    SOURCE = 1,
+    /**
+     * @generated from protobuf enum value: MEDIA_INPUT_ROLE_REFERENCE = 2;
+     */
+    REFERENCE = 2,
+    /**
+     * @generated from protobuf enum value: MEDIA_INPUT_ROLE_MASK = 3;
+     */
+    MASK = 3,
+    /**
+     * @generated from protobuf enum value: MEDIA_INPUT_ROLE_MARKUP = 4;
+     */
+    MARKUP = 4,
+    /**
+     * @generated from protobuf enum value: MEDIA_INPUT_ROLE_CONTROL = 5;
+     */
+    CONTROL = 5,
+    /**
+     * @generated from protobuf enum value: MEDIA_INPUT_ROLE_IDENTITY = 6;
+     */
+    IDENTITY = 6,
+    /**
+     * @generated from protobuf enum value: MEDIA_INPUT_ROLE_PERFORMANCE = 7;
+     */
+    PERFORMANCE = 7,
+    /**
+     * @generated from protobuf enum value: MEDIA_INPUT_ROLE_FIRST_FRAME = 8;
+     */
+    FIRST_FRAME = 8,
+    /**
+     * @generated from protobuf enum value: MEDIA_INPUT_ROLE_LAST_FRAME = 9;
+     */
+    LAST_FRAME = 9,
+    /**
+     * @generated from protobuf enum value: MEDIA_INPUT_ROLE_SCORE = 10;
+     */
+    SCORE = 10
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.MediaKind
+ */
+export enum MediaKind {
+    /**
+     * @generated from protobuf enum value: MEDIA_KIND_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: MEDIA_KIND_IMAGE = 1;
+     */
+    IMAGE = 1,
+    /**
+     * @generated from protobuf enum value: MEDIA_KIND_VIDEO = 2;
+     */
+    VIDEO = 2,
+    /**
+     * @generated from protobuf enum value: MEDIA_KIND_AUDIO = 3;
+     */
+    AUDIO = 3,
+    /**
+     * @generated from protobuf enum value: MEDIA_KIND_DOCUMENT = 4;
+     */
+    DOCUMENT = 4,
+    /**
+     * @generated from protobuf enum value: MEDIA_KIND_SCORE = 5;
+     */
+    SCORE = 5
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.MediaCarrierMode
+ */
+export enum MediaCarrierMode {
+    /**
+     * @generated from protobuf enum value: MEDIA_CARRIER_MODE_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: MEDIA_CARRIER_MODE_ARTIFACT_ONLY = 1;
+     */
+    ARTIFACT_ONLY = 1,
+    /**
+     * @generated from protobuf enum value: MEDIA_CARRIER_MODE_HTTPS_URL_ONLY = 2;
+     */
+    HTTPS_URL_ONLY = 2,
+    /**
+     * @generated from protobuf enum value: MEDIA_CARRIER_MODE_ARTIFACT_OR_HTTPS_URL = 3;
+     */
+    ARTIFACT_OR_HTTPS_URL = 3
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.VerificationState
+ */
+export enum VerificationState {
+    /**
+     * @generated from protobuf enum value: VERIFICATION_STATE_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: VERIFICATION_STATE_VERIFIED = 1;
+     */
+    VERIFIED = 1,
+    /**
+     * @generated from protobuf enum value: VERIFICATION_STATE_UNVERIFIED = 2;
+     */
+    UNVERIFIED = 2
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.RejectionLayer
+ */
+export enum RejectionLayer {
+    /**
+     * @generated from protobuf enum value: REJECTION_LAYER_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: REJECTION_LAYER_CONFIG_OR_ROUTING = 1;
+     */
+    CONFIG_OR_ROUTING = 1,
+    /**
+     * @generated from protobuf enum value: REJECTION_LAYER_CUSTODY_OR_INPUT = 2;
+     */
+    CUSTODY_OR_INPUT = 2,
+    /**
+     * @generated from protobuf enum value: REJECTION_LAYER_DIALECT_SURFACE = 3;
+     */
+    DIALECT_SURFACE = 3,
+    /**
+     * @generated from protobuf enum value: REJECTION_LAYER_UPSTREAM_OR_ENGINE = 4;
+     */
+    UPSTREAM_OR_ENGINE = 4,
+    /**
+     * @generated from protobuf enum value: REJECTION_LAYER_WIRE_DECODE = 5;
+     */
+    WIRE_DECODE = 5,
+    /**
+     * @generated from protobuf enum value: REJECTION_LAYER_TRANSPORT = 6;
+     */
+    TRANSPORT = 6
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.InputCleanupState
+ */
+export enum InputCleanupState {
+    /**
+     * @generated from protobuf enum value: INPUT_CLEANUP_STATE_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: INPUT_CLEANUP_STATE_NOT_REQUIRED = 1;
+     */
+    NOT_REQUIRED = 1,
+    /**
+     * @generated from protobuf enum value: INPUT_CLEANUP_STATE_DELETED = 2;
+     */
+    DELETED = 2,
+    /**
+     * @generated from protobuf enum value: INPUT_CLEANUP_STATE_UNCONFIRMED = 3;
+     */
+    UNCONFIRMED = 3,
+    /**
+     * @generated from protobuf enum value: INPUT_CLEANUP_STATE_FAILED = 4;
+     */
+    FAILED = 4
 }
 // @generated message type with reflection information, may provide speed optimized methods
 class UsageStats$Type extends MessageType<UsageStats> {
@@ -1861,3 +2357,444 @@ class Ack$Type extends MessageType<Ack> {
  * @generated MessageType for protobuf message nimi.runtime.v1.Ack
  */
 export const Ack = new Ack$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class AudioFrameRange$Type extends MessageType<AudioFrameRange> {
+    constructor() {
+        super("nimi.runtime.v1.AudioFrameRange", [
+            { no: 1, name: "start_frame", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
+            { no: 2, name: "end_frame", kind: "scalar", T: 4 /*ScalarType.UINT64*/ }
+        ]);
+    }
+    create(value?: PartialMessage<AudioFrameRange>): AudioFrameRange {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.startFrame = "0";
+        message.endFrame = "0";
+        if (value !== undefined)
+            reflectionMergePartial<AudioFrameRange>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AudioFrameRange): AudioFrameRange {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* uint64 start_frame */ 1:
+                    message.startFrame = reader.uint64().toString();
+                    break;
+                case /* uint64 end_frame */ 2:
+                    message.endFrame = reader.uint64().toString();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: AudioFrameRange, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* uint64 start_frame = 1; */
+        if (message.startFrame !== "0")
+            writer.tag(1, WireType.Varint).uint64(message.startFrame);
+        /* uint64 end_frame = 2; */
+        if (message.endFrame !== "0")
+            writer.tag(2, WireType.Varint).uint64(message.endFrame);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.AudioFrameRange
+ */
+export const AudioFrameRange = new AudioFrameRange$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class MediaInputRef$Type extends MessageType<MediaInputRef> {
+    constructor() {
+        super("nimi.runtime.v1.MediaInputRef", [
+            { no: 1, name: "artifact_id", kind: "scalar", oneof: "source", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "https_url", kind: "scalar", oneof: "source", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<MediaInputRef>): MediaInputRef {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.source = { oneofKind: undefined };
+        message.displayName = "";
+        if (value !== undefined)
+            reflectionMergePartial<MediaInputRef>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: MediaInputRef): MediaInputRef {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string artifact_id */ 1:
+                    message.source = {
+                        oneofKind: "artifactId",
+                        artifactId: reader.string()
+                    };
+                    break;
+                case /* string https_url */ 2:
+                    message.source = {
+                        oneofKind: "httpsUrl",
+                        httpsUrl: reader.string()
+                    };
+                    break;
+                case /* string display_name */ 3:
+                    message.displayName = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: MediaInputRef, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string artifact_id = 1; */
+        if (message.source.oneofKind === "artifactId")
+            writer.tag(1, WireType.LengthDelimited).string(message.source.artifactId);
+        /* string https_url = 2; */
+        if (message.source.oneofKind === "httpsUrl")
+            writer.tag(2, WireType.LengthDelimited).string(message.source.httpsUrl);
+        /* string display_name = 3; */
+        if (message.displayName !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.displayName);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.MediaInputRef
+ */
+export const MediaInputRef = new MediaInputRef$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class MediaInputAttributes$Type extends MessageType<MediaInputAttributes> {
+    constructor() {
+        super("nimi.runtime.v1.MediaInputAttributes", [
+            { no: 1, name: "control_type", kind: "enum", T: () => ["nimi.runtime.v1.ImageControlType", ImageControlType, "IMAGE_CONTROL_TYPE_"] },
+            { no: 2, name: "strength", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
+            { no: 3, name: "audio_range", kind: "message", T: () => AudioFrameRange },
+            { no: 4, name: "transcript_text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "world_projection", kind: "enum", T: () => ["nimi.runtime.v1.WorldImageProjection", WorldImageProjection, "WORLD_IMAGE_PROJECTION_"] },
+            { no: 6, name: "azimuth_degrees", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
+            { no: 7, name: "score_format", kind: "enum", T: () => ["nimi.runtime.v1.MusicScoreFormat", MusicScoreFormat, "MUSIC_SCORE_FORMAT_"] }
+        ]);
+    }
+    create(value?: PartialMessage<MediaInputAttributes>): MediaInputAttributes {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.controlType = 0;
+        message.transcriptText = "";
+        message.worldProjection = 0;
+        message.scoreFormat = 0;
+        if (value !== undefined)
+            reflectionMergePartial<MediaInputAttributes>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: MediaInputAttributes): MediaInputAttributes {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.ImageControlType control_type */ 1:
+                    message.controlType = reader.int32();
+                    break;
+                case /* optional float strength */ 2:
+                    message.strength = reader.float();
+                    break;
+                case /* nimi.runtime.v1.AudioFrameRange audio_range */ 3:
+                    message.audioRange = AudioFrameRange.internalBinaryRead(reader, reader.uint32(), options, message.audioRange);
+                    break;
+                case /* string transcript_text */ 4:
+                    message.transcriptText = reader.string();
+                    break;
+                case /* nimi.runtime.v1.WorldImageProjection world_projection */ 5:
+                    message.worldProjection = reader.int32();
+                    break;
+                case /* optional int32 azimuth_degrees */ 6:
+                    message.azimuthDegrees = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.MusicScoreFormat score_format */ 7:
+                    message.scoreFormat = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: MediaInputAttributes, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.ImageControlType control_type = 1; */
+        if (message.controlType !== 0)
+            writer.tag(1, WireType.Varint).int32(message.controlType);
+        /* optional float strength = 2; */
+        if (message.strength !== undefined)
+            writer.tag(2, WireType.Bit32).float(message.strength);
+        /* nimi.runtime.v1.AudioFrameRange audio_range = 3; */
+        if (message.audioRange)
+            AudioFrameRange.internalBinaryWrite(message.audioRange, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* string transcript_text = 4; */
+        if (message.transcriptText !== "")
+            writer.tag(4, WireType.LengthDelimited).string(message.transcriptText);
+        /* nimi.runtime.v1.WorldImageProjection world_projection = 5; */
+        if (message.worldProjection !== 0)
+            writer.tag(5, WireType.Varint).int32(message.worldProjection);
+        /* optional int32 azimuth_degrees = 6; */
+        if (message.azimuthDegrees !== undefined)
+            writer.tag(6, WireType.Varint).int32(message.azimuthDegrees);
+        /* nimi.runtime.v1.MusicScoreFormat score_format = 7; */
+        if (message.scoreFormat !== 0)
+            writer.tag(7, WireType.Varint).int32(message.scoreFormat);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.MediaInputAttributes
+ */
+export const MediaInputAttributes = new MediaInputAttributes$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class MediaInputItem$Type extends MessageType<MediaInputItem> {
+    constructor() {
+        super("nimi.runtime.v1.MediaInputItem", [
+            { no: 1, name: "role", kind: "enum", T: () => ["nimi.runtime.v1.MediaInputRole", MediaInputRole, "MEDIA_INPUT_ROLE_"] },
+            { no: 2, name: "ref", kind: "message", T: () => MediaInputRef },
+            { no: 3, name: "attributes", kind: "message", T: () => MediaInputAttributes },
+            { no: 4, name: "media_kind", kind: "enum", T: () => ["nimi.runtime.v1.MediaKind", MediaKind, "MEDIA_KIND_"] }
+        ]);
+    }
+    create(value?: PartialMessage<MediaInputItem>): MediaInputItem {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.role = 0;
+        message.mediaKind = 0;
+        if (value !== undefined)
+            reflectionMergePartial<MediaInputItem>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: MediaInputItem): MediaInputItem {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.MediaInputRole role */ 1:
+                    message.role = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.MediaInputRef ref */ 2:
+                    message.ref = MediaInputRef.internalBinaryRead(reader, reader.uint32(), options, message.ref);
+                    break;
+                case /* nimi.runtime.v1.MediaInputAttributes attributes */ 3:
+                    message.attributes = MediaInputAttributes.internalBinaryRead(reader, reader.uint32(), options, message.attributes);
+                    break;
+                case /* nimi.runtime.v1.MediaKind media_kind */ 4:
+                    message.mediaKind = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: MediaInputItem, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.MediaInputRole role = 1; */
+        if (message.role !== 0)
+            writer.tag(1, WireType.Varint).int32(message.role);
+        /* nimi.runtime.v1.MediaInputRef ref = 2; */
+        if (message.ref)
+            MediaInputRef.internalBinaryWrite(message.ref, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.MediaInputAttributes attributes = 3; */
+        if (message.attributes)
+            MediaInputAttributes.internalBinaryWrite(message.attributes, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.MediaKind media_kind = 4; */
+        if (message.mediaKind !== 0)
+            writer.tag(4, WireType.Varint).int32(message.mediaKind);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.MediaInputItem
+ */
+export const MediaInputItem = new MediaInputItem$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ExecutionDiagnostic$Type extends MessageType<ExecutionDiagnostic> {
+    constructor() {
+        super("nimi.runtime.v1.ExecutionDiagnostic", [
+            { no: 1, name: "layer", kind: "enum", T: () => ["nimi.runtime.v1.RejectionLayer", RejectionLayer, "REJECTION_LAYER_"] },
+            { no: 2, name: "dialect", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "field", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "upstream_status", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
+            { no: 5, name: "upstream_code", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "upstream_message", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "retryable", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ExecutionDiagnostic>): ExecutionDiagnostic {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.layer = 0;
+        message.dialect = "";
+        message.field = "";
+        message.upstreamCode = "";
+        message.upstreamMessage = "";
+        message.retryable = false;
+        if (value !== undefined)
+            reflectionMergePartial<ExecutionDiagnostic>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ExecutionDiagnostic): ExecutionDiagnostic {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.RejectionLayer layer */ 1:
+                    message.layer = reader.int32();
+                    break;
+                case /* string dialect */ 2:
+                    message.dialect = reader.string();
+                    break;
+                case /* string field */ 3:
+                    message.field = reader.string();
+                    break;
+                case /* optional int32 upstream_status */ 4:
+                    message.upstreamStatus = reader.int32();
+                    break;
+                case /* string upstream_code */ 5:
+                    message.upstreamCode = reader.string();
+                    break;
+                case /* string upstream_message */ 6:
+                    message.upstreamMessage = reader.string();
+                    break;
+                case /* bool retryable */ 7:
+                    message.retryable = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ExecutionDiagnostic, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.RejectionLayer layer = 1; */
+        if (message.layer !== 0)
+            writer.tag(1, WireType.Varint).int32(message.layer);
+        /* string dialect = 2; */
+        if (message.dialect !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.dialect);
+        /* string field = 3; */
+        if (message.field !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.field);
+        /* optional int32 upstream_status = 4; */
+        if (message.upstreamStatus !== undefined)
+            writer.tag(4, WireType.Varint).int32(message.upstreamStatus);
+        /* string upstream_code = 5; */
+        if (message.upstreamCode !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.upstreamCode);
+        /* string upstream_message = 6; */
+        if (message.upstreamMessage !== "")
+            writer.tag(6, WireType.LengthDelimited).string(message.upstreamMessage);
+        /* bool retryable = 7; */
+        if (message.retryable !== false)
+            writer.tag(7, WireType.Varint).bool(message.retryable);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ExecutionDiagnostic
+ */
+export const ExecutionDiagnostic = new ExecutionDiagnostic$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class InputCleanupDisposition$Type extends MessageType<InputCleanupDisposition> {
+    constructor() {
+        super("nimi.runtime.v1.InputCleanupDisposition", [
+            { no: 1, name: "scope", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.InputCleanupState", InputCleanupState, "INPUT_CLEANUP_STATE_"] },
+            { no: 3, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
+        ]);
+    }
+    create(value?: PartialMessage<InputCleanupDisposition>): InputCleanupDisposition {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.scope = "";
+        message.state = 0;
+        message.reasonCode = 0;
+        if (value !== undefined)
+            reflectionMergePartial<InputCleanupDisposition>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: InputCleanupDisposition): InputCleanupDisposition {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string scope */ 1:
+                    message.scope = reader.string();
+                    break;
+                case /* nimi.runtime.v1.InputCleanupState state */ 2:
+                    message.state = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.ReasonCode reason_code */ 3:
+                    message.reasonCode = reader.int32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: InputCleanupDisposition, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string scope = 1; */
+        if (message.scope !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.scope);
+        /* nimi.runtime.v1.InputCleanupState state = 2; */
+        if (message.state !== 0)
+            writer.tag(2, WireType.Varint).int32(message.state);
+        /* nimi.runtime.v1.ReasonCode reason_code = 3; */
+        if (message.reasonCode !== 0)
+            writer.tag(3, WireType.Varint).int32(message.reasonCode);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.InputCleanupDisposition
+ */
+export const InputCleanupDisposition = new InputCleanupDisposition$Type();

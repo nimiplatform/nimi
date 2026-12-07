@@ -206,37 +206,37 @@ export interface LocalVerifiedAssetDescriptor {
     /**
      * Runnable-only fields
      *
-     * @generated from protobuf field: string install_kind = 20
+     * @generated from protobuf field: string install_kind = 18
      */
     installKind: string;
     /**
-     * @generated from protobuf field: string logical_model_id = 21
+     * @generated from protobuf field: string logical_model_id = 19
      */
     logicalModelId: string;
     /**
-     * @generated from protobuf field: repeated string capabilities = 22
+     * @generated from protobuf field: repeated string capabilities = 20
      */
     capabilities: string[];
     /**
-     * @generated from protobuf field: repeated string artifact_roles = 23
+     * @generated from protobuf field: repeated string artifact_roles = 21
      */
     artifactRoles: string[];
     /**
-     * @generated from protobuf field: string preferred_engine = 24
+     * @generated from protobuf field: string preferred_engine = 22
      */
     preferredEngine: string;
     /**
-     * @generated from protobuf field: google.protobuf.Struct engine_config = 26
+     * @generated from protobuf field: google.protobuf.Struct engine_config = 23
      */
     engineConfig?: Struct;
     /**
      * Attached endpoint projection is valid only for sidecar assets.
      *
-     * @generated from protobuf field: string endpoint = 27
+     * @generated from protobuf field: string endpoint = 24
      */
     endpoint: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.LocalHostRequirements host_requirements = 28
+     * @generated from protobuf field: nimi.runtime.v1.LocalHostRequirements host_requirements = 25
      */
     hostRequirements?: LocalHostRequirements;
 }
@@ -293,7 +293,7 @@ export interface LocalProviderHintsMedia {
      */
     device: string;
     /**
-     * @generated from protobuf field: string policy_gate = 9
+     * @generated from protobuf field: string policy_gate = 7
      */
     policyGate: string;
 }
@@ -364,141 +364,14 @@ export interface LocalProviderHints {
      */
     sidecar?: LocalProviderHintsSidecar;
     /**
-     * @generated from protobuf field: map<string, string> extra = 10
+     * @generated from protobuf field: map<string, string> extra = 5
      */
     extra: {
         [key: string]: string;
     };
 }
-// === Catalog & Install Plan ===
+// === Install Plan ===
 
-/**
- * @generated from protobuf message nimi.runtime.v1.LocalCatalogModelDescriptor
- */
-export interface LocalCatalogModelDescriptor {
-    /**
-     * @generated from protobuf field: string item_id = 1
-     */
-    itemId: string;
-    /**
-     * @generated from protobuf field: string source = 2
-     */
-    source: string;
-    /**
-     * @generated from protobuf field: string title = 3
-     */
-    title: string;
-    /**
-     * @generated from protobuf field: string description = 4
-     */
-    description: string;
-    /**
-     * @generated from protobuf field: string model_id = 5
-     */
-    modelId: string;
-    /**
-     * @generated from protobuf field: string repo = 6
-     */
-    repo: string;
-    /**
-     * @generated from protobuf field: string revision = 7
-     */
-    revision: string;
-    /**
-     * @generated from protobuf field: string template_id = 8
-     */
-    templateId: string;
-    /**
-     * @generated from protobuf field: repeated string capabilities = 9
-     */
-    capabilities: string[];
-    /**
-     * @generated from protobuf field: string engine = 10
-     */
-    engine: string;
-    /**
-     * ATTACHED_ENDPOINT is valid only when engine is sidecar.
-     *
-     * @generated from protobuf field: nimi.runtime.v1.LocalEngineRuntimeMode engine_runtime_mode = 11
-     */
-    engineRuntimeMode: LocalEngineRuntimeMode;
-    /**
-     * @generated from protobuf field: string install_kind = 12
-     */
-    installKind: string;
-    /**
-     * @generated from protobuf field: bool install_available = 13
-     */
-    installAvailable: boolean;
-    /**
-     * Populated only for an admitted sidecar ATTACHED_ENDPOINT descriptor.
-     *
-     * @generated from protobuf field: string endpoint = 14
-     */
-    endpoint: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.LocalProviderHints provider_hints = 15
-     */
-    providerHints?: LocalProviderHints;
-    /**
-     * @generated from protobuf field: string entry = 16
-     */
-    entry: string;
-    /**
-     * @generated from protobuf field: repeated string files = 17
-     */
-    files: string[];
-    /**
-     * @generated from protobuf field: string license = 18
-     */
-    license: string;
-    /**
-     * @generated from protobuf field: map<string, string> hashes = 19
-     */
-    hashes: {
-        [key: string]: string;
-    };
-    /**
-     * @generated from protobuf field: repeated string tags = 20
-     */
-    tags: string[];
-    /**
-     * @generated from protobuf field: int64 downloads = 21
-     */
-    downloads: string;
-    /**
-     * @generated from protobuf field: int64 likes = 22
-     */
-    likes: string;
-    /**
-     * @generated from protobuf field: string last_modified = 23
-     */
-    lastModified: string;
-    /**
-     * @generated from protobuf field: bool verified = 24
-     */
-    verified: boolean;
-    /**
-     * @generated from protobuf field: google.protobuf.Struct engine_config = 25
-     */
-    engineConfig?: Struct;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.LocalHostRequirements host_requirements = 26
-     */
-    hostRequirements?: LocalHostRequirements;
-    /**
-     * @generated from protobuf field: int64 total_size_bytes = 27
-     */
-    totalSizeBytes: string;
-    /**
-     * @generated from protobuf field: string source_provenance = 28
-     */
-    sourceProvenance: string;
-    /**
-     * @generated from protobuf field: string model_type = 29
-     */
-    modelType: string;
-}
 /**
  * @generated from protobuf message nimi.runtime.v1.LocalInstallPlanDescriptor
  */
@@ -1044,14 +917,14 @@ class LocalVerifiedAssetDescriptor$Type extends MessageType<LocalVerifiedAssetDe
             { no: 15, name: "tags", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 16, name: "metadata", kind: "message", T: () => Struct },
             { no: 17, name: "content_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 20, name: "install_kind", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 21, name: "logical_model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 22, name: "capabilities", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 23, name: "artifact_roles", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 24, name: "preferred_engine", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 26, name: "engine_config", kind: "message", T: () => Struct },
-            { no: 27, name: "endpoint", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 28, name: "host_requirements", kind: "message", T: () => LocalHostRequirements }
+            { no: 18, name: "install_kind", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 19, name: "logical_model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 20, name: "capabilities", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 21, name: "artifact_roles", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 22, name: "preferred_engine", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 23, name: "engine_config", kind: "message", T: () => Struct },
+            { no: 24, name: "endpoint", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 25, name: "host_requirements", kind: "message", T: () => LocalHostRequirements }
         ]);
     }
     create(value?: PartialMessage<LocalVerifiedAssetDescriptor>): LocalVerifiedAssetDescriptor {
@@ -1138,28 +1011,28 @@ class LocalVerifiedAssetDescriptor$Type extends MessageType<LocalVerifiedAssetDe
                 case /* string content_id */ 17:
                     message.contentId = reader.string();
                     break;
-                case /* string install_kind */ 20:
+                case /* string install_kind */ 18:
                     message.installKind = reader.string();
                     break;
-                case /* string logical_model_id */ 21:
+                case /* string logical_model_id */ 19:
                     message.logicalModelId = reader.string();
                     break;
-                case /* repeated string capabilities */ 22:
+                case /* repeated string capabilities */ 20:
                     message.capabilities.push(reader.string());
                     break;
-                case /* repeated string artifact_roles */ 23:
+                case /* repeated string artifact_roles */ 21:
                     message.artifactRoles.push(reader.string());
                     break;
-                case /* string preferred_engine */ 24:
+                case /* string preferred_engine */ 22:
                     message.preferredEngine = reader.string();
                     break;
-                case /* google.protobuf.Struct engine_config */ 26:
+                case /* google.protobuf.Struct engine_config */ 23:
                     message.engineConfig = Struct.internalBinaryRead(reader, reader.uint32(), options, message.engineConfig);
                     break;
-                case /* string endpoint */ 27:
+                case /* string endpoint */ 24:
                     message.endpoint = reader.string();
                     break;
-                case /* nimi.runtime.v1.LocalHostRequirements host_requirements */ 28:
+                case /* nimi.runtime.v1.LocalHostRequirements host_requirements */ 25:
                     message.hostRequirements = LocalHostRequirements.internalBinaryRead(reader, reader.uint32(), options, message.hostRequirements);
                     break;
                 default:
@@ -1241,30 +1114,30 @@ class LocalVerifiedAssetDescriptor$Type extends MessageType<LocalVerifiedAssetDe
         /* string content_id = 17; */
         if (message.contentId !== "")
             writer.tag(17, WireType.LengthDelimited).string(message.contentId);
-        /* string install_kind = 20; */
+        /* string install_kind = 18; */
         if (message.installKind !== "")
-            writer.tag(20, WireType.LengthDelimited).string(message.installKind);
-        /* string logical_model_id = 21; */
+            writer.tag(18, WireType.LengthDelimited).string(message.installKind);
+        /* string logical_model_id = 19; */
         if (message.logicalModelId !== "")
-            writer.tag(21, WireType.LengthDelimited).string(message.logicalModelId);
-        /* repeated string capabilities = 22; */
+            writer.tag(19, WireType.LengthDelimited).string(message.logicalModelId);
+        /* repeated string capabilities = 20; */
         for (let i = 0; i < message.capabilities.length; i++)
-            writer.tag(22, WireType.LengthDelimited).string(message.capabilities[i]);
-        /* repeated string artifact_roles = 23; */
+            writer.tag(20, WireType.LengthDelimited).string(message.capabilities[i]);
+        /* repeated string artifact_roles = 21; */
         for (let i = 0; i < message.artifactRoles.length; i++)
-            writer.tag(23, WireType.LengthDelimited).string(message.artifactRoles[i]);
-        /* string preferred_engine = 24; */
+            writer.tag(21, WireType.LengthDelimited).string(message.artifactRoles[i]);
+        /* string preferred_engine = 22; */
         if (message.preferredEngine !== "")
-            writer.tag(24, WireType.LengthDelimited).string(message.preferredEngine);
-        /* google.protobuf.Struct engine_config = 26; */
+            writer.tag(22, WireType.LengthDelimited).string(message.preferredEngine);
+        /* google.protobuf.Struct engine_config = 23; */
         if (message.engineConfig)
-            Struct.internalBinaryWrite(message.engineConfig, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
-        /* string endpoint = 27; */
+            Struct.internalBinaryWrite(message.engineConfig, writer.tag(23, WireType.LengthDelimited).fork(), options).join();
+        /* string endpoint = 24; */
         if (message.endpoint !== "")
-            writer.tag(27, WireType.LengthDelimited).string(message.endpoint);
-        /* nimi.runtime.v1.LocalHostRequirements host_requirements = 28; */
+            writer.tag(24, WireType.LengthDelimited).string(message.endpoint);
+        /* nimi.runtime.v1.LocalHostRequirements host_requirements = 25; */
         if (message.hostRequirements)
-            LocalHostRequirements.internalBinaryWrite(message.hostRequirements, writer.tag(28, WireType.LengthDelimited).fork(), options).join();
+            LocalHostRequirements.internalBinaryWrite(message.hostRequirements, writer.tag(25, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -1348,7 +1221,7 @@ class LocalProviderHintsMedia$Type extends MessageType<LocalProviderHintsMedia> 
             { no: 4, name: "image_driver", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "video_driver", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 6, name: "device", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "policy_gate", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 7, name: "policy_gate", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<LocalProviderHintsMedia>): LocalProviderHintsMedia {
@@ -1387,7 +1260,7 @@ class LocalProviderHintsMedia$Type extends MessageType<LocalProviderHintsMedia> 
                 case /* string device */ 6:
                     message.device = reader.string();
                     break;
-                case /* string policy_gate */ 9:
+                case /* string policy_gate */ 7:
                     message.policyGate = reader.string();
                     break;
                 default:
@@ -1420,9 +1293,9 @@ class LocalProviderHintsMedia$Type extends MessageType<LocalProviderHintsMedia> 
         /* string device = 6; */
         if (message.device !== "")
             writer.tag(6, WireType.LengthDelimited).string(message.device);
-        /* string policy_gate = 9; */
+        /* string policy_gate = 7; */
         if (message.policyGate !== "")
-            writer.tag(9, WireType.LengthDelimited).string(message.policyGate);
+            writer.tag(7, WireType.LengthDelimited).string(message.policyGate);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -1591,7 +1464,7 @@ class LocalProviderHints$Type extends MessageType<LocalProviderHints> {
             { no: 2, name: "media", kind: "message", T: () => LocalProviderHintsMedia },
             { no: 3, name: "speech", kind: "message", T: () => LocalProviderHintsSpeech },
             { no: 4, name: "sidecar", kind: "message", T: () => LocalProviderHintsSidecar },
-            { no: 10, name: "extra", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } }
+            { no: 5, name: "extra", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } }
         ]);
     }
     create(value?: PartialMessage<LocalProviderHints>): LocalProviderHints {
@@ -1618,8 +1491,8 @@ class LocalProviderHints$Type extends MessageType<LocalProviderHints> {
                 case /* nimi.runtime.v1.LocalProviderHintsSidecar sidecar */ 4:
                     message.sidecar = LocalProviderHintsSidecar.internalBinaryRead(reader, reader.uint32(), options, message.sidecar);
                     break;
-                case /* map<string, string> extra */ 10:
-                    this.binaryReadMap10(message.extra, reader, options);
+                case /* map<string, string> extra */ 5:
+                    this.binaryReadMap5(message.extra, reader, options);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -1632,7 +1505,7 @@ class LocalProviderHints$Type extends MessageType<LocalProviderHints> {
         }
         return message;
     }
-    private binaryReadMap10(map: LocalProviderHints["extra"], reader: IBinaryReader, options: BinaryReadOptions): void {
+    private binaryReadMap5(map: LocalProviderHints["extra"], reader: IBinaryReader, options: BinaryReadOptions): void {
         let len = reader.uint32(), end = reader.pos + len, key: keyof LocalProviderHints["extra"] | undefined, val: LocalProviderHints["extra"][any] | undefined;
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
@@ -1661,9 +1534,9 @@ class LocalProviderHints$Type extends MessageType<LocalProviderHints> {
         /* nimi.runtime.v1.LocalProviderHintsSidecar sidecar = 4; */
         if (message.sidecar)
             LocalProviderHintsSidecar.internalBinaryWrite(message.sidecar, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* map<string, string> extra = 10; */
+        /* map<string, string> extra = 5; */
         for (let k of globalThis.Object.keys(message.extra))
-            writer.tag(10, WireType.LengthDelimited).fork().tag(1, WireType.LengthDelimited).string(k).tag(2, WireType.LengthDelimited).string(message.extra[k]).join();
+            writer.tag(5, WireType.LengthDelimited).fork().tag(1, WireType.LengthDelimited).string(k).tag(2, WireType.LengthDelimited).string(message.extra[k]).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -1674,290 +1547,6 @@ class LocalProviderHints$Type extends MessageType<LocalProviderHints> {
  * @generated MessageType for protobuf message nimi.runtime.v1.LocalProviderHints
  */
 export const LocalProviderHints = new LocalProviderHints$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class LocalCatalogModelDescriptor$Type extends MessageType<LocalCatalogModelDescriptor> {
-    constructor() {
-        super("nimi.runtime.v1.LocalCatalogModelDescriptor", [
-            { no: 1, name: "item_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "source", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "title", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "description", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "repo", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 7, name: "revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 8, name: "template_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "capabilities", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 10, name: "engine", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 11, name: "engine_runtime_mode", kind: "enum", T: () => ["nimi.runtime.v1.LocalEngineRuntimeMode", LocalEngineRuntimeMode, "LOCAL_ENGINE_RUNTIME_MODE_"] },
-            { no: 12, name: "install_kind", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 13, name: "install_available", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 14, name: "endpoint", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 15, name: "provider_hints", kind: "message", T: () => LocalProviderHints },
-            { no: 16, name: "entry", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 17, name: "files", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 18, name: "license", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 19, name: "hashes", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } },
-            { no: 20, name: "tags", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 21, name: "downloads", kind: "scalar", T: 3 /*ScalarType.INT64*/ },
-            { no: 22, name: "likes", kind: "scalar", T: 3 /*ScalarType.INT64*/ },
-            { no: 23, name: "last_modified", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 24, name: "verified", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 25, name: "engine_config", kind: "message", T: () => Struct },
-            { no: 26, name: "host_requirements", kind: "message", T: () => LocalHostRequirements },
-            { no: 27, name: "total_size_bytes", kind: "scalar", T: 3 /*ScalarType.INT64*/ },
-            { no: 28, name: "source_provenance", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 29, name: "model_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<LocalCatalogModelDescriptor>): LocalCatalogModelDescriptor {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.itemId = "";
-        message.source = "";
-        message.title = "";
-        message.description = "";
-        message.modelId = "";
-        message.repo = "";
-        message.revision = "";
-        message.templateId = "";
-        message.capabilities = [];
-        message.engine = "";
-        message.engineRuntimeMode = 0;
-        message.installKind = "";
-        message.installAvailable = false;
-        message.endpoint = "";
-        message.entry = "";
-        message.files = [];
-        message.license = "";
-        message.hashes = {};
-        message.tags = [];
-        message.downloads = "0";
-        message.likes = "0";
-        message.lastModified = "";
-        message.verified = false;
-        message.totalSizeBytes = "0";
-        message.sourceProvenance = "";
-        message.modelType = "";
-        if (value !== undefined)
-            reflectionMergePartial<LocalCatalogModelDescriptor>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalCatalogModelDescriptor): LocalCatalogModelDescriptor {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string item_id */ 1:
-                    message.itemId = reader.string();
-                    break;
-                case /* string source */ 2:
-                    message.source = reader.string();
-                    break;
-                case /* string title */ 3:
-                    message.title = reader.string();
-                    break;
-                case /* string description */ 4:
-                    message.description = reader.string();
-                    break;
-                case /* string model_id */ 5:
-                    message.modelId = reader.string();
-                    break;
-                case /* string repo */ 6:
-                    message.repo = reader.string();
-                    break;
-                case /* string revision */ 7:
-                    message.revision = reader.string();
-                    break;
-                case /* string template_id */ 8:
-                    message.templateId = reader.string();
-                    break;
-                case /* repeated string capabilities */ 9:
-                    message.capabilities.push(reader.string());
-                    break;
-                case /* string engine */ 10:
-                    message.engine = reader.string();
-                    break;
-                case /* nimi.runtime.v1.LocalEngineRuntimeMode engine_runtime_mode */ 11:
-                    message.engineRuntimeMode = reader.int32();
-                    break;
-                case /* string install_kind */ 12:
-                    message.installKind = reader.string();
-                    break;
-                case /* bool install_available */ 13:
-                    message.installAvailable = reader.bool();
-                    break;
-                case /* string endpoint */ 14:
-                    message.endpoint = reader.string();
-                    break;
-                case /* nimi.runtime.v1.LocalProviderHints provider_hints */ 15:
-                    message.providerHints = LocalProviderHints.internalBinaryRead(reader, reader.uint32(), options, message.providerHints);
-                    break;
-                case /* string entry */ 16:
-                    message.entry = reader.string();
-                    break;
-                case /* repeated string files */ 17:
-                    message.files.push(reader.string());
-                    break;
-                case /* string license */ 18:
-                    message.license = reader.string();
-                    break;
-                case /* map<string, string> hashes */ 19:
-                    this.binaryReadMap19(message.hashes, reader, options);
-                    break;
-                case /* repeated string tags */ 20:
-                    message.tags.push(reader.string());
-                    break;
-                case /* int64 downloads */ 21:
-                    message.downloads = reader.int64().toString();
-                    break;
-                case /* int64 likes */ 22:
-                    message.likes = reader.int64().toString();
-                    break;
-                case /* string last_modified */ 23:
-                    message.lastModified = reader.string();
-                    break;
-                case /* bool verified */ 24:
-                    message.verified = reader.bool();
-                    break;
-                case /* google.protobuf.Struct engine_config */ 25:
-                    message.engineConfig = Struct.internalBinaryRead(reader, reader.uint32(), options, message.engineConfig);
-                    break;
-                case /* nimi.runtime.v1.LocalHostRequirements host_requirements */ 26:
-                    message.hostRequirements = LocalHostRequirements.internalBinaryRead(reader, reader.uint32(), options, message.hostRequirements);
-                    break;
-                case /* int64 total_size_bytes */ 27:
-                    message.totalSizeBytes = reader.int64().toString();
-                    break;
-                case /* string source_provenance */ 28:
-                    message.sourceProvenance = reader.string();
-                    break;
-                case /* string model_type */ 29:
-                    message.modelType = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    private binaryReadMap19(map: LocalCatalogModelDescriptor["hashes"], reader: IBinaryReader, options: BinaryReadOptions): void {
-        let len = reader.uint32(), end = reader.pos + len, key: keyof LocalCatalogModelDescriptor["hashes"] | undefined, val: LocalCatalogModelDescriptor["hashes"][any] | undefined;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case 1:
-                    key = reader.string();
-                    break;
-                case 2:
-                    val = reader.string();
-                    break;
-                default: throw new globalThis.Error("unknown map entry field for nimi.runtime.v1.LocalCatalogModelDescriptor.hashes");
-            }
-        }
-        map[key ?? ""] = val ?? "";
-    }
-    internalBinaryWrite(message: LocalCatalogModelDescriptor, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string item_id = 1; */
-        if (message.itemId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.itemId);
-        /* string source = 2; */
-        if (message.source !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.source);
-        /* string title = 3; */
-        if (message.title !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.title);
-        /* string description = 4; */
-        if (message.description !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.description);
-        /* string model_id = 5; */
-        if (message.modelId !== "")
-            writer.tag(5, WireType.LengthDelimited).string(message.modelId);
-        /* string repo = 6; */
-        if (message.repo !== "")
-            writer.tag(6, WireType.LengthDelimited).string(message.repo);
-        /* string revision = 7; */
-        if (message.revision !== "")
-            writer.tag(7, WireType.LengthDelimited).string(message.revision);
-        /* string template_id = 8; */
-        if (message.templateId !== "")
-            writer.tag(8, WireType.LengthDelimited).string(message.templateId);
-        /* repeated string capabilities = 9; */
-        for (let i = 0; i < message.capabilities.length; i++)
-            writer.tag(9, WireType.LengthDelimited).string(message.capabilities[i]);
-        /* string engine = 10; */
-        if (message.engine !== "")
-            writer.tag(10, WireType.LengthDelimited).string(message.engine);
-        /* nimi.runtime.v1.LocalEngineRuntimeMode engine_runtime_mode = 11; */
-        if (message.engineRuntimeMode !== 0)
-            writer.tag(11, WireType.Varint).int32(message.engineRuntimeMode);
-        /* string install_kind = 12; */
-        if (message.installKind !== "")
-            writer.tag(12, WireType.LengthDelimited).string(message.installKind);
-        /* bool install_available = 13; */
-        if (message.installAvailable !== false)
-            writer.tag(13, WireType.Varint).bool(message.installAvailable);
-        /* string endpoint = 14; */
-        if (message.endpoint !== "")
-            writer.tag(14, WireType.LengthDelimited).string(message.endpoint);
-        /* nimi.runtime.v1.LocalProviderHints provider_hints = 15; */
-        if (message.providerHints)
-            LocalProviderHints.internalBinaryWrite(message.providerHints, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
-        /* string entry = 16; */
-        if (message.entry !== "")
-            writer.tag(16, WireType.LengthDelimited).string(message.entry);
-        /* repeated string files = 17; */
-        for (let i = 0; i < message.files.length; i++)
-            writer.tag(17, WireType.LengthDelimited).string(message.files[i]);
-        /* string license = 18; */
-        if (message.license !== "")
-            writer.tag(18, WireType.LengthDelimited).string(message.license);
-        /* map<string, string> hashes = 19; */
-        for (let k of globalThis.Object.keys(message.hashes))
-            writer.tag(19, WireType.LengthDelimited).fork().tag(1, WireType.LengthDelimited).string(k).tag(2, WireType.LengthDelimited).string(message.hashes[k]).join();
-        /* repeated string tags = 20; */
-        for (let i = 0; i < message.tags.length; i++)
-            writer.tag(20, WireType.LengthDelimited).string(message.tags[i]);
-        /* int64 downloads = 21; */
-        if (message.downloads !== "0")
-            writer.tag(21, WireType.Varint).int64(message.downloads);
-        /* int64 likes = 22; */
-        if (message.likes !== "0")
-            writer.tag(22, WireType.Varint).int64(message.likes);
-        /* string last_modified = 23; */
-        if (message.lastModified !== "")
-            writer.tag(23, WireType.LengthDelimited).string(message.lastModified);
-        /* bool verified = 24; */
-        if (message.verified !== false)
-            writer.tag(24, WireType.Varint).bool(message.verified);
-        /* google.protobuf.Struct engine_config = 25; */
-        if (message.engineConfig)
-            Struct.internalBinaryWrite(message.engineConfig, writer.tag(25, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalHostRequirements host_requirements = 26; */
-        if (message.hostRequirements)
-            LocalHostRequirements.internalBinaryWrite(message.hostRequirements, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
-        /* int64 total_size_bytes = 27; */
-        if (message.totalSizeBytes !== "0")
-            writer.tag(27, WireType.Varint).int64(message.totalSizeBytes);
-        /* string source_provenance = 28; */
-        if (message.sourceProvenance !== "")
-            writer.tag(28, WireType.LengthDelimited).string(message.sourceProvenance);
-        /* string model_type = 29; */
-        if (message.modelType !== "")
-            writer.tag(29, WireType.LengthDelimited).string(message.modelType);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.LocalCatalogModelDescriptor
- */
-export const LocalCatalogModelDescriptor = new LocalCatalogModelDescriptor$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class LocalInstallPlanDescriptor$Type extends MessageType<LocalInstallPlanDescriptor> {
     constructor() {

@@ -850,7 +850,7 @@ local_app_operation_contract:
       command: local-app.agentIntroductionGet
       operation_id: runtime.agent.introduction.get
       request_fields: [ agentHandle ]
-      response_fields: [ worldName, era, role, greeting, referenceImageUrl, voiceSampleUrl, voiceSampleDurationSec, questionTopics ]
+      response_fields: [ worldName, era, role, greeting, referenceImageUrl, voiceSampleUrl, voiceSampleDurationSeconds, questionTopics ]
       transport_boundary: unary
       effect_boundary: read
       owner: runtime_agent_service

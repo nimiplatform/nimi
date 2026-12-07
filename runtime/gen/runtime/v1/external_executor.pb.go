@@ -236,6 +236,8 @@ const (
 	ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_FLOAT64     ExternalComfyValueType = 3
 	ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_BOOL        ExternalComfyValueType = 4
 	ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_IMAGE_REF   ExternalComfyValueType = 5
+	ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_VIDEO_REF   ExternalComfyValueType = 6
+	ExternalComfyValueType_EXTERNAL_COMFY_VALUE_TYPE_AUDIO_REF   ExternalComfyValueType = 7
 )
 
 // Enum value maps for ExternalComfyValueType.
@@ -247,6 +249,8 @@ var (
 		3: "EXTERNAL_COMFY_VALUE_TYPE_FLOAT64",
 		4: "EXTERNAL_COMFY_VALUE_TYPE_BOOL",
 		5: "EXTERNAL_COMFY_VALUE_TYPE_IMAGE_REF",
+		6: "EXTERNAL_COMFY_VALUE_TYPE_VIDEO_REF",
+		7: "EXTERNAL_COMFY_VALUE_TYPE_AUDIO_REF",
 	}
 	ExternalComfyValueType_value = map[string]int32{
 		"EXTERNAL_COMFY_VALUE_TYPE_UNSPECIFIED": 0,
@@ -255,6 +259,8 @@ var (
 		"EXTERNAL_COMFY_VALUE_TYPE_FLOAT64":     3,
 		"EXTERNAL_COMFY_VALUE_TYPE_BOOL":        4,
 		"EXTERNAL_COMFY_VALUE_TYPE_IMAGE_REF":   5,
+		"EXTERNAL_COMFY_VALUE_TYPE_VIDEO_REF":   6,
+		"EXTERNAL_COMFY_VALUE_TYPE_AUDIO_REF":   7,
 	}
 )
 
@@ -2361,14 +2367,16 @@ const file_runtime_v1_external_executor_proto_rawDesc = "" +
 	"\x16ExternalExecutorStatus\x12(\n" +
 	"$EXTERNAL_EXECUTOR_STATUS_UNSPECIFIED\x10\x00\x12#\n" +
 	"\x1fEXTERNAL_EXECUTOR_STATUS_ACTIVE\x10\x01\x12%\n" +
-	"!EXTERNAL_EXECUTOR_STATUS_DISABLED\x10\x02*\x82\x02\n" +
+	"!EXTERNAL_EXECUTOR_STATUS_DISABLED\x10\x02*\xd4\x02\n" +
 	"\x16ExternalComfyValueType\x12)\n" +
 	"%EXTERNAL_COMFY_VALUE_TYPE_UNSPECIFIED\x10\x00\x12$\n" +
 	" EXTERNAL_COMFY_VALUE_TYPE_STRING\x10\x01\x12#\n" +
 	"\x1fEXTERNAL_COMFY_VALUE_TYPE_INT64\x10\x02\x12%\n" +
 	"!EXTERNAL_COMFY_VALUE_TYPE_FLOAT64\x10\x03\x12\"\n" +
 	"\x1eEXTERNAL_COMFY_VALUE_TYPE_BOOL\x10\x04\x12'\n" +
-	"#EXTERNAL_COMFY_VALUE_TYPE_IMAGE_REF\x10\x052\xd2\b\n" +
+	"#EXTERNAL_COMFY_VALUE_TYPE_IMAGE_REF\x10\x05\x12'\n" +
+	"#EXTERNAL_COMFY_VALUE_TYPE_VIDEO_REF\x10\x06\x12'\n" +
+	"#EXTERNAL_COMFY_VALUE_TYPE_AUDIO_REF\x10\a2\xd2\b\n" +
 	"\x1eRuntimeExternalExecutorService\x12y\n" +
 	"\x16CreateExternalExecutor\x12..nimi.runtime.v1.CreateExternalExecutorRequest\x1a/.nimi.runtime.v1.CreateExternalExecutorResponse\x12y\n" +
 	"\x16UpdateExternalExecutor\x12..nimi.runtime.v1.UpdateExternalExecutorRequest\x1a/.nimi.runtime.v1.UpdateExternalExecutorResponse\x12y\n" +

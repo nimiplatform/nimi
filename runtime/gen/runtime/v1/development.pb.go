@@ -27,8 +27,7 @@ type LocalDevelopmentShellKind int32
 const (
 	LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_UNSPECIFIED LocalDevelopmentShellKind = 0
 	LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON    LocalDevelopmentShellKind = 1
-	LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_TAURI       LocalDevelopmentShellKind = 2
-	LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB         LocalDevelopmentShellKind = 3
+	LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB         LocalDevelopmentShellKind = 2
 )
 
 // Enum value maps for LocalDevelopmentShellKind.
@@ -36,14 +35,12 @@ var (
 	LocalDevelopmentShellKind_name = map[int32]string{
 		0: "LOCAL_DEVELOPMENT_SHELL_KIND_UNSPECIFIED",
 		1: "LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON",
-		2: "LOCAL_DEVELOPMENT_SHELL_KIND_TAURI",
-		3: "LOCAL_DEVELOPMENT_SHELL_KIND_WEB",
+		2: "LOCAL_DEVELOPMENT_SHELL_KIND_WEB",
 	}
 	LocalDevelopmentShellKind_value = map[string]int32{
 		"LOCAL_DEVELOPMENT_SHELL_KIND_UNSPECIFIED": 0,
 		"LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON":    1,
-		"LOCAL_DEVELOPMENT_SHELL_KIND_TAURI":       2,
-		"LOCAL_DEVELOPMENT_SHELL_KIND_WEB":         3,
+		"LOCAL_DEVELOPMENT_SHELL_KIND_WEB":         2,
 	}
 )
 
@@ -166,7 +163,7 @@ type GetDeveloperModeStatusResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	State         DeveloperModeState     `protobuf:"varint,1,opt,name=state,proto3,enum=nimi.runtime.v1.DeveloperModeState" json:"state,omitempty"`
 	Revision      uint64                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
-	ReasonCode    ReasonCode             `protobuf:"varint,4,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
+	ReasonCode    ReasonCode             `protobuf:"varint,3,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -270,7 +267,7 @@ type SetDeveloperModeResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	State         DeveloperModeState     `protobuf:"varint,1,opt,name=state,proto3,enum=nimi.runtime.v1.DeveloperModeState" json:"state,omitempty"`
 	Revision      uint64                 `protobuf:"varint,2,opt,name=revision,proto3" json:"revision,omitempty"`
-	ReasonCode    ReasonCode             `protobuf:"varint,4,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
+	ReasonCode    ReasonCode             `protobuf:"varint,3,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -336,10 +333,10 @@ type LocalDevelopmentProjectProjection struct {
 	CanonicalProjectRoot  string                    `protobuf:"bytes,3,opt,name=canonical_project_root,json=canonicalProjectRoot,proto3" json:"canonical_project_root,omitempty"`
 	CanonicalManifestPath string                    `protobuf:"bytes,4,opt,name=canonical_manifest_path,json=canonicalManifestPath,proto3" json:"canonical_manifest_path,omitempty"`
 	ShellKind             LocalDevelopmentShellKind `protobuf:"varint,5,opt,name=shell_kind,json=shellKind,proto3,enum=nimi.runtime.v1.LocalDevelopmentShellKind" json:"shell_kind,omitempty"`
-	AppAccess             []string                  `protobuf:"bytes,7,rep,name=app_access,json=appAccess,proto3" json:"app_access,omitempty"`
-	TrustClass            string                    `protobuf:"bytes,9,opt,name=trust_class,json=trustClass,proto3" json:"trust_class,omitempty"`
-	SourceGeneration      uint64                    `protobuf:"varint,10,opt,name=source_generation,json=sourceGeneration,proto3" json:"source_generation,omitempty"`
-	DeclarationGeneration uint64                    `protobuf:"varint,11,opt,name=declaration_generation,json=declarationGeneration,proto3" json:"declaration_generation,omitempty"`
+	AppAccess             []string                  `protobuf:"bytes,6,rep,name=app_access,json=appAccess,proto3" json:"app_access,omitempty"`
+	TrustClass            string                    `protobuf:"bytes,7,opt,name=trust_class,json=trustClass,proto3" json:"trust_class,omitempty"`
+	SourceGeneration      uint64                    `protobuf:"varint,8,opt,name=source_generation,json=sourceGeneration,proto3" json:"source_generation,omitempty"`
+	DeclarationGeneration uint64                    `protobuf:"varint,9,opt,name=declaration_generation,json=declarationGeneration,proto3" json:"declaration_generation,omitempty"`
 	unknownFields         protoimpl.UnknownFields
 	sizeCache             protoimpl.SizeCache
 }
@@ -1275,19 +1272,19 @@ var File_runtime_v1_development_proto protoreflect.FileDescriptor
 const file_runtime_v1_development_proto_rawDesc = "" +
 	"\n" +
 	"\x1cruntime/v1/development.proto\x12\x0fnimi.runtime.v1\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17runtime/v1/common.proto\"\x1f\n" +
-	"\x1dGetDeveloperModeStatusRequest\"\xcf\x01\n" +
+	"\x1dGetDeveloperModeStatusRequest\"\xb5\x01\n" +
 	"\x1eGetDeveloperModeStatusResponse\x129\n" +
 	"\x05state\x18\x01 \x01(\x0e2#.nimi.runtime.v1.DeveloperModeStateR\x05state\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\x12<\n" +
-	"\vreason_code\x18\x04 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
-	"reasonCodeJ\x04\b\x03\x10\x04R\x12account_generation\"3\n" +
+	"\vreason_code\x18\x03 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
+	"reasonCode\"3\n" +
 	"\x17SetDeveloperModeRequest\x12\x18\n" +
-	"\aenabled\x18\x01 \x01(\bR\aenabled\"\xc9\x01\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\"\xaf\x01\n" +
 	"\x18SetDeveloperModeResponse\x129\n" +
 	"\x05state\x18\x01 \x01(\x0e2#.nimi.runtime.v1.DeveloperModeStateR\x05state\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\x12<\n" +
-	"\vreason_code\x18\x04 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
-	"reasonCodeJ\x04\b\x03\x10\x04R\x12account_generation\"\xf6\x03\n" +
+	"\vreason_code\x18\x03 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
+	"reasonCode\"\xba\x03\n" +
 	"!LocalDevelopmentProjectProjection\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x124\n" +
@@ -1296,13 +1293,11 @@ const file_runtime_v1_development_proto_rawDesc = "" +
 	"\n" +
 	"shell_kind\x18\x05 \x01(\x0e2*.nimi.runtime.v1.LocalDevelopmentShellKindR\tshellKind\x12\x1d\n" +
 	"\n" +
-	"app_access\x18\a \x03(\tR\tappAccess\x12\x1f\n" +
-	"\vtrust_class\x18\t \x01(\tR\n" +
+	"app_access\x18\x06 \x03(\tR\tappAccess\x12\x1f\n" +
+	"\vtrust_class\x18\a \x01(\tR\n" +
 	"trustClass\x12+\n" +
-	"\x11source_generation\x18\n" +
-	" \x01(\x04R\x10sourceGeneration\x125\n" +
-	"\x16declaration_generation\x18\v \x01(\x04R\x15declarationGenerationJ\x04\b\x06\x10\aJ\x04\b\b\x10\tR\n" +
-	"account_idR\"permission_requirement_fingerprint\"\xe1\x02\n" +
+	"\x11source_generation\x18\b \x01(\x04R\x10sourceGeneration\x125\n" +
+	"\x16declaration_generation\x18\t \x01(\x04R\x15declarationGeneration\"\xe1\x02\n" +
 	"&LocalDevelopmentRegistrationProjection\x12/\n" +
 	"\x13registration_handle\x18\x01 \x01(\fR\x12registrationHandle\x12L\n" +
 	"\aproject\x18\x02 \x01(\v22.nimi.runtime.v1.LocalDevelopmentProjectProjectionR\aproject\x12?\n" +
@@ -1365,12 +1360,11 @@ const file_runtime_v1_development_proto_rawDesc = "" +
 	"*DisconnectLocalDevelopmentWebPeersResponse\x12!\n" +
 	"\fclosed_peers\x18\x01 \x01(\rR\vclosedPeers\x12<\n" +
 	"\vreason_code\x18\x02 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
-	"reasonCode*\xc2\x01\n" +
+	"reasonCode*\x9a\x01\n" +
 	"\x19LocalDevelopmentShellKind\x12,\n" +
 	"(LOCAL_DEVELOPMENT_SHELL_KIND_UNSPECIFIED\x10\x00\x12)\n" +
-	"%LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON\x10\x01\x12&\n" +
-	"\"LOCAL_DEVELOPMENT_SHELL_KIND_TAURI\x10\x02\x12$\n" +
-	" LOCAL_DEVELOPMENT_SHELL_KIND_WEB\x10\x03*\xa5\x01\n" +
+	"%LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON\x10\x01\x12$\n" +
+	" LOCAL_DEVELOPMENT_SHELL_KIND_WEB\x10\x02*\xa5\x01\n" +
 	"\x12DeveloperModeState\x12$\n" +
 	" DEVELOPER_MODE_STATE_UNSPECIFIED\x10\x00\x12!\n" +
 	"\x1dDEVELOPER_MODE_STATE_DISABLED\x10\x01\x12 \n" +

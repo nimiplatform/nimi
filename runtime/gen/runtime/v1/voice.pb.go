@@ -136,58 +136,6 @@ func (VoiceOutputMode) EnumDescriptor() ([]byte, []int) {
 	return file_runtime_v1_voice_proto_rawDescGZIP(), []int{1}
 }
 
-type VoiceReferenceKind int32
-
-const (
-	VoiceReferenceKind_VOICE_REFERENCE_KIND_UNSPECIFIED        VoiceReferenceKind = 0
-	VoiceReferenceKind_VOICE_REFERENCE_KIND_PRESET             VoiceReferenceKind = 1
-	VoiceReferenceKind_VOICE_REFERENCE_KIND_VOICE_ASSET        VoiceReferenceKind = 2
-	VoiceReferenceKind_VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF VoiceReferenceKind = 3
-)
-
-// Enum value maps for VoiceReferenceKind.
-var (
-	VoiceReferenceKind_name = map[int32]string{
-		0: "VOICE_REFERENCE_KIND_UNSPECIFIED",
-		1: "VOICE_REFERENCE_KIND_PRESET",
-		2: "VOICE_REFERENCE_KIND_VOICE_ASSET",
-		3: "VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF",
-	}
-	VoiceReferenceKind_value = map[string]int32{
-		"VOICE_REFERENCE_KIND_UNSPECIFIED":        0,
-		"VOICE_REFERENCE_KIND_PRESET":             1,
-		"VOICE_REFERENCE_KIND_VOICE_ASSET":        2,
-		"VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF": 3,
-	}
-)
-
-func (x VoiceReferenceKind) Enum() *VoiceReferenceKind {
-	p := new(VoiceReferenceKind)
-	*p = x
-	return p
-}
-
-func (x VoiceReferenceKind) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (VoiceReferenceKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_voice_proto_enumTypes[2].Descriptor()
-}
-
-func (VoiceReferenceKind) Type() protoreflect.EnumType {
-	return &file_runtime_v1_voice_proto_enumTypes[2]
-}
-
-func (x VoiceReferenceKind) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use VoiceReferenceKind.Descriptor instead.
-func (VoiceReferenceKind) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_voice_proto_rawDescGZIP(), []int{2}
-}
-
 type VoiceAssetPersistence int32
 
 const (
@@ -221,11 +169,11 @@ func (x VoiceAssetPersistence) String() string {
 }
 
 func (VoiceAssetPersistence) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_voice_proto_enumTypes[3].Descriptor()
+	return file_runtime_v1_voice_proto_enumTypes[2].Descriptor()
 }
 
 func (VoiceAssetPersistence) Type() protoreflect.EnumType {
-	return &file_runtime_v1_voice_proto_enumTypes[3]
+	return &file_runtime_v1_voice_proto_enumTypes[2]
 }
 
 func (x VoiceAssetPersistence) Number() protoreflect.EnumNumber {
@@ -234,7 +182,7 @@ func (x VoiceAssetPersistence) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use VoiceAssetPersistence.Descriptor instead.
 func (VoiceAssetPersistence) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_voice_proto_rawDescGZIP(), []int{3}
+	return file_runtime_v1_voice_proto_rawDescGZIP(), []int{2}
 }
 
 type VoiceAssetStatus int32
@@ -276,11 +224,11 @@ func (x VoiceAssetStatus) String() string {
 }
 
 func (VoiceAssetStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_voice_proto_enumTypes[4].Descriptor()
+	return file_runtime_v1_voice_proto_enumTypes[3].Descriptor()
 }
 
 func (VoiceAssetStatus) Type() protoreflect.EnumType {
-	return &file_runtime_v1_voice_proto_enumTypes[4]
+	return &file_runtime_v1_voice_proto_enumTypes[3]
 }
 
 func (x VoiceAssetStatus) Number() protoreflect.EnumNumber {
@@ -289,7 +237,7 @@ func (x VoiceAssetStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use VoiceAssetStatus.Descriptor instead.
 func (VoiceAssetStatus) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_voice_proto_rawDescGZIP(), []int{4}
+	return file_runtime_v1_voice_proto_rawDescGZIP(), []int{3}
 }
 
 type VoiceReference struct {
@@ -500,20 +448,20 @@ type VoiceAsset struct {
 	VoiceAssetId  string                 `protobuf:"bytes,1,opt,name=voice_asset_id,json=voiceAssetId,proto3" json:"voice_asset_id,omitempty"`
 	AppId         string                 `protobuf:"bytes,2,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
 	SubjectUserId string                 `protobuf:"bytes,3,opt,name=subject_user_id,json=subjectUserId,proto3" json:"subject_user_id,omitempty"`
-	Provider      string                 `protobuf:"bytes,5,opt,name=provider,proto3" json:"provider,omitempty"`
+	Provider      string                 `protobuf:"bytes,4,opt,name=provider,proto3" json:"provider,omitempty"`
 	// model_id / target_model_id are post-resolve provider / catalog / audit /
 	// voice asset compatibility facts only. Exact execution identity remains
 	// Runtime-private and is never projected through this artifact response.
-	ModelId          string                 `protobuf:"bytes,6,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
-	TargetModelId    string                 `protobuf:"bytes,7,opt,name=target_model_id,json=targetModelId,proto3" json:"target_model_id,omitempty"`
-	ProviderVoiceRef string                 `protobuf:"bytes,8,opt,name=provider_voice_ref,json=providerVoiceRef,proto3" json:"provider_voice_ref,omitempty"`
-	Persistence      VoiceAssetPersistence  `protobuf:"varint,9,opt,name=persistence,proto3,enum=nimi.runtime.v1.VoiceAssetPersistence" json:"persistence,omitempty"`
-	Status           VoiceAssetStatus       `protobuf:"varint,10,opt,name=status,proto3,enum=nimi.runtime.v1.VoiceAssetStatus" json:"status,omitempty"`
-	CreatedAt        *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt        *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	ExpiresAt        *timestamppb.Timestamp `protobuf:"bytes,13,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	Metadata         *structpb.Struct       `protobuf:"bytes,14,opt,name=metadata,proto3" json:"metadata,omitempty"`
-	CreationSource   VoiceCreationSource    `protobuf:"varint,17,opt,name=creation_source,json=creationSource,proto3,enum=nimi.runtime.v1.VoiceCreationSource" json:"creation_source,omitempty"`
+	ModelId          string                 `protobuf:"bytes,5,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
+	TargetModelId    string                 `protobuf:"bytes,6,opt,name=target_model_id,json=targetModelId,proto3" json:"target_model_id,omitempty"`
+	ProviderVoiceRef string                 `protobuf:"bytes,7,opt,name=provider_voice_ref,json=providerVoiceRef,proto3" json:"provider_voice_ref,omitempty"`
+	Persistence      VoiceAssetPersistence  `protobuf:"varint,8,opt,name=persistence,proto3,enum=nimi.runtime.v1.VoiceAssetPersistence" json:"persistence,omitempty"`
+	Status           VoiceAssetStatus       `protobuf:"varint,9,opt,name=status,proto3,enum=nimi.runtime.v1.VoiceAssetStatus" json:"status,omitempty"`
+	CreatedAt        *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt        *timestamppb.Timestamp `protobuf:"bytes,11,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	ExpiresAt        *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	Metadata         *structpb.Struct       `protobuf:"bytes,13,opt,name=metadata,proto3" json:"metadata,omitempty"`
+	CreationSource   VoiceCreationSource    `protobuf:"varint,14,opt,name=creation_source,json=creationSource,proto3,enum=nimi.runtime.v1.VoiceCreationSource" json:"creation_source,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -647,15 +595,12 @@ func (x *VoiceAsset) GetCreationSource() VoiceCreationSource {
 }
 
 type VoiceV2VInput struct {
-	state               protoimpl.MessageState `protogen:"open.v1"`
-	ReferenceAudioBytes []byte                 `protobuf:"bytes,1,opt,name=reference_audio_bytes,json=referenceAudioBytes,proto3" json:"reference_audio_bytes,omitempty"`
-	ReferenceAudioUri   string                 `protobuf:"bytes,2,opt,name=reference_audio_uri,json=referenceAudioUri,proto3" json:"reference_audio_uri,omitempty"`
-	ReferenceAudioMime  string                 `protobuf:"bytes,3,opt,name=reference_audio_mime,json=referenceAudioMime,proto3" json:"reference_audio_mime,omitempty"`
-	LanguageHints       []string               `protobuf:"bytes,4,rep,name=language_hints,json=languageHints,proto3" json:"language_hints,omitempty"`
-	PreferredName       string                 `protobuf:"bytes,5,opt,name=preferred_name,json=preferredName,proto3" json:"preferred_name,omitempty"`
-	Text                string                 `protobuf:"bytes,6,opt,name=text,proto3" json:"text,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	LanguageHints []string               `protobuf:"bytes,1,rep,name=language_hints,json=languageHints,proto3" json:"language_hints,omitempty"`
+	PreferredName string                 `protobuf:"bytes,2,opt,name=preferred_name,json=preferredName,proto3" json:"preferred_name,omitempty"`
+	Text          string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *VoiceV2VInput) Reset() {
@@ -686,27 +631,6 @@ func (x *VoiceV2VInput) ProtoReflect() protoreflect.Message {
 // Deprecated: Use VoiceV2VInput.ProtoReflect.Descriptor instead.
 func (*VoiceV2VInput) Descriptor() ([]byte, []int) {
 	return file_runtime_v1_voice_proto_rawDescGZIP(), []int{3}
-}
-
-func (x *VoiceV2VInput) GetReferenceAudioBytes() []byte {
-	if x != nil {
-		return x.ReferenceAudioBytes
-	}
-	return nil
-}
-
-func (x *VoiceV2VInput) GetReferenceAudioUri() string {
-	if x != nil {
-		return x.ReferenceAudioUri
-	}
-	return ""
-}
-
-func (x *VoiceV2VInput) GetReferenceAudioMime() string {
-	if x != nil {
-		return x.ReferenceAudioMime
-	}
-	return ""
 }
 
 func (x *VoiceV2VInput) GetLanguageHints() []string {
@@ -892,11 +816,11 @@ type ListVoiceAssetsRequest struct {
 	SubjectUserId  string                 `protobuf:"bytes,2,opt,name=subject_user_id,json=subjectUserId,proto3" json:"subject_user_id,omitempty"`
 	ModelId        string                 `protobuf:"bytes,3,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
 	TargetModelId  string                 `protobuf:"bytes,4,opt,name=target_model_id,json=targetModelId,proto3" json:"target_model_id,omitempty"`
-	Status         VoiceAssetStatus       `protobuf:"varint,6,opt,name=status,proto3,enum=nimi.runtime.v1.VoiceAssetStatus" json:"status,omitempty"`
-	PageSize       int32                  `protobuf:"varint,7,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
-	PageToken      string                 `protobuf:"bytes,8,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
-	ConnectorId    string                 `protobuf:"bytes,9,opt,name=connector_id,json=connectorId,proto3" json:"connector_id,omitempty"`
-	CreationSource VoiceCreationSource    `protobuf:"varint,10,opt,name=creation_source,json=creationSource,proto3,enum=nimi.runtime.v1.VoiceCreationSource" json:"creation_source,omitempty"`
+	Status         VoiceAssetStatus       `protobuf:"varint,5,opt,name=status,proto3,enum=nimi.runtime.v1.VoiceAssetStatus" json:"status,omitempty"`
+	PageSize       int32                  `protobuf:"varint,6,opt,name=page_size,json=pageSize,proto3" json:"page_size,omitempty"`
+	PageToken      string                 `protobuf:"bytes,7,opt,name=page_token,json=pageToken,proto3" json:"page_token,omitempty"`
+	ConnectorId    string                 `protobuf:"bytes,8,opt,name=connector_id,json=connectorId,proto3" json:"connector_id,omitempty"`
+	CreationSource VoiceCreationSource    `protobuf:"varint,9,opt,name=creation_source,json=creationSource,proto3,enum=nimi.runtime.v1.VoiceCreationSource" json:"creation_source,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -1267,66 +1191,61 @@ const file_runtime_v1_voice_proto_rawDesc = "" +
 	"\x11preview_audio_uri\x18\a \x01(\tR\x0fpreviewAudioUri\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xfd\x05\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xb8\x05\n" +
 	"\n" +
 	"VoiceAsset\x12$\n" +
 	"\x0evoice_asset_id\x18\x01 \x01(\tR\fvoiceAssetId\x12\x15\n" +
 	"\x06app_id\x18\x02 \x01(\tR\x05appId\x12&\n" +
 	"\x0fsubject_user_id\x18\x03 \x01(\tR\rsubjectUserId\x12\x1a\n" +
-	"\bprovider\x18\x05 \x01(\tR\bprovider\x12\x19\n" +
-	"\bmodel_id\x18\x06 \x01(\tR\amodelId\x12&\n" +
-	"\x0ftarget_model_id\x18\a \x01(\tR\rtargetModelId\x12,\n" +
-	"\x12provider_voice_ref\x18\b \x01(\tR\x10providerVoiceRef\x12H\n" +
-	"\vpersistence\x18\t \x01(\x0e2&.nimi.runtime.v1.VoiceAssetPersistenceR\vpersistence\x129\n" +
-	"\x06status\x18\n" +
-	" \x01(\x0e2!.nimi.runtime.v1.VoiceAssetStatusR\x06status\x129\n" +
+	"\bprovider\x18\x04 \x01(\tR\bprovider\x12\x19\n" +
+	"\bmodel_id\x18\x05 \x01(\tR\amodelId\x12&\n" +
+	"\x0ftarget_model_id\x18\x06 \x01(\tR\rtargetModelId\x12,\n" +
+	"\x12provider_voice_ref\x18\a \x01(\tR\x10providerVoiceRef\x12H\n" +
+	"\vpersistence\x18\b \x01(\x0e2&.nimi.runtime.v1.VoiceAssetPersistenceR\vpersistence\x129\n" +
+	"\x06status\x18\t \x01(\x0e2!.nimi.runtime.v1.VoiceAssetStatusR\x06status\x129\n" +
 	"\n" +
-	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"created_at\x18\n" +
+	" \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x129\n" +
+	"updated_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x129\n" +
 	"\n" +
-	"expires_at\x18\r \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x123\n" +
-	"\bmetadata\x18\x0e \x01(\v2\x17.google.protobuf.StructR\bmetadata\x12M\n" +
-	"\x0fcreation_source\x18\x11 \x01(\x0e2$.nimi.runtime.v1.VoiceCreationSourceR\x0ecreationSourceJ\x04\b\x04\x10\x05J\x04\b\x0f\x10\x10J\x04\b\x10\x10\x11R\rworkflow_typeR\n" +
-	"target_refR\x16voice_asset_target_ref\"\x9f\x02\n" +
-	"\rVoiceV2VInput\x122\n" +
-	"\x15reference_audio_bytes\x18\x01 \x01(\fR\x13referenceAudioBytes\x12.\n" +
-	"\x13reference_audio_uri\x18\x02 \x01(\tR\x11referenceAudioUri\x120\n" +
-	"\x14reference_audio_mime\x18\x03 \x01(\tR\x12referenceAudioMime\x12%\n" +
-	"\x0elanguage_hints\x18\x04 \x03(\tR\rlanguageHints\x12%\n" +
-	"\x0epreferred_name\x18\x05 \x01(\tR\rpreferredName\x12\x12\n" +
-	"\x04text\x18\x06 \x01(\tR\x04textJ\x04\b\x14\x10\x15R\x10provider_options\"\xb8\x01\n" +
+	"expires_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x123\n" +
+	"\bmetadata\x18\r \x01(\v2\x17.google.protobuf.StructR\bmetadata\x12M\n" +
+	"\x0fcreation_source\x18\x0e \x01(\x0e2$.nimi.runtime.v1.VoiceCreationSourceR\x0ecreationSource\"q\n" +
+	"\rVoiceV2VInput\x12%\n" +
+	"\x0elanguage_hints\x18\x01 \x03(\tR\rlanguageHints\x12%\n" +
+	"\x0epreferred_name\x18\x02 \x01(\tR\rpreferredName\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\"\xa0\x01\n" +
 	"\rVoiceT2VInput\x12)\n" +
 	"\x10instruction_text\x18\x01 \x01(\tR\x0finstructionText\x12!\n" +
 	"\fpreview_text\x18\x02 \x01(\tR\vpreviewText\x12\x1a\n" +
 	"\blanguage\x18\x03 \x01(\tR\blanguage\x12%\n" +
-	"\x0epreferred_name\x18\x04 \x01(\tR\rpreferredNameJ\x04\b\x14\x10\x15R\x10provider_options\"<\n" +
+	"\x0epreferred_name\x18\x04 \x01(\tR\rpreferredName\"<\n" +
 	"\x14GetVoiceAssetRequest\x12$\n" +
 	"\x0evoice_asset_id\x18\x01 \x01(\tR\fvoiceAssetId\"J\n" +
 	"\x15GetVoiceAssetResponse\x121\n" +
-	"\x05asset\x18\x01 \x01(\v2\x1b.nimi.runtime.v1.VoiceAssetR\x05asset\"\x98\x03\n" +
+	"\x05asset\x18\x01 \x01(\v2\x1b.nimi.runtime.v1.VoiceAssetR\x05asset\"\x83\x03\n" +
 	"\x16ListVoiceAssetsRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12&\n" +
 	"\x0fsubject_user_id\x18\x02 \x01(\tR\rsubjectUserId\x12\x19\n" +
 	"\bmodel_id\x18\x03 \x01(\tR\amodelId\x12&\n" +
 	"\x0ftarget_model_id\x18\x04 \x01(\tR\rtargetModelId\x129\n" +
-	"\x06status\x18\x06 \x01(\x0e2!.nimi.runtime.v1.VoiceAssetStatusR\x06status\x12\x1b\n" +
-	"\tpage_size\x18\a \x01(\x05R\bpageSize\x12\x1d\n" +
+	"\x06status\x18\x05 \x01(\x0e2!.nimi.runtime.v1.VoiceAssetStatusR\x06status\x12\x1b\n" +
+	"\tpage_size\x18\x06 \x01(\x05R\bpageSize\x12\x1d\n" +
 	"\n" +
-	"page_token\x18\b \x01(\tR\tpageToken\x12!\n" +
-	"\fconnector_id\x18\t \x01(\tR\vconnectorId\x12M\n" +
-	"\x0fcreation_source\x18\n" +
-	" \x01(\x0e2$.nimi.runtime.v1.VoiceCreationSourceR\x0ecreationSourceJ\x04\b\x05\x10\x06R\rworkflow_type\"v\n" +
+	"page_token\x18\a \x01(\tR\tpageToken\x12!\n" +
+	"\fconnector_id\x18\b \x01(\tR\vconnectorId\x12M\n" +
+	"\x0fcreation_source\x18\t \x01(\x0e2$.nimi.runtime.v1.VoiceCreationSourceR\x0ecreationSource\"v\n" +
 	"\x17ListVoiceAssetsResponse\x123\n" +
 	"\x06assets\x18\x01 \x03(\v2\x1b.nimi.runtime.v1.VoiceAssetR\x06assets\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"?\n" +
 	"\x17DeleteVoiceAssetRequest\x12$\n" +
 	"\x0evoice_asset_id\x18\x01 \x01(\tR\fvoiceAssetId\"B\n" +
 	"\x18DeleteVoiceAssetResponse\x12&\n" +
-	"\x03ack\x18\x01 \x01(\v2\x14.nimi.runtime.v1.AckR\x03ack\"j\n" +
+	"\x03ack\x18\x01 \x01(\v2\x14.nimi.runtime.v1.AckR\x03ack\"X\n" +
 	"\x17ListPresetVoicesRequest\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12&\n" +
-	"\x0fsubject_user_id\x18\x02 \x01(\tR\rsubjectUserIdJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06\"\x9c\x01\n" +
+	"\x0fsubject_user_id\x18\x02 \x01(\tR\rsubjectUserId\"\x9c\x01\n" +
 	"\x18ListPresetVoicesResponse\x12>\n" +
 	"\x06voices\x18\x01 \x03(\v2&.nimi.runtime.v1.VoicePresetDescriptorR\x06voices\x12%\n" +
 	"\x0emodel_resolved\x18\x02 \x01(\tR\rmodelResolved\x12\x19\n" +
@@ -1340,12 +1259,7 @@ const file_runtime_v1_voice_proto_rawDesc = "" +
 	"\x1fVOICE_OUTPUT_MODE_NATIVE_STREAM\x10\x01\x12&\n" +
 	"\"VOICE_OUTPUT_MODE_SIMULATED_STREAM\x10\x02\x12*\n" +
 	"&VOICE_OUTPUT_MODE_BATCH_FINAL_ARTIFACT\x10\x03\x12\x1f\n" +
-	"\x1bVOICE_OUTPUT_MODE_TEXT_ONLY\x10\x04*\xae\x01\n" +
-	"\x12VoiceReferenceKind\x12$\n" +
-	" VOICE_REFERENCE_KIND_UNSPECIFIED\x10\x00\x12\x1f\n" +
-	"\x1bVOICE_REFERENCE_KIND_PRESET\x10\x01\x12$\n" +
-	" VOICE_REFERENCE_KIND_VOICE_ASSET\x10\x02\x12+\n" +
-	"'VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF\x10\x03*\xa0\x01\n" +
+	"\x1bVOICE_OUTPUT_MODE_TEXT_ONLY\x10\x04*\xa0\x01\n" +
 	"\x15VoiceAssetPersistence\x12'\n" +
 	"#VOICE_ASSET_PERSISTENCE_UNSPECIFIED\x10\x00\x12/\n" +
 	"+VOICE_ASSET_PERSISTENCE_PROVIDER_PERSISTENT\x10\x01\x12-\n" +
@@ -1369,48 +1283,48 @@ func file_runtime_v1_voice_proto_rawDescGZIP() []byte {
 	return file_runtime_v1_voice_proto_rawDescData
 }
 
-var file_runtime_v1_voice_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
+var file_runtime_v1_voice_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
 var file_runtime_v1_voice_proto_msgTypes = make([]protoimpl.MessageInfo, 14)
 var file_runtime_v1_voice_proto_goTypes = []any{
 	(VoiceCreationSource)(0),         // 0: nimi.runtime.v1.VoiceCreationSource
 	(VoiceOutputMode)(0),             // 1: nimi.runtime.v1.VoiceOutputMode
-	(VoiceReferenceKind)(0),          // 2: nimi.runtime.v1.VoiceReferenceKind
-	(VoiceAssetPersistence)(0),       // 3: nimi.runtime.v1.VoiceAssetPersistence
-	(VoiceAssetStatus)(0),            // 4: nimi.runtime.v1.VoiceAssetStatus
-	(*VoiceReference)(nil),           // 5: nimi.runtime.v1.VoiceReference
-	(*VoicePresetDescriptor)(nil),    // 6: nimi.runtime.v1.VoicePresetDescriptor
-	(*VoiceAsset)(nil),               // 7: nimi.runtime.v1.VoiceAsset
-	(*VoiceV2VInput)(nil),            // 8: nimi.runtime.v1.VoiceV2VInput
-	(*VoiceT2VInput)(nil),            // 9: nimi.runtime.v1.VoiceT2VInput
-	(*GetVoiceAssetRequest)(nil),     // 10: nimi.runtime.v1.GetVoiceAssetRequest
-	(*GetVoiceAssetResponse)(nil),    // 11: nimi.runtime.v1.GetVoiceAssetResponse
-	(*ListVoiceAssetsRequest)(nil),   // 12: nimi.runtime.v1.ListVoiceAssetsRequest
-	(*ListVoiceAssetsResponse)(nil),  // 13: nimi.runtime.v1.ListVoiceAssetsResponse
-	(*DeleteVoiceAssetRequest)(nil),  // 14: nimi.runtime.v1.DeleteVoiceAssetRequest
-	(*DeleteVoiceAssetResponse)(nil), // 15: nimi.runtime.v1.DeleteVoiceAssetResponse
-	(*ListPresetVoicesRequest)(nil),  // 16: nimi.runtime.v1.ListPresetVoicesRequest
-	(*ListPresetVoicesResponse)(nil), // 17: nimi.runtime.v1.ListPresetVoicesResponse
-	nil,                              // 18: nimi.runtime.v1.VoicePresetDescriptor.LabelsEntry
+	(VoiceAssetPersistence)(0),       // 2: nimi.runtime.v1.VoiceAssetPersistence
+	(VoiceAssetStatus)(0),            // 3: nimi.runtime.v1.VoiceAssetStatus
+	(*VoiceReference)(nil),           // 4: nimi.runtime.v1.VoiceReference
+	(*VoicePresetDescriptor)(nil),    // 5: nimi.runtime.v1.VoicePresetDescriptor
+	(*VoiceAsset)(nil),               // 6: nimi.runtime.v1.VoiceAsset
+	(*VoiceV2VInput)(nil),            // 7: nimi.runtime.v1.VoiceV2VInput
+	(*VoiceT2VInput)(nil),            // 8: nimi.runtime.v1.VoiceT2VInput
+	(*GetVoiceAssetRequest)(nil),     // 9: nimi.runtime.v1.GetVoiceAssetRequest
+	(*GetVoiceAssetResponse)(nil),    // 10: nimi.runtime.v1.GetVoiceAssetResponse
+	(*ListVoiceAssetsRequest)(nil),   // 11: nimi.runtime.v1.ListVoiceAssetsRequest
+	(*ListVoiceAssetsResponse)(nil),  // 12: nimi.runtime.v1.ListVoiceAssetsResponse
+	(*DeleteVoiceAssetRequest)(nil),  // 13: nimi.runtime.v1.DeleteVoiceAssetRequest
+	(*DeleteVoiceAssetResponse)(nil), // 14: nimi.runtime.v1.DeleteVoiceAssetResponse
+	(*ListPresetVoicesRequest)(nil),  // 15: nimi.runtime.v1.ListPresetVoicesRequest
+	(*ListPresetVoicesResponse)(nil), // 16: nimi.runtime.v1.ListPresetVoicesResponse
+	nil,                              // 17: nimi.runtime.v1.VoicePresetDescriptor.LabelsEntry
+	(VoiceReferenceKind)(0),          // 18: nimi.runtime.v1.VoiceReferenceKind
 	(*timestamppb.Timestamp)(nil),    // 19: google.protobuf.Timestamp
 	(*structpb.Struct)(nil),          // 20: google.protobuf.Struct
 	(*Ack)(nil),                      // 21: nimi.runtime.v1.Ack
 }
 var file_runtime_v1_voice_proto_depIdxs = []int32{
-	2,  // 0: nimi.runtime.v1.VoiceReference.kind:type_name -> nimi.runtime.v1.VoiceReferenceKind
-	18, // 1: nimi.runtime.v1.VoicePresetDescriptor.labels:type_name -> nimi.runtime.v1.VoicePresetDescriptor.LabelsEntry
-	3,  // 2: nimi.runtime.v1.VoiceAsset.persistence:type_name -> nimi.runtime.v1.VoiceAssetPersistence
-	4,  // 3: nimi.runtime.v1.VoiceAsset.status:type_name -> nimi.runtime.v1.VoiceAssetStatus
+	18, // 0: nimi.runtime.v1.VoiceReference.kind:type_name -> nimi.runtime.v1.VoiceReferenceKind
+	17, // 1: nimi.runtime.v1.VoicePresetDescriptor.labels:type_name -> nimi.runtime.v1.VoicePresetDescriptor.LabelsEntry
+	2,  // 2: nimi.runtime.v1.VoiceAsset.persistence:type_name -> nimi.runtime.v1.VoiceAssetPersistence
+	3,  // 3: nimi.runtime.v1.VoiceAsset.status:type_name -> nimi.runtime.v1.VoiceAssetStatus
 	19, // 4: nimi.runtime.v1.VoiceAsset.created_at:type_name -> google.protobuf.Timestamp
 	19, // 5: nimi.runtime.v1.VoiceAsset.updated_at:type_name -> google.protobuf.Timestamp
 	19, // 6: nimi.runtime.v1.VoiceAsset.expires_at:type_name -> google.protobuf.Timestamp
 	20, // 7: nimi.runtime.v1.VoiceAsset.metadata:type_name -> google.protobuf.Struct
 	0,  // 8: nimi.runtime.v1.VoiceAsset.creation_source:type_name -> nimi.runtime.v1.VoiceCreationSource
-	7,  // 9: nimi.runtime.v1.GetVoiceAssetResponse.asset:type_name -> nimi.runtime.v1.VoiceAsset
-	4,  // 10: nimi.runtime.v1.ListVoiceAssetsRequest.status:type_name -> nimi.runtime.v1.VoiceAssetStatus
+	6,  // 9: nimi.runtime.v1.GetVoiceAssetResponse.asset:type_name -> nimi.runtime.v1.VoiceAsset
+	3,  // 10: nimi.runtime.v1.ListVoiceAssetsRequest.status:type_name -> nimi.runtime.v1.VoiceAssetStatus
 	0,  // 11: nimi.runtime.v1.ListVoiceAssetsRequest.creation_source:type_name -> nimi.runtime.v1.VoiceCreationSource
-	7,  // 12: nimi.runtime.v1.ListVoiceAssetsResponse.assets:type_name -> nimi.runtime.v1.VoiceAsset
+	6,  // 12: nimi.runtime.v1.ListVoiceAssetsResponse.assets:type_name -> nimi.runtime.v1.VoiceAsset
 	21, // 13: nimi.runtime.v1.DeleteVoiceAssetResponse.ack:type_name -> nimi.runtime.v1.Ack
-	6,  // 14: nimi.runtime.v1.ListPresetVoicesResponse.voices:type_name -> nimi.runtime.v1.VoicePresetDescriptor
+	5,  // 14: nimi.runtime.v1.ListPresetVoicesResponse.voices:type_name -> nimi.runtime.v1.VoicePresetDescriptor
 	15, // [15:15] is the sub-list for method output_type
 	15, // [15:15] is the sub-list for method input_type
 	15, // [15:15] is the sub-list for extension type_name
@@ -1434,7 +1348,7 @@ func file_runtime_v1_voice_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_voice_proto_rawDesc), len(file_runtime_v1_voice_proto_rawDesc)),
-			NumEnums:      5,
+			NumEnums:      4,
 			NumMessages:   14,
 			NumExtensions: 0,
 			NumServices:   0,

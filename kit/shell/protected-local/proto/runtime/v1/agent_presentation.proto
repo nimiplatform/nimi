@@ -28,29 +28,6 @@ message AgentResourcePackSelection {
   uint32 target_version = 3;
 }
 
-// K-AGCORE-037 AgentPresentationEventFamily discriminates Runtime-owned
-// activity semantics plus common Conversation voice correlation. Renderer
-// motion mapping, audio clocks, mouth/viseme parameters, and playback remain
-// outside this contract.
-enum AgentPresentationEventFamily {
-  reserved 2, 3, 4, 5, 6;
-  reserved "AGENT_PRESENTATION_EVENT_FAMILY_MOTION_REQUESTED", "AGENT_PRESENTATION_EVENT_FAMILY_EXPRESSION_REQUESTED", "AGENT_PRESENTATION_EVENT_FAMILY_POSE_REQUESTED", "AGENT_PRESENTATION_EVENT_FAMILY_POSE_CLEARED", "AGENT_PRESENTATION_EVENT_FAMILY_LOOKAT_REQUESTED";
-  AGENT_PRESENTATION_EVENT_FAMILY_UNSPECIFIED = 0;
-  AGENT_PRESENTATION_EVENT_FAMILY_ACTIVITY_REQUESTED = 1;
-  AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_READY = 7;
-  AGENT_PRESENTATION_EVENT_FAMILY_VOICE_ARTIFACT_AVAILABLE = 8;
-  AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_TERMINAL = 9;
-}
-
-enum AgentVoiceTimingPhase {
-  AGENT_VOICE_TIMING_PHASE_UNSPECIFIED = 0;
-  AGENT_VOICE_TIMING_PHASE_ACTIVE = 1;
-  AGENT_VOICE_TIMING_PHASE_COMPLETED = 2;
-  AGENT_VOICE_TIMING_PHASE_FAILED = 3;
-  AGENT_VOICE_TIMING_PHASE_INTERRUPTED = 4;
-  AGENT_VOICE_TIMING_PHASE_CANCELED = 5;
-}
-
 enum AgentPresentationBackendKind {
   AGENT_PRESENTATION_BACKEND_KIND_UNSPECIFIED = 0;
   AGENT_PRESENTATION_BACKEND_KIND_VRM = 1;
@@ -88,41 +65,3 @@ message AgentPresentationProfilePatch {
 }
 
 message ClearAgentPresentationProfile {}
-
-// AgentPresentationEventDetail projects bounded Runtime presentation and
-// Conversation voice-correlation events. `agent_id` is REQUIRED at the
-// AgentEvent envelope level; `conversation_anchor_id`, `turn_id`, and
-// `stream_id` are ALSO REQUIRED on every presentation event because
-// presentation is stream-scoped transient projection derived from committed
-// runtime interpretation. Runtime MUST NOT emit presentation events without
-// real stream-identity linkage.
-message AgentPresentationEventDetail {
-  AgentPresentationEventFamily family = 1;
-  string conversation_anchor_id = 2;
-  string turn_id = 3;
-  string stream_id = 4;
-  // activity_requested
-  string activity_name = 10;
-  string activity_category = 11;
-  string activity_intensity = 12;
-  string activity_source = 13;
-  // Renderer motion/expression/pose/look-at mapping is Avatar-owned and was
-  // retired from the common Runtime semantic carrier.
-  reserved 20, 21, 22, 30, 31, 40, 41, 42, 50, 51, 52, 53, 54, 55, 56;
-  reserved "motion_id", "motion_priority", "motion_expected_duration_ms", "expression_id", "expression_expected_duration_ms", "pose_id", "pose_expected_duration_ms", "previous_pose_id", "lookat_target_kind", "lookat_x", "lookat_y", "lookat_z", "lookat_has_x", "lookat_has_y", "lookat_has_z";
-  // Provider-neutral voice artifact/timing correlation. Decoder clocks,
-  // playback targets, transient transport refs, and lipsync parameters are
-  // Avatar/Host-owned and never enter this common projection.
-  reserved 62, 63, 67, 69, 70, 75;
-  reserved "voice_stream_id", "chunk_transport_ref", "voice_output_mode", "playback_target", "final_artifact", "final_artifact_id";
-  string audio_artifact_id = 60;
-  string audio_mime_type = 61;
-  string message_id = 64;
-  uint64 artifact_sequence = 65;
-  bool artifact_complete = 66;
-  AgentVoiceTimingPhase voice_timing_phase = 68;
-  string terminal_reason = 71;
-  string reason = 72;
-  int64 duration_ms = 73;
-  int64 deadline_offset_ms = 74;
-}

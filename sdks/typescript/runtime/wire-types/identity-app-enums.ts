@@ -207,15 +207,13 @@ export enum AppStorageState {
 export enum CallerKind {
   UNSPECIFIED = 0,
   DESKTOP_CORE = 1,
-  THIRD_PARTY_APP = 3,
-  THIRD_PARTY_SERVICE = 4,
+  THIRD_PARTY_APP = 2,
+  THIRD_PARTY_SERVICE = 3,
 }
 
 export enum CatalogModelSource {
   UNSPECIFIED = 0,
   BUILTIN = 1,
-  CUSTOM = 2,
-  OVERRIDDEN = 3,
 }
 
 export enum CatalogSourceKind {
@@ -232,7 +230,13 @@ export enum ConnectorAuthKind {
 
 export enum ConnectorKind {
   UNSPECIFIED = 0,
-  REMOTE_MANAGED = 2,
+  REMOTE_MANAGED = 1,
+}
+
+export enum ConnectorModelListMode {
+  UNSPECIFIED = 0,
+  SNAPSHOT = 1,
+  LIVE = 2,
 }
 
 export enum ConnectorOwnerType {
@@ -254,6 +258,8 @@ export enum ExternalComfyValueType {
   FLOAT64 = 3,
   BOOL = 4,
   IMAGE_REF = 5,
+  VIDEO_REF = 6,
+  AUDIO_REF = 7,
 }
 
 export enum ExternalExecutorAdapterKind {

@@ -42,16 +42,6 @@ export enum AgentConversationSummaryStatus {
   UNAVAILABLE = 5,
 }
 
-export enum AgentEventType {
-  UNSPECIFIED = 0,
-  LIFECYCLE = 1,
-  HOOK = 2,
-  BUDGET = 4,
-  STATE = 6,
-  PRESENTATION = 7,
-  PROACTIVE = 9,
-}
-
 export enum AgentExecutionState {
   UNSPECIFIED = 0,
   IDLE = 1,
@@ -195,14 +185,6 @@ export enum AgentPresentationBackendKind {
   VIDEO = 5,
 }
 
-export enum AgentPresentationEventFamily {
-  UNSPECIFIED = 0,
-  ACTIVITY_REQUESTED = 1,
-  VOICE_TIMING_READY = 7,
-  VOICE_ARTIFACT_AVAILABLE = 8,
-  VOICE_TIMING_TERMINAL = 9,
-}
-
 export enum AgentProactiveDeliveryChannel {
   UNSPECIFIED = 0,
   IN_APP_SURFACE = 1,
@@ -278,20 +260,6 @@ export enum AgentSourceCognitionStatus {
   FAILURE = 5,
   NO_HITS = 6,
   NO_RESULT = 7,
-}
-
-export enum AgentStateEventFamily {
-  UNSPECIFIED = 0,
-  STATUS_TEXT_CHANGED = 1,
-  EXECUTION_STATE_CHANGED = 2,
-  EMOTION_CHANGED = 3,
-  POSTURE_CHANGED = 4,
-}
-
-export enum AgentTrackType {
-  UNSPECIFIED = 0,
-  CHAT = 1,
-  LIFE = 2,
 }
 
 export enum AgentTurnContextCompilerSchemaVersion {
@@ -443,13 +411,4 @@ export function assertKnownAgentTurnContextTruncationReason(value: unknown): Age
     throw new TypeError("Unknown AgentTurnContextTruncationReason numeric value" + ': ' + String(value));
   }
   return value;
-}
-
-export enum AgentVoiceTimingPhase {
-  UNSPECIFIED = 0,
-  ACTIVE = 1,
-  COMPLETED = 2,
-  FAILED = 3,
-  INTERRUPTED = 4,
-  CANCELED = 5,
 }

@@ -23,79 +23,6 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
-type Modal int32
-
-const (
-	Modal_MODAL_UNSPECIFIED  Modal = 0
-	Modal_MODAL_TEXT         Modal = 1
-	Modal_MODAL_IMAGE        Modal = 2
-	Modal_MODAL_VIDEO        Modal = 3
-	Modal_MODAL_TTS          Modal = 4
-	Modal_MODAL_STT          Modal = 5
-	Modal_MODAL_EMBEDDING    Modal = 6
-	Modal_MODAL_MUSIC        Modal = 7
-	Modal_MODAL_WORLD        Modal = 8
-	Modal_MODAL_VISION       Modal = 9
-	Modal_MODAL_SOUND_EFFECT Modal = 10
-)
-
-// Enum value maps for Modal.
-var (
-	Modal_name = map[int32]string{
-		0:  "MODAL_UNSPECIFIED",
-		1:  "MODAL_TEXT",
-		2:  "MODAL_IMAGE",
-		3:  "MODAL_VIDEO",
-		4:  "MODAL_TTS",
-		5:  "MODAL_STT",
-		6:  "MODAL_EMBEDDING",
-		7:  "MODAL_MUSIC",
-		8:  "MODAL_WORLD",
-		9:  "MODAL_VISION",
-		10: "MODAL_SOUND_EFFECT",
-	}
-	Modal_value = map[string]int32{
-		"MODAL_UNSPECIFIED":  0,
-		"MODAL_TEXT":         1,
-		"MODAL_IMAGE":        2,
-		"MODAL_VIDEO":        3,
-		"MODAL_TTS":          4,
-		"MODAL_STT":          5,
-		"MODAL_EMBEDDING":    6,
-		"MODAL_MUSIC":        7,
-		"MODAL_WORLD":        8,
-		"MODAL_VISION":       9,
-		"MODAL_SOUND_EFFECT": 10,
-	}
-)
-
-func (x Modal) Enum() *Modal {
-	p := new(Modal)
-	*p = x
-	return p
-}
-
-func (x Modal) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (Modal) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[0].Descriptor()
-}
-
-func (Modal) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[0]
-}
-
-func (x Modal) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use Modal.Descriptor instead.
-func (Modal) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{0}
-}
-
 type ScenarioType int32
 
 const (
@@ -106,26 +33,26 @@ const (
 	ScenarioType_SCENARIO_TYPE_VIDEO_GENERATE        ScenarioType = 4
 	ScenarioType_SCENARIO_TYPE_SPEECH_SYNTHESIZE     ScenarioType = 5
 	ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE     ScenarioType = 6
-	ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE        ScenarioType = 9
-	ScenarioType_SCENARIO_TYPE_WORLD_GENERATE        ScenarioType = 10
-	ScenarioType_SCENARIO_TYPE_VOICE_CREATE          ScenarioType = 11
-	ScenarioType_SCENARIO_TYPE_VISION_LOCATE         ScenarioType = 12
-	ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP       ScenarioType = 13
-	ScenarioType_SCENARIO_TYPE_VIDEO_FACE_SWAP       ScenarioType = 14
-	ScenarioType_SCENARIO_TYPE_AUDIO_SEPARATE        ScenarioType = 15
-	ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE         ScenarioType = 16
-	ScenarioType_SCENARIO_TYPE_MUSIC_TRANSCRIBE      ScenarioType = 17
-	ScenarioType_SCENARIO_TYPE_AUDIO_VOICE_CONVERT   ScenarioType = 18
-	ScenarioType_SCENARIO_TYPE_TEXT_DECIDE           ScenarioType = 19
-	ScenarioType_SCENARIO_TYPE_AUDIO_SPEAKER_EMBED   ScenarioType = 20
-	ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE         ScenarioType = 21
-	ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE         ScenarioType = 22
-	ScenarioType_SCENARIO_TYPE_TEXT_RERANK           ScenarioType = 23
-	ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE ScenarioType = 24
-	ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT       ScenarioType = 25
-	ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR          ScenarioType = 26
-	ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS ScenarioType = 27
-	ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP      ScenarioType = 28
+	ScenarioType_SCENARIO_TYPE_MUSIC_GENERATE        ScenarioType = 7
+	ScenarioType_SCENARIO_TYPE_WORLD_GENERATE        ScenarioType = 8
+	ScenarioType_SCENARIO_TYPE_VOICE_CREATE          ScenarioType = 9
+	ScenarioType_SCENARIO_TYPE_VISION_LOCATE         ScenarioType = 10
+	ScenarioType_SCENARIO_TYPE_IMAGE_FACE_SWAP       ScenarioType = 11
+	ScenarioType_SCENARIO_TYPE_VIDEO_FACE_SWAP       ScenarioType = 12
+	ScenarioType_SCENARIO_TYPE_AUDIO_SEPARATE        ScenarioType = 13
+	ScenarioType_SCENARIO_TYPE_TEXT_ANNOTATE         ScenarioType = 14
+	ScenarioType_SCENARIO_TYPE_MUSIC_TRANSCRIBE      ScenarioType = 15
+	ScenarioType_SCENARIO_TYPE_AUDIO_VOICE_CONVERT   ScenarioType = 16
+	ScenarioType_SCENARIO_TYPE_TEXT_DECIDE           ScenarioType = 17
+	ScenarioType_SCENARIO_TYPE_AUDIO_SPEAKER_EMBED   ScenarioType = 18
+	ScenarioType_SCENARIO_TYPE_IMAGE_UPSCALE         ScenarioType = 19
+	ScenarioType_SCENARIO_TYPE_VIDEO_UPSCALE         ScenarioType = 20
+	ScenarioType_SCENARIO_TYPE_TEXT_RERANK           ScenarioType = 21
+	ScenarioType_SCENARIO_TYPE_SOUND_EFFECT_GENERATE ScenarioType = 22
+	ScenarioType_SCENARIO_TYPE_DOCUMENT_LAYOUT       ScenarioType = 23
+	ScenarioType_SCENARIO_TYPE_DOCUMENT_OCR          ScenarioType = 24
+	ScenarioType_SCENARIO_TYPE_VISION_HAND_LANDMARKS ScenarioType = 25
+	ScenarioType_SCENARIO_TYPE_IMAGE_NORMAL_MAP      ScenarioType = 26
 )
 
 // Enum value maps for ScenarioType.
@@ -138,26 +65,26 @@ var (
 		4:  "SCENARIO_TYPE_VIDEO_GENERATE",
 		5:  "SCENARIO_TYPE_SPEECH_SYNTHESIZE",
 		6:  "SCENARIO_TYPE_SPEECH_TRANSCRIBE",
-		9:  "SCENARIO_TYPE_MUSIC_GENERATE",
-		10: "SCENARIO_TYPE_WORLD_GENERATE",
-		11: "SCENARIO_TYPE_VOICE_CREATE",
-		12: "SCENARIO_TYPE_VISION_LOCATE",
-		13: "SCENARIO_TYPE_IMAGE_FACE_SWAP",
-		14: "SCENARIO_TYPE_VIDEO_FACE_SWAP",
-		15: "SCENARIO_TYPE_AUDIO_SEPARATE",
-		16: "SCENARIO_TYPE_TEXT_ANNOTATE",
-		17: "SCENARIO_TYPE_MUSIC_TRANSCRIBE",
-		18: "SCENARIO_TYPE_AUDIO_VOICE_CONVERT",
-		19: "SCENARIO_TYPE_TEXT_DECIDE",
-		20: "SCENARIO_TYPE_AUDIO_SPEAKER_EMBED",
-		21: "SCENARIO_TYPE_IMAGE_UPSCALE",
-		22: "SCENARIO_TYPE_VIDEO_UPSCALE",
-		23: "SCENARIO_TYPE_TEXT_RERANK",
-		24: "SCENARIO_TYPE_SOUND_EFFECT_GENERATE",
-		25: "SCENARIO_TYPE_DOCUMENT_LAYOUT",
-		26: "SCENARIO_TYPE_DOCUMENT_OCR",
-		27: "SCENARIO_TYPE_VISION_HAND_LANDMARKS",
-		28: "SCENARIO_TYPE_IMAGE_NORMAL_MAP",
+		7:  "SCENARIO_TYPE_MUSIC_GENERATE",
+		8:  "SCENARIO_TYPE_WORLD_GENERATE",
+		9:  "SCENARIO_TYPE_VOICE_CREATE",
+		10: "SCENARIO_TYPE_VISION_LOCATE",
+		11: "SCENARIO_TYPE_IMAGE_FACE_SWAP",
+		12: "SCENARIO_TYPE_VIDEO_FACE_SWAP",
+		13: "SCENARIO_TYPE_AUDIO_SEPARATE",
+		14: "SCENARIO_TYPE_TEXT_ANNOTATE",
+		15: "SCENARIO_TYPE_MUSIC_TRANSCRIBE",
+		16: "SCENARIO_TYPE_AUDIO_VOICE_CONVERT",
+		17: "SCENARIO_TYPE_TEXT_DECIDE",
+		18: "SCENARIO_TYPE_AUDIO_SPEAKER_EMBED",
+		19: "SCENARIO_TYPE_IMAGE_UPSCALE",
+		20: "SCENARIO_TYPE_VIDEO_UPSCALE",
+		21: "SCENARIO_TYPE_TEXT_RERANK",
+		22: "SCENARIO_TYPE_SOUND_EFFECT_GENERATE",
+		23: "SCENARIO_TYPE_DOCUMENT_LAYOUT",
+		24: "SCENARIO_TYPE_DOCUMENT_OCR",
+		25: "SCENARIO_TYPE_VISION_HAND_LANDMARKS",
+		26: "SCENARIO_TYPE_IMAGE_NORMAL_MAP",
 	}
 	ScenarioType_value = map[string]int32{
 		"SCENARIO_TYPE_UNSPECIFIED":           0,
@@ -167,26 +94,26 @@ var (
 		"SCENARIO_TYPE_VIDEO_GENERATE":        4,
 		"SCENARIO_TYPE_SPEECH_SYNTHESIZE":     5,
 		"SCENARIO_TYPE_SPEECH_TRANSCRIBE":     6,
-		"SCENARIO_TYPE_MUSIC_GENERATE":        9,
-		"SCENARIO_TYPE_WORLD_GENERATE":        10,
-		"SCENARIO_TYPE_VOICE_CREATE":          11,
-		"SCENARIO_TYPE_VISION_LOCATE":         12,
-		"SCENARIO_TYPE_IMAGE_FACE_SWAP":       13,
-		"SCENARIO_TYPE_VIDEO_FACE_SWAP":       14,
-		"SCENARIO_TYPE_AUDIO_SEPARATE":        15,
-		"SCENARIO_TYPE_TEXT_ANNOTATE":         16,
-		"SCENARIO_TYPE_MUSIC_TRANSCRIBE":      17,
-		"SCENARIO_TYPE_AUDIO_VOICE_CONVERT":   18,
-		"SCENARIO_TYPE_TEXT_DECIDE":           19,
-		"SCENARIO_TYPE_AUDIO_SPEAKER_EMBED":   20,
-		"SCENARIO_TYPE_IMAGE_UPSCALE":         21,
-		"SCENARIO_TYPE_VIDEO_UPSCALE":         22,
-		"SCENARIO_TYPE_TEXT_RERANK":           23,
-		"SCENARIO_TYPE_SOUND_EFFECT_GENERATE": 24,
-		"SCENARIO_TYPE_DOCUMENT_LAYOUT":       25,
-		"SCENARIO_TYPE_DOCUMENT_OCR":          26,
-		"SCENARIO_TYPE_VISION_HAND_LANDMARKS": 27,
-		"SCENARIO_TYPE_IMAGE_NORMAL_MAP":      28,
+		"SCENARIO_TYPE_MUSIC_GENERATE":        7,
+		"SCENARIO_TYPE_WORLD_GENERATE":        8,
+		"SCENARIO_TYPE_VOICE_CREATE":          9,
+		"SCENARIO_TYPE_VISION_LOCATE":         10,
+		"SCENARIO_TYPE_IMAGE_FACE_SWAP":       11,
+		"SCENARIO_TYPE_VIDEO_FACE_SWAP":       12,
+		"SCENARIO_TYPE_AUDIO_SEPARATE":        13,
+		"SCENARIO_TYPE_TEXT_ANNOTATE":         14,
+		"SCENARIO_TYPE_MUSIC_TRANSCRIBE":      15,
+		"SCENARIO_TYPE_AUDIO_VOICE_CONVERT":   16,
+		"SCENARIO_TYPE_TEXT_DECIDE":           17,
+		"SCENARIO_TYPE_AUDIO_SPEAKER_EMBED":   18,
+		"SCENARIO_TYPE_IMAGE_UPSCALE":         19,
+		"SCENARIO_TYPE_VIDEO_UPSCALE":         20,
+		"SCENARIO_TYPE_TEXT_RERANK":           21,
+		"SCENARIO_TYPE_SOUND_EFFECT_GENERATE": 22,
+		"SCENARIO_TYPE_DOCUMENT_LAYOUT":       23,
+		"SCENARIO_TYPE_DOCUMENT_OCR":          24,
+		"SCENARIO_TYPE_VISION_HAND_LANDMARKS": 25,
+		"SCENARIO_TYPE_IMAGE_NORMAL_MAP":      26,
 	}
 )
 
@@ -201,11 +128,11 @@ func (x ScenarioType) String() string {
 }
 
 func (ScenarioType) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[1].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[0].Descriptor()
 }
 
 func (ScenarioType) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[1]
+	return &file_runtime_v1_ai_proto_enumTypes[0]
 }
 
 func (x ScenarioType) Number() protoreflect.EnumNumber {
@@ -214,7 +141,7 @@ func (x ScenarioType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ScenarioType.Descriptor instead.
 func (ScenarioType) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{1}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{0}
 }
 
 type ExecutionMode int32
@@ -253,11 +180,11 @@ func (x ExecutionMode) String() string {
 }
 
 func (ExecutionMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[2].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[1].Descriptor()
 }
 
 func (ExecutionMode) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[2]
+	return &file_runtime_v1_ai_proto_enumTypes[1]
 }
 
 func (x ExecutionMode) Number() protoreflect.EnumNumber {
@@ -266,7 +193,7 @@ func (x ExecutionMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ExecutionMode.Descriptor instead.
 func (ExecutionMode) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{2}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{1}
 }
 
 type RoutePolicy int32
@@ -305,11 +232,11 @@ func (x RoutePolicy) String() string {
 }
 
 func (RoutePolicy) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[3].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[2].Descriptor()
 }
 
 func (RoutePolicy) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[3]
+	return &file_runtime_v1_ai_proto_enumTypes[2]
 }
 
 func (x RoutePolicy) Number() protoreflect.EnumNumber {
@@ -318,7 +245,7 @@ func (x RoutePolicy) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use RoutePolicy.Descriptor instead.
 func (RoutePolicy) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{3}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{2}
 }
 
 type FinishReason int32
@@ -363,11 +290,11 @@ func (x FinishReason) String() string {
 }
 
 func (FinishReason) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[4].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[3].Descriptor()
 }
 
 func (FinishReason) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[4]
+	return &file_runtime_v1_ai_proto_enumTypes[3]
 }
 
 func (x FinishReason) Number() protoreflect.EnumNumber {
@@ -376,7 +303,7 @@ func (x FinishReason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FinishReason.Descriptor instead.
 func (FinishReason) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{4}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{3}
 }
 
 type ReasoningActivation int32
@@ -415,11 +342,11 @@ func (x ReasoningActivation) String() string {
 }
 
 func (ReasoningActivation) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[5].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[4].Descriptor()
 }
 
 func (ReasoningActivation) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[5]
+	return &file_runtime_v1_ai_proto_enumTypes[4]
 }
 
 func (x ReasoningActivation) Number() protoreflect.EnumNumber {
@@ -428,7 +355,7 @@ func (x ReasoningActivation) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReasoningActivation.Descriptor instead.
 func (ReasoningActivation) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{5}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{4}
 }
 
 type ReasoningEffort int32
@@ -481,11 +408,11 @@ func (x ReasoningEffort) String() string {
 }
 
 func (ReasoningEffort) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[6].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[5].Descriptor()
 }
 
 func (ReasoningEffort) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[6]
+	return &file_runtime_v1_ai_proto_enumTypes[5]
 }
 
 func (x ReasoningEffort) Number() protoreflect.EnumNumber {
@@ -494,7 +421,7 @@ func (x ReasoningEffort) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReasoningEffort.Descriptor instead.
 func (ReasoningEffort) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{6}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{5}
 }
 
 type ReasoningPresentation int32
@@ -530,11 +457,11 @@ func (x ReasoningPresentation) String() string {
 }
 
 func (ReasoningPresentation) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[7].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[6].Descriptor()
 }
 
 func (ReasoningPresentation) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[7]
+	return &file_runtime_v1_ai_proto_enumTypes[6]
 }
 
 func (x ReasoningPresentation) Number() protoreflect.EnumNumber {
@@ -543,7 +470,7 @@ func (x ReasoningPresentation) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ReasoningPresentation.Descriptor instead.
 func (ReasoningPresentation) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{7}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{6}
 }
 
 type ExecutionInterruptionCause int32
@@ -576,11 +503,11 @@ func (x ExecutionInterruptionCause) String() string {
 }
 
 func (ExecutionInterruptionCause) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[8].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[7].Descriptor()
 }
 
 func (ExecutionInterruptionCause) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[8]
+	return &file_runtime_v1_ai_proto_enumTypes[7]
 }
 
 func (x ExecutionInterruptionCause) Number() protoreflect.EnumNumber {
@@ -589,7 +516,7 @@ func (x ExecutionInterruptionCause) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ExecutionInterruptionCause.Descriptor instead.
 func (ExecutionInterruptionCause) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{8}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{7}
 }
 
 type ExecutionResubmitDisposition int32
@@ -626,11 +553,11 @@ func (x ExecutionResubmitDisposition) String() string {
 }
 
 func (ExecutionResubmitDisposition) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[9].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[8].Descriptor()
 }
 
 func (ExecutionResubmitDisposition) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[9]
+	return &file_runtime_v1_ai_proto_enumTypes[8]
 }
 
 func (x ExecutionResubmitDisposition) Number() protoreflect.EnumNumber {
@@ -639,7 +566,7 @@ func (x ExecutionResubmitDisposition) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ExecutionResubmitDisposition.Descriptor instead.
 func (ExecutionResubmitDisposition) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{9}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{8}
 }
 
 type StreamEventType int32
@@ -648,9 +575,9 @@ const (
 	StreamEventType_STREAM_EVENT_TYPE_UNSPECIFIED StreamEventType = 0
 	StreamEventType_STREAM_EVENT_STARTED          StreamEventType = 1
 	StreamEventType_STREAM_EVENT_DELTA            StreamEventType = 2
-	StreamEventType_STREAM_EVENT_USAGE            StreamEventType = 5
-	StreamEventType_STREAM_EVENT_COMPLETED        StreamEventType = 6
-	StreamEventType_STREAM_EVENT_FAILED           StreamEventType = 7
+	StreamEventType_STREAM_EVENT_USAGE            StreamEventType = 3
+	StreamEventType_STREAM_EVENT_COMPLETED        StreamEventType = 4
+	StreamEventType_STREAM_EVENT_FAILED           StreamEventType = 5
 )
 
 // Enum value maps for StreamEventType.
@@ -659,17 +586,17 @@ var (
 		0: "STREAM_EVENT_TYPE_UNSPECIFIED",
 		1: "STREAM_EVENT_STARTED",
 		2: "STREAM_EVENT_DELTA",
-		5: "STREAM_EVENT_USAGE",
-		6: "STREAM_EVENT_COMPLETED",
-		7: "STREAM_EVENT_FAILED",
+		3: "STREAM_EVENT_USAGE",
+		4: "STREAM_EVENT_COMPLETED",
+		5: "STREAM_EVENT_FAILED",
 	}
 	StreamEventType_value = map[string]int32{
 		"STREAM_EVENT_TYPE_UNSPECIFIED": 0,
 		"STREAM_EVENT_STARTED":          1,
 		"STREAM_EVENT_DELTA":            2,
-		"STREAM_EVENT_USAGE":            5,
-		"STREAM_EVENT_COMPLETED":        6,
-		"STREAM_EVENT_FAILED":           7,
+		"STREAM_EVENT_USAGE":            3,
+		"STREAM_EVENT_COMPLETED":        4,
+		"STREAM_EVENT_FAILED":           5,
 	}
 )
 
@@ -684,11 +611,11 @@ func (x StreamEventType) String() string {
 }
 
 func (StreamEventType) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[10].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[9].Descriptor()
 }
 
 func (StreamEventType) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[10]
+	return &file_runtime_v1_ai_proto_enumTypes[9]
 }
 
 func (x StreamEventType) Number() protoreflect.EnumNumber {
@@ -697,7 +624,7 @@ func (x StreamEventType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use StreamEventType.Descriptor instead.
 func (StreamEventType) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{10}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{9}
 }
 
 type VideoMode int32
@@ -739,11 +666,11 @@ func (x VideoMode) String() string {
 }
 
 func (VideoMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[11].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[10].Descriptor()
 }
 
 func (VideoMode) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[11]
+	return &file_runtime_v1_ai_proto_enumTypes[10]
 }
 
 func (x VideoMode) Number() protoreflect.EnumNumber {
@@ -752,126 +679,7 @@ func (x VideoMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use VideoMode.Descriptor instead.
 func (VideoMode) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{11}
-}
-
-type VideoContentType int32
-
-const (
-	VideoContentType_VIDEO_CONTENT_TYPE_UNSPECIFIED  VideoContentType = 0
-	VideoContentType_VIDEO_CONTENT_TYPE_TEXT         VideoContentType = 1
-	VideoContentType_VIDEO_CONTENT_TYPE_IMAGE_URL    VideoContentType = 2
-	VideoContentType_VIDEO_CONTENT_TYPE_VIDEO_URL    VideoContentType = 3
-	VideoContentType_VIDEO_CONTENT_TYPE_AUDIO_URL    VideoContentType = 4
-	VideoContentType_VIDEO_CONTENT_TYPE_ARTIFACT_REF VideoContentType = 5
-)
-
-// Enum value maps for VideoContentType.
-var (
-	VideoContentType_name = map[int32]string{
-		0: "VIDEO_CONTENT_TYPE_UNSPECIFIED",
-		1: "VIDEO_CONTENT_TYPE_TEXT",
-		2: "VIDEO_CONTENT_TYPE_IMAGE_URL",
-		3: "VIDEO_CONTENT_TYPE_VIDEO_URL",
-		4: "VIDEO_CONTENT_TYPE_AUDIO_URL",
-		5: "VIDEO_CONTENT_TYPE_ARTIFACT_REF",
-	}
-	VideoContentType_value = map[string]int32{
-		"VIDEO_CONTENT_TYPE_UNSPECIFIED":  0,
-		"VIDEO_CONTENT_TYPE_TEXT":         1,
-		"VIDEO_CONTENT_TYPE_IMAGE_URL":    2,
-		"VIDEO_CONTENT_TYPE_VIDEO_URL":    3,
-		"VIDEO_CONTENT_TYPE_AUDIO_URL":    4,
-		"VIDEO_CONTENT_TYPE_ARTIFACT_REF": 5,
-	}
-)
-
-func (x VideoContentType) Enum() *VideoContentType {
-	p := new(VideoContentType)
-	*p = x
-	return p
-}
-
-func (x VideoContentType) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (VideoContentType) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[12].Descriptor()
-}
-
-func (VideoContentType) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[12]
-}
-
-func (x VideoContentType) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use VideoContentType.Descriptor instead.
-func (VideoContentType) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{12}
-}
-
-type VideoContentRole int32
-
-const (
-	VideoContentRole_VIDEO_CONTENT_ROLE_UNSPECIFIED     VideoContentRole = 0
-	VideoContentRole_VIDEO_CONTENT_ROLE_PROMPT          VideoContentRole = 1
-	VideoContentRole_VIDEO_CONTENT_ROLE_FIRST_FRAME     VideoContentRole = 2
-	VideoContentRole_VIDEO_CONTENT_ROLE_LAST_FRAME      VideoContentRole = 3
-	VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_IMAGE VideoContentRole = 4
-	VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_VIDEO VideoContentRole = 5
-	VideoContentRole_VIDEO_CONTENT_ROLE_REFERENCE_AUDIO VideoContentRole = 6
-)
-
-// Enum value maps for VideoContentRole.
-var (
-	VideoContentRole_name = map[int32]string{
-		0: "VIDEO_CONTENT_ROLE_UNSPECIFIED",
-		1: "VIDEO_CONTENT_ROLE_PROMPT",
-		2: "VIDEO_CONTENT_ROLE_FIRST_FRAME",
-		3: "VIDEO_CONTENT_ROLE_LAST_FRAME",
-		4: "VIDEO_CONTENT_ROLE_REFERENCE_IMAGE",
-		5: "VIDEO_CONTENT_ROLE_REFERENCE_VIDEO",
-		6: "VIDEO_CONTENT_ROLE_REFERENCE_AUDIO",
-	}
-	VideoContentRole_value = map[string]int32{
-		"VIDEO_CONTENT_ROLE_UNSPECIFIED":     0,
-		"VIDEO_CONTENT_ROLE_PROMPT":          1,
-		"VIDEO_CONTENT_ROLE_FIRST_FRAME":     2,
-		"VIDEO_CONTENT_ROLE_LAST_FRAME":      3,
-		"VIDEO_CONTENT_ROLE_REFERENCE_IMAGE": 4,
-		"VIDEO_CONTENT_ROLE_REFERENCE_VIDEO": 5,
-		"VIDEO_CONTENT_ROLE_REFERENCE_AUDIO": 6,
-	}
-)
-
-func (x VideoContentRole) Enum() *VideoContentRole {
-	p := new(VideoContentRole)
-	*p = x
-	return p
-}
-
-func (x VideoContentRole) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (VideoContentRole) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[13].Descriptor()
-}
-
-func (VideoContentRole) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[13]
-}
-
-func (x VideoContentRole) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use VideoContentRole.Descriptor instead.
-func (VideoContentRole) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{13}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{10}
 }
 
 type SpeechTimingMode int32
@@ -910,11 +718,11 @@ func (x SpeechTimingMode) String() string {
 }
 
 func (SpeechTimingMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[14].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[11].Descriptor()
 }
 
 func (SpeechTimingMode) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[14]
+	return &file_runtime_v1_ai_proto_enumTypes[11]
 }
 
 func (x SpeechTimingMode) Number() protoreflect.EnumNumber {
@@ -923,7 +731,7 @@ func (x SpeechTimingMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SpeechTimingMode.Descriptor instead.
 func (SpeechTimingMode) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{14}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{11}
 }
 
 type SpeechAlignmentUnit int32
@@ -959,11 +767,11 @@ func (x SpeechAlignmentUnit) String() string {
 }
 
 func (SpeechAlignmentUnit) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[15].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[12].Descriptor()
 }
 
 func (SpeechAlignmentUnit) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[15]
+	return &file_runtime_v1_ai_proto_enumTypes[12]
 }
 
 func (x SpeechAlignmentUnit) Number() protoreflect.EnumNumber {
@@ -972,7 +780,7 @@ func (x SpeechAlignmentUnit) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SpeechAlignmentUnit.Descriptor instead.
 func (SpeechAlignmentUnit) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{15}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{12}
 }
 
 type ChatContentPartType int32
@@ -984,8 +792,6 @@ const (
 	ChatContentPartType_CHAT_CONTENT_PART_TYPE_VIDEO_URL    ChatContentPartType = 3
 	ChatContentPartType_CHAT_CONTENT_PART_TYPE_AUDIO_URL    ChatContentPartType = 4
 	ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF ChatContentPartType = 5
-	// Internal driver materialization of an authorized PDF artifact.
-	ChatContentPartType_CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT ChatContentPartType = 6
 )
 
 // Enum value maps for ChatContentPartType.
@@ -997,7 +803,6 @@ var (
 		3: "CHAT_CONTENT_PART_TYPE_VIDEO_URL",
 		4: "CHAT_CONTENT_PART_TYPE_AUDIO_URL",
 		5: "CHAT_CONTENT_PART_TYPE_ARTIFACT_REF",
-		6: "CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT",
 	}
 	ChatContentPartType_value = map[string]int32{
 		"CHAT_CONTENT_PART_TYPE_UNSPECIFIED":  0,
@@ -1006,7 +811,6 @@ var (
 		"CHAT_CONTENT_PART_TYPE_VIDEO_URL":    3,
 		"CHAT_CONTENT_PART_TYPE_AUDIO_URL":    4,
 		"CHAT_CONTENT_PART_TYPE_ARTIFACT_REF": 5,
-		"CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT": 6,
 	}
 )
 
@@ -1021,11 +825,11 @@ func (x ChatContentPartType) String() string {
 }
 
 func (ChatContentPartType) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[16].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[13].Descriptor()
 }
 
 func (ChatContentPartType) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[16]
+	return &file_runtime_v1_ai_proto_enumTypes[13]
 }
 
 func (x ChatContentPartType) Number() protoreflect.EnumNumber {
@@ -1034,7 +838,7 @@ func (x ChatContentPartType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ChatContentPartType.Descriptor instead.
 func (ChatContentPartType) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{16}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{13}
 }
 
 // Requested structured-output shape for a text scenario.
@@ -1074,11 +878,11 @@ func (x ResponseFormatKind) String() string {
 }
 
 func (ResponseFormatKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[17].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[14].Descriptor()
 }
 
 func (ResponseFormatKind) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[17]
+	return &file_runtime_v1_ai_proto_enumTypes[14]
 }
 
 func (x ResponseFormatKind) Number() protoreflect.EnumNumber {
@@ -1087,7 +891,7 @@ func (x ResponseFormatKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ResponseFormatKind.Descriptor instead.
 func (ResponseFormatKind) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{17}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{14}
 }
 
 type TextSourceType int32
@@ -1123,11 +927,11 @@ func (x TextSourceType) String() string {
 }
 
 func (TextSourceType) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[18].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[15].Descriptor()
 }
 
 func (TextSourceType) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[18]
+	return &file_runtime_v1_ai_proto_enumTypes[15]
 }
 
 func (x TextSourceType) Number() protoreflect.EnumNumber {
@@ -1136,7 +940,7 @@ func (x TextSourceType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TextSourceType.Descriptor instead.
 func (TextSourceType) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{18}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{15}
 }
 
 type TextEmbedPurpose int32
@@ -1172,11 +976,11 @@ func (x TextEmbedPurpose) String() string {
 }
 
 func (TextEmbedPurpose) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[19].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[16].Descriptor()
 }
 
 func (TextEmbedPurpose) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[19]
+	return &file_runtime_v1_ai_proto_enumTypes[16]
 }
 
 func (x TextEmbedPurpose) Number() protoreflect.EnumNumber {
@@ -1185,280 +989,7 @@ func (x TextEmbedPurpose) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use TextEmbedPurpose.Descriptor instead.
 func (TextEmbedPurpose) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{19}
-}
-
-type ImageControlType int32
-
-const (
-	ImageControlType_IMAGE_CONTROL_TYPE_UNSPECIFIED ImageControlType = 0
-	ImageControlType_IMAGE_CONTROL_TYPE_OPENPOSE    ImageControlType = 1
-	ImageControlType_IMAGE_CONTROL_TYPE_DEPTH       ImageControlType = 2
-	ImageControlType_IMAGE_CONTROL_TYPE_SCRIBBLE    ImageControlType = 3
-	ImageControlType_IMAGE_CONTROL_TYPE_CANNY       ImageControlType = 4
-	ImageControlType_IMAGE_CONTROL_TYPE_NORMAL      ImageControlType = 5
-	ImageControlType_IMAGE_CONTROL_TYPE_SEGMENT     ImageControlType = 6
-	ImageControlType_IMAGE_CONTROL_TYPE_TILE        ImageControlType = 7
-	ImageControlType_IMAGE_CONTROL_TYPE_REPAINT     ImageControlType = 8
-)
-
-// Enum value maps for ImageControlType.
-var (
-	ImageControlType_name = map[int32]string{
-		0: "IMAGE_CONTROL_TYPE_UNSPECIFIED",
-		1: "IMAGE_CONTROL_TYPE_OPENPOSE",
-		2: "IMAGE_CONTROL_TYPE_DEPTH",
-		3: "IMAGE_CONTROL_TYPE_SCRIBBLE",
-		4: "IMAGE_CONTROL_TYPE_CANNY",
-		5: "IMAGE_CONTROL_TYPE_NORMAL",
-		6: "IMAGE_CONTROL_TYPE_SEGMENT",
-		7: "IMAGE_CONTROL_TYPE_TILE",
-		8: "IMAGE_CONTROL_TYPE_REPAINT",
-	}
-	ImageControlType_value = map[string]int32{
-		"IMAGE_CONTROL_TYPE_UNSPECIFIED": 0,
-		"IMAGE_CONTROL_TYPE_OPENPOSE":    1,
-		"IMAGE_CONTROL_TYPE_DEPTH":       2,
-		"IMAGE_CONTROL_TYPE_SCRIBBLE":    3,
-		"IMAGE_CONTROL_TYPE_CANNY":       4,
-		"IMAGE_CONTROL_TYPE_NORMAL":      5,
-		"IMAGE_CONTROL_TYPE_SEGMENT":     6,
-		"IMAGE_CONTROL_TYPE_TILE":        7,
-		"IMAGE_CONTROL_TYPE_REPAINT":     8,
-	}
-)
-
-func (x ImageControlType) Enum() *ImageControlType {
-	p := new(ImageControlType)
-	*p = x
-	return p
-}
-
-func (x ImageControlType) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (ImageControlType) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[20].Descriptor()
-}
-
-func (ImageControlType) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[20]
-}
-
-func (x ImageControlType) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use ImageControlType.Descriptor instead.
-func (ImageControlType) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{20}
-}
-
-type MusicScoreFormat int32
-
-const (
-	MusicScoreFormat_MUSIC_SCORE_FORMAT_UNSPECIFIED MusicScoreFormat = 0
-	MusicScoreFormat_MUSIC_SCORE_FORMAT_ABC         MusicScoreFormat = 1
-	MusicScoreFormat_MUSIC_SCORE_FORMAT_MIDI        MusicScoreFormat = 2
-)
-
-// Enum value maps for MusicScoreFormat.
-var (
-	MusicScoreFormat_name = map[int32]string{
-		0: "MUSIC_SCORE_FORMAT_UNSPECIFIED",
-		1: "MUSIC_SCORE_FORMAT_ABC",
-		2: "MUSIC_SCORE_FORMAT_MIDI",
-	}
-	MusicScoreFormat_value = map[string]int32{
-		"MUSIC_SCORE_FORMAT_UNSPECIFIED": 0,
-		"MUSIC_SCORE_FORMAT_ABC":         1,
-		"MUSIC_SCORE_FORMAT_MIDI":        2,
-	}
-)
-
-func (x MusicScoreFormat) Enum() *MusicScoreFormat {
-	p := new(MusicScoreFormat)
-	*p = x
-	return p
-}
-
-func (x MusicScoreFormat) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (MusicScoreFormat) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[21].Descriptor()
-}
-
-func (MusicScoreFormat) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[21]
-}
-
-func (x MusicScoreFormat) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use MusicScoreFormat.Descriptor instead.
-func (MusicScoreFormat) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{21}
-}
-
-type MusicScoreConditioning int32
-
-const (
-	MusicScoreConditioning_MUSIC_SCORE_CONDITIONING_UNSPECIFIED        MusicScoreConditioning = 0
-	MusicScoreConditioning_MUSIC_SCORE_CONDITIONING_MELODY_ONLY        MusicScoreConditioning = 1
-	MusicScoreConditioning_MUSIC_SCORE_CONDITIONING_MELODY_AND_HARMONY MusicScoreConditioning = 2
-)
-
-// Enum value maps for MusicScoreConditioning.
-var (
-	MusicScoreConditioning_name = map[int32]string{
-		0: "MUSIC_SCORE_CONDITIONING_UNSPECIFIED",
-		1: "MUSIC_SCORE_CONDITIONING_MELODY_ONLY",
-		2: "MUSIC_SCORE_CONDITIONING_MELODY_AND_HARMONY",
-	}
-	MusicScoreConditioning_value = map[string]int32{
-		"MUSIC_SCORE_CONDITIONING_UNSPECIFIED":        0,
-		"MUSIC_SCORE_CONDITIONING_MELODY_ONLY":        1,
-		"MUSIC_SCORE_CONDITIONING_MELODY_AND_HARMONY": 2,
-	}
-)
-
-func (x MusicScoreConditioning) Enum() *MusicScoreConditioning {
-	p := new(MusicScoreConditioning)
-	*p = x
-	return p
-}
-
-func (x MusicScoreConditioning) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (MusicScoreConditioning) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[22].Descriptor()
-}
-
-func (MusicScoreConditioning) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[22]
-}
-
-func (x MusicScoreConditioning) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use MusicScoreConditioning.Descriptor instead.
-func (MusicScoreConditioning) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{22}
-}
-
-type MusicTranscriptionFormat int32
-
-const (
-	MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_UNSPECIFIED MusicTranscriptionFormat = 0
-	MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_ABC         MusicTranscriptionFormat = 1
-	MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_MIDI        MusicTranscriptionFormat = 2
-	MusicTranscriptionFormat_MUSIC_TRANSCRIPTION_FORMAT_TIMELINE    MusicTranscriptionFormat = 3
-)
-
-// Enum value maps for MusicTranscriptionFormat.
-var (
-	MusicTranscriptionFormat_name = map[int32]string{
-		0: "MUSIC_TRANSCRIPTION_FORMAT_UNSPECIFIED",
-		1: "MUSIC_TRANSCRIPTION_FORMAT_ABC",
-		2: "MUSIC_TRANSCRIPTION_FORMAT_MIDI",
-		3: "MUSIC_TRANSCRIPTION_FORMAT_TIMELINE",
-	}
-	MusicTranscriptionFormat_value = map[string]int32{
-		"MUSIC_TRANSCRIPTION_FORMAT_UNSPECIFIED": 0,
-		"MUSIC_TRANSCRIPTION_FORMAT_ABC":         1,
-		"MUSIC_TRANSCRIPTION_FORMAT_MIDI":        2,
-		"MUSIC_TRANSCRIPTION_FORMAT_TIMELINE":    3,
-	}
-)
-
-func (x MusicTranscriptionFormat) Enum() *MusicTranscriptionFormat {
-	p := new(MusicTranscriptionFormat)
-	*p = x
-	return p
-}
-
-func (x MusicTranscriptionFormat) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (MusicTranscriptionFormat) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[23].Descriptor()
-}
-
-func (MusicTranscriptionFormat) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[23]
-}
-
-func (x MusicTranscriptionFormat) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use MusicTranscriptionFormat.Descriptor instead.
-func (MusicTranscriptionFormat) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{23}
-}
-
-type MusicTranscriptionPart int32
-
-const (
-	MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_UNSPECIFIED      MusicTranscriptionPart = 0
-	MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_VOCAL_MELODY     MusicTranscriptionPart = 1
-	MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_LEAD_SHEET       MusicTranscriptionPart = 2
-	MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_FULL_ARRANGEMENT MusicTranscriptionPart = 3
-	// Estimated polyphonic notes without instrument or vocal-role claims.
-	MusicTranscriptionPart_MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS MusicTranscriptionPart = 4
-)
-
-// Enum value maps for MusicTranscriptionPart.
-var (
-	MusicTranscriptionPart_name = map[int32]string{
-		0: "MUSIC_TRANSCRIPTION_PART_UNSPECIFIED",
-		1: "MUSIC_TRANSCRIPTION_PART_VOCAL_MELODY",
-		2: "MUSIC_TRANSCRIPTION_PART_LEAD_SHEET",
-		3: "MUSIC_TRANSCRIPTION_PART_FULL_ARRANGEMENT",
-		4: "MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS",
-	}
-	MusicTranscriptionPart_value = map[string]int32{
-		"MUSIC_TRANSCRIPTION_PART_UNSPECIFIED":      0,
-		"MUSIC_TRANSCRIPTION_PART_VOCAL_MELODY":     1,
-		"MUSIC_TRANSCRIPTION_PART_LEAD_SHEET":       2,
-		"MUSIC_TRANSCRIPTION_PART_FULL_ARRANGEMENT": 3,
-		"MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS":      4,
-	}
-)
-
-func (x MusicTranscriptionPart) Enum() *MusicTranscriptionPart {
-	p := new(MusicTranscriptionPart)
-	*p = x
-	return p
-}
-
-func (x MusicTranscriptionPart) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (MusicTranscriptionPart) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[24].Descriptor()
-}
-
-func (MusicTranscriptionPart) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[24]
-}
-
-func (x MusicTranscriptionPart) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use MusicTranscriptionPart.Descriptor instead.
-func (MusicTranscriptionPart) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{24}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{16}
 }
 
 type AudioInstrumentPartKind int32
@@ -1497,11 +1028,11 @@ func (x AudioInstrumentPartKind) String() string {
 }
 
 func (AudioInstrumentPartKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[25].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[17].Descriptor()
 }
 
 func (AudioInstrumentPartKind) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[25]
+	return &file_runtime_v1_ai_proto_enumTypes[17]
 }
 
 func (x AudioInstrumentPartKind) Number() protoreflect.EnumNumber {
@@ -1510,7 +1041,7 @@ func (x AudioInstrumentPartKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AudioInstrumentPartKind.Descriptor instead.
 func (AudioInstrumentPartKind) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{25}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{17}
 }
 
 type VoiceConvertSourceKind int32
@@ -1543,11 +1074,11 @@ func (x VoiceConvertSourceKind) String() string {
 }
 
 func (VoiceConvertSourceKind) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[26].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[18].Descriptor()
 }
 
 func (VoiceConvertSourceKind) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[26]
+	return &file_runtime_v1_ai_proto_enumTypes[18]
 }
 
 func (x VoiceConvertSourceKind) Number() protoreflect.EnumNumber {
@@ -1556,7 +1087,7 @@ func (x VoiceConvertSourceKind) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use VoiceConvertSourceKind.Descriptor instead.
 func (VoiceConvertSourceKind) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{26}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{18}
 }
 
 type VoiceConversionLengthRelation int32
@@ -1592,11 +1123,11 @@ func (x VoiceConversionLengthRelation) String() string {
 }
 
 func (VoiceConversionLengthRelation) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[27].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[19].Descriptor()
 }
 
 func (VoiceConversionLengthRelation) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[27]
+	return &file_runtime_v1_ai_proto_enumTypes[19]
 }
 
 func (x VoiceConversionLengthRelation) Number() protoreflect.EnumNumber {
@@ -1605,57 +1136,7 @@ func (x VoiceConversionLengthRelation) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use VoiceConversionLengthRelation.Descriptor instead.
 func (VoiceConversionLengthRelation) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{27}
-}
-
-// Explicit user intent; 2:1 dimensions alone do not establish a 360 panorama.
-type WorldImageProjection int32
-
-const (
-	WorldImageProjection_WORLD_IMAGE_PROJECTION_UNSPECIFIED         WorldImageProjection = 0
-	WorldImageProjection_WORLD_IMAGE_PROJECTION_ORDINARY            WorldImageProjection = 1
-	WorldImageProjection_WORLD_IMAGE_PROJECTION_EQUIRECTANGULAR_360 WorldImageProjection = 2
-)
-
-// Enum value maps for WorldImageProjection.
-var (
-	WorldImageProjection_name = map[int32]string{
-		0: "WORLD_IMAGE_PROJECTION_UNSPECIFIED",
-		1: "WORLD_IMAGE_PROJECTION_ORDINARY",
-		2: "WORLD_IMAGE_PROJECTION_EQUIRECTANGULAR_360",
-	}
-	WorldImageProjection_value = map[string]int32{
-		"WORLD_IMAGE_PROJECTION_UNSPECIFIED":         0,
-		"WORLD_IMAGE_PROJECTION_ORDINARY":            1,
-		"WORLD_IMAGE_PROJECTION_EQUIRECTANGULAR_360": 2,
-	}
-)
-
-func (x WorldImageProjection) Enum() *WorldImageProjection {
-	p := new(WorldImageProjection)
-	*p = x
-	return p
-}
-
-func (x WorldImageProjection) String() string {
-	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
-}
-
-func (WorldImageProjection) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[28].Descriptor()
-}
-
-func (WorldImageProjection) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[28]
-}
-
-func (x WorldImageProjection) Number() protoreflect.EnumNumber {
-	return protoreflect.EnumNumber(x)
-}
-
-// Deprecated: Use WorldImageProjection.Descriptor instead.
-func (WorldImageProjection) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{28}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{19}
 }
 
 type VisionLocateGeometry int32
@@ -1691,11 +1172,11 @@ func (x VisionLocateGeometry) String() string {
 }
 
 func (VisionLocateGeometry) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[29].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[20].Descriptor()
 }
 
 func (VisionLocateGeometry) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[29]
+	return &file_runtime_v1_ai_proto_enumTypes[20]
 }
 
 func (x VisionLocateGeometry) Number() protoreflect.EnumNumber {
@@ -1704,7 +1185,7 @@ func (x VisionLocateGeometry) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use VisionLocateGeometry.Descriptor instead.
 func (VisionLocateGeometry) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{29}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{20}
 }
 
 type FaceSwapNoFacePolicy int32
@@ -1740,11 +1221,11 @@ func (x FaceSwapNoFacePolicy) String() string {
 }
 
 func (FaceSwapNoFacePolicy) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[30].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[21].Descriptor()
 }
 
 func (FaceSwapNoFacePolicy) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[30]
+	return &file_runtime_v1_ai_proto_enumTypes[21]
 }
 
 func (x FaceSwapNoFacePolicy) Number() protoreflect.EnumNumber {
@@ -1753,7 +1234,7 @@ func (x FaceSwapNoFacePolicy) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FaceSwapNoFacePolicy.Descriptor instead.
 func (FaceSwapNoFacePolicy) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{30}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{21}
 }
 
 type AiVideoPixelFormat int32
@@ -1786,11 +1267,11 @@ func (x AiVideoPixelFormat) String() string {
 }
 
 func (AiVideoPixelFormat) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[31].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[22].Descriptor()
 }
 
 func (AiVideoPixelFormat) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[31]
+	return &file_runtime_v1_ai_proto_enumTypes[22]
 }
 
 func (x AiVideoPixelFormat) Number() protoreflect.EnumNumber {
@@ -1799,7 +1280,7 @@ func (x AiVideoPixelFormat) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use AiVideoPixelFormat.Descriptor instead.
 func (AiVideoPixelFormat) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{31}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{22}
 }
 
 type NormalMapConvention int32
@@ -1835,11 +1316,11 @@ func (x NormalMapConvention) String() string {
 }
 
 func (NormalMapConvention) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[32].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[23].Descriptor()
 }
 
 func (NormalMapConvention) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[32]
+	return &file_runtime_v1_ai_proto_enumTypes[23]
 }
 
 func (x NormalMapConvention) Number() protoreflect.EnumNumber {
@@ -1848,7 +1329,7 @@ func (x NormalMapConvention) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use NormalMapConvention.Descriptor instead.
 func (NormalMapConvention) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{32}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{23}
 }
 
 // Document roles distinguish regions the consumer may translate or protect.
@@ -1909,11 +1390,11 @@ func (x DocumentRegionRole) String() string {
 }
 
 func (DocumentRegionRole) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[33].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[24].Descriptor()
 }
 
 func (DocumentRegionRole) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[33]
+	return &file_runtime_v1_ai_proto_enumTypes[24]
 }
 
 func (x DocumentRegionRole) Number() protoreflect.EnumNumber {
@@ -1922,7 +1403,7 @@ func (x DocumentRegionRole) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use DocumentRegionRole.Descriptor instead.
 func (DocumentRegionRole) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{33}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{24}
 }
 
 type SpeechTranscriptStatus int32
@@ -1958,11 +1439,11 @@ func (x SpeechTranscriptStatus) String() string {
 }
 
 func (SpeechTranscriptStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[34].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[25].Descriptor()
 }
 
 func (SpeechTranscriptStatus) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[34]
+	return &file_runtime_v1_ai_proto_enumTypes[25]
 }
 
 func (x SpeechTranscriptStatus) Number() protoreflect.EnumNumber {
@@ -1971,7 +1452,7 @@ func (x SpeechTranscriptStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SpeechTranscriptStatus.Descriptor instead.
 func (SpeechTranscriptStatus) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{34}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{25}
 }
 
 type SpeechDiarizationStatus int32
@@ -2007,11 +1488,11 @@ func (x SpeechDiarizationStatus) String() string {
 }
 
 func (SpeechDiarizationStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[35].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[26].Descriptor()
 }
 
 func (SpeechDiarizationStatus) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[35]
+	return &file_runtime_v1_ai_proto_enumTypes[26]
 }
 
 func (x SpeechDiarizationStatus) Number() protoreflect.EnumNumber {
@@ -2020,7 +1501,7 @@ func (x SpeechDiarizationStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SpeechDiarizationStatus.Descriptor instead.
 func (SpeechDiarizationStatus) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{35}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{26}
 }
 
 type MusicGenerationTermination int32
@@ -2059,11 +1540,11 @@ func (x MusicGenerationTermination) String() string {
 }
 
 func (MusicGenerationTermination) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[36].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[27].Descriptor()
 }
 
 func (MusicGenerationTermination) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[36]
+	return &file_runtime_v1_ai_proto_enumTypes[27]
 }
 
 func (x MusicGenerationTermination) Number() protoreflect.EnumNumber {
@@ -2072,7 +1553,7 @@ func (x MusicGenerationTermination) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MusicGenerationTermination.Descriptor instead.
 func (MusicGenerationTermination) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{36}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{27}
 }
 
 type MusicScoreOrigin int32
@@ -2108,11 +1589,11 @@ func (x MusicScoreOrigin) String() string {
 }
 
 func (MusicScoreOrigin) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[37].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[28].Descriptor()
 }
 
 func (MusicScoreOrigin) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[37]
+	return &file_runtime_v1_ai_proto_enumTypes[28]
 }
 
 func (x MusicScoreOrigin) Number() protoreflect.EnumNumber {
@@ -2121,7 +1602,7 @@ func (x MusicScoreOrigin) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MusicScoreOrigin.Descriptor instead.
 func (MusicScoreOrigin) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{37}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{28}
 }
 
 type MusicTranscriptionCompleteness int32
@@ -2160,11 +1641,11 @@ func (x MusicTranscriptionCompleteness) String() string {
 }
 
 func (MusicTranscriptionCompleteness) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[38].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[29].Descriptor()
 }
 
 func (MusicTranscriptionCompleteness) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[38]
+	return &file_runtime_v1_ai_proto_enumTypes[29]
 }
 
 func (x MusicTranscriptionCompleteness) Number() protoreflect.EnumNumber {
@@ -2173,7 +1654,7 @@ func (x MusicTranscriptionCompleteness) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use MusicTranscriptionCompleteness.Descriptor instead.
 func (MusicTranscriptionCompleteness) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{38}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{29}
 }
 
 // Bounded single-message image upload for the calling Local App owner. The
@@ -2219,11 +1700,11 @@ func (x CanonicalChannelMode) String() string {
 }
 
 func (CanonicalChannelMode) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[39].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[30].Descriptor()
 }
 
 func (CanonicalChannelMode) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[39]
+	return &file_runtime_v1_ai_proto_enumTypes[30]
 }
 
 func (x CanonicalChannelMode) Number() protoreflect.EnumNumber {
@@ -2232,7 +1713,7 @@ func (x CanonicalChannelMode) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use CanonicalChannelMode.Descriptor instead.
 func (CanonicalChannelMode) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{39}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{30}
 }
 
 // CP-0 proposal: generic execution facts, never provider phases.
@@ -2275,11 +1756,11 @@ func (x ScenarioJobSubmissionOutcome) String() string {
 }
 
 func (ScenarioJobSubmissionOutcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[40].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[31].Descriptor()
 }
 
 func (ScenarioJobSubmissionOutcome) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[40]
+	return &file_runtime_v1_ai_proto_enumTypes[31]
 }
 
 func (x ScenarioJobSubmissionOutcome) Number() protoreflect.EnumNumber {
@@ -2288,7 +1769,7 @@ func (x ScenarioJobSubmissionOutcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ScenarioJobSubmissionOutcome.Descriptor instead.
 func (ScenarioJobSubmissionOutcome) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{40}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{31}
 }
 
 type ScenarioJobStopOutcome int32
@@ -2327,11 +1808,11 @@ func (x ScenarioJobStopOutcome) String() string {
 }
 
 func (ScenarioJobStopOutcome) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[41].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[32].Descriptor()
 }
 
 func (ScenarioJobStopOutcome) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[41]
+	return &file_runtime_v1_ai_proto_enumTypes[32]
 }
 
 func (x ScenarioJobStopOutcome) Number() protoreflect.EnumNumber {
@@ -2340,7 +1821,7 @@ func (x ScenarioJobStopOutcome) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ScenarioJobStopOutcome.Descriptor instead.
 func (ScenarioJobStopOutcome) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{41}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{32}
 }
 
 type ScenarioJobStatus int32
@@ -2391,11 +1872,11 @@ func (x ScenarioJobStatus) String() string {
 }
 
 func (ScenarioJobStatus) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[42].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[33].Descriptor()
 }
 
 func (ScenarioJobStatus) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[42]
+	return &file_runtime_v1_ai_proto_enumTypes[33]
 }
 
 func (x ScenarioJobStatus) Number() protoreflect.EnumNumber {
@@ -2404,7 +1885,7 @@ func (x ScenarioJobStatus) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ScenarioJobStatus.Descriptor instead.
 func (ScenarioJobStatus) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{42}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{33}
 }
 
 type ScenarioJobEventType int32
@@ -2455,11 +1936,11 @@ func (x ScenarioJobEventType) String() string {
 }
 
 func (ScenarioJobEventType) Descriptor() protoreflect.EnumDescriptor {
-	return file_runtime_v1_ai_proto_enumTypes[43].Descriptor()
+	return file_runtime_v1_ai_proto_enumTypes[34].Descriptor()
 }
 
 func (ScenarioJobEventType) Type() protoreflect.EnumType {
-	return &file_runtime_v1_ai_proto_enumTypes[43]
+	return &file_runtime_v1_ai_proto_enumTypes[34]
 }
 
 func (x ScenarioJobEventType) Number() protoreflect.EnumNumber {
@@ -2468,7 +1949,7 @@ func (x ScenarioJobEventType) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use ScenarioJobEventType.Descriptor instead.
 func (ScenarioJobEventType) EnumDescriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{43}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{34}
 }
 
 // Presence of this message is the canonical typed INTERRUPTED disposition. It
@@ -2534,7 +2015,7 @@ type ChatMessage struct {
 	// Canonical ordered assistant/tool-result round-trip. When non-empty,
 	// content and parts must be empty; convenience output views are never
 	// accepted here as a second source of truth.
-	TurnItems     []*TextTurnItem `protobuf:"bytes,9,rep,name=turn_items,json=turnItems,proto3" json:"turn_items,omitempty"`
+	TurnItems     []*TextTurnItem `protobuf:"bytes,5,rep,name=turn_items,json=turnItems,proto3" json:"turn_items,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2657,13 +2138,12 @@ func (x *ChatContentImageURL) GetDetail() string {
 }
 
 type ChatContentArtifactRef struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	ArtifactId      string                 `protobuf:"bytes,1,opt,name=artifact_id,json=artifactId,proto3" json:"artifact_id,omitempty"`
-	LocalArtifactId string                 `protobuf:"bytes,2,opt,name=local_artifact_id,json=localArtifactId,proto3" json:"local_artifact_id,omitempty"`
-	MimeType        string                 `protobuf:"bytes,3,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
-	DisplayName     string                 `protobuf:"bytes,4,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ArtifactId    string                 `protobuf:"bytes,1,opt,name=artifact_id,json=artifactId,proto3" json:"artifact_id,omitempty"`
+	MimeType      string                 `protobuf:"bytes,2,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	DisplayName   string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ChatContentArtifactRef) Reset() {
@@ -2703,13 +2183,6 @@ func (x *ChatContentArtifactRef) GetArtifactId() string {
 	return ""
 }
 
-func (x *ChatContentArtifactRef) GetLocalArtifactId() string {
-	if x != nil {
-		return x.LocalArtifactId
-	}
-	return ""
-}
-
 func (x *ChatContentArtifactRef) GetMimeType() string {
 	if x != nil {
 		return x.MimeType
@@ -2734,7 +2207,6 @@ type ChatContentPart struct {
 	//	*ChatContentPart_VideoUrl
 	//	*ChatContentPart_AudioUrl
 	//	*ChatContentPart_ArtifactRef
-	//	*ChatContentPart_PdfDocument
 	Content       isChatContentPart_Content `protobuf_oneof:"content"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2829,15 +2301,6 @@ func (x *ChatContentPart) GetArtifactRef() *ChatContentArtifactRef {
 	return nil
 }
 
-func (x *ChatContentPart) GetPdfDocument() []byte {
-	if x != nil {
-		if x, ok := x.Content.(*ChatContentPart_PdfDocument); ok {
-			return x.PdfDocument
-		}
-	}
-	return nil
-}
-
 type isChatContentPart_Content interface {
 	isChatContentPart_Content()
 }
@@ -2862,11 +2325,6 @@ type ChatContentPart_ArtifactRef struct {
 	ArtifactRef *ChatContentArtifactRef `protobuf:"bytes,6,opt,name=artifact_ref,json=artifactRef,proto3,oneof"`
 }
 
-type ChatContentPart_PdfDocument struct {
-	// Produced by Runtime after owner authorization. Caller input uses artifact_ref.
-	PdfDocument []byte `protobuf:"bytes,7,opt,name=pdf_document,json=pdfDocument,proto3,oneof"`
-}
-
 func (*ChatContentPart_Text) isChatContentPart_Content() {}
 
 func (*ChatContentPart_ImageUrl) isChatContentPart_Content() {}
@@ -2876,8 +2334,6 @@ func (*ChatContentPart_VideoUrl) isChatContentPart_Content() {}
 func (*ChatContentPart_AudioUrl) isChatContentPart_Content() {}
 
 func (*ChatContentPart_ArtifactRef) isChatContentPart_Content() {}
-
-func (*ChatContentPart_PdfDocument) isChatContentPart_Content() {}
 
 type ToolSpec struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
@@ -3053,8 +2509,8 @@ type ToolCall struct {
 	Id               string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
 	Name             string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	ArgumentsJson    string                 `protobuf:"bytes,3,opt,name=arguments_json,json=argumentsJson,proto3" json:"arguments_json,omitempty"`
-	Dynamic          bool                   `protobuf:"varint,5,opt,name=dynamic,proto3" json:"dynamic,omitempty"`
-	ProviderMetadata *structpb.Struct       `protobuf:"bytes,6,opt,name=provider_metadata,json=providerMetadata,proto3" json:"provider_metadata,omitempty"`
+	Dynamic          bool                   `protobuf:"varint,4,opt,name=dynamic,proto3" json:"dynamic,omitempty"`
+	ProviderMetadata *structpb.Struct       `protobuf:"bytes,5,opt,name=provider_metadata,json=providerMetadata,proto3" json:"provider_metadata,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -3474,7 +2930,7 @@ type TextOutputItem_ToolCall struct {
 }
 
 type TextOutputItem_ReasoningContinuity struct {
-	ReasoningContinuity *ReasoningContinuityCarrier `protobuf:"bytes,6,opt,name=reasoning_continuity,json=reasoningContinuity,proto3,oneof"`
+	ReasoningContinuity *ReasoningContinuityCarrier `protobuf:"bytes,4,opt,name=reasoning_continuity,json=reasoningContinuity,proto3,oneof"`
 }
 
 func (*TextOutputItem_Text) isTextOutputItem_Item() {}
@@ -3672,7 +3128,7 @@ type TextOutputItemDelta struct {
 	//	*TextOutputItemDelta_ToolCall
 	//	*TextOutputItemDelta_ReasoningContinuity
 	Delta         isTextOutputItemDelta_Delta `protobuf_oneof:"delta"`
-	ItemCompleted bool                        `protobuf:"varint,8,opt,name=item_completed,json=itemCompleted,proto3" json:"item_completed,omitempty"`
+	ItemCompleted bool                        `protobuf:"varint,6,opt,name=item_completed,json=itemCompleted,proto3" json:"item_completed,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3782,7 +3238,7 @@ type TextOutputItemDelta_ToolCall struct {
 }
 
 type TextOutputItemDelta_ReasoningContinuity struct {
-	ReasoningContinuity *ReasoningContinuityCarrier `protobuf:"bytes,7,opt,name=reasoning_continuity,json=reasoningContinuity,proto3,oneof"`
+	ReasoningContinuity *ReasoningContinuityCarrier `protobuf:"bytes,5,opt,name=reasoning_continuity,json=reasoningContinuity,proto3,oneof"`
 }
 
 func (*TextOutputItemDelta_Text) isTextOutputItemDelta_Delta() {}
@@ -3934,7 +3390,7 @@ type ScenarioRequestHead struct {
 	AppId         string                 `protobuf:"bytes,1,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
 	SubjectUserId string                 `protobuf:"bytes,2,opt,name=subject_user_id,json=subjectUserId,proto3" json:"subject_user_id,omitempty"`
 	// SYNC/STREAM technical call budget; ASYNC_JOB admits absent/0 only.
-	TimeoutMs     int32 `protobuf:"varint,6,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
+	TimeoutMs     int32 `protobuf:"varint,3,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4096,13 +3552,13 @@ func (x *IgnoredScenarioExtension) GetReason() string {
 
 type ReasoningConfig struct {
 	state      protoimpl.MessageState `protogen:"open.v1"`
-	Activation ReasoningActivation    `protobuf:"varint,4,opt,name=activation,proto3,enum=nimi.runtime.v1.ReasoningActivation" json:"activation,omitempty"`
+	Activation ReasoningActivation    `protobuf:"varint,1,opt,name=activation,proto3,enum=nimi.runtime.v1.ReasoningActivation" json:"activation,omitempty"`
 	// Types that are valid to be assigned to Intensity:
 	//
 	//	*ReasoningConfig_Effort
 	//	*ReasoningConfig_ExactBudgetTokens
 	Intensity     isReasoningConfig_Intensity `protobuf_oneof:"intensity"`
-	Presentation  ReasoningPresentation       `protobuf:"varint,7,opt,name=presentation,proto3,enum=nimi.runtime.v1.ReasoningPresentation" json:"presentation,omitempty"`
+	Presentation  ReasoningPresentation       `protobuf:"varint,4,opt,name=presentation,proto3,enum=nimi.runtime.v1.ReasoningPresentation" json:"presentation,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -4181,11 +3637,11 @@ type isReasoningConfig_Intensity interface {
 }
 
 type ReasoningConfig_Effort struct {
-	Effort ReasoningEffort `protobuf:"varint,5,opt,name=effort,proto3,enum=nimi.runtime.v1.ReasoningEffort,oneof"`
+	Effort ReasoningEffort `protobuf:"varint,2,opt,name=effort,proto3,enum=nimi.runtime.v1.ReasoningEffort,oneof"`
 }
 
 type ReasoningConfig_ExactBudgetTokens struct {
-	ExactBudgetTokens uint32 `protobuf:"varint,6,opt,name=exact_budget_tokens,json=exactBudgetTokens,proto3,oneof"`
+	ExactBudgetTokens uint32 `protobuf:"varint,3,opt,name=exact_budget_tokens,json=exactBudgetTokens,proto3,oneof"`
 }
 
 func (*ReasoningConfig_Effort) isReasoningConfig_Intensity() {}
@@ -4582,99 +4038,29 @@ func (x *TextEmbedScenarioSpec) GetImageArtifactIds() []string {
 	return nil
 }
 
-// An already-prepared control map owned by the requesting App. Runtime does
-// not infer the map type or run an implicit image preprocessor.
-type ImageControlInput struct {
+type ImageGenerateScenarioSpec struct {
 	state           protoimpl.MessageState `protogen:"open.v1"`
-	ImageArtifactId string                 `protobuf:"bytes,1,opt,name=image_artifact_id,json=imageArtifactId,proto3" json:"image_artifact_id,omitempty"`
-	Type            ImageControlType       `protobuf:"varint,2,opt,name=type,proto3,enum=nimi.runtime.v1.ImageControlType" json:"type,omitempty"`
-	Strength        *float32               `protobuf:"fixed32,3,opt,name=strength,proto3,oneof" json:"strength,omitempty"`
+	Prompt          string                 `protobuf:"bytes,1,opt,name=prompt,proto3" json:"prompt,omitempty"`
+	NegativePrompt  string                 `protobuf:"bytes,2,opt,name=negative_prompt,json=negativePrompt,proto3" json:"negative_prompt,omitempty"`
+	N               *int32                 `protobuf:"varint,3,opt,name=n,proto3,oneof" json:"n,omitempty"`
+	Size            string                 `protobuf:"bytes,4,opt,name=size,proto3" json:"size,omitempty"`
+	AspectRatio     string                 `protobuf:"bytes,5,opt,name=aspect_ratio,json=aspectRatio,proto3" json:"aspect_ratio,omitempty"`
+	Quality         string                 `protobuf:"bytes,6,opt,name=quality,proto3" json:"quality,omitempty"`
+	Style           string                 `protobuf:"bytes,7,opt,name=style,proto3" json:"style,omitempty"`
+	Seed            *int64                 `protobuf:"varint,8,opt,name=seed,proto3,oneof" json:"seed,omitempty"`
+	Strength        *float32               `protobuf:"fixed32,9,opt,name=strength,proto3,oneof" json:"strength,omitempty"`
+	Complexity      string                 `protobuf:"bytes,10,opt,name=complexity,proto3" json:"complexity,omitempty"`
+	OutputFormat    string                 `protobuf:"bytes,11,opt,name=output_format,json=outputFormat,proto3" json:"output_format,omitempty"`
+	FrameCount      *int32                 `protobuf:"varint,12,opt,name=frame_count,json=frameCount,proto3,oneof" json:"frame_count,omitempty"`
+	FrameDurationMs *int32                 `protobuf:"varint,13,opt,name=frame_duration_ms,json=frameDurationMs,proto3,oneof" json:"frame_duration_ms,omitempty"`
+	Inputs          []*MediaInputItem      `protobuf:"bytes,14,rep,name=inputs,proto3" json:"inputs,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
 
-func (x *ImageControlInput) Reset() {
-	*x = ImageControlInput{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[28]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *ImageControlInput) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*ImageControlInput) ProtoMessage() {}
-
-func (x *ImageControlInput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[28]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use ImageControlInput.ProtoReflect.Descriptor instead.
-func (*ImageControlInput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{28}
-}
-
-func (x *ImageControlInput) GetImageArtifactId() string {
-	if x != nil {
-		return x.ImageArtifactId
-	}
-	return ""
-}
-
-func (x *ImageControlInput) GetType() ImageControlType {
-	if x != nil {
-		return x.Type
-	}
-	return ImageControlType_IMAGE_CONTROL_TYPE_UNSPECIFIED
-}
-
-func (x *ImageControlInput) GetStrength() float32 {
-	if x != nil && x.Strength != nil {
-		return *x.Strength
-	}
-	return 0
-}
-
-type ImageGenerateScenarioSpec struct {
-	state                     protoimpl.MessageState `protogen:"open.v1"`
-	Prompt                    string                 `protobuf:"bytes,1,opt,name=prompt,proto3" json:"prompt,omitempty"`
-	NegativePrompt            string                 `protobuf:"bytes,2,opt,name=negative_prompt,json=negativePrompt,proto3" json:"negative_prompt,omitempty"`
-	N                         *int32                 `protobuf:"varint,3,opt,name=n,proto3,oneof" json:"n,omitempty"`
-	Size                      string                 `protobuf:"bytes,4,opt,name=size,proto3" json:"size,omitempty"`
-	AspectRatio               string                 `protobuf:"bytes,5,opt,name=aspect_ratio,json=aspectRatio,proto3" json:"aspect_ratio,omitempty"`
-	Quality                   string                 `protobuf:"bytes,6,opt,name=quality,proto3" json:"quality,omitempty"`
-	Style                     string                 `protobuf:"bytes,7,opt,name=style,proto3" json:"style,omitempty"`
-	Seed                      *int64                 `protobuf:"varint,8,opt,name=seed,proto3,oneof" json:"seed,omitempty"`
-	ReferenceImages           []string               `protobuf:"bytes,9,rep,name=reference_images,json=referenceImages,proto3" json:"reference_images,omitempty"`
-	Mask                      string                 `protobuf:"bytes,10,opt,name=mask,proto3" json:"mask,omitempty"`
-	ResponseFormat            string                 `protobuf:"bytes,11,opt,name=response_format,json=responseFormat,proto3" json:"response_format,omitempty"`
-	ReferenceImageArtifactId  string                 `protobuf:"bytes,12,opt,name=reference_image_artifact_id,json=referenceImageArtifactId,proto3" json:"reference_image_artifact_id,omitempty"`
-	MaskArtifactId            string                 `protobuf:"bytes,13,opt,name=mask_artifact_id,json=maskArtifactId,proto3" json:"mask_artifact_id,omitempty"`
-	Strength                  *float32               `protobuf:"fixed32,14,opt,name=strength,proto3,oneof" json:"strength,omitempty"`
-	Complexity                string                 `protobuf:"bytes,15,opt,name=complexity,proto3" json:"complexity,omitempty"`
-	OutputFormat              string                 `protobuf:"bytes,16,opt,name=output_format,json=outputFormat,proto3" json:"output_format,omitempty"`
-	Markup                    string                 `protobuf:"bytes,17,opt,name=markup,proto3" json:"markup,omitempty"`
-	MarkupArtifactId          string                 `protobuf:"bytes,18,opt,name=markup_artifact_id,json=markupArtifactId,proto3" json:"markup_artifact_id,omitempty"`
-	FrameCount                *int32                 `protobuf:"varint,19,opt,name=frame_count,json=frameCount,proto3,oneof" json:"frame_count,omitempty"`
-	FrameDurationMs           *int32                 `protobuf:"varint,20,opt,name=frame_duration_ms,json=frameDurationMs,proto3,oneof" json:"frame_duration_ms,omitempty"`
-	ControlImage              *ImageControlInput     `protobuf:"bytes,21,opt,name=control_image,json=controlImage,proto3" json:"control_image,omitempty"`
-	ReferenceImageArtifactIds []string               `protobuf:"bytes,22,rep,name=reference_image_artifact_ids,json=referenceImageArtifactIds,proto3" json:"reference_image_artifact_ids,omitempty"`
-	unknownFields             protoimpl.UnknownFields
-	sizeCache                 protoimpl.SizeCache
-}
-
 func (x *ImageGenerateScenarioSpec) Reset() {
 	*x = ImageGenerateScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[29]
+	mi := &file_runtime_v1_ai_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4686,7 +4072,7 @@ func (x *ImageGenerateScenarioSpec) String() string {
 func (*ImageGenerateScenarioSpec) ProtoMessage() {}
 
 func (x *ImageGenerateScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[29]
+	mi := &file_runtime_v1_ai_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4699,7 +4085,7 @@ func (x *ImageGenerateScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageGenerateScenarioSpec.ProtoReflect.Descriptor instead.
 func (*ImageGenerateScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{29}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ImageGenerateScenarioSpec) GetPrompt() string {
@@ -4758,41 +4144,6 @@ func (x *ImageGenerateScenarioSpec) GetSeed() int64 {
 	return 0
 }
 
-func (x *ImageGenerateScenarioSpec) GetReferenceImages() []string {
-	if x != nil {
-		return x.ReferenceImages
-	}
-	return nil
-}
-
-func (x *ImageGenerateScenarioSpec) GetMask() string {
-	if x != nil {
-		return x.Mask
-	}
-	return ""
-}
-
-func (x *ImageGenerateScenarioSpec) GetResponseFormat() string {
-	if x != nil {
-		return x.ResponseFormat
-	}
-	return ""
-}
-
-func (x *ImageGenerateScenarioSpec) GetReferenceImageArtifactId() string {
-	if x != nil {
-		return x.ReferenceImageArtifactId
-	}
-	return ""
-}
-
-func (x *ImageGenerateScenarioSpec) GetMaskArtifactId() string {
-	if x != nil {
-		return x.MaskArtifactId
-	}
-	return ""
-}
-
 func (x *ImageGenerateScenarioSpec) GetStrength() float32 {
 	if x != nil && x.Strength != nil {
 		return *x.Strength
@@ -4814,20 +4165,6 @@ func (x *ImageGenerateScenarioSpec) GetOutputFormat() string {
 	return ""
 }
 
-func (x *ImageGenerateScenarioSpec) GetMarkup() string {
-	if x != nil {
-		return x.Markup
-	}
-	return ""
-}
-
-func (x *ImageGenerateScenarioSpec) GetMarkupArtifactId() string {
-	if x != nil {
-		return x.MarkupArtifactId
-	}
-	return ""
-}
-
 func (x *ImageGenerateScenarioSpec) GetFrameCount() int32 {
 	if x != nil && x.FrameCount != nil {
 		return *x.FrameCount
@@ -4842,16 +4179,9 @@ func (x *ImageGenerateScenarioSpec) GetFrameDurationMs() int32 {
 	return 0
 }
 
-func (x *ImageGenerateScenarioSpec) GetControlImage() *ImageControlInput {
+func (x *ImageGenerateScenarioSpec) GetInputs() []*MediaInputItem {
 	if x != nil {
-		return x.ControlImage
-	}
-	return nil
-}
-
-func (x *ImageGenerateScenarioSpec) GetReferenceImageArtifactIds() []string {
-	if x != nil {
-		return x.ReferenceImageArtifactIds
+		return x.Inputs
 	}
 	return nil
 }
@@ -4861,15 +4191,15 @@ type VideoGenerateScenarioSpec struct {
 	Prompt         string                  `protobuf:"bytes,1,opt,name=prompt,proto3" json:"prompt,omitempty"`
 	NegativePrompt string                  `protobuf:"bytes,2,opt,name=negative_prompt,json=negativePrompt,proto3" json:"negative_prompt,omitempty"`
 	Mode           VideoMode               `protobuf:"varint,3,opt,name=mode,proto3,enum=nimi.runtime.v1.VideoMode" json:"mode,omitempty"`
-	Content        []*VideoContentItem     `protobuf:"bytes,4,rep,name=content,proto3" json:"content,omitempty"`
-	Options        *VideoGenerationOptions `protobuf:"bytes,5,opt,name=options,proto3" json:"options,omitempty"`
+	Options        *VideoGenerationOptions `protobuf:"bytes,4,opt,name=options,proto3" json:"options,omitempty"`
+	Inputs         []*MediaInputItem       `protobuf:"bytes,5,rep,name=inputs,proto3" json:"inputs,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *VideoGenerateScenarioSpec) Reset() {
 	*x = VideoGenerateScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[30]
+	mi := &file_runtime_v1_ai_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4881,7 +4211,7 @@ func (x *VideoGenerateScenarioSpec) String() string {
 func (*VideoGenerateScenarioSpec) ProtoMessage() {}
 
 func (x *VideoGenerateScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[30]
+	mi := &file_runtime_v1_ai_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4894,7 +4224,7 @@ func (x *VideoGenerateScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VideoGenerateScenarioSpec.ProtoReflect.Descriptor instead.
 func (*VideoGenerateScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{30}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *VideoGenerateScenarioSpec) GetPrompt() string {
@@ -4918,13 +4248,6 @@ func (x *VideoGenerateScenarioSpec) GetMode() VideoMode {
 	return VideoMode_VIDEO_MODE_UNSPECIFIED
 }
 
-func (x *VideoGenerateScenarioSpec) GetContent() []*VideoContentItem {
-	if x != nil {
-		return x.Content
-	}
-	return nil
-}
-
 func (x *VideoGenerateScenarioSpec) GetOptions() *VideoGenerationOptions {
 	if x != nil {
 		return x.Options
@@ -4932,28 +4255,34 @@ func (x *VideoGenerateScenarioSpec) GetOptions() *VideoGenerationOptions {
 	return nil
 }
 
+func (x *VideoGenerateScenarioSpec) GetInputs() []*MediaInputItem {
+	if x != nil {
+		return x.Inputs
+	}
+	return nil
+}
+
 type SpeechSynthesizeScenarioSpec struct {
-	state            protoimpl.MessageState      `protogen:"open.v1"`
-	Text             string                      `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
-	Language         string                      `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`
-	AudioFormat      string                      `protobuf:"bytes,3,opt,name=audio_format,json=audioFormat,proto3" json:"audio_format,omitempty"`
-	SampleRateHz     *int32                      `protobuf:"varint,4,opt,name=sample_rate_hz,json=sampleRateHz,proto3,oneof" json:"sample_rate_hz,omitempty"`
-	Speed            *float32                    `protobuf:"fixed32,5,opt,name=speed,proto3,oneof" json:"speed,omitempty"`
-	Pitch            *float32                    `protobuf:"fixed32,6,opt,name=pitch,proto3,oneof" json:"pitch,omitempty"`
-	Volume           *float32                    `protobuf:"fixed32,7,opt,name=volume,proto3,oneof" json:"volume,omitempty"`
-	Emotion          string                      `protobuf:"bytes,8,opt,name=emotion,proto3" json:"emotion,omitempty"`
-	VoiceRef         *VoiceReference             `protobuf:"bytes,9,opt,name=voice_ref,json=voiceRef,proto3" json:"voice_ref,omitempty"`
-	TimingMode       SpeechTimingMode            `protobuf:"varint,10,opt,name=timing_mode,json=timingMode,proto3,enum=nimi.runtime.v1.SpeechTimingMode" json:"timing_mode,omitempty"`
-	VoiceRenderHints *VoiceRenderHints           `protobuf:"bytes,11,opt,name=voice_render_hints,json=voiceRenderHints,proto3" json:"voice_render_hints,omitempty"`
-	IdentityAudio    *SpeechAudioReference       `protobuf:"bytes,12,opt,name=identity_audio,json=identityAudio,proto3" json:"identity_audio,omitempty"`
-	PerformanceAudio *SpeechPerformanceReference `protobuf:"bytes,13,opt,name=performance_audio,json=performanceAudio,proto3" json:"performance_audio,omitempty"`
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Text             string                 `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
+	Language         string                 `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`
+	AudioFormat      string                 `protobuf:"bytes,3,opt,name=audio_format,json=audioFormat,proto3" json:"audio_format,omitempty"`
+	SampleRateHz     *int32                 `protobuf:"varint,4,opt,name=sample_rate_hz,json=sampleRateHz,proto3,oneof" json:"sample_rate_hz,omitempty"`
+	Speed            *float32               `protobuf:"fixed32,5,opt,name=speed,proto3,oneof" json:"speed,omitempty"`
+	Pitch            *float32               `protobuf:"fixed32,6,opt,name=pitch,proto3,oneof" json:"pitch,omitempty"`
+	Volume           *float32               `protobuf:"fixed32,7,opt,name=volume,proto3,oneof" json:"volume,omitempty"`
+	Emotion          string                 `protobuf:"bytes,8,opt,name=emotion,proto3" json:"emotion,omitempty"`
+	VoiceRef         *VoiceReference        `protobuf:"bytes,9,opt,name=voice_ref,json=voiceRef,proto3" json:"voice_ref,omitempty"`
+	TimingMode       SpeechTimingMode       `protobuf:"varint,10,opt,name=timing_mode,json=timingMode,proto3,enum=nimi.runtime.v1.SpeechTimingMode" json:"timing_mode,omitempty"`
+	VoiceRenderHints *VoiceRenderHints      `protobuf:"bytes,11,opt,name=voice_render_hints,json=voiceRenderHints,proto3" json:"voice_render_hints,omitempty"`
+	Inputs           []*MediaInputItem      `protobuf:"bytes,12,rep,name=inputs,proto3" json:"inputs,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SpeechSynthesizeScenarioSpec) Reset() {
 	*x = SpeechSynthesizeScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[31]
+	mi := &file_runtime_v1_ai_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4965,7 +4294,7 @@ func (x *SpeechSynthesizeScenarioSpec) String() string {
 func (*SpeechSynthesizeScenarioSpec) ProtoMessage() {}
 
 func (x *SpeechSynthesizeScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[31]
+	mi := &file_runtime_v1_ai_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4978,7 +4307,7 @@ func (x *SpeechSynthesizeScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeechSynthesizeScenarioSpec.ProtoReflect.Descriptor instead.
 func (*SpeechSynthesizeScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{31}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SpeechSynthesizeScenarioSpec) GetText() string {
@@ -5058,134 +4387,31 @@ func (x *SpeechSynthesizeScenarioSpec) GetVoiceRenderHints() *VoiceRenderHints {
 	return nil
 }
 
-func (x *SpeechSynthesizeScenarioSpec) GetIdentityAudio() *SpeechAudioReference {
+func (x *SpeechSynthesizeScenarioSpec) GetInputs() []*MediaInputItem {
 	if x != nil {
-		return x.IdentityAudio
+		return x.Inputs
 	}
 	return nil
-}
-
-func (x *SpeechSynthesizeScenarioSpec) GetPerformanceAudio() *SpeechPerformanceReference {
-	if x != nil {
-		return x.PerformanceAudio
-	}
-	return nil
-}
-
-// Per-call immutable canonical audio conditions; these create no VoiceAsset.
-type SpeechAudioReference struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ArtifactId    string                 `protobuf:"bytes,1,opt,name=artifact_id,json=artifactId,proto3" json:"artifact_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SpeechAudioReference) Reset() {
-	*x = SpeechAudioReference{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[32]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SpeechAudioReference) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SpeechAudioReference) ProtoMessage() {}
-
-func (x *SpeechAudioReference) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[32]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SpeechAudioReference.ProtoReflect.Descriptor instead.
-func (*SpeechAudioReference) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{32}
-}
-
-func (x *SpeechAudioReference) GetArtifactId() string {
-	if x != nil {
-		return x.ArtifactId
-	}
-	return ""
-}
-
-type SpeechPerformanceReference struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ArtifactId    string                 `protobuf:"bytes,1,opt,name=artifact_id,json=artifactId,proto3" json:"artifact_id,omitempty"`
-	Text          string                 `protobuf:"bytes,2,opt,name=text,proto3" json:"text,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SpeechPerformanceReference) Reset() {
-	*x = SpeechPerformanceReference{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[33]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SpeechPerformanceReference) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SpeechPerformanceReference) ProtoMessage() {}
-
-func (x *SpeechPerformanceReference) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[33]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SpeechPerformanceReference.ProtoReflect.Descriptor instead.
-func (*SpeechPerformanceReference) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{33}
-}
-
-func (x *SpeechPerformanceReference) GetArtifactId() string {
-	if x != nil {
-		return x.ArtifactId
-	}
-	return ""
-}
-
-func (x *SpeechPerformanceReference) GetText() string {
-	if x != nil {
-		return x.Text
-	}
-	return ""
 }
 
 type SpeechTranscribeScenarioSpec struct {
-	state          protoimpl.MessageState          `protogen:"open.v1"`
-	MimeType       string                          `protobuf:"bytes,1,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
-	Language       string                          `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`
-	Timestamps     *bool                           `protobuf:"varint,3,opt,name=timestamps,proto3,oneof" json:"timestamps,omitempty"`
-	Diarization    *bool                           `protobuf:"varint,4,opt,name=diarization,proto3,oneof" json:"diarization,omitempty"`
-	SpeakerCount   *int32                          `protobuf:"varint,5,opt,name=speaker_count,json=speakerCount,proto3,oneof" json:"speaker_count,omitempty"`
-	Prompt         string                          `protobuf:"bytes,6,opt,name=prompt,proto3" json:"prompt,omitempty"`
-	AudioSource    *SpeechTranscriptionAudioSource `protobuf:"bytes,7,opt,name=audio_source,json=audioSource,proto3" json:"audio_source,omitempty"`
-	ResponseFormat string                          `protobuf:"bytes,8,opt,name=response_format,json=responseFormat,proto3" json:"response_format,omitempty"`
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	MimeType       string                 `protobuf:"bytes,1,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	Language       string                 `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`
+	Timestamps     *bool                  `protobuf:"varint,3,opt,name=timestamps,proto3,oneof" json:"timestamps,omitempty"`
+	Diarization    *bool                  `protobuf:"varint,4,opt,name=diarization,proto3,oneof" json:"diarization,omitempty"`
+	SpeakerCount   *int32                 `protobuf:"varint,5,opt,name=speaker_count,json=speakerCount,proto3,oneof" json:"speaker_count,omitempty"`
+	Prompt         string                 `protobuf:"bytes,6,opt,name=prompt,proto3" json:"prompt,omitempty"`
+	ResponseFormat string                 `protobuf:"bytes,7,opt,name=response_format,json=responseFormat,proto3" json:"response_format,omitempty"`
+	LocalOnly      bool                   `protobuf:"varint,8,opt,name=local_only,json=localOnly,proto3" json:"local_only,omitempty"`
+	Inputs         []*MediaInputItem      `protobuf:"bytes,9,rep,name=inputs,proto3" json:"inputs,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SpeechTranscribeScenarioSpec) Reset() {
 	*x = SpeechTranscribeScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[34]
+	mi := &file_runtime_v1_ai_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5197,7 +4423,7 @@ func (x *SpeechTranscribeScenarioSpec) String() string {
 func (*SpeechTranscribeScenarioSpec) ProtoMessage() {}
 
 func (x *SpeechTranscribeScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[34]
+	mi := &file_runtime_v1_ai_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5210,7 +4436,7 @@ func (x *SpeechTranscribeScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeechTranscribeScenarioSpec.ProtoReflect.Descriptor instead.
 func (*SpeechTranscribeScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{34}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *SpeechTranscribeScenarioSpec) GetMimeType() string {
@@ -5255,13 +4481,6 @@ func (x *SpeechTranscribeScenarioSpec) GetPrompt() string {
 	return ""
 }
 
-func (x *SpeechTranscribeScenarioSpec) GetAudioSource() *SpeechTranscriptionAudioSource {
-	if x != nil {
-		return x.AudioSource
-	}
-	return nil
-}
-
 func (x *SpeechTranscribeScenarioSpec) GetResponseFormat() string {
 	if x != nil {
 		return x.ResponseFormat
@@ -5269,21 +4488,35 @@ func (x *SpeechTranscribeScenarioSpec) GetResponseFormat() string {
 	return ""
 }
 
+func (x *SpeechTranscribeScenarioSpec) GetLocalOnly() bool {
+	if x != nil {
+		return x.LocalOnly
+	}
+	return false
+}
+
+func (x *SpeechTranscribeScenarioSpec) GetInputs() []*MediaInputItem {
+	if x != nil {
+		return x.Inputs
+	}
+	return nil
+}
+
 type VoiceCreateScenarioSpec struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	TargetModelId string                 `protobuf:"bytes,1,opt,name=target_model_id,json=targetModelId,proto3" json:"target_model_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Source:
 	//
 	//	*VoiceCreateScenarioSpec_ReferenceAudio
 	//	*VoiceCreateScenarioSpec_TextDescription
 	Source        isVoiceCreateScenarioSpec_Source `protobuf_oneof:"source"`
+	Inputs        []*MediaInputItem                `protobuf:"bytes,3,rep,name=inputs,proto3" json:"inputs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *VoiceCreateScenarioSpec) Reset() {
 	*x = VoiceCreateScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[35]
+	mi := &file_runtime_v1_ai_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5295,7 +4528,7 @@ func (x *VoiceCreateScenarioSpec) String() string {
 func (*VoiceCreateScenarioSpec) ProtoMessage() {}
 
 func (x *VoiceCreateScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[35]
+	mi := &file_runtime_v1_ai_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5308,14 +4541,7 @@ func (x *VoiceCreateScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VoiceCreateScenarioSpec.ProtoReflect.Descriptor instead.
 func (*VoiceCreateScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{35}
-}
-
-func (x *VoiceCreateScenarioSpec) GetTargetModelId() string {
-	if x != nil {
-		return x.TargetModelId
-	}
-	return ""
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *VoiceCreateScenarioSpec) GetSource() isVoiceCreateScenarioSpec_Source {
@@ -5343,178 +4569,28 @@ func (x *VoiceCreateScenarioSpec) GetTextDescription() *VoiceT2VInput {
 	return nil
 }
 
+func (x *VoiceCreateScenarioSpec) GetInputs() []*MediaInputItem {
+	if x != nil {
+		return x.Inputs
+	}
+	return nil
+}
+
 type isVoiceCreateScenarioSpec_Source interface {
 	isVoiceCreateScenarioSpec_Source()
 }
 
 type VoiceCreateScenarioSpec_ReferenceAudio struct {
-	ReferenceAudio *VoiceV2VInput `protobuf:"bytes,2,opt,name=reference_audio,json=referenceAudio,proto3,oneof"`
+	ReferenceAudio *VoiceV2VInput `protobuf:"bytes,1,opt,name=reference_audio,json=referenceAudio,proto3,oneof"`
 }
 
 type VoiceCreateScenarioSpec_TextDescription struct {
-	TextDescription *VoiceT2VInput `protobuf:"bytes,3,opt,name=text_description,json=textDescription,proto3,oneof"`
+	TextDescription *VoiceT2VInput `protobuf:"bytes,2,opt,name=text_description,json=textDescription,proto3,oneof"`
 }
 
 func (*VoiceCreateScenarioSpec_ReferenceAudio) isVoiceCreateScenarioSpec_Source() {}
 
 func (*VoiceCreateScenarioSpec_TextDescription) isVoiceCreateScenarioSpec_Source() {}
-
-type MusicScoreReference struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ArtifactId    string                 `protobuf:"bytes,1,opt,name=artifact_id,json=artifactId,proto3" json:"artifact_id,omitempty"`
-	Format        MusicScoreFormat       `protobuf:"varint,2,opt,name=format,proto3,enum=nimi.runtime.v1.MusicScoreFormat" json:"format,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *MusicScoreReference) Reset() {
-	*x = MusicScoreReference{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[36]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MusicScoreReference) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MusicScoreReference) ProtoMessage() {}
-
-func (x *MusicScoreReference) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[36]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MusicScoreReference.ProtoReflect.Descriptor instead.
-func (*MusicScoreReference) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{36}
-}
-
-func (x *MusicScoreReference) GetArtifactId() string {
-	if x != nil {
-		return x.ArtifactId
-	}
-	return ""
-}
-
-func (x *MusicScoreReference) GetFormat() MusicScoreFormat {
-	if x != nil {
-		return x.Format
-	}
-	return MusicScoreFormat_MUSIC_SCORE_FORMAT_UNSPECIFIED
-}
-
-// A half-open range on the referenced canonical PCM artifact's own timeline.
-type AudioFrameRange struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	StartFrame    uint64                 `protobuf:"varint,1,opt,name=start_frame,json=startFrame,proto3" json:"start_frame,omitempty"`
-	EndFrame      uint64                 `protobuf:"varint,2,opt,name=end_frame,json=endFrame,proto3" json:"end_frame,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AudioFrameRange) Reset() {
-	*x = AudioFrameRange{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[37]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AudioFrameRange) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AudioFrameRange) ProtoMessage() {}
-
-func (x *AudioFrameRange) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[37]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AudioFrameRange.ProtoReflect.Descriptor instead.
-func (*AudioFrameRange) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{37}
-}
-
-func (x *AudioFrameRange) GetStartFrame() uint64 {
-	if x != nil {
-		return x.StartFrame
-	}
-	return 0
-}
-
-func (x *AudioFrameRange) GetEndFrame() uint64 {
-	if x != nil {
-		return x.EndFrame
-	}
-	return 0
-}
-
-type MusicAudioInput struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ArtifactId    string                 `protobuf:"bytes,1,opt,name=artifact_id,json=artifactId,proto3" json:"artifact_id,omitempty"`
-	Range         *AudioFrameRange       `protobuf:"bytes,2,opt,name=range,proto3" json:"range,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *MusicAudioInput) Reset() {
-	*x = MusicAudioInput{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[38]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MusicAudioInput) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MusicAudioInput) ProtoMessage() {}
-
-func (x *MusicAudioInput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[38]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MusicAudioInput.ProtoReflect.Descriptor instead.
-func (*MusicAudioInput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{38}
-}
-
-func (x *MusicAudioInput) GetArtifactId() string {
-	if x != nil {
-		return x.ArtifactId
-	}
-	return ""
-}
-
-func (x *MusicAudioInput) GetRange() *AudioFrameRange {
-	if x != nil {
-		return x.Range
-	}
-	return nil
-}
 
 type MusicGenerateScenarioSpec struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
@@ -5525,19 +4601,17 @@ type MusicGenerateScenarioSpec struct {
 	Title                string                 `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
 	DurationSeconds      int32                  `protobuf:"varint,6,opt,name=duration_seconds,json=durationSeconds,proto3" json:"duration_seconds,omitempty"`
 	Instrumental         bool                   `protobuf:"varint,7,opt,name=instrumental,proto3" json:"instrumental,omitempty"`
-	Score                *MusicScoreReference   `protobuf:"bytes,8,opt,name=score,proto3" json:"score,omitempty"`
-	ScoreConditioning    MusicScoreConditioning `protobuf:"varint,9,opt,name=score_conditioning,json=scoreConditioning,proto3,enum=nimi.runtime.v1.MusicScoreConditioning" json:"score_conditioning,omitempty"`
-	Seed                 *uint32                `protobuf:"varint,10,opt,name=seed,proto3,oneof" json:"seed,omitempty"`
-	ReturnGeneratedScore bool                   `protobuf:"varint,11,opt,name=return_generated_score,json=returnGeneratedScore,proto3" json:"return_generated_score,omitempty"`
-	AudioReference       *MusicAudioInput       `protobuf:"bytes,12,opt,name=audio_reference,json=audioReference,proto3" json:"audio_reference,omitempty"`
-	VideoReference       *MusicVideoReference   `protobuf:"bytes,13,opt,name=video_reference,json=videoReference,proto3" json:"video_reference,omitempty"`
+	ScoreConditioning    MusicScoreConditioning `protobuf:"varint,8,opt,name=score_conditioning,json=scoreConditioning,proto3,enum=nimi.runtime.v1.MusicScoreConditioning" json:"score_conditioning,omitempty"`
+	Seed                 *uint32                `protobuf:"varint,9,opt,name=seed,proto3,oneof" json:"seed,omitempty"`
+	ReturnGeneratedScore bool                   `protobuf:"varint,10,opt,name=return_generated_score,json=returnGeneratedScore,proto3" json:"return_generated_score,omitempty"`
+	Inputs               []*MediaInputItem      `protobuf:"bytes,11,rep,name=inputs,proto3" json:"inputs,omitempty"`
 	unknownFields        protoimpl.UnknownFields
 	sizeCache            protoimpl.SizeCache
 }
 
 func (x *MusicGenerateScenarioSpec) Reset() {
 	*x = MusicGenerateScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[39]
+	mi := &file_runtime_v1_ai_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5549,7 +4623,7 @@ func (x *MusicGenerateScenarioSpec) String() string {
 func (*MusicGenerateScenarioSpec) ProtoMessage() {}
 
 func (x *MusicGenerateScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[39]
+	mi := &file_runtime_v1_ai_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5562,7 +4636,7 @@ func (x *MusicGenerateScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MusicGenerateScenarioSpec.ProtoReflect.Descriptor instead.
 func (*MusicGenerateScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{39}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *MusicGenerateScenarioSpec) GetPrompt() string {
@@ -5614,13 +4688,6 @@ func (x *MusicGenerateScenarioSpec) GetInstrumental() bool {
 	return false
 }
 
-func (x *MusicGenerateScenarioSpec) GetScore() *MusicScoreReference {
-	if x != nil {
-		return x.Score
-	}
-	return nil
-}
-
 func (x *MusicGenerateScenarioSpec) GetScoreConditioning() MusicScoreConditioning {
 	if x != nil {
 		return x.ScoreConditioning
@@ -5642,76 +4709,25 @@ func (x *MusicGenerateScenarioSpec) GetReturnGeneratedScore() bool {
 	return false
 }
 
-func (x *MusicGenerateScenarioSpec) GetAudioReference() *MusicAudioInput {
+func (x *MusicGenerateScenarioSpec) GetInputs() []*MediaInputItem {
 	if x != nil {
-		return x.AudioReference
+		return x.Inputs
 	}
 	return nil
-}
-
-func (x *MusicGenerateScenarioSpec) GetVideoReference() *MusicVideoReference {
-	if x != nil {
-		return x.VideoReference
-	}
-	return nil
-}
-
-type MusicVideoReference struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ArtifactId    string                 `protobuf:"bytes,1,opt,name=artifact_id,json=artifactId,proto3" json:"artifact_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *MusicVideoReference) Reset() {
-	*x = MusicVideoReference{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[40]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *MusicVideoReference) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*MusicVideoReference) ProtoMessage() {}
-
-func (x *MusicVideoReference) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[40]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use MusicVideoReference.ProtoReflect.Descriptor instead.
-func (*MusicVideoReference) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{40}
-}
-
-func (x *MusicVideoReference) GetArtifactId() string {
-	if x != nil {
-		return x.ArtifactId
-	}
-	return ""
 }
 
 type MusicTranscribeScenarioSpec struct {
 	state            protoimpl.MessageState     `protogen:"open.v1"`
-	SourceAudio      *MusicAudioInput           `protobuf:"bytes,1,opt,name=source_audio,json=sourceAudio,proto3" json:"source_audio,omitempty"`
-	RequestedFormats []MusicTranscriptionFormat `protobuf:"varint,2,rep,packed,name=requested_formats,json=requestedFormats,proto3,enum=nimi.runtime.v1.MusicTranscriptionFormat" json:"requested_formats,omitempty"`
-	RequestedParts   []MusicTranscriptionPart   `protobuf:"varint,3,rep,packed,name=requested_parts,json=requestedParts,proto3,enum=nimi.runtime.v1.MusicTranscriptionPart" json:"requested_parts,omitempty"`
+	RequestedFormats []MusicTranscriptionFormat `protobuf:"varint,1,rep,packed,name=requested_formats,json=requestedFormats,proto3,enum=nimi.runtime.v1.MusicTranscriptionFormat" json:"requested_formats,omitempty"`
+	RequestedParts   []MusicTranscriptionPart   `protobuf:"varint,2,rep,packed,name=requested_parts,json=requestedParts,proto3,enum=nimi.runtime.v1.MusicTranscriptionPart" json:"requested_parts,omitempty"`
+	Inputs           []*MediaInputItem          `protobuf:"bytes,3,rep,name=inputs,proto3" json:"inputs,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
 func (x *MusicTranscribeScenarioSpec) Reset() {
 	*x = MusicTranscribeScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[41]
+	mi := &file_runtime_v1_ai_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5723,7 +4739,7 @@ func (x *MusicTranscribeScenarioSpec) String() string {
 func (*MusicTranscribeScenarioSpec) ProtoMessage() {}
 
 func (x *MusicTranscribeScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[41]
+	mi := &file_runtime_v1_ai_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5736,14 +4752,7 @@ func (x *MusicTranscribeScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MusicTranscribeScenarioSpec.ProtoReflect.Descriptor instead.
 func (*MusicTranscribeScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{41}
-}
-
-func (x *MusicTranscribeScenarioSpec) GetSourceAudio() *MusicAudioInput {
-	if x != nil {
-		return x.SourceAudio
-	}
-	return nil
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *MusicTranscribeScenarioSpec) GetRequestedFormats() []MusicTranscriptionFormat {
@@ -5760,25 +4769,29 @@ func (x *MusicTranscribeScenarioSpec) GetRequestedParts() []MusicTranscriptionPa
 	return nil
 }
 
+func (x *MusicTranscribeScenarioSpec) GetInputs() []*MediaInputItem {
+	if x != nil {
+		return x.Inputs
+	}
+	return nil
+}
+
 // Source separation preserves the input timeline and returns vocals plus the
 // sum of all non-vocal sources. The selected implementation owns input limits.
 type AudioSeparateScenarioSpec struct {
-	state       protoimpl.MessageState          `protogen:"open.v1"`
-	MimeType    string                          `protobuf:"bytes,1,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
-	AudioSource *SpeechTranscriptionAudioSource `protobuf:"bytes,2,opt,name=audio_source,json=audioSource,proto3" json:"audio_source,omitempty"`
-	// Owned canonical audio source, mutually exclusive with audio_source. This
-	// is the only carrier for sources beyond the inline byte ceiling.
-	SourceAudio *MusicAudioInput `protobuf:"bytes,3,opt,name=source_audio,json=sourceAudio,proto3" json:"source_audio,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	MimeType string                 `protobuf:"bytes,1,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
 	// Requests non-vocal instrument stems. They are returned only when the
 	// selected implementation actually produced them.
-	IncludeInstrumentParts bool `protobuf:"varint,4,opt,name=include_instrument_parts,json=includeInstrumentParts,proto3" json:"include_instrument_parts,omitempty"`
+	IncludeInstrumentParts bool              `protobuf:"varint,2,opt,name=include_instrument_parts,json=includeInstrumentParts,proto3" json:"include_instrument_parts,omitempty"`
+	Inputs                 []*MediaInputItem `protobuf:"bytes,3,rep,name=inputs,proto3" json:"inputs,omitempty"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
 
 func (x *AudioSeparateScenarioSpec) Reset() {
 	*x = AudioSeparateScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[42]
+	mi := &file_runtime_v1_ai_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5790,7 +4803,7 @@ func (x *AudioSeparateScenarioSpec) String() string {
 func (*AudioSeparateScenarioSpec) ProtoMessage() {}
 
 func (x *AudioSeparateScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[42]
+	mi := &file_runtime_v1_ai_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5803,7 +4816,7 @@ func (x *AudioSeparateScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AudioSeparateScenarioSpec.ProtoReflect.Descriptor instead.
 func (*AudioSeparateScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{42}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *AudioSeparateScenarioSpec) GetMimeType() string {
@@ -5813,20 +4826,6 @@ func (x *AudioSeparateScenarioSpec) GetMimeType() string {
 	return ""
 }
 
-func (x *AudioSeparateScenarioSpec) GetAudioSource() *SpeechTranscriptionAudioSource {
-	if x != nil {
-		return x.AudioSource
-	}
-	return nil
-}
-
-func (x *AudioSeparateScenarioSpec) GetSourceAudio() *MusicAudioInput {
-	if x != nil {
-		return x.SourceAudio
-	}
-	return nil
-}
-
 func (x *AudioSeparateScenarioSpec) GetIncludeInstrumentParts() bool {
 	if x != nil {
 		return x.IncludeInstrumentParts
@@ -5834,21 +4833,26 @@ func (x *AudioSeparateScenarioSpec) GetIncludeInstrumentParts() bool {
 	return false
 }
 
+func (x *AudioSeparateScenarioSpec) GetInputs() []*MediaInputItem {
+	if x != nil {
+		return x.Inputs
+	}
+	return nil
+}
+
 // Independent short-audio speaker representation. This contains no person,
 // profile, authentication decision, route or model selection.
 type AudioSpeakerEmbedScenarioSpec struct {
-	state       protoimpl.MessageState          `protogen:"open.v1"`
-	MimeType    string                          `protobuf:"bytes,1,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
-	AudioSource *SpeechTranscriptionAudioSource `protobuf:"bytes,2,opt,name=audio_source,json=audioSource,proto3" json:"audio_source,omitempty"`
-	// Owned canonical audio source, mutually exclusive with audio_source.
-	SourceAudio   *MusicAudioInput `protobuf:"bytes,3,opt,name=source_audio,json=sourceAudio,proto3" json:"source_audio,omitempty"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	MimeType      string                 `protobuf:"bytes,1,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
+	Inputs        []*MediaInputItem      `protobuf:"bytes,2,rep,name=inputs,proto3" json:"inputs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AudioSpeakerEmbedScenarioSpec) Reset() {
 	*x = AudioSpeakerEmbedScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[43]
+	mi := &file_runtime_v1_ai_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5860,7 +4864,7 @@ func (x *AudioSpeakerEmbedScenarioSpec) String() string {
 func (*AudioSpeakerEmbedScenarioSpec) ProtoMessage() {}
 
 func (x *AudioSpeakerEmbedScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[43]
+	mi := &file_runtime_v1_ai_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5873,7 +4877,7 @@ func (x *AudioSpeakerEmbedScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AudioSpeakerEmbedScenarioSpec.ProtoReflect.Descriptor instead.
 func (*AudioSpeakerEmbedScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{43}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *AudioSpeakerEmbedScenarioSpec) GetMimeType() string {
@@ -5883,16 +4887,9 @@ func (x *AudioSpeakerEmbedScenarioSpec) GetMimeType() string {
 	return ""
 }
 
-func (x *AudioSpeakerEmbedScenarioSpec) GetAudioSource() *SpeechTranscriptionAudioSource {
+func (x *AudioSpeakerEmbedScenarioSpec) GetInputs() []*MediaInputItem {
 	if x != nil {
-		return x.AudioSource
-	}
-	return nil
-}
-
-func (x *AudioSpeakerEmbedScenarioSpec) GetSourceAudio() *MusicAudioInput {
-	if x != nil {
-		return x.SourceAudio
+		return x.Inputs
 	}
 	return nil
 }
@@ -5908,7 +4905,7 @@ type AudioInstrumentPart struct {
 
 func (x *AudioInstrumentPart) Reset() {
 	*x = AudioInstrumentPart{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[44]
+	mi := &file_runtime_v1_ai_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5920,7 +4917,7 @@ func (x *AudioInstrumentPart) String() string {
 func (*AudioInstrumentPart) ProtoMessage() {}
 
 func (x *AudioInstrumentPart) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[44]
+	mi := &file_runtime_v1_ai_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5933,7 +4930,7 @@ func (x *AudioInstrumentPart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AudioInstrumentPart.ProtoReflect.Descriptor instead.
 func (*AudioInstrumentPart) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{44}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *AudioInstrumentPart) GetPart() AudioInstrumentPartKind {
@@ -5964,7 +4961,7 @@ type AudioSeparation struct {
 
 func (x *AudioSeparation) Reset() {
 	*x = AudioSeparation{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[45]
+	mi := &file_runtime_v1_ai_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5976,7 +4973,7 @@ func (x *AudioSeparation) String() string {
 func (*AudioSeparation) ProtoMessage() {}
 
 func (x *AudioSeparation) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[45]
+	mi := &file_runtime_v1_ai_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5989,7 +4986,7 @@ func (x *AudioSeparation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AudioSeparation.ProtoReflect.Descriptor instead.
 func (*AudioSeparation) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{45}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *AudioSeparation) GetVocalsArtifactId() string {
@@ -6019,7 +5016,6 @@ type VoiceConvertTargetVoice struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Target:
 	//
-	//	*VoiceConvertTargetVoice_ReferenceAudio
 	//	*VoiceConvertTargetVoice_PresetVoiceId
 	//	*VoiceConvertTargetVoice_VoiceAssetId
 	Target        isVoiceConvertTargetVoice_Target `protobuf_oneof:"target"`
@@ -6029,7 +5025,7 @@ type VoiceConvertTargetVoice struct {
 
 func (x *VoiceConvertTargetVoice) Reset() {
 	*x = VoiceConvertTargetVoice{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[46]
+	mi := &file_runtime_v1_ai_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6041,7 +5037,7 @@ func (x *VoiceConvertTargetVoice) String() string {
 func (*VoiceConvertTargetVoice) ProtoMessage() {}
 
 func (x *VoiceConvertTargetVoice) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[46]
+	mi := &file_runtime_v1_ai_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6054,21 +5050,12 @@ func (x *VoiceConvertTargetVoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VoiceConvertTargetVoice.ProtoReflect.Descriptor instead.
 func (*VoiceConvertTargetVoice) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{46}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *VoiceConvertTargetVoice) GetTarget() isVoiceConvertTargetVoice_Target {
 	if x != nil {
 		return x.Target
-	}
-	return nil
-}
-
-func (x *VoiceConvertTargetVoice) GetReferenceAudio() *MusicAudioInput {
-	if x != nil {
-		if x, ok := x.Target.(*VoiceConvertTargetVoice_ReferenceAudio); ok {
-			return x.ReferenceAudio
-		}
 	}
 	return nil
 }
@@ -6095,19 +5082,13 @@ type isVoiceConvertTargetVoice_Target interface {
 	isVoiceConvertTargetVoice_Target()
 }
 
-type VoiceConvertTargetVoice_ReferenceAudio struct {
-	ReferenceAudio *MusicAudioInput `protobuf:"bytes,1,opt,name=reference_audio,json=referenceAudio,proto3,oneof"`
-}
-
 type VoiceConvertTargetVoice_PresetVoiceId struct {
-	PresetVoiceId string `protobuf:"bytes,2,opt,name=preset_voice_id,json=presetVoiceId,proto3,oneof"`
+	PresetVoiceId string `protobuf:"bytes,1,opt,name=preset_voice_id,json=presetVoiceId,proto3,oneof"`
 }
 
 type VoiceConvertTargetVoice_VoiceAssetId struct {
-	VoiceAssetId string `protobuf:"bytes,3,opt,name=voice_asset_id,json=voiceAssetId,proto3,oneof"`
+	VoiceAssetId string `protobuf:"bytes,2,opt,name=voice_asset_id,json=voiceAssetId,proto3,oneof"`
 }
-
-func (*VoiceConvertTargetVoice_ReferenceAudio) isVoiceConvertTargetVoice_Target() {}
 
 func (*VoiceConvertTargetVoice_PresetVoiceId) isVoiceConvertTargetVoice_Target() {}
 
@@ -6118,19 +5099,19 @@ func (*VoiceConvertTargetVoice_VoiceAssetId) isVoiceConvertTargetVoice_Target() 
 // accompaniment is generated and the source is never overwritten.
 type AudioVoiceConvertScenarioSpec struct {
 	state       protoimpl.MessageState   `protogen:"open.v1"`
-	SourceVocal *MusicAudioInput         `protobuf:"bytes,1,opt,name=source_vocal,json=sourceVocal,proto3" json:"source_vocal,omitempty"`
-	SourceKind  VoiceConvertSourceKind   `protobuf:"varint,2,opt,name=source_kind,json=sourceKind,proto3,enum=nimi.runtime.v1.VoiceConvertSourceKind" json:"source_kind,omitempty"`
-	TargetVoice *VoiceConvertTargetVoice `protobuf:"bytes,3,opt,name=target_voice,json=targetVoice,proto3" json:"target_voice,omitempty"`
+	SourceKind  VoiceConvertSourceKind   `protobuf:"varint,1,opt,name=source_kind,json=sourceKind,proto3,enum=nimi.runtime.v1.VoiceConvertSourceKind" json:"source_kind,omitempty"`
+	TargetVoice *VoiceConvertTargetVoice `protobuf:"bytes,2,opt,name=target_voice,json=targetVoice,proto3" json:"target_voice,omitempty"`
 	// Explicit semitone shift of the converted singing. Zero preserves the
 	// source key; implementations never auto-shift into a reference range.
-	SemitoneShift *int32 `protobuf:"varint,4,opt,name=semitone_shift,json=semitoneShift,proto3,oneof" json:"semitone_shift,omitempty"`
+	SemitoneShift *int32            `protobuf:"varint,3,opt,name=semitone_shift,json=semitoneShift,proto3,oneof" json:"semitone_shift,omitempty"`
+	Inputs        []*MediaInputItem `protobuf:"bytes,4,rep,name=inputs,proto3" json:"inputs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AudioVoiceConvertScenarioSpec) Reset() {
 	*x = AudioVoiceConvertScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[47]
+	mi := &file_runtime_v1_ai_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6142,7 +5123,7 @@ func (x *AudioVoiceConvertScenarioSpec) String() string {
 func (*AudioVoiceConvertScenarioSpec) ProtoMessage() {}
 
 func (x *AudioVoiceConvertScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[47]
+	mi := &file_runtime_v1_ai_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6155,14 +5136,7 @@ func (x *AudioVoiceConvertScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AudioVoiceConvertScenarioSpec.ProtoReflect.Descriptor instead.
 func (*AudioVoiceConvertScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{47}
-}
-
-func (x *AudioVoiceConvertScenarioSpec) GetSourceVocal() *MusicAudioInput {
-	if x != nil {
-		return x.SourceVocal
-	}
-	return nil
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *AudioVoiceConvertScenarioSpec) GetSourceKind() VoiceConvertSourceKind {
@@ -6186,6 +5160,13 @@ func (x *AudioVoiceConvertScenarioSpec) GetSemitoneShift() int32 {
 	return 0
 }
 
+func (x *AudioVoiceConvertScenarioSpec) GetInputs() []*MediaInputItem {
+	if x != nil {
+		return x.Inputs
+	}
+	return nil
+}
+
 // References identify committed outputs of this same Job.
 type VoiceConversion struct {
 	state            protoimpl.MessageState        `protogen:"open.v1"`
@@ -6202,7 +5183,7 @@ type VoiceConversion struct {
 
 func (x *VoiceConversion) Reset() {
 	*x = VoiceConversion{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[48]
+	mi := &file_runtime_v1_ai_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6214,7 +5195,7 @@ func (x *VoiceConversion) String() string {
 func (*VoiceConversion) ProtoMessage() {}
 
 func (x *VoiceConversion) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[48]
+	mi := &file_runtime_v1_ai_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6227,7 +5208,7 @@ func (x *VoiceConversion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VoiceConversion.ProtoReflect.Descriptor instead.
 func (*VoiceConversion) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{48}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *VoiceConversion) GetVocalArtifactId() string {
@@ -6289,7 +5270,7 @@ type AudioVoiceConvertResult struct {
 
 func (x *AudioVoiceConvertResult) Reset() {
 	*x = AudioVoiceConvertResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[49]
+	mi := &file_runtime_v1_ai_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6301,7 +5282,7 @@ func (x *AudioVoiceConvertResult) String() string {
 func (*AudioVoiceConvertResult) ProtoMessage() {}
 
 func (x *AudioVoiceConvertResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[49]
+	mi := &file_runtime_v1_ai_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6314,7 +5295,7 @@ func (x *AudioVoiceConvertResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AudioVoiceConvertResult.ProtoReflect.Descriptor instead.
 func (*AudioVoiceConvertResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{49}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *AudioVoiceConvertResult) GetArtifacts() []*ScenarioArtifact {
@@ -6331,367 +5312,20 @@ func (x *AudioVoiceConvertResult) GetConversion() *VoiceConversion {
 	return nil
 }
 
-type WorldGenerateAssetSource struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Source:
-	//
-	//	*WorldGenerateAssetSource_Uri
-	//	*WorldGenerateAssetSource_MediaAssetId
-	//	*WorldGenerateAssetSource_ArtifactId
-	Source        isWorldGenerateAssetSource_Source `protobuf_oneof:"source"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WorldGenerateAssetSource) Reset() {
-	*x = WorldGenerateAssetSource{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[50]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WorldGenerateAssetSource) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WorldGenerateAssetSource) ProtoMessage() {}
-
-func (x *WorldGenerateAssetSource) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[50]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WorldGenerateAssetSource.ProtoReflect.Descriptor instead.
-func (*WorldGenerateAssetSource) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{50}
-}
-
-func (x *WorldGenerateAssetSource) GetSource() isWorldGenerateAssetSource_Source {
-	if x != nil {
-		return x.Source
-	}
-	return nil
-}
-
-func (x *WorldGenerateAssetSource) GetUri() string {
-	if x != nil {
-		if x, ok := x.Source.(*WorldGenerateAssetSource_Uri); ok {
-			return x.Uri
-		}
-	}
-	return ""
-}
-
-func (x *WorldGenerateAssetSource) GetMediaAssetId() string {
-	if x != nil {
-		if x, ok := x.Source.(*WorldGenerateAssetSource_MediaAssetId); ok {
-			return x.MediaAssetId
-		}
-	}
-	return ""
-}
-
-func (x *WorldGenerateAssetSource) GetArtifactId() string {
-	if x != nil {
-		if x, ok := x.Source.(*WorldGenerateAssetSource_ArtifactId); ok {
-			return x.ArtifactId
-		}
-	}
-	return ""
-}
-
-type isWorldGenerateAssetSource_Source interface {
-	isWorldGenerateAssetSource_Source()
-}
-
-type WorldGenerateAssetSource_Uri struct {
-	Uri string `protobuf:"bytes,1,opt,name=uri,proto3,oneof"`
-}
-
-type WorldGenerateAssetSource_MediaAssetId struct {
-	MediaAssetId string `protobuf:"bytes,2,opt,name=media_asset_id,json=mediaAssetId,proto3,oneof"`
-}
-
-type WorldGenerateAssetSource_ArtifactId struct {
-	ArtifactId string `protobuf:"bytes,3,opt,name=artifact_id,json=artifactId,proto3,oneof"`
-}
-
-func (*WorldGenerateAssetSource_Uri) isWorldGenerateAssetSource_Source() {}
-
-func (*WorldGenerateAssetSource_MediaAssetId) isWorldGenerateAssetSource_Source() {}
-
-func (*WorldGenerateAssetSource_ArtifactId) isWorldGenerateAssetSource_Source() {}
-
-type WorldGenerateImagePrompt struct {
-	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Content       *WorldGenerateAssetSource `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
-	Projection    WorldImageProjection      `protobuf:"varint,2,opt,name=projection,proto3,enum=nimi.runtime.v1.WorldImageProjection" json:"projection,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WorldGenerateImagePrompt) Reset() {
-	*x = WorldGenerateImagePrompt{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[51]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WorldGenerateImagePrompt) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WorldGenerateImagePrompt) ProtoMessage() {}
-
-func (x *WorldGenerateImagePrompt) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[51]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WorldGenerateImagePrompt.ProtoReflect.Descriptor instead.
-func (*WorldGenerateImagePrompt) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{51}
-}
-
-func (x *WorldGenerateImagePrompt) GetContent() *WorldGenerateAssetSource {
-	if x != nil {
-		return x.Content
-	}
-	return nil
-}
-
-func (x *WorldGenerateImagePrompt) GetProjection() WorldImageProjection {
-	if x != nil {
-		return x.Projection
-	}
-	return WorldImageProjection_WORLD_IMAGE_PROJECTION_UNSPECIFIED
-}
-
-type WorldGenerateOwnedImageInput struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ArtifactId    string                 `protobuf:"bytes,1,opt,name=artifact_id,json=artifactId,proto3" json:"artifact_id,omitempty"`
-	Projection    WorldImageProjection   `protobuf:"varint,2,opt,name=projection,proto3,enum=nimi.runtime.v1.WorldImageProjection" json:"projection,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WorldGenerateOwnedImageInput) Reset() {
-	*x = WorldGenerateOwnedImageInput{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[52]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WorldGenerateOwnedImageInput) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WorldGenerateOwnedImageInput) ProtoMessage() {}
-
-func (x *WorldGenerateOwnedImageInput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[52]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WorldGenerateOwnedImageInput.ProtoReflect.Descriptor instead.
-func (*WorldGenerateOwnedImageInput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{52}
-}
-
-func (x *WorldGenerateOwnedImageInput) GetArtifactId() string {
-	if x != nil {
-		return x.ArtifactId
-	}
-	return ""
-}
-
-func (x *WorldGenerateOwnedImageInput) GetProjection() WorldImageProjection {
-	if x != nil {
-		return x.Projection
-	}
-	return WorldImageProjection_WORLD_IMAGE_PROJECTION_UNSPECIFIED
-}
-
-type WorldGenerateMultiImageReference struct {
-	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Azimuth       int32                     `protobuf:"varint,1,opt,name=azimuth,proto3" json:"azimuth,omitempty"`
-	Content       *WorldGenerateAssetSource `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WorldGenerateMultiImageReference) Reset() {
-	*x = WorldGenerateMultiImageReference{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[53]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WorldGenerateMultiImageReference) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WorldGenerateMultiImageReference) ProtoMessage() {}
-
-func (x *WorldGenerateMultiImageReference) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[53]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WorldGenerateMultiImageReference.ProtoReflect.Descriptor instead.
-func (*WorldGenerateMultiImageReference) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{53}
-}
-
-func (x *WorldGenerateMultiImageReference) GetAzimuth() int32 {
-	if x != nil {
-		return x.Azimuth
-	}
-	return 0
-}
-
-func (x *WorldGenerateMultiImageReference) GetContent() *WorldGenerateAssetSource {
-	if x != nil {
-		return x.Content
-	}
-	return nil
-}
-
-type WorldGenerateMultiImagePrompt struct {
-	state         protoimpl.MessageState              `protogen:"open.v1"`
-	Images        []*WorldGenerateMultiImageReference `protobuf:"bytes,1,rep,name=images,proto3" json:"images,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WorldGenerateMultiImagePrompt) Reset() {
-	*x = WorldGenerateMultiImagePrompt{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[54]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WorldGenerateMultiImagePrompt) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WorldGenerateMultiImagePrompt) ProtoMessage() {}
-
-func (x *WorldGenerateMultiImagePrompt) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[54]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WorldGenerateMultiImagePrompt.ProtoReflect.Descriptor instead.
-func (*WorldGenerateMultiImagePrompt) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{54}
-}
-
-func (x *WorldGenerateMultiImagePrompt) GetImages() []*WorldGenerateMultiImageReference {
-	if x != nil {
-		return x.Images
-	}
-	return nil
-}
-
-type WorldGenerateVideoPrompt struct {
-	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Content       *WorldGenerateAssetSource `protobuf:"bytes,1,opt,name=content,proto3" json:"content,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *WorldGenerateVideoPrompt) Reset() {
-	*x = WorldGenerateVideoPrompt{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[55]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *WorldGenerateVideoPrompt) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*WorldGenerateVideoPrompt) ProtoMessage() {}
-
-func (x *WorldGenerateVideoPrompt) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[55]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use WorldGenerateVideoPrompt.ProtoReflect.Descriptor instead.
-func (*WorldGenerateVideoPrompt) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{55}
-}
-
-func (x *WorldGenerateVideoPrompt) GetContent() *WorldGenerateAssetSource {
-	if x != nil {
-		return x.Content
-	}
-	return nil
-}
-
 type WorldGenerateScenarioSpec struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	DisplayName string                 `protobuf:"bytes,1,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	TextPrompt  string                 `protobuf:"bytes,2,opt,name=text_prompt,json=textPrompt,proto3" json:"text_prompt,omitempty"`
-	Tags        []string               `protobuf:"bytes,3,rep,name=tags,proto3" json:"tags,omitempty"`
-	Seed        uint64                 `protobuf:"varint,4,opt,name=seed,proto3" json:"seed,omitempty"`
-	// Types that are valid to be assigned to Conditioning:
-	//
-	//	*WorldGenerateScenarioSpec_ImagePrompt
-	//	*WorldGenerateScenarioSpec_MultiImagePrompt
-	//	*WorldGenerateScenarioSpec_VideoPrompt
-	Conditioning  isWorldGenerateScenarioSpec_Conditioning `protobuf_oneof:"conditioning"`
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	DisplayName   string                 `protobuf:"bytes,1,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	TextPrompt    string                 `protobuf:"bytes,2,opt,name=text_prompt,json=textPrompt,proto3" json:"text_prompt,omitempty"`
+	Tags          []string               `protobuf:"bytes,3,rep,name=tags,proto3" json:"tags,omitempty"`
+	Seed          uint64                 `protobuf:"varint,4,opt,name=seed,proto3" json:"seed,omitempty"`
+	Inputs        []*MediaInputItem      `protobuf:"bytes,5,rep,name=inputs,proto3" json:"inputs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WorldGenerateScenarioSpec) Reset() {
 	*x = WorldGenerateScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[56]
+	mi := &file_runtime_v1_ai_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6703,7 +5337,7 @@ func (x *WorldGenerateScenarioSpec) String() string {
 func (*WorldGenerateScenarioSpec) ProtoMessage() {}
 
 func (x *WorldGenerateScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[56]
+	mi := &file_runtime_v1_ai_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6716,7 +5350,7 @@ func (x *WorldGenerateScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorldGenerateScenarioSpec.ProtoReflect.Descriptor instead.
 func (*WorldGenerateScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{56}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *WorldGenerateScenarioSpec) GetDisplayName() string {
@@ -6747,61 +5381,12 @@ func (x *WorldGenerateScenarioSpec) GetSeed() uint64 {
 	return 0
 }
 
-func (x *WorldGenerateScenarioSpec) GetConditioning() isWorldGenerateScenarioSpec_Conditioning {
+func (x *WorldGenerateScenarioSpec) GetInputs() []*MediaInputItem {
 	if x != nil {
-		return x.Conditioning
+		return x.Inputs
 	}
 	return nil
 }
-
-func (x *WorldGenerateScenarioSpec) GetImagePrompt() *WorldGenerateImagePrompt {
-	if x != nil {
-		if x, ok := x.Conditioning.(*WorldGenerateScenarioSpec_ImagePrompt); ok {
-			return x.ImagePrompt
-		}
-	}
-	return nil
-}
-
-func (x *WorldGenerateScenarioSpec) GetMultiImagePrompt() *WorldGenerateMultiImagePrompt {
-	if x != nil {
-		if x, ok := x.Conditioning.(*WorldGenerateScenarioSpec_MultiImagePrompt); ok {
-			return x.MultiImagePrompt
-		}
-	}
-	return nil
-}
-
-func (x *WorldGenerateScenarioSpec) GetVideoPrompt() *WorldGenerateVideoPrompt {
-	if x != nil {
-		if x, ok := x.Conditioning.(*WorldGenerateScenarioSpec_VideoPrompt); ok {
-			return x.VideoPrompt
-		}
-	}
-	return nil
-}
-
-type isWorldGenerateScenarioSpec_Conditioning interface {
-	isWorldGenerateScenarioSpec_Conditioning()
-}
-
-type WorldGenerateScenarioSpec_ImagePrompt struct {
-	ImagePrompt *WorldGenerateImagePrompt `protobuf:"bytes,5,opt,name=image_prompt,json=imagePrompt,proto3,oneof"`
-}
-
-type WorldGenerateScenarioSpec_MultiImagePrompt struct {
-	MultiImagePrompt *WorldGenerateMultiImagePrompt `protobuf:"bytes,6,opt,name=multi_image_prompt,json=multiImagePrompt,proto3,oneof"`
-}
-
-type WorldGenerateScenarioSpec_VideoPrompt struct {
-	VideoPrompt *WorldGenerateVideoPrompt `protobuf:"bytes,7,opt,name=video_prompt,json=videoPrompt,proto3,oneof"`
-}
-
-func (*WorldGenerateScenarioSpec_ImagePrompt) isWorldGenerateScenarioSpec_Conditioning() {}
-
-func (*WorldGenerateScenarioSpec_MultiImagePrompt) isWorldGenerateScenarioSpec_Conditioning() {}
-
-func (*WorldGenerateScenarioSpec_VideoPrompt) isWorldGenerateScenarioSpec_Conditioning() {}
 
 // The source artifact belongs to the current protected App caller.
 type MediaUpscaleScenarioSpec struct {
@@ -6815,7 +5400,7 @@ type MediaUpscaleScenarioSpec struct {
 
 func (x *MediaUpscaleScenarioSpec) Reset() {
 	*x = MediaUpscaleScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[57]
+	mi := &file_runtime_v1_ai_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6827,7 +5412,7 @@ func (x *MediaUpscaleScenarioSpec) String() string {
 func (*MediaUpscaleScenarioSpec) ProtoMessage() {}
 
 func (x *MediaUpscaleScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[57]
+	mi := &file_runtime_v1_ai_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6840,7 +5425,7 @@ func (x *MediaUpscaleScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MediaUpscaleScenarioSpec.ProtoReflect.Descriptor instead.
 func (*MediaUpscaleScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{57}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *MediaUpscaleScenarioSpec) GetSourceArtifactId() string {
@@ -6875,7 +5460,7 @@ type ImageFaceSwapScenarioSpec struct {
 
 func (x *ImageFaceSwapScenarioSpec) Reset() {
 	*x = ImageFaceSwapScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[58]
+	mi := &file_runtime_v1_ai_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6887,7 +5472,7 @@ func (x *ImageFaceSwapScenarioSpec) String() string {
 func (*ImageFaceSwapScenarioSpec) ProtoMessage() {}
 
 func (x *ImageFaceSwapScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[58]
+	mi := &file_runtime_v1_ai_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6900,7 +5485,7 @@ func (x *ImageFaceSwapScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageFaceSwapScenarioSpec.ProtoReflect.Descriptor instead.
 func (*ImageFaceSwapScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{58}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *ImageFaceSwapScenarioSpec) GetReferenceImageArtifactId() string {
@@ -6928,7 +5513,7 @@ type AiVideoSessionFormat struct {
 
 func (x *AiVideoSessionFormat) Reset() {
 	*x = AiVideoSessionFormat{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[59]
+	mi := &file_runtime_v1_ai_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6940,7 +5525,7 @@ func (x *AiVideoSessionFormat) String() string {
 func (*AiVideoSessionFormat) ProtoMessage() {}
 
 func (x *AiVideoSessionFormat) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[59]
+	mi := &file_runtime_v1_ai_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -6953,7 +5538,7 @@ func (x *AiVideoSessionFormat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiVideoSessionFormat.ProtoReflect.Descriptor instead.
 func (*AiVideoSessionFormat) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{59}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *AiVideoSessionFormat) GetWidth() uint32 {
@@ -6987,7 +5572,7 @@ type OpenVideoSessionRequest struct {
 
 func (x *OpenVideoSessionRequest) Reset() {
 	*x = OpenVideoSessionRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[60]
+	mi := &file_runtime_v1_ai_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -6999,7 +5584,7 @@ func (x *OpenVideoSessionRequest) String() string {
 func (*OpenVideoSessionRequest) ProtoMessage() {}
 
 func (x *OpenVideoSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[60]
+	mi := &file_runtime_v1_ai_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7012,7 +5597,7 @@ func (x *OpenVideoSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenVideoSessionRequest.ProtoReflect.Descriptor instead.
 func (*OpenVideoSessionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{60}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *OpenVideoSessionRequest) GetReferenceImageArtifactId() string {
@@ -7041,7 +5626,7 @@ type OpenVideoSessionResponse struct {
 
 func (x *OpenVideoSessionResponse) Reset() {
 	*x = OpenVideoSessionResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[61]
+	mi := &file_runtime_v1_ai_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7053,7 +5638,7 @@ func (x *OpenVideoSessionResponse) String() string {
 func (*OpenVideoSessionResponse) ProtoMessage() {}
 
 func (x *OpenVideoSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[61]
+	mi := &file_runtime_v1_ai_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7066,7 +5651,7 @@ func (x *OpenVideoSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenVideoSessionResponse.ProtoReflect.Descriptor instead.
 func (*OpenVideoSessionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{61}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *OpenVideoSessionResponse) GetVideoSessionId() string {
@@ -7110,7 +5695,7 @@ type SubmitVideoSessionFrameRequest struct {
 
 func (x *SubmitVideoSessionFrameRequest) Reset() {
 	*x = SubmitVideoSessionFrameRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[62]
+	mi := &file_runtime_v1_ai_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7122,7 +5707,7 @@ func (x *SubmitVideoSessionFrameRequest) String() string {
 func (*SubmitVideoSessionFrameRequest) ProtoMessage() {}
 
 func (x *SubmitVideoSessionFrameRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[62]
+	mi := &file_runtime_v1_ai_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7135,7 +5720,7 @@ func (x *SubmitVideoSessionFrameRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitVideoSessionFrameRequest.ProtoReflect.Descriptor instead.
 func (*SubmitVideoSessionFrameRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{62}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *SubmitVideoSessionFrameRequest) GetVideoSessionId() string {
@@ -7183,7 +5768,7 @@ type SubmitVideoSessionFrameResponse struct {
 
 func (x *SubmitVideoSessionFrameResponse) Reset() {
 	*x = SubmitVideoSessionFrameResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[63]
+	mi := &file_runtime_v1_ai_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7195,7 +5780,7 @@ func (x *SubmitVideoSessionFrameResponse) String() string {
 func (*SubmitVideoSessionFrameResponse) ProtoMessage() {}
 
 func (x *SubmitVideoSessionFrameResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[63]
+	mi := &file_runtime_v1_ai_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7208,7 +5793,7 @@ func (x *SubmitVideoSessionFrameResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitVideoSessionFrameResponse.ProtoReflect.Descriptor instead.
 func (*SubmitVideoSessionFrameResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{63}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *SubmitVideoSessionFrameResponse) GetAccepted() bool {
@@ -7235,7 +5820,7 @@ type ReadVideoSessionResultRequest struct {
 
 func (x *ReadVideoSessionResultRequest) Reset() {
 	*x = ReadVideoSessionResultRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[64]
+	mi := &file_runtime_v1_ai_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7247,7 +5832,7 @@ func (x *ReadVideoSessionResultRequest) String() string {
 func (*ReadVideoSessionResultRequest) ProtoMessage() {}
 
 func (x *ReadVideoSessionResultRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[64]
+	mi := &file_runtime_v1_ai_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7260,7 +5845,7 @@ func (x *ReadVideoSessionResultRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadVideoSessionResultRequest.ProtoReflect.Descriptor instead.
 func (*ReadVideoSessionResultRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{64}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *ReadVideoSessionResultRequest) GetVideoSessionId() string {
@@ -7288,7 +5873,7 @@ type AiVideoTransformedFrame struct {
 
 func (x *AiVideoTransformedFrame) Reset() {
 	*x = AiVideoTransformedFrame{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[65]
+	mi := &file_runtime_v1_ai_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7300,7 +5885,7 @@ func (x *AiVideoTransformedFrame) String() string {
 func (*AiVideoTransformedFrame) ProtoMessage() {}
 
 func (x *AiVideoTransformedFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[65]
+	mi := &file_runtime_v1_ai_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7313,7 +5898,7 @@ func (x *AiVideoTransformedFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiVideoTransformedFrame.ProtoReflect.Descriptor instead.
 func (*AiVideoTransformedFrame) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{65}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *AiVideoTransformedFrame) GetSequence() uint64 {
@@ -7348,7 +5933,7 @@ type AiVideoFrameDisposition struct {
 
 func (x *AiVideoFrameDisposition) Reset() {
 	*x = AiVideoFrameDisposition{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[66]
+	mi := &file_runtime_v1_ai_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7360,7 +5945,7 @@ func (x *AiVideoFrameDisposition) String() string {
 func (*AiVideoFrameDisposition) ProtoMessage() {}
 
 func (x *AiVideoFrameDisposition) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[66]
+	mi := &file_runtime_v1_ai_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7373,7 +5958,7 @@ func (x *AiVideoFrameDisposition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiVideoFrameDisposition.ProtoReflect.Descriptor instead.
 func (*AiVideoFrameDisposition) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{66}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *AiVideoFrameDisposition) GetSequence() uint64 {
@@ -7406,7 +5991,7 @@ type AiVideoSessionTerminal struct {
 
 func (x *AiVideoSessionTerminal) Reset() {
 	*x = AiVideoSessionTerminal{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[67]
+	mi := &file_runtime_v1_ai_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7418,7 +6003,7 @@ func (x *AiVideoSessionTerminal) String() string {
 func (*AiVideoSessionTerminal) ProtoMessage() {}
 
 func (x *AiVideoSessionTerminal) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[67]
+	mi := &file_runtime_v1_ai_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7431,7 +6016,7 @@ func (x *AiVideoSessionTerminal) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiVideoSessionTerminal.ProtoReflect.Descriptor instead.
 func (*AiVideoSessionTerminal) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{67}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *AiVideoSessionTerminal) GetReasonCode() ReasonCode {
@@ -7459,7 +6044,7 @@ type AiVideoSessionResult struct {
 
 func (x *AiVideoSessionResult) Reset() {
 	*x = AiVideoSessionResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[68]
+	mi := &file_runtime_v1_ai_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7471,7 +6056,7 @@ func (x *AiVideoSessionResult) String() string {
 func (*AiVideoSessionResult) ProtoMessage() {}
 
 func (x *AiVideoSessionResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[68]
+	mi := &file_runtime_v1_ai_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7484,7 +6069,7 @@ func (x *AiVideoSessionResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiVideoSessionResult.ProtoReflect.Descriptor instead.
 func (*AiVideoSessionResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{68}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *AiVideoSessionResult) GetVideoSessionId() string {
@@ -7597,7 +6182,7 @@ type ReadVideoSessionResultResponse struct {
 
 func (x *ReadVideoSessionResultResponse) Reset() {
 	*x = ReadVideoSessionResultResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[69]
+	mi := &file_runtime_v1_ai_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7609,7 +6194,7 @@ func (x *ReadVideoSessionResultResponse) String() string {
 func (*ReadVideoSessionResultResponse) ProtoMessage() {}
 
 func (x *ReadVideoSessionResultResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[69]
+	mi := &file_runtime_v1_ai_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7622,7 +6207,7 @@ func (x *ReadVideoSessionResultResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadVideoSessionResultResponse.ProtoReflect.Descriptor instead.
 func (*ReadVideoSessionResultResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{69}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *ReadVideoSessionResultResponse) GetResult() *AiVideoSessionResult {
@@ -7642,7 +6227,7 @@ type CloseVideoSessionRequest struct {
 
 func (x *CloseVideoSessionRequest) Reset() {
 	*x = CloseVideoSessionRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[70]
+	mi := &file_runtime_v1_ai_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7654,7 +6239,7 @@ func (x *CloseVideoSessionRequest) String() string {
 func (*CloseVideoSessionRequest) ProtoMessage() {}
 
 func (x *CloseVideoSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[70]
+	mi := &file_runtime_v1_ai_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7667,7 +6252,7 @@ func (x *CloseVideoSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseVideoSessionRequest.ProtoReflect.Descriptor instead.
 func (*CloseVideoSessionRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{70}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *CloseVideoSessionRequest) GetVideoSessionId() string {
@@ -7693,7 +6278,7 @@ type CloseVideoSessionResponse struct {
 
 func (x *CloseVideoSessionResponse) Reset() {
 	*x = CloseVideoSessionResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[71]
+	mi := &file_runtime_v1_ai_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7705,7 +6290,7 @@ func (x *CloseVideoSessionResponse) String() string {
 func (*CloseVideoSessionResponse) ProtoMessage() {}
 
 func (x *CloseVideoSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[71]
+	mi := &file_runtime_v1_ai_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7718,7 +6303,7 @@ func (x *CloseVideoSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CloseVideoSessionResponse.ProtoReflect.Descriptor instead.
 func (*CloseVideoSessionResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{71}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *CloseVideoSessionResponse) GetClosed() bool {
@@ -7739,7 +6324,7 @@ type VideoFaceSwapScenarioSpec struct {
 
 func (x *VideoFaceSwapScenarioSpec) Reset() {
 	*x = VideoFaceSwapScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[72]
+	mi := &file_runtime_v1_ai_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7751,7 +6336,7 @@ func (x *VideoFaceSwapScenarioSpec) String() string {
 func (*VideoFaceSwapScenarioSpec) ProtoMessage() {}
 
 func (x *VideoFaceSwapScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[72]
+	mi := &file_runtime_v1_ai_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7764,7 +6349,7 @@ func (x *VideoFaceSwapScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VideoFaceSwapScenarioSpec.ProtoReflect.Descriptor instead.
 func (*VideoFaceSwapScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{72}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *VideoFaceSwapScenarioSpec) GetReferenceImageArtifactId() string {
@@ -7802,7 +6387,7 @@ type VideoFaceSwapSummary struct {
 
 func (x *VideoFaceSwapSummary) Reset() {
 	*x = VideoFaceSwapSummary{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[73]
+	mi := &file_runtime_v1_ai_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7814,7 +6399,7 @@ func (x *VideoFaceSwapSummary) String() string {
 func (*VideoFaceSwapSummary) ProtoMessage() {}
 
 func (x *VideoFaceSwapSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[73]
+	mi := &file_runtime_v1_ai_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7827,7 +6412,7 @@ func (x *VideoFaceSwapSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VideoFaceSwapSummary.ProtoReflect.Descriptor instead.
 func (*VideoFaceSwapSummary) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{73}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *VideoFaceSwapSummary) GetTotalFrames() uint32 {
@@ -7884,7 +6469,7 @@ type TextAnnotateScenarioSpec struct {
 
 func (x *TextAnnotateScenarioSpec) Reset() {
 	*x = TextAnnotateScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[74]
+	mi := &file_runtime_v1_ai_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7896,7 +6481,7 @@ func (x *TextAnnotateScenarioSpec) String() string {
 func (*TextAnnotateScenarioSpec) ProtoMessage() {}
 
 func (x *TextAnnotateScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[74]
+	mi := &file_runtime_v1_ai_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7909,7 +6494,7 @@ func (x *TextAnnotateScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextAnnotateScenarioSpec.ProtoReflect.Descriptor instead.
 func (*TextAnnotateScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{74}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *TextAnnotateScenarioSpec) GetLanguage() string {
@@ -7941,7 +6526,7 @@ type TextAnnotationToken struct {
 
 func (x *TextAnnotationToken) Reset() {
 	*x = TextAnnotationToken{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[75]
+	mi := &file_runtime_v1_ai_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7953,7 +6538,7 @@ func (x *TextAnnotationToken) String() string {
 func (*TextAnnotationToken) ProtoMessage() {}
 
 func (x *TextAnnotationToken) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[75]
+	mi := &file_runtime_v1_ai_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7966,7 +6551,7 @@ func (x *TextAnnotationToken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextAnnotationToken.ProtoReflect.Descriptor instead.
 func (*TextAnnotationToken) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{75}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *TextAnnotationToken) GetText() string {
@@ -8028,7 +6613,7 @@ type TextAnnotationSentence struct {
 
 func (x *TextAnnotationSentence) Reset() {
 	*x = TextAnnotationSentence{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[76]
+	mi := &file_runtime_v1_ai_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8040,7 +6625,7 @@ func (x *TextAnnotationSentence) String() string {
 func (*TextAnnotationSentence) ProtoMessage() {}
 
 func (x *TextAnnotationSentence) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[76]
+	mi := &file_runtime_v1_ai_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8053,7 +6638,7 @@ func (x *TextAnnotationSentence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextAnnotationSentence.ProtoReflect.Descriptor instead.
 func (*TextAnnotationSentence) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{76}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *TextAnnotationSentence) GetStartToken() uint32 {
@@ -8082,7 +6667,7 @@ type TextAnnotationDocument struct {
 
 func (x *TextAnnotationDocument) Reset() {
 	*x = TextAnnotationDocument{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[77]
+	mi := &file_runtime_v1_ai_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8094,7 +6679,7 @@ func (x *TextAnnotationDocument) String() string {
 func (*TextAnnotationDocument) ProtoMessage() {}
 
 func (x *TextAnnotationDocument) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[77]
+	mi := &file_runtime_v1_ai_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8107,7 +6692,7 @@ func (x *TextAnnotationDocument) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextAnnotationDocument.ProtoReflect.Descriptor instead.
 func (*TextAnnotationDocument) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{77}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *TextAnnotationDocument) GetText() string {
@@ -8147,7 +6732,7 @@ type TextAnnotationResult struct {
 
 func (x *TextAnnotationResult) Reset() {
 	*x = TextAnnotationResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[78]
+	mi := &file_runtime_v1_ai_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8159,7 +6744,7 @@ func (x *TextAnnotationResult) String() string {
 func (*TextAnnotationResult) ProtoMessage() {}
 
 func (x *TextAnnotationResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[78]
+	mi := &file_runtime_v1_ai_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8172,7 +6757,7 @@ func (x *TextAnnotationResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextAnnotationResult.ProtoReflect.Descriptor instead.
 func (*TextAnnotationResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{78}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *TextAnnotationResult) GetDocuments() []*TextAnnotationDocument {
@@ -8197,7 +6782,7 @@ type TextDecisionContent struct {
 
 func (x *TextDecisionContent) Reset() {
 	*x = TextDecisionContent{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[79]
+	mi := &file_runtime_v1_ai_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8209,7 +6794,7 @@ func (x *TextDecisionContent) String() string {
 func (*TextDecisionContent) ProtoMessage() {}
 
 func (x *TextDecisionContent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[79]
+	mi := &file_runtime_v1_ai_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8222,7 +6807,7 @@ func (x *TextDecisionContent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextDecisionContent.ProtoReflect.Descriptor instead.
 func (*TextDecisionContent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{79}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *TextDecisionContent) GetValue() isTextDecisionContent_Value {
@@ -8277,7 +6862,7 @@ type TextDecisionCandidate struct {
 
 func (x *TextDecisionCandidate) Reset() {
 	*x = TextDecisionCandidate{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[80]
+	mi := &file_runtime_v1_ai_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8289,7 +6874,7 @@ func (x *TextDecisionCandidate) String() string {
 func (*TextDecisionCandidate) ProtoMessage() {}
 
 func (x *TextDecisionCandidate) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[80]
+	mi := &file_runtime_v1_ai_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8302,7 +6887,7 @@ func (x *TextDecisionCandidate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextDecisionCandidate.ProtoReflect.Descriptor instead.
 func (*TextDecisionCandidate) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{80}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *TextDecisionCandidate) GetId() string {
@@ -8328,7 +6913,7 @@ type TextDecisionChoice struct {
 
 func (x *TextDecisionChoice) Reset() {
 	*x = TextDecisionChoice{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[81]
+	mi := &file_runtime_v1_ai_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8340,7 +6925,7 @@ func (x *TextDecisionChoice) String() string {
 func (*TextDecisionChoice) ProtoMessage() {}
 
 func (x *TextDecisionChoice) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[81]
+	mi := &file_runtime_v1_ai_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8353,7 +6938,7 @@ func (x *TextDecisionChoice) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextDecisionChoice.ProtoReflect.Descriptor instead.
 func (*TextDecisionChoice) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{81}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *TextDecisionChoice) GetCandidates() []*TextDecisionCandidate {
@@ -8374,7 +6959,7 @@ type TextDecisionBoolean struct {
 
 func (x *TextDecisionBoolean) Reset() {
 	*x = TextDecisionBoolean{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[82]
+	mi := &file_runtime_v1_ai_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8386,7 +6971,7 @@ func (x *TextDecisionBoolean) String() string {
 func (*TextDecisionBoolean) ProtoMessage() {}
 
 func (x *TextDecisionBoolean) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[82]
+	mi := &file_runtime_v1_ai_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8399,7 +6984,7 @@ func (x *TextDecisionBoolean) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextDecisionBoolean.ProtoReflect.Descriptor instead.
 func (*TextDecisionBoolean) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{82}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *TextDecisionBoolean) GetTrueCriterion() *TextDecisionContent {
@@ -8431,7 +7016,7 @@ type TextDecisionQuestion struct {
 
 func (x *TextDecisionQuestion) Reset() {
 	*x = TextDecisionQuestion{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[83]
+	mi := &file_runtime_v1_ai_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8443,7 +7028,7 @@ func (x *TextDecisionQuestion) String() string {
 func (*TextDecisionQuestion) ProtoMessage() {}
 
 func (x *TextDecisionQuestion) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[83]
+	mi := &file_runtime_v1_ai_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8456,7 +7041,7 @@ func (x *TextDecisionQuestion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextDecisionQuestion.ProtoReflect.Descriptor instead.
 func (*TextDecisionQuestion) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{83}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *TextDecisionQuestion) GetId() string {
@@ -8525,7 +7110,7 @@ type TextDecideScenarioSpec struct {
 
 func (x *TextDecideScenarioSpec) Reset() {
 	*x = TextDecideScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[84]
+	mi := &file_runtime_v1_ai_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8537,7 +7122,7 @@ func (x *TextDecideScenarioSpec) String() string {
 func (*TextDecideScenarioSpec) ProtoMessage() {}
 
 func (x *TextDecideScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[84]
+	mi := &file_runtime_v1_ai_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8550,7 +7135,7 @@ func (x *TextDecideScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextDecideScenarioSpec.ProtoReflect.Descriptor instead.
 func (*TextDecideScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{84}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *TextDecideScenarioSpec) GetState() *TextDecisionContent {
@@ -8577,7 +7162,7 @@ type TextDecisionCandidateProbability struct {
 
 func (x *TextDecisionCandidateProbability) Reset() {
 	*x = TextDecisionCandidateProbability{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[85]
+	mi := &file_runtime_v1_ai_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8589,7 +7174,7 @@ func (x *TextDecisionCandidateProbability) String() string {
 func (*TextDecisionCandidateProbability) ProtoMessage() {}
 
 func (x *TextDecisionCandidateProbability) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[85]
+	mi := &file_runtime_v1_ai_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8602,7 +7187,7 @@ func (x *TextDecisionCandidateProbability) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextDecisionCandidateProbability.ProtoReflect.Descriptor instead.
 func (*TextDecisionCandidateProbability) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{85}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *TextDecisionCandidateProbability) GetCandidateId() string {
@@ -8630,7 +7215,7 @@ type TextDecisionChoiceAnswer struct {
 
 func (x *TextDecisionChoiceAnswer) Reset() {
 	*x = TextDecisionChoiceAnswer{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[86]
+	mi := &file_runtime_v1_ai_proto_msgTypes[73]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8642,7 +7227,7 @@ func (x *TextDecisionChoiceAnswer) String() string {
 func (*TextDecisionChoiceAnswer) ProtoMessage() {}
 
 func (x *TextDecisionChoiceAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[86]
+	mi := &file_runtime_v1_ai_proto_msgTypes[73]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8655,7 +7240,7 @@ func (x *TextDecisionChoiceAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextDecisionChoiceAnswer.ProtoReflect.Descriptor instead.
 func (*TextDecisionChoiceAnswer) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{86}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{73}
 }
 
 func (x *TextDecisionChoiceAnswer) GetSelectedCandidateId() string {
@@ -8681,7 +7266,7 @@ type TextDecisionBooleanAnswer struct {
 
 func (x *TextDecisionBooleanAnswer) Reset() {
 	*x = TextDecisionBooleanAnswer{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[87]
+	mi := &file_runtime_v1_ai_proto_msgTypes[74]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8693,7 +7278,7 @@ func (x *TextDecisionBooleanAnswer) String() string {
 func (*TextDecisionBooleanAnswer) ProtoMessage() {}
 
 func (x *TextDecisionBooleanAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[87]
+	mi := &file_runtime_v1_ai_proto_msgTypes[74]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8706,7 +7291,7 @@ func (x *TextDecisionBooleanAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextDecisionBooleanAnswer.ProtoReflect.Descriptor instead.
 func (*TextDecisionBooleanAnswer) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{87}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{74}
 }
 
 func (x *TextDecisionBooleanAnswer) GetTrueProbability() float64 {
@@ -8730,7 +7315,7 @@ type TextDecisionAnswer struct {
 
 func (x *TextDecisionAnswer) Reset() {
 	*x = TextDecisionAnswer{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[88]
+	mi := &file_runtime_v1_ai_proto_msgTypes[75]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8742,7 +7327,7 @@ func (x *TextDecisionAnswer) String() string {
 func (*TextDecisionAnswer) ProtoMessage() {}
 
 func (x *TextDecisionAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[88]
+	mi := &file_runtime_v1_ai_proto_msgTypes[75]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8755,7 +7340,7 @@ func (x *TextDecisionAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextDecisionAnswer.ProtoReflect.Descriptor instead.
 func (*TextDecisionAnswer) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{88}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{75}
 }
 
 func (x *TextDecisionAnswer) GetQuestionId() string {
@@ -8816,7 +7401,7 @@ type TextDecisionResult struct {
 
 func (x *TextDecisionResult) Reset() {
 	*x = TextDecisionResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[89]
+	mi := &file_runtime_v1_ai_proto_msgTypes[76]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8828,7 +7413,7 @@ func (x *TextDecisionResult) String() string {
 func (*TextDecisionResult) ProtoMessage() {}
 
 func (x *TextDecisionResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[89]
+	mi := &file_runtime_v1_ai_proto_msgTypes[76]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8841,7 +7426,7 @@ func (x *TextDecisionResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextDecisionResult.ProtoReflect.Descriptor instead.
 func (*TextDecisionResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{89}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{76}
 }
 
 func (x *TextDecisionResult) GetAnswers() []*TextDecisionAnswer {
@@ -8862,7 +7447,7 @@ type VisionLocateScenarioSpec struct {
 
 func (x *VisionLocateScenarioSpec) Reset() {
 	*x = VisionLocateScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[90]
+	mi := &file_runtime_v1_ai_proto_msgTypes[77]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8874,7 +7459,7 @@ func (x *VisionLocateScenarioSpec) String() string {
 func (*VisionLocateScenarioSpec) ProtoMessage() {}
 
 func (x *VisionLocateScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[90]
+	mi := &file_runtime_v1_ai_proto_msgTypes[77]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8887,7 +7472,7 @@ func (x *VisionLocateScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VisionLocateScenarioSpec.ProtoReflect.Descriptor instead.
 func (*VisionLocateScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{90}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{77}
 }
 
 func (x *VisionLocateScenarioSpec) GetImageArtifactId() string {
@@ -8920,7 +7505,7 @@ type HandLandmarksScenarioSpec struct {
 
 func (x *HandLandmarksScenarioSpec) Reset() {
 	*x = HandLandmarksScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[91]
+	mi := &file_runtime_v1_ai_proto_msgTypes[78]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8932,7 +7517,7 @@ func (x *HandLandmarksScenarioSpec) String() string {
 func (*HandLandmarksScenarioSpec) ProtoMessage() {}
 
 func (x *HandLandmarksScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[91]
+	mi := &file_runtime_v1_ai_proto_msgTypes[78]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8945,7 +7530,7 @@ func (x *HandLandmarksScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandLandmarksScenarioSpec.ProtoReflect.Descriptor instead.
 func (*HandLandmarksScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{91}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{78}
 }
 
 func (x *HandLandmarksScenarioSpec) GetImageArtifactId() string {
@@ -8967,7 +7552,7 @@ type HandObservation struct {
 
 func (x *HandObservation) Reset() {
 	*x = HandObservation{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[92]
+	mi := &file_runtime_v1_ai_proto_msgTypes[79]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8979,7 +7564,7 @@ func (x *HandObservation) String() string {
 func (*HandObservation) ProtoMessage() {}
 
 func (x *HandObservation) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[92]
+	mi := &file_runtime_v1_ai_proto_msgTypes[79]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8992,7 +7577,7 @@ func (x *HandObservation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandObservation.ProtoReflect.Descriptor instead.
 func (*HandObservation) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{92}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{79}
 }
 
 func (x *HandObservation) GetJoints() []*HandLandmark {
@@ -9012,7 +7597,7 @@ type HandLandmark struct {
 
 func (x *HandLandmark) Reset() {
 	*x = HandLandmark{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[93]
+	mi := &file_runtime_v1_ai_proto_msgTypes[80]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9024,7 +7609,7 @@ func (x *HandLandmark) String() string {
 func (*HandLandmark) ProtoMessage() {}
 
 func (x *HandLandmark) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[93]
+	mi := &file_runtime_v1_ai_proto_msgTypes[80]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9037,7 +7622,7 @@ func (x *HandLandmark) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandLandmark.ProtoReflect.Descriptor instead.
 func (*HandLandmark) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{93}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{80}
 }
 
 func (x *HandLandmark) GetX() float32 {
@@ -9066,7 +7651,7 @@ type HandLandmarksResult struct {
 
 func (x *HandLandmarksResult) Reset() {
 	*x = HandLandmarksResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[94]
+	mi := &file_runtime_v1_ai_proto_msgTypes[81]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9078,7 +7663,7 @@ func (x *HandLandmarksResult) String() string {
 func (*HandLandmarksResult) ProtoMessage() {}
 
 func (x *HandLandmarksResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[94]
+	mi := &file_runtime_v1_ai_proto_msgTypes[81]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9091,7 +7676,7 @@ func (x *HandLandmarksResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HandLandmarksResult.ProtoReflect.Descriptor instead.
 func (*HandLandmarksResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{94}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{81}
 }
 
 func (x *HandLandmarksResult) GetImageArtifactId() string {
@@ -9133,7 +7718,7 @@ type NormalMapScenarioSpec struct {
 
 func (x *NormalMapScenarioSpec) Reset() {
 	*x = NormalMapScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[95]
+	mi := &file_runtime_v1_ai_proto_msgTypes[82]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9145,7 +7730,7 @@ func (x *NormalMapScenarioSpec) String() string {
 func (*NormalMapScenarioSpec) ProtoMessage() {}
 
 func (x *NormalMapScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[95]
+	mi := &file_runtime_v1_ai_proto_msgTypes[82]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9158,7 +7743,7 @@ func (x *NormalMapScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NormalMapScenarioSpec.ProtoReflect.Descriptor instead.
 func (*NormalMapScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{95}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{82}
 }
 
 func (x *NormalMapScenarioSpec) GetImageArtifactId() string {
@@ -9194,7 +7779,7 @@ type VisionLocateBox struct {
 
 func (x *VisionLocateBox) Reset() {
 	*x = VisionLocateBox{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[96]
+	mi := &file_runtime_v1_ai_proto_msgTypes[83]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9206,7 +7791,7 @@ func (x *VisionLocateBox) String() string {
 func (*VisionLocateBox) ProtoMessage() {}
 
 func (x *VisionLocateBox) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[96]
+	mi := &file_runtime_v1_ai_proto_msgTypes[83]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9219,7 +7804,7 @@ func (x *VisionLocateBox) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VisionLocateBox.ProtoReflect.Descriptor instead.
 func (*VisionLocateBox) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{96}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{83}
 }
 
 func (x *VisionLocateBox) GetX1() float64 {
@@ -9260,7 +7845,7 @@ type VisionLocatePoint struct {
 
 func (x *VisionLocatePoint) Reset() {
 	*x = VisionLocatePoint{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[97]
+	mi := &file_runtime_v1_ai_proto_msgTypes[84]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9272,7 +7857,7 @@ func (x *VisionLocatePoint) String() string {
 func (*VisionLocatePoint) ProtoMessage() {}
 
 func (x *VisionLocatePoint) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[97]
+	mi := &file_runtime_v1_ai_proto_msgTypes[84]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9285,7 +7870,7 @@ func (x *VisionLocatePoint) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VisionLocatePoint.ProtoReflect.Descriptor instead.
 func (*VisionLocatePoint) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{97}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{84}
 }
 
 func (x *VisionLocatePoint) GetX() float64 {
@@ -9316,7 +7901,7 @@ type VisionLocation struct {
 
 func (x *VisionLocation) Reset() {
 	*x = VisionLocation{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[98]
+	mi := &file_runtime_v1_ai_proto_msgTypes[85]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9328,7 +7913,7 @@ func (x *VisionLocation) String() string {
 func (*VisionLocation) ProtoMessage() {}
 
 func (x *VisionLocation) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[98]
+	mi := &file_runtime_v1_ai_proto_msgTypes[85]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9341,7 +7926,7 @@ func (x *VisionLocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VisionLocation.ProtoReflect.Descriptor instead.
 func (*VisionLocation) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{98}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{85}
 }
 
 func (x *VisionLocation) GetLabel() string {
@@ -9406,7 +7991,7 @@ type VisionLocateResult struct {
 
 func (x *VisionLocateResult) Reset() {
 	*x = VisionLocateResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[99]
+	mi := &file_runtime_v1_ai_proto_msgTypes[86]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9418,7 +8003,7 @@ func (x *VisionLocateResult) String() string {
 func (*VisionLocateResult) ProtoMessage() {}
 
 func (x *VisionLocateResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[99]
+	mi := &file_runtime_v1_ai_proto_msgTypes[86]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9431,7 +8016,7 @@ func (x *VisionLocateResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VisionLocateResult.ProtoReflect.Descriptor instead.
 func (*VisionLocateResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{99}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{86}
 }
 
 func (x *VisionLocateResult) GetImageArtifactId() string {
@@ -9475,7 +8060,7 @@ type SoundEffectGenerateScenarioSpec struct {
 
 func (x *SoundEffectGenerateScenarioSpec) Reset() {
 	*x = SoundEffectGenerateScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[100]
+	mi := &file_runtime_v1_ai_proto_msgTypes[87]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9487,7 +8072,7 @@ func (x *SoundEffectGenerateScenarioSpec) String() string {
 func (*SoundEffectGenerateScenarioSpec) ProtoMessage() {}
 
 func (x *SoundEffectGenerateScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[100]
+	mi := &file_runtime_v1_ai_proto_msgTypes[87]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9500,7 +8085,7 @@ func (x *SoundEffectGenerateScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SoundEffectGenerateScenarioSpec.ProtoReflect.Descriptor instead.
 func (*SoundEffectGenerateScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{100}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{87}
 }
 
 func (x *SoundEffectGenerateScenarioSpec) GetPrompt() string {
@@ -9540,7 +8125,7 @@ type DocumentLayoutScenarioSpec struct {
 
 func (x *DocumentLayoutScenarioSpec) Reset() {
 	*x = DocumentLayoutScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[101]
+	mi := &file_runtime_v1_ai_proto_msgTypes[88]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9552,7 +8137,7 @@ func (x *DocumentLayoutScenarioSpec) String() string {
 func (*DocumentLayoutScenarioSpec) ProtoMessage() {}
 
 func (x *DocumentLayoutScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[101]
+	mi := &file_runtime_v1_ai_proto_msgTypes[88]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9565,7 +8150,7 @@ func (x *DocumentLayoutScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocumentLayoutScenarioSpec.ProtoReflect.Descriptor instead.
 func (*DocumentLayoutScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{101}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{88}
 }
 
 func (x *DocumentLayoutScenarioSpec) GetImageArtifactId() string {
@@ -9585,7 +8170,7 @@ type DocumentOcrScenarioSpec struct {
 
 func (x *DocumentOcrScenarioSpec) Reset() {
 	*x = DocumentOcrScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[102]
+	mi := &file_runtime_v1_ai_proto_msgTypes[89]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9597,7 +8182,7 @@ func (x *DocumentOcrScenarioSpec) String() string {
 func (*DocumentOcrScenarioSpec) ProtoMessage() {}
 
 func (x *DocumentOcrScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[102]
+	mi := &file_runtime_v1_ai_proto_msgTypes[89]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9610,7 +8195,7 @@ func (x *DocumentOcrScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocumentOcrScenarioSpec.ProtoReflect.Descriptor instead.
 func (*DocumentOcrScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{102}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{89}
 }
 
 func (x *DocumentOcrScenarioSpec) GetImageArtifactId() string {
@@ -9638,7 +8223,7 @@ type DocumentLayoutRegion struct {
 
 func (x *DocumentLayoutRegion) Reset() {
 	*x = DocumentLayoutRegion{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[103]
+	mi := &file_runtime_v1_ai_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9650,7 +8235,7 @@ func (x *DocumentLayoutRegion) String() string {
 func (*DocumentLayoutRegion) ProtoMessage() {}
 
 func (x *DocumentLayoutRegion) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[103]
+	mi := &file_runtime_v1_ai_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9663,7 +8248,7 @@ func (x *DocumentLayoutRegion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocumentLayoutRegion.ProtoReflect.Descriptor instead.
 func (*DocumentLayoutRegion) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{103}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *DocumentLayoutRegion) GetRole() DocumentRegionRole {
@@ -9699,7 +8284,7 @@ type DocumentLayoutResult struct {
 
 func (x *DocumentLayoutResult) Reset() {
 	*x = DocumentLayoutResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[104]
+	mi := &file_runtime_v1_ai_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9711,7 +8296,7 @@ func (x *DocumentLayoutResult) String() string {
 func (*DocumentLayoutResult) ProtoMessage() {}
 
 func (x *DocumentLayoutResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[104]
+	mi := &file_runtime_v1_ai_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9724,7 +8309,7 @@ func (x *DocumentLayoutResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocumentLayoutResult.ProtoReflect.Descriptor instead.
 func (*DocumentLayoutResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{104}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *DocumentLayoutResult) GetImageArtifactId() string {
@@ -9769,7 +8354,7 @@ type DocumentOcrQuad struct {
 
 func (x *DocumentOcrQuad) Reset() {
 	*x = DocumentOcrQuad{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[105]
+	mi := &file_runtime_v1_ai_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9781,7 +8366,7 @@ func (x *DocumentOcrQuad) String() string {
 func (*DocumentOcrQuad) ProtoMessage() {}
 
 func (x *DocumentOcrQuad) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[105]
+	mi := &file_runtime_v1_ai_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9794,7 +8379,7 @@ func (x *DocumentOcrQuad) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocumentOcrQuad.ProtoReflect.Descriptor instead.
 func (*DocumentOcrQuad) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{105}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{92}
 }
 
 func (x *DocumentOcrQuad) GetTopLeft() *VisionLocatePoint {
@@ -9839,7 +8424,7 @@ type DocumentOcrWord struct {
 
 func (x *DocumentOcrWord) Reset() {
 	*x = DocumentOcrWord{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[106]
+	mi := &file_runtime_v1_ai_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9851,7 +8436,7 @@ func (x *DocumentOcrWord) String() string {
 func (*DocumentOcrWord) ProtoMessage() {}
 
 func (x *DocumentOcrWord) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[106]
+	mi := &file_runtime_v1_ai_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9864,7 +8449,7 @@ func (x *DocumentOcrWord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocumentOcrWord.ProtoReflect.Descriptor instead.
 func (*DocumentOcrWord) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{106}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *DocumentOcrWord) GetText() string {
@@ -9922,7 +8507,7 @@ type DocumentOcrResult struct {
 
 func (x *DocumentOcrResult) Reset() {
 	*x = DocumentOcrResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[107]
+	mi := &file_runtime_v1_ai_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9934,7 +8519,7 @@ func (x *DocumentOcrResult) String() string {
 func (*DocumentOcrResult) ProtoMessage() {}
 
 func (x *DocumentOcrResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[107]
+	mi := &file_runtime_v1_ai_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -9947,7 +8532,7 @@ func (x *DocumentOcrResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DocumentOcrResult.ProtoReflect.Descriptor instead.
 func (*DocumentOcrResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{107}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *DocumentOcrResult) GetImageArtifactId() string {
@@ -9987,7 +8572,7 @@ type SoundEffectGenerateResult struct {
 
 func (x *SoundEffectGenerateResult) Reset() {
 	*x = SoundEffectGenerateResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[108]
+	mi := &file_runtime_v1_ai_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -9999,7 +8584,7 @@ func (x *SoundEffectGenerateResult) String() string {
 func (*SoundEffectGenerateResult) ProtoMessage() {}
 
 func (x *SoundEffectGenerateResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[108]
+	mi := &file_runtime_v1_ai_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10012,7 +8597,7 @@ func (x *SoundEffectGenerateResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SoundEffectGenerateResult.ProtoReflect.Descriptor instead.
 func (*SoundEffectGenerateResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{108}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *SoundEffectGenerateResult) GetArtifacts() []*ScenarioArtifact {
@@ -10059,7 +8644,7 @@ type ScenarioSpec struct {
 
 func (x *ScenarioSpec) Reset() {
 	*x = ScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[109]
+	mi := &file_runtime_v1_ai_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10071,7 +8656,7 @@ func (x *ScenarioSpec) String() string {
 func (*ScenarioSpec) ProtoMessage() {}
 
 func (x *ScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[109]
+	mi := &file_runtime_v1_ai_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10084,7 +8669,7 @@ func (x *ScenarioSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScenarioSpec.ProtoReflect.Descriptor instead.
 func (*ScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{109}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *ScenarioSpec) GetSpec() isScenarioSpec_Spec {
@@ -10357,83 +8942,83 @@ type ScenarioSpec_SpeechTranscribe struct {
 }
 
 type ScenarioSpec_MusicGenerate struct {
-	MusicGenerate *MusicGenerateScenarioSpec `protobuf:"bytes,9,opt,name=music_generate,json=musicGenerate,proto3,oneof"`
+	MusicGenerate *MusicGenerateScenarioSpec `protobuf:"bytes,7,opt,name=music_generate,json=musicGenerate,proto3,oneof"`
 }
 
 type ScenarioSpec_WorldGenerate struct {
-	WorldGenerate *WorldGenerateScenarioSpec `protobuf:"bytes,10,opt,name=world_generate,json=worldGenerate,proto3,oneof"`
+	WorldGenerate *WorldGenerateScenarioSpec `protobuf:"bytes,8,opt,name=world_generate,json=worldGenerate,proto3,oneof"`
 }
 
 type ScenarioSpec_VoiceCreate struct {
-	VoiceCreate *VoiceCreateScenarioSpec `protobuf:"bytes,11,opt,name=voice_create,json=voiceCreate,proto3,oneof"`
+	VoiceCreate *VoiceCreateScenarioSpec `protobuf:"bytes,9,opt,name=voice_create,json=voiceCreate,proto3,oneof"`
 }
 
 type ScenarioSpec_VisionLocate struct {
-	VisionLocate *VisionLocateScenarioSpec `protobuf:"bytes,12,opt,name=vision_locate,json=visionLocate,proto3,oneof"`
+	VisionLocate *VisionLocateScenarioSpec `protobuf:"bytes,10,opt,name=vision_locate,json=visionLocate,proto3,oneof"`
 }
 
 type ScenarioSpec_ImageFaceSwap struct {
-	ImageFaceSwap *ImageFaceSwapScenarioSpec `protobuf:"bytes,13,opt,name=image_face_swap,json=imageFaceSwap,proto3,oneof"`
+	ImageFaceSwap *ImageFaceSwapScenarioSpec `protobuf:"bytes,11,opt,name=image_face_swap,json=imageFaceSwap,proto3,oneof"`
 }
 
 type ScenarioSpec_VideoFaceSwap struct {
-	VideoFaceSwap *VideoFaceSwapScenarioSpec `protobuf:"bytes,14,opt,name=video_face_swap,json=videoFaceSwap,proto3,oneof"`
+	VideoFaceSwap *VideoFaceSwapScenarioSpec `protobuf:"bytes,12,opt,name=video_face_swap,json=videoFaceSwap,proto3,oneof"`
 }
 
 type ScenarioSpec_AudioSeparate struct {
-	AudioSeparate *AudioSeparateScenarioSpec `protobuf:"bytes,15,opt,name=audio_separate,json=audioSeparate,proto3,oneof"`
+	AudioSeparate *AudioSeparateScenarioSpec `protobuf:"bytes,13,opt,name=audio_separate,json=audioSeparate,proto3,oneof"`
 }
 
 type ScenarioSpec_TextAnnotate struct {
-	TextAnnotate *TextAnnotateScenarioSpec `protobuf:"bytes,16,opt,name=text_annotate,json=textAnnotate,proto3,oneof"`
+	TextAnnotate *TextAnnotateScenarioSpec `protobuf:"bytes,14,opt,name=text_annotate,json=textAnnotate,proto3,oneof"`
 }
 
 type ScenarioSpec_MusicTranscribe struct {
-	MusicTranscribe *MusicTranscribeScenarioSpec `protobuf:"bytes,17,opt,name=music_transcribe,json=musicTranscribe,proto3,oneof"`
+	MusicTranscribe *MusicTranscribeScenarioSpec `protobuf:"bytes,15,opt,name=music_transcribe,json=musicTranscribe,proto3,oneof"`
 }
 
 type ScenarioSpec_AudioVoiceConvert struct {
-	AudioVoiceConvert *AudioVoiceConvertScenarioSpec `protobuf:"bytes,18,opt,name=audio_voice_convert,json=audioVoiceConvert,proto3,oneof"`
+	AudioVoiceConvert *AudioVoiceConvertScenarioSpec `protobuf:"bytes,16,opt,name=audio_voice_convert,json=audioVoiceConvert,proto3,oneof"`
 }
 
 type ScenarioSpec_TextDecide struct {
-	TextDecide *TextDecideScenarioSpec `protobuf:"bytes,19,opt,name=text_decide,json=textDecide,proto3,oneof"`
+	TextDecide *TextDecideScenarioSpec `protobuf:"bytes,17,opt,name=text_decide,json=textDecide,proto3,oneof"`
 }
 
 type ScenarioSpec_AudioSpeakerEmbed struct {
-	AudioSpeakerEmbed *AudioSpeakerEmbedScenarioSpec `protobuf:"bytes,20,opt,name=audio_speaker_embed,json=audioSpeakerEmbed,proto3,oneof"`
+	AudioSpeakerEmbed *AudioSpeakerEmbedScenarioSpec `protobuf:"bytes,18,opt,name=audio_speaker_embed,json=audioSpeakerEmbed,proto3,oneof"`
 }
 
 type ScenarioSpec_ImageUpscale struct {
-	ImageUpscale *MediaUpscaleScenarioSpec `protobuf:"bytes,21,opt,name=image_upscale,json=imageUpscale,proto3,oneof"`
+	ImageUpscale *MediaUpscaleScenarioSpec `protobuf:"bytes,19,opt,name=image_upscale,json=imageUpscale,proto3,oneof"`
 }
 
 type ScenarioSpec_VideoUpscale struct {
-	VideoUpscale *MediaUpscaleScenarioSpec `protobuf:"bytes,22,opt,name=video_upscale,json=videoUpscale,proto3,oneof"`
+	VideoUpscale *MediaUpscaleScenarioSpec `protobuf:"bytes,20,opt,name=video_upscale,json=videoUpscale,proto3,oneof"`
 }
 
 type ScenarioSpec_TextRerank struct {
-	TextRerank *TextRerankScenarioSpec `protobuf:"bytes,23,opt,name=text_rerank,json=textRerank,proto3,oneof"`
+	TextRerank *TextRerankScenarioSpec `protobuf:"bytes,21,opt,name=text_rerank,json=textRerank,proto3,oneof"`
 }
 
 type ScenarioSpec_SoundEffectGenerate struct {
-	SoundEffectGenerate *SoundEffectGenerateScenarioSpec `protobuf:"bytes,24,opt,name=sound_effect_generate,json=soundEffectGenerate,proto3,oneof"`
+	SoundEffectGenerate *SoundEffectGenerateScenarioSpec `protobuf:"bytes,22,opt,name=sound_effect_generate,json=soundEffectGenerate,proto3,oneof"`
 }
 
 type ScenarioSpec_DocumentLayout struct {
-	DocumentLayout *DocumentLayoutScenarioSpec `protobuf:"bytes,25,opt,name=document_layout,json=documentLayout,proto3,oneof"`
+	DocumentLayout *DocumentLayoutScenarioSpec `protobuf:"bytes,23,opt,name=document_layout,json=documentLayout,proto3,oneof"`
 }
 
 type ScenarioSpec_DocumentOcr struct {
-	DocumentOcr *DocumentOcrScenarioSpec `protobuf:"bytes,26,opt,name=document_ocr,json=documentOcr,proto3,oneof"`
+	DocumentOcr *DocumentOcrScenarioSpec `protobuf:"bytes,24,opt,name=document_ocr,json=documentOcr,proto3,oneof"`
 }
 
 type ScenarioSpec_VisionHandLandmarks struct {
-	VisionHandLandmarks *HandLandmarksScenarioSpec `protobuf:"bytes,27,opt,name=vision_hand_landmarks,json=visionHandLandmarks,proto3,oneof"`
+	VisionHandLandmarks *HandLandmarksScenarioSpec `protobuf:"bytes,25,opt,name=vision_hand_landmarks,json=visionHandLandmarks,proto3,oneof"`
 }
 
 type ScenarioSpec_ImageNormalMap struct {
-	ImageNormalMap *NormalMapScenarioSpec `protobuf:"bytes,28,opt,name=image_normal_map,json=imageNormalMap,proto3,oneof"`
+	ImageNormalMap *NormalMapScenarioSpec `protobuf:"bytes,26,opt,name=image_normal_map,json=imageNormalMap,proto3,oneof"`
 }
 
 func (*ScenarioSpec_TextGenerate) isScenarioSpec_Spec() {}
@@ -10501,7 +9086,7 @@ type ExecuteScenarioRequest struct {
 
 func (x *ExecuteScenarioRequest) Reset() {
 	*x = ExecuteScenarioRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[110]
+	mi := &file_runtime_v1_ai_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10513,7 +9098,7 @@ func (x *ExecuteScenarioRequest) String() string {
 func (*ExecuteScenarioRequest) ProtoMessage() {}
 
 func (x *ExecuteScenarioRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[110]
+	mi := &file_runtime_v1_ai_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10526,7 +9111,7 @@ func (x *ExecuteScenarioRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteScenarioRequest.ProtoReflect.Descriptor instead.
 func (*ExecuteScenarioRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{110}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *ExecuteScenarioRequest) GetHead() *ScenarioRequestHead {
@@ -10569,20 +9154,20 @@ type TextGenerateOutput struct {
 	// Convenience views derived from items. They are never independent truth.
 	Text      string        `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
 	ToolCalls []*ToolCall   `protobuf:"bytes,2,rep,name=tool_calls,json=toolCalls,proto3" json:"tool_calls,omitempty"`
-	Sources   []*TextSource `protobuf:"bytes,5,rep,name=sources,proto3" json:"sources,omitempty"`
-	RawChunks []*RawChunk   `protobuf:"bytes,6,rep,name=raw_chunks,json=rawChunks,proto3" json:"raw_chunks,omitempty"`
+	Sources   []*TextSource `protobuf:"bytes,3,rep,name=sources,proto3" json:"sources,omitempty"`
+	RawChunks []*RawChunk   `protobuf:"bytes,4,rep,name=raw_chunks,json=rawChunks,proto3" json:"raw_chunks,omitempty"`
 	// Sole primary content truth for text.generate synchronous output.
-	Items []*TextOutputItem `protobuf:"bytes,7,rep,name=items,proto3" json:"items,omitempty"`
+	Items []*TextOutputItem `protobuf:"bytes,5,rep,name=items,proto3" json:"items,omitempty"`
 	// Ordered concatenation of permitted ReasoningSummary items, derived from
 	// items and empty when presentation is HIDDEN.
-	ReasoningSummary string `protobuf:"bytes,8,opt,name=reasoning_summary,json=reasoningSummary,proto3" json:"reasoning_summary,omitempty"`
+	ReasoningSummary string `protobuf:"bytes,6,opt,name=reasoning_summary,json=reasoningSummary,proto3" json:"reasoning_summary,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
 func (x *TextGenerateOutput) Reset() {
 	*x = TextGenerateOutput{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[111]
+	mi := &file_runtime_v1_ai_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10594,7 +9179,7 @@ func (x *TextGenerateOutput) String() string {
 func (*TextGenerateOutput) ProtoMessage() {}
 
 func (x *TextGenerateOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[111]
+	mi := &file_runtime_v1_ai_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10607,7 +9192,7 @@ func (x *TextGenerateOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextGenerateOutput.ProtoReflect.Descriptor instead.
 func (*TextGenerateOutput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{111}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *TextGenerateOutput) GetText() string {
@@ -10661,7 +9246,7 @@ type EmbeddingVector struct {
 
 func (x *EmbeddingVector) Reset() {
 	*x = EmbeddingVector{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[112]
+	mi := &file_runtime_v1_ai_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10673,7 +9258,7 @@ func (x *EmbeddingVector) String() string {
 func (*EmbeddingVector) ProtoMessage() {}
 
 func (x *EmbeddingVector) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[112]
+	mi := &file_runtime_v1_ai_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10686,7 +9271,7 @@ func (x *EmbeddingVector) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EmbeddingVector.ProtoReflect.Descriptor instead.
 func (*EmbeddingVector) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{112}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *EmbeddingVector) GetValues() []float64 {
@@ -10708,7 +9293,7 @@ type TextEmbedOutput struct {
 
 func (x *TextEmbedOutput) Reset() {
 	*x = TextEmbedOutput{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[113]
+	mi := &file_runtime_v1_ai_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10720,7 +9305,7 @@ func (x *TextEmbedOutput) String() string {
 func (*TextEmbedOutput) ProtoMessage() {}
 
 func (x *TextEmbedOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[113]
+	mi := &file_runtime_v1_ai_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10733,7 +9318,7 @@ func (x *TextEmbedOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TextEmbedOutput.ProtoReflect.Descriptor instead.
 func (*TextEmbedOutput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{113}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *TextEmbedOutput) GetVectors() []*EmbeddingVector {
@@ -10762,7 +9347,7 @@ type AudioSpeakerEmbedResult struct {
 
 func (x *AudioSpeakerEmbedResult) Reset() {
 	*x = AudioSpeakerEmbedResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[114]
+	mi := &file_runtime_v1_ai_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10774,7 +9359,7 @@ func (x *AudioSpeakerEmbedResult) String() string {
 func (*AudioSpeakerEmbedResult) ProtoMessage() {}
 
 func (x *AudioSpeakerEmbedResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[114]
+	mi := &file_runtime_v1_ai_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10787,7 +9372,7 @@ func (x *AudioSpeakerEmbedResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AudioSpeakerEmbedResult.ProtoReflect.Descriptor instead.
 func (*AudioSpeakerEmbedResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{114}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *AudioSpeakerEmbedResult) GetVector() *EmbeddingVector {
@@ -10813,7 +9398,7 @@ type ImageGenerateResult struct {
 
 func (x *ImageGenerateResult) Reset() {
 	*x = ImageGenerateResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[115]
+	mi := &file_runtime_v1_ai_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10825,7 +9410,7 @@ func (x *ImageGenerateResult) String() string {
 func (*ImageGenerateResult) ProtoMessage() {}
 
 func (x *ImageGenerateResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[115]
+	mi := &file_runtime_v1_ai_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10838,7 +9423,7 @@ func (x *ImageGenerateResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageGenerateResult.ProtoReflect.Descriptor instead.
 func (*ImageGenerateResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{115}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *ImageGenerateResult) GetArtifacts() []*ScenarioArtifact {
@@ -10857,7 +9442,7 @@ type ImageFaceSwapResult struct {
 
 func (x *ImageFaceSwapResult) Reset() {
 	*x = ImageFaceSwapResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[116]
+	mi := &file_runtime_v1_ai_proto_msgTypes[103]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10869,7 +9454,7 @@ func (x *ImageFaceSwapResult) String() string {
 func (*ImageFaceSwapResult) ProtoMessage() {}
 
 func (x *ImageFaceSwapResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[116]
+	mi := &file_runtime_v1_ai_proto_msgTypes[103]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10882,7 +9467,7 @@ func (x *ImageFaceSwapResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ImageFaceSwapResult.ProtoReflect.Descriptor instead.
 func (*ImageFaceSwapResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{116}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{103}
 }
 
 func (x *ImageFaceSwapResult) GetArtifacts() []*ScenarioArtifact {
@@ -10902,7 +9487,7 @@ type VideoFaceSwapResult struct {
 
 func (x *VideoFaceSwapResult) Reset() {
 	*x = VideoFaceSwapResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[117]
+	mi := &file_runtime_v1_ai_proto_msgTypes[104]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10914,7 +9499,7 @@ func (x *VideoFaceSwapResult) String() string {
 func (*VideoFaceSwapResult) ProtoMessage() {}
 
 func (x *VideoFaceSwapResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[117]
+	mi := &file_runtime_v1_ai_proto_msgTypes[104]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10927,7 +9512,7 @@ func (x *VideoFaceSwapResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VideoFaceSwapResult.ProtoReflect.Descriptor instead.
 func (*VideoFaceSwapResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{117}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{104}
 }
 
 func (x *VideoFaceSwapResult) GetArtifacts() []*ScenarioArtifact {
@@ -10953,7 +9538,7 @@ type VideoGenerateResult struct {
 
 func (x *VideoGenerateResult) Reset() {
 	*x = VideoGenerateResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[118]
+	mi := &file_runtime_v1_ai_proto_msgTypes[105]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -10965,7 +9550,7 @@ func (x *VideoGenerateResult) String() string {
 func (*VideoGenerateResult) ProtoMessage() {}
 
 func (x *VideoGenerateResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[118]
+	mi := &file_runtime_v1_ai_proto_msgTypes[105]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -10978,7 +9563,7 @@ func (x *VideoGenerateResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VideoGenerateResult.ProtoReflect.Descriptor instead.
 func (*VideoGenerateResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{118}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{105}
 }
 
 func (x *VideoGenerateResult) GetArtifacts() []*ScenarioArtifact {
@@ -10997,7 +9582,7 @@ type SpeechSynthesizeResult struct {
 
 func (x *SpeechSynthesizeResult) Reset() {
 	*x = SpeechSynthesizeResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[119]
+	mi := &file_runtime_v1_ai_proto_msgTypes[106]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11009,7 +9594,7 @@ func (x *SpeechSynthesizeResult) String() string {
 func (*SpeechSynthesizeResult) ProtoMessage() {}
 
 func (x *SpeechSynthesizeResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[119]
+	mi := &file_runtime_v1_ai_proto_msgTypes[106]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11022,7 +9607,7 @@ func (x *SpeechSynthesizeResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeechSynthesizeResult.ProtoReflect.Descriptor instead.
 func (*SpeechSynthesizeResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{119}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{106}
 }
 
 func (x *SpeechSynthesizeResult) GetArtifacts() []*ScenarioArtifact {
@@ -11043,7 +9628,7 @@ type SpeechTranscriptWord struct {
 
 func (x *SpeechTranscriptWord) Reset() {
 	*x = SpeechTranscriptWord{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[120]
+	mi := &file_runtime_v1_ai_proto_msgTypes[107]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11055,7 +9640,7 @@ func (x *SpeechTranscriptWord) String() string {
 func (*SpeechTranscriptWord) ProtoMessage() {}
 
 func (x *SpeechTranscriptWord) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[120]
+	mi := &file_runtime_v1_ai_proto_msgTypes[107]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11068,7 +9653,7 @@ func (x *SpeechTranscriptWord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeechTranscriptWord.ProtoReflect.Descriptor instead.
 func (*SpeechTranscriptWord) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{120}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{107}
 }
 
 func (x *SpeechTranscriptWord) GetText() string {
@@ -11104,7 +9689,7 @@ type SpeechSpeakerInterval struct {
 
 func (x *SpeechSpeakerInterval) Reset() {
 	*x = SpeechSpeakerInterval{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[121]
+	mi := &file_runtime_v1_ai_proto_msgTypes[108]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11116,7 +9701,7 @@ func (x *SpeechSpeakerInterval) String() string {
 func (*SpeechSpeakerInterval) ProtoMessage() {}
 
 func (x *SpeechSpeakerInterval) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[121]
+	mi := &file_runtime_v1_ai_proto_msgTypes[108]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11129,7 +9714,7 @@ func (x *SpeechSpeakerInterval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeechSpeakerInterval.ProtoReflect.Descriptor instead.
 func (*SpeechSpeakerInterval) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{121}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{108}
 }
 
 func (x *SpeechSpeakerInterval) GetSpeakerId() string {
@@ -11166,7 +9751,7 @@ type SpeechDiarization struct {
 
 func (x *SpeechDiarization) Reset() {
 	*x = SpeechDiarization{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[122]
+	mi := &file_runtime_v1_ai_proto_msgTypes[109]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11178,7 +9763,7 @@ func (x *SpeechDiarization) String() string {
 func (*SpeechDiarization) ProtoMessage() {}
 
 func (x *SpeechDiarization) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[122]
+	mi := &file_runtime_v1_ai_proto_msgTypes[109]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11191,7 +9776,7 @@ func (x *SpeechDiarization) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeechDiarization.ProtoReflect.Descriptor instead.
 func (*SpeechDiarization) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{122}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{109}
 }
 
 func (x *SpeechDiarization) GetStatus() SpeechDiarizationStatus {
@@ -11231,7 +9816,7 @@ type SpeechTranscript struct {
 
 func (x *SpeechTranscript) Reset() {
 	*x = SpeechTranscript{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[123]
+	mi := &file_runtime_v1_ai_proto_msgTypes[110]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11243,7 +9828,7 @@ func (x *SpeechTranscript) String() string {
 func (*SpeechTranscript) ProtoMessage() {}
 
 func (x *SpeechTranscript) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[123]
+	mi := &file_runtime_v1_ai_proto_msgTypes[110]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11256,7 +9841,7 @@ func (x *SpeechTranscript) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeechTranscript.ProtoReflect.Descriptor instead.
 func (*SpeechTranscript) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{123}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{110}
 }
 
 func (x *SpeechTranscript) GetStatus() SpeechTranscriptStatus {
@@ -11305,7 +9890,7 @@ type SpeechTranscribeResult struct {
 
 func (x *SpeechTranscribeResult) Reset() {
 	*x = SpeechTranscribeResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[124]
+	mi := &file_runtime_v1_ai_proto_msgTypes[111]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11317,7 +9902,7 @@ func (x *SpeechTranscribeResult) String() string {
 func (*SpeechTranscribeResult) ProtoMessage() {}
 
 func (x *SpeechTranscribeResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[124]
+	mi := &file_runtime_v1_ai_proto_msgTypes[111]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11330,7 +9915,7 @@ func (x *SpeechTranscribeResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeechTranscribeResult.ProtoReflect.Descriptor instead.
 func (*SpeechTranscribeResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{124}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{111}
 }
 
 func (x *SpeechTranscribeResult) GetText() string {
@@ -11364,7 +9949,7 @@ type MusicGenerateResult struct {
 
 func (x *MusicGenerateResult) Reset() {
 	*x = MusicGenerateResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[125]
+	mi := &file_runtime_v1_ai_proto_msgTypes[112]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11376,7 +9961,7 @@ func (x *MusicGenerateResult) String() string {
 func (*MusicGenerateResult) ProtoMessage() {}
 
 func (x *MusicGenerateResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[125]
+	mi := &file_runtime_v1_ai_proto_msgTypes[112]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11389,7 +9974,7 @@ func (x *MusicGenerateResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MusicGenerateResult.ProtoReflect.Descriptor instead.
 func (*MusicGenerateResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{125}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{112}
 }
 
 func (x *MusicGenerateResult) GetArtifacts() []*ScenarioArtifact {
@@ -11418,7 +10003,7 @@ type MusicScoreArtifact struct {
 
 func (x *MusicScoreArtifact) Reset() {
 	*x = MusicScoreArtifact{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[126]
+	mi := &file_runtime_v1_ai_proto_msgTypes[113]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11430,7 +10015,7 @@ func (x *MusicScoreArtifact) String() string {
 func (*MusicScoreArtifact) ProtoMessage() {}
 
 func (x *MusicScoreArtifact) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[126]
+	mi := &file_runtime_v1_ai_proto_msgTypes[113]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11443,7 +10028,7 @@ func (x *MusicScoreArtifact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MusicScoreArtifact.ProtoReflect.Descriptor instead.
 func (*MusicScoreArtifact) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{126}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{113}
 }
 
 func (x *MusicScoreArtifact) GetArtifactId() string {
@@ -11488,7 +10073,7 @@ type MusicGeneration struct {
 
 func (x *MusicGeneration) Reset() {
 	*x = MusicGeneration{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[127]
+	mi := &file_runtime_v1_ai_proto_msgTypes[114]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11500,7 +10085,7 @@ func (x *MusicGeneration) String() string {
 func (*MusicGeneration) ProtoMessage() {}
 
 func (x *MusicGeneration) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[127]
+	mi := &file_runtime_v1_ai_proto_msgTypes[114]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11513,7 +10098,7 @@ func (x *MusicGeneration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MusicGeneration.ProtoReflect.Descriptor instead.
 func (*MusicGeneration) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{127}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{114}
 }
 
 func (x *MusicGeneration) GetMixArtifactId() string {
@@ -11562,7 +10147,7 @@ type MusicTranscribedScore struct {
 
 func (x *MusicTranscribedScore) Reset() {
 	*x = MusicTranscribedScore{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[128]
+	mi := &file_runtime_v1_ai_proto_msgTypes[115]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11574,7 +10159,7 @@ func (x *MusicTranscribedScore) String() string {
 func (*MusicTranscribedScore) ProtoMessage() {}
 
 func (x *MusicTranscribedScore) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[128]
+	mi := &file_runtime_v1_ai_proto_msgTypes[115]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11587,7 +10172,7 @@ func (x *MusicTranscribedScore) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MusicTranscribedScore.ProtoReflect.Descriptor instead.
 func (*MusicTranscribedScore) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{128}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{115}
 }
 
 func (x *MusicTranscribedScore) GetArtifactId() string {
@@ -11627,7 +10212,7 @@ type MusicTranscription struct {
 
 func (x *MusicTranscription) Reset() {
 	*x = MusicTranscription{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[129]
+	mi := &file_runtime_v1_ai_proto_msgTypes[116]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11639,7 +10224,7 @@ func (x *MusicTranscription) String() string {
 func (*MusicTranscription) ProtoMessage() {}
 
 func (x *MusicTranscription) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[129]
+	mi := &file_runtime_v1_ai_proto_msgTypes[116]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11652,7 +10237,7 @@ func (x *MusicTranscription) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MusicTranscription.ProtoReflect.Descriptor instead.
 func (*MusicTranscription) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{129}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{116}
 }
 
 func (x *MusicTranscription) GetScores() []*MusicTranscribedScore {
@@ -11714,7 +10299,7 @@ type MusicTranscribeResult struct {
 
 func (x *MusicTranscribeResult) Reset() {
 	*x = MusicTranscribeResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[130]
+	mi := &file_runtime_v1_ai_proto_msgTypes[117]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11726,7 +10311,7 @@ func (x *MusicTranscribeResult) String() string {
 func (*MusicTranscribeResult) ProtoMessage() {}
 
 func (x *MusicTranscribeResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[130]
+	mi := &file_runtime_v1_ai_proto_msgTypes[117]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11739,7 +10324,7 @@ func (x *MusicTranscribeResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MusicTranscribeResult.ProtoReflect.Descriptor instead.
 func (*MusicTranscribeResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{130}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{117}
 }
 
 func (x *MusicTranscribeResult) GetArtifacts() []*ScenarioArtifact {
@@ -11766,7 +10351,7 @@ type AudioSeparateResult struct {
 
 func (x *AudioSeparateResult) Reset() {
 	*x = AudioSeparateResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[131]
+	mi := &file_runtime_v1_ai_proto_msgTypes[118]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11778,7 +10363,7 @@ func (x *AudioSeparateResult) String() string {
 func (*AudioSeparateResult) ProtoMessage() {}
 
 func (x *AudioSeparateResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[131]
+	mi := &file_runtime_v1_ai_proto_msgTypes[118]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11791,7 +10376,7 @@ func (x *AudioSeparateResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AudioSeparateResult.ProtoReflect.Descriptor instead.
 func (*AudioSeparateResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{131}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{118}
 }
 
 func (x *AudioSeparateResult) GetArtifacts() []*ScenarioArtifact {
@@ -11818,7 +10403,7 @@ type WorldGenerateSemanticsMetadata struct {
 
 func (x *WorldGenerateSemanticsMetadata) Reset() {
 	*x = WorldGenerateSemanticsMetadata{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[132]
+	mi := &file_runtime_v1_ai_proto_msgTypes[119]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11830,7 +10415,7 @@ func (x *WorldGenerateSemanticsMetadata) String() string {
 func (*WorldGenerateSemanticsMetadata) ProtoMessage() {}
 
 func (x *WorldGenerateSemanticsMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[132]
+	mi := &file_runtime_v1_ai_proto_msgTypes[119]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11843,7 +10428,7 @@ func (x *WorldGenerateSemanticsMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorldGenerateSemanticsMetadata.ProtoReflect.Descriptor instead.
 func (*WorldGenerateSemanticsMetadata) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{132}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{119}
 }
 
 func (x *WorldGenerateSemanticsMetadata) GetGroundPlaneOffset() float64 {
@@ -11871,14 +10456,14 @@ type WorldGenerateResult struct {
 	ColliderMeshUrl   string                          `protobuf:"bytes,7,opt,name=collider_mesh_url,json=colliderMeshUrl,proto3" json:"collider_mesh_url,omitempty"`
 	SpzUrls           map[string]string               `protobuf:"bytes,8,rep,name=spz_urls,json=spzUrls,proto3" json:"spz_urls,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	SemanticsMetadata *WorldGenerateSemanticsMetadata `protobuf:"bytes,9,opt,name=semantics_metadata,json=semanticsMetadata,proto3" json:"semantics_metadata,omitempty"`
-	Artifacts         []*ScenarioArtifact             `protobuf:"bytes,11,rep,name=artifacts,proto3" json:"artifacts,omitempty"`
+	Artifacts         []*ScenarioArtifact             `protobuf:"bytes,10,rep,name=artifacts,proto3" json:"artifacts,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
 
 func (x *WorldGenerateResult) Reset() {
 	*x = WorldGenerateResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[133]
+	mi := &file_runtime_v1_ai_proto_msgTypes[120]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11890,7 +10475,7 @@ func (x *WorldGenerateResult) String() string {
 func (*WorldGenerateResult) ProtoMessage() {}
 
 func (x *WorldGenerateResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[133]
+	mi := &file_runtime_v1_ai_proto_msgTypes[120]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11903,7 +10488,7 @@ func (x *WorldGenerateResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorldGenerateResult.ProtoReflect.Descriptor instead.
 func (*WorldGenerateResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{133}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{120}
 }
 
 func (x *WorldGenerateResult) GetWorldId() string {
@@ -11985,7 +10570,7 @@ type MediaUpscaleResult struct {
 
 func (x *MediaUpscaleResult) Reset() {
 	*x = MediaUpscaleResult{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[134]
+	mi := &file_runtime_v1_ai_proto_msgTypes[121]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11997,7 +10582,7 @@ func (x *MediaUpscaleResult) String() string {
 func (*MediaUpscaleResult) ProtoMessage() {}
 
 func (x *MediaUpscaleResult) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[134]
+	mi := &file_runtime_v1_ai_proto_msgTypes[121]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12010,7 +10595,7 @@ func (x *MediaUpscaleResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MediaUpscaleResult.ProtoReflect.Descriptor instead.
 func (*MediaUpscaleResult) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{134}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{121}
 }
 
 func (x *MediaUpscaleResult) GetArtifacts() []*ScenarioArtifact {
@@ -12051,7 +10636,7 @@ type ScenarioOutput struct {
 
 func (x *ScenarioOutput) Reset() {
 	*x = ScenarioOutput{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[135]
+	mi := &file_runtime_v1_ai_proto_msgTypes[122]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12063,7 +10648,7 @@ func (x *ScenarioOutput) String() string {
 func (*ScenarioOutput) ProtoMessage() {}
 
 func (x *ScenarioOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[135]
+	mi := &file_runtime_v1_ai_proto_msgTypes[122]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12076,7 +10661,7 @@ func (x *ScenarioOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScenarioOutput.ProtoReflect.Descriptor instead.
 func (*ScenarioOutput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{135}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{122}
 }
 
 func (x *ScenarioOutput) GetOutput() isScenarioOutput_Output {
@@ -12400,14 +10985,14 @@ type ExecuteScenarioResponse struct {
 	TraceId           string                      `protobuf:"bytes,6,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	IgnoredExtensions []*IgnoredScenarioExtension `protobuf:"bytes,7,rep,name=ignored_extensions,json=ignoredExtensions,proto3" json:"ignored_extensions,omitempty"`
 	// Public attribution of the exact Local request admission. Empty for Cloud and External.
-	EffectiveInputIdentity *LoadoutEffectiveInputIdentity `protobuf:"bytes,9,opt,name=effective_input_identity,json=effectiveInputIdentity,proto3" json:"effective_input_identity,omitempty"`
+	EffectiveInputIdentity *LoadoutEffectiveInputIdentity `protobuf:"bytes,8,opt,name=effective_input_identity,json=effectiveInputIdentity,proto3" json:"effective_input_identity,omitempty"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ExecuteScenarioResponse) Reset() {
 	*x = ExecuteScenarioResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[136]
+	mi := &file_runtime_v1_ai_proto_msgTypes[123]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12419,7 +11004,7 @@ func (x *ExecuteScenarioResponse) String() string {
 func (*ExecuteScenarioResponse) ProtoMessage() {}
 
 func (x *ExecuteScenarioResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[136]
+	mi := &file_runtime_v1_ai_proto_msgTypes[123]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12432,7 +11017,7 @@ func (x *ExecuteScenarioResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteScenarioResponse.ProtoReflect.Descriptor instead.
 func (*ExecuteScenarioResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{136}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{123}
 }
 
 func (x *ExecuteScenarioResponse) GetOutput() *ScenarioOutput {
@@ -12510,7 +11095,7 @@ type LocalAppTextCandidateMessage struct {
 
 func (x *LocalAppTextCandidateMessage) Reset() {
 	*x = LocalAppTextCandidateMessage{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[137]
+	mi := &file_runtime_v1_ai_proto_msgTypes[124]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12522,7 +11107,7 @@ func (x *LocalAppTextCandidateMessage) String() string {
 func (*LocalAppTextCandidateMessage) ProtoMessage() {}
 
 func (x *LocalAppTextCandidateMessage) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[137]
+	mi := &file_runtime_v1_ai_proto_msgTypes[124]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12535,7 +11120,7 @@ func (x *LocalAppTextCandidateMessage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppTextCandidateMessage.ProtoReflect.Descriptor instead.
 func (*LocalAppTextCandidateMessage) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{137}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{124}
 }
 
 func (x *LocalAppTextCandidateMessage) GetRole() string {
@@ -12578,7 +11163,7 @@ type GenerateLocalAppTextCandidateRequest struct {
 
 func (x *GenerateLocalAppTextCandidateRequest) Reset() {
 	*x = GenerateLocalAppTextCandidateRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[138]
+	mi := &file_runtime_v1_ai_proto_msgTypes[125]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12590,7 +11175,7 @@ func (x *GenerateLocalAppTextCandidateRequest) String() string {
 func (*GenerateLocalAppTextCandidateRequest) ProtoMessage() {}
 
 func (x *GenerateLocalAppTextCandidateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[138]
+	mi := &file_runtime_v1_ai_proto_msgTypes[125]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12603,7 +11188,7 @@ func (x *GenerateLocalAppTextCandidateRequest) ProtoReflect() protoreflect.Messa
 
 // Deprecated: Use GenerateLocalAppTextCandidateRequest.ProtoReflect.Descriptor instead.
 func (*GenerateLocalAppTextCandidateRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{138}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{125}
 }
 
 func (x *GenerateLocalAppTextCandidateRequest) GetMessages() []*LocalAppTextCandidateMessage {
@@ -12645,7 +11230,7 @@ type GenerateLocalAppTextCandidateResponse struct {
 
 func (x *GenerateLocalAppTextCandidateResponse) Reset() {
 	*x = GenerateLocalAppTextCandidateResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[139]
+	mi := &file_runtime_v1_ai_proto_msgTypes[126]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12657,7 +11242,7 @@ func (x *GenerateLocalAppTextCandidateResponse) String() string {
 func (*GenerateLocalAppTextCandidateResponse) ProtoMessage() {}
 
 func (x *GenerateLocalAppTextCandidateResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[139]
+	mi := &file_runtime_v1_ai_proto_msgTypes[126]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12670,7 +11255,7 @@ func (x *GenerateLocalAppTextCandidateResponse) ProtoReflect() protoreflect.Mess
 
 // Deprecated: Use GenerateLocalAppTextCandidateResponse.ProtoReflect.Descriptor instead.
 func (*GenerateLocalAppTextCandidateResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{139}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{126}
 }
 
 func (x *GenerateLocalAppTextCandidateResponse) GetText() string {
@@ -12723,7 +11308,7 @@ type LocalAppScenarioArtifact struct {
 
 func (x *LocalAppScenarioArtifact) Reset() {
 	*x = LocalAppScenarioArtifact{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[140]
+	mi := &file_runtime_v1_ai_proto_msgTypes[127]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12735,7 +11320,7 @@ func (x *LocalAppScenarioArtifact) String() string {
 func (*LocalAppScenarioArtifact) ProtoMessage() {}
 
 func (x *LocalAppScenarioArtifact) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[140]
+	mi := &file_runtime_v1_ai_proto_msgTypes[127]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12748,7 +11333,7 @@ func (x *LocalAppScenarioArtifact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppScenarioArtifact.ProtoReflect.Descriptor instead.
 func (*LocalAppScenarioArtifact) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{140}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{127}
 }
 
 func (x *LocalAppScenarioArtifact) GetArtifactId() string {
@@ -12843,287 +11428,6 @@ func (x *LocalAppScenarioArtifact) GetSpeechAlignment() *SpeechAlignment {
 }
 
 // Synchronous closed-set scenario specs admitted for ExecuteLocalAppScenario.
-type LocalAppTextEmbedScenarioSpec struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Inputs     []string               `protobuf:"bytes,1,rep,name=inputs,proto3" json:"inputs,omitempty"`
-	Dimensions *uint32                `protobuf:"varint,2,opt,name=dimensions,proto3,oneof" json:"dimensions,omitempty"`
-	Purpose    TextEmbedPurpose       `protobuf:"varint,3,opt,name=purpose,proto3,enum=nimi.runtime.v1.TextEmbedPurpose" json:"purpose,omitempty"`
-	// An ordered batch of caller-owned images, mutually exclusive with text candidates.
-	ImageArtifactIds []string `protobuf:"bytes,4,rep,name=image_artifact_ids,json=imageArtifactIds,proto3" json:"image_artifact_ids,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *LocalAppTextEmbedScenarioSpec) Reset() {
-	*x = LocalAppTextEmbedScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[141]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LocalAppTextEmbedScenarioSpec) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LocalAppTextEmbedScenarioSpec) ProtoMessage() {}
-
-func (x *LocalAppTextEmbedScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[141]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LocalAppTextEmbedScenarioSpec.ProtoReflect.Descriptor instead.
-func (*LocalAppTextEmbedScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{141}
-}
-
-func (x *LocalAppTextEmbedScenarioSpec) GetInputs() []string {
-	if x != nil {
-		return x.Inputs
-	}
-	return nil
-}
-
-func (x *LocalAppTextEmbedScenarioSpec) GetDimensions() uint32 {
-	if x != nil && x.Dimensions != nil {
-		return *x.Dimensions
-	}
-	return 0
-}
-
-func (x *LocalAppTextEmbedScenarioSpec) GetPurpose() TextEmbedPurpose {
-	if x != nil {
-		return x.Purpose
-	}
-	return TextEmbedPurpose_TEXT_EMBED_PURPOSE_UNSPECIFIED
-}
-
-func (x *LocalAppTextEmbedScenarioSpec) GetImageArtifactIds() []string {
-	if x != nil {
-		return x.ImageArtifactIds
-	}
-	return nil
-}
-
-type LocalAppImageGenerateScenarioSpec struct {
-	state                     protoimpl.MessageState `protogen:"open.v1"`
-	Prompt                    string                 `protobuf:"bytes,1,opt,name=prompt,proto3" json:"prompt,omitempty"`
-	NegativePrompt            string                 `protobuf:"bytes,2,opt,name=negative_prompt,json=negativePrompt,proto3" json:"negative_prompt,omitempty"`
-	N                         *int32                 `protobuf:"varint,3,opt,name=n,proto3,oneof" json:"n,omitempty"`
-	Size                      string                 `protobuf:"bytes,4,opt,name=size,proto3" json:"size,omitempty"`
-	AspectRatio               string                 `protobuf:"bytes,5,opt,name=aspect_ratio,json=aspectRatio,proto3" json:"aspect_ratio,omitempty"`
-	Quality                   string                 `protobuf:"bytes,6,opt,name=quality,proto3" json:"quality,omitempty"`
-	Style                     string                 `protobuf:"bytes,7,opt,name=style,proto3" json:"style,omitempty"`
-	Seed                      *int64                 `protobuf:"varint,8,opt,name=seed,proto3,oneof" json:"seed,omitempty"`
-	ReferenceImages           []string               `protobuf:"bytes,9,rep,name=reference_images,json=referenceImages,proto3" json:"reference_images,omitempty"`
-	Mask                      string                 `protobuf:"bytes,10,opt,name=mask,proto3" json:"mask,omitempty"`
-	ResponseFormat            string                 `protobuf:"bytes,11,opt,name=response_format,json=responseFormat,proto3" json:"response_format,omitempty"`
-	ReferenceImageArtifactId  string                 `protobuf:"bytes,12,opt,name=reference_image_artifact_id,json=referenceImageArtifactId,proto3" json:"reference_image_artifact_id,omitempty"`
-	MaskArtifactId            string                 `protobuf:"bytes,13,opt,name=mask_artifact_id,json=maskArtifactId,proto3" json:"mask_artifact_id,omitempty"`
-	Strength                  *float32               `protobuf:"fixed32,14,opt,name=strength,proto3,oneof" json:"strength,omitempty"`
-	Complexity                string                 `protobuf:"bytes,15,opt,name=complexity,proto3" json:"complexity,omitempty"`
-	OutputFormat              string                 `protobuf:"bytes,16,opt,name=output_format,json=outputFormat,proto3" json:"output_format,omitempty"`
-	Markup                    string                 `protobuf:"bytes,17,opt,name=markup,proto3" json:"markup,omitempty"`
-	MarkupArtifactId          string                 `protobuf:"bytes,18,opt,name=markup_artifact_id,json=markupArtifactId,proto3" json:"markup_artifact_id,omitempty"`
-	FrameCount                *int32                 `protobuf:"varint,19,opt,name=frame_count,json=frameCount,proto3,oneof" json:"frame_count,omitempty"`
-	FrameDurationMs           *int32                 `protobuf:"varint,20,opt,name=frame_duration_ms,json=frameDurationMs,proto3,oneof" json:"frame_duration_ms,omitempty"`
-	ControlImage              *ImageControlInput     `protobuf:"bytes,21,opt,name=control_image,json=controlImage,proto3" json:"control_image,omitempty"`
-	ReferenceImageArtifactIds []string               `protobuf:"bytes,22,rep,name=reference_image_artifact_ids,json=referenceImageArtifactIds,proto3" json:"reference_image_artifact_ids,omitempty"`
-	unknownFields             protoimpl.UnknownFields
-	sizeCache                 protoimpl.SizeCache
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) Reset() {
-	*x = LocalAppImageGenerateScenarioSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[142]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LocalAppImageGenerateScenarioSpec) ProtoMessage() {}
-
-func (x *LocalAppImageGenerateScenarioSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[142]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LocalAppImageGenerateScenarioSpec.ProtoReflect.Descriptor instead.
-func (*LocalAppImageGenerateScenarioSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{142}
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetPrompt() string {
-	if x != nil {
-		return x.Prompt
-	}
-	return ""
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetNegativePrompt() string {
-	if x != nil {
-		return x.NegativePrompt
-	}
-	return ""
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetN() int32 {
-	if x != nil && x.N != nil {
-		return *x.N
-	}
-	return 0
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetSize() string {
-	if x != nil {
-		return x.Size
-	}
-	return ""
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetAspectRatio() string {
-	if x != nil {
-		return x.AspectRatio
-	}
-	return ""
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetQuality() string {
-	if x != nil {
-		return x.Quality
-	}
-	return ""
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetStyle() string {
-	if x != nil {
-		return x.Style
-	}
-	return ""
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetSeed() int64 {
-	if x != nil && x.Seed != nil {
-		return *x.Seed
-	}
-	return 0
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetReferenceImages() []string {
-	if x != nil {
-		return x.ReferenceImages
-	}
-	return nil
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetMask() string {
-	if x != nil {
-		return x.Mask
-	}
-	return ""
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetResponseFormat() string {
-	if x != nil {
-		return x.ResponseFormat
-	}
-	return ""
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetReferenceImageArtifactId() string {
-	if x != nil {
-		return x.ReferenceImageArtifactId
-	}
-	return ""
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetMaskArtifactId() string {
-	if x != nil {
-		return x.MaskArtifactId
-	}
-	return ""
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetStrength() float32 {
-	if x != nil && x.Strength != nil {
-		return *x.Strength
-	}
-	return 0
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetComplexity() string {
-	if x != nil {
-		return x.Complexity
-	}
-	return ""
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetOutputFormat() string {
-	if x != nil {
-		return x.OutputFormat
-	}
-	return ""
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetMarkup() string {
-	if x != nil {
-		return x.Markup
-	}
-	return ""
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetMarkupArtifactId() string {
-	if x != nil {
-		return x.MarkupArtifactId
-	}
-	return ""
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetFrameCount() int32 {
-	if x != nil && x.FrameCount != nil {
-		return *x.FrameCount
-	}
-	return 0
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetFrameDurationMs() int32 {
-	if x != nil && x.FrameDurationMs != nil {
-		return *x.FrameDurationMs
-	}
-	return 0
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetControlImage() *ImageControlInput {
-	if x != nil {
-		return x.ControlImage
-	}
-	return nil
-}
-
-func (x *LocalAppImageGenerateScenarioSpec) GetReferenceImageArtifactIds() []string {
-	if x != nil {
-		return x.ReferenceImageArtifactIds
-	}
-	return nil
-}
-
 type ExecuteLocalAppScenarioRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Spec:
@@ -13143,7 +11447,7 @@ type ExecuteLocalAppScenarioRequest struct {
 
 func (x *ExecuteLocalAppScenarioRequest) Reset() {
 	*x = ExecuteLocalAppScenarioRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[143]
+	mi := &file_runtime_v1_ai_proto_msgTypes[128]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13155,7 +11459,7 @@ func (x *ExecuteLocalAppScenarioRequest) String() string {
 func (*ExecuteLocalAppScenarioRequest) ProtoMessage() {}
 
 func (x *ExecuteLocalAppScenarioRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[143]
+	mi := &file_runtime_v1_ai_proto_msgTypes[128]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13168,7 +11472,7 @@ func (x *ExecuteLocalAppScenarioRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteLocalAppScenarioRequest.ProtoReflect.Descriptor instead.
 func (*ExecuteLocalAppScenarioRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{143}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{128}
 }
 
 func (x *ExecuteLocalAppScenarioRequest) GetSpec() isExecuteLocalAppScenarioRequest_Spec {
@@ -13178,7 +11482,7 @@ func (x *ExecuteLocalAppScenarioRequest) GetSpec() isExecuteLocalAppScenarioRequ
 	return nil
 }
 
-func (x *ExecuteLocalAppScenarioRequest) GetTextEmbed() *LocalAppTextEmbedScenarioSpec {
+func (x *ExecuteLocalAppScenarioRequest) GetTextEmbed() *TextEmbedScenarioSpec {
 	if x != nil {
 		if x, ok := x.Spec.(*ExecuteLocalAppScenarioRequest_TextEmbed); ok {
 			return x.TextEmbed
@@ -13226,20 +11530,20 @@ type isExecuteLocalAppScenarioRequest_Spec interface {
 }
 
 type ExecuteLocalAppScenarioRequest_TextEmbed struct {
-	TextEmbed *LocalAppTextEmbedScenarioSpec `protobuf:"bytes,1,opt,name=text_embed,json=textEmbed,proto3,oneof"`
+	TextEmbed *TextEmbedScenarioSpec `protobuf:"bytes,1,opt,name=text_embed,json=textEmbed,proto3,oneof"`
 }
 
 type ExecuteLocalAppScenarioRequest_TextGenerate struct {
 	// Reuse the single text-turn input for synchronous text generation.
-	TextGenerate *StreamLocalAppTextTurnRequest `protobuf:"bytes,3,opt,name=text_generate,json=textGenerate,proto3,oneof"`
+	TextGenerate *StreamLocalAppTextTurnRequest `protobuf:"bytes,2,opt,name=text_generate,json=textGenerate,proto3,oneof"`
 }
 
 type ExecuteLocalAppScenarioRequest_TextDecide struct {
-	TextDecide *TextDecideScenarioSpec `protobuf:"bytes,4,opt,name=text_decide,json=textDecide,proto3,oneof"`
+	TextDecide *TextDecideScenarioSpec `protobuf:"bytes,3,opt,name=text_decide,json=textDecide,proto3,oneof"`
 }
 
 type ExecuteLocalAppScenarioRequest_TextRerank struct {
-	TextRerank *TextRerankScenarioSpec `protobuf:"bytes,6,opt,name=text_rerank,json=textRerank,proto3,oneof"`
+	TextRerank *TextRerankScenarioSpec `protobuf:"bytes,4,opt,name=text_rerank,json=textRerank,proto3,oneof"`
 }
 
 func (*ExecuteLocalAppScenarioRequest_TextEmbed) isExecuteLocalAppScenarioRequest_Spec() {}
@@ -13262,7 +11566,7 @@ type LocalAppTextEmbedOutput struct {
 
 func (x *LocalAppTextEmbedOutput) Reset() {
 	*x = LocalAppTextEmbedOutput{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[144]
+	mi := &file_runtime_v1_ai_proto_msgTypes[129]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13274,7 +11578,7 @@ func (x *LocalAppTextEmbedOutput) String() string {
 func (*LocalAppTextEmbedOutput) ProtoMessage() {}
 
 func (x *LocalAppTextEmbedOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[144]
+	mi := &file_runtime_v1_ai_proto_msgTypes[129]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13287,7 +11591,7 @@ func (x *LocalAppTextEmbedOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppTextEmbedOutput.ProtoReflect.Descriptor instead.
 func (*LocalAppTextEmbedOutput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{144}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{129}
 }
 
 func (x *LocalAppTextEmbedOutput) GetVectors() []*EmbeddingVector {
@@ -13324,7 +11628,7 @@ type LocalAppTextGenerateOutput struct {
 
 func (x *LocalAppTextGenerateOutput) Reset() {
 	*x = LocalAppTextGenerateOutput{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[145]
+	mi := &file_runtime_v1_ai_proto_msgTypes[130]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13336,7 +11640,7 @@ func (x *LocalAppTextGenerateOutput) String() string {
 func (*LocalAppTextGenerateOutput) ProtoMessage() {}
 
 func (x *LocalAppTextGenerateOutput) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[145]
+	mi := &file_runtime_v1_ai_proto_msgTypes[130]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13349,7 +11653,7 @@ func (x *LocalAppTextGenerateOutput) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppTextGenerateOutput.ProtoReflect.Descriptor instead.
 func (*LocalAppTextGenerateOutput) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{145}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{130}
 }
 
 func (x *LocalAppTextGenerateOutput) GetItems() []*TextOutputItem {
@@ -13382,14 +11686,14 @@ type ExecuteLocalAppScenarioResponse struct {
 	//	*ExecuteLocalAppScenarioResponse_TextDecide
 	//	*ExecuteLocalAppScenarioResponse_TextRerank
 	Output        isExecuteLocalAppScenarioResponse_Output `protobuf_oneof:"output"`
-	TraceId       string                                   `protobuf:"bytes,3,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
+	TraceId       string                                   `protobuf:"bytes,5,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ExecuteLocalAppScenarioResponse) Reset() {
 	*x = ExecuteLocalAppScenarioResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[146]
+	mi := &file_runtime_v1_ai_proto_msgTypes[131]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -13401,7 +11705,7 @@ func (x *ExecuteLocalAppScenarioResponse) String() string {
 func (*ExecuteLocalAppScenarioResponse) ProtoMessage() {}
 
 func (x *ExecuteLocalAppScenarioResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[146]
+	mi := &file_runtime_v1_ai_proto_msgTypes[131]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13414,7 +11718,7 @@ func (x *ExecuteLocalAppScenarioResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecuteLocalAppScenarioResponse.ProtoReflect.Descriptor instead.
 func (*ExecuteLocalAppScenarioResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{146}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{131}
 }
 
 func (x *ExecuteLocalAppScenarioResponse) GetOutput() isExecuteLocalAppScenarioResponse_Output {
@@ -13476,15 +11780,15 @@ type ExecuteLocalAppScenarioResponse_TextEmbed struct {
 }
 
 type ExecuteLocalAppScenarioResponse_TextGenerate struct {
-	TextGenerate *LocalAppTextGenerateOutput `protobuf:"bytes,4,opt,name=text_generate,json=textGenerate,proto3,oneof"`
+	TextGenerate *LocalAppTextGenerateOutput `protobuf:"bytes,2,opt,name=text_generate,json=textGenerate,proto3,oneof"`
 }
 
 type ExecuteLocalAppScenarioResponse_TextDecide struct {
-	TextDecide *TextDecisionResult `protobuf:"bytes,5,opt,name=text_decide,json=textDecide,proto3,oneof"`
+	TextDecide *TextDecisionResult `protobuf:"bytes,3,opt,name=text_decide,json=textDecide,proto3,oneof"`
 }
 
 type ExecuteLocalAppScenarioResponse_TextRerank struct {
-	TextRerank *TextRerankOutput `protobuf:"bytes,6,opt,name=text_rerank,json=textRerank,proto3,oneof"`
+	TextRerank *TextRerankOutput `protobuf:"bytes,4,opt,name=text_rerank,json=textRerank,proto3,oneof"`
 }
 
 func (*ExecuteLocalAppScenarioResponse_TextEmbed) isExecuteLocalAppScenarioResponse_Output() {}
@@ -13499,709 +11803,6 @@ func (*ExecuteLocalAppScenarioResponse_TextRerank) isExecuteLocalAppScenarioResp
 // Per-capability selection happens through the scenario spec type plus the
 // calling App owner's committed AIConfig capability intent, never through
 // caller-supplied route, provider, model, or target fields.
-type LocalAppVideoGenerationOptions struct {
-	state           protoimpl.MessageState `protogen:"open.v1"`
-	Resolution      string                 `protobuf:"bytes,1,opt,name=resolution,proto3" json:"resolution,omitempty"`
-	Ratio           string                 `protobuf:"bytes,2,opt,name=ratio,proto3" json:"ratio,omitempty"`
-	DurationSec     *int32                 `protobuf:"varint,3,opt,name=duration_sec,json=durationSec,proto3,oneof" json:"duration_sec,omitempty"`
-	Frames          *int32                 `protobuf:"varint,4,opt,name=frames,proto3,oneof" json:"frames,omitempty"`
-	Fps             *int32                 `protobuf:"varint,5,opt,name=fps,proto3,oneof" json:"fps,omitempty"`
-	Seed            *int64                 `protobuf:"varint,6,opt,name=seed,proto3,oneof" json:"seed,omitempty"`
-	CameraFixed     *bool                  `protobuf:"varint,7,opt,name=camera_fixed,json=cameraFixed,proto3,oneof" json:"camera_fixed,omitempty"`
-	Watermark       *bool                  `protobuf:"varint,8,opt,name=watermark,proto3,oneof" json:"watermark,omitempty"`
-	GenerateAudio   *bool                  `protobuf:"varint,9,opt,name=generate_audio,json=generateAudio,proto3,oneof" json:"generate_audio,omitempty"`
-	Draft           *bool                  `protobuf:"varint,10,opt,name=draft,proto3,oneof" json:"draft,omitempty"`
-	ReturnLastFrame *bool                  `protobuf:"varint,11,opt,name=return_last_frame,json=returnLastFrame,proto3,oneof" json:"return_last_frame,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
-}
-
-func (x *LocalAppVideoGenerationOptions) Reset() {
-	*x = LocalAppVideoGenerationOptions{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[147]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LocalAppVideoGenerationOptions) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LocalAppVideoGenerationOptions) ProtoMessage() {}
-
-func (x *LocalAppVideoGenerationOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[147]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LocalAppVideoGenerationOptions.ProtoReflect.Descriptor instead.
-func (*LocalAppVideoGenerationOptions) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{147}
-}
-
-func (x *LocalAppVideoGenerationOptions) GetResolution() string {
-	if x != nil {
-		return x.Resolution
-	}
-	return ""
-}
-
-func (x *LocalAppVideoGenerationOptions) GetRatio() string {
-	if x != nil {
-		return x.Ratio
-	}
-	return ""
-}
-
-func (x *LocalAppVideoGenerationOptions) GetDurationSec() int32 {
-	if x != nil && x.DurationSec != nil {
-		return *x.DurationSec
-	}
-	return 0
-}
-
-func (x *LocalAppVideoGenerationOptions) GetFrames() int32 {
-	if x != nil && x.Frames != nil {
-		return *x.Frames
-	}
-	return 0
-}
-
-func (x *LocalAppVideoGenerationOptions) GetFps() int32 {
-	if x != nil && x.Fps != nil {
-		return *x.Fps
-	}
-	return 0
-}
-
-func (x *LocalAppVideoGenerationOptions) GetSeed() int64 {
-	if x != nil && x.Seed != nil {
-		return *x.Seed
-	}
-	return 0
-}
-
-func (x *LocalAppVideoGenerationOptions) GetCameraFixed() bool {
-	if x != nil && x.CameraFixed != nil {
-		return *x.CameraFixed
-	}
-	return false
-}
-
-func (x *LocalAppVideoGenerationOptions) GetWatermark() bool {
-	if x != nil && x.Watermark != nil {
-		return *x.Watermark
-	}
-	return false
-}
-
-func (x *LocalAppVideoGenerationOptions) GetGenerateAudio() bool {
-	if x != nil && x.GenerateAudio != nil {
-		return *x.GenerateAudio
-	}
-	return false
-}
-
-func (x *LocalAppVideoGenerationOptions) GetDraft() bool {
-	if x != nil && x.Draft != nil {
-		return *x.Draft
-	}
-	return false
-}
-
-func (x *LocalAppVideoGenerationOptions) GetReturnLastFrame() bool {
-	if x != nil && x.ReturnLastFrame != nil {
-		return *x.ReturnLastFrame
-	}
-	return false
-}
-
-type LocalAppVideoGenerateJobSpec struct {
-	state          protoimpl.MessageState          `protogen:"open.v1"`
-	Prompt         string                          `protobuf:"bytes,1,opt,name=prompt,proto3" json:"prompt,omitempty"`
-	NegativePrompt string                          `protobuf:"bytes,2,opt,name=negative_prompt,json=negativePrompt,proto3" json:"negative_prompt,omitempty"`
-	Mode           VideoMode                       `protobuf:"varint,3,opt,name=mode,proto3,enum=nimi.runtime.v1.VideoMode" json:"mode,omitempty"`
-	Content        []*VideoContentItem             `protobuf:"bytes,4,rep,name=content,proto3" json:"content,omitempty"`
-	Options        *LocalAppVideoGenerationOptions `protobuf:"bytes,5,opt,name=options,proto3" json:"options,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *LocalAppVideoGenerateJobSpec) Reset() {
-	*x = LocalAppVideoGenerateJobSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[148]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LocalAppVideoGenerateJobSpec) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LocalAppVideoGenerateJobSpec) ProtoMessage() {}
-
-func (x *LocalAppVideoGenerateJobSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[148]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LocalAppVideoGenerateJobSpec.ProtoReflect.Descriptor instead.
-func (*LocalAppVideoGenerateJobSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{148}
-}
-
-func (x *LocalAppVideoGenerateJobSpec) GetPrompt() string {
-	if x != nil {
-		return x.Prompt
-	}
-	return ""
-}
-
-func (x *LocalAppVideoGenerateJobSpec) GetNegativePrompt() string {
-	if x != nil {
-		return x.NegativePrompt
-	}
-	return ""
-}
-
-func (x *LocalAppVideoGenerateJobSpec) GetMode() VideoMode {
-	if x != nil {
-		return x.Mode
-	}
-	return VideoMode_VIDEO_MODE_UNSPECIFIED
-}
-
-func (x *LocalAppVideoGenerateJobSpec) GetContent() []*VideoContentItem {
-	if x != nil {
-		return x.Content
-	}
-	return nil
-}
-
-func (x *LocalAppVideoGenerateJobSpec) GetOptions() *LocalAppVideoGenerationOptions {
-	if x != nil {
-		return x.Options
-	}
-	return nil
-}
-
-type LocalAppSpeechSynthesizeJobSpec struct {
-	state            protoimpl.MessageState      `protogen:"open.v1"`
-	Text             string                      `protobuf:"bytes,1,opt,name=text,proto3" json:"text,omitempty"`
-	Language         string                      `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`
-	AudioFormat      string                      `protobuf:"bytes,3,opt,name=audio_format,json=audioFormat,proto3" json:"audio_format,omitempty"`
-	SampleRateHz     *int32                      `protobuf:"varint,4,opt,name=sample_rate_hz,json=sampleRateHz,proto3,oneof" json:"sample_rate_hz,omitempty"`
-	Speed            *float32                    `protobuf:"fixed32,5,opt,name=speed,proto3,oneof" json:"speed,omitempty"`
-	Pitch            *float32                    `protobuf:"fixed32,6,opt,name=pitch,proto3,oneof" json:"pitch,omitempty"`
-	Volume           *float32                    `protobuf:"fixed32,7,opt,name=volume,proto3,oneof" json:"volume,omitempty"`
-	Emotion          string                      `protobuf:"bytes,8,opt,name=emotion,proto3" json:"emotion,omitempty"`
-	VoiceRef         *VoiceReference             `protobuf:"bytes,9,opt,name=voice_ref,json=voiceRef,proto3" json:"voice_ref,omitempty"`
-	TimingMode       SpeechTimingMode            `protobuf:"varint,10,opt,name=timing_mode,json=timingMode,proto3,enum=nimi.runtime.v1.SpeechTimingMode" json:"timing_mode,omitempty"`
-	VoiceRenderHints *VoiceRenderHints           `protobuf:"bytes,11,opt,name=voice_render_hints,json=voiceRenderHints,proto3" json:"voice_render_hints,omitempty"`
-	IdentityAudio    *SpeechAudioReference       `protobuf:"bytes,12,opt,name=identity_audio,json=identityAudio,proto3" json:"identity_audio,omitempty"`
-	PerformanceAudio *SpeechPerformanceReference `protobuf:"bytes,13,opt,name=performance_audio,json=performanceAudio,proto3" json:"performance_audio,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) Reset() {
-	*x = LocalAppSpeechSynthesizeJobSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[149]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LocalAppSpeechSynthesizeJobSpec) ProtoMessage() {}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[149]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LocalAppSpeechSynthesizeJobSpec.ProtoReflect.Descriptor instead.
-func (*LocalAppSpeechSynthesizeJobSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{149}
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) GetText() string {
-	if x != nil {
-		return x.Text
-	}
-	return ""
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) GetLanguage() string {
-	if x != nil {
-		return x.Language
-	}
-	return ""
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) GetAudioFormat() string {
-	if x != nil {
-		return x.AudioFormat
-	}
-	return ""
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) GetSampleRateHz() int32 {
-	if x != nil && x.SampleRateHz != nil {
-		return *x.SampleRateHz
-	}
-	return 0
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) GetSpeed() float32 {
-	if x != nil && x.Speed != nil {
-		return *x.Speed
-	}
-	return 0
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) GetPitch() float32 {
-	if x != nil && x.Pitch != nil {
-		return *x.Pitch
-	}
-	return 0
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) GetVolume() float32 {
-	if x != nil && x.Volume != nil {
-		return *x.Volume
-	}
-	return 0
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) GetEmotion() string {
-	if x != nil {
-		return x.Emotion
-	}
-	return ""
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) GetVoiceRef() *VoiceReference {
-	if x != nil {
-		return x.VoiceRef
-	}
-	return nil
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) GetTimingMode() SpeechTimingMode {
-	if x != nil {
-		return x.TimingMode
-	}
-	return SpeechTimingMode_SPEECH_TIMING_MODE_UNSPECIFIED
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) GetVoiceRenderHints() *VoiceRenderHints {
-	if x != nil {
-		return x.VoiceRenderHints
-	}
-	return nil
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) GetIdentityAudio() *SpeechAudioReference {
-	if x != nil {
-		return x.IdentityAudio
-	}
-	return nil
-}
-
-func (x *LocalAppSpeechSynthesizeJobSpec) GetPerformanceAudio() *SpeechPerformanceReference {
-	if x != nil {
-		return x.PerformanceAudio
-	}
-	return nil
-}
-
-type LocalAppSpeechTranscribeJobSpec struct {
-	state          protoimpl.MessageState          `protogen:"open.v1"`
-	MimeType       string                          `protobuf:"bytes,1,opt,name=mime_type,json=mimeType,proto3" json:"mime_type,omitempty"`
-	Language       string                          `protobuf:"bytes,2,opt,name=language,proto3" json:"language,omitempty"`
-	Timestamps     *bool                           `protobuf:"varint,3,opt,name=timestamps,proto3,oneof" json:"timestamps,omitempty"`
-	Diarization    *bool                           `protobuf:"varint,4,opt,name=diarization,proto3,oneof" json:"diarization,omitempty"`
-	SpeakerCount   *int32                          `protobuf:"varint,5,opt,name=speaker_count,json=speakerCount,proto3,oneof" json:"speaker_count,omitempty"`
-	Prompt         string                          `protobuf:"bytes,6,opt,name=prompt,proto3" json:"prompt,omitempty"`
-	AudioSource    *SpeechTranscriptionAudioSource `protobuf:"bytes,7,opt,name=audio_source,json=audioSource,proto3" json:"audio_source,omitempty"`
-	ResponseFormat string                          `protobuf:"bytes,8,opt,name=response_format,json=responseFormat,proto3" json:"response_format,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *LocalAppSpeechTranscribeJobSpec) Reset() {
-	*x = LocalAppSpeechTranscribeJobSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[150]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LocalAppSpeechTranscribeJobSpec) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LocalAppSpeechTranscribeJobSpec) ProtoMessage() {}
-
-func (x *LocalAppSpeechTranscribeJobSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[150]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LocalAppSpeechTranscribeJobSpec.ProtoReflect.Descriptor instead.
-func (*LocalAppSpeechTranscribeJobSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{150}
-}
-
-func (x *LocalAppSpeechTranscribeJobSpec) GetMimeType() string {
-	if x != nil {
-		return x.MimeType
-	}
-	return ""
-}
-
-func (x *LocalAppSpeechTranscribeJobSpec) GetLanguage() string {
-	if x != nil {
-		return x.Language
-	}
-	return ""
-}
-
-func (x *LocalAppSpeechTranscribeJobSpec) GetTimestamps() bool {
-	if x != nil && x.Timestamps != nil {
-		return *x.Timestamps
-	}
-	return false
-}
-
-func (x *LocalAppSpeechTranscribeJobSpec) GetDiarization() bool {
-	if x != nil && x.Diarization != nil {
-		return *x.Diarization
-	}
-	return false
-}
-
-func (x *LocalAppSpeechTranscribeJobSpec) GetSpeakerCount() int32 {
-	if x != nil && x.SpeakerCount != nil {
-		return *x.SpeakerCount
-	}
-	return 0
-}
-
-func (x *LocalAppSpeechTranscribeJobSpec) GetPrompt() string {
-	if x != nil {
-		return x.Prompt
-	}
-	return ""
-}
-
-func (x *LocalAppSpeechTranscribeJobSpec) GetAudioSource() *SpeechTranscriptionAudioSource {
-	if x != nil {
-		return x.AudioSource
-	}
-	return nil
-}
-
-func (x *LocalAppSpeechTranscribeJobSpec) GetResponseFormat() string {
-	if x != nil {
-		return x.ResponseFormat
-	}
-	return ""
-}
-
-// Voice creation specs omit target_model_id: Runtime resolves the exact
-// execution target from the App owner's committed AIConfig intent.
-type LocalAppVoiceCreateJobSpec struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Source:
-	//
-	//	*LocalAppVoiceCreateJobSpec_ReferenceAudio
-	//	*LocalAppVoiceCreateJobSpec_TextDescription
-	Source        isLocalAppVoiceCreateJobSpec_Source `protobuf_oneof:"source"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *LocalAppVoiceCreateJobSpec) Reset() {
-	*x = LocalAppVoiceCreateJobSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[151]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LocalAppVoiceCreateJobSpec) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LocalAppVoiceCreateJobSpec) ProtoMessage() {}
-
-func (x *LocalAppVoiceCreateJobSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[151]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LocalAppVoiceCreateJobSpec.ProtoReflect.Descriptor instead.
-func (*LocalAppVoiceCreateJobSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{151}
-}
-
-func (x *LocalAppVoiceCreateJobSpec) GetSource() isLocalAppVoiceCreateJobSpec_Source {
-	if x != nil {
-		return x.Source
-	}
-	return nil
-}
-
-func (x *LocalAppVoiceCreateJobSpec) GetReferenceAudio() *VoiceV2VInput {
-	if x != nil {
-		if x, ok := x.Source.(*LocalAppVoiceCreateJobSpec_ReferenceAudio); ok {
-			return x.ReferenceAudio
-		}
-	}
-	return nil
-}
-
-func (x *LocalAppVoiceCreateJobSpec) GetTextDescription() *VoiceT2VInput {
-	if x != nil {
-		if x, ok := x.Source.(*LocalAppVoiceCreateJobSpec_TextDescription); ok {
-			return x.TextDescription
-		}
-	}
-	return nil
-}
-
-type isLocalAppVoiceCreateJobSpec_Source interface {
-	isLocalAppVoiceCreateJobSpec_Source()
-}
-
-type LocalAppVoiceCreateJobSpec_ReferenceAudio struct {
-	ReferenceAudio *VoiceV2VInput `protobuf:"bytes,1,opt,name=reference_audio,json=referenceAudio,proto3,oneof"`
-}
-
-type LocalAppVoiceCreateJobSpec_TextDescription struct {
-	TextDescription *VoiceT2VInput `protobuf:"bytes,2,opt,name=text_description,json=textDescription,proto3,oneof"`
-}
-
-func (*LocalAppVoiceCreateJobSpec_ReferenceAudio) isLocalAppVoiceCreateJobSpec_Source() {}
-
-func (*LocalAppVoiceCreateJobSpec_TextDescription) isLocalAppVoiceCreateJobSpec_Source() {}
-
-type LocalAppMusicGenerateJobSpec struct {
-	state  protoimpl.MessageState `protogen:"open.v1"`
-	Prompt string                 `protobuf:"bytes,1,opt,name=prompt,proto3" json:"prompt,omitempty"`
-	Lyrics string                 `protobuf:"bytes,2,opt,name=lyrics,proto3" json:"lyrics,omitempty"`
-	// Generation budget, not a guaranteed output length. Zero uses Runtime defaults.
-	DurationSeconds      uint32                 `protobuf:"varint,3,opt,name=duration_seconds,json=durationSeconds,proto3" json:"duration_seconds,omitempty"`
-	Instrumental         bool                   `protobuf:"varint,4,opt,name=instrumental,proto3" json:"instrumental,omitempty"`
-	Seed                 *uint32                `protobuf:"varint,5,opt,name=seed,proto3,oneof" json:"seed,omitempty"`
-	Score                *MusicScoreReference   `protobuf:"bytes,6,opt,name=score,proto3" json:"score,omitempty"`
-	ScoreConditioning    MusicScoreConditioning `protobuf:"varint,7,opt,name=score_conditioning,json=scoreConditioning,proto3,enum=nimi.runtime.v1.MusicScoreConditioning" json:"score_conditioning,omitempty"`
-	ReturnGeneratedScore bool                   `protobuf:"varint,8,opt,name=return_generated_score,json=returnGeneratedScore,proto3" json:"return_generated_score,omitempty"`
-	AudioReference       *MusicAudioInput       `protobuf:"bytes,9,opt,name=audio_reference,json=audioReference,proto3" json:"audio_reference,omitempty"`
-	VideoReference       *MusicVideoReference   `protobuf:"bytes,10,opt,name=video_reference,json=videoReference,proto3" json:"video_reference,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
-}
-
-func (x *LocalAppMusicGenerateJobSpec) Reset() {
-	*x = LocalAppMusicGenerateJobSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[152]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LocalAppMusicGenerateJobSpec) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LocalAppMusicGenerateJobSpec) ProtoMessage() {}
-
-func (x *LocalAppMusicGenerateJobSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[152]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LocalAppMusicGenerateJobSpec.ProtoReflect.Descriptor instead.
-func (*LocalAppMusicGenerateJobSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{152}
-}
-
-func (x *LocalAppMusicGenerateJobSpec) GetPrompt() string {
-	if x != nil {
-		return x.Prompt
-	}
-	return ""
-}
-
-func (x *LocalAppMusicGenerateJobSpec) GetLyrics() string {
-	if x != nil {
-		return x.Lyrics
-	}
-	return ""
-}
-
-func (x *LocalAppMusicGenerateJobSpec) GetDurationSeconds() uint32 {
-	if x != nil {
-		return x.DurationSeconds
-	}
-	return 0
-}
-
-func (x *LocalAppMusicGenerateJobSpec) GetInstrumental() bool {
-	if x != nil {
-		return x.Instrumental
-	}
-	return false
-}
-
-func (x *LocalAppMusicGenerateJobSpec) GetSeed() uint32 {
-	if x != nil && x.Seed != nil {
-		return *x.Seed
-	}
-	return 0
-}
-
-func (x *LocalAppMusicGenerateJobSpec) GetScore() *MusicScoreReference {
-	if x != nil {
-		return x.Score
-	}
-	return nil
-}
-
-func (x *LocalAppMusicGenerateJobSpec) GetScoreConditioning() MusicScoreConditioning {
-	if x != nil {
-		return x.ScoreConditioning
-	}
-	return MusicScoreConditioning_MUSIC_SCORE_CONDITIONING_UNSPECIFIED
-}
-
-func (x *LocalAppMusicGenerateJobSpec) GetReturnGeneratedScore() bool {
-	if x != nil {
-		return x.ReturnGeneratedScore
-	}
-	return false
-}
-
-func (x *LocalAppMusicGenerateJobSpec) GetAudioReference() *MusicAudioInput {
-	if x != nil {
-		return x.AudioReference
-	}
-	return nil
-}
-
-func (x *LocalAppMusicGenerateJobSpec) GetVideoReference() *MusicVideoReference {
-	if x != nil {
-		return x.VideoReference
-	}
-	return nil
-}
-
-// Text or an owned image with explicit projection. Provider upload and asset retrieval
-// remain Runtime-owned; the result is a portable world archive artifact.
-type LocalAppWorldGenerateJobSpec struct {
-	state         protoimpl.MessageState        `protogen:"open.v1"`
-	Prompt        string                        `protobuf:"bytes,1,opt,name=prompt,proto3" json:"prompt,omitempty"`
-	DisplayName   string                        `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	Image         *WorldGenerateOwnedImageInput `protobuf:"bytes,3,opt,name=image,proto3" json:"image,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *LocalAppWorldGenerateJobSpec) Reset() {
-	*x = LocalAppWorldGenerateJobSpec{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[153]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LocalAppWorldGenerateJobSpec) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LocalAppWorldGenerateJobSpec) ProtoMessage() {}
-
-func (x *LocalAppWorldGenerateJobSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[153]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LocalAppWorldGenerateJobSpec.ProtoReflect.Descriptor instead.
-func (*LocalAppWorldGenerateJobSpec) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{153}
-}
-
-func (x *LocalAppWorldGenerateJobSpec) GetPrompt() string {
-	if x != nil {
-		return x.Prompt
-	}
-	return ""
-}
-
-func (x *LocalAppWorldGenerateJobSpec) GetDisplayName() string {
-	if x != nil {
-		return x.DisplayName
-	}
-	return ""
-}
-
-func (x *LocalAppWorldGenerateJobSpec) GetImage() *WorldGenerateOwnedImageInput {
-	if x != nil {
-		return x.Image
-	}
-	return nil
-}
-
 type SubmitLocalAppScenarioJobRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Spec:
@@ -14224,31 +11825,25 @@ type SubmitLocalAppScenarioJobRequest struct {
 	//	*SubmitLocalAppScenarioJobRequest_ImageUpscale
 	//	*SubmitLocalAppScenarioJobRequest_VideoUpscale
 	//	*SubmitLocalAppScenarioJobRequest_SoundEffectGenerate
-	//	*SubmitLocalAppScenarioJobRequest_LocalSpeechTranscribe
 	//	*SubmitLocalAppScenarioJobRequest_DocumentLayout
 	//	*SubmitLocalAppScenarioJobRequest_DocumentOcr
 	//	*SubmitLocalAppScenarioJobRequest_VisionHandLandmarks
 	//	*SubmitLocalAppScenarioJobRequest_ImageNormalMap
 	Spec isSubmitLocalAppScenarioJobRequest_Spec `protobuf_oneof:"spec"`
-	// Withdrawn Job control: absent/0 only; every nonzero value is rejected
-	// before route/capture/dispatch. Never controls a technical call budget.
-	//
-	// Deprecated: Marked as deprecated in runtime/v1/ai.proto.
-	TimeoutMs int32 `protobuf:"varint,9,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
 	// Optional owner-scoped action identity for every supported ASYNC_JOB.
 	// Different complete input conflicts; pure identity lookup never executes.
 	// This field alone does not extend result retention.
-	ClientSubmissionId string `protobuf:"bytes,16,opt,name=client_submission_id,json=clientSubmissionId,proto3" json:"client_submission_id,omitempty"`
+	ClientSubmissionId string `protobuf:"bytes,23,opt,name=client_submission_id,json=clientSubmissionId,proto3" json:"client_submission_id,omitempty"`
 	// Optional App-owned AIConfig record reference ("main" or 32-hex ref).
 	// Omission uses the App's Default AIConfig record.
-	ConfigRef     string `protobuf:"bytes,22,opt,name=config_ref,json=configRef,proto3" json:"config_ref,omitempty"`
+	ConfigRef     string `protobuf:"bytes,24,opt,name=config_ref,json=configRef,proto3" json:"config_ref,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SubmitLocalAppScenarioJobRequest) Reset() {
 	*x = SubmitLocalAppScenarioJobRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[154]
+	mi := &file_runtime_v1_ai_proto_msgTypes[132]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14260,7 +11855,7 @@ func (x *SubmitLocalAppScenarioJobRequest) String() string {
 func (*SubmitLocalAppScenarioJobRequest) ProtoMessage() {}
 
 func (x *SubmitLocalAppScenarioJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[154]
+	mi := &file_runtime_v1_ai_proto_msgTypes[132]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14273,7 +11868,7 @@ func (x *SubmitLocalAppScenarioJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitLocalAppScenarioJobRequest.ProtoReflect.Descriptor instead.
 func (*SubmitLocalAppScenarioJobRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{154}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{132}
 }
 
 func (x *SubmitLocalAppScenarioJobRequest) GetSpec() isSubmitLocalAppScenarioJobRequest_Spec {
@@ -14283,7 +11878,7 @@ func (x *SubmitLocalAppScenarioJobRequest) GetSpec() isSubmitLocalAppScenarioJob
 	return nil
 }
 
-func (x *SubmitLocalAppScenarioJobRequest) GetImageGenerate() *LocalAppImageGenerateScenarioSpec {
+func (x *SubmitLocalAppScenarioJobRequest) GetImageGenerate() *ImageGenerateScenarioSpec {
 	if x != nil {
 		if x, ok := x.Spec.(*SubmitLocalAppScenarioJobRequest_ImageGenerate); ok {
 			return x.ImageGenerate
@@ -14292,7 +11887,7 @@ func (x *SubmitLocalAppScenarioJobRequest) GetImageGenerate() *LocalAppImageGene
 	return nil
 }
 
-func (x *SubmitLocalAppScenarioJobRequest) GetVideoGenerate() *LocalAppVideoGenerateJobSpec {
+func (x *SubmitLocalAppScenarioJobRequest) GetVideoGenerate() *VideoGenerateScenarioSpec {
 	if x != nil {
 		if x, ok := x.Spec.(*SubmitLocalAppScenarioJobRequest_VideoGenerate); ok {
 			return x.VideoGenerate
@@ -14301,7 +11896,7 @@ func (x *SubmitLocalAppScenarioJobRequest) GetVideoGenerate() *LocalAppVideoGene
 	return nil
 }
 
-func (x *SubmitLocalAppScenarioJobRequest) GetSpeechSynthesize() *LocalAppSpeechSynthesizeJobSpec {
+func (x *SubmitLocalAppScenarioJobRequest) GetSpeechSynthesize() *SpeechSynthesizeScenarioSpec {
 	if x != nil {
 		if x, ok := x.Spec.(*SubmitLocalAppScenarioJobRequest_SpeechSynthesize); ok {
 			return x.SpeechSynthesize
@@ -14310,7 +11905,7 @@ func (x *SubmitLocalAppScenarioJobRequest) GetSpeechSynthesize() *LocalAppSpeech
 	return nil
 }
 
-func (x *SubmitLocalAppScenarioJobRequest) GetSpeechTranscribe() *LocalAppSpeechTranscribeJobSpec {
+func (x *SubmitLocalAppScenarioJobRequest) GetSpeechTranscribe() *SpeechTranscribeScenarioSpec {
 	if x != nil {
 		if x, ok := x.Spec.(*SubmitLocalAppScenarioJobRequest_SpeechTranscribe); ok {
 			return x.SpeechTranscribe
@@ -14319,7 +11914,7 @@ func (x *SubmitLocalAppScenarioJobRequest) GetSpeechTranscribe() *LocalAppSpeech
 	return nil
 }
 
-func (x *SubmitLocalAppScenarioJobRequest) GetVoiceCreate() *LocalAppVoiceCreateJobSpec {
+func (x *SubmitLocalAppScenarioJobRequest) GetVoiceCreate() *VoiceCreateScenarioSpec {
 	if x != nil {
 		if x, ok := x.Spec.(*SubmitLocalAppScenarioJobRequest_VoiceCreate); ok {
 			return x.VoiceCreate
@@ -14328,7 +11923,7 @@ func (x *SubmitLocalAppScenarioJobRequest) GetVoiceCreate() *LocalAppVoiceCreate
 	return nil
 }
 
-func (x *SubmitLocalAppScenarioJobRequest) GetMusicGenerate() *LocalAppMusicGenerateJobSpec {
+func (x *SubmitLocalAppScenarioJobRequest) GetMusicGenerate() *MusicGenerateScenarioSpec {
 	if x != nil {
 		if x, ok := x.Spec.(*SubmitLocalAppScenarioJobRequest_MusicGenerate); ok {
 			return x.MusicGenerate
@@ -14337,7 +11932,7 @@ func (x *SubmitLocalAppScenarioJobRequest) GetMusicGenerate() *LocalAppMusicGene
 	return nil
 }
 
-func (x *SubmitLocalAppScenarioJobRequest) GetWorldGenerate() *LocalAppWorldGenerateJobSpec {
+func (x *SubmitLocalAppScenarioJobRequest) GetWorldGenerate() *WorldGenerateScenarioSpec {
 	if x != nil {
 		if x, ok := x.Spec.(*SubmitLocalAppScenarioJobRequest_WorldGenerate); ok {
 			return x.WorldGenerate
@@ -14445,15 +12040,6 @@ func (x *SubmitLocalAppScenarioJobRequest) GetSoundEffectGenerate() *SoundEffect
 	return nil
 }
 
-func (x *SubmitLocalAppScenarioJobRequest) GetLocalSpeechTranscribe() *LocalAppSpeechTranscribeJobSpec {
-	if x != nil {
-		if x, ok := x.Spec.(*SubmitLocalAppScenarioJobRequest_LocalSpeechTranscribe); ok {
-			return x.LocalSpeechTranscribe
-		}
-	}
-	return nil
-}
-
 func (x *SubmitLocalAppScenarioJobRequest) GetDocumentLayout() *DocumentLayoutScenarioSpec {
 	if x != nil {
 		if x, ok := x.Spec.(*SubmitLocalAppScenarioJobRequest_DocumentLayout); ok {
@@ -14490,14 +12076,6 @@ func (x *SubmitLocalAppScenarioJobRequest) GetImageNormalMap() *NormalMapScenari
 	return nil
 }
 
-// Deprecated: Marked as deprecated in runtime/v1/ai.proto.
-func (x *SubmitLocalAppScenarioJobRequest) GetTimeoutMs() int32 {
-	if x != nil {
-		return x.TimeoutMs
-	}
-	return 0
-}
-
 func (x *SubmitLocalAppScenarioJobRequest) GetClientSubmissionId() string {
 	if x != nil {
 		return x.ClientSubmissionId
@@ -14517,96 +12095,91 @@ type isSubmitLocalAppScenarioJobRequest_Spec interface {
 }
 
 type SubmitLocalAppScenarioJobRequest_ImageGenerate struct {
-	ImageGenerate *LocalAppImageGenerateScenarioSpec `protobuf:"bytes,1,opt,name=image_generate,json=imageGenerate,proto3,oneof"`
+	ImageGenerate *ImageGenerateScenarioSpec `protobuf:"bytes,1,opt,name=image_generate,json=imageGenerate,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_VideoGenerate struct {
-	VideoGenerate *LocalAppVideoGenerateJobSpec `protobuf:"bytes,2,opt,name=video_generate,json=videoGenerate,proto3,oneof"`
+	VideoGenerate *VideoGenerateScenarioSpec `protobuf:"bytes,2,opt,name=video_generate,json=videoGenerate,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_SpeechSynthesize struct {
-	SpeechSynthesize *LocalAppSpeechSynthesizeJobSpec `protobuf:"bytes,3,opt,name=speech_synthesize,json=speechSynthesize,proto3,oneof"`
+	SpeechSynthesize *SpeechSynthesizeScenarioSpec `protobuf:"bytes,3,opt,name=speech_synthesize,json=speechSynthesize,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_SpeechTranscribe struct {
-	SpeechTranscribe *LocalAppSpeechTranscribeJobSpec `protobuf:"bytes,4,opt,name=speech_transcribe,json=speechTranscribe,proto3,oneof"`
+	SpeechTranscribe *SpeechTranscribeScenarioSpec `protobuf:"bytes,4,opt,name=speech_transcribe,json=speechTranscribe,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_VoiceCreate struct {
-	VoiceCreate *LocalAppVoiceCreateJobSpec `protobuf:"bytes,7,opt,name=voice_create,json=voiceCreate,proto3,oneof"`
+	VoiceCreate *VoiceCreateScenarioSpec `protobuf:"bytes,5,opt,name=voice_create,json=voiceCreate,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_MusicGenerate struct {
-	MusicGenerate *LocalAppMusicGenerateJobSpec `protobuf:"bytes,8,opt,name=music_generate,json=musicGenerate,proto3,oneof"`
+	MusicGenerate *MusicGenerateScenarioSpec `protobuf:"bytes,6,opt,name=music_generate,json=musicGenerate,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_WorldGenerate struct {
-	WorldGenerate *LocalAppWorldGenerateJobSpec `protobuf:"bytes,10,opt,name=world_generate,json=worldGenerate,proto3,oneof"`
+	WorldGenerate *WorldGenerateScenarioSpec `protobuf:"bytes,7,opt,name=world_generate,json=worldGenerate,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_VisionLocate struct {
-	VisionLocate *VisionLocateScenarioSpec `protobuf:"bytes,11,opt,name=vision_locate,json=visionLocate,proto3,oneof"`
+	VisionLocate *VisionLocateScenarioSpec `protobuf:"bytes,8,opt,name=vision_locate,json=visionLocate,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_ImageFaceSwap struct {
-	ImageFaceSwap *ImageFaceSwapScenarioSpec `protobuf:"bytes,12,opt,name=image_face_swap,json=imageFaceSwap,proto3,oneof"`
+	ImageFaceSwap *ImageFaceSwapScenarioSpec `protobuf:"bytes,9,opt,name=image_face_swap,json=imageFaceSwap,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_VideoFaceSwap struct {
-	VideoFaceSwap *VideoFaceSwapScenarioSpec `protobuf:"bytes,13,opt,name=video_face_swap,json=videoFaceSwap,proto3,oneof"`
+	VideoFaceSwap *VideoFaceSwapScenarioSpec `protobuf:"bytes,10,opt,name=video_face_swap,json=videoFaceSwap,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_AudioSeparate struct {
-	AudioSeparate *AudioSeparateScenarioSpec `protobuf:"bytes,14,opt,name=audio_separate,json=audioSeparate,proto3,oneof"`
+	AudioSeparate *AudioSeparateScenarioSpec `protobuf:"bytes,11,opt,name=audio_separate,json=audioSeparate,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_TextAnnotate struct {
-	TextAnnotate *TextAnnotateScenarioSpec `protobuf:"bytes,15,opt,name=text_annotate,json=textAnnotate,proto3,oneof"`
+	TextAnnotate *TextAnnotateScenarioSpec `protobuf:"bytes,12,opt,name=text_annotate,json=textAnnotate,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_MusicTranscribe struct {
-	MusicTranscribe *MusicTranscribeScenarioSpec `protobuf:"bytes,17,opt,name=music_transcribe,json=musicTranscribe,proto3,oneof"`
+	MusicTranscribe *MusicTranscribeScenarioSpec `protobuf:"bytes,13,opt,name=music_transcribe,json=musicTranscribe,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_AudioVoiceConvert struct {
-	AudioVoiceConvert *AudioVoiceConvertScenarioSpec `protobuf:"bytes,18,opt,name=audio_voice_convert,json=audioVoiceConvert,proto3,oneof"`
+	AudioVoiceConvert *AudioVoiceConvertScenarioSpec `protobuf:"bytes,14,opt,name=audio_voice_convert,json=audioVoiceConvert,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_AudioSpeakerEmbed struct {
-	AudioSpeakerEmbed *AudioSpeakerEmbedScenarioSpec `protobuf:"bytes,19,opt,name=audio_speaker_embed,json=audioSpeakerEmbed,proto3,oneof"`
+	AudioSpeakerEmbed *AudioSpeakerEmbedScenarioSpec `protobuf:"bytes,15,opt,name=audio_speaker_embed,json=audioSpeakerEmbed,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_ImageUpscale struct {
-	ImageUpscale *MediaUpscaleScenarioSpec `protobuf:"bytes,20,opt,name=image_upscale,json=imageUpscale,proto3,oneof"`
+	ImageUpscale *MediaUpscaleScenarioSpec `protobuf:"bytes,16,opt,name=image_upscale,json=imageUpscale,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_VideoUpscale struct {
-	VideoUpscale *MediaUpscaleScenarioSpec `protobuf:"bytes,21,opt,name=video_upscale,json=videoUpscale,proto3,oneof"`
+	VideoUpscale *MediaUpscaleScenarioSpec `protobuf:"bytes,17,opt,name=video_upscale,json=videoUpscale,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_SoundEffectGenerate struct {
-	SoundEffectGenerate *SoundEffectGenerateScenarioSpec `protobuf:"bytes,23,opt,name=sound_effect_generate,json=soundEffectGenerate,proto3,oneof"`
-}
-
-type SubmitLocalAppScenarioJobRequest_LocalSpeechTranscribe struct {
-	// A distinct oneof keeps older servers from treating local-only audio as an ordinary submission.
-	LocalSpeechTranscribe *LocalAppSpeechTranscribeJobSpec `protobuf:"bytes,24,opt,name=local_speech_transcribe,json=localSpeechTranscribe,proto3,oneof"`
+	SoundEffectGenerate *SoundEffectGenerateScenarioSpec `protobuf:"bytes,18,opt,name=sound_effect_generate,json=soundEffectGenerate,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_DocumentLayout struct {
-	DocumentLayout *DocumentLayoutScenarioSpec `protobuf:"bytes,25,opt,name=document_layout,json=documentLayout,proto3,oneof"`
+	DocumentLayout *DocumentLayoutScenarioSpec `protobuf:"bytes,19,opt,name=document_layout,json=documentLayout,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_DocumentOcr struct {
-	DocumentOcr *DocumentOcrScenarioSpec `protobuf:"bytes,26,opt,name=document_ocr,json=documentOcr,proto3,oneof"`
+	DocumentOcr *DocumentOcrScenarioSpec `protobuf:"bytes,20,opt,name=document_ocr,json=documentOcr,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_VisionHandLandmarks struct {
-	VisionHandLandmarks *HandLandmarksScenarioSpec `protobuf:"bytes,27,opt,name=vision_hand_landmarks,json=visionHandLandmarks,proto3,oneof"`
+	VisionHandLandmarks *HandLandmarksScenarioSpec `protobuf:"bytes,21,opt,name=vision_hand_landmarks,json=visionHandLandmarks,proto3,oneof"`
 }
 
 type SubmitLocalAppScenarioJobRequest_ImageNormalMap struct {
-	ImageNormalMap *NormalMapScenarioSpec `protobuf:"bytes,28,opt,name=image_normal_map,json=imageNormalMap,proto3,oneof"`
+	ImageNormalMap *NormalMapScenarioSpec `protobuf:"bytes,22,opt,name=image_normal_map,json=imageNormalMap,proto3,oneof"`
 }
 
 func (*SubmitLocalAppScenarioJobRequest_ImageGenerate) isSubmitLocalAppScenarioJobRequest_Spec() {}
@@ -14648,9 +12221,6 @@ func (*SubmitLocalAppScenarioJobRequest_VideoUpscale) isSubmitLocalAppScenarioJo
 func (*SubmitLocalAppScenarioJobRequest_SoundEffectGenerate) isSubmitLocalAppScenarioJobRequest_Spec() {
 }
 
-func (*SubmitLocalAppScenarioJobRequest_LocalSpeechTranscribe) isSubmitLocalAppScenarioJobRequest_Spec() {
-}
-
 func (*SubmitLocalAppScenarioJobRequest_DocumentLayout) isSubmitLocalAppScenarioJobRequest_Spec() {}
 
 func (*SubmitLocalAppScenarioJobRequest_DocumentOcr) isSubmitLocalAppScenarioJobRequest_Spec() {}
@@ -14677,38 +12247,35 @@ type LocalAppScenarioJob struct {
 	TraceId             string                      `protobuf:"bytes,10,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	CreatedAt           *timestamppb.Timestamp      `protobuf:"bytes,11,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt           *timestamppb.Timestamp      `protobuf:"bytes,12,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	// Bounded immutable speech-transcription result captured at Job completion.
-	// Empty for every non-transcription Job and never reconstructed by reading
-	// an artifact body.
-	TranscriptionText string `protobuf:"bytes,13,opt,name=transcription_text,json=transcriptionText,proto3" json:"transcription_text,omitempty"`
 	// Set only with reason_code AI_EXECUTION_INTERRUPTED and status FAILED.
-	Interruption *ExecutionInterruption `protobuf:"bytes,14,opt,name=interruption,proto3" json:"interruption,omitempty"`
+	Interruption *ExecutionInterruption `protobuf:"bytes,13,opt,name=interruption,proto3" json:"interruption,omitempty"`
 	// Present only for a completed VIDEO_FACE_SWAP Job.
-	VideoFaceSwapSummary *VideoFaceSwapSummary `protobuf:"bytes,15,opt,name=video_face_swap_summary,json=videoFaceSwapSummary,proto3" json:"video_face_swap_summary,omitempty"`
+	VideoFaceSwapSummary *VideoFaceSwapSummary `protobuf:"bytes,14,opt,name=video_face_swap_summary,json=videoFaceSwapSummary,proto3" json:"video_face_swap_summary,omitempty"`
 	// Present only when a completed speech Job captured this typed result.
-	Transcription *SpeechTranscript `protobuf:"bytes,16,opt,name=transcription,proto3" json:"transcription,omitempty"`
+	Transcription *SpeechTranscript `protobuf:"bytes,15,opt,name=transcription,proto3" json:"transcription,omitempty"`
 	// Present only with both committed artifacts of a completed AUDIO_SEPARATE Job.
-	AudioSeparation *AudioSeparation `protobuf:"bytes,17,opt,name=audio_separation,json=audioSeparation,proto3" json:"audio_separation,omitempty"`
+	AudioSeparation *AudioSeparation `protobuf:"bytes,16,opt,name=audio_separation,json=audioSeparation,proto3" json:"audio_separation,omitempty"`
 	// Present only for a completed TEXT_ANNOTATE Job.
-	TextAnnotation *TextAnnotationResult `protobuf:"bytes,18,opt,name=text_annotation,json=textAnnotation,proto3" json:"text_annotation,omitempty"`
+	TextAnnotation *TextAnnotationResult `protobuf:"bytes,17,opt,name=text_annotation,json=textAnnotation,proto3" json:"text_annotation,omitempty"`
 	// Present only for a terminal protected music Job with recovery identity.
-	RecoveryExpiresAt  *timestamppb.Timestamp `protobuf:"bytes,19,opt,name=recovery_expires_at,json=recoveryExpiresAt,proto3" json:"recovery_expires_at,omitempty"`
-	MusicGeneration    *MusicGeneration       `protobuf:"bytes,20,opt,name=music_generation,json=musicGeneration,proto3" json:"music_generation,omitempty"`
-	MusicTranscription *MusicTranscription    `protobuf:"bytes,21,opt,name=music_transcription,json=musicTranscription,proto3" json:"music_transcription,omitempty"`
+	RecoveryExpiresAt  *timestamppb.Timestamp `protobuf:"bytes,18,opt,name=recovery_expires_at,json=recoveryExpiresAt,proto3" json:"recovery_expires_at,omitempty"`
+	MusicGeneration    *MusicGeneration       `protobuf:"bytes,19,opt,name=music_generation,json=musicGeneration,proto3" json:"music_generation,omitempty"`
+	MusicTranscription *MusicTranscription    `protobuf:"bytes,20,opt,name=music_transcription,json=musicTranscription,proto3" json:"music_transcription,omitempty"`
 	// Present only for a completed AUDIO_VOICE_CONVERT Job.
-	VoiceConversion   *VoiceConversion             `protobuf:"bytes,22,opt,name=voice_conversion,json=voiceConversion,proto3" json:"voice_conversion,omitempty"`
-	SubmissionOutcome ScenarioJobSubmissionOutcome `protobuf:"varint,23,opt,name=submission_outcome,json=submissionOutcome,proto3,enum=nimi.runtime.v1.ScenarioJobSubmissionOutcome" json:"submission_outcome,omitempty"`
-	StopOutcome       ScenarioJobStopOutcome       `protobuf:"varint,24,opt,name=stop_outcome,json=stopOutcome,proto3,enum=nimi.runtime.v1.ScenarioJobStopOutcome" json:"stop_outcome,omitempty"`
+	VoiceConversion   *VoiceConversion             `protobuf:"bytes,21,opt,name=voice_conversion,json=voiceConversion,proto3" json:"voice_conversion,omitempty"`
+	SubmissionOutcome ScenarioJobSubmissionOutcome `protobuf:"varint,22,opt,name=submission_outcome,json=submissionOutcome,proto3,enum=nimi.runtime.v1.ScenarioJobSubmissionOutcome" json:"submission_outcome,omitempty"`
+	StopOutcome       ScenarioJobStopOutcome       `protobuf:"varint,23,opt,name=stop_outcome,json=stopOutcome,proto3,enum=nimi.runtime.v1.ScenarioJobStopOutcome" json:"stop_outcome,omitempty"`
 	// Present only for a completed AUDIO_SPEAKER_EMBED Job.
-	SpeakerEmbedding *AudioSpeakerEmbedResult `protobuf:"bytes,25,opt,name=speaker_embedding,json=speakerEmbedding,proto3" json:"speaker_embedding,omitempty"`
-	HandLandmarks    *HandLandmarksResult     `protobuf:"bytes,26,opt,name=hand_landmarks,json=handLandmarks,proto3" json:"hand_landmarks,omitempty"`
+	SpeakerEmbedding *AudioSpeakerEmbedResult `protobuf:"bytes,24,opt,name=speaker_embedding,json=speakerEmbedding,proto3" json:"speaker_embedding,omitempty"`
+	HandLandmarks    *HandLandmarksResult     `protobuf:"bytes,25,opt,name=hand_landmarks,json=handLandmarks,proto3" json:"hand_landmarks,omitempty"`
+	Diagnostic       *ExecutionDiagnostic     `protobuf:"bytes,26,opt,name=diagnostic,proto3" json:"diagnostic,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
 
 func (x *LocalAppScenarioJob) Reset() {
 	*x = LocalAppScenarioJob{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[155]
+	mi := &file_runtime_v1_ai_proto_msgTypes[133]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14720,7 +12287,7 @@ func (x *LocalAppScenarioJob) String() string {
 func (*LocalAppScenarioJob) ProtoMessage() {}
 
 func (x *LocalAppScenarioJob) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[155]
+	mi := &file_runtime_v1_ai_proto_msgTypes[133]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14733,7 +12300,7 @@ func (x *LocalAppScenarioJob) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppScenarioJob.ProtoReflect.Descriptor instead.
 func (*LocalAppScenarioJob) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{155}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{133}
 }
 
 func (x *LocalAppScenarioJob) GetJobId() string {
@@ -14818,13 +12385,6 @@ func (x *LocalAppScenarioJob) GetUpdatedAt() *timestamppb.Timestamp {
 		return x.UpdatedAt
 	}
 	return nil
-}
-
-func (x *LocalAppScenarioJob) GetTranscriptionText() string {
-	if x != nil {
-		return x.TranscriptionText
-	}
-	return ""
 }
 
 func (x *LocalAppScenarioJob) GetInterruption() *ExecutionInterruption {
@@ -14918,23 +12478,30 @@ func (x *LocalAppScenarioJob) GetHandLandmarks() *HandLandmarksResult {
 	return nil
 }
 
+func (x *LocalAppScenarioJob) GetDiagnostic() *ExecutionDiagnostic {
+	if x != nil {
+		return x.Diagnostic
+	}
+	return nil
+}
+
 // Trimmed voice asset catalog projection. Provider, model, provider voice
 // ref, and owner identity fields are never projected.
 type LocalAppVoiceAsset struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	VoiceAssetId   string                 `protobuf:"bytes,1,opt,name=voice_asset_id,json=voiceAssetId,proto3" json:"voice_asset_id,omitempty"`
-	Status         VoiceAssetStatus       `protobuf:"varint,3,opt,name=status,proto3,enum=nimi.runtime.v1.VoiceAssetStatus" json:"status,omitempty"`
-	CreatedAt      *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	UpdatedAt      *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
-	ExpiresAt      *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
-	CreationSource VoiceCreationSource    `protobuf:"varint,7,opt,name=creation_source,json=creationSource,proto3,enum=nimi.runtime.v1.VoiceCreationSource" json:"creation_source,omitempty"`
+	Status         VoiceAssetStatus       `protobuf:"varint,2,opt,name=status,proto3,enum=nimi.runtime.v1.VoiceAssetStatus" json:"status,omitempty"`
+	CreatedAt      *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
+	UpdatedAt      *timestamppb.Timestamp `protobuf:"bytes,4,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
+	ExpiresAt      *timestamppb.Timestamp `protobuf:"bytes,5,opt,name=expires_at,json=expiresAt,proto3" json:"expires_at,omitempty"`
+	CreationSource VoiceCreationSource    `protobuf:"varint,6,opt,name=creation_source,json=creationSource,proto3,enum=nimi.runtime.v1.VoiceCreationSource" json:"creation_source,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
 
 func (x *LocalAppVoiceAsset) Reset() {
 	*x = LocalAppVoiceAsset{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[156]
+	mi := &file_runtime_v1_ai_proto_msgTypes[134]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -14946,7 +12513,7 @@ func (x *LocalAppVoiceAsset) String() string {
 func (*LocalAppVoiceAsset) ProtoMessage() {}
 
 func (x *LocalAppVoiceAsset) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[156]
+	mi := &file_runtime_v1_ai_proto_msgTypes[134]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -14959,7 +12526,7 @@ func (x *LocalAppVoiceAsset) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppVoiceAsset.ProtoReflect.Descriptor instead.
 func (*LocalAppVoiceAsset) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{156}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{134}
 }
 
 func (x *LocalAppVoiceAsset) GetVoiceAssetId() string {
@@ -15013,7 +12580,7 @@ type SubmitLocalAppScenarioJobResponse struct {
 
 func (x *SubmitLocalAppScenarioJobResponse) Reset() {
 	*x = SubmitLocalAppScenarioJobResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[157]
+	mi := &file_runtime_v1_ai_proto_msgTypes[135]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15025,7 +12592,7 @@ func (x *SubmitLocalAppScenarioJobResponse) String() string {
 func (*SubmitLocalAppScenarioJobResponse) ProtoMessage() {}
 
 func (x *SubmitLocalAppScenarioJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[157]
+	mi := &file_runtime_v1_ai_proto_msgTypes[135]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15038,7 +12605,7 @@ func (x *SubmitLocalAppScenarioJobResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SubmitLocalAppScenarioJobResponse.ProtoReflect.Descriptor instead.
 func (*SubmitLocalAppScenarioJobResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{157}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{135}
 }
 
 func (x *SubmitLocalAppScenarioJobResponse) GetJob() *LocalAppScenarioJob {
@@ -15059,7 +12626,7 @@ type GetLocalAppScenarioJobRequest struct {
 
 func (x *GetLocalAppScenarioJobRequest) Reset() {
 	*x = GetLocalAppScenarioJobRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[158]
+	mi := &file_runtime_v1_ai_proto_msgTypes[136]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15071,7 +12638,7 @@ func (x *GetLocalAppScenarioJobRequest) String() string {
 func (*GetLocalAppScenarioJobRequest) ProtoMessage() {}
 
 func (x *GetLocalAppScenarioJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[158]
+	mi := &file_runtime_v1_ai_proto_msgTypes[136]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15084,7 +12651,7 @@ func (x *GetLocalAppScenarioJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLocalAppScenarioJobRequest.ProtoReflect.Descriptor instead.
 func (*GetLocalAppScenarioJobRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{158}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{136}
 }
 
 func (x *GetLocalAppScenarioJobRequest) GetJobId() string {
@@ -15101,25 +12668,78 @@ func (x *GetLocalAppScenarioJobRequest) GetClientSubmissionId() string {
 	return ""
 }
 
+// Paired voice.create terminal success result for protected Local App callers.
+// Never exposes a provider-owned handle; both fields are populated together.
+type LocalAppVoiceCreateJobResult struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Asset          *LocalAppVoiceAsset    `protobuf:"bytes,1,opt,name=asset,proto3" json:"asset,omitempty"`
+	VoiceReference *VoiceReference        `protobuf:"bytes,2,opt,name=voice_reference,json=voiceReference,proto3" json:"voice_reference,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *LocalAppVoiceCreateJobResult) Reset() {
+	*x = LocalAppVoiceCreateJobResult{}
+	mi := &file_runtime_v1_ai_proto_msgTypes[137]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LocalAppVoiceCreateJobResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LocalAppVoiceCreateJobResult) ProtoMessage() {}
+
+func (x *LocalAppVoiceCreateJobResult) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_ai_proto_msgTypes[137]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LocalAppVoiceCreateJobResult.ProtoReflect.Descriptor instead.
+func (*LocalAppVoiceCreateJobResult) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{137}
+}
+
+func (x *LocalAppVoiceCreateJobResult) GetAsset() *LocalAppVoiceAsset {
+	if x != nil {
+		return x.Asset
+	}
+	return nil
+}
+
+func (x *LocalAppVoiceCreateJobResult) GetVoiceReference() *VoiceReference {
+	if x != nil {
+		return x.VoiceReference
+	}
+	return nil
+}
+
 type GetLocalAppScenarioJobResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Job   *LocalAppScenarioJob   `protobuf:"bytes,1,opt,name=job,proto3" json:"job,omitempty"`
-	// voice.create publishes its reusable result only after the Job completes.
-	// The protected Local App surface never projects a provider-owned handle.
-	Asset          *LocalAppVoiceAsset `protobuf:"bytes,2,opt,name=asset,proto3" json:"asset,omitempty"`
-	VoiceReference *VoiceReference     `protobuf:"bytes,3,opt,name=voice_reference,json=voiceReference,proto3" json:"voice_reference,omitempty"`
-	// Present only for a successfully completed VISION_LOCATE Job.
-	VisionLocate     *VisionLocateResult          `protobuf:"bytes,4,opt,name=vision_locate,json=visionLocate,proto3" json:"vision_locate,omitempty"`
-	ObservationIssue *ScenarioJobObservationIssue `protobuf:"bytes,5,opt,name=observation_issue,json=observationIssue,proto3" json:"observation_issue,omitempty"`
-	DocumentLayout   *DocumentLayoutResult        `protobuf:"bytes,6,opt,name=document_layout,json=documentLayout,proto3" json:"document_layout,omitempty"`
-	DocumentOcr      *DocumentOcrResult           `protobuf:"bytes,7,opt,name=document_ocr,json=documentOcr,proto3" json:"document_ocr,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state            protoimpl.MessageState       `protogen:"open.v1"`
+	Job              *LocalAppScenarioJob         `protobuf:"bytes,1,opt,name=job,proto3" json:"job,omitempty"`
+	ObservationIssue *ScenarioJobObservationIssue `protobuf:"bytes,2,opt,name=observation_issue,json=observationIssue,proto3" json:"observation_issue,omitempty"`
+	// Types that are valid to be assigned to Result:
+	//
+	//	*GetLocalAppScenarioJobResponse_VisionLocate
+	//	*GetLocalAppScenarioJobResponse_DocumentLayout
+	//	*GetLocalAppScenarioJobResponse_DocumentOcr
+	//	*GetLocalAppScenarioJobResponse_VoiceCreate
+	Result        isGetLocalAppScenarioJobResponse_Result `protobuf_oneof:"result"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetLocalAppScenarioJobResponse) Reset() {
 	*x = GetLocalAppScenarioJobResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[159]
+	mi := &file_runtime_v1_ai_proto_msgTypes[138]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15131,7 +12751,7 @@ func (x *GetLocalAppScenarioJobResponse) String() string {
 func (*GetLocalAppScenarioJobResponse) ProtoMessage() {}
 
 func (x *GetLocalAppScenarioJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[159]
+	mi := &file_runtime_v1_ai_proto_msgTypes[138]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15144,33 +12764,12 @@ func (x *GetLocalAppScenarioJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetLocalAppScenarioJobResponse.ProtoReflect.Descriptor instead.
 func (*GetLocalAppScenarioJobResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{159}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{138}
 }
 
 func (x *GetLocalAppScenarioJobResponse) GetJob() *LocalAppScenarioJob {
 	if x != nil {
 		return x.Job
-	}
-	return nil
-}
-
-func (x *GetLocalAppScenarioJobResponse) GetAsset() *LocalAppVoiceAsset {
-	if x != nil {
-		return x.Asset
-	}
-	return nil
-}
-
-func (x *GetLocalAppScenarioJobResponse) GetVoiceReference() *VoiceReference {
-	if x != nil {
-		return x.VoiceReference
-	}
-	return nil
-}
-
-func (x *GetLocalAppScenarioJobResponse) GetVisionLocate() *VisionLocateResult {
-	if x != nil {
-		return x.VisionLocate
 	}
 	return nil
 }
@@ -15182,19 +12781,77 @@ func (x *GetLocalAppScenarioJobResponse) GetObservationIssue() *ScenarioJobObser
 	return nil
 }
 
+func (x *GetLocalAppScenarioJobResponse) GetResult() isGetLocalAppScenarioJobResponse_Result {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+func (x *GetLocalAppScenarioJobResponse) GetVisionLocate() *VisionLocateResult {
+	if x != nil {
+		if x, ok := x.Result.(*GetLocalAppScenarioJobResponse_VisionLocate); ok {
+			return x.VisionLocate
+		}
+	}
+	return nil
+}
+
 func (x *GetLocalAppScenarioJobResponse) GetDocumentLayout() *DocumentLayoutResult {
 	if x != nil {
-		return x.DocumentLayout
+		if x, ok := x.Result.(*GetLocalAppScenarioJobResponse_DocumentLayout); ok {
+			return x.DocumentLayout
+		}
 	}
 	return nil
 }
 
 func (x *GetLocalAppScenarioJobResponse) GetDocumentOcr() *DocumentOcrResult {
 	if x != nil {
-		return x.DocumentOcr
+		if x, ok := x.Result.(*GetLocalAppScenarioJobResponse_DocumentOcr); ok {
+			return x.DocumentOcr
+		}
 	}
 	return nil
 }
+
+func (x *GetLocalAppScenarioJobResponse) GetVoiceCreate() *LocalAppVoiceCreateJobResult {
+	if x != nil {
+		if x, ok := x.Result.(*GetLocalAppScenarioJobResponse_VoiceCreate); ok {
+			return x.VoiceCreate
+		}
+	}
+	return nil
+}
+
+type isGetLocalAppScenarioJobResponse_Result interface {
+	isGetLocalAppScenarioJobResponse_Result()
+}
+
+type GetLocalAppScenarioJobResponse_VisionLocate struct {
+	// Present only for a successfully completed VISION_LOCATE Job.
+	VisionLocate *VisionLocateResult `protobuf:"bytes,3,opt,name=vision_locate,json=visionLocate,proto3,oneof"`
+}
+
+type GetLocalAppScenarioJobResponse_DocumentLayout struct {
+	DocumentLayout *DocumentLayoutResult `protobuf:"bytes,4,opt,name=document_layout,json=documentLayout,proto3,oneof"`
+}
+
+type GetLocalAppScenarioJobResponse_DocumentOcr struct {
+	DocumentOcr *DocumentOcrResult `protobuf:"bytes,5,opt,name=document_ocr,json=documentOcr,proto3,oneof"`
+}
+
+type GetLocalAppScenarioJobResponse_VoiceCreate struct {
+	VoiceCreate *LocalAppVoiceCreateJobResult `protobuf:"bytes,6,opt,name=voice_create,json=voiceCreate,proto3,oneof"`
+}
+
+func (*GetLocalAppScenarioJobResponse_VisionLocate) isGetLocalAppScenarioJobResponse_Result() {}
+
+func (*GetLocalAppScenarioJobResponse_DocumentLayout) isGetLocalAppScenarioJobResponse_Result() {}
+
+func (*GetLocalAppScenarioJobResponse_DocumentOcr) isGetLocalAppScenarioJobResponse_Result() {}
+
+func (*GetLocalAppScenarioJobResponse_VoiceCreate) isGetLocalAppScenarioJobResponse_Result() {}
 
 type CancelLocalAppScenarioJobRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -15206,7 +12863,7 @@ type CancelLocalAppScenarioJobRequest struct {
 
 func (x *CancelLocalAppScenarioJobRequest) Reset() {
 	*x = CancelLocalAppScenarioJobRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[160]
+	mi := &file_runtime_v1_ai_proto_msgTypes[139]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15218,7 +12875,7 @@ func (x *CancelLocalAppScenarioJobRequest) String() string {
 func (*CancelLocalAppScenarioJobRequest) ProtoMessage() {}
 
 func (x *CancelLocalAppScenarioJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[160]
+	mi := &file_runtime_v1_ai_proto_msgTypes[139]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15231,7 +12888,7 @@ func (x *CancelLocalAppScenarioJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelLocalAppScenarioJobRequest.ProtoReflect.Descriptor instead.
 func (*CancelLocalAppScenarioJobRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{160}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{139}
 }
 
 func (x *CancelLocalAppScenarioJobRequest) GetJobId() string {
@@ -15257,7 +12914,7 @@ type CancelLocalAppScenarioJobResponse struct {
 
 func (x *CancelLocalAppScenarioJobResponse) Reset() {
 	*x = CancelLocalAppScenarioJobResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[161]
+	mi := &file_runtime_v1_ai_proto_msgTypes[140]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15269,7 +12926,7 @@ func (x *CancelLocalAppScenarioJobResponse) String() string {
 func (*CancelLocalAppScenarioJobResponse) ProtoMessage() {}
 
 func (x *CancelLocalAppScenarioJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[161]
+	mi := &file_runtime_v1_ai_proto_msgTypes[140]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15282,7 +12939,7 @@ func (x *CancelLocalAppScenarioJobResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use CancelLocalAppScenarioJobResponse.ProtoReflect.Descriptor instead.
 func (*CancelLocalAppScenarioJobResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{161}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{140}
 }
 
 func (x *CancelLocalAppScenarioJobResponse) GetJob() *LocalAppScenarioJob {
@@ -15301,7 +12958,7 @@ type SubscribeLocalAppScenarioJobEventsRequest struct {
 
 func (x *SubscribeLocalAppScenarioJobEventsRequest) Reset() {
 	*x = SubscribeLocalAppScenarioJobEventsRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[162]
+	mi := &file_runtime_v1_ai_proto_msgTypes[141]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15313,7 +12970,7 @@ func (x *SubscribeLocalAppScenarioJobEventsRequest) String() string {
 func (*SubscribeLocalAppScenarioJobEventsRequest) ProtoMessage() {}
 
 func (x *SubscribeLocalAppScenarioJobEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[162]
+	mi := &file_runtime_v1_ai_proto_msgTypes[141]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15326,7 +12983,7 @@ func (x *SubscribeLocalAppScenarioJobEventsRequest) ProtoReflect() protoreflect.
 
 // Deprecated: Use SubscribeLocalAppScenarioJobEventsRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeLocalAppScenarioJobEventsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{162}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{141}
 }
 
 func (x *SubscribeLocalAppScenarioJobEventsRequest) GetJobId() string {
@@ -15349,7 +13006,7 @@ type LocalAppScenarioJobEvent struct {
 
 func (x *LocalAppScenarioJobEvent) Reset() {
 	*x = LocalAppScenarioJobEvent{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[163]
+	mi := &file_runtime_v1_ai_proto_msgTypes[142]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15361,7 +13018,7 @@ func (x *LocalAppScenarioJobEvent) String() string {
 func (*LocalAppScenarioJobEvent) ProtoMessage() {}
 
 func (x *LocalAppScenarioJobEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[163]
+	mi := &file_runtime_v1_ai_proto_msgTypes[142]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15374,7 +13031,7 @@ func (x *LocalAppScenarioJobEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppScenarioJobEvent.ProtoReflect.Descriptor instead.
 func (*LocalAppScenarioJobEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{163}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{142}
 }
 
 func (x *LocalAppScenarioJobEvent) GetEventType() ScenarioJobEventType {
@@ -15427,7 +13084,7 @@ type AppTextConfigSelection struct {
 
 func (x *AppTextConfigSelection) Reset() {
 	*x = AppTextConfigSelection{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[164]
+	mi := &file_runtime_v1_ai_proto_msgTypes[143]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15439,7 +13096,7 @@ func (x *AppTextConfigSelection) String() string {
 func (*AppTextConfigSelection) ProtoMessage() {}
 
 func (x *AppTextConfigSelection) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[164]
+	mi := &file_runtime_v1_ai_proto_msgTypes[143]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15452,7 +13109,7 @@ func (x *AppTextConfigSelection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppTextConfigSelection.ProtoReflect.Descriptor instead.
 func (*AppTextConfigSelection) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{164}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{143}
 }
 
 func (x *AppTextConfigSelection) GetConfigRef() string {
@@ -15507,7 +13164,7 @@ type StreamLocalAppTextTurnRequest struct {
 
 func (x *StreamLocalAppTextTurnRequest) Reset() {
 	*x = StreamLocalAppTextTurnRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[165]
+	mi := &file_runtime_v1_ai_proto_msgTypes[144]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15519,7 +13176,7 @@ func (x *StreamLocalAppTextTurnRequest) String() string {
 func (*StreamLocalAppTextTurnRequest) ProtoMessage() {}
 
 func (x *StreamLocalAppTextTurnRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[165]
+	mi := &file_runtime_v1_ai_proto_msgTypes[144]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15532,7 +13189,7 @@ func (x *StreamLocalAppTextTurnRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamLocalAppTextTurnRequest.ProtoReflect.Descriptor instead.
 func (*StreamLocalAppTextTurnRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{165}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{144}
 }
 
 func (x *StreamLocalAppTextTurnRequest) GetMessages() []*LocalAppTextCandidateMessage {
@@ -15650,7 +13307,7 @@ type LocalAppTextTurnDelta struct {
 
 func (x *LocalAppTextTurnDelta) Reset() {
 	*x = LocalAppTextTurnDelta{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[166]
+	mi := &file_runtime_v1_ai_proto_msgTypes[145]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15662,7 +13319,7 @@ func (x *LocalAppTextTurnDelta) String() string {
 func (*LocalAppTextTurnDelta) ProtoMessage() {}
 
 func (x *LocalAppTextTurnDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[166]
+	mi := &file_runtime_v1_ai_proto_msgTypes[145]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15675,7 +13332,7 @@ func (x *LocalAppTextTurnDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppTextTurnDelta.ProtoReflect.Descriptor instead.
 func (*LocalAppTextTurnDelta) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{166}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{145}
 }
 
 func (x *LocalAppTextTurnDelta) GetText() string {
@@ -15702,7 +13359,7 @@ type LocalAppTextTurnToolCall struct {
 
 func (x *LocalAppTextTurnToolCall) Reset() {
 	*x = LocalAppTextTurnToolCall{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[167]
+	mi := &file_runtime_v1_ai_proto_msgTypes[146]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15714,7 +13371,7 @@ func (x *LocalAppTextTurnToolCall) String() string {
 func (*LocalAppTextTurnToolCall) ProtoMessage() {}
 
 func (x *LocalAppTextTurnToolCall) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[167]
+	mi := &file_runtime_v1_ai_proto_msgTypes[146]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15727,7 +13384,7 @@ func (x *LocalAppTextTurnToolCall) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppTextTurnToolCall.ProtoReflect.Descriptor instead.
 func (*LocalAppTextTurnToolCall) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{167}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{146}
 }
 
 func (x *LocalAppTextTurnToolCall) GetItemIndex() uint32 {
@@ -15755,7 +13412,7 @@ type LocalAppTextTurnContinuity struct {
 
 func (x *LocalAppTextTurnContinuity) Reset() {
 	*x = LocalAppTextTurnContinuity{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[168]
+	mi := &file_runtime_v1_ai_proto_msgTypes[147]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15767,7 +13424,7 @@ func (x *LocalAppTextTurnContinuity) String() string {
 func (*LocalAppTextTurnContinuity) ProtoMessage() {}
 
 func (x *LocalAppTextTurnContinuity) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[168]
+	mi := &file_runtime_v1_ai_proto_msgTypes[147]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15780,7 +13437,7 @@ func (x *LocalAppTextTurnContinuity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppTextTurnContinuity.ProtoReflect.Descriptor instead.
 func (*LocalAppTextTurnContinuity) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{168}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{147}
 }
 
 func (x *LocalAppTextTurnContinuity) GetItemIndex() uint32 {
@@ -15808,7 +13465,7 @@ type LocalAppTextTurnReasoningSummary struct {
 
 func (x *LocalAppTextTurnReasoningSummary) Reset() {
 	*x = LocalAppTextTurnReasoningSummary{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[169]
+	mi := &file_runtime_v1_ai_proto_msgTypes[148]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15820,7 +13477,7 @@ func (x *LocalAppTextTurnReasoningSummary) String() string {
 func (*LocalAppTextTurnReasoningSummary) ProtoMessage() {}
 
 func (x *LocalAppTextTurnReasoningSummary) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[169]
+	mi := &file_runtime_v1_ai_proto_msgTypes[148]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15833,7 +13490,7 @@ func (x *LocalAppTextTurnReasoningSummary) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppTextTurnReasoningSummary.ProtoReflect.Descriptor instead.
 func (*LocalAppTextTurnReasoningSummary) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{169}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{148}
 }
 
 func (x *LocalAppTextTurnReasoningSummary) GetText() string {
@@ -15870,7 +13527,7 @@ type AppTextConfigCapture struct {
 
 func (x *AppTextConfigCapture) Reset() {
 	*x = AppTextConfigCapture{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[170]
+	mi := &file_runtime_v1_ai_proto_msgTypes[149]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15882,7 +13539,7 @@ func (x *AppTextConfigCapture) String() string {
 func (*AppTextConfigCapture) ProtoMessage() {}
 
 func (x *AppTextConfigCapture) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[170]
+	mi := &file_runtime_v1_ai_proto_msgTypes[149]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15895,7 +13552,7 @@ func (x *AppTextConfigCapture) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppTextConfigCapture.ProtoReflect.Descriptor instead.
 func (*AppTextConfigCapture) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{170}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{149}
 }
 
 func (x *AppTextConfigCapture) GetConfigRef() string {
@@ -15938,7 +13595,7 @@ type LocalAppTextTurnCompleted struct {
 
 func (x *LocalAppTextTurnCompleted) Reset() {
 	*x = LocalAppTextTurnCompleted{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[171]
+	mi := &file_runtime_v1_ai_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -15950,7 +13607,7 @@ func (x *LocalAppTextTurnCompleted) String() string {
 func (*LocalAppTextTurnCompleted) ProtoMessage() {}
 
 func (x *LocalAppTextTurnCompleted) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[171]
+	mi := &file_runtime_v1_ai_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -15963,7 +13620,7 @@ func (x *LocalAppTextTurnCompleted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppTextTurnCompleted.ProtoReflect.Descriptor instead.
 func (*LocalAppTextTurnCompleted) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{171}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *LocalAppTextTurnCompleted) GetConfiguration() *AppTextConfigCapture {
@@ -15992,13 +13649,14 @@ type LocalAppTextTurnFailed struct {
 	ReasonCode    ReasonCode             `protobuf:"varint,1,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
 	ActionHint    string                 `protobuf:"bytes,2,opt,name=action_hint,json=actionHint,proto3" json:"action_hint,omitempty"`
 	Interruption  *ExecutionInterruption `protobuf:"bytes,3,opt,name=interruption,proto3" json:"interruption,omitempty"`
+	Diagnostic    *ExecutionDiagnostic   `protobuf:"bytes,4,opt,name=diagnostic,proto3" json:"diagnostic,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LocalAppTextTurnFailed) Reset() {
 	*x = LocalAppTextTurnFailed{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[172]
+	mi := &file_runtime_v1_ai_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16010,7 +13668,7 @@ func (x *LocalAppTextTurnFailed) String() string {
 func (*LocalAppTextTurnFailed) ProtoMessage() {}
 
 func (x *LocalAppTextTurnFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[172]
+	mi := &file_runtime_v1_ai_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16023,7 +13681,7 @@ func (x *LocalAppTextTurnFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppTextTurnFailed.ProtoReflect.Descriptor instead.
 func (*LocalAppTextTurnFailed) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{172}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *LocalAppTextTurnFailed) GetReasonCode() ReasonCode {
@@ -16047,6 +13705,13 @@ func (x *LocalAppTextTurnFailed) GetInterruption() *ExecutionInterruption {
 	return nil
 }
 
+func (x *LocalAppTextTurnFailed) GetDiagnostic() *ExecutionDiagnostic {
+	if x != nil {
+		return x.Diagnostic
+	}
+	return nil
+}
+
 type StreamLocalAppTextTurnEvent struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
 	Sequence uint64                 `protobuf:"varint,1,opt,name=sequence,proto3" json:"sequence,omitempty"`
@@ -16066,7 +13731,7 @@ type StreamLocalAppTextTurnEvent struct {
 
 func (x *StreamLocalAppTextTurnEvent) Reset() {
 	*x = StreamLocalAppTextTurnEvent{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[173]
+	mi := &file_runtime_v1_ai_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16078,7 +13743,7 @@ func (x *StreamLocalAppTextTurnEvent) String() string {
 func (*StreamLocalAppTextTurnEvent) ProtoMessage() {}
 
 func (x *StreamLocalAppTextTurnEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[173]
+	mi := &file_runtime_v1_ai_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16091,7 +13756,7 @@ func (x *StreamLocalAppTextTurnEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamLocalAppTextTurnEvent.ProtoReflect.Descriptor instead.
 func (*StreamLocalAppTextTurnEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{173}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *StreamLocalAppTextTurnEvent) GetSequence() uint64 {
@@ -16220,7 +13885,7 @@ type ReadLocalAppArtifactRequest struct {
 
 func (x *ReadLocalAppArtifactRequest) Reset() {
 	*x = ReadLocalAppArtifactRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[174]
+	mi := &file_runtime_v1_ai_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16232,7 +13897,7 @@ func (x *ReadLocalAppArtifactRequest) String() string {
 func (*ReadLocalAppArtifactRequest) ProtoMessage() {}
 
 func (x *ReadLocalAppArtifactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[174]
+	mi := &file_runtime_v1_ai_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16245,7 +13910,7 @@ func (x *ReadLocalAppArtifactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadLocalAppArtifactRequest.ProtoReflect.Descriptor instead.
 func (*ReadLocalAppArtifactRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{174}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *ReadLocalAppArtifactRequest) GetArtifactId() string {
@@ -16266,7 +13931,7 @@ type ReadLocalAppArtifactResponse struct {
 
 func (x *ReadLocalAppArtifactResponse) Reset() {
 	*x = ReadLocalAppArtifactResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[175]
+	mi := &file_runtime_v1_ai_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16278,7 +13943,7 @@ func (x *ReadLocalAppArtifactResponse) String() string {
 func (*ReadLocalAppArtifactResponse) ProtoMessage() {}
 
 func (x *ReadLocalAppArtifactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[175]
+	mi := &file_runtime_v1_ai_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16291,7 +13956,7 @@ func (x *ReadLocalAppArtifactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReadLocalAppArtifactResponse.ProtoReflect.Descriptor instead.
 func (*ReadLocalAppArtifactResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{175}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *ReadLocalAppArtifactResponse) GetBytes() []byte {
@@ -16331,7 +13996,7 @@ type LocalAppCanonicalAudioPreparation struct {
 
 func (x *LocalAppCanonicalAudioPreparation) Reset() {
 	*x = LocalAppCanonicalAudioPreparation{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[176]
+	mi := &file_runtime_v1_ai_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16343,7 +14008,7 @@ func (x *LocalAppCanonicalAudioPreparation) String() string {
 func (*LocalAppCanonicalAudioPreparation) ProtoMessage() {}
 
 func (x *LocalAppCanonicalAudioPreparation) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[176]
+	mi := &file_runtime_v1_ai_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16356,7 +14021,7 @@ func (x *LocalAppCanonicalAudioPreparation) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use LocalAppCanonicalAudioPreparation.ProtoReflect.Descriptor instead.
 func (*LocalAppCanonicalAudioPreparation) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{176}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *LocalAppCanonicalAudioPreparation) GetTargetSampleRateHz() uint32 {
@@ -16385,7 +14050,7 @@ type LocalAppAudioInfo struct {
 
 func (x *LocalAppAudioInfo) Reset() {
 	*x = LocalAppAudioInfo{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[177]
+	mi := &file_runtime_v1_ai_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16397,7 +14062,7 @@ func (x *LocalAppAudioInfo) String() string {
 func (*LocalAppAudioInfo) ProtoMessage() {}
 
 func (x *LocalAppAudioInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[177]
+	mi := &file_runtime_v1_ai_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16410,7 +14075,7 @@ func (x *LocalAppAudioInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalAppAudioInfo.ProtoReflect.Descriptor instead.
 func (*LocalAppAudioInfo) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{177}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *LocalAppAudioInfo) GetSampleRateHz() uint32 {
@@ -16458,7 +14123,7 @@ type UploadLocalAppArtifactRequest struct {
 
 func (x *UploadLocalAppArtifactRequest) Reset() {
 	*x = UploadLocalAppArtifactRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[178]
+	mi := &file_runtime_v1_ai_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16470,7 +14135,7 @@ func (x *UploadLocalAppArtifactRequest) String() string {
 func (*UploadLocalAppArtifactRequest) ProtoMessage() {}
 
 func (x *UploadLocalAppArtifactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[178]
+	mi := &file_runtime_v1_ai_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16483,7 +14148,7 @@ func (x *UploadLocalAppArtifactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadLocalAppArtifactRequest.ProtoReflect.Descriptor instead.
 func (*UploadLocalAppArtifactRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{178}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *UploadLocalAppArtifactRequest) GetBytes() []byte {
@@ -16535,7 +14200,7 @@ type UploadLocalAppArtifactResponse struct {
 
 func (x *UploadLocalAppArtifactResponse) Reset() {
 	*x = UploadLocalAppArtifactResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[179]
+	mi := &file_runtime_v1_ai_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16547,7 +14212,7 @@ func (x *UploadLocalAppArtifactResponse) String() string {
 func (*UploadLocalAppArtifactResponse) ProtoMessage() {}
 
 func (x *UploadLocalAppArtifactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[179]
+	mi := &file_runtime_v1_ai_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16560,7 +14225,7 @@ func (x *UploadLocalAppArtifactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadLocalAppArtifactResponse.ProtoReflect.Descriptor instead.
 func (*UploadLocalAppArtifactResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{179}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *UploadLocalAppArtifactResponse) GetArtifactId() string {
@@ -16608,7 +14273,7 @@ type ListLocalAppVoiceAssetsRequest struct {
 
 func (x *ListLocalAppVoiceAssetsRequest) Reset() {
 	*x = ListLocalAppVoiceAssetsRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[180]
+	mi := &file_runtime_v1_ai_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16620,7 +14285,7 @@ func (x *ListLocalAppVoiceAssetsRequest) String() string {
 func (*ListLocalAppVoiceAssetsRequest) ProtoMessage() {}
 
 func (x *ListLocalAppVoiceAssetsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[180]
+	mi := &file_runtime_v1_ai_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16633,7 +14298,7 @@ func (x *ListLocalAppVoiceAssetsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLocalAppVoiceAssetsRequest.ProtoReflect.Descriptor instead.
 func (*ListLocalAppVoiceAssetsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{180}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *ListLocalAppVoiceAssetsRequest) GetPageSize() int32 {
@@ -16660,7 +14325,7 @@ type ListLocalAppVoiceAssetsResponse struct {
 
 func (x *ListLocalAppVoiceAssetsResponse) Reset() {
 	*x = ListLocalAppVoiceAssetsResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[181]
+	mi := &file_runtime_v1_ai_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16672,7 +14337,7 @@ func (x *ListLocalAppVoiceAssetsResponse) String() string {
 func (*ListLocalAppVoiceAssetsResponse) ProtoMessage() {}
 
 func (x *ListLocalAppVoiceAssetsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[181]
+	mi := &file_runtime_v1_ai_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16685,7 +14350,7 @@ func (x *ListLocalAppVoiceAssetsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListLocalAppVoiceAssetsResponse.ProtoReflect.Descriptor instead.
 func (*ListLocalAppVoiceAssetsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{181}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *ListLocalAppVoiceAssetsResponse) GetAssets() []*LocalAppVoiceAsset {
@@ -16711,7 +14376,7 @@ type DeleteLocalAppVoiceAssetRequest struct {
 
 func (x *DeleteLocalAppVoiceAssetRequest) Reset() {
 	*x = DeleteLocalAppVoiceAssetRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[182]
+	mi := &file_runtime_v1_ai_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16723,7 +14388,7 @@ func (x *DeleteLocalAppVoiceAssetRequest) String() string {
 func (*DeleteLocalAppVoiceAssetRequest) ProtoMessage() {}
 
 func (x *DeleteLocalAppVoiceAssetRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[182]
+	mi := &file_runtime_v1_ai_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16736,7 +14401,7 @@ func (x *DeleteLocalAppVoiceAssetRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteLocalAppVoiceAssetRequest.ProtoReflect.Descriptor instead.
 func (*DeleteLocalAppVoiceAssetRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{182}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *DeleteLocalAppVoiceAssetRequest) GetVoiceAssetId() string {
@@ -16755,7 +14420,7 @@ type DeleteLocalAppVoiceAssetResponse struct {
 
 func (x *DeleteLocalAppVoiceAssetResponse) Reset() {
 	*x = DeleteLocalAppVoiceAssetResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[183]
+	mi := &file_runtime_v1_ai_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16767,7 +14432,7 @@ func (x *DeleteLocalAppVoiceAssetResponse) String() string {
 func (*DeleteLocalAppVoiceAssetResponse) ProtoMessage() {}
 
 func (x *DeleteLocalAppVoiceAssetResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[183]
+	mi := &file_runtime_v1_ai_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16780,7 +14445,7 @@ func (x *DeleteLocalAppVoiceAssetResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteLocalAppVoiceAssetResponse.ProtoReflect.Descriptor instead.
 func (*DeleteLocalAppVoiceAssetResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{183}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{162}
 }
 
 func (x *DeleteLocalAppVoiceAssetResponse) GetDeleted() bool {
@@ -16803,7 +14468,7 @@ type StreamScenarioRequest struct {
 
 func (x *StreamScenarioRequest) Reset() {
 	*x = StreamScenarioRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[184]
+	mi := &file_runtime_v1_ai_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16815,7 +14480,7 @@ func (x *StreamScenarioRequest) String() string {
 func (*StreamScenarioRequest) ProtoMessage() {}
 
 func (x *StreamScenarioRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[184]
+	mi := &file_runtime_v1_ai_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16828,7 +14493,7 @@ func (x *StreamScenarioRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamScenarioRequest.ProtoReflect.Descriptor instead.
 func (*StreamScenarioRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{184}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{163}
 }
 
 func (x *StreamScenarioRequest) GetHead() *ScenarioRequestHead {
@@ -16875,16 +14540,16 @@ type ScenarioStreamStarted struct {
 	// where it declares NATIVE_STREAM vs SIMULATED_STREAM at route decision;
 	// UNSPECIFIED for non-speech scenario streams. Consumers must not infer
 	// native realtime from event shape or from ScenarioStreamCompleted.stream_simulated.
-	VoiceOutputMode VoiceOutputMode `protobuf:"varint,4,opt,name=voice_output_mode,json=voiceOutputMode,proto3,enum=nimi.runtime.v1.VoiceOutputMode" json:"voice_output_mode,omitempty"`
+	VoiceOutputMode VoiceOutputMode `protobuf:"varint,3,opt,name=voice_output_mode,json=voiceOutputMode,proto3,enum=nimi.runtime.v1.VoiceOutputMode" json:"voice_output_mode,omitempty"`
 	// Public attribution of the exact Local request admission. Empty for Cloud and External.
-	EffectiveInputIdentity *LoadoutEffectiveInputIdentity `protobuf:"bytes,5,opt,name=effective_input_identity,json=effectiveInputIdentity,proto3" json:"effective_input_identity,omitempty"`
+	EffectiveInputIdentity *LoadoutEffectiveInputIdentity `protobuf:"bytes,4,opt,name=effective_input_identity,json=effectiveInputIdentity,proto3" json:"effective_input_identity,omitempty"`
 	unknownFields          protoimpl.UnknownFields
 	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ScenarioStreamStarted) Reset() {
 	*x = ScenarioStreamStarted{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[185]
+	mi := &file_runtime_v1_ai_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16896,7 +14561,7 @@ func (x *ScenarioStreamStarted) String() string {
 func (*ScenarioStreamStarted) ProtoMessage() {}
 
 func (x *ScenarioStreamStarted) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[185]
+	mi := &file_runtime_v1_ai_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16909,7 +14574,7 @@ func (x *ScenarioStreamStarted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScenarioStreamStarted.ProtoReflect.Descriptor instead.
 func (*ScenarioStreamStarted) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{185}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{164}
 }
 
 func (x *ScenarioStreamStarted) GetModelResolved() string {
@@ -16950,7 +14615,7 @@ type ArtifactStreamDelta struct {
 
 func (x *ArtifactStreamDelta) Reset() {
 	*x = ArtifactStreamDelta{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[186]
+	mi := &file_runtime_v1_ai_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -16962,7 +14627,7 @@ func (x *ArtifactStreamDelta) String() string {
 func (*ArtifactStreamDelta) ProtoMessage() {}
 
 func (x *ArtifactStreamDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[186]
+	mi := &file_runtime_v1_ai_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -16975,7 +14640,7 @@ func (x *ArtifactStreamDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArtifactStreamDelta.ProtoReflect.Descriptor instead.
 func (*ArtifactStreamDelta) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{186}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{165}
 }
 
 func (x *ArtifactStreamDelta) GetChunk() []byte {
@@ -17007,7 +14672,7 @@ type ScenarioStreamDelta struct {
 
 func (x *ScenarioStreamDelta) Reset() {
 	*x = ScenarioStreamDelta{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[187]
+	mi := &file_runtime_v1_ai_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17019,7 +14684,7 @@ func (x *ScenarioStreamDelta) String() string {
 func (*ScenarioStreamDelta) ProtoMessage() {}
 
 func (x *ScenarioStreamDelta) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[187]
+	mi := &file_runtime_v1_ai_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17032,7 +14697,7 @@ func (x *ScenarioStreamDelta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScenarioStreamDelta.ProtoReflect.Descriptor instead.
 func (*ScenarioStreamDelta) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{187}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{166}
 }
 
 func (x *ScenarioStreamDelta) GetDelta() isScenarioStreamDelta_Delta {
@@ -17083,20 +14748,20 @@ type isScenarioStreamDelta_Delta interface {
 }
 
 type ScenarioStreamDelta_Artifact struct {
-	Artifact *ArtifactStreamDelta `protobuf:"bytes,2,opt,name=artifact,proto3,oneof"`
+	Artifact *ArtifactStreamDelta `protobuf:"bytes,1,opt,name=artifact,proto3,oneof"`
 }
 
 type ScenarioStreamDelta_Source struct {
-	Source *TextSource `protobuf:"bytes,4,opt,name=source,proto3,oneof"`
+	Source *TextSource `protobuf:"bytes,2,opt,name=source,proto3,oneof"`
 }
 
 type ScenarioStreamDelta_Raw struct {
 	// RawChunk never carries hidden or raw chain-of-thought.
-	Raw *RawChunk `protobuf:"bytes,5,opt,name=raw,proto3,oneof"`
+	Raw *RawChunk `protobuf:"bytes,3,opt,name=raw,proto3,oneof"`
 }
 
 type ScenarioStreamDelta_TextOutputItem struct {
-	TextOutputItem *TextOutputItemDelta `protobuf:"bytes,6,opt,name=text_output_item,json=textOutputItem,proto3,oneof"`
+	TextOutputItem *TextOutputItemDelta `protobuf:"bytes,4,opt,name=text_output_item,json=textOutputItem,proto3,oneof"`
 }
 
 func (*ScenarioStreamDelta_Artifact) isScenarioStreamDelta_Delta() {}
@@ -17122,7 +14787,7 @@ type ScenarioStreamCompleted struct {
 
 func (x *ScenarioStreamCompleted) Reset() {
 	*x = ScenarioStreamCompleted{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[188]
+	mi := &file_runtime_v1_ai_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17134,7 +14799,7 @@ func (x *ScenarioStreamCompleted) String() string {
 func (*ScenarioStreamCompleted) ProtoMessage() {}
 
 func (x *ScenarioStreamCompleted) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[188]
+	mi := &file_runtime_v1_ai_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17147,7 +14812,7 @@ func (x *ScenarioStreamCompleted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScenarioStreamCompleted.ProtoReflect.Descriptor instead.
 func (*ScenarioStreamCompleted) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{188}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{167}
 }
 
 func (x *ScenarioStreamCompleted) GetFinishReason() FinishReason {
@@ -17176,13 +14841,14 @@ type ScenarioStreamFailed struct {
 	ReasonCode    ReasonCode             `protobuf:"varint,1,opt,name=reason_code,json=reasonCode,proto3,enum=nimi.runtime.v1.ReasonCode" json:"reason_code,omitempty"`
 	ActionHint    string                 `protobuf:"bytes,2,opt,name=action_hint,json=actionHint,proto3" json:"action_hint,omitempty"`
 	Interruption  *ExecutionInterruption `protobuf:"bytes,3,opt,name=interruption,proto3" json:"interruption,omitempty"`
+	Diagnostic    *ExecutionDiagnostic   `protobuf:"bytes,4,opt,name=diagnostic,proto3" json:"diagnostic,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ScenarioStreamFailed) Reset() {
 	*x = ScenarioStreamFailed{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[189]
+	mi := &file_runtime_v1_ai_proto_msgTypes[168]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17194,7 +14860,7 @@ func (x *ScenarioStreamFailed) String() string {
 func (*ScenarioStreamFailed) ProtoMessage() {}
 
 func (x *ScenarioStreamFailed) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[189]
+	mi := &file_runtime_v1_ai_proto_msgTypes[168]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17207,7 +14873,7 @@ func (x *ScenarioStreamFailed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScenarioStreamFailed.ProtoReflect.Descriptor instead.
 func (*ScenarioStreamFailed) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{189}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{168}
 }
 
 func (x *ScenarioStreamFailed) GetReasonCode() ReasonCode {
@@ -17227,6 +14893,13 @@ func (x *ScenarioStreamFailed) GetActionHint() string {
 func (x *ScenarioStreamFailed) GetInterruption() *ExecutionInterruption {
 	if x != nil {
 		return x.Interruption
+	}
+	return nil
+}
+
+func (x *ScenarioStreamFailed) GetDiagnostic() *ExecutionDiagnostic {
+	if x != nil {
+		return x.Diagnostic
 	}
 	return nil
 }
@@ -17251,7 +14924,7 @@ type StreamScenarioEvent struct {
 
 func (x *StreamScenarioEvent) Reset() {
 	*x = StreamScenarioEvent{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[190]
+	mi := &file_runtime_v1_ai_proto_msgTypes[169]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17263,7 +14936,7 @@ func (x *StreamScenarioEvent) String() string {
 func (*StreamScenarioEvent) ProtoMessage() {}
 
 func (x *StreamScenarioEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[190]
+	mi := &file_runtime_v1_ai_proto_msgTypes[169]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17276,7 +14949,7 @@ func (x *StreamScenarioEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StreamScenarioEvent.ProtoReflect.Descriptor instead.
 func (*StreamScenarioEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{190}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{169}
 }
 
 func (x *StreamScenarioEvent) GetEventType() StreamEventType {
@@ -17364,23 +15037,23 @@ type isStreamScenarioEvent_Payload interface {
 }
 
 type StreamScenarioEvent_Started struct {
-	Started *ScenarioStreamStarted `protobuf:"bytes,10,opt,name=started,proto3,oneof"`
+	Started *ScenarioStreamStarted `protobuf:"bytes,5,opt,name=started,proto3,oneof"`
 }
 
 type StreamScenarioEvent_Delta struct {
-	Delta *ScenarioStreamDelta `protobuf:"bytes,11,opt,name=delta,proto3,oneof"`
+	Delta *ScenarioStreamDelta `protobuf:"bytes,6,opt,name=delta,proto3,oneof"`
 }
 
 type StreamScenarioEvent_Usage struct {
-	Usage *UsageStats `protobuf:"bytes,14,opt,name=usage,proto3,oneof"`
+	Usage *UsageStats `protobuf:"bytes,7,opt,name=usage,proto3,oneof"`
 }
 
 type StreamScenarioEvent_Completed struct {
-	Completed *ScenarioStreamCompleted `protobuf:"bytes,15,opt,name=completed,proto3,oneof"`
+	Completed *ScenarioStreamCompleted `protobuf:"bytes,8,opt,name=completed,proto3,oneof"`
 }
 
 type StreamScenarioEvent_Failed struct {
-	Failed *ScenarioStreamFailed `protobuf:"bytes,16,opt,name=failed,proto3,oneof"`
+	Failed *ScenarioStreamFailed `protobuf:"bytes,9,opt,name=failed,proto3,oneof"`
 }
 
 func (*StreamScenarioEvent_Started) isStreamScenarioEvent_Payload() {}
@@ -17404,7 +15077,7 @@ type ScenarioJobObservationIssue struct {
 
 func (x *ScenarioJobObservationIssue) Reset() {
 	*x = ScenarioJobObservationIssue{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[191]
+	mi := &file_runtime_v1_ai_proto_msgTypes[170]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17416,7 +15089,7 @@ func (x *ScenarioJobObservationIssue) String() string {
 func (*ScenarioJobObservationIssue) ProtoMessage() {}
 
 func (x *ScenarioJobObservationIssue) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[191]
+	mi := &file_runtime_v1_ai_proto_msgTypes[170]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17429,7 +15102,7 @@ func (x *ScenarioJobObservationIssue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScenarioJobObservationIssue.ProtoReflect.Descriptor instead.
 func (*ScenarioJobObservationIssue) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{191}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{170}
 }
 
 func (x *ScenarioJobObservationIssue) GetReasonCode() ReasonCode {
@@ -17472,7 +15145,7 @@ type ScenarioArtifact struct {
 
 func (x *ScenarioArtifact) Reset() {
 	*x = ScenarioArtifact{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[192]
+	mi := &file_runtime_v1_ai_proto_msgTypes[171]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17484,7 +15157,7 @@ func (x *ScenarioArtifact) String() string {
 func (*ScenarioArtifact) ProtoMessage() {}
 
 func (x *ScenarioArtifact) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[192]
+	mi := &file_runtime_v1_ai_proto_msgTypes[171]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17497,7 +15170,7 @@ func (x *ScenarioArtifact) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScenarioArtifact.ProtoReflect.Descriptor instead.
 func (*ScenarioArtifact) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{192}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{171}
 }
 
 func (x *ScenarioArtifact) GetArtifactId() string {
@@ -17632,43 +15305,37 @@ type ScenarioJob struct {
 	Usage               *UsageStats                 `protobuf:"bytes,16,opt,name=usage,proto3" json:"usage,omitempty"`
 	TraceId             string                      `protobuf:"bytes,17,opt,name=trace_id,json=traceId,proto3" json:"trace_id,omitempty"`
 	IgnoredExtensions   []*IgnoredScenarioExtension `protobuf:"bytes,18,rep,name=ignored_extensions,json=ignoredExtensions,proto3" json:"ignored_extensions,omitempty"`
-	ReasonMetadata      *structpb.Struct            `protobuf:"bytes,19,opt,name=reason_metadata,json=reasonMetadata,proto3" json:"reason_metadata,omitempty"`
-	ProgressPercent     int32                       `protobuf:"varint,20,opt,name=progress_percent,json=progressPercent,proto3" json:"progress_percent,omitempty"`
-	ProgressCurrentStep int32                       `protobuf:"varint,21,opt,name=progress_current_step,json=progressCurrentStep,proto3" json:"progress_current_step,omitempty"`
-	ProgressTotalSteps  int32                       `protobuf:"varint,22,opt,name=progress_total_steps,json=progressTotalSteps,proto3" json:"progress_total_steps,omitempty"`
-	// Runtime-owned immutable typed result state for speech transcription.
-	// It is projected independently from artifact bytes and does not imply Job
-	// persistence across Runtime restart.
-	TranscriptionText string `protobuf:"bytes,23,opt,name=transcription_text,json=transcriptionText,proto3" json:"transcription_text,omitempty"`
+	ProgressPercent     int32                       `protobuf:"varint,19,opt,name=progress_percent,json=progressPercent,proto3" json:"progress_percent,omitempty"`
+	ProgressCurrentStep int32                       `protobuf:"varint,20,opt,name=progress_current_step,json=progressCurrentStep,proto3" json:"progress_current_step,omitempty"`
+	ProgressTotalSteps  int32                       `protobuf:"varint,21,opt,name=progress_total_steps,json=progressTotalSteps,proto3" json:"progress_total_steps,omitempty"`
 	// Public attribution projection of the immutable Runtime-private
 	// ResolvedAssembly captured before this Job was published.
-	EffectiveInputIdentity *LoadoutEffectiveInputIdentity `protobuf:"bytes,24,opt,name=effective_input_identity,json=effectiveInputIdentity,proto3" json:"effective_input_identity,omitempty"`
+	EffectiveInputIdentity *LoadoutEffectiveInputIdentity `protobuf:"bytes,22,opt,name=effective_input_identity,json=effectiveInputIdentity,proto3" json:"effective_input_identity,omitempty"`
 	// Set only with reason_code AI_EXECUTION_INTERRUPTED and status FAILED.
-	Interruption *ExecutionInterruption `protobuf:"bytes,25,opt,name=interruption,proto3" json:"interruption,omitempty"`
+	Interruption *ExecutionInterruption `protobuf:"bytes,23,opt,name=interruption,proto3" json:"interruption,omitempty"`
 	// Immutable per-frame outcome counts captured with the completed artifact.
-	VideoFaceSwapSummary *VideoFaceSwapSummary        `protobuf:"bytes,26,opt,name=video_face_swap_summary,json=videoFaceSwapSummary,proto3" json:"video_face_swap_summary,omitempty"`
-	Transcription        *SpeechTranscript            `protobuf:"bytes,27,opt,name=transcription,proto3" json:"transcription,omitempty"`
-	AudioSeparation      *AudioSeparation             `protobuf:"bytes,28,opt,name=audio_separation,json=audioSeparation,proto3" json:"audio_separation,omitempty"`
-	TextAnnotation       *TextAnnotationResult        `protobuf:"bytes,29,opt,name=text_annotation,json=textAnnotation,proto3" json:"text_annotation,omitempty"`
-	RecoveryExpiresAt    *timestamppb.Timestamp       `protobuf:"bytes,30,opt,name=recovery_expires_at,json=recoveryExpiresAt,proto3" json:"recovery_expires_at,omitempty"`
-	MusicGeneration      *MusicGeneration             `protobuf:"bytes,31,opt,name=music_generation,json=musicGeneration,proto3" json:"music_generation,omitempty"`
-	MusicTranscription   *MusicTranscription          `protobuf:"bytes,32,opt,name=music_transcription,json=musicTranscription,proto3" json:"music_transcription,omitempty"`
-	VoiceConversion      *VoiceConversion             `protobuf:"bytes,33,opt,name=voice_conversion,json=voiceConversion,proto3" json:"voice_conversion,omitempty"`
-	SubmissionOutcome    ScenarioJobSubmissionOutcome `protobuf:"varint,34,opt,name=submission_outcome,json=submissionOutcome,proto3,enum=nimi.runtime.v1.ScenarioJobSubmissionOutcome" json:"submission_outcome,omitempty"`
+	VideoFaceSwapSummary *VideoFaceSwapSummary        `protobuf:"bytes,24,opt,name=video_face_swap_summary,json=videoFaceSwapSummary,proto3" json:"video_face_swap_summary,omitempty"`
+	Transcription        *SpeechTranscript            `protobuf:"bytes,25,opt,name=transcription,proto3" json:"transcription,omitempty"`
+	AudioSeparation      *AudioSeparation             `protobuf:"bytes,26,opt,name=audio_separation,json=audioSeparation,proto3" json:"audio_separation,omitempty"`
+	TextAnnotation       *TextAnnotationResult        `protobuf:"bytes,27,opt,name=text_annotation,json=textAnnotation,proto3" json:"text_annotation,omitempty"`
+	RecoveryExpiresAt    *timestamppb.Timestamp       `protobuf:"bytes,28,opt,name=recovery_expires_at,json=recoveryExpiresAt,proto3" json:"recovery_expires_at,omitempty"`
+	MusicGeneration      *MusicGeneration             `protobuf:"bytes,29,opt,name=music_generation,json=musicGeneration,proto3" json:"music_generation,omitempty"`
+	MusicTranscription   *MusicTranscription          `protobuf:"bytes,30,opt,name=music_transcription,json=musicTranscription,proto3" json:"music_transcription,omitempty"`
+	VoiceConversion      *VoiceConversion             `protobuf:"bytes,31,opt,name=voice_conversion,json=voiceConversion,proto3" json:"voice_conversion,omitempty"`
+	SubmissionOutcome    ScenarioJobSubmissionOutcome `protobuf:"varint,32,opt,name=submission_outcome,json=submissionOutcome,proto3,enum=nimi.runtime.v1.ScenarioJobSubmissionOutcome" json:"submission_outcome,omitempty"`
 	// Present only for CANCELED, whether local Cancel or confirmed provider cancellation.
-	StopOutcome      ScenarioJobStopOutcome   `protobuf:"varint,35,opt,name=stop_outcome,json=stopOutcome,proto3,enum=nimi.runtime.v1.ScenarioJobStopOutcome" json:"stop_outcome,omitempty"`
-	SpeakerEmbedding *AudioSpeakerEmbedResult `protobuf:"bytes,36,opt,name=speaker_embedding,json=speakerEmbedding,proto3" json:"speaker_embedding,omitempty"`
-	// Persisted terminal state. Public Get projects the page result separately.
-	DocumentLayout *DocumentLayoutResult `protobuf:"bytes,37,opt,name=document_layout,json=documentLayout,proto3" json:"document_layout,omitempty"`
-	DocumentOcr    *DocumentOcrResult    `protobuf:"bytes,38,opt,name=document_ocr,json=documentOcr,proto3" json:"document_ocr,omitempty"`
-	HandLandmarks  *HandLandmarksResult  `protobuf:"bytes,39,opt,name=hand_landmarks,json=handLandmarks,proto3" json:"hand_landmarks,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	StopOutcome      ScenarioJobStopOutcome   `protobuf:"varint,33,opt,name=stop_outcome,json=stopOutcome,proto3,enum=nimi.runtime.v1.ScenarioJobStopOutcome" json:"stop_outcome,omitempty"`
+	SpeakerEmbedding *AudioSpeakerEmbedResult `protobuf:"bytes,34,opt,name=speaker_embedding,json=speakerEmbedding,proto3" json:"speaker_embedding,omitempty"`
+	HandLandmarks    *HandLandmarksResult     `protobuf:"bytes,35,opt,name=hand_landmarks,json=handLandmarks,proto3" json:"hand_landmarks,omitempty"`
+	Diagnostic       *ExecutionDiagnostic     `protobuf:"bytes,36,opt,name=diagnostic,proto3" json:"diagnostic,omitempty"`
+	InputCleanup     *InputCleanupDisposition `protobuf:"bytes,37,opt,name=input_cleanup,json=inputCleanup,proto3" json:"input_cleanup,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ScenarioJob) Reset() {
 	*x = ScenarioJob{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[193]
+	mi := &file_runtime_v1_ai_proto_msgTypes[172]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17680,7 +15347,7 @@ func (x *ScenarioJob) String() string {
 func (*ScenarioJob) ProtoMessage() {}
 
 func (x *ScenarioJob) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[193]
+	mi := &file_runtime_v1_ai_proto_msgTypes[172]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -17693,7 +15360,7 @@ func (x *ScenarioJob) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScenarioJob.ProtoReflect.Descriptor instead.
 func (*ScenarioJob) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{193}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{172}
 }
 
 func (x *ScenarioJob) GetJobId() string {
@@ -17822,13 +15489,6 @@ func (x *ScenarioJob) GetIgnoredExtensions() []*IgnoredScenarioExtension {
 	return nil
 }
 
-func (x *ScenarioJob) GetReasonMetadata() *structpb.Struct {
-	if x != nil {
-		return x.ReasonMetadata
-	}
-	return nil
-}
-
 func (x *ScenarioJob) GetProgressPercent() int32 {
 	if x != nil {
 		return x.ProgressPercent
@@ -17848,13 +15508,6 @@ func (x *ScenarioJob) GetProgressTotalSteps() int32 {
 		return x.ProgressTotalSteps
 	}
 	return 0
-}
-
-func (x *ScenarioJob) GetTranscriptionText() string {
-	if x != nil {
-		return x.TranscriptionText
-	}
-	return ""
 }
 
 func (x *ScenarioJob) GetEffectiveInputIdentity() *LoadoutEffectiveInputIdentity {
@@ -17948,23 +15601,23 @@ func (x *ScenarioJob) GetSpeakerEmbedding() *AudioSpeakerEmbedResult {
 	return nil
 }
 
-func (x *ScenarioJob) GetDocumentLayout() *DocumentLayoutResult {
-	if x != nil {
-		return x.DocumentLayout
-	}
-	return nil
-}
-
-func (x *ScenarioJob) GetDocumentOcr() *DocumentOcrResult {
-	if x != nil {
-		return x.DocumentOcr
-	}
-	return nil
-}
-
 func (x *ScenarioJob) GetHandLandmarks() *HandLandmarksResult {
 	if x != nil {
 		return x.HandLandmarks
+	}
+	return nil
+}
+
+func (x *ScenarioJob) GetDiagnostic() *ExecutionDiagnostic {
+	if x != nil {
+		return x.Diagnostic
+	}
+	return nil
+}
+
+func (x *ScenarioJob) GetInputCleanup() *InputCleanupDisposition {
+	if x != nil {
+		return x.InputCleanup
 	}
 	return nil
 }
@@ -17985,7 +15638,7 @@ type SubmitScenarioJobRequest struct {
 
 func (x *SubmitScenarioJobRequest) Reset() {
 	*x = SubmitScenarioJobRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[194]
+	mi := &file_runtime_v1_ai_proto_msgTypes[173]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -17997,7 +15650,7 @@ func (x *SubmitScenarioJobRequest) String() string {
 func (*SubmitScenarioJobRequest) ProtoMessage() {}
 
 func (x *SubmitScenarioJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[194]
+	mi := &file_runtime_v1_ai_proto_msgTypes[173]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18010,7 +15663,7 @@ func (x *SubmitScenarioJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitScenarioJobRequest.ProtoReflect.Descriptor instead.
 func (*SubmitScenarioJobRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{194}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{173}
 }
 
 func (x *SubmitScenarioJobRequest) GetHead() *ScenarioRequestHead {
@@ -18078,7 +15731,7 @@ type SubmitScenarioJobResponse struct {
 
 func (x *SubmitScenarioJobResponse) Reset() {
 	*x = SubmitScenarioJobResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[195]
+	mi := &file_runtime_v1_ai_proto_msgTypes[174]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18090,7 +15743,7 @@ func (x *SubmitScenarioJobResponse) String() string {
 func (*SubmitScenarioJobResponse) ProtoMessage() {}
 
 func (x *SubmitScenarioJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[195]
+	mi := &file_runtime_v1_ai_proto_msgTypes[174]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18103,7 +15756,7 @@ func (x *SubmitScenarioJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SubmitScenarioJobResponse.ProtoReflect.Descriptor instead.
 func (*SubmitScenarioJobResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{195}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{174}
 }
 
 func (x *SubmitScenarioJobResponse) GetJob() *ScenarioJob {
@@ -18122,7 +15775,7 @@ type GetScenarioJobRequest struct {
 
 func (x *GetScenarioJobRequest) Reset() {
 	*x = GetScenarioJobRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[196]
+	mi := &file_runtime_v1_ai_proto_msgTypes[175]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18134,7 +15787,7 @@ func (x *GetScenarioJobRequest) String() string {
 func (*GetScenarioJobRequest) ProtoMessage() {}
 
 func (x *GetScenarioJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[196]
+	mi := &file_runtime_v1_ai_proto_msgTypes[175]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18147,7 +15800,7 @@ func (x *GetScenarioJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetScenarioJobRequest.ProtoReflect.Descriptor instead.
 func (*GetScenarioJobRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{196}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{175}
 }
 
 func (x *GetScenarioJobRequest) GetJobId() string {
@@ -18157,25 +15810,78 @@ func (x *GetScenarioJobRequest) GetJobId() string {
 	return ""
 }
 
+// Paired voice.create terminal success result; absent before completion and
+// for every failed, canceled, timed-out, or non-voice Job.
+type VoiceCreateJobResult struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Asset          *VoiceAsset            `protobuf:"bytes,1,opt,name=asset,proto3" json:"asset,omitempty"`
+	VoiceReference *VoiceReference        `protobuf:"bytes,2,opt,name=voice_reference,json=voiceReference,proto3" json:"voice_reference,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *VoiceCreateJobResult) Reset() {
+	*x = VoiceCreateJobResult{}
+	mi := &file_runtime_v1_ai_proto_msgTypes[176]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VoiceCreateJobResult) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VoiceCreateJobResult) ProtoMessage() {}
+
+func (x *VoiceCreateJobResult) ProtoReflect() protoreflect.Message {
+	mi := &file_runtime_v1_ai_proto_msgTypes[176]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VoiceCreateJobResult.ProtoReflect.Descriptor instead.
+func (*VoiceCreateJobResult) Descriptor() ([]byte, []int) {
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{176}
+}
+
+func (x *VoiceCreateJobResult) GetAsset() *VoiceAsset {
+	if x != nil {
+		return x.Asset
+	}
+	return nil
+}
+
+func (x *VoiceCreateJobResult) GetVoiceReference() *VoiceReference {
+	if x != nil {
+		return x.VoiceReference
+	}
+	return nil
+}
+
 type GetScenarioJobResponse struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	Job   *ScenarioJob           `protobuf:"bytes,1,opt,name=job,proto3" json:"job,omitempty"`
-	// voice.create terminal success result. Both fields remain absent before
-	// completion and for every failed, canceled, timed-out, or non-voice Job.
-	Asset          *VoiceAsset     `protobuf:"bytes,2,opt,name=asset,proto3" json:"asset,omitempty"`
-	VoiceReference *VoiceReference `protobuf:"bytes,3,opt,name=voice_reference,json=voiceReference,proto3" json:"voice_reference,omitempty"`
-	// Get-only terminal result; absent from Submit and Job event snapshots.
-	VisionLocate     *VisionLocateResult          `protobuf:"bytes,4,opt,name=vision_locate,json=visionLocate,proto3" json:"vision_locate,omitempty"`
-	ObservationIssue *ScenarioJobObservationIssue `protobuf:"bytes,5,opt,name=observation_issue,json=observationIssue,proto3" json:"observation_issue,omitempty"`
-	DocumentLayout   *DocumentLayoutResult        `protobuf:"bytes,6,opt,name=document_layout,json=documentLayout,proto3" json:"document_layout,omitempty"`
-	DocumentOcr      *DocumentOcrResult           `protobuf:"bytes,7,opt,name=document_ocr,json=documentOcr,proto3" json:"document_ocr,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state            protoimpl.MessageState       `protogen:"open.v1"`
+	Job              *ScenarioJob                 `protobuf:"bytes,1,opt,name=job,proto3" json:"job,omitempty"`
+	ObservationIssue *ScenarioJobObservationIssue `protobuf:"bytes,2,opt,name=observation_issue,json=observationIssue,proto3" json:"observation_issue,omitempty"`
+	// Types that are valid to be assigned to Result:
+	//
+	//	*GetScenarioJobResponse_VisionLocate
+	//	*GetScenarioJobResponse_DocumentLayout
+	//	*GetScenarioJobResponse_DocumentOcr
+	//	*GetScenarioJobResponse_VoiceCreate
+	Result        isGetScenarioJobResponse_Result `protobuf_oneof:"result"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetScenarioJobResponse) Reset() {
 	*x = GetScenarioJobResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[197]
+	mi := &file_runtime_v1_ai_proto_msgTypes[177]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18187,7 +15893,7 @@ func (x *GetScenarioJobResponse) String() string {
 func (*GetScenarioJobResponse) ProtoMessage() {}
 
 func (x *GetScenarioJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[197]
+	mi := &file_runtime_v1_ai_proto_msgTypes[177]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18200,33 +15906,12 @@ func (x *GetScenarioJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetScenarioJobResponse.ProtoReflect.Descriptor instead.
 func (*GetScenarioJobResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{197}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{177}
 }
 
 func (x *GetScenarioJobResponse) GetJob() *ScenarioJob {
 	if x != nil {
 		return x.Job
-	}
-	return nil
-}
-
-func (x *GetScenarioJobResponse) GetAsset() *VoiceAsset {
-	if x != nil {
-		return x.Asset
-	}
-	return nil
-}
-
-func (x *GetScenarioJobResponse) GetVoiceReference() *VoiceReference {
-	if x != nil {
-		return x.VoiceReference
-	}
-	return nil
-}
-
-func (x *GetScenarioJobResponse) GetVisionLocate() *VisionLocateResult {
-	if x != nil {
-		return x.VisionLocate
 	}
 	return nil
 }
@@ -18238,19 +15923,77 @@ func (x *GetScenarioJobResponse) GetObservationIssue() *ScenarioJobObservationIs
 	return nil
 }
 
+func (x *GetScenarioJobResponse) GetResult() isGetScenarioJobResponse_Result {
+	if x != nil {
+		return x.Result
+	}
+	return nil
+}
+
+func (x *GetScenarioJobResponse) GetVisionLocate() *VisionLocateResult {
+	if x != nil {
+		if x, ok := x.Result.(*GetScenarioJobResponse_VisionLocate); ok {
+			return x.VisionLocate
+		}
+	}
+	return nil
+}
+
 func (x *GetScenarioJobResponse) GetDocumentLayout() *DocumentLayoutResult {
 	if x != nil {
-		return x.DocumentLayout
+		if x, ok := x.Result.(*GetScenarioJobResponse_DocumentLayout); ok {
+			return x.DocumentLayout
+		}
 	}
 	return nil
 }
 
 func (x *GetScenarioJobResponse) GetDocumentOcr() *DocumentOcrResult {
 	if x != nil {
-		return x.DocumentOcr
+		if x, ok := x.Result.(*GetScenarioJobResponse_DocumentOcr); ok {
+			return x.DocumentOcr
+		}
 	}
 	return nil
 }
+
+func (x *GetScenarioJobResponse) GetVoiceCreate() *VoiceCreateJobResult {
+	if x != nil {
+		if x, ok := x.Result.(*GetScenarioJobResponse_VoiceCreate); ok {
+			return x.VoiceCreate
+		}
+	}
+	return nil
+}
+
+type isGetScenarioJobResponse_Result interface {
+	isGetScenarioJobResponse_Result()
+}
+
+type GetScenarioJobResponse_VisionLocate struct {
+	// Get-only terminal result; absent from Submit and Job event snapshots.
+	VisionLocate *VisionLocateResult `protobuf:"bytes,3,opt,name=vision_locate,json=visionLocate,proto3,oneof"`
+}
+
+type GetScenarioJobResponse_DocumentLayout struct {
+	DocumentLayout *DocumentLayoutResult `protobuf:"bytes,4,opt,name=document_layout,json=documentLayout,proto3,oneof"`
+}
+
+type GetScenarioJobResponse_DocumentOcr struct {
+	DocumentOcr *DocumentOcrResult `protobuf:"bytes,5,opt,name=document_ocr,json=documentOcr,proto3,oneof"`
+}
+
+type GetScenarioJobResponse_VoiceCreate struct {
+	VoiceCreate *VoiceCreateJobResult `protobuf:"bytes,6,opt,name=voice_create,json=voiceCreate,proto3,oneof"`
+}
+
+func (*GetScenarioJobResponse_VisionLocate) isGetScenarioJobResponse_Result() {}
+
+func (*GetScenarioJobResponse_DocumentLayout) isGetScenarioJobResponse_Result() {}
+
+func (*GetScenarioJobResponse_DocumentOcr) isGetScenarioJobResponse_Result() {}
+
+func (*GetScenarioJobResponse_VoiceCreate) isGetScenarioJobResponse_Result() {}
 
 type CancelScenarioJobRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -18262,7 +16005,7 @@ type CancelScenarioJobRequest struct {
 
 func (x *CancelScenarioJobRequest) Reset() {
 	*x = CancelScenarioJobRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[198]
+	mi := &file_runtime_v1_ai_proto_msgTypes[178]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18274,7 +16017,7 @@ func (x *CancelScenarioJobRequest) String() string {
 func (*CancelScenarioJobRequest) ProtoMessage() {}
 
 func (x *CancelScenarioJobRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[198]
+	mi := &file_runtime_v1_ai_proto_msgTypes[178]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18287,7 +16030,7 @@ func (x *CancelScenarioJobRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelScenarioJobRequest.ProtoReflect.Descriptor instead.
 func (*CancelScenarioJobRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{198}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{178}
 }
 
 func (x *CancelScenarioJobRequest) GetJobId() string {
@@ -18313,7 +16056,7 @@ type CancelScenarioJobResponse struct {
 
 func (x *CancelScenarioJobResponse) Reset() {
 	*x = CancelScenarioJobResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[199]
+	mi := &file_runtime_v1_ai_proto_msgTypes[179]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18325,7 +16068,7 @@ func (x *CancelScenarioJobResponse) String() string {
 func (*CancelScenarioJobResponse) ProtoMessage() {}
 
 func (x *CancelScenarioJobResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[199]
+	mi := &file_runtime_v1_ai_proto_msgTypes[179]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18338,7 +16081,7 @@ func (x *CancelScenarioJobResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelScenarioJobResponse.ProtoReflect.Descriptor instead.
 func (*CancelScenarioJobResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{199}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{179}
 }
 
 func (x *CancelScenarioJobResponse) GetJob() *ScenarioJob {
@@ -18361,7 +16104,7 @@ type ScenarioJobEvent struct {
 
 func (x *ScenarioJobEvent) Reset() {
 	*x = ScenarioJobEvent{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[200]
+	mi := &file_runtime_v1_ai_proto_msgTypes[180]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18373,7 +16116,7 @@ func (x *ScenarioJobEvent) String() string {
 func (*ScenarioJobEvent) ProtoMessage() {}
 
 func (x *ScenarioJobEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[200]
+	mi := &file_runtime_v1_ai_proto_msgTypes[180]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18386,7 +16129,7 @@ func (x *ScenarioJobEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScenarioJobEvent.ProtoReflect.Descriptor instead.
 func (*ScenarioJobEvent) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{200}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{180}
 }
 
 func (x *ScenarioJobEvent) GetEventType() ScenarioJobEventType {
@@ -18433,7 +16176,7 @@ type SubscribeScenarioJobEventsRequest struct {
 
 func (x *SubscribeScenarioJobEventsRequest) Reset() {
 	*x = SubscribeScenarioJobEventsRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[201]
+	mi := &file_runtime_v1_ai_proto_msgTypes[181]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18445,7 +16188,7 @@ func (x *SubscribeScenarioJobEventsRequest) String() string {
 func (*SubscribeScenarioJobEventsRequest) ProtoMessage() {}
 
 func (x *SubscribeScenarioJobEventsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[201]
+	mi := &file_runtime_v1_ai_proto_msgTypes[181]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18458,7 +16201,7 @@ func (x *SubscribeScenarioJobEventsRequest) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use SubscribeScenarioJobEventsRequest.ProtoReflect.Descriptor instead.
 func (*SubscribeScenarioJobEventsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{201}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{181}
 }
 
 func (x *SubscribeScenarioJobEventsRequest) GetJobId() string {
@@ -18477,7 +16220,7 @@ type GetScenarioArtifactsRequest struct {
 
 func (x *GetScenarioArtifactsRequest) Reset() {
 	*x = GetScenarioArtifactsRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[202]
+	mi := &file_runtime_v1_ai_proto_msgTypes[182]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18489,7 +16232,7 @@ func (x *GetScenarioArtifactsRequest) String() string {
 func (*GetScenarioArtifactsRequest) ProtoMessage() {}
 
 func (x *GetScenarioArtifactsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[202]
+	mi := &file_runtime_v1_ai_proto_msgTypes[182]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18502,7 +16245,7 @@ func (x *GetScenarioArtifactsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetScenarioArtifactsRequest.ProtoReflect.Descriptor instead.
 func (*GetScenarioArtifactsRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{202}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{182}
 }
 
 func (x *GetScenarioArtifactsRequest) GetJobId() string {
@@ -18524,7 +16267,7 @@ type GetScenarioArtifactsResponse struct {
 
 func (x *GetScenarioArtifactsResponse) Reset() {
 	*x = GetScenarioArtifactsResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[203]
+	mi := &file_runtime_v1_ai_proto_msgTypes[183]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18536,7 +16279,7 @@ func (x *GetScenarioArtifactsResponse) String() string {
 func (*GetScenarioArtifactsResponse) ProtoMessage() {}
 
 func (x *GetScenarioArtifactsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[203]
+	mi := &file_runtime_v1_ai_proto_msgTypes[183]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18549,7 +16292,7 @@ func (x *GetScenarioArtifactsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetScenarioArtifactsResponse.ProtoReflect.Descriptor instead.
 func (*GetScenarioArtifactsResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{203}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{183}
 }
 
 func (x *GetScenarioArtifactsResponse) GetJobId() string {
@@ -18591,7 +16334,7 @@ type ScenarioProfile struct {
 
 func (x *ScenarioProfile) Reset() {
 	*x = ScenarioProfile{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[204]
+	mi := &file_runtime_v1_ai_proto_msgTypes[184]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18603,7 +16346,7 @@ func (x *ScenarioProfile) String() string {
 func (*ScenarioProfile) ProtoMessage() {}
 
 func (x *ScenarioProfile) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[204]
+	mi := &file_runtime_v1_ai_proto_msgTypes[184]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18616,7 +16359,7 @@ func (x *ScenarioProfile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScenarioProfile.ProtoReflect.Descriptor instead.
 func (*ScenarioProfile) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{204}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{184}
 }
 
 func (x *ScenarioProfile) GetScenarioType() ScenarioType {
@@ -18649,7 +16392,7 @@ type ListScenarioProfilesRequest struct {
 
 func (x *ListScenarioProfilesRequest) Reset() {
 	*x = ListScenarioProfilesRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[205]
+	mi := &file_runtime_v1_ai_proto_msgTypes[185]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18661,7 +16404,7 @@ func (x *ListScenarioProfilesRequest) String() string {
 func (*ListScenarioProfilesRequest) ProtoMessage() {}
 
 func (x *ListScenarioProfilesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[205]
+	mi := &file_runtime_v1_ai_proto_msgTypes[185]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18674,7 +16417,7 @@ func (x *ListScenarioProfilesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListScenarioProfilesRequest.ProtoReflect.Descriptor instead.
 func (*ListScenarioProfilesRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{205}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{185}
 }
 
 func (x *ListScenarioProfilesRequest) GetModelId() string {
@@ -18693,7 +16436,7 @@ type ListScenarioProfilesResponse struct {
 
 func (x *ListScenarioProfilesResponse) Reset() {
 	*x = ListScenarioProfilesResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[206]
+	mi := &file_runtime_v1_ai_proto_msgTypes[186]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -18705,7 +16448,7 @@ func (x *ListScenarioProfilesResponse) String() string {
 func (*ListScenarioProfilesResponse) ProtoMessage() {}
 
 func (x *ListScenarioProfilesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[206]
+	mi := &file_runtime_v1_ai_proto_msgTypes[186]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -18718,7 +16461,7 @@ func (x *ListScenarioProfilesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListScenarioProfilesResponse.ProtoReflect.Descriptor instead.
 func (*ListScenarioProfilesResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{206}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{186}
 }
 
 func (x *ListScenarioProfilesResponse) GetProfiles() []*ScenarioProfile {
@@ -18728,296 +16471,28 @@ func (x *ListScenarioProfilesResponse) GetProfiles() []*ScenarioProfile {
 	return nil
 }
 
-type VideoContentImageURL struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *VideoContentImageURL) Reset() {
-	*x = VideoContentImageURL{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[207]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *VideoContentImageURL) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*VideoContentImageURL) ProtoMessage() {}
-
-func (x *VideoContentImageURL) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[207]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use VideoContentImageURL.ProtoReflect.Descriptor instead.
-func (*VideoContentImageURL) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{207}
-}
-
-func (x *VideoContentImageURL) GetUrl() string {
-	if x != nil {
-		return x.Url
-	}
-	return ""
-}
-
-type VideoContentVideoURL struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *VideoContentVideoURL) Reset() {
-	*x = VideoContentVideoURL{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[208]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *VideoContentVideoURL) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*VideoContentVideoURL) ProtoMessage() {}
-
-func (x *VideoContentVideoURL) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[208]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use VideoContentVideoURL.ProtoReflect.Descriptor instead.
-func (*VideoContentVideoURL) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{208}
-}
-
-func (x *VideoContentVideoURL) GetUrl() string {
-	if x != nil {
-		return x.Url
-	}
-	return ""
-}
-
-type VideoContentAudioURL struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *VideoContentAudioURL) Reset() {
-	*x = VideoContentAudioURL{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[209]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *VideoContentAudioURL) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*VideoContentAudioURL) ProtoMessage() {}
-
-func (x *VideoContentAudioURL) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[209]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use VideoContentAudioURL.ProtoReflect.Descriptor instead.
-func (*VideoContentAudioURL) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{209}
-}
-
-func (x *VideoContentAudioURL) GetUrl() string {
-	if x != nil {
-		return x.Url
-	}
-	return ""
-}
-
-type VideoContentArtifactRef struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ArtifactId    string                 `protobuf:"bytes,1,opt,name=artifact_id,json=artifactId,proto3" json:"artifact_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *VideoContentArtifactRef) Reset() {
-	*x = VideoContentArtifactRef{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[210]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *VideoContentArtifactRef) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*VideoContentArtifactRef) ProtoMessage() {}
-
-func (x *VideoContentArtifactRef) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[210]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use VideoContentArtifactRef.ProtoReflect.Descriptor instead.
-func (*VideoContentArtifactRef) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{210}
-}
-
-func (x *VideoContentArtifactRef) GetArtifactId() string {
-	if x != nil {
-		return x.ArtifactId
-	}
-	return ""
-}
-
-type VideoContentItem struct {
-	state         protoimpl.MessageState   `protogen:"open.v1"`
-	Type          VideoContentType         `protobuf:"varint,1,opt,name=type,proto3,enum=nimi.runtime.v1.VideoContentType" json:"type,omitempty"`
-	Role          VideoContentRole         `protobuf:"varint,2,opt,name=role,proto3,enum=nimi.runtime.v1.VideoContentRole" json:"role,omitempty"`
-	Text          string                   `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
-	ImageUrl      *VideoContentImageURL    `protobuf:"bytes,4,opt,name=image_url,json=imageUrl,proto3" json:"image_url,omitempty"`
-	VideoUrl      *VideoContentVideoURL    `protobuf:"bytes,5,opt,name=video_url,json=videoUrl,proto3" json:"video_url,omitempty"`
-	AudioUrl      *VideoContentAudioURL    `protobuf:"bytes,6,opt,name=audio_url,json=audioUrl,proto3" json:"audio_url,omitempty"`
-	ArtifactRef   *VideoContentArtifactRef `protobuf:"bytes,7,opt,name=artifact_ref,json=artifactRef,proto3" json:"artifact_ref,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *VideoContentItem) Reset() {
-	*x = VideoContentItem{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[211]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *VideoContentItem) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*VideoContentItem) ProtoMessage() {}
-
-func (x *VideoContentItem) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[211]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use VideoContentItem.ProtoReflect.Descriptor instead.
-func (*VideoContentItem) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{211}
-}
-
-func (x *VideoContentItem) GetType() VideoContentType {
-	if x != nil {
-		return x.Type
-	}
-	return VideoContentType_VIDEO_CONTENT_TYPE_UNSPECIFIED
-}
-
-func (x *VideoContentItem) GetRole() VideoContentRole {
-	if x != nil {
-		return x.Role
-	}
-	return VideoContentRole_VIDEO_CONTENT_ROLE_UNSPECIFIED
-}
-
-func (x *VideoContentItem) GetText() string {
-	if x != nil {
-		return x.Text
-	}
-	return ""
-}
-
-func (x *VideoContentItem) GetImageUrl() *VideoContentImageURL {
-	if x != nil {
-		return x.ImageUrl
-	}
-	return nil
-}
-
-func (x *VideoContentItem) GetVideoUrl() *VideoContentVideoURL {
-	if x != nil {
-		return x.VideoUrl
-	}
-	return nil
-}
-
-func (x *VideoContentItem) GetAudioUrl() *VideoContentAudioURL {
-	if x != nil {
-		return x.AudioUrl
-	}
-	return nil
-}
-
-func (x *VideoContentItem) GetArtifactRef() *VideoContentArtifactRef {
-	if x != nil {
-		return x.ArtifactRef
-	}
-	return nil
-}
-
 type VideoGenerationOptions struct {
-	state                    protoimpl.MessageState `protogen:"open.v1"`
-	Resolution               string                 `protobuf:"bytes,1,opt,name=resolution,proto3" json:"resolution,omitempty"`
-	Ratio                    string                 `protobuf:"bytes,2,opt,name=ratio,proto3" json:"ratio,omitempty"`
-	DurationSec              *int32                 `protobuf:"varint,3,opt,name=duration_sec,json=durationSec,proto3,oneof" json:"duration_sec,omitempty"`
-	Frames                   *int32                 `protobuf:"varint,4,opt,name=frames,proto3,oneof" json:"frames,omitempty"`
-	Fps                      *int32                 `protobuf:"varint,5,opt,name=fps,proto3,oneof" json:"fps,omitempty"`
-	Seed                     *int64                 `protobuf:"varint,6,opt,name=seed,proto3,oneof" json:"seed,omitempty"`
-	CameraFixed              *bool                  `protobuf:"varint,7,opt,name=camera_fixed,json=cameraFixed,proto3,oneof" json:"camera_fixed,omitempty"`
-	Watermark                *bool                  `protobuf:"varint,8,opt,name=watermark,proto3,oneof" json:"watermark,omitempty"`
-	GenerateAudio            *bool                  `protobuf:"varint,9,opt,name=generate_audio,json=generateAudio,proto3,oneof" json:"generate_audio,omitempty"`
-	Draft                    *bool                  `protobuf:"varint,10,opt,name=draft,proto3,oneof" json:"draft,omitempty"`
-	ServiceTier              string                 `protobuf:"bytes,11,opt,name=service_tier,json=serviceTier,proto3" json:"service_tier,omitempty"`
-	ExecutionExpiresAfterSec int32                  `protobuf:"varint,12,opt,name=execution_expires_after_sec,json=executionExpiresAfterSec,proto3" json:"execution_expires_after_sec,omitempty"`
-	ReturnLastFrame          *bool                  `protobuf:"varint,13,opt,name=return_last_frame,json=returnLastFrame,proto3,oneof" json:"return_last_frame,omitempty"`
-	unknownFields            protoimpl.UnknownFields
-	sizeCache                protoimpl.SizeCache
+	state                        protoimpl.MessageState `protogen:"open.v1"`
+	Resolution                   string                 `protobuf:"bytes,1,opt,name=resolution,proto3" json:"resolution,omitempty"`
+	Ratio                        string                 `protobuf:"bytes,2,opt,name=ratio,proto3" json:"ratio,omitempty"`
+	DurationSeconds              *int32                 `protobuf:"varint,3,opt,name=duration_seconds,json=durationSeconds,proto3,oneof" json:"duration_seconds,omitempty"`
+	Frames                       *int32                 `protobuf:"varint,4,opt,name=frames,proto3,oneof" json:"frames,omitempty"`
+	Fps                          *int32                 `protobuf:"varint,5,opt,name=fps,proto3,oneof" json:"fps,omitempty"`
+	Seed                         *int64                 `protobuf:"varint,6,opt,name=seed,proto3,oneof" json:"seed,omitempty"`
+	CameraFixed                  *bool                  `protobuf:"varint,7,opt,name=camera_fixed,json=cameraFixed,proto3,oneof" json:"camera_fixed,omitempty"`
+	Watermark                    *bool                  `protobuf:"varint,8,opt,name=watermark,proto3,oneof" json:"watermark,omitempty"`
+	GenerateAudio                *bool                  `protobuf:"varint,9,opt,name=generate_audio,json=generateAudio,proto3,oneof" json:"generate_audio,omitempty"`
+	Draft                        *bool                  `protobuf:"varint,10,opt,name=draft,proto3,oneof" json:"draft,omitempty"`
+	ServiceTier                  string                 `protobuf:"bytes,11,opt,name=service_tier,json=serviceTier,proto3" json:"service_tier,omitempty"`
+	ExecutionExpiresAfterSeconds int32                  `protobuf:"varint,12,opt,name=execution_expires_after_seconds,json=executionExpiresAfterSeconds,proto3" json:"execution_expires_after_seconds,omitempty"`
+	ReturnLastFrame              *bool                  `protobuf:"varint,13,opt,name=return_last_frame,json=returnLastFrame,proto3,oneof" json:"return_last_frame,omitempty"`
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *VideoGenerationOptions) Reset() {
 	*x = VideoGenerationOptions{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[212]
+	mi := &file_runtime_v1_ai_proto_msgTypes[187]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19029,7 +16504,7 @@ func (x *VideoGenerationOptions) String() string {
 func (*VideoGenerationOptions) ProtoMessage() {}
 
 func (x *VideoGenerationOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[212]
+	mi := &file_runtime_v1_ai_proto_msgTypes[187]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19042,7 +16517,7 @@ func (x *VideoGenerationOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VideoGenerationOptions.ProtoReflect.Descriptor instead.
 func (*VideoGenerationOptions) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{212}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{187}
 }
 
 func (x *VideoGenerationOptions) GetResolution() string {
@@ -19059,9 +16534,9 @@ func (x *VideoGenerationOptions) GetRatio() string {
 	return ""
 }
 
-func (x *VideoGenerationOptions) GetDurationSec() int32 {
-	if x != nil && x.DurationSec != nil {
-		return *x.DurationSec
+func (x *VideoGenerationOptions) GetDurationSeconds() int32 {
+	if x != nil && x.DurationSeconds != nil {
+		return *x.DurationSeconds
 	}
 	return 0
 }
@@ -19122,9 +16597,9 @@ func (x *VideoGenerationOptions) GetServiceTier() string {
 	return ""
 }
 
-func (x *VideoGenerationOptions) GetExecutionExpiresAfterSec() int32 {
+func (x *VideoGenerationOptions) GetExecutionExpiresAfterSeconds() int32 {
 	if x != nil {
-		return x.ExecutionExpiresAfterSec
+		return x.ExecutionExpiresAfterSeconds
 	}
 	return 0
 }
@@ -19149,7 +16624,7 @@ type VoiceRenderHints struct {
 
 func (x *VoiceRenderHints) Reset() {
 	*x = VoiceRenderHints{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[213]
+	mi := &file_runtime_v1_ai_proto_msgTypes[188]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19161,7 +16636,7 @@ func (x *VoiceRenderHints) String() string {
 func (*VoiceRenderHints) ProtoMessage() {}
 
 func (x *VoiceRenderHints) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[213]
+	mi := &file_runtime_v1_ai_proto_msgTypes[188]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19174,7 +16649,7 @@ func (x *VoiceRenderHints) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VoiceRenderHints.ProtoReflect.Descriptor instead.
 func (*VoiceRenderHints) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{213}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{188}
 }
 
 func (x *VoiceRenderHints) GetStability() float32 {
@@ -19212,148 +16687,6 @@ func (x *VoiceRenderHints) GetSpeed() float32 {
 	return 0
 }
 
-type AudioChunks struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Chunks        [][]byte               `protobuf:"bytes,1,rep,name=chunks,proto3" json:"chunks,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AudioChunks) Reset() {
-	*x = AudioChunks{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[214]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AudioChunks) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AudioChunks) ProtoMessage() {}
-
-func (x *AudioChunks) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[214]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AudioChunks.ProtoReflect.Descriptor instead.
-func (*AudioChunks) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{214}
-}
-
-func (x *AudioChunks) GetChunks() [][]byte {
-	if x != nil {
-		return x.Chunks
-	}
-	return nil
-}
-
-type SpeechTranscriptionAudioSource struct {
-	state protoimpl.MessageState `protogen:"open.v1"`
-	// Types that are valid to be assigned to Source:
-	//
-	//	*SpeechTranscriptionAudioSource_AudioBytes
-	//	*SpeechTranscriptionAudioSource_AudioUri
-	//	*SpeechTranscriptionAudioSource_AudioChunks
-	Source        isSpeechTranscriptionAudioSource_Source `protobuf_oneof:"source"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SpeechTranscriptionAudioSource) Reset() {
-	*x = SpeechTranscriptionAudioSource{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[215]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SpeechTranscriptionAudioSource) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SpeechTranscriptionAudioSource) ProtoMessage() {}
-
-func (x *SpeechTranscriptionAudioSource) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[215]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SpeechTranscriptionAudioSource.ProtoReflect.Descriptor instead.
-func (*SpeechTranscriptionAudioSource) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{215}
-}
-
-func (x *SpeechTranscriptionAudioSource) GetSource() isSpeechTranscriptionAudioSource_Source {
-	if x != nil {
-		return x.Source
-	}
-	return nil
-}
-
-func (x *SpeechTranscriptionAudioSource) GetAudioBytes() []byte {
-	if x != nil {
-		if x, ok := x.Source.(*SpeechTranscriptionAudioSource_AudioBytes); ok {
-			return x.AudioBytes
-		}
-	}
-	return nil
-}
-
-func (x *SpeechTranscriptionAudioSource) GetAudioUri() string {
-	if x != nil {
-		if x, ok := x.Source.(*SpeechTranscriptionAudioSource_AudioUri); ok {
-			return x.AudioUri
-		}
-	}
-	return ""
-}
-
-func (x *SpeechTranscriptionAudioSource) GetAudioChunks() *AudioChunks {
-	if x != nil {
-		if x, ok := x.Source.(*SpeechTranscriptionAudioSource_AudioChunks); ok {
-			return x.AudioChunks
-		}
-	}
-	return nil
-}
-
-type isSpeechTranscriptionAudioSource_Source interface {
-	isSpeechTranscriptionAudioSource_Source()
-}
-
-type SpeechTranscriptionAudioSource_AudioBytes struct {
-	AudioBytes []byte `protobuf:"bytes,1,opt,name=audio_bytes,json=audioBytes,proto3,oneof"`
-}
-
-type SpeechTranscriptionAudioSource_AudioUri struct {
-	AudioUri string `protobuf:"bytes,2,opt,name=audio_uri,json=audioUri,proto3,oneof"`
-}
-
-type SpeechTranscriptionAudioSource_AudioChunks struct {
-	AudioChunks *AudioChunks `protobuf:"bytes,3,opt,name=audio_chunks,json=audioChunks,proto3,oneof"`
-}
-
-func (*SpeechTranscriptionAudioSource_AudioBytes) isSpeechTranscriptionAudioSource_Source() {}
-
-func (*SpeechTranscriptionAudioSource_AudioUri) isSpeechTranscriptionAudioSource_Source() {}
-
-func (*SpeechTranscriptionAudioSource_AudioChunks) isSpeechTranscriptionAudioSource_Source() {}
-
 type SpeechAlignmentToken struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Token         string                 `protobuf:"bytes,1,opt,name=token,proto3" json:"token,omitempty"`
@@ -19365,7 +16698,7 @@ type SpeechAlignmentToken struct {
 
 func (x *SpeechAlignmentToken) Reset() {
 	*x = SpeechAlignmentToken{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[216]
+	mi := &file_runtime_v1_ai_proto_msgTypes[189]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19377,7 +16710,7 @@ func (x *SpeechAlignmentToken) String() string {
 func (*SpeechAlignmentToken) ProtoMessage() {}
 
 func (x *SpeechAlignmentToken) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[216]
+	mi := &file_runtime_v1_ai_proto_msgTypes[189]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19390,7 +16723,7 @@ func (x *SpeechAlignmentToken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeechAlignmentToken.ProtoReflect.Descriptor instead.
 func (*SpeechAlignmentToken) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{216}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{189}
 }
 
 func (x *SpeechAlignmentToken) GetToken() string {
@@ -19424,7 +16757,7 @@ type SpeechAlignment struct {
 
 func (x *SpeechAlignment) Reset() {
 	*x = SpeechAlignment{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[217]
+	mi := &file_runtime_v1_ai_proto_msgTypes[190]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19436,7 +16769,7 @@ func (x *SpeechAlignment) String() string {
 func (*SpeechAlignment) ProtoMessage() {}
 
 func (x *SpeechAlignment) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[217]
+	mi := &file_runtime_v1_ai_proto_msgTypes[190]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19449,7 +16782,7 @@ func (x *SpeechAlignment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SpeechAlignment.ProtoReflect.Descriptor instead.
 func (*SpeechAlignment) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{217}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{190}
 }
 
 func (x *SpeechAlignment) GetUnit() SpeechAlignmentUnit {
@@ -19478,7 +16811,7 @@ type UploadArtifactMetadata struct {
 
 func (x *UploadArtifactMetadata) Reset() {
 	*x = UploadArtifactMetadata{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[218]
+	mi := &file_runtime_v1_ai_proto_msgTypes[191]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19490,7 +16823,7 @@ func (x *UploadArtifactMetadata) String() string {
 func (*UploadArtifactMetadata) ProtoMessage() {}
 
 func (x *UploadArtifactMetadata) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[218]
+	mi := &file_runtime_v1_ai_proto_msgTypes[191]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19503,7 +16836,7 @@ func (x *UploadArtifactMetadata) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadArtifactMetadata.ProtoReflect.Descriptor instead.
 func (*UploadArtifactMetadata) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{218}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{191}
 }
 
 func (x *UploadArtifactMetadata) GetAppId() string {
@@ -19544,7 +16877,7 @@ type UploadArtifactChunk struct {
 
 func (x *UploadArtifactChunk) Reset() {
 	*x = UploadArtifactChunk{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[219]
+	mi := &file_runtime_v1_ai_proto_msgTypes[192]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19556,7 +16889,7 @@ func (x *UploadArtifactChunk) String() string {
 func (*UploadArtifactChunk) ProtoMessage() {}
 
 func (x *UploadArtifactChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[219]
+	mi := &file_runtime_v1_ai_proto_msgTypes[192]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19569,7 +16902,7 @@ func (x *UploadArtifactChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadArtifactChunk.ProtoReflect.Descriptor instead.
 func (*UploadArtifactChunk) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{219}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{192}
 }
 
 func (x *UploadArtifactChunk) GetSequence() uint64 {
@@ -19599,7 +16932,7 @@ type UploadArtifactRequest struct {
 
 func (x *UploadArtifactRequest) Reset() {
 	*x = UploadArtifactRequest{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[220]
+	mi := &file_runtime_v1_ai_proto_msgTypes[193]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19611,7 +16944,7 @@ func (x *UploadArtifactRequest) String() string {
 func (*UploadArtifactRequest) ProtoMessage() {}
 
 func (x *UploadArtifactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[220]
+	mi := &file_runtime_v1_ai_proto_msgTypes[193]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19624,7 +16957,7 @@ func (x *UploadArtifactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadArtifactRequest.ProtoReflect.Descriptor instead.
 func (*UploadArtifactRequest) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{220}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{193}
 }
 
 func (x *UploadArtifactRequest) GetPayload() isUploadArtifactRequest_Payload {
@@ -19678,7 +17011,7 @@ type UploadArtifactResponse struct {
 
 func (x *UploadArtifactResponse) Reset() {
 	*x = UploadArtifactResponse{}
-	mi := &file_runtime_v1_ai_proto_msgTypes[221]
+	mi := &file_runtime_v1_ai_proto_msgTypes[194]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -19690,7 +17023,7 @@ func (x *UploadArtifactResponse) String() string {
 func (*UploadArtifactResponse) ProtoMessage() {}
 
 func (x *UploadArtifactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_ai_proto_msgTypes[221]
+	mi := &file_runtime_v1_ai_proto_msgTypes[194]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -19703,7 +17036,7 @@ func (x *UploadArtifactResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadArtifactResponse.ProtoReflect.Descriptor instead.
 func (*UploadArtifactResponse) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{221}
+	return file_runtime_v1_ai_proto_rawDescGZIP(), []int{194}
 }
 
 func (x *UploadArtifactResponse) GetArtifact() *ScenarioArtifact {
@@ -19727,32 +17060,29 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x13runtime/v1/ai.proto\x12\x0fnimi.runtime.v1\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1eruntime/v1/ai_scheduling.proto\x1a)runtime/v1/capability_configuration.proto\x1a\x17runtime/v1/common.proto\x1a\x16runtime/v1/voice.proto\"\xbc\x01\n" +
 	"\x15ExecutionInterruption\x12A\n" +
 	"\x05cause\x18\x01 \x01(\x0e2+.nimi.runtime.v1.ExecutionInterruptionCauseR\x05cause\x12`\n" +
-	"\x14resubmit_disposition\x18\x02 \x01(\x0e2-.nimi.runtime.v1.ExecutionResubmitDispositionR\x13resubmitDisposition\"\x8c\x02\n" +
+	"\x14resubmit_disposition\x18\x02 \x01(\x0e2-.nimi.runtime.v1.ExecutionResubmitDispositionR\x13resubmitDisposition\"\xc5\x01\n" +
 	"\vChatMessage\x12\x12\n" +
 	"\x04role\x18\x01 \x01(\tR\x04role\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\x12\x12\n" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x126\n" +
 	"\x05parts\x18\x04 \x03(\v2 .nimi.runtime.v1.ChatContentPartR\x05parts\x12<\n" +
 	"\n" +
-	"turn_items\x18\t \x03(\v2\x1d.nimi.runtime.v1.TextTurnItemR\tturnItemsJ\x04\b\x05\x10\tR\n" +
-	"tool_callsR\ftool_call_idR\ftool_resultsR\x17tool_approval_responses\"?\n" +
+	"turn_items\x18\x05 \x03(\v2\x1d.nimi.runtime.v1.TextTurnItemR\tturnItems\"?\n" +
 	"\x13ChatContentImageURL\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x16\n" +
-	"\x06detail\x18\x02 \x01(\tR\x06detail\"\xa5\x01\n" +
+	"\x06detail\x18\x02 \x01(\tR\x06detail\"y\n" +
 	"\x16ChatContentArtifactRef\x12\x1f\n" +
 	"\vartifact_id\x18\x01 \x01(\tR\n" +
-	"artifactId\x12*\n" +
-	"\x11local_artifact_id\x18\x02 \x01(\tR\x0flocalArtifactId\x12\x1b\n" +
-	"\tmime_type\x18\x03 \x01(\tR\bmimeType\x12!\n" +
-	"\fdisplay_name\x18\x04 \x01(\tR\vdisplayName\"\xe2\x02\n" +
+	"artifactId\x12\x1b\n" +
+	"\tmime_type\x18\x02 \x01(\tR\bmimeType\x12!\n" +
+	"\fdisplay_name\x18\x03 \x01(\tR\vdisplayName\"\xbd\x02\n" +
 	"\x0fChatContentPart\x128\n" +
 	"\x04type\x18\x01 \x01(\x0e2$.nimi.runtime.v1.ChatContentPartTypeR\x04type\x12\x14\n" +
 	"\x04text\x18\x02 \x01(\tH\x00R\x04text\x12C\n" +
 	"\timage_url\x18\x03 \x01(\v2$.nimi.runtime.v1.ChatContentImageURLH\x00R\bimageUrl\x12\x1d\n" +
 	"\tvideo_url\x18\x04 \x01(\tH\x00R\bvideoUrl\x12\x1d\n" +
 	"\taudio_url\x18\x05 \x01(\tH\x00R\baudioUrl\x12L\n" +
-	"\fartifact_ref\x18\x06 \x01(\v2'.nimi.runtime.v1.ChatContentArtifactRefH\x00R\vartifactRef\x12#\n" +
-	"\fpdf_document\x18\a \x01(\fH\x00R\vpdfDocumentB\t\n" +
+	"\fartifact_ref\x18\x06 \x01(\v2'.nimi.runtime.v1.ChatContentArtifactRefH\x00R\vartifactRefB\t\n" +
 	"\acontent\"\xdd\x02\n" +
 	"\bToolSpec\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12:\n" +
@@ -19769,13 +17099,13 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\vschema_name\x18\x03 \x01(\tR\n" +
 	"schemaName\x12-\n" +
 	"\x12schema_description\x18\x04 \x01(\tR\x11schemaDescription\x12\x16\n" +
-	"\x06strict\x18\x05 \x01(\bR\x06strict\"\xce\x01\n" +
+	"\x06strict\x18\x05 \x01(\bR\x06strict\"\xb5\x01\n" +
 	"\bToolCall\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12%\n" +
 	"\x0earguments_json\x18\x03 \x01(\tR\rargumentsJson\x12\x18\n" +
-	"\adynamic\x18\x05 \x01(\bR\adynamic\x12D\n" +
-	"\x11provider_metadata\x18\x06 \x01(\v2\x17.google.protobuf.StructR\x10providerMetadataJ\x04\b\x04\x10\x05R\x11provider_executed\"\x98\x02\n" +
+	"\adynamic\x18\x04 \x01(\bR\adynamic\x12D\n" +
+	"\x11provider_metadata\x18\x05 \x01(\v2\x17.google.protobuf.StructR\x10providerMetadata\"\x98\x02\n" +
 	"\n" +
 	"ToolResult\x12 \n" +
 	"\ftool_call_id\x18\x01 \x01(\tR\n" +
@@ -19798,7 +17128,7 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x04text\x18\x01 \x01(\v2\x1f.nimi.runtime.v1.TextOutputTextH\x00R\x04text\x12P\n" +
 	"\x11reasoning_summary\x18\x02 \x01(\v2!.nimi.runtime.v1.ReasoningSummaryH\x00R\x10reasoningSummary\x128\n" +
 	"\ttool_call\x18\x03 \x01(\v2\x19.nimi.runtime.v1.ToolCallH\x00R\btoolCall\x12`\n" +
-	"\x14reasoning_continuity\x18\x06 \x01(\v2+.nimi.runtime.v1.ReasoningContinuityCarrierH\x00R\x13reasoningContinuityB\x06\n" +
+	"\x14reasoning_continuity\x18\x04 \x01(\v2+.nimi.runtime.v1.ReasoningContinuityCarrierH\x00R\x13reasoningContinuityB\x06\n" +
 	"\x04item\"\x91\x01\n" +
 	"\fTextTurnItem\x129\n" +
 	"\x06output\x18\x01 \x01(\v2\x1f.nimi.runtime.v1.TextOutputItemH\x00R\x06output\x12>\n" +
@@ -19815,8 +17145,8 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x04text\x18\x02 \x01(\v2$.nimi.runtime.v1.TextOutputTextDeltaH\x00R\x04text\x12U\n" +
 	"\x11reasoning_summary\x18\x03 \x01(\v2&.nimi.runtime.v1.ReasoningSummaryDeltaH\x00R\x10reasoningSummary\x128\n" +
 	"\ttool_call\x18\x04 \x01(\v2\x19.nimi.runtime.v1.ToolCallH\x00R\btoolCall\x12`\n" +
-	"\x14reasoning_continuity\x18\a \x01(\v2+.nimi.runtime.v1.ReasoningContinuityCarrierH\x00R\x13reasoningContinuity\x12%\n" +
-	"\x0eitem_completed\x18\b \x01(\bR\ritemCompletedB\a\n" +
+	"\x14reasoning_continuity\x18\x05 \x01(\v2+.nimi.runtime.v1.ReasoningContinuityCarrierH\x00R\x13reasoningContinuity\x12%\n" +
+	"\x0eitem_completed\x18\x06 \x01(\bR\ritemCompletedB\a\n" +
 	"\x05delta\"\x87\x02\n" +
 	"\n" +
 	"TextSource\x12\x0e\n" +
@@ -19830,28 +17160,26 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\bfilename\x18\x06 \x01(\tR\bfilename\x12D\n" +
 	"\x11provider_metadata\x18\a \x01(\v2\x17.google.protobuf.StructR\x10providerMetadata\"8\n" +
 	"\bRawChunk\x12,\n" +
-	"\x05value\x18\x01 \x01(\v2\x16.google.protobuf.ValueR\x05value\"\xcd\x01\n" +
+	"\x05value\x18\x01 \x01(\v2\x16.google.protobuf.ValueR\x05value\"s\n" +
 	"\x13ScenarioRequestHead\x12\x15\n" +
 	"\x06app_id\x18\x01 \x01(\tR\x05appId\x12&\n" +
 	"\x0fsubject_user_id\x18\x02 \x01(\tR\rsubjectUserId\x12\x1d\n" +
 	"\n" +
-	"timeout_ms\x18\x06 \x01(\x05R\ttimeoutMsJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05J\x04\b\x05\x10\x06J\x04\b\a\x10\bJ\x04\b\b\x10\tR\bmodel_idR\froute_policyR\bfallbackR\fconnector_idR\n" +
-	"target_ref\"d\n" +
+	"timeout_ms\x18\x03 \x01(\x05R\ttimeoutMs\"d\n" +
 	"\x11ScenarioExtension\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x121\n" +
 	"\apayload\x18\x02 \x01(\v2\x17.google.protobuf.StructR\apayload\"P\n" +
 	"\x18IgnoredScenarioExtension\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x16\n" +
-	"\x06reason\x18\x02 \x01(\tR\x06reason\"\xc5\x02\n" +
+	"\x06reason\x18\x02 \x01(\tR\x06reason\"\x9e\x02\n" +
 	"\x0fReasoningConfig\x12D\n" +
 	"\n" +
-	"activation\x18\x04 \x01(\x0e2$.nimi.runtime.v1.ReasoningActivationR\n" +
+	"activation\x18\x01 \x01(\x0e2$.nimi.runtime.v1.ReasoningActivationR\n" +
 	"activation\x12:\n" +
-	"\x06effort\x18\x05 \x01(\x0e2 .nimi.runtime.v1.ReasoningEffortH\x00R\x06effort\x120\n" +
-	"\x13exact_budget_tokens\x18\x06 \x01(\rH\x00R\x11exactBudgetTokens\x12J\n" +
-	"\fpresentation\x18\a \x01(\x0e2&.nimi.runtime.v1.ReasoningPresentationR\fpresentationB\v\n" +
-	"\tintensityJ\x04\b\x01\x10\x04R\x04modeR\n" +
-	"trace_modeR\rbudget_tokens\"\xbd\x06\n" +
+	"\x06effort\x18\x02 \x01(\x0e2 .nimi.runtime.v1.ReasoningEffortH\x00R\x06effort\x120\n" +
+	"\x13exact_budget_tokens\x18\x03 \x01(\rH\x00R\x11exactBudgetTokens\x12J\n" +
+	"\fpresentation\x18\x04 \x01(\x0e2&.nimi.runtime.v1.ReasoningPresentationR\fpresentationB\v\n" +
+	"\tintensity\"\xbd\x06\n" +
 	"\x18TextGenerateScenarioSpec\x122\n" +
 	"\x05input\x18\x01 \x03(\v2\x1c.nimi.runtime.v1.ChatMessageR\x05input\x12#\n" +
 	"\rsystem_prompt\x18\x02 \x01(\tR\fsystemPrompt\x12/\n" +
@@ -19895,12 +17223,7 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"dimensions\x88\x01\x01\x12;\n" +
 	"\apurpose\x18\x03 \x01(\x0e2!.nimi.runtime.v1.TextEmbedPurposeR\apurpose\x12,\n" +
 	"\x12image_artifact_ids\x18\x04 \x03(\tR\x10imageArtifactIdsB\r\n" +
-	"\v_dimensions\"\xa4\x01\n" +
-	"\x11ImageControlInput\x12*\n" +
-	"\x11image_artifact_id\x18\x01 \x01(\tR\x0fimageArtifactId\x125\n" +
-	"\x04type\x18\x02 \x01(\x0e2!.nimi.runtime.v1.ImageControlTypeR\x04type\x12\x1f\n" +
-	"\bstrength\x18\x03 \x01(\x02H\x00R\bstrength\x88\x01\x01B\v\n" +
-	"\t_strength\"\x8f\a\n" +
+	"\v_dimensions\"\xa7\x04\n" +
 	"\x19ImageGenerateScenarioSpec\x12\x16\n" +
 	"\x06prompt\x18\x01 \x01(\tR\x06prompt\x12'\n" +
 	"\x0fnegative_prompt\x18\x02 \x01(\tR\x0enegativePrompt\x12\x11\n" +
@@ -19909,36 +17232,28 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\faspect_ratio\x18\x05 \x01(\tR\vaspectRatio\x12\x18\n" +
 	"\aquality\x18\x06 \x01(\tR\aquality\x12\x14\n" +
 	"\x05style\x18\a \x01(\tR\x05style\x12\x17\n" +
-	"\x04seed\x18\b \x01(\x03H\x01R\x04seed\x88\x01\x01\x12)\n" +
-	"\x10reference_images\x18\t \x03(\tR\x0freferenceImages\x12\x12\n" +
-	"\x04mask\x18\n" +
-	" \x01(\tR\x04mask\x12'\n" +
-	"\x0fresponse_format\x18\v \x01(\tR\x0eresponseFormat\x12=\n" +
-	"\x1breference_image_artifact_id\x18\f \x01(\tR\x18referenceImageArtifactId\x12(\n" +
-	"\x10mask_artifact_id\x18\r \x01(\tR\x0emaskArtifactId\x12\x1f\n" +
-	"\bstrength\x18\x0e \x01(\x02H\x02R\bstrength\x88\x01\x01\x12\x1e\n" +
+	"\x04seed\x18\b \x01(\x03H\x01R\x04seed\x88\x01\x01\x12\x1f\n" +
+	"\bstrength\x18\t \x01(\x02H\x02R\bstrength\x88\x01\x01\x12\x1e\n" +
 	"\n" +
-	"complexity\x18\x0f \x01(\tR\n" +
+	"complexity\x18\n" +
+	" \x01(\tR\n" +
 	"complexity\x12#\n" +
-	"\routput_format\x18\x10 \x01(\tR\foutputFormat\x12\x16\n" +
-	"\x06markup\x18\x11 \x01(\tR\x06markup\x12,\n" +
-	"\x12markup_artifact_id\x18\x12 \x01(\tR\x10markupArtifactId\x12$\n" +
-	"\vframe_count\x18\x13 \x01(\x05H\x03R\n" +
+	"\routput_format\x18\v \x01(\tR\foutputFormat\x12$\n" +
+	"\vframe_count\x18\f \x01(\x05H\x03R\n" +
 	"frameCount\x88\x01\x01\x12/\n" +
-	"\x11frame_duration_ms\x18\x14 \x01(\x05H\x04R\x0fframeDurationMs\x88\x01\x01\x12G\n" +
-	"\rcontrol_image\x18\x15 \x01(\v2\".nimi.runtime.v1.ImageControlInputR\fcontrolImage\x12?\n" +
-	"\x1creference_image_artifact_ids\x18\x16 \x03(\tR\x19referenceImageArtifactIdsB\x04\n" +
+	"\x11frame_duration_ms\x18\r \x01(\x05H\x04R\x0fframeDurationMs\x88\x01\x01\x127\n" +
+	"\x06inputs\x18\x0e \x03(\v2\x1f.nimi.runtime.v1.MediaInputItemR\x06inputsB\x04\n" +
 	"\x02_nB\a\n" +
 	"\x05_seedB\v\n" +
 	"\t_strengthB\x0e\n" +
 	"\f_frame_countB\x14\n" +
-	"\x12_frame_duration_ms\"\x8c\x02\n" +
+	"\x12_frame_duration_ms\"\x88\x02\n" +
 	"\x19VideoGenerateScenarioSpec\x12\x16\n" +
 	"\x06prompt\x18\x01 \x01(\tR\x06prompt\x12'\n" +
 	"\x0fnegative_prompt\x18\x02 \x01(\tR\x0enegativePrompt\x12.\n" +
-	"\x04mode\x18\x03 \x01(\x0e2\x1a.nimi.runtime.v1.VideoModeR\x04mode\x12;\n" +
-	"\acontent\x18\x04 \x03(\v2!.nimi.runtime.v1.VideoContentItemR\acontent\x12A\n" +
-	"\aoptions\x18\x05 \x01(\v2'.nimi.runtime.v1.VideoGenerationOptionsR\aoptions\"\xb6\x05\n" +
+	"\x04mode\x18\x03 \x01(\x0e2\x1a.nimi.runtime.v1.VideoModeR\x04mode\x12A\n" +
+	"\aoptions\x18\x04 \x01(\v2'.nimi.runtime.v1.VideoGenerationOptionsR\aoptions\x127\n" +
+	"\x06inputs\x18\x05 \x03(\v2\x1f.nimi.runtime.v1.MediaInputItemR\x06inputs\"\xc7\x04\n" +
 	"\x1cSpeechSynthesizeScenarioSpec\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x12!\n" +
@@ -19952,20 +17267,12 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\vtiming_mode\x18\n" +
 	" \x01(\x0e2!.nimi.runtime.v1.SpeechTimingModeR\n" +
 	"timingMode\x12O\n" +
-	"\x12voice_render_hints\x18\v \x01(\v2!.nimi.runtime.v1.VoiceRenderHintsR\x10voiceRenderHints\x12L\n" +
-	"\x0eidentity_audio\x18\f \x01(\v2%.nimi.runtime.v1.SpeechAudioReferenceR\ridentityAudio\x12X\n" +
-	"\x11performance_audio\x18\r \x01(\v2+.nimi.runtime.v1.SpeechPerformanceReferenceR\x10performanceAudioB\x11\n" +
+	"\x12voice_render_hints\x18\v \x01(\v2!.nimi.runtime.v1.VoiceRenderHintsR\x10voiceRenderHints\x127\n" +
+	"\x06inputs\x18\f \x03(\v2\x1f.nimi.runtime.v1.MediaInputItemR\x06inputsB\x11\n" +
 	"\x0f_sample_rate_hzB\b\n" +
 	"\x06_speedB\b\n" +
 	"\x06_pitchB\t\n" +
-	"\a_volume\"7\n" +
-	"\x14SpeechAudioReference\x12\x1f\n" +
-	"\vartifact_id\x18\x01 \x01(\tR\n" +
-	"artifactId\"Q\n" +
-	"\x1aSpeechPerformanceReference\x12\x1f\n" +
-	"\vartifact_id\x18\x01 \x01(\tR\n" +
-	"artifactId\x12\x12\n" +
-	"\x04text\x18\x02 \x01(\tR\x04text\"\x93\x03\n" +
+	"\a_volume\"\x97\x03\n" +
 	"\x1cSpeechTranscribeScenarioSpec\x12\x1b\n" +
 	"\tmime_type\x18\x01 \x01(\tR\bmimeType\x12\x1a\n" +
 	"\blanguage\x18\x02 \x01(\tR\blanguage\x12#\n" +
@@ -19974,29 +17281,19 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"timestamps\x88\x01\x01\x12%\n" +
 	"\vdiarization\x18\x04 \x01(\bH\x01R\vdiarization\x88\x01\x01\x12(\n" +
 	"\rspeaker_count\x18\x05 \x01(\x05H\x02R\fspeakerCount\x88\x01\x01\x12\x16\n" +
-	"\x06prompt\x18\x06 \x01(\tR\x06prompt\x12R\n" +
-	"\faudio_source\x18\a \x01(\v2/.nimi.runtime.v1.SpeechTranscriptionAudioSourceR\vaudioSource\x12'\n" +
-	"\x0fresponse_format\x18\b \x01(\tR\x0eresponseFormatB\r\n" +
+	"\x06prompt\x18\x06 \x01(\tR\x06prompt\x12'\n" +
+	"\x0fresponse_format\x18\a \x01(\tR\x0eresponseFormat\x12\x1d\n" +
+	"\n" +
+	"local_only\x18\b \x01(\bR\tlocalOnly\x127\n" +
+	"\x06inputs\x18\t \x03(\v2\x1f.nimi.runtime.v1.MediaInputItemR\x06inputsB\r\n" +
 	"\v_timestampsB\x0e\n" +
 	"\f_diarizationB\x10\n" +
-	"\x0e_speaker_count\"\xe3\x01\n" +
-	"\x17VoiceCreateScenarioSpec\x12&\n" +
-	"\x0ftarget_model_id\x18\x01 \x01(\tR\rtargetModelId\x12I\n" +
-	"\x0freference_audio\x18\x02 \x01(\v2\x1e.nimi.runtime.v1.VoiceV2VInputH\x00R\x0ereferenceAudio\x12K\n" +
-	"\x10text_description\x18\x03 \x01(\v2\x1e.nimi.runtime.v1.VoiceT2VInputH\x00R\x0ftextDescriptionB\b\n" +
-	"\x06source\"q\n" +
-	"\x13MusicScoreReference\x12\x1f\n" +
-	"\vartifact_id\x18\x01 \x01(\tR\n" +
-	"artifactId\x129\n" +
-	"\x06format\x18\x02 \x01(\x0e2!.nimi.runtime.v1.MusicScoreFormatR\x06format\"O\n" +
-	"\x0fAudioFrameRange\x12\x1f\n" +
-	"\vstart_frame\x18\x01 \x01(\x04R\n" +
-	"startFrame\x12\x1b\n" +
-	"\tend_frame\x18\x02 \x01(\x04R\bendFrame\"j\n" +
-	"\x0fMusicAudioInput\x12\x1f\n" +
-	"\vartifact_id\x18\x01 \x01(\tR\n" +
-	"artifactId\x126\n" +
-	"\x05range\x18\x02 \x01(\v2 .nimi.runtime.v1.AudioFrameRangeR\x05range\"\xf5\x04\n" +
+	"\x0e_speaker_count\"\xf4\x01\n" +
+	"\x17VoiceCreateScenarioSpec\x12I\n" +
+	"\x0freference_audio\x18\x01 \x01(\v2\x1e.nimi.runtime.v1.VoiceV2VInputH\x00R\x0ereferenceAudio\x12K\n" +
+	"\x10text_description\x18\x02 \x01(\v2\x1e.nimi.runtime.v1.VoiceT2VInputH\x00R\x0ftextDescription\x127\n" +
+	"\x06inputs\x18\x03 \x03(\v2\x1f.nimi.runtime.v1.MediaInputItemR\x06inputsB\b\n" +
+	"\x06source\"\xd8\x03\n" +
 	"\x19MusicGenerateScenarioSpec\x12\x16\n" +
 	"\x06prompt\x18\x01 \x01(\tR\x06prompt\x12'\n" +
 	"\x0fnegative_prompt\x18\x02 \x01(\tR\x0enegativePrompt\x12\x16\n" +
@@ -20004,31 +17301,24 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x05style\x18\x04 \x01(\tR\x05style\x12\x14\n" +
 	"\x05title\x18\x05 \x01(\tR\x05title\x12)\n" +
 	"\x10duration_seconds\x18\x06 \x01(\x05R\x0fdurationSeconds\x12\"\n" +
-	"\finstrumental\x18\a \x01(\bR\finstrumental\x12:\n" +
-	"\x05score\x18\b \x01(\v2$.nimi.runtime.v1.MusicScoreReferenceR\x05score\x12V\n" +
-	"\x12score_conditioning\x18\t \x01(\x0e2'.nimi.runtime.v1.MusicScoreConditioningR\x11scoreConditioning\x12\x17\n" +
-	"\x04seed\x18\n" +
-	" \x01(\rH\x00R\x04seed\x88\x01\x01\x124\n" +
-	"\x16return_generated_score\x18\v \x01(\bR\x14returnGeneratedScore\x12I\n" +
-	"\x0faudio_reference\x18\f \x01(\v2 .nimi.runtime.v1.MusicAudioInputR\x0eaudioReference\x12M\n" +
-	"\x0fvideo_reference\x18\r \x01(\v2$.nimi.runtime.v1.MusicVideoReferenceR\x0evideoReferenceB\a\n" +
-	"\x05_seed\"6\n" +
-	"\x13MusicVideoReference\x12\x1f\n" +
-	"\vartifact_id\x18\x01 \x01(\tR\n" +
-	"artifactId\"\x8c\x02\n" +
-	"\x1bMusicTranscribeScenarioSpec\x12C\n" +
-	"\fsource_audio\x18\x01 \x01(\v2 .nimi.runtime.v1.MusicAudioInputR\vsourceAudio\x12V\n" +
-	"\x11requested_formats\x18\x02 \x03(\x0e2).nimi.runtime.v1.MusicTranscriptionFormatR\x10requestedFormats\x12P\n" +
-	"\x0frequested_parts\x18\x03 \x03(\x0e2'.nimi.runtime.v1.MusicTranscriptionPartR\x0erequestedParts\"\x8b\x02\n" +
+	"\finstrumental\x18\a \x01(\bR\finstrumental\x12V\n" +
+	"\x12score_conditioning\x18\b \x01(\x0e2'.nimi.runtime.v1.MusicScoreConditioningR\x11scoreConditioning\x12\x17\n" +
+	"\x04seed\x18\t \x01(\rH\x00R\x04seed\x88\x01\x01\x124\n" +
+	"\x16return_generated_score\x18\n" +
+	" \x01(\bR\x14returnGeneratedScore\x127\n" +
+	"\x06inputs\x18\v \x03(\v2\x1f.nimi.runtime.v1.MediaInputItemR\x06inputsB\a\n" +
+	"\x05_seed\"\x80\x02\n" +
+	"\x1bMusicTranscribeScenarioSpec\x12V\n" +
+	"\x11requested_formats\x18\x01 \x03(\x0e2).nimi.runtime.v1.MusicTranscriptionFormatR\x10requestedFormats\x12P\n" +
+	"\x0frequested_parts\x18\x02 \x03(\x0e2'.nimi.runtime.v1.MusicTranscriptionPartR\x0erequestedParts\x127\n" +
+	"\x06inputs\x18\x03 \x03(\v2\x1f.nimi.runtime.v1.MediaInputItemR\x06inputs\"\xab\x01\n" +
 	"\x19AudioSeparateScenarioSpec\x12\x1b\n" +
-	"\tmime_type\x18\x01 \x01(\tR\bmimeType\x12R\n" +
-	"\faudio_source\x18\x02 \x01(\v2/.nimi.runtime.v1.SpeechTranscriptionAudioSourceR\vaudioSource\x12C\n" +
-	"\fsource_audio\x18\x03 \x01(\v2 .nimi.runtime.v1.MusicAudioInputR\vsourceAudio\x128\n" +
-	"\x18include_instrument_parts\x18\x04 \x01(\bR\x16includeInstrumentParts\"\xd5\x01\n" +
+	"\tmime_type\x18\x01 \x01(\tR\bmimeType\x128\n" +
+	"\x18include_instrument_parts\x18\x02 \x01(\bR\x16includeInstrumentParts\x127\n" +
+	"\x06inputs\x18\x03 \x03(\v2\x1f.nimi.runtime.v1.MediaInputItemR\x06inputs\"u\n" +
 	"\x1dAudioSpeakerEmbedScenarioSpec\x12\x1b\n" +
-	"\tmime_type\x18\x01 \x01(\tR\bmimeType\x12R\n" +
-	"\faudio_source\x18\x02 \x01(\v2/.nimi.runtime.v1.SpeechTranscriptionAudioSourceR\vaudioSource\x12C\n" +
-	"\fsource_audio\x18\x03 \x01(\v2 .nimi.runtime.v1.MusicAudioInputR\vsourceAudio\"t\n" +
+	"\tmime_type\x18\x01 \x01(\tR\bmimeType\x127\n" +
+	"\x06inputs\x18\x02 \x03(\v2\x1f.nimi.runtime.v1.MediaInputItemR\x06inputs\"t\n" +
 	"\x13AudioInstrumentPart\x12<\n" +
 	"\x04part\x18\x01 \x01(\x0e2(.nimi.runtime.v1.AudioInstrumentPartKindR\x04part\x12\x1f\n" +
 	"\vartifact_id\x18\x02 \x01(\tR\n" +
@@ -20036,18 +17326,17 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x0fAudioSeparation\x12,\n" +
 	"\x12vocals_artifact_id\x18\x01 \x01(\tR\x10vocalsArtifactId\x124\n" +
 	"\x16background_artifact_id\x18\x02 \x01(\tR\x14backgroundArtifactId\x12O\n" +
-	"\x10instrument_parts\x18\x03 \x03(\v2$.nimi.runtime.v1.AudioInstrumentPartR\x0finstrumentParts\"\xc2\x01\n" +
-	"\x17VoiceConvertTargetVoice\x12K\n" +
-	"\x0freference_audio\x18\x01 \x01(\v2 .nimi.runtime.v1.MusicAudioInputH\x00R\x0ereferenceAudio\x12(\n" +
-	"\x0fpreset_voice_id\x18\x02 \x01(\tH\x00R\rpresetVoiceId\x12&\n" +
-	"\x0evoice_asset_id\x18\x03 \x01(\tH\x00R\fvoiceAssetIdB\b\n" +
-	"\x06target\"\xba\x02\n" +
-	"\x1dAudioVoiceConvertScenarioSpec\x12C\n" +
-	"\fsource_vocal\x18\x01 \x01(\v2 .nimi.runtime.v1.MusicAudioInputR\vsourceVocal\x12H\n" +
-	"\vsource_kind\x18\x02 \x01(\x0e2'.nimi.runtime.v1.VoiceConvertSourceKindR\n" +
+	"\x10instrument_parts\x18\x03 \x03(\v2$.nimi.runtime.v1.AudioInstrumentPartR\x0finstrumentParts\"u\n" +
+	"\x17VoiceConvertTargetVoice\x12(\n" +
+	"\x0fpreset_voice_id\x18\x01 \x01(\tH\x00R\rpresetVoiceId\x12&\n" +
+	"\x0evoice_asset_id\x18\x02 \x01(\tH\x00R\fvoiceAssetIdB\b\n" +
+	"\x06target\"\xae\x02\n" +
+	"\x1dAudioVoiceConvertScenarioSpec\x12H\n" +
+	"\vsource_kind\x18\x01 \x01(\x0e2'.nimi.runtime.v1.VoiceConvertSourceKindR\n" +
 	"sourceKind\x12K\n" +
-	"\ftarget_voice\x18\x03 \x01(\v2(.nimi.runtime.v1.VoiceConvertTargetVoiceR\vtargetVoice\x12*\n" +
-	"\x0esemitone_shift\x18\x04 \x01(\x05H\x00R\rsemitoneShift\x88\x01\x01B\x11\n" +
+	"\ftarget_voice\x18\x02 \x01(\v2(.nimi.runtime.v1.VoiceConvertTargetVoiceR\vtargetVoice\x12*\n" +
+	"\x0esemitone_shift\x18\x03 \x01(\x05H\x00R\rsemitoneShift\x88\x01\x01\x127\n" +
+	"\x06inputs\x18\x04 \x03(\v2\x1f.nimi.runtime.v1.MediaInputItemR\x06inputsB\x11\n" +
 	"\x0f_semitone_shift\"\xbb\x03\n" +
 	"\x0fVoiceConversion\x12*\n" +
 	"\x11vocal_artifact_id\x18\x01 \x01(\tR\x0fvocalArtifactId\x12,\n" +
@@ -20064,41 +17353,14 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\tartifacts\x18\x01 \x03(\v2!.nimi.runtime.v1.ScenarioArtifactR\tartifacts\x12@\n" +
 	"\n" +
 	"conversion\x18\x02 \x01(\v2 .nimi.runtime.v1.VoiceConversionR\n" +
-	"conversion\"\x83\x01\n" +
-	"\x18WorldGenerateAssetSource\x12\x12\n" +
-	"\x03uri\x18\x01 \x01(\tH\x00R\x03uri\x12&\n" +
-	"\x0emedia_asset_id\x18\x02 \x01(\tH\x00R\fmediaAssetId\x12!\n" +
-	"\vartifact_id\x18\x03 \x01(\tH\x00R\n" +
-	"artifactIdB\b\n" +
-	"\x06source\"\xa6\x01\n" +
-	"\x18WorldGenerateImagePrompt\x12C\n" +
-	"\acontent\x18\x01 \x01(\v2).nimi.runtime.v1.WorldGenerateAssetSourceR\acontent\x12E\n" +
-	"\n" +
-	"projection\x18\x02 \x01(\x0e2%.nimi.runtime.v1.WorldImageProjectionR\n" +
-	"projection\"\x86\x01\n" +
-	"\x1cWorldGenerateOwnedImageInput\x12\x1f\n" +
-	"\vartifact_id\x18\x01 \x01(\tR\n" +
-	"artifactId\x12E\n" +
-	"\n" +
-	"projection\x18\x02 \x01(\x0e2%.nimi.runtime.v1.WorldImageProjectionR\n" +
-	"projection\"\x81\x01\n" +
-	" WorldGenerateMultiImageReference\x12\x18\n" +
-	"\aazimuth\x18\x01 \x01(\x05R\aazimuth\x12C\n" +
-	"\acontent\x18\x02 \x01(\v2).nimi.runtime.v1.WorldGenerateAssetSourceR\acontent\"j\n" +
-	"\x1dWorldGenerateMultiImagePrompt\x12I\n" +
-	"\x06images\x18\x01 \x03(\v21.nimi.runtime.v1.WorldGenerateMultiImageReferenceR\x06images\"_\n" +
-	"\x18WorldGenerateVideoPrompt\x12C\n" +
-	"\acontent\x18\x01 \x01(\v2).nimi.runtime.v1.WorldGenerateAssetSourceR\acontent\"\x97\x03\n" +
+	"conversion\"\xc0\x01\n" +
 	"\x19WorldGenerateScenarioSpec\x12!\n" +
 	"\fdisplay_name\x18\x01 \x01(\tR\vdisplayName\x12\x1f\n" +
 	"\vtext_prompt\x18\x02 \x01(\tR\n" +
 	"textPrompt\x12\x12\n" +
 	"\x04tags\x18\x03 \x03(\tR\x04tags\x12\x12\n" +
-	"\x04seed\x18\x04 \x01(\x04R\x04seed\x12N\n" +
-	"\fimage_prompt\x18\x05 \x01(\v2).nimi.runtime.v1.WorldGenerateImagePromptH\x00R\vimagePrompt\x12^\n" +
-	"\x12multi_image_prompt\x18\x06 \x01(\v2..nimi.runtime.v1.WorldGenerateMultiImagePromptH\x00R\x10multiImagePrompt\x12N\n" +
-	"\fvideo_prompt\x18\a \x01(\v2).nimi.runtime.v1.WorldGenerateVideoPromptH\x00R\vvideoPromptB\x0e\n" +
-	"\fconditioning\"\x80\x01\n" +
+	"\x04seed\x18\x04 \x01(\x04R\x04seed\x127\n" +
+	"\x06inputs\x18\x05 \x03(\v2\x1f.nimi.runtime.v1.MediaInputItemR\x06inputs\"\x80\x01\n" +
 	"\x18MediaUpscaleScenarioSpec\x12,\n" +
 	"\x12source_artifact_id\x18\x01 \x01(\tR\x10sourceArtifactId\x12\x14\n" +
 	"\x05scale\x18\x02 \x01(\rR\x05scale\x12\x17\n" +
@@ -20337,7 +17599,7 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x06height\x18\x03 \x01(\rR\x06height\x126\n" +
 	"\x05words\x18\x04 \x03(\v2 .nimi.runtime.v1.DocumentOcrWordR\x05words\"\\\n" +
 	"\x19SoundEffectGenerateResult\x12?\n" +
-	"\tartifacts\x18\x01 \x03(\v2!.nimi.runtime.v1.ScenarioArtifactR\tartifacts\"\xfc\x11\n" +
+	"\tartifacts\x18\x01 \x03(\v2!.nimi.runtime.v1.ScenarioArtifactR\tartifacts\"\xd5\x11\n" +
 	"\fScenarioSpec\x12P\n" +
 	"\rtext_generate\x18\x01 \x01(\v2).nimi.runtime.v1.TextGenerateScenarioSpecH\x00R\ftextGenerate\x12G\n" +
 	"\n" +
@@ -20346,30 +17608,30 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x0evideo_generate\x18\x04 \x01(\v2*.nimi.runtime.v1.VideoGenerateScenarioSpecH\x00R\rvideoGenerate\x12\\\n" +
 	"\x11speech_synthesize\x18\x05 \x01(\v2-.nimi.runtime.v1.SpeechSynthesizeScenarioSpecH\x00R\x10speechSynthesize\x12\\\n" +
 	"\x11speech_transcribe\x18\x06 \x01(\v2-.nimi.runtime.v1.SpeechTranscribeScenarioSpecH\x00R\x10speechTranscribe\x12S\n" +
-	"\x0emusic_generate\x18\t \x01(\v2*.nimi.runtime.v1.MusicGenerateScenarioSpecH\x00R\rmusicGenerate\x12S\n" +
-	"\x0eworld_generate\x18\n" +
-	" \x01(\v2*.nimi.runtime.v1.WorldGenerateScenarioSpecH\x00R\rworldGenerate\x12M\n" +
-	"\fvoice_create\x18\v \x01(\v2(.nimi.runtime.v1.VoiceCreateScenarioSpecH\x00R\vvoiceCreate\x12P\n" +
-	"\rvision_locate\x18\f \x01(\v2).nimi.runtime.v1.VisionLocateScenarioSpecH\x00R\fvisionLocate\x12T\n" +
-	"\x0fimage_face_swap\x18\r \x01(\v2*.nimi.runtime.v1.ImageFaceSwapScenarioSpecH\x00R\rimageFaceSwap\x12T\n" +
-	"\x0fvideo_face_swap\x18\x0e \x01(\v2*.nimi.runtime.v1.VideoFaceSwapScenarioSpecH\x00R\rvideoFaceSwap\x12S\n" +
-	"\x0eaudio_separate\x18\x0f \x01(\v2*.nimi.runtime.v1.AudioSeparateScenarioSpecH\x00R\raudioSeparate\x12P\n" +
-	"\rtext_annotate\x18\x10 \x01(\v2).nimi.runtime.v1.TextAnnotateScenarioSpecH\x00R\ftextAnnotate\x12Y\n" +
-	"\x10music_transcribe\x18\x11 \x01(\v2,.nimi.runtime.v1.MusicTranscribeScenarioSpecH\x00R\x0fmusicTranscribe\x12`\n" +
-	"\x13audio_voice_convert\x18\x12 \x01(\v2..nimi.runtime.v1.AudioVoiceConvertScenarioSpecH\x00R\x11audioVoiceConvert\x12J\n" +
-	"\vtext_decide\x18\x13 \x01(\v2'.nimi.runtime.v1.TextDecideScenarioSpecH\x00R\n" +
+	"\x0emusic_generate\x18\a \x01(\v2*.nimi.runtime.v1.MusicGenerateScenarioSpecH\x00R\rmusicGenerate\x12S\n" +
+	"\x0eworld_generate\x18\b \x01(\v2*.nimi.runtime.v1.WorldGenerateScenarioSpecH\x00R\rworldGenerate\x12M\n" +
+	"\fvoice_create\x18\t \x01(\v2(.nimi.runtime.v1.VoiceCreateScenarioSpecH\x00R\vvoiceCreate\x12P\n" +
+	"\rvision_locate\x18\n" +
+	" \x01(\v2).nimi.runtime.v1.VisionLocateScenarioSpecH\x00R\fvisionLocate\x12T\n" +
+	"\x0fimage_face_swap\x18\v \x01(\v2*.nimi.runtime.v1.ImageFaceSwapScenarioSpecH\x00R\rimageFaceSwap\x12T\n" +
+	"\x0fvideo_face_swap\x18\f \x01(\v2*.nimi.runtime.v1.VideoFaceSwapScenarioSpecH\x00R\rvideoFaceSwap\x12S\n" +
+	"\x0eaudio_separate\x18\r \x01(\v2*.nimi.runtime.v1.AudioSeparateScenarioSpecH\x00R\raudioSeparate\x12P\n" +
+	"\rtext_annotate\x18\x0e \x01(\v2).nimi.runtime.v1.TextAnnotateScenarioSpecH\x00R\ftextAnnotate\x12Y\n" +
+	"\x10music_transcribe\x18\x0f \x01(\v2,.nimi.runtime.v1.MusicTranscribeScenarioSpecH\x00R\x0fmusicTranscribe\x12`\n" +
+	"\x13audio_voice_convert\x18\x10 \x01(\v2..nimi.runtime.v1.AudioVoiceConvertScenarioSpecH\x00R\x11audioVoiceConvert\x12J\n" +
+	"\vtext_decide\x18\x11 \x01(\v2'.nimi.runtime.v1.TextDecideScenarioSpecH\x00R\n" +
 	"textDecide\x12`\n" +
-	"\x13audio_speaker_embed\x18\x14 \x01(\v2..nimi.runtime.v1.AudioSpeakerEmbedScenarioSpecH\x00R\x11audioSpeakerEmbed\x12P\n" +
-	"\rimage_upscale\x18\x15 \x01(\v2).nimi.runtime.v1.MediaUpscaleScenarioSpecH\x00R\fimageUpscale\x12P\n" +
-	"\rvideo_upscale\x18\x16 \x01(\v2).nimi.runtime.v1.MediaUpscaleScenarioSpecH\x00R\fvideoUpscale\x12J\n" +
-	"\vtext_rerank\x18\x17 \x01(\v2'.nimi.runtime.v1.TextRerankScenarioSpecH\x00R\n" +
+	"\x13audio_speaker_embed\x18\x12 \x01(\v2..nimi.runtime.v1.AudioSpeakerEmbedScenarioSpecH\x00R\x11audioSpeakerEmbed\x12P\n" +
+	"\rimage_upscale\x18\x13 \x01(\v2).nimi.runtime.v1.MediaUpscaleScenarioSpecH\x00R\fimageUpscale\x12P\n" +
+	"\rvideo_upscale\x18\x14 \x01(\v2).nimi.runtime.v1.MediaUpscaleScenarioSpecH\x00R\fvideoUpscale\x12J\n" +
+	"\vtext_rerank\x18\x15 \x01(\v2'.nimi.runtime.v1.TextRerankScenarioSpecH\x00R\n" +
 	"textRerank\x12f\n" +
-	"\x15sound_effect_generate\x18\x18 \x01(\v20.nimi.runtime.v1.SoundEffectGenerateScenarioSpecH\x00R\x13soundEffectGenerate\x12V\n" +
-	"\x0fdocument_layout\x18\x19 \x01(\v2+.nimi.runtime.v1.DocumentLayoutScenarioSpecH\x00R\x0edocumentLayout\x12M\n" +
-	"\fdocument_ocr\x18\x1a \x01(\v2(.nimi.runtime.v1.DocumentOcrScenarioSpecH\x00R\vdocumentOcr\x12`\n" +
-	"\x15vision_hand_landmarks\x18\x1b \x01(\v2*.nimi.runtime.v1.HandLandmarksScenarioSpecH\x00R\x13visionHandLandmarks\x12R\n" +
-	"\x10image_normal_map\x18\x1c \x01(\v2&.nimi.runtime.v1.NormalMapScenarioSpecH\x00R\x0eimageNormalMapB\x06\n" +
-	"\x04specJ\x04\b\a\x10\bJ\x04\b\b\x10\tR\vvoice_cloneR\fvoice_design\"\xd4\x02\n" +
+	"\x15sound_effect_generate\x18\x16 \x01(\v20.nimi.runtime.v1.SoundEffectGenerateScenarioSpecH\x00R\x13soundEffectGenerate\x12V\n" +
+	"\x0fdocument_layout\x18\x17 \x01(\v2+.nimi.runtime.v1.DocumentLayoutScenarioSpecH\x00R\x0edocumentLayout\x12M\n" +
+	"\fdocument_ocr\x18\x18 \x01(\v2(.nimi.runtime.v1.DocumentOcrScenarioSpecH\x00R\vdocumentOcr\x12`\n" +
+	"\x15vision_hand_landmarks\x18\x19 \x01(\v2*.nimi.runtime.v1.HandLandmarksScenarioSpecH\x00R\x13visionHandLandmarks\x12R\n" +
+	"\x10image_normal_map\x18\x1a \x01(\v2&.nimi.runtime.v1.NormalMapScenarioSpecH\x00R\x0eimageNormalMapB\x06\n" +
+	"\x04spec\"\xd4\x02\n" +
 	"\x16ExecuteScenarioRequest\x128\n" +
 	"\x04head\x18\x01 \x01(\v2$.nimi.runtime.v1.ScenarioRequestHeadR\x04head\x12B\n" +
 	"\rscenario_type\x18\x02 \x01(\x0e2\x1d.nimi.runtime.v1.ScenarioTypeR\fscenarioType\x12E\n" +
@@ -20377,16 +17639,16 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x04spec\x18\x04 \x01(\v2\x1d.nimi.runtime.v1.ScenarioSpecR\x04spec\x12B\n" +
 	"\n" +
 	"extensions\x18\x05 \x03(\v2\".nimi.runtime.v1.ScenarioExtensionR\n" +
-	"extensions\"\xe9\x02\n" +
+	"extensions\"\xb7\x02\n" +
 	"\x12TextGenerateOutput\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x128\n" +
 	"\n" +
 	"tool_calls\x18\x02 \x03(\v2\x19.nimi.runtime.v1.ToolCallR\ttoolCalls\x125\n" +
-	"\asources\x18\x05 \x03(\v2\x1b.nimi.runtime.v1.TextSourceR\asources\x128\n" +
+	"\asources\x18\x03 \x03(\v2\x1b.nimi.runtime.v1.TextSourceR\asources\x128\n" +
 	"\n" +
-	"raw_chunks\x18\x06 \x03(\v2\x19.nimi.runtime.v1.RawChunkR\trawChunks\x125\n" +
-	"\x05items\x18\a \x03(\v2\x1f.nimi.runtime.v1.TextOutputItemR\x05items\x12+\n" +
-	"\x11reasoning_summary\x18\b \x01(\tR\x10reasoningSummaryJ\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\ftool_resultsR\x16tool_approval_requests\")\n" +
+	"raw_chunks\x18\x04 \x03(\v2\x19.nimi.runtime.v1.RawChunkR\trawChunks\x125\n" +
+	"\x05items\x18\x05 \x03(\v2\x1f.nimi.runtime.v1.TextOutputItemR\x05items\x12+\n" +
+	"\x11reasoning_summary\x18\x06 \x01(\tR\x10reasoningSummary\")\n" +
 	"\x0fEmbeddingVector\x12\x16\n" +
 	"\x06values\x18\x01 \x03(\x01R\x06values\"h\n" +
 	"\x0fTextEmbedOutput\x12:\n" +
@@ -20476,7 +17738,7 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"separation\"\x80\x01\n" +
 	"\x1eWorldGenerateSemanticsMetadata\x12.\n" +
 	"\x13ground_plane_offset\x18\x01 \x01(\x01R\x11groundPlaneOffset\x12.\n" +
-	"\x13metric_scale_factor\x18\x02 \x01(\x01R\x11metricScaleFactor\"\xbb\x04\n" +
+	"\x13metric_scale_factor\x18\x02 \x01(\x01R\x11metricScaleFactor\"\xae\x04\n" +
 	"\x13WorldGenerateResult\x12\x19\n" +
 	"\bworld_id\x18\x01 \x01(\tR\aworldId\x12!\n" +
 	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12(\n" +
@@ -20487,11 +17749,11 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x11collider_mesh_url\x18\a \x01(\tR\x0fcolliderMeshUrl\x12L\n" +
 	"\bspz_urls\x18\b \x03(\v21.nimi.runtime.v1.WorldGenerateResult.SpzUrlsEntryR\aspzUrls\x12^\n" +
 	"\x12semantics_metadata\x18\t \x01(\v2/.nimi.runtime.v1.WorldGenerateSemanticsMetadataR\x11semanticsMetadata\x12?\n" +
-	"\tartifacts\x18\v \x03(\v2!.nimi.runtime.v1.ScenarioArtifactR\tartifacts\x1a:\n" +
+	"\tartifacts\x18\n" +
+	" \x03(\v2!.nimi.runtime.v1.ScenarioArtifactR\tartifacts\x1a:\n" +
 	"\fSpzUrlsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\n" +
-	"\x10\vR\x05model\"U\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"U\n" +
 	"\x12MediaUpscaleResult\x12?\n" +
 	"\tartifacts\x18\x01 \x03(\v2!.nimi.runtime.v1.ScenarioArtifactR\tartifacts\"\xef\f\n" +
 	"\x0eScenarioOutput\x12J\n" +
@@ -20518,7 +17780,7 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\vtext_rerank\x18\x13 \x01(\v2!.nimi.runtime.v1.TextRerankOutputH\x00R\n" +
 	"textRerank\x12`\n" +
 	"\x15sound_effect_generate\x18\x14 \x01(\v2*.nimi.runtime.v1.SoundEffectGenerateResultH\x00R\x13soundEffectGenerateB\b\n" +
-	"\x06output\"\xb6\x04\n" +
+	"\x06output\"\x94\x04\n" +
 	"\x17ExecuteScenarioResponse\x127\n" +
 	"\x06output\x18\x01 \x01(\v2\x1f.nimi.runtime.v1.ScenarioOutputR\x06output\x12B\n" +
 	"\rfinish_reason\x18\x02 \x01(\x0e2\x1d.nimi.runtime.v1.FinishReasonR\ffinishReason\x121\n" +
@@ -20527,13 +17789,13 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x0emodel_resolved\x18\x05 \x01(\tR\rmodelResolved\x12\x19\n" +
 	"\btrace_id\x18\x06 \x01(\tR\atraceId\x12X\n" +
 	"\x12ignored_extensions\x18\a \x03(\v2).nimi.runtime.v1.IgnoredScenarioExtensionR\x11ignoredExtensions\x12h\n" +
-	"\x18effective_input_identity\x18\t \x01(\v2..nimi.runtime.v1.LoadoutEffectiveInputIdentityR\x16effectiveInputIdentityJ\x04\b\b\x10\tR\x1aresolved_execution_binding\"\xbc\x01\n" +
+	"\x18effective_input_identity\x18\b \x01(\v2..nimi.runtime.v1.LoadoutEffectiveInputIdentityR\x16effectiveInputIdentity\"\xbc\x01\n" +
 	"\x1cLocalAppTextCandidateMessage\x12\x12\n" +
 	"\x04role\x18\x01 \x01(\tR\x04role\x12\x12\n" +
 	"\x04text\x18\x02 \x01(\tR\x04text\x12<\n" +
 	"\n" +
 	"turn_items\x18\x03 \x03(\v2\x1d.nimi.runtime.v1.TextTurnItemR\tturnItems\x126\n" +
-	"\x05parts\x18\x04 \x03(\v2 .nimi.runtime.v1.ChatContentPartR\x05parts\"\xbd\x02\n" +
+	"\x05parts\x18\x04 \x03(\v2 .nimi.runtime.v1.ChatContentPartR\x05parts\"\xff\x01\n" +
 	"$GenerateLocalAppTextCandidateRequest\x12I\n" +
 	"\bmessages\x18\x01 \x03(\v2-.nimi.runtime.v1.LocalAppTextCandidateMessageR\bmessages\x12%\n" +
 	"\vtemperature\x18\x02 \x01(\x02H\x00R\vtemperature\x88\x01\x01\x12\x18\n" +
@@ -20542,8 +17804,7 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"max_tokens\x18\x04 \x01(\x05H\x02R\tmaxTokens\x88\x01\x01B\x0e\n" +
 	"\f_temperatureB\b\n" +
 	"\x06_top_pB\r\n" +
-	"\v_max_tokensJ\x04\b\x05\x10\n" +
-	"R\x05top_kR\x10presence_penaltyR\x11frequency_penaltyR\x04stopR\x04seed\"\x9a\x01\n" +
+	"\v_max_tokens\"\x9a\x01\n" +
 	"%GenerateLocalAppTextCandidateResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12B\n" +
 	"\rfinish_reason\x18\x02 \x01(\x0e2\x1d.nimi.runtime.v1.FinishReasonR\ffinishReason\x12\x19\n" +
@@ -20567,58 +17828,18 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\vframe_count\x18\f \x01(\x04R\n" +
 	"frameCount\x12K\n" +
 	"\x10speech_alignment\x18\r \x01(\v2 .nimi.runtime.v1.SpeechAlignmentR\x0fspeechAlignmentB\a\n" +
-	"\x05_seed\"\xd6\x01\n" +
-	"\x1dLocalAppTextEmbedScenarioSpec\x12\x16\n" +
-	"\x06inputs\x18\x01 \x03(\tR\x06inputs\x12#\n" +
+	"\x05_seed\"\xff\x02\n" +
+	"\x1eExecuteLocalAppScenarioRequest\x12G\n" +
 	"\n" +
-	"dimensions\x18\x02 \x01(\rH\x00R\n" +
-	"dimensions\x88\x01\x01\x12;\n" +
-	"\apurpose\x18\x03 \x01(\x0e2!.nimi.runtime.v1.TextEmbedPurposeR\apurpose\x12,\n" +
-	"\x12image_artifact_ids\x18\x04 \x03(\tR\x10imageArtifactIdsB\r\n" +
-	"\v_dimensions\"\x97\a\n" +
-	"!LocalAppImageGenerateScenarioSpec\x12\x16\n" +
-	"\x06prompt\x18\x01 \x01(\tR\x06prompt\x12'\n" +
-	"\x0fnegative_prompt\x18\x02 \x01(\tR\x0enegativePrompt\x12\x11\n" +
-	"\x01n\x18\x03 \x01(\x05H\x00R\x01n\x88\x01\x01\x12\x12\n" +
-	"\x04size\x18\x04 \x01(\tR\x04size\x12!\n" +
-	"\faspect_ratio\x18\x05 \x01(\tR\vaspectRatio\x12\x18\n" +
-	"\aquality\x18\x06 \x01(\tR\aquality\x12\x14\n" +
-	"\x05style\x18\a \x01(\tR\x05style\x12\x17\n" +
-	"\x04seed\x18\b \x01(\x03H\x01R\x04seed\x88\x01\x01\x12)\n" +
-	"\x10reference_images\x18\t \x03(\tR\x0freferenceImages\x12\x12\n" +
-	"\x04mask\x18\n" +
-	" \x01(\tR\x04mask\x12'\n" +
-	"\x0fresponse_format\x18\v \x01(\tR\x0eresponseFormat\x12=\n" +
-	"\x1breference_image_artifact_id\x18\f \x01(\tR\x18referenceImageArtifactId\x12(\n" +
-	"\x10mask_artifact_id\x18\r \x01(\tR\x0emaskArtifactId\x12\x1f\n" +
-	"\bstrength\x18\x0e \x01(\x02H\x02R\bstrength\x88\x01\x01\x12\x1e\n" +
-	"\n" +
-	"complexity\x18\x0f \x01(\tR\n" +
-	"complexity\x12#\n" +
-	"\routput_format\x18\x10 \x01(\tR\foutputFormat\x12\x16\n" +
-	"\x06markup\x18\x11 \x01(\tR\x06markup\x12,\n" +
-	"\x12markup_artifact_id\x18\x12 \x01(\tR\x10markupArtifactId\x12$\n" +
-	"\vframe_count\x18\x13 \x01(\x05H\x03R\n" +
-	"frameCount\x88\x01\x01\x12/\n" +
-	"\x11frame_duration_ms\x18\x14 \x01(\x05H\x04R\x0fframeDurationMs\x88\x01\x01\x12G\n" +
-	"\rcontrol_image\x18\x15 \x01(\v2\".nimi.runtime.v1.ImageControlInputR\fcontrolImage\x12?\n" +
-	"\x1creference_image_artifact_ids\x18\x16 \x03(\tR\x19referenceImageArtifactIdsB\x04\n" +
-	"\x02_nB\a\n" +
-	"\x05_seedB\v\n" +
-	"\t_strengthB\x0e\n" +
-	"\f_frame_countB\x14\n" +
-	"\x12_frame_duration_ms\"\x9d\x03\n" +
-	"\x1eExecuteLocalAppScenarioRequest\x12O\n" +
-	"\n" +
-	"text_embed\x18\x01 \x01(\v2..nimi.runtime.v1.LocalAppTextEmbedScenarioSpecH\x00R\ttextEmbed\x12U\n" +
-	"\rtext_generate\x18\x03 \x01(\v2..nimi.runtime.v1.StreamLocalAppTextTurnRequestH\x00R\ftextGenerate\x12J\n" +
-	"\vtext_decide\x18\x04 \x01(\v2'.nimi.runtime.v1.TextDecideScenarioSpecH\x00R\n" +
+	"text_embed\x18\x01 \x01(\v2&.nimi.runtime.v1.TextEmbedScenarioSpecH\x00R\ttextEmbed\x12U\n" +
+	"\rtext_generate\x18\x02 \x01(\v2..nimi.runtime.v1.StreamLocalAppTextTurnRequestH\x00R\ftextGenerate\x12J\n" +
+	"\vtext_decide\x18\x03 \x01(\v2'.nimi.runtime.v1.TextDecideScenarioSpecH\x00R\n" +
 	"textDecide\x12J\n" +
-	"\vtext_rerank\x18\x06 \x01(\v2'.nimi.runtime.v1.TextRerankScenarioSpecH\x00R\n" +
+	"\vtext_rerank\x18\x04 \x01(\v2'.nimi.runtime.v1.TextRerankScenarioSpecH\x00R\n" +
 	"textRerank\x12\x1d\n" +
 	"\n" +
 	"timeout_ms\x18\x05 \x01(\x05R\ttimeoutMsB\x06\n" +
-	"\x04specJ\x04\b\x02\x10\x03R\x0eimage_generate\"\xa3\x01\n" +
+	"\x04spec\"\xa3\x01\n" +
 	"\x17LocalAppTextEmbedOutput\x12:\n" +
 	"\avectors\x18\x01 \x03(\v2 .nimi.runtime.v1.EmbeddingVectorR\avectors\x12\x19\n" +
 	"\bspace_id\x18\x02 \x01(\tR\aspaceId\x121\n" +
@@ -20626,134 +17847,45 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x1aLocalAppTextGenerateOutput\x125\n" +
 	"\x05items\x18\x01 \x03(\v2\x1f.nimi.runtime.v1.TextOutputItemR\x05items\x12B\n" +
 	"\rfinish_reason\x18\x02 \x01(\x0e2\x1d.nimi.runtime.v1.FinishReasonR\ffinishReason\x121\n" +
-	"\x05usage\x18\x03 \x01(\v2\x1b.nimi.runtime.v1.UsageStatsR\x05usage\"\x89\x03\n" +
+	"\x05usage\x18\x03 \x01(\v2\x1b.nimi.runtime.v1.UsageStatsR\x05usage\"\xf3\x02\n" +
 	"\x1fExecuteLocalAppScenarioResponse\x12I\n" +
 	"\n" +
 	"text_embed\x18\x01 \x01(\v2(.nimi.runtime.v1.LocalAppTextEmbedOutputH\x00R\ttextEmbed\x12R\n" +
-	"\rtext_generate\x18\x04 \x01(\v2+.nimi.runtime.v1.LocalAppTextGenerateOutputH\x00R\ftextGenerate\x12F\n" +
-	"\vtext_decide\x18\x05 \x01(\v2#.nimi.runtime.v1.TextDecisionResultH\x00R\n" +
+	"\rtext_generate\x18\x02 \x01(\v2+.nimi.runtime.v1.LocalAppTextGenerateOutputH\x00R\ftextGenerate\x12F\n" +
+	"\vtext_decide\x18\x03 \x01(\v2#.nimi.runtime.v1.TextDecisionResultH\x00R\n" +
 	"textDecide\x12D\n" +
-	"\vtext_rerank\x18\x06 \x01(\v2!.nimi.runtime.v1.TextRerankOutputH\x00R\n" +
+	"\vtext_rerank\x18\x04 \x01(\v2!.nimi.runtime.v1.TextRerankOutputH\x00R\n" +
 	"textRerank\x12\x19\n" +
-	"\btrace_id\x18\x03 \x01(\tR\atraceIdB\b\n" +
-	"\x06outputJ\x04\b\x02\x10\x03R\x0eimage_generate\"\x8d\x04\n" +
-	"\x1eLocalAppVideoGenerationOptions\x12\x1e\n" +
+	"\btrace_id\x18\x05 \x01(\tR\atraceIdB\b\n" +
+	"\x06output\"\x87\x10\n" +
+	" SubmitLocalAppScenarioJobRequest\x12S\n" +
+	"\x0eimage_generate\x18\x01 \x01(\v2*.nimi.runtime.v1.ImageGenerateScenarioSpecH\x00R\rimageGenerate\x12S\n" +
+	"\x0evideo_generate\x18\x02 \x01(\v2*.nimi.runtime.v1.VideoGenerateScenarioSpecH\x00R\rvideoGenerate\x12\\\n" +
+	"\x11speech_synthesize\x18\x03 \x01(\v2-.nimi.runtime.v1.SpeechSynthesizeScenarioSpecH\x00R\x10speechSynthesize\x12\\\n" +
+	"\x11speech_transcribe\x18\x04 \x01(\v2-.nimi.runtime.v1.SpeechTranscribeScenarioSpecH\x00R\x10speechTranscribe\x12M\n" +
+	"\fvoice_create\x18\x05 \x01(\v2(.nimi.runtime.v1.VoiceCreateScenarioSpecH\x00R\vvoiceCreate\x12S\n" +
+	"\x0emusic_generate\x18\x06 \x01(\v2*.nimi.runtime.v1.MusicGenerateScenarioSpecH\x00R\rmusicGenerate\x12S\n" +
+	"\x0eworld_generate\x18\a \x01(\v2*.nimi.runtime.v1.WorldGenerateScenarioSpecH\x00R\rworldGenerate\x12P\n" +
+	"\rvision_locate\x18\b \x01(\v2).nimi.runtime.v1.VisionLocateScenarioSpecH\x00R\fvisionLocate\x12T\n" +
+	"\x0fimage_face_swap\x18\t \x01(\v2*.nimi.runtime.v1.ImageFaceSwapScenarioSpecH\x00R\rimageFaceSwap\x12T\n" +
+	"\x0fvideo_face_swap\x18\n" +
+	" \x01(\v2*.nimi.runtime.v1.VideoFaceSwapScenarioSpecH\x00R\rvideoFaceSwap\x12S\n" +
+	"\x0eaudio_separate\x18\v \x01(\v2*.nimi.runtime.v1.AudioSeparateScenarioSpecH\x00R\raudioSeparate\x12P\n" +
+	"\rtext_annotate\x18\f \x01(\v2).nimi.runtime.v1.TextAnnotateScenarioSpecH\x00R\ftextAnnotate\x12Y\n" +
+	"\x10music_transcribe\x18\r \x01(\v2,.nimi.runtime.v1.MusicTranscribeScenarioSpecH\x00R\x0fmusicTranscribe\x12`\n" +
+	"\x13audio_voice_convert\x18\x0e \x01(\v2..nimi.runtime.v1.AudioVoiceConvertScenarioSpecH\x00R\x11audioVoiceConvert\x12`\n" +
+	"\x13audio_speaker_embed\x18\x0f \x01(\v2..nimi.runtime.v1.AudioSpeakerEmbedScenarioSpecH\x00R\x11audioSpeakerEmbed\x12P\n" +
+	"\rimage_upscale\x18\x10 \x01(\v2).nimi.runtime.v1.MediaUpscaleScenarioSpecH\x00R\fimageUpscale\x12P\n" +
+	"\rvideo_upscale\x18\x11 \x01(\v2).nimi.runtime.v1.MediaUpscaleScenarioSpecH\x00R\fvideoUpscale\x12f\n" +
+	"\x15sound_effect_generate\x18\x12 \x01(\v20.nimi.runtime.v1.SoundEffectGenerateScenarioSpecH\x00R\x13soundEffectGenerate\x12V\n" +
+	"\x0fdocument_layout\x18\x13 \x01(\v2+.nimi.runtime.v1.DocumentLayoutScenarioSpecH\x00R\x0edocumentLayout\x12M\n" +
+	"\fdocument_ocr\x18\x14 \x01(\v2(.nimi.runtime.v1.DocumentOcrScenarioSpecH\x00R\vdocumentOcr\x12`\n" +
+	"\x15vision_hand_landmarks\x18\x15 \x01(\v2*.nimi.runtime.v1.HandLandmarksScenarioSpecH\x00R\x13visionHandLandmarks\x12R\n" +
+	"\x10image_normal_map\x18\x16 \x01(\v2&.nimi.runtime.v1.NormalMapScenarioSpecH\x00R\x0eimageNormalMap\x120\n" +
+	"\x14client_submission_id\x18\x17 \x01(\tR\x12clientSubmissionId\x12\x1d\n" +
 	"\n" +
-	"resolution\x18\x01 \x01(\tR\n" +
-	"resolution\x12\x14\n" +
-	"\x05ratio\x18\x02 \x01(\tR\x05ratio\x12&\n" +
-	"\fduration_sec\x18\x03 \x01(\x05H\x00R\vdurationSec\x88\x01\x01\x12\x1b\n" +
-	"\x06frames\x18\x04 \x01(\x05H\x01R\x06frames\x88\x01\x01\x12\x15\n" +
-	"\x03fps\x18\x05 \x01(\x05H\x02R\x03fps\x88\x01\x01\x12\x17\n" +
-	"\x04seed\x18\x06 \x01(\x03H\x03R\x04seed\x88\x01\x01\x12&\n" +
-	"\fcamera_fixed\x18\a \x01(\bH\x04R\vcameraFixed\x88\x01\x01\x12!\n" +
-	"\twatermark\x18\b \x01(\bH\x05R\twatermark\x88\x01\x01\x12*\n" +
-	"\x0egenerate_audio\x18\t \x01(\bH\x06R\rgenerateAudio\x88\x01\x01\x12\x19\n" +
-	"\x05draft\x18\n" +
-	" \x01(\bH\aR\x05draft\x88\x01\x01\x12/\n" +
-	"\x11return_last_frame\x18\v \x01(\bH\bR\x0freturnLastFrame\x88\x01\x01B\x0f\n" +
-	"\r_duration_secB\t\n" +
-	"\a_framesB\x06\n" +
-	"\x04_fpsB\a\n" +
-	"\x05_seedB\x0f\n" +
-	"\r_camera_fixedB\f\n" +
-	"\n" +
-	"_watermarkB\x11\n" +
-	"\x0f_generate_audioB\b\n" +
-	"\x06_draftB\x14\n" +
-	"\x12_return_last_frame\"\x97\x02\n" +
-	"\x1cLocalAppVideoGenerateJobSpec\x12\x16\n" +
-	"\x06prompt\x18\x01 \x01(\tR\x06prompt\x12'\n" +
-	"\x0fnegative_prompt\x18\x02 \x01(\tR\x0enegativePrompt\x12.\n" +
-	"\x04mode\x18\x03 \x01(\x0e2\x1a.nimi.runtime.v1.VideoModeR\x04mode\x12;\n" +
-	"\acontent\x18\x04 \x03(\v2!.nimi.runtime.v1.VideoContentItemR\acontent\x12I\n" +
-	"\aoptions\x18\x05 \x01(\v2/.nimi.runtime.v1.LocalAppVideoGenerationOptionsR\aoptions\"\xb9\x05\n" +
-	"\x1fLocalAppSpeechSynthesizeJobSpec\x12\x12\n" +
-	"\x04text\x18\x01 \x01(\tR\x04text\x12\x1a\n" +
-	"\blanguage\x18\x02 \x01(\tR\blanguage\x12!\n" +
-	"\faudio_format\x18\x03 \x01(\tR\vaudioFormat\x12)\n" +
-	"\x0esample_rate_hz\x18\x04 \x01(\x05H\x00R\fsampleRateHz\x88\x01\x01\x12\x19\n" +
-	"\x05speed\x18\x05 \x01(\x02H\x01R\x05speed\x88\x01\x01\x12\x19\n" +
-	"\x05pitch\x18\x06 \x01(\x02H\x02R\x05pitch\x88\x01\x01\x12\x1b\n" +
-	"\x06volume\x18\a \x01(\x02H\x03R\x06volume\x88\x01\x01\x12\x18\n" +
-	"\aemotion\x18\b \x01(\tR\aemotion\x12<\n" +
-	"\tvoice_ref\x18\t \x01(\v2\x1f.nimi.runtime.v1.VoiceReferenceR\bvoiceRef\x12B\n" +
-	"\vtiming_mode\x18\n" +
-	" \x01(\x0e2!.nimi.runtime.v1.SpeechTimingModeR\n" +
-	"timingMode\x12O\n" +
-	"\x12voice_render_hints\x18\v \x01(\v2!.nimi.runtime.v1.VoiceRenderHintsR\x10voiceRenderHints\x12L\n" +
-	"\x0eidentity_audio\x18\f \x01(\v2%.nimi.runtime.v1.SpeechAudioReferenceR\ridentityAudio\x12X\n" +
-	"\x11performance_audio\x18\r \x01(\v2+.nimi.runtime.v1.SpeechPerformanceReferenceR\x10performanceAudioB\x11\n" +
-	"\x0f_sample_rate_hzB\b\n" +
-	"\x06_speedB\b\n" +
-	"\x06_pitchB\t\n" +
-	"\a_volume\"\x96\x03\n" +
-	"\x1fLocalAppSpeechTranscribeJobSpec\x12\x1b\n" +
-	"\tmime_type\x18\x01 \x01(\tR\bmimeType\x12\x1a\n" +
-	"\blanguage\x18\x02 \x01(\tR\blanguage\x12#\n" +
-	"\n" +
-	"timestamps\x18\x03 \x01(\bH\x00R\n" +
-	"timestamps\x88\x01\x01\x12%\n" +
-	"\vdiarization\x18\x04 \x01(\bH\x01R\vdiarization\x88\x01\x01\x12(\n" +
-	"\rspeaker_count\x18\x05 \x01(\x05H\x02R\fspeakerCount\x88\x01\x01\x12\x16\n" +
-	"\x06prompt\x18\x06 \x01(\tR\x06prompt\x12R\n" +
-	"\faudio_source\x18\a \x01(\v2/.nimi.runtime.v1.SpeechTranscriptionAudioSourceR\vaudioSource\x12'\n" +
-	"\x0fresponse_format\x18\b \x01(\tR\x0eresponseFormatB\r\n" +
-	"\v_timestampsB\x0e\n" +
-	"\f_diarizationB\x10\n" +
-	"\x0e_speaker_count\"\xbe\x01\n" +
-	"\x1aLocalAppVoiceCreateJobSpec\x12I\n" +
-	"\x0freference_audio\x18\x01 \x01(\v2\x1e.nimi.runtime.v1.VoiceV2VInputH\x00R\x0ereferenceAudio\x12K\n" +
-	"\x10text_description\x18\x02 \x01(\v2\x1e.nimi.runtime.v1.VoiceT2VInputH\x00R\x0ftextDescriptionB\b\n" +
-	"\x06source\"\xa3\x04\n" +
-	"\x1cLocalAppMusicGenerateJobSpec\x12\x16\n" +
-	"\x06prompt\x18\x01 \x01(\tR\x06prompt\x12\x16\n" +
-	"\x06lyrics\x18\x02 \x01(\tR\x06lyrics\x12)\n" +
-	"\x10duration_seconds\x18\x03 \x01(\rR\x0fdurationSeconds\x12\"\n" +
-	"\finstrumental\x18\x04 \x01(\bR\finstrumental\x12\x17\n" +
-	"\x04seed\x18\x05 \x01(\rH\x00R\x04seed\x88\x01\x01\x12:\n" +
-	"\x05score\x18\x06 \x01(\v2$.nimi.runtime.v1.MusicScoreReferenceR\x05score\x12V\n" +
-	"\x12score_conditioning\x18\a \x01(\x0e2'.nimi.runtime.v1.MusicScoreConditioningR\x11scoreConditioning\x124\n" +
-	"\x16return_generated_score\x18\b \x01(\bR\x14returnGeneratedScore\x12I\n" +
-	"\x0faudio_reference\x18\t \x01(\v2 .nimi.runtime.v1.MusicAudioInputR\x0eaudioReference\x12M\n" +
-	"\x0fvideo_reference\x18\n" +
-	" \x01(\v2$.nimi.runtime.v1.MusicVideoReferenceR\x0evideoReferenceB\a\n" +
-	"\x05_seed\"\x9e\x01\n" +
-	"\x1cLocalAppWorldGenerateJobSpec\x12\x16\n" +
-	"\x06prompt\x18\x01 \x01(\tR\x06prompt\x12!\n" +
-	"\fdisplay_name\x18\x02 \x01(\tR\vdisplayName\x12C\n" +
-	"\x05image\x18\x03 \x01(\v2-.nimi.runtime.v1.WorldGenerateOwnedImageInputR\x05image\"\xd7\x11\n" +
-	" SubmitLocalAppScenarioJobRequest\x12[\n" +
-	"\x0eimage_generate\x18\x01 \x01(\v22.nimi.runtime.v1.LocalAppImageGenerateScenarioSpecH\x00R\rimageGenerate\x12V\n" +
-	"\x0evideo_generate\x18\x02 \x01(\v2-.nimi.runtime.v1.LocalAppVideoGenerateJobSpecH\x00R\rvideoGenerate\x12_\n" +
-	"\x11speech_synthesize\x18\x03 \x01(\v20.nimi.runtime.v1.LocalAppSpeechSynthesizeJobSpecH\x00R\x10speechSynthesize\x12_\n" +
-	"\x11speech_transcribe\x18\x04 \x01(\v20.nimi.runtime.v1.LocalAppSpeechTranscribeJobSpecH\x00R\x10speechTranscribe\x12P\n" +
-	"\fvoice_create\x18\a \x01(\v2+.nimi.runtime.v1.LocalAppVoiceCreateJobSpecH\x00R\vvoiceCreate\x12V\n" +
-	"\x0emusic_generate\x18\b \x01(\v2-.nimi.runtime.v1.LocalAppMusicGenerateJobSpecH\x00R\rmusicGenerate\x12V\n" +
-	"\x0eworld_generate\x18\n" +
-	" \x01(\v2-.nimi.runtime.v1.LocalAppWorldGenerateJobSpecH\x00R\rworldGenerate\x12P\n" +
-	"\rvision_locate\x18\v \x01(\v2).nimi.runtime.v1.VisionLocateScenarioSpecH\x00R\fvisionLocate\x12T\n" +
-	"\x0fimage_face_swap\x18\f \x01(\v2*.nimi.runtime.v1.ImageFaceSwapScenarioSpecH\x00R\rimageFaceSwap\x12T\n" +
-	"\x0fvideo_face_swap\x18\r \x01(\v2*.nimi.runtime.v1.VideoFaceSwapScenarioSpecH\x00R\rvideoFaceSwap\x12S\n" +
-	"\x0eaudio_separate\x18\x0e \x01(\v2*.nimi.runtime.v1.AudioSeparateScenarioSpecH\x00R\raudioSeparate\x12P\n" +
-	"\rtext_annotate\x18\x0f \x01(\v2).nimi.runtime.v1.TextAnnotateScenarioSpecH\x00R\ftextAnnotate\x12Y\n" +
-	"\x10music_transcribe\x18\x11 \x01(\v2,.nimi.runtime.v1.MusicTranscribeScenarioSpecH\x00R\x0fmusicTranscribe\x12`\n" +
-	"\x13audio_voice_convert\x18\x12 \x01(\v2..nimi.runtime.v1.AudioVoiceConvertScenarioSpecH\x00R\x11audioVoiceConvert\x12`\n" +
-	"\x13audio_speaker_embed\x18\x13 \x01(\v2..nimi.runtime.v1.AudioSpeakerEmbedScenarioSpecH\x00R\x11audioSpeakerEmbed\x12P\n" +
-	"\rimage_upscale\x18\x14 \x01(\v2).nimi.runtime.v1.MediaUpscaleScenarioSpecH\x00R\fimageUpscale\x12P\n" +
-	"\rvideo_upscale\x18\x15 \x01(\v2).nimi.runtime.v1.MediaUpscaleScenarioSpecH\x00R\fvideoUpscale\x12f\n" +
-	"\x15sound_effect_generate\x18\x17 \x01(\v20.nimi.runtime.v1.SoundEffectGenerateScenarioSpecH\x00R\x13soundEffectGenerate\x12j\n" +
-	"\x17local_speech_transcribe\x18\x18 \x01(\v20.nimi.runtime.v1.LocalAppSpeechTranscribeJobSpecH\x00R\x15localSpeechTranscribe\x12V\n" +
-	"\x0fdocument_layout\x18\x19 \x01(\v2+.nimi.runtime.v1.DocumentLayoutScenarioSpecH\x00R\x0edocumentLayout\x12M\n" +
-	"\fdocument_ocr\x18\x1a \x01(\v2(.nimi.runtime.v1.DocumentOcrScenarioSpecH\x00R\vdocumentOcr\x12`\n" +
-	"\x15vision_hand_landmarks\x18\x1b \x01(\v2*.nimi.runtime.v1.HandLandmarksScenarioSpecH\x00R\x13visionHandLandmarks\x12R\n" +
-	"\x10image_normal_map\x18\x1c \x01(\v2&.nimi.runtime.v1.NormalMapScenarioSpecH\x00R\x0eimageNormalMap\x12!\n" +
-	"\n" +
-	"timeout_ms\x18\t \x01(\x05B\x02\x18\x01R\ttimeoutMs\x120\n" +
-	"\x14client_submission_id\x18\x10 \x01(\tR\x12clientSubmissionId\x12\x1d\n" +
-	"\n" +
-	"config_ref\x18\x16 \x01(\tR\tconfigRefB\x06\n" +
-	"\x04specJ\x04\b\x05\x10\x06J\x04\b\x06\x10\aR\vvoice_cloneR\fvoice_design\"\xc3\r\n" +
+	"config_ref\x18\x18 \x01(\tR\tconfigRefB\x06\n" +
+	"\x04spec\"\xda\r\n" +
 	"\x13LocalAppScenarioJob\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12B\n" +
 	"\rscenario_type\x18\x02 \x01(\x0e2\x1d.nimi.runtime.v1.ScenarioTypeR\fscenarioType\x12:\n" +
@@ -20770,44 +17902,49 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\n" +
 	"created_at\x18\v \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12-\n" +
-	"\x12transcription_text\x18\r \x01(\tR\x11transcriptionText\x12J\n" +
-	"\finterruption\x18\x0e \x01(\v2&.nimi.runtime.v1.ExecutionInterruptionR\finterruption\x12\\\n" +
-	"\x17video_face_swap_summary\x18\x0f \x01(\v2%.nimi.runtime.v1.VideoFaceSwapSummaryR\x14videoFaceSwapSummary\x12G\n" +
-	"\rtranscription\x18\x10 \x01(\v2!.nimi.runtime.v1.SpeechTranscriptR\rtranscription\x12K\n" +
-	"\x10audio_separation\x18\x11 \x01(\v2 .nimi.runtime.v1.AudioSeparationR\x0faudioSeparation\x12N\n" +
-	"\x0ftext_annotation\x18\x12 \x01(\v2%.nimi.runtime.v1.TextAnnotationResultR\x0etextAnnotation\x12J\n" +
-	"\x13recovery_expires_at\x18\x13 \x01(\v2\x1a.google.protobuf.TimestampR\x11recoveryExpiresAt\x12K\n" +
-	"\x10music_generation\x18\x14 \x01(\v2 .nimi.runtime.v1.MusicGenerationR\x0fmusicGeneration\x12T\n" +
-	"\x13music_transcription\x18\x15 \x01(\v2#.nimi.runtime.v1.MusicTranscriptionR\x12musicTranscription\x12K\n" +
-	"\x10voice_conversion\x18\x16 \x01(\v2 .nimi.runtime.v1.VoiceConversionR\x0fvoiceConversion\x12\\\n" +
-	"\x12submission_outcome\x18\x17 \x01(\x0e2-.nimi.runtime.v1.ScenarioJobSubmissionOutcomeR\x11submissionOutcome\x12J\n" +
-	"\fstop_outcome\x18\x18 \x01(\x0e2'.nimi.runtime.v1.ScenarioJobStopOutcomeR\vstopOutcome\x12U\n" +
-	"\x11speaker_embedding\x18\x19 \x01(\v2(.nimi.runtime.v1.AudioSpeakerEmbedResultR\x10speakerEmbedding\x12K\n" +
-	"\x0ehand_landmarks\x18\x1a \x01(\v2$.nimi.runtime.v1.HandLandmarksResultR\rhandLandmarks\"\x8a\x03\n" +
+	"updated_at\x18\f \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x12J\n" +
+	"\finterruption\x18\r \x01(\v2&.nimi.runtime.v1.ExecutionInterruptionR\finterruption\x12\\\n" +
+	"\x17video_face_swap_summary\x18\x0e \x01(\v2%.nimi.runtime.v1.VideoFaceSwapSummaryR\x14videoFaceSwapSummary\x12G\n" +
+	"\rtranscription\x18\x0f \x01(\v2!.nimi.runtime.v1.SpeechTranscriptR\rtranscription\x12K\n" +
+	"\x10audio_separation\x18\x10 \x01(\v2 .nimi.runtime.v1.AudioSeparationR\x0faudioSeparation\x12N\n" +
+	"\x0ftext_annotation\x18\x11 \x01(\v2%.nimi.runtime.v1.TextAnnotationResultR\x0etextAnnotation\x12J\n" +
+	"\x13recovery_expires_at\x18\x12 \x01(\v2\x1a.google.protobuf.TimestampR\x11recoveryExpiresAt\x12K\n" +
+	"\x10music_generation\x18\x13 \x01(\v2 .nimi.runtime.v1.MusicGenerationR\x0fmusicGeneration\x12T\n" +
+	"\x13music_transcription\x18\x14 \x01(\v2#.nimi.runtime.v1.MusicTranscriptionR\x12musicTranscription\x12K\n" +
+	"\x10voice_conversion\x18\x15 \x01(\v2 .nimi.runtime.v1.VoiceConversionR\x0fvoiceConversion\x12\\\n" +
+	"\x12submission_outcome\x18\x16 \x01(\x0e2-.nimi.runtime.v1.ScenarioJobSubmissionOutcomeR\x11submissionOutcome\x12J\n" +
+	"\fstop_outcome\x18\x17 \x01(\x0e2'.nimi.runtime.v1.ScenarioJobStopOutcomeR\vstopOutcome\x12U\n" +
+	"\x11speaker_embedding\x18\x18 \x01(\v2(.nimi.runtime.v1.AudioSpeakerEmbedResultR\x10speakerEmbedding\x12K\n" +
+	"\x0ehand_landmarks\x18\x19 \x01(\v2$.nimi.runtime.v1.HandLandmarksResultR\rhandLandmarks\x12D\n" +
+	"\n" +
+	"diagnostic\x18\x1a \x01(\v2$.nimi.runtime.v1.ExecutionDiagnosticR\n" +
+	"diagnostic\"\xf5\x02\n" +
 	"\x12LocalAppVoiceAsset\x12$\n" +
 	"\x0evoice_asset_id\x18\x01 \x01(\tR\fvoiceAssetId\x129\n" +
-	"\x06status\x18\x03 \x01(\x0e2!.nimi.runtime.v1.VoiceAssetStatusR\x06status\x129\n" +
+	"\x06status\x18\x02 \x01(\x0e2!.nimi.runtime.v1.VoiceAssetStatusR\x06status\x129\n" +
 	"\n" +
-	"created_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
+	"created_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\tcreatedAt\x129\n" +
 	"\n" +
-	"updated_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x129\n" +
+	"updated_at\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x129\n" +
 	"\n" +
-	"expires_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12M\n" +
-	"\x0fcreation_source\x18\a \x01(\x0e2$.nimi.runtime.v1.VoiceCreationSourceR\x0ecreationSourceJ\x04\b\x02\x10\x03R\rworkflow_type\"\x7f\n" +
+	"expires_at\x18\x05 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\x12M\n" +
+	"\x0fcreation_source\x18\x06 \x01(\x0e2$.nimi.runtime.v1.VoiceCreationSourceR\x0ecreationSource\"[\n" +
 	"!SubmitLocalAppScenarioJobResponse\x126\n" +
-	"\x03job\x18\x01 \x01(\v2$.nimi.runtime.v1.LocalAppScenarioJobR\x03jobJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04R\x05assetR\x0fvoice_reference\"h\n" +
+	"\x03job\x18\x01 \x01(\v2$.nimi.runtime.v1.LocalAppScenarioJobR\x03job\"h\n" +
 	"\x1dGetLocalAppScenarioJobRequest\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x120\n" +
-	"\x14client_submission_id\x18\x02 \x01(\tR\x12clientSubmissionId\"\x99\x04\n" +
+	"\x14client_submission_id\x18\x02 \x01(\tR\x12clientSubmissionId\"\xa3\x01\n" +
+	"\x1cLocalAppVoiceCreateJobResult\x129\n" +
+	"\x05asset\x18\x01 \x01(\v2#.nimi.runtime.v1.LocalAppVoiceAssetR\x05asset\x12H\n" +
+	"\x0fvoice_reference\x18\x02 \x01(\v2\x1f.nimi.runtime.v1.VoiceReferenceR\x0evoiceReference\"\xf8\x03\n" +
 	"\x1eGetLocalAppScenarioJobResponse\x126\n" +
-	"\x03job\x18\x01 \x01(\v2$.nimi.runtime.v1.LocalAppScenarioJobR\x03job\x129\n" +
-	"\x05asset\x18\x02 \x01(\v2#.nimi.runtime.v1.LocalAppVoiceAssetR\x05asset\x12H\n" +
-	"\x0fvoice_reference\x18\x03 \x01(\v2\x1f.nimi.runtime.v1.VoiceReferenceR\x0evoiceReference\x12H\n" +
-	"\rvision_locate\x18\x04 \x01(\v2#.nimi.runtime.v1.VisionLocateResultR\fvisionLocate\x12Y\n" +
-	"\x11observation_issue\x18\x05 \x01(\v2,.nimi.runtime.v1.ScenarioJobObservationIssueR\x10observationIssue\x12N\n" +
-	"\x0fdocument_layout\x18\x06 \x01(\v2%.nimi.runtime.v1.DocumentLayoutResultR\x0edocumentLayout\x12E\n" +
-	"\fdocument_ocr\x18\a \x01(\v2\".nimi.runtime.v1.DocumentOcrResultR\vdocumentOcr\"Q\n" +
+	"\x03job\x18\x01 \x01(\v2$.nimi.runtime.v1.LocalAppScenarioJobR\x03job\x12Y\n" +
+	"\x11observation_issue\x18\x02 \x01(\v2,.nimi.runtime.v1.ScenarioJobObservationIssueR\x10observationIssue\x12J\n" +
+	"\rvision_locate\x18\x03 \x01(\v2#.nimi.runtime.v1.VisionLocateResultH\x00R\fvisionLocate\x12P\n" +
+	"\x0fdocument_layout\x18\x04 \x01(\v2%.nimi.runtime.v1.DocumentLayoutResultH\x00R\x0edocumentLayout\x12G\n" +
+	"\fdocument_ocr\x18\x05 \x01(\v2\".nimi.runtime.v1.DocumentOcrResultH\x00R\vdocumentOcr\x12R\n" +
+	"\fvoice_create\x18\x06 \x01(\v2-.nimi.runtime.v1.LocalAppVoiceCreateJobResultH\x00R\vvoiceCreateB\b\n" +
+	"\x06result\"Q\n" +
 	" CancelLocalAppScenarioJobRequest\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"[\n" +
@@ -20882,13 +18019,16 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x19LocalAppTextTurnCompleted\x12K\n" +
 	"\rconfiguration\x18\x03 \x01(\v2%.nimi.runtime.v1.AppTextConfigCaptureR\rconfiguration\x12B\n" +
 	"\rfinish_reason\x18\x01 \x01(\x0e2\x1d.nimi.runtime.v1.FinishReasonR\ffinishReason\x121\n" +
-	"\x05usage\x18\x02 \x01(\v2\x1b.nimi.runtime.v1.UsageStatsR\x05usage\"\xc3\x01\n" +
+	"\x05usage\x18\x02 \x01(\v2\x1b.nimi.runtime.v1.UsageStatsR\x05usage\"\x89\x02\n" +
 	"\x16LocalAppTextTurnFailed\x12<\n" +
 	"\vreason_code\x18\x01 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
 	"reasonCode\x12\x1f\n" +
 	"\vaction_hint\x18\x02 \x01(\tR\n" +
 	"actionHint\x12J\n" +
-	"\finterruption\x18\x03 \x01(\v2&.nimi.runtime.v1.ExecutionInterruptionR\finterruption\"\xbc\x04\n" +
+	"\finterruption\x18\x03 \x01(\v2&.nimi.runtime.v1.ExecutionInterruptionR\finterruption\x12D\n" +
+	"\n" +
+	"diagnostic\x18\x04 \x01(\v2$.nimi.runtime.v1.ExecutionDiagnosticR\n" +
+	"diagnostic\"\xbc\x04\n" +
 	"\x1bStreamLocalAppTextTurnEvent\x12\x1a\n" +
 	"\bsequence\x18\x01 \x01(\x04R\bsequence\x12\x19\n" +
 	"\btrace_id\x18\x02 \x01(\tR\atraceId\x12>\n" +
@@ -20951,44 +18091,46 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x04spec\x18\x04 \x01(\v2\x1d.nimi.runtime.v1.ScenarioSpecR\x04spec\x12B\n" +
 	"\n" +
 	"extensions\x18\x05 \x03(\v2\".nimi.runtime.v1.ScenarioExtensionR\n" +
-	"extensions\"\xdd\x02\n" +
+	"extensions\"\xbb\x02\n" +
 	"\x15ScenarioStreamStarted\x12%\n" +
 	"\x0emodel_resolved\x18\x01 \x01(\tR\rmodelResolved\x12C\n" +
 	"\x0eroute_decision\x18\x02 \x01(\x0e2\x1c.nimi.runtime.v1.RoutePolicyR\rrouteDecision\x12L\n" +
-	"\x11voice_output_mode\x18\x04 \x01(\x0e2 .nimi.runtime.v1.VoiceOutputModeR\x0fvoiceOutputMode\x12h\n" +
-	"\x18effective_input_identity\x18\x05 \x01(\v2..nimi.runtime.v1.LoadoutEffectiveInputIdentityR\x16effectiveInputIdentityJ\x04\b\x03\x10\x04R\x1aresolved_execution_binding\"H\n" +
+	"\x11voice_output_mode\x18\x03 \x01(\x0e2 .nimi.runtime.v1.VoiceOutputModeR\x0fvoiceOutputMode\x12h\n" +
+	"\x18effective_input_identity\x18\x04 \x01(\v2..nimi.runtime.v1.LoadoutEffectiveInputIdentityR\x16effectiveInputIdentity\"H\n" +
 	"\x13ArtifactStreamDelta\x12\x14\n" +
 	"\x05chunk\x18\x01 \x01(\fR\x05chunk\x12\x1b\n" +
-	"\tmime_type\x18\x02 \x01(\tR\bmimeType\"\xb7\x02\n" +
+	"\tmime_type\x18\x02 \x01(\tR\bmimeType\"\x9a\x02\n" +
 	"\x13ScenarioStreamDelta\x12B\n" +
-	"\bartifact\x18\x02 \x01(\v2$.nimi.runtime.v1.ArtifactStreamDeltaH\x00R\bartifact\x125\n" +
-	"\x06source\x18\x04 \x01(\v2\x1b.nimi.runtime.v1.TextSourceH\x00R\x06source\x12-\n" +
-	"\x03raw\x18\x05 \x01(\v2\x19.nimi.runtime.v1.RawChunkH\x00R\x03raw\x12P\n" +
-	"\x10text_output_item\x18\x06 \x01(\v2$.nimi.runtime.v1.TextOutputItemDeltaH\x00R\x0etextOutputItemB\a\n" +
-	"\x05deltaJ\x04\b\x01\x10\x02J\x04\b\x03\x10\x04R\x04textR\treasoning\"\xbb\x01\n" +
+	"\bartifact\x18\x01 \x01(\v2$.nimi.runtime.v1.ArtifactStreamDeltaH\x00R\bartifact\x125\n" +
+	"\x06source\x18\x02 \x01(\v2\x1b.nimi.runtime.v1.TextSourceH\x00R\x06source\x12-\n" +
+	"\x03raw\x18\x03 \x01(\v2\x19.nimi.runtime.v1.RawChunkH\x00R\x03raw\x12P\n" +
+	"\x10text_output_item\x18\x04 \x01(\v2$.nimi.runtime.v1.TextOutputItemDeltaH\x00R\x0etextOutputItemB\a\n" +
+	"\x05delta\"\xbb\x01\n" +
 	"\x17ScenarioStreamCompleted\x12B\n" +
 	"\rfinish_reason\x18\x01 \x01(\x0e2\x1d.nimi.runtime.v1.FinishReasonR\ffinishReason\x121\n" +
 	"\x05usage\x18\x02 \x01(\v2\x1b.nimi.runtime.v1.UsageStatsR\x05usage\x12)\n" +
-	"\x10stream_simulated\x18\x03 \x01(\bR\x0fstreamSimulated\"\xc1\x01\n" +
+	"\x10stream_simulated\x18\x03 \x01(\bR\x0fstreamSimulated\"\x87\x02\n" +
 	"\x14ScenarioStreamFailed\x12<\n" +
 	"\vreason_code\x18\x01 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
 	"reasonCode\x12\x1f\n" +
 	"\vaction_hint\x18\x02 \x01(\tR\n" +
 	"actionHint\x12J\n" +
-	"\finterruption\x18\x03 \x01(\v2&.nimi.runtime.v1.ExecutionInterruptionR\finterruption\"\xd5\x04\n" +
+	"\finterruption\x18\x03 \x01(\v2&.nimi.runtime.v1.ExecutionInterruptionR\finterruption\x12D\n" +
+	"\n" +
+	"diagnostic\x18\x04 \x01(\v2$.nimi.runtime.v1.ExecutionDiagnosticR\n" +
+	"diagnostic\"\x94\x04\n" +
 	"\x13StreamScenarioEvent\x12?\n" +
 	"\n" +
 	"event_type\x18\x01 \x01(\x0e2 .nimi.runtime.v1.StreamEventTypeR\teventType\x12\x1a\n" +
 	"\bsequence\x18\x02 \x01(\x04R\bsequence\x12\x19\n" +
 	"\btrace_id\x18\x03 \x01(\tR\atraceId\x128\n" +
 	"\ttimestamp\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\ttimestamp\x12B\n" +
-	"\astarted\x18\n" +
-	" \x01(\v2&.nimi.runtime.v1.ScenarioStreamStartedH\x00R\astarted\x12<\n" +
-	"\x05delta\x18\v \x01(\v2$.nimi.runtime.v1.ScenarioStreamDeltaH\x00R\x05delta\x123\n" +
-	"\x05usage\x18\x0e \x01(\v2\x1b.nimi.runtime.v1.UsageStatsH\x00R\x05usage\x12H\n" +
-	"\tcompleted\x18\x0f \x01(\v2(.nimi.runtime.v1.ScenarioStreamCompletedH\x00R\tcompleted\x12?\n" +
-	"\x06failed\x18\x10 \x01(\v2%.nimi.runtime.v1.ScenarioStreamFailedH\x00R\x06failedB\t\n" +
-	"\apayloadJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x11\x10\x14R\ttool_callR\vtool_resultR\x15tool_approval_request\"\x98\x01\n" +
+	"\astarted\x18\x05 \x01(\v2&.nimi.runtime.v1.ScenarioStreamStartedH\x00R\astarted\x12<\n" +
+	"\x05delta\x18\x06 \x01(\v2$.nimi.runtime.v1.ScenarioStreamDeltaH\x00R\x05delta\x123\n" +
+	"\x05usage\x18\a \x01(\v2\x1b.nimi.runtime.v1.UsageStatsH\x00R\x05usage\x12H\n" +
+	"\tcompleted\x18\b \x01(\v2(.nimi.runtime.v1.ScenarioStreamCompletedH\x00R\tcompleted\x12?\n" +
+	"\x06failed\x18\t \x01(\v2%.nimi.runtime.v1.ScenarioStreamFailedH\x00R\x06failedB\t\n" +
+	"\apayload\"\x98\x01\n" +
 	"\x1bScenarioJobObservationIssue\x12<\n" +
 	"\vreason_code\x18\x01 \x01(\x0e2\x1b.nimi.runtime.v1.ReasonCodeR\n" +
 	"reasonCode\x12;\n" +
@@ -21016,7 +18158,7 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x04seed\x18\x0f \x01(\x05H\x00R\x04seed\x88\x01\x01\x12\x1f\n" +
 	"\vframe_count\x18\x10 \x01(\x04R\n" +
 	"frameCountB\a\n" +
-	"\x05_seed\"\xf7\x13\n" +
+	"\x05_seed\"\x84\x13\n" +
 	"\vScenarioJob\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x128\n" +
 	"\x04head\x18\x02 \x01(\v2$.nimi.runtime.v1.ScenarioRequestHeadR\x04head\x12B\n" +
@@ -21041,28 +18183,28 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\tartifacts\x18\x0f \x03(\v2!.nimi.runtime.v1.ScenarioArtifactR\tartifacts\x121\n" +
 	"\x05usage\x18\x10 \x01(\v2\x1b.nimi.runtime.v1.UsageStatsR\x05usage\x12\x19\n" +
 	"\btrace_id\x18\x11 \x01(\tR\atraceId\x12X\n" +
-	"\x12ignored_extensions\x18\x12 \x03(\v2).nimi.runtime.v1.IgnoredScenarioExtensionR\x11ignoredExtensions\x12@\n" +
-	"\x0freason_metadata\x18\x13 \x01(\v2\x17.google.protobuf.StructR\x0ereasonMetadata\x12)\n" +
-	"\x10progress_percent\x18\x14 \x01(\x05R\x0fprogressPercent\x122\n" +
-	"\x15progress_current_step\x18\x15 \x01(\x05R\x13progressCurrentStep\x120\n" +
-	"\x14progress_total_steps\x18\x16 \x01(\x05R\x12progressTotalSteps\x12-\n" +
-	"\x12transcription_text\x18\x17 \x01(\tR\x11transcriptionText\x12h\n" +
-	"\x18effective_input_identity\x18\x18 \x01(\v2..nimi.runtime.v1.LoadoutEffectiveInputIdentityR\x16effectiveInputIdentity\x12J\n" +
-	"\finterruption\x18\x19 \x01(\v2&.nimi.runtime.v1.ExecutionInterruptionR\finterruption\x12\\\n" +
-	"\x17video_face_swap_summary\x18\x1a \x01(\v2%.nimi.runtime.v1.VideoFaceSwapSummaryR\x14videoFaceSwapSummary\x12G\n" +
-	"\rtranscription\x18\x1b \x01(\v2!.nimi.runtime.v1.SpeechTranscriptR\rtranscription\x12K\n" +
-	"\x10audio_separation\x18\x1c \x01(\v2 .nimi.runtime.v1.AudioSeparationR\x0faudioSeparation\x12N\n" +
-	"\x0ftext_annotation\x18\x1d \x01(\v2%.nimi.runtime.v1.TextAnnotationResultR\x0etextAnnotation\x12J\n" +
-	"\x13recovery_expires_at\x18\x1e \x01(\v2\x1a.google.protobuf.TimestampR\x11recoveryExpiresAt\x12K\n" +
-	"\x10music_generation\x18\x1f \x01(\v2 .nimi.runtime.v1.MusicGenerationR\x0fmusicGeneration\x12T\n" +
-	"\x13music_transcription\x18  \x01(\v2#.nimi.runtime.v1.MusicTranscriptionR\x12musicTranscription\x12K\n" +
-	"\x10voice_conversion\x18! \x01(\v2 .nimi.runtime.v1.VoiceConversionR\x0fvoiceConversion\x12\\\n" +
-	"\x12submission_outcome\x18\" \x01(\x0e2-.nimi.runtime.v1.ScenarioJobSubmissionOutcomeR\x11submissionOutcome\x12J\n" +
-	"\fstop_outcome\x18# \x01(\x0e2'.nimi.runtime.v1.ScenarioJobStopOutcomeR\vstopOutcome\x12U\n" +
-	"\x11speaker_embedding\x18$ \x01(\v2(.nimi.runtime.v1.AudioSpeakerEmbedResultR\x10speakerEmbedding\x12N\n" +
-	"\x0fdocument_layout\x18% \x01(\v2%.nimi.runtime.v1.DocumentLayoutResultR\x0edocumentLayout\x12E\n" +
-	"\fdocument_ocr\x18& \x01(\v2\".nimi.runtime.v1.DocumentOcrResultR\vdocumentOcr\x12K\n" +
-	"\x0ehand_landmarks\x18' \x01(\v2$.nimi.runtime.v1.HandLandmarksResultR\rhandLandmarks\"\xa8\x04\n" +
+	"\x12ignored_extensions\x18\x12 \x03(\v2).nimi.runtime.v1.IgnoredScenarioExtensionR\x11ignoredExtensions\x12)\n" +
+	"\x10progress_percent\x18\x13 \x01(\x05R\x0fprogressPercent\x122\n" +
+	"\x15progress_current_step\x18\x14 \x01(\x05R\x13progressCurrentStep\x120\n" +
+	"\x14progress_total_steps\x18\x15 \x01(\x05R\x12progressTotalSteps\x12h\n" +
+	"\x18effective_input_identity\x18\x16 \x01(\v2..nimi.runtime.v1.LoadoutEffectiveInputIdentityR\x16effectiveInputIdentity\x12J\n" +
+	"\finterruption\x18\x17 \x01(\v2&.nimi.runtime.v1.ExecutionInterruptionR\finterruption\x12\\\n" +
+	"\x17video_face_swap_summary\x18\x18 \x01(\v2%.nimi.runtime.v1.VideoFaceSwapSummaryR\x14videoFaceSwapSummary\x12G\n" +
+	"\rtranscription\x18\x19 \x01(\v2!.nimi.runtime.v1.SpeechTranscriptR\rtranscription\x12K\n" +
+	"\x10audio_separation\x18\x1a \x01(\v2 .nimi.runtime.v1.AudioSeparationR\x0faudioSeparation\x12N\n" +
+	"\x0ftext_annotation\x18\x1b \x01(\v2%.nimi.runtime.v1.TextAnnotationResultR\x0etextAnnotation\x12J\n" +
+	"\x13recovery_expires_at\x18\x1c \x01(\v2\x1a.google.protobuf.TimestampR\x11recoveryExpiresAt\x12K\n" +
+	"\x10music_generation\x18\x1d \x01(\v2 .nimi.runtime.v1.MusicGenerationR\x0fmusicGeneration\x12T\n" +
+	"\x13music_transcription\x18\x1e \x01(\v2#.nimi.runtime.v1.MusicTranscriptionR\x12musicTranscription\x12K\n" +
+	"\x10voice_conversion\x18\x1f \x01(\v2 .nimi.runtime.v1.VoiceConversionR\x0fvoiceConversion\x12\\\n" +
+	"\x12submission_outcome\x18  \x01(\x0e2-.nimi.runtime.v1.ScenarioJobSubmissionOutcomeR\x11submissionOutcome\x12J\n" +
+	"\fstop_outcome\x18! \x01(\x0e2'.nimi.runtime.v1.ScenarioJobStopOutcomeR\vstopOutcome\x12U\n" +
+	"\x11speaker_embedding\x18\" \x01(\v2(.nimi.runtime.v1.AudioSpeakerEmbedResultR\x10speakerEmbedding\x12K\n" +
+	"\x0ehand_landmarks\x18# \x01(\v2$.nimi.runtime.v1.HandLandmarksResultR\rhandLandmarks\x12D\n" +
+	"\n" +
+	"diagnostic\x18$ \x01(\v2$.nimi.runtime.v1.ExecutionDiagnosticR\n" +
+	"diagnostic\x12M\n" +
+	"\rinput_cleanup\x18% \x01(\v2(.nimi.runtime.v1.InputCleanupDispositionR\finputCleanup\"\xa8\x04\n" +
 	"\x18SubmitScenarioJobRequest\x128\n" +
 	"\x04head\x18\x01 \x01(\v2$.nimi.runtime.v1.ScenarioRequestHeadR\x04head\x12B\n" +
 	"\rscenario_type\x18\x02 \x01(\x0e2\x1d.nimi.runtime.v1.ScenarioTypeR\fscenarioType\x12E\n" +
@@ -21077,19 +18219,22 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"extensions\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"o\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"K\n" +
 	"\x19SubmitScenarioJobResponse\x12.\n" +
-	"\x03job\x18\x01 \x01(\v2\x1c.nimi.runtime.v1.ScenarioJobR\x03jobJ\x04\b\x02\x10\x03J\x04\b\x03\x10\x04R\x05assetR\x0fvoice_reference\".\n" +
+	"\x03job\x18\x01 \x01(\v2\x1c.nimi.runtime.v1.ScenarioJobR\x03job\".\n" +
 	"\x15GetScenarioJobRequest\x12\x15\n" +
-	"\x06job_id\x18\x01 \x01(\tR\x05jobId\"\x81\x04\n" +
+	"\x06job_id\x18\x01 \x01(\tR\x05jobId\"\x93\x01\n" +
+	"\x14VoiceCreateJobResult\x121\n" +
+	"\x05asset\x18\x01 \x01(\v2\x1b.nimi.runtime.v1.VoiceAssetR\x05asset\x12H\n" +
+	"\x0fvoice_reference\x18\x02 \x01(\v2\x1f.nimi.runtime.v1.VoiceReferenceR\x0evoiceReference\"\xe0\x03\n" +
 	"\x16GetScenarioJobResponse\x12.\n" +
-	"\x03job\x18\x01 \x01(\v2\x1c.nimi.runtime.v1.ScenarioJobR\x03job\x121\n" +
-	"\x05asset\x18\x02 \x01(\v2\x1b.nimi.runtime.v1.VoiceAssetR\x05asset\x12H\n" +
-	"\x0fvoice_reference\x18\x03 \x01(\v2\x1f.nimi.runtime.v1.VoiceReferenceR\x0evoiceReference\x12H\n" +
-	"\rvision_locate\x18\x04 \x01(\v2#.nimi.runtime.v1.VisionLocateResultR\fvisionLocate\x12Y\n" +
-	"\x11observation_issue\x18\x05 \x01(\v2,.nimi.runtime.v1.ScenarioJobObservationIssueR\x10observationIssue\x12N\n" +
-	"\x0fdocument_layout\x18\x06 \x01(\v2%.nimi.runtime.v1.DocumentLayoutResultR\x0edocumentLayout\x12E\n" +
-	"\fdocument_ocr\x18\a \x01(\v2\".nimi.runtime.v1.DocumentOcrResultR\vdocumentOcr\"I\n" +
+	"\x03job\x18\x01 \x01(\v2\x1c.nimi.runtime.v1.ScenarioJobR\x03job\x12Y\n" +
+	"\x11observation_issue\x18\x02 \x01(\v2,.nimi.runtime.v1.ScenarioJobObservationIssueR\x10observationIssue\x12J\n" +
+	"\rvision_locate\x18\x03 \x01(\v2#.nimi.runtime.v1.VisionLocateResultH\x00R\fvisionLocate\x12P\n" +
+	"\x0fdocument_layout\x18\x04 \x01(\v2%.nimi.runtime.v1.DocumentLayoutResultH\x00R\x0edocumentLayout\x12G\n" +
+	"\fdocument_ocr\x18\x05 \x01(\v2\".nimi.runtime.v1.DocumentOcrResultH\x00R\vdocumentOcr\x12J\n" +
+	"\fvoice_create\x18\x06 \x01(\v2%.nimi.runtime.v1.VoiceCreateJobResultH\x00R\vvoiceCreateB\b\n" +
+	"\x06result\"I\n" +
 	"\x18CancelScenarioJobRequest\x12\x15\n" +
 	"\x06job_id\x18\x01 \x01(\tR\x05jobId\x12\x16\n" +
 	"\x06reason\x18\x02 \x01(\tR\x06reason\"K\n" +
@@ -21118,30 +18263,13 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x1bListScenarioProfilesRequest\x12\x19\n" +
 	"\bmodel_id\x18\x01 \x01(\tR\amodelId\"\\\n" +
 	"\x1cListScenarioProfilesResponse\x12<\n" +
-	"\bprofiles\x18\x01 \x03(\v2 .nimi.runtime.v1.ScenarioProfileR\bprofiles\"(\n" +
-	"\x14VideoContentImageURL\x12\x10\n" +
-	"\x03url\x18\x01 \x01(\tR\x03url\"(\n" +
-	"\x14VideoContentVideoURL\x12\x10\n" +
-	"\x03url\x18\x01 \x01(\tR\x03url\"(\n" +
-	"\x14VideoContentAudioURL\x12\x10\n" +
-	"\x03url\x18\x01 \x01(\tR\x03url\":\n" +
-	"\x17VideoContentArtifactRef\x12\x1f\n" +
-	"\vartifact_id\x18\x01 \x01(\tR\n" +
-	"artifactId\"\xad\x03\n" +
-	"\x10VideoContentItem\x125\n" +
-	"\x04type\x18\x01 \x01(\x0e2!.nimi.runtime.v1.VideoContentTypeR\x04type\x125\n" +
-	"\x04role\x18\x02 \x01(\x0e2!.nimi.runtime.v1.VideoContentRoleR\x04role\x12\x12\n" +
-	"\x04text\x18\x03 \x01(\tR\x04text\x12B\n" +
-	"\timage_url\x18\x04 \x01(\v2%.nimi.runtime.v1.VideoContentImageURLR\bimageUrl\x12B\n" +
-	"\tvideo_url\x18\x05 \x01(\v2%.nimi.runtime.v1.VideoContentVideoURLR\bvideoUrl\x12B\n" +
-	"\taudio_url\x18\x06 \x01(\v2%.nimi.runtime.v1.VideoContentAudioURLR\baudioUrl\x12K\n" +
-	"\fartifact_ref\x18\a \x01(\v2(.nimi.runtime.v1.VideoContentArtifactRefR\vartifactRef\"\xe7\x04\n" +
+	"\bprofiles\x18\x01 \x03(\v2 .nimi.runtime.v1.ScenarioProfileR\bprofiles\"\xfb\x04\n" +
 	"\x16VideoGenerationOptions\x12\x1e\n" +
 	"\n" +
 	"resolution\x18\x01 \x01(\tR\n" +
 	"resolution\x12\x14\n" +
-	"\x05ratio\x18\x02 \x01(\tR\x05ratio\x12&\n" +
-	"\fduration_sec\x18\x03 \x01(\x05H\x00R\vdurationSec\x88\x01\x01\x12\x1b\n" +
+	"\x05ratio\x18\x02 \x01(\tR\x05ratio\x12.\n" +
+	"\x10duration_seconds\x18\x03 \x01(\x05H\x00R\x0fdurationSeconds\x88\x01\x01\x12\x1b\n" +
 	"\x06frames\x18\x04 \x01(\x05H\x01R\x06frames\x88\x01\x01\x12\x15\n" +
 	"\x03fps\x18\x05 \x01(\x05H\x02R\x03fps\x88\x01\x01\x12\x17\n" +
 	"\x04seed\x18\x06 \x01(\x03H\x03R\x04seed\x88\x01\x01\x12&\n" +
@@ -21150,10 +18278,10 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x0egenerate_audio\x18\t \x01(\bH\x06R\rgenerateAudio\x88\x01\x01\x12\x19\n" +
 	"\x05draft\x18\n" +
 	" \x01(\bH\aR\x05draft\x88\x01\x01\x12!\n" +
-	"\fservice_tier\x18\v \x01(\tR\vserviceTier\x12=\n" +
-	"\x1bexecution_expires_after_sec\x18\f \x01(\x05R\x18executionExpiresAfterSec\x12/\n" +
-	"\x11return_last_frame\x18\r \x01(\bH\bR\x0freturnLastFrame\x88\x01\x01B\x0f\n" +
-	"\r_duration_secB\t\n" +
+	"\fservice_tier\x18\v \x01(\tR\vserviceTier\x12E\n" +
+	"\x1fexecution_expires_after_seconds\x18\f \x01(\x05R\x1cexecutionExpiresAfterSeconds\x12/\n" +
+	"\x11return_last_frame\x18\r \x01(\bH\bR\x0freturnLastFrame\x88\x01\x01B\x13\n" +
+	"\x11_duration_secondsB\t\n" +
 	"\a_framesB\x06\n" +
 	"\x04_fpsB\a\n" +
 	"\x05_seedB\x0f\n" +
@@ -21168,15 +18296,7 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x10similarity_boost\x18\x02 \x01(\x02R\x0fsimilarityBoost\x12\x14\n" +
 	"\x05style\x18\x03 \x01(\x02R\x05style\x12*\n" +
 	"\x11use_speaker_boost\x18\x04 \x01(\bR\x0fuseSpeakerBoost\x12\x14\n" +
-	"\x05speed\x18\x05 \x01(\x02R\x05speed\"%\n" +
-	"\vAudioChunks\x12\x16\n" +
-	"\x06chunks\x18\x01 \x03(\fR\x06chunks\"\xaf\x01\n" +
-	"\x1eSpeechTranscriptionAudioSource\x12!\n" +
-	"\vaudio_bytes\x18\x01 \x01(\fH\x00R\n" +
-	"audioBytes\x12\x1d\n" +
-	"\taudio_uri\x18\x02 \x01(\tH\x00R\baudioUri\x12A\n" +
-	"\faudio_chunks\x18\x03 \x01(\v2\x1c.nimi.runtime.v1.AudioChunksH\x00R\vaudioChunksB\b\n" +
-	"\x06source\"^\n" +
+	"\x05speed\x18\x05 \x01(\x02R\x05speed\"^\n" +
 	"\x14SpeechAlignmentToken\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12\x19\n" +
 	"\bstart_ms\x18\x02 \x01(\x03R\astartMs\x12\x15\n" +
@@ -21198,21 +18318,7 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\apayload\"r\n" +
 	"\x16UploadArtifactResponse\x12=\n" +
 	"\bartifact\x18\x01 \x01(\v2!.nimi.runtime.v1.ScenarioArtifactR\bartifact\x12\x19\n" +
-	"\btrace_id\x18\x02 \x01(\tR\atraceId*\xcf\x01\n" +
-	"\x05Modal\x12\x15\n" +
-	"\x11MODAL_UNSPECIFIED\x10\x00\x12\x0e\n" +
-	"\n" +
-	"MODAL_TEXT\x10\x01\x12\x0f\n" +
-	"\vMODAL_IMAGE\x10\x02\x12\x0f\n" +
-	"\vMODAL_VIDEO\x10\x03\x12\r\n" +
-	"\tMODAL_TTS\x10\x04\x12\r\n" +
-	"\tMODAL_STT\x10\x05\x12\x13\n" +
-	"\x0fMODAL_EMBEDDING\x10\x06\x12\x0f\n" +
-	"\vMODAL_MUSIC\x10\a\x12\x0f\n" +
-	"\vMODAL_WORLD\x10\b\x12\x10\n" +
-	"\fMODAL_VISION\x10\t\x12\x16\n" +
-	"\x12MODAL_SOUND_EFFECT\x10\n" +
-	"*\xf6\a\n" +
+	"\btrace_id\x18\x02 \x01(\tR\atraceId*\xb3\a\n" +
 	"\fScenarioType\x12\x1d\n" +
 	"\x19SCENARIO_TYPE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bSCENARIO_TYPE_TEXT_GENERATE\x10\x01\x12\x1c\n" +
@@ -21221,27 +18327,27 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x1cSCENARIO_TYPE_VIDEO_GENERATE\x10\x04\x12#\n" +
 	"\x1fSCENARIO_TYPE_SPEECH_SYNTHESIZE\x10\x05\x12#\n" +
 	"\x1fSCENARIO_TYPE_SPEECH_TRANSCRIBE\x10\x06\x12 \n" +
-	"\x1cSCENARIO_TYPE_MUSIC_GENERATE\x10\t\x12 \n" +
-	"\x1cSCENARIO_TYPE_WORLD_GENERATE\x10\n" +
-	"\x12\x1e\n" +
-	"\x1aSCENARIO_TYPE_VOICE_CREATE\x10\v\x12\x1f\n" +
-	"\x1bSCENARIO_TYPE_VISION_LOCATE\x10\f\x12!\n" +
-	"\x1dSCENARIO_TYPE_IMAGE_FACE_SWAP\x10\r\x12!\n" +
-	"\x1dSCENARIO_TYPE_VIDEO_FACE_SWAP\x10\x0e\x12 \n" +
-	"\x1cSCENARIO_TYPE_AUDIO_SEPARATE\x10\x0f\x12\x1f\n" +
-	"\x1bSCENARIO_TYPE_TEXT_ANNOTATE\x10\x10\x12\"\n" +
-	"\x1eSCENARIO_TYPE_MUSIC_TRANSCRIBE\x10\x11\x12%\n" +
-	"!SCENARIO_TYPE_AUDIO_VOICE_CONVERT\x10\x12\x12\x1d\n" +
-	"\x19SCENARIO_TYPE_TEXT_DECIDE\x10\x13\x12%\n" +
-	"!SCENARIO_TYPE_AUDIO_SPEAKER_EMBED\x10\x14\x12\x1f\n" +
-	"\x1bSCENARIO_TYPE_IMAGE_UPSCALE\x10\x15\x12\x1f\n" +
-	"\x1bSCENARIO_TYPE_VIDEO_UPSCALE\x10\x16\x12\x1d\n" +
-	"\x19SCENARIO_TYPE_TEXT_RERANK\x10\x17\x12'\n" +
-	"#SCENARIO_TYPE_SOUND_EFFECT_GENERATE\x10\x18\x12!\n" +
-	"\x1dSCENARIO_TYPE_DOCUMENT_LAYOUT\x10\x19\x12\x1e\n" +
-	"\x1aSCENARIO_TYPE_DOCUMENT_OCR\x10\x1a\x12'\n" +
-	"#SCENARIO_TYPE_VISION_HAND_LANDMARKS\x10\x1b\x12\"\n" +
-	"\x1eSCENARIO_TYPE_IMAGE_NORMAL_MAP\x10\x1c\"\x04\b\a\x10\a\"\x04\b\b\x10\b*\x19SCENARIO_TYPE_VOICE_CLONE*\x1aSCENARIO_TYPE_VOICE_DESIGN*\x81\x01\n" +
+	"\x1cSCENARIO_TYPE_MUSIC_GENERATE\x10\a\x12 \n" +
+	"\x1cSCENARIO_TYPE_WORLD_GENERATE\x10\b\x12\x1e\n" +
+	"\x1aSCENARIO_TYPE_VOICE_CREATE\x10\t\x12\x1f\n" +
+	"\x1bSCENARIO_TYPE_VISION_LOCATE\x10\n" +
+	"\x12!\n" +
+	"\x1dSCENARIO_TYPE_IMAGE_FACE_SWAP\x10\v\x12!\n" +
+	"\x1dSCENARIO_TYPE_VIDEO_FACE_SWAP\x10\f\x12 \n" +
+	"\x1cSCENARIO_TYPE_AUDIO_SEPARATE\x10\r\x12\x1f\n" +
+	"\x1bSCENARIO_TYPE_TEXT_ANNOTATE\x10\x0e\x12\"\n" +
+	"\x1eSCENARIO_TYPE_MUSIC_TRANSCRIBE\x10\x0f\x12%\n" +
+	"!SCENARIO_TYPE_AUDIO_VOICE_CONVERT\x10\x10\x12\x1d\n" +
+	"\x19SCENARIO_TYPE_TEXT_DECIDE\x10\x11\x12%\n" +
+	"!SCENARIO_TYPE_AUDIO_SPEAKER_EMBED\x10\x12\x12\x1f\n" +
+	"\x1bSCENARIO_TYPE_IMAGE_UPSCALE\x10\x13\x12\x1f\n" +
+	"\x1bSCENARIO_TYPE_VIDEO_UPSCALE\x10\x14\x12\x1d\n" +
+	"\x19SCENARIO_TYPE_TEXT_RERANK\x10\x15\x12'\n" +
+	"#SCENARIO_TYPE_SOUND_EFFECT_GENERATE\x10\x16\x12!\n" +
+	"\x1dSCENARIO_TYPE_DOCUMENT_LAYOUT\x10\x17\x12\x1e\n" +
+	"\x1aSCENARIO_TYPE_DOCUMENT_OCR\x10\x18\x12'\n" +
+	"#SCENARIO_TYPE_VISION_HAND_LANDMARKS\x10\x19\x12\"\n" +
+	"\x1eSCENARIO_TYPE_IMAGE_NORMAL_MAP\x10\x1a*\x81\x01\n" +
 	"\rExecutionMode\x12\x1e\n" +
 	"\x1aEXECUTION_MODE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13EXECUTION_MODE_SYNC\x10\x01\x12\x19\n" +
@@ -21283,35 +18389,20 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x1cExecutionResubmitDisposition\x12.\n" +
 	"*EXECUTION_RESUBMIT_DISPOSITION_UNSPECIFIED\x10\x00\x126\n" +
 	"2EXECUTION_RESUBMIT_DISPOSITION_CALLER_MAY_RESUBMIT\x10\x01\x124\n" +
-	"0EXECUTION_RESUBMIT_DISPOSITION_OUTCOME_UNCERTAIN\x10\x02*\x9b\x02\n" +
+	"0EXECUTION_RESUBMIT_DISPOSITION_OUTCOME_UNCERTAIN\x10\x02*\xb3\x01\n" +
 	"\x0fStreamEventType\x12!\n" +
 	"\x1dSTREAM_EVENT_TYPE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14STREAM_EVENT_STARTED\x10\x01\x12\x16\n" +
 	"\x12STREAM_EVENT_DELTA\x10\x02\x12\x16\n" +
-	"\x12STREAM_EVENT_USAGE\x10\x05\x12\x1a\n" +
-	"\x16STREAM_EVENT_COMPLETED\x10\x06\x12\x17\n" +
-	"\x13STREAM_EVENT_FAILED\x10\a\"\x04\b\x03\x10\x03\"\x04\b\x04\x10\x04\"\x04\b\b\x10\b*\x16STREAM_EVENT_TOOL_CALL*\x18STREAM_EVENT_TOOL_RESULT*\"STREAM_EVENT_TOOL_APPROVAL_REQUEST*\x98\x01\n" +
+	"\x12STREAM_EVENT_USAGE\x10\x03\x12\x1a\n" +
+	"\x16STREAM_EVENT_COMPLETED\x10\x04\x12\x17\n" +
+	"\x13STREAM_EVENT_FAILED\x10\x05*\x98\x01\n" +
 	"\tVideoMode\x12\x1a\n" +
 	"\x16VIDEO_MODE_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eVIDEO_MODE_T2V\x10\x01\x12\x1e\n" +
 	"\x1aVIDEO_MODE_I2V_FIRST_FRAME\x10\x02\x12\x1d\n" +
 	"\x19VIDEO_MODE_I2V_FIRST_LAST\x10\x03\x12\x1c\n" +
-	"\x18VIDEO_MODE_I2V_REFERENCE\x10\x04*\xde\x01\n" +
-	"\x10VideoContentType\x12\"\n" +
-	"\x1eVIDEO_CONTENT_TYPE_UNSPECIFIED\x10\x00\x12\x1b\n" +
-	"\x17VIDEO_CONTENT_TYPE_TEXT\x10\x01\x12 \n" +
-	"\x1cVIDEO_CONTENT_TYPE_IMAGE_URL\x10\x02\x12 \n" +
-	"\x1cVIDEO_CONTENT_TYPE_VIDEO_URL\x10\x03\x12 \n" +
-	"\x1cVIDEO_CONTENT_TYPE_AUDIO_URL\x10\x04\x12#\n" +
-	"\x1fVIDEO_CONTENT_TYPE_ARTIFACT_REF\x10\x05*\x94\x02\n" +
-	"\x10VideoContentRole\x12\"\n" +
-	"\x1eVIDEO_CONTENT_ROLE_UNSPECIFIED\x10\x00\x12\x1d\n" +
-	"\x19VIDEO_CONTENT_ROLE_PROMPT\x10\x01\x12\"\n" +
-	"\x1eVIDEO_CONTENT_ROLE_FIRST_FRAME\x10\x02\x12!\n" +
-	"\x1dVIDEO_CONTENT_ROLE_LAST_FRAME\x10\x03\x12&\n" +
-	"\"VIDEO_CONTENT_ROLE_REFERENCE_IMAGE\x10\x04\x12&\n" +
-	"\"VIDEO_CONTENT_ROLE_REFERENCE_VIDEO\x10\x05\x12&\n" +
-	"\"VIDEO_CONTENT_ROLE_REFERENCE_AUDIO\x10\x06*\x8d\x01\n" +
+	"\x18VIDEO_MODE_I2V_REFERENCE\x10\x04*\x8d\x01\n" +
 	"\x10SpeechTimingMode\x12\"\n" +
 	"\x1eSPEECH_TIMING_MODE_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17SPEECH_TIMING_MODE_NONE\x10\x01\x12\x1b\n" +
@@ -21320,15 +18411,14 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x13SpeechAlignmentUnit\x12%\n" +
 	"!SPEECH_ALIGNMENT_UNIT_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aSPEECH_ALIGNMENT_UNIT_WORD\x10\x01\x12\x1e\n" +
-	"\x1aSPEECH_ALIGNMENT_UNIT_CHAR\x10\x02*\xa2\x02\n" +
+	"\x1aSPEECH_ALIGNMENT_UNIT_CHAR\x10\x02*\xf9\x01\n" +
 	"\x13ChatContentPartType\x12&\n" +
 	"\"CHAT_CONTENT_PART_TYPE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bCHAT_CONTENT_PART_TYPE_TEXT\x10\x01\x12$\n" +
 	" CHAT_CONTENT_PART_TYPE_IMAGE_URL\x10\x02\x12$\n" +
 	" CHAT_CONTENT_PART_TYPE_VIDEO_URL\x10\x03\x12$\n" +
 	" CHAT_CONTENT_PART_TYPE_AUDIO_URL\x10\x04\x12'\n" +
-	"#CHAT_CONTENT_PART_TYPE_ARTIFACT_REF\x10\x05\x12'\n" +
-	"#CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT\x10\x06*\xa5\x01\n" +
+	"#CHAT_CONTENT_PART_TYPE_ARTIFACT_REF\x10\x05*\xa5\x01\n" +
 	"\x12ResponseFormatKind\x12$\n" +
 	" RESPONSE_FORMAT_KIND_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19RESPONSE_FORMAT_KIND_TEXT\x10\x01\x12$\n" +
@@ -21341,36 +18431,7 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x10TextEmbedPurpose\x12\"\n" +
 	"\x1eTEXT_EMBED_PURPOSE_UNSPECIFIED\x10\x00\x12)\n" +
 	"%TEXT_EMBED_PURPOSE_RETRIEVAL_DOCUMENT\x10\x01\x12&\n" +
-	"\"TEXT_EMBED_PURPOSE_RETRIEVAL_QUERY\x10\x02*\xb0\x02\n" +
-	"\x10ImageControlType\x12\"\n" +
-	"\x1eIMAGE_CONTROL_TYPE_UNSPECIFIED\x10\x00\x12\x1f\n" +
-	"\x1bIMAGE_CONTROL_TYPE_OPENPOSE\x10\x01\x12\x1c\n" +
-	"\x18IMAGE_CONTROL_TYPE_DEPTH\x10\x02\x12\x1f\n" +
-	"\x1bIMAGE_CONTROL_TYPE_SCRIBBLE\x10\x03\x12\x1c\n" +
-	"\x18IMAGE_CONTROL_TYPE_CANNY\x10\x04\x12\x1d\n" +
-	"\x19IMAGE_CONTROL_TYPE_NORMAL\x10\x05\x12\x1e\n" +
-	"\x1aIMAGE_CONTROL_TYPE_SEGMENT\x10\x06\x12\x1b\n" +
-	"\x17IMAGE_CONTROL_TYPE_TILE\x10\a\x12\x1e\n" +
-	"\x1aIMAGE_CONTROL_TYPE_REPAINT\x10\b*o\n" +
-	"\x10MusicScoreFormat\x12\"\n" +
-	"\x1eMUSIC_SCORE_FORMAT_UNSPECIFIED\x10\x00\x12\x1a\n" +
-	"\x16MUSIC_SCORE_FORMAT_ABC\x10\x01\x12\x1b\n" +
-	"\x17MUSIC_SCORE_FORMAT_MIDI\x10\x02*\x9d\x01\n" +
-	"\x16MusicScoreConditioning\x12(\n" +
-	"$MUSIC_SCORE_CONDITIONING_UNSPECIFIED\x10\x00\x12(\n" +
-	"$MUSIC_SCORE_CONDITIONING_MELODY_ONLY\x10\x01\x12/\n" +
-	"+MUSIC_SCORE_CONDITIONING_MELODY_AND_HARMONY\x10\x02*\xb8\x01\n" +
-	"\x18MusicTranscriptionFormat\x12*\n" +
-	"&MUSIC_TRANSCRIPTION_FORMAT_UNSPECIFIED\x10\x00\x12\"\n" +
-	"\x1eMUSIC_TRANSCRIPTION_FORMAT_ABC\x10\x01\x12#\n" +
-	"\x1fMUSIC_TRANSCRIPTION_FORMAT_MIDI\x10\x02\x12'\n" +
-	"#MUSIC_TRANSCRIPTION_FORMAT_TIMELINE\x10\x03*\xef\x01\n" +
-	"\x16MusicTranscriptionPart\x12(\n" +
-	"$MUSIC_TRANSCRIPTION_PART_UNSPECIFIED\x10\x00\x12)\n" +
-	"%MUSIC_TRANSCRIPTION_PART_VOCAL_MELODY\x10\x01\x12'\n" +
-	"#MUSIC_TRANSCRIPTION_PART_LEAD_SHEET\x10\x02\x12-\n" +
-	")MUSIC_TRANSCRIPTION_PART_FULL_ARRANGEMENT\x10\x03\x12(\n" +
-	"$MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS\x10\x04*\xb6\x01\n" +
+	"\"TEXT_EMBED_PURPOSE_RETRIEVAL_QUERY\x10\x02*\xb6\x01\n" +
 	"\x17AudioInstrumentPartKind\x12*\n" +
 	"&AUDIO_INSTRUMENT_PART_KIND_UNSPECIFIED\x10\x00\x12$\n" +
 	" AUDIO_INSTRUMENT_PART_KIND_DRUMS\x10\x01\x12#\n" +
@@ -21382,11 +18443,7 @@ const file_runtime_v1_ai_proto_rawDesc = "" +
 	"\x1dVoiceConversionLengthRelation\x120\n" +
 	",VOICE_CONVERSION_LENGTH_RELATION_UNSPECIFIED\x10\x00\x12*\n" +
 	"&VOICE_CONVERSION_LENGTH_RELATION_EXACT\x10\x01\x129\n" +
-	"5VOICE_CONVERSION_LENGTH_RELATION_MODEL_FRAME_ROUNDING\x10\x02*\x93\x01\n" +
-	"\x14WorldImageProjection\x12&\n" +
-	"\"WORLD_IMAGE_PROJECTION_UNSPECIFIED\x10\x00\x12#\n" +
-	"\x1fWORLD_IMAGE_PROJECTION_ORDINARY\x10\x01\x12.\n" +
-	"*WORLD_IMAGE_PROJECTION_EQUIRECTANGULAR_360\x10\x02*\x80\x01\n" +
+	"5VOICE_CONVERSION_LENGTH_RELATION_MODEL_FRAME_ROUNDING\x10\x02*\x80\x01\n" +
 	"\x14VisionLocateGeometry\x12&\n" +
 	"\"VISION_LOCATE_GEOMETRY_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aVISION_LOCATE_GEOMETRY_BOX\x10\x01\x12 \n" +
@@ -21519,824 +18576,758 @@ func file_runtime_v1_ai_proto_rawDescGZIP() []byte {
 	return file_runtime_v1_ai_proto_rawDescData
 }
 
-var file_runtime_v1_ai_proto_enumTypes = make([]protoimpl.EnumInfo, 44)
-var file_runtime_v1_ai_proto_msgTypes = make([]protoimpl.MessageInfo, 224)
+var file_runtime_v1_ai_proto_enumTypes = make([]protoimpl.EnumInfo, 35)
+var file_runtime_v1_ai_proto_msgTypes = make([]protoimpl.MessageInfo, 197)
 var file_runtime_v1_ai_proto_goTypes = []any{
-	(Modal)(0),                                        // 0: nimi.runtime.v1.Modal
-	(ScenarioType)(0),                                 // 1: nimi.runtime.v1.ScenarioType
-	(ExecutionMode)(0),                                // 2: nimi.runtime.v1.ExecutionMode
-	(RoutePolicy)(0),                                  // 3: nimi.runtime.v1.RoutePolicy
-	(FinishReason)(0),                                 // 4: nimi.runtime.v1.FinishReason
-	(ReasoningActivation)(0),                          // 5: nimi.runtime.v1.ReasoningActivation
-	(ReasoningEffort)(0),                              // 6: nimi.runtime.v1.ReasoningEffort
-	(ReasoningPresentation)(0),                        // 7: nimi.runtime.v1.ReasoningPresentation
-	(ExecutionInterruptionCause)(0),                   // 8: nimi.runtime.v1.ExecutionInterruptionCause
-	(ExecutionResubmitDisposition)(0),                 // 9: nimi.runtime.v1.ExecutionResubmitDisposition
-	(StreamEventType)(0),                              // 10: nimi.runtime.v1.StreamEventType
-	(VideoMode)(0),                                    // 11: nimi.runtime.v1.VideoMode
-	(VideoContentType)(0),                             // 12: nimi.runtime.v1.VideoContentType
-	(VideoContentRole)(0),                             // 13: nimi.runtime.v1.VideoContentRole
-	(SpeechTimingMode)(0),                             // 14: nimi.runtime.v1.SpeechTimingMode
-	(SpeechAlignmentUnit)(0),                          // 15: nimi.runtime.v1.SpeechAlignmentUnit
-	(ChatContentPartType)(0),                          // 16: nimi.runtime.v1.ChatContentPartType
-	(ResponseFormatKind)(0),                           // 17: nimi.runtime.v1.ResponseFormatKind
-	(TextSourceType)(0),                               // 18: nimi.runtime.v1.TextSourceType
-	(TextEmbedPurpose)(0),                             // 19: nimi.runtime.v1.TextEmbedPurpose
-	(ImageControlType)(0),                             // 20: nimi.runtime.v1.ImageControlType
-	(MusicScoreFormat)(0),                             // 21: nimi.runtime.v1.MusicScoreFormat
-	(MusicScoreConditioning)(0),                       // 22: nimi.runtime.v1.MusicScoreConditioning
-	(MusicTranscriptionFormat)(0),                     // 23: nimi.runtime.v1.MusicTranscriptionFormat
-	(MusicTranscriptionPart)(0),                       // 24: nimi.runtime.v1.MusicTranscriptionPart
-	(AudioInstrumentPartKind)(0),                      // 25: nimi.runtime.v1.AudioInstrumentPartKind
-	(VoiceConvertSourceKind)(0),                       // 26: nimi.runtime.v1.VoiceConvertSourceKind
-	(VoiceConversionLengthRelation)(0),                // 27: nimi.runtime.v1.VoiceConversionLengthRelation
-	(WorldImageProjection)(0),                         // 28: nimi.runtime.v1.WorldImageProjection
-	(VisionLocateGeometry)(0),                         // 29: nimi.runtime.v1.VisionLocateGeometry
-	(FaceSwapNoFacePolicy)(0),                         // 30: nimi.runtime.v1.FaceSwapNoFacePolicy
-	(AiVideoPixelFormat)(0),                           // 31: nimi.runtime.v1.AiVideoPixelFormat
-	(NormalMapConvention)(0),                          // 32: nimi.runtime.v1.NormalMapConvention
-	(DocumentRegionRole)(0),                           // 33: nimi.runtime.v1.DocumentRegionRole
-	(SpeechTranscriptStatus)(0),                       // 34: nimi.runtime.v1.SpeechTranscriptStatus
-	(SpeechDiarizationStatus)(0),                      // 35: nimi.runtime.v1.SpeechDiarizationStatus
-	(MusicGenerationTermination)(0),                   // 36: nimi.runtime.v1.MusicGenerationTermination
-	(MusicScoreOrigin)(0),                             // 37: nimi.runtime.v1.MusicScoreOrigin
-	(MusicTranscriptionCompleteness)(0),               // 38: nimi.runtime.v1.MusicTranscriptionCompleteness
-	(CanonicalChannelMode)(0),                         // 39: nimi.runtime.v1.CanonicalChannelMode
-	(ScenarioJobSubmissionOutcome)(0),                 // 40: nimi.runtime.v1.ScenarioJobSubmissionOutcome
-	(ScenarioJobStopOutcome)(0),                       // 41: nimi.runtime.v1.ScenarioJobStopOutcome
-	(ScenarioJobStatus)(0),                            // 42: nimi.runtime.v1.ScenarioJobStatus
-	(ScenarioJobEventType)(0),                         // 43: nimi.runtime.v1.ScenarioJobEventType
-	(*ExecutionInterruption)(nil),                     // 44: nimi.runtime.v1.ExecutionInterruption
-	(*ChatMessage)(nil),                               // 45: nimi.runtime.v1.ChatMessage
-	(*ChatContentImageURL)(nil),                       // 46: nimi.runtime.v1.ChatContentImageURL
-	(*ChatContentArtifactRef)(nil),                    // 47: nimi.runtime.v1.ChatContentArtifactRef
-	(*ChatContentPart)(nil),                           // 48: nimi.runtime.v1.ChatContentPart
-	(*ToolSpec)(nil),                                  // 49: nimi.runtime.v1.ToolSpec
-	(*ResponseFormat)(nil),                            // 50: nimi.runtime.v1.ResponseFormat
-	(*ToolCall)(nil),                                  // 51: nimi.runtime.v1.ToolCall
-	(*ToolResult)(nil),                                // 52: nimi.runtime.v1.ToolResult
-	(*TextOutputText)(nil),                            // 53: nimi.runtime.v1.TextOutputText
-	(*ReasoningSummary)(nil),                          // 54: nimi.runtime.v1.ReasoningSummary
-	(*ReasoningContinuityCarrier)(nil),                // 55: nimi.runtime.v1.ReasoningContinuityCarrier
-	(*TextOutputItem)(nil),                            // 56: nimi.runtime.v1.TextOutputItem
-	(*TextTurnItem)(nil),                              // 57: nimi.runtime.v1.TextTurnItem
-	(*TextOutputTextDelta)(nil),                       // 58: nimi.runtime.v1.TextOutputTextDelta
-	(*ReasoningSummaryDelta)(nil),                     // 59: nimi.runtime.v1.ReasoningSummaryDelta
-	(*TextOutputItemDelta)(nil),                       // 60: nimi.runtime.v1.TextOutputItemDelta
-	(*TextSource)(nil),                                // 61: nimi.runtime.v1.TextSource
-	(*RawChunk)(nil),                                  // 62: nimi.runtime.v1.RawChunk
-	(*ScenarioRequestHead)(nil),                       // 63: nimi.runtime.v1.ScenarioRequestHead
-	(*ScenarioExtension)(nil),                         // 64: nimi.runtime.v1.ScenarioExtension
-	(*IgnoredScenarioExtension)(nil),                  // 65: nimi.runtime.v1.IgnoredScenarioExtension
-	(*ReasoningConfig)(nil),                           // 66: nimi.runtime.v1.ReasoningConfig
-	(*TextGenerateScenarioSpec)(nil),                  // 67: nimi.runtime.v1.TextGenerateScenarioSpec
-	(*TextRerankScenarioSpec)(nil),                    // 68: nimi.runtime.v1.TextRerankScenarioSpec
-	(*RankedDocument)(nil),                            // 69: nimi.runtime.v1.RankedDocument
-	(*TextRerankOutput)(nil),                          // 70: nimi.runtime.v1.TextRerankOutput
-	(*TextEmbedScenarioSpec)(nil),                     // 71: nimi.runtime.v1.TextEmbedScenarioSpec
-	(*ImageControlInput)(nil),                         // 72: nimi.runtime.v1.ImageControlInput
-	(*ImageGenerateScenarioSpec)(nil),                 // 73: nimi.runtime.v1.ImageGenerateScenarioSpec
-	(*VideoGenerateScenarioSpec)(nil),                 // 74: nimi.runtime.v1.VideoGenerateScenarioSpec
-	(*SpeechSynthesizeScenarioSpec)(nil),              // 75: nimi.runtime.v1.SpeechSynthesizeScenarioSpec
-	(*SpeechAudioReference)(nil),                      // 76: nimi.runtime.v1.SpeechAudioReference
-	(*SpeechPerformanceReference)(nil),                // 77: nimi.runtime.v1.SpeechPerformanceReference
-	(*SpeechTranscribeScenarioSpec)(nil),              // 78: nimi.runtime.v1.SpeechTranscribeScenarioSpec
-	(*VoiceCreateScenarioSpec)(nil),                   // 79: nimi.runtime.v1.VoiceCreateScenarioSpec
-	(*MusicScoreReference)(nil),                       // 80: nimi.runtime.v1.MusicScoreReference
-	(*AudioFrameRange)(nil),                           // 81: nimi.runtime.v1.AudioFrameRange
-	(*MusicAudioInput)(nil),                           // 82: nimi.runtime.v1.MusicAudioInput
-	(*MusicGenerateScenarioSpec)(nil),                 // 83: nimi.runtime.v1.MusicGenerateScenarioSpec
-	(*MusicVideoReference)(nil),                       // 84: nimi.runtime.v1.MusicVideoReference
-	(*MusicTranscribeScenarioSpec)(nil),               // 85: nimi.runtime.v1.MusicTranscribeScenarioSpec
-	(*AudioSeparateScenarioSpec)(nil),                 // 86: nimi.runtime.v1.AudioSeparateScenarioSpec
-	(*AudioSpeakerEmbedScenarioSpec)(nil),             // 87: nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec
-	(*AudioInstrumentPart)(nil),                       // 88: nimi.runtime.v1.AudioInstrumentPart
-	(*AudioSeparation)(nil),                           // 89: nimi.runtime.v1.AudioSeparation
-	(*VoiceConvertTargetVoice)(nil),                   // 90: nimi.runtime.v1.VoiceConvertTargetVoice
-	(*AudioVoiceConvertScenarioSpec)(nil),             // 91: nimi.runtime.v1.AudioVoiceConvertScenarioSpec
-	(*VoiceConversion)(nil),                           // 92: nimi.runtime.v1.VoiceConversion
-	(*AudioVoiceConvertResult)(nil),                   // 93: nimi.runtime.v1.AudioVoiceConvertResult
-	(*WorldGenerateAssetSource)(nil),                  // 94: nimi.runtime.v1.WorldGenerateAssetSource
-	(*WorldGenerateImagePrompt)(nil),                  // 95: nimi.runtime.v1.WorldGenerateImagePrompt
-	(*WorldGenerateOwnedImageInput)(nil),              // 96: nimi.runtime.v1.WorldGenerateOwnedImageInput
-	(*WorldGenerateMultiImageReference)(nil),          // 97: nimi.runtime.v1.WorldGenerateMultiImageReference
-	(*WorldGenerateMultiImagePrompt)(nil),             // 98: nimi.runtime.v1.WorldGenerateMultiImagePrompt
-	(*WorldGenerateVideoPrompt)(nil),                  // 99: nimi.runtime.v1.WorldGenerateVideoPrompt
-	(*WorldGenerateScenarioSpec)(nil),                 // 100: nimi.runtime.v1.WorldGenerateScenarioSpec
-	(*MediaUpscaleScenarioSpec)(nil),                  // 101: nimi.runtime.v1.MediaUpscaleScenarioSpec
-	(*ImageFaceSwapScenarioSpec)(nil),                 // 102: nimi.runtime.v1.ImageFaceSwapScenarioSpec
-	(*AiVideoSessionFormat)(nil),                      // 103: nimi.runtime.v1.AiVideoSessionFormat
-	(*OpenVideoSessionRequest)(nil),                   // 104: nimi.runtime.v1.OpenVideoSessionRequest
-	(*OpenVideoSessionResponse)(nil),                  // 105: nimi.runtime.v1.OpenVideoSessionResponse
-	(*SubmitVideoSessionFrameRequest)(nil),            // 106: nimi.runtime.v1.SubmitVideoSessionFrameRequest
-	(*SubmitVideoSessionFrameResponse)(nil),           // 107: nimi.runtime.v1.SubmitVideoSessionFrameResponse
-	(*ReadVideoSessionResultRequest)(nil),             // 108: nimi.runtime.v1.ReadVideoSessionResultRequest
-	(*AiVideoTransformedFrame)(nil),                   // 109: nimi.runtime.v1.AiVideoTransformedFrame
-	(*AiVideoFrameDisposition)(nil),                   // 110: nimi.runtime.v1.AiVideoFrameDisposition
-	(*AiVideoSessionTerminal)(nil),                    // 111: nimi.runtime.v1.AiVideoSessionTerminal
-	(*AiVideoSessionResult)(nil),                      // 112: nimi.runtime.v1.AiVideoSessionResult
-	(*ReadVideoSessionResultResponse)(nil),            // 113: nimi.runtime.v1.ReadVideoSessionResultResponse
-	(*CloseVideoSessionRequest)(nil),                  // 114: nimi.runtime.v1.CloseVideoSessionRequest
-	(*CloseVideoSessionResponse)(nil),                 // 115: nimi.runtime.v1.CloseVideoSessionResponse
-	(*VideoFaceSwapScenarioSpec)(nil),                 // 116: nimi.runtime.v1.VideoFaceSwapScenarioSpec
-	(*VideoFaceSwapSummary)(nil),                      // 117: nimi.runtime.v1.VideoFaceSwapSummary
-	(*TextAnnotateScenarioSpec)(nil),                  // 118: nimi.runtime.v1.TextAnnotateScenarioSpec
-	(*TextAnnotationToken)(nil),                       // 119: nimi.runtime.v1.TextAnnotationToken
-	(*TextAnnotationSentence)(nil),                    // 120: nimi.runtime.v1.TextAnnotationSentence
-	(*TextAnnotationDocument)(nil),                    // 121: nimi.runtime.v1.TextAnnotationDocument
-	(*TextAnnotationResult)(nil),                      // 122: nimi.runtime.v1.TextAnnotationResult
-	(*TextDecisionContent)(nil),                       // 123: nimi.runtime.v1.TextDecisionContent
-	(*TextDecisionCandidate)(nil),                     // 124: nimi.runtime.v1.TextDecisionCandidate
-	(*TextDecisionChoice)(nil),                        // 125: nimi.runtime.v1.TextDecisionChoice
-	(*TextDecisionBoolean)(nil),                       // 126: nimi.runtime.v1.TextDecisionBoolean
-	(*TextDecisionQuestion)(nil),                      // 127: nimi.runtime.v1.TextDecisionQuestion
-	(*TextDecideScenarioSpec)(nil),                    // 128: nimi.runtime.v1.TextDecideScenarioSpec
-	(*TextDecisionCandidateProbability)(nil),          // 129: nimi.runtime.v1.TextDecisionCandidateProbability
-	(*TextDecisionChoiceAnswer)(nil),                  // 130: nimi.runtime.v1.TextDecisionChoiceAnswer
-	(*TextDecisionBooleanAnswer)(nil),                 // 131: nimi.runtime.v1.TextDecisionBooleanAnswer
-	(*TextDecisionAnswer)(nil),                        // 132: nimi.runtime.v1.TextDecisionAnswer
-	(*TextDecisionResult)(nil),                        // 133: nimi.runtime.v1.TextDecisionResult
-	(*VisionLocateScenarioSpec)(nil),                  // 134: nimi.runtime.v1.VisionLocateScenarioSpec
-	(*HandLandmarksScenarioSpec)(nil),                 // 135: nimi.runtime.v1.HandLandmarksScenarioSpec
-	(*HandObservation)(nil),                           // 136: nimi.runtime.v1.HandObservation
-	(*HandLandmark)(nil),                              // 137: nimi.runtime.v1.HandLandmark
-	(*HandLandmarksResult)(nil),                       // 138: nimi.runtime.v1.HandLandmarksResult
-	(*NormalMapScenarioSpec)(nil),                     // 139: nimi.runtime.v1.NormalMapScenarioSpec
-	(*VisionLocateBox)(nil),                           // 140: nimi.runtime.v1.VisionLocateBox
-	(*VisionLocatePoint)(nil),                         // 141: nimi.runtime.v1.VisionLocatePoint
-	(*VisionLocation)(nil),                            // 142: nimi.runtime.v1.VisionLocation
-	(*VisionLocateResult)(nil),                        // 143: nimi.runtime.v1.VisionLocateResult
-	(*SoundEffectGenerateScenarioSpec)(nil),           // 144: nimi.runtime.v1.SoundEffectGenerateScenarioSpec
-	(*DocumentLayoutScenarioSpec)(nil),                // 145: nimi.runtime.v1.DocumentLayoutScenarioSpec
-	(*DocumentOcrScenarioSpec)(nil),                   // 146: nimi.runtime.v1.DocumentOcrScenarioSpec
-	(*DocumentLayoutRegion)(nil),                      // 147: nimi.runtime.v1.DocumentLayoutRegion
-	(*DocumentLayoutResult)(nil),                      // 148: nimi.runtime.v1.DocumentLayoutResult
-	(*DocumentOcrQuad)(nil),                           // 149: nimi.runtime.v1.DocumentOcrQuad
-	(*DocumentOcrWord)(nil),                           // 150: nimi.runtime.v1.DocumentOcrWord
-	(*DocumentOcrResult)(nil),                         // 151: nimi.runtime.v1.DocumentOcrResult
-	(*SoundEffectGenerateResult)(nil),                 // 152: nimi.runtime.v1.SoundEffectGenerateResult
-	(*ScenarioSpec)(nil),                              // 153: nimi.runtime.v1.ScenarioSpec
-	(*ExecuteScenarioRequest)(nil),                    // 154: nimi.runtime.v1.ExecuteScenarioRequest
-	(*TextGenerateOutput)(nil),                        // 155: nimi.runtime.v1.TextGenerateOutput
-	(*EmbeddingVector)(nil),                           // 156: nimi.runtime.v1.EmbeddingVector
-	(*TextEmbedOutput)(nil),                           // 157: nimi.runtime.v1.TextEmbedOutput
-	(*AudioSpeakerEmbedResult)(nil),                   // 158: nimi.runtime.v1.AudioSpeakerEmbedResult
-	(*ImageGenerateResult)(nil),                       // 159: nimi.runtime.v1.ImageGenerateResult
-	(*ImageFaceSwapResult)(nil),                       // 160: nimi.runtime.v1.ImageFaceSwapResult
-	(*VideoFaceSwapResult)(nil),                       // 161: nimi.runtime.v1.VideoFaceSwapResult
-	(*VideoGenerateResult)(nil),                       // 162: nimi.runtime.v1.VideoGenerateResult
-	(*SpeechSynthesizeResult)(nil),                    // 163: nimi.runtime.v1.SpeechSynthesizeResult
-	(*SpeechTranscriptWord)(nil),                      // 164: nimi.runtime.v1.SpeechTranscriptWord
-	(*SpeechSpeakerInterval)(nil),                     // 165: nimi.runtime.v1.SpeechSpeakerInterval
-	(*SpeechDiarization)(nil),                         // 166: nimi.runtime.v1.SpeechDiarization
-	(*SpeechTranscript)(nil),                          // 167: nimi.runtime.v1.SpeechTranscript
-	(*SpeechTranscribeResult)(nil),                    // 168: nimi.runtime.v1.SpeechTranscribeResult
-	(*MusicGenerateResult)(nil),                       // 169: nimi.runtime.v1.MusicGenerateResult
-	(*MusicScoreArtifact)(nil),                        // 170: nimi.runtime.v1.MusicScoreArtifact
-	(*MusicGeneration)(nil),                           // 171: nimi.runtime.v1.MusicGeneration
-	(*MusicTranscribedScore)(nil),                     // 172: nimi.runtime.v1.MusicTranscribedScore
-	(*MusicTranscription)(nil),                        // 173: nimi.runtime.v1.MusicTranscription
-	(*MusicTranscribeResult)(nil),                     // 174: nimi.runtime.v1.MusicTranscribeResult
-	(*AudioSeparateResult)(nil),                       // 175: nimi.runtime.v1.AudioSeparateResult
-	(*WorldGenerateSemanticsMetadata)(nil),            // 176: nimi.runtime.v1.WorldGenerateSemanticsMetadata
-	(*WorldGenerateResult)(nil),                       // 177: nimi.runtime.v1.WorldGenerateResult
-	(*MediaUpscaleResult)(nil),                        // 178: nimi.runtime.v1.MediaUpscaleResult
-	(*ScenarioOutput)(nil),                            // 179: nimi.runtime.v1.ScenarioOutput
-	(*ExecuteScenarioResponse)(nil),                   // 180: nimi.runtime.v1.ExecuteScenarioResponse
-	(*LocalAppTextCandidateMessage)(nil),              // 181: nimi.runtime.v1.LocalAppTextCandidateMessage
-	(*GenerateLocalAppTextCandidateRequest)(nil),      // 182: nimi.runtime.v1.GenerateLocalAppTextCandidateRequest
-	(*GenerateLocalAppTextCandidateResponse)(nil),     // 183: nimi.runtime.v1.GenerateLocalAppTextCandidateResponse
-	(*LocalAppScenarioArtifact)(nil),                  // 184: nimi.runtime.v1.LocalAppScenarioArtifact
-	(*LocalAppTextEmbedScenarioSpec)(nil),             // 185: nimi.runtime.v1.LocalAppTextEmbedScenarioSpec
-	(*LocalAppImageGenerateScenarioSpec)(nil),         // 186: nimi.runtime.v1.LocalAppImageGenerateScenarioSpec
-	(*ExecuteLocalAppScenarioRequest)(nil),            // 187: nimi.runtime.v1.ExecuteLocalAppScenarioRequest
-	(*LocalAppTextEmbedOutput)(nil),                   // 188: nimi.runtime.v1.LocalAppTextEmbedOutput
-	(*LocalAppTextGenerateOutput)(nil),                // 189: nimi.runtime.v1.LocalAppTextGenerateOutput
-	(*ExecuteLocalAppScenarioResponse)(nil),           // 190: nimi.runtime.v1.ExecuteLocalAppScenarioResponse
-	(*LocalAppVideoGenerationOptions)(nil),            // 191: nimi.runtime.v1.LocalAppVideoGenerationOptions
-	(*LocalAppVideoGenerateJobSpec)(nil),              // 192: nimi.runtime.v1.LocalAppVideoGenerateJobSpec
-	(*LocalAppSpeechSynthesizeJobSpec)(nil),           // 193: nimi.runtime.v1.LocalAppSpeechSynthesizeJobSpec
-	(*LocalAppSpeechTranscribeJobSpec)(nil),           // 194: nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec
-	(*LocalAppVoiceCreateJobSpec)(nil),                // 195: nimi.runtime.v1.LocalAppVoiceCreateJobSpec
-	(*LocalAppMusicGenerateJobSpec)(nil),              // 196: nimi.runtime.v1.LocalAppMusicGenerateJobSpec
-	(*LocalAppWorldGenerateJobSpec)(nil),              // 197: nimi.runtime.v1.LocalAppWorldGenerateJobSpec
-	(*SubmitLocalAppScenarioJobRequest)(nil),          // 198: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest
-	(*LocalAppScenarioJob)(nil),                       // 199: nimi.runtime.v1.LocalAppScenarioJob
-	(*LocalAppVoiceAsset)(nil),                        // 200: nimi.runtime.v1.LocalAppVoiceAsset
-	(*SubmitLocalAppScenarioJobResponse)(nil),         // 201: nimi.runtime.v1.SubmitLocalAppScenarioJobResponse
-	(*GetLocalAppScenarioJobRequest)(nil),             // 202: nimi.runtime.v1.GetLocalAppScenarioJobRequest
-	(*GetLocalAppScenarioJobResponse)(nil),            // 203: nimi.runtime.v1.GetLocalAppScenarioJobResponse
-	(*CancelLocalAppScenarioJobRequest)(nil),          // 204: nimi.runtime.v1.CancelLocalAppScenarioJobRequest
-	(*CancelLocalAppScenarioJobResponse)(nil),         // 205: nimi.runtime.v1.CancelLocalAppScenarioJobResponse
-	(*SubscribeLocalAppScenarioJobEventsRequest)(nil), // 206: nimi.runtime.v1.SubscribeLocalAppScenarioJobEventsRequest
-	(*LocalAppScenarioJobEvent)(nil),                  // 207: nimi.runtime.v1.LocalAppScenarioJobEvent
-	(*AppTextConfigSelection)(nil),                    // 208: nimi.runtime.v1.AppTextConfigSelection
-	(*StreamLocalAppTextTurnRequest)(nil),             // 209: nimi.runtime.v1.StreamLocalAppTextTurnRequest
-	(*LocalAppTextTurnDelta)(nil),                     // 210: nimi.runtime.v1.LocalAppTextTurnDelta
-	(*LocalAppTextTurnToolCall)(nil),                  // 211: nimi.runtime.v1.LocalAppTextTurnToolCall
-	(*LocalAppTextTurnContinuity)(nil),                // 212: nimi.runtime.v1.LocalAppTextTurnContinuity
-	(*LocalAppTextTurnReasoningSummary)(nil),          // 213: nimi.runtime.v1.LocalAppTextTurnReasoningSummary
-	(*AppTextConfigCapture)(nil),                      // 214: nimi.runtime.v1.AppTextConfigCapture
-	(*LocalAppTextTurnCompleted)(nil),                 // 215: nimi.runtime.v1.LocalAppTextTurnCompleted
-	(*LocalAppTextTurnFailed)(nil),                    // 216: nimi.runtime.v1.LocalAppTextTurnFailed
-	(*StreamLocalAppTextTurnEvent)(nil),               // 217: nimi.runtime.v1.StreamLocalAppTextTurnEvent
-	(*ReadLocalAppArtifactRequest)(nil),               // 218: nimi.runtime.v1.ReadLocalAppArtifactRequest
-	(*ReadLocalAppArtifactResponse)(nil),              // 219: nimi.runtime.v1.ReadLocalAppArtifactResponse
-	(*LocalAppCanonicalAudioPreparation)(nil),         // 220: nimi.runtime.v1.LocalAppCanonicalAudioPreparation
-	(*LocalAppAudioInfo)(nil),                         // 221: nimi.runtime.v1.LocalAppAudioInfo
-	(*UploadLocalAppArtifactRequest)(nil),             // 222: nimi.runtime.v1.UploadLocalAppArtifactRequest
-	(*UploadLocalAppArtifactResponse)(nil),            // 223: nimi.runtime.v1.UploadLocalAppArtifactResponse
-	(*ListLocalAppVoiceAssetsRequest)(nil),            // 224: nimi.runtime.v1.ListLocalAppVoiceAssetsRequest
-	(*ListLocalAppVoiceAssetsResponse)(nil),           // 225: nimi.runtime.v1.ListLocalAppVoiceAssetsResponse
-	(*DeleteLocalAppVoiceAssetRequest)(nil),           // 226: nimi.runtime.v1.DeleteLocalAppVoiceAssetRequest
-	(*DeleteLocalAppVoiceAssetResponse)(nil),          // 227: nimi.runtime.v1.DeleteLocalAppVoiceAssetResponse
-	(*StreamScenarioRequest)(nil),                     // 228: nimi.runtime.v1.StreamScenarioRequest
-	(*ScenarioStreamStarted)(nil),                     // 229: nimi.runtime.v1.ScenarioStreamStarted
-	(*ArtifactStreamDelta)(nil),                       // 230: nimi.runtime.v1.ArtifactStreamDelta
-	(*ScenarioStreamDelta)(nil),                       // 231: nimi.runtime.v1.ScenarioStreamDelta
-	(*ScenarioStreamCompleted)(nil),                   // 232: nimi.runtime.v1.ScenarioStreamCompleted
-	(*ScenarioStreamFailed)(nil),                      // 233: nimi.runtime.v1.ScenarioStreamFailed
-	(*StreamScenarioEvent)(nil),                       // 234: nimi.runtime.v1.StreamScenarioEvent
-	(*ScenarioJobObservationIssue)(nil),               // 235: nimi.runtime.v1.ScenarioJobObservationIssue
-	(*ScenarioArtifact)(nil),                          // 236: nimi.runtime.v1.ScenarioArtifact
-	(*ScenarioJob)(nil),                               // 237: nimi.runtime.v1.ScenarioJob
-	(*SubmitScenarioJobRequest)(nil),                  // 238: nimi.runtime.v1.SubmitScenarioJobRequest
-	(*SubmitScenarioJobResponse)(nil),                 // 239: nimi.runtime.v1.SubmitScenarioJobResponse
-	(*GetScenarioJobRequest)(nil),                     // 240: nimi.runtime.v1.GetScenarioJobRequest
-	(*GetScenarioJobResponse)(nil),                    // 241: nimi.runtime.v1.GetScenarioJobResponse
-	(*CancelScenarioJobRequest)(nil),                  // 242: nimi.runtime.v1.CancelScenarioJobRequest
-	(*CancelScenarioJobResponse)(nil),                 // 243: nimi.runtime.v1.CancelScenarioJobResponse
-	(*ScenarioJobEvent)(nil),                          // 244: nimi.runtime.v1.ScenarioJobEvent
-	(*SubscribeScenarioJobEventsRequest)(nil),         // 245: nimi.runtime.v1.SubscribeScenarioJobEventsRequest
-	(*GetScenarioArtifactsRequest)(nil),               // 246: nimi.runtime.v1.GetScenarioArtifactsRequest
-	(*GetScenarioArtifactsResponse)(nil),              // 247: nimi.runtime.v1.GetScenarioArtifactsResponse
-	(*ScenarioProfile)(nil),                           // 248: nimi.runtime.v1.ScenarioProfile
-	(*ListScenarioProfilesRequest)(nil),               // 249: nimi.runtime.v1.ListScenarioProfilesRequest
-	(*ListScenarioProfilesResponse)(nil),              // 250: nimi.runtime.v1.ListScenarioProfilesResponse
-	(*VideoContentImageURL)(nil),                      // 251: nimi.runtime.v1.VideoContentImageURL
-	(*VideoContentVideoURL)(nil),                      // 252: nimi.runtime.v1.VideoContentVideoURL
-	(*VideoContentAudioURL)(nil),                      // 253: nimi.runtime.v1.VideoContentAudioURL
-	(*VideoContentArtifactRef)(nil),                   // 254: nimi.runtime.v1.VideoContentArtifactRef
-	(*VideoContentItem)(nil),                          // 255: nimi.runtime.v1.VideoContentItem
-	(*VideoGenerationOptions)(nil),                    // 256: nimi.runtime.v1.VideoGenerationOptions
-	(*VoiceRenderHints)(nil),                          // 257: nimi.runtime.v1.VoiceRenderHints
-	(*AudioChunks)(nil),                               // 258: nimi.runtime.v1.AudioChunks
-	(*SpeechTranscriptionAudioSource)(nil),            // 259: nimi.runtime.v1.SpeechTranscriptionAudioSource
-	(*SpeechAlignmentToken)(nil),                      // 260: nimi.runtime.v1.SpeechAlignmentToken
-	(*SpeechAlignment)(nil),                           // 261: nimi.runtime.v1.SpeechAlignment
-	(*UploadArtifactMetadata)(nil),                    // 262: nimi.runtime.v1.UploadArtifactMetadata
-	(*UploadArtifactChunk)(nil),                       // 263: nimi.runtime.v1.UploadArtifactChunk
-	(*UploadArtifactRequest)(nil),                     // 264: nimi.runtime.v1.UploadArtifactRequest
-	(*UploadArtifactResponse)(nil),                    // 265: nimi.runtime.v1.UploadArtifactResponse
-	nil,                                               // 266: nimi.runtime.v1.WorldGenerateResult.SpzUrlsEntry
-	nil,                                               // 267: nimi.runtime.v1.SubmitScenarioJobRequest.LabelsEntry
-	(*structpb.Struct)(nil),                           // 268: google.protobuf.Struct
-	(ToolSpecKind)(0),                                 // 269: nimi.runtime.v1.ToolSpecKind
-	(*structpb.Value)(nil),                            // 270: google.protobuf.Value
-	(ToolChoiceMode)(0),                               // 271: nimi.runtime.v1.ToolChoiceMode
-	(*VoiceReference)(nil),                            // 272: nimi.runtime.v1.VoiceReference
-	(*VoiceV2VInput)(nil),                             // 273: nimi.runtime.v1.VoiceV2VInput
-	(*VoiceT2VInput)(nil),                             // 274: nimi.runtime.v1.VoiceT2VInput
-	(ReasonCode)(0),                                   // 275: nimi.runtime.v1.ReasonCode
-	(*UsageStats)(nil),                                // 276: nimi.runtime.v1.UsageStats
-	(*LoadoutEffectiveInputIdentity)(nil),             // 277: nimi.runtime.v1.LoadoutEffectiveInputIdentity
-	(*timestamppb.Timestamp)(nil),                     // 278: google.protobuf.Timestamp
-	(VoiceAssetStatus)(0),                             // 279: nimi.runtime.v1.VoiceAssetStatus
-	(VoiceCreationSource)(0),                          // 280: nimi.runtime.v1.VoiceCreationSource
-	(VoiceOutputMode)(0),                              // 281: nimi.runtime.v1.VoiceOutputMode
-	(*VoiceAsset)(nil),                                // 282: nimi.runtime.v1.VoiceAsset
-	(*ListDesktopConnectorReferencesRequest)(nil),     // 283: nimi.runtime.v1.ListDesktopConnectorReferencesRequest
-	(*GetAppAIConfigRequest)(nil),                     // 284: nimi.runtime.v1.GetAppAIConfigRequest
-	(*OverwriteAppAIConfigRequest)(nil),               // 285: nimi.runtime.v1.OverwriteAppAIConfigRequest
-	(*ListAppAIConfigOptionsRequest)(nil),             // 286: nimi.runtime.v1.ListAppAIConfigOptionsRequest
-	(*GetVoiceAssetRequest)(nil),                      // 287: nimi.runtime.v1.GetVoiceAssetRequest
-	(*ListVoiceAssetsRequest)(nil),                    // 288: nimi.runtime.v1.ListVoiceAssetsRequest
-	(*DeleteVoiceAssetRequest)(nil),                   // 289: nimi.runtime.v1.DeleteVoiceAssetRequest
-	(*ListPresetVoicesRequest)(nil),                   // 290: nimi.runtime.v1.ListPresetVoicesRequest
-	(*PeekSchedulingRequest)(nil),                     // 291: nimi.runtime.v1.PeekSchedulingRequest
-	(*ListDesktopConnectorReferencesResponse)(nil),    // 292: nimi.runtime.v1.ListDesktopConnectorReferencesResponse
-	(*GetAppAIConfigResponse)(nil),                    // 293: nimi.runtime.v1.GetAppAIConfigResponse
-	(*OverwriteAppAIConfigResponse)(nil),              // 294: nimi.runtime.v1.OverwriteAppAIConfigResponse
-	(*ListAppAIConfigOptionsResponse)(nil),            // 295: nimi.runtime.v1.ListAppAIConfigOptionsResponse
-	(*GetVoiceAssetResponse)(nil),                     // 296: nimi.runtime.v1.GetVoiceAssetResponse
-	(*ListVoiceAssetsResponse)(nil),                   // 297: nimi.runtime.v1.ListVoiceAssetsResponse
-	(*DeleteVoiceAssetResponse)(nil),                  // 298: nimi.runtime.v1.DeleteVoiceAssetResponse
-	(*ListPresetVoicesResponse)(nil),                  // 299: nimi.runtime.v1.ListPresetVoicesResponse
-	(*PeekSchedulingResponse)(nil),                    // 300: nimi.runtime.v1.PeekSchedulingResponse
+	(ScenarioType)(0),                                 // 0: nimi.runtime.v1.ScenarioType
+	(ExecutionMode)(0),                                // 1: nimi.runtime.v1.ExecutionMode
+	(RoutePolicy)(0),                                  // 2: nimi.runtime.v1.RoutePolicy
+	(FinishReason)(0),                                 // 3: nimi.runtime.v1.FinishReason
+	(ReasoningActivation)(0),                          // 4: nimi.runtime.v1.ReasoningActivation
+	(ReasoningEffort)(0),                              // 5: nimi.runtime.v1.ReasoningEffort
+	(ReasoningPresentation)(0),                        // 6: nimi.runtime.v1.ReasoningPresentation
+	(ExecutionInterruptionCause)(0),                   // 7: nimi.runtime.v1.ExecutionInterruptionCause
+	(ExecutionResubmitDisposition)(0),                 // 8: nimi.runtime.v1.ExecutionResubmitDisposition
+	(StreamEventType)(0),                              // 9: nimi.runtime.v1.StreamEventType
+	(VideoMode)(0),                                    // 10: nimi.runtime.v1.VideoMode
+	(SpeechTimingMode)(0),                             // 11: nimi.runtime.v1.SpeechTimingMode
+	(SpeechAlignmentUnit)(0),                          // 12: nimi.runtime.v1.SpeechAlignmentUnit
+	(ChatContentPartType)(0),                          // 13: nimi.runtime.v1.ChatContentPartType
+	(ResponseFormatKind)(0),                           // 14: nimi.runtime.v1.ResponseFormatKind
+	(TextSourceType)(0),                               // 15: nimi.runtime.v1.TextSourceType
+	(TextEmbedPurpose)(0),                             // 16: nimi.runtime.v1.TextEmbedPurpose
+	(AudioInstrumentPartKind)(0),                      // 17: nimi.runtime.v1.AudioInstrumentPartKind
+	(VoiceConvertSourceKind)(0),                       // 18: nimi.runtime.v1.VoiceConvertSourceKind
+	(VoiceConversionLengthRelation)(0),                // 19: nimi.runtime.v1.VoiceConversionLengthRelation
+	(VisionLocateGeometry)(0),                         // 20: nimi.runtime.v1.VisionLocateGeometry
+	(FaceSwapNoFacePolicy)(0),                         // 21: nimi.runtime.v1.FaceSwapNoFacePolicy
+	(AiVideoPixelFormat)(0),                           // 22: nimi.runtime.v1.AiVideoPixelFormat
+	(NormalMapConvention)(0),                          // 23: nimi.runtime.v1.NormalMapConvention
+	(DocumentRegionRole)(0),                           // 24: nimi.runtime.v1.DocumentRegionRole
+	(SpeechTranscriptStatus)(0),                       // 25: nimi.runtime.v1.SpeechTranscriptStatus
+	(SpeechDiarizationStatus)(0),                      // 26: nimi.runtime.v1.SpeechDiarizationStatus
+	(MusicGenerationTermination)(0),                   // 27: nimi.runtime.v1.MusicGenerationTermination
+	(MusicScoreOrigin)(0),                             // 28: nimi.runtime.v1.MusicScoreOrigin
+	(MusicTranscriptionCompleteness)(0),               // 29: nimi.runtime.v1.MusicTranscriptionCompleteness
+	(CanonicalChannelMode)(0),                         // 30: nimi.runtime.v1.CanonicalChannelMode
+	(ScenarioJobSubmissionOutcome)(0),                 // 31: nimi.runtime.v1.ScenarioJobSubmissionOutcome
+	(ScenarioJobStopOutcome)(0),                       // 32: nimi.runtime.v1.ScenarioJobStopOutcome
+	(ScenarioJobStatus)(0),                            // 33: nimi.runtime.v1.ScenarioJobStatus
+	(ScenarioJobEventType)(0),                         // 34: nimi.runtime.v1.ScenarioJobEventType
+	(*ExecutionInterruption)(nil),                     // 35: nimi.runtime.v1.ExecutionInterruption
+	(*ChatMessage)(nil),                               // 36: nimi.runtime.v1.ChatMessage
+	(*ChatContentImageURL)(nil),                       // 37: nimi.runtime.v1.ChatContentImageURL
+	(*ChatContentArtifactRef)(nil),                    // 38: nimi.runtime.v1.ChatContentArtifactRef
+	(*ChatContentPart)(nil),                           // 39: nimi.runtime.v1.ChatContentPart
+	(*ToolSpec)(nil),                                  // 40: nimi.runtime.v1.ToolSpec
+	(*ResponseFormat)(nil),                            // 41: nimi.runtime.v1.ResponseFormat
+	(*ToolCall)(nil),                                  // 42: nimi.runtime.v1.ToolCall
+	(*ToolResult)(nil),                                // 43: nimi.runtime.v1.ToolResult
+	(*TextOutputText)(nil),                            // 44: nimi.runtime.v1.TextOutputText
+	(*ReasoningSummary)(nil),                          // 45: nimi.runtime.v1.ReasoningSummary
+	(*ReasoningContinuityCarrier)(nil),                // 46: nimi.runtime.v1.ReasoningContinuityCarrier
+	(*TextOutputItem)(nil),                            // 47: nimi.runtime.v1.TextOutputItem
+	(*TextTurnItem)(nil),                              // 48: nimi.runtime.v1.TextTurnItem
+	(*TextOutputTextDelta)(nil),                       // 49: nimi.runtime.v1.TextOutputTextDelta
+	(*ReasoningSummaryDelta)(nil),                     // 50: nimi.runtime.v1.ReasoningSummaryDelta
+	(*TextOutputItemDelta)(nil),                       // 51: nimi.runtime.v1.TextOutputItemDelta
+	(*TextSource)(nil),                                // 52: nimi.runtime.v1.TextSource
+	(*RawChunk)(nil),                                  // 53: nimi.runtime.v1.RawChunk
+	(*ScenarioRequestHead)(nil),                       // 54: nimi.runtime.v1.ScenarioRequestHead
+	(*ScenarioExtension)(nil),                         // 55: nimi.runtime.v1.ScenarioExtension
+	(*IgnoredScenarioExtension)(nil),                  // 56: nimi.runtime.v1.IgnoredScenarioExtension
+	(*ReasoningConfig)(nil),                           // 57: nimi.runtime.v1.ReasoningConfig
+	(*TextGenerateScenarioSpec)(nil),                  // 58: nimi.runtime.v1.TextGenerateScenarioSpec
+	(*TextRerankScenarioSpec)(nil),                    // 59: nimi.runtime.v1.TextRerankScenarioSpec
+	(*RankedDocument)(nil),                            // 60: nimi.runtime.v1.RankedDocument
+	(*TextRerankOutput)(nil),                          // 61: nimi.runtime.v1.TextRerankOutput
+	(*TextEmbedScenarioSpec)(nil),                     // 62: nimi.runtime.v1.TextEmbedScenarioSpec
+	(*ImageGenerateScenarioSpec)(nil),                 // 63: nimi.runtime.v1.ImageGenerateScenarioSpec
+	(*VideoGenerateScenarioSpec)(nil),                 // 64: nimi.runtime.v1.VideoGenerateScenarioSpec
+	(*SpeechSynthesizeScenarioSpec)(nil),              // 65: nimi.runtime.v1.SpeechSynthesizeScenarioSpec
+	(*SpeechTranscribeScenarioSpec)(nil),              // 66: nimi.runtime.v1.SpeechTranscribeScenarioSpec
+	(*VoiceCreateScenarioSpec)(nil),                   // 67: nimi.runtime.v1.VoiceCreateScenarioSpec
+	(*MusicGenerateScenarioSpec)(nil),                 // 68: nimi.runtime.v1.MusicGenerateScenarioSpec
+	(*MusicTranscribeScenarioSpec)(nil),               // 69: nimi.runtime.v1.MusicTranscribeScenarioSpec
+	(*AudioSeparateScenarioSpec)(nil),                 // 70: nimi.runtime.v1.AudioSeparateScenarioSpec
+	(*AudioSpeakerEmbedScenarioSpec)(nil),             // 71: nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec
+	(*AudioInstrumentPart)(nil),                       // 72: nimi.runtime.v1.AudioInstrumentPart
+	(*AudioSeparation)(nil),                           // 73: nimi.runtime.v1.AudioSeparation
+	(*VoiceConvertTargetVoice)(nil),                   // 74: nimi.runtime.v1.VoiceConvertTargetVoice
+	(*AudioVoiceConvertScenarioSpec)(nil),             // 75: nimi.runtime.v1.AudioVoiceConvertScenarioSpec
+	(*VoiceConversion)(nil),                           // 76: nimi.runtime.v1.VoiceConversion
+	(*AudioVoiceConvertResult)(nil),                   // 77: nimi.runtime.v1.AudioVoiceConvertResult
+	(*WorldGenerateScenarioSpec)(nil),                 // 78: nimi.runtime.v1.WorldGenerateScenarioSpec
+	(*MediaUpscaleScenarioSpec)(nil),                  // 79: nimi.runtime.v1.MediaUpscaleScenarioSpec
+	(*ImageFaceSwapScenarioSpec)(nil),                 // 80: nimi.runtime.v1.ImageFaceSwapScenarioSpec
+	(*AiVideoSessionFormat)(nil),                      // 81: nimi.runtime.v1.AiVideoSessionFormat
+	(*OpenVideoSessionRequest)(nil),                   // 82: nimi.runtime.v1.OpenVideoSessionRequest
+	(*OpenVideoSessionResponse)(nil),                  // 83: nimi.runtime.v1.OpenVideoSessionResponse
+	(*SubmitVideoSessionFrameRequest)(nil),            // 84: nimi.runtime.v1.SubmitVideoSessionFrameRequest
+	(*SubmitVideoSessionFrameResponse)(nil),           // 85: nimi.runtime.v1.SubmitVideoSessionFrameResponse
+	(*ReadVideoSessionResultRequest)(nil),             // 86: nimi.runtime.v1.ReadVideoSessionResultRequest
+	(*AiVideoTransformedFrame)(nil),                   // 87: nimi.runtime.v1.AiVideoTransformedFrame
+	(*AiVideoFrameDisposition)(nil),                   // 88: nimi.runtime.v1.AiVideoFrameDisposition
+	(*AiVideoSessionTerminal)(nil),                    // 89: nimi.runtime.v1.AiVideoSessionTerminal
+	(*AiVideoSessionResult)(nil),                      // 90: nimi.runtime.v1.AiVideoSessionResult
+	(*ReadVideoSessionResultResponse)(nil),            // 91: nimi.runtime.v1.ReadVideoSessionResultResponse
+	(*CloseVideoSessionRequest)(nil),                  // 92: nimi.runtime.v1.CloseVideoSessionRequest
+	(*CloseVideoSessionResponse)(nil),                 // 93: nimi.runtime.v1.CloseVideoSessionResponse
+	(*VideoFaceSwapScenarioSpec)(nil),                 // 94: nimi.runtime.v1.VideoFaceSwapScenarioSpec
+	(*VideoFaceSwapSummary)(nil),                      // 95: nimi.runtime.v1.VideoFaceSwapSummary
+	(*TextAnnotateScenarioSpec)(nil),                  // 96: nimi.runtime.v1.TextAnnotateScenarioSpec
+	(*TextAnnotationToken)(nil),                       // 97: nimi.runtime.v1.TextAnnotationToken
+	(*TextAnnotationSentence)(nil),                    // 98: nimi.runtime.v1.TextAnnotationSentence
+	(*TextAnnotationDocument)(nil),                    // 99: nimi.runtime.v1.TextAnnotationDocument
+	(*TextAnnotationResult)(nil),                      // 100: nimi.runtime.v1.TextAnnotationResult
+	(*TextDecisionContent)(nil),                       // 101: nimi.runtime.v1.TextDecisionContent
+	(*TextDecisionCandidate)(nil),                     // 102: nimi.runtime.v1.TextDecisionCandidate
+	(*TextDecisionChoice)(nil),                        // 103: nimi.runtime.v1.TextDecisionChoice
+	(*TextDecisionBoolean)(nil),                       // 104: nimi.runtime.v1.TextDecisionBoolean
+	(*TextDecisionQuestion)(nil),                      // 105: nimi.runtime.v1.TextDecisionQuestion
+	(*TextDecideScenarioSpec)(nil),                    // 106: nimi.runtime.v1.TextDecideScenarioSpec
+	(*TextDecisionCandidateProbability)(nil),          // 107: nimi.runtime.v1.TextDecisionCandidateProbability
+	(*TextDecisionChoiceAnswer)(nil),                  // 108: nimi.runtime.v1.TextDecisionChoiceAnswer
+	(*TextDecisionBooleanAnswer)(nil),                 // 109: nimi.runtime.v1.TextDecisionBooleanAnswer
+	(*TextDecisionAnswer)(nil),                        // 110: nimi.runtime.v1.TextDecisionAnswer
+	(*TextDecisionResult)(nil),                        // 111: nimi.runtime.v1.TextDecisionResult
+	(*VisionLocateScenarioSpec)(nil),                  // 112: nimi.runtime.v1.VisionLocateScenarioSpec
+	(*HandLandmarksScenarioSpec)(nil),                 // 113: nimi.runtime.v1.HandLandmarksScenarioSpec
+	(*HandObservation)(nil),                           // 114: nimi.runtime.v1.HandObservation
+	(*HandLandmark)(nil),                              // 115: nimi.runtime.v1.HandLandmark
+	(*HandLandmarksResult)(nil),                       // 116: nimi.runtime.v1.HandLandmarksResult
+	(*NormalMapScenarioSpec)(nil),                     // 117: nimi.runtime.v1.NormalMapScenarioSpec
+	(*VisionLocateBox)(nil),                           // 118: nimi.runtime.v1.VisionLocateBox
+	(*VisionLocatePoint)(nil),                         // 119: nimi.runtime.v1.VisionLocatePoint
+	(*VisionLocation)(nil),                            // 120: nimi.runtime.v1.VisionLocation
+	(*VisionLocateResult)(nil),                        // 121: nimi.runtime.v1.VisionLocateResult
+	(*SoundEffectGenerateScenarioSpec)(nil),           // 122: nimi.runtime.v1.SoundEffectGenerateScenarioSpec
+	(*DocumentLayoutScenarioSpec)(nil),                // 123: nimi.runtime.v1.DocumentLayoutScenarioSpec
+	(*DocumentOcrScenarioSpec)(nil),                   // 124: nimi.runtime.v1.DocumentOcrScenarioSpec
+	(*DocumentLayoutRegion)(nil),                      // 125: nimi.runtime.v1.DocumentLayoutRegion
+	(*DocumentLayoutResult)(nil),                      // 126: nimi.runtime.v1.DocumentLayoutResult
+	(*DocumentOcrQuad)(nil),                           // 127: nimi.runtime.v1.DocumentOcrQuad
+	(*DocumentOcrWord)(nil),                           // 128: nimi.runtime.v1.DocumentOcrWord
+	(*DocumentOcrResult)(nil),                         // 129: nimi.runtime.v1.DocumentOcrResult
+	(*SoundEffectGenerateResult)(nil),                 // 130: nimi.runtime.v1.SoundEffectGenerateResult
+	(*ScenarioSpec)(nil),                              // 131: nimi.runtime.v1.ScenarioSpec
+	(*ExecuteScenarioRequest)(nil),                    // 132: nimi.runtime.v1.ExecuteScenarioRequest
+	(*TextGenerateOutput)(nil),                        // 133: nimi.runtime.v1.TextGenerateOutput
+	(*EmbeddingVector)(nil),                           // 134: nimi.runtime.v1.EmbeddingVector
+	(*TextEmbedOutput)(nil),                           // 135: nimi.runtime.v1.TextEmbedOutput
+	(*AudioSpeakerEmbedResult)(nil),                   // 136: nimi.runtime.v1.AudioSpeakerEmbedResult
+	(*ImageGenerateResult)(nil),                       // 137: nimi.runtime.v1.ImageGenerateResult
+	(*ImageFaceSwapResult)(nil),                       // 138: nimi.runtime.v1.ImageFaceSwapResult
+	(*VideoFaceSwapResult)(nil),                       // 139: nimi.runtime.v1.VideoFaceSwapResult
+	(*VideoGenerateResult)(nil),                       // 140: nimi.runtime.v1.VideoGenerateResult
+	(*SpeechSynthesizeResult)(nil),                    // 141: nimi.runtime.v1.SpeechSynthesizeResult
+	(*SpeechTranscriptWord)(nil),                      // 142: nimi.runtime.v1.SpeechTranscriptWord
+	(*SpeechSpeakerInterval)(nil),                     // 143: nimi.runtime.v1.SpeechSpeakerInterval
+	(*SpeechDiarization)(nil),                         // 144: nimi.runtime.v1.SpeechDiarization
+	(*SpeechTranscript)(nil),                          // 145: nimi.runtime.v1.SpeechTranscript
+	(*SpeechTranscribeResult)(nil),                    // 146: nimi.runtime.v1.SpeechTranscribeResult
+	(*MusicGenerateResult)(nil),                       // 147: nimi.runtime.v1.MusicGenerateResult
+	(*MusicScoreArtifact)(nil),                        // 148: nimi.runtime.v1.MusicScoreArtifact
+	(*MusicGeneration)(nil),                           // 149: nimi.runtime.v1.MusicGeneration
+	(*MusicTranscribedScore)(nil),                     // 150: nimi.runtime.v1.MusicTranscribedScore
+	(*MusicTranscription)(nil),                        // 151: nimi.runtime.v1.MusicTranscription
+	(*MusicTranscribeResult)(nil),                     // 152: nimi.runtime.v1.MusicTranscribeResult
+	(*AudioSeparateResult)(nil),                       // 153: nimi.runtime.v1.AudioSeparateResult
+	(*WorldGenerateSemanticsMetadata)(nil),            // 154: nimi.runtime.v1.WorldGenerateSemanticsMetadata
+	(*WorldGenerateResult)(nil),                       // 155: nimi.runtime.v1.WorldGenerateResult
+	(*MediaUpscaleResult)(nil),                        // 156: nimi.runtime.v1.MediaUpscaleResult
+	(*ScenarioOutput)(nil),                            // 157: nimi.runtime.v1.ScenarioOutput
+	(*ExecuteScenarioResponse)(nil),                   // 158: nimi.runtime.v1.ExecuteScenarioResponse
+	(*LocalAppTextCandidateMessage)(nil),              // 159: nimi.runtime.v1.LocalAppTextCandidateMessage
+	(*GenerateLocalAppTextCandidateRequest)(nil),      // 160: nimi.runtime.v1.GenerateLocalAppTextCandidateRequest
+	(*GenerateLocalAppTextCandidateResponse)(nil),     // 161: nimi.runtime.v1.GenerateLocalAppTextCandidateResponse
+	(*LocalAppScenarioArtifact)(nil),                  // 162: nimi.runtime.v1.LocalAppScenarioArtifact
+	(*ExecuteLocalAppScenarioRequest)(nil),            // 163: nimi.runtime.v1.ExecuteLocalAppScenarioRequest
+	(*LocalAppTextEmbedOutput)(nil),                   // 164: nimi.runtime.v1.LocalAppTextEmbedOutput
+	(*LocalAppTextGenerateOutput)(nil),                // 165: nimi.runtime.v1.LocalAppTextGenerateOutput
+	(*ExecuteLocalAppScenarioResponse)(nil),           // 166: nimi.runtime.v1.ExecuteLocalAppScenarioResponse
+	(*SubmitLocalAppScenarioJobRequest)(nil),          // 167: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest
+	(*LocalAppScenarioJob)(nil),                       // 168: nimi.runtime.v1.LocalAppScenarioJob
+	(*LocalAppVoiceAsset)(nil),                        // 169: nimi.runtime.v1.LocalAppVoiceAsset
+	(*SubmitLocalAppScenarioJobResponse)(nil),         // 170: nimi.runtime.v1.SubmitLocalAppScenarioJobResponse
+	(*GetLocalAppScenarioJobRequest)(nil),             // 171: nimi.runtime.v1.GetLocalAppScenarioJobRequest
+	(*LocalAppVoiceCreateJobResult)(nil),              // 172: nimi.runtime.v1.LocalAppVoiceCreateJobResult
+	(*GetLocalAppScenarioJobResponse)(nil),            // 173: nimi.runtime.v1.GetLocalAppScenarioJobResponse
+	(*CancelLocalAppScenarioJobRequest)(nil),          // 174: nimi.runtime.v1.CancelLocalAppScenarioJobRequest
+	(*CancelLocalAppScenarioJobResponse)(nil),         // 175: nimi.runtime.v1.CancelLocalAppScenarioJobResponse
+	(*SubscribeLocalAppScenarioJobEventsRequest)(nil), // 176: nimi.runtime.v1.SubscribeLocalAppScenarioJobEventsRequest
+	(*LocalAppScenarioJobEvent)(nil),                  // 177: nimi.runtime.v1.LocalAppScenarioJobEvent
+	(*AppTextConfigSelection)(nil),                    // 178: nimi.runtime.v1.AppTextConfigSelection
+	(*StreamLocalAppTextTurnRequest)(nil),             // 179: nimi.runtime.v1.StreamLocalAppTextTurnRequest
+	(*LocalAppTextTurnDelta)(nil),                     // 180: nimi.runtime.v1.LocalAppTextTurnDelta
+	(*LocalAppTextTurnToolCall)(nil),                  // 181: nimi.runtime.v1.LocalAppTextTurnToolCall
+	(*LocalAppTextTurnContinuity)(nil),                // 182: nimi.runtime.v1.LocalAppTextTurnContinuity
+	(*LocalAppTextTurnReasoningSummary)(nil),          // 183: nimi.runtime.v1.LocalAppTextTurnReasoningSummary
+	(*AppTextConfigCapture)(nil),                      // 184: nimi.runtime.v1.AppTextConfigCapture
+	(*LocalAppTextTurnCompleted)(nil),                 // 185: nimi.runtime.v1.LocalAppTextTurnCompleted
+	(*LocalAppTextTurnFailed)(nil),                    // 186: nimi.runtime.v1.LocalAppTextTurnFailed
+	(*StreamLocalAppTextTurnEvent)(nil),               // 187: nimi.runtime.v1.StreamLocalAppTextTurnEvent
+	(*ReadLocalAppArtifactRequest)(nil),               // 188: nimi.runtime.v1.ReadLocalAppArtifactRequest
+	(*ReadLocalAppArtifactResponse)(nil),              // 189: nimi.runtime.v1.ReadLocalAppArtifactResponse
+	(*LocalAppCanonicalAudioPreparation)(nil),         // 190: nimi.runtime.v1.LocalAppCanonicalAudioPreparation
+	(*LocalAppAudioInfo)(nil),                         // 191: nimi.runtime.v1.LocalAppAudioInfo
+	(*UploadLocalAppArtifactRequest)(nil),             // 192: nimi.runtime.v1.UploadLocalAppArtifactRequest
+	(*UploadLocalAppArtifactResponse)(nil),            // 193: nimi.runtime.v1.UploadLocalAppArtifactResponse
+	(*ListLocalAppVoiceAssetsRequest)(nil),            // 194: nimi.runtime.v1.ListLocalAppVoiceAssetsRequest
+	(*ListLocalAppVoiceAssetsResponse)(nil),           // 195: nimi.runtime.v1.ListLocalAppVoiceAssetsResponse
+	(*DeleteLocalAppVoiceAssetRequest)(nil),           // 196: nimi.runtime.v1.DeleteLocalAppVoiceAssetRequest
+	(*DeleteLocalAppVoiceAssetResponse)(nil),          // 197: nimi.runtime.v1.DeleteLocalAppVoiceAssetResponse
+	(*StreamScenarioRequest)(nil),                     // 198: nimi.runtime.v1.StreamScenarioRequest
+	(*ScenarioStreamStarted)(nil),                     // 199: nimi.runtime.v1.ScenarioStreamStarted
+	(*ArtifactStreamDelta)(nil),                       // 200: nimi.runtime.v1.ArtifactStreamDelta
+	(*ScenarioStreamDelta)(nil),                       // 201: nimi.runtime.v1.ScenarioStreamDelta
+	(*ScenarioStreamCompleted)(nil),                   // 202: nimi.runtime.v1.ScenarioStreamCompleted
+	(*ScenarioStreamFailed)(nil),                      // 203: nimi.runtime.v1.ScenarioStreamFailed
+	(*StreamScenarioEvent)(nil),                       // 204: nimi.runtime.v1.StreamScenarioEvent
+	(*ScenarioJobObservationIssue)(nil),               // 205: nimi.runtime.v1.ScenarioJobObservationIssue
+	(*ScenarioArtifact)(nil),                          // 206: nimi.runtime.v1.ScenarioArtifact
+	(*ScenarioJob)(nil),                               // 207: nimi.runtime.v1.ScenarioJob
+	(*SubmitScenarioJobRequest)(nil),                  // 208: nimi.runtime.v1.SubmitScenarioJobRequest
+	(*SubmitScenarioJobResponse)(nil),                 // 209: nimi.runtime.v1.SubmitScenarioJobResponse
+	(*GetScenarioJobRequest)(nil),                     // 210: nimi.runtime.v1.GetScenarioJobRequest
+	(*VoiceCreateJobResult)(nil),                      // 211: nimi.runtime.v1.VoiceCreateJobResult
+	(*GetScenarioJobResponse)(nil),                    // 212: nimi.runtime.v1.GetScenarioJobResponse
+	(*CancelScenarioJobRequest)(nil),                  // 213: nimi.runtime.v1.CancelScenarioJobRequest
+	(*CancelScenarioJobResponse)(nil),                 // 214: nimi.runtime.v1.CancelScenarioJobResponse
+	(*ScenarioJobEvent)(nil),                          // 215: nimi.runtime.v1.ScenarioJobEvent
+	(*SubscribeScenarioJobEventsRequest)(nil),         // 216: nimi.runtime.v1.SubscribeScenarioJobEventsRequest
+	(*GetScenarioArtifactsRequest)(nil),               // 217: nimi.runtime.v1.GetScenarioArtifactsRequest
+	(*GetScenarioArtifactsResponse)(nil),              // 218: nimi.runtime.v1.GetScenarioArtifactsResponse
+	(*ScenarioProfile)(nil),                           // 219: nimi.runtime.v1.ScenarioProfile
+	(*ListScenarioProfilesRequest)(nil),               // 220: nimi.runtime.v1.ListScenarioProfilesRequest
+	(*ListScenarioProfilesResponse)(nil),              // 221: nimi.runtime.v1.ListScenarioProfilesResponse
+	(*VideoGenerationOptions)(nil),                    // 222: nimi.runtime.v1.VideoGenerationOptions
+	(*VoiceRenderHints)(nil),                          // 223: nimi.runtime.v1.VoiceRenderHints
+	(*SpeechAlignmentToken)(nil),                      // 224: nimi.runtime.v1.SpeechAlignmentToken
+	(*SpeechAlignment)(nil),                           // 225: nimi.runtime.v1.SpeechAlignment
+	(*UploadArtifactMetadata)(nil),                    // 226: nimi.runtime.v1.UploadArtifactMetadata
+	(*UploadArtifactChunk)(nil),                       // 227: nimi.runtime.v1.UploadArtifactChunk
+	(*UploadArtifactRequest)(nil),                     // 228: nimi.runtime.v1.UploadArtifactRequest
+	(*UploadArtifactResponse)(nil),                    // 229: nimi.runtime.v1.UploadArtifactResponse
+	nil,                                               // 230: nimi.runtime.v1.WorldGenerateResult.SpzUrlsEntry
+	nil,                                               // 231: nimi.runtime.v1.SubmitScenarioJobRequest.LabelsEntry
+	(*structpb.Struct)(nil),                           // 232: google.protobuf.Struct
+	(ToolSpecKind)(0),                                 // 233: nimi.runtime.v1.ToolSpecKind
+	(*structpb.Value)(nil),                            // 234: google.protobuf.Value
+	(ToolChoiceMode)(0),                               // 235: nimi.runtime.v1.ToolChoiceMode
+	(*MediaInputItem)(nil),                            // 236: nimi.runtime.v1.MediaInputItem
+	(*VoiceReference)(nil),                            // 237: nimi.runtime.v1.VoiceReference
+	(*VoiceV2VInput)(nil),                             // 238: nimi.runtime.v1.VoiceV2VInput
+	(*VoiceT2VInput)(nil),                             // 239: nimi.runtime.v1.VoiceT2VInput
+	(MusicScoreConditioning)(0),                       // 240: nimi.runtime.v1.MusicScoreConditioning
+	(MusicTranscriptionFormat)(0),                     // 241: nimi.runtime.v1.MusicTranscriptionFormat
+	(MusicTranscriptionPart)(0),                       // 242: nimi.runtime.v1.MusicTranscriptionPart
+	(*AudioFrameRange)(nil),                           // 243: nimi.runtime.v1.AudioFrameRange
+	(ReasonCode)(0),                                   // 244: nimi.runtime.v1.ReasonCode
+	(MusicScoreFormat)(0),                             // 245: nimi.runtime.v1.MusicScoreFormat
+	(*UsageStats)(nil),                                // 246: nimi.runtime.v1.UsageStats
+	(*LoadoutEffectiveInputIdentity)(nil),             // 247: nimi.runtime.v1.LoadoutEffectiveInputIdentity
+	(*timestamppb.Timestamp)(nil),                     // 248: google.protobuf.Timestamp
+	(*ExecutionDiagnostic)(nil),                       // 249: nimi.runtime.v1.ExecutionDiagnostic
+	(VoiceAssetStatus)(0),                             // 250: nimi.runtime.v1.VoiceAssetStatus
+	(VoiceCreationSource)(0),                          // 251: nimi.runtime.v1.VoiceCreationSource
+	(VoiceOutputMode)(0),                              // 252: nimi.runtime.v1.VoiceOutputMode
+	(*InputCleanupDisposition)(nil),                   // 253: nimi.runtime.v1.InputCleanupDisposition
+	(*VoiceAsset)(nil),                                // 254: nimi.runtime.v1.VoiceAsset
+	(*ListDesktopConnectorReferencesRequest)(nil),     // 255: nimi.runtime.v1.ListDesktopConnectorReferencesRequest
+	(*GetAppAIConfigRequest)(nil),                     // 256: nimi.runtime.v1.GetAppAIConfigRequest
+	(*OverwriteAppAIConfigRequest)(nil),               // 257: nimi.runtime.v1.OverwriteAppAIConfigRequest
+	(*ListAppAIConfigOptionsRequest)(nil),             // 258: nimi.runtime.v1.ListAppAIConfigOptionsRequest
+	(*GetVoiceAssetRequest)(nil),                      // 259: nimi.runtime.v1.GetVoiceAssetRequest
+	(*ListVoiceAssetsRequest)(nil),                    // 260: nimi.runtime.v1.ListVoiceAssetsRequest
+	(*DeleteVoiceAssetRequest)(nil),                   // 261: nimi.runtime.v1.DeleteVoiceAssetRequest
+	(*ListPresetVoicesRequest)(nil),                   // 262: nimi.runtime.v1.ListPresetVoicesRequest
+	(*PeekSchedulingRequest)(nil),                     // 263: nimi.runtime.v1.PeekSchedulingRequest
+	(*ListDesktopConnectorReferencesResponse)(nil),    // 264: nimi.runtime.v1.ListDesktopConnectorReferencesResponse
+	(*GetAppAIConfigResponse)(nil),                    // 265: nimi.runtime.v1.GetAppAIConfigResponse
+	(*OverwriteAppAIConfigResponse)(nil),              // 266: nimi.runtime.v1.OverwriteAppAIConfigResponse
+	(*ListAppAIConfigOptionsResponse)(nil),            // 267: nimi.runtime.v1.ListAppAIConfigOptionsResponse
+	(*GetVoiceAssetResponse)(nil),                     // 268: nimi.runtime.v1.GetVoiceAssetResponse
+	(*ListVoiceAssetsResponse)(nil),                   // 269: nimi.runtime.v1.ListVoiceAssetsResponse
+	(*DeleteVoiceAssetResponse)(nil),                  // 270: nimi.runtime.v1.DeleteVoiceAssetResponse
+	(*ListPresetVoicesResponse)(nil),                  // 271: nimi.runtime.v1.ListPresetVoicesResponse
+	(*PeekSchedulingResponse)(nil),                    // 272: nimi.runtime.v1.PeekSchedulingResponse
 }
 var file_runtime_v1_ai_proto_depIdxs = []int32{
-	8,   // 0: nimi.runtime.v1.ExecutionInterruption.cause:type_name -> nimi.runtime.v1.ExecutionInterruptionCause
-	9,   // 1: nimi.runtime.v1.ExecutionInterruption.resubmit_disposition:type_name -> nimi.runtime.v1.ExecutionResubmitDisposition
-	48,  // 2: nimi.runtime.v1.ChatMessage.parts:type_name -> nimi.runtime.v1.ChatContentPart
-	57,  // 3: nimi.runtime.v1.ChatMessage.turn_items:type_name -> nimi.runtime.v1.TextTurnItem
-	16,  // 4: nimi.runtime.v1.ChatContentPart.type:type_name -> nimi.runtime.v1.ChatContentPartType
-	46,  // 5: nimi.runtime.v1.ChatContentPart.image_url:type_name -> nimi.runtime.v1.ChatContentImageURL
-	47,  // 6: nimi.runtime.v1.ChatContentPart.artifact_ref:type_name -> nimi.runtime.v1.ChatContentArtifactRef
-	268, // 7: nimi.runtime.v1.ToolSpec.input_schema:type_name -> google.protobuf.Struct
-	269, // 8: nimi.runtime.v1.ToolSpec.kind:type_name -> nimi.runtime.v1.ToolSpecKind
-	268, // 9: nimi.runtime.v1.ToolSpec.provider_args:type_name -> google.protobuf.Struct
-	268, // 10: nimi.runtime.v1.ToolSpec.provider_metadata:type_name -> google.protobuf.Struct
-	17,  // 11: nimi.runtime.v1.ResponseFormat.kind:type_name -> nimi.runtime.v1.ResponseFormatKind
-	268, // 12: nimi.runtime.v1.ResponseFormat.json_schema:type_name -> google.protobuf.Struct
-	268, // 13: nimi.runtime.v1.ToolCall.provider_metadata:type_name -> google.protobuf.Struct
-	270, // 14: nimi.runtime.v1.ToolResult.result:type_name -> google.protobuf.Value
-	268, // 15: nimi.runtime.v1.ToolResult.provider_metadata:type_name -> google.protobuf.Struct
-	53,  // 16: nimi.runtime.v1.TextOutputItem.text:type_name -> nimi.runtime.v1.TextOutputText
-	54,  // 17: nimi.runtime.v1.TextOutputItem.reasoning_summary:type_name -> nimi.runtime.v1.ReasoningSummary
-	51,  // 18: nimi.runtime.v1.TextOutputItem.tool_call:type_name -> nimi.runtime.v1.ToolCall
-	55,  // 19: nimi.runtime.v1.TextOutputItem.reasoning_continuity:type_name -> nimi.runtime.v1.ReasoningContinuityCarrier
-	56,  // 20: nimi.runtime.v1.TextTurnItem.output:type_name -> nimi.runtime.v1.TextOutputItem
-	52,  // 21: nimi.runtime.v1.TextTurnItem.tool_result:type_name -> nimi.runtime.v1.ToolResult
-	58,  // 22: nimi.runtime.v1.TextOutputItemDelta.text:type_name -> nimi.runtime.v1.TextOutputTextDelta
-	59,  // 23: nimi.runtime.v1.TextOutputItemDelta.reasoning_summary:type_name -> nimi.runtime.v1.ReasoningSummaryDelta
-	51,  // 24: nimi.runtime.v1.TextOutputItemDelta.tool_call:type_name -> nimi.runtime.v1.ToolCall
-	55,  // 25: nimi.runtime.v1.TextOutputItemDelta.reasoning_continuity:type_name -> nimi.runtime.v1.ReasoningContinuityCarrier
-	18,  // 26: nimi.runtime.v1.TextSource.source_type:type_name -> nimi.runtime.v1.TextSourceType
-	268, // 27: nimi.runtime.v1.TextSource.provider_metadata:type_name -> google.protobuf.Struct
-	270, // 28: nimi.runtime.v1.RawChunk.value:type_name -> google.protobuf.Value
-	268, // 29: nimi.runtime.v1.ScenarioExtension.payload:type_name -> google.protobuf.Struct
-	5,   // 30: nimi.runtime.v1.ReasoningConfig.activation:type_name -> nimi.runtime.v1.ReasoningActivation
-	6,   // 31: nimi.runtime.v1.ReasoningConfig.effort:type_name -> nimi.runtime.v1.ReasoningEffort
-	7,   // 32: nimi.runtime.v1.ReasoningConfig.presentation:type_name -> nimi.runtime.v1.ReasoningPresentation
-	45,  // 33: nimi.runtime.v1.TextGenerateScenarioSpec.input:type_name -> nimi.runtime.v1.ChatMessage
-	49,  // 34: nimi.runtime.v1.TextGenerateScenarioSpec.tools:type_name -> nimi.runtime.v1.ToolSpec
-	66,  // 35: nimi.runtime.v1.TextGenerateScenarioSpec.reasoning:type_name -> nimi.runtime.v1.ReasoningConfig
-	271, // 36: nimi.runtime.v1.TextGenerateScenarioSpec.tool_choice:type_name -> nimi.runtime.v1.ToolChoiceMode
-	50,  // 37: nimi.runtime.v1.TextGenerateScenarioSpec.response_format:type_name -> nimi.runtime.v1.ResponseFormat
-	69,  // 38: nimi.runtime.v1.TextRerankOutput.results:type_name -> nimi.runtime.v1.RankedDocument
-	19,  // 39: nimi.runtime.v1.TextEmbedScenarioSpec.purpose:type_name -> nimi.runtime.v1.TextEmbedPurpose
-	20,  // 40: nimi.runtime.v1.ImageControlInput.type:type_name -> nimi.runtime.v1.ImageControlType
-	72,  // 41: nimi.runtime.v1.ImageGenerateScenarioSpec.control_image:type_name -> nimi.runtime.v1.ImageControlInput
-	11,  // 42: nimi.runtime.v1.VideoGenerateScenarioSpec.mode:type_name -> nimi.runtime.v1.VideoMode
-	255, // 43: nimi.runtime.v1.VideoGenerateScenarioSpec.content:type_name -> nimi.runtime.v1.VideoContentItem
-	256, // 44: nimi.runtime.v1.VideoGenerateScenarioSpec.options:type_name -> nimi.runtime.v1.VideoGenerationOptions
-	272, // 45: nimi.runtime.v1.SpeechSynthesizeScenarioSpec.voice_ref:type_name -> nimi.runtime.v1.VoiceReference
-	14,  // 46: nimi.runtime.v1.SpeechSynthesizeScenarioSpec.timing_mode:type_name -> nimi.runtime.v1.SpeechTimingMode
-	257, // 47: nimi.runtime.v1.SpeechSynthesizeScenarioSpec.voice_render_hints:type_name -> nimi.runtime.v1.VoiceRenderHints
-	76,  // 48: nimi.runtime.v1.SpeechSynthesizeScenarioSpec.identity_audio:type_name -> nimi.runtime.v1.SpeechAudioReference
-	77,  // 49: nimi.runtime.v1.SpeechSynthesizeScenarioSpec.performance_audio:type_name -> nimi.runtime.v1.SpeechPerformanceReference
-	259, // 50: nimi.runtime.v1.SpeechTranscribeScenarioSpec.audio_source:type_name -> nimi.runtime.v1.SpeechTranscriptionAudioSource
-	273, // 51: nimi.runtime.v1.VoiceCreateScenarioSpec.reference_audio:type_name -> nimi.runtime.v1.VoiceV2VInput
-	274, // 52: nimi.runtime.v1.VoiceCreateScenarioSpec.text_description:type_name -> nimi.runtime.v1.VoiceT2VInput
-	21,  // 53: nimi.runtime.v1.MusicScoreReference.format:type_name -> nimi.runtime.v1.MusicScoreFormat
-	81,  // 54: nimi.runtime.v1.MusicAudioInput.range:type_name -> nimi.runtime.v1.AudioFrameRange
-	80,  // 55: nimi.runtime.v1.MusicGenerateScenarioSpec.score:type_name -> nimi.runtime.v1.MusicScoreReference
-	22,  // 56: nimi.runtime.v1.MusicGenerateScenarioSpec.score_conditioning:type_name -> nimi.runtime.v1.MusicScoreConditioning
-	82,  // 57: nimi.runtime.v1.MusicGenerateScenarioSpec.audio_reference:type_name -> nimi.runtime.v1.MusicAudioInput
-	84,  // 58: nimi.runtime.v1.MusicGenerateScenarioSpec.video_reference:type_name -> nimi.runtime.v1.MusicVideoReference
-	82,  // 59: nimi.runtime.v1.MusicTranscribeScenarioSpec.source_audio:type_name -> nimi.runtime.v1.MusicAudioInput
-	23,  // 60: nimi.runtime.v1.MusicTranscribeScenarioSpec.requested_formats:type_name -> nimi.runtime.v1.MusicTranscriptionFormat
-	24,  // 61: nimi.runtime.v1.MusicTranscribeScenarioSpec.requested_parts:type_name -> nimi.runtime.v1.MusicTranscriptionPart
-	259, // 62: nimi.runtime.v1.AudioSeparateScenarioSpec.audio_source:type_name -> nimi.runtime.v1.SpeechTranscriptionAudioSource
-	82,  // 63: nimi.runtime.v1.AudioSeparateScenarioSpec.source_audio:type_name -> nimi.runtime.v1.MusicAudioInput
-	259, // 64: nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec.audio_source:type_name -> nimi.runtime.v1.SpeechTranscriptionAudioSource
-	82,  // 65: nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec.source_audio:type_name -> nimi.runtime.v1.MusicAudioInput
-	25,  // 66: nimi.runtime.v1.AudioInstrumentPart.part:type_name -> nimi.runtime.v1.AudioInstrumentPartKind
-	88,  // 67: nimi.runtime.v1.AudioSeparation.instrument_parts:type_name -> nimi.runtime.v1.AudioInstrumentPart
-	82,  // 68: nimi.runtime.v1.VoiceConvertTargetVoice.reference_audio:type_name -> nimi.runtime.v1.MusicAudioInput
-	82,  // 69: nimi.runtime.v1.AudioVoiceConvertScenarioSpec.source_vocal:type_name -> nimi.runtime.v1.MusicAudioInput
-	26,  // 70: nimi.runtime.v1.AudioVoiceConvertScenarioSpec.source_kind:type_name -> nimi.runtime.v1.VoiceConvertSourceKind
-	90,  // 71: nimi.runtime.v1.AudioVoiceConvertScenarioSpec.target_voice:type_name -> nimi.runtime.v1.VoiceConvertTargetVoice
-	221, // 72: nimi.runtime.v1.VoiceConversion.source_info:type_name -> nimi.runtime.v1.LocalAppAudioInfo
-	81,  // 73: nimi.runtime.v1.VoiceConversion.input_range:type_name -> nimi.runtime.v1.AudioFrameRange
-	221, // 74: nimi.runtime.v1.VoiceConversion.vocal_info:type_name -> nimi.runtime.v1.LocalAppAudioInfo
-	27,  // 75: nimi.runtime.v1.VoiceConversion.length_relation:type_name -> nimi.runtime.v1.VoiceConversionLengthRelation
-	236, // 76: nimi.runtime.v1.AudioVoiceConvertResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	92,  // 77: nimi.runtime.v1.AudioVoiceConvertResult.conversion:type_name -> nimi.runtime.v1.VoiceConversion
-	94,  // 78: nimi.runtime.v1.WorldGenerateImagePrompt.content:type_name -> nimi.runtime.v1.WorldGenerateAssetSource
-	28,  // 79: nimi.runtime.v1.WorldGenerateImagePrompt.projection:type_name -> nimi.runtime.v1.WorldImageProjection
-	28,  // 80: nimi.runtime.v1.WorldGenerateOwnedImageInput.projection:type_name -> nimi.runtime.v1.WorldImageProjection
-	94,  // 81: nimi.runtime.v1.WorldGenerateMultiImageReference.content:type_name -> nimi.runtime.v1.WorldGenerateAssetSource
-	97,  // 82: nimi.runtime.v1.WorldGenerateMultiImagePrompt.images:type_name -> nimi.runtime.v1.WorldGenerateMultiImageReference
-	94,  // 83: nimi.runtime.v1.WorldGenerateVideoPrompt.content:type_name -> nimi.runtime.v1.WorldGenerateAssetSource
-	95,  // 84: nimi.runtime.v1.WorldGenerateScenarioSpec.image_prompt:type_name -> nimi.runtime.v1.WorldGenerateImagePrompt
-	98,  // 85: nimi.runtime.v1.WorldGenerateScenarioSpec.multi_image_prompt:type_name -> nimi.runtime.v1.WorldGenerateMultiImagePrompt
-	99,  // 86: nimi.runtime.v1.WorldGenerateScenarioSpec.video_prompt:type_name -> nimi.runtime.v1.WorldGenerateVideoPrompt
-	31,  // 87: nimi.runtime.v1.AiVideoSessionFormat.pixel_format:type_name -> nimi.runtime.v1.AiVideoPixelFormat
-	103, // 88: nimi.runtime.v1.OpenVideoSessionRequest.format:type_name -> nimi.runtime.v1.AiVideoSessionFormat
-	103, // 89: nimi.runtime.v1.OpenVideoSessionResponse.format:type_name -> nimi.runtime.v1.AiVideoSessionFormat
-	275, // 90: nimi.runtime.v1.AiVideoFrameDisposition.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	275, // 91: nimi.runtime.v1.AiVideoSessionTerminal.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	109, // 92: nimi.runtime.v1.AiVideoSessionResult.transformed:type_name -> nimi.runtime.v1.AiVideoTransformedFrame
-	110, // 93: nimi.runtime.v1.AiVideoSessionResult.no_target_face:type_name -> nimi.runtime.v1.AiVideoFrameDisposition
-	110, // 94: nimi.runtime.v1.AiVideoSessionResult.input_dropped:type_name -> nimi.runtime.v1.AiVideoFrameDisposition
-	110, // 95: nimi.runtime.v1.AiVideoSessionResult.input_rejected:type_name -> nimi.runtime.v1.AiVideoFrameDisposition
-	111, // 96: nimi.runtime.v1.AiVideoSessionResult.session_terminal:type_name -> nimi.runtime.v1.AiVideoSessionTerminal
-	112, // 97: nimi.runtime.v1.ReadVideoSessionResultResponse.result:type_name -> nimi.runtime.v1.AiVideoSessionResult
-	30,  // 98: nimi.runtime.v1.VideoFaceSwapScenarioSpec.no_face_policy:type_name -> nimi.runtime.v1.FaceSwapNoFacePolicy
-	119, // 99: nimi.runtime.v1.TextAnnotationDocument.tokens:type_name -> nimi.runtime.v1.TextAnnotationToken
-	120, // 100: nimi.runtime.v1.TextAnnotationDocument.sentences:type_name -> nimi.runtime.v1.TextAnnotationSentence
-	121, // 101: nimi.runtime.v1.TextAnnotationResult.documents:type_name -> nimi.runtime.v1.TextAnnotationDocument
-	123, // 102: nimi.runtime.v1.TextDecisionCandidate.description:type_name -> nimi.runtime.v1.TextDecisionContent
-	124, // 103: nimi.runtime.v1.TextDecisionChoice.candidates:type_name -> nimi.runtime.v1.TextDecisionCandidate
-	123, // 104: nimi.runtime.v1.TextDecisionBoolean.true_criterion:type_name -> nimi.runtime.v1.TextDecisionContent
-	123, // 105: nimi.runtime.v1.TextDecisionBoolean.false_criterion:type_name -> nimi.runtime.v1.TextDecisionContent
-	123, // 106: nimi.runtime.v1.TextDecisionQuestion.instructions:type_name -> nimi.runtime.v1.TextDecisionContent
-	125, // 107: nimi.runtime.v1.TextDecisionQuestion.choice:type_name -> nimi.runtime.v1.TextDecisionChoice
-	126, // 108: nimi.runtime.v1.TextDecisionQuestion.boolean:type_name -> nimi.runtime.v1.TextDecisionBoolean
-	123, // 109: nimi.runtime.v1.TextDecideScenarioSpec.state:type_name -> nimi.runtime.v1.TextDecisionContent
-	127, // 110: nimi.runtime.v1.TextDecideScenarioSpec.questions:type_name -> nimi.runtime.v1.TextDecisionQuestion
-	129, // 111: nimi.runtime.v1.TextDecisionChoiceAnswer.probabilities:type_name -> nimi.runtime.v1.TextDecisionCandidateProbability
-	130, // 112: nimi.runtime.v1.TextDecisionAnswer.choice:type_name -> nimi.runtime.v1.TextDecisionChoiceAnswer
-	131, // 113: nimi.runtime.v1.TextDecisionAnswer.boolean:type_name -> nimi.runtime.v1.TextDecisionBooleanAnswer
-	132, // 114: nimi.runtime.v1.TextDecisionResult.answers:type_name -> nimi.runtime.v1.TextDecisionAnswer
-	29,  // 115: nimi.runtime.v1.VisionLocateScenarioSpec.geometry:type_name -> nimi.runtime.v1.VisionLocateGeometry
-	137, // 116: nimi.runtime.v1.HandObservation.joints:type_name -> nimi.runtime.v1.HandLandmark
-	136, // 117: nimi.runtime.v1.HandLandmarksResult.hands:type_name -> nimi.runtime.v1.HandObservation
-	32,  // 118: nimi.runtime.v1.NormalMapScenarioSpec.convention:type_name -> nimi.runtime.v1.NormalMapConvention
-	140, // 119: nimi.runtime.v1.VisionLocation.box:type_name -> nimi.runtime.v1.VisionLocateBox
-	141, // 120: nimi.runtime.v1.VisionLocation.point:type_name -> nimi.runtime.v1.VisionLocatePoint
-	142, // 121: nimi.runtime.v1.VisionLocateResult.locations:type_name -> nimi.runtime.v1.VisionLocation
-	33,  // 122: nimi.runtime.v1.DocumentLayoutRegion.role:type_name -> nimi.runtime.v1.DocumentRegionRole
-	140, // 123: nimi.runtime.v1.DocumentLayoutRegion.box:type_name -> nimi.runtime.v1.VisionLocateBox
-	147, // 124: nimi.runtime.v1.DocumentLayoutResult.regions:type_name -> nimi.runtime.v1.DocumentLayoutRegion
-	141, // 125: nimi.runtime.v1.DocumentOcrQuad.top_left:type_name -> nimi.runtime.v1.VisionLocatePoint
-	141, // 126: nimi.runtime.v1.DocumentOcrQuad.top_right:type_name -> nimi.runtime.v1.VisionLocatePoint
-	141, // 127: nimi.runtime.v1.DocumentOcrQuad.bottom_right:type_name -> nimi.runtime.v1.VisionLocatePoint
-	141, // 128: nimi.runtime.v1.DocumentOcrQuad.bottom_left:type_name -> nimi.runtime.v1.VisionLocatePoint
-	140, // 129: nimi.runtime.v1.DocumentOcrWord.box:type_name -> nimi.runtime.v1.VisionLocateBox
-	149, // 130: nimi.runtime.v1.DocumentOcrWord.quad:type_name -> nimi.runtime.v1.DocumentOcrQuad
-	150, // 131: nimi.runtime.v1.DocumentOcrResult.words:type_name -> nimi.runtime.v1.DocumentOcrWord
-	236, // 132: nimi.runtime.v1.SoundEffectGenerateResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	67,  // 133: nimi.runtime.v1.ScenarioSpec.text_generate:type_name -> nimi.runtime.v1.TextGenerateScenarioSpec
-	71,  // 134: nimi.runtime.v1.ScenarioSpec.text_embed:type_name -> nimi.runtime.v1.TextEmbedScenarioSpec
-	73,  // 135: nimi.runtime.v1.ScenarioSpec.image_generate:type_name -> nimi.runtime.v1.ImageGenerateScenarioSpec
-	74,  // 136: nimi.runtime.v1.ScenarioSpec.video_generate:type_name -> nimi.runtime.v1.VideoGenerateScenarioSpec
-	75,  // 137: nimi.runtime.v1.ScenarioSpec.speech_synthesize:type_name -> nimi.runtime.v1.SpeechSynthesizeScenarioSpec
-	78,  // 138: nimi.runtime.v1.ScenarioSpec.speech_transcribe:type_name -> nimi.runtime.v1.SpeechTranscribeScenarioSpec
-	83,  // 139: nimi.runtime.v1.ScenarioSpec.music_generate:type_name -> nimi.runtime.v1.MusicGenerateScenarioSpec
-	100, // 140: nimi.runtime.v1.ScenarioSpec.world_generate:type_name -> nimi.runtime.v1.WorldGenerateScenarioSpec
-	79,  // 141: nimi.runtime.v1.ScenarioSpec.voice_create:type_name -> nimi.runtime.v1.VoiceCreateScenarioSpec
-	134, // 142: nimi.runtime.v1.ScenarioSpec.vision_locate:type_name -> nimi.runtime.v1.VisionLocateScenarioSpec
-	102, // 143: nimi.runtime.v1.ScenarioSpec.image_face_swap:type_name -> nimi.runtime.v1.ImageFaceSwapScenarioSpec
-	116, // 144: nimi.runtime.v1.ScenarioSpec.video_face_swap:type_name -> nimi.runtime.v1.VideoFaceSwapScenarioSpec
-	86,  // 145: nimi.runtime.v1.ScenarioSpec.audio_separate:type_name -> nimi.runtime.v1.AudioSeparateScenarioSpec
-	118, // 146: nimi.runtime.v1.ScenarioSpec.text_annotate:type_name -> nimi.runtime.v1.TextAnnotateScenarioSpec
-	85,  // 147: nimi.runtime.v1.ScenarioSpec.music_transcribe:type_name -> nimi.runtime.v1.MusicTranscribeScenarioSpec
-	91,  // 148: nimi.runtime.v1.ScenarioSpec.audio_voice_convert:type_name -> nimi.runtime.v1.AudioVoiceConvertScenarioSpec
-	128, // 149: nimi.runtime.v1.ScenarioSpec.text_decide:type_name -> nimi.runtime.v1.TextDecideScenarioSpec
-	87,  // 150: nimi.runtime.v1.ScenarioSpec.audio_speaker_embed:type_name -> nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec
-	101, // 151: nimi.runtime.v1.ScenarioSpec.image_upscale:type_name -> nimi.runtime.v1.MediaUpscaleScenarioSpec
-	101, // 152: nimi.runtime.v1.ScenarioSpec.video_upscale:type_name -> nimi.runtime.v1.MediaUpscaleScenarioSpec
-	68,  // 153: nimi.runtime.v1.ScenarioSpec.text_rerank:type_name -> nimi.runtime.v1.TextRerankScenarioSpec
-	144, // 154: nimi.runtime.v1.ScenarioSpec.sound_effect_generate:type_name -> nimi.runtime.v1.SoundEffectGenerateScenarioSpec
-	145, // 155: nimi.runtime.v1.ScenarioSpec.document_layout:type_name -> nimi.runtime.v1.DocumentLayoutScenarioSpec
-	146, // 156: nimi.runtime.v1.ScenarioSpec.document_ocr:type_name -> nimi.runtime.v1.DocumentOcrScenarioSpec
-	135, // 157: nimi.runtime.v1.ScenarioSpec.vision_hand_landmarks:type_name -> nimi.runtime.v1.HandLandmarksScenarioSpec
-	139, // 158: nimi.runtime.v1.ScenarioSpec.image_normal_map:type_name -> nimi.runtime.v1.NormalMapScenarioSpec
-	63,  // 159: nimi.runtime.v1.ExecuteScenarioRequest.head:type_name -> nimi.runtime.v1.ScenarioRequestHead
-	1,   // 160: nimi.runtime.v1.ExecuteScenarioRequest.scenario_type:type_name -> nimi.runtime.v1.ScenarioType
-	2,   // 161: nimi.runtime.v1.ExecuteScenarioRequest.execution_mode:type_name -> nimi.runtime.v1.ExecutionMode
-	153, // 162: nimi.runtime.v1.ExecuteScenarioRequest.spec:type_name -> nimi.runtime.v1.ScenarioSpec
-	64,  // 163: nimi.runtime.v1.ExecuteScenarioRequest.extensions:type_name -> nimi.runtime.v1.ScenarioExtension
-	51,  // 164: nimi.runtime.v1.TextGenerateOutput.tool_calls:type_name -> nimi.runtime.v1.ToolCall
-	61,  // 165: nimi.runtime.v1.TextGenerateOutput.sources:type_name -> nimi.runtime.v1.TextSource
-	62,  // 166: nimi.runtime.v1.TextGenerateOutput.raw_chunks:type_name -> nimi.runtime.v1.RawChunk
-	56,  // 167: nimi.runtime.v1.TextGenerateOutput.items:type_name -> nimi.runtime.v1.TextOutputItem
-	156, // 168: nimi.runtime.v1.TextEmbedOutput.vectors:type_name -> nimi.runtime.v1.EmbeddingVector
-	156, // 169: nimi.runtime.v1.AudioSpeakerEmbedResult.vector:type_name -> nimi.runtime.v1.EmbeddingVector
-	236, // 170: nimi.runtime.v1.ImageGenerateResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	236, // 171: nimi.runtime.v1.ImageFaceSwapResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	236, // 172: nimi.runtime.v1.VideoFaceSwapResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	117, // 173: nimi.runtime.v1.VideoFaceSwapResult.summary:type_name -> nimi.runtime.v1.VideoFaceSwapSummary
-	236, // 174: nimi.runtime.v1.VideoGenerateResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	236, // 175: nimi.runtime.v1.SpeechSynthesizeResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	35,  // 176: nimi.runtime.v1.SpeechDiarization.status:type_name -> nimi.runtime.v1.SpeechDiarizationStatus
-	165, // 177: nimi.runtime.v1.SpeechDiarization.intervals:type_name -> nimi.runtime.v1.SpeechSpeakerInterval
-	34,  // 178: nimi.runtime.v1.SpeechTranscript.status:type_name -> nimi.runtime.v1.SpeechTranscriptStatus
-	164, // 179: nimi.runtime.v1.SpeechTranscript.words:type_name -> nimi.runtime.v1.SpeechTranscriptWord
-	166, // 180: nimi.runtime.v1.SpeechTranscript.diarization:type_name -> nimi.runtime.v1.SpeechDiarization
-	236, // 181: nimi.runtime.v1.SpeechTranscribeResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	167, // 182: nimi.runtime.v1.SpeechTranscribeResult.transcription:type_name -> nimi.runtime.v1.SpeechTranscript
-	236, // 183: nimi.runtime.v1.MusicGenerateResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	171, // 184: nimi.runtime.v1.MusicGenerateResult.generation:type_name -> nimi.runtime.v1.MusicGeneration
-	21,  // 185: nimi.runtime.v1.MusicScoreArtifact.format:type_name -> nimi.runtime.v1.MusicScoreFormat
-	37,  // 186: nimi.runtime.v1.MusicScoreArtifact.origin:type_name -> nimi.runtime.v1.MusicScoreOrigin
-	170, // 187: nimi.runtime.v1.MusicGeneration.generated_score:type_name -> nimi.runtime.v1.MusicScoreArtifact
-	36,  // 188: nimi.runtime.v1.MusicGeneration.termination:type_name -> nimi.runtime.v1.MusicGenerationTermination
-	221, // 189: nimi.runtime.v1.MusicGeneration.audio_info:type_name -> nimi.runtime.v1.LocalAppAudioInfo
-	21,  // 190: nimi.runtime.v1.MusicTranscribedScore.format:type_name -> nimi.runtime.v1.MusicScoreFormat
-	24,  // 191: nimi.runtime.v1.MusicTranscribedScore.part:type_name -> nimi.runtime.v1.MusicTranscriptionPart
-	172, // 192: nimi.runtime.v1.MusicTranscription.scores:type_name -> nimi.runtime.v1.MusicTranscribedScore
-	37,  // 193: nimi.runtime.v1.MusicTranscription.origin:type_name -> nimi.runtime.v1.MusicScoreOrigin
-	221, // 194: nimi.runtime.v1.MusicTranscription.source_info:type_name -> nimi.runtime.v1.LocalAppAudioInfo
-	81,  // 195: nimi.runtime.v1.MusicTranscription.input_range:type_name -> nimi.runtime.v1.AudioFrameRange
-	38,  // 196: nimi.runtime.v1.MusicTranscription.completeness:type_name -> nimi.runtime.v1.MusicTranscriptionCompleteness
-	236, // 197: nimi.runtime.v1.MusicTranscribeResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	173, // 198: nimi.runtime.v1.MusicTranscribeResult.transcription:type_name -> nimi.runtime.v1.MusicTranscription
-	236, // 199: nimi.runtime.v1.AudioSeparateResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	89,  // 200: nimi.runtime.v1.AudioSeparateResult.separation:type_name -> nimi.runtime.v1.AudioSeparation
-	266, // 201: nimi.runtime.v1.WorldGenerateResult.spz_urls:type_name -> nimi.runtime.v1.WorldGenerateResult.SpzUrlsEntry
-	176, // 202: nimi.runtime.v1.WorldGenerateResult.semantics_metadata:type_name -> nimi.runtime.v1.WorldGenerateSemanticsMetadata
-	236, // 203: nimi.runtime.v1.WorldGenerateResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	236, // 204: nimi.runtime.v1.MediaUpscaleResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	155, // 205: nimi.runtime.v1.ScenarioOutput.text_generate:type_name -> nimi.runtime.v1.TextGenerateOutput
-	157, // 206: nimi.runtime.v1.ScenarioOutput.text_embed:type_name -> nimi.runtime.v1.TextEmbedOutput
-	159, // 207: nimi.runtime.v1.ScenarioOutput.image_generate:type_name -> nimi.runtime.v1.ImageGenerateResult
-	162, // 208: nimi.runtime.v1.ScenarioOutput.video_generate:type_name -> nimi.runtime.v1.VideoGenerateResult
-	163, // 209: nimi.runtime.v1.ScenarioOutput.speech_synthesize:type_name -> nimi.runtime.v1.SpeechSynthesizeResult
-	168, // 210: nimi.runtime.v1.ScenarioOutput.speech_transcribe:type_name -> nimi.runtime.v1.SpeechTranscribeResult
-	169, // 211: nimi.runtime.v1.ScenarioOutput.music_generate:type_name -> nimi.runtime.v1.MusicGenerateResult
-	177, // 212: nimi.runtime.v1.ScenarioOutput.world_generate:type_name -> nimi.runtime.v1.WorldGenerateResult
-	160, // 213: nimi.runtime.v1.ScenarioOutput.image_face_swap:type_name -> nimi.runtime.v1.ImageFaceSwapResult
-	161, // 214: nimi.runtime.v1.ScenarioOutput.video_face_swap:type_name -> nimi.runtime.v1.VideoFaceSwapResult
-	175, // 215: nimi.runtime.v1.ScenarioOutput.audio_separate:type_name -> nimi.runtime.v1.AudioSeparateResult
-	122, // 216: nimi.runtime.v1.ScenarioOutput.text_annotation:type_name -> nimi.runtime.v1.TextAnnotationResult
-	174, // 217: nimi.runtime.v1.ScenarioOutput.music_transcribe:type_name -> nimi.runtime.v1.MusicTranscribeResult
-	93,  // 218: nimi.runtime.v1.ScenarioOutput.audio_voice_convert:type_name -> nimi.runtime.v1.AudioVoiceConvertResult
-	133, // 219: nimi.runtime.v1.ScenarioOutput.text_decision:type_name -> nimi.runtime.v1.TextDecisionResult
-	158, // 220: nimi.runtime.v1.ScenarioOutput.audio_speaker_embed:type_name -> nimi.runtime.v1.AudioSpeakerEmbedResult
-	178, // 221: nimi.runtime.v1.ScenarioOutput.image_upscale:type_name -> nimi.runtime.v1.MediaUpscaleResult
-	178, // 222: nimi.runtime.v1.ScenarioOutput.video_upscale:type_name -> nimi.runtime.v1.MediaUpscaleResult
-	70,  // 223: nimi.runtime.v1.ScenarioOutput.text_rerank:type_name -> nimi.runtime.v1.TextRerankOutput
-	152, // 224: nimi.runtime.v1.ScenarioOutput.sound_effect_generate:type_name -> nimi.runtime.v1.SoundEffectGenerateResult
-	179, // 225: nimi.runtime.v1.ExecuteScenarioResponse.output:type_name -> nimi.runtime.v1.ScenarioOutput
-	4,   // 226: nimi.runtime.v1.ExecuteScenarioResponse.finish_reason:type_name -> nimi.runtime.v1.FinishReason
-	276, // 227: nimi.runtime.v1.ExecuteScenarioResponse.usage:type_name -> nimi.runtime.v1.UsageStats
-	3,   // 228: nimi.runtime.v1.ExecuteScenarioResponse.route_decision:type_name -> nimi.runtime.v1.RoutePolicy
-	65,  // 229: nimi.runtime.v1.ExecuteScenarioResponse.ignored_extensions:type_name -> nimi.runtime.v1.IgnoredScenarioExtension
-	277, // 230: nimi.runtime.v1.ExecuteScenarioResponse.effective_input_identity:type_name -> nimi.runtime.v1.LoadoutEffectiveInputIdentity
-	57,  // 231: nimi.runtime.v1.LocalAppTextCandidateMessage.turn_items:type_name -> nimi.runtime.v1.TextTurnItem
-	48,  // 232: nimi.runtime.v1.LocalAppTextCandidateMessage.parts:type_name -> nimi.runtime.v1.ChatContentPart
-	181, // 233: nimi.runtime.v1.GenerateLocalAppTextCandidateRequest.messages:type_name -> nimi.runtime.v1.LocalAppTextCandidateMessage
-	4,   // 234: nimi.runtime.v1.GenerateLocalAppTextCandidateResponse.finish_reason:type_name -> nimi.runtime.v1.FinishReason
-	261, // 235: nimi.runtime.v1.LocalAppScenarioArtifact.speech_alignment:type_name -> nimi.runtime.v1.SpeechAlignment
-	19,  // 236: nimi.runtime.v1.LocalAppTextEmbedScenarioSpec.purpose:type_name -> nimi.runtime.v1.TextEmbedPurpose
-	72,  // 237: nimi.runtime.v1.LocalAppImageGenerateScenarioSpec.control_image:type_name -> nimi.runtime.v1.ImageControlInput
-	185, // 238: nimi.runtime.v1.ExecuteLocalAppScenarioRequest.text_embed:type_name -> nimi.runtime.v1.LocalAppTextEmbedScenarioSpec
-	209, // 239: nimi.runtime.v1.ExecuteLocalAppScenarioRequest.text_generate:type_name -> nimi.runtime.v1.StreamLocalAppTextTurnRequest
-	128, // 240: nimi.runtime.v1.ExecuteLocalAppScenarioRequest.text_decide:type_name -> nimi.runtime.v1.TextDecideScenarioSpec
-	68,  // 241: nimi.runtime.v1.ExecuteLocalAppScenarioRequest.text_rerank:type_name -> nimi.runtime.v1.TextRerankScenarioSpec
-	156, // 242: nimi.runtime.v1.LocalAppTextEmbedOutput.vectors:type_name -> nimi.runtime.v1.EmbeddingVector
-	276, // 243: nimi.runtime.v1.LocalAppTextEmbedOutput.usage:type_name -> nimi.runtime.v1.UsageStats
-	56,  // 244: nimi.runtime.v1.LocalAppTextGenerateOutput.items:type_name -> nimi.runtime.v1.TextOutputItem
-	4,   // 245: nimi.runtime.v1.LocalAppTextGenerateOutput.finish_reason:type_name -> nimi.runtime.v1.FinishReason
-	276, // 246: nimi.runtime.v1.LocalAppTextGenerateOutput.usage:type_name -> nimi.runtime.v1.UsageStats
-	188, // 247: nimi.runtime.v1.ExecuteLocalAppScenarioResponse.text_embed:type_name -> nimi.runtime.v1.LocalAppTextEmbedOutput
-	189, // 248: nimi.runtime.v1.ExecuteLocalAppScenarioResponse.text_generate:type_name -> nimi.runtime.v1.LocalAppTextGenerateOutput
-	133, // 249: nimi.runtime.v1.ExecuteLocalAppScenarioResponse.text_decide:type_name -> nimi.runtime.v1.TextDecisionResult
-	70,  // 250: nimi.runtime.v1.ExecuteLocalAppScenarioResponse.text_rerank:type_name -> nimi.runtime.v1.TextRerankOutput
-	11,  // 251: nimi.runtime.v1.LocalAppVideoGenerateJobSpec.mode:type_name -> nimi.runtime.v1.VideoMode
-	255, // 252: nimi.runtime.v1.LocalAppVideoGenerateJobSpec.content:type_name -> nimi.runtime.v1.VideoContentItem
-	191, // 253: nimi.runtime.v1.LocalAppVideoGenerateJobSpec.options:type_name -> nimi.runtime.v1.LocalAppVideoGenerationOptions
-	272, // 254: nimi.runtime.v1.LocalAppSpeechSynthesizeJobSpec.voice_ref:type_name -> nimi.runtime.v1.VoiceReference
-	14,  // 255: nimi.runtime.v1.LocalAppSpeechSynthesizeJobSpec.timing_mode:type_name -> nimi.runtime.v1.SpeechTimingMode
-	257, // 256: nimi.runtime.v1.LocalAppSpeechSynthesizeJobSpec.voice_render_hints:type_name -> nimi.runtime.v1.VoiceRenderHints
-	76,  // 257: nimi.runtime.v1.LocalAppSpeechSynthesizeJobSpec.identity_audio:type_name -> nimi.runtime.v1.SpeechAudioReference
-	77,  // 258: nimi.runtime.v1.LocalAppSpeechSynthesizeJobSpec.performance_audio:type_name -> nimi.runtime.v1.SpeechPerformanceReference
-	259, // 259: nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec.audio_source:type_name -> nimi.runtime.v1.SpeechTranscriptionAudioSource
-	273, // 260: nimi.runtime.v1.LocalAppVoiceCreateJobSpec.reference_audio:type_name -> nimi.runtime.v1.VoiceV2VInput
-	274, // 261: nimi.runtime.v1.LocalAppVoiceCreateJobSpec.text_description:type_name -> nimi.runtime.v1.VoiceT2VInput
-	80,  // 262: nimi.runtime.v1.LocalAppMusicGenerateJobSpec.score:type_name -> nimi.runtime.v1.MusicScoreReference
-	22,  // 263: nimi.runtime.v1.LocalAppMusicGenerateJobSpec.score_conditioning:type_name -> nimi.runtime.v1.MusicScoreConditioning
-	82,  // 264: nimi.runtime.v1.LocalAppMusicGenerateJobSpec.audio_reference:type_name -> nimi.runtime.v1.MusicAudioInput
-	84,  // 265: nimi.runtime.v1.LocalAppMusicGenerateJobSpec.video_reference:type_name -> nimi.runtime.v1.MusicVideoReference
-	96,  // 266: nimi.runtime.v1.LocalAppWorldGenerateJobSpec.image:type_name -> nimi.runtime.v1.WorldGenerateOwnedImageInput
-	186, // 267: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.image_generate:type_name -> nimi.runtime.v1.LocalAppImageGenerateScenarioSpec
-	192, // 268: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.video_generate:type_name -> nimi.runtime.v1.LocalAppVideoGenerateJobSpec
-	193, // 269: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.speech_synthesize:type_name -> nimi.runtime.v1.LocalAppSpeechSynthesizeJobSpec
-	194, // 270: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.speech_transcribe:type_name -> nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec
-	195, // 271: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.voice_create:type_name -> nimi.runtime.v1.LocalAppVoiceCreateJobSpec
-	196, // 272: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.music_generate:type_name -> nimi.runtime.v1.LocalAppMusicGenerateJobSpec
-	197, // 273: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.world_generate:type_name -> nimi.runtime.v1.LocalAppWorldGenerateJobSpec
-	134, // 274: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.vision_locate:type_name -> nimi.runtime.v1.VisionLocateScenarioSpec
-	102, // 275: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.image_face_swap:type_name -> nimi.runtime.v1.ImageFaceSwapScenarioSpec
-	116, // 276: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.video_face_swap:type_name -> nimi.runtime.v1.VideoFaceSwapScenarioSpec
-	86,  // 277: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.audio_separate:type_name -> nimi.runtime.v1.AudioSeparateScenarioSpec
-	118, // 278: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.text_annotate:type_name -> nimi.runtime.v1.TextAnnotateScenarioSpec
-	85,  // 279: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.music_transcribe:type_name -> nimi.runtime.v1.MusicTranscribeScenarioSpec
-	91,  // 280: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.audio_voice_convert:type_name -> nimi.runtime.v1.AudioVoiceConvertScenarioSpec
-	87,  // 281: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.audio_speaker_embed:type_name -> nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec
-	101, // 282: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.image_upscale:type_name -> nimi.runtime.v1.MediaUpscaleScenarioSpec
-	101, // 283: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.video_upscale:type_name -> nimi.runtime.v1.MediaUpscaleScenarioSpec
-	144, // 284: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.sound_effect_generate:type_name -> nimi.runtime.v1.SoundEffectGenerateScenarioSpec
-	194, // 285: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.local_speech_transcribe:type_name -> nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec
-	145, // 286: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.document_layout:type_name -> nimi.runtime.v1.DocumentLayoutScenarioSpec
-	146, // 287: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.document_ocr:type_name -> nimi.runtime.v1.DocumentOcrScenarioSpec
-	135, // 288: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.vision_hand_landmarks:type_name -> nimi.runtime.v1.HandLandmarksScenarioSpec
-	139, // 289: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.image_normal_map:type_name -> nimi.runtime.v1.NormalMapScenarioSpec
-	1,   // 290: nimi.runtime.v1.LocalAppScenarioJob.scenario_type:type_name -> nimi.runtime.v1.ScenarioType
-	42,  // 291: nimi.runtime.v1.LocalAppScenarioJob.status:type_name -> nimi.runtime.v1.ScenarioJobStatus
-	275, // 292: nimi.runtime.v1.LocalAppScenarioJob.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	184, // 293: nimi.runtime.v1.LocalAppScenarioJob.artifacts:type_name -> nimi.runtime.v1.LocalAppScenarioArtifact
-	278, // 294: nimi.runtime.v1.LocalAppScenarioJob.created_at:type_name -> google.protobuf.Timestamp
-	278, // 295: nimi.runtime.v1.LocalAppScenarioJob.updated_at:type_name -> google.protobuf.Timestamp
-	44,  // 296: nimi.runtime.v1.LocalAppScenarioJob.interruption:type_name -> nimi.runtime.v1.ExecutionInterruption
-	117, // 297: nimi.runtime.v1.LocalAppScenarioJob.video_face_swap_summary:type_name -> nimi.runtime.v1.VideoFaceSwapSummary
-	167, // 298: nimi.runtime.v1.LocalAppScenarioJob.transcription:type_name -> nimi.runtime.v1.SpeechTranscript
-	89,  // 299: nimi.runtime.v1.LocalAppScenarioJob.audio_separation:type_name -> nimi.runtime.v1.AudioSeparation
-	122, // 300: nimi.runtime.v1.LocalAppScenarioJob.text_annotation:type_name -> nimi.runtime.v1.TextAnnotationResult
-	278, // 301: nimi.runtime.v1.LocalAppScenarioJob.recovery_expires_at:type_name -> google.protobuf.Timestamp
-	171, // 302: nimi.runtime.v1.LocalAppScenarioJob.music_generation:type_name -> nimi.runtime.v1.MusicGeneration
-	173, // 303: nimi.runtime.v1.LocalAppScenarioJob.music_transcription:type_name -> nimi.runtime.v1.MusicTranscription
-	92,  // 304: nimi.runtime.v1.LocalAppScenarioJob.voice_conversion:type_name -> nimi.runtime.v1.VoiceConversion
-	40,  // 305: nimi.runtime.v1.LocalAppScenarioJob.submission_outcome:type_name -> nimi.runtime.v1.ScenarioJobSubmissionOutcome
-	41,  // 306: nimi.runtime.v1.LocalAppScenarioJob.stop_outcome:type_name -> nimi.runtime.v1.ScenarioJobStopOutcome
-	158, // 307: nimi.runtime.v1.LocalAppScenarioJob.speaker_embedding:type_name -> nimi.runtime.v1.AudioSpeakerEmbedResult
-	138, // 308: nimi.runtime.v1.LocalAppScenarioJob.hand_landmarks:type_name -> nimi.runtime.v1.HandLandmarksResult
-	279, // 309: nimi.runtime.v1.LocalAppVoiceAsset.status:type_name -> nimi.runtime.v1.VoiceAssetStatus
-	278, // 310: nimi.runtime.v1.LocalAppVoiceAsset.created_at:type_name -> google.protobuf.Timestamp
-	278, // 311: nimi.runtime.v1.LocalAppVoiceAsset.updated_at:type_name -> google.protobuf.Timestamp
-	278, // 312: nimi.runtime.v1.LocalAppVoiceAsset.expires_at:type_name -> google.protobuf.Timestamp
-	280, // 313: nimi.runtime.v1.LocalAppVoiceAsset.creation_source:type_name -> nimi.runtime.v1.VoiceCreationSource
-	199, // 314: nimi.runtime.v1.SubmitLocalAppScenarioJobResponse.job:type_name -> nimi.runtime.v1.LocalAppScenarioJob
-	199, // 315: nimi.runtime.v1.GetLocalAppScenarioJobResponse.job:type_name -> nimi.runtime.v1.LocalAppScenarioJob
-	200, // 316: nimi.runtime.v1.GetLocalAppScenarioJobResponse.asset:type_name -> nimi.runtime.v1.LocalAppVoiceAsset
-	272, // 317: nimi.runtime.v1.GetLocalAppScenarioJobResponse.voice_reference:type_name -> nimi.runtime.v1.VoiceReference
-	143, // 318: nimi.runtime.v1.GetLocalAppScenarioJobResponse.vision_locate:type_name -> nimi.runtime.v1.VisionLocateResult
-	235, // 319: nimi.runtime.v1.GetLocalAppScenarioJobResponse.observation_issue:type_name -> nimi.runtime.v1.ScenarioJobObservationIssue
-	148, // 320: nimi.runtime.v1.GetLocalAppScenarioJobResponse.document_layout:type_name -> nimi.runtime.v1.DocumentLayoutResult
-	151, // 321: nimi.runtime.v1.GetLocalAppScenarioJobResponse.document_ocr:type_name -> nimi.runtime.v1.DocumentOcrResult
-	199, // 322: nimi.runtime.v1.CancelLocalAppScenarioJobResponse.job:type_name -> nimi.runtime.v1.LocalAppScenarioJob
-	43,  // 323: nimi.runtime.v1.LocalAppScenarioJobEvent.event_type:type_name -> nimi.runtime.v1.ScenarioJobEventType
-	278, // 324: nimi.runtime.v1.LocalAppScenarioJobEvent.timestamp:type_name -> google.protobuf.Timestamp
-	199, // 325: nimi.runtime.v1.LocalAppScenarioJobEvent.job:type_name -> nimi.runtime.v1.LocalAppScenarioJob
-	181, // 326: nimi.runtime.v1.StreamLocalAppTextTurnRequest.messages:type_name -> nimi.runtime.v1.LocalAppTextCandidateMessage
-	49,  // 327: nimi.runtime.v1.StreamLocalAppTextTurnRequest.tools:type_name -> nimi.runtime.v1.ToolSpec
-	271, // 328: nimi.runtime.v1.StreamLocalAppTextTurnRequest.tool_choice:type_name -> nimi.runtime.v1.ToolChoiceMode
-	50,  // 329: nimi.runtime.v1.StreamLocalAppTextTurnRequest.response_format:type_name -> nimi.runtime.v1.ResponseFormat
-	66,  // 330: nimi.runtime.v1.StreamLocalAppTextTurnRequest.reasoning:type_name -> nimi.runtime.v1.ReasoningConfig
-	208, // 331: nimi.runtime.v1.StreamLocalAppTextTurnRequest.configuration:type_name -> nimi.runtime.v1.AppTextConfigSelection
-	51,  // 332: nimi.runtime.v1.LocalAppTextTurnToolCall.tool_call:type_name -> nimi.runtime.v1.ToolCall
-	55,  // 333: nimi.runtime.v1.LocalAppTextTurnContinuity.carrier:type_name -> nimi.runtime.v1.ReasoningContinuityCarrier
-	214, // 334: nimi.runtime.v1.LocalAppTextTurnCompleted.configuration:type_name -> nimi.runtime.v1.AppTextConfigCapture
-	4,   // 335: nimi.runtime.v1.LocalAppTextTurnCompleted.finish_reason:type_name -> nimi.runtime.v1.FinishReason
-	276, // 336: nimi.runtime.v1.LocalAppTextTurnCompleted.usage:type_name -> nimi.runtime.v1.UsageStats
-	275, // 337: nimi.runtime.v1.LocalAppTextTurnFailed.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	44,  // 338: nimi.runtime.v1.LocalAppTextTurnFailed.interruption:type_name -> nimi.runtime.v1.ExecutionInterruption
-	210, // 339: nimi.runtime.v1.StreamLocalAppTextTurnEvent.delta:type_name -> nimi.runtime.v1.LocalAppTextTurnDelta
-	215, // 340: nimi.runtime.v1.StreamLocalAppTextTurnEvent.completed:type_name -> nimi.runtime.v1.LocalAppTextTurnCompleted
-	216, // 341: nimi.runtime.v1.StreamLocalAppTextTurnEvent.failed:type_name -> nimi.runtime.v1.LocalAppTextTurnFailed
-	211, // 342: nimi.runtime.v1.StreamLocalAppTextTurnEvent.tool_call:type_name -> nimi.runtime.v1.LocalAppTextTurnToolCall
-	212, // 343: nimi.runtime.v1.StreamLocalAppTextTurnEvent.reasoning_continuity:type_name -> nimi.runtime.v1.LocalAppTextTurnContinuity
-	213, // 344: nimi.runtime.v1.StreamLocalAppTextTurnEvent.reasoning_summary:type_name -> nimi.runtime.v1.LocalAppTextTurnReasoningSummary
-	39,  // 345: nimi.runtime.v1.LocalAppCanonicalAudioPreparation.channel_mode:type_name -> nimi.runtime.v1.CanonicalChannelMode
-	220, // 346: nimi.runtime.v1.UploadLocalAppArtifactRequest.audio_preparation:type_name -> nimi.runtime.v1.LocalAppCanonicalAudioPreparation
-	221, // 347: nimi.runtime.v1.UploadLocalAppArtifactResponse.audio_info:type_name -> nimi.runtime.v1.LocalAppAudioInfo
-	278, // 348: nimi.runtime.v1.UploadLocalAppArtifactResponse.expires_at:type_name -> google.protobuf.Timestamp
-	200, // 349: nimi.runtime.v1.ListLocalAppVoiceAssetsResponse.assets:type_name -> nimi.runtime.v1.LocalAppVoiceAsset
-	63,  // 350: nimi.runtime.v1.StreamScenarioRequest.head:type_name -> nimi.runtime.v1.ScenarioRequestHead
-	1,   // 351: nimi.runtime.v1.StreamScenarioRequest.scenario_type:type_name -> nimi.runtime.v1.ScenarioType
-	2,   // 352: nimi.runtime.v1.StreamScenarioRequest.execution_mode:type_name -> nimi.runtime.v1.ExecutionMode
-	153, // 353: nimi.runtime.v1.StreamScenarioRequest.spec:type_name -> nimi.runtime.v1.ScenarioSpec
-	64,  // 354: nimi.runtime.v1.StreamScenarioRequest.extensions:type_name -> nimi.runtime.v1.ScenarioExtension
-	3,   // 355: nimi.runtime.v1.ScenarioStreamStarted.route_decision:type_name -> nimi.runtime.v1.RoutePolicy
-	281, // 356: nimi.runtime.v1.ScenarioStreamStarted.voice_output_mode:type_name -> nimi.runtime.v1.VoiceOutputMode
-	277, // 357: nimi.runtime.v1.ScenarioStreamStarted.effective_input_identity:type_name -> nimi.runtime.v1.LoadoutEffectiveInputIdentity
-	230, // 358: nimi.runtime.v1.ScenarioStreamDelta.artifact:type_name -> nimi.runtime.v1.ArtifactStreamDelta
-	61,  // 359: nimi.runtime.v1.ScenarioStreamDelta.source:type_name -> nimi.runtime.v1.TextSource
-	62,  // 360: nimi.runtime.v1.ScenarioStreamDelta.raw:type_name -> nimi.runtime.v1.RawChunk
-	60,  // 361: nimi.runtime.v1.ScenarioStreamDelta.text_output_item:type_name -> nimi.runtime.v1.TextOutputItemDelta
-	4,   // 362: nimi.runtime.v1.ScenarioStreamCompleted.finish_reason:type_name -> nimi.runtime.v1.FinishReason
-	276, // 363: nimi.runtime.v1.ScenarioStreamCompleted.usage:type_name -> nimi.runtime.v1.UsageStats
-	275, // 364: nimi.runtime.v1.ScenarioStreamFailed.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	44,  // 365: nimi.runtime.v1.ScenarioStreamFailed.interruption:type_name -> nimi.runtime.v1.ExecutionInterruption
-	10,  // 366: nimi.runtime.v1.StreamScenarioEvent.event_type:type_name -> nimi.runtime.v1.StreamEventType
-	278, // 367: nimi.runtime.v1.StreamScenarioEvent.timestamp:type_name -> google.protobuf.Timestamp
-	229, // 368: nimi.runtime.v1.StreamScenarioEvent.started:type_name -> nimi.runtime.v1.ScenarioStreamStarted
-	231, // 369: nimi.runtime.v1.StreamScenarioEvent.delta:type_name -> nimi.runtime.v1.ScenarioStreamDelta
-	276, // 370: nimi.runtime.v1.StreamScenarioEvent.usage:type_name -> nimi.runtime.v1.UsageStats
-	232, // 371: nimi.runtime.v1.StreamScenarioEvent.completed:type_name -> nimi.runtime.v1.ScenarioStreamCompleted
-	233, // 372: nimi.runtime.v1.StreamScenarioEvent.failed:type_name -> nimi.runtime.v1.ScenarioStreamFailed
-	275, // 373: nimi.runtime.v1.ScenarioJobObservationIssue.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	278, // 374: nimi.runtime.v1.ScenarioJobObservationIssue.observed_at:type_name -> google.protobuf.Timestamp
-	261, // 375: nimi.runtime.v1.ScenarioArtifact.speech_alignment:type_name -> nimi.runtime.v1.SpeechAlignment
-	268, // 376: nimi.runtime.v1.ScenarioArtifact.metadata:type_name -> google.protobuf.Struct
-	63,  // 377: nimi.runtime.v1.ScenarioJob.head:type_name -> nimi.runtime.v1.ScenarioRequestHead
-	1,   // 378: nimi.runtime.v1.ScenarioJob.scenario_type:type_name -> nimi.runtime.v1.ScenarioType
-	2,   // 379: nimi.runtime.v1.ScenarioJob.execution_mode:type_name -> nimi.runtime.v1.ExecutionMode
-	3,   // 380: nimi.runtime.v1.ScenarioJob.route_decision:type_name -> nimi.runtime.v1.RoutePolicy
-	42,  // 381: nimi.runtime.v1.ScenarioJob.status:type_name -> nimi.runtime.v1.ScenarioJobStatus
-	275, // 382: nimi.runtime.v1.ScenarioJob.reason_code:type_name -> nimi.runtime.v1.ReasonCode
-	278, // 383: nimi.runtime.v1.ScenarioJob.created_at:type_name -> google.protobuf.Timestamp
-	278, // 384: nimi.runtime.v1.ScenarioJob.updated_at:type_name -> google.protobuf.Timestamp
-	278, // 385: nimi.runtime.v1.ScenarioJob.next_poll_at:type_name -> google.protobuf.Timestamp
-	236, // 386: nimi.runtime.v1.ScenarioJob.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	276, // 387: nimi.runtime.v1.ScenarioJob.usage:type_name -> nimi.runtime.v1.UsageStats
-	65,  // 388: nimi.runtime.v1.ScenarioJob.ignored_extensions:type_name -> nimi.runtime.v1.IgnoredScenarioExtension
-	268, // 389: nimi.runtime.v1.ScenarioJob.reason_metadata:type_name -> google.protobuf.Struct
-	277, // 390: nimi.runtime.v1.ScenarioJob.effective_input_identity:type_name -> nimi.runtime.v1.LoadoutEffectiveInputIdentity
-	44,  // 391: nimi.runtime.v1.ScenarioJob.interruption:type_name -> nimi.runtime.v1.ExecutionInterruption
-	117, // 392: nimi.runtime.v1.ScenarioJob.video_face_swap_summary:type_name -> nimi.runtime.v1.VideoFaceSwapSummary
-	167, // 393: nimi.runtime.v1.ScenarioJob.transcription:type_name -> nimi.runtime.v1.SpeechTranscript
-	89,  // 394: nimi.runtime.v1.ScenarioJob.audio_separation:type_name -> nimi.runtime.v1.AudioSeparation
-	122, // 395: nimi.runtime.v1.ScenarioJob.text_annotation:type_name -> nimi.runtime.v1.TextAnnotationResult
-	278, // 396: nimi.runtime.v1.ScenarioJob.recovery_expires_at:type_name -> google.protobuf.Timestamp
-	171, // 397: nimi.runtime.v1.ScenarioJob.music_generation:type_name -> nimi.runtime.v1.MusicGeneration
-	173, // 398: nimi.runtime.v1.ScenarioJob.music_transcription:type_name -> nimi.runtime.v1.MusicTranscription
-	92,  // 399: nimi.runtime.v1.ScenarioJob.voice_conversion:type_name -> nimi.runtime.v1.VoiceConversion
-	40,  // 400: nimi.runtime.v1.ScenarioJob.submission_outcome:type_name -> nimi.runtime.v1.ScenarioJobSubmissionOutcome
-	41,  // 401: nimi.runtime.v1.ScenarioJob.stop_outcome:type_name -> nimi.runtime.v1.ScenarioJobStopOutcome
-	158, // 402: nimi.runtime.v1.ScenarioJob.speaker_embedding:type_name -> nimi.runtime.v1.AudioSpeakerEmbedResult
-	148, // 403: nimi.runtime.v1.ScenarioJob.document_layout:type_name -> nimi.runtime.v1.DocumentLayoutResult
-	151, // 404: nimi.runtime.v1.ScenarioJob.document_ocr:type_name -> nimi.runtime.v1.DocumentOcrResult
-	138, // 405: nimi.runtime.v1.ScenarioJob.hand_landmarks:type_name -> nimi.runtime.v1.HandLandmarksResult
-	63,  // 406: nimi.runtime.v1.SubmitScenarioJobRequest.head:type_name -> nimi.runtime.v1.ScenarioRequestHead
-	1,   // 407: nimi.runtime.v1.SubmitScenarioJobRequest.scenario_type:type_name -> nimi.runtime.v1.ScenarioType
-	2,   // 408: nimi.runtime.v1.SubmitScenarioJobRequest.execution_mode:type_name -> nimi.runtime.v1.ExecutionMode
-	153, // 409: nimi.runtime.v1.SubmitScenarioJobRequest.spec:type_name -> nimi.runtime.v1.ScenarioSpec
-	267, // 410: nimi.runtime.v1.SubmitScenarioJobRequest.labels:type_name -> nimi.runtime.v1.SubmitScenarioJobRequest.LabelsEntry
-	64,  // 411: nimi.runtime.v1.SubmitScenarioJobRequest.extensions:type_name -> nimi.runtime.v1.ScenarioExtension
-	237, // 412: nimi.runtime.v1.SubmitScenarioJobResponse.job:type_name -> nimi.runtime.v1.ScenarioJob
-	237, // 413: nimi.runtime.v1.GetScenarioJobResponse.job:type_name -> nimi.runtime.v1.ScenarioJob
-	282, // 414: nimi.runtime.v1.GetScenarioJobResponse.asset:type_name -> nimi.runtime.v1.VoiceAsset
-	272, // 415: nimi.runtime.v1.GetScenarioJobResponse.voice_reference:type_name -> nimi.runtime.v1.VoiceReference
-	143, // 416: nimi.runtime.v1.GetScenarioJobResponse.vision_locate:type_name -> nimi.runtime.v1.VisionLocateResult
-	235, // 417: nimi.runtime.v1.GetScenarioJobResponse.observation_issue:type_name -> nimi.runtime.v1.ScenarioJobObservationIssue
-	148, // 418: nimi.runtime.v1.GetScenarioJobResponse.document_layout:type_name -> nimi.runtime.v1.DocumentLayoutResult
-	151, // 419: nimi.runtime.v1.GetScenarioJobResponse.document_ocr:type_name -> nimi.runtime.v1.DocumentOcrResult
-	237, // 420: nimi.runtime.v1.CancelScenarioJobResponse.job:type_name -> nimi.runtime.v1.ScenarioJob
-	43,  // 421: nimi.runtime.v1.ScenarioJobEvent.event_type:type_name -> nimi.runtime.v1.ScenarioJobEventType
-	278, // 422: nimi.runtime.v1.ScenarioJobEvent.timestamp:type_name -> google.protobuf.Timestamp
-	237, // 423: nimi.runtime.v1.ScenarioJobEvent.job:type_name -> nimi.runtime.v1.ScenarioJob
-	236, // 424: nimi.runtime.v1.GetScenarioArtifactsResponse.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
-	179, // 425: nimi.runtime.v1.GetScenarioArtifactsResponse.output:type_name -> nimi.runtime.v1.ScenarioOutput
-	1,   // 426: nimi.runtime.v1.ScenarioProfile.scenario_type:type_name -> nimi.runtime.v1.ScenarioType
-	2,   // 427: nimi.runtime.v1.ScenarioProfile.supported_execution_modes:type_name -> nimi.runtime.v1.ExecutionMode
-	248, // 428: nimi.runtime.v1.ListScenarioProfilesResponse.profiles:type_name -> nimi.runtime.v1.ScenarioProfile
-	12,  // 429: nimi.runtime.v1.VideoContentItem.type:type_name -> nimi.runtime.v1.VideoContentType
-	13,  // 430: nimi.runtime.v1.VideoContentItem.role:type_name -> nimi.runtime.v1.VideoContentRole
-	251, // 431: nimi.runtime.v1.VideoContentItem.image_url:type_name -> nimi.runtime.v1.VideoContentImageURL
-	252, // 432: nimi.runtime.v1.VideoContentItem.video_url:type_name -> nimi.runtime.v1.VideoContentVideoURL
-	253, // 433: nimi.runtime.v1.VideoContentItem.audio_url:type_name -> nimi.runtime.v1.VideoContentAudioURL
-	254, // 434: nimi.runtime.v1.VideoContentItem.artifact_ref:type_name -> nimi.runtime.v1.VideoContentArtifactRef
-	258, // 435: nimi.runtime.v1.SpeechTranscriptionAudioSource.audio_chunks:type_name -> nimi.runtime.v1.AudioChunks
-	15,  // 436: nimi.runtime.v1.SpeechAlignment.unit:type_name -> nimi.runtime.v1.SpeechAlignmentUnit
-	260, // 437: nimi.runtime.v1.SpeechAlignment.tokens:type_name -> nimi.runtime.v1.SpeechAlignmentToken
-	262, // 438: nimi.runtime.v1.UploadArtifactRequest.metadata:type_name -> nimi.runtime.v1.UploadArtifactMetadata
-	263, // 439: nimi.runtime.v1.UploadArtifactRequest.chunk:type_name -> nimi.runtime.v1.UploadArtifactChunk
-	236, // 440: nimi.runtime.v1.UploadArtifactResponse.artifact:type_name -> nimi.runtime.v1.ScenarioArtifact
-	104, // 441: nimi.runtime.v1.RuntimeAiVideoSessionService.OpenVideoSession:input_type -> nimi.runtime.v1.OpenVideoSessionRequest
-	106, // 442: nimi.runtime.v1.RuntimeAiVideoSessionService.SubmitVideoSessionFrame:input_type -> nimi.runtime.v1.SubmitVideoSessionFrameRequest
-	108, // 443: nimi.runtime.v1.RuntimeAiVideoSessionService.ReadVideoSessionResult:input_type -> nimi.runtime.v1.ReadVideoSessionResultRequest
-	114, // 444: nimi.runtime.v1.RuntimeAiVideoSessionService.CloseVideoSession:input_type -> nimi.runtime.v1.CloseVideoSessionRequest
-	283, // 445: nimi.runtime.v1.RuntimeAiService.ListDesktopConnectorReferences:input_type -> nimi.runtime.v1.ListDesktopConnectorReferencesRequest
-	284, // 446: nimi.runtime.v1.RuntimeAiService.GetAppAIConfig:input_type -> nimi.runtime.v1.GetAppAIConfigRequest
-	285, // 447: nimi.runtime.v1.RuntimeAiService.OverwriteAppAIConfig:input_type -> nimi.runtime.v1.OverwriteAppAIConfigRequest
-	286, // 448: nimi.runtime.v1.RuntimeAiService.ListAppAIConfigOptions:input_type -> nimi.runtime.v1.ListAppAIConfigOptionsRequest
-	182, // 449: nimi.runtime.v1.RuntimeAiService.GenerateLocalAppTextCandidate:input_type -> nimi.runtime.v1.GenerateLocalAppTextCandidateRequest
-	187, // 450: nimi.runtime.v1.RuntimeAiService.ExecuteLocalAppScenario:input_type -> nimi.runtime.v1.ExecuteLocalAppScenarioRequest
-	198, // 451: nimi.runtime.v1.RuntimeAiService.SubmitLocalAppScenarioJob:input_type -> nimi.runtime.v1.SubmitLocalAppScenarioJobRequest
-	202, // 452: nimi.runtime.v1.RuntimeAiService.GetLocalAppScenarioJob:input_type -> nimi.runtime.v1.GetLocalAppScenarioJobRequest
-	204, // 453: nimi.runtime.v1.RuntimeAiService.CancelLocalAppScenarioJob:input_type -> nimi.runtime.v1.CancelLocalAppScenarioJobRequest
-	206, // 454: nimi.runtime.v1.RuntimeAiService.SubscribeLocalAppScenarioJobEvents:input_type -> nimi.runtime.v1.SubscribeLocalAppScenarioJobEventsRequest
-	209, // 455: nimi.runtime.v1.RuntimeAiService.StreamLocalAppTextTurn:input_type -> nimi.runtime.v1.StreamLocalAppTextTurnRequest
-	218, // 456: nimi.runtime.v1.RuntimeAiService.ReadLocalAppArtifact:input_type -> nimi.runtime.v1.ReadLocalAppArtifactRequest
-	222, // 457: nimi.runtime.v1.RuntimeAiService.UploadLocalAppArtifact:input_type -> nimi.runtime.v1.UploadLocalAppArtifactRequest
-	224, // 458: nimi.runtime.v1.RuntimeAiService.ListLocalAppVoiceAssets:input_type -> nimi.runtime.v1.ListLocalAppVoiceAssetsRequest
-	226, // 459: nimi.runtime.v1.RuntimeAiService.DeleteLocalAppVoiceAsset:input_type -> nimi.runtime.v1.DeleteLocalAppVoiceAssetRequest
-	154, // 460: nimi.runtime.v1.RuntimeAiService.ExecuteScenario:input_type -> nimi.runtime.v1.ExecuteScenarioRequest
-	228, // 461: nimi.runtime.v1.RuntimeAiService.StreamScenario:input_type -> nimi.runtime.v1.StreamScenarioRequest
-	238, // 462: nimi.runtime.v1.RuntimeAiService.SubmitScenarioJob:input_type -> nimi.runtime.v1.SubmitScenarioJobRequest
-	240, // 463: nimi.runtime.v1.RuntimeAiService.GetScenarioJob:input_type -> nimi.runtime.v1.GetScenarioJobRequest
-	242, // 464: nimi.runtime.v1.RuntimeAiService.CancelScenarioJob:input_type -> nimi.runtime.v1.CancelScenarioJobRequest
-	245, // 465: nimi.runtime.v1.RuntimeAiService.SubscribeScenarioJobEvents:input_type -> nimi.runtime.v1.SubscribeScenarioJobEventsRequest
-	246, // 466: nimi.runtime.v1.RuntimeAiService.GetScenarioArtifacts:input_type -> nimi.runtime.v1.GetScenarioArtifactsRequest
-	249, // 467: nimi.runtime.v1.RuntimeAiService.ListScenarioProfiles:input_type -> nimi.runtime.v1.ListScenarioProfilesRequest
-	287, // 468: nimi.runtime.v1.RuntimeAiService.GetVoiceAsset:input_type -> nimi.runtime.v1.GetVoiceAssetRequest
-	288, // 469: nimi.runtime.v1.RuntimeAiService.ListVoiceAssets:input_type -> nimi.runtime.v1.ListVoiceAssetsRequest
-	289, // 470: nimi.runtime.v1.RuntimeAiService.DeleteVoiceAsset:input_type -> nimi.runtime.v1.DeleteVoiceAssetRequest
-	290, // 471: nimi.runtime.v1.RuntimeAiService.ListPresetVoices:input_type -> nimi.runtime.v1.ListPresetVoicesRequest
-	264, // 472: nimi.runtime.v1.RuntimeAiService.UploadArtifact:input_type -> nimi.runtime.v1.UploadArtifactRequest
-	291, // 473: nimi.runtime.v1.RuntimeAiService.PeekScheduling:input_type -> nimi.runtime.v1.PeekSchedulingRequest
-	105, // 474: nimi.runtime.v1.RuntimeAiVideoSessionService.OpenVideoSession:output_type -> nimi.runtime.v1.OpenVideoSessionResponse
-	107, // 475: nimi.runtime.v1.RuntimeAiVideoSessionService.SubmitVideoSessionFrame:output_type -> nimi.runtime.v1.SubmitVideoSessionFrameResponse
-	113, // 476: nimi.runtime.v1.RuntimeAiVideoSessionService.ReadVideoSessionResult:output_type -> nimi.runtime.v1.ReadVideoSessionResultResponse
-	115, // 477: nimi.runtime.v1.RuntimeAiVideoSessionService.CloseVideoSession:output_type -> nimi.runtime.v1.CloseVideoSessionResponse
-	292, // 478: nimi.runtime.v1.RuntimeAiService.ListDesktopConnectorReferences:output_type -> nimi.runtime.v1.ListDesktopConnectorReferencesResponse
-	293, // 479: nimi.runtime.v1.RuntimeAiService.GetAppAIConfig:output_type -> nimi.runtime.v1.GetAppAIConfigResponse
-	294, // 480: nimi.runtime.v1.RuntimeAiService.OverwriteAppAIConfig:output_type -> nimi.runtime.v1.OverwriteAppAIConfigResponse
-	295, // 481: nimi.runtime.v1.RuntimeAiService.ListAppAIConfigOptions:output_type -> nimi.runtime.v1.ListAppAIConfigOptionsResponse
-	183, // 482: nimi.runtime.v1.RuntimeAiService.GenerateLocalAppTextCandidate:output_type -> nimi.runtime.v1.GenerateLocalAppTextCandidateResponse
-	190, // 483: nimi.runtime.v1.RuntimeAiService.ExecuteLocalAppScenario:output_type -> nimi.runtime.v1.ExecuteLocalAppScenarioResponse
-	201, // 484: nimi.runtime.v1.RuntimeAiService.SubmitLocalAppScenarioJob:output_type -> nimi.runtime.v1.SubmitLocalAppScenarioJobResponse
-	203, // 485: nimi.runtime.v1.RuntimeAiService.GetLocalAppScenarioJob:output_type -> nimi.runtime.v1.GetLocalAppScenarioJobResponse
-	205, // 486: nimi.runtime.v1.RuntimeAiService.CancelLocalAppScenarioJob:output_type -> nimi.runtime.v1.CancelLocalAppScenarioJobResponse
-	207, // 487: nimi.runtime.v1.RuntimeAiService.SubscribeLocalAppScenarioJobEvents:output_type -> nimi.runtime.v1.LocalAppScenarioJobEvent
-	217, // 488: nimi.runtime.v1.RuntimeAiService.StreamLocalAppTextTurn:output_type -> nimi.runtime.v1.StreamLocalAppTextTurnEvent
-	219, // 489: nimi.runtime.v1.RuntimeAiService.ReadLocalAppArtifact:output_type -> nimi.runtime.v1.ReadLocalAppArtifactResponse
-	223, // 490: nimi.runtime.v1.RuntimeAiService.UploadLocalAppArtifact:output_type -> nimi.runtime.v1.UploadLocalAppArtifactResponse
-	225, // 491: nimi.runtime.v1.RuntimeAiService.ListLocalAppVoiceAssets:output_type -> nimi.runtime.v1.ListLocalAppVoiceAssetsResponse
-	227, // 492: nimi.runtime.v1.RuntimeAiService.DeleteLocalAppVoiceAsset:output_type -> nimi.runtime.v1.DeleteLocalAppVoiceAssetResponse
-	180, // 493: nimi.runtime.v1.RuntimeAiService.ExecuteScenario:output_type -> nimi.runtime.v1.ExecuteScenarioResponse
-	234, // 494: nimi.runtime.v1.RuntimeAiService.StreamScenario:output_type -> nimi.runtime.v1.StreamScenarioEvent
-	239, // 495: nimi.runtime.v1.RuntimeAiService.SubmitScenarioJob:output_type -> nimi.runtime.v1.SubmitScenarioJobResponse
-	241, // 496: nimi.runtime.v1.RuntimeAiService.GetScenarioJob:output_type -> nimi.runtime.v1.GetScenarioJobResponse
-	243, // 497: nimi.runtime.v1.RuntimeAiService.CancelScenarioJob:output_type -> nimi.runtime.v1.CancelScenarioJobResponse
-	244, // 498: nimi.runtime.v1.RuntimeAiService.SubscribeScenarioJobEvents:output_type -> nimi.runtime.v1.ScenarioJobEvent
-	247, // 499: nimi.runtime.v1.RuntimeAiService.GetScenarioArtifacts:output_type -> nimi.runtime.v1.GetScenarioArtifactsResponse
-	250, // 500: nimi.runtime.v1.RuntimeAiService.ListScenarioProfiles:output_type -> nimi.runtime.v1.ListScenarioProfilesResponse
-	296, // 501: nimi.runtime.v1.RuntimeAiService.GetVoiceAsset:output_type -> nimi.runtime.v1.GetVoiceAssetResponse
-	297, // 502: nimi.runtime.v1.RuntimeAiService.ListVoiceAssets:output_type -> nimi.runtime.v1.ListVoiceAssetsResponse
-	298, // 503: nimi.runtime.v1.RuntimeAiService.DeleteVoiceAsset:output_type -> nimi.runtime.v1.DeleteVoiceAssetResponse
-	299, // 504: nimi.runtime.v1.RuntimeAiService.ListPresetVoices:output_type -> nimi.runtime.v1.ListPresetVoicesResponse
-	265, // 505: nimi.runtime.v1.RuntimeAiService.UploadArtifact:output_type -> nimi.runtime.v1.UploadArtifactResponse
-	300, // 506: nimi.runtime.v1.RuntimeAiService.PeekScheduling:output_type -> nimi.runtime.v1.PeekSchedulingResponse
-	474, // [474:507] is the sub-list for method output_type
-	441, // [441:474] is the sub-list for method input_type
-	441, // [441:441] is the sub-list for extension type_name
-	441, // [441:441] is the sub-list for extension extendee
-	0,   // [0:441] is the sub-list for field type_name
+	7,   // 0: nimi.runtime.v1.ExecutionInterruption.cause:type_name -> nimi.runtime.v1.ExecutionInterruptionCause
+	8,   // 1: nimi.runtime.v1.ExecutionInterruption.resubmit_disposition:type_name -> nimi.runtime.v1.ExecutionResubmitDisposition
+	39,  // 2: nimi.runtime.v1.ChatMessage.parts:type_name -> nimi.runtime.v1.ChatContentPart
+	48,  // 3: nimi.runtime.v1.ChatMessage.turn_items:type_name -> nimi.runtime.v1.TextTurnItem
+	13,  // 4: nimi.runtime.v1.ChatContentPart.type:type_name -> nimi.runtime.v1.ChatContentPartType
+	37,  // 5: nimi.runtime.v1.ChatContentPart.image_url:type_name -> nimi.runtime.v1.ChatContentImageURL
+	38,  // 6: nimi.runtime.v1.ChatContentPart.artifact_ref:type_name -> nimi.runtime.v1.ChatContentArtifactRef
+	232, // 7: nimi.runtime.v1.ToolSpec.input_schema:type_name -> google.protobuf.Struct
+	233, // 8: nimi.runtime.v1.ToolSpec.kind:type_name -> nimi.runtime.v1.ToolSpecKind
+	232, // 9: nimi.runtime.v1.ToolSpec.provider_args:type_name -> google.protobuf.Struct
+	232, // 10: nimi.runtime.v1.ToolSpec.provider_metadata:type_name -> google.protobuf.Struct
+	14,  // 11: nimi.runtime.v1.ResponseFormat.kind:type_name -> nimi.runtime.v1.ResponseFormatKind
+	232, // 12: nimi.runtime.v1.ResponseFormat.json_schema:type_name -> google.protobuf.Struct
+	232, // 13: nimi.runtime.v1.ToolCall.provider_metadata:type_name -> google.protobuf.Struct
+	234, // 14: nimi.runtime.v1.ToolResult.result:type_name -> google.protobuf.Value
+	232, // 15: nimi.runtime.v1.ToolResult.provider_metadata:type_name -> google.protobuf.Struct
+	44,  // 16: nimi.runtime.v1.TextOutputItem.text:type_name -> nimi.runtime.v1.TextOutputText
+	45,  // 17: nimi.runtime.v1.TextOutputItem.reasoning_summary:type_name -> nimi.runtime.v1.ReasoningSummary
+	42,  // 18: nimi.runtime.v1.TextOutputItem.tool_call:type_name -> nimi.runtime.v1.ToolCall
+	46,  // 19: nimi.runtime.v1.TextOutputItem.reasoning_continuity:type_name -> nimi.runtime.v1.ReasoningContinuityCarrier
+	47,  // 20: nimi.runtime.v1.TextTurnItem.output:type_name -> nimi.runtime.v1.TextOutputItem
+	43,  // 21: nimi.runtime.v1.TextTurnItem.tool_result:type_name -> nimi.runtime.v1.ToolResult
+	49,  // 22: nimi.runtime.v1.TextOutputItemDelta.text:type_name -> nimi.runtime.v1.TextOutputTextDelta
+	50,  // 23: nimi.runtime.v1.TextOutputItemDelta.reasoning_summary:type_name -> nimi.runtime.v1.ReasoningSummaryDelta
+	42,  // 24: nimi.runtime.v1.TextOutputItemDelta.tool_call:type_name -> nimi.runtime.v1.ToolCall
+	46,  // 25: nimi.runtime.v1.TextOutputItemDelta.reasoning_continuity:type_name -> nimi.runtime.v1.ReasoningContinuityCarrier
+	15,  // 26: nimi.runtime.v1.TextSource.source_type:type_name -> nimi.runtime.v1.TextSourceType
+	232, // 27: nimi.runtime.v1.TextSource.provider_metadata:type_name -> google.protobuf.Struct
+	234, // 28: nimi.runtime.v1.RawChunk.value:type_name -> google.protobuf.Value
+	232, // 29: nimi.runtime.v1.ScenarioExtension.payload:type_name -> google.protobuf.Struct
+	4,   // 30: nimi.runtime.v1.ReasoningConfig.activation:type_name -> nimi.runtime.v1.ReasoningActivation
+	5,   // 31: nimi.runtime.v1.ReasoningConfig.effort:type_name -> nimi.runtime.v1.ReasoningEffort
+	6,   // 32: nimi.runtime.v1.ReasoningConfig.presentation:type_name -> nimi.runtime.v1.ReasoningPresentation
+	36,  // 33: nimi.runtime.v1.TextGenerateScenarioSpec.input:type_name -> nimi.runtime.v1.ChatMessage
+	40,  // 34: nimi.runtime.v1.TextGenerateScenarioSpec.tools:type_name -> nimi.runtime.v1.ToolSpec
+	57,  // 35: nimi.runtime.v1.TextGenerateScenarioSpec.reasoning:type_name -> nimi.runtime.v1.ReasoningConfig
+	235, // 36: nimi.runtime.v1.TextGenerateScenarioSpec.tool_choice:type_name -> nimi.runtime.v1.ToolChoiceMode
+	41,  // 37: nimi.runtime.v1.TextGenerateScenarioSpec.response_format:type_name -> nimi.runtime.v1.ResponseFormat
+	60,  // 38: nimi.runtime.v1.TextRerankOutput.results:type_name -> nimi.runtime.v1.RankedDocument
+	16,  // 39: nimi.runtime.v1.TextEmbedScenarioSpec.purpose:type_name -> nimi.runtime.v1.TextEmbedPurpose
+	236, // 40: nimi.runtime.v1.ImageGenerateScenarioSpec.inputs:type_name -> nimi.runtime.v1.MediaInputItem
+	10,  // 41: nimi.runtime.v1.VideoGenerateScenarioSpec.mode:type_name -> nimi.runtime.v1.VideoMode
+	222, // 42: nimi.runtime.v1.VideoGenerateScenarioSpec.options:type_name -> nimi.runtime.v1.VideoGenerationOptions
+	236, // 43: nimi.runtime.v1.VideoGenerateScenarioSpec.inputs:type_name -> nimi.runtime.v1.MediaInputItem
+	237, // 44: nimi.runtime.v1.SpeechSynthesizeScenarioSpec.voice_ref:type_name -> nimi.runtime.v1.VoiceReference
+	11,  // 45: nimi.runtime.v1.SpeechSynthesizeScenarioSpec.timing_mode:type_name -> nimi.runtime.v1.SpeechTimingMode
+	223, // 46: nimi.runtime.v1.SpeechSynthesizeScenarioSpec.voice_render_hints:type_name -> nimi.runtime.v1.VoiceRenderHints
+	236, // 47: nimi.runtime.v1.SpeechSynthesizeScenarioSpec.inputs:type_name -> nimi.runtime.v1.MediaInputItem
+	236, // 48: nimi.runtime.v1.SpeechTranscribeScenarioSpec.inputs:type_name -> nimi.runtime.v1.MediaInputItem
+	238, // 49: nimi.runtime.v1.VoiceCreateScenarioSpec.reference_audio:type_name -> nimi.runtime.v1.VoiceV2VInput
+	239, // 50: nimi.runtime.v1.VoiceCreateScenarioSpec.text_description:type_name -> nimi.runtime.v1.VoiceT2VInput
+	236, // 51: nimi.runtime.v1.VoiceCreateScenarioSpec.inputs:type_name -> nimi.runtime.v1.MediaInputItem
+	240, // 52: nimi.runtime.v1.MusicGenerateScenarioSpec.score_conditioning:type_name -> nimi.runtime.v1.MusicScoreConditioning
+	236, // 53: nimi.runtime.v1.MusicGenerateScenarioSpec.inputs:type_name -> nimi.runtime.v1.MediaInputItem
+	241, // 54: nimi.runtime.v1.MusicTranscribeScenarioSpec.requested_formats:type_name -> nimi.runtime.v1.MusicTranscriptionFormat
+	242, // 55: nimi.runtime.v1.MusicTranscribeScenarioSpec.requested_parts:type_name -> nimi.runtime.v1.MusicTranscriptionPart
+	236, // 56: nimi.runtime.v1.MusicTranscribeScenarioSpec.inputs:type_name -> nimi.runtime.v1.MediaInputItem
+	236, // 57: nimi.runtime.v1.AudioSeparateScenarioSpec.inputs:type_name -> nimi.runtime.v1.MediaInputItem
+	236, // 58: nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec.inputs:type_name -> nimi.runtime.v1.MediaInputItem
+	17,  // 59: nimi.runtime.v1.AudioInstrumentPart.part:type_name -> nimi.runtime.v1.AudioInstrumentPartKind
+	72,  // 60: nimi.runtime.v1.AudioSeparation.instrument_parts:type_name -> nimi.runtime.v1.AudioInstrumentPart
+	18,  // 61: nimi.runtime.v1.AudioVoiceConvertScenarioSpec.source_kind:type_name -> nimi.runtime.v1.VoiceConvertSourceKind
+	74,  // 62: nimi.runtime.v1.AudioVoiceConvertScenarioSpec.target_voice:type_name -> nimi.runtime.v1.VoiceConvertTargetVoice
+	236, // 63: nimi.runtime.v1.AudioVoiceConvertScenarioSpec.inputs:type_name -> nimi.runtime.v1.MediaInputItem
+	191, // 64: nimi.runtime.v1.VoiceConversion.source_info:type_name -> nimi.runtime.v1.LocalAppAudioInfo
+	243, // 65: nimi.runtime.v1.VoiceConversion.input_range:type_name -> nimi.runtime.v1.AudioFrameRange
+	191, // 66: nimi.runtime.v1.VoiceConversion.vocal_info:type_name -> nimi.runtime.v1.LocalAppAudioInfo
+	19,  // 67: nimi.runtime.v1.VoiceConversion.length_relation:type_name -> nimi.runtime.v1.VoiceConversionLengthRelation
+	206, // 68: nimi.runtime.v1.AudioVoiceConvertResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	76,  // 69: nimi.runtime.v1.AudioVoiceConvertResult.conversion:type_name -> nimi.runtime.v1.VoiceConversion
+	236, // 70: nimi.runtime.v1.WorldGenerateScenarioSpec.inputs:type_name -> nimi.runtime.v1.MediaInputItem
+	22,  // 71: nimi.runtime.v1.AiVideoSessionFormat.pixel_format:type_name -> nimi.runtime.v1.AiVideoPixelFormat
+	81,  // 72: nimi.runtime.v1.OpenVideoSessionRequest.format:type_name -> nimi.runtime.v1.AiVideoSessionFormat
+	81,  // 73: nimi.runtime.v1.OpenVideoSessionResponse.format:type_name -> nimi.runtime.v1.AiVideoSessionFormat
+	244, // 74: nimi.runtime.v1.AiVideoFrameDisposition.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	244, // 75: nimi.runtime.v1.AiVideoSessionTerminal.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	87,  // 76: nimi.runtime.v1.AiVideoSessionResult.transformed:type_name -> nimi.runtime.v1.AiVideoTransformedFrame
+	88,  // 77: nimi.runtime.v1.AiVideoSessionResult.no_target_face:type_name -> nimi.runtime.v1.AiVideoFrameDisposition
+	88,  // 78: nimi.runtime.v1.AiVideoSessionResult.input_dropped:type_name -> nimi.runtime.v1.AiVideoFrameDisposition
+	88,  // 79: nimi.runtime.v1.AiVideoSessionResult.input_rejected:type_name -> nimi.runtime.v1.AiVideoFrameDisposition
+	89,  // 80: nimi.runtime.v1.AiVideoSessionResult.session_terminal:type_name -> nimi.runtime.v1.AiVideoSessionTerminal
+	90,  // 81: nimi.runtime.v1.ReadVideoSessionResultResponse.result:type_name -> nimi.runtime.v1.AiVideoSessionResult
+	21,  // 82: nimi.runtime.v1.VideoFaceSwapScenarioSpec.no_face_policy:type_name -> nimi.runtime.v1.FaceSwapNoFacePolicy
+	97,  // 83: nimi.runtime.v1.TextAnnotationDocument.tokens:type_name -> nimi.runtime.v1.TextAnnotationToken
+	98,  // 84: nimi.runtime.v1.TextAnnotationDocument.sentences:type_name -> nimi.runtime.v1.TextAnnotationSentence
+	99,  // 85: nimi.runtime.v1.TextAnnotationResult.documents:type_name -> nimi.runtime.v1.TextAnnotationDocument
+	101, // 86: nimi.runtime.v1.TextDecisionCandidate.description:type_name -> nimi.runtime.v1.TextDecisionContent
+	102, // 87: nimi.runtime.v1.TextDecisionChoice.candidates:type_name -> nimi.runtime.v1.TextDecisionCandidate
+	101, // 88: nimi.runtime.v1.TextDecisionBoolean.true_criterion:type_name -> nimi.runtime.v1.TextDecisionContent
+	101, // 89: nimi.runtime.v1.TextDecisionBoolean.false_criterion:type_name -> nimi.runtime.v1.TextDecisionContent
+	101, // 90: nimi.runtime.v1.TextDecisionQuestion.instructions:type_name -> nimi.runtime.v1.TextDecisionContent
+	103, // 91: nimi.runtime.v1.TextDecisionQuestion.choice:type_name -> nimi.runtime.v1.TextDecisionChoice
+	104, // 92: nimi.runtime.v1.TextDecisionQuestion.boolean:type_name -> nimi.runtime.v1.TextDecisionBoolean
+	101, // 93: nimi.runtime.v1.TextDecideScenarioSpec.state:type_name -> nimi.runtime.v1.TextDecisionContent
+	105, // 94: nimi.runtime.v1.TextDecideScenarioSpec.questions:type_name -> nimi.runtime.v1.TextDecisionQuestion
+	107, // 95: nimi.runtime.v1.TextDecisionChoiceAnswer.probabilities:type_name -> nimi.runtime.v1.TextDecisionCandidateProbability
+	108, // 96: nimi.runtime.v1.TextDecisionAnswer.choice:type_name -> nimi.runtime.v1.TextDecisionChoiceAnswer
+	109, // 97: nimi.runtime.v1.TextDecisionAnswer.boolean:type_name -> nimi.runtime.v1.TextDecisionBooleanAnswer
+	110, // 98: nimi.runtime.v1.TextDecisionResult.answers:type_name -> nimi.runtime.v1.TextDecisionAnswer
+	20,  // 99: nimi.runtime.v1.VisionLocateScenarioSpec.geometry:type_name -> nimi.runtime.v1.VisionLocateGeometry
+	115, // 100: nimi.runtime.v1.HandObservation.joints:type_name -> nimi.runtime.v1.HandLandmark
+	114, // 101: nimi.runtime.v1.HandLandmarksResult.hands:type_name -> nimi.runtime.v1.HandObservation
+	23,  // 102: nimi.runtime.v1.NormalMapScenarioSpec.convention:type_name -> nimi.runtime.v1.NormalMapConvention
+	118, // 103: nimi.runtime.v1.VisionLocation.box:type_name -> nimi.runtime.v1.VisionLocateBox
+	119, // 104: nimi.runtime.v1.VisionLocation.point:type_name -> nimi.runtime.v1.VisionLocatePoint
+	120, // 105: nimi.runtime.v1.VisionLocateResult.locations:type_name -> nimi.runtime.v1.VisionLocation
+	24,  // 106: nimi.runtime.v1.DocumentLayoutRegion.role:type_name -> nimi.runtime.v1.DocumentRegionRole
+	118, // 107: nimi.runtime.v1.DocumentLayoutRegion.box:type_name -> nimi.runtime.v1.VisionLocateBox
+	125, // 108: nimi.runtime.v1.DocumentLayoutResult.regions:type_name -> nimi.runtime.v1.DocumentLayoutRegion
+	119, // 109: nimi.runtime.v1.DocumentOcrQuad.top_left:type_name -> nimi.runtime.v1.VisionLocatePoint
+	119, // 110: nimi.runtime.v1.DocumentOcrQuad.top_right:type_name -> nimi.runtime.v1.VisionLocatePoint
+	119, // 111: nimi.runtime.v1.DocumentOcrQuad.bottom_right:type_name -> nimi.runtime.v1.VisionLocatePoint
+	119, // 112: nimi.runtime.v1.DocumentOcrQuad.bottom_left:type_name -> nimi.runtime.v1.VisionLocatePoint
+	118, // 113: nimi.runtime.v1.DocumentOcrWord.box:type_name -> nimi.runtime.v1.VisionLocateBox
+	127, // 114: nimi.runtime.v1.DocumentOcrWord.quad:type_name -> nimi.runtime.v1.DocumentOcrQuad
+	128, // 115: nimi.runtime.v1.DocumentOcrResult.words:type_name -> nimi.runtime.v1.DocumentOcrWord
+	206, // 116: nimi.runtime.v1.SoundEffectGenerateResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	58,  // 117: nimi.runtime.v1.ScenarioSpec.text_generate:type_name -> nimi.runtime.v1.TextGenerateScenarioSpec
+	62,  // 118: nimi.runtime.v1.ScenarioSpec.text_embed:type_name -> nimi.runtime.v1.TextEmbedScenarioSpec
+	63,  // 119: nimi.runtime.v1.ScenarioSpec.image_generate:type_name -> nimi.runtime.v1.ImageGenerateScenarioSpec
+	64,  // 120: nimi.runtime.v1.ScenarioSpec.video_generate:type_name -> nimi.runtime.v1.VideoGenerateScenarioSpec
+	65,  // 121: nimi.runtime.v1.ScenarioSpec.speech_synthesize:type_name -> nimi.runtime.v1.SpeechSynthesizeScenarioSpec
+	66,  // 122: nimi.runtime.v1.ScenarioSpec.speech_transcribe:type_name -> nimi.runtime.v1.SpeechTranscribeScenarioSpec
+	68,  // 123: nimi.runtime.v1.ScenarioSpec.music_generate:type_name -> nimi.runtime.v1.MusicGenerateScenarioSpec
+	78,  // 124: nimi.runtime.v1.ScenarioSpec.world_generate:type_name -> nimi.runtime.v1.WorldGenerateScenarioSpec
+	67,  // 125: nimi.runtime.v1.ScenarioSpec.voice_create:type_name -> nimi.runtime.v1.VoiceCreateScenarioSpec
+	112, // 126: nimi.runtime.v1.ScenarioSpec.vision_locate:type_name -> nimi.runtime.v1.VisionLocateScenarioSpec
+	80,  // 127: nimi.runtime.v1.ScenarioSpec.image_face_swap:type_name -> nimi.runtime.v1.ImageFaceSwapScenarioSpec
+	94,  // 128: nimi.runtime.v1.ScenarioSpec.video_face_swap:type_name -> nimi.runtime.v1.VideoFaceSwapScenarioSpec
+	70,  // 129: nimi.runtime.v1.ScenarioSpec.audio_separate:type_name -> nimi.runtime.v1.AudioSeparateScenarioSpec
+	96,  // 130: nimi.runtime.v1.ScenarioSpec.text_annotate:type_name -> nimi.runtime.v1.TextAnnotateScenarioSpec
+	69,  // 131: nimi.runtime.v1.ScenarioSpec.music_transcribe:type_name -> nimi.runtime.v1.MusicTranscribeScenarioSpec
+	75,  // 132: nimi.runtime.v1.ScenarioSpec.audio_voice_convert:type_name -> nimi.runtime.v1.AudioVoiceConvertScenarioSpec
+	106, // 133: nimi.runtime.v1.ScenarioSpec.text_decide:type_name -> nimi.runtime.v1.TextDecideScenarioSpec
+	71,  // 134: nimi.runtime.v1.ScenarioSpec.audio_speaker_embed:type_name -> nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec
+	79,  // 135: nimi.runtime.v1.ScenarioSpec.image_upscale:type_name -> nimi.runtime.v1.MediaUpscaleScenarioSpec
+	79,  // 136: nimi.runtime.v1.ScenarioSpec.video_upscale:type_name -> nimi.runtime.v1.MediaUpscaleScenarioSpec
+	59,  // 137: nimi.runtime.v1.ScenarioSpec.text_rerank:type_name -> nimi.runtime.v1.TextRerankScenarioSpec
+	122, // 138: nimi.runtime.v1.ScenarioSpec.sound_effect_generate:type_name -> nimi.runtime.v1.SoundEffectGenerateScenarioSpec
+	123, // 139: nimi.runtime.v1.ScenarioSpec.document_layout:type_name -> nimi.runtime.v1.DocumentLayoutScenarioSpec
+	124, // 140: nimi.runtime.v1.ScenarioSpec.document_ocr:type_name -> nimi.runtime.v1.DocumentOcrScenarioSpec
+	113, // 141: nimi.runtime.v1.ScenarioSpec.vision_hand_landmarks:type_name -> nimi.runtime.v1.HandLandmarksScenarioSpec
+	117, // 142: nimi.runtime.v1.ScenarioSpec.image_normal_map:type_name -> nimi.runtime.v1.NormalMapScenarioSpec
+	54,  // 143: nimi.runtime.v1.ExecuteScenarioRequest.head:type_name -> nimi.runtime.v1.ScenarioRequestHead
+	0,   // 144: nimi.runtime.v1.ExecuteScenarioRequest.scenario_type:type_name -> nimi.runtime.v1.ScenarioType
+	1,   // 145: nimi.runtime.v1.ExecuteScenarioRequest.execution_mode:type_name -> nimi.runtime.v1.ExecutionMode
+	131, // 146: nimi.runtime.v1.ExecuteScenarioRequest.spec:type_name -> nimi.runtime.v1.ScenarioSpec
+	55,  // 147: nimi.runtime.v1.ExecuteScenarioRequest.extensions:type_name -> nimi.runtime.v1.ScenarioExtension
+	42,  // 148: nimi.runtime.v1.TextGenerateOutput.tool_calls:type_name -> nimi.runtime.v1.ToolCall
+	52,  // 149: nimi.runtime.v1.TextGenerateOutput.sources:type_name -> nimi.runtime.v1.TextSource
+	53,  // 150: nimi.runtime.v1.TextGenerateOutput.raw_chunks:type_name -> nimi.runtime.v1.RawChunk
+	47,  // 151: nimi.runtime.v1.TextGenerateOutput.items:type_name -> nimi.runtime.v1.TextOutputItem
+	134, // 152: nimi.runtime.v1.TextEmbedOutput.vectors:type_name -> nimi.runtime.v1.EmbeddingVector
+	134, // 153: nimi.runtime.v1.AudioSpeakerEmbedResult.vector:type_name -> nimi.runtime.v1.EmbeddingVector
+	206, // 154: nimi.runtime.v1.ImageGenerateResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	206, // 155: nimi.runtime.v1.ImageFaceSwapResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	206, // 156: nimi.runtime.v1.VideoFaceSwapResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	95,  // 157: nimi.runtime.v1.VideoFaceSwapResult.summary:type_name -> nimi.runtime.v1.VideoFaceSwapSummary
+	206, // 158: nimi.runtime.v1.VideoGenerateResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	206, // 159: nimi.runtime.v1.SpeechSynthesizeResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	26,  // 160: nimi.runtime.v1.SpeechDiarization.status:type_name -> nimi.runtime.v1.SpeechDiarizationStatus
+	143, // 161: nimi.runtime.v1.SpeechDiarization.intervals:type_name -> nimi.runtime.v1.SpeechSpeakerInterval
+	25,  // 162: nimi.runtime.v1.SpeechTranscript.status:type_name -> nimi.runtime.v1.SpeechTranscriptStatus
+	142, // 163: nimi.runtime.v1.SpeechTranscript.words:type_name -> nimi.runtime.v1.SpeechTranscriptWord
+	144, // 164: nimi.runtime.v1.SpeechTranscript.diarization:type_name -> nimi.runtime.v1.SpeechDiarization
+	206, // 165: nimi.runtime.v1.SpeechTranscribeResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	145, // 166: nimi.runtime.v1.SpeechTranscribeResult.transcription:type_name -> nimi.runtime.v1.SpeechTranscript
+	206, // 167: nimi.runtime.v1.MusicGenerateResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	149, // 168: nimi.runtime.v1.MusicGenerateResult.generation:type_name -> nimi.runtime.v1.MusicGeneration
+	245, // 169: nimi.runtime.v1.MusicScoreArtifact.format:type_name -> nimi.runtime.v1.MusicScoreFormat
+	28,  // 170: nimi.runtime.v1.MusicScoreArtifact.origin:type_name -> nimi.runtime.v1.MusicScoreOrigin
+	148, // 171: nimi.runtime.v1.MusicGeneration.generated_score:type_name -> nimi.runtime.v1.MusicScoreArtifact
+	27,  // 172: nimi.runtime.v1.MusicGeneration.termination:type_name -> nimi.runtime.v1.MusicGenerationTermination
+	191, // 173: nimi.runtime.v1.MusicGeneration.audio_info:type_name -> nimi.runtime.v1.LocalAppAudioInfo
+	245, // 174: nimi.runtime.v1.MusicTranscribedScore.format:type_name -> nimi.runtime.v1.MusicScoreFormat
+	242, // 175: nimi.runtime.v1.MusicTranscribedScore.part:type_name -> nimi.runtime.v1.MusicTranscriptionPart
+	150, // 176: nimi.runtime.v1.MusicTranscription.scores:type_name -> nimi.runtime.v1.MusicTranscribedScore
+	28,  // 177: nimi.runtime.v1.MusicTranscription.origin:type_name -> nimi.runtime.v1.MusicScoreOrigin
+	191, // 178: nimi.runtime.v1.MusicTranscription.source_info:type_name -> nimi.runtime.v1.LocalAppAudioInfo
+	243, // 179: nimi.runtime.v1.MusicTranscription.input_range:type_name -> nimi.runtime.v1.AudioFrameRange
+	29,  // 180: nimi.runtime.v1.MusicTranscription.completeness:type_name -> nimi.runtime.v1.MusicTranscriptionCompleteness
+	206, // 181: nimi.runtime.v1.MusicTranscribeResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	151, // 182: nimi.runtime.v1.MusicTranscribeResult.transcription:type_name -> nimi.runtime.v1.MusicTranscription
+	206, // 183: nimi.runtime.v1.AudioSeparateResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	73,  // 184: nimi.runtime.v1.AudioSeparateResult.separation:type_name -> nimi.runtime.v1.AudioSeparation
+	230, // 185: nimi.runtime.v1.WorldGenerateResult.spz_urls:type_name -> nimi.runtime.v1.WorldGenerateResult.SpzUrlsEntry
+	154, // 186: nimi.runtime.v1.WorldGenerateResult.semantics_metadata:type_name -> nimi.runtime.v1.WorldGenerateSemanticsMetadata
+	206, // 187: nimi.runtime.v1.WorldGenerateResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	206, // 188: nimi.runtime.v1.MediaUpscaleResult.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	133, // 189: nimi.runtime.v1.ScenarioOutput.text_generate:type_name -> nimi.runtime.v1.TextGenerateOutput
+	135, // 190: nimi.runtime.v1.ScenarioOutput.text_embed:type_name -> nimi.runtime.v1.TextEmbedOutput
+	137, // 191: nimi.runtime.v1.ScenarioOutput.image_generate:type_name -> nimi.runtime.v1.ImageGenerateResult
+	140, // 192: nimi.runtime.v1.ScenarioOutput.video_generate:type_name -> nimi.runtime.v1.VideoGenerateResult
+	141, // 193: nimi.runtime.v1.ScenarioOutput.speech_synthesize:type_name -> nimi.runtime.v1.SpeechSynthesizeResult
+	146, // 194: nimi.runtime.v1.ScenarioOutput.speech_transcribe:type_name -> nimi.runtime.v1.SpeechTranscribeResult
+	147, // 195: nimi.runtime.v1.ScenarioOutput.music_generate:type_name -> nimi.runtime.v1.MusicGenerateResult
+	155, // 196: nimi.runtime.v1.ScenarioOutput.world_generate:type_name -> nimi.runtime.v1.WorldGenerateResult
+	138, // 197: nimi.runtime.v1.ScenarioOutput.image_face_swap:type_name -> nimi.runtime.v1.ImageFaceSwapResult
+	139, // 198: nimi.runtime.v1.ScenarioOutput.video_face_swap:type_name -> nimi.runtime.v1.VideoFaceSwapResult
+	153, // 199: nimi.runtime.v1.ScenarioOutput.audio_separate:type_name -> nimi.runtime.v1.AudioSeparateResult
+	100, // 200: nimi.runtime.v1.ScenarioOutput.text_annotation:type_name -> nimi.runtime.v1.TextAnnotationResult
+	152, // 201: nimi.runtime.v1.ScenarioOutput.music_transcribe:type_name -> nimi.runtime.v1.MusicTranscribeResult
+	77,  // 202: nimi.runtime.v1.ScenarioOutput.audio_voice_convert:type_name -> nimi.runtime.v1.AudioVoiceConvertResult
+	111, // 203: nimi.runtime.v1.ScenarioOutput.text_decision:type_name -> nimi.runtime.v1.TextDecisionResult
+	136, // 204: nimi.runtime.v1.ScenarioOutput.audio_speaker_embed:type_name -> nimi.runtime.v1.AudioSpeakerEmbedResult
+	156, // 205: nimi.runtime.v1.ScenarioOutput.image_upscale:type_name -> nimi.runtime.v1.MediaUpscaleResult
+	156, // 206: nimi.runtime.v1.ScenarioOutput.video_upscale:type_name -> nimi.runtime.v1.MediaUpscaleResult
+	61,  // 207: nimi.runtime.v1.ScenarioOutput.text_rerank:type_name -> nimi.runtime.v1.TextRerankOutput
+	130, // 208: nimi.runtime.v1.ScenarioOutput.sound_effect_generate:type_name -> nimi.runtime.v1.SoundEffectGenerateResult
+	157, // 209: nimi.runtime.v1.ExecuteScenarioResponse.output:type_name -> nimi.runtime.v1.ScenarioOutput
+	3,   // 210: nimi.runtime.v1.ExecuteScenarioResponse.finish_reason:type_name -> nimi.runtime.v1.FinishReason
+	246, // 211: nimi.runtime.v1.ExecuteScenarioResponse.usage:type_name -> nimi.runtime.v1.UsageStats
+	2,   // 212: nimi.runtime.v1.ExecuteScenarioResponse.route_decision:type_name -> nimi.runtime.v1.RoutePolicy
+	56,  // 213: nimi.runtime.v1.ExecuteScenarioResponse.ignored_extensions:type_name -> nimi.runtime.v1.IgnoredScenarioExtension
+	247, // 214: nimi.runtime.v1.ExecuteScenarioResponse.effective_input_identity:type_name -> nimi.runtime.v1.LoadoutEffectiveInputIdentity
+	48,  // 215: nimi.runtime.v1.LocalAppTextCandidateMessage.turn_items:type_name -> nimi.runtime.v1.TextTurnItem
+	39,  // 216: nimi.runtime.v1.LocalAppTextCandidateMessage.parts:type_name -> nimi.runtime.v1.ChatContentPart
+	159, // 217: nimi.runtime.v1.GenerateLocalAppTextCandidateRequest.messages:type_name -> nimi.runtime.v1.LocalAppTextCandidateMessage
+	3,   // 218: nimi.runtime.v1.GenerateLocalAppTextCandidateResponse.finish_reason:type_name -> nimi.runtime.v1.FinishReason
+	225, // 219: nimi.runtime.v1.LocalAppScenarioArtifact.speech_alignment:type_name -> nimi.runtime.v1.SpeechAlignment
+	62,  // 220: nimi.runtime.v1.ExecuteLocalAppScenarioRequest.text_embed:type_name -> nimi.runtime.v1.TextEmbedScenarioSpec
+	179, // 221: nimi.runtime.v1.ExecuteLocalAppScenarioRequest.text_generate:type_name -> nimi.runtime.v1.StreamLocalAppTextTurnRequest
+	106, // 222: nimi.runtime.v1.ExecuteLocalAppScenarioRequest.text_decide:type_name -> nimi.runtime.v1.TextDecideScenarioSpec
+	59,  // 223: nimi.runtime.v1.ExecuteLocalAppScenarioRequest.text_rerank:type_name -> nimi.runtime.v1.TextRerankScenarioSpec
+	134, // 224: nimi.runtime.v1.LocalAppTextEmbedOutput.vectors:type_name -> nimi.runtime.v1.EmbeddingVector
+	246, // 225: nimi.runtime.v1.LocalAppTextEmbedOutput.usage:type_name -> nimi.runtime.v1.UsageStats
+	47,  // 226: nimi.runtime.v1.LocalAppTextGenerateOutput.items:type_name -> nimi.runtime.v1.TextOutputItem
+	3,   // 227: nimi.runtime.v1.LocalAppTextGenerateOutput.finish_reason:type_name -> nimi.runtime.v1.FinishReason
+	246, // 228: nimi.runtime.v1.LocalAppTextGenerateOutput.usage:type_name -> nimi.runtime.v1.UsageStats
+	164, // 229: nimi.runtime.v1.ExecuteLocalAppScenarioResponse.text_embed:type_name -> nimi.runtime.v1.LocalAppTextEmbedOutput
+	165, // 230: nimi.runtime.v1.ExecuteLocalAppScenarioResponse.text_generate:type_name -> nimi.runtime.v1.LocalAppTextGenerateOutput
+	111, // 231: nimi.runtime.v1.ExecuteLocalAppScenarioResponse.text_decide:type_name -> nimi.runtime.v1.TextDecisionResult
+	61,  // 232: nimi.runtime.v1.ExecuteLocalAppScenarioResponse.text_rerank:type_name -> nimi.runtime.v1.TextRerankOutput
+	63,  // 233: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.image_generate:type_name -> nimi.runtime.v1.ImageGenerateScenarioSpec
+	64,  // 234: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.video_generate:type_name -> nimi.runtime.v1.VideoGenerateScenarioSpec
+	65,  // 235: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.speech_synthesize:type_name -> nimi.runtime.v1.SpeechSynthesizeScenarioSpec
+	66,  // 236: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.speech_transcribe:type_name -> nimi.runtime.v1.SpeechTranscribeScenarioSpec
+	67,  // 237: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.voice_create:type_name -> nimi.runtime.v1.VoiceCreateScenarioSpec
+	68,  // 238: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.music_generate:type_name -> nimi.runtime.v1.MusicGenerateScenarioSpec
+	78,  // 239: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.world_generate:type_name -> nimi.runtime.v1.WorldGenerateScenarioSpec
+	112, // 240: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.vision_locate:type_name -> nimi.runtime.v1.VisionLocateScenarioSpec
+	80,  // 241: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.image_face_swap:type_name -> nimi.runtime.v1.ImageFaceSwapScenarioSpec
+	94,  // 242: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.video_face_swap:type_name -> nimi.runtime.v1.VideoFaceSwapScenarioSpec
+	70,  // 243: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.audio_separate:type_name -> nimi.runtime.v1.AudioSeparateScenarioSpec
+	96,  // 244: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.text_annotate:type_name -> nimi.runtime.v1.TextAnnotateScenarioSpec
+	69,  // 245: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.music_transcribe:type_name -> nimi.runtime.v1.MusicTranscribeScenarioSpec
+	75,  // 246: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.audio_voice_convert:type_name -> nimi.runtime.v1.AudioVoiceConvertScenarioSpec
+	71,  // 247: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.audio_speaker_embed:type_name -> nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec
+	79,  // 248: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.image_upscale:type_name -> nimi.runtime.v1.MediaUpscaleScenarioSpec
+	79,  // 249: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.video_upscale:type_name -> nimi.runtime.v1.MediaUpscaleScenarioSpec
+	122, // 250: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.sound_effect_generate:type_name -> nimi.runtime.v1.SoundEffectGenerateScenarioSpec
+	123, // 251: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.document_layout:type_name -> nimi.runtime.v1.DocumentLayoutScenarioSpec
+	124, // 252: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.document_ocr:type_name -> nimi.runtime.v1.DocumentOcrScenarioSpec
+	113, // 253: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.vision_hand_landmarks:type_name -> nimi.runtime.v1.HandLandmarksScenarioSpec
+	117, // 254: nimi.runtime.v1.SubmitLocalAppScenarioJobRequest.image_normal_map:type_name -> nimi.runtime.v1.NormalMapScenarioSpec
+	0,   // 255: nimi.runtime.v1.LocalAppScenarioJob.scenario_type:type_name -> nimi.runtime.v1.ScenarioType
+	33,  // 256: nimi.runtime.v1.LocalAppScenarioJob.status:type_name -> nimi.runtime.v1.ScenarioJobStatus
+	244, // 257: nimi.runtime.v1.LocalAppScenarioJob.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	162, // 258: nimi.runtime.v1.LocalAppScenarioJob.artifacts:type_name -> nimi.runtime.v1.LocalAppScenarioArtifact
+	248, // 259: nimi.runtime.v1.LocalAppScenarioJob.created_at:type_name -> google.protobuf.Timestamp
+	248, // 260: nimi.runtime.v1.LocalAppScenarioJob.updated_at:type_name -> google.protobuf.Timestamp
+	35,  // 261: nimi.runtime.v1.LocalAppScenarioJob.interruption:type_name -> nimi.runtime.v1.ExecutionInterruption
+	95,  // 262: nimi.runtime.v1.LocalAppScenarioJob.video_face_swap_summary:type_name -> nimi.runtime.v1.VideoFaceSwapSummary
+	145, // 263: nimi.runtime.v1.LocalAppScenarioJob.transcription:type_name -> nimi.runtime.v1.SpeechTranscript
+	73,  // 264: nimi.runtime.v1.LocalAppScenarioJob.audio_separation:type_name -> nimi.runtime.v1.AudioSeparation
+	100, // 265: nimi.runtime.v1.LocalAppScenarioJob.text_annotation:type_name -> nimi.runtime.v1.TextAnnotationResult
+	248, // 266: nimi.runtime.v1.LocalAppScenarioJob.recovery_expires_at:type_name -> google.protobuf.Timestamp
+	149, // 267: nimi.runtime.v1.LocalAppScenarioJob.music_generation:type_name -> nimi.runtime.v1.MusicGeneration
+	151, // 268: nimi.runtime.v1.LocalAppScenarioJob.music_transcription:type_name -> nimi.runtime.v1.MusicTranscription
+	76,  // 269: nimi.runtime.v1.LocalAppScenarioJob.voice_conversion:type_name -> nimi.runtime.v1.VoiceConversion
+	31,  // 270: nimi.runtime.v1.LocalAppScenarioJob.submission_outcome:type_name -> nimi.runtime.v1.ScenarioJobSubmissionOutcome
+	32,  // 271: nimi.runtime.v1.LocalAppScenarioJob.stop_outcome:type_name -> nimi.runtime.v1.ScenarioJobStopOutcome
+	136, // 272: nimi.runtime.v1.LocalAppScenarioJob.speaker_embedding:type_name -> nimi.runtime.v1.AudioSpeakerEmbedResult
+	116, // 273: nimi.runtime.v1.LocalAppScenarioJob.hand_landmarks:type_name -> nimi.runtime.v1.HandLandmarksResult
+	249, // 274: nimi.runtime.v1.LocalAppScenarioJob.diagnostic:type_name -> nimi.runtime.v1.ExecutionDiagnostic
+	250, // 275: nimi.runtime.v1.LocalAppVoiceAsset.status:type_name -> nimi.runtime.v1.VoiceAssetStatus
+	248, // 276: nimi.runtime.v1.LocalAppVoiceAsset.created_at:type_name -> google.protobuf.Timestamp
+	248, // 277: nimi.runtime.v1.LocalAppVoiceAsset.updated_at:type_name -> google.protobuf.Timestamp
+	248, // 278: nimi.runtime.v1.LocalAppVoiceAsset.expires_at:type_name -> google.protobuf.Timestamp
+	251, // 279: nimi.runtime.v1.LocalAppVoiceAsset.creation_source:type_name -> nimi.runtime.v1.VoiceCreationSource
+	168, // 280: nimi.runtime.v1.SubmitLocalAppScenarioJobResponse.job:type_name -> nimi.runtime.v1.LocalAppScenarioJob
+	169, // 281: nimi.runtime.v1.LocalAppVoiceCreateJobResult.asset:type_name -> nimi.runtime.v1.LocalAppVoiceAsset
+	237, // 282: nimi.runtime.v1.LocalAppVoiceCreateJobResult.voice_reference:type_name -> nimi.runtime.v1.VoiceReference
+	168, // 283: nimi.runtime.v1.GetLocalAppScenarioJobResponse.job:type_name -> nimi.runtime.v1.LocalAppScenarioJob
+	205, // 284: nimi.runtime.v1.GetLocalAppScenarioJobResponse.observation_issue:type_name -> nimi.runtime.v1.ScenarioJobObservationIssue
+	121, // 285: nimi.runtime.v1.GetLocalAppScenarioJobResponse.vision_locate:type_name -> nimi.runtime.v1.VisionLocateResult
+	126, // 286: nimi.runtime.v1.GetLocalAppScenarioJobResponse.document_layout:type_name -> nimi.runtime.v1.DocumentLayoutResult
+	129, // 287: nimi.runtime.v1.GetLocalAppScenarioJobResponse.document_ocr:type_name -> nimi.runtime.v1.DocumentOcrResult
+	172, // 288: nimi.runtime.v1.GetLocalAppScenarioJobResponse.voice_create:type_name -> nimi.runtime.v1.LocalAppVoiceCreateJobResult
+	168, // 289: nimi.runtime.v1.CancelLocalAppScenarioJobResponse.job:type_name -> nimi.runtime.v1.LocalAppScenarioJob
+	34,  // 290: nimi.runtime.v1.LocalAppScenarioJobEvent.event_type:type_name -> nimi.runtime.v1.ScenarioJobEventType
+	248, // 291: nimi.runtime.v1.LocalAppScenarioJobEvent.timestamp:type_name -> google.protobuf.Timestamp
+	168, // 292: nimi.runtime.v1.LocalAppScenarioJobEvent.job:type_name -> nimi.runtime.v1.LocalAppScenarioJob
+	159, // 293: nimi.runtime.v1.StreamLocalAppTextTurnRequest.messages:type_name -> nimi.runtime.v1.LocalAppTextCandidateMessage
+	40,  // 294: nimi.runtime.v1.StreamLocalAppTextTurnRequest.tools:type_name -> nimi.runtime.v1.ToolSpec
+	235, // 295: nimi.runtime.v1.StreamLocalAppTextTurnRequest.tool_choice:type_name -> nimi.runtime.v1.ToolChoiceMode
+	41,  // 296: nimi.runtime.v1.StreamLocalAppTextTurnRequest.response_format:type_name -> nimi.runtime.v1.ResponseFormat
+	57,  // 297: nimi.runtime.v1.StreamLocalAppTextTurnRequest.reasoning:type_name -> nimi.runtime.v1.ReasoningConfig
+	178, // 298: nimi.runtime.v1.StreamLocalAppTextTurnRequest.configuration:type_name -> nimi.runtime.v1.AppTextConfigSelection
+	42,  // 299: nimi.runtime.v1.LocalAppTextTurnToolCall.tool_call:type_name -> nimi.runtime.v1.ToolCall
+	46,  // 300: nimi.runtime.v1.LocalAppTextTurnContinuity.carrier:type_name -> nimi.runtime.v1.ReasoningContinuityCarrier
+	184, // 301: nimi.runtime.v1.LocalAppTextTurnCompleted.configuration:type_name -> nimi.runtime.v1.AppTextConfigCapture
+	3,   // 302: nimi.runtime.v1.LocalAppTextTurnCompleted.finish_reason:type_name -> nimi.runtime.v1.FinishReason
+	246, // 303: nimi.runtime.v1.LocalAppTextTurnCompleted.usage:type_name -> nimi.runtime.v1.UsageStats
+	244, // 304: nimi.runtime.v1.LocalAppTextTurnFailed.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	35,  // 305: nimi.runtime.v1.LocalAppTextTurnFailed.interruption:type_name -> nimi.runtime.v1.ExecutionInterruption
+	249, // 306: nimi.runtime.v1.LocalAppTextTurnFailed.diagnostic:type_name -> nimi.runtime.v1.ExecutionDiagnostic
+	180, // 307: nimi.runtime.v1.StreamLocalAppTextTurnEvent.delta:type_name -> nimi.runtime.v1.LocalAppTextTurnDelta
+	185, // 308: nimi.runtime.v1.StreamLocalAppTextTurnEvent.completed:type_name -> nimi.runtime.v1.LocalAppTextTurnCompleted
+	186, // 309: nimi.runtime.v1.StreamLocalAppTextTurnEvent.failed:type_name -> nimi.runtime.v1.LocalAppTextTurnFailed
+	181, // 310: nimi.runtime.v1.StreamLocalAppTextTurnEvent.tool_call:type_name -> nimi.runtime.v1.LocalAppTextTurnToolCall
+	182, // 311: nimi.runtime.v1.StreamLocalAppTextTurnEvent.reasoning_continuity:type_name -> nimi.runtime.v1.LocalAppTextTurnContinuity
+	183, // 312: nimi.runtime.v1.StreamLocalAppTextTurnEvent.reasoning_summary:type_name -> nimi.runtime.v1.LocalAppTextTurnReasoningSummary
+	30,  // 313: nimi.runtime.v1.LocalAppCanonicalAudioPreparation.channel_mode:type_name -> nimi.runtime.v1.CanonicalChannelMode
+	190, // 314: nimi.runtime.v1.UploadLocalAppArtifactRequest.audio_preparation:type_name -> nimi.runtime.v1.LocalAppCanonicalAudioPreparation
+	191, // 315: nimi.runtime.v1.UploadLocalAppArtifactResponse.audio_info:type_name -> nimi.runtime.v1.LocalAppAudioInfo
+	248, // 316: nimi.runtime.v1.UploadLocalAppArtifactResponse.expires_at:type_name -> google.protobuf.Timestamp
+	169, // 317: nimi.runtime.v1.ListLocalAppVoiceAssetsResponse.assets:type_name -> nimi.runtime.v1.LocalAppVoiceAsset
+	54,  // 318: nimi.runtime.v1.StreamScenarioRequest.head:type_name -> nimi.runtime.v1.ScenarioRequestHead
+	0,   // 319: nimi.runtime.v1.StreamScenarioRequest.scenario_type:type_name -> nimi.runtime.v1.ScenarioType
+	1,   // 320: nimi.runtime.v1.StreamScenarioRequest.execution_mode:type_name -> nimi.runtime.v1.ExecutionMode
+	131, // 321: nimi.runtime.v1.StreamScenarioRequest.spec:type_name -> nimi.runtime.v1.ScenarioSpec
+	55,  // 322: nimi.runtime.v1.StreamScenarioRequest.extensions:type_name -> nimi.runtime.v1.ScenarioExtension
+	2,   // 323: nimi.runtime.v1.ScenarioStreamStarted.route_decision:type_name -> nimi.runtime.v1.RoutePolicy
+	252, // 324: nimi.runtime.v1.ScenarioStreamStarted.voice_output_mode:type_name -> nimi.runtime.v1.VoiceOutputMode
+	247, // 325: nimi.runtime.v1.ScenarioStreamStarted.effective_input_identity:type_name -> nimi.runtime.v1.LoadoutEffectiveInputIdentity
+	200, // 326: nimi.runtime.v1.ScenarioStreamDelta.artifact:type_name -> nimi.runtime.v1.ArtifactStreamDelta
+	52,  // 327: nimi.runtime.v1.ScenarioStreamDelta.source:type_name -> nimi.runtime.v1.TextSource
+	53,  // 328: nimi.runtime.v1.ScenarioStreamDelta.raw:type_name -> nimi.runtime.v1.RawChunk
+	51,  // 329: nimi.runtime.v1.ScenarioStreamDelta.text_output_item:type_name -> nimi.runtime.v1.TextOutputItemDelta
+	3,   // 330: nimi.runtime.v1.ScenarioStreamCompleted.finish_reason:type_name -> nimi.runtime.v1.FinishReason
+	246, // 331: nimi.runtime.v1.ScenarioStreamCompleted.usage:type_name -> nimi.runtime.v1.UsageStats
+	244, // 332: nimi.runtime.v1.ScenarioStreamFailed.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	35,  // 333: nimi.runtime.v1.ScenarioStreamFailed.interruption:type_name -> nimi.runtime.v1.ExecutionInterruption
+	249, // 334: nimi.runtime.v1.ScenarioStreamFailed.diagnostic:type_name -> nimi.runtime.v1.ExecutionDiagnostic
+	9,   // 335: nimi.runtime.v1.StreamScenarioEvent.event_type:type_name -> nimi.runtime.v1.StreamEventType
+	248, // 336: nimi.runtime.v1.StreamScenarioEvent.timestamp:type_name -> google.protobuf.Timestamp
+	199, // 337: nimi.runtime.v1.StreamScenarioEvent.started:type_name -> nimi.runtime.v1.ScenarioStreamStarted
+	201, // 338: nimi.runtime.v1.StreamScenarioEvent.delta:type_name -> nimi.runtime.v1.ScenarioStreamDelta
+	246, // 339: nimi.runtime.v1.StreamScenarioEvent.usage:type_name -> nimi.runtime.v1.UsageStats
+	202, // 340: nimi.runtime.v1.StreamScenarioEvent.completed:type_name -> nimi.runtime.v1.ScenarioStreamCompleted
+	203, // 341: nimi.runtime.v1.StreamScenarioEvent.failed:type_name -> nimi.runtime.v1.ScenarioStreamFailed
+	244, // 342: nimi.runtime.v1.ScenarioJobObservationIssue.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	248, // 343: nimi.runtime.v1.ScenarioJobObservationIssue.observed_at:type_name -> google.protobuf.Timestamp
+	225, // 344: nimi.runtime.v1.ScenarioArtifact.speech_alignment:type_name -> nimi.runtime.v1.SpeechAlignment
+	232, // 345: nimi.runtime.v1.ScenarioArtifact.metadata:type_name -> google.protobuf.Struct
+	54,  // 346: nimi.runtime.v1.ScenarioJob.head:type_name -> nimi.runtime.v1.ScenarioRequestHead
+	0,   // 347: nimi.runtime.v1.ScenarioJob.scenario_type:type_name -> nimi.runtime.v1.ScenarioType
+	1,   // 348: nimi.runtime.v1.ScenarioJob.execution_mode:type_name -> nimi.runtime.v1.ExecutionMode
+	2,   // 349: nimi.runtime.v1.ScenarioJob.route_decision:type_name -> nimi.runtime.v1.RoutePolicy
+	33,  // 350: nimi.runtime.v1.ScenarioJob.status:type_name -> nimi.runtime.v1.ScenarioJobStatus
+	244, // 351: nimi.runtime.v1.ScenarioJob.reason_code:type_name -> nimi.runtime.v1.ReasonCode
+	248, // 352: nimi.runtime.v1.ScenarioJob.created_at:type_name -> google.protobuf.Timestamp
+	248, // 353: nimi.runtime.v1.ScenarioJob.updated_at:type_name -> google.protobuf.Timestamp
+	248, // 354: nimi.runtime.v1.ScenarioJob.next_poll_at:type_name -> google.protobuf.Timestamp
+	206, // 355: nimi.runtime.v1.ScenarioJob.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	246, // 356: nimi.runtime.v1.ScenarioJob.usage:type_name -> nimi.runtime.v1.UsageStats
+	56,  // 357: nimi.runtime.v1.ScenarioJob.ignored_extensions:type_name -> nimi.runtime.v1.IgnoredScenarioExtension
+	247, // 358: nimi.runtime.v1.ScenarioJob.effective_input_identity:type_name -> nimi.runtime.v1.LoadoutEffectiveInputIdentity
+	35,  // 359: nimi.runtime.v1.ScenarioJob.interruption:type_name -> nimi.runtime.v1.ExecutionInterruption
+	95,  // 360: nimi.runtime.v1.ScenarioJob.video_face_swap_summary:type_name -> nimi.runtime.v1.VideoFaceSwapSummary
+	145, // 361: nimi.runtime.v1.ScenarioJob.transcription:type_name -> nimi.runtime.v1.SpeechTranscript
+	73,  // 362: nimi.runtime.v1.ScenarioJob.audio_separation:type_name -> nimi.runtime.v1.AudioSeparation
+	100, // 363: nimi.runtime.v1.ScenarioJob.text_annotation:type_name -> nimi.runtime.v1.TextAnnotationResult
+	248, // 364: nimi.runtime.v1.ScenarioJob.recovery_expires_at:type_name -> google.protobuf.Timestamp
+	149, // 365: nimi.runtime.v1.ScenarioJob.music_generation:type_name -> nimi.runtime.v1.MusicGeneration
+	151, // 366: nimi.runtime.v1.ScenarioJob.music_transcription:type_name -> nimi.runtime.v1.MusicTranscription
+	76,  // 367: nimi.runtime.v1.ScenarioJob.voice_conversion:type_name -> nimi.runtime.v1.VoiceConversion
+	31,  // 368: nimi.runtime.v1.ScenarioJob.submission_outcome:type_name -> nimi.runtime.v1.ScenarioJobSubmissionOutcome
+	32,  // 369: nimi.runtime.v1.ScenarioJob.stop_outcome:type_name -> nimi.runtime.v1.ScenarioJobStopOutcome
+	136, // 370: nimi.runtime.v1.ScenarioJob.speaker_embedding:type_name -> nimi.runtime.v1.AudioSpeakerEmbedResult
+	116, // 371: nimi.runtime.v1.ScenarioJob.hand_landmarks:type_name -> nimi.runtime.v1.HandLandmarksResult
+	249, // 372: nimi.runtime.v1.ScenarioJob.diagnostic:type_name -> nimi.runtime.v1.ExecutionDiagnostic
+	253, // 373: nimi.runtime.v1.ScenarioJob.input_cleanup:type_name -> nimi.runtime.v1.InputCleanupDisposition
+	54,  // 374: nimi.runtime.v1.SubmitScenarioJobRequest.head:type_name -> nimi.runtime.v1.ScenarioRequestHead
+	0,   // 375: nimi.runtime.v1.SubmitScenarioJobRequest.scenario_type:type_name -> nimi.runtime.v1.ScenarioType
+	1,   // 376: nimi.runtime.v1.SubmitScenarioJobRequest.execution_mode:type_name -> nimi.runtime.v1.ExecutionMode
+	131, // 377: nimi.runtime.v1.SubmitScenarioJobRequest.spec:type_name -> nimi.runtime.v1.ScenarioSpec
+	231, // 378: nimi.runtime.v1.SubmitScenarioJobRequest.labels:type_name -> nimi.runtime.v1.SubmitScenarioJobRequest.LabelsEntry
+	55,  // 379: nimi.runtime.v1.SubmitScenarioJobRequest.extensions:type_name -> nimi.runtime.v1.ScenarioExtension
+	207, // 380: nimi.runtime.v1.SubmitScenarioJobResponse.job:type_name -> nimi.runtime.v1.ScenarioJob
+	254, // 381: nimi.runtime.v1.VoiceCreateJobResult.asset:type_name -> nimi.runtime.v1.VoiceAsset
+	237, // 382: nimi.runtime.v1.VoiceCreateJobResult.voice_reference:type_name -> nimi.runtime.v1.VoiceReference
+	207, // 383: nimi.runtime.v1.GetScenarioJobResponse.job:type_name -> nimi.runtime.v1.ScenarioJob
+	205, // 384: nimi.runtime.v1.GetScenarioJobResponse.observation_issue:type_name -> nimi.runtime.v1.ScenarioJobObservationIssue
+	121, // 385: nimi.runtime.v1.GetScenarioJobResponse.vision_locate:type_name -> nimi.runtime.v1.VisionLocateResult
+	126, // 386: nimi.runtime.v1.GetScenarioJobResponse.document_layout:type_name -> nimi.runtime.v1.DocumentLayoutResult
+	129, // 387: nimi.runtime.v1.GetScenarioJobResponse.document_ocr:type_name -> nimi.runtime.v1.DocumentOcrResult
+	211, // 388: nimi.runtime.v1.GetScenarioJobResponse.voice_create:type_name -> nimi.runtime.v1.VoiceCreateJobResult
+	207, // 389: nimi.runtime.v1.CancelScenarioJobResponse.job:type_name -> nimi.runtime.v1.ScenarioJob
+	34,  // 390: nimi.runtime.v1.ScenarioJobEvent.event_type:type_name -> nimi.runtime.v1.ScenarioJobEventType
+	248, // 391: nimi.runtime.v1.ScenarioJobEvent.timestamp:type_name -> google.protobuf.Timestamp
+	207, // 392: nimi.runtime.v1.ScenarioJobEvent.job:type_name -> nimi.runtime.v1.ScenarioJob
+	206, // 393: nimi.runtime.v1.GetScenarioArtifactsResponse.artifacts:type_name -> nimi.runtime.v1.ScenarioArtifact
+	157, // 394: nimi.runtime.v1.GetScenarioArtifactsResponse.output:type_name -> nimi.runtime.v1.ScenarioOutput
+	0,   // 395: nimi.runtime.v1.ScenarioProfile.scenario_type:type_name -> nimi.runtime.v1.ScenarioType
+	1,   // 396: nimi.runtime.v1.ScenarioProfile.supported_execution_modes:type_name -> nimi.runtime.v1.ExecutionMode
+	219, // 397: nimi.runtime.v1.ListScenarioProfilesResponse.profiles:type_name -> nimi.runtime.v1.ScenarioProfile
+	12,  // 398: nimi.runtime.v1.SpeechAlignment.unit:type_name -> nimi.runtime.v1.SpeechAlignmentUnit
+	224, // 399: nimi.runtime.v1.SpeechAlignment.tokens:type_name -> nimi.runtime.v1.SpeechAlignmentToken
+	226, // 400: nimi.runtime.v1.UploadArtifactRequest.metadata:type_name -> nimi.runtime.v1.UploadArtifactMetadata
+	227, // 401: nimi.runtime.v1.UploadArtifactRequest.chunk:type_name -> nimi.runtime.v1.UploadArtifactChunk
+	206, // 402: nimi.runtime.v1.UploadArtifactResponse.artifact:type_name -> nimi.runtime.v1.ScenarioArtifact
+	82,  // 403: nimi.runtime.v1.RuntimeAiVideoSessionService.OpenVideoSession:input_type -> nimi.runtime.v1.OpenVideoSessionRequest
+	84,  // 404: nimi.runtime.v1.RuntimeAiVideoSessionService.SubmitVideoSessionFrame:input_type -> nimi.runtime.v1.SubmitVideoSessionFrameRequest
+	86,  // 405: nimi.runtime.v1.RuntimeAiVideoSessionService.ReadVideoSessionResult:input_type -> nimi.runtime.v1.ReadVideoSessionResultRequest
+	92,  // 406: nimi.runtime.v1.RuntimeAiVideoSessionService.CloseVideoSession:input_type -> nimi.runtime.v1.CloseVideoSessionRequest
+	255, // 407: nimi.runtime.v1.RuntimeAiService.ListDesktopConnectorReferences:input_type -> nimi.runtime.v1.ListDesktopConnectorReferencesRequest
+	256, // 408: nimi.runtime.v1.RuntimeAiService.GetAppAIConfig:input_type -> nimi.runtime.v1.GetAppAIConfigRequest
+	257, // 409: nimi.runtime.v1.RuntimeAiService.OverwriteAppAIConfig:input_type -> nimi.runtime.v1.OverwriteAppAIConfigRequest
+	258, // 410: nimi.runtime.v1.RuntimeAiService.ListAppAIConfigOptions:input_type -> nimi.runtime.v1.ListAppAIConfigOptionsRequest
+	160, // 411: nimi.runtime.v1.RuntimeAiService.GenerateLocalAppTextCandidate:input_type -> nimi.runtime.v1.GenerateLocalAppTextCandidateRequest
+	163, // 412: nimi.runtime.v1.RuntimeAiService.ExecuteLocalAppScenario:input_type -> nimi.runtime.v1.ExecuteLocalAppScenarioRequest
+	167, // 413: nimi.runtime.v1.RuntimeAiService.SubmitLocalAppScenarioJob:input_type -> nimi.runtime.v1.SubmitLocalAppScenarioJobRequest
+	171, // 414: nimi.runtime.v1.RuntimeAiService.GetLocalAppScenarioJob:input_type -> nimi.runtime.v1.GetLocalAppScenarioJobRequest
+	174, // 415: nimi.runtime.v1.RuntimeAiService.CancelLocalAppScenarioJob:input_type -> nimi.runtime.v1.CancelLocalAppScenarioJobRequest
+	176, // 416: nimi.runtime.v1.RuntimeAiService.SubscribeLocalAppScenarioJobEvents:input_type -> nimi.runtime.v1.SubscribeLocalAppScenarioJobEventsRequest
+	179, // 417: nimi.runtime.v1.RuntimeAiService.StreamLocalAppTextTurn:input_type -> nimi.runtime.v1.StreamLocalAppTextTurnRequest
+	188, // 418: nimi.runtime.v1.RuntimeAiService.ReadLocalAppArtifact:input_type -> nimi.runtime.v1.ReadLocalAppArtifactRequest
+	192, // 419: nimi.runtime.v1.RuntimeAiService.UploadLocalAppArtifact:input_type -> nimi.runtime.v1.UploadLocalAppArtifactRequest
+	194, // 420: nimi.runtime.v1.RuntimeAiService.ListLocalAppVoiceAssets:input_type -> nimi.runtime.v1.ListLocalAppVoiceAssetsRequest
+	196, // 421: nimi.runtime.v1.RuntimeAiService.DeleteLocalAppVoiceAsset:input_type -> nimi.runtime.v1.DeleteLocalAppVoiceAssetRequest
+	132, // 422: nimi.runtime.v1.RuntimeAiService.ExecuteScenario:input_type -> nimi.runtime.v1.ExecuteScenarioRequest
+	198, // 423: nimi.runtime.v1.RuntimeAiService.StreamScenario:input_type -> nimi.runtime.v1.StreamScenarioRequest
+	208, // 424: nimi.runtime.v1.RuntimeAiService.SubmitScenarioJob:input_type -> nimi.runtime.v1.SubmitScenarioJobRequest
+	210, // 425: nimi.runtime.v1.RuntimeAiService.GetScenarioJob:input_type -> nimi.runtime.v1.GetScenarioJobRequest
+	213, // 426: nimi.runtime.v1.RuntimeAiService.CancelScenarioJob:input_type -> nimi.runtime.v1.CancelScenarioJobRequest
+	216, // 427: nimi.runtime.v1.RuntimeAiService.SubscribeScenarioJobEvents:input_type -> nimi.runtime.v1.SubscribeScenarioJobEventsRequest
+	217, // 428: nimi.runtime.v1.RuntimeAiService.GetScenarioArtifacts:input_type -> nimi.runtime.v1.GetScenarioArtifactsRequest
+	220, // 429: nimi.runtime.v1.RuntimeAiService.ListScenarioProfiles:input_type -> nimi.runtime.v1.ListScenarioProfilesRequest
+	259, // 430: nimi.runtime.v1.RuntimeAiService.GetVoiceAsset:input_type -> nimi.runtime.v1.GetVoiceAssetRequest
+	260, // 431: nimi.runtime.v1.RuntimeAiService.ListVoiceAssets:input_type -> nimi.runtime.v1.ListVoiceAssetsRequest
+	261, // 432: nimi.runtime.v1.RuntimeAiService.DeleteVoiceAsset:input_type -> nimi.runtime.v1.DeleteVoiceAssetRequest
+	262, // 433: nimi.runtime.v1.RuntimeAiService.ListPresetVoices:input_type -> nimi.runtime.v1.ListPresetVoicesRequest
+	228, // 434: nimi.runtime.v1.RuntimeAiService.UploadArtifact:input_type -> nimi.runtime.v1.UploadArtifactRequest
+	263, // 435: nimi.runtime.v1.RuntimeAiService.PeekScheduling:input_type -> nimi.runtime.v1.PeekSchedulingRequest
+	83,  // 436: nimi.runtime.v1.RuntimeAiVideoSessionService.OpenVideoSession:output_type -> nimi.runtime.v1.OpenVideoSessionResponse
+	85,  // 437: nimi.runtime.v1.RuntimeAiVideoSessionService.SubmitVideoSessionFrame:output_type -> nimi.runtime.v1.SubmitVideoSessionFrameResponse
+	91,  // 438: nimi.runtime.v1.RuntimeAiVideoSessionService.ReadVideoSessionResult:output_type -> nimi.runtime.v1.ReadVideoSessionResultResponse
+	93,  // 439: nimi.runtime.v1.RuntimeAiVideoSessionService.CloseVideoSession:output_type -> nimi.runtime.v1.CloseVideoSessionResponse
+	264, // 440: nimi.runtime.v1.RuntimeAiService.ListDesktopConnectorReferences:output_type -> nimi.runtime.v1.ListDesktopConnectorReferencesResponse
+	265, // 441: nimi.runtime.v1.RuntimeAiService.GetAppAIConfig:output_type -> nimi.runtime.v1.GetAppAIConfigResponse
+	266, // 442: nimi.runtime.v1.RuntimeAiService.OverwriteAppAIConfig:output_type -> nimi.runtime.v1.OverwriteAppAIConfigResponse
+	267, // 443: nimi.runtime.v1.RuntimeAiService.ListAppAIConfigOptions:output_type -> nimi.runtime.v1.ListAppAIConfigOptionsResponse
+	161, // 444: nimi.runtime.v1.RuntimeAiService.GenerateLocalAppTextCandidate:output_type -> nimi.runtime.v1.GenerateLocalAppTextCandidateResponse
+	166, // 445: nimi.runtime.v1.RuntimeAiService.ExecuteLocalAppScenario:output_type -> nimi.runtime.v1.ExecuteLocalAppScenarioResponse
+	170, // 446: nimi.runtime.v1.RuntimeAiService.SubmitLocalAppScenarioJob:output_type -> nimi.runtime.v1.SubmitLocalAppScenarioJobResponse
+	173, // 447: nimi.runtime.v1.RuntimeAiService.GetLocalAppScenarioJob:output_type -> nimi.runtime.v1.GetLocalAppScenarioJobResponse
+	175, // 448: nimi.runtime.v1.RuntimeAiService.CancelLocalAppScenarioJob:output_type -> nimi.runtime.v1.CancelLocalAppScenarioJobResponse
+	177, // 449: nimi.runtime.v1.RuntimeAiService.SubscribeLocalAppScenarioJobEvents:output_type -> nimi.runtime.v1.LocalAppScenarioJobEvent
+	187, // 450: nimi.runtime.v1.RuntimeAiService.StreamLocalAppTextTurn:output_type -> nimi.runtime.v1.StreamLocalAppTextTurnEvent
+	189, // 451: nimi.runtime.v1.RuntimeAiService.ReadLocalAppArtifact:output_type -> nimi.runtime.v1.ReadLocalAppArtifactResponse
+	193, // 452: nimi.runtime.v1.RuntimeAiService.UploadLocalAppArtifact:output_type -> nimi.runtime.v1.UploadLocalAppArtifactResponse
+	195, // 453: nimi.runtime.v1.RuntimeAiService.ListLocalAppVoiceAssets:output_type -> nimi.runtime.v1.ListLocalAppVoiceAssetsResponse
+	197, // 454: nimi.runtime.v1.RuntimeAiService.DeleteLocalAppVoiceAsset:output_type -> nimi.runtime.v1.DeleteLocalAppVoiceAssetResponse
+	158, // 455: nimi.runtime.v1.RuntimeAiService.ExecuteScenario:output_type -> nimi.runtime.v1.ExecuteScenarioResponse
+	204, // 456: nimi.runtime.v1.RuntimeAiService.StreamScenario:output_type -> nimi.runtime.v1.StreamScenarioEvent
+	209, // 457: nimi.runtime.v1.RuntimeAiService.SubmitScenarioJob:output_type -> nimi.runtime.v1.SubmitScenarioJobResponse
+	212, // 458: nimi.runtime.v1.RuntimeAiService.GetScenarioJob:output_type -> nimi.runtime.v1.GetScenarioJobResponse
+	214, // 459: nimi.runtime.v1.RuntimeAiService.CancelScenarioJob:output_type -> nimi.runtime.v1.CancelScenarioJobResponse
+	215, // 460: nimi.runtime.v1.RuntimeAiService.SubscribeScenarioJobEvents:output_type -> nimi.runtime.v1.ScenarioJobEvent
+	218, // 461: nimi.runtime.v1.RuntimeAiService.GetScenarioArtifacts:output_type -> nimi.runtime.v1.GetScenarioArtifactsResponse
+	221, // 462: nimi.runtime.v1.RuntimeAiService.ListScenarioProfiles:output_type -> nimi.runtime.v1.ListScenarioProfilesResponse
+	268, // 463: nimi.runtime.v1.RuntimeAiService.GetVoiceAsset:output_type -> nimi.runtime.v1.GetVoiceAssetResponse
+	269, // 464: nimi.runtime.v1.RuntimeAiService.ListVoiceAssets:output_type -> nimi.runtime.v1.ListVoiceAssetsResponse
+	270, // 465: nimi.runtime.v1.RuntimeAiService.DeleteVoiceAsset:output_type -> nimi.runtime.v1.DeleteVoiceAssetResponse
+	271, // 466: nimi.runtime.v1.RuntimeAiService.ListPresetVoices:output_type -> nimi.runtime.v1.ListPresetVoicesResponse
+	229, // 467: nimi.runtime.v1.RuntimeAiService.UploadArtifact:output_type -> nimi.runtime.v1.UploadArtifactResponse
+	272, // 468: nimi.runtime.v1.RuntimeAiService.PeekScheduling:output_type -> nimi.runtime.v1.PeekSchedulingResponse
+	436, // [436:469] is the sub-list for method output_type
+	403, // [403:436] is the sub-list for method input_type
+	403, // [403:403] is the sub-list for extension type_name
+	403, // [403:403] is the sub-list for extension extendee
+	0,   // [0:403] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_ai_proto_init() }
@@ -22354,7 +19345,6 @@ func file_runtime_v1_ai_proto_init() {
 		(*ChatContentPart_VideoUrl)(nil),
 		(*ChatContentPart_AudioUrl)(nil),
 		(*ChatContentPart_ArtifactRef)(nil),
-		(*ChatContentPart_PdfDocument)(nil),
 	}
 	file_runtime_v1_ai_proto_msgTypes[12].OneofWrappers = []any{
 		(*TextOutputItem_Text)(nil),
@@ -22379,59 +19369,47 @@ func file_runtime_v1_ai_proto_init() {
 	file_runtime_v1_ai_proto_msgTypes[23].OneofWrappers = []any{}
 	file_runtime_v1_ai_proto_msgTypes[27].OneofWrappers = []any{}
 	file_runtime_v1_ai_proto_msgTypes[28].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[29].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[30].OneofWrappers = []any{}
 	file_runtime_v1_ai_proto_msgTypes[31].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[34].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[35].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[32].OneofWrappers = []any{
 		(*VoiceCreateScenarioSpec_ReferenceAudio)(nil),
 		(*VoiceCreateScenarioSpec_TextDescription)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[39].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[46].OneofWrappers = []any{
-		(*VoiceConvertTargetVoice_ReferenceAudio)(nil),
+	file_runtime_v1_ai_proto_msgTypes[33].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[39].OneofWrappers = []any{
 		(*VoiceConvertTargetVoice_PresetVoiceId)(nil),
 		(*VoiceConvertTargetVoice_VoiceAssetId)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[47].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[50].OneofWrappers = []any{
-		(*WorldGenerateAssetSource_Uri)(nil),
-		(*WorldGenerateAssetSource_MediaAssetId)(nil),
-		(*WorldGenerateAssetSource_ArtifactId)(nil),
-	}
-	file_runtime_v1_ai_proto_msgTypes[56].OneofWrappers = []any{
-		(*WorldGenerateScenarioSpec_ImagePrompt)(nil),
-		(*WorldGenerateScenarioSpec_MultiImagePrompt)(nil),
-		(*WorldGenerateScenarioSpec_VideoPrompt)(nil),
-	}
-	file_runtime_v1_ai_proto_msgTypes[57].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[68].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[40].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[44].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[55].OneofWrappers = []any{
 		(*AiVideoSessionResult_Transformed)(nil),
 		(*AiVideoSessionResult_NoTargetFace)(nil),
 		(*AiVideoSessionResult_InputDropped)(nil),
 		(*AiVideoSessionResult_InputRejected)(nil),
 		(*AiVideoSessionResult_SessionTerminal)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[79].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[66].OneofWrappers = []any{
 		(*TextDecisionContent_Text)(nil),
 		(*TextDecisionContent_Json)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[83].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[70].OneofWrappers = []any{
 		(*TextDecisionQuestion_Choice)(nil),
 		(*TextDecisionQuestion_Boolean)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[88].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[75].OneofWrappers = []any{
 		(*TextDecisionAnswer_Choice)(nil),
 		(*TextDecisionAnswer_Boolean)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[95].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[98].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[82].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[85].OneofWrappers = []any{
 		(*VisionLocation_Box)(nil),
 		(*VisionLocation_Point)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[100].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[103].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[106].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[109].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[87].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[90].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[93].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[96].OneofWrappers = []any{
 		(*ScenarioSpec_TextGenerate)(nil),
 		(*ScenarioSpec_TextEmbed)(nil),
 		(*ScenarioSpec_ImageGenerate)(nil),
@@ -22459,8 +19437,8 @@ func file_runtime_v1_ai_proto_init() {
 		(*ScenarioSpec_VisionHandLandmarks)(nil),
 		(*ScenarioSpec_ImageNormalMap)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[127].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[135].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[114].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[122].OneofWrappers = []any{
 		(*ScenarioOutput_TextGenerate)(nil),
 		(*ScenarioOutput_TextEmbed)(nil),
 		(*ScenarioOutput_ImageGenerate)(nil),
@@ -22482,31 +19460,21 @@ func file_runtime_v1_ai_proto_init() {
 		(*ScenarioOutput_TextRerank)(nil),
 		(*ScenarioOutput_SoundEffectGenerate)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[138].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[140].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[141].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[142].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[143].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[125].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[127].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[128].OneofWrappers = []any{
 		(*ExecuteLocalAppScenarioRequest_TextEmbed)(nil),
 		(*ExecuteLocalAppScenarioRequest_TextGenerate)(nil),
 		(*ExecuteLocalAppScenarioRequest_TextDecide)(nil),
 		(*ExecuteLocalAppScenarioRequest_TextRerank)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[146].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[131].OneofWrappers = []any{
 		(*ExecuteLocalAppScenarioResponse_TextEmbed)(nil),
 		(*ExecuteLocalAppScenarioResponse_TextGenerate)(nil),
 		(*ExecuteLocalAppScenarioResponse_TextDecide)(nil),
 		(*ExecuteLocalAppScenarioResponse_TextRerank)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[147].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[149].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[150].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[151].OneofWrappers = []any{
-		(*LocalAppVoiceCreateJobSpec_ReferenceAudio)(nil),
-		(*LocalAppVoiceCreateJobSpec_TextDescription)(nil),
-	}
-	file_runtime_v1_ai_proto_msgTypes[152].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[154].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[132].OneofWrappers = []any{
 		(*SubmitLocalAppScenarioJobRequest_ImageGenerate)(nil),
 		(*SubmitLocalAppScenarioJobRequest_VideoGenerate)(nil),
 		(*SubmitLocalAppScenarioJobRequest_SpeechSynthesize)(nil),
@@ -22525,15 +19493,20 @@ func file_runtime_v1_ai_proto_init() {
 		(*SubmitLocalAppScenarioJobRequest_ImageUpscale)(nil),
 		(*SubmitLocalAppScenarioJobRequest_VideoUpscale)(nil),
 		(*SubmitLocalAppScenarioJobRequest_SoundEffectGenerate)(nil),
-		(*SubmitLocalAppScenarioJobRequest_LocalSpeechTranscribe)(nil),
 		(*SubmitLocalAppScenarioJobRequest_DocumentLayout)(nil),
 		(*SubmitLocalAppScenarioJobRequest_DocumentOcr)(nil),
 		(*SubmitLocalAppScenarioJobRequest_VisionHandLandmarks)(nil),
 		(*SubmitLocalAppScenarioJobRequest_ImageNormalMap)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[165].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[170].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[173].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[138].OneofWrappers = []any{
+		(*GetLocalAppScenarioJobResponse_VisionLocate)(nil),
+		(*GetLocalAppScenarioJobResponse_DocumentLayout)(nil),
+		(*GetLocalAppScenarioJobResponse_DocumentOcr)(nil),
+		(*GetLocalAppScenarioJobResponse_VoiceCreate)(nil),
+	}
+	file_runtime_v1_ai_proto_msgTypes[144].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[149].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[152].OneofWrappers = []any{
 		(*StreamLocalAppTextTurnEvent_Delta)(nil),
 		(*StreamLocalAppTextTurnEvent_Completed)(nil),
 		(*StreamLocalAppTextTurnEvent_Failed)(nil),
@@ -22541,27 +19514,28 @@ func file_runtime_v1_ai_proto_init() {
 		(*StreamLocalAppTextTurnEvent_ReasoningContinuity)(nil),
 		(*StreamLocalAppTextTurnEvent_ReasoningSummary)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[187].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[166].OneofWrappers = []any{
 		(*ScenarioStreamDelta_Artifact)(nil),
 		(*ScenarioStreamDelta_Source)(nil),
 		(*ScenarioStreamDelta_Raw)(nil),
 		(*ScenarioStreamDelta_TextOutputItem)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[190].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[169].OneofWrappers = []any{
 		(*StreamScenarioEvent_Started)(nil),
 		(*StreamScenarioEvent_Delta)(nil),
 		(*StreamScenarioEvent_Usage)(nil),
 		(*StreamScenarioEvent_Completed)(nil),
 		(*StreamScenarioEvent_Failed)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[192].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[212].OneofWrappers = []any{}
-	file_runtime_v1_ai_proto_msgTypes[215].OneofWrappers = []any{
-		(*SpeechTranscriptionAudioSource_AudioBytes)(nil),
-		(*SpeechTranscriptionAudioSource_AudioUri)(nil),
-		(*SpeechTranscriptionAudioSource_AudioChunks)(nil),
+	file_runtime_v1_ai_proto_msgTypes[171].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[177].OneofWrappers = []any{
+		(*GetScenarioJobResponse_VisionLocate)(nil),
+		(*GetScenarioJobResponse_DocumentLayout)(nil),
+		(*GetScenarioJobResponse_DocumentOcr)(nil),
+		(*GetScenarioJobResponse_VoiceCreate)(nil),
 	}
-	file_runtime_v1_ai_proto_msgTypes[220].OneofWrappers = []any{
+	file_runtime_v1_ai_proto_msgTypes[187].OneofWrappers = []any{}
+	file_runtime_v1_ai_proto_msgTypes[193].OneofWrappers = []any{
 		(*UploadArtifactRequest_Metadata)(nil),
 		(*UploadArtifactRequest_Chunk)(nil),
 	}
@@ -22570,8 +19544,8 @@ func file_runtime_v1_ai_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_ai_proto_rawDesc), len(file_runtime_v1_ai_proto_rawDesc)),
-			NumEnums:      44,
-			NumMessages:   224,
+			NumEnums:      35,
+			NumMessages:   197,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

@@ -14,10 +14,21 @@ import { MessageType } from "@protobuf-ts/runtime";
 import { Timestamp } from "../../google/protobuf/timestamp";
 import { ExternalExecutorLocality } from "./external_executor";
 import { ExternalExecutorAdapterKind } from "./external_executor";
+import { VerificationState } from "./common";
+import { MusicTranscriptionFormat } from "./common";
+import { MusicTranscriptionPart } from "./common";
+import { MusicScoreConditioning } from "./common";
+import { MusicScoreFormat } from "./common";
+import { CapabilityFieldMode } from "./common";
+import { VoiceReferenceKind } from "./common";
+import { ImageControlType } from "./common";
+import { MediaCarrierMode } from "./common";
+import { MediaKind } from "./common";
+import { MediaInputRole } from "./common";
 import { LocalRecommendationApplicability } from "./local_runtime_recommendation";
 import { ModelAssetMarketCandidate } from "./local_runtime_recommendation";
-import { ReasonCode } from "./common";
 import { Struct } from "../../google/protobuf/struct";
+import { ReasonCode } from "./common";
 import { TextBehaviorKind } from "./common";
 import { ToolChoiceMode } from "./common";
 import { ToolSpecKind } from "./common";
@@ -123,81 +134,6 @@ export interface TextBehaviorCapabilityProjection {
     configuredToolUse?: ToolUseCapabilityProjection;
 }
 /**
- * @generated from protobuf message nimi.runtime.v1.LocalCapabilityRequirement
- */
-export interface LocalCapabilityRequirement {
-    /**
-     * @generated from protobuf field: string requirement_id = 1
-     */
-    requirementId: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.LocalCapabilityRequirementRole role = 2
-     */
-    role: LocalCapabilityRequirementRole;
-    /**
-     * @generated from protobuf field: string resource_kind = 3
-     */
-    resourceKind: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.LocalCapabilityRequirementPolicy policy = 4
-     */
-    policy: LocalCapabilityRequirementPolicy;
-    /**
-     * @generated from protobuf field: string preferred_verified_content_id = 5
-     */
-    preferredVerifiedContentId: string;
-    /**
-     * @generated from protobuf field: google.protobuf.Struct compatibility_constraints = 6
-     */
-    compatibilityConstraints?: Struct;
-    /**
-     * Zero denotes an unordered or singleton role occurrence. Positive values
-     * are one-based and carry only an order explicitly declared by the Driver.
-     *
-     * @generated from protobuf field: uint32 occurrence_ordinal = 7
-     */
-    occurrenceOrdinal: number;
-    /**
-     * @generated from protobuf field: string display_label = 8
-     */
-    displayLabel: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.LocalCapabilityRequirementPresence presence = 9
-     */
-    presence: LocalCapabilityRequirementPresence;
-    /**
-     * Non-empty exactly when presence is OPTIONAL_CONDITIONAL.
-     *
-     * @generated from protobuf field: repeated string conditional_features = 10
-     */
-    conditionalFeatures: string[];
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.ModelAssetExactBinding
- */
-export interface ModelAssetExactBinding {
-    /**
-     * @generated from protobuf field: string requirement_id = 1
-     */
-    requirementId: string;
-    /**
-     * @generated from protobuf field: string model_asset_id = 2
-     */
-    modelAssetId: string;
-    /**
-     * For a single-file occurrence these identify the verified entry bytes. For
-     * an explicitly sharded bundle they identify the canonical SHA-256 over its
-     * ordered bundle entry digests.
-     *
-     * @generated from protobuf field: string verified_content_id = 3
-     */
-    verifiedContentId: string;
-    /**
-     * @generated from protobuf field: string entry_sha256 = 4
-     */
-    entrySha256: string;
-}
-/**
  * @generated from protobuf message nimi.runtime.v1.LoadoutModelAxis
  */
 export interface LoadoutModelAxis {
@@ -288,41 +224,41 @@ export interface Loadout {
      */
     recipeCustody: LoadoutRecipeCustodyReference[];
     /**
-     * @generated from protobuf field: nimi.runtime.v1.LoadoutValidationState validation_state = 10
+     * @generated from protobuf field: nimi.runtime.v1.LoadoutValidationState validation_state = 9
      */
     validationState: LoadoutValidationState;
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.ReasonCode reasons = 11
+     * @generated from protobuf field: repeated nimi.runtime.v1.ReasonCode reasons = 10
      */
     reasons: ReasonCode[];
     /**
-     * @generated from protobuf field: string display_name = 12
+     * @generated from protobuf field: string display_name = 11
      */
     displayName: string;
     /**
-     * @generated from protobuf field: google.protobuf.Struct provenance = 13
+     * @generated from protobuf field: google.protobuf.Struct provenance = 12
      */
     provenance?: Struct;
     /**
-     * @generated from protobuf field: string created_at = 14
+     * @generated from protobuf field: string created_at = 13
      */
     createdAt: string;
     /**
-     * @generated from protobuf field: string updated_at = 15
+     * @generated from protobuf field: string updated_at = 14
      */
     updatedAt: string;
     /**
      * Both projections are Runtime-derived and never accepted from a caller.
      *
-     * @generated from protobuf field: repeated string implementation_supported_features = 16
+     * @generated from protobuf field: repeated string implementation_supported_features = 15
      */
     implementationSupportedFeatures: string[];
     /**
-     * @generated from protobuf field: repeated string configured_features = 17
+     * @generated from protobuf field: repeated string configured_features = 16
      */
     configuredFeatures: string[];
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors = 18
+     * @generated from protobuf field: repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors = 17
      */
     textBehaviors: TextBehaviorCapabilityProjection[];
     /**
@@ -330,7 +266,7 @@ export interface Loadout {
      * write. Never accepted from a caller; consumed only as an expected
      * condition for candidate updates and selection.
      *
-     * @generated from protobuf field: string revision = 19
+     * @generated from protobuf field: string revision = 18
      */
     revision: string;
 }
@@ -461,14 +397,14 @@ export interface LoadoutRecipeOfferDescriptor {
      */
     reasons: ReasonCode[];
     /**
-     * @generated from protobuf field: string installed_model_asset_id = 5
+     * @generated from protobuf field: string installed_model_asset_id = 4
      */
     installedModelAssetId: string;
     /**
      * Absent when the model carries no context evidence or the offer does not
      * fit this host at the reference context.
      *
-     * @generated from protobuf field: nimi.runtime.v1.LoadoutRecipeContextFit context_fit = 6
+     * @generated from protobuf field: nimi.runtime.v1.LoadoutRecipeContextFit context_fit = 5
      */
     contextFit?: LoadoutRecipeContextFit;
 }
@@ -552,23 +488,23 @@ export interface LoadoutRecipeDescriptor {
      */
     defaultOptions?: Struct;
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.LoadoutRecipeSlotDescriptor slots = 8
+     * @generated from protobuf field: repeated nimi.runtime.v1.LoadoutRecipeSlotDescriptor slots = 7
      */
     slots: LoadoutRecipeSlotDescriptor[];
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.LoadoutRecipeCustodyDescriptor custody = 9
+     * @generated from protobuf field: repeated nimi.runtime.v1.LoadoutRecipeCustodyDescriptor custody = 8
      */
     custody: LoadoutRecipeCustodyDescriptor[];
     /**
-     * @generated from protobuf field: repeated string implementation_supported_features = 10
+     * @generated from protobuf field: repeated string implementation_supported_features = 9
      */
     implementationSupportedFeatures: string[];
     /**
-     * @generated from protobuf field: nimi.runtime.v1.LocalRecommendationApplicability applicability = 11
+     * @generated from protobuf field: nimi.runtime.v1.LocalRecommendationApplicability applicability = 10
      */
     applicability: LocalRecommendationApplicability;
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.ReasonCode reasons = 12
+     * @generated from protobuf field: repeated nimi.runtime.v1.ReasonCode reasons = 11
      */
     reasons: ReasonCode[];
     /**
@@ -576,7 +512,7 @@ export interface LoadoutRecipeDescriptor {
      * Driver's explicit context-size option when a recommended slot's context
      * fit is reduced.
      *
-     * @generated from protobuf field: google.protobuf.Struct recommended_options = 13
+     * @generated from protobuf field: google.protobuf.Struct recommended_options = 12
      */
     recommendedOptions?: Struct;
 }
@@ -651,15 +587,15 @@ export interface PrepareLoadoutRequest {
      */
     options?: Struct;
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.LoadoutModelAxisInput model_axes = 6
+     * @generated from protobuf field: repeated nimi.runtime.v1.LoadoutModelAxisInput model_axes = 5
      */
     modelAxes: LoadoutModelAxisInput[];
     /**
-     * @generated from protobuf field: string display_name = 7
+     * @generated from protobuf field: string display_name = 6
      */
     displayName: string;
     /**
-     * @generated from protobuf field: google.protobuf.Struct provenance = 8
+     * @generated from protobuf field: google.protobuf.Struct provenance = 7
      */
     provenance?: Struct;
     /**
@@ -668,7 +604,7 @@ export interface PrepareLoadoutRequest {
      * external edits made after the caller's observation (for example during a
      * download). Empty performs no caller condition check.
      *
-     * @generated from protobuf field: string expected_loadout_revision = 9
+     * @generated from protobuf field: string expected_loadout_revision = 8
      */
     expectedLoadoutRevision: string;
 }
@@ -739,25 +675,25 @@ export interface UpdateLoadoutRequest {
      */
     options?: Struct;
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.LoadoutModelAxisInput model_axes = 6
+     * @generated from protobuf field: repeated nimi.runtime.v1.LoadoutModelAxisInput model_axes = 5
      */
     modelAxes: LoadoutModelAxisInput[];
     /**
-     * @generated from protobuf field: string display_name = 7
+     * @generated from protobuf field: string display_name = 6
      */
     displayName: string;
     /**
-     * @generated from protobuf field: google.protobuf.Struct provenance = 8
+     * @generated from protobuf field: google.protobuf.Struct provenance = 7
      */
     provenance?: Struct;
     /**
-     * @generated from protobuf field: bool confirmed_machine_impact = 9
+     * @generated from protobuf field: bool confirmed_machine_impact = 8
      */
     confirmedMachineImpact: boolean;
     /**
      * Same expected-condition semantics as PrepareLoadoutRequest.
      *
-     * @generated from protobuf field: string expected_loadout_revision = 10
+     * @generated from protobuf field: string expected_loadout_revision = 9
      */
     expectedLoadoutRevision: string;
 }
@@ -967,31 +903,53 @@ export interface AIConfigOwner {
     };
 }
 /**
+ * Local is a route-only marker. The machine Loadout store owns the current
+ * per-CapabilityContract selection used at new Job admission.
+ *
  * @generated from protobuf message nimi.runtime.v1.AIConfigLocalIntent
  */
 export interface AIConfigLocalIntent {
 }
 /**
- * AIConfigCloudIntent carries only the exact Cloud implementation and its
- * Driver-owned provider-model target selected through Nimi-owned configuration.
- * Connector credential material never belongs here; connector_ref is the
- * stable Runtime resource selected by the owner.
+ * @generated from protobuf message nimi.runtime.v1.CloudModelTarget
+ */
+export interface CloudModelTarget {
+    /**
+     * @generated from protobuf field: string provider = 1
+     */
+    provider: string;
+    /**
+     * @generated from protobuf field: string model_id = 2
+     */
+    modelId: string;
+    /**
+     * @generated from protobuf field: string wire_dialect = 3
+     */
+    wireDialect: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.CloudModelTargetSource target_source = 4
+     */
+    targetSource: CloudModelTargetSource;
+    /**
+     * @generated from protobuf field: string provider_binding_id = 5
+     */
+    providerBindingId: string;
+}
+/**
+ * AIConfigCloudIntent carries only the stable Connector reference and its
+ * canonical CloudModelTarget. Connector credential material never belongs here.
  *
  * @generated from protobuf message nimi.runtime.v1.AIConfigCloudIntent
  */
 export interface AIConfigCloudIntent {
     /**
-     * @generated from protobuf field: nimi.runtime.v1.CapabilityImplementationIdentity implementation = 1
-     */
-    implementation?: CapabilityImplementationIdentity;
-    /**
-     * @generated from protobuf field: google.protobuf.Struct provider_model_target = 2
-     */
-    providerModelTarget?: Struct;
-    /**
-     * @generated from protobuf field: string connector_ref = 4
+     * @generated from protobuf field: string connector_ref = 1
      */
     connectorRef: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.CloudModelTarget target = 2
+     */
+    target?: CloudModelTarget;
 }
 /**
  * AIConfigExternalIntent names an explicitly registered ExternalExecutor and
@@ -1075,234 +1033,413 @@ export interface AIConfig {
     capabilities: AIConfigCapabilityIntent[];
 }
 /**
- * Safe input capabilities of the exact voice.create resource. Absence means
- * unknown or not applicable, never inferred support. This is not Job admission.
- *
- * @generated from protobuf message nimi.runtime.v1.VoiceReferenceInputCapabilities
+ * @generated from protobuf message nimi.runtime.v1.MediaRoleCapability
  */
-export interface VoiceReferenceInputCapabilities {
+export interface MediaRoleCapability {
     /**
-     * @generated from protobuf field: bool supports_bytes = 1
+     * @generated from protobuf field: nimi.runtime.v1.MediaInputRole role = 1
      */
-    supportsBytes: boolean;
+    role: MediaInputRole;
     /**
-     * @generated from protobuf field: bool supports_uri = 2
+     * @generated from protobuf field: nimi.runtime.v1.MediaKind media_kind = 2
      */
-    supportsUri: boolean;
+    mediaKind: MediaKind;
     /**
-     * unsupported | optional | required
-     *
-     * @generated from protobuf field: string text_mode = 3
+     * @generated from protobuf field: uint32 min_items = 3
      */
-    textMode: string;
+    minItems: number;
     /**
-     * @generated from protobuf field: repeated string mime_types = 4
+     * @generated from protobuf field: optional uint32 max_items = 4
      */
-    mimeTypes: string[];
+    maxItems?: number;
+    /**
+     * @generated from protobuf field: optional uint64 max_item_bytes = 5
+     */
+    maxItemBytes?: string;
+    /**
+     * @generated from protobuf field: repeated string accepted_mime_types = 6
+     */
+    acceptedMimeTypes: string[];
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.MediaCarrierMode carrier_mode = 7
+     */
+    carrierMode: MediaCarrierMode;
 }
 /**
- * Each row is one legal input combination of the exact selected implementation.
- * Limits are upper bounds, not an execution authorization or quality guarantee.
- *
- * @generated from protobuf message nimi.runtime.v1.MusicGenerationInputProfile
+ * @generated from protobuf message nimi.runtime.v1.TextCapabilityProfile
  */
-export interface MusicGenerationInputProfile {
+export interface TextCapabilityProfile {
     /**
-     * unsupported | optional | required
-     *
-     * @generated from protobuf field: string lyrics_mode = 1
+     * @generated from protobuf field: nimi.runtime.v1.ToolUseCapabilityProjection tool_use = 1
      */
-    lyricsMode: string;
+    toolUse?: ToolUseCapabilityProjection;
     /**
-     * unsupported | required
-     *
-     * @generated from protobuf field: string score_mode = 2
+     * @generated from protobuf field: nimi.runtime.v1.ReasoningInputCapabilities reasoning = 2
      */
-    scoreMode: string;
+    reasoning?: ReasoningInputCapabilities;
     /**
-     * abc | midi; empty when score_mode is unsupported.
-     *
-     * @generated from protobuf field: repeated string score_formats = 3
+     * @generated from protobuf field: nimi.runtime.v1.StructuredOutputCapabilityProjection structured_output = 3
      */
-    scoreFormats: string[];
+    structuredOutput?: StructuredOutputCapabilityProjection;
     /**
-     * melody-only | melody-and-harmony
-     *
-     * @generated from protobuf field: repeated string score_conditioning = 4
+     * @generated from protobuf field: nimi.runtime.v1.TextReplayCompatibility replay = 4
      */
-    scoreConditioning: string[];
+    replay?: TextReplayCompatibility;
+    /**
+     * @generated from protobuf field: bool supports_streaming = 5
+     */
+    supportsStreaming: boolean;
+    /**
+     * @generated from protobuf field: repeated string accepted_attachment_mimes = 6
+     */
+    acceptedAttachmentMimes: string[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.ImageCapabilityProfile
+ */
+export interface ImageCapabilityProfile {
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.ImageControlType supported_control_types = 1
+     */
+    supportedControlTypes: ImageControlType[];
+    /**
+     * @generated from protobuf field: repeated string supported_output_formats = 2
+     */
+    supportedOutputFormats: string[];
+    /**
+     * @generated from protobuf field: repeated string supported_sizes = 3
+     */
+    supportedSizes: string[];
+    /**
+     * @generated from protobuf field: repeated string supported_aspect_ratios = 4
+     */
+    supportedAspectRatios: string[];
+    /**
+     * @generated from protobuf field: optional uint32 max_n = 5
+     */
+    maxN?: number;
+    /**
+     * @generated from protobuf field: bool supports_negative_prompt = 6
+     */
+    supportsNegativePrompt: boolean;
+    /**
+     * @generated from protobuf field: bool supports_seed = 7
+     */
+    supportsSeed: boolean;
+    /**
+     * @generated from protobuf field: bool supports_strength = 8
+     */
+    supportsStrength: boolean;
+    /**
+     * @generated from protobuf field: optional uint64 max_total_input_bytes = 9
+     */
+    maxTotalInputBytes?: string;
+    /**
+     * @generated from protobuf field: repeated uint32 supported_scales = 10
+     */
+    supportedScales: number[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.VideoCapabilityProfile
+ */
+export interface VideoCapabilityProfile {
+    /**
+     * @generated from protobuf field: repeated string supported_modes = 1
+     */
+    supportedModes: string[];
+    /**
+     * @generated from protobuf field: repeated string supported_resolutions = 2
+     */
+    supportedResolutions: string[];
+    /**
+     * @generated from protobuf field: repeated string supported_aspect_ratios = 3
+     */
+    supportedAspectRatios: string[];
+    /**
+     * @generated from protobuf field: repeated uint32 supported_duration_seconds = 4
+     */
+    supportedDurationSeconds: number[];
+    /**
+     * @generated from protobuf field: bool supports_generate_audio = 5
+     */
+    supportsGenerateAudio: boolean;
+    /**
+     * @generated from protobuf field: bool supports_return_last_frame = 6
+     */
+    supportsReturnLastFrame: boolean;
+    /**
+     * @generated from protobuf field: bool supports_negative_prompt = 7
+     */
+    supportsNegativePrompt: boolean;
+    /**
+     * @generated from protobuf field: bool supports_seed = 8
+     */
+    supportsSeed: boolean;
+    /**
+     * @generated from protobuf field: optional uint64 max_total_input_bytes = 9
+     */
+    maxTotalInputBytes?: string;
+    /**
+     * @generated from protobuf field: repeated uint32 supported_scales = 10
+     */
+    supportedScales: number[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.EmbedCapabilityProfile
+ */
+export interface EmbedCapabilityProfile {
+    /**
+     * @generated from protobuf field: optional uint32 output_dimension = 1
+     */
+    outputDimension?: number;
+    /**
+     * @generated from protobuf field: bool supports_custom_dimensions = 2
+     */
+    supportsCustomDimensions: boolean;
+    /**
+     * @generated from protobuf field: repeated string supported_purposes = 3
+     */
+    supportedPurposes: string[];
+    /**
+     * @generated from protobuf field: optional uint32 max_batch_size = 4
+     */
+    maxBatchSize?: number;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.SpeechCapabilityProfile
+ */
+export interface SpeechCapabilityProfile {
+    /**
+     * @generated from protobuf field: repeated string supported_audio_formats = 1
+     */
+    supportedAudioFormats: string[];
+    /**
+     * @generated from protobuf field: repeated string supported_languages = 2
+     */
+    supportedLanguages: string[];
+    /**
+     * @generated from protobuf field: bool supports_native_streaming = 3
+     */
+    supportsNativeStreaming: boolean;
+    /**
+     * @generated from protobuf field: bool supports_language_selection = 4
+     */
+    supportsLanguageSelection: boolean;
+    /**
+     * @generated from protobuf field: bool supports_timestamps = 5
+     */
+    supportsTimestamps: boolean;
+    /**
+     * @generated from protobuf field: bool supports_diarization = 6
+     */
+    supportsDiarization: boolean;
+    /**
+     * @generated from protobuf field: bool supports_voice_cloning = 7
+     */
+    supportsVoiceCloning: boolean;
+    /**
+     * @generated from protobuf field: bool supports_local_only = 8
+     */
+    supportsLocalOnly: boolean;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.VoiceReferenceKind supported_voice_ref_kinds = 9
+     */
+    supportedVoiceRefKinds: VoiceReferenceKind[];
+    /**
+     * @generated from protobuf field: optional uint64 max_reference_bytes = 10
+     */
+    maxReferenceBytes?: string;
+    /**
+     * @generated from protobuf field: optional uint32 max_reference_duration_seconds = 11
+     */
+    maxReferenceDurationSeconds?: number;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.CapabilityFieldMode reference_text_mode = 12
+     */
+    referenceTextMode: CapabilityFieldMode;
+    /**
+     * @generated from protobuf field: optional int32 min_semitone_shift = 13
+     */
+    minSemitoneShift?: number;
+    /**
+     * @generated from protobuf field: optional int32 max_semitone_shift = 14
+     */
+    maxSemitoneShift?: number;
+    /**
+     * @generated from protobuf field: optional uint32 max_source_duration_seconds = 15
+     */
+    maxSourceDurationSeconds?: number;
+    /**
+     * @generated from protobuf field: bool supports_semitone_shift = 16
+     */
+    supportsSemitoneShift: boolean;
+    /**
+     * @generated from protobuf field: bool supports_range = 17
+     */
+    supportsRange: boolean;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.RealtimeCapabilityProfile
+ */
+export interface RealtimeCapabilityProfile {
+    /**
+     * @generated from protobuf field: repeated string supported_input_codecs = 1
+     */
+    supportedInputCodecs: string[];
+    /**
+     * @generated from protobuf field: repeated string supported_output_codecs = 2
+     */
+    supportedOutputCodecs: string[];
+    /**
+     * @generated from protobuf field: repeated string supported_turn_detections = 3
+     */
+    supportedTurnDetections: string[];
+    /**
+     * @generated from protobuf field: repeated string supported_interaction_modes = 4
+     */
+    supportedInteractionModes: string[];
+    /**
+     * @generated from protobuf field: bool supports_audio_output = 5
+     */
+    supportsAudioOutput: boolean;
+    /**
+     * @generated from protobuf field: bool supports_text_input = 6
+     */
+    supportsTextInput: boolean;
+    /**
+     * @generated from protobuf field: bool supports_owner_context_input = 7
+     */
+    supportsOwnerContextInput: boolean;
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.MusicCapabilityProfile
+ */
+export interface MusicCapabilityProfile {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.CapabilityFieldMode lyrics_mode = 1
+     */
+    lyricsMode: CapabilityFieldMode;
+    /**
+     * @generated from protobuf field: optional uint32 max_duration_seconds = 2
+     */
+    maxDurationSeconds?: number;
+    /**
+     * @generated from protobuf field: optional uint32 default_duration_seconds = 3
+     */
+    defaultDurationSeconds?: number;
+    /**
+     * @generated from protobuf field: bool supports_seed = 4
+     */
+    supportsSeed: boolean;
     /**
      * @generated from protobuf field: bool supports_instrumental = 5
      */
     supportsInstrumental: boolean;
     /**
-     * @generated from protobuf field: bool supports_seed = 6
-     */
-    supportsSeed: boolean;
-    /**
-     * @generated from protobuf field: bool supports_generated_score = 7
+     * @generated from protobuf field: bool supports_generated_score = 6
      */
     supportsGeneratedScore: boolean;
     /**
-     * @generated from protobuf field: bool supports_audio_reference = 8
+     * @generated from protobuf field: nimi.runtime.v1.CapabilityFieldMode score_mode = 7
      */
-    supportsAudioReference: boolean;
+    scoreMode: CapabilityFieldMode;
     /**
-     * @generated from protobuf field: uint32 max_duration_seconds = 9
+     * @generated from protobuf field: repeated nimi.runtime.v1.MusicScoreFormat score_formats = 8
      */
-    maxDurationSeconds: number;
+    scoreFormats: MusicScoreFormat[];
     /**
-     * @generated from protobuf field: uint32 default_duration_seconds = 10
+     * @generated from protobuf field: repeated nimi.runtime.v1.MusicScoreConditioning score_conditioning = 9
      */
-    defaultDurationSeconds: number;
+    scoreConditioning: MusicScoreConditioning[];
     /**
-     * @generated from protobuf field: uint32 max_prompt_bytes = 11
+     * @generated from protobuf field: optional uint64 max_score_bytes = 10
      */
-    maxPromptBytes: number;
+    maxScoreBytes?: string;
     /**
-     * @generated from protobuf field: uint32 max_lyrics_bytes = 12
+     * @generated from protobuf field: repeated nimi.runtime.v1.MusicTranscriptionPart transcription_parts = 11
      */
-    maxLyricsBytes: number;
+    transcriptionParts: MusicTranscriptionPart[];
     /**
-     * @generated from protobuf field: uint32 max_score_bytes = 13
+     * @generated from protobuf field: repeated nimi.runtime.v1.MusicTranscriptionFormat transcription_output_formats = 12
      */
-    maxScoreBytes: number;
+    transcriptionOutputFormats: MusicTranscriptionFormat[];
     /**
-     * @generated from protobuf field: uint32 max_audio_reference_bytes = 14
-     */
-    maxAudioReferenceBytes: number;
-    /**
-     * unsupported | optional | required
-     *
-     * @generated from protobuf field: string video_reference_mode = 15
-     */
-    videoReferenceMode: string;
-    /**
-     * @generated from protobuf field: uint32 max_video_reference_bytes = 16
-     */
-    maxVideoReferenceBytes: number;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.SpeechInputCapabilities
- */
-export interface SpeechInputCapabilities {
-    /**
-     * @generated from protobuf field: bool supports_identity_audio = 1
-     */
-    supportsIdentityAudio: boolean;
-    /**
-     * @generated from protobuf field: bool supports_performance_audio = 2
-     */
-    supportsPerformanceAudio: boolean;
-    /**
-     * @generated from protobuf field: uint32 max_reference_bytes = 3
-     */
-    maxReferenceBytes: number;
-    /**
-     * @generated from protobuf field: uint32 max_reference_duration_seconds = 4
-     */
-    maxReferenceDurationSeconds: number;
-    /**
-     * @generated from protobuf field: uint32 max_performance_text_bytes = 5
-     */
-    maxPerformanceTextBytes: number;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.MusicInputCapabilities
- */
-export interface MusicInputCapabilities {
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.MusicGenerationInputProfile generation = 1
-     */
-    generation: MusicGenerationInputProfile[];
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.MusicTranscriptionInputProfile transcription = 2
-     */
-    transcription: MusicTranscriptionInputProfile[];
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.VoiceConvertInputProfile voice_convert = 3
-     */
-    voiceConvert: VoiceConvertInputProfile[];
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.MusicTranscriptionInputProfile
- */
-export interface MusicTranscriptionInputProfile {
-    /**
-     * abc | midi | timeline
-     *
-     * @generated from protobuf field: repeated string formats = 1
-     */
-    formats: string[];
-    /**
-     * vocal-melody | lead-sheet | full-arrangement
-     *
-     * @generated from protobuf field: repeated string parts = 2
-     */
-    parts: string[];
-    /**
-     * @generated from protobuf field: uint32 max_duration_seconds = 3
-     */
-    maxDurationSeconds: number;
-    /**
-     * @generated from protobuf field: uint32 max_source_bytes = 4
-     */
-    maxSourceBytes: number;
-    /**
-     * @generated from protobuf field: bool supports_range = 5
-     */
-    supportsRange: boolean;
-}
-/**
- * One legal voice-conversion input combination of the exact implementation.
- *
- * @generated from protobuf message nimi.runtime.v1.VoiceConvertInputProfile
- */
-export interface VoiceConvertInputProfile {
-    /**
-     * singing
-     *
-     * @generated from protobuf field: repeated string source_kinds = 1
-     */
-    sourceKinds: string[];
-    /**
-     * reference-audio | preset | voice-asset
-     *
-     * @generated from protobuf field: repeated string target_kinds = 2
-     */
-    targetKinds: string[];
-    /**
-     * @generated from protobuf field: uint32 max_source_seconds = 3
-     */
-    maxSourceSeconds: number;
-    /**
-     * @generated from protobuf field: uint32 max_target_seconds = 4
-     */
-    maxTargetSeconds: number;
-    /**
-     * @generated from protobuf field: bool supports_range = 5
+     * @generated from protobuf field: bool supports_range = 13
      */
     supportsRange: boolean;
     /**
-     * @generated from protobuf field: bool supports_semitone_shift = 6
+     * @generated from protobuf field: repeated string supported_output_formats = 14
      */
-    supportsSemitoneShift: boolean;
+    supportedOutputFormats: string[];
+}
+/**
+ * @generated from protobuf message nimi.runtime.v1.CapabilityProfile
+ */
+export interface CapabilityProfile {
     /**
-     * @generated from protobuf field: int32 min_semitone_shift = 7
+     * @generated from protobuf field: optional uint64 context_window_tokens = 1
      */
-    minSemitoneShift: number;
+    contextWindowTokens?: string;
     /**
-     * @generated from protobuf field: int32 max_semitone_shift = 8
+     * @generated from protobuf field: string wire_dialect = 2
      */
-    maxSemitoneShift: number;
+    wireDialect: string;
     /**
-     * @generated from protobuf field: uint32 max_source_bytes = 9
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaRoleCapability input_roles = 3
      */
-    maxSourceBytes: number;
+    inputRoles: MediaRoleCapability[];
     /**
-     * @generated from protobuf field: uint32 max_target_bytes = 10
+     * @generated from protobuf field: repeated string silent_ignore_fields = 4
      */
-    maxTargetBytes: number;
+    silentIgnoreFields: string[];
+    /**
+     * @generated from protobuf oneof: detail
+     */
+    detail: {
+        oneofKind: "text";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.TextCapabilityProfile text = 5
+         */
+        text: TextCapabilityProfile;
+    } | {
+        oneofKind: "image";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.ImageCapabilityProfile image = 6
+         */
+        image: ImageCapabilityProfile;
+    } | {
+        oneofKind: "video";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.VideoCapabilityProfile video = 7
+         */
+        video: VideoCapabilityProfile;
+    } | {
+        oneofKind: "embed";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.EmbedCapabilityProfile embed = 8
+         */
+        embed: EmbedCapabilityProfile;
+    } | {
+        oneofKind: "speech";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.SpeechCapabilityProfile speech = 9
+         */
+        speech: SpeechCapabilityProfile;
+    } | {
+        oneofKind: "realtime";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.RealtimeCapabilityProfile realtime = 10
+         */
+        realtime: RealtimeCapabilityProfile;
+    } | {
+        oneofKind: "music";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.MusicCapabilityProfile music = 11
+         */
+        music: MusicCapabilityProfile;
+    } | {
+        oneofKind: undefined;
+    };
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.AIConfigLocalResourceProjection
@@ -1325,37 +1462,29 @@ export interface AIConfigLocalResourceProjection {
      */
     implementation?: CapabilityImplementationIdentity;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.AIConfigEffectiveState state = 6
+     * @generated from protobuf field: nimi.runtime.v1.AIConfigEffectiveState state = 5
      */
     state: AIConfigEffectiveState;
     /**
-     * @generated from protobuf field: repeated string reasons = 7
+     * @generated from protobuf field: repeated string reasons = 6
      */
     reasons: string[];
     /**
-     * @generated from protobuf field: repeated string implementation_supported_features = 8
+     * @generated from protobuf field: repeated string implementation_supported_features = 7
      */
     implementationSupportedFeatures: string[];
     /**
-     * @generated from protobuf field: repeated string configured_features = 9
+     * @generated from protobuf field: repeated string configured_features = 8
      */
     configuredFeatures: string[];
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors = 10
+     * @generated from protobuf field: nimi.runtime.v1.VerificationState verification_state = 9
      */
-    textBehaviors: TextBehaviorCapabilityProjection[];
+    verificationState: VerificationState;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceReferenceInputCapabilities reference_audio_input = 11
+     * @generated from protobuf field: nimi.runtime.v1.CapabilityProfile capability_profile = 10
      */
-    referenceAudioInput?: VoiceReferenceInputCapabilities;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicInputCapabilities music_input = 12
-     */
-    musicInput?: MusicInputCapabilities;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.SpeechInputCapabilities speech_input = 13
-     */
-    speechInput?: SpeechInputCapabilities;
+    capabilityProfile?: CapabilityProfile;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.AIConfigCloudConnectorProjection
@@ -1381,6 +1510,17 @@ export interface AIConfigCloudConnectorProjection {
      * @generated from protobuf field: repeated string reasons = 5
      */
     reasons: string[];
+    /**
+     * Exact canonical wire dialects admitted by Runtime for this Connector's
+     * provider and the queried capability_contract.
+     *
+     * @generated from protobuf field: repeated string selectable_dialects = 6
+     */
+    selectableDialects: string[];
+    /**
+     * @generated from protobuf field: bool supports_live_discovery = 7
+     */
+    supportsLiveDiscovery: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.AIConfigCloudTargetProjection
@@ -1399,41 +1539,29 @@ export interface AIConfigCloudTargetProjection {
      */
     capabilityContract: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.CapabilityImplementationIdentity implementation = 4
-     */
-    implementation?: CapabilityImplementationIdentity;
-    /**
-     * @generated from protobuf field: google.protobuf.Struct provider_model_target = 5
-     */
-    providerModelTarget?: Struct;
-    /**
-     * @generated from protobuf field: repeated string supported_features = 6
+     * @generated from protobuf field: repeated string supported_features = 4
      */
     supportedFeatures: string[];
     /**
-     * @generated from protobuf field: nimi.runtime.v1.AIConfigEffectiveState state = 7
+     * @generated from protobuf field: nimi.runtime.v1.AIConfigEffectiveState state = 5
      */
     state: AIConfigEffectiveState;
     /**
-     * @generated from protobuf field: repeated string reasons = 8
+     * @generated from protobuf field: repeated string reasons = 6
      */
     reasons: string[];
     /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceReferenceInputCapabilities reference_audio_input = 9
+     * @generated from protobuf field: nimi.runtime.v1.VerificationState verification_state = 7
      */
-    referenceAudioInput?: VoiceReferenceInputCapabilities;
+    verificationState: VerificationState;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicInputCapabilities music_input = 10
+     * @generated from protobuf field: nimi.runtime.v1.CapabilityProfile capability_profile = 8
      */
-    musicInput?: MusicInputCapabilities;
+    capabilityProfile?: CapabilityProfile;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.SpeechInputCapabilities speech_input = 11
+     * @generated from protobuf field: nimi.runtime.v1.CloudModelTarget target = 9
      */
-    speechInput?: SpeechInputCapabilities;
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors = 12
-     */
-    textBehaviors: TextBehaviorCapabilityProjection[];
+    target?: CloudModelTarget;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.AIConfigCloudResourceProjection
@@ -1541,9 +1669,13 @@ export interface AIConfigExternalTargetProjection {
      */
     embeddingDimensions?: number;
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors = 14
+     * @generated from protobuf field: nimi.runtime.v1.VerificationState verification_state = 14
      */
-    textBehaviors: TextBehaviorCapabilityProjection[];
+    verificationState: VerificationState;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.CapabilityProfile capability_profile = 15
+     */
+    capabilityProfile?: CapabilityProfile;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.AIConfigExternalResourceProjection
@@ -1582,58 +1714,36 @@ export interface AIConfigEffectiveSelection {
     } | {
         oneofKind: "cloud";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.AIConfigCloudResourceProjection cloud = 5
+         * @generated from protobuf field: nimi.runtime.v1.AIConfigCloudResourceProjection cloud = 4
          */
         cloud: AIConfigCloudResourceProjection;
     } | {
         oneofKind: "external";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.AIConfigExternalResourceProjection external = 12
+         * @generated from protobuf field: nimi.runtime.v1.AIConfigExternalResourceProjection external = 5
          */
         external: AIConfigExternalResourceProjection;
     } | {
         oneofKind: undefined;
     };
     /**
-     * @generated from protobuf field: repeated string reasons = 4
+     * @generated from protobuf field: repeated string reasons = 6
      */
     reasons: string[];
     /**
-     * Present only for a ready text.generate selection. Informational adapter
-     * compatibility, never routing authority or a promise of other behavior.
-     *
-     * @generated from protobuf field: nimi.runtime.v1.TextReplayCompatibility text_replay = 6
-     */
-    textReplay?: TextReplayCompatibility;
-    /**
-     * Exact selected adapter's primitive controls, never a combination or route
-     * promise. Absent means unconfirmed. Omission follows its model default.
-     *
-     * @generated from protobuf field: nimi.runtime.v1.ReasoningInputCapabilities reasoning_input = 7
-     */
-    reasoningInput?: ReasoningInputCapabilities;
-    /**
-     * Exact combined token window of the selected Local Driver and Loadout.
-     *
-     * @generated from protobuf field: optional uint64 context_window_tokens = 8
-     */
-    contextWindowTokens?: string;
-    /**
-     * Reviewed conservative request-capacity floor for an exact Cloud catalog row.
-     *
-     * @generated from protobuf field: optional uint64 request_capacity_floor_tokens = 9
-     */
-    requestCapacityFloorTokens?: string;
-    /**
      * Stable guard for the exact selected Local Loadout, including its committed revision.
      *
-     * @generated from protobuf field: optional string local_loadout_revision = 10
+     * @generated from protobuf field: optional string local_loadout_revision = 7
      */
     localLoadoutRevision?: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.StructuredOutputCapabilityProjection structured_output = 11
+     * @generated from protobuf field: nimi.runtime.v1.VerificationState verification_state = 8
      */
-    structuredOutput?: StructuredOutputCapabilityProjection;
+    verificationState: VerificationState;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.CapabilityProfile capability_profile = 9
+     */
+    capabilityProfile?: CapabilityProfile;
 }
 /**
  * Primitive format and delivery support of the uniquely selected text adapter.
@@ -2225,23 +2335,6 @@ export interface LoadoutRecipeCustodyDescriptor {
     role: string;
 }
 /**
- * @generated from protobuf enum nimi.runtime.v1.LocalCapabilityInterpretability
- */
-export enum LocalCapabilityInterpretability {
-    /**
-     * @generated from protobuf enum value: LOCAL_CAPABILITY_INTERPRETABILITY_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: LOCAL_CAPABILITY_INTERPRETABILITY_INTERPRETABLE = 1;
-     */
-    INTERPRETABLE = 1,
-    /**
-     * @generated from protobuf enum value: LOCAL_CAPABILITY_INTERPRETABILITY_UNAVAILABLE = 2;
-     */
-    UNAVAILABLE = 2
-}
-/**
  * @generated from protobuf enum nimi.runtime.v1.LocalCapabilityRequirementResolution
  */
 export enum LocalCapabilityRequirementResolution {
@@ -2265,23 +2358,6 @@ export enum LocalCapabilityRequirementResolution {
     NOT_CONFIGURED = 3
 }
 /**
- * @generated from protobuf enum nimi.runtime.v1.LocalCapabilityRequirementPolicy
- */
-export enum LocalCapabilityRequirementPolicy {
-    /**
-     * @generated from protobuf enum value: LOCAL_CAPABILITY_REQUIREMENT_POLICY_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: LOCAL_CAPABILITY_REQUIREMENT_POLICY_STRICT = 1;
-     */
-    STRICT = 1,
-    /**
-     * @generated from protobuf enum value: LOCAL_CAPABILITY_REQUIREMENT_POLICY_SUBSTITUTABLE = 2;
-     */
-    SUBSTITUTABLE = 2
-}
-/**
  * Presence is Driver dialect truth. Catalog metadata may project it but cannot
  * author or override it.
  *
@@ -2300,23 +2376,6 @@ export enum LocalCapabilityRequirementPresence {
      * @generated from protobuf enum value: LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_OPTIONAL_CONDITIONAL = 2;
      */
     OPTIONAL_CONDITIONAL = 2
-}
-/**
- * @generated from protobuf enum nimi.runtime.v1.LocalCapabilityRequirementRole
- */
-export enum LocalCapabilityRequirementRole {
-    /**
-     * @generated from protobuf enum value: LOCAL_CAPABILITY_REQUIREMENT_ROLE_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: LOCAL_CAPABILITY_REQUIREMENT_ROLE_MAIN = 1;
-     */
-    MAIN = 1,
-    /**
-     * @generated from protobuf enum value: LOCAL_CAPABILITY_REQUIREMENT_ROLE_COMPANION = 2;
-     */
-    COMPANION = 2
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.LocalCapabilityReason
@@ -2426,6 +2485,27 @@ export enum LoadoutValidationState {
      * @generated from protobuf enum value: LOADOUT_VALIDATION_STATE_BLOCKED = 3;
      */
     BLOCKED = 3
+}
+/**
+ * @generated from protobuf enum nimi.runtime.v1.CloudModelTargetSource
+ */
+export enum CloudModelTargetSource {
+    /**
+     * @generated from protobuf enum value: CLOUD_MODEL_TARGET_SOURCE_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: CLOUD_MODEL_TARGET_SOURCE_CATALOG = 1;
+     */
+    CATALOG = 1,
+    /**
+     * @generated from protobuf enum value: CLOUD_MODEL_TARGET_SOURCE_DISCOVERED = 2;
+     */
+    DISCOVERED = 2,
+    /**
+     * @generated from protobuf enum value: CLOUD_MODEL_TARGET_SOURCE_DIRECT = 3;
+     */
+    DIRECT = 3
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.AIConfigEffectiveState
@@ -2761,195 +2841,6 @@ class TextBehaviorCapabilityProjection$Type extends MessageType<TextBehaviorCapa
  */
 export const TextBehaviorCapabilityProjection = new TextBehaviorCapabilityProjection$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class LocalCapabilityRequirement$Type extends MessageType<LocalCapabilityRequirement> {
-    constructor() {
-        super("nimi.runtime.v1.LocalCapabilityRequirement", [
-            { no: 1, name: "requirement_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "role", kind: "enum", T: () => ["nimi.runtime.v1.LocalCapabilityRequirementRole", LocalCapabilityRequirementRole, "LOCAL_CAPABILITY_REQUIREMENT_ROLE_"] },
-            { no: 3, name: "resource_kind", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "policy", kind: "enum", T: () => ["nimi.runtime.v1.LocalCapabilityRequirementPolicy", LocalCapabilityRequirementPolicy, "LOCAL_CAPABILITY_REQUIREMENT_POLICY_"] },
-            { no: 5, name: "preferred_verified_content_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "compatibility_constraints", kind: "message", T: () => Struct },
-            { no: 7, name: "occurrence_ordinal", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 8, name: "display_label", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "presence", kind: "enum", T: () => ["nimi.runtime.v1.LocalCapabilityRequirementPresence", LocalCapabilityRequirementPresence, "LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_"] },
-            { no: 10, name: "conditional_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<LocalCapabilityRequirement>): LocalCapabilityRequirement {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.requirementId = "";
-        message.role = 0;
-        message.resourceKind = "";
-        message.policy = 0;
-        message.preferredVerifiedContentId = "";
-        message.occurrenceOrdinal = 0;
-        message.displayLabel = "";
-        message.presence = 0;
-        message.conditionalFeatures = [];
-        if (value !== undefined)
-            reflectionMergePartial<LocalCapabilityRequirement>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalCapabilityRequirement): LocalCapabilityRequirement {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string requirement_id */ 1:
-                    message.requirementId = reader.string();
-                    break;
-                case /* nimi.runtime.v1.LocalCapabilityRequirementRole role */ 2:
-                    message.role = reader.int32();
-                    break;
-                case /* string resource_kind */ 3:
-                    message.resourceKind = reader.string();
-                    break;
-                case /* nimi.runtime.v1.LocalCapabilityRequirementPolicy policy */ 4:
-                    message.policy = reader.int32();
-                    break;
-                case /* string preferred_verified_content_id */ 5:
-                    message.preferredVerifiedContentId = reader.string();
-                    break;
-                case /* google.protobuf.Struct compatibility_constraints */ 6:
-                    message.compatibilityConstraints = Struct.internalBinaryRead(reader, reader.uint32(), options, message.compatibilityConstraints);
-                    break;
-                case /* uint32 occurrence_ordinal */ 7:
-                    message.occurrenceOrdinal = reader.uint32();
-                    break;
-                case /* string display_label */ 8:
-                    message.displayLabel = reader.string();
-                    break;
-                case /* nimi.runtime.v1.LocalCapabilityRequirementPresence presence */ 9:
-                    message.presence = reader.int32();
-                    break;
-                case /* repeated string conditional_features */ 10:
-                    message.conditionalFeatures.push(reader.string());
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: LocalCapabilityRequirement, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string requirement_id = 1; */
-        if (message.requirementId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.requirementId);
-        /* nimi.runtime.v1.LocalCapabilityRequirementRole role = 2; */
-        if (message.role !== 0)
-            writer.tag(2, WireType.Varint).int32(message.role);
-        /* string resource_kind = 3; */
-        if (message.resourceKind !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.resourceKind);
-        /* nimi.runtime.v1.LocalCapabilityRequirementPolicy policy = 4; */
-        if (message.policy !== 0)
-            writer.tag(4, WireType.Varint).int32(message.policy);
-        /* string preferred_verified_content_id = 5; */
-        if (message.preferredVerifiedContentId !== "")
-            writer.tag(5, WireType.LengthDelimited).string(message.preferredVerifiedContentId);
-        /* google.protobuf.Struct compatibility_constraints = 6; */
-        if (message.compatibilityConstraints)
-            Struct.internalBinaryWrite(message.compatibilityConstraints, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* uint32 occurrence_ordinal = 7; */
-        if (message.occurrenceOrdinal !== 0)
-            writer.tag(7, WireType.Varint).uint32(message.occurrenceOrdinal);
-        /* string display_label = 8; */
-        if (message.displayLabel !== "")
-            writer.tag(8, WireType.LengthDelimited).string(message.displayLabel);
-        /* nimi.runtime.v1.LocalCapabilityRequirementPresence presence = 9; */
-        if (message.presence !== 0)
-            writer.tag(9, WireType.Varint).int32(message.presence);
-        /* repeated string conditional_features = 10; */
-        for (let i = 0; i < message.conditionalFeatures.length; i++)
-            writer.tag(10, WireType.LengthDelimited).string(message.conditionalFeatures[i]);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.LocalCapabilityRequirement
- */
-export const LocalCapabilityRequirement = new LocalCapabilityRequirement$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class ModelAssetExactBinding$Type extends MessageType<ModelAssetExactBinding> {
-    constructor() {
-        super("nimi.runtime.v1.ModelAssetExactBinding", [
-            { no: 1, name: "requirement_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "model_asset_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "verified_content_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "entry_sha256", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<ModelAssetExactBinding>): ModelAssetExactBinding {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.requirementId = "";
-        message.modelAssetId = "";
-        message.verifiedContentId = "";
-        message.entrySha256 = "";
-        if (value !== undefined)
-            reflectionMergePartial<ModelAssetExactBinding>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ModelAssetExactBinding): ModelAssetExactBinding {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string requirement_id */ 1:
-                    message.requirementId = reader.string();
-                    break;
-                case /* string model_asset_id */ 2:
-                    message.modelAssetId = reader.string();
-                    break;
-                case /* string verified_content_id */ 3:
-                    message.verifiedContentId = reader.string();
-                    break;
-                case /* string entry_sha256 */ 4:
-                    message.entrySha256 = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: ModelAssetExactBinding, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string requirement_id = 1; */
-        if (message.requirementId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.requirementId);
-        /* string model_asset_id = 2; */
-        if (message.modelAssetId !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.modelAssetId);
-        /* string verified_content_id = 3; */
-        if (message.verifiedContentId !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.verifiedContentId);
-        /* string entry_sha256 = 4; */
-        if (message.entrySha256 !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.entrySha256);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.ModelAssetExactBinding
- */
-export const ModelAssetExactBinding = new ModelAssetExactBinding$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class LoadoutModelAxis$Type extends MessageType<LoadoutModelAxis> {
     constructor() {
         super("nimi.runtime.v1.LoadoutModelAxis", [
@@ -3135,16 +3026,16 @@ class Loadout$Type extends MessageType<Loadout> {
             { no: 6, name: "options", kind: "message", T: () => Struct },
             { no: 7, name: "model_axes", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LoadoutModelAxis },
             { no: 8, name: "recipe_custody", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LoadoutRecipeCustodyReference },
-            { no: 10, name: "validation_state", kind: "enum", T: () => ["nimi.runtime.v1.LoadoutValidationState", LoadoutValidationState, "LOADOUT_VALIDATION_STATE_"] },
-            { no: 11, name: "reasons", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
-            { no: 12, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 13, name: "provenance", kind: "message", T: () => Struct },
-            { no: 14, name: "created_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 15, name: "updated_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 16, name: "implementation_supported_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 17, name: "configured_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 18, name: "text_behaviors", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => TextBehaviorCapabilityProjection },
-            { no: 19, name: "revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 9, name: "validation_state", kind: "enum", T: () => ["nimi.runtime.v1.LoadoutValidationState", LoadoutValidationState, "LOADOUT_VALIDATION_STATE_"] },
+            { no: 10, name: "reasons", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
+            { no: 11, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 12, name: "provenance", kind: "message", T: () => Struct },
+            { no: 13, name: "created_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 14, name: "updated_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 15, name: "implementation_supported_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 16, name: "configured_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 17, name: "text_behaviors", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => TextBehaviorCapabilityProjection },
+            { no: 18, name: "revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<Loadout>): Loadout {
@@ -3197,38 +3088,38 @@ class Loadout$Type extends MessageType<Loadout> {
                 case /* repeated nimi.runtime.v1.LoadoutRecipeCustodyReference recipe_custody */ 8:
                     message.recipeCustody.push(LoadoutRecipeCustodyReference.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* nimi.runtime.v1.LoadoutValidationState validation_state */ 10:
+                case /* nimi.runtime.v1.LoadoutValidationState validation_state */ 9:
                     message.validationState = reader.int32();
                     break;
-                case /* repeated nimi.runtime.v1.ReasonCode reasons */ 11:
+                case /* repeated nimi.runtime.v1.ReasonCode reasons */ 10:
                     if (wireType === WireType.LengthDelimited)
                         for (let e = reader.int32() + reader.pos; reader.pos < e;)
                             message.reasons.push(reader.int32());
                     else
                         message.reasons.push(reader.int32());
                     break;
-                case /* string display_name */ 12:
+                case /* string display_name */ 11:
                     message.displayName = reader.string();
                     break;
-                case /* google.protobuf.Struct provenance */ 13:
+                case /* google.protobuf.Struct provenance */ 12:
                     message.provenance = Struct.internalBinaryRead(reader, reader.uint32(), options, message.provenance);
                     break;
-                case /* string created_at */ 14:
+                case /* string created_at */ 13:
                     message.createdAt = reader.string();
                     break;
-                case /* string updated_at */ 15:
+                case /* string updated_at */ 14:
                     message.updatedAt = reader.string();
                     break;
-                case /* repeated string implementation_supported_features */ 16:
+                case /* repeated string implementation_supported_features */ 15:
                     message.implementationSupportedFeatures.push(reader.string());
                     break;
-                case /* repeated string configured_features */ 17:
+                case /* repeated string configured_features */ 16:
                     message.configuredFeatures.push(reader.string());
                     break;
-                case /* repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors */ 18:
+                case /* repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors */ 17:
                     message.textBehaviors.push(TextBehaviorCapabilityProjection.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* string revision */ 19:
+                case /* string revision */ 18:
                     message.revision = reader.string();
                     break;
                 default:
@@ -3267,40 +3158,40 @@ class Loadout$Type extends MessageType<Loadout> {
         /* repeated nimi.runtime.v1.LoadoutRecipeCustodyReference recipe_custody = 8; */
         for (let i = 0; i < message.recipeCustody.length; i++)
             LoadoutRecipeCustodyReference.internalBinaryWrite(message.recipeCustody[i], writer.tag(8, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LoadoutValidationState validation_state = 10; */
+        /* nimi.runtime.v1.LoadoutValidationState validation_state = 9; */
         if (message.validationState !== 0)
-            writer.tag(10, WireType.Varint).int32(message.validationState);
-        /* repeated nimi.runtime.v1.ReasonCode reasons = 11; */
+            writer.tag(9, WireType.Varint).int32(message.validationState);
+        /* repeated nimi.runtime.v1.ReasonCode reasons = 10; */
         if (message.reasons.length) {
-            writer.tag(11, WireType.LengthDelimited).fork();
+            writer.tag(10, WireType.LengthDelimited).fork();
             for (let i = 0; i < message.reasons.length; i++)
                 writer.int32(message.reasons[i]);
             writer.join();
         }
-        /* string display_name = 12; */
+        /* string display_name = 11; */
         if (message.displayName !== "")
-            writer.tag(12, WireType.LengthDelimited).string(message.displayName);
-        /* google.protobuf.Struct provenance = 13; */
+            writer.tag(11, WireType.LengthDelimited).string(message.displayName);
+        /* google.protobuf.Struct provenance = 12; */
         if (message.provenance)
-            Struct.internalBinaryWrite(message.provenance, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
-        /* string created_at = 14; */
+            Struct.internalBinaryWrite(message.provenance, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
+        /* string created_at = 13; */
         if (message.createdAt !== "")
-            writer.tag(14, WireType.LengthDelimited).string(message.createdAt);
-        /* string updated_at = 15; */
+            writer.tag(13, WireType.LengthDelimited).string(message.createdAt);
+        /* string updated_at = 14; */
         if (message.updatedAt !== "")
-            writer.tag(15, WireType.LengthDelimited).string(message.updatedAt);
-        /* repeated string implementation_supported_features = 16; */
+            writer.tag(14, WireType.LengthDelimited).string(message.updatedAt);
+        /* repeated string implementation_supported_features = 15; */
         for (let i = 0; i < message.implementationSupportedFeatures.length; i++)
-            writer.tag(16, WireType.LengthDelimited).string(message.implementationSupportedFeatures[i]);
-        /* repeated string configured_features = 17; */
+            writer.tag(15, WireType.LengthDelimited).string(message.implementationSupportedFeatures[i]);
+        /* repeated string configured_features = 16; */
         for (let i = 0; i < message.configuredFeatures.length; i++)
-            writer.tag(17, WireType.LengthDelimited).string(message.configuredFeatures[i]);
-        /* repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors = 18; */
+            writer.tag(16, WireType.LengthDelimited).string(message.configuredFeatures[i]);
+        /* repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors = 17; */
         for (let i = 0; i < message.textBehaviors.length; i++)
-            TextBehaviorCapabilityProjection.internalBinaryWrite(message.textBehaviors[i], writer.tag(18, WireType.LengthDelimited).fork(), options).join();
-        /* string revision = 19; */
+            TextBehaviorCapabilityProjection.internalBinaryWrite(message.textBehaviors[i], writer.tag(17, WireType.LengthDelimited).fork(), options).join();
+        /* string revision = 18; */
         if (message.revision !== "")
-            writer.tag(19, WireType.LengthDelimited).string(message.revision);
+            writer.tag(18, WireType.LengthDelimited).string(message.revision);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3655,8 +3546,8 @@ class LoadoutRecipeOfferDescriptor$Type extends MessageType<LoadoutRecipeOfferDe
             { no: 1, name: "candidate", kind: "message", T: () => ModelAssetMarketCandidate },
             { no: 2, name: "applicability", kind: "enum", T: () => ["nimi.runtime.v1.LocalRecommendationApplicability", LocalRecommendationApplicability, "LOCAL_RECOMMENDATION_APPLICABILITY_"] },
             { no: 3, name: "reasons", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
-            { no: 5, name: "installed_model_asset_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "context_fit", kind: "message", T: () => LoadoutRecipeContextFit }
+            { no: 4, name: "installed_model_asset_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "context_fit", kind: "message", T: () => LoadoutRecipeContextFit }
         ]);
     }
     create(value?: PartialMessage<LoadoutRecipeOfferDescriptor>): LoadoutRecipeOfferDescriptor {
@@ -3686,10 +3577,10 @@ class LoadoutRecipeOfferDescriptor$Type extends MessageType<LoadoutRecipeOfferDe
                     else
                         message.reasons.push(reader.int32());
                     break;
-                case /* string installed_model_asset_id */ 5:
+                case /* string installed_model_asset_id */ 4:
                     message.installedModelAssetId = reader.string();
                     break;
-                case /* nimi.runtime.v1.LoadoutRecipeContextFit context_fit */ 6:
+                case /* nimi.runtime.v1.LoadoutRecipeContextFit context_fit */ 5:
                     message.contextFit = LoadoutRecipeContextFit.internalBinaryRead(reader, reader.uint32(), options, message.contextFit);
                     break;
                 default:
@@ -3717,12 +3608,12 @@ class LoadoutRecipeOfferDescriptor$Type extends MessageType<LoadoutRecipeOfferDe
                 writer.int32(message.reasons[i]);
             writer.join();
         }
-        /* string installed_model_asset_id = 5; */
+        /* string installed_model_asset_id = 4; */
         if (message.installedModelAssetId !== "")
-            writer.tag(5, WireType.LengthDelimited).string(message.installedModelAssetId);
-        /* nimi.runtime.v1.LoadoutRecipeContextFit context_fit = 6; */
+            writer.tag(4, WireType.LengthDelimited).string(message.installedModelAssetId);
+        /* nimi.runtime.v1.LoadoutRecipeContextFit context_fit = 5; */
         if (message.contextFit)
-            LoadoutRecipeContextFit.internalBinaryWrite(message.contextFit, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+            LoadoutRecipeContextFit.internalBinaryWrite(message.contextFit, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3876,12 +3767,12 @@ class LoadoutRecipeDescriptor$Type extends MessageType<LoadoutRecipeDescriptor> 
             { no: 4, name: "capability_contract", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "implementation", kind: "message", T: () => CapabilityImplementationIdentity },
             { no: 6, name: "default_options", kind: "message", T: () => Struct },
-            { no: 8, name: "slots", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LoadoutRecipeSlotDescriptor },
-            { no: 9, name: "custody", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LoadoutRecipeCustodyDescriptor },
-            { no: 10, name: "implementation_supported_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 11, name: "applicability", kind: "enum", T: () => ["nimi.runtime.v1.LocalRecommendationApplicability", LocalRecommendationApplicability, "LOCAL_RECOMMENDATION_APPLICABILITY_"] },
-            { no: 12, name: "reasons", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
-            { no: 13, name: "recommended_options", kind: "message", T: () => Struct }
+            { no: 7, name: "slots", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LoadoutRecipeSlotDescriptor },
+            { no: 8, name: "custody", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LoadoutRecipeCustodyDescriptor },
+            { no: 9, name: "implementation_supported_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 10, name: "applicability", kind: "enum", T: () => ["nimi.runtime.v1.LocalRecommendationApplicability", LocalRecommendationApplicability, "LOCAL_RECOMMENDATION_APPLICABILITY_"] },
+            { no: 11, name: "reasons", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
+            { no: 12, name: "recommended_options", kind: "message", T: () => Struct }
         ]);
     }
     create(value?: PartialMessage<LoadoutRecipeDescriptor>): LoadoutRecipeDescriptor {
@@ -3922,26 +3813,26 @@ class LoadoutRecipeDescriptor$Type extends MessageType<LoadoutRecipeDescriptor> 
                 case /* google.protobuf.Struct default_options */ 6:
                     message.defaultOptions = Struct.internalBinaryRead(reader, reader.uint32(), options, message.defaultOptions);
                     break;
-                case /* repeated nimi.runtime.v1.LoadoutRecipeSlotDescriptor slots */ 8:
+                case /* repeated nimi.runtime.v1.LoadoutRecipeSlotDescriptor slots */ 7:
                     message.slots.push(LoadoutRecipeSlotDescriptor.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* repeated nimi.runtime.v1.LoadoutRecipeCustodyDescriptor custody */ 9:
+                case /* repeated nimi.runtime.v1.LoadoutRecipeCustodyDescriptor custody */ 8:
                     message.custody.push(LoadoutRecipeCustodyDescriptor.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* repeated string implementation_supported_features */ 10:
+                case /* repeated string implementation_supported_features */ 9:
                     message.implementationSupportedFeatures.push(reader.string());
                     break;
-                case /* nimi.runtime.v1.LocalRecommendationApplicability applicability */ 11:
+                case /* nimi.runtime.v1.LocalRecommendationApplicability applicability */ 10:
                     message.applicability = reader.int32();
                     break;
-                case /* repeated nimi.runtime.v1.ReasonCode reasons */ 12:
+                case /* repeated nimi.runtime.v1.ReasonCode reasons */ 11:
                     if (wireType === WireType.LengthDelimited)
                         for (let e = reader.int32() + reader.pos; reader.pos < e;)
                             message.reasons.push(reader.int32());
                     else
                         message.reasons.push(reader.int32());
                     break;
-                case /* google.protobuf.Struct recommended_options */ 13:
+                case /* google.protobuf.Struct recommended_options */ 12:
                     message.recommendedOptions = Struct.internalBinaryRead(reader, reader.uint32(), options, message.recommendedOptions);
                     break;
                 default:
@@ -3974,28 +3865,28 @@ class LoadoutRecipeDescriptor$Type extends MessageType<LoadoutRecipeDescriptor> 
         /* google.protobuf.Struct default_options = 6; */
         if (message.defaultOptions)
             Struct.internalBinaryWrite(message.defaultOptions, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.LoadoutRecipeSlotDescriptor slots = 8; */
+        /* repeated nimi.runtime.v1.LoadoutRecipeSlotDescriptor slots = 7; */
         for (let i = 0; i < message.slots.length; i++)
-            LoadoutRecipeSlotDescriptor.internalBinaryWrite(message.slots[i], writer.tag(8, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.LoadoutRecipeCustodyDescriptor custody = 9; */
+            LoadoutRecipeSlotDescriptor.internalBinaryWrite(message.slots[i], writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.LoadoutRecipeCustodyDescriptor custody = 8; */
         for (let i = 0; i < message.custody.length; i++)
-            LoadoutRecipeCustodyDescriptor.internalBinaryWrite(message.custody[i], writer.tag(9, WireType.LengthDelimited).fork(), options).join();
-        /* repeated string implementation_supported_features = 10; */
+            LoadoutRecipeCustodyDescriptor.internalBinaryWrite(message.custody[i], writer.tag(8, WireType.LengthDelimited).fork(), options).join();
+        /* repeated string implementation_supported_features = 9; */
         for (let i = 0; i < message.implementationSupportedFeatures.length; i++)
-            writer.tag(10, WireType.LengthDelimited).string(message.implementationSupportedFeatures[i]);
-        /* nimi.runtime.v1.LocalRecommendationApplicability applicability = 11; */
+            writer.tag(9, WireType.LengthDelimited).string(message.implementationSupportedFeatures[i]);
+        /* nimi.runtime.v1.LocalRecommendationApplicability applicability = 10; */
         if (message.applicability !== 0)
-            writer.tag(11, WireType.Varint).int32(message.applicability);
-        /* repeated nimi.runtime.v1.ReasonCode reasons = 12; */
+            writer.tag(10, WireType.Varint).int32(message.applicability);
+        /* repeated nimi.runtime.v1.ReasonCode reasons = 11; */
         if (message.reasons.length) {
-            writer.tag(12, WireType.LengthDelimited).fork();
+            writer.tag(11, WireType.LengthDelimited).fork();
             for (let i = 0; i < message.reasons.length; i++)
                 writer.int32(message.reasons[i]);
             writer.join();
         }
-        /* google.protobuf.Struct recommended_options = 13; */
+        /* google.protobuf.Struct recommended_options = 12; */
         if (message.recommendedOptions)
-            Struct.internalBinaryWrite(message.recommendedOptions, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+            Struct.internalBinaryWrite(message.recommendedOptions, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -4285,10 +4176,10 @@ class PrepareLoadoutRequest$Type extends MessageType<PrepareLoadoutRequest> {
             { no: 2, name: "capability_contract", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "recipe_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "options", kind: "message", T: () => Struct },
-            { no: 6, name: "model_axes", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LoadoutModelAxisInput },
-            { no: 7, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 8, name: "provenance", kind: "message", T: () => Struct },
-            { no: 9, name: "expected_loadout_revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 5, name: "model_axes", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LoadoutModelAxisInput },
+            { no: 6, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "provenance", kind: "message", T: () => Struct },
+            { no: 8, name: "expected_loadout_revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<PrepareLoadoutRequest>): PrepareLoadoutRequest {
@@ -4320,16 +4211,16 @@ class PrepareLoadoutRequest$Type extends MessageType<PrepareLoadoutRequest> {
                 case /* google.protobuf.Struct options */ 4:
                     message.options = Struct.internalBinaryRead(reader, reader.uint32(), options, message.options);
                     break;
-                case /* repeated nimi.runtime.v1.LoadoutModelAxisInput model_axes */ 6:
+                case /* repeated nimi.runtime.v1.LoadoutModelAxisInput model_axes */ 5:
                     message.modelAxes.push(LoadoutModelAxisInput.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* string display_name */ 7:
+                case /* string display_name */ 6:
                     message.displayName = reader.string();
                     break;
-                case /* google.protobuf.Struct provenance */ 8:
+                case /* google.protobuf.Struct provenance */ 7:
                     message.provenance = Struct.internalBinaryRead(reader, reader.uint32(), options, message.provenance);
                     break;
-                case /* string expected_loadout_revision */ 9:
+                case /* string expected_loadout_revision */ 8:
                     message.expectedLoadoutRevision = reader.string();
                     break;
                 default:
@@ -4356,18 +4247,18 @@ class PrepareLoadoutRequest$Type extends MessageType<PrepareLoadoutRequest> {
         /* google.protobuf.Struct options = 4; */
         if (message.options)
             Struct.internalBinaryWrite(message.options, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.LoadoutModelAxisInput model_axes = 6; */
+        /* repeated nimi.runtime.v1.LoadoutModelAxisInput model_axes = 5; */
         for (let i = 0; i < message.modelAxes.length; i++)
-            LoadoutModelAxisInput.internalBinaryWrite(message.modelAxes[i], writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* string display_name = 7; */
+            LoadoutModelAxisInput.internalBinaryWrite(message.modelAxes[i], writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* string display_name = 6; */
         if (message.displayName !== "")
-            writer.tag(7, WireType.LengthDelimited).string(message.displayName);
-        /* google.protobuf.Struct provenance = 8; */
+            writer.tag(6, WireType.LengthDelimited).string(message.displayName);
+        /* google.protobuf.Struct provenance = 7; */
         if (message.provenance)
-            Struct.internalBinaryWrite(message.provenance, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
-        /* string expected_loadout_revision = 9; */
+            Struct.internalBinaryWrite(message.provenance, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+        /* string expected_loadout_revision = 8; */
         if (message.expectedLoadoutRevision !== "")
-            writer.tag(9, WireType.LengthDelimited).string(message.expectedLoadoutRevision);
+            writer.tag(8, WireType.LengthDelimited).string(message.expectedLoadoutRevision);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -4556,11 +4447,11 @@ class UpdateLoadoutRequest$Type extends MessageType<UpdateLoadoutRequest> {
             { no: 2, name: "capability_contract", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "recipe_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "options", kind: "message", T: () => Struct },
-            { no: 6, name: "model_axes", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LoadoutModelAxisInput },
-            { no: 7, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 8, name: "provenance", kind: "message", T: () => Struct },
-            { no: 9, name: "confirmed_machine_impact", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 10, name: "expected_loadout_revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 5, name: "model_axes", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => LoadoutModelAxisInput },
+            { no: 6, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "provenance", kind: "message", T: () => Struct },
+            { no: 8, name: "confirmed_machine_impact", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 9, name: "expected_loadout_revision", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<UpdateLoadoutRequest>): UpdateLoadoutRequest {
@@ -4593,19 +4484,19 @@ class UpdateLoadoutRequest$Type extends MessageType<UpdateLoadoutRequest> {
                 case /* google.protobuf.Struct options */ 4:
                     message.options = Struct.internalBinaryRead(reader, reader.uint32(), options, message.options);
                     break;
-                case /* repeated nimi.runtime.v1.LoadoutModelAxisInput model_axes */ 6:
+                case /* repeated nimi.runtime.v1.LoadoutModelAxisInput model_axes */ 5:
                     message.modelAxes.push(LoadoutModelAxisInput.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* string display_name */ 7:
+                case /* string display_name */ 6:
                     message.displayName = reader.string();
                     break;
-                case /* google.protobuf.Struct provenance */ 8:
+                case /* google.protobuf.Struct provenance */ 7:
                     message.provenance = Struct.internalBinaryRead(reader, reader.uint32(), options, message.provenance);
                     break;
-                case /* bool confirmed_machine_impact */ 9:
+                case /* bool confirmed_machine_impact */ 8:
                     message.confirmedMachineImpact = reader.bool();
                     break;
-                case /* string expected_loadout_revision */ 10:
+                case /* string expected_loadout_revision */ 9:
                     message.expectedLoadoutRevision = reader.string();
                     break;
                 default:
@@ -4632,21 +4523,21 @@ class UpdateLoadoutRequest$Type extends MessageType<UpdateLoadoutRequest> {
         /* google.protobuf.Struct options = 4; */
         if (message.options)
             Struct.internalBinaryWrite(message.options, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.LoadoutModelAxisInput model_axes = 6; */
+        /* repeated nimi.runtime.v1.LoadoutModelAxisInput model_axes = 5; */
         for (let i = 0; i < message.modelAxes.length; i++)
-            LoadoutModelAxisInput.internalBinaryWrite(message.modelAxes[i], writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* string display_name = 7; */
+            LoadoutModelAxisInput.internalBinaryWrite(message.modelAxes[i], writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* string display_name = 6; */
         if (message.displayName !== "")
-            writer.tag(7, WireType.LengthDelimited).string(message.displayName);
-        /* google.protobuf.Struct provenance = 8; */
+            writer.tag(6, WireType.LengthDelimited).string(message.displayName);
+        /* google.protobuf.Struct provenance = 7; */
         if (message.provenance)
-            Struct.internalBinaryWrite(message.provenance, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
-        /* bool confirmed_machine_impact = 9; */
+            Struct.internalBinaryWrite(message.provenance, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+        /* bool confirmed_machine_impact = 8; */
         if (message.confirmedMachineImpact !== false)
-            writer.tag(9, WireType.Varint).bool(message.confirmedMachineImpact);
-        /* string expected_loadout_revision = 10; */
+            writer.tag(8, WireType.Varint).bool(message.confirmedMachineImpact);
+        /* string expected_loadout_revision = 9; */
         if (message.expectedLoadoutRevision !== "")
-            writer.tag(10, WireType.LengthDelimited).string(message.expectedLoadoutRevision);
+            writer.tag(9, WireType.LengthDelimited).string(message.expectedLoadoutRevision);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -5333,12 +5224,90 @@ class AIConfigLocalIntent$Type extends MessageType<AIConfigLocalIntent> {
  */
 export const AIConfigLocalIntent = new AIConfigLocalIntent$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class CloudModelTarget$Type extends MessageType<CloudModelTarget> {
+    constructor() {
+        super("nimi.runtime.v1.CloudModelTarget", [
+            { no: 1, name: "provider", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "wire_dialect", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "target_source", kind: "enum", T: () => ["nimi.runtime.v1.CloudModelTargetSource", CloudModelTargetSource, "CLOUD_MODEL_TARGET_SOURCE_"] },
+            { no: 5, name: "provider_binding_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<CloudModelTarget>): CloudModelTarget {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.provider = "";
+        message.modelId = "";
+        message.wireDialect = "";
+        message.targetSource = 0;
+        message.providerBindingId = "";
+        if (value !== undefined)
+            reflectionMergePartial<CloudModelTarget>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CloudModelTarget): CloudModelTarget {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string provider */ 1:
+                    message.provider = reader.string();
+                    break;
+                case /* string model_id */ 2:
+                    message.modelId = reader.string();
+                    break;
+                case /* string wire_dialect */ 3:
+                    message.wireDialect = reader.string();
+                    break;
+                case /* nimi.runtime.v1.CloudModelTargetSource target_source */ 4:
+                    message.targetSource = reader.int32();
+                    break;
+                case /* string provider_binding_id */ 5:
+                    message.providerBindingId = reader.string();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: CloudModelTarget, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string provider = 1; */
+        if (message.provider !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.provider);
+        /* string model_id = 2; */
+        if (message.modelId !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.modelId);
+        /* string wire_dialect = 3; */
+        if (message.wireDialect !== "")
+            writer.tag(3, WireType.LengthDelimited).string(message.wireDialect);
+        /* nimi.runtime.v1.CloudModelTargetSource target_source = 4; */
+        if (message.targetSource !== 0)
+            writer.tag(4, WireType.Varint).int32(message.targetSource);
+        /* string provider_binding_id = 5; */
+        if (message.providerBindingId !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.providerBindingId);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.CloudModelTarget
+ */
+export const CloudModelTarget = new CloudModelTarget$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class AIConfigCloudIntent$Type extends MessageType<AIConfigCloudIntent> {
     constructor() {
         super("nimi.runtime.v1.AIConfigCloudIntent", [
-            { no: 1, name: "implementation", kind: "message", T: () => CapabilityImplementationIdentity },
-            { no: 2, name: "provider_model_target", kind: "message", T: () => Struct },
-            { no: 4, name: "connector_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 1, name: "connector_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "target", kind: "message", T: () => CloudModelTarget }
         ]);
     }
     create(value?: PartialMessage<AIConfigCloudIntent>): AIConfigCloudIntent {
@@ -5353,14 +5322,11 @@ class AIConfigCloudIntent$Type extends MessageType<AIConfigCloudIntent> {
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* nimi.runtime.v1.CapabilityImplementationIdentity implementation */ 1:
-                    message.implementation = CapabilityImplementationIdentity.internalBinaryRead(reader, reader.uint32(), options, message.implementation);
-                    break;
-                case /* google.protobuf.Struct provider_model_target */ 2:
-                    message.providerModelTarget = Struct.internalBinaryRead(reader, reader.uint32(), options, message.providerModelTarget);
-                    break;
-                case /* string connector_ref */ 4:
+                case /* string connector_ref */ 1:
                     message.connectorRef = reader.string();
+                    break;
+                case /* nimi.runtime.v1.CloudModelTarget target */ 2:
+                    message.target = CloudModelTarget.internalBinaryRead(reader, reader.uint32(), options, message.target);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -5374,15 +5340,12 @@ class AIConfigCloudIntent$Type extends MessageType<AIConfigCloudIntent> {
         return message;
     }
     internalBinaryWrite(message: AIConfigCloudIntent, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.CapabilityImplementationIdentity implementation = 1; */
-        if (message.implementation)
-            CapabilityImplementationIdentity.internalBinaryWrite(message.implementation, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Struct provider_model_target = 2; */
-        if (message.providerModelTarget)
-            Struct.internalBinaryWrite(message.providerModelTarget, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* string connector_ref = 4; */
+        /* string connector_ref = 1; */
         if (message.connectorRef !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.connectorRef);
+            writer.tag(1, WireType.LengthDelimited).string(message.connectorRef);
+        /* nimi.runtime.v1.CloudModelTarget target = 2; */
+        if (message.target)
+            CloudModelTarget.internalBinaryWrite(message.target, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -5596,41 +5559,54 @@ class AIConfig$Type extends MessageType<AIConfig> {
  */
 export const AIConfig = new AIConfig$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class VoiceReferenceInputCapabilities$Type extends MessageType<VoiceReferenceInputCapabilities> {
+class MediaRoleCapability$Type extends MessageType<MediaRoleCapability> {
     constructor() {
-        super("nimi.runtime.v1.VoiceReferenceInputCapabilities", [
-            { no: 1, name: "supports_bytes", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 2, name: "supports_uri", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 3, name: "text_mode", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "mime_types", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+        super("nimi.runtime.v1.MediaRoleCapability", [
+            { no: 1, name: "role", kind: "enum", T: () => ["nimi.runtime.v1.MediaInputRole", MediaInputRole, "MEDIA_INPUT_ROLE_"] },
+            { no: 2, name: "media_kind", kind: "enum", T: () => ["nimi.runtime.v1.MediaKind", MediaKind, "MEDIA_KIND_"] },
+            { no: 3, name: "min_items", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
+            { no: 4, name: "max_items", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
+            { no: 5, name: "max_item_bytes", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
+            { no: 6, name: "accepted_mime_types", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "carrier_mode", kind: "enum", T: () => ["nimi.runtime.v1.MediaCarrierMode", MediaCarrierMode, "MEDIA_CARRIER_MODE_"] }
         ]);
     }
-    create(value?: PartialMessage<VoiceReferenceInputCapabilities>): VoiceReferenceInputCapabilities {
+    create(value?: PartialMessage<MediaRoleCapability>): MediaRoleCapability {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.supportsBytes = false;
-        message.supportsUri = false;
-        message.textMode = "";
-        message.mimeTypes = [];
+        message.role = 0;
+        message.mediaKind = 0;
+        message.minItems = 0;
+        message.acceptedMimeTypes = [];
+        message.carrierMode = 0;
         if (value !== undefined)
-            reflectionMergePartial<VoiceReferenceInputCapabilities>(this, message, value);
+            reflectionMergePartial<MediaRoleCapability>(this, message, value);
         return message;
     }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VoiceReferenceInputCapabilities): VoiceReferenceInputCapabilities {
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: MediaRoleCapability): MediaRoleCapability {
         let message = target ?? this.create(), end = reader.pos + length;
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* bool supports_bytes */ 1:
-                    message.supportsBytes = reader.bool();
+                case /* nimi.runtime.v1.MediaInputRole role */ 1:
+                    message.role = reader.int32();
                     break;
-                case /* bool supports_uri */ 2:
-                    message.supportsUri = reader.bool();
+                case /* nimi.runtime.v1.MediaKind media_kind */ 2:
+                    message.mediaKind = reader.int32();
                     break;
-                case /* string text_mode */ 3:
-                    message.textMode = reader.string();
+                case /* uint32 min_items */ 3:
+                    message.minItems = reader.uint32();
                     break;
-                case /* repeated string mime_types */ 4:
-                    message.mimeTypes.push(reader.string());
+                case /* optional uint32 max_items */ 4:
+                    message.maxItems = reader.uint32();
+                    break;
+                case /* optional uint64 max_item_bytes */ 5:
+                    message.maxItemBytes = reader.uint64().toString();
+                    break;
+                case /* repeated string accepted_mime_types */ 6:
+                    message.acceptedMimeTypes.push(reader.string());
+                    break;
+                case /* nimi.runtime.v1.MediaCarrierMode carrier_mode */ 7:
+                    message.carrierMode = reader.int32();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -5643,19 +5619,28 @@ class VoiceReferenceInputCapabilities$Type extends MessageType<VoiceReferenceInp
         }
         return message;
     }
-    internalBinaryWrite(message: VoiceReferenceInputCapabilities, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* bool supports_bytes = 1; */
-        if (message.supportsBytes !== false)
-            writer.tag(1, WireType.Varint).bool(message.supportsBytes);
-        /* bool supports_uri = 2; */
-        if (message.supportsUri !== false)
-            writer.tag(2, WireType.Varint).bool(message.supportsUri);
-        /* string text_mode = 3; */
-        if (message.textMode !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.textMode);
-        /* repeated string mime_types = 4; */
-        for (let i = 0; i < message.mimeTypes.length; i++)
-            writer.tag(4, WireType.LengthDelimited).string(message.mimeTypes[i]);
+    internalBinaryWrite(message: MediaRoleCapability, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.MediaInputRole role = 1; */
+        if (message.role !== 0)
+            writer.tag(1, WireType.Varint).int32(message.role);
+        /* nimi.runtime.v1.MediaKind media_kind = 2; */
+        if (message.mediaKind !== 0)
+            writer.tag(2, WireType.Varint).int32(message.mediaKind);
+        /* uint32 min_items = 3; */
+        if (message.minItems !== 0)
+            writer.tag(3, WireType.Varint).uint32(message.minItems);
+        /* optional uint32 max_items = 4; */
+        if (message.maxItems !== undefined)
+            writer.tag(4, WireType.Varint).uint32(message.maxItems);
+        /* optional uint64 max_item_bytes = 5; */
+        if (message.maxItemBytes !== undefined)
+            writer.tag(5, WireType.Varint).uint64(message.maxItemBytes);
+        /* repeated string accepted_mime_types = 6; */
+        for (let i = 0; i < message.acceptedMimeTypes.length; i++)
+            writer.tag(6, WireType.LengthDelimited).string(message.acceptedMimeTypes[i]);
+        /* nimi.runtime.v1.MediaCarrierMode carrier_mode = 7; */
+        if (message.carrierMode !== 0)
+            writer.tag(7, WireType.Varint).int32(message.carrierMode);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -5663,105 +5648,800 @@ class VoiceReferenceInputCapabilities$Type extends MessageType<VoiceReferenceInp
     }
 }
 /**
- * @generated MessageType for protobuf message nimi.runtime.v1.VoiceReferenceInputCapabilities
+ * @generated MessageType for protobuf message nimi.runtime.v1.MediaRoleCapability
  */
-export const VoiceReferenceInputCapabilities = new VoiceReferenceInputCapabilities$Type();
+export const MediaRoleCapability = new MediaRoleCapability$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class MusicGenerationInputProfile$Type extends MessageType<MusicGenerationInputProfile> {
+class TextCapabilityProfile$Type extends MessageType<TextCapabilityProfile> {
     constructor() {
-        super("nimi.runtime.v1.MusicGenerationInputProfile", [
-            { no: 1, name: "lyrics_mode", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "score_mode", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "score_formats", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "score_conditioning", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "supports_instrumental", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 6, name: "supports_seed", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 7, name: "supports_generated_score", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 8, name: "supports_audio_reference", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 9, name: "max_duration_seconds", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 10, name: "default_duration_seconds", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 11, name: "max_prompt_bytes", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 12, name: "max_lyrics_bytes", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 13, name: "max_score_bytes", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 14, name: "max_audio_reference_bytes", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 15, name: "video_reference_mode", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 16, name: "max_video_reference_bytes", kind: "scalar", T: 13 /*ScalarType.UINT32*/ }
+        super("nimi.runtime.v1.TextCapabilityProfile", [
+            { no: 1, name: "tool_use", kind: "message", T: () => ToolUseCapabilityProjection },
+            { no: 2, name: "reasoning", kind: "message", T: () => ReasoningInputCapabilities },
+            { no: 3, name: "structured_output", kind: "message", T: () => StructuredOutputCapabilityProjection },
+            { no: 4, name: "replay", kind: "message", T: () => TextReplayCompatibility },
+            { no: 5, name: "supports_streaming", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 6, name: "accepted_attachment_mimes", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
-    create(value?: PartialMessage<MusicGenerationInputProfile>): MusicGenerationInputProfile {
+    create(value?: PartialMessage<TextCapabilityProfile>): TextCapabilityProfile {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.lyricsMode = "";
-        message.scoreMode = "";
-        message.scoreFormats = [];
-        message.scoreConditioning = [];
-        message.supportsInstrumental = false;
-        message.supportsSeed = false;
-        message.supportsGeneratedScore = false;
-        message.supportsAudioReference = false;
-        message.maxDurationSeconds = 0;
-        message.defaultDurationSeconds = 0;
-        message.maxPromptBytes = 0;
-        message.maxLyricsBytes = 0;
-        message.maxScoreBytes = 0;
-        message.maxAudioReferenceBytes = 0;
-        message.videoReferenceMode = "";
-        message.maxVideoReferenceBytes = 0;
+        message.supportsStreaming = false;
+        message.acceptedAttachmentMimes = [];
         if (value !== undefined)
-            reflectionMergePartial<MusicGenerationInputProfile>(this, message, value);
+            reflectionMergePartial<TextCapabilityProfile>(this, message, value);
         return message;
     }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: MusicGenerationInputProfile): MusicGenerationInputProfile {
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: TextCapabilityProfile): TextCapabilityProfile {
         let message = target ?? this.create(), end = reader.pos + length;
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* string lyrics_mode */ 1:
-                    message.lyricsMode = reader.string();
+                case /* nimi.runtime.v1.ToolUseCapabilityProjection tool_use */ 1:
+                    message.toolUse = ToolUseCapabilityProjection.internalBinaryRead(reader, reader.uint32(), options, message.toolUse);
                     break;
-                case /* string score_mode */ 2:
-                    message.scoreMode = reader.string();
+                case /* nimi.runtime.v1.ReasoningInputCapabilities reasoning */ 2:
+                    message.reasoning = ReasoningInputCapabilities.internalBinaryRead(reader, reader.uint32(), options, message.reasoning);
                     break;
-                case /* repeated string score_formats */ 3:
-                    message.scoreFormats.push(reader.string());
+                case /* nimi.runtime.v1.StructuredOutputCapabilityProjection structured_output */ 3:
+                    message.structuredOutput = StructuredOutputCapabilityProjection.internalBinaryRead(reader, reader.uint32(), options, message.structuredOutput);
                     break;
-                case /* repeated string score_conditioning */ 4:
-                    message.scoreConditioning.push(reader.string());
+                case /* nimi.runtime.v1.TextReplayCompatibility replay */ 4:
+                    message.replay = TextReplayCompatibility.internalBinaryRead(reader, reader.uint32(), options, message.replay);
+                    break;
+                case /* bool supports_streaming */ 5:
+                    message.supportsStreaming = reader.bool();
+                    break;
+                case /* repeated string accepted_attachment_mimes */ 6:
+                    message.acceptedAttachmentMimes.push(reader.string());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: TextCapabilityProfile, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.ToolUseCapabilityProjection tool_use = 1; */
+        if (message.toolUse)
+            ToolUseCapabilityProjection.internalBinaryWrite(message.toolUse, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ReasoningInputCapabilities reasoning = 2; */
+        if (message.reasoning)
+            ReasoningInputCapabilities.internalBinaryWrite(message.reasoning, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.StructuredOutputCapabilityProjection structured_output = 3; */
+        if (message.structuredOutput)
+            StructuredOutputCapabilityProjection.internalBinaryWrite(message.structuredOutput, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextReplayCompatibility replay = 4; */
+        if (message.replay)
+            TextReplayCompatibility.internalBinaryWrite(message.replay, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* bool supports_streaming = 5; */
+        if (message.supportsStreaming !== false)
+            writer.tag(5, WireType.Varint).bool(message.supportsStreaming);
+        /* repeated string accepted_attachment_mimes = 6; */
+        for (let i = 0; i < message.acceptedAttachmentMimes.length; i++)
+            writer.tag(6, WireType.LengthDelimited).string(message.acceptedAttachmentMimes[i]);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.TextCapabilityProfile
+ */
+export const TextCapabilityProfile = new TextCapabilityProfile$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ImageCapabilityProfile$Type extends MessageType<ImageCapabilityProfile> {
+    constructor() {
+        super("nimi.runtime.v1.ImageCapabilityProfile", [
+            { no: 1, name: "supported_control_types", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.ImageControlType", ImageControlType, "IMAGE_CONTROL_TYPE_"] },
+            { no: 2, name: "supported_output_formats", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "supported_sizes", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "supported_aspect_ratios", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "max_n", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
+            { no: 6, name: "supports_negative_prompt", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 7, name: "supports_seed", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 8, name: "supports_strength", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 9, name: "max_total_input_bytes", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
+            { no: 10, name: "supported_scales", kind: "scalar", repeat: 1 /*RepeatType.PACKED*/, T: 13 /*ScalarType.UINT32*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ImageCapabilityProfile>): ImageCapabilityProfile {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.supportedControlTypes = [];
+        message.supportedOutputFormats = [];
+        message.supportedSizes = [];
+        message.supportedAspectRatios = [];
+        message.supportsNegativePrompt = false;
+        message.supportsSeed = false;
+        message.supportsStrength = false;
+        message.supportedScales = [];
+        if (value !== undefined)
+            reflectionMergePartial<ImageCapabilityProfile>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ImageCapabilityProfile): ImageCapabilityProfile {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated nimi.runtime.v1.ImageControlType supported_control_types */ 1:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.supportedControlTypes.push(reader.int32());
+                    else
+                        message.supportedControlTypes.push(reader.int32());
+                    break;
+                case /* repeated string supported_output_formats */ 2:
+                    message.supportedOutputFormats.push(reader.string());
+                    break;
+                case /* repeated string supported_sizes */ 3:
+                    message.supportedSizes.push(reader.string());
+                    break;
+                case /* repeated string supported_aspect_ratios */ 4:
+                    message.supportedAspectRatios.push(reader.string());
+                    break;
+                case /* optional uint32 max_n */ 5:
+                    message.maxN = reader.uint32();
+                    break;
+                case /* bool supports_negative_prompt */ 6:
+                    message.supportsNegativePrompt = reader.bool();
+                    break;
+                case /* bool supports_seed */ 7:
+                    message.supportsSeed = reader.bool();
+                    break;
+                case /* bool supports_strength */ 8:
+                    message.supportsStrength = reader.bool();
+                    break;
+                case /* optional uint64 max_total_input_bytes */ 9:
+                    message.maxTotalInputBytes = reader.uint64().toString();
+                    break;
+                case /* repeated uint32 supported_scales */ 10:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.supportedScales.push(reader.uint32());
+                    else
+                        message.supportedScales.push(reader.uint32());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: ImageCapabilityProfile, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated nimi.runtime.v1.ImageControlType supported_control_types = 1; */
+        if (message.supportedControlTypes.length) {
+            writer.tag(1, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.supportedControlTypes.length; i++)
+                writer.int32(message.supportedControlTypes[i]);
+            writer.join();
+        }
+        /* repeated string supported_output_formats = 2; */
+        for (let i = 0; i < message.supportedOutputFormats.length; i++)
+            writer.tag(2, WireType.LengthDelimited).string(message.supportedOutputFormats[i]);
+        /* repeated string supported_sizes = 3; */
+        for (let i = 0; i < message.supportedSizes.length; i++)
+            writer.tag(3, WireType.LengthDelimited).string(message.supportedSizes[i]);
+        /* repeated string supported_aspect_ratios = 4; */
+        for (let i = 0; i < message.supportedAspectRatios.length; i++)
+            writer.tag(4, WireType.LengthDelimited).string(message.supportedAspectRatios[i]);
+        /* optional uint32 max_n = 5; */
+        if (message.maxN !== undefined)
+            writer.tag(5, WireType.Varint).uint32(message.maxN);
+        /* bool supports_negative_prompt = 6; */
+        if (message.supportsNegativePrompt !== false)
+            writer.tag(6, WireType.Varint).bool(message.supportsNegativePrompt);
+        /* bool supports_seed = 7; */
+        if (message.supportsSeed !== false)
+            writer.tag(7, WireType.Varint).bool(message.supportsSeed);
+        /* bool supports_strength = 8; */
+        if (message.supportsStrength !== false)
+            writer.tag(8, WireType.Varint).bool(message.supportsStrength);
+        /* optional uint64 max_total_input_bytes = 9; */
+        if (message.maxTotalInputBytes !== undefined)
+            writer.tag(9, WireType.Varint).uint64(message.maxTotalInputBytes);
+        /* repeated uint32 supported_scales = 10; */
+        if (message.supportedScales.length) {
+            writer.tag(10, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.supportedScales.length; i++)
+                writer.uint32(message.supportedScales[i]);
+            writer.join();
+        }
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ImageCapabilityProfile
+ */
+export const ImageCapabilityProfile = new ImageCapabilityProfile$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class VideoCapabilityProfile$Type extends MessageType<VideoCapabilityProfile> {
+    constructor() {
+        super("nimi.runtime.v1.VideoCapabilityProfile", [
+            { no: 1, name: "supported_modes", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "supported_resolutions", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "supported_aspect_ratios", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "supported_duration_seconds", kind: "scalar", repeat: 1 /*RepeatType.PACKED*/, T: 13 /*ScalarType.UINT32*/ },
+            { no: 5, name: "supports_generate_audio", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 6, name: "supports_return_last_frame", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 7, name: "supports_negative_prompt", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 8, name: "supports_seed", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 9, name: "max_total_input_bytes", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
+            { no: 10, name: "supported_scales", kind: "scalar", repeat: 1 /*RepeatType.PACKED*/, T: 13 /*ScalarType.UINT32*/ }
+        ]);
+    }
+    create(value?: PartialMessage<VideoCapabilityProfile>): VideoCapabilityProfile {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.supportedModes = [];
+        message.supportedResolutions = [];
+        message.supportedAspectRatios = [];
+        message.supportedDurationSeconds = [];
+        message.supportsGenerateAudio = false;
+        message.supportsReturnLastFrame = false;
+        message.supportsNegativePrompt = false;
+        message.supportsSeed = false;
+        message.supportedScales = [];
+        if (value !== undefined)
+            reflectionMergePartial<VideoCapabilityProfile>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VideoCapabilityProfile): VideoCapabilityProfile {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated string supported_modes */ 1:
+                    message.supportedModes.push(reader.string());
+                    break;
+                case /* repeated string supported_resolutions */ 2:
+                    message.supportedResolutions.push(reader.string());
+                    break;
+                case /* repeated string supported_aspect_ratios */ 3:
+                    message.supportedAspectRatios.push(reader.string());
+                    break;
+                case /* repeated uint32 supported_duration_seconds */ 4:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.supportedDurationSeconds.push(reader.uint32());
+                    else
+                        message.supportedDurationSeconds.push(reader.uint32());
+                    break;
+                case /* bool supports_generate_audio */ 5:
+                    message.supportsGenerateAudio = reader.bool();
+                    break;
+                case /* bool supports_return_last_frame */ 6:
+                    message.supportsReturnLastFrame = reader.bool();
+                    break;
+                case /* bool supports_negative_prompt */ 7:
+                    message.supportsNegativePrompt = reader.bool();
+                    break;
+                case /* bool supports_seed */ 8:
+                    message.supportsSeed = reader.bool();
+                    break;
+                case /* optional uint64 max_total_input_bytes */ 9:
+                    message.maxTotalInputBytes = reader.uint64().toString();
+                    break;
+                case /* repeated uint32 supported_scales */ 10:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.supportedScales.push(reader.uint32());
+                    else
+                        message.supportedScales.push(reader.uint32());
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: VideoCapabilityProfile, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated string supported_modes = 1; */
+        for (let i = 0; i < message.supportedModes.length; i++)
+            writer.tag(1, WireType.LengthDelimited).string(message.supportedModes[i]);
+        /* repeated string supported_resolutions = 2; */
+        for (let i = 0; i < message.supportedResolutions.length; i++)
+            writer.tag(2, WireType.LengthDelimited).string(message.supportedResolutions[i]);
+        /* repeated string supported_aspect_ratios = 3; */
+        for (let i = 0; i < message.supportedAspectRatios.length; i++)
+            writer.tag(3, WireType.LengthDelimited).string(message.supportedAspectRatios[i]);
+        /* repeated uint32 supported_duration_seconds = 4; */
+        if (message.supportedDurationSeconds.length) {
+            writer.tag(4, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.supportedDurationSeconds.length; i++)
+                writer.uint32(message.supportedDurationSeconds[i]);
+            writer.join();
+        }
+        /* bool supports_generate_audio = 5; */
+        if (message.supportsGenerateAudio !== false)
+            writer.tag(5, WireType.Varint).bool(message.supportsGenerateAudio);
+        /* bool supports_return_last_frame = 6; */
+        if (message.supportsReturnLastFrame !== false)
+            writer.tag(6, WireType.Varint).bool(message.supportsReturnLastFrame);
+        /* bool supports_negative_prompt = 7; */
+        if (message.supportsNegativePrompt !== false)
+            writer.tag(7, WireType.Varint).bool(message.supportsNegativePrompt);
+        /* bool supports_seed = 8; */
+        if (message.supportsSeed !== false)
+            writer.tag(8, WireType.Varint).bool(message.supportsSeed);
+        /* optional uint64 max_total_input_bytes = 9; */
+        if (message.maxTotalInputBytes !== undefined)
+            writer.tag(9, WireType.Varint).uint64(message.maxTotalInputBytes);
+        /* repeated uint32 supported_scales = 10; */
+        if (message.supportedScales.length) {
+            writer.tag(10, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.supportedScales.length; i++)
+                writer.uint32(message.supportedScales[i]);
+            writer.join();
+        }
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.VideoCapabilityProfile
+ */
+export const VideoCapabilityProfile = new VideoCapabilityProfile$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class EmbedCapabilityProfile$Type extends MessageType<EmbedCapabilityProfile> {
+    constructor() {
+        super("nimi.runtime.v1.EmbedCapabilityProfile", [
+            { no: 1, name: "output_dimension", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
+            { no: 2, name: "supports_custom_dimensions", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 3, name: "supported_purposes", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "max_batch_size", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ }
+        ]);
+    }
+    create(value?: PartialMessage<EmbedCapabilityProfile>): EmbedCapabilityProfile {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.supportsCustomDimensions = false;
+        message.supportedPurposes = [];
+        if (value !== undefined)
+            reflectionMergePartial<EmbedCapabilityProfile>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: EmbedCapabilityProfile): EmbedCapabilityProfile {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* optional uint32 output_dimension */ 1:
+                    message.outputDimension = reader.uint32();
+                    break;
+                case /* bool supports_custom_dimensions */ 2:
+                    message.supportsCustomDimensions = reader.bool();
+                    break;
+                case /* repeated string supported_purposes */ 3:
+                    message.supportedPurposes.push(reader.string());
+                    break;
+                case /* optional uint32 max_batch_size */ 4:
+                    message.maxBatchSize = reader.uint32();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: EmbedCapabilityProfile, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* optional uint32 output_dimension = 1; */
+        if (message.outputDimension !== undefined)
+            writer.tag(1, WireType.Varint).uint32(message.outputDimension);
+        /* bool supports_custom_dimensions = 2; */
+        if (message.supportsCustomDimensions !== false)
+            writer.tag(2, WireType.Varint).bool(message.supportsCustomDimensions);
+        /* repeated string supported_purposes = 3; */
+        for (let i = 0; i < message.supportedPurposes.length; i++)
+            writer.tag(3, WireType.LengthDelimited).string(message.supportedPurposes[i]);
+        /* optional uint32 max_batch_size = 4; */
+        if (message.maxBatchSize !== undefined)
+            writer.tag(4, WireType.Varint).uint32(message.maxBatchSize);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.EmbedCapabilityProfile
+ */
+export const EmbedCapabilityProfile = new EmbedCapabilityProfile$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class SpeechCapabilityProfile$Type extends MessageType<SpeechCapabilityProfile> {
+    constructor() {
+        super("nimi.runtime.v1.SpeechCapabilityProfile", [
+            { no: 1, name: "supported_audio_formats", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "supported_languages", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "supports_native_streaming", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 4, name: "supports_language_selection", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 5, name: "supports_timestamps", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 6, name: "supports_diarization", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 7, name: "supports_voice_cloning", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 8, name: "supports_local_only", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 9, name: "supported_voice_ref_kinds", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.VoiceReferenceKind", VoiceReferenceKind, "VOICE_REFERENCE_KIND_"] },
+            { no: 10, name: "max_reference_bytes", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
+            { no: 11, name: "max_reference_duration_seconds", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
+            { no: 12, name: "reference_text_mode", kind: "enum", T: () => ["nimi.runtime.v1.CapabilityFieldMode", CapabilityFieldMode, "CAPABILITY_FIELD_MODE_"] },
+            { no: 13, name: "min_semitone_shift", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
+            { no: 14, name: "max_semitone_shift", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
+            { no: 15, name: "max_source_duration_seconds", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
+            { no: 16, name: "supports_semitone_shift", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 17, name: "supports_range", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<SpeechCapabilityProfile>): SpeechCapabilityProfile {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.supportedAudioFormats = [];
+        message.supportedLanguages = [];
+        message.supportsNativeStreaming = false;
+        message.supportsLanguageSelection = false;
+        message.supportsTimestamps = false;
+        message.supportsDiarization = false;
+        message.supportsVoiceCloning = false;
+        message.supportsLocalOnly = false;
+        message.supportedVoiceRefKinds = [];
+        message.referenceTextMode = 0;
+        message.supportsSemitoneShift = false;
+        message.supportsRange = false;
+        if (value !== undefined)
+            reflectionMergePartial<SpeechCapabilityProfile>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SpeechCapabilityProfile): SpeechCapabilityProfile {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated string supported_audio_formats */ 1:
+                    message.supportedAudioFormats.push(reader.string());
+                    break;
+                case /* repeated string supported_languages */ 2:
+                    message.supportedLanguages.push(reader.string());
+                    break;
+                case /* bool supports_native_streaming */ 3:
+                    message.supportsNativeStreaming = reader.bool();
+                    break;
+                case /* bool supports_language_selection */ 4:
+                    message.supportsLanguageSelection = reader.bool();
+                    break;
+                case /* bool supports_timestamps */ 5:
+                    message.supportsTimestamps = reader.bool();
+                    break;
+                case /* bool supports_diarization */ 6:
+                    message.supportsDiarization = reader.bool();
+                    break;
+                case /* bool supports_voice_cloning */ 7:
+                    message.supportsVoiceCloning = reader.bool();
+                    break;
+                case /* bool supports_local_only */ 8:
+                    message.supportsLocalOnly = reader.bool();
+                    break;
+                case /* repeated nimi.runtime.v1.VoiceReferenceKind supported_voice_ref_kinds */ 9:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.supportedVoiceRefKinds.push(reader.int32());
+                    else
+                        message.supportedVoiceRefKinds.push(reader.int32());
+                    break;
+                case /* optional uint64 max_reference_bytes */ 10:
+                    message.maxReferenceBytes = reader.uint64().toString();
+                    break;
+                case /* optional uint32 max_reference_duration_seconds */ 11:
+                    message.maxReferenceDurationSeconds = reader.uint32();
+                    break;
+                case /* nimi.runtime.v1.CapabilityFieldMode reference_text_mode */ 12:
+                    message.referenceTextMode = reader.int32();
+                    break;
+                case /* optional int32 min_semitone_shift */ 13:
+                    message.minSemitoneShift = reader.int32();
+                    break;
+                case /* optional int32 max_semitone_shift */ 14:
+                    message.maxSemitoneShift = reader.int32();
+                    break;
+                case /* optional uint32 max_source_duration_seconds */ 15:
+                    message.maxSourceDurationSeconds = reader.uint32();
+                    break;
+                case /* bool supports_semitone_shift */ 16:
+                    message.supportsSemitoneShift = reader.bool();
+                    break;
+                case /* bool supports_range */ 17:
+                    message.supportsRange = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: SpeechCapabilityProfile, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated string supported_audio_formats = 1; */
+        for (let i = 0; i < message.supportedAudioFormats.length; i++)
+            writer.tag(1, WireType.LengthDelimited).string(message.supportedAudioFormats[i]);
+        /* repeated string supported_languages = 2; */
+        for (let i = 0; i < message.supportedLanguages.length; i++)
+            writer.tag(2, WireType.LengthDelimited).string(message.supportedLanguages[i]);
+        /* bool supports_native_streaming = 3; */
+        if (message.supportsNativeStreaming !== false)
+            writer.tag(3, WireType.Varint).bool(message.supportsNativeStreaming);
+        /* bool supports_language_selection = 4; */
+        if (message.supportsLanguageSelection !== false)
+            writer.tag(4, WireType.Varint).bool(message.supportsLanguageSelection);
+        /* bool supports_timestamps = 5; */
+        if (message.supportsTimestamps !== false)
+            writer.tag(5, WireType.Varint).bool(message.supportsTimestamps);
+        /* bool supports_diarization = 6; */
+        if (message.supportsDiarization !== false)
+            writer.tag(6, WireType.Varint).bool(message.supportsDiarization);
+        /* bool supports_voice_cloning = 7; */
+        if (message.supportsVoiceCloning !== false)
+            writer.tag(7, WireType.Varint).bool(message.supportsVoiceCloning);
+        /* bool supports_local_only = 8; */
+        if (message.supportsLocalOnly !== false)
+            writer.tag(8, WireType.Varint).bool(message.supportsLocalOnly);
+        /* repeated nimi.runtime.v1.VoiceReferenceKind supported_voice_ref_kinds = 9; */
+        if (message.supportedVoiceRefKinds.length) {
+            writer.tag(9, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.supportedVoiceRefKinds.length; i++)
+                writer.int32(message.supportedVoiceRefKinds[i]);
+            writer.join();
+        }
+        /* optional uint64 max_reference_bytes = 10; */
+        if (message.maxReferenceBytes !== undefined)
+            writer.tag(10, WireType.Varint).uint64(message.maxReferenceBytes);
+        /* optional uint32 max_reference_duration_seconds = 11; */
+        if (message.maxReferenceDurationSeconds !== undefined)
+            writer.tag(11, WireType.Varint).uint32(message.maxReferenceDurationSeconds);
+        /* nimi.runtime.v1.CapabilityFieldMode reference_text_mode = 12; */
+        if (message.referenceTextMode !== 0)
+            writer.tag(12, WireType.Varint).int32(message.referenceTextMode);
+        /* optional int32 min_semitone_shift = 13; */
+        if (message.minSemitoneShift !== undefined)
+            writer.tag(13, WireType.Varint).int32(message.minSemitoneShift);
+        /* optional int32 max_semitone_shift = 14; */
+        if (message.maxSemitoneShift !== undefined)
+            writer.tag(14, WireType.Varint).int32(message.maxSemitoneShift);
+        /* optional uint32 max_source_duration_seconds = 15; */
+        if (message.maxSourceDurationSeconds !== undefined)
+            writer.tag(15, WireType.Varint).uint32(message.maxSourceDurationSeconds);
+        /* bool supports_semitone_shift = 16; */
+        if (message.supportsSemitoneShift !== false)
+            writer.tag(16, WireType.Varint).bool(message.supportsSemitoneShift);
+        /* bool supports_range = 17; */
+        if (message.supportsRange !== false)
+            writer.tag(17, WireType.Varint).bool(message.supportsRange);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.SpeechCapabilityProfile
+ */
+export const SpeechCapabilityProfile = new SpeechCapabilityProfile$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class RealtimeCapabilityProfile$Type extends MessageType<RealtimeCapabilityProfile> {
+    constructor() {
+        super("nimi.runtime.v1.RealtimeCapabilityProfile", [
+            { no: 1, name: "supported_input_codecs", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "supported_output_codecs", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "supported_turn_detections", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "supported_interaction_modes", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "supports_audio_output", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 6, name: "supports_text_input", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 7, name: "supports_owner_context_input", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+        ]);
+    }
+    create(value?: PartialMessage<RealtimeCapabilityProfile>): RealtimeCapabilityProfile {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.supportedInputCodecs = [];
+        message.supportedOutputCodecs = [];
+        message.supportedTurnDetections = [];
+        message.supportedInteractionModes = [];
+        message.supportsAudioOutput = false;
+        message.supportsTextInput = false;
+        message.supportsOwnerContextInput = false;
+        if (value !== undefined)
+            reflectionMergePartial<RealtimeCapabilityProfile>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: RealtimeCapabilityProfile): RealtimeCapabilityProfile {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* repeated string supported_input_codecs */ 1:
+                    message.supportedInputCodecs.push(reader.string());
+                    break;
+                case /* repeated string supported_output_codecs */ 2:
+                    message.supportedOutputCodecs.push(reader.string());
+                    break;
+                case /* repeated string supported_turn_detections */ 3:
+                    message.supportedTurnDetections.push(reader.string());
+                    break;
+                case /* repeated string supported_interaction_modes */ 4:
+                    message.supportedInteractionModes.push(reader.string());
+                    break;
+                case /* bool supports_audio_output */ 5:
+                    message.supportsAudioOutput = reader.bool();
+                    break;
+                case /* bool supports_text_input */ 6:
+                    message.supportsTextInput = reader.bool();
+                    break;
+                case /* bool supports_owner_context_input */ 7:
+                    message.supportsOwnerContextInput = reader.bool();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: RealtimeCapabilityProfile, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* repeated string supported_input_codecs = 1; */
+        for (let i = 0; i < message.supportedInputCodecs.length; i++)
+            writer.tag(1, WireType.LengthDelimited).string(message.supportedInputCodecs[i]);
+        /* repeated string supported_output_codecs = 2; */
+        for (let i = 0; i < message.supportedOutputCodecs.length; i++)
+            writer.tag(2, WireType.LengthDelimited).string(message.supportedOutputCodecs[i]);
+        /* repeated string supported_turn_detections = 3; */
+        for (let i = 0; i < message.supportedTurnDetections.length; i++)
+            writer.tag(3, WireType.LengthDelimited).string(message.supportedTurnDetections[i]);
+        /* repeated string supported_interaction_modes = 4; */
+        for (let i = 0; i < message.supportedInteractionModes.length; i++)
+            writer.tag(4, WireType.LengthDelimited).string(message.supportedInteractionModes[i]);
+        /* bool supports_audio_output = 5; */
+        if (message.supportsAudioOutput !== false)
+            writer.tag(5, WireType.Varint).bool(message.supportsAudioOutput);
+        /* bool supports_text_input = 6; */
+        if (message.supportsTextInput !== false)
+            writer.tag(6, WireType.Varint).bool(message.supportsTextInput);
+        /* bool supports_owner_context_input = 7; */
+        if (message.supportsOwnerContextInput !== false)
+            writer.tag(7, WireType.Varint).bool(message.supportsOwnerContextInput);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.RealtimeCapabilityProfile
+ */
+export const RealtimeCapabilityProfile = new RealtimeCapabilityProfile$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class MusicCapabilityProfile$Type extends MessageType<MusicCapabilityProfile> {
+    constructor() {
+        super("nimi.runtime.v1.MusicCapabilityProfile", [
+            { no: 1, name: "lyrics_mode", kind: "enum", T: () => ["nimi.runtime.v1.CapabilityFieldMode", CapabilityFieldMode, "CAPABILITY_FIELD_MODE_"] },
+            { no: 2, name: "max_duration_seconds", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
+            { no: 3, name: "default_duration_seconds", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
+            { no: 4, name: "supports_seed", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 5, name: "supports_instrumental", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 6, name: "supports_generated_score", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 7, name: "score_mode", kind: "enum", T: () => ["nimi.runtime.v1.CapabilityFieldMode", CapabilityFieldMode, "CAPABILITY_FIELD_MODE_"] },
+            { no: 8, name: "score_formats", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.MusicScoreFormat", MusicScoreFormat, "MUSIC_SCORE_FORMAT_"] },
+            { no: 9, name: "score_conditioning", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.MusicScoreConditioning", MusicScoreConditioning, "MUSIC_SCORE_CONDITIONING_"] },
+            { no: 10, name: "max_score_bytes", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
+            { no: 11, name: "transcription_parts", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.MusicTranscriptionPart", MusicTranscriptionPart, "MUSIC_TRANSCRIPTION_PART_"] },
+            { no: 12, name: "transcription_output_formats", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.MusicTranscriptionFormat", MusicTranscriptionFormat, "MUSIC_TRANSCRIPTION_FORMAT_"] },
+            { no: 13, name: "supports_range", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 14, name: "supported_output_formats", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+        ]);
+    }
+    create(value?: PartialMessage<MusicCapabilityProfile>): MusicCapabilityProfile {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.lyricsMode = 0;
+        message.supportsSeed = false;
+        message.supportsInstrumental = false;
+        message.supportsGeneratedScore = false;
+        message.scoreMode = 0;
+        message.scoreFormats = [];
+        message.scoreConditioning = [];
+        message.transcriptionParts = [];
+        message.transcriptionOutputFormats = [];
+        message.supportsRange = false;
+        message.supportedOutputFormats = [];
+        if (value !== undefined)
+            reflectionMergePartial<MusicCapabilityProfile>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: MusicCapabilityProfile): MusicCapabilityProfile {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.CapabilityFieldMode lyrics_mode */ 1:
+                    message.lyricsMode = reader.int32();
+                    break;
+                case /* optional uint32 max_duration_seconds */ 2:
+                    message.maxDurationSeconds = reader.uint32();
+                    break;
+                case /* optional uint32 default_duration_seconds */ 3:
+                    message.defaultDurationSeconds = reader.uint32();
+                    break;
+                case /* bool supports_seed */ 4:
+                    message.supportsSeed = reader.bool();
                     break;
                 case /* bool supports_instrumental */ 5:
                     message.supportsInstrumental = reader.bool();
                     break;
-                case /* bool supports_seed */ 6:
-                    message.supportsSeed = reader.bool();
-                    break;
-                case /* bool supports_generated_score */ 7:
+                case /* bool supports_generated_score */ 6:
                     message.supportsGeneratedScore = reader.bool();
                     break;
-                case /* bool supports_audio_reference */ 8:
-                    message.supportsAudioReference = reader.bool();
+                case /* nimi.runtime.v1.CapabilityFieldMode score_mode */ 7:
+                    message.scoreMode = reader.int32();
                     break;
-                case /* uint32 max_duration_seconds */ 9:
-                    message.maxDurationSeconds = reader.uint32();
+                case /* repeated nimi.runtime.v1.MusicScoreFormat score_formats */ 8:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.scoreFormats.push(reader.int32());
+                    else
+                        message.scoreFormats.push(reader.int32());
                     break;
-                case /* uint32 default_duration_seconds */ 10:
-                    message.defaultDurationSeconds = reader.uint32();
+                case /* repeated nimi.runtime.v1.MusicScoreConditioning score_conditioning */ 9:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.scoreConditioning.push(reader.int32());
+                    else
+                        message.scoreConditioning.push(reader.int32());
                     break;
-                case /* uint32 max_prompt_bytes */ 11:
-                    message.maxPromptBytes = reader.uint32();
+                case /* optional uint64 max_score_bytes */ 10:
+                    message.maxScoreBytes = reader.uint64().toString();
                     break;
-                case /* uint32 max_lyrics_bytes */ 12:
-                    message.maxLyricsBytes = reader.uint32();
+                case /* repeated nimi.runtime.v1.MusicTranscriptionPart transcription_parts */ 11:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.transcriptionParts.push(reader.int32());
+                    else
+                        message.transcriptionParts.push(reader.int32());
                     break;
-                case /* uint32 max_score_bytes */ 13:
-                    message.maxScoreBytes = reader.uint32();
+                case /* repeated nimi.runtime.v1.MusicTranscriptionFormat transcription_output_formats */ 12:
+                    if (wireType === WireType.LengthDelimited)
+                        for (let e = reader.int32() + reader.pos; reader.pos < e;)
+                            message.transcriptionOutputFormats.push(reader.int32());
+                    else
+                        message.transcriptionOutputFormats.push(reader.int32());
                     break;
-                case /* uint32 max_audio_reference_bytes */ 14:
-                    message.maxAudioReferenceBytes = reader.uint32();
+                case /* bool supports_range */ 13:
+                    message.supportsRange = reader.bool();
                     break;
-                case /* string video_reference_mode */ 15:
-                    message.videoReferenceMode = reader.string();
-                    break;
-                case /* uint32 max_video_reference_bytes */ 16:
-                    message.maxVideoReferenceBytes = reader.uint32();
+                case /* repeated string supported_output_formats */ 14:
+                    message.supportedOutputFormats.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -5774,276 +6454,65 @@ class MusicGenerationInputProfile$Type extends MessageType<MusicGenerationInputP
         }
         return message;
     }
-    internalBinaryWrite(message: MusicGenerationInputProfile, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string lyrics_mode = 1; */
-        if (message.lyricsMode !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.lyricsMode);
-        /* string score_mode = 2; */
-        if (message.scoreMode !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.scoreMode);
-        /* repeated string score_formats = 3; */
-        for (let i = 0; i < message.scoreFormats.length; i++)
-            writer.tag(3, WireType.LengthDelimited).string(message.scoreFormats[i]);
-        /* repeated string score_conditioning = 4; */
-        for (let i = 0; i < message.scoreConditioning.length; i++)
-            writer.tag(4, WireType.LengthDelimited).string(message.scoreConditioning[i]);
+    internalBinaryWrite(message: MusicCapabilityProfile, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.CapabilityFieldMode lyrics_mode = 1; */
+        if (message.lyricsMode !== 0)
+            writer.tag(1, WireType.Varint).int32(message.lyricsMode);
+        /* optional uint32 max_duration_seconds = 2; */
+        if (message.maxDurationSeconds !== undefined)
+            writer.tag(2, WireType.Varint).uint32(message.maxDurationSeconds);
+        /* optional uint32 default_duration_seconds = 3; */
+        if (message.defaultDurationSeconds !== undefined)
+            writer.tag(3, WireType.Varint).uint32(message.defaultDurationSeconds);
+        /* bool supports_seed = 4; */
+        if (message.supportsSeed !== false)
+            writer.tag(4, WireType.Varint).bool(message.supportsSeed);
         /* bool supports_instrumental = 5; */
         if (message.supportsInstrumental !== false)
             writer.tag(5, WireType.Varint).bool(message.supportsInstrumental);
-        /* bool supports_seed = 6; */
-        if (message.supportsSeed !== false)
-            writer.tag(6, WireType.Varint).bool(message.supportsSeed);
-        /* bool supports_generated_score = 7; */
+        /* bool supports_generated_score = 6; */
         if (message.supportsGeneratedScore !== false)
-            writer.tag(7, WireType.Varint).bool(message.supportsGeneratedScore);
-        /* bool supports_audio_reference = 8; */
-        if (message.supportsAudioReference !== false)
-            writer.tag(8, WireType.Varint).bool(message.supportsAudioReference);
-        /* uint32 max_duration_seconds = 9; */
-        if (message.maxDurationSeconds !== 0)
-            writer.tag(9, WireType.Varint).uint32(message.maxDurationSeconds);
-        /* uint32 default_duration_seconds = 10; */
-        if (message.defaultDurationSeconds !== 0)
-            writer.tag(10, WireType.Varint).uint32(message.defaultDurationSeconds);
-        /* uint32 max_prompt_bytes = 11; */
-        if (message.maxPromptBytes !== 0)
-            writer.tag(11, WireType.Varint).uint32(message.maxPromptBytes);
-        /* uint32 max_lyrics_bytes = 12; */
-        if (message.maxLyricsBytes !== 0)
-            writer.tag(12, WireType.Varint).uint32(message.maxLyricsBytes);
-        /* uint32 max_score_bytes = 13; */
-        if (message.maxScoreBytes !== 0)
-            writer.tag(13, WireType.Varint).uint32(message.maxScoreBytes);
-        /* uint32 max_audio_reference_bytes = 14; */
-        if (message.maxAudioReferenceBytes !== 0)
-            writer.tag(14, WireType.Varint).uint32(message.maxAudioReferenceBytes);
-        /* string video_reference_mode = 15; */
-        if (message.videoReferenceMode !== "")
-            writer.tag(15, WireType.LengthDelimited).string(message.videoReferenceMode);
-        /* uint32 max_video_reference_bytes = 16; */
-        if (message.maxVideoReferenceBytes !== 0)
-            writer.tag(16, WireType.Varint).uint32(message.maxVideoReferenceBytes);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.MusicGenerationInputProfile
- */
-export const MusicGenerationInputProfile = new MusicGenerationInputProfile$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class SpeechInputCapabilities$Type extends MessageType<SpeechInputCapabilities> {
-    constructor() {
-        super("nimi.runtime.v1.SpeechInputCapabilities", [
-            { no: 1, name: "supports_identity_audio", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 2, name: "supports_performance_audio", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 3, name: "max_reference_bytes", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 4, name: "max_reference_duration_seconds", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 5, name: "max_performance_text_bytes", kind: "scalar", T: 13 /*ScalarType.UINT32*/ }
-        ]);
-    }
-    create(value?: PartialMessage<SpeechInputCapabilities>): SpeechInputCapabilities {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.supportsIdentityAudio = false;
-        message.supportsPerformanceAudio = false;
-        message.maxReferenceBytes = 0;
-        message.maxReferenceDurationSeconds = 0;
-        message.maxPerformanceTextBytes = 0;
-        if (value !== undefined)
-            reflectionMergePartial<SpeechInputCapabilities>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SpeechInputCapabilities): SpeechInputCapabilities {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* bool supports_identity_audio */ 1:
-                    message.supportsIdentityAudio = reader.bool();
-                    break;
-                case /* bool supports_performance_audio */ 2:
-                    message.supportsPerformanceAudio = reader.bool();
-                    break;
-                case /* uint32 max_reference_bytes */ 3:
-                    message.maxReferenceBytes = reader.uint32();
-                    break;
-                case /* uint32 max_reference_duration_seconds */ 4:
-                    message.maxReferenceDurationSeconds = reader.uint32();
-                    break;
-                case /* uint32 max_performance_text_bytes */ 5:
-                    message.maxPerformanceTextBytes = reader.uint32();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
+            writer.tag(6, WireType.Varint).bool(message.supportsGeneratedScore);
+        /* nimi.runtime.v1.CapabilityFieldMode score_mode = 7; */
+        if (message.scoreMode !== 0)
+            writer.tag(7, WireType.Varint).int32(message.scoreMode);
+        /* repeated nimi.runtime.v1.MusicScoreFormat score_formats = 8; */
+        if (message.scoreFormats.length) {
+            writer.tag(8, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.scoreFormats.length; i++)
+                writer.int32(message.scoreFormats[i]);
+            writer.join();
         }
-        return message;
-    }
-    internalBinaryWrite(message: SpeechInputCapabilities, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* bool supports_identity_audio = 1; */
-        if (message.supportsIdentityAudio !== false)
-            writer.tag(1, WireType.Varint).bool(message.supportsIdentityAudio);
-        /* bool supports_performance_audio = 2; */
-        if (message.supportsPerformanceAudio !== false)
-            writer.tag(2, WireType.Varint).bool(message.supportsPerformanceAudio);
-        /* uint32 max_reference_bytes = 3; */
-        if (message.maxReferenceBytes !== 0)
-            writer.tag(3, WireType.Varint).uint32(message.maxReferenceBytes);
-        /* uint32 max_reference_duration_seconds = 4; */
-        if (message.maxReferenceDurationSeconds !== 0)
-            writer.tag(4, WireType.Varint).uint32(message.maxReferenceDurationSeconds);
-        /* uint32 max_performance_text_bytes = 5; */
-        if (message.maxPerformanceTextBytes !== 0)
-            writer.tag(5, WireType.Varint).uint32(message.maxPerformanceTextBytes);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.SpeechInputCapabilities
- */
-export const SpeechInputCapabilities = new SpeechInputCapabilities$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class MusicInputCapabilities$Type extends MessageType<MusicInputCapabilities> {
-    constructor() {
-        super("nimi.runtime.v1.MusicInputCapabilities", [
-            { no: 1, name: "generation", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MusicGenerationInputProfile },
-            { no: 2, name: "transcription", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MusicTranscriptionInputProfile },
-            { no: 3, name: "voice_convert", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => VoiceConvertInputProfile }
-        ]);
-    }
-    create(value?: PartialMessage<MusicInputCapabilities>): MusicInputCapabilities {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.generation = [];
-        message.transcription = [];
-        message.voiceConvert = [];
-        if (value !== undefined)
-            reflectionMergePartial<MusicInputCapabilities>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: MusicInputCapabilities): MusicInputCapabilities {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* repeated nimi.runtime.v1.MusicGenerationInputProfile generation */ 1:
-                    message.generation.push(MusicGenerationInputProfile.internalBinaryRead(reader, reader.uint32(), options));
-                    break;
-                case /* repeated nimi.runtime.v1.MusicTranscriptionInputProfile transcription */ 2:
-                    message.transcription.push(MusicTranscriptionInputProfile.internalBinaryRead(reader, reader.uint32(), options));
-                    break;
-                case /* repeated nimi.runtime.v1.VoiceConvertInputProfile voice_convert */ 3:
-                    message.voiceConvert.push(VoiceConvertInputProfile.internalBinaryRead(reader, reader.uint32(), options));
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
+        /* repeated nimi.runtime.v1.MusicScoreConditioning score_conditioning = 9; */
+        if (message.scoreConditioning.length) {
+            writer.tag(9, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.scoreConditioning.length; i++)
+                writer.int32(message.scoreConditioning[i]);
+            writer.join();
         }
-        return message;
-    }
-    internalBinaryWrite(message: MusicInputCapabilities, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* repeated nimi.runtime.v1.MusicGenerationInputProfile generation = 1; */
-        for (let i = 0; i < message.generation.length; i++)
-            MusicGenerationInputProfile.internalBinaryWrite(message.generation[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.MusicTranscriptionInputProfile transcription = 2; */
-        for (let i = 0; i < message.transcription.length; i++)
-            MusicTranscriptionInputProfile.internalBinaryWrite(message.transcription[i], writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.VoiceConvertInputProfile voice_convert = 3; */
-        for (let i = 0; i < message.voiceConvert.length; i++)
-            VoiceConvertInputProfile.internalBinaryWrite(message.voiceConvert[i], writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.MusicInputCapabilities
- */
-export const MusicInputCapabilities = new MusicInputCapabilities$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class MusicTranscriptionInputProfile$Type extends MessageType<MusicTranscriptionInputProfile> {
-    constructor() {
-        super("nimi.runtime.v1.MusicTranscriptionInputProfile", [
-            { no: 1, name: "formats", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "parts", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "max_duration_seconds", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 4, name: "max_source_bytes", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 5, name: "supports_range", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
-        ]);
-    }
-    create(value?: PartialMessage<MusicTranscriptionInputProfile>): MusicTranscriptionInputProfile {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.formats = [];
-        message.parts = [];
-        message.maxDurationSeconds = 0;
-        message.maxSourceBytes = 0;
-        message.supportsRange = false;
-        if (value !== undefined)
-            reflectionMergePartial<MusicTranscriptionInputProfile>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: MusicTranscriptionInputProfile): MusicTranscriptionInputProfile {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* repeated string formats */ 1:
-                    message.formats.push(reader.string());
-                    break;
-                case /* repeated string parts */ 2:
-                    message.parts.push(reader.string());
-                    break;
-                case /* uint32 max_duration_seconds */ 3:
-                    message.maxDurationSeconds = reader.uint32();
-                    break;
-                case /* uint32 max_source_bytes */ 4:
-                    message.maxSourceBytes = reader.uint32();
-                    break;
-                case /* bool supports_range */ 5:
-                    message.supportsRange = reader.bool();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
+        /* optional uint64 max_score_bytes = 10; */
+        if (message.maxScoreBytes !== undefined)
+            writer.tag(10, WireType.Varint).uint64(message.maxScoreBytes);
+        /* repeated nimi.runtime.v1.MusicTranscriptionPart transcription_parts = 11; */
+        if (message.transcriptionParts.length) {
+            writer.tag(11, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.transcriptionParts.length; i++)
+                writer.int32(message.transcriptionParts[i]);
+            writer.join();
         }
-        return message;
-    }
-    internalBinaryWrite(message: MusicTranscriptionInputProfile, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* repeated string formats = 1; */
-        for (let i = 0; i < message.formats.length; i++)
-            writer.tag(1, WireType.LengthDelimited).string(message.formats[i]);
-        /* repeated string parts = 2; */
-        for (let i = 0; i < message.parts.length; i++)
-            writer.tag(2, WireType.LengthDelimited).string(message.parts[i]);
-        /* uint32 max_duration_seconds = 3; */
-        if (message.maxDurationSeconds !== 0)
-            writer.tag(3, WireType.Varint).uint32(message.maxDurationSeconds);
-        /* uint32 max_source_bytes = 4; */
-        if (message.maxSourceBytes !== 0)
-            writer.tag(4, WireType.Varint).uint32(message.maxSourceBytes);
-        /* bool supports_range = 5; */
+        /* repeated nimi.runtime.v1.MusicTranscriptionFormat transcription_output_formats = 12; */
+        if (message.transcriptionOutputFormats.length) {
+            writer.tag(12, WireType.LengthDelimited).fork();
+            for (let i = 0; i < message.transcriptionOutputFormats.length; i++)
+                writer.int32(message.transcriptionOutputFormats[i]);
+            writer.join();
+        }
+        /* bool supports_range = 13; */
         if (message.supportsRange !== false)
-            writer.tag(5, WireType.Varint).bool(message.supportsRange);
+            writer.tag(13, WireType.Varint).bool(message.supportsRange);
+        /* repeated string supported_output_formats = 14; */
+        for (let i = 0; i < message.supportedOutputFormats.length; i++)
+            writer.tag(14, WireType.LengthDelimited).string(message.supportedOutputFormats[i]);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6051,75 +6520,94 @@ class MusicTranscriptionInputProfile$Type extends MessageType<MusicTranscription
     }
 }
 /**
- * @generated MessageType for protobuf message nimi.runtime.v1.MusicTranscriptionInputProfile
+ * @generated MessageType for protobuf message nimi.runtime.v1.MusicCapabilityProfile
  */
-export const MusicTranscriptionInputProfile = new MusicTranscriptionInputProfile$Type();
+export const MusicCapabilityProfile = new MusicCapabilityProfile$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class VoiceConvertInputProfile$Type extends MessageType<VoiceConvertInputProfile> {
+class CapabilityProfile$Type extends MessageType<CapabilityProfile> {
     constructor() {
-        super("nimi.runtime.v1.VoiceConvertInputProfile", [
-            { no: 1, name: "source_kinds", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "target_kinds", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "max_source_seconds", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 4, name: "max_target_seconds", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 5, name: "supports_range", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 6, name: "supports_semitone_shift", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 7, name: "min_semitone_shift", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
-            { no: 8, name: "max_semitone_shift", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
-            { no: 9, name: "max_source_bytes", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 10, name: "max_target_bytes", kind: "scalar", T: 13 /*ScalarType.UINT32*/ }
+        super("nimi.runtime.v1.CapabilityProfile", [
+            { no: 1, name: "context_window_tokens", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
+            { no: 2, name: "wire_dialect", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "input_roles", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaRoleCapability },
+            { no: 4, name: "silent_ignore_fields", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "text", kind: "message", oneof: "detail", T: () => TextCapabilityProfile },
+            { no: 6, name: "image", kind: "message", oneof: "detail", T: () => ImageCapabilityProfile },
+            { no: 7, name: "video", kind: "message", oneof: "detail", T: () => VideoCapabilityProfile },
+            { no: 8, name: "embed", kind: "message", oneof: "detail", T: () => EmbedCapabilityProfile },
+            { no: 9, name: "speech", kind: "message", oneof: "detail", T: () => SpeechCapabilityProfile },
+            { no: 10, name: "realtime", kind: "message", oneof: "detail", T: () => RealtimeCapabilityProfile },
+            { no: 11, name: "music", kind: "message", oneof: "detail", T: () => MusicCapabilityProfile }
         ]);
     }
-    create(value?: PartialMessage<VoiceConvertInputProfile>): VoiceConvertInputProfile {
+    create(value?: PartialMessage<CapabilityProfile>): CapabilityProfile {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.sourceKinds = [];
-        message.targetKinds = [];
-        message.maxSourceSeconds = 0;
-        message.maxTargetSeconds = 0;
-        message.supportsRange = false;
-        message.supportsSemitoneShift = false;
-        message.minSemitoneShift = 0;
-        message.maxSemitoneShift = 0;
-        message.maxSourceBytes = 0;
-        message.maxTargetBytes = 0;
+        message.wireDialect = "";
+        message.inputRoles = [];
+        message.silentIgnoreFields = [];
+        message.detail = { oneofKind: undefined };
         if (value !== undefined)
-            reflectionMergePartial<VoiceConvertInputProfile>(this, message, value);
+            reflectionMergePartial<CapabilityProfile>(this, message, value);
         return message;
     }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VoiceConvertInputProfile): VoiceConvertInputProfile {
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CapabilityProfile): CapabilityProfile {
         let message = target ?? this.create(), end = reader.pos + length;
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* repeated string source_kinds */ 1:
-                    message.sourceKinds.push(reader.string());
+                case /* optional uint64 context_window_tokens */ 1:
+                    message.contextWindowTokens = reader.uint64().toString();
                     break;
-                case /* repeated string target_kinds */ 2:
-                    message.targetKinds.push(reader.string());
+                case /* string wire_dialect */ 2:
+                    message.wireDialect = reader.string();
                     break;
-                case /* uint32 max_source_seconds */ 3:
-                    message.maxSourceSeconds = reader.uint32();
+                case /* repeated nimi.runtime.v1.MediaRoleCapability input_roles */ 3:
+                    message.inputRoles.push(MediaRoleCapability.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* uint32 max_target_seconds */ 4:
-                    message.maxTargetSeconds = reader.uint32();
+                case /* repeated string silent_ignore_fields */ 4:
+                    message.silentIgnoreFields.push(reader.string());
                     break;
-                case /* bool supports_range */ 5:
-                    message.supportsRange = reader.bool();
+                case /* nimi.runtime.v1.TextCapabilityProfile text */ 5:
+                    message.detail = {
+                        oneofKind: "text",
+                        text: TextCapabilityProfile.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).text)
+                    };
                     break;
-                case /* bool supports_semitone_shift */ 6:
-                    message.supportsSemitoneShift = reader.bool();
+                case /* nimi.runtime.v1.ImageCapabilityProfile image */ 6:
+                    message.detail = {
+                        oneofKind: "image",
+                        image: ImageCapabilityProfile.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).image)
+                    };
                     break;
-                case /* int32 min_semitone_shift */ 7:
-                    message.minSemitoneShift = reader.int32();
+                case /* nimi.runtime.v1.VideoCapabilityProfile video */ 7:
+                    message.detail = {
+                        oneofKind: "video",
+                        video: VideoCapabilityProfile.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).video)
+                    };
                     break;
-                case /* int32 max_semitone_shift */ 8:
-                    message.maxSemitoneShift = reader.int32();
+                case /* nimi.runtime.v1.EmbedCapabilityProfile embed */ 8:
+                    message.detail = {
+                        oneofKind: "embed",
+                        embed: EmbedCapabilityProfile.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).embed)
+                    };
                     break;
-                case /* uint32 max_source_bytes */ 9:
-                    message.maxSourceBytes = reader.uint32();
+                case /* nimi.runtime.v1.SpeechCapabilityProfile speech */ 9:
+                    message.detail = {
+                        oneofKind: "speech",
+                        speech: SpeechCapabilityProfile.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).speech)
+                    };
                     break;
-                case /* uint32 max_target_bytes */ 10:
-                    message.maxTargetBytes = reader.uint32();
+                case /* nimi.runtime.v1.RealtimeCapabilityProfile realtime */ 10:
+                    message.detail = {
+                        oneofKind: "realtime",
+                        realtime: RealtimeCapabilityProfile.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).realtime)
+                    };
+                    break;
+                case /* nimi.runtime.v1.MusicCapabilityProfile music */ 11:
+                    message.detail = {
+                        oneofKind: "music",
+                        music: MusicCapabilityProfile.internalBinaryRead(reader, reader.uint32(), options, (message.detail as any).music)
+                    };
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -6132,37 +6620,40 @@ class VoiceConvertInputProfile$Type extends MessageType<VoiceConvertInputProfile
         }
         return message;
     }
-    internalBinaryWrite(message: VoiceConvertInputProfile, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* repeated string source_kinds = 1; */
-        for (let i = 0; i < message.sourceKinds.length; i++)
-            writer.tag(1, WireType.LengthDelimited).string(message.sourceKinds[i]);
-        /* repeated string target_kinds = 2; */
-        for (let i = 0; i < message.targetKinds.length; i++)
-            writer.tag(2, WireType.LengthDelimited).string(message.targetKinds[i]);
-        /* uint32 max_source_seconds = 3; */
-        if (message.maxSourceSeconds !== 0)
-            writer.tag(3, WireType.Varint).uint32(message.maxSourceSeconds);
-        /* uint32 max_target_seconds = 4; */
-        if (message.maxTargetSeconds !== 0)
-            writer.tag(4, WireType.Varint).uint32(message.maxTargetSeconds);
-        /* bool supports_range = 5; */
-        if (message.supportsRange !== false)
-            writer.tag(5, WireType.Varint).bool(message.supportsRange);
-        /* bool supports_semitone_shift = 6; */
-        if (message.supportsSemitoneShift !== false)
-            writer.tag(6, WireType.Varint).bool(message.supportsSemitoneShift);
-        /* int32 min_semitone_shift = 7; */
-        if (message.minSemitoneShift !== 0)
-            writer.tag(7, WireType.Varint).int32(message.minSemitoneShift);
-        /* int32 max_semitone_shift = 8; */
-        if (message.maxSemitoneShift !== 0)
-            writer.tag(8, WireType.Varint).int32(message.maxSemitoneShift);
-        /* uint32 max_source_bytes = 9; */
-        if (message.maxSourceBytes !== 0)
-            writer.tag(9, WireType.Varint).uint32(message.maxSourceBytes);
-        /* uint32 max_target_bytes = 10; */
-        if (message.maxTargetBytes !== 0)
-            writer.tag(10, WireType.Varint).uint32(message.maxTargetBytes);
+    internalBinaryWrite(message: CapabilityProfile, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* optional uint64 context_window_tokens = 1; */
+        if (message.contextWindowTokens !== undefined)
+            writer.tag(1, WireType.Varint).uint64(message.contextWindowTokens);
+        /* string wire_dialect = 2; */
+        if (message.wireDialect !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.wireDialect);
+        /* repeated nimi.runtime.v1.MediaRoleCapability input_roles = 3; */
+        for (let i = 0; i < message.inputRoles.length; i++)
+            MediaRoleCapability.internalBinaryWrite(message.inputRoles[i], writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* repeated string silent_ignore_fields = 4; */
+        for (let i = 0; i < message.silentIgnoreFields.length; i++)
+            writer.tag(4, WireType.LengthDelimited).string(message.silentIgnoreFields[i]);
+        /* nimi.runtime.v1.TextCapabilityProfile text = 5; */
+        if (message.detail.oneofKind === "text")
+            TextCapabilityProfile.internalBinaryWrite(message.detail.text, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ImageCapabilityProfile image = 6; */
+        if (message.detail.oneofKind === "image")
+            ImageCapabilityProfile.internalBinaryWrite(message.detail.image, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VideoCapabilityProfile video = 7; */
+        if (message.detail.oneofKind === "video")
+            VideoCapabilityProfile.internalBinaryWrite(message.detail.video, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.EmbedCapabilityProfile embed = 8; */
+        if (message.detail.oneofKind === "embed")
+            EmbedCapabilityProfile.internalBinaryWrite(message.detail.embed, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.SpeechCapabilityProfile speech = 9; */
+        if (message.detail.oneofKind === "speech")
+            SpeechCapabilityProfile.internalBinaryWrite(message.detail.speech, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.RealtimeCapabilityProfile realtime = 10; */
+        if (message.detail.oneofKind === "realtime")
+            RealtimeCapabilityProfile.internalBinaryWrite(message.detail.realtime, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.MusicCapabilityProfile music = 11; */
+        if (message.detail.oneofKind === "music")
+            MusicCapabilityProfile.internalBinaryWrite(message.detail.music, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6170,9 +6661,9 @@ class VoiceConvertInputProfile$Type extends MessageType<VoiceConvertInputProfile
     }
 }
 /**
- * @generated MessageType for protobuf message nimi.runtime.v1.VoiceConvertInputProfile
+ * @generated MessageType for protobuf message nimi.runtime.v1.CapabilityProfile
  */
-export const VoiceConvertInputProfile = new VoiceConvertInputProfile$Type();
+export const CapabilityProfile = new CapabilityProfile$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class AIConfigLocalResourceProjection$Type extends MessageType<AIConfigLocalResourceProjection> {
     constructor() {
@@ -6181,14 +6672,12 @@ class AIConfigLocalResourceProjection$Type extends MessageType<AIConfigLocalReso
             { no: 2, name: "label", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "capability_contract", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "implementation", kind: "message", T: () => CapabilityImplementationIdentity },
-            { no: 6, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.AIConfigEffectiveState", AIConfigEffectiveState] },
-            { no: 7, name: "reasons", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 8, name: "implementation_supported_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "configured_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 10, name: "text_behaviors", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => TextBehaviorCapabilityProjection },
-            { no: 11, name: "reference_audio_input", kind: "message", T: () => VoiceReferenceInputCapabilities },
-            { no: 12, name: "music_input", kind: "message", T: () => MusicInputCapabilities },
-            { no: 13, name: "speech_input", kind: "message", T: () => SpeechInputCapabilities }
+            { no: 5, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.AIConfigEffectiveState", AIConfigEffectiveState] },
+            { no: 6, name: "reasons", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "implementation_supported_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "configured_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 9, name: "verification_state", kind: "enum", T: () => ["nimi.runtime.v1.VerificationState", VerificationState, "VERIFICATION_STATE_"] },
+            { no: 10, name: "capability_profile", kind: "message", T: () => CapabilityProfile }
         ]);
     }
     create(value?: PartialMessage<AIConfigLocalResourceProjection>): AIConfigLocalResourceProjection {
@@ -6200,7 +6689,7 @@ class AIConfigLocalResourceProjection$Type extends MessageType<AIConfigLocalReso
         message.reasons = [];
         message.implementationSupportedFeatures = [];
         message.configuredFeatures = [];
-        message.textBehaviors = [];
+        message.verificationState = 0;
         if (value !== undefined)
             reflectionMergePartial<AIConfigLocalResourceProjection>(this, message, value);
         return message;
@@ -6222,29 +6711,23 @@ class AIConfigLocalResourceProjection$Type extends MessageType<AIConfigLocalReso
                 case /* nimi.runtime.v1.CapabilityImplementationIdentity implementation */ 4:
                     message.implementation = CapabilityImplementationIdentity.internalBinaryRead(reader, reader.uint32(), options, message.implementation);
                     break;
-                case /* nimi.runtime.v1.AIConfigEffectiveState state */ 6:
+                case /* nimi.runtime.v1.AIConfigEffectiveState state */ 5:
                     message.state = reader.int32();
                     break;
-                case /* repeated string reasons */ 7:
+                case /* repeated string reasons */ 6:
                     message.reasons.push(reader.string());
                     break;
-                case /* repeated string implementation_supported_features */ 8:
+                case /* repeated string implementation_supported_features */ 7:
                     message.implementationSupportedFeatures.push(reader.string());
                     break;
-                case /* repeated string configured_features */ 9:
+                case /* repeated string configured_features */ 8:
                     message.configuredFeatures.push(reader.string());
                     break;
-                case /* repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors */ 10:
-                    message.textBehaviors.push(TextBehaviorCapabilityProjection.internalBinaryRead(reader, reader.uint32(), options));
+                case /* nimi.runtime.v1.VerificationState verification_state */ 9:
+                    message.verificationState = reader.int32();
                     break;
-                case /* nimi.runtime.v1.VoiceReferenceInputCapabilities reference_audio_input */ 11:
-                    message.referenceAudioInput = VoiceReferenceInputCapabilities.internalBinaryRead(reader, reader.uint32(), options, message.referenceAudioInput);
-                    break;
-                case /* nimi.runtime.v1.MusicInputCapabilities music_input */ 12:
-                    message.musicInput = MusicInputCapabilities.internalBinaryRead(reader, reader.uint32(), options, message.musicInput);
-                    break;
-                case /* nimi.runtime.v1.SpeechInputCapabilities speech_input */ 13:
-                    message.speechInput = SpeechInputCapabilities.internalBinaryRead(reader, reader.uint32(), options, message.speechInput);
+                case /* nimi.runtime.v1.CapabilityProfile capability_profile */ 10:
+                    message.capabilityProfile = CapabilityProfile.internalBinaryRead(reader, reader.uint32(), options, message.capabilityProfile);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -6270,30 +6753,24 @@ class AIConfigLocalResourceProjection$Type extends MessageType<AIConfigLocalReso
         /* nimi.runtime.v1.CapabilityImplementationIdentity implementation = 4; */
         if (message.implementation)
             CapabilityImplementationIdentity.internalBinaryWrite(message.implementation, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AIConfigEffectiveState state = 6; */
+        /* nimi.runtime.v1.AIConfigEffectiveState state = 5; */
         if (message.state !== 0)
-            writer.tag(6, WireType.Varint).int32(message.state);
-        /* repeated string reasons = 7; */
+            writer.tag(5, WireType.Varint).int32(message.state);
+        /* repeated string reasons = 6; */
         for (let i = 0; i < message.reasons.length; i++)
-            writer.tag(7, WireType.LengthDelimited).string(message.reasons[i]);
-        /* repeated string implementation_supported_features = 8; */
+            writer.tag(6, WireType.LengthDelimited).string(message.reasons[i]);
+        /* repeated string implementation_supported_features = 7; */
         for (let i = 0; i < message.implementationSupportedFeatures.length; i++)
-            writer.tag(8, WireType.LengthDelimited).string(message.implementationSupportedFeatures[i]);
-        /* repeated string configured_features = 9; */
+            writer.tag(7, WireType.LengthDelimited).string(message.implementationSupportedFeatures[i]);
+        /* repeated string configured_features = 8; */
         for (let i = 0; i < message.configuredFeatures.length; i++)
-            writer.tag(9, WireType.LengthDelimited).string(message.configuredFeatures[i]);
-        /* repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors = 10; */
-        for (let i = 0; i < message.textBehaviors.length; i++)
-            TextBehaviorCapabilityProjection.internalBinaryWrite(message.textBehaviors[i], writer.tag(10, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VoiceReferenceInputCapabilities reference_audio_input = 11; */
-        if (message.referenceAudioInput)
-            VoiceReferenceInputCapabilities.internalBinaryWrite(message.referenceAudioInput, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MusicInputCapabilities music_input = 12; */
-        if (message.musicInput)
-            MusicInputCapabilities.internalBinaryWrite(message.musicInput, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.SpeechInputCapabilities speech_input = 13; */
-        if (message.speechInput)
-            SpeechInputCapabilities.internalBinaryWrite(message.speechInput, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+            writer.tag(8, WireType.LengthDelimited).string(message.configuredFeatures[i]);
+        /* nimi.runtime.v1.VerificationState verification_state = 9; */
+        if (message.verificationState !== 0)
+            writer.tag(9, WireType.Varint).int32(message.verificationState);
+        /* nimi.runtime.v1.CapabilityProfile capability_profile = 10; */
+        if (message.capabilityProfile)
+            CapabilityProfile.internalBinaryWrite(message.capabilityProfile, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6312,7 +6789,9 @@ class AIConfigCloudConnectorProjection$Type extends MessageType<AIConfigCloudCon
             { no: 2, name: "label", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "provider", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.AIConfigEffectiveState", AIConfigEffectiveState] },
-            { no: 5, name: "reasons", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+            { no: 5, name: "reasons", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "selectable_dialects", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "supports_live_discovery", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<AIConfigCloudConnectorProjection>): AIConfigCloudConnectorProjection {
@@ -6322,6 +6801,8 @@ class AIConfigCloudConnectorProjection$Type extends MessageType<AIConfigCloudCon
         message.provider = "";
         message.state = 0;
         message.reasons = [];
+        message.selectableDialects = [];
+        message.supportsLiveDiscovery = false;
         if (value !== undefined)
             reflectionMergePartial<AIConfigCloudConnectorProjection>(this, message, value);
         return message;
@@ -6345,6 +6826,12 @@ class AIConfigCloudConnectorProjection$Type extends MessageType<AIConfigCloudCon
                     break;
                 case /* repeated string reasons */ 5:
                     message.reasons.push(reader.string());
+                    break;
+                case /* repeated string selectable_dialects */ 6:
+                    message.selectableDialects.push(reader.string());
+                    break;
+                case /* bool supports_live_discovery */ 7:
+                    message.supportsLiveDiscovery = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -6373,6 +6860,12 @@ class AIConfigCloudConnectorProjection$Type extends MessageType<AIConfigCloudCon
         /* repeated string reasons = 5; */
         for (let i = 0; i < message.reasons.length; i++)
             writer.tag(5, WireType.LengthDelimited).string(message.reasons[i]);
+        /* repeated string selectable_dialects = 6; */
+        for (let i = 0; i < message.selectableDialects.length; i++)
+            writer.tag(6, WireType.LengthDelimited).string(message.selectableDialects[i]);
+        /* bool supports_live_discovery = 7; */
+        if (message.supportsLiveDiscovery !== false)
+            writer.tag(7, WireType.Varint).bool(message.supportsLiveDiscovery);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6390,15 +6883,12 @@ class AIConfigCloudTargetProjection$Type extends MessageType<AIConfigCloudTarget
             { no: 1, name: "connector_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "label", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "capability_contract", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "implementation", kind: "message", T: () => CapabilityImplementationIdentity },
-            { no: 5, name: "provider_model_target", kind: "message", T: () => Struct },
-            { no: 6, name: "supported_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 7, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.AIConfigEffectiveState", AIConfigEffectiveState] },
-            { no: 8, name: "reasons", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "reference_audio_input", kind: "message", T: () => VoiceReferenceInputCapabilities },
-            { no: 10, name: "music_input", kind: "message", T: () => MusicInputCapabilities },
-            { no: 11, name: "speech_input", kind: "message", T: () => SpeechInputCapabilities },
-            { no: 12, name: "text_behaviors", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => TextBehaviorCapabilityProjection }
+            { no: 4, name: "supported_features", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.AIConfigEffectiveState", AIConfigEffectiveState] },
+            { no: 6, name: "reasons", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "verification_state", kind: "enum", T: () => ["nimi.runtime.v1.VerificationState", VerificationState, "VERIFICATION_STATE_"] },
+            { no: 8, name: "capability_profile", kind: "message", T: () => CapabilityProfile },
+            { no: 9, name: "target", kind: "message", T: () => CloudModelTarget }
         ]);
     }
     create(value?: PartialMessage<AIConfigCloudTargetProjection>): AIConfigCloudTargetProjection {
@@ -6409,7 +6899,7 @@ class AIConfigCloudTargetProjection$Type extends MessageType<AIConfigCloudTarget
         message.supportedFeatures = [];
         message.state = 0;
         message.reasons = [];
-        message.textBehaviors = [];
+        message.verificationState = 0;
         if (value !== undefined)
             reflectionMergePartial<AIConfigCloudTargetProjection>(this, message, value);
         return message;
@@ -6428,32 +6918,23 @@ class AIConfigCloudTargetProjection$Type extends MessageType<AIConfigCloudTarget
                 case /* string capability_contract */ 3:
                     message.capabilityContract = reader.string();
                     break;
-                case /* nimi.runtime.v1.CapabilityImplementationIdentity implementation */ 4:
-                    message.implementation = CapabilityImplementationIdentity.internalBinaryRead(reader, reader.uint32(), options, message.implementation);
-                    break;
-                case /* google.protobuf.Struct provider_model_target */ 5:
-                    message.providerModelTarget = Struct.internalBinaryRead(reader, reader.uint32(), options, message.providerModelTarget);
-                    break;
-                case /* repeated string supported_features */ 6:
+                case /* repeated string supported_features */ 4:
                     message.supportedFeatures.push(reader.string());
                     break;
-                case /* nimi.runtime.v1.AIConfigEffectiveState state */ 7:
+                case /* nimi.runtime.v1.AIConfigEffectiveState state */ 5:
                     message.state = reader.int32();
                     break;
-                case /* repeated string reasons */ 8:
+                case /* repeated string reasons */ 6:
                     message.reasons.push(reader.string());
                     break;
-                case /* nimi.runtime.v1.VoiceReferenceInputCapabilities reference_audio_input */ 9:
-                    message.referenceAudioInput = VoiceReferenceInputCapabilities.internalBinaryRead(reader, reader.uint32(), options, message.referenceAudioInput);
+                case /* nimi.runtime.v1.VerificationState verification_state */ 7:
+                    message.verificationState = reader.int32();
                     break;
-                case /* nimi.runtime.v1.MusicInputCapabilities music_input */ 10:
-                    message.musicInput = MusicInputCapabilities.internalBinaryRead(reader, reader.uint32(), options, message.musicInput);
+                case /* nimi.runtime.v1.CapabilityProfile capability_profile */ 8:
+                    message.capabilityProfile = CapabilityProfile.internalBinaryRead(reader, reader.uint32(), options, message.capabilityProfile);
                     break;
-                case /* nimi.runtime.v1.SpeechInputCapabilities speech_input */ 11:
-                    message.speechInput = SpeechInputCapabilities.internalBinaryRead(reader, reader.uint32(), options, message.speechInput);
-                    break;
-                case /* repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors */ 12:
-                    message.textBehaviors.push(TextBehaviorCapabilityProjection.internalBinaryRead(reader, reader.uint32(), options));
+                case /* nimi.runtime.v1.CloudModelTarget target */ 9:
+                    message.target = CloudModelTarget.internalBinaryRead(reader, reader.uint32(), options, message.target);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -6476,33 +6957,24 @@ class AIConfigCloudTargetProjection$Type extends MessageType<AIConfigCloudTarget
         /* string capability_contract = 3; */
         if (message.capabilityContract !== "")
             writer.tag(3, WireType.LengthDelimited).string(message.capabilityContract);
-        /* nimi.runtime.v1.CapabilityImplementationIdentity implementation = 4; */
-        if (message.implementation)
-            CapabilityImplementationIdentity.internalBinaryWrite(message.implementation, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Struct provider_model_target = 5; */
-        if (message.providerModelTarget)
-            Struct.internalBinaryWrite(message.providerModelTarget, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        /* repeated string supported_features = 6; */
+        /* repeated string supported_features = 4; */
         for (let i = 0; i < message.supportedFeatures.length; i++)
-            writer.tag(6, WireType.LengthDelimited).string(message.supportedFeatures[i]);
-        /* nimi.runtime.v1.AIConfigEffectiveState state = 7; */
+            writer.tag(4, WireType.LengthDelimited).string(message.supportedFeatures[i]);
+        /* nimi.runtime.v1.AIConfigEffectiveState state = 5; */
         if (message.state !== 0)
-            writer.tag(7, WireType.Varint).int32(message.state);
-        /* repeated string reasons = 8; */
+            writer.tag(5, WireType.Varint).int32(message.state);
+        /* repeated string reasons = 6; */
         for (let i = 0; i < message.reasons.length; i++)
-            writer.tag(8, WireType.LengthDelimited).string(message.reasons[i]);
-        /* nimi.runtime.v1.VoiceReferenceInputCapabilities reference_audio_input = 9; */
-        if (message.referenceAudioInput)
-            VoiceReferenceInputCapabilities.internalBinaryWrite(message.referenceAudioInput, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MusicInputCapabilities music_input = 10; */
-        if (message.musicInput)
-            MusicInputCapabilities.internalBinaryWrite(message.musicInput, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.SpeechInputCapabilities speech_input = 11; */
-        if (message.speechInput)
-            SpeechInputCapabilities.internalBinaryWrite(message.speechInput, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors = 12; */
-        for (let i = 0; i < message.textBehaviors.length; i++)
-            TextBehaviorCapabilityProjection.internalBinaryWrite(message.textBehaviors[i], writer.tag(12, WireType.LengthDelimited).fork(), options).join();
+            writer.tag(6, WireType.LengthDelimited).string(message.reasons[i]);
+        /* nimi.runtime.v1.VerificationState verification_state = 7; */
+        if (message.verificationState !== 0)
+            writer.tag(7, WireType.Varint).int32(message.verificationState);
+        /* nimi.runtime.v1.CapabilityProfile capability_profile = 8; */
+        if (message.capabilityProfile)
+            CapabilityProfile.internalBinaryWrite(message.capabilityProfile, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.CloudModelTarget target = 9; */
+        if (message.target)
+            CloudModelTarget.internalBinaryWrite(message.target, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6670,7 +7142,8 @@ class AIConfigExternalTargetProjection$Type extends MessageType<AIConfigExternal
             { no: 11, name: "model_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 12, name: "context_length", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
             { no: 13, name: "embedding_dimensions", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
-            { no: 14, name: "text_behaviors", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => TextBehaviorCapabilityProjection }
+            { no: 14, name: "verification_state", kind: "enum", T: () => ["nimi.runtime.v1.VerificationState", VerificationState, "VERIFICATION_STATE_"] },
+            { no: 15, name: "capability_profile", kind: "message", T: () => CapabilityProfile }
         ]);
     }
     create(value?: PartialMessage<AIConfigExternalTargetProjection>): AIConfigExternalTargetProjection {
@@ -6686,7 +7159,7 @@ class AIConfigExternalTargetProjection$Type extends MessageType<AIConfigExternal
         message.reasons = [];
         message.contentSha256 = "";
         message.modelName = "";
-        message.textBehaviors = [];
+        message.verificationState = 0;
         if (value !== undefined)
             reflectionMergePartial<AIConfigExternalTargetProjection>(this, message, value);
         return message;
@@ -6735,8 +7208,11 @@ class AIConfigExternalTargetProjection$Type extends MessageType<AIConfigExternal
                 case /* optional uint32 embedding_dimensions */ 13:
                     message.embeddingDimensions = reader.uint32();
                     break;
-                case /* repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors */ 14:
-                    message.textBehaviors.push(TextBehaviorCapabilityProjection.internalBinaryRead(reader, reader.uint32(), options));
+                case /* nimi.runtime.v1.VerificationState verification_state */ 14:
+                    message.verificationState = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.CapabilityProfile capability_profile */ 15:
+                    message.capabilityProfile = CapabilityProfile.internalBinaryRead(reader, reader.uint32(), options, message.capabilityProfile);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -6789,9 +7265,12 @@ class AIConfigExternalTargetProjection$Type extends MessageType<AIConfigExternal
         /* optional uint32 embedding_dimensions = 13; */
         if (message.embeddingDimensions !== undefined)
             writer.tag(13, WireType.Varint).uint32(message.embeddingDimensions);
-        /* repeated nimi.runtime.v1.TextBehaviorCapabilityProjection text_behaviors = 14; */
-        for (let i = 0; i < message.textBehaviors.length; i++)
-            TextBehaviorCapabilityProjection.internalBinaryWrite(message.textBehaviors[i], writer.tag(14, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VerificationState verification_state = 14; */
+        if (message.verificationState !== 0)
+            writer.tag(14, WireType.Varint).int32(message.verificationState);
+        /* nimi.runtime.v1.CapabilityProfile capability_profile = 15; */
+        if (message.capabilityProfile)
+            CapabilityProfile.internalBinaryWrite(message.capabilityProfile, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -6862,15 +7341,12 @@ class AIConfigEffectiveSelection$Type extends MessageType<AIConfigEffectiveSelec
             { no: 1, name: "capability_contract", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.AIConfigEffectiveState", AIConfigEffectiveState] },
             { no: 3, name: "local", kind: "message", oneof: "resource", T: () => AIConfigLocalResourceProjection },
-            { no: 5, name: "cloud", kind: "message", oneof: "resource", T: () => AIConfigCloudResourceProjection },
-            { no: 12, name: "external", kind: "message", oneof: "resource", T: () => AIConfigExternalResourceProjection },
-            { no: 4, name: "reasons", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "text_replay", kind: "message", T: () => TextReplayCompatibility },
-            { no: 7, name: "reasoning_input", kind: "message", T: () => ReasoningInputCapabilities },
-            { no: 8, name: "context_window_tokens", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
-            { no: 9, name: "request_capacity_floor_tokens", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ },
-            { no: 10, name: "local_loadout_revision", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 11, name: "structured_output", kind: "message", T: () => StructuredOutputCapabilityProjection }
+            { no: 4, name: "cloud", kind: "message", oneof: "resource", T: () => AIConfigCloudResourceProjection },
+            { no: 5, name: "external", kind: "message", oneof: "resource", T: () => AIConfigExternalResourceProjection },
+            { no: 6, name: "reasons", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "local_loadout_revision", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "verification_state", kind: "enum", T: () => ["nimi.runtime.v1.VerificationState", VerificationState, "VERIFICATION_STATE_"] },
+            { no: 9, name: "capability_profile", kind: "message", T: () => CapabilityProfile }
         ]);
     }
     create(value?: PartialMessage<AIConfigEffectiveSelection>): AIConfigEffectiveSelection {
@@ -6879,6 +7355,7 @@ class AIConfigEffectiveSelection$Type extends MessageType<AIConfigEffectiveSelec
         message.state = 0;
         message.resource = { oneofKind: undefined };
         message.reasons = [];
+        message.verificationState = 0;
         if (value !== undefined)
             reflectionMergePartial<AIConfigEffectiveSelection>(this, message, value);
         return message;
@@ -6900,38 +7377,29 @@ class AIConfigEffectiveSelection$Type extends MessageType<AIConfigEffectiveSelec
                         local: AIConfigLocalResourceProjection.internalBinaryRead(reader, reader.uint32(), options, (message.resource as any).local)
                     };
                     break;
-                case /* nimi.runtime.v1.AIConfigCloudResourceProjection cloud */ 5:
+                case /* nimi.runtime.v1.AIConfigCloudResourceProjection cloud */ 4:
                     message.resource = {
                         oneofKind: "cloud",
                         cloud: AIConfigCloudResourceProjection.internalBinaryRead(reader, reader.uint32(), options, (message.resource as any).cloud)
                     };
                     break;
-                case /* nimi.runtime.v1.AIConfigExternalResourceProjection external */ 12:
+                case /* nimi.runtime.v1.AIConfigExternalResourceProjection external */ 5:
                     message.resource = {
                         oneofKind: "external",
                         external: AIConfigExternalResourceProjection.internalBinaryRead(reader, reader.uint32(), options, (message.resource as any).external)
                     };
                     break;
-                case /* repeated string reasons */ 4:
+                case /* repeated string reasons */ 6:
                     message.reasons.push(reader.string());
                     break;
-                case /* nimi.runtime.v1.TextReplayCompatibility text_replay */ 6:
-                    message.textReplay = TextReplayCompatibility.internalBinaryRead(reader, reader.uint32(), options, message.textReplay);
-                    break;
-                case /* nimi.runtime.v1.ReasoningInputCapabilities reasoning_input */ 7:
-                    message.reasoningInput = ReasoningInputCapabilities.internalBinaryRead(reader, reader.uint32(), options, message.reasoningInput);
-                    break;
-                case /* optional uint64 context_window_tokens */ 8:
-                    message.contextWindowTokens = reader.uint64().toString();
-                    break;
-                case /* optional uint64 request_capacity_floor_tokens */ 9:
-                    message.requestCapacityFloorTokens = reader.uint64().toString();
-                    break;
-                case /* optional string local_loadout_revision */ 10:
+                case /* optional string local_loadout_revision */ 7:
                     message.localLoadoutRevision = reader.string();
                     break;
-                case /* nimi.runtime.v1.StructuredOutputCapabilityProjection structured_output */ 11:
-                    message.structuredOutput = StructuredOutputCapabilityProjection.internalBinaryRead(reader, reader.uint32(), options, message.structuredOutput);
+                case /* nimi.runtime.v1.VerificationState verification_state */ 8:
+                    message.verificationState = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.CapabilityProfile capability_profile */ 9:
+                    message.capabilityProfile = CapabilityProfile.internalBinaryRead(reader, reader.uint32(), options, message.capabilityProfile);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -6954,33 +7422,24 @@ class AIConfigEffectiveSelection$Type extends MessageType<AIConfigEffectiveSelec
         /* nimi.runtime.v1.AIConfigLocalResourceProjection local = 3; */
         if (message.resource.oneofKind === "local")
             AIConfigLocalResourceProjection.internalBinaryWrite(message.resource.local, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        /* repeated string reasons = 4; */
-        for (let i = 0; i < message.reasons.length; i++)
-            writer.tag(4, WireType.LengthDelimited).string(message.reasons[i]);
-        /* nimi.runtime.v1.AIConfigCloudResourceProjection cloud = 5; */
+        /* nimi.runtime.v1.AIConfigCloudResourceProjection cloud = 4; */
         if (message.resource.oneofKind === "cloud")
-            AIConfigCloudResourceProjection.internalBinaryWrite(message.resource.cloud, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.TextReplayCompatibility text_replay = 6; */
-        if (message.textReplay)
-            TextReplayCompatibility.internalBinaryWrite(message.textReplay, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ReasoningInputCapabilities reasoning_input = 7; */
-        if (message.reasoningInput)
-            ReasoningInputCapabilities.internalBinaryWrite(message.reasoningInput, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
-        /* optional uint64 context_window_tokens = 8; */
-        if (message.contextWindowTokens !== undefined)
-            writer.tag(8, WireType.Varint).uint64(message.contextWindowTokens);
-        /* optional uint64 request_capacity_floor_tokens = 9; */
-        if (message.requestCapacityFloorTokens !== undefined)
-            writer.tag(9, WireType.Varint).uint64(message.requestCapacityFloorTokens);
-        /* optional string local_loadout_revision = 10; */
-        if (message.localLoadoutRevision !== undefined)
-            writer.tag(10, WireType.LengthDelimited).string(message.localLoadoutRevision);
-        /* nimi.runtime.v1.StructuredOutputCapabilityProjection structured_output = 11; */
-        if (message.structuredOutput)
-            StructuredOutputCapabilityProjection.internalBinaryWrite(message.structuredOutput, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AIConfigExternalResourceProjection external = 12; */
+            AIConfigCloudResourceProjection.internalBinaryWrite(message.resource.cloud, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AIConfigExternalResourceProjection external = 5; */
         if (message.resource.oneofKind === "external")
-            AIConfigExternalResourceProjection.internalBinaryWrite(message.resource.external, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
+            AIConfigExternalResourceProjection.internalBinaryWrite(message.resource.external, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* repeated string reasons = 6; */
+        for (let i = 0; i < message.reasons.length; i++)
+            writer.tag(6, WireType.LengthDelimited).string(message.reasons[i]);
+        /* optional string local_loadout_revision = 7; */
+        if (message.localLoadoutRevision !== undefined)
+            writer.tag(7, WireType.LengthDelimited).string(message.localLoadoutRevision);
+        /* nimi.runtime.v1.VerificationState verification_state = 8; */
+        if (message.verificationState !== 0)
+            writer.tag(8, WireType.Varint).int32(message.verificationState);
+        /* nimi.runtime.v1.CapabilityProfile capability_profile = 9; */
+        if (message.capabilityProfile)
+            CapabilityProfile.internalBinaryWrite(message.capabilityProfile, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

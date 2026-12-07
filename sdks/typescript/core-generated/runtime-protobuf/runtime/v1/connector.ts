@@ -11,7 +11,9 @@ import { UnknownFieldHandler } from "@protobuf-ts/runtime";
 import type { PartialMessage } from "@protobuf-ts/runtime";
 import { reflectionMergePartial } from "@protobuf-ts/runtime";
 import { MessageType } from "@protobuf-ts/runtime";
-import { Struct } from "../../google/protobuf/struct";
+import { CapabilityProfile } from "./capability_configuration";
+import { VerificationState } from "./common";
+import { CloudModelTargetSource } from "./capability_configuration";
 import { Ack } from "./common";
 import { FieldMask } from "../../google/protobuf/field_mask";
 import { ErrorInfo } from "./common";
@@ -54,61 +56,61 @@ export interface Connector {
      */
     status: ConnectorStatus;
     /**
-     * @generated from protobuf field: bool has_credential = 10
+     * @generated from protobuf field: bool has_credential = 9
      */
     hasCredential: boolean;
     /**
-     * @generated from protobuf field: google.protobuf.Timestamp created_at = 11
+     * @generated from protobuf field: google.protobuf.Timestamp created_at = 10
      */
     createdAt?: Timestamp;
     /**
-     * @generated from protobuf field: google.protobuf.Timestamp updated_at = 12
+     * @generated from protobuf field: google.protobuf.Timestamp updated_at = 11
      */
     updatedAt?: Timestamp;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorAuthKind auth_kind = 13
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorAuthKind auth_kind = 12
      */
     authKind: ConnectorAuthKind;
     /**
-     * @generated from protobuf field: string provider_auth_profile = 14
+     * @generated from protobuf field: string provider_auth_profile = 13
      */
     providerAuthProfile: string;
     /**
      * Non-secret identity of a managed OAuth registration, used only to show the
      * account and to start explicit reauthorization. Tokens stay in custody.
      *
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorOAuthRegistration oauth_registration = 15
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorOAuthRegistration oauth_registration = 14
      */
     oauthRegistration?: ConnectorOAuthRegistration;
     /**
      * Historical diagnostic for this credential/configuration, never admission.
      *
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorCheck last_check = 16
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorCheck last_check = 15
      */
     lastCheck?: ConnectorCheck;
     /**
      * Non-secret optional storage for provider-bound input media. Credentials
      * remain in the same Runtime custody generation as the provider credential.
      *
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorOSSStorage media_storage = 17
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorOSSStorage media_storage = 16
      */
     mediaStorage?: ConnectorOSSStorage;
     /**
      * Explicit model for SVG authoring, separate from the selected image model.
      *
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorSVGAuthor svg_author = 18
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorSVGAuthor svg_author = 17
      */
     svgAuthor?: ConnectorSVGAuthor;
     /**
      * Non-secret, owner-declared Azure model-to-deployment bindings.
      *
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorAzureDeployments azure_deployments = 19
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorAzureDeployments azure_deployments = 18
      */
     azureDeployments?: ConnectorAzureDeployments;
     /**
      * Explicit base-model or system inference-profile IDs; never an App override.
      *
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorBedrockInvocations bedrock_invocations = 20
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorBedrockInvocations bedrock_invocations = 19
      */
     bedrockInvocations?: ConnectorBedrockInvocations;
 }
@@ -165,9 +167,9 @@ export interface ConnectorSVGAuthor {
      */
     providerModelId: string;
     /**
-     * @generated from protobuf field: string remote_model_catalog_id = 2
+     * @generated from protobuf field: string wire_dialect = 2
      */
-    remoteModelCatalogId: string;
+    wireDialect: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ConnectorSVGAuthorUpdate
@@ -306,19 +308,19 @@ export interface CreateConnectorRequest {
      */
     apiKey: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorAuthKind auth_kind = 6
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorAuthKind auth_kind = 5
      */
     authKind: ConnectorAuthKind;
     /**
-     * @generated from protobuf field: string provider_auth_profile = 7
+     * @generated from protobuf field: string provider_auth_profile = 6
      */
     providerAuthProfile: string;
     /**
-     * @generated from protobuf field: string credential_json = 8
+     * @generated from protobuf field: string credential_json = 7
      */
     credentialJson: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorMediaStorageUpdate media_storage = 9
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorMediaStorageUpdate media_storage = 8
      */
     mediaStorage?: ConnectorMediaStorageUpdate;
 }
@@ -358,23 +360,23 @@ export interface GetConnectorResponse {
  */
 export interface ListConnectorsRequest {
     /**
-     * @generated from protobuf field: int32 page_size = 2
+     * @generated from protobuf field: int32 page_size = 1
      */
     pageSize: number;
     /**
-     * @generated from protobuf field: string page_token = 3
+     * @generated from protobuf field: string page_token = 2
      */
     pageToken: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorKind kind_filter = 4
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorKind kind_filter = 3
      */
     kindFilter: ConnectorKind;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorStatus status_filter = 5
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorStatus status_filter = 4
      */
     statusFilter: ConnectorStatus;
     /**
-     * @generated from protobuf field: string provider_filter = 6
+     * @generated from protobuf field: string provider_filter = 5
      */
     providerFilter: string;
 }
@@ -400,55 +402,55 @@ export interface UpdateConnectorRequest {
      */
     connectorId: string;
     /**
-     * @generated from protobuf field: optional string label = 3
+     * @generated from protobuf field: optional string label = 2
      */
     label?: string;
     /**
-     * @generated from protobuf field: optional string endpoint = 4
+     * @generated from protobuf field: optional string endpoint = 3
      */
     endpoint?: string;
     /**
-     * @generated from protobuf field: optional string api_key = 5
+     * @generated from protobuf field: optional string api_key = 4
      */
     apiKey?: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorStatus status = 6
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorStatus status = 5
      */
     status: ConnectorStatus;
     /**
-     * @generated from protobuf field: google.protobuf.FieldMask update_mask = 7
+     * @generated from protobuf field: google.protobuf.FieldMask update_mask = 6
      */
     updateMask?: FieldMask;
     /**
-     * @generated from protobuf field: optional nimi.runtime.v1.ConnectorAuthKind auth_kind = 8
+     * @generated from protobuf field: optional nimi.runtime.v1.ConnectorAuthKind auth_kind = 7
      */
     authKind?: ConnectorAuthKind;
     /**
-     * @generated from protobuf field: optional string provider_auth_profile = 9
+     * @generated from protobuf field: optional string provider_auth_profile = 8
      */
     providerAuthProfile?: string;
     /**
-     * @generated from protobuf field: optional string credential_json = 10
+     * @generated from protobuf field: optional string credential_json = 9
      */
     credentialJson?: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorMediaStorageUpdate media_storage = 11
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorMediaStorageUpdate media_storage = 10
      */
     mediaStorage?: ConnectorMediaStorageUpdate;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorSVGAuthorUpdate svg_author = 12
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorSVGAuthorUpdate svg_author = 11
      */
     svgAuthor?: ConnectorSVGAuthorUpdate;
     /**
      * Presence replaces the whole binding set; an empty set removes it.
      *
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorAzureDeployments azure_deployments = 13
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorAzureDeployments azure_deployments = 12
      */
     azureDeployments?: ConnectorAzureDeployments;
     /**
      * Presence replaces the whole set; an empty set explicitly clears it.
      *
-     * @generated from protobuf field: nimi.runtime.v1.ConnectorBedrockInvocations bedrock_invocations = 14
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorBedrockInvocations bedrock_invocations = 13
      */
     bedrockInvocations?: ConnectorBedrockInvocations;
 }
@@ -510,45 +512,64 @@ export interface TestConnectorResponse {
     connector?: Connector;
 }
 /**
+ * @generated from protobuf message nimi.runtime.v1.ProviderCapabilityDialects
+ */
+export interface ProviderCapabilityDialects {
+    /**
+     * @generated from protobuf field: string capability_contract = 1
+     */
+    capabilityContract: string;
+    /**
+     * @generated from protobuf field: repeated string wire_dialects = 2
+     */
+    wireDialects: string[];
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.ConnectorModelDescriptor
  */
 export interface ConnectorModelDescriptor {
     /**
-     * @generated from protobuf field: string model_label = 2
+     * @generated from protobuf field: string model_label = 1
      */
     modelLabel: string;
     /**
-     * @generated from protobuf field: bool available = 3
+     * @generated from protobuf field: bool available = 2
      */
     available: boolean;
     /**
-     * @generated from protobuf field: repeated string capabilities = 4
+     * @generated from protobuf field: repeated string capabilities = 3
      */
     capabilities: string[];
     /**
-     * @generated from protobuf field: string remote_model_catalog_id = 5
-     */
-    remoteModelCatalogId: string;
-    /**
-     * @generated from protobuf field: string provider_model_id = 6
+     * @generated from protobuf field: string provider_model_id = 4
      */
     providerModelId: string;
     /**
-     * @generated from protobuf field: string provider = 7
+     * @generated from protobuf field: string provider = 5
      */
     provider: string;
     /**
-     * @generated from protobuf field: string connector_snapshot_id = 8
+     * @generated from protobuf field: nimi.runtime.v1.CloudModelTargetSource target_source = 6
      */
-    connectorSnapshotId: string;
+    targetSource: CloudModelTargetSource;
     /**
-     * @generated from protobuf field: string endpoint_profile_id = 9
+     * @generated from protobuf field: nimi.runtime.v1.VerificationState verification_state = 7
      */
-    endpointProfileId: string;
+    verificationState: VerificationState;
     /**
-     * @generated from protobuf field: string inventory_snapshot_id = 10
+     * @generated from protobuf field: map<string, string> default_wire_dialect_by_capability = 8
      */
-    inventorySnapshotId: string;
+    defaultWireDialectByCapability: {
+        [key: string]: string;
+    };
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.ProviderCapabilityDialects selectable_dialects = 9
+     */
+    selectableDialects: ProviderCapabilityDialects[];
+    /**
+     * @generated from protobuf field: optional uint64 context_window_tokens = 10
+     */
+    contextWindowTokens?: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListConnectorModelsRequest
@@ -559,17 +580,21 @@ export interface ListConnectorModelsRequest {
      */
     connectorId: string;
     /**
-     * @generated from protobuf field: bool force_refresh = 3
+     * @generated from protobuf field: bool force_refresh = 2
      */
     forceRefresh: boolean;
     /**
-     * @generated from protobuf field: int32 page_size = 4
+     * @generated from protobuf field: int32 page_size = 3
      */
     pageSize: number;
     /**
-     * @generated from protobuf field: string page_token = 5
+     * @generated from protobuf field: string page_token = 4
      */
     pageToken: string;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ConnectorModelListMode mode = 5
+     */
+    mode: ConnectorModelListMode;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListConnectorModelsResponse
@@ -613,29 +638,43 @@ export interface ProviderCatalogEntry {
      */
     managedSupported: boolean;
     /**
-     * @generated from protobuf field: string inventory_mode = 7
-     */
-    inventoryMode: string;
-    /**
-     * @generated from protobuf field: bool inline_supported = 8
+     * @generated from protobuf field: bool inline_supported = 7
      */
     inlineSupported: boolean;
     /**
-     * @generated from protobuf field: bool supports_oss_media_storage = 9
+     * @generated from protobuf field: bool supports_oss_media_storage = 8
      */
     supportsOssMediaStorage: boolean;
     /**
-     * @generated from protobuf field: bool supports_svg_author = 10
+     * @generated from protobuf field: bool supports_svg_author = 9
      */
     supportsSvgAuthor: boolean;
     /**
-     * @generated from protobuf field: bool supports_azure_deployments = 11
+     * @generated from protobuf field: bool supports_azure_deployments = 10
      */
     supportsAzureDeployments: boolean;
     /**
-     * @generated from protobuf field: bool supports_bedrock_invocations = 12
+     * @generated from protobuf field: bool supports_bedrock_invocations = 11
      */
     supportsBedrockInvocations: boolean;
+    /**
+     * @generated from protobuf field: map<string, string> default_wire_dialect_by_capability = 12
+     */
+    defaultWireDialectByCapability: {
+        [key: string]: string;
+    };
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.ProviderCapabilityDialects selectable_dialects = 13
+     */
+    selectableDialects: ProviderCapabilityDialects[];
+    /**
+     * @generated from protobuf field: bool supports_live_discovery = 14
+     */
+    supportsLiveDiscovery: boolean;
+    /**
+     * @generated from protobuf field: bool supports_direct_model_id = 15
+     */
+    supportsDirectModelId: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListProviderCatalogRequest
@@ -692,49 +731,25 @@ export interface ModelCatalogProviderEntry {
      */
     capabilities: string[];
     /**
-     * @generated from protobuf field: bool has_overlay = 10
-     */
-    hasOverlay: boolean;
-    /**
-     * @generated from protobuf field: uint32 custom_model_count = 11
-     */
-    customModelCount: number;
-    /**
-     * @generated from protobuf field: uint32 overridden_model_count = 12
-     */
-    overriddenModelCount: number;
-    /**
-     * @generated from protobuf field: string overlay_updated_at = 13
-     */
-    overlayUpdatedAt: string;
-    /**
-     * @generated from protobuf field: string effective_yaml = 14
-     */
-    effectiveYaml: string;
-    /**
-     * @generated from protobuf field: string default_endpoint = 15
+     * @generated from protobuf field: string default_endpoint = 10
      */
     defaultEndpoint: string;
     /**
-     * @generated from protobuf field: bool requires_explicit_endpoint = 16
+     * @generated from protobuf field: bool requires_explicit_endpoint = 11
      */
     requiresExplicitEndpoint: boolean;
     /**
-     * @generated from protobuf field: string runtime_plane = 17
+     * @generated from protobuf field: string runtime_plane = 12
      */
     runtimePlane: string;
     /**
-     * @generated from protobuf field: string execution_module = 18
+     * @generated from protobuf field: string execution_module = 13
      */
     executionModule: string;
     /**
-     * @generated from protobuf field: bool managed_supported = 19
+     * @generated from protobuf field: bool managed_supported = 14
      */
     managedSupported: boolean;
-    /**
-     * @generated from protobuf field: string inventory_mode = 20
-     */
-    inventoryMode: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListModelCatalogProvidersRequest
@@ -749,59 +764,6 @@ export interface ListModelCatalogProvidersResponse {
      * @generated from protobuf field: repeated nimi.runtime.v1.ModelCatalogProviderEntry providers = 1
      */
     providers: ModelCatalogProviderEntry[];
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.UpsertModelCatalogProviderRequest
- */
-export interface UpsertModelCatalogProviderRequest {
-    /**
-     * @generated from protobuf field: string provider = 1
-     */
-    provider: string;
-    /**
-     * @generated from protobuf field: string yaml = 2
-     */
-    yaml: string;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.UpsertModelCatalogProviderResponse
- */
-export interface UpsertModelCatalogProviderResponse {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.ModelCatalogProviderEntry provider = 1
-     */
-    provider?: ModelCatalogProviderEntry;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.DeleteModelCatalogProviderRequest
- */
-export interface DeleteModelCatalogProviderRequest {
-    /**
-     * @generated from protobuf field: string provider = 1
-     */
-    provider: string;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.DeleteModelCatalogProviderResponse
- */
-export interface DeleteModelCatalogProviderResponse {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.Ack ack = 1
-     */
-    ack?: Ack;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.CatalogOverlayWarning
- */
-export interface CatalogOverlayWarning {
-    /**
-     * @generated from protobuf field: string code = 1
-     */
-    code: string;
-    /**
-     * @generated from protobuf field: string message = 2
-     */
-    message: string;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.CatalogPricing
@@ -852,61 +814,6 @@ export interface CatalogSourceRef {
      * @generated from protobuf field: nimi.runtime.v1.CatalogSourceKind source_kind = 4
      */
     sourceKind: CatalogSourceKind;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.CatalogStringListEntry
- */
-export interface CatalogStringListEntry {
-    /**
-     * @generated from protobuf field: string key = 1
-     */
-    key: string;
-    /**
-     * @generated from protobuf field: repeated string values = 2
-     */
-    values: string[];
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.CatalogVideoGenerationOutputs
- */
-export interface CatalogVideoGenerationOutputs {
-    /**
-     * @generated from protobuf field: bool video_url = 1
-     */
-    videoUrl: boolean;
-    /**
-     * @generated from protobuf field: bool last_frame_url = 2
-     */
-    lastFrameUrl: boolean;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.CatalogVideoGenerationCapability
- */
-export interface CatalogVideoGenerationCapability {
-    /**
-     * @generated from protobuf field: repeated string modes = 1
-     */
-    modes: string[];
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.CatalogStringListEntry input_roles = 2
-     */
-    inputRoles: CatalogStringListEntry[];
-    /**
-     * @generated from protobuf field: google.protobuf.Struct limits = 3
-     */
-    limits?: Struct;
-    /**
-     * @generated from protobuf field: repeated string option_supports = 4
-     */
-    optionSupports: string[];
-    /**
-     * @generated from protobuf field: google.protobuf.Struct option_constraints = 5
-     */
-    optionConstraints?: Struct;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.CatalogVideoGenerationOutputs outputs = 6
-     */
-    outputs?: CatalogVideoGenerationOutputs;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.CatalogVoiceEntry
@@ -1020,21 +927,13 @@ export interface CatalogModelSummary {
      */
     source: CatalogModelSource;
     /**
-     * @generated from protobuf field: bool user_scoped = 7
-     */
-    userScoped: boolean;
-    /**
-     * @generated from protobuf field: string source_note = 8
+     * @generated from protobuf field: string source_note = 7
      */
     sourceNote: string;
     /**
-     * @generated from protobuf field: bool has_voice_catalog = 9
+     * @generated from protobuf field: bool has_voice_catalog = 8
      */
     hasVoiceCatalog: boolean;
-    /**
-     * @generated from protobuf field: bool has_video_generation = 10
-     */
-    hasVideoGeneration: boolean;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.CatalogModelDetail
@@ -1077,86 +976,29 @@ export interface CatalogModelDetail {
      */
     voiceRefKinds: string[];
     /**
-     * @generated from protobuf field: nimi.runtime.v1.CatalogVideoGenerationCapability video_generation = 10
-     */
-    videoGeneration?: CatalogVideoGenerationCapability;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.CatalogSourceRef source_ref = 11
+     * @generated from protobuf field: nimi.runtime.v1.CatalogSourceRef source_ref = 10
      */
     sourceRef?: CatalogSourceRef;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.CatalogModelSource source = 12
+     * @generated from protobuf field: nimi.runtime.v1.CatalogModelSource source = 11
      */
     source: CatalogModelSource;
     /**
-     * @generated from protobuf field: bool user_scoped = 13
-     */
-    userScoped: boolean;
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.CatalogOverlayWarning warnings = 14
-     */
-    warnings: CatalogOverlayWarning[];
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.CatalogVoiceEntry voices = 15
+     * @generated from protobuf field: repeated nimi.runtime.v1.CatalogVoiceEntry voices = 12
      */
     voices: CatalogVoiceEntry[];
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.CatalogWorkflowModel voice_workflow_models = 16
+     * @generated from protobuf field: repeated nimi.runtime.v1.CatalogWorkflowModel voice_workflow_models = 13
      */
     voiceWorkflowModels: CatalogWorkflowModel[];
     /**
-     * @generated from protobuf field: nimi.runtime.v1.CatalogModelWorkflowBinding model_workflow_binding = 17
+     * @generated from protobuf field: nimi.runtime.v1.CatalogModelWorkflowBinding model_workflow_binding = 14
      */
     modelWorkflowBinding?: CatalogModelWorkflowBinding;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.CatalogModelInput
- */
-export interface CatalogModelInput {
     /**
-     * @generated from protobuf field: string provider = 1
+     * @generated from protobuf field: nimi.runtime.v1.CapabilityProfile capability_profile = 15
      */
-    provider: string;
-    /**
-     * @generated from protobuf field: string model_id = 2
-     */
-    modelId: string;
-    /**
-     * @generated from protobuf field: string model_type = 3
-     */
-    modelType: string;
-    /**
-     * @generated from protobuf field: string updated_at = 4
-     */
-    updatedAt: string;
-    /**
-     * @generated from protobuf field: repeated string capabilities = 5
-     */
-    capabilities: string[];
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.CatalogPricing pricing = 6
-     */
-    pricing?: CatalogPricing;
-    /**
-     * @generated from protobuf field: string voice_set_id = 7
-     */
-    voiceSetId: string;
-    /**
-     * @generated from protobuf field: string voice_discovery_mode = 8
-     */
-    voiceDiscoveryMode: string;
-    /**
-     * @generated from protobuf field: repeated string voice_ref_kinds = 9
-     */
-    voiceRefKinds: string[];
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.CatalogVideoGenerationCapability video_generation = 10
-     */
-    videoGeneration?: CatalogVideoGenerationCapability;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.CatalogSourceRef source_ref = 11
-     */
-    sourceRef?: CatalogSourceRef;
+    capabilityProfile?: CapabilityProfile;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.ListCatalogProviderModelsRequest
@@ -1191,10 +1033,6 @@ export interface ListCatalogProviderModelsResponse {
      * @generated from protobuf field: string next_page_token = 3
      */
     nextPageToken: string;
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.CatalogOverlayWarning warnings = 4
-     */
-    warnings: CatalogOverlayWarning[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.GetCatalogModelDetailRequest
@@ -1221,78 +1059,6 @@ export interface GetCatalogModelDetailResponse {
      * @generated from protobuf field: nimi.runtime.v1.CatalogModelDetail model = 2
      */
     model?: CatalogModelDetail;
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.CatalogOverlayWarning warnings = 3
-     */
-    warnings: CatalogOverlayWarning[];
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.UpsertCatalogModelOverlayRequest
- */
-export interface UpsertCatalogModelOverlayRequest {
-    /**
-     * @generated from protobuf field: string provider = 1
-     */
-    provider: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.CatalogModelInput model = 2
-     */
-    model?: CatalogModelInput;
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.CatalogVoiceEntry voices = 3
-     */
-    voices: CatalogVoiceEntry[];
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.CatalogWorkflowModel voice_workflow_models = 4
-     */
-    voiceWorkflowModels: CatalogWorkflowModel[];
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.CatalogModelWorkflowBinding model_workflow_binding = 5
-     */
-    modelWorkflowBinding?: CatalogModelWorkflowBinding;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.UpsertCatalogModelOverlayResponse
- */
-export interface UpsertCatalogModelOverlayResponse {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.ModelCatalogProviderEntry provider = 1
-     */
-    provider?: ModelCatalogProviderEntry;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.CatalogModelDetail model = 2
-     */
-    model?: CatalogModelDetail;
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.CatalogOverlayWarning warnings = 3
-     */
-    warnings: CatalogOverlayWarning[];
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.DeleteCatalogModelOverlayRequest
- */
-export interface DeleteCatalogModelOverlayRequest {
-    /**
-     * @generated from protobuf field: string provider = 1
-     */
-    provider: string;
-    /**
-     * @generated from protobuf field: string model_id = 2
-     */
-    modelId: string;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.DeleteCatalogModelOverlayResponse
- */
-export interface DeleteCatalogModelOverlayResponse {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.Ack ack = 1
-     */
-    ack?: Ack;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.ModelCatalogProviderEntry provider = 2
-     */
-    provider?: ModelCatalogProviderEntry;
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.ConnectorKind
@@ -1303,9 +1069,9 @@ export enum ConnectorKind {
      */
     UNSPECIFIED = 0,
     /**
-     * @generated from protobuf enum value: CONNECTOR_KIND_REMOTE_MANAGED = 2;
+     * @generated from protobuf enum value: CONNECTOR_KIND_REMOTE_MANAGED = 1;
      */
-    REMOTE_MANAGED = 2
+    REMOTE_MANAGED = 1
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.ConnectorOwnerType
@@ -1359,6 +1125,23 @@ export enum ConnectorAuthKind {
     OAUTH_MANAGED = 2
 }
 /**
+ * @generated from protobuf enum nimi.runtime.v1.ConnectorModelListMode
+ */
+export enum ConnectorModelListMode {
+    /**
+     * @generated from protobuf enum value: CONNECTOR_MODEL_LIST_MODE_UNSPECIFIED = 0;
+     */
+    UNSPECIFIED = 0,
+    /**
+     * @generated from protobuf enum value: CONNECTOR_MODEL_LIST_MODE_SNAPSHOT = 1;
+     */
+    SNAPSHOT = 1,
+    /**
+     * @generated from protobuf enum value: CONNECTOR_MODEL_LIST_MODE_LIVE = 2;
+     */
+    LIVE = 2
+}
+/**
  * @generated from protobuf enum nimi.runtime.v1.ModelCatalogProviderSource
  */
 export enum ModelCatalogProviderSource {
@@ -1369,19 +1152,7 @@ export enum ModelCatalogProviderSource {
     /**
      * @generated from protobuf enum value: MODEL_CATALOG_PROVIDER_SOURCE_BUILTIN = 1;
      */
-    BUILTIN = 1,
-    /**
-     * @generated from protobuf enum value: MODEL_CATALOG_PROVIDER_SOURCE_CUSTOM = 2;
-     */
-    CUSTOM = 2,
-    /**
-     * @generated from protobuf enum value: MODEL_CATALOG_PROVIDER_SOURCE_REMOTE = 3;
-     */
-    REMOTE = 3,
-    /**
-     * @generated from protobuf enum value: MODEL_CATALOG_PROVIDER_SOURCE_OVERRIDDEN = 4;
-     */
-    OVERRIDDEN = 4
+    BUILTIN = 1
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.CatalogModelSource
@@ -1394,15 +1165,7 @@ export enum CatalogModelSource {
     /**
      * @generated from protobuf enum value: CATALOG_MODEL_SOURCE_BUILTIN = 1;
      */
-    BUILTIN = 1,
-    /**
-     * @generated from protobuf enum value: CATALOG_MODEL_SOURCE_CUSTOM = 2;
-     */
-    CUSTOM = 2,
-    /**
-     * @generated from protobuf enum value: CATALOG_MODEL_SOURCE_OVERRIDDEN = 3;
-     */
-    OVERRIDDEN = 3
+    BUILTIN = 1
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.CatalogSourceKind
@@ -1433,17 +1196,17 @@ class Connector$Type extends MessageType<Connector> {
             { no: 6, name: "endpoint", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 7, name: "label", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 8, name: "status", kind: "enum", T: () => ["nimi.runtime.v1.ConnectorStatus", ConnectorStatus, "CONNECTOR_STATUS_"] },
-            { no: 10, name: "has_credential", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 11, name: "created_at", kind: "message", T: () => Timestamp },
-            { no: 12, name: "updated_at", kind: "message", T: () => Timestamp },
-            { no: 13, name: "auth_kind", kind: "enum", T: () => ["nimi.runtime.v1.ConnectorAuthKind", ConnectorAuthKind, "CONNECTOR_AUTH_KIND_"] },
-            { no: 14, name: "provider_auth_profile", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 15, name: "oauth_registration", kind: "message", T: () => ConnectorOAuthRegistration },
-            { no: 16, name: "last_check", kind: "message", T: () => ConnectorCheck },
-            { no: 17, name: "media_storage", kind: "message", T: () => ConnectorOSSStorage },
-            { no: 18, name: "svg_author", kind: "message", T: () => ConnectorSVGAuthor },
-            { no: 19, name: "azure_deployments", kind: "message", T: () => ConnectorAzureDeployments },
-            { no: 20, name: "bedrock_invocations", kind: "message", T: () => ConnectorBedrockInvocations }
+            { no: 9, name: "has_credential", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 10, name: "created_at", kind: "message", T: () => Timestamp },
+            { no: 11, name: "updated_at", kind: "message", T: () => Timestamp },
+            { no: 12, name: "auth_kind", kind: "enum", T: () => ["nimi.runtime.v1.ConnectorAuthKind", ConnectorAuthKind, "CONNECTOR_AUTH_KIND_"] },
+            { no: 13, name: "provider_auth_profile", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 14, name: "oauth_registration", kind: "message", T: () => ConnectorOAuthRegistration },
+            { no: 15, name: "last_check", kind: "message", T: () => ConnectorCheck },
+            { no: 16, name: "media_storage", kind: "message", T: () => ConnectorOSSStorage },
+            { no: 17, name: "svg_author", kind: "message", T: () => ConnectorSVGAuthor },
+            { no: 18, name: "azure_deployments", kind: "message", T: () => ConnectorAzureDeployments },
+            { no: 19, name: "bedrock_invocations", kind: "message", T: () => ConnectorBedrockInvocations }
         ]);
     }
     create(value?: PartialMessage<Connector>): Connector {
@@ -1492,37 +1255,37 @@ class Connector$Type extends MessageType<Connector> {
                 case /* nimi.runtime.v1.ConnectorStatus status */ 8:
                     message.status = reader.int32();
                     break;
-                case /* bool has_credential */ 10:
+                case /* bool has_credential */ 9:
                     message.hasCredential = reader.bool();
                     break;
-                case /* google.protobuf.Timestamp created_at */ 11:
+                case /* google.protobuf.Timestamp created_at */ 10:
                     message.createdAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.createdAt);
                     break;
-                case /* google.protobuf.Timestamp updated_at */ 12:
+                case /* google.protobuf.Timestamp updated_at */ 11:
                     message.updatedAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.updatedAt);
                     break;
-                case /* nimi.runtime.v1.ConnectorAuthKind auth_kind */ 13:
+                case /* nimi.runtime.v1.ConnectorAuthKind auth_kind */ 12:
                     message.authKind = reader.int32();
                     break;
-                case /* string provider_auth_profile */ 14:
+                case /* string provider_auth_profile */ 13:
                     message.providerAuthProfile = reader.string();
                     break;
-                case /* nimi.runtime.v1.ConnectorOAuthRegistration oauth_registration */ 15:
+                case /* nimi.runtime.v1.ConnectorOAuthRegistration oauth_registration */ 14:
                     message.oauthRegistration = ConnectorOAuthRegistration.internalBinaryRead(reader, reader.uint32(), options, message.oauthRegistration);
                     break;
-                case /* nimi.runtime.v1.ConnectorCheck last_check */ 16:
+                case /* nimi.runtime.v1.ConnectorCheck last_check */ 15:
                     message.lastCheck = ConnectorCheck.internalBinaryRead(reader, reader.uint32(), options, message.lastCheck);
                     break;
-                case /* nimi.runtime.v1.ConnectorOSSStorage media_storage */ 17:
+                case /* nimi.runtime.v1.ConnectorOSSStorage media_storage */ 16:
                     message.mediaStorage = ConnectorOSSStorage.internalBinaryRead(reader, reader.uint32(), options, message.mediaStorage);
                     break;
-                case /* nimi.runtime.v1.ConnectorSVGAuthor svg_author */ 18:
+                case /* nimi.runtime.v1.ConnectorSVGAuthor svg_author */ 17:
                     message.svgAuthor = ConnectorSVGAuthor.internalBinaryRead(reader, reader.uint32(), options, message.svgAuthor);
                     break;
-                case /* nimi.runtime.v1.ConnectorAzureDeployments azure_deployments */ 19:
+                case /* nimi.runtime.v1.ConnectorAzureDeployments azure_deployments */ 18:
                     message.azureDeployments = ConnectorAzureDeployments.internalBinaryRead(reader, reader.uint32(), options, message.azureDeployments);
                     break;
-                case /* nimi.runtime.v1.ConnectorBedrockInvocations bedrock_invocations */ 20:
+                case /* nimi.runtime.v1.ConnectorBedrockInvocations bedrock_invocations */ 19:
                     message.bedrockInvocations = ConnectorBedrockInvocations.internalBinaryRead(reader, reader.uint32(), options, message.bedrockInvocations);
                     break;
                 default:
@@ -1561,39 +1324,39 @@ class Connector$Type extends MessageType<Connector> {
         /* nimi.runtime.v1.ConnectorStatus status = 8; */
         if (message.status !== 0)
             writer.tag(8, WireType.Varint).int32(message.status);
-        /* bool has_credential = 10; */
+        /* bool has_credential = 9; */
         if (message.hasCredential !== false)
-            writer.tag(10, WireType.Varint).bool(message.hasCredential);
-        /* google.protobuf.Timestamp created_at = 11; */
+            writer.tag(9, WireType.Varint).bool(message.hasCredential);
+        /* google.protobuf.Timestamp created_at = 10; */
         if (message.createdAt)
-            Timestamp.internalBinaryWrite(message.createdAt, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Timestamp updated_at = 12; */
+            Timestamp.internalBinaryWrite(message.createdAt, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
+        /* google.protobuf.Timestamp updated_at = 11; */
         if (message.updatedAt)
-            Timestamp.internalBinaryWrite(message.updatedAt, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ConnectorAuthKind auth_kind = 13; */
+            Timestamp.internalBinaryWrite(message.updatedAt, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ConnectorAuthKind auth_kind = 12; */
         if (message.authKind !== 0)
-            writer.tag(13, WireType.Varint).int32(message.authKind);
-        /* string provider_auth_profile = 14; */
+            writer.tag(12, WireType.Varint).int32(message.authKind);
+        /* string provider_auth_profile = 13; */
         if (message.providerAuthProfile !== "")
-            writer.tag(14, WireType.LengthDelimited).string(message.providerAuthProfile);
-        /* nimi.runtime.v1.ConnectorOAuthRegistration oauth_registration = 15; */
+            writer.tag(13, WireType.LengthDelimited).string(message.providerAuthProfile);
+        /* nimi.runtime.v1.ConnectorOAuthRegistration oauth_registration = 14; */
         if (message.oauthRegistration)
-            ConnectorOAuthRegistration.internalBinaryWrite(message.oauthRegistration, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ConnectorCheck last_check = 16; */
+            ConnectorOAuthRegistration.internalBinaryWrite(message.oauthRegistration, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ConnectorCheck last_check = 15; */
         if (message.lastCheck)
-            ConnectorCheck.internalBinaryWrite(message.lastCheck, writer.tag(16, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ConnectorOSSStorage media_storage = 17; */
+            ConnectorCheck.internalBinaryWrite(message.lastCheck, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ConnectorOSSStorage media_storage = 16; */
         if (message.mediaStorage)
-            ConnectorOSSStorage.internalBinaryWrite(message.mediaStorage, writer.tag(17, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ConnectorSVGAuthor svg_author = 18; */
+            ConnectorOSSStorage.internalBinaryWrite(message.mediaStorage, writer.tag(16, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ConnectorSVGAuthor svg_author = 17; */
         if (message.svgAuthor)
-            ConnectorSVGAuthor.internalBinaryWrite(message.svgAuthor, writer.tag(18, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ConnectorAzureDeployments azure_deployments = 19; */
+            ConnectorSVGAuthor.internalBinaryWrite(message.svgAuthor, writer.tag(17, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ConnectorAzureDeployments azure_deployments = 18; */
         if (message.azureDeployments)
-            ConnectorAzureDeployments.internalBinaryWrite(message.azureDeployments, writer.tag(19, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ConnectorBedrockInvocations bedrock_invocations = 20; */
+            ConnectorAzureDeployments.internalBinaryWrite(message.azureDeployments, writer.tag(18, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ConnectorBedrockInvocations bedrock_invocations = 19; */
         if (message.bedrockInvocations)
-            ConnectorBedrockInvocations.internalBinaryWrite(message.bedrockInvocations, writer.tag(20, WireType.LengthDelimited).fork(), options).join();
+            ConnectorBedrockInvocations.internalBinaryWrite(message.bedrockInvocations, writer.tag(19, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -1813,13 +1576,13 @@ class ConnectorSVGAuthor$Type extends MessageType<ConnectorSVGAuthor> {
     constructor() {
         super("nimi.runtime.v1.ConnectorSVGAuthor", [
             { no: 1, name: "provider_model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "remote_model_catalog_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 2, name: "wire_dialect", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ConnectorSVGAuthor>): ConnectorSVGAuthor {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.providerModelId = "";
-        message.remoteModelCatalogId = "";
+        message.wireDialect = "";
         if (value !== undefined)
             reflectionMergePartial<ConnectorSVGAuthor>(this, message, value);
         return message;
@@ -1832,8 +1595,8 @@ class ConnectorSVGAuthor$Type extends MessageType<ConnectorSVGAuthor> {
                 case /* string provider_model_id */ 1:
                     message.providerModelId = reader.string();
                     break;
-                case /* string remote_model_catalog_id */ 2:
-                    message.remoteModelCatalogId = reader.string();
+                case /* string wire_dialect */ 2:
+                    message.wireDialect = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -1850,9 +1613,9 @@ class ConnectorSVGAuthor$Type extends MessageType<ConnectorSVGAuthor> {
         /* string provider_model_id = 1; */
         if (message.providerModelId !== "")
             writer.tag(1, WireType.LengthDelimited).string(message.providerModelId);
-        /* string remote_model_catalog_id = 2; */
-        if (message.remoteModelCatalogId !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.remoteModelCatalogId);
+        /* string wire_dialect = 2; */
+        if (message.wireDialect !== "")
+            writer.tag(2, WireType.LengthDelimited).string(message.wireDialect);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2241,10 +2004,10 @@ class CreateConnectorRequest$Type extends MessageType<CreateConnectorRequest> {
             { no: 2, name: "endpoint", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "label", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "api_key", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "auth_kind", kind: "enum", T: () => ["nimi.runtime.v1.ConnectorAuthKind", ConnectorAuthKind, "CONNECTOR_AUTH_KIND_"] },
-            { no: 7, name: "provider_auth_profile", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 8, name: "credential_json", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "media_storage", kind: "message", T: () => ConnectorMediaStorageUpdate }
+            { no: 5, name: "auth_kind", kind: "enum", T: () => ["nimi.runtime.v1.ConnectorAuthKind", ConnectorAuthKind, "CONNECTOR_AUTH_KIND_"] },
+            { no: 6, name: "provider_auth_profile", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "credential_json", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "media_storage", kind: "message", T: () => ConnectorMediaStorageUpdate }
         ]);
     }
     create(value?: PartialMessage<CreateConnectorRequest>): CreateConnectorRequest {
@@ -2277,16 +2040,16 @@ class CreateConnectorRequest$Type extends MessageType<CreateConnectorRequest> {
                 case /* string api_key */ 4:
                     message.apiKey = reader.string();
                     break;
-                case /* nimi.runtime.v1.ConnectorAuthKind auth_kind */ 6:
+                case /* nimi.runtime.v1.ConnectorAuthKind auth_kind */ 5:
                     message.authKind = reader.int32();
                     break;
-                case /* string provider_auth_profile */ 7:
+                case /* string provider_auth_profile */ 6:
                     message.providerAuthProfile = reader.string();
                     break;
-                case /* string credential_json */ 8:
+                case /* string credential_json */ 7:
                     message.credentialJson = reader.string();
                     break;
-                case /* nimi.runtime.v1.ConnectorMediaStorageUpdate media_storage */ 9:
+                case /* nimi.runtime.v1.ConnectorMediaStorageUpdate media_storage */ 8:
                     message.mediaStorage = ConnectorMediaStorageUpdate.internalBinaryRead(reader, reader.uint32(), options, message.mediaStorage);
                     break;
                 default:
@@ -2313,18 +2076,18 @@ class CreateConnectorRequest$Type extends MessageType<CreateConnectorRequest> {
         /* string api_key = 4; */
         if (message.apiKey !== "")
             writer.tag(4, WireType.LengthDelimited).string(message.apiKey);
-        /* nimi.runtime.v1.ConnectorAuthKind auth_kind = 6; */
+        /* nimi.runtime.v1.ConnectorAuthKind auth_kind = 5; */
         if (message.authKind !== 0)
-            writer.tag(6, WireType.Varint).int32(message.authKind);
-        /* string provider_auth_profile = 7; */
+            writer.tag(5, WireType.Varint).int32(message.authKind);
+        /* string provider_auth_profile = 6; */
         if (message.providerAuthProfile !== "")
-            writer.tag(7, WireType.LengthDelimited).string(message.providerAuthProfile);
-        /* string credential_json = 8; */
+            writer.tag(6, WireType.LengthDelimited).string(message.providerAuthProfile);
+        /* string credential_json = 7; */
         if (message.credentialJson !== "")
-            writer.tag(8, WireType.LengthDelimited).string(message.credentialJson);
-        /* nimi.runtime.v1.ConnectorMediaStorageUpdate media_storage = 9; */
+            writer.tag(7, WireType.LengthDelimited).string(message.credentialJson);
+        /* nimi.runtime.v1.ConnectorMediaStorageUpdate media_storage = 8; */
         if (message.mediaStorage)
-            ConnectorMediaStorageUpdate.internalBinaryWrite(message.mediaStorage, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
+            ConnectorMediaStorageUpdate.internalBinaryWrite(message.mediaStorage, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2485,11 +2248,11 @@ export const GetConnectorResponse = new GetConnectorResponse$Type();
 class ListConnectorsRequest$Type extends MessageType<ListConnectorsRequest> {
     constructor() {
         super("nimi.runtime.v1.ListConnectorsRequest", [
-            { no: 2, name: "page_size", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
-            { no: 3, name: "page_token", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "kind_filter", kind: "enum", T: () => ["nimi.runtime.v1.ConnectorKind", ConnectorKind, "CONNECTOR_KIND_"] },
-            { no: 5, name: "status_filter", kind: "enum", T: () => ["nimi.runtime.v1.ConnectorStatus", ConnectorStatus, "CONNECTOR_STATUS_"] },
-            { no: 6, name: "provider_filter", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 1, name: "page_size", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
+            { no: 2, name: "page_token", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "kind_filter", kind: "enum", T: () => ["nimi.runtime.v1.ConnectorKind", ConnectorKind, "CONNECTOR_KIND_"] },
+            { no: 4, name: "status_filter", kind: "enum", T: () => ["nimi.runtime.v1.ConnectorStatus", ConnectorStatus, "CONNECTOR_STATUS_"] },
+            { no: 5, name: "provider_filter", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ListConnectorsRequest>): ListConnectorsRequest {
@@ -2508,19 +2271,19 @@ class ListConnectorsRequest$Type extends MessageType<ListConnectorsRequest> {
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* int32 page_size */ 2:
+                case /* int32 page_size */ 1:
                     message.pageSize = reader.int32();
                     break;
-                case /* string page_token */ 3:
+                case /* string page_token */ 2:
                     message.pageToken = reader.string();
                     break;
-                case /* nimi.runtime.v1.ConnectorKind kind_filter */ 4:
+                case /* nimi.runtime.v1.ConnectorKind kind_filter */ 3:
                     message.kindFilter = reader.int32();
                     break;
-                case /* nimi.runtime.v1.ConnectorStatus status_filter */ 5:
+                case /* nimi.runtime.v1.ConnectorStatus status_filter */ 4:
                     message.statusFilter = reader.int32();
                     break;
-                case /* string provider_filter */ 6:
+                case /* string provider_filter */ 5:
                     message.providerFilter = reader.string();
                     break;
                 default:
@@ -2535,21 +2298,21 @@ class ListConnectorsRequest$Type extends MessageType<ListConnectorsRequest> {
         return message;
     }
     internalBinaryWrite(message: ListConnectorsRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* int32 page_size = 2; */
+        /* int32 page_size = 1; */
         if (message.pageSize !== 0)
-            writer.tag(2, WireType.Varint).int32(message.pageSize);
-        /* string page_token = 3; */
+            writer.tag(1, WireType.Varint).int32(message.pageSize);
+        /* string page_token = 2; */
         if (message.pageToken !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.pageToken);
-        /* nimi.runtime.v1.ConnectorKind kind_filter = 4; */
+            writer.tag(2, WireType.LengthDelimited).string(message.pageToken);
+        /* nimi.runtime.v1.ConnectorKind kind_filter = 3; */
         if (message.kindFilter !== 0)
-            writer.tag(4, WireType.Varint).int32(message.kindFilter);
-        /* nimi.runtime.v1.ConnectorStatus status_filter = 5; */
+            writer.tag(3, WireType.Varint).int32(message.kindFilter);
+        /* nimi.runtime.v1.ConnectorStatus status_filter = 4; */
         if (message.statusFilter !== 0)
-            writer.tag(5, WireType.Varint).int32(message.statusFilter);
-        /* string provider_filter = 6; */
+            writer.tag(4, WireType.Varint).int32(message.statusFilter);
+        /* string provider_filter = 5; */
         if (message.providerFilter !== "")
-            writer.tag(6, WireType.LengthDelimited).string(message.providerFilter);
+            writer.tag(5, WireType.LengthDelimited).string(message.providerFilter);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -2620,18 +2383,18 @@ class UpdateConnectorRequest$Type extends MessageType<UpdateConnectorRequest> {
     constructor() {
         super("nimi.runtime.v1.UpdateConnectorRequest", [
             { no: 1, name: "connector_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "label", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "endpoint", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "api_key", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "status", kind: "enum", T: () => ["nimi.runtime.v1.ConnectorStatus", ConnectorStatus, "CONNECTOR_STATUS_"] },
-            { no: 7, name: "update_mask", kind: "message", T: () => FieldMask },
-            { no: 8, name: "auth_kind", kind: "enum", opt: true, T: () => ["nimi.runtime.v1.ConnectorAuthKind", ConnectorAuthKind, "CONNECTOR_AUTH_KIND_"] },
-            { no: 9, name: "provider_auth_profile", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 10, name: "credential_json", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
-            { no: 11, name: "media_storage", kind: "message", T: () => ConnectorMediaStorageUpdate },
-            { no: 12, name: "svg_author", kind: "message", T: () => ConnectorSVGAuthorUpdate },
-            { no: 13, name: "azure_deployments", kind: "message", T: () => ConnectorAzureDeployments },
-            { no: 14, name: "bedrock_invocations", kind: "message", T: () => ConnectorBedrockInvocations }
+            { no: 2, name: "label", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "endpoint", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "api_key", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "status", kind: "enum", T: () => ["nimi.runtime.v1.ConnectorStatus", ConnectorStatus, "CONNECTOR_STATUS_"] },
+            { no: 6, name: "update_mask", kind: "message", T: () => FieldMask },
+            { no: 7, name: "auth_kind", kind: "enum", opt: true, T: () => ["nimi.runtime.v1.ConnectorAuthKind", ConnectorAuthKind, "CONNECTOR_AUTH_KIND_"] },
+            { no: 8, name: "provider_auth_profile", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 9, name: "credential_json", kind: "scalar", opt: true, T: 9 /*ScalarType.STRING*/ },
+            { no: 10, name: "media_storage", kind: "message", T: () => ConnectorMediaStorageUpdate },
+            { no: 11, name: "svg_author", kind: "message", T: () => ConnectorSVGAuthorUpdate },
+            { no: 12, name: "azure_deployments", kind: "message", T: () => ConnectorAzureDeployments },
+            { no: 13, name: "bedrock_invocations", kind: "message", T: () => ConnectorBedrockInvocations }
         ]);
     }
     create(value?: PartialMessage<UpdateConnectorRequest>): UpdateConnectorRequest {
@@ -2650,40 +2413,40 @@ class UpdateConnectorRequest$Type extends MessageType<UpdateConnectorRequest> {
                 case /* string connector_id */ 1:
                     message.connectorId = reader.string();
                     break;
-                case /* optional string label */ 3:
+                case /* optional string label */ 2:
                     message.label = reader.string();
                     break;
-                case /* optional string endpoint */ 4:
+                case /* optional string endpoint */ 3:
                     message.endpoint = reader.string();
                     break;
-                case /* optional string api_key */ 5:
+                case /* optional string api_key */ 4:
                     message.apiKey = reader.string();
                     break;
-                case /* nimi.runtime.v1.ConnectorStatus status */ 6:
+                case /* nimi.runtime.v1.ConnectorStatus status */ 5:
                     message.status = reader.int32();
                     break;
-                case /* google.protobuf.FieldMask update_mask */ 7:
+                case /* google.protobuf.FieldMask update_mask */ 6:
                     message.updateMask = FieldMask.internalBinaryRead(reader, reader.uint32(), options, message.updateMask);
                     break;
-                case /* optional nimi.runtime.v1.ConnectorAuthKind auth_kind */ 8:
+                case /* optional nimi.runtime.v1.ConnectorAuthKind auth_kind */ 7:
                     message.authKind = reader.int32();
                     break;
-                case /* optional string provider_auth_profile */ 9:
+                case /* optional string provider_auth_profile */ 8:
                     message.providerAuthProfile = reader.string();
                     break;
-                case /* optional string credential_json */ 10:
+                case /* optional string credential_json */ 9:
                     message.credentialJson = reader.string();
                     break;
-                case /* nimi.runtime.v1.ConnectorMediaStorageUpdate media_storage */ 11:
+                case /* nimi.runtime.v1.ConnectorMediaStorageUpdate media_storage */ 10:
                     message.mediaStorage = ConnectorMediaStorageUpdate.internalBinaryRead(reader, reader.uint32(), options, message.mediaStorage);
                     break;
-                case /* nimi.runtime.v1.ConnectorSVGAuthorUpdate svg_author */ 12:
+                case /* nimi.runtime.v1.ConnectorSVGAuthorUpdate svg_author */ 11:
                     message.svgAuthor = ConnectorSVGAuthorUpdate.internalBinaryRead(reader, reader.uint32(), options, message.svgAuthor);
                     break;
-                case /* nimi.runtime.v1.ConnectorAzureDeployments azure_deployments */ 13:
+                case /* nimi.runtime.v1.ConnectorAzureDeployments azure_deployments */ 12:
                     message.azureDeployments = ConnectorAzureDeployments.internalBinaryRead(reader, reader.uint32(), options, message.azureDeployments);
                     break;
-                case /* nimi.runtime.v1.ConnectorBedrockInvocations bedrock_invocations */ 14:
+                case /* nimi.runtime.v1.ConnectorBedrockInvocations bedrock_invocations */ 13:
                     message.bedrockInvocations = ConnectorBedrockInvocations.internalBinaryRead(reader, reader.uint32(), options, message.bedrockInvocations);
                     break;
                 default:
@@ -2701,42 +2464,42 @@ class UpdateConnectorRequest$Type extends MessageType<UpdateConnectorRequest> {
         /* string connector_id = 1; */
         if (message.connectorId !== "")
             writer.tag(1, WireType.LengthDelimited).string(message.connectorId);
-        /* optional string label = 3; */
+        /* optional string label = 2; */
         if (message.label !== undefined)
-            writer.tag(3, WireType.LengthDelimited).string(message.label);
-        /* optional string endpoint = 4; */
+            writer.tag(2, WireType.LengthDelimited).string(message.label);
+        /* optional string endpoint = 3; */
         if (message.endpoint !== undefined)
-            writer.tag(4, WireType.LengthDelimited).string(message.endpoint);
-        /* optional string api_key = 5; */
+            writer.tag(3, WireType.LengthDelimited).string(message.endpoint);
+        /* optional string api_key = 4; */
         if (message.apiKey !== undefined)
-            writer.tag(5, WireType.LengthDelimited).string(message.apiKey);
-        /* nimi.runtime.v1.ConnectorStatus status = 6; */
+            writer.tag(4, WireType.LengthDelimited).string(message.apiKey);
+        /* nimi.runtime.v1.ConnectorStatus status = 5; */
         if (message.status !== 0)
-            writer.tag(6, WireType.Varint).int32(message.status);
-        /* google.protobuf.FieldMask update_mask = 7; */
+            writer.tag(5, WireType.Varint).int32(message.status);
+        /* google.protobuf.FieldMask update_mask = 6; */
         if (message.updateMask)
-            FieldMask.internalBinaryWrite(message.updateMask, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
-        /* optional nimi.runtime.v1.ConnectorAuthKind auth_kind = 8; */
+            FieldMask.internalBinaryWrite(message.updateMask, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* optional nimi.runtime.v1.ConnectorAuthKind auth_kind = 7; */
         if (message.authKind !== undefined)
-            writer.tag(8, WireType.Varint).int32(message.authKind);
-        /* optional string provider_auth_profile = 9; */
+            writer.tag(7, WireType.Varint).int32(message.authKind);
+        /* optional string provider_auth_profile = 8; */
         if (message.providerAuthProfile !== undefined)
-            writer.tag(9, WireType.LengthDelimited).string(message.providerAuthProfile);
-        /* optional string credential_json = 10; */
+            writer.tag(8, WireType.LengthDelimited).string(message.providerAuthProfile);
+        /* optional string credential_json = 9; */
         if (message.credentialJson !== undefined)
-            writer.tag(10, WireType.LengthDelimited).string(message.credentialJson);
-        /* nimi.runtime.v1.ConnectorMediaStorageUpdate media_storage = 11; */
+            writer.tag(9, WireType.LengthDelimited).string(message.credentialJson);
+        /* nimi.runtime.v1.ConnectorMediaStorageUpdate media_storage = 10; */
         if (message.mediaStorage)
-            ConnectorMediaStorageUpdate.internalBinaryWrite(message.mediaStorage, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ConnectorSVGAuthorUpdate svg_author = 12; */
+            ConnectorMediaStorageUpdate.internalBinaryWrite(message.mediaStorage, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ConnectorSVGAuthorUpdate svg_author = 11; */
         if (message.svgAuthor)
-            ConnectorSVGAuthorUpdate.internalBinaryWrite(message.svgAuthor, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ConnectorAzureDeployments azure_deployments = 13; */
+            ConnectorSVGAuthorUpdate.internalBinaryWrite(message.svgAuthor, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ConnectorAzureDeployments azure_deployments = 12; */
         if (message.azureDeployments)
-            ConnectorAzureDeployments.internalBinaryWrite(message.azureDeployments, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ConnectorBedrockInvocations bedrock_invocations = 14; */
+            ConnectorAzureDeployments.internalBinaryWrite(message.azureDeployments, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ConnectorBedrockInvocations bedrock_invocations = 13; */
         if (message.bedrockInvocations)
-            ConnectorBedrockInvocations.internalBinaryWrite(message.bedrockInvocations, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
+            ConnectorBedrockInvocations.internalBinaryWrite(message.bedrockInvocations, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3001,66 +2764,31 @@ class TestConnectorResponse$Type extends MessageType<TestConnectorResponse> {
  */
 export const TestConnectorResponse = new TestConnectorResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class ConnectorModelDescriptor$Type extends MessageType<ConnectorModelDescriptor> {
+class ProviderCapabilityDialects$Type extends MessageType<ProviderCapabilityDialects> {
     constructor() {
-        super("nimi.runtime.v1.ConnectorModelDescriptor", [
-            { no: 2, name: "model_label", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "available", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 4, name: "capabilities", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "remote_model_catalog_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "provider_model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 7, name: "provider", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 8, name: "connector_snapshot_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "endpoint_profile_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 10, name: "inventory_snapshot_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+        super("nimi.runtime.v1.ProviderCapabilityDialects", [
+            { no: 1, name: "capability_contract", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "wire_dialects", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
         ]);
     }
-    create(value?: PartialMessage<ConnectorModelDescriptor>): ConnectorModelDescriptor {
+    create(value?: PartialMessage<ProviderCapabilityDialects>): ProviderCapabilityDialects {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.modelLabel = "";
-        message.available = false;
-        message.capabilities = [];
-        message.remoteModelCatalogId = "";
-        message.providerModelId = "";
-        message.provider = "";
-        message.connectorSnapshotId = "";
-        message.endpointProfileId = "";
-        message.inventorySnapshotId = "";
+        message.capabilityContract = "";
+        message.wireDialects = [];
         if (value !== undefined)
-            reflectionMergePartial<ConnectorModelDescriptor>(this, message, value);
+            reflectionMergePartial<ProviderCapabilityDialects>(this, message, value);
         return message;
     }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ConnectorModelDescriptor): ConnectorModelDescriptor {
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ProviderCapabilityDialects): ProviderCapabilityDialects {
         let message = target ?? this.create(), end = reader.pos + length;
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* string model_label */ 2:
-                    message.modelLabel = reader.string();
+                case /* string capability_contract */ 1:
+                    message.capabilityContract = reader.string();
                     break;
-                case /* bool available */ 3:
-                    message.available = reader.bool();
-                    break;
-                case /* repeated string capabilities */ 4:
-                    message.capabilities.push(reader.string());
-                    break;
-                case /* string remote_model_catalog_id */ 5:
-                    message.remoteModelCatalogId = reader.string();
-                    break;
-                case /* string provider_model_id */ 6:
-                    message.providerModelId = reader.string();
-                    break;
-                case /* string provider */ 7:
-                    message.provider = reader.string();
-                    break;
-                case /* string connector_snapshot_id */ 8:
-                    message.connectorSnapshotId = reader.string();
-                    break;
-                case /* string endpoint_profile_id */ 9:
-                    message.endpointProfileId = reader.string();
-                    break;
-                case /* string inventory_snapshot_id */ 10:
-                    message.inventorySnapshotId = reader.string();
+                case /* repeated string wire_dialects */ 2:
+                    message.wireDialects.push(reader.string());
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -3073,34 +2801,147 @@ class ConnectorModelDescriptor$Type extends MessageType<ConnectorModelDescriptor
         }
         return message;
     }
+    internalBinaryWrite(message: ProviderCapabilityDialects, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* string capability_contract = 1; */
+        if (message.capabilityContract !== "")
+            writer.tag(1, WireType.LengthDelimited).string(message.capabilityContract);
+        /* repeated string wire_dialects = 2; */
+        for (let i = 0; i < message.wireDialects.length; i++)
+            writer.tag(2, WireType.LengthDelimited).string(message.wireDialects[i]);
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.ProviderCapabilityDialects
+ */
+export const ProviderCapabilityDialects = new ProviderCapabilityDialects$Type();
+// @generated message type with reflection information, may provide speed optimized methods
+class ConnectorModelDescriptor$Type extends MessageType<ConnectorModelDescriptor> {
+    constructor() {
+        super("nimi.runtime.v1.ConnectorModelDescriptor", [
+            { no: 1, name: "model_label", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "available", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 3, name: "capabilities", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 4, name: "provider_model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "provider", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 6, name: "target_source", kind: "enum", T: () => ["nimi.runtime.v1.CloudModelTargetSource", CloudModelTargetSource, "CLOUD_MODEL_TARGET_SOURCE_"] },
+            { no: 7, name: "verification_state", kind: "enum", T: () => ["nimi.runtime.v1.VerificationState", VerificationState, "VERIFICATION_STATE_"] },
+            { no: 8, name: "default_wire_dialect_by_capability", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } },
+            { no: 9, name: "selectable_dialects", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => ProviderCapabilityDialects },
+            { no: 10, name: "context_window_tokens", kind: "scalar", opt: true, T: 4 /*ScalarType.UINT64*/ }
+        ]);
+    }
+    create(value?: PartialMessage<ConnectorModelDescriptor>): ConnectorModelDescriptor {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        message.modelLabel = "";
+        message.available = false;
+        message.capabilities = [];
+        message.providerModelId = "";
+        message.provider = "";
+        message.targetSource = 0;
+        message.verificationState = 0;
+        message.defaultWireDialectByCapability = {};
+        message.selectableDialects = [];
+        if (value !== undefined)
+            reflectionMergePartial<ConnectorModelDescriptor>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ConnectorModelDescriptor): ConnectorModelDescriptor {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* string model_label */ 1:
+                    message.modelLabel = reader.string();
+                    break;
+                case /* bool available */ 2:
+                    message.available = reader.bool();
+                    break;
+                case /* repeated string capabilities */ 3:
+                    message.capabilities.push(reader.string());
+                    break;
+                case /* string provider_model_id */ 4:
+                    message.providerModelId = reader.string();
+                    break;
+                case /* string provider */ 5:
+                    message.provider = reader.string();
+                    break;
+                case /* nimi.runtime.v1.CloudModelTargetSource target_source */ 6:
+                    message.targetSource = reader.int32();
+                    break;
+                case /* nimi.runtime.v1.VerificationState verification_state */ 7:
+                    message.verificationState = reader.int32();
+                    break;
+                case /* map<string, string> default_wire_dialect_by_capability */ 8:
+                    this.binaryReadMap8(message.defaultWireDialectByCapability, reader, options);
+                    break;
+                case /* repeated nimi.runtime.v1.ProviderCapabilityDialects selectable_dialects */ 9:
+                    message.selectableDialects.push(ProviderCapabilityDialects.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* optional uint64 context_window_tokens */ 10:
+                    message.contextWindowTokens = reader.uint64().toString();
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    private binaryReadMap8(map: ConnectorModelDescriptor["defaultWireDialectByCapability"], reader: IBinaryReader, options: BinaryReadOptions): void {
+        let len = reader.uint32(), end = reader.pos + len, key: keyof ConnectorModelDescriptor["defaultWireDialectByCapability"] | undefined, val: ConnectorModelDescriptor["defaultWireDialectByCapability"][any] | undefined;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case 1:
+                    key = reader.string();
+                    break;
+                case 2:
+                    val = reader.string();
+                    break;
+                default: throw new globalThis.Error("unknown map entry field for nimi.runtime.v1.ConnectorModelDescriptor.default_wire_dialect_by_capability");
+            }
+        }
+        map[key ?? ""] = val ?? "";
+    }
     internalBinaryWrite(message: ConnectorModelDescriptor, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string model_label = 2; */
+        /* string model_label = 1; */
         if (message.modelLabel !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.modelLabel);
-        /* bool available = 3; */
+            writer.tag(1, WireType.LengthDelimited).string(message.modelLabel);
+        /* bool available = 2; */
         if (message.available !== false)
-            writer.tag(3, WireType.Varint).bool(message.available);
-        /* repeated string capabilities = 4; */
+            writer.tag(2, WireType.Varint).bool(message.available);
+        /* repeated string capabilities = 3; */
         for (let i = 0; i < message.capabilities.length; i++)
-            writer.tag(4, WireType.LengthDelimited).string(message.capabilities[i]);
-        /* string remote_model_catalog_id = 5; */
-        if (message.remoteModelCatalogId !== "")
-            writer.tag(5, WireType.LengthDelimited).string(message.remoteModelCatalogId);
-        /* string provider_model_id = 6; */
+            writer.tag(3, WireType.LengthDelimited).string(message.capabilities[i]);
+        /* string provider_model_id = 4; */
         if (message.providerModelId !== "")
-            writer.tag(6, WireType.LengthDelimited).string(message.providerModelId);
-        /* string provider = 7; */
+            writer.tag(4, WireType.LengthDelimited).string(message.providerModelId);
+        /* string provider = 5; */
         if (message.provider !== "")
-            writer.tag(7, WireType.LengthDelimited).string(message.provider);
-        /* string connector_snapshot_id = 8; */
-        if (message.connectorSnapshotId !== "")
-            writer.tag(8, WireType.LengthDelimited).string(message.connectorSnapshotId);
-        /* string endpoint_profile_id = 9; */
-        if (message.endpointProfileId !== "")
-            writer.tag(9, WireType.LengthDelimited).string(message.endpointProfileId);
-        /* string inventory_snapshot_id = 10; */
-        if (message.inventorySnapshotId !== "")
-            writer.tag(10, WireType.LengthDelimited).string(message.inventorySnapshotId);
+            writer.tag(5, WireType.LengthDelimited).string(message.provider);
+        /* nimi.runtime.v1.CloudModelTargetSource target_source = 6; */
+        if (message.targetSource !== 0)
+            writer.tag(6, WireType.Varint).int32(message.targetSource);
+        /* nimi.runtime.v1.VerificationState verification_state = 7; */
+        if (message.verificationState !== 0)
+            writer.tag(7, WireType.Varint).int32(message.verificationState);
+        /* map<string, string> default_wire_dialect_by_capability = 8; */
+        for (let k of globalThis.Object.keys(message.defaultWireDialectByCapability))
+            writer.tag(8, WireType.LengthDelimited).fork().tag(1, WireType.LengthDelimited).string(k).tag(2, WireType.LengthDelimited).string(message.defaultWireDialectByCapability[k]).join();
+        /* repeated nimi.runtime.v1.ProviderCapabilityDialects selectable_dialects = 9; */
+        for (let i = 0; i < message.selectableDialects.length; i++)
+            ProviderCapabilityDialects.internalBinaryWrite(message.selectableDialects[i], writer.tag(9, WireType.LengthDelimited).fork(), options).join();
+        /* optional uint64 context_window_tokens = 10; */
+        if (message.contextWindowTokens !== undefined)
+            writer.tag(10, WireType.Varint).uint64(message.contextWindowTokens);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3116,9 +2957,10 @@ class ListConnectorModelsRequest$Type extends MessageType<ListConnectorModelsReq
     constructor() {
         super("nimi.runtime.v1.ListConnectorModelsRequest", [
             { no: 1, name: "connector_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "force_refresh", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 4, name: "page_size", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
-            { no: 5, name: "page_token", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 2, name: "force_refresh", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 3, name: "page_size", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
+            { no: 4, name: "page_token", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 5, name: "mode", kind: "enum", T: () => ["nimi.runtime.v1.ConnectorModelListMode", ConnectorModelListMode, "CONNECTOR_MODEL_LIST_MODE_"] }
         ]);
     }
     create(value?: PartialMessage<ListConnectorModelsRequest>): ListConnectorModelsRequest {
@@ -3127,6 +2969,7 @@ class ListConnectorModelsRequest$Type extends MessageType<ListConnectorModelsReq
         message.forceRefresh = false;
         message.pageSize = 0;
         message.pageToken = "";
+        message.mode = 0;
         if (value !== undefined)
             reflectionMergePartial<ListConnectorModelsRequest>(this, message, value);
         return message;
@@ -3139,14 +2982,17 @@ class ListConnectorModelsRequest$Type extends MessageType<ListConnectorModelsReq
                 case /* string connector_id */ 1:
                     message.connectorId = reader.string();
                     break;
-                case /* bool force_refresh */ 3:
+                case /* bool force_refresh */ 2:
                     message.forceRefresh = reader.bool();
                     break;
-                case /* int32 page_size */ 4:
+                case /* int32 page_size */ 3:
                     message.pageSize = reader.int32();
                     break;
-                case /* string page_token */ 5:
+                case /* string page_token */ 4:
                     message.pageToken = reader.string();
+                    break;
+                case /* nimi.runtime.v1.ConnectorModelListMode mode */ 5:
+                    message.mode = reader.int32();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -3163,15 +3009,18 @@ class ListConnectorModelsRequest$Type extends MessageType<ListConnectorModelsReq
         /* string connector_id = 1; */
         if (message.connectorId !== "")
             writer.tag(1, WireType.LengthDelimited).string(message.connectorId);
-        /* bool force_refresh = 3; */
+        /* bool force_refresh = 2; */
         if (message.forceRefresh !== false)
-            writer.tag(3, WireType.Varint).bool(message.forceRefresh);
-        /* int32 page_size = 4; */
+            writer.tag(2, WireType.Varint).bool(message.forceRefresh);
+        /* int32 page_size = 3; */
         if (message.pageSize !== 0)
-            writer.tag(4, WireType.Varint).int32(message.pageSize);
-        /* string page_token = 5; */
+            writer.tag(3, WireType.Varint).int32(message.pageSize);
+        /* string page_token = 4; */
         if (message.pageToken !== "")
-            writer.tag(5, WireType.LengthDelimited).string(message.pageToken);
+            writer.tag(4, WireType.LengthDelimited).string(message.pageToken);
+        /* nimi.runtime.v1.ConnectorModelListMode mode = 5; */
+        if (message.mode !== 0)
+            writer.tag(5, WireType.Varint).int32(message.mode);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3247,12 +3096,15 @@ class ProviderCatalogEntry$Type extends MessageType<ProviderCatalogEntry> {
             { no: 4, name: "runtime_plane", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "execution_module", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 6, name: "managed_supported", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 7, name: "inventory_mode", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 8, name: "inline_supported", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 9, name: "supports_oss_media_storage", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 10, name: "supports_svg_author", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 11, name: "supports_azure_deployments", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 12, name: "supports_bedrock_invocations", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 7, name: "inline_supported", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 8, name: "supports_oss_media_storage", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 9, name: "supports_svg_author", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 10, name: "supports_azure_deployments", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 11, name: "supports_bedrock_invocations", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 12, name: "default_wire_dialect_by_capability", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } },
+            { no: 13, name: "selectable_dialects", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => ProviderCapabilityDialects },
+            { no: 14, name: "supports_live_discovery", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 15, name: "supports_direct_model_id", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<ProviderCatalogEntry>): ProviderCatalogEntry {
@@ -3263,12 +3115,15 @@ class ProviderCatalogEntry$Type extends MessageType<ProviderCatalogEntry> {
         message.runtimePlane = "";
         message.executionModule = "";
         message.managedSupported = false;
-        message.inventoryMode = "";
         message.inlineSupported = false;
         message.supportsOssMediaStorage = false;
         message.supportsSvgAuthor = false;
         message.supportsAzureDeployments = false;
         message.supportsBedrockInvocations = false;
+        message.defaultWireDialectByCapability = {};
+        message.selectableDialects = [];
+        message.supportsLiveDiscovery = false;
+        message.supportsDirectModelId = false;
         if (value !== undefined)
             reflectionMergePartial<ProviderCatalogEntry>(this, message, value);
         return message;
@@ -3296,23 +3151,32 @@ class ProviderCatalogEntry$Type extends MessageType<ProviderCatalogEntry> {
                 case /* bool managed_supported */ 6:
                     message.managedSupported = reader.bool();
                     break;
-                case /* string inventory_mode */ 7:
-                    message.inventoryMode = reader.string();
-                    break;
-                case /* bool inline_supported */ 8:
+                case /* bool inline_supported */ 7:
                     message.inlineSupported = reader.bool();
                     break;
-                case /* bool supports_oss_media_storage */ 9:
+                case /* bool supports_oss_media_storage */ 8:
                     message.supportsOssMediaStorage = reader.bool();
                     break;
-                case /* bool supports_svg_author */ 10:
+                case /* bool supports_svg_author */ 9:
                     message.supportsSvgAuthor = reader.bool();
                     break;
-                case /* bool supports_azure_deployments */ 11:
+                case /* bool supports_azure_deployments */ 10:
                     message.supportsAzureDeployments = reader.bool();
                     break;
-                case /* bool supports_bedrock_invocations */ 12:
+                case /* bool supports_bedrock_invocations */ 11:
                     message.supportsBedrockInvocations = reader.bool();
+                    break;
+                case /* map<string, string> default_wire_dialect_by_capability */ 12:
+                    this.binaryReadMap12(message.defaultWireDialectByCapability, reader, options);
+                    break;
+                case /* repeated nimi.runtime.v1.ProviderCapabilityDialects selectable_dialects */ 13:
+                    message.selectableDialects.push(ProviderCapabilityDialects.internalBinaryRead(reader, reader.uint32(), options));
+                    break;
+                case /* bool supports_live_discovery */ 14:
+                    message.supportsLiveDiscovery = reader.bool();
+                    break;
+                case /* bool supports_direct_model_id */ 15:
+                    message.supportsDirectModelId = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -3324,6 +3188,22 @@ class ProviderCatalogEntry$Type extends MessageType<ProviderCatalogEntry> {
             }
         }
         return message;
+    }
+    private binaryReadMap12(map: ProviderCatalogEntry["defaultWireDialectByCapability"], reader: IBinaryReader, options: BinaryReadOptions): void {
+        let len = reader.uint32(), end = reader.pos + len, key: keyof ProviderCatalogEntry["defaultWireDialectByCapability"] | undefined, val: ProviderCatalogEntry["defaultWireDialectByCapability"][any] | undefined;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case 1:
+                    key = reader.string();
+                    break;
+                case 2:
+                    val = reader.string();
+                    break;
+                default: throw new globalThis.Error("unknown map entry field for nimi.runtime.v1.ProviderCatalogEntry.default_wire_dialect_by_capability");
+            }
+        }
+        map[key ?? ""] = val ?? "";
     }
     internalBinaryWrite(message: ProviderCatalogEntry, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
         /* string provider = 1; */
@@ -3344,24 +3224,33 @@ class ProviderCatalogEntry$Type extends MessageType<ProviderCatalogEntry> {
         /* bool managed_supported = 6; */
         if (message.managedSupported !== false)
             writer.tag(6, WireType.Varint).bool(message.managedSupported);
-        /* string inventory_mode = 7; */
-        if (message.inventoryMode !== "")
-            writer.tag(7, WireType.LengthDelimited).string(message.inventoryMode);
-        /* bool inline_supported = 8; */
+        /* bool inline_supported = 7; */
         if (message.inlineSupported !== false)
-            writer.tag(8, WireType.Varint).bool(message.inlineSupported);
-        /* bool supports_oss_media_storage = 9; */
+            writer.tag(7, WireType.Varint).bool(message.inlineSupported);
+        /* bool supports_oss_media_storage = 8; */
         if (message.supportsOssMediaStorage !== false)
-            writer.tag(9, WireType.Varint).bool(message.supportsOssMediaStorage);
-        /* bool supports_svg_author = 10; */
+            writer.tag(8, WireType.Varint).bool(message.supportsOssMediaStorage);
+        /* bool supports_svg_author = 9; */
         if (message.supportsSvgAuthor !== false)
-            writer.tag(10, WireType.Varint).bool(message.supportsSvgAuthor);
-        /* bool supports_azure_deployments = 11; */
+            writer.tag(9, WireType.Varint).bool(message.supportsSvgAuthor);
+        /* bool supports_azure_deployments = 10; */
         if (message.supportsAzureDeployments !== false)
-            writer.tag(11, WireType.Varint).bool(message.supportsAzureDeployments);
-        /* bool supports_bedrock_invocations = 12; */
+            writer.tag(10, WireType.Varint).bool(message.supportsAzureDeployments);
+        /* bool supports_bedrock_invocations = 11; */
         if (message.supportsBedrockInvocations !== false)
-            writer.tag(12, WireType.Varint).bool(message.supportsBedrockInvocations);
+            writer.tag(11, WireType.Varint).bool(message.supportsBedrockInvocations);
+        /* map<string, string> default_wire_dialect_by_capability = 12; */
+        for (let k of globalThis.Object.keys(message.defaultWireDialectByCapability))
+            writer.tag(12, WireType.LengthDelimited).fork().tag(1, WireType.LengthDelimited).string(k).tag(2, WireType.LengthDelimited).string(message.defaultWireDialectByCapability[k]).join();
+        /* repeated nimi.runtime.v1.ProviderCapabilityDialects selectable_dialects = 13; */
+        for (let i = 0; i < message.selectableDialects.length; i++)
+            ProviderCapabilityDialects.internalBinaryWrite(message.selectableDialects[i], writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+        /* bool supports_live_discovery = 14; */
+        if (message.supportsLiveDiscovery !== false)
+            writer.tag(14, WireType.Varint).bool(message.supportsLiveDiscovery);
+        /* bool supports_direct_model_id = 15; */
+        if (message.supportsDirectModelId !== false)
+            writer.tag(15, WireType.Varint).bool(message.supportsDirectModelId);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3470,17 +3359,11 @@ class ModelCatalogProviderEntry$Type extends MessageType<ModelCatalogProviderEnt
             { no: 7, name: "yaml", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 8, name: "default_text_model", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 9, name: "capabilities", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 10, name: "has_overlay", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 11, name: "custom_model_count", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 12, name: "overridden_model_count", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 13, name: "overlay_updated_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 14, name: "effective_yaml", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 15, name: "default_endpoint", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 16, name: "requires_explicit_endpoint", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 17, name: "runtime_plane", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 18, name: "execution_module", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 19, name: "managed_supported", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 20, name: "inventory_mode", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 10, name: "default_endpoint", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 11, name: "requires_explicit_endpoint", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 12, name: "runtime_plane", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 13, name: "execution_module", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 14, name: "managed_supported", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<ModelCatalogProviderEntry>): ModelCatalogProviderEntry {
@@ -3494,17 +3377,11 @@ class ModelCatalogProviderEntry$Type extends MessageType<ModelCatalogProviderEnt
         message.yaml = "";
         message.defaultTextModel = "";
         message.capabilities = [];
-        message.hasOverlay = false;
-        message.customModelCount = 0;
-        message.overriddenModelCount = 0;
-        message.overlayUpdatedAt = "";
-        message.effectiveYaml = "";
         message.defaultEndpoint = "";
         message.requiresExplicitEndpoint = false;
         message.runtimePlane = "";
         message.executionModule = "";
         message.managedSupported = false;
-        message.inventoryMode = "";
         if (value !== undefined)
             reflectionMergePartial<ModelCatalogProviderEntry>(this, message, value);
         return message;
@@ -3541,38 +3418,20 @@ class ModelCatalogProviderEntry$Type extends MessageType<ModelCatalogProviderEnt
                 case /* repeated string capabilities */ 9:
                     message.capabilities.push(reader.string());
                     break;
-                case /* bool has_overlay */ 10:
-                    message.hasOverlay = reader.bool();
-                    break;
-                case /* uint32 custom_model_count */ 11:
-                    message.customModelCount = reader.uint32();
-                    break;
-                case /* uint32 overridden_model_count */ 12:
-                    message.overriddenModelCount = reader.uint32();
-                    break;
-                case /* string overlay_updated_at */ 13:
-                    message.overlayUpdatedAt = reader.string();
-                    break;
-                case /* string effective_yaml */ 14:
-                    message.effectiveYaml = reader.string();
-                    break;
-                case /* string default_endpoint */ 15:
+                case /* string default_endpoint */ 10:
                     message.defaultEndpoint = reader.string();
                     break;
-                case /* bool requires_explicit_endpoint */ 16:
+                case /* bool requires_explicit_endpoint */ 11:
                     message.requiresExplicitEndpoint = reader.bool();
                     break;
-                case /* string runtime_plane */ 17:
+                case /* string runtime_plane */ 12:
                     message.runtimePlane = reader.string();
                     break;
-                case /* string execution_module */ 18:
+                case /* string execution_module */ 13:
                     message.executionModule = reader.string();
                     break;
-                case /* bool managed_supported */ 19:
+                case /* bool managed_supported */ 14:
                     message.managedSupported = reader.bool();
-                    break;
-                case /* string inventory_mode */ 20:
-                    message.inventoryMode = reader.string();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -3613,39 +3472,21 @@ class ModelCatalogProviderEntry$Type extends MessageType<ModelCatalogProviderEnt
         /* repeated string capabilities = 9; */
         for (let i = 0; i < message.capabilities.length; i++)
             writer.tag(9, WireType.LengthDelimited).string(message.capabilities[i]);
-        /* bool has_overlay = 10; */
-        if (message.hasOverlay !== false)
-            writer.tag(10, WireType.Varint).bool(message.hasOverlay);
-        /* uint32 custom_model_count = 11; */
-        if (message.customModelCount !== 0)
-            writer.tag(11, WireType.Varint).uint32(message.customModelCount);
-        /* uint32 overridden_model_count = 12; */
-        if (message.overriddenModelCount !== 0)
-            writer.tag(12, WireType.Varint).uint32(message.overriddenModelCount);
-        /* string overlay_updated_at = 13; */
-        if (message.overlayUpdatedAt !== "")
-            writer.tag(13, WireType.LengthDelimited).string(message.overlayUpdatedAt);
-        /* string effective_yaml = 14; */
-        if (message.effectiveYaml !== "")
-            writer.tag(14, WireType.LengthDelimited).string(message.effectiveYaml);
-        /* string default_endpoint = 15; */
+        /* string default_endpoint = 10; */
         if (message.defaultEndpoint !== "")
-            writer.tag(15, WireType.LengthDelimited).string(message.defaultEndpoint);
-        /* bool requires_explicit_endpoint = 16; */
+            writer.tag(10, WireType.LengthDelimited).string(message.defaultEndpoint);
+        /* bool requires_explicit_endpoint = 11; */
         if (message.requiresExplicitEndpoint !== false)
-            writer.tag(16, WireType.Varint).bool(message.requiresExplicitEndpoint);
-        /* string runtime_plane = 17; */
+            writer.tag(11, WireType.Varint).bool(message.requiresExplicitEndpoint);
+        /* string runtime_plane = 12; */
         if (message.runtimePlane !== "")
-            writer.tag(17, WireType.LengthDelimited).string(message.runtimePlane);
-        /* string execution_module = 18; */
+            writer.tag(12, WireType.LengthDelimited).string(message.runtimePlane);
+        /* string execution_module = 13; */
         if (message.executionModule !== "")
-            writer.tag(18, WireType.LengthDelimited).string(message.executionModule);
-        /* bool managed_supported = 19; */
+            writer.tag(13, WireType.LengthDelimited).string(message.executionModule);
+        /* bool managed_supported = 14; */
         if (message.managedSupported !== false)
-            writer.tag(19, WireType.Varint).bool(message.managedSupported);
-        /* string inventory_mode = 20; */
-        if (message.inventoryMode !== "")
-            writer.tag(20, WireType.LengthDelimited).string(message.inventoryMode);
+            writer.tag(14, WireType.Varint).bool(message.managedSupported);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -3741,255 +3582,6 @@ class ListModelCatalogProvidersResponse$Type extends MessageType<ListModelCatalo
  * @generated MessageType for protobuf message nimi.runtime.v1.ListModelCatalogProvidersResponse
  */
 export const ListModelCatalogProvidersResponse = new ListModelCatalogProvidersResponse$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class UpsertModelCatalogProviderRequest$Type extends MessageType<UpsertModelCatalogProviderRequest> {
-    constructor() {
-        super("nimi.runtime.v1.UpsertModelCatalogProviderRequest", [
-            { no: 1, name: "provider", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "yaml", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<UpsertModelCatalogProviderRequest>): UpsertModelCatalogProviderRequest {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.provider = "";
-        message.yaml = "";
-        if (value !== undefined)
-            reflectionMergePartial<UpsertModelCatalogProviderRequest>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: UpsertModelCatalogProviderRequest): UpsertModelCatalogProviderRequest {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string provider */ 1:
-                    message.provider = reader.string();
-                    break;
-                case /* string yaml */ 2:
-                    message.yaml = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: UpsertModelCatalogProviderRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string provider = 1; */
-        if (message.provider !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.provider);
-        /* string yaml = 2; */
-        if (message.yaml !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.yaml);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.UpsertModelCatalogProviderRequest
- */
-export const UpsertModelCatalogProviderRequest = new UpsertModelCatalogProviderRequest$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class UpsertModelCatalogProviderResponse$Type extends MessageType<UpsertModelCatalogProviderResponse> {
-    constructor() {
-        super("nimi.runtime.v1.UpsertModelCatalogProviderResponse", [
-            { no: 1, name: "provider", kind: "message", T: () => ModelCatalogProviderEntry }
-        ]);
-    }
-    create(value?: PartialMessage<UpsertModelCatalogProviderResponse>): UpsertModelCatalogProviderResponse {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        if (value !== undefined)
-            reflectionMergePartial<UpsertModelCatalogProviderResponse>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: UpsertModelCatalogProviderResponse): UpsertModelCatalogProviderResponse {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.ModelCatalogProviderEntry provider */ 1:
-                    message.provider = ModelCatalogProviderEntry.internalBinaryRead(reader, reader.uint32(), options, message.provider);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: UpsertModelCatalogProviderResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.ModelCatalogProviderEntry provider = 1; */
-        if (message.provider)
-            ModelCatalogProviderEntry.internalBinaryWrite(message.provider, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.UpsertModelCatalogProviderResponse
- */
-export const UpsertModelCatalogProviderResponse = new UpsertModelCatalogProviderResponse$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class DeleteModelCatalogProviderRequest$Type extends MessageType<DeleteModelCatalogProviderRequest> {
-    constructor() {
-        super("nimi.runtime.v1.DeleteModelCatalogProviderRequest", [
-            { no: 1, name: "provider", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<DeleteModelCatalogProviderRequest>): DeleteModelCatalogProviderRequest {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.provider = "";
-        if (value !== undefined)
-            reflectionMergePartial<DeleteModelCatalogProviderRequest>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DeleteModelCatalogProviderRequest): DeleteModelCatalogProviderRequest {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string provider */ 1:
-                    message.provider = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: DeleteModelCatalogProviderRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string provider = 1; */
-        if (message.provider !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.provider);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.DeleteModelCatalogProviderRequest
- */
-export const DeleteModelCatalogProviderRequest = new DeleteModelCatalogProviderRequest$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class DeleteModelCatalogProviderResponse$Type extends MessageType<DeleteModelCatalogProviderResponse> {
-    constructor() {
-        super("nimi.runtime.v1.DeleteModelCatalogProviderResponse", [
-            { no: 1, name: "ack", kind: "message", T: () => Ack }
-        ]);
-    }
-    create(value?: PartialMessage<DeleteModelCatalogProviderResponse>): DeleteModelCatalogProviderResponse {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        if (value !== undefined)
-            reflectionMergePartial<DeleteModelCatalogProviderResponse>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DeleteModelCatalogProviderResponse): DeleteModelCatalogProviderResponse {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.Ack ack */ 1:
-                    message.ack = Ack.internalBinaryRead(reader, reader.uint32(), options, message.ack);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: DeleteModelCatalogProviderResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.Ack ack = 1; */
-        if (message.ack)
-            Ack.internalBinaryWrite(message.ack, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.DeleteModelCatalogProviderResponse
- */
-export const DeleteModelCatalogProviderResponse = new DeleteModelCatalogProviderResponse$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class CatalogOverlayWarning$Type extends MessageType<CatalogOverlayWarning> {
-    constructor() {
-        super("nimi.runtime.v1.CatalogOverlayWarning", [
-            { no: 1, name: "code", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "message", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<CatalogOverlayWarning>): CatalogOverlayWarning {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.code = "";
-        message.message = "";
-        if (value !== undefined)
-            reflectionMergePartial<CatalogOverlayWarning>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CatalogOverlayWarning): CatalogOverlayWarning {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string code */ 1:
-                    message.code = reader.string();
-                    break;
-                case /* string message */ 2:
-                    message.message = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: CatalogOverlayWarning, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string code = 1; */
-        if (message.code !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.code);
-        /* string message = 2; */
-        if (message.message !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.message);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.CatalogOverlayWarning
- */
-export const CatalogOverlayWarning = new CatalogOverlayWarning$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class CatalogPricing$Type extends MessageType<CatalogPricing> {
     constructor() {
@@ -4148,200 +3740,6 @@ class CatalogSourceRef$Type extends MessageType<CatalogSourceRef> {
  * @generated MessageType for protobuf message nimi.runtime.v1.CatalogSourceRef
  */
 export const CatalogSourceRef = new CatalogSourceRef$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class CatalogStringListEntry$Type extends MessageType<CatalogStringListEntry> {
-    constructor() {
-        super("nimi.runtime.v1.CatalogStringListEntry", [
-            { no: 1, name: "key", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "values", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<CatalogStringListEntry>): CatalogStringListEntry {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.key = "";
-        message.values = [];
-        if (value !== undefined)
-            reflectionMergePartial<CatalogStringListEntry>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CatalogStringListEntry): CatalogStringListEntry {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string key */ 1:
-                    message.key = reader.string();
-                    break;
-                case /* repeated string values */ 2:
-                    message.values.push(reader.string());
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: CatalogStringListEntry, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string key = 1; */
-        if (message.key !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.key);
-        /* repeated string values = 2; */
-        for (let i = 0; i < message.values.length; i++)
-            writer.tag(2, WireType.LengthDelimited).string(message.values[i]);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.CatalogStringListEntry
- */
-export const CatalogStringListEntry = new CatalogStringListEntry$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class CatalogVideoGenerationOutputs$Type extends MessageType<CatalogVideoGenerationOutputs> {
-    constructor() {
-        super("nimi.runtime.v1.CatalogVideoGenerationOutputs", [
-            { no: 1, name: "video_url", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 2, name: "last_frame_url", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
-        ]);
-    }
-    create(value?: PartialMessage<CatalogVideoGenerationOutputs>): CatalogVideoGenerationOutputs {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.videoUrl = false;
-        message.lastFrameUrl = false;
-        if (value !== undefined)
-            reflectionMergePartial<CatalogVideoGenerationOutputs>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CatalogVideoGenerationOutputs): CatalogVideoGenerationOutputs {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* bool video_url */ 1:
-                    message.videoUrl = reader.bool();
-                    break;
-                case /* bool last_frame_url */ 2:
-                    message.lastFrameUrl = reader.bool();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: CatalogVideoGenerationOutputs, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* bool video_url = 1; */
-        if (message.videoUrl !== false)
-            writer.tag(1, WireType.Varint).bool(message.videoUrl);
-        /* bool last_frame_url = 2; */
-        if (message.lastFrameUrl !== false)
-            writer.tag(2, WireType.Varint).bool(message.lastFrameUrl);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.CatalogVideoGenerationOutputs
- */
-export const CatalogVideoGenerationOutputs = new CatalogVideoGenerationOutputs$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class CatalogVideoGenerationCapability$Type extends MessageType<CatalogVideoGenerationCapability> {
-    constructor() {
-        super("nimi.runtime.v1.CatalogVideoGenerationCapability", [
-            { no: 1, name: "modes", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "input_roles", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CatalogStringListEntry },
-            { no: 3, name: "limits", kind: "message", T: () => Struct },
-            { no: 4, name: "option_supports", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "option_constraints", kind: "message", T: () => Struct },
-            { no: 6, name: "outputs", kind: "message", T: () => CatalogVideoGenerationOutputs }
-        ]);
-    }
-    create(value?: PartialMessage<CatalogVideoGenerationCapability>): CatalogVideoGenerationCapability {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.modes = [];
-        message.inputRoles = [];
-        message.optionSupports = [];
-        if (value !== undefined)
-            reflectionMergePartial<CatalogVideoGenerationCapability>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CatalogVideoGenerationCapability): CatalogVideoGenerationCapability {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* repeated string modes */ 1:
-                    message.modes.push(reader.string());
-                    break;
-                case /* repeated nimi.runtime.v1.CatalogStringListEntry input_roles */ 2:
-                    message.inputRoles.push(CatalogStringListEntry.internalBinaryRead(reader, reader.uint32(), options));
-                    break;
-                case /* google.protobuf.Struct limits */ 3:
-                    message.limits = Struct.internalBinaryRead(reader, reader.uint32(), options, message.limits);
-                    break;
-                case /* repeated string option_supports */ 4:
-                    message.optionSupports.push(reader.string());
-                    break;
-                case /* google.protobuf.Struct option_constraints */ 5:
-                    message.optionConstraints = Struct.internalBinaryRead(reader, reader.uint32(), options, message.optionConstraints);
-                    break;
-                case /* nimi.runtime.v1.CatalogVideoGenerationOutputs outputs */ 6:
-                    message.outputs = CatalogVideoGenerationOutputs.internalBinaryRead(reader, reader.uint32(), options, message.outputs);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: CatalogVideoGenerationCapability, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* repeated string modes = 1; */
-        for (let i = 0; i < message.modes.length; i++)
-            writer.tag(1, WireType.LengthDelimited).string(message.modes[i]);
-        /* repeated nimi.runtime.v1.CatalogStringListEntry input_roles = 2; */
-        for (let i = 0; i < message.inputRoles.length; i++)
-            CatalogStringListEntry.internalBinaryWrite(message.inputRoles[i], writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Struct limits = 3; */
-        if (message.limits)
-            Struct.internalBinaryWrite(message.limits, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        /* repeated string option_supports = 4; */
-        for (let i = 0; i < message.optionSupports.length; i++)
-            writer.tag(4, WireType.LengthDelimited).string(message.optionSupports[i]);
-        /* google.protobuf.Struct option_constraints = 5; */
-        if (message.optionConstraints)
-            Struct.internalBinaryWrite(message.optionConstraints, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.CatalogVideoGenerationOutputs outputs = 6; */
-        if (message.outputs)
-            CatalogVideoGenerationOutputs.internalBinaryWrite(message.outputs, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.CatalogVideoGenerationCapability
- */
-export const CatalogVideoGenerationCapability = new CatalogVideoGenerationCapability$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class CatalogVoiceEntry$Type extends MessageType<CatalogVoiceEntry> {
     constructor() {
@@ -4603,10 +4001,8 @@ class CatalogModelSummary$Type extends MessageType<CatalogModelSummary> {
             { no: 4, name: "updated_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "capabilities", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 6, name: "source", kind: "enum", T: () => ["nimi.runtime.v1.CatalogModelSource", CatalogModelSource, "CATALOG_MODEL_SOURCE_"] },
-            { no: 7, name: "user_scoped", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 8, name: "source_note", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "has_voice_catalog", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 10, name: "has_video_generation", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 7, name: "source_note", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "has_voice_catalog", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<CatalogModelSummary>): CatalogModelSummary {
@@ -4617,10 +4013,8 @@ class CatalogModelSummary$Type extends MessageType<CatalogModelSummary> {
         message.updatedAt = "";
         message.capabilities = [];
         message.source = 0;
-        message.userScoped = false;
         message.sourceNote = "";
         message.hasVoiceCatalog = false;
-        message.hasVideoGeneration = false;
         if (value !== undefined)
             reflectionMergePartial<CatalogModelSummary>(this, message, value);
         return message;
@@ -4648,17 +4042,11 @@ class CatalogModelSummary$Type extends MessageType<CatalogModelSummary> {
                 case /* nimi.runtime.v1.CatalogModelSource source */ 6:
                     message.source = reader.int32();
                     break;
-                case /* bool user_scoped */ 7:
-                    message.userScoped = reader.bool();
-                    break;
-                case /* string source_note */ 8:
+                case /* string source_note */ 7:
                     message.sourceNote = reader.string();
                     break;
-                case /* bool has_voice_catalog */ 9:
+                case /* bool has_voice_catalog */ 8:
                     message.hasVoiceCatalog = reader.bool();
-                    break;
-                case /* bool has_video_generation */ 10:
-                    message.hasVideoGeneration = reader.bool();
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -4690,18 +4078,12 @@ class CatalogModelSummary$Type extends MessageType<CatalogModelSummary> {
         /* nimi.runtime.v1.CatalogModelSource source = 6; */
         if (message.source !== 0)
             writer.tag(6, WireType.Varint).int32(message.source);
-        /* bool user_scoped = 7; */
-        if (message.userScoped !== false)
-            writer.tag(7, WireType.Varint).bool(message.userScoped);
-        /* string source_note = 8; */
+        /* string source_note = 7; */
         if (message.sourceNote !== "")
-            writer.tag(8, WireType.LengthDelimited).string(message.sourceNote);
-        /* bool has_voice_catalog = 9; */
+            writer.tag(7, WireType.LengthDelimited).string(message.sourceNote);
+        /* bool has_voice_catalog = 8; */
         if (message.hasVoiceCatalog !== false)
-            writer.tag(9, WireType.Varint).bool(message.hasVoiceCatalog);
-        /* bool has_video_generation = 10; */
-        if (message.hasVideoGeneration !== false)
-            writer.tag(10, WireType.Varint).bool(message.hasVideoGeneration);
+            writer.tag(8, WireType.Varint).bool(message.hasVoiceCatalog);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -4725,14 +4107,12 @@ class CatalogModelDetail$Type extends MessageType<CatalogModelDetail> {
             { no: 7, name: "voice_set_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 8, name: "voice_discovery_mode", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 9, name: "voice_ref_kinds", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 10, name: "video_generation", kind: "message", T: () => CatalogVideoGenerationCapability },
-            { no: 11, name: "source_ref", kind: "message", T: () => CatalogSourceRef },
-            { no: 12, name: "source", kind: "enum", T: () => ["nimi.runtime.v1.CatalogModelSource", CatalogModelSource, "CATALOG_MODEL_SOURCE_"] },
-            { no: 13, name: "user_scoped", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 14, name: "warnings", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CatalogOverlayWarning },
-            { no: 15, name: "voices", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CatalogVoiceEntry },
-            { no: 16, name: "voice_workflow_models", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CatalogWorkflowModel },
-            { no: 17, name: "model_workflow_binding", kind: "message", T: () => CatalogModelWorkflowBinding }
+            { no: 10, name: "source_ref", kind: "message", T: () => CatalogSourceRef },
+            { no: 11, name: "source", kind: "enum", T: () => ["nimi.runtime.v1.CatalogModelSource", CatalogModelSource, "CATALOG_MODEL_SOURCE_"] },
+            { no: 12, name: "voices", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CatalogVoiceEntry },
+            { no: 13, name: "voice_workflow_models", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CatalogWorkflowModel },
+            { no: 14, name: "model_workflow_binding", kind: "message", T: () => CatalogModelWorkflowBinding },
+            { no: 15, name: "capability_profile", kind: "message", T: () => CapabilityProfile }
         ]);
     }
     create(value?: PartialMessage<CatalogModelDetail>): CatalogModelDetail {
@@ -4746,8 +4126,6 @@ class CatalogModelDetail$Type extends MessageType<CatalogModelDetail> {
         message.voiceDiscoveryMode = "";
         message.voiceRefKinds = [];
         message.source = 0;
-        message.userScoped = false;
-        message.warnings = [];
         message.voices = [];
         message.voiceWorkflowModels = [];
         if (value !== undefined)
@@ -4786,29 +4164,23 @@ class CatalogModelDetail$Type extends MessageType<CatalogModelDetail> {
                 case /* repeated string voice_ref_kinds */ 9:
                     message.voiceRefKinds.push(reader.string());
                     break;
-                case /* nimi.runtime.v1.CatalogVideoGenerationCapability video_generation */ 10:
-                    message.videoGeneration = CatalogVideoGenerationCapability.internalBinaryRead(reader, reader.uint32(), options, message.videoGeneration);
-                    break;
-                case /* nimi.runtime.v1.CatalogSourceRef source_ref */ 11:
+                case /* nimi.runtime.v1.CatalogSourceRef source_ref */ 10:
                     message.sourceRef = CatalogSourceRef.internalBinaryRead(reader, reader.uint32(), options, message.sourceRef);
                     break;
-                case /* nimi.runtime.v1.CatalogModelSource source */ 12:
+                case /* nimi.runtime.v1.CatalogModelSource source */ 11:
                     message.source = reader.int32();
                     break;
-                case /* bool user_scoped */ 13:
-                    message.userScoped = reader.bool();
-                    break;
-                case /* repeated nimi.runtime.v1.CatalogOverlayWarning warnings */ 14:
-                    message.warnings.push(CatalogOverlayWarning.internalBinaryRead(reader, reader.uint32(), options));
-                    break;
-                case /* repeated nimi.runtime.v1.CatalogVoiceEntry voices */ 15:
+                case /* repeated nimi.runtime.v1.CatalogVoiceEntry voices */ 12:
                     message.voices.push(CatalogVoiceEntry.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* repeated nimi.runtime.v1.CatalogWorkflowModel voice_workflow_models */ 16:
+                case /* repeated nimi.runtime.v1.CatalogWorkflowModel voice_workflow_models */ 13:
                     message.voiceWorkflowModels.push(CatalogWorkflowModel.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* nimi.runtime.v1.CatalogModelWorkflowBinding model_workflow_binding */ 17:
+                case /* nimi.runtime.v1.CatalogModelWorkflowBinding model_workflow_binding */ 14:
                     message.modelWorkflowBinding = CatalogModelWorkflowBinding.internalBinaryRead(reader, reader.uint32(), options, message.modelWorkflowBinding);
+                    break;
+                case /* nimi.runtime.v1.CapabilityProfile capability_profile */ 15:
+                    message.capabilityProfile = CapabilityProfile.internalBinaryRead(reader, reader.uint32(), options, message.capabilityProfile);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -4849,30 +4221,24 @@ class CatalogModelDetail$Type extends MessageType<CatalogModelDetail> {
         /* repeated string voice_ref_kinds = 9; */
         for (let i = 0; i < message.voiceRefKinds.length; i++)
             writer.tag(9, WireType.LengthDelimited).string(message.voiceRefKinds[i]);
-        /* nimi.runtime.v1.CatalogVideoGenerationCapability video_generation = 10; */
-        if (message.videoGeneration)
-            CatalogVideoGenerationCapability.internalBinaryWrite(message.videoGeneration, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.CatalogSourceRef source_ref = 11; */
+        /* nimi.runtime.v1.CatalogSourceRef source_ref = 10; */
         if (message.sourceRef)
-            CatalogSourceRef.internalBinaryWrite(message.sourceRef, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.CatalogModelSource source = 12; */
+            CatalogSourceRef.internalBinaryWrite(message.sourceRef, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.CatalogModelSource source = 11; */
         if (message.source !== 0)
-            writer.tag(12, WireType.Varint).int32(message.source);
-        /* bool user_scoped = 13; */
-        if (message.userScoped !== false)
-            writer.tag(13, WireType.Varint).bool(message.userScoped);
-        /* repeated nimi.runtime.v1.CatalogOverlayWarning warnings = 14; */
-        for (let i = 0; i < message.warnings.length; i++)
-            CatalogOverlayWarning.internalBinaryWrite(message.warnings[i], writer.tag(14, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.CatalogVoiceEntry voices = 15; */
+            writer.tag(11, WireType.Varint).int32(message.source);
+        /* repeated nimi.runtime.v1.CatalogVoiceEntry voices = 12; */
         for (let i = 0; i < message.voices.length; i++)
-            CatalogVoiceEntry.internalBinaryWrite(message.voices[i], writer.tag(15, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.CatalogWorkflowModel voice_workflow_models = 16; */
+            CatalogVoiceEntry.internalBinaryWrite(message.voices[i], writer.tag(12, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.CatalogWorkflowModel voice_workflow_models = 13; */
         for (let i = 0; i < message.voiceWorkflowModels.length; i++)
-            CatalogWorkflowModel.internalBinaryWrite(message.voiceWorkflowModels[i], writer.tag(16, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.CatalogModelWorkflowBinding model_workflow_binding = 17; */
+            CatalogWorkflowModel.internalBinaryWrite(message.voiceWorkflowModels[i], writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.CatalogModelWorkflowBinding model_workflow_binding = 14; */
         if (message.modelWorkflowBinding)
-            CatalogModelWorkflowBinding.internalBinaryWrite(message.modelWorkflowBinding, writer.tag(17, WireType.LengthDelimited).fork(), options).join();
+            CatalogModelWorkflowBinding.internalBinaryWrite(message.modelWorkflowBinding, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.CapabilityProfile capability_profile = 15; */
+        if (message.capabilityProfile)
+            CapabilityProfile.internalBinaryWrite(message.capabilityProfile, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -4883,130 +4249,6 @@ class CatalogModelDetail$Type extends MessageType<CatalogModelDetail> {
  * @generated MessageType for protobuf message nimi.runtime.v1.CatalogModelDetail
  */
 export const CatalogModelDetail = new CatalogModelDetail$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class CatalogModelInput$Type extends MessageType<CatalogModelInput> {
-    constructor() {
-        super("nimi.runtime.v1.CatalogModelInput", [
-            { no: 1, name: "provider", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "model_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "updated_at", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "capabilities", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "pricing", kind: "message", T: () => CatalogPricing },
-            { no: 7, name: "voice_set_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 8, name: "voice_discovery_mode", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "voice_ref_kinds", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 10, name: "video_generation", kind: "message", T: () => CatalogVideoGenerationCapability },
-            { no: 11, name: "source_ref", kind: "message", T: () => CatalogSourceRef }
-        ]);
-    }
-    create(value?: PartialMessage<CatalogModelInput>): CatalogModelInput {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.provider = "";
-        message.modelId = "";
-        message.modelType = "";
-        message.updatedAt = "";
-        message.capabilities = [];
-        message.voiceSetId = "";
-        message.voiceDiscoveryMode = "";
-        message.voiceRefKinds = [];
-        if (value !== undefined)
-            reflectionMergePartial<CatalogModelInput>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: CatalogModelInput): CatalogModelInput {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string provider */ 1:
-                    message.provider = reader.string();
-                    break;
-                case /* string model_id */ 2:
-                    message.modelId = reader.string();
-                    break;
-                case /* string model_type */ 3:
-                    message.modelType = reader.string();
-                    break;
-                case /* string updated_at */ 4:
-                    message.updatedAt = reader.string();
-                    break;
-                case /* repeated string capabilities */ 5:
-                    message.capabilities.push(reader.string());
-                    break;
-                case /* nimi.runtime.v1.CatalogPricing pricing */ 6:
-                    message.pricing = CatalogPricing.internalBinaryRead(reader, reader.uint32(), options, message.pricing);
-                    break;
-                case /* string voice_set_id */ 7:
-                    message.voiceSetId = reader.string();
-                    break;
-                case /* string voice_discovery_mode */ 8:
-                    message.voiceDiscoveryMode = reader.string();
-                    break;
-                case /* repeated string voice_ref_kinds */ 9:
-                    message.voiceRefKinds.push(reader.string());
-                    break;
-                case /* nimi.runtime.v1.CatalogVideoGenerationCapability video_generation */ 10:
-                    message.videoGeneration = CatalogVideoGenerationCapability.internalBinaryRead(reader, reader.uint32(), options, message.videoGeneration);
-                    break;
-                case /* nimi.runtime.v1.CatalogSourceRef source_ref */ 11:
-                    message.sourceRef = CatalogSourceRef.internalBinaryRead(reader, reader.uint32(), options, message.sourceRef);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: CatalogModelInput, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string provider = 1; */
-        if (message.provider !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.provider);
-        /* string model_id = 2; */
-        if (message.modelId !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.modelId);
-        /* string model_type = 3; */
-        if (message.modelType !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.modelType);
-        /* string updated_at = 4; */
-        if (message.updatedAt !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.updatedAt);
-        /* repeated string capabilities = 5; */
-        for (let i = 0; i < message.capabilities.length; i++)
-            writer.tag(5, WireType.LengthDelimited).string(message.capabilities[i]);
-        /* nimi.runtime.v1.CatalogPricing pricing = 6; */
-        if (message.pricing)
-            CatalogPricing.internalBinaryWrite(message.pricing, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* string voice_set_id = 7; */
-        if (message.voiceSetId !== "")
-            writer.tag(7, WireType.LengthDelimited).string(message.voiceSetId);
-        /* string voice_discovery_mode = 8; */
-        if (message.voiceDiscoveryMode !== "")
-            writer.tag(8, WireType.LengthDelimited).string(message.voiceDiscoveryMode);
-        /* repeated string voice_ref_kinds = 9; */
-        for (let i = 0; i < message.voiceRefKinds.length; i++)
-            writer.tag(9, WireType.LengthDelimited).string(message.voiceRefKinds[i]);
-        /* nimi.runtime.v1.CatalogVideoGenerationCapability video_generation = 10; */
-        if (message.videoGeneration)
-            CatalogVideoGenerationCapability.internalBinaryWrite(message.videoGeneration, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.CatalogSourceRef source_ref = 11; */
-        if (message.sourceRef)
-            CatalogSourceRef.internalBinaryWrite(message.sourceRef, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.CatalogModelInput
- */
-export const CatalogModelInput = new CatalogModelInput$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class ListCatalogProviderModelsRequest$Type extends MessageType<ListCatalogProviderModelsRequest> {
     constructor() {
@@ -5076,15 +4318,13 @@ class ListCatalogProviderModelsResponse$Type extends MessageType<ListCatalogProv
         super("nimi.runtime.v1.ListCatalogProviderModelsResponse", [
             { no: 1, name: "provider", kind: "message", T: () => ModelCatalogProviderEntry },
             { no: 2, name: "models", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CatalogModelSummary },
-            { no: 3, name: "next_page_token", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "warnings", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CatalogOverlayWarning }
+            { no: 3, name: "next_page_token", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ListCatalogProviderModelsResponse>): ListCatalogProviderModelsResponse {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.models = [];
         message.nextPageToken = "";
-        message.warnings = [];
         if (value !== undefined)
             reflectionMergePartial<ListCatalogProviderModelsResponse>(this, message, value);
         return message;
@@ -5102,9 +4342,6 @@ class ListCatalogProviderModelsResponse$Type extends MessageType<ListCatalogProv
                     break;
                 case /* string next_page_token */ 3:
                     message.nextPageToken = reader.string();
-                    break;
-                case /* repeated nimi.runtime.v1.CatalogOverlayWarning warnings */ 4:
-                    message.warnings.push(CatalogOverlayWarning.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -5127,9 +4364,6 @@ class ListCatalogProviderModelsResponse$Type extends MessageType<ListCatalogProv
         /* string next_page_token = 3; */
         if (message.nextPageToken !== "")
             writer.tag(3, WireType.LengthDelimited).string(message.nextPageToken);
-        /* repeated nimi.runtime.v1.CatalogOverlayWarning warnings = 4; */
-        for (let i = 0; i < message.warnings.length; i++)
-            CatalogOverlayWarning.internalBinaryWrite(message.warnings[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -5200,13 +4434,11 @@ class GetCatalogModelDetailResponse$Type extends MessageType<GetCatalogModelDeta
     constructor() {
         super("nimi.runtime.v1.GetCatalogModelDetailResponse", [
             { no: 1, name: "provider", kind: "message", T: () => ModelCatalogProviderEntry },
-            { no: 2, name: "model", kind: "message", T: () => CatalogModelDetail },
-            { no: 3, name: "warnings", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CatalogOverlayWarning }
+            { no: 2, name: "model", kind: "message", T: () => CatalogModelDetail }
         ]);
     }
     create(value?: PartialMessage<GetCatalogModelDetailResponse>): GetCatalogModelDetailResponse {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.warnings = [];
         if (value !== undefined)
             reflectionMergePartial<GetCatalogModelDetailResponse>(this, message, value);
         return message;
@@ -5221,9 +4453,6 @@ class GetCatalogModelDetailResponse$Type extends MessageType<GetCatalogModelDeta
                     break;
                 case /* nimi.runtime.v1.CatalogModelDetail model */ 2:
                     message.model = CatalogModelDetail.internalBinaryRead(reader, reader.uint32(), options, message.model);
-                    break;
-                case /* repeated nimi.runtime.v1.CatalogOverlayWarning warnings */ 3:
-                    message.warnings.push(CatalogOverlayWarning.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -5243,9 +4472,6 @@ class GetCatalogModelDetailResponse$Type extends MessageType<GetCatalogModelDeta
         /* nimi.runtime.v1.CatalogModelDetail model = 2; */
         if (message.model)
             CatalogModelDetail.internalBinaryWrite(message.model, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.CatalogOverlayWarning warnings = 3; */
-        for (let i = 0; i < message.warnings.length; i++)
-            CatalogOverlayWarning.internalBinaryWrite(message.warnings[i], writer.tag(3, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -5256,249 +4482,3 @@ class GetCatalogModelDetailResponse$Type extends MessageType<GetCatalogModelDeta
  * @generated MessageType for protobuf message nimi.runtime.v1.GetCatalogModelDetailResponse
  */
 export const GetCatalogModelDetailResponse = new GetCatalogModelDetailResponse$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class UpsertCatalogModelOverlayRequest$Type extends MessageType<UpsertCatalogModelOverlayRequest> {
-    constructor() {
-        super("nimi.runtime.v1.UpsertCatalogModelOverlayRequest", [
-            { no: 1, name: "provider", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "model", kind: "message", T: () => CatalogModelInput },
-            { no: 3, name: "voices", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CatalogVoiceEntry },
-            { no: 4, name: "voice_workflow_models", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CatalogWorkflowModel },
-            { no: 5, name: "model_workflow_binding", kind: "message", T: () => CatalogModelWorkflowBinding }
-        ]);
-    }
-    create(value?: PartialMessage<UpsertCatalogModelOverlayRequest>): UpsertCatalogModelOverlayRequest {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.provider = "";
-        message.voices = [];
-        message.voiceWorkflowModels = [];
-        if (value !== undefined)
-            reflectionMergePartial<UpsertCatalogModelOverlayRequest>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: UpsertCatalogModelOverlayRequest): UpsertCatalogModelOverlayRequest {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string provider */ 1:
-                    message.provider = reader.string();
-                    break;
-                case /* nimi.runtime.v1.CatalogModelInput model */ 2:
-                    message.model = CatalogModelInput.internalBinaryRead(reader, reader.uint32(), options, message.model);
-                    break;
-                case /* repeated nimi.runtime.v1.CatalogVoiceEntry voices */ 3:
-                    message.voices.push(CatalogVoiceEntry.internalBinaryRead(reader, reader.uint32(), options));
-                    break;
-                case /* repeated nimi.runtime.v1.CatalogWorkflowModel voice_workflow_models */ 4:
-                    message.voiceWorkflowModels.push(CatalogWorkflowModel.internalBinaryRead(reader, reader.uint32(), options));
-                    break;
-                case /* nimi.runtime.v1.CatalogModelWorkflowBinding model_workflow_binding */ 5:
-                    message.modelWorkflowBinding = CatalogModelWorkflowBinding.internalBinaryRead(reader, reader.uint32(), options, message.modelWorkflowBinding);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: UpsertCatalogModelOverlayRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string provider = 1; */
-        if (message.provider !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.provider);
-        /* nimi.runtime.v1.CatalogModelInput model = 2; */
-        if (message.model)
-            CatalogModelInput.internalBinaryWrite(message.model, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.CatalogVoiceEntry voices = 3; */
-        for (let i = 0; i < message.voices.length; i++)
-            CatalogVoiceEntry.internalBinaryWrite(message.voices[i], writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.CatalogWorkflowModel voice_workflow_models = 4; */
-        for (let i = 0; i < message.voiceWorkflowModels.length; i++)
-            CatalogWorkflowModel.internalBinaryWrite(message.voiceWorkflowModels[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.CatalogModelWorkflowBinding model_workflow_binding = 5; */
-        if (message.modelWorkflowBinding)
-            CatalogModelWorkflowBinding.internalBinaryWrite(message.modelWorkflowBinding, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.UpsertCatalogModelOverlayRequest
- */
-export const UpsertCatalogModelOverlayRequest = new UpsertCatalogModelOverlayRequest$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class UpsertCatalogModelOverlayResponse$Type extends MessageType<UpsertCatalogModelOverlayResponse> {
-    constructor() {
-        super("nimi.runtime.v1.UpsertCatalogModelOverlayResponse", [
-            { no: 1, name: "provider", kind: "message", T: () => ModelCatalogProviderEntry },
-            { no: 2, name: "model", kind: "message", T: () => CatalogModelDetail },
-            { no: 3, name: "warnings", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => CatalogOverlayWarning }
-        ]);
-    }
-    create(value?: PartialMessage<UpsertCatalogModelOverlayResponse>): UpsertCatalogModelOverlayResponse {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.warnings = [];
-        if (value !== undefined)
-            reflectionMergePartial<UpsertCatalogModelOverlayResponse>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: UpsertCatalogModelOverlayResponse): UpsertCatalogModelOverlayResponse {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.ModelCatalogProviderEntry provider */ 1:
-                    message.provider = ModelCatalogProviderEntry.internalBinaryRead(reader, reader.uint32(), options, message.provider);
-                    break;
-                case /* nimi.runtime.v1.CatalogModelDetail model */ 2:
-                    message.model = CatalogModelDetail.internalBinaryRead(reader, reader.uint32(), options, message.model);
-                    break;
-                case /* repeated nimi.runtime.v1.CatalogOverlayWarning warnings */ 3:
-                    message.warnings.push(CatalogOverlayWarning.internalBinaryRead(reader, reader.uint32(), options));
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: UpsertCatalogModelOverlayResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.ModelCatalogProviderEntry provider = 1; */
-        if (message.provider)
-            ModelCatalogProviderEntry.internalBinaryWrite(message.provider, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.CatalogModelDetail model = 2; */
-        if (message.model)
-            CatalogModelDetail.internalBinaryWrite(message.model, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.CatalogOverlayWarning warnings = 3; */
-        for (let i = 0; i < message.warnings.length; i++)
-            CatalogOverlayWarning.internalBinaryWrite(message.warnings[i], writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.UpsertCatalogModelOverlayResponse
- */
-export const UpsertCatalogModelOverlayResponse = new UpsertCatalogModelOverlayResponse$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class DeleteCatalogModelOverlayRequest$Type extends MessageType<DeleteCatalogModelOverlayRequest> {
-    constructor() {
-        super("nimi.runtime.v1.DeleteCatalogModelOverlayRequest", [
-            { no: 1, name: "provider", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<DeleteCatalogModelOverlayRequest>): DeleteCatalogModelOverlayRequest {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.provider = "";
-        message.modelId = "";
-        if (value !== undefined)
-            reflectionMergePartial<DeleteCatalogModelOverlayRequest>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DeleteCatalogModelOverlayRequest): DeleteCatalogModelOverlayRequest {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string provider */ 1:
-                    message.provider = reader.string();
-                    break;
-                case /* string model_id */ 2:
-                    message.modelId = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: DeleteCatalogModelOverlayRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string provider = 1; */
-        if (message.provider !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.provider);
-        /* string model_id = 2; */
-        if (message.modelId !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.modelId);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.DeleteCatalogModelOverlayRequest
- */
-export const DeleteCatalogModelOverlayRequest = new DeleteCatalogModelOverlayRequest$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class DeleteCatalogModelOverlayResponse$Type extends MessageType<DeleteCatalogModelOverlayResponse> {
-    constructor() {
-        super("nimi.runtime.v1.DeleteCatalogModelOverlayResponse", [
-            { no: 1, name: "ack", kind: "message", T: () => Ack },
-            { no: 2, name: "provider", kind: "message", T: () => ModelCatalogProviderEntry }
-        ]);
-    }
-    create(value?: PartialMessage<DeleteCatalogModelOverlayResponse>): DeleteCatalogModelOverlayResponse {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        if (value !== undefined)
-            reflectionMergePartial<DeleteCatalogModelOverlayResponse>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: DeleteCatalogModelOverlayResponse): DeleteCatalogModelOverlayResponse {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.Ack ack */ 1:
-                    message.ack = Ack.internalBinaryRead(reader, reader.uint32(), options, message.ack);
-                    break;
-                case /* nimi.runtime.v1.ModelCatalogProviderEntry provider */ 2:
-                    message.provider = ModelCatalogProviderEntry.internalBinaryRead(reader, reader.uint32(), options, message.provider);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: DeleteCatalogModelOverlayResponse, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.Ack ack = 1; */
-        if (message.ack)
-            Ack.internalBinaryWrite(message.ack, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ModelCatalogProviderEntry provider = 2; */
-        if (message.provider)
-            ModelCatalogProviderEntry.internalBinaryWrite(message.provider, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.DeleteCatalogModelOverlayResponse
- */
-export const DeleteCatalogModelOverlayResponse = new DeleteCatalogModelOverlayResponse$Type();

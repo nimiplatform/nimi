@@ -4,16 +4,14 @@ package nimi.runtime.v1;
 
 option go_package = "github.com/nimiplatform/nimi/runtime/gen/runtime/v1;runtimev1";
 
+import "runtime/v1/capability_configuration.proto";
 import "runtime/v1/common.proto";
 import "google/protobuf/field_mask.proto";
-import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 enum ConnectorKind {
   CONNECTOR_KIND_UNSPECIFIED = 0;
-  reserved 1;
-  reserved "CONNECTOR_KIND_LOCAL_MODEL";
-  CONNECTOR_KIND_REMOTE_MANAGED = 2;
+  CONNECTOR_KIND_REMOTE_MANAGED = 1;
 }
 
 enum ConnectorOwnerType {
@@ -43,27 +41,25 @@ message Connector {
   string endpoint = 6;
   string label = 7;
   ConnectorStatus status = 8;
-  reserved 9;
-  reserved "local_category";
-  bool has_credential = 10;
-  google.protobuf.Timestamp created_at = 11;
-  google.protobuf.Timestamp updated_at = 12;
-  ConnectorAuthKind auth_kind = 13;
-  string provider_auth_profile = 14;
+  bool has_credential = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+  ConnectorAuthKind auth_kind = 12;
+  string provider_auth_profile = 13;
   // Non-secret identity of a managed OAuth registration, used only to show the
   // account and to start explicit reauthorization. Tokens stay in custody.
-  ConnectorOAuthRegistration oauth_registration = 15;
+  ConnectorOAuthRegistration oauth_registration = 14;
   // Historical diagnostic for this credential/configuration, never admission.
-  ConnectorCheck last_check = 16;
+  ConnectorCheck last_check = 15;
   // Non-secret optional storage for provider-bound input media. Credentials
   // remain in the same Runtime custody generation as the provider credential.
-  ConnectorOSSStorage media_storage = 17;
+  ConnectorOSSStorage media_storage = 16;
   // Explicit model for SVG authoring, separate from the selected image model.
-  ConnectorSVGAuthor svg_author = 18;
+  ConnectorSVGAuthor svg_author = 17;
   // Non-secret, owner-declared Azure model-to-deployment bindings.
-  ConnectorAzureDeployments azure_deployments = 19;
+  ConnectorAzureDeployments azure_deployments = 18;
   // Explicit base-model or system inference-profile IDs; never an App override.
-  ConnectorBedrockInvocations bedrock_invocations = 20;
+  ConnectorBedrockInvocations bedrock_invocations = 19;
 }
 
 message ConnectorBedrockInvocation {
@@ -86,7 +82,7 @@ message ConnectorAzureDeployments {
 
 message ConnectorSVGAuthor {
   string provider_model_id = 1;
-  string remote_model_catalog_id = 2;
+  string wire_dialect = 2;
 }
 
 message ConnectorSVGAuthorUpdate {
@@ -133,12 +129,10 @@ message CreateConnectorRequest {
   string endpoint = 2;
   string label = 3;
   string api_key = 4;
-  reserved 5;
-  reserved "owner_id";
-  ConnectorAuthKind auth_kind = 6;
-  string provider_auth_profile = 7;
-  string credential_json = 8;
-  ConnectorMediaStorageUpdate media_storage = 9;
+  ConnectorAuthKind auth_kind = 5;
+  string provider_auth_profile = 6;
+  string credential_json = 7;
+  ConnectorMediaStorageUpdate media_storage = 8;
 }
 
 message CreateConnectorResponse {
@@ -148,8 +142,6 @@ message CreateConnectorResponse {
 
 message GetConnectorRequest {
   string connector_id = 1;
-  reserved 2;
-  reserved "owner_id";
 }
 
 message GetConnectorResponse {
@@ -157,13 +149,11 @@ message GetConnectorResponse {
 }
 
 message ListConnectorsRequest {
-  reserved 1;
-  reserved "owner_id";
-  int32 page_size = 2;
-  string page_token = 3;
-  ConnectorKind kind_filter = 4;
-  ConnectorStatus status_filter = 5;
-  string provider_filter = 6;
+  int32 page_size = 1;
+  string page_token = 2;
+  ConnectorKind kind_filter = 3;
+  ConnectorStatus status_filter = 4;
+  string provider_filter = 5;
 }
 
 message ListConnectorsResponse {
@@ -173,22 +163,20 @@ message ListConnectorsResponse {
 
 message UpdateConnectorRequest {
   string connector_id = 1;
-  reserved 2;
-  reserved "owner_id";
-  optional string label = 3;
-  optional string endpoint = 4;
-  optional string api_key = 5;
-  ConnectorStatus status = 6;
-  google.protobuf.FieldMask update_mask = 7;
-  optional ConnectorAuthKind auth_kind = 8;
-  optional string provider_auth_profile = 9;
-  optional string credential_json = 10;
-  ConnectorMediaStorageUpdate media_storage = 11;
-  ConnectorSVGAuthorUpdate svg_author = 12;
+  optional string label = 2;
+  optional string endpoint = 3;
+  optional string api_key = 4;
+  ConnectorStatus status = 5;
+  google.protobuf.FieldMask update_mask = 6;
+  optional ConnectorAuthKind auth_kind = 7;
+  optional string provider_auth_profile = 8;
+  optional string credential_json = 9;
+  ConnectorMediaStorageUpdate media_storage = 10;
+  ConnectorSVGAuthorUpdate svg_author = 11;
   // Presence replaces the whole binding set; an empty set removes it.
-  ConnectorAzureDeployments azure_deployments = 13;
+  ConnectorAzureDeployments azure_deployments = 12;
   // Presence replaces the whole set; an empty set explicitly clears it.
-  ConnectorBedrockInvocations bedrock_invocations = 14;
+  ConnectorBedrockInvocations bedrock_invocations = 13;
 }
 
 message UpdateConnectorResponse {
@@ -198,8 +186,6 @@ message UpdateConnectorResponse {
 
 message DeleteConnectorRequest {
   string connector_id = 1;
-  reserved 2;
-  reserved "owner_id";
 }
 
 message DeleteConnectorResponse {
@@ -209,8 +195,6 @@ message DeleteConnectorResponse {
 
 message TestConnectorRequest {
   string connector_id = 1;
-  reserved 2;
-  reserved "owner_id";
 }
 
 message TestConnectorResponse {
@@ -218,27 +202,36 @@ message TestConnectorResponse {
   Connector connector = 2;
 }
 
+message ProviderCapabilityDialects {
+  string capability_contract = 1;
+  repeated string wire_dialects = 2;
+}
+
+enum ConnectorModelListMode {
+  CONNECTOR_MODEL_LIST_MODE_UNSPECIFIED = 0;
+  CONNECTOR_MODEL_LIST_MODE_SNAPSHOT = 1;
+  CONNECTOR_MODEL_LIST_MODE_LIVE = 2;
+}
+
 message ConnectorModelDescriptor {
-  reserved 1;
-  reserved "model_id";
-  string model_label = 2;
-  bool available = 3;
-  repeated string capabilities = 4;
-  string remote_model_catalog_id = 5;
-  string provider_model_id = 6;
-  string provider = 7;
-  string connector_snapshot_id = 8;
-  string endpoint_profile_id = 9;
-  string inventory_snapshot_id = 10;
+  string model_label = 1;
+  bool available = 2;
+  repeated string capabilities = 3;
+  string provider_model_id = 4;
+  string provider = 5;
+  CloudModelTargetSource target_source = 6;
+  VerificationState verification_state = 7;
+  map<string, string> default_wire_dialect_by_capability = 8;
+  repeated ProviderCapabilityDialects selectable_dialects = 9;
+  optional uint64 context_window_tokens = 10;
 }
 
 message ListConnectorModelsRequest {
   string connector_id = 1;
-  reserved 2;
-  reserved "owner_id";
-  bool force_refresh = 3;
-  int32 page_size = 4;
-  string page_token = 5;
+  bool force_refresh = 2;
+  int32 page_size = 3;
+  string page_token = 4;
+  ConnectorModelListMode mode = 5;
 }
 
 message ListConnectorModelsResponse {
@@ -253,12 +246,15 @@ message ProviderCatalogEntry {
   string runtime_plane = 4;
   string execution_module = 5;
   bool managed_supported = 6;
-  string inventory_mode = 7;
-  bool inline_supported = 8;
-  bool supports_oss_media_storage = 9;
-  bool supports_svg_author = 10;
-  bool supports_azure_deployments = 11;
-  bool supports_bedrock_invocations = 12;
+  bool inline_supported = 7;
+  bool supports_oss_media_storage = 8;
+  bool supports_svg_author = 9;
+  bool supports_azure_deployments = 10;
+  bool supports_bedrock_invocations = 11;
+  map<string, string> default_wire_dialect_by_capability = 12;
+  repeated ProviderCapabilityDialects selectable_dialects = 13;
+  bool supports_live_discovery = 14;
+  bool supports_direct_model_id = 15;
 }
 
 message ListProviderCatalogRequest {}
@@ -270,9 +266,6 @@ message ListProviderCatalogResponse {
 enum ModelCatalogProviderSource {
   MODEL_CATALOG_PROVIDER_SOURCE_UNSPECIFIED = 0;
   MODEL_CATALOG_PROVIDER_SOURCE_BUILTIN = 1;
-  MODEL_CATALOG_PROVIDER_SOURCE_CUSTOM = 2;
-  MODEL_CATALOG_PROVIDER_SOURCE_REMOTE = 3;
-  MODEL_CATALOG_PROVIDER_SOURCE_OVERRIDDEN = 4;
 }
 
 message ModelCatalogProviderEntry {
@@ -285,17 +278,11 @@ message ModelCatalogProviderEntry {
   string yaml = 7;
   string default_text_model = 8;
   repeated string capabilities = 9;
-  bool has_overlay = 10;
-  uint32 custom_model_count = 11;
-  uint32 overridden_model_count = 12;
-  string overlay_updated_at = 13;
-  string effective_yaml = 14;
-  string default_endpoint = 15;
-  bool requires_explicit_endpoint = 16;
-  string runtime_plane = 17;
-  string execution_module = 18;
-  bool managed_supported = 19;
-  string inventory_mode = 20;
+  string default_endpoint = 10;
+  bool requires_explicit_endpoint = 11;
+  string runtime_plane = 12;
+  string execution_module = 13;
+  bool managed_supported = 14;
 }
 
 message ListModelCatalogProvidersRequest {}
@@ -304,33 +291,9 @@ message ListModelCatalogProvidersResponse {
   repeated ModelCatalogProviderEntry providers = 1;
 }
 
-message UpsertModelCatalogProviderRequest {
-  string provider = 1;
-  string yaml = 2;
-}
-
-message UpsertModelCatalogProviderResponse {
-  ModelCatalogProviderEntry provider = 1;
-}
-
-message DeleteModelCatalogProviderRequest {
-  string provider = 1;
-}
-
-message DeleteModelCatalogProviderResponse {
-  Ack ack = 1;
-}
-
 enum CatalogModelSource {
   CATALOG_MODEL_SOURCE_UNSPECIFIED = 0;
   CATALOG_MODEL_SOURCE_BUILTIN = 1;
-  CATALOG_MODEL_SOURCE_CUSTOM = 2;
-  CATALOG_MODEL_SOURCE_OVERRIDDEN = 3;
-}
-
-message CatalogOverlayWarning {
-  string code = 1;
-  string message = 2;
 }
 
 message CatalogPricing {
@@ -353,25 +316,6 @@ message CatalogSourceRef {
   string retrieved_at = 2;
   string note = 3;
   CatalogSourceKind source_kind = 4;
-}
-
-message CatalogStringListEntry {
-  string key = 1;
-  repeated string values = 2;
-}
-
-message CatalogVideoGenerationOutputs {
-  bool video_url = 1;
-  bool last_frame_url = 2;
-}
-
-message CatalogVideoGenerationCapability {
-  repeated string modes = 1;
-  repeated CatalogStringListEntry input_roles = 2;
-  google.protobuf.Struct limits = 3;
-  repeated string option_supports = 4;
-  google.protobuf.Struct option_constraints = 5;
-  CatalogVideoGenerationOutputs outputs = 6;
 }
 
 message CatalogVoiceEntry {
@@ -407,10 +351,8 @@ message CatalogModelSummary {
   string updated_at = 4;
   repeated string capabilities = 5;
   CatalogModelSource source = 6;
-  bool user_scoped = 7;
-  string source_note = 8;
-  bool has_voice_catalog = 9;
-  bool has_video_generation = 10;
+  string source_note = 7;
+  bool has_voice_catalog = 8;
 }
 
 message CatalogModelDetail {
@@ -423,28 +365,12 @@ message CatalogModelDetail {
   string voice_set_id = 7;
   string voice_discovery_mode = 8;
   repeated string voice_ref_kinds = 9;
-  CatalogVideoGenerationCapability video_generation = 10;
-  CatalogSourceRef source_ref = 11;
-  CatalogModelSource source = 12;
-  bool user_scoped = 13;
-  repeated CatalogOverlayWarning warnings = 14;
-  repeated CatalogVoiceEntry voices = 15;
-  repeated CatalogWorkflowModel voice_workflow_models = 16;
-  CatalogModelWorkflowBinding model_workflow_binding = 17;
-}
-
-message CatalogModelInput {
-  string provider = 1;
-  string model_id = 2;
-  string model_type = 3;
-  string updated_at = 4;
-  repeated string capabilities = 5;
-  CatalogPricing pricing = 6;
-  string voice_set_id = 7;
-  string voice_discovery_mode = 8;
-  repeated string voice_ref_kinds = 9;
-  CatalogVideoGenerationCapability video_generation = 10;
-  CatalogSourceRef source_ref = 11;
+  CatalogSourceRef source_ref = 10;
+  CatalogModelSource source = 11;
+  repeated CatalogVoiceEntry voices = 12;
+  repeated CatalogWorkflowModel voice_workflow_models = 13;
+  CatalogModelWorkflowBinding model_workflow_binding = 14;
+  CapabilityProfile capability_profile = 15;
 }
 
 message ListCatalogProviderModelsRequest {
@@ -457,7 +383,6 @@ message ListCatalogProviderModelsResponse {
   ModelCatalogProviderEntry provider = 1;
   repeated CatalogModelSummary models = 2;
   string next_page_token = 3;
-  repeated CatalogOverlayWarning warnings = 4;
 }
 
 message GetCatalogModelDetailRequest {
@@ -468,31 +393,6 @@ message GetCatalogModelDetailRequest {
 message GetCatalogModelDetailResponse {
   ModelCatalogProviderEntry provider = 1;
   CatalogModelDetail model = 2;
-  repeated CatalogOverlayWarning warnings = 3;
-}
-
-message UpsertCatalogModelOverlayRequest {
-  string provider = 1;
-  CatalogModelInput model = 2;
-  repeated CatalogVoiceEntry voices = 3;
-  repeated CatalogWorkflowModel voice_workflow_models = 4;
-  CatalogModelWorkflowBinding model_workflow_binding = 5;
-}
-
-message UpsertCatalogModelOverlayResponse {
-  ModelCatalogProviderEntry provider = 1;
-  CatalogModelDetail model = 2;
-  repeated CatalogOverlayWarning warnings = 3;
-}
-
-message DeleteCatalogModelOverlayRequest {
-  string provider = 1;
-  string model_id = 2;
-}
-
-message DeleteCatalogModelOverlayResponse {
-  Ack ack = 1;
-  ModelCatalogProviderEntry provider = 2;
 }
 
 service RuntimeConnectorService {
@@ -505,10 +405,6 @@ service RuntimeConnectorService {
   rpc ListConnectorModels(ListConnectorModelsRequest) returns (ListConnectorModelsResponse);
   rpc ListProviderCatalog(ListProviderCatalogRequest) returns (ListProviderCatalogResponse);
   rpc ListModelCatalogProviders(ListModelCatalogProvidersRequest) returns (ListModelCatalogProvidersResponse);
-  rpc UpsertModelCatalogProvider(UpsertModelCatalogProviderRequest) returns (UpsertModelCatalogProviderResponse);
-  rpc DeleteModelCatalogProvider(DeleteModelCatalogProviderRequest) returns (DeleteModelCatalogProviderResponse);
   rpc ListCatalogProviderModels(ListCatalogProviderModelsRequest) returns (ListCatalogProviderModelsResponse);
   rpc GetCatalogModelDetail(GetCatalogModelDetailRequest) returns (GetCatalogModelDetailResponse);
-  rpc UpsertCatalogModelOverlay(UpsertCatalogModelOverlayRequest) returns (UpsertCatalogModelOverlayResponse);
-  rpc DeleteCatalogModelOverlay(DeleteCatalogModelOverlayRequest) returns (DeleteCatalogModelOverlayResponse);
 }

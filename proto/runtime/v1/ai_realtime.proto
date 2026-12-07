@@ -238,6 +238,7 @@ message AiRealtimeFailure {
   string request_id = 1;
   string output_track_id = 2;
   ReasonCode reason_code = 3;
+  ExecutionDiagnostic diagnostic = 4;
 }
 
 message AiRealtimeEvent {

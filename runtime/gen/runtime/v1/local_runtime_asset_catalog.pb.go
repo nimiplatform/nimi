@@ -527,15 +527,15 @@ type LocalVerifiedAssetDescriptor struct {
 	Metadata       *structpb.Struct       `protobuf:"bytes,16,opt,name=metadata,proto3" json:"metadata,omitempty"`
 	ContentId      string                 `protobuf:"bytes,17,opt,name=content_id,json=contentId,proto3" json:"content_id,omitempty"`
 	// Runnable-only fields
-	InstallKind     string           `protobuf:"bytes,20,opt,name=install_kind,json=installKind,proto3" json:"install_kind,omitempty"`
-	LogicalModelId  string           `protobuf:"bytes,21,opt,name=logical_model_id,json=logicalModelId,proto3" json:"logical_model_id,omitempty"`
-	Capabilities    []string         `protobuf:"bytes,22,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
-	ArtifactRoles   []string         `protobuf:"bytes,23,rep,name=artifact_roles,json=artifactRoles,proto3" json:"artifact_roles,omitempty"`
-	PreferredEngine string           `protobuf:"bytes,24,opt,name=preferred_engine,json=preferredEngine,proto3" json:"preferred_engine,omitempty"`
-	EngineConfig    *structpb.Struct `protobuf:"bytes,26,opt,name=engine_config,json=engineConfig,proto3" json:"engine_config,omitempty"`
+	InstallKind     string           `protobuf:"bytes,18,opt,name=install_kind,json=installKind,proto3" json:"install_kind,omitempty"`
+	LogicalModelId  string           `protobuf:"bytes,19,opt,name=logical_model_id,json=logicalModelId,proto3" json:"logical_model_id,omitempty"`
+	Capabilities    []string         `protobuf:"bytes,20,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
+	ArtifactRoles   []string         `protobuf:"bytes,21,rep,name=artifact_roles,json=artifactRoles,proto3" json:"artifact_roles,omitempty"`
+	PreferredEngine string           `protobuf:"bytes,22,opt,name=preferred_engine,json=preferredEngine,proto3" json:"preferred_engine,omitempty"`
+	EngineConfig    *structpb.Struct `protobuf:"bytes,23,opt,name=engine_config,json=engineConfig,proto3" json:"engine_config,omitempty"`
 	// Attached endpoint projection is valid only for sidecar assets.
-	Endpoint         string                 `protobuf:"bytes,27,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
-	HostRequirements *LocalHostRequirements `protobuf:"bytes,28,opt,name=host_requirements,json=hostRequirements,proto3" json:"host_requirements,omitempty"`
+	Endpoint         string                 `protobuf:"bytes,24,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
+	HostRequirements *LocalHostRequirements `protobuf:"bytes,25,opt,name=host_requirements,json=hostRequirements,proto3" json:"host_requirements,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -816,7 +816,7 @@ type LocalProviderHintsMedia struct {
 	ImageDriver      string                 `protobuf:"bytes,4,opt,name=image_driver,json=imageDriver,proto3" json:"image_driver,omitempty"`
 	VideoDriver      string                 `protobuf:"bytes,5,opt,name=video_driver,json=videoDriver,proto3" json:"video_driver,omitempty"`
 	Device           string                 `protobuf:"bytes,6,opt,name=device,proto3" json:"device,omitempty"`
-	PolicyGate       string                 `protobuf:"bytes,9,opt,name=policy_gate,json=policyGate,proto3" json:"policy_gate,omitempty"`
+	PolicyGate       string                 `protobuf:"bytes,7,opt,name=policy_gate,json=policyGate,proto3" json:"policy_gate,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1050,7 +1050,7 @@ type LocalProviderHints struct {
 	Media         *LocalProviderHintsMedia   `protobuf:"bytes,2,opt,name=media,proto3" json:"media,omitempty"`
 	Speech        *LocalProviderHintsSpeech  `protobuf:"bytes,3,opt,name=speech,proto3" json:"speech,omitempty"`
 	Sidecar       *LocalProviderHintsSidecar `protobuf:"bytes,4,opt,name=sidecar,proto3" json:"sidecar,omitempty"`
-	Extra         map[string]string          `protobuf:"bytes,10,rep,name=extra,proto3" json:"extra,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	Extra         map[string]string          `protobuf:"bytes,5,rep,name=extra,proto3" json:"extra,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1120,276 +1120,6 @@ func (x *LocalProviderHints) GetExtra() map[string]string {
 	return nil
 }
 
-type LocalCatalogModelDescriptor struct {
-	state        protoimpl.MessageState `protogen:"open.v1"`
-	ItemId       string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
-	Source       string                 `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
-	Title        string                 `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`
-	Description  string                 `protobuf:"bytes,4,opt,name=description,proto3" json:"description,omitempty"`
-	ModelId      string                 `protobuf:"bytes,5,opt,name=model_id,json=modelId,proto3" json:"model_id,omitempty"`
-	Repo         string                 `protobuf:"bytes,6,opt,name=repo,proto3" json:"repo,omitempty"`
-	Revision     string                 `protobuf:"bytes,7,opt,name=revision,proto3" json:"revision,omitempty"`
-	TemplateId   string                 `protobuf:"bytes,8,opt,name=template_id,json=templateId,proto3" json:"template_id,omitempty"`
-	Capabilities []string               `protobuf:"bytes,9,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
-	Engine       string                 `protobuf:"bytes,10,opt,name=engine,proto3" json:"engine,omitempty"`
-	// ATTACHED_ENDPOINT is valid only when engine is sidecar.
-	EngineRuntimeMode LocalEngineRuntimeMode `protobuf:"varint,11,opt,name=engine_runtime_mode,json=engineRuntimeMode,proto3,enum=nimi.runtime.v1.LocalEngineRuntimeMode" json:"engine_runtime_mode,omitempty"`
-	InstallKind       string                 `protobuf:"bytes,12,opt,name=install_kind,json=installKind,proto3" json:"install_kind,omitempty"`
-	InstallAvailable  bool                   `protobuf:"varint,13,opt,name=install_available,json=installAvailable,proto3" json:"install_available,omitempty"`
-	// Populated only for an admitted sidecar ATTACHED_ENDPOINT descriptor.
-	Endpoint         string                 `protobuf:"bytes,14,opt,name=endpoint,proto3" json:"endpoint,omitempty"`
-	ProviderHints    *LocalProviderHints    `protobuf:"bytes,15,opt,name=provider_hints,json=providerHints,proto3" json:"provider_hints,omitempty"`
-	Entry            string                 `protobuf:"bytes,16,opt,name=entry,proto3" json:"entry,omitempty"`
-	Files            []string               `protobuf:"bytes,17,rep,name=files,proto3" json:"files,omitempty"`
-	License          string                 `protobuf:"bytes,18,opt,name=license,proto3" json:"license,omitempty"`
-	Hashes           map[string]string      `protobuf:"bytes,19,rep,name=hashes,proto3" json:"hashes,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Tags             []string               `protobuf:"bytes,20,rep,name=tags,proto3" json:"tags,omitempty"`
-	Downloads        int64                  `protobuf:"varint,21,opt,name=downloads,proto3" json:"downloads,omitempty"`
-	Likes            int64                  `protobuf:"varint,22,opt,name=likes,proto3" json:"likes,omitempty"`
-	LastModified     string                 `protobuf:"bytes,23,opt,name=last_modified,json=lastModified,proto3" json:"last_modified,omitempty"`
-	Verified         bool                   `protobuf:"varint,24,opt,name=verified,proto3" json:"verified,omitempty"`
-	EngineConfig     *structpb.Struct       `protobuf:"bytes,25,opt,name=engine_config,json=engineConfig,proto3" json:"engine_config,omitempty"`
-	HostRequirements *LocalHostRequirements `protobuf:"bytes,26,opt,name=host_requirements,json=hostRequirements,proto3" json:"host_requirements,omitempty"`
-	TotalSizeBytes   int64                  `protobuf:"varint,27,opt,name=total_size_bytes,json=totalSizeBytes,proto3" json:"total_size_bytes,omitempty"`
-	SourceProvenance string                 `protobuf:"bytes,28,opt,name=source_provenance,json=sourceProvenance,proto3" json:"source_provenance,omitempty"`
-	ModelType        string                 `protobuf:"bytes,29,opt,name=model_type,json=modelType,proto3" json:"model_type,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
-}
-
-func (x *LocalCatalogModelDescriptor) Reset() {
-	*x = LocalCatalogModelDescriptor{}
-	mi := &file_runtime_v1_local_runtime_asset_catalog_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *LocalCatalogModelDescriptor) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*LocalCatalogModelDescriptor) ProtoMessage() {}
-
-func (x *LocalCatalogModelDescriptor) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_asset_catalog_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use LocalCatalogModelDescriptor.ProtoReflect.Descriptor instead.
-func (*LocalCatalogModelDescriptor) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_asset_catalog_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *LocalCatalogModelDescriptor) GetItemId() string {
-	if x != nil {
-		return x.ItemId
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetSource() string {
-	if x != nil {
-		return x.Source
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetTitle() string {
-	if x != nil {
-		return x.Title
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetDescription() string {
-	if x != nil {
-		return x.Description
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetModelId() string {
-	if x != nil {
-		return x.ModelId
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetRepo() string {
-	if x != nil {
-		return x.Repo
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetRevision() string {
-	if x != nil {
-		return x.Revision
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetTemplateId() string {
-	if x != nil {
-		return x.TemplateId
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetCapabilities() []string {
-	if x != nil {
-		return x.Capabilities
-	}
-	return nil
-}
-
-func (x *LocalCatalogModelDescriptor) GetEngine() string {
-	if x != nil {
-		return x.Engine
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetEngineRuntimeMode() LocalEngineRuntimeMode {
-	if x != nil {
-		return x.EngineRuntimeMode
-	}
-	return LocalEngineRuntimeMode_LOCAL_ENGINE_RUNTIME_MODE_UNSPECIFIED
-}
-
-func (x *LocalCatalogModelDescriptor) GetInstallKind() string {
-	if x != nil {
-		return x.InstallKind
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetInstallAvailable() bool {
-	if x != nil {
-		return x.InstallAvailable
-	}
-	return false
-}
-
-func (x *LocalCatalogModelDescriptor) GetEndpoint() string {
-	if x != nil {
-		return x.Endpoint
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetProviderHints() *LocalProviderHints {
-	if x != nil {
-		return x.ProviderHints
-	}
-	return nil
-}
-
-func (x *LocalCatalogModelDescriptor) GetEntry() string {
-	if x != nil {
-		return x.Entry
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetFiles() []string {
-	if x != nil {
-		return x.Files
-	}
-	return nil
-}
-
-func (x *LocalCatalogModelDescriptor) GetLicense() string {
-	if x != nil {
-		return x.License
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetHashes() map[string]string {
-	if x != nil {
-		return x.Hashes
-	}
-	return nil
-}
-
-func (x *LocalCatalogModelDescriptor) GetTags() []string {
-	if x != nil {
-		return x.Tags
-	}
-	return nil
-}
-
-func (x *LocalCatalogModelDescriptor) GetDownloads() int64 {
-	if x != nil {
-		return x.Downloads
-	}
-	return 0
-}
-
-func (x *LocalCatalogModelDescriptor) GetLikes() int64 {
-	if x != nil {
-		return x.Likes
-	}
-	return 0
-}
-
-func (x *LocalCatalogModelDescriptor) GetLastModified() string {
-	if x != nil {
-		return x.LastModified
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetVerified() bool {
-	if x != nil {
-		return x.Verified
-	}
-	return false
-}
-
-func (x *LocalCatalogModelDescriptor) GetEngineConfig() *structpb.Struct {
-	if x != nil {
-		return x.EngineConfig
-	}
-	return nil
-}
-
-func (x *LocalCatalogModelDescriptor) GetHostRequirements() *LocalHostRequirements {
-	if x != nil {
-		return x.HostRequirements
-	}
-	return nil
-}
-
-func (x *LocalCatalogModelDescriptor) GetTotalSizeBytes() int64 {
-	if x != nil {
-		return x.TotalSizeBytes
-	}
-	return 0
-}
-
-func (x *LocalCatalogModelDescriptor) GetSourceProvenance() string {
-	if x != nil {
-		return x.SourceProvenance
-	}
-	return ""
-}
-
-func (x *LocalCatalogModelDescriptor) GetModelType() string {
-	if x != nil {
-		return x.ModelType
-	}
-	return ""
-}
-
 type LocalInstallPlanDescriptor struct {
 	state        protoimpl.MessageState `protogen:"open.v1"`
 	PlanId       string                 `protobuf:"bytes,1,opt,name=plan_id,json=planId,proto3" json:"plan_id,omitempty"`
@@ -1425,7 +1155,7 @@ type LocalInstallPlanDescriptor struct {
 
 func (x *LocalInstallPlanDescriptor) Reset() {
 	*x = LocalInstallPlanDescriptor{}
-	mi := &file_runtime_v1_local_runtime_asset_catalog_proto_msgTypes[10]
+	mi := &file_runtime_v1_local_runtime_asset_catalog_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1437,7 +1167,7 @@ func (x *LocalInstallPlanDescriptor) String() string {
 func (*LocalInstallPlanDescriptor) ProtoMessage() {}
 
 func (x *LocalInstallPlanDescriptor) ProtoReflect() protoreflect.Message {
-	mi := &file_runtime_v1_local_runtime_asset_catalog_proto_msgTypes[10]
+	mi := &file_runtime_v1_local_runtime_asset_catalog_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1450,7 +1180,7 @@ func (x *LocalInstallPlanDescriptor) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalInstallPlanDescriptor.ProtoReflect.Descriptor instead.
 func (*LocalInstallPlanDescriptor) Descriptor() ([]byte, []int) {
-	return file_runtime_v1_local_runtime_asset_catalog_proto_rawDescGZIP(), []int{10}
+	return file_runtime_v1_local_runtime_asset_catalog_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *LocalInstallPlanDescriptor) GetPlanId() string {
@@ -1666,7 +1396,7 @@ const file_runtime_v1_local_runtime_asset_catalog_proto_rawDesc = "" +
 	"updated_at\x18\r \x01(\tR\tupdatedAt\x12=\n" +
 	"\x1blatest_integrity_checked_at\x18\x0e \x01(\tR\x18latestIntegrityCheckedAt\x12+\n" +
 	"\x11duplicate_content\x18\x0f \x01(\bR\x10duplicateContent\x12?\n" +
-	"\x1ccontains_non_executable_code\x18\x10 \x01(\bR\x19containsNonExecutableCode\"\x9e\b\n" +
+	"\x1ccontains_non_executable_code\x18\x10 \x01(\bR\x19containsNonExecutableCode\"\x86\b\n" +
 	"\x1cLocalVerifiedAssetDescriptor\x12\x1f\n" +
 	"\vtemplate_id\x18\x01 \x01(\tR\n" +
 	"templateId\x12\x14\n" +
@@ -1689,21 +1419,21 @@ const file_runtime_v1_local_runtime_asset_catalog_proto_rawDesc = "" +
 	"\bmetadata\x18\x10 \x01(\v2\x17.google.protobuf.StructR\bmetadata\x12\x1d\n" +
 	"\n" +
 	"content_id\x18\x11 \x01(\tR\tcontentId\x12!\n" +
-	"\finstall_kind\x18\x14 \x01(\tR\vinstallKind\x12(\n" +
-	"\x10logical_model_id\x18\x15 \x01(\tR\x0elogicalModelId\x12\"\n" +
-	"\fcapabilities\x18\x16 \x03(\tR\fcapabilities\x12%\n" +
-	"\x0eartifact_roles\x18\x17 \x03(\tR\rartifactRoles\x12)\n" +
-	"\x10preferred_engine\x18\x18 \x01(\tR\x0fpreferredEngine\x12<\n" +
-	"\rengine_config\x18\x1a \x01(\v2\x17.google.protobuf.StructR\fengineConfig\x12\x1a\n" +
-	"\bendpoint\x18\x1b \x01(\tR\bendpoint\x12S\n" +
-	"\x11host_requirements\x18\x1c \x01(\v2&.nimi.runtime.v1.LocalHostRequirementsR\x10hostRequirements\x1a9\n" +
+	"\finstall_kind\x18\x12 \x01(\tR\vinstallKind\x12(\n" +
+	"\x10logical_model_id\x18\x13 \x01(\tR\x0elogicalModelId\x12\"\n" +
+	"\fcapabilities\x18\x14 \x03(\tR\fcapabilities\x12%\n" +
+	"\x0eartifact_roles\x18\x15 \x03(\tR\rartifactRoles\x12)\n" +
+	"\x10preferred_engine\x18\x16 \x01(\tR\x0fpreferredEngine\x12<\n" +
+	"\rengine_config\x18\x17 \x01(\v2\x17.google.protobuf.StructR\fengineConfig\x12\x1a\n" +
+	"\bendpoint\x18\x18 \x01(\tR\bendpoint\x12S\n" +
+	"\x11host_requirements\x18\x19 \x01(\v2&.nimi.runtime.v1.LocalHostRequirementsR\x10hostRequirements\x1a9\n" +
 	"\vHashesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\x19\x10\x1aR\x10fallback_engines\"\x93\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x93\x01\n" +
 	"\x17LocalProviderHintsLlama\x12\x18\n" +
 	"\abackend\x18\x01 \x01(\tR\abackend\x12+\n" +
 	"\x11preferred_adapter\x18\x02 \x01(\tR\x10preferredAdapter\x121\n" +
-	"\x14multimodal_projector\x18\x03 \x01(\tR\x13multimodalProjector\"\xa5\x02\n" +
+	"\x14multimodal_projector\x18\x03 \x01(\tR\x13multimodalProjector\"\xf7\x01\n" +
 	"\x17LocalProviderHintsMedia\x12\x18\n" +
 	"\abackend\x18\x01 \x01(\tR\abackend\x12+\n" +
 	"\x11preferred_adapter\x18\x02 \x01(\tR\x10preferredAdapter\x12\x16\n" +
@@ -1711,8 +1441,8 @@ const file_runtime_v1_local_runtime_asset_catalog_proto_rawDesc = "" +
 	"\fimage_driver\x18\x04 \x01(\tR\vimageDriver\x12!\n" +
 	"\fvideo_driver\x18\x05 \x01(\tR\vvideoDriver\x12\x16\n" +
 	"\x06device\x18\x06 \x01(\tR\x06device\x12\x1f\n" +
-	"\vpolicy_gate\x18\t \x01(\tR\n" +
-	"policyGateJ\x04\b\a\x10\bJ\x04\b\b\x10\tR\x0ffallback_driverR\x0ffallback_reason\"\xfe\x01\n" +
+	"\vpolicy_gate\x18\a \x01(\tR\n" +
+	"policyGate\"\xfe\x01\n" +
 	"\x18LocalProviderHintsSpeech\x12\x18\n" +
 	"\abackend\x18\x01 \x01(\tR\abackend\x12+\n" +
 	"\x11preferred_adapter\x18\x02 \x01(\tR\x10preferredAdapter\x12\x16\n" +
@@ -1730,46 +1460,9 @@ const file_runtime_v1_local_runtime_asset_catalog_proto_rawDesc = "" +
 	"\x05media\x18\x02 \x01(\v2(.nimi.runtime.v1.LocalProviderHintsMediaR\x05media\x12A\n" +
 	"\x06speech\x18\x03 \x01(\v2).nimi.runtime.v1.LocalProviderHintsSpeechR\x06speech\x12D\n" +
 	"\asidecar\x18\x04 \x01(\v2*.nimi.runtime.v1.LocalProviderHintsSidecarR\asidecar\x12D\n" +
-	"\x05extra\x18\n" +
-	" \x03(\v2..nimi.runtime.v1.LocalProviderHints.ExtraEntryR\x05extra\x1a8\n" +
+	"\x05extra\x18\x05 \x03(\v2..nimi.runtime.v1.LocalProviderHints.ExtraEntryR\x05extra\x1a8\n" +
 	"\n" +
 	"ExtraEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa4\t\n" +
-	"\x1bLocalCatalogModelDescriptor\x12\x17\n" +
-	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12\x16\n" +
-	"\x06source\x18\x02 \x01(\tR\x06source\x12\x14\n" +
-	"\x05title\x18\x03 \x01(\tR\x05title\x12 \n" +
-	"\vdescription\x18\x04 \x01(\tR\vdescription\x12\x19\n" +
-	"\bmodel_id\x18\x05 \x01(\tR\amodelId\x12\x12\n" +
-	"\x04repo\x18\x06 \x01(\tR\x04repo\x12\x1a\n" +
-	"\brevision\x18\a \x01(\tR\brevision\x12\x1f\n" +
-	"\vtemplate_id\x18\b \x01(\tR\n" +
-	"templateId\x12\"\n" +
-	"\fcapabilities\x18\t \x03(\tR\fcapabilities\x12\x16\n" +
-	"\x06engine\x18\n" +
-	" \x01(\tR\x06engine\x12W\n" +
-	"\x13engine_runtime_mode\x18\v \x01(\x0e2'.nimi.runtime.v1.LocalEngineRuntimeModeR\x11engineRuntimeMode\x12!\n" +
-	"\finstall_kind\x18\f \x01(\tR\vinstallKind\x12+\n" +
-	"\x11install_available\x18\r \x01(\bR\x10installAvailable\x12\x1a\n" +
-	"\bendpoint\x18\x0e \x01(\tR\bendpoint\x12J\n" +
-	"\x0eprovider_hints\x18\x0f \x01(\v2#.nimi.runtime.v1.LocalProviderHintsR\rproviderHints\x12\x14\n" +
-	"\x05entry\x18\x10 \x01(\tR\x05entry\x12\x14\n" +
-	"\x05files\x18\x11 \x03(\tR\x05files\x12\x18\n" +
-	"\alicense\x18\x12 \x01(\tR\alicense\x12P\n" +
-	"\x06hashes\x18\x13 \x03(\v28.nimi.runtime.v1.LocalCatalogModelDescriptor.HashesEntryR\x06hashes\x12\x12\n" +
-	"\x04tags\x18\x14 \x03(\tR\x04tags\x12\x1c\n" +
-	"\tdownloads\x18\x15 \x01(\x03R\tdownloads\x12\x14\n" +
-	"\x05likes\x18\x16 \x01(\x03R\x05likes\x12#\n" +
-	"\rlast_modified\x18\x17 \x01(\tR\flastModified\x12\x1a\n" +
-	"\bverified\x18\x18 \x01(\bR\bverified\x12<\n" +
-	"\rengine_config\x18\x19 \x01(\v2\x17.google.protobuf.StructR\fengineConfig\x12S\n" +
-	"\x11host_requirements\x18\x1a \x01(\v2&.nimi.runtime.v1.LocalHostRequirementsR\x10hostRequirements\x12(\n" +
-	"\x10total_size_bytes\x18\x1b \x01(\x03R\x0etotalSizeBytes\x12+\n" +
-	"\x11source_provenance\x18\x1c \x01(\tR\x10sourceProvenance\x12\x1d\n" +
-	"\n" +
-	"model_type\x18\x1d \x01(\tR\tmodelType\x1a9\n" +
-	"\vHashesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xff\a\n" +
 	"\x1aLocalInstallPlanDescriptor\x12\x17\n" +
@@ -1843,7 +1536,7 @@ func file_runtime_v1_local_runtime_asset_catalog_proto_rawDescGZIP() []byte {
 }
 
 var file_runtime_v1_local_runtime_asset_catalog_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_runtime_v1_local_runtime_asset_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_runtime_v1_local_runtime_asset_catalog_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_runtime_v1_local_runtime_asset_catalog_proto_goTypes = []any{
 	(LocalAssetKind)(0),                  // 0: nimi.runtime.v1.LocalAssetKind
 	(LocalEngineRuntimeMode)(0),          // 1: nimi.runtime.v1.LocalEngineRuntimeMode
@@ -1857,43 +1550,36 @@ var file_runtime_v1_local_runtime_asset_catalog_proto_goTypes = []any{
 	(*LocalProviderHintsSpeech)(nil),     // 9: nimi.runtime.v1.LocalProviderHintsSpeech
 	(*LocalProviderHintsSidecar)(nil),    // 10: nimi.runtime.v1.LocalProviderHintsSidecar
 	(*LocalProviderHints)(nil),           // 11: nimi.runtime.v1.LocalProviderHints
-	(*LocalCatalogModelDescriptor)(nil),  // 12: nimi.runtime.v1.LocalCatalogModelDescriptor
-	(*LocalInstallPlanDescriptor)(nil),   // 13: nimi.runtime.v1.LocalInstallPlanDescriptor
-	nil,                                  // 14: nimi.runtime.v1.LocalVerifiedAssetDescriptor.HashesEntry
-	nil,                                  // 15: nimi.runtime.v1.LocalProviderHints.ExtraEntry
-	nil,                                  // 16: nimi.runtime.v1.LocalCatalogModelDescriptor.HashesEntry
-	nil,                                  // 17: nimi.runtime.v1.LocalInstallPlanDescriptor.HashesEntry
-	(*structpb.Struct)(nil),              // 18: google.protobuf.Struct
+	(*LocalInstallPlanDescriptor)(nil),   // 12: nimi.runtime.v1.LocalInstallPlanDescriptor
+	nil,                                  // 13: nimi.runtime.v1.LocalVerifiedAssetDescriptor.HashesEntry
+	nil,                                  // 14: nimi.runtime.v1.LocalProviderHints.ExtraEntry
+	nil,                                  // 15: nimi.runtime.v1.LocalInstallPlanDescriptor.HashesEntry
+	(*structpb.Struct)(nil),              // 16: google.protobuf.Struct
 }
 var file_runtime_v1_local_runtime_asset_catalog_proto_depIdxs = []int32{
 	4,  // 0: nimi.runtime.v1.ModelAssetRecord.files:type_name -> nimi.runtime.v1.ModelAssetFile
 	2,  // 1: nimi.runtime.v1.ModelAssetRecord.catalog_verification:type_name -> nimi.runtime.v1.ModelAssetCatalogVerification
-	18, // 2: nimi.runtime.v1.ModelAssetRecord.bounded_fingerprint:type_name -> google.protobuf.Struct
-	18, // 3: nimi.runtime.v1.ModelAssetRecord.provenance:type_name -> google.protobuf.Struct
+	16, // 2: nimi.runtime.v1.ModelAssetRecord.bounded_fingerprint:type_name -> google.protobuf.Struct
+	16, // 3: nimi.runtime.v1.ModelAssetRecord.provenance:type_name -> google.protobuf.Struct
 	0,  // 4: nimi.runtime.v1.LocalVerifiedAssetDescriptor.kind:type_name -> nimi.runtime.v1.LocalAssetKind
-	14, // 5: nimi.runtime.v1.LocalVerifiedAssetDescriptor.hashes:type_name -> nimi.runtime.v1.LocalVerifiedAssetDescriptor.HashesEntry
-	18, // 6: nimi.runtime.v1.LocalVerifiedAssetDescriptor.metadata:type_name -> google.protobuf.Struct
-	18, // 7: nimi.runtime.v1.LocalVerifiedAssetDescriptor.engine_config:type_name -> google.protobuf.Struct
+	13, // 5: nimi.runtime.v1.LocalVerifiedAssetDescriptor.hashes:type_name -> nimi.runtime.v1.LocalVerifiedAssetDescriptor.HashesEntry
+	16, // 6: nimi.runtime.v1.LocalVerifiedAssetDescriptor.metadata:type_name -> google.protobuf.Struct
+	16, // 7: nimi.runtime.v1.LocalVerifiedAssetDescriptor.engine_config:type_name -> google.protobuf.Struct
 	3,  // 8: nimi.runtime.v1.LocalVerifiedAssetDescriptor.host_requirements:type_name -> nimi.runtime.v1.LocalHostRequirements
 	7,  // 9: nimi.runtime.v1.LocalProviderHints.llama:type_name -> nimi.runtime.v1.LocalProviderHintsLlama
 	8,  // 10: nimi.runtime.v1.LocalProviderHints.media:type_name -> nimi.runtime.v1.LocalProviderHintsMedia
 	9,  // 11: nimi.runtime.v1.LocalProviderHints.speech:type_name -> nimi.runtime.v1.LocalProviderHintsSpeech
 	10, // 12: nimi.runtime.v1.LocalProviderHints.sidecar:type_name -> nimi.runtime.v1.LocalProviderHintsSidecar
-	15, // 13: nimi.runtime.v1.LocalProviderHints.extra:type_name -> nimi.runtime.v1.LocalProviderHints.ExtraEntry
-	1,  // 14: nimi.runtime.v1.LocalCatalogModelDescriptor.engine_runtime_mode:type_name -> nimi.runtime.v1.LocalEngineRuntimeMode
-	11, // 15: nimi.runtime.v1.LocalCatalogModelDescriptor.provider_hints:type_name -> nimi.runtime.v1.LocalProviderHints
-	16, // 16: nimi.runtime.v1.LocalCatalogModelDescriptor.hashes:type_name -> nimi.runtime.v1.LocalCatalogModelDescriptor.HashesEntry
-	18, // 17: nimi.runtime.v1.LocalCatalogModelDescriptor.engine_config:type_name -> google.protobuf.Struct
-	3,  // 18: nimi.runtime.v1.LocalCatalogModelDescriptor.host_requirements:type_name -> nimi.runtime.v1.LocalHostRequirements
-	1,  // 19: nimi.runtime.v1.LocalInstallPlanDescriptor.engine_runtime_mode:type_name -> nimi.runtime.v1.LocalEngineRuntimeMode
-	11, // 20: nimi.runtime.v1.LocalInstallPlanDescriptor.provider_hints:type_name -> nimi.runtime.v1.LocalProviderHints
-	17, // 21: nimi.runtime.v1.LocalInstallPlanDescriptor.hashes:type_name -> nimi.runtime.v1.LocalInstallPlanDescriptor.HashesEntry
-	18, // 22: nimi.runtime.v1.LocalInstallPlanDescriptor.engine_config:type_name -> google.protobuf.Struct
-	23, // [23:23] is the sub-list for method output_type
-	23, // [23:23] is the sub-list for method input_type
-	23, // [23:23] is the sub-list for extension type_name
-	23, // [23:23] is the sub-list for extension extendee
-	0,  // [0:23] is the sub-list for field type_name
+	14, // 13: nimi.runtime.v1.LocalProviderHints.extra:type_name -> nimi.runtime.v1.LocalProviderHints.ExtraEntry
+	1,  // 14: nimi.runtime.v1.LocalInstallPlanDescriptor.engine_runtime_mode:type_name -> nimi.runtime.v1.LocalEngineRuntimeMode
+	11, // 15: nimi.runtime.v1.LocalInstallPlanDescriptor.provider_hints:type_name -> nimi.runtime.v1.LocalProviderHints
+	15, // 16: nimi.runtime.v1.LocalInstallPlanDescriptor.hashes:type_name -> nimi.runtime.v1.LocalInstallPlanDescriptor.HashesEntry
+	16, // 17: nimi.runtime.v1.LocalInstallPlanDescriptor.engine_config:type_name -> google.protobuf.Struct
+	18, // [18:18] is the sub-list for method output_type
+	18, // [18:18] is the sub-list for method input_type
+	18, // [18:18] is the sub-list for extension type_name
+	18, // [18:18] is the sub-list for extension extendee
+	0,  // [0:18] is the sub-list for field type_name
 }
 
 func init() { file_runtime_v1_local_runtime_asset_catalog_proto_init() }
@@ -1907,7 +1593,7 @@ func file_runtime_v1_local_runtime_asset_catalog_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_runtime_v1_local_runtime_asset_catalog_proto_rawDesc), len(file_runtime_v1_local_runtime_asset_catalog_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   15,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

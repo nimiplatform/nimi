@@ -103,17 +103,15 @@ message LocalVerifiedAssetDescriptor {
   string content_id            = 17;
 
   // Runnable-only fields
-  string install_kind                      = 20;
-  string logical_model_id                  = 21;
-  repeated string capabilities             = 22;
-  repeated string artifact_roles           = 23;
-  string preferred_engine                  = 24;
-  reserved 25;
-  reserved "fallback_engines";
-  google.protobuf.Struct engine_config     = 26;
+  string install_kind                      = 18;
+  string logical_model_id                  = 19;
+  repeated string capabilities             = 20;
+  repeated string artifact_roles           = 21;
+  string preferred_engine                  = 22;
+  google.protobuf.Struct engine_config     = 23;
   // Attached endpoint projection is valid only for sidecar assets.
-  string endpoint                          = 27;
-  LocalHostRequirements host_requirements  = 28;
+  string endpoint                          = 24;
+  LocalHostRequirements host_requirements  = 25;
 }
 
 // === Provider Hints ===
@@ -134,9 +132,7 @@ message LocalProviderHintsMedia {
   string image_driver       = 4;
   string video_driver       = 5;
   string device             = 6;
-  reserved 7, 8;
-  reserved "fallback_driver", "fallback_reason";
-  string policy_gate        = 9;
+  string policy_gate        = 7;
 }
 
 message LocalProviderHintsSpeech {
@@ -159,44 +155,10 @@ message LocalProviderHints {
   LocalProviderHintsMedia media    = 2;
   LocalProviderHintsSpeech speech  = 3;
   LocalProviderHintsSidecar sidecar = 4;
-  map<string, string> extra        = 10;
+  map<string, string> extra        = 5;
 }
 
-// === Catalog & Install Plan ===
-
-message LocalCatalogModelDescriptor {
-  string item_id                        = 1;
-  string source                         = 2;
-  string title                          = 3;
-  string description                    = 4;
-  string model_id                       = 5;
-  string repo                           = 6;
-  string revision                       = 7;
-  string template_id                    = 8;
-  repeated string capabilities          = 9;
-  string engine                         = 10;
-  // ATTACHED_ENDPOINT is valid only when engine is sidecar.
-  LocalEngineRuntimeMode engine_runtime_mode = 11;
-  string install_kind                   = 12;
-  bool install_available                = 13;
-  // Populated only for an admitted sidecar ATTACHED_ENDPOINT descriptor.
-  string endpoint                       = 14;
-  LocalProviderHints provider_hints     = 15;
-  string entry                          = 16;
-  repeated string files                 = 17;
-  string license                        = 18;
-  map<string, string> hashes            = 19;
-  repeated string tags                  = 20;
-  int64 downloads                       = 21;
-  int64 likes                           = 22;
-  string last_modified                  = 23;
-  bool verified                         = 24;
-  google.protobuf.Struct engine_config  = 25;
-  LocalHostRequirements host_requirements = 26;
-  int64 total_size_bytes               = 27;
-  string source_provenance             = 28;
-  string model_type                    = 29;
-}
+// === Install Plan ===
 
 message LocalInstallPlanDescriptor {
   string plan_id                              = 1;

@@ -43,6 +43,8 @@ enum ExternalComfyValueType {
   EXTERNAL_COMFY_VALUE_TYPE_FLOAT64 = 3;
   EXTERNAL_COMFY_VALUE_TYPE_BOOL = 4;
   EXTERNAL_COMFY_VALUE_TYPE_IMAGE_REF = 5;
+  EXTERNAL_COMFY_VALUE_TYPE_VIDEO_REF = 6;
+  EXTERNAL_COMFY_VALUE_TYPE_AUDIO_REF = 7;
 }
 
 // Historical connectivity diagnostic for an ExternalExecutor. Informational

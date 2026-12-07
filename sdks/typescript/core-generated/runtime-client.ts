@@ -1767,28 +1767,12 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "responseType": "CreateConnectorResponse"
   },
   {
-    "methodId": "/nimi.runtime.v1.RuntimeConnectorService/DeleteCatalogModelOverlay",
-    "service": "RuntimeConnectorService",
-    "method": "DeleteCatalogModelOverlay",
-    "kind": "unary",
-    "requestType": "DeleteCatalogModelOverlayRequest",
-    "responseType": "DeleteCatalogModelOverlayResponse"
-  },
-  {
     "methodId": "/nimi.runtime.v1.RuntimeConnectorService/DeleteConnector",
     "service": "RuntimeConnectorService",
     "method": "DeleteConnector",
     "kind": "unary",
     "requestType": "DeleteConnectorRequest",
     "responseType": "DeleteConnectorResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeConnectorService/DeleteModelCatalogProvider",
-    "service": "RuntimeConnectorService",
-    "method": "DeleteModelCatalogProvider",
-    "kind": "unary",
-    "requestType": "DeleteModelCatalogProviderRequest",
-    "responseType": "DeleteModelCatalogProviderResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeConnectorService/GetCatalogModelDetail",
@@ -1861,22 +1845,6 @@ export const RUNTIME_METHODS: readonly RuntimeMethodDescriptor[] = [
     "kind": "unary",
     "requestType": "UpdateConnectorRequest",
     "responseType": "UpdateConnectorResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeConnectorService/UpsertCatalogModelOverlay",
-    "service": "RuntimeConnectorService",
-    "method": "UpsertCatalogModelOverlay",
-    "kind": "unary",
-    "requestType": "UpsertCatalogModelOverlayRequest",
-    "responseType": "UpsertCatalogModelOverlayResponse"
-  },
-  {
-    "methodId": "/nimi.runtime.v1.RuntimeConnectorService/UpsertModelCatalogProvider",
-    "service": "RuntimeConnectorService",
-    "method": "UpsertModelCatalogProvider",
-    "kind": "unary",
-    "requestType": "UpsertModelCatalogProviderRequest",
-    "responseType": "UpsertModelCatalogProviderResponse"
   },
   {
     "methodId": "/nimi.runtime.v1.RuntimeDevelopmentService/ConnectLocalDevelopmentWebPeer",

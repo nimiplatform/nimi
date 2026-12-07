@@ -20,35 +20,6 @@ import "runtime/v1/delegated_control.proto";
 import "runtime/v1/realtime_control.proto";
 enum AgentLifecycleStatus { AGENT_LIFECYCLE_STATUS_UNSPECIFIED = 0; AGENT_LIFECYCLE_STATUS_INITIALIZING = 1; AGENT_LIFECYCLE_STATUS_ACTIVE = 2; AGENT_LIFECYCLE_STATUS_SUSPENDED = 3; AGENT_LIFECYCLE_STATUS_TERMINATING = 4; AGENT_LIFECYCLE_STATUS_TERMINATED = 5; }
 enum AgentExecutionState { AGENT_EXECUTION_STATE_UNSPECIFIED = 0; AGENT_EXECUTION_STATE_IDLE = 1; AGENT_EXECUTION_STATE_CHAT_ACTIVE = 2; AGENT_EXECUTION_STATE_LIFE_PENDING = 3; AGENT_EXECUTION_STATE_LIFE_RUNNING = 4; AGENT_EXECUTION_STATE_SUSPENDED = 5; }
-enum AgentTrackType { AGENT_TRACK_TYPE_UNSPECIFIED = 0; AGENT_TRACK_TYPE_CHAT = 1; AGENT_TRACK_TYPE_LIFE = 2; }
-// K-AGCORE-041 HookIntent trigger family is limited to `time` and `event`.
-// Non-admitted trigger families (turn_completed, scheduled_time absolute,
-// state_condition, world_event, compound) are not part of the mounted
-// vocabulary and must not be reintroduced by implementation rename.
-enum HookTriggerFamily { HOOK_TRIGGER_FAMILY_UNSPECIFIED = 0; HOOK_TRIGGER_FAMILY_TIME = 1; HOOK_TRIGGER_FAMILY_EVENT = 2; }
-// K-AGCORE-041 admitted effect is limited to `follow-up-turn`. Widening
-// beyond this matrix requires a later dedicated runtime rule.
-enum HookEffect { HOOK_EFFECT_UNSPECIFIED = 0; HOOK_EFFECT_FOLLOW_UP_TURN = 1; }
-// K-AGCORE-041 admission states that must remain reconstructable through
-// committed runtime truth.
-enum HookAdmissionState { HOOK_ADMISSION_STATE_UNSPECIFIED = 0; HOOK_ADMISSION_STATE_PROPOSED = 1; HOOK_ADMISSION_STATE_PENDING = 2; HOOK_ADMISSION_STATE_REJECTED = 3; HOOK_ADMISSION_STATE_RUNNING = 4; HOOK_ADMISSION_STATE_COMPLETED = 5; HOOK_ADMISSION_STATE_FAILED = 6; HOOK_ADMISSION_STATE_CANCELED = 7; HOOK_ADMISSION_STATE_RESCHEDULED = 8; }
-enum AgentEventType {
-  reserved 3, 5, 8;
-  reserved "AGENT_EVENT_TYPE_MEMORY", "AGENT_EVENT_TYPE_REPLICATION", "AGENT_EVENT_TYPE_AVATAR_DEBUG";
-  AGENT_EVENT_TYPE_UNSPECIFIED = 0;
-  AGENT_EVENT_TYPE_LIFECYCLE = 1;
-  AGENT_EVENT_TYPE_HOOK = 2;
-  AGENT_EVENT_TYPE_BUDGET = 4;
-  AGENT_EVENT_TYPE_STATE = 6;
-  AGENT_EVENT_TYPE_PRESENTATION = 7;
-  AGENT_EVENT_TYPE_PROACTIVE = 9;
-}
-// K-AGCORE-037 AgentStateEventFamily discriminates runtime.agent.state.* event
-// families. Mapping is 1:1 to the mounted public family names
-// (runtime.agent.state.{status_text_changed|execution_state_changed|
-// emotion_changed|posture_changed}). Consumers MUST dispatch on `family`;
-// reading payload fields alone is not a substitute for the discriminator.
-enum AgentStateEventFamily { AGENT_STATE_EVENT_FAMILY_UNSPECIFIED = 0; AGENT_STATE_EVENT_FAMILY_STATUS_TEXT_CHANGED = 1; AGENT_STATE_EVENT_FAMILY_EXECUTION_STATE_CHANGED = 2; AGENT_STATE_EVENT_FAMILY_EMOTION_CHANGED = 3; AGENT_STATE_EVENT_FAMILY_POSTURE_CHANGED = 4; }
 // K-AGCORE-143 AgentProactiveEventFamily discriminates
 // runtime.agent.proactive.* event families. The family maps 1:1 to
 // runtime.agent.proactive.{suggested|delivered|suppressed}.
@@ -74,16 +45,14 @@ enum ConversationAnchorStatus {
 }
 message AgentAutonomyConfig {
   int64 daily_token_budget = 1;
-  reserved 2, 3;
-  reserved "max_tokens_per_hook", "min_hook_interval";
-  int64 max_background_output_tokens = 9;
-  google.protobuf.Duration min_planning_interval = 11;
-  google.protobuf.Timestamp suspend_until = 4;
-  AgentAutonomyMode mode = 5;
-  bool free_contact_enabled = 6;
-  AgentContactQuietHours quiet_hours = 7;
-  uint32 max_free_contacts_per_day = 8;
-  google.protobuf.Struct extensions = 10;
+  google.protobuf.Timestamp suspend_until = 2;
+  AgentAutonomyMode mode = 3;
+  bool free_contact_enabled = 4;
+  AgentContactQuietHours quiet_hours = 5;
+  uint32 max_free_contacts_per_day = 6;
+  int64 max_background_output_tokens = 7;
+  google.protobuf.Struct extensions = 8;
+  google.protobuf.Duration min_planning_interval = 9;
 }
 message AgentAutonomyState {
   bool enabled = 1;
@@ -95,8 +64,6 @@ message AgentAutonomyState {
   uint64 revision = 7;
 }
 message LocalAgentRecord {
-  reserved 20;
-  reserved "agent_id";
   string local_agent_ref = 1;
   string display_name = 2;
   AgentLifecycleStatus lifecycle_status = 3;
@@ -106,16 +73,16 @@ message LocalAgentRecord {
   google.protobuf.Timestamp updated_at = 7;
   AgentPresentationProfile presentation_profile = 8;
   uint64 presentation_profile_revision = 9;
-  string owner_user_id = 21;
-  string runtime_source_ref = 22;
-  LocalAgentSourceContextStatus source_context_status = 23;
+  string owner_user_id = 10;
+  string runtime_source_ref = 11;
+  LocalAgentSourceContextStatus source_context_status = 12;
   // Exactly one previous committed selection is retained for explicit
   // restore-as-new-commit. Its embedded revision records where it came from;
   // clients must commit the selection against the current profile revision.
-  AgentPresentationProfile previous_presentation_profile = 24;
+  AgentPresentationProfile previous_presentation_profile = 13;
   // Resource Pack selection shares presentation_profile_revision but is never
   // copied into or restored through previous_presentation_profile.
-  AgentResourcePackSelection resource_pack_selection = 25;
+  AgentResourcePackSelection resource_pack_selection = 14;
 }
 message AgentStateProjection {
   AgentExecutionState execution_state = 1;
@@ -165,119 +132,6 @@ message AgentStateMutation {
     AgentStateRemoveAttribute remove_attribute = 7;
   }
 }
-// K-AGCORE-041 HookIntent admitted trigger detail shapes.
-// `time(delay)` uses a relative delay applied at admission time.
-// `event(user_idle, idle_for)` and `event(chat_ended)` are the only admitted
-// event-family details. No absolute-time, turn-completed, state-condition,
-// world-event, or compound trigger is admitted in the v1 matrix.
-message HookTriggerTimeDetail {
-  google.protobuf.Duration delay = 1;
-}
-message HookTriggerEventUserIdleDetail {
-  google.protobuf.Duration idle_for = 1;
-}
-message HookTriggerEventChatEndedDetail {}
-message HookTriggerDetail {
-  oneof detail {
-    HookTriggerTimeDetail time = 10;
-    HookTriggerEventUserIdleDetail event_user_idle = 11;
-    HookTriggerEventChatEndedDetail event_chat_ended = 12;
-  }
-}
-// K-AGCORE-041 HookIntent minimum typed shape.
-// `intent_id` is hook identity across the admission lifecycle.
-// `trigger_family` + `trigger_detail` + `effect` + `admission_state` together
-// form the committed runtime truth projected on `runtime.agent.hook.*`.
-// Origin linkage (`conversation_anchor_id`, `originating_turn_id`,
-// `originating_stream_id`) is preserved when present but never fabricated.
-message HookIntent {
-  string intent_id = 1;
-  string agent_id = 2;
-  string conversation_anchor_id = 3;
-  string originating_turn_id = 4;
-  string originating_stream_id = 5;
-  HookTriggerFamily trigger_family = 6;
-  HookTriggerDetail trigger_detail = 7;
-  HookEffect effect = 8;
-  HookAdmissionState admission_state = 9;
-  google.protobuf.Timestamp not_before = 10;
-  google.protobuf.Timestamp expires_at = 11;
-  string reason = 12;
-  // Optional manager-visible purpose, authored separately from private reason.
-  // Display-only; missing or overlong text never changes task admission.
-  string public_purpose = 13;
-}
-// HookExecutionOutcome projects a single admission-state transition of a
-// `HookIntent`. `reason_code` is populated only on rejected/failed states;
-// `reason` is populated only on canceled state. `observed_at` is the
-// committed transition time.
-message HookExecutionOutcome {
-  HookIntent intent = 1;
-  google.protobuf.Timestamp observed_at = 2;
-  ReasonCode reason_code = 3;
-  string message = 4;
-  string reason = 5;
-}
-message AgentLifecycleEventDetail {
-  AgentLifecycleStatus previous_status = 1;
-  AgentLifecycleStatus current_status = 2;
-}
-// AgentHookEventDetail projects a `runtime.agent.hook.*` event per
-// K-AGCORE-042. `family` is the first-class runtime-owned discriminator
-// (mirror of `intent.admission_state`) and maps 1:1 to the mounted public
-// seam family name (`runtime.agent.hook.intent_proposed` / `pending` /
-// `rejected` / `running` / `completed` / `failed` / `canceled` /
-// `rescheduled`). Consumers MUST read `family` to dispatch; reading
-// `intent.admission_state` alone is admitted but treated as an internal
-// consistency check, not as the discriminator.
-message AgentHookEventDetail {
-  HookAdmissionState family = 1;
-  HookIntent intent = 2;
-  google.protobuf.Timestamp observed_at = 3;
-  ReasonCode reason_code = 4;
-  string message = 5;
-  string reason = 6;
-}
-message AgentBudgetEventDetail {
-  bool budget_exhausted = 1;
-  int64 remaining_tokens = 2;
-  google.protobuf.Timestamp window_started_at = 3;
-}
-// K-AGCORE-037 PostureProjection is the canonical schema alias for
-// runtime.agent.state.posture_changed.detail.current_posture. Only the
-// narrow read-only projection admitted through K-AGCORE-037 may cross the
-// public RuntimeAgentService surface; runtime-private posture truth (truth
-// basis ids, transition reason, posture class) is not exposed here.
-message AgentPostureProjection {
-  string action_family = 1;
-  string interrupt_mode = 2;
-}
-// AgentStateEventDetail projects runtime.agent.state.* events per
-// K-AGCORE-037 / state_envelope. `agent_id` is REQUIRED at the AgentEvent
-// envelope level; origin linkage (`conversation_anchor_id` /
-// `originating_turn_id` / `originating_stream_id`) is OPTIONAL and is carried
-// ONLY when the state projection is traceable to a specific continuity
-// branch. Runtime MUST NOT fabricate origin linkage for no-origin state
-// transitions (admin posture change, lifecycle-driven state, etc.).
-message AgentStateEventDetail {
-  AgentStateEventFamily family = 1;
-  // Optional origin linkage (state_envelope.optional_origin_fields).
-  string conversation_anchor_id = 2;
-  string originating_turn_id = 3;
-  string originating_stream_id = 4;
-  // Family-specific payload fields. Exactly one family's block is populated
-  // per event; discriminator is `family`.
-  string current_status_text = 10;
-  string previous_status_text = 11;
-  bool has_previous_status_text = 12;
-  AgentExecutionState current_execution_state = 20;
-  AgentExecutionState previous_execution_state = 21;
-  string current_emotion = 30;
-  string previous_emotion = 31;
-  string emotion_source = 32;
-  AgentPostureProjection current_posture = 40;
-  AgentPostureProjection previous_posture = 41;
-}
 // AgentProactiveEventDetail projects runtime.agent.proactive.* per K-AGCORE-143; required audit/origin fields must not be fabricated.
 message AgentProactiveEventDetail {
   AgentProactiveEventFamily family = 1; string projection_id = 2; string projection_kind = 3; string owner_domain = 4;
@@ -290,25 +144,6 @@ message AgentProactiveInterruptibilityProjection {
   string projection_id = 1; string projection_kind = 2; AgentAutonomyMode mode = 3; AgentProactiveOptInState opt_in_state = 4;
   AgentProactiveDeliveryChannel delivery_channel = 5; AgentProactiveQuietHoursState quiet_hours = 6; AgentProactiveFrequencyCapState frequency_cap = 7; repeated string audit_refs = 8;
   AgentProactiveEventDetail suggested_event = 9; AgentProactiveEventDetail last_delivered_event = 10; AgentProactiveEventDetail last_suppressed_event = 11; repeated string unsupported_fields = 12;
-}
-message AgentEvent {
-  reserved 12, 14, 17;
-  reserved "memory", "replication", "avatar_debug";
-  AgentEventType event_type = 1;
-  uint64 sequence = 2;
-  string agent_id = 3;
-  google.protobuf.Timestamp timestamp = 4;
-  string local_agent_ref = 20;
-  string owner_user_id = 21;
-  string runtime_source_ref = 22;
-  oneof detail {
-    AgentLifecycleEventDetail lifecycle = 10;
-    AgentHookEventDetail hook = 11;
-    AgentBudgetEventDetail budget = 13;
-    AgentStateEventDetail state = 15;
-    AgentPresentationEventDetail presentation = 16;
-    AgentProactiveEventDetail proactive = 18;
-  }
 }
 message TerminateAgentRequest {
   AgentRequestContext context = 1;
@@ -397,10 +232,8 @@ message SetAgentPresentationProfileResponse {
   AgentPresentationProfile previous_profile = 3;
 }
 message GetAgentPresentationAssetRequest {
-  reserved 1, 2;
-  reserved "context", "agent_id";
-  string asset_ref = 3;
-  string agent_handle = 4;
+  string asset_ref = 1;
+  string agent_handle = 2;
 }
 message GetAgentPresentationAssetResponse {
   string asset_ref = 1;
@@ -535,7 +368,7 @@ message LocalAppAgentIntroduction {
   optional string reference_image_url = 5;
   // Original reference audio; never a lossy playback preview.
   optional string voice_sample_url = 6;
-  optional double voice_sample_duration_sec = 7;
+  optional double voice_sample_duration_seconds = 7;
   repeated LocalAppAgentIntroductionTopic question_topics = 8;
   optional string voice_preview_url = 9;
   optional string voice_sample_content_hash = 10;
@@ -661,8 +494,6 @@ message LocalAppAgentManagerSnapshot {
   repeated LocalAppAgentManagerActionAvailability action_availability = 7;
   LocalAppAgentConversationContextProjection conversation_context = 8;
   LocalAppAgentLifeProjection life = 9;
-  reserved 10;
-  reserved "commitments";
 }
 message GetLocalAppAgentManagerSnapshotRequest {
   string agent_handle = 1;
@@ -685,13 +516,9 @@ message SendLocalAppConversationTurnRequest {
   string agent_handle = 1;
   string conversation_anchor_id = 2;
   string request_id = 3;
-  reserved 4, 6;
-  reserved "text", "work";
-  repeated LocalAppConversationInputPart parts = 5;
-  optional string retry_of_turn_id = 7;
-  reserved 8;
-  reserved "timezone";
-  LocalAppConversationQuoteIntent quote = 9;
+  repeated LocalAppConversationInputPart parts = 4;
+  optional string retry_of_turn_id = 5;
+  LocalAppConversationQuoteIntent quote = 6;
 }
 message LocalAppConversationQuoteIntent {
   string source_message_id = 1;
@@ -809,14 +636,12 @@ enum LocalAppConversationMessageRole {
 message LocalAppConversationMessage {
   string turn_id = 1;
   LocalAppConversationMessageRole role = 2;
-  reserved 3;
-  reserved "text";
-  string message_id = 4;
-  repeated LocalAppConversationMessagePart parts = 5;
+  string message_id = 3;
+  repeated LocalAppConversationMessagePart parts = 4;
   // Only a saved assistant text prefix may be partial. User input admission
   // and complete replies are separate durable facts.
-  bool partial = 6;
-  LocalAppConversationQuote quote = 7;
+  bool partial = 5;
+  LocalAppConversationQuote quote = 6;
 }
 message LocalAppConversationTextPart { string text = 1; }
 enum LocalAppConversationMediaKind {
@@ -860,8 +685,6 @@ message LocalAppConversationTurn {
   optional string input_turn_id = 9;
   bool can_regenerate = 10;
   string origin = 11;
-  reserved 12;
-  reserved "control_outcome";
 }
 
 
@@ -903,12 +726,10 @@ message LocalAppConversationFollowUp {
   string source_turn_id = 4;
 }
 message LocalAppConversationState {
-  reserved 1, 2;
-  reserved "follow_up_enabled", "follow_up_policy_revision";
-  bool free_contact_enabled = 6;
-  uint32 max_follow_up_turns = 3;
-  LocalAppConversationFollowUp pending_follow_up = 4;
-  optional string text_turn_id = 5;
+  uint32 max_follow_up_turns = 1;
+  LocalAppConversationFollowUp pending_follow_up = 2;
+  optional string text_turn_id = 3;
+  bool free_contact_enabled = 4;
 }
 message CancelLocalAppConversationFollowUpRequest {
   string agent_handle = 1;
@@ -921,15 +742,13 @@ message CancelLocalAppConversationFollowUpResponse {
 }
 message LocalAppConversationSnapshot {
   string conversation_anchor_id = 1;
-  reserved 2;
-  reserved "active_turn_id";
-  repeated LocalAppConversationMessage messages = 3;
-  bool truncated_before = 4;
-  uint64 through_sequence = 5;
-  repeated LocalAppConversationTurn turns = 6;
-  repeated LocalAppConversationAction actions = 7;
-  repeated LocalAppConversationVoice voices = 8;
-  LocalAppConversationState state = 9;
+  repeated LocalAppConversationMessage messages = 2;
+  bool truncated_before = 3;
+  uint64 through_sequence = 4;
+  repeated LocalAppConversationTurn turns = 5;
+  repeated LocalAppConversationAction actions = 6;
+  repeated LocalAppConversationVoice voices = 7;
+  LocalAppConversationState state = 8;
 }
 message GetLocalAppConversationSnapshotResponse {
   LocalAppConversationSnapshot snapshot = 1;
@@ -937,9 +756,8 @@ message GetLocalAppConversationSnapshotResponse {
 
 message LocalAppConversationTurnAccepted {
   string turn_id = 1;
-  reserved 2;
-  optional string request_id = 3;
-  string origin = 4;
+  optional string request_id = 2;
+  string origin = 3;
 }
 message LocalAppConversationTurnStarted {
   string turn_id = 1;
@@ -959,30 +777,22 @@ message LocalAppConversationReasoningStatus {
   LocalAppConversationReasoningState state = 2;
 }
 message LocalAppConversationMessageCommitted {
-  reserved 1, 2, 3;
-  reserved "turn_id", "message_id", "text";
-  LocalAppConversationMessage message = 4;
+  LocalAppConversationMessage message = 1;
 }
 message LocalAppConversationTurnCompleted {
   string turn_id = 1;
   string terminal_reason = 2;
   ReasonCode reason_code = 3;
   optional string message = 4;
-  reserved 5;
-  reserved "control_outcome";
 }
 message LocalAppConversationTurnFailed {
   string turn_id = 1;
   string reason_code = 2;
   optional string message = 3;
-  reserved 4;
-  reserved "control_outcome";
 }
 message LocalAppConversationTurnInterrupted {
   string turn_id = 1;
   string reason = 2;
-  reserved 3;
-  reserved "control_outcome";
 }
 message LocalAppConversationActionEvent { LocalAppConversationAction action = 1; }
 message LocalAppConversationArtifactReady {
@@ -1021,26 +831,25 @@ message LocalAppConversationLiveTool {
 message LocalAppConversationEvent {
   string conversation_anchor_id = 1;
   uint64 sequence = 2;
-  reserved 12;
   oneof event {
-    LocalAppConversationTurnAccepted turn_accepted = 10;
-    LocalAppConversationTurnStarted turn_started = 11;
-    LocalAppConversationMessageCommitted message_committed = 13;
-    LocalAppConversationTurnCompleted turn_completed = 14;
-    LocalAppConversationTurnFailed turn_failed = 15;
-    LocalAppConversationTurnInterrupted turn_interrupted = 16;
-    LocalAppConversationActionEvent action_planned = 17;
-    LocalAppConversationActionEvent action_started = 18;
-    LocalAppConversationArtifactReady artifact_ready = 19;
-    LocalAppConversationActionEvent action_completed = 20;
-    LocalAppConversationActionEvent action_failed = 21;
-    LocalAppConversationVoiceEvent voice_ready = 22;
-    LocalAppConversationVoiceEvent voice_failed = 23;
-    LocalAppConversationTextDelta text_delta = 24;
-    LocalAppConversationReasoningStatus reasoning_status = 25;
-    LocalAppConversationLiveAction live_action = 26;
-    LocalAppConversationLiveTool live_tool = 27;
-    LocalAppConversationState state_changed = 28;
+    LocalAppConversationTurnAccepted turn_accepted = 3;
+    LocalAppConversationTurnStarted turn_started = 4;
+    LocalAppConversationMessageCommitted message_committed = 5;
+    LocalAppConversationTurnCompleted turn_completed = 6;
+    LocalAppConversationTurnFailed turn_failed = 7;
+    LocalAppConversationTurnInterrupted turn_interrupted = 8;
+    LocalAppConversationActionEvent action_planned = 9;
+    LocalAppConversationActionEvent action_started = 10;
+    LocalAppConversationArtifactReady artifact_ready = 11;
+    LocalAppConversationActionEvent action_completed = 12;
+    LocalAppConversationActionEvent action_failed = 13;
+    LocalAppConversationVoiceEvent voice_ready = 14;
+    LocalAppConversationVoiceEvent voice_failed = 15;
+    LocalAppConversationTextDelta text_delta = 16;
+    LocalAppConversationReasoningStatus reasoning_status = 17;
+    LocalAppConversationLiveAction live_action = 18;
+    LocalAppConversationLiveTool live_tool = 19;
+    LocalAppConversationState state_changed = 20;
   }
 }
 

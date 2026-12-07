@@ -31,13 +31,6 @@ enum VoiceOutputMode {
   VOICE_OUTPUT_MODE_TEXT_ONLY = 4;
 }
 
-enum VoiceReferenceKind {
-  VOICE_REFERENCE_KIND_UNSPECIFIED = 0;
-  VOICE_REFERENCE_KIND_PRESET = 1;
-  VOICE_REFERENCE_KIND_VOICE_ASSET = 2;
-  VOICE_REFERENCE_KIND_PROVIDER_VOICE_REF = 3;
-}
-
 enum VoiceAssetPersistence {
   VOICE_ASSET_PERSISTENCE_UNSPECIFIED = 0;
   VOICE_ASSET_PERSISTENCE_PROVIDER_PERSISTENT = 1;
@@ -80,33 +73,26 @@ message VoiceAsset {
   string voice_asset_id = 1;
   string app_id = 2;
   string subject_user_id = 3;
-  string provider = 5;
+  string provider = 4;
   // model_id / target_model_id are post-resolve provider / catalog / audit /
   // voice asset compatibility facts only. Exact execution identity remains
   // Runtime-private and is never projected through this artifact response.
-  string model_id = 6;
-  string target_model_id = 7;
-  string provider_voice_ref = 8;
-  VoiceAssetPersistence persistence = 9;
-  VoiceAssetStatus status = 10;
-  google.protobuf.Timestamp created_at = 11;
-  google.protobuf.Timestamp updated_at = 12;
-  google.protobuf.Timestamp expires_at = 13;
-  google.protobuf.Struct metadata = 14;
-  reserved 4, 15, 16;
-  reserved "workflow_type", "target_ref", "voice_asset_target_ref";
-  VoiceCreationSource creation_source = 17;
+  string model_id = 5;
+  string target_model_id = 6;
+  string provider_voice_ref = 7;
+  VoiceAssetPersistence persistence = 8;
+  VoiceAssetStatus status = 9;
+  google.protobuf.Timestamp created_at = 10;
+  google.protobuf.Timestamp updated_at = 11;
+  google.protobuf.Timestamp expires_at = 12;
+  google.protobuf.Struct metadata = 13;
+  VoiceCreationSource creation_source = 14;
 }
 
 message VoiceV2VInput {
-  bytes reference_audio_bytes = 1;
-  string reference_audio_uri = 2;
-  string reference_audio_mime = 3;
-  repeated string language_hints = 4;
-  string preferred_name = 5;
-  string text = 6;
-  reserved 20;
-  reserved "provider_options";
+  repeated string language_hints = 1;
+  string preferred_name = 2;
+  string text = 3;
 }
 
 message VoiceT2VInput {
@@ -114,8 +100,6 @@ message VoiceT2VInput {
   string preview_text = 2;
   string language = 3;
   string preferred_name = 4;
-  reserved 20;
-  reserved "provider_options";
 }
 
 message GetVoiceAssetRequest {
@@ -131,13 +115,11 @@ message ListVoiceAssetsRequest {
   string subject_user_id = 2;
   string model_id = 3;
   string target_model_id = 4;
-  VoiceAssetStatus status = 6;
-  int32 page_size = 7;
-  string page_token = 8;
-  string connector_id = 9;
-  reserved 5;
-  reserved "workflow_type";
-  VoiceCreationSource creation_source = 10;
+  VoiceAssetStatus status = 5;
+  int32 page_size = 6;
+  string page_token = 7;
+  string connector_id = 8;
+  VoiceCreationSource creation_source = 9;
 }
 
 message ListVoiceAssetsResponse {
@@ -156,7 +138,6 @@ message DeleteVoiceAssetResponse {
 message ListPresetVoicesRequest {
   string app_id = 1;
   string subject_user_id = 2;
-  reserved 3, 4, 5;
 }
 
 message ListPresetVoicesResponse {

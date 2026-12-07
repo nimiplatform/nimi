@@ -31,7 +31,7 @@ export interface GetDeveloperModeStatusResponse {
      */
     revision: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 4
+     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 3
      */
     reasonCode: ReasonCode;
 }
@@ -57,7 +57,7 @@ export interface SetDeveloperModeResponse {
      */
     revision: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 4
+     * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 3
      */
     reasonCode: ReasonCode;
 }
@@ -90,19 +90,19 @@ export interface LocalDevelopmentProjectProjection {
      */
     shellKind: LocalDevelopmentShellKind;
     /**
-     * @generated from protobuf field: repeated string app_access = 7
+     * @generated from protobuf field: repeated string app_access = 6
      */
     appAccess: string[];
     /**
-     * @generated from protobuf field: string trust_class = 9
+     * @generated from protobuf field: string trust_class = 7
      */
     trustClass: string;
     /**
-     * @generated from protobuf field: uint64 source_generation = 10
+     * @generated from protobuf field: uint64 source_generation = 8
      */
     sourceGeneration: string;
     /**
-     * @generated from protobuf field: uint64 declaration_generation = 11
+     * @generated from protobuf field: uint64 declaration_generation = 9
      */
     declarationGeneration: string;
 }
@@ -346,13 +346,9 @@ export enum LocalDevelopmentShellKind {
      */
     ELECTRON = 1,
     /**
-     * @generated from protobuf enum value: LOCAL_DEVELOPMENT_SHELL_KIND_TAURI = 2;
+     * @generated from protobuf enum value: LOCAL_DEVELOPMENT_SHELL_KIND_WEB = 2;
      */
-    TAURI = 2,
-    /**
-     * @generated from protobuf enum value: LOCAL_DEVELOPMENT_SHELL_KIND_WEB = 3;
-     */
-    WEB = 3
+    WEB = 2
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.DeveloperModeState
@@ -419,7 +415,7 @@ class GetDeveloperModeStatusResponse$Type extends MessageType<GetDeveloperModeSt
         super("nimi.runtime.v1.GetDeveloperModeStatusResponse", [
             { no: 1, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.DeveloperModeState", DeveloperModeState, "DEVELOPER_MODE_STATE_"] },
             { no: 2, name: "revision", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
-            { no: 4, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
+            { no: 3, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
         ]);
     }
     create(value?: PartialMessage<GetDeveloperModeStatusResponse>): GetDeveloperModeStatusResponse {
@@ -442,7 +438,7 @@ class GetDeveloperModeStatusResponse$Type extends MessageType<GetDeveloperModeSt
                 case /* uint64 revision */ 2:
                     message.revision = reader.uint64().toString();
                     break;
-                case /* nimi.runtime.v1.ReasonCode reason_code */ 4:
+                case /* nimi.runtime.v1.ReasonCode reason_code */ 3:
                     message.reasonCode = reader.int32();
                     break;
                 default:
@@ -463,9 +459,9 @@ class GetDeveloperModeStatusResponse$Type extends MessageType<GetDeveloperModeSt
         /* uint64 revision = 2; */
         if (message.revision !== "0")
             writer.tag(2, WireType.Varint).uint64(message.revision);
-        /* nimi.runtime.v1.ReasonCode reason_code = 4; */
+        /* nimi.runtime.v1.ReasonCode reason_code = 3; */
         if (message.reasonCode !== 0)
-            writer.tag(4, WireType.Varint).int32(message.reasonCode);
+            writer.tag(3, WireType.Varint).int32(message.reasonCode);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -529,7 +525,7 @@ class SetDeveloperModeResponse$Type extends MessageType<SetDeveloperModeResponse
         super("nimi.runtime.v1.SetDeveloperModeResponse", [
             { no: 1, name: "state", kind: "enum", T: () => ["nimi.runtime.v1.DeveloperModeState", DeveloperModeState, "DEVELOPER_MODE_STATE_"] },
             { no: 2, name: "revision", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
-            { no: 4, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
+            { no: 3, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
         ]);
     }
     create(value?: PartialMessage<SetDeveloperModeResponse>): SetDeveloperModeResponse {
@@ -552,7 +548,7 @@ class SetDeveloperModeResponse$Type extends MessageType<SetDeveloperModeResponse
                 case /* uint64 revision */ 2:
                     message.revision = reader.uint64().toString();
                     break;
-                case /* nimi.runtime.v1.ReasonCode reason_code */ 4:
+                case /* nimi.runtime.v1.ReasonCode reason_code */ 3:
                     message.reasonCode = reader.int32();
                     break;
                 default:
@@ -573,9 +569,9 @@ class SetDeveloperModeResponse$Type extends MessageType<SetDeveloperModeResponse
         /* uint64 revision = 2; */
         if (message.revision !== "0")
             writer.tag(2, WireType.Varint).uint64(message.revision);
-        /* nimi.runtime.v1.ReasonCode reason_code = 4; */
+        /* nimi.runtime.v1.ReasonCode reason_code = 3; */
         if (message.reasonCode !== 0)
-            writer.tag(4, WireType.Varint).int32(message.reasonCode);
+            writer.tag(3, WireType.Varint).int32(message.reasonCode);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -595,10 +591,10 @@ class LocalDevelopmentProjectProjection$Type extends MessageType<LocalDevelopmen
             { no: 3, name: "canonical_project_root", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "canonical_manifest_path", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "shell_kind", kind: "enum", T: () => ["nimi.runtime.v1.LocalDevelopmentShellKind", LocalDevelopmentShellKind, "LOCAL_DEVELOPMENT_SHELL_KIND_"] },
-            { no: 7, name: "app_access", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "trust_class", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 10, name: "source_generation", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
-            { no: 11, name: "declaration_generation", kind: "scalar", T: 4 /*ScalarType.UINT64*/ }
+            { no: 6, name: "app_access", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
+            { no: 7, name: "trust_class", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "source_generation", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
+            { no: 9, name: "declaration_generation", kind: "scalar", T: 4 /*ScalarType.UINT64*/ }
         ]);
     }
     create(value?: PartialMessage<LocalDevelopmentProjectProjection>): LocalDevelopmentProjectProjection {
@@ -636,16 +632,16 @@ class LocalDevelopmentProjectProjection$Type extends MessageType<LocalDevelopmen
                 case /* nimi.runtime.v1.LocalDevelopmentShellKind shell_kind */ 5:
                     message.shellKind = reader.int32();
                     break;
-                case /* repeated string app_access */ 7:
+                case /* repeated string app_access */ 6:
                     message.appAccess.push(reader.string());
                     break;
-                case /* string trust_class */ 9:
+                case /* string trust_class */ 7:
                     message.trustClass = reader.string();
                     break;
-                case /* uint64 source_generation */ 10:
+                case /* uint64 source_generation */ 8:
                     message.sourceGeneration = reader.uint64().toString();
                     break;
-                case /* uint64 declaration_generation */ 11:
+                case /* uint64 declaration_generation */ 9:
                     message.declarationGeneration = reader.uint64().toString();
                     break;
                 default:
@@ -675,18 +671,18 @@ class LocalDevelopmentProjectProjection$Type extends MessageType<LocalDevelopmen
         /* nimi.runtime.v1.LocalDevelopmentShellKind shell_kind = 5; */
         if (message.shellKind !== 0)
             writer.tag(5, WireType.Varint).int32(message.shellKind);
-        /* repeated string app_access = 7; */
+        /* repeated string app_access = 6; */
         for (let i = 0; i < message.appAccess.length; i++)
-            writer.tag(7, WireType.LengthDelimited).string(message.appAccess[i]);
-        /* string trust_class = 9; */
+            writer.tag(6, WireType.LengthDelimited).string(message.appAccess[i]);
+        /* string trust_class = 7; */
         if (message.trustClass !== "")
-            writer.tag(9, WireType.LengthDelimited).string(message.trustClass);
-        /* uint64 source_generation = 10; */
+            writer.tag(7, WireType.LengthDelimited).string(message.trustClass);
+        /* uint64 source_generation = 8; */
         if (message.sourceGeneration !== "0")
-            writer.tag(10, WireType.Varint).uint64(message.sourceGeneration);
-        /* uint64 declaration_generation = 11; */
+            writer.tag(8, WireType.Varint).uint64(message.sourceGeneration);
+        /* uint64 declaration_generation = 9; */
         if (message.declarationGeneration !== "0")
-            writer.tag(11, WireType.Varint).uint64(message.declarationGeneration);
+            writer.tag(9, WireType.Varint).uint64(message.declarationGeneration);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

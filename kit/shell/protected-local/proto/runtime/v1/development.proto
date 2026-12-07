@@ -10,8 +10,7 @@ import "runtime/v1/common.proto";
 enum LocalDevelopmentShellKind {
   LOCAL_DEVELOPMENT_SHELL_KIND_UNSPECIFIED = 0;
   LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON = 1;
-  LOCAL_DEVELOPMENT_SHELL_KIND_TAURI = 2;
-  LOCAL_DEVELOPMENT_SHELL_KIND_WEB = 3;
+  LOCAL_DEVELOPMENT_SHELL_KIND_WEB = 2;
 }
 
 enum DeveloperModeState {
@@ -26,9 +25,7 @@ message GetDeveloperModeStatusRequest {}
 message GetDeveloperModeStatusResponse {
   DeveloperModeState state = 1;
   uint64 revision = 2;
-  reserved 3;
-  reserved "account_generation";
-  ReasonCode reason_code = 4;
+  ReasonCode reason_code = 3;
 }
 
 message SetDeveloperModeRequest {
@@ -38,9 +35,7 @@ message SetDeveloperModeRequest {
 message SetDeveloperModeResponse {
   DeveloperModeState state = 1;
   uint64 revision = 2;
-  reserved 3;
-  reserved "account_generation";
-  ReasonCode reason_code = 4;
+  ReasonCode reason_code = 3;
 }
 
 // Desktop-evaluated development source and declaration input. app_access keeps
@@ -52,14 +47,10 @@ message LocalDevelopmentProjectProjection {
   string canonical_project_root = 3;
   string canonical_manifest_path = 4;
   LocalDevelopmentShellKind shell_kind = 5;
-  reserved 6;
-  reserved "account_id";
-  repeated string app_access = 7;
-  reserved 8;
-  reserved "permission_requirement_fingerprint";
-  string trust_class = 9;
-  uint64 source_generation = 10;
-  uint64 declaration_generation = 11;
+  repeated string app_access = 6;
+  string trust_class = 7;
+  uint64 source_generation = 8;
+  uint64 declaration_generation = 9;
 }
 
 // registration_handle is a non-secret management selector. It is not the

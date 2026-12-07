@@ -11,6 +11,7 @@ import { UnknownFieldHandler } from "@protobuf-ts/runtime";
 import type { PartialMessage } from "@protobuf-ts/runtime";
 import { reflectionMergePartial } from "@protobuf-ts/runtime";
 import { MessageType } from "@protobuf-ts/runtime";
+import { ExecutionDiagnostic } from "./common";
 import { UsageStats } from "./common";
 import { FinishReason } from "./ai";
 import { ReasonCode } from "./common";
@@ -532,6 +533,10 @@ export interface AiRealtimeFailure {
      * @generated from protobuf field: nimi.runtime.v1.ReasonCode reason_code = 3
      */
     reasonCode: ReasonCode;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ExecutionDiagnostic diagnostic = 4
+     */
+    diagnostic?: ExecutionDiagnostic;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.AiRealtimeEvent
@@ -2536,7 +2541,8 @@ class AiRealtimeFailure$Type extends MessageType<AiRealtimeFailure> {
         super("nimi.runtime.v1.AiRealtimeFailure", [
             { no: 1, name: "request_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "output_track_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] }
+            { no: 3, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
+            { no: 4, name: "diagnostic", kind: "message", T: () => ExecutionDiagnostic }
         ]);
     }
     create(value?: PartialMessage<AiRealtimeFailure>): AiRealtimeFailure {
@@ -2562,6 +2568,9 @@ class AiRealtimeFailure$Type extends MessageType<AiRealtimeFailure> {
                 case /* nimi.runtime.v1.ReasonCode reason_code */ 3:
                     message.reasonCode = reader.int32();
                     break;
+                case /* nimi.runtime.v1.ExecutionDiagnostic diagnostic */ 4:
+                    message.diagnostic = ExecutionDiagnostic.internalBinaryRead(reader, reader.uint32(), options, message.diagnostic);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -2583,6 +2592,9 @@ class AiRealtimeFailure$Type extends MessageType<AiRealtimeFailure> {
         /* nimi.runtime.v1.ReasonCode reason_code = 3; */
         if (message.reasonCode !== 0)
             writer.tag(3, WireType.Varint).int32(message.reasonCode);
+        /* nimi.runtime.v1.ExecutionDiagnostic diagnostic = 4; */
+        if (message.diagnostic)
+            ExecutionDiagnostic.internalBinaryWrite(message.diagnostic, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);

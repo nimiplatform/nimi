@@ -767,7 +767,15 @@ export enum ExternalComfyValueType {
     /**
      * @generated from protobuf enum value: EXTERNAL_COMFY_VALUE_TYPE_IMAGE_REF = 5;
      */
-    IMAGE_REF = 5
+    IMAGE_REF = 5,
+    /**
+     * @generated from protobuf enum value: EXTERNAL_COMFY_VALUE_TYPE_VIDEO_REF = 6;
+     */
+    VIDEO_REF = 6,
+    /**
+     * @generated from protobuf enum value: EXTERNAL_COMFY_VALUE_TYPE_AUDIO_REF = 7;
+     */
+    AUDIO_REF = 7
 }
 // @generated message type with reflection information, may provide speed optimized methods
 class ExternalExecutorHealth$Type extends MessageType<ExternalExecutorHealth> {

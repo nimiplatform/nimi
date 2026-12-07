@@ -30,16 +30,24 @@ import type { PartialMessage } from "@protobuf-ts/runtime";
 import { reflectionMergePartial } from "@protobuf-ts/runtime";
 import { MessageType } from "@protobuf-ts/runtime";
 import { VoiceAsset } from "./voice";
+import { InputCleanupDisposition } from "./common";
 import { VoiceOutputMode } from "./voice";
 import { VoiceCreationSource } from "./voice";
 import { VoiceAssetStatus } from "./voice";
+import { ExecutionDiagnostic } from "./common";
 import { Timestamp } from "../../google/protobuf/timestamp";
 import { LoadoutEffectiveInputIdentity } from "./capability_configuration";
 import { UsageStats } from "./common";
+import { MusicScoreFormat } from "./common";
 import { ReasonCode } from "./common";
+import { AudioFrameRange } from "./common";
+import { MusicTranscriptionPart } from "./common";
+import { MusicTranscriptionFormat } from "./common";
+import { MusicScoreConditioning } from "./common";
 import { VoiceT2VInput } from "./voice";
 import { VoiceV2VInput } from "./voice";
 import { VoiceReference } from "./voice";
+import { MediaInputItem } from "./common";
 import { ToolChoiceMode } from "./common";
 import { Value } from "../../google/protobuf/struct";
 import { ToolSpecKind } from "./common";
@@ -85,7 +93,7 @@ export interface ChatMessage {
      * content and parts must be empty; convenience output views are never
      * accepted here as a second source of truth.
      *
-     * @generated from protobuf field: repeated nimi.runtime.v1.TextTurnItem turn_items = 9
+     * @generated from protobuf field: repeated nimi.runtime.v1.TextTurnItem turn_items = 5
      */
     turnItems: TextTurnItem[];
 }
@@ -111,15 +119,11 @@ export interface ChatContentArtifactRef {
      */
     artifactId: string;
     /**
-     * @generated from protobuf field: string local_artifact_id = 2
-     */
-    localArtifactId: string;
-    /**
-     * @generated from protobuf field: string mime_type = 3
+     * @generated from protobuf field: string mime_type = 2
      */
     mimeType: string;
     /**
-     * @generated from protobuf field: string display_name = 4
+     * @generated from protobuf field: string display_name = 3
      */
     displayName: string;
 }
@@ -164,14 +168,6 @@ export interface ChatContentPart {
          * @generated from protobuf field: nimi.runtime.v1.ChatContentArtifactRef artifact_ref = 6
          */
         artifactRef: ChatContentArtifactRef;
-    } | {
-        oneofKind: "pdfDocument";
-        /**
-         * Produced by Runtime after owner authorization. Caller input uses artifact_ref.
-         *
-         * @generated from protobuf field: bytes pdf_document = 7
-         */
-        pdfDocument: Uint8Array;
     } | {
         oneofKind: undefined;
     };
@@ -253,11 +249,11 @@ export interface ToolCall {
      */
     argumentsJson: string;
     /**
-     * @generated from protobuf field: bool dynamic = 5
+     * @generated from protobuf field: bool dynamic = 4
      */
     dynamic: boolean;
     /**
-     * @generated from protobuf field: google.protobuf.Struct provider_metadata = 6
+     * @generated from protobuf field: google.protobuf.Struct provider_metadata = 5
      */
     providerMetadata?: Struct;
 }
@@ -367,7 +363,7 @@ export interface TextOutputItem {
     } | {
         oneofKind: "reasoningContinuity";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.ReasoningContinuityCarrier reasoning_continuity = 6
+         * @generated from protobuf field: nimi.runtime.v1.ReasoningContinuityCarrier reasoning_continuity = 4
          */
         reasoningContinuity: ReasoningContinuityCarrier;
     } | {
@@ -459,14 +455,14 @@ export interface TextOutputItemDelta {
     } | {
         oneofKind: "reasoningContinuity";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.ReasoningContinuityCarrier reasoning_continuity = 7
+         * @generated from protobuf field: nimi.runtime.v1.ReasoningContinuityCarrier reasoning_continuity = 5
          */
         reasoningContinuity: ReasoningContinuityCarrier;
     } | {
         oneofKind: undefined;
     };
     /**
-     * @generated from protobuf field: bool item_completed = 8
+     * @generated from protobuf field: bool item_completed = 6
      */
     itemCompleted: boolean;
 }
@@ -527,7 +523,7 @@ export interface ScenarioRequestHead {
     /**
      * SYNC/STREAM technical call budget; ASYNC_JOB admits absent/0 only.
      *
-     * @generated from protobuf field: int32 timeout_ms = 6
+     * @generated from protobuf field: int32 timeout_ms = 3
      */
     timeoutMs: number;
 }
@@ -562,7 +558,7 @@ export interface IgnoredScenarioExtension {
  */
 export interface ReasoningConfig {
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ReasoningActivation activation = 4
+     * @generated from protobuf field: nimi.runtime.v1.ReasoningActivation activation = 1
      */
     activation: ReasoningActivation;
     /**
@@ -571,20 +567,20 @@ export interface ReasoningConfig {
     intensity: {
         oneofKind: "effort";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.ReasoningEffort effort = 5
+         * @generated from protobuf field: nimi.runtime.v1.ReasoningEffort effort = 2
          */
         effort: ReasoningEffort;
     } | {
         oneofKind: "exactBudgetTokens";
         /**
-         * @generated from protobuf field: uint32 exact_budget_tokens = 6
+         * @generated from protobuf field: uint32 exact_budget_tokens = 3
          */
         exactBudgetTokens: number;
     } | {
         oneofKind: undefined;
     };
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ReasoningPresentation presentation = 7
+     * @generated from protobuf field: nimi.runtime.v1.ReasoningPresentation presentation = 4
      */
     presentation: ReasoningPresentation;
 }
@@ -722,26 +718,6 @@ export interface TextEmbedScenarioSpec {
     imageArtifactIds: string[];
 }
 /**
- * An already-prepared control map owned by the requesting App. Runtime does
- * not infer the map type or run an implicit image preprocessor.
- *
- * @generated from protobuf message nimi.runtime.v1.ImageControlInput
- */
-export interface ImageControlInput {
-    /**
-     * @generated from protobuf field: string image_artifact_id = 1
-     */
-    imageArtifactId: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.ImageControlType type = 2
-     */
-    type: ImageControlType;
-    /**
-     * @generated from protobuf field: optional float strength = 3
-     */
-    strength?: number;
-}
-/**
  * @generated from protobuf message nimi.runtime.v1.ImageGenerateScenarioSpec
  */
 export interface ImageGenerateScenarioSpec {
@@ -778,61 +754,29 @@ export interface ImageGenerateScenarioSpec {
      */
     seed?: string;
     /**
-     * @generated from protobuf field: repeated string reference_images = 9
-     */
-    referenceImages: string[];
-    /**
-     * @generated from protobuf field: string mask = 10
-     */
-    mask: string;
-    /**
-     * @generated from protobuf field: string response_format = 11
-     */
-    responseFormat: string;
-    /**
-     * @generated from protobuf field: string reference_image_artifact_id = 12
-     */
-    referenceImageArtifactId: string;
-    /**
-     * @generated from protobuf field: string mask_artifact_id = 13
-     */
-    maskArtifactId: string;
-    /**
-     * @generated from protobuf field: optional float strength = 14
+     * @generated from protobuf field: optional float strength = 9
      */
     strength?: number;
     /**
-     * @generated from protobuf field: string complexity = 15
+     * @generated from protobuf field: string complexity = 10
      */
     complexity: string;
     /**
-     * @generated from protobuf field: string output_format = 16
+     * @generated from protobuf field: string output_format = 11
      */
     outputFormat: string;
     /**
-     * @generated from protobuf field: string markup = 17
-     */
-    markup: string;
-    /**
-     * @generated from protobuf field: string markup_artifact_id = 18
-     */
-    markupArtifactId: string;
-    /**
-     * @generated from protobuf field: optional int32 frame_count = 19
+     * @generated from protobuf field: optional int32 frame_count = 12
      */
     frameCount?: number;
     /**
-     * @generated from protobuf field: optional int32 frame_duration_ms = 20
+     * @generated from protobuf field: optional int32 frame_duration_ms = 13
      */
     frameDurationMs?: number;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ImageControlInput control_image = 21
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 14
      */
-    controlImage?: ImageControlInput;
-    /**
-     * @generated from protobuf field: repeated string reference_image_artifact_ids = 22
-     */
-    referenceImageArtifactIds: string[];
+    inputs: MediaInputItem[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.VideoGenerateScenarioSpec
@@ -851,13 +795,13 @@ export interface VideoGenerateScenarioSpec {
      */
     mode: VideoMode;
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.VideoContentItem content = 4
-     */
-    content: VideoContentItem[];
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.VideoGenerationOptions options = 5
+     * @generated from protobuf field: nimi.runtime.v1.VideoGenerationOptions options = 4
      */
     options?: VideoGenerationOptions;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 5
+     */
+    inputs: MediaInputItem[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SpeechSynthesizeScenarioSpec
@@ -908,37 +852,9 @@ export interface SpeechSynthesizeScenarioSpec {
      */
     voiceRenderHints?: VoiceRenderHints;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.SpeechAudioReference identity_audio = 12
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 12
      */
-    identityAudio?: SpeechAudioReference;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.SpeechPerformanceReference performance_audio = 13
-     */
-    performanceAudio?: SpeechPerformanceReference;
-}
-/**
- * Per-call immutable canonical audio conditions; these create no VoiceAsset.
- *
- * @generated from protobuf message nimi.runtime.v1.SpeechAudioReference
- */
-export interface SpeechAudioReference {
-    /**
-     * @generated from protobuf field: string artifact_id = 1
-     */
-    artifactId: string;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.SpeechPerformanceReference
- */
-export interface SpeechPerformanceReference {
-    /**
-     * @generated from protobuf field: string artifact_id = 1
-     */
-    artifactId: string;
-    /**
-     * @generated from protobuf field: string text = 2
-     */
-    text: string;
+    inputs: MediaInputItem[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SpeechTranscribeScenarioSpec
@@ -969,81 +885,44 @@ export interface SpeechTranscribeScenarioSpec {
      */
     prompt: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.SpeechTranscriptionAudioSource audio_source = 7
-     */
-    audioSource?: SpeechTranscriptionAudioSource;
-    /**
-     * @generated from protobuf field: string response_format = 8
+     * @generated from protobuf field: string response_format = 7
      */
     responseFormat: string;
+    /**
+     * @generated from protobuf field: bool local_only = 8
+     */
+    localOnly: boolean;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 9
+     */
+    inputs: MediaInputItem[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.VoiceCreateScenarioSpec
  */
 export interface VoiceCreateScenarioSpec {
     /**
-     * @generated from protobuf field: string target_model_id = 1
-     */
-    targetModelId: string;
-    /**
      * @generated from protobuf oneof: source
      */
     source: {
         oneofKind: "referenceAudio";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.VoiceV2VInput reference_audio = 2
+         * @generated from protobuf field: nimi.runtime.v1.VoiceV2VInput reference_audio = 1
          */
         referenceAudio: VoiceV2VInput;
     } | {
         oneofKind: "textDescription";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.VoiceT2VInput text_description = 3
+         * @generated from protobuf field: nimi.runtime.v1.VoiceT2VInput text_description = 2
          */
         textDescription: VoiceT2VInput;
     } | {
         oneofKind: undefined;
     };
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.MusicScoreReference
- */
-export interface MusicScoreReference {
     /**
-     * @generated from protobuf field: string artifact_id = 1
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 3
      */
-    artifactId: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicScoreFormat format = 2
-     */
-    format: MusicScoreFormat;
-}
-/**
- * A half-open range on the referenced canonical PCM artifact's own timeline.
- *
- * @generated from protobuf message nimi.runtime.v1.AudioFrameRange
- */
-export interface AudioFrameRange {
-    /**
-     * @generated from protobuf field: uint64 start_frame = 1
-     */
-    startFrame: string;
-    /**
-     * @generated from protobuf field: uint64 end_frame = 2
-     */
-    endFrame: string;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.MusicAudioInput
- */
-export interface MusicAudioInput {
-    /**
-     * @generated from protobuf field: string artifact_id = 1
-     */
-    artifactId: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.AudioFrameRange range = 2
-     */
-    range?: AudioFrameRange;
+    inputs: MediaInputItem[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.MusicGenerateScenarioSpec
@@ -1078,55 +957,38 @@ export interface MusicGenerateScenarioSpec {
      */
     instrumental: boolean;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicScoreReference score = 8
-     */
-    score?: MusicScoreReference;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicScoreConditioning score_conditioning = 9
+     * @generated from protobuf field: nimi.runtime.v1.MusicScoreConditioning score_conditioning = 8
      */
     scoreConditioning: MusicScoreConditioning;
     /**
-     * @generated from protobuf field: optional uint32 seed = 10
+     * @generated from protobuf field: optional uint32 seed = 9
      */
     seed?: number;
     /**
-     * @generated from protobuf field: bool return_generated_score = 11
+     * @generated from protobuf field: bool return_generated_score = 10
      */
     returnGeneratedScore: boolean;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicAudioInput audio_reference = 12
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 11
      */
-    audioReference?: MusicAudioInput;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicVideoReference video_reference = 13
-     */
-    videoReference?: MusicVideoReference;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.MusicVideoReference
- */
-export interface MusicVideoReference {
-    /**
-     * @generated from protobuf field: string artifact_id = 1
-     */
-    artifactId: string;
+    inputs: MediaInputItem[];
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.MusicTranscribeScenarioSpec
  */
 export interface MusicTranscribeScenarioSpec {
     /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicAudioInput source_audio = 1
-     */
-    sourceAudio?: MusicAudioInput;
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.MusicTranscriptionFormat requested_formats = 2
+     * @generated from protobuf field: repeated nimi.runtime.v1.MusicTranscriptionFormat requested_formats = 1
      */
     requestedFormats: MusicTranscriptionFormat[];
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.MusicTranscriptionPart requested_parts = 3
+     * @generated from protobuf field: repeated nimi.runtime.v1.MusicTranscriptionPart requested_parts = 2
      */
     requestedParts: MusicTranscriptionPart[];
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 3
+     */
+    inputs: MediaInputItem[];
 }
 /**
  * Source separation preserves the input timeline and returns vocals plus the
@@ -1140,23 +1002,16 @@ export interface AudioSeparateScenarioSpec {
      */
     mimeType: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.SpeechTranscriptionAudioSource audio_source = 2
-     */
-    audioSource?: SpeechTranscriptionAudioSource;
-    /**
-     * Owned canonical audio source, mutually exclusive with audio_source. This
-     * is the only carrier for sources beyond the inline byte ceiling.
-     *
-     * @generated from protobuf field: nimi.runtime.v1.MusicAudioInput source_audio = 3
-     */
-    sourceAudio?: MusicAudioInput;
-    /**
      * Requests non-vocal instrument stems. They are returned only when the
      * selected implementation actually produced them.
      *
-     * @generated from protobuf field: bool include_instrument_parts = 4
+     * @generated from protobuf field: bool include_instrument_parts = 2
      */
     includeInstrumentParts: boolean;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 3
+     */
+    inputs: MediaInputItem[];
 }
 /**
  * Independent short-audio speaker representation. This contains no person,
@@ -1170,15 +1025,9 @@ export interface AudioSpeakerEmbedScenarioSpec {
      */
     mimeType: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.SpeechTranscriptionAudioSource audio_source = 2
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 2
      */
-    audioSource?: SpeechTranscriptionAudioSource;
-    /**
-     * Owned canonical audio source, mutually exclusive with audio_source.
-     *
-     * @generated from protobuf field: nimi.runtime.v1.MusicAudioInput source_audio = 3
-     */
-    sourceAudio?: MusicAudioInput;
+    inputs: MediaInputItem[];
 }
 /**
  * One committed non-vocal stem of a completed separation Job.
@@ -1227,21 +1076,15 @@ export interface VoiceConvertTargetVoice {
      * @generated from protobuf oneof: target
      */
     target: {
-        oneofKind: "referenceAudio";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.MusicAudioInput reference_audio = 1
-         */
-        referenceAudio: MusicAudioInput;
-    } | {
         oneofKind: "presetVoiceId";
         /**
-         * @generated from protobuf field: string preset_voice_id = 2
+         * @generated from protobuf field: string preset_voice_id = 1
          */
         presetVoiceId: string;
     } | {
         oneofKind: "voiceAssetId";
         /**
-         * @generated from protobuf field: string voice_asset_id = 3
+         * @generated from protobuf field: string voice_asset_id = 2
          */
         voiceAssetId: string;
     } | {
@@ -1257,24 +1100,24 @@ export interface VoiceConvertTargetVoice {
  */
 export interface AudioVoiceConvertScenarioSpec {
     /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicAudioInput source_vocal = 1
-     */
-    sourceVocal?: MusicAudioInput;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceConvertSourceKind source_kind = 2
+     * @generated from protobuf field: nimi.runtime.v1.VoiceConvertSourceKind source_kind = 1
      */
     sourceKind: VoiceConvertSourceKind;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceConvertTargetVoice target_voice = 3
+     * @generated from protobuf field: nimi.runtime.v1.VoiceConvertTargetVoice target_voice = 2
      */
     targetVoice?: VoiceConvertTargetVoice;
     /**
      * Explicit semitone shift of the converted singing. Zero preserves the
      * source key; implementations never auto-shift into a reference range.
      *
-     * @generated from protobuf field: optional int32 semitone_shift = 4
+     * @generated from protobuf field: optional int32 semitone_shift = 3
      */
     semitoneShift?: number;
+    /**
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 4
+     */
+    inputs: MediaInputItem[];
 }
 /**
  * References identify committed outputs of this same Job.
@@ -1325,92 +1168,6 @@ export interface AudioVoiceConvertResult {
     conversion?: VoiceConversion;
 }
 /**
- * @generated from protobuf message nimi.runtime.v1.WorldGenerateAssetSource
- */
-export interface WorldGenerateAssetSource {
-    /**
-     * @generated from protobuf oneof: source
-     */
-    source: {
-        oneofKind: "uri";
-        /**
-         * @generated from protobuf field: string uri = 1
-         */
-        uri: string;
-    } | {
-        oneofKind: "mediaAssetId";
-        /**
-         * @generated from protobuf field: string media_asset_id = 2
-         */
-        mediaAssetId: string;
-    } | {
-        oneofKind: "artifactId";
-        /**
-         * @generated from protobuf field: string artifact_id = 3
-         */
-        artifactId: string;
-    } | {
-        oneofKind: undefined;
-    };
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.WorldGenerateImagePrompt
- */
-export interface WorldGenerateImagePrompt {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.WorldGenerateAssetSource content = 1
-     */
-    content?: WorldGenerateAssetSource;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.WorldImageProjection projection = 2
-     */
-    projection: WorldImageProjection;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.WorldGenerateOwnedImageInput
- */
-export interface WorldGenerateOwnedImageInput {
-    /**
-     * @generated from protobuf field: string artifact_id = 1
-     */
-    artifactId: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.WorldImageProjection projection = 2
-     */
-    projection: WorldImageProjection;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.WorldGenerateMultiImageReference
- */
-export interface WorldGenerateMultiImageReference {
-    /**
-     * @generated from protobuf field: int32 azimuth = 1
-     */
-    azimuth: number;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.WorldGenerateAssetSource content = 2
-     */
-    content?: WorldGenerateAssetSource;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.WorldGenerateMultiImagePrompt
- */
-export interface WorldGenerateMultiImagePrompt {
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.WorldGenerateMultiImageReference images = 1
-     */
-    images: WorldGenerateMultiImageReference[];
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.WorldGenerateVideoPrompt
- */
-export interface WorldGenerateVideoPrompt {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.WorldGenerateAssetSource content = 1
-     */
-    content?: WorldGenerateAssetSource;
-}
-/**
  * @generated from protobuf message nimi.runtime.v1.WorldGenerateScenarioSpec
  */
 export interface WorldGenerateScenarioSpec {
@@ -1431,29 +1188,9 @@ export interface WorldGenerateScenarioSpec {
      */
     seed: string;
     /**
-     * @generated from protobuf oneof: conditioning
+     * @generated from protobuf field: repeated nimi.runtime.v1.MediaInputItem inputs = 5
      */
-    conditioning: {
-        oneofKind: "imagePrompt";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.WorldGenerateImagePrompt image_prompt = 5
-         */
-        imagePrompt: WorldGenerateImagePrompt;
-    } | {
-        oneofKind: "multiImagePrompt";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.WorldGenerateMultiImagePrompt multi_image_prompt = 6
-         */
-        multiImagePrompt: WorldGenerateMultiImagePrompt;
-    } | {
-        oneofKind: "videoPrompt";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.WorldGenerateVideoPrompt video_prompt = 7
-         */
-        videoPrompt: WorldGenerateVideoPrompt;
-    } | {
-        oneofKind: undefined;
-    };
+    inputs: MediaInputItem[];
 }
 /**
  * The source artifact belongs to the current protected App caller.
@@ -2429,121 +2166,121 @@ export interface ScenarioSpec {
     } | {
         oneofKind: "musicGenerate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.MusicGenerateScenarioSpec music_generate = 9
+         * @generated from protobuf field: nimi.runtime.v1.MusicGenerateScenarioSpec music_generate = 7
          */
         musicGenerate: MusicGenerateScenarioSpec;
     } | {
         oneofKind: "worldGenerate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.WorldGenerateScenarioSpec world_generate = 10
+         * @generated from protobuf field: nimi.runtime.v1.WorldGenerateScenarioSpec world_generate = 8
          */
         worldGenerate: WorldGenerateScenarioSpec;
     } | {
         oneofKind: "voiceCreate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.VoiceCreateScenarioSpec voice_create = 11
+         * @generated from protobuf field: nimi.runtime.v1.VoiceCreateScenarioSpec voice_create = 9
          */
         voiceCreate: VoiceCreateScenarioSpec;
     } | {
         oneofKind: "visionLocate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.VisionLocateScenarioSpec vision_locate = 12
+         * @generated from protobuf field: nimi.runtime.v1.VisionLocateScenarioSpec vision_locate = 10
          */
         visionLocate: VisionLocateScenarioSpec;
     } | {
         oneofKind: "imageFaceSwap";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.ImageFaceSwapScenarioSpec image_face_swap = 13
+         * @generated from protobuf field: nimi.runtime.v1.ImageFaceSwapScenarioSpec image_face_swap = 11
          */
         imageFaceSwap: ImageFaceSwapScenarioSpec;
     } | {
         oneofKind: "videoFaceSwap";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.VideoFaceSwapScenarioSpec video_face_swap = 14
+         * @generated from protobuf field: nimi.runtime.v1.VideoFaceSwapScenarioSpec video_face_swap = 12
          */
         videoFaceSwap: VideoFaceSwapScenarioSpec;
     } | {
         oneofKind: "audioSeparate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.AudioSeparateScenarioSpec audio_separate = 15
+         * @generated from protobuf field: nimi.runtime.v1.AudioSeparateScenarioSpec audio_separate = 13
          */
         audioSeparate: AudioSeparateScenarioSpec;
     } | {
         oneofKind: "textAnnotate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.TextAnnotateScenarioSpec text_annotate = 16
+         * @generated from protobuf field: nimi.runtime.v1.TextAnnotateScenarioSpec text_annotate = 14
          */
         textAnnotate: TextAnnotateScenarioSpec;
     } | {
         oneofKind: "musicTranscribe";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.MusicTranscribeScenarioSpec music_transcribe = 17
+         * @generated from protobuf field: nimi.runtime.v1.MusicTranscribeScenarioSpec music_transcribe = 15
          */
         musicTranscribe: MusicTranscribeScenarioSpec;
     } | {
         oneofKind: "audioVoiceConvert";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.AudioVoiceConvertScenarioSpec audio_voice_convert = 18
+         * @generated from protobuf field: nimi.runtime.v1.AudioVoiceConvertScenarioSpec audio_voice_convert = 16
          */
         audioVoiceConvert: AudioVoiceConvertScenarioSpec;
     } | {
         oneofKind: "textDecide";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.TextDecideScenarioSpec text_decide = 19
+         * @generated from protobuf field: nimi.runtime.v1.TextDecideScenarioSpec text_decide = 17
          */
         textDecide: TextDecideScenarioSpec;
     } | {
         oneofKind: "audioSpeakerEmbed";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec audio_speaker_embed = 20
+         * @generated from protobuf field: nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec audio_speaker_embed = 18
          */
         audioSpeakerEmbed: AudioSpeakerEmbedScenarioSpec;
     } | {
         oneofKind: "imageUpscale";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.MediaUpscaleScenarioSpec image_upscale = 21
+         * @generated from protobuf field: nimi.runtime.v1.MediaUpscaleScenarioSpec image_upscale = 19
          */
         imageUpscale: MediaUpscaleScenarioSpec;
     } | {
         oneofKind: "videoUpscale";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.MediaUpscaleScenarioSpec video_upscale = 22
+         * @generated from protobuf field: nimi.runtime.v1.MediaUpscaleScenarioSpec video_upscale = 20
          */
         videoUpscale: MediaUpscaleScenarioSpec;
     } | {
         oneofKind: "textRerank";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.TextRerankScenarioSpec text_rerank = 23
+         * @generated from protobuf field: nimi.runtime.v1.TextRerankScenarioSpec text_rerank = 21
          */
         textRerank: TextRerankScenarioSpec;
     } | {
         oneofKind: "soundEffectGenerate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 24
+         * @generated from protobuf field: nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 22
          */
         soundEffectGenerate: SoundEffectGenerateScenarioSpec;
     } | {
         oneofKind: "documentLayout";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout = 25
+         * @generated from protobuf field: nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout = 23
          */
         documentLayout: DocumentLayoutScenarioSpec;
     } | {
         oneofKind: "documentOcr";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 26
+         * @generated from protobuf field: nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 24
          */
         documentOcr: DocumentOcrScenarioSpec;
     } | {
         oneofKind: "visionHandLandmarks";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks = 27
+         * @generated from protobuf field: nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks = 25
          */
         visionHandLandmarks: HandLandmarksScenarioSpec;
     } | {
         oneofKind: "imageNormalMap";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 28
+         * @generated from protobuf field: nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 26
          */
         imageNormalMap: NormalMapScenarioSpec;
     } | {
@@ -2590,24 +2327,24 @@ export interface TextGenerateOutput {
      */
     toolCalls: ToolCall[];
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.TextSource sources = 5
+     * @generated from protobuf field: repeated nimi.runtime.v1.TextSource sources = 3
      */
     sources: TextSource[];
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.RawChunk raw_chunks = 6
+     * @generated from protobuf field: repeated nimi.runtime.v1.RawChunk raw_chunks = 4
      */
     rawChunks: RawChunk[];
     /**
      * Sole primary content truth for text.generate synchronous output.
      *
-     * @generated from protobuf field: repeated nimi.runtime.v1.TextOutputItem items = 7
+     * @generated from protobuf field: repeated nimi.runtime.v1.TextOutputItem items = 5
      */
     items: TextOutputItem[];
     /**
      * Ordered concatenation of permitted ReasoningSummary items, derived from
      * items and empty when presentation is HIDDEN.
      *
-     * @generated from protobuf field: string reasoning_summary = 8
+     * @generated from protobuf field: string reasoning_summary = 6
      */
     reasoningSummary: string;
 }
@@ -3001,7 +2738,7 @@ export interface WorldGenerateResult {
      */
     semanticsMetadata?: WorldGenerateSemanticsMetadata;
     /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.ScenarioArtifact artifacts = 11
+     * @generated from protobuf field: repeated nimi.runtime.v1.ScenarioArtifact artifacts = 10
      */
     artifacts: ScenarioArtifact[];
 }
@@ -3180,7 +2917,7 @@ export interface ExecuteScenarioResponse {
     /**
      * Public attribution of the exact Local request admission. Empty for Cloud and External.
      *
-     * @generated from protobuf field: nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity = 9
+     * @generated from protobuf field: nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity = 8
      */
     effectiveInputIdentity?: LoadoutEffectiveInputIdentity;
 }
@@ -3331,122 +3068,6 @@ export interface LocalAppScenarioArtifact {
 /**
  * Synchronous closed-set scenario specs admitted for ExecuteLocalAppScenario.
  *
- * @generated from protobuf message nimi.runtime.v1.LocalAppTextEmbedScenarioSpec
- */
-export interface LocalAppTextEmbedScenarioSpec {
-    /**
-     * @generated from protobuf field: repeated string inputs = 1
-     */
-    inputs: string[];
-    /**
-     * @generated from protobuf field: optional uint32 dimensions = 2
-     */
-    dimensions?: number;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.TextEmbedPurpose purpose = 3
-     */
-    purpose: TextEmbedPurpose;
-    /**
-     * An ordered batch of caller-owned images, mutually exclusive with text candidates.
-     *
-     * @generated from protobuf field: repeated string image_artifact_ids = 4
-     */
-    imageArtifactIds: string[];
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.LocalAppImageGenerateScenarioSpec
- */
-export interface LocalAppImageGenerateScenarioSpec {
-    /**
-     * @generated from protobuf field: string prompt = 1
-     */
-    prompt: string;
-    /**
-     * @generated from protobuf field: string negative_prompt = 2
-     */
-    negativePrompt: string;
-    /**
-     * @generated from protobuf field: optional int32 n = 3
-     */
-    n?: number;
-    /**
-     * @generated from protobuf field: string size = 4
-     */
-    size: string;
-    /**
-     * @generated from protobuf field: string aspect_ratio = 5
-     */
-    aspectRatio: string;
-    /**
-     * @generated from protobuf field: string quality = 6
-     */
-    quality: string;
-    /**
-     * @generated from protobuf field: string style = 7
-     */
-    style: string;
-    /**
-     * @generated from protobuf field: optional int64 seed = 8
-     */
-    seed?: string;
-    /**
-     * @generated from protobuf field: repeated string reference_images = 9
-     */
-    referenceImages: string[];
-    /**
-     * @generated from protobuf field: string mask = 10
-     */
-    mask: string;
-    /**
-     * @generated from protobuf field: string response_format = 11
-     */
-    responseFormat: string;
-    /**
-     * @generated from protobuf field: string reference_image_artifact_id = 12
-     */
-    referenceImageArtifactId: string;
-    /**
-     * @generated from protobuf field: string mask_artifact_id = 13
-     */
-    maskArtifactId: string;
-    /**
-     * @generated from protobuf field: optional float strength = 14
-     */
-    strength?: number;
-    /**
-     * @generated from protobuf field: string complexity = 15
-     */
-    complexity: string;
-    /**
-     * @generated from protobuf field: string output_format = 16
-     */
-    outputFormat: string;
-    /**
-     * @generated from protobuf field: string markup = 17
-     */
-    markup: string;
-    /**
-     * @generated from protobuf field: string markup_artifact_id = 18
-     */
-    markupArtifactId: string;
-    /**
-     * @generated from protobuf field: optional int32 frame_count = 19
-     */
-    frameCount?: number;
-    /**
-     * @generated from protobuf field: optional int32 frame_duration_ms = 20
-     */
-    frameDurationMs?: number;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.ImageControlInput control_image = 21
-     */
-    controlImage?: ImageControlInput;
-    /**
-     * @generated from protobuf field: repeated string reference_image_artifact_ids = 22
-     */
-    referenceImageArtifactIds: string[];
-}
-/**
  * @generated from protobuf message nimi.runtime.v1.ExecuteLocalAppScenarioRequest
  */
 export interface ExecuteLocalAppScenarioRequest {
@@ -3456,27 +3077,27 @@ export interface ExecuteLocalAppScenarioRequest {
     spec: {
         oneofKind: "textEmbed";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppTextEmbedScenarioSpec text_embed = 1
+         * @generated from protobuf field: nimi.runtime.v1.TextEmbedScenarioSpec text_embed = 1
          */
-        textEmbed: LocalAppTextEmbedScenarioSpec;
+        textEmbed: TextEmbedScenarioSpec;
     } | {
         oneofKind: "textGenerate";
         /**
          * Reuse the single text-turn input for synchronous text generation.
          *
-         * @generated from protobuf field: nimi.runtime.v1.StreamLocalAppTextTurnRequest text_generate = 3
+         * @generated from protobuf field: nimi.runtime.v1.StreamLocalAppTextTurnRequest text_generate = 2
          */
         textGenerate: StreamLocalAppTextTurnRequest;
     } | {
         oneofKind: "textDecide";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.TextDecideScenarioSpec text_decide = 4
+         * @generated from protobuf field: nimi.runtime.v1.TextDecideScenarioSpec text_decide = 3
          */
         textDecide: TextDecideScenarioSpec;
     } | {
         oneofKind: "textRerank";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.TextRerankScenarioSpec text_rerank = 6
+         * @generated from protobuf field: nimi.runtime.v1.TextRerankScenarioSpec text_rerank = 4
          */
         textRerank: TextRerankScenarioSpec;
     } | {
@@ -3547,26 +3168,26 @@ export interface ExecuteLocalAppScenarioResponse {
     } | {
         oneofKind: "textGenerate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppTextGenerateOutput text_generate = 4
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppTextGenerateOutput text_generate = 2
          */
         textGenerate: LocalAppTextGenerateOutput;
     } | {
         oneofKind: "textDecide";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.TextDecisionResult text_decide = 5
+         * @generated from protobuf field: nimi.runtime.v1.TextDecisionResult text_decide = 3
          */
         textDecide: TextDecisionResult;
     } | {
         oneofKind: "textRerank";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.TextRerankOutput text_rerank = 6
+         * @generated from protobuf field: nimi.runtime.v1.TextRerankOutput text_rerank = 4
          */
         textRerank: TextRerankOutput;
     } | {
         oneofKind: undefined;
     };
     /**
-     * @generated from protobuf field: string trace_id = 3
+     * @generated from protobuf field: string trace_id = 5
      */
     traceId: string;
 }
@@ -3576,267 +3197,6 @@ export interface ExecuteLocalAppScenarioResponse {
  * calling App owner's committed AIConfig capability intent, never through
  * caller-supplied route, provider, model, or target fields.
  *
- * @generated from protobuf message nimi.runtime.v1.LocalAppVideoGenerationOptions
- */
-export interface LocalAppVideoGenerationOptions {
-    /**
-     * @generated from protobuf field: string resolution = 1
-     */
-    resolution: string;
-    /**
-     * @generated from protobuf field: string ratio = 2
-     */
-    ratio: string;
-    /**
-     * @generated from protobuf field: optional int32 duration_sec = 3
-     */
-    durationSec?: number;
-    /**
-     * @generated from protobuf field: optional int32 frames = 4
-     */
-    frames?: number;
-    /**
-     * @generated from protobuf field: optional int32 fps = 5
-     */
-    fps?: number;
-    /**
-     * @generated from protobuf field: optional int64 seed = 6
-     */
-    seed?: string;
-    /**
-     * @generated from protobuf field: optional bool camera_fixed = 7
-     */
-    cameraFixed?: boolean;
-    /**
-     * @generated from protobuf field: optional bool watermark = 8
-     */
-    watermark?: boolean;
-    /**
-     * @generated from protobuf field: optional bool generate_audio = 9
-     */
-    generateAudio?: boolean;
-    /**
-     * @generated from protobuf field: optional bool draft = 10
-     */
-    draft?: boolean;
-    /**
-     * @generated from protobuf field: optional bool return_last_frame = 11
-     */
-    returnLastFrame?: boolean;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.LocalAppVideoGenerateJobSpec
- */
-export interface LocalAppVideoGenerateJobSpec {
-    /**
-     * @generated from protobuf field: string prompt = 1
-     */
-    prompt: string;
-    /**
-     * @generated from protobuf field: string negative_prompt = 2
-     */
-    negativePrompt: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.VideoMode mode = 3
-     */
-    mode: VideoMode;
-    /**
-     * @generated from protobuf field: repeated nimi.runtime.v1.VideoContentItem content = 4
-     */
-    content: VideoContentItem[];
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.LocalAppVideoGenerationOptions options = 5
-     */
-    options?: LocalAppVideoGenerationOptions;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.LocalAppSpeechSynthesizeJobSpec
- */
-export interface LocalAppSpeechSynthesizeJobSpec {
-    /**
-     * @generated from protobuf field: string text = 1
-     */
-    text: string;
-    /**
-     * @generated from protobuf field: string language = 2
-     */
-    language: string;
-    /**
-     * @generated from protobuf field: string audio_format = 3
-     */
-    audioFormat: string;
-    /**
-     * @generated from protobuf field: optional int32 sample_rate_hz = 4
-     */
-    sampleRateHz?: number;
-    /**
-     * @generated from protobuf field: optional float speed = 5
-     */
-    speed?: number;
-    /**
-     * @generated from protobuf field: optional float pitch = 6
-     */
-    pitch?: number;
-    /**
-     * @generated from protobuf field: optional float volume = 7
-     */
-    volume?: number;
-    /**
-     * @generated from protobuf field: string emotion = 8
-     */
-    emotion: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceReference voice_ref = 9
-     */
-    voiceRef?: VoiceReference;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.SpeechTimingMode timing_mode = 10
-     */
-    timingMode: SpeechTimingMode;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceRenderHints voice_render_hints = 11
-     */
-    voiceRenderHints?: VoiceRenderHints;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.SpeechAudioReference identity_audio = 12
-     */
-    identityAudio?: SpeechAudioReference;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.SpeechPerformanceReference performance_audio = 13
-     */
-    performanceAudio?: SpeechPerformanceReference;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec
- */
-export interface LocalAppSpeechTranscribeJobSpec {
-    /**
-     * @generated from protobuf field: string mime_type = 1
-     */
-    mimeType: string;
-    /**
-     * @generated from protobuf field: string language = 2
-     */
-    language: string;
-    /**
-     * @generated from protobuf field: optional bool timestamps = 3
-     */
-    timestamps?: boolean;
-    /**
-     * @generated from protobuf field: optional bool diarization = 4
-     */
-    diarization?: boolean;
-    /**
-     * @generated from protobuf field: optional int32 speaker_count = 5
-     */
-    speakerCount?: number;
-    /**
-     * @generated from protobuf field: string prompt = 6
-     */
-    prompt: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.SpeechTranscriptionAudioSource audio_source = 7
-     */
-    audioSource?: SpeechTranscriptionAudioSource;
-    /**
-     * @generated from protobuf field: string response_format = 8
-     */
-    responseFormat: string;
-}
-/**
- * Voice creation specs omit target_model_id: Runtime resolves the exact
- * execution target from the App owner's committed AIConfig intent.
- *
- * @generated from protobuf message nimi.runtime.v1.LocalAppVoiceCreateJobSpec
- */
-export interface LocalAppVoiceCreateJobSpec {
-    /**
-     * @generated from protobuf oneof: source
-     */
-    source: {
-        oneofKind: "referenceAudio";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.VoiceV2VInput reference_audio = 1
-         */
-        referenceAudio: VoiceV2VInput;
-    } | {
-        oneofKind: "textDescription";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.VoiceT2VInput text_description = 2
-         */
-        textDescription: VoiceT2VInput;
-    } | {
-        oneofKind: undefined;
-    };
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.LocalAppMusicGenerateJobSpec
- */
-export interface LocalAppMusicGenerateJobSpec {
-    /**
-     * @generated from protobuf field: string prompt = 1
-     */
-    prompt: string;
-    /**
-     * @generated from protobuf field: string lyrics = 2
-     */
-    lyrics: string;
-    /**
-     * Generation budget, not a guaranteed output length. Zero uses Runtime defaults.
-     *
-     * @generated from protobuf field: uint32 duration_seconds = 3
-     */
-    durationSeconds: number;
-    /**
-     * @generated from protobuf field: bool instrumental = 4
-     */
-    instrumental: boolean;
-    /**
-     * @generated from protobuf field: optional uint32 seed = 5
-     */
-    seed?: number;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicScoreReference score = 6
-     */
-    score?: MusicScoreReference;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicScoreConditioning score_conditioning = 7
-     */
-    scoreConditioning: MusicScoreConditioning;
-    /**
-     * @generated from protobuf field: bool return_generated_score = 8
-     */
-    returnGeneratedScore: boolean;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicAudioInput audio_reference = 9
-     */
-    audioReference?: MusicAudioInput;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicVideoReference video_reference = 10
-     */
-    videoReference?: MusicVideoReference;
-}
-/**
- * Text or an owned image with explicit projection. Provider upload and asset retrieval
- * remain Runtime-owned; the result is a portable world archive artifact.
- *
- * @generated from protobuf message nimi.runtime.v1.LocalAppWorldGenerateJobSpec
- */
-export interface LocalAppWorldGenerateJobSpec {
-    /**
-     * @generated from protobuf field: string prompt = 1
-     */
-    prompt: string;
-    /**
-     * @generated from protobuf field: string display_name = 2
-     */
-    displayName: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.WorldGenerateOwnedImageInput image = 3
-     */
-    image?: WorldGenerateOwnedImageInput;
-}
-/**
  * @generated from protobuf message nimi.runtime.v1.SubmitLocalAppScenarioJobRequest
  */
 export interface SubmitLocalAppScenarioJobRequest {
@@ -3846,167 +3206,151 @@ export interface SubmitLocalAppScenarioJobRequest {
     spec: {
         oneofKind: "imageGenerate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppImageGenerateScenarioSpec image_generate = 1
+         * @generated from protobuf field: nimi.runtime.v1.ImageGenerateScenarioSpec image_generate = 1
          */
-        imageGenerate: LocalAppImageGenerateScenarioSpec;
+        imageGenerate: ImageGenerateScenarioSpec;
     } | {
         oneofKind: "videoGenerate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppVideoGenerateJobSpec video_generate = 2
+         * @generated from protobuf field: nimi.runtime.v1.VideoGenerateScenarioSpec video_generate = 2
          */
-        videoGenerate: LocalAppVideoGenerateJobSpec;
+        videoGenerate: VideoGenerateScenarioSpec;
     } | {
         oneofKind: "speechSynthesize";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppSpeechSynthesizeJobSpec speech_synthesize = 3
+         * @generated from protobuf field: nimi.runtime.v1.SpeechSynthesizeScenarioSpec speech_synthesize = 3
          */
-        speechSynthesize: LocalAppSpeechSynthesizeJobSpec;
+        speechSynthesize: SpeechSynthesizeScenarioSpec;
     } | {
         oneofKind: "speechTranscribe";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec speech_transcribe = 4
+         * @generated from protobuf field: nimi.runtime.v1.SpeechTranscribeScenarioSpec speech_transcribe = 4
          */
-        speechTranscribe: LocalAppSpeechTranscribeJobSpec;
+        speechTranscribe: SpeechTranscribeScenarioSpec;
     } | {
         oneofKind: "voiceCreate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppVoiceCreateJobSpec voice_create = 7
+         * @generated from protobuf field: nimi.runtime.v1.VoiceCreateScenarioSpec voice_create = 5
          */
-        voiceCreate: LocalAppVoiceCreateJobSpec;
+        voiceCreate: VoiceCreateScenarioSpec;
     } | {
         oneofKind: "musicGenerate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppMusicGenerateJobSpec music_generate = 8
+         * @generated from protobuf field: nimi.runtime.v1.MusicGenerateScenarioSpec music_generate = 6
          */
-        musicGenerate: LocalAppMusicGenerateJobSpec;
+        musicGenerate: MusicGenerateScenarioSpec;
     } | {
         oneofKind: "worldGenerate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppWorldGenerateJobSpec world_generate = 10
+         * @generated from protobuf field: nimi.runtime.v1.WorldGenerateScenarioSpec world_generate = 7
          */
-        worldGenerate: LocalAppWorldGenerateJobSpec;
+        worldGenerate: WorldGenerateScenarioSpec;
     } | {
         oneofKind: "visionLocate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.VisionLocateScenarioSpec vision_locate = 11
+         * @generated from protobuf field: nimi.runtime.v1.VisionLocateScenarioSpec vision_locate = 8
          */
         visionLocate: VisionLocateScenarioSpec;
     } | {
         oneofKind: "imageFaceSwap";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.ImageFaceSwapScenarioSpec image_face_swap = 12
+         * @generated from protobuf field: nimi.runtime.v1.ImageFaceSwapScenarioSpec image_face_swap = 9
          */
         imageFaceSwap: ImageFaceSwapScenarioSpec;
     } | {
         oneofKind: "videoFaceSwap";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.VideoFaceSwapScenarioSpec video_face_swap = 13
+         * @generated from protobuf field: nimi.runtime.v1.VideoFaceSwapScenarioSpec video_face_swap = 10
          */
         videoFaceSwap: VideoFaceSwapScenarioSpec;
     } | {
         oneofKind: "audioSeparate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.AudioSeparateScenarioSpec audio_separate = 14
+         * @generated from protobuf field: nimi.runtime.v1.AudioSeparateScenarioSpec audio_separate = 11
          */
         audioSeparate: AudioSeparateScenarioSpec;
     } | {
         oneofKind: "textAnnotate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.TextAnnotateScenarioSpec text_annotate = 15
+         * @generated from protobuf field: nimi.runtime.v1.TextAnnotateScenarioSpec text_annotate = 12
          */
         textAnnotate: TextAnnotateScenarioSpec;
     } | {
         oneofKind: "musicTranscribe";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.MusicTranscribeScenarioSpec music_transcribe = 17
+         * @generated from protobuf field: nimi.runtime.v1.MusicTranscribeScenarioSpec music_transcribe = 13
          */
         musicTranscribe: MusicTranscribeScenarioSpec;
     } | {
         oneofKind: "audioVoiceConvert";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.AudioVoiceConvertScenarioSpec audio_voice_convert = 18
+         * @generated from protobuf field: nimi.runtime.v1.AudioVoiceConvertScenarioSpec audio_voice_convert = 14
          */
         audioVoiceConvert: AudioVoiceConvertScenarioSpec;
     } | {
         oneofKind: "audioSpeakerEmbed";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec audio_speaker_embed = 19
+         * @generated from protobuf field: nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec audio_speaker_embed = 15
          */
         audioSpeakerEmbed: AudioSpeakerEmbedScenarioSpec;
     } | {
         oneofKind: "imageUpscale";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.MediaUpscaleScenarioSpec image_upscale = 20
+         * @generated from protobuf field: nimi.runtime.v1.MediaUpscaleScenarioSpec image_upscale = 16
          */
         imageUpscale: MediaUpscaleScenarioSpec;
     } | {
         oneofKind: "videoUpscale";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.MediaUpscaleScenarioSpec video_upscale = 21
+         * @generated from protobuf field: nimi.runtime.v1.MediaUpscaleScenarioSpec video_upscale = 17
          */
         videoUpscale: MediaUpscaleScenarioSpec;
     } | {
         oneofKind: "soundEffectGenerate";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 23
+         * @generated from protobuf field: nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 18
          */
         soundEffectGenerate: SoundEffectGenerateScenarioSpec;
     } | {
-        oneofKind: "localSpeechTranscribe";
-        /**
-         * A distinct oneof keeps older servers from treating local-only audio as an ordinary submission.
-         *
-         * @generated from protobuf field: nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec local_speech_transcribe = 24
-         */
-        localSpeechTranscribe: LocalAppSpeechTranscribeJobSpec;
-    } | {
         oneofKind: "documentLayout";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout = 25
+         * @generated from protobuf field: nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout = 19
          */
         documentLayout: DocumentLayoutScenarioSpec;
     } | {
         oneofKind: "documentOcr";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 26
+         * @generated from protobuf field: nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 20
          */
         documentOcr: DocumentOcrScenarioSpec;
     } | {
         oneofKind: "visionHandLandmarks";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks = 27
+         * @generated from protobuf field: nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks = 21
          */
         visionHandLandmarks: HandLandmarksScenarioSpec;
     } | {
         oneofKind: "imageNormalMap";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 28
+         * @generated from protobuf field: nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 22
          */
         imageNormalMap: NormalMapScenarioSpec;
     } | {
         oneofKind: undefined;
     };
     /**
-     * Withdrawn Job control: absent/0 only; every nonzero value is rejected
-     * before route/capture/dispatch. Never controls a technical call budget.
-     *
-     * @deprecated
-     * @generated from protobuf field: int32 timeout_ms = 9 [deprecated = true]
-     */
-    timeoutMs: number;
-    /**
      * Optional owner-scoped action identity for every supported ASYNC_JOB.
      * Different complete input conflicts; pure identity lookup never executes.
      * This field alone does not extend result retention.
      *
-     * @generated from protobuf field: string client_submission_id = 16
+     * @generated from protobuf field: string client_submission_id = 23
      */
     clientSubmissionId: string;
     /**
      * Optional App-owned AIConfig record reference ("main" or 32-hex ref).
      * Omission uses the App's Default AIConfig record.
      *
-     * @generated from protobuf field: string config_ref = 22
+     * @generated from protobuf field: string config_ref = 24
      */
     configRef: string;
 }
@@ -4067,81 +3411,77 @@ export interface LocalAppScenarioJob {
      */
     updatedAt?: Timestamp;
     /**
-     * Bounded immutable speech-transcription result captured at Job completion.
-     * Empty for every non-transcription Job and never reconstructed by reading
-     * an artifact body.
-     *
-     * @generated from protobuf field: string transcription_text = 13
-     */
-    transcriptionText: string;
-    /**
      * Set only with reason_code AI_EXECUTION_INTERRUPTED and status FAILED.
      *
-     * @generated from protobuf field: nimi.runtime.v1.ExecutionInterruption interruption = 14
+     * @generated from protobuf field: nimi.runtime.v1.ExecutionInterruption interruption = 13
      */
     interruption?: ExecutionInterruption;
     /**
      * Present only for a completed VIDEO_FACE_SWAP Job.
      *
-     * @generated from protobuf field: nimi.runtime.v1.VideoFaceSwapSummary video_face_swap_summary = 15
+     * @generated from protobuf field: nimi.runtime.v1.VideoFaceSwapSummary video_face_swap_summary = 14
      */
     videoFaceSwapSummary?: VideoFaceSwapSummary;
     /**
      * Present only when a completed speech Job captured this typed result.
      *
-     * @generated from protobuf field: nimi.runtime.v1.SpeechTranscript transcription = 16
+     * @generated from protobuf field: nimi.runtime.v1.SpeechTranscript transcription = 15
      */
     transcription?: SpeechTranscript;
     /**
      * Present only with both committed artifacts of a completed AUDIO_SEPARATE Job.
      *
-     * @generated from protobuf field: nimi.runtime.v1.AudioSeparation audio_separation = 17
+     * @generated from protobuf field: nimi.runtime.v1.AudioSeparation audio_separation = 16
      */
     audioSeparation?: AudioSeparation;
     /**
      * Present only for a completed TEXT_ANNOTATE Job.
      *
-     * @generated from protobuf field: nimi.runtime.v1.TextAnnotationResult text_annotation = 18
+     * @generated from protobuf field: nimi.runtime.v1.TextAnnotationResult text_annotation = 17
      */
     textAnnotation?: TextAnnotationResult;
     /**
      * Present only for a terminal protected music Job with recovery identity.
      *
-     * @generated from protobuf field: google.protobuf.Timestamp recovery_expires_at = 19
+     * @generated from protobuf field: google.protobuf.Timestamp recovery_expires_at = 18
      */
     recoveryExpiresAt?: Timestamp;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicGeneration music_generation = 20
+     * @generated from protobuf field: nimi.runtime.v1.MusicGeneration music_generation = 19
      */
     musicGeneration?: MusicGeneration;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicTranscription music_transcription = 21
+     * @generated from protobuf field: nimi.runtime.v1.MusicTranscription music_transcription = 20
      */
     musicTranscription?: MusicTranscription;
     /**
      * Present only for a completed AUDIO_VOICE_CONVERT Job.
      *
-     * @generated from protobuf field: nimi.runtime.v1.VoiceConversion voice_conversion = 22
+     * @generated from protobuf field: nimi.runtime.v1.VoiceConversion voice_conversion = 21
      */
     voiceConversion?: VoiceConversion;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ScenarioJobSubmissionOutcome submission_outcome = 23
+     * @generated from protobuf field: nimi.runtime.v1.ScenarioJobSubmissionOutcome submission_outcome = 22
      */
     submissionOutcome: ScenarioJobSubmissionOutcome;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ScenarioJobStopOutcome stop_outcome = 24
+     * @generated from protobuf field: nimi.runtime.v1.ScenarioJobStopOutcome stop_outcome = 23
      */
     stopOutcome: ScenarioJobStopOutcome;
     /**
      * Present only for a completed AUDIO_SPEAKER_EMBED Job.
      *
-     * @generated from protobuf field: nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding = 25
+     * @generated from protobuf field: nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding = 24
      */
     speakerEmbedding?: AudioSpeakerEmbedResult;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.HandLandmarksResult hand_landmarks = 26
+     * @generated from protobuf field: nimi.runtime.v1.HandLandmarksResult hand_landmarks = 25
      */
     handLandmarks?: HandLandmarksResult;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ExecutionDiagnostic diagnostic = 26
+     */
+    diagnostic?: ExecutionDiagnostic;
 }
 /**
  * Trimmed voice asset catalog projection. Provider, model, provider voice
@@ -4155,23 +3495,23 @@ export interface LocalAppVoiceAsset {
      */
     voiceAssetId: string;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceAssetStatus status = 3
+     * @generated from protobuf field: nimi.runtime.v1.VoiceAssetStatus status = 2
      */
     status: VoiceAssetStatus;
     /**
-     * @generated from protobuf field: google.protobuf.Timestamp created_at = 4
+     * @generated from protobuf field: google.protobuf.Timestamp created_at = 3
      */
     createdAt?: Timestamp;
     /**
-     * @generated from protobuf field: google.protobuf.Timestamp updated_at = 5
+     * @generated from protobuf field: google.protobuf.Timestamp updated_at = 4
      */
     updatedAt?: Timestamp;
     /**
-     * @generated from protobuf field: google.protobuf.Timestamp expires_at = 6
+     * @generated from protobuf field: google.protobuf.Timestamp expires_at = 5
      */
     expiresAt?: Timestamp;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceCreationSource creation_source = 7
+     * @generated from protobuf field: nimi.runtime.v1.VoiceCreationSource creation_source = 6
      */
     creationSource: VoiceCreationSource;
 }
@@ -4200,6 +3540,22 @@ export interface GetLocalAppScenarioJobRequest {
     clientSubmissionId: string;
 }
 /**
+ * Paired voice.create terminal success result for protected Local App callers.
+ * Never exposes a provider-owned handle; both fields are populated together.
+ *
+ * @generated from protobuf message nimi.runtime.v1.LocalAppVoiceCreateJobResult
+ */
+export interface LocalAppVoiceCreateJobResult {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.LocalAppVoiceAsset asset = 1
+     */
+    asset?: LocalAppVoiceAsset;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.VoiceReference voice_reference = 2
+     */
+    voiceReference?: VoiceReference;
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.GetLocalAppScenarioJobResponse
  */
 export interface GetLocalAppScenarioJobResponse {
@@ -4208,34 +3564,41 @@ export interface GetLocalAppScenarioJobResponse {
      */
     job?: LocalAppScenarioJob;
     /**
-     * voice.create publishes its reusable result only after the Job completes.
-     * The protected Local App surface never projects a provider-owned handle.
-     *
-     * @generated from protobuf field: nimi.runtime.v1.LocalAppVoiceAsset asset = 2
-     */
-    asset?: LocalAppVoiceAsset;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceReference voice_reference = 3
-     */
-    voiceReference?: VoiceReference;
-    /**
-     * Present only for a successfully completed VISION_LOCATE Job.
-     *
-     * @generated from protobuf field: nimi.runtime.v1.VisionLocateResult vision_locate = 4
-     */
-    visionLocate?: VisionLocateResult;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.ScenarioJobObservationIssue observation_issue = 5
+     * @generated from protobuf field: nimi.runtime.v1.ScenarioJobObservationIssue observation_issue = 2
      */
     observationIssue?: ScenarioJobObservationIssue;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.DocumentLayoutResult document_layout = 6
+     * @generated from protobuf oneof: result
      */
-    documentLayout?: DocumentLayoutResult;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.DocumentOcrResult document_ocr = 7
-     */
-    documentOcr?: DocumentOcrResult;
+    result: {
+        oneofKind: "visionLocate";
+        /**
+         * Present only for a successfully completed VISION_LOCATE Job.
+         *
+         * @generated from protobuf field: nimi.runtime.v1.VisionLocateResult vision_locate = 3
+         */
+        visionLocate: VisionLocateResult;
+    } | {
+        oneofKind: "documentLayout";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.DocumentLayoutResult document_layout = 4
+         */
+        documentLayout: DocumentLayoutResult;
+    } | {
+        oneofKind: "documentOcr";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.DocumentOcrResult document_ocr = 5
+         */
+        documentOcr: DocumentOcrResult;
+    } | {
+        oneofKind: "voiceCreate";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.LocalAppVoiceCreateJobResult voice_create = 6
+         */
+        voiceCreate: LocalAppVoiceCreateJobResult;
+    } | {
+        oneofKind: undefined;
+    };
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.CancelLocalAppScenarioJobRequest
@@ -4501,6 +3864,10 @@ export interface LocalAppTextTurnFailed {
      * @generated from protobuf field: nimi.runtime.v1.ExecutionInterruption interruption = 3
      */
     interruption?: ExecutionInterruption;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ExecutionDiagnostic diagnostic = 4
+     */
+    diagnostic?: ExecutionDiagnostic;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.StreamLocalAppTextTurnEvent
@@ -4774,13 +4141,13 @@ export interface ScenarioStreamStarted {
      * UNSPECIFIED for non-speech scenario streams. Consumers must not infer
      * native realtime from event shape or from ScenarioStreamCompleted.stream_simulated.
      *
-     * @generated from protobuf field: nimi.runtime.v1.VoiceOutputMode voice_output_mode = 4
+     * @generated from protobuf field: nimi.runtime.v1.VoiceOutputMode voice_output_mode = 3
      */
     voiceOutputMode: VoiceOutputMode;
     /**
      * Public attribution of the exact Local request admission. Empty for Cloud and External.
      *
-     * @generated from protobuf field: nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity = 5
+     * @generated from protobuf field: nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity = 4
      */
     effectiveInputIdentity?: LoadoutEffectiveInputIdentity;
 }
@@ -4807,13 +4174,13 @@ export interface ScenarioStreamDelta {
     delta: {
         oneofKind: "artifact";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.ArtifactStreamDelta artifact = 2
+         * @generated from protobuf field: nimi.runtime.v1.ArtifactStreamDelta artifact = 1
          */
         artifact: ArtifactStreamDelta;
     } | {
         oneofKind: "source";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.TextSource source = 4
+         * @generated from protobuf field: nimi.runtime.v1.TextSource source = 2
          */
         source: TextSource;
     } | {
@@ -4821,13 +4188,13 @@ export interface ScenarioStreamDelta {
         /**
          * RawChunk never carries hidden or raw chain-of-thought.
          *
-         * @generated from protobuf field: nimi.runtime.v1.RawChunk raw = 5
+         * @generated from protobuf field: nimi.runtime.v1.RawChunk raw = 3
          */
         raw: RawChunk;
     } | {
         oneofKind: "textOutputItem";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.TextOutputItemDelta text_output_item = 6
+         * @generated from protobuf field: nimi.runtime.v1.TextOutputItemDelta text_output_item = 4
          */
         textOutputItem: TextOutputItemDelta;
     } | {
@@ -4872,6 +4239,10 @@ export interface ScenarioStreamFailed {
      * @generated from protobuf field: nimi.runtime.v1.ExecutionInterruption interruption = 3
      */
     interruption?: ExecutionInterruption;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ExecutionDiagnostic diagnostic = 4
+     */
+    diagnostic?: ExecutionDiagnostic;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.StreamScenarioEvent
@@ -4899,31 +4270,31 @@ export interface StreamScenarioEvent {
     payload: {
         oneofKind: "started";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.ScenarioStreamStarted started = 10
+         * @generated from protobuf field: nimi.runtime.v1.ScenarioStreamStarted started = 5
          */
         started: ScenarioStreamStarted;
     } | {
         oneofKind: "delta";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.ScenarioStreamDelta delta = 11
+         * @generated from protobuf field: nimi.runtime.v1.ScenarioStreamDelta delta = 6
          */
         delta: ScenarioStreamDelta;
     } | {
         oneofKind: "usage";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.UsageStats usage = 14
+         * @generated from protobuf field: nimi.runtime.v1.UsageStats usage = 7
          */
         usage: UsageStats;
     } | {
         oneofKind: "completed";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.ScenarioStreamCompleted completed = 15
+         * @generated from protobuf field: nimi.runtime.v1.ScenarioStreamCompleted completed = 8
          */
         completed: ScenarioStreamCompleted;
     } | {
         oneofKind: "failed";
         /**
-         * @generated from protobuf field: nimi.runtime.v1.ScenarioStreamFailed failed = 16
+         * @generated from protobuf field: nimi.runtime.v1.ScenarioStreamFailed failed = 9
          */
         failed: ScenarioStreamFailed;
     } | {
@@ -5094,104 +4465,90 @@ export interface ScenarioJob {
      */
     ignoredExtensions: IgnoredScenarioExtension[];
     /**
-     * @generated from protobuf field: google.protobuf.Struct reason_metadata = 19
-     */
-    reasonMetadata?: Struct;
-    /**
-     * @generated from protobuf field: int32 progress_percent = 20
+     * @generated from protobuf field: int32 progress_percent = 19
      */
     progressPercent: number;
     /**
-     * @generated from protobuf field: int32 progress_current_step = 21
+     * @generated from protobuf field: int32 progress_current_step = 20
      */
     progressCurrentStep: number;
     /**
-     * @generated from protobuf field: int32 progress_total_steps = 22
+     * @generated from protobuf field: int32 progress_total_steps = 21
      */
     progressTotalSteps: number;
-    /**
-     * Runtime-owned immutable typed result state for speech transcription.
-     * It is projected independently from artifact bytes and does not imply Job
-     * persistence across Runtime restart.
-     *
-     * @generated from protobuf field: string transcription_text = 23
-     */
-    transcriptionText: string;
     /**
      * Public attribution projection of the immutable Runtime-private
      * ResolvedAssembly captured before this Job was published.
      *
-     * @generated from protobuf field: nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity = 24
+     * @generated from protobuf field: nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity = 22
      */
     effectiveInputIdentity?: LoadoutEffectiveInputIdentity;
     /**
      * Set only with reason_code AI_EXECUTION_INTERRUPTED and status FAILED.
      *
-     * @generated from protobuf field: nimi.runtime.v1.ExecutionInterruption interruption = 25
+     * @generated from protobuf field: nimi.runtime.v1.ExecutionInterruption interruption = 23
      */
     interruption?: ExecutionInterruption;
     /**
      * Immutable per-frame outcome counts captured with the completed artifact.
      *
-     * @generated from protobuf field: nimi.runtime.v1.VideoFaceSwapSummary video_face_swap_summary = 26
+     * @generated from protobuf field: nimi.runtime.v1.VideoFaceSwapSummary video_face_swap_summary = 24
      */
     videoFaceSwapSummary?: VideoFaceSwapSummary;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.SpeechTranscript transcription = 27
+     * @generated from protobuf field: nimi.runtime.v1.SpeechTranscript transcription = 25
      */
     transcription?: SpeechTranscript;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.AudioSeparation audio_separation = 28
+     * @generated from protobuf field: nimi.runtime.v1.AudioSeparation audio_separation = 26
      */
     audioSeparation?: AudioSeparation;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.TextAnnotationResult text_annotation = 29
+     * @generated from protobuf field: nimi.runtime.v1.TextAnnotationResult text_annotation = 27
      */
     textAnnotation?: TextAnnotationResult;
     /**
-     * @generated from protobuf field: google.protobuf.Timestamp recovery_expires_at = 30
+     * @generated from protobuf field: google.protobuf.Timestamp recovery_expires_at = 28
      */
     recoveryExpiresAt?: Timestamp;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicGeneration music_generation = 31
+     * @generated from protobuf field: nimi.runtime.v1.MusicGeneration music_generation = 29
      */
     musicGeneration?: MusicGeneration;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.MusicTranscription music_transcription = 32
+     * @generated from protobuf field: nimi.runtime.v1.MusicTranscription music_transcription = 30
      */
     musicTranscription?: MusicTranscription;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceConversion voice_conversion = 33
+     * @generated from protobuf field: nimi.runtime.v1.VoiceConversion voice_conversion = 31
      */
     voiceConversion?: VoiceConversion;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.ScenarioJobSubmissionOutcome submission_outcome = 34
+     * @generated from protobuf field: nimi.runtime.v1.ScenarioJobSubmissionOutcome submission_outcome = 32
      */
     submissionOutcome: ScenarioJobSubmissionOutcome;
     /**
      * Present only for CANCELED, whether local Cancel or confirmed provider cancellation.
      *
-     * @generated from protobuf field: nimi.runtime.v1.ScenarioJobStopOutcome stop_outcome = 35
+     * @generated from protobuf field: nimi.runtime.v1.ScenarioJobStopOutcome stop_outcome = 33
      */
     stopOutcome: ScenarioJobStopOutcome;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding = 36
+     * @generated from protobuf field: nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding = 34
      */
     speakerEmbedding?: AudioSpeakerEmbedResult;
     /**
-     * Persisted terminal state. Public Get projects the page result separately.
-     *
-     * @generated from protobuf field: nimi.runtime.v1.DocumentLayoutResult document_layout = 37
-     */
-    documentLayout?: DocumentLayoutResult;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.DocumentOcrResult document_ocr = 38
-     */
-    documentOcr?: DocumentOcrResult;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.HandLandmarksResult hand_landmarks = 39
+     * @generated from protobuf field: nimi.runtime.v1.HandLandmarksResult hand_landmarks = 35
      */
     handLandmarks?: HandLandmarksResult;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.ExecutionDiagnostic diagnostic = 36
+     */
+    diagnostic?: ExecutionDiagnostic;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.InputCleanupDisposition input_cleanup = 37
+     */
+    inputCleanup?: InputCleanupDisposition;
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SubmitScenarioJobRequest
@@ -5251,6 +4608,22 @@ export interface GetScenarioJobRequest {
     jobId: string;
 }
 /**
+ * Paired voice.create terminal success result; absent before completion and
+ * for every failed, canceled, timed-out, or non-voice Job.
+ *
+ * @generated from protobuf message nimi.runtime.v1.VoiceCreateJobResult
+ */
+export interface VoiceCreateJobResult {
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.VoiceAsset asset = 1
+     */
+    asset?: VoiceAsset;
+    /**
+     * @generated from protobuf field: nimi.runtime.v1.VoiceReference voice_reference = 2
+     */
+    voiceReference?: VoiceReference;
+}
+/**
  * @generated from protobuf message nimi.runtime.v1.GetScenarioJobResponse
  */
 export interface GetScenarioJobResponse {
@@ -5259,34 +4632,41 @@ export interface GetScenarioJobResponse {
      */
     job?: ScenarioJob;
     /**
-     * voice.create terminal success result. Both fields remain absent before
-     * completion and for every failed, canceled, timed-out, or non-voice Job.
-     *
-     * @generated from protobuf field: nimi.runtime.v1.VoiceAsset asset = 2
-     */
-    asset?: VoiceAsset;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.VoiceReference voice_reference = 3
-     */
-    voiceReference?: VoiceReference;
-    /**
-     * Get-only terminal result; absent from Submit and Job event snapshots.
-     *
-     * @generated from protobuf field: nimi.runtime.v1.VisionLocateResult vision_locate = 4
-     */
-    visionLocate?: VisionLocateResult;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.ScenarioJobObservationIssue observation_issue = 5
+     * @generated from protobuf field: nimi.runtime.v1.ScenarioJobObservationIssue observation_issue = 2
      */
     observationIssue?: ScenarioJobObservationIssue;
     /**
-     * @generated from protobuf field: nimi.runtime.v1.DocumentLayoutResult document_layout = 6
+     * @generated from protobuf oneof: result
      */
-    documentLayout?: DocumentLayoutResult;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.DocumentOcrResult document_ocr = 7
-     */
-    documentOcr?: DocumentOcrResult;
+    result: {
+        oneofKind: "visionLocate";
+        /**
+         * Get-only terminal result; absent from Submit and Job event snapshots.
+         *
+         * @generated from protobuf field: nimi.runtime.v1.VisionLocateResult vision_locate = 3
+         */
+        visionLocate: VisionLocateResult;
+    } | {
+        oneofKind: "documentLayout";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.DocumentLayoutResult document_layout = 4
+         */
+        documentLayout: DocumentLayoutResult;
+    } | {
+        oneofKind: "documentOcr";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.DocumentOcrResult document_ocr = 5
+         */
+        documentOcr: DocumentOcrResult;
+    } | {
+        oneofKind: "voiceCreate";
+        /**
+         * @generated from protobuf field: nimi.runtime.v1.VoiceCreateJobResult voice_create = 6
+         */
+        voiceCreate: VoiceCreateJobResult;
+    } | {
+        oneofKind: undefined;
+    };
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.CancelScenarioJobRequest
@@ -5410,75 +4790,6 @@ export interface ListScenarioProfilesResponse {
     profiles: ScenarioProfile[];
 }
 /**
- * @generated from protobuf message nimi.runtime.v1.VideoContentImageURL
- */
-export interface VideoContentImageURL {
-    /**
-     * @generated from protobuf field: string url = 1
-     */
-    url: string;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.VideoContentVideoURL
- */
-export interface VideoContentVideoURL {
-    /**
-     * @generated from protobuf field: string url = 1
-     */
-    url: string;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.VideoContentAudioURL
- */
-export interface VideoContentAudioURL {
-    /**
-     * @generated from protobuf field: string url = 1
-     */
-    url: string;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.VideoContentArtifactRef
- */
-export interface VideoContentArtifactRef {
-    /**
-     * @generated from protobuf field: string artifact_id = 1
-     */
-    artifactId: string;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.VideoContentItem
- */
-export interface VideoContentItem {
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.VideoContentType type = 1
-     */
-    type: VideoContentType;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.VideoContentRole role = 2
-     */
-    role: VideoContentRole;
-    /**
-     * @generated from protobuf field: string text = 3
-     */
-    text: string;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.VideoContentImageURL image_url = 4
-     */
-    imageUrl?: VideoContentImageURL;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.VideoContentVideoURL video_url = 5
-     */
-    videoUrl?: VideoContentVideoURL;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.VideoContentAudioURL audio_url = 6
-     */
-    audioUrl?: VideoContentAudioURL;
-    /**
-     * @generated from protobuf field: nimi.runtime.v1.VideoContentArtifactRef artifact_ref = 7
-     */
-    artifactRef?: VideoContentArtifactRef;
-}
-/**
  * @generated from protobuf message nimi.runtime.v1.VideoGenerationOptions
  */
 export interface VideoGenerationOptions {
@@ -5491,9 +4802,9 @@ export interface VideoGenerationOptions {
      */
     ratio: string;
     /**
-     * @generated from protobuf field: optional int32 duration_sec = 3
+     * @generated from protobuf field: optional int32 duration_seconds = 3
      */
-    durationSec?: number;
+    durationSeconds?: number;
     /**
      * @generated from protobuf field: optional int32 frames = 4
      */
@@ -5527,9 +4838,9 @@ export interface VideoGenerationOptions {
      */
     serviceTier: string;
     /**
-     * @generated from protobuf field: int32 execution_expires_after_sec = 12
+     * @generated from protobuf field: int32 execution_expires_after_seconds = 12
      */
-    executionExpiresAfterSec: number;
+    executionExpiresAfterSeconds: number;
     /**
      * @generated from protobuf field: optional bool return_last_frame = 13
      */
@@ -5559,44 +4870,6 @@ export interface VoiceRenderHints {
      * @generated from protobuf field: float speed = 5
      */
     speed: number;
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.AudioChunks
- */
-export interface AudioChunks {
-    /**
-     * @generated from protobuf field: repeated bytes chunks = 1
-     */
-    chunks: Uint8Array[];
-}
-/**
- * @generated from protobuf message nimi.runtime.v1.SpeechTranscriptionAudioSource
- */
-export interface SpeechTranscriptionAudioSource {
-    /**
-     * @generated from protobuf oneof: source
-     */
-    source: {
-        oneofKind: "audioBytes";
-        /**
-         * @generated from protobuf field: bytes audio_bytes = 1
-         */
-        audioBytes: Uint8Array;
-    } | {
-        oneofKind: "audioUri";
-        /**
-         * @generated from protobuf field: string audio_uri = 2
-         */
-        audioUri: string;
-    } | {
-        oneofKind: "audioChunks";
-        /**
-         * @generated from protobuf field: nimi.runtime.v1.AudioChunks audio_chunks = 3
-         */
-        audioChunks: AudioChunks;
-    } | {
-        oneofKind: undefined;
-    };
 }
 /**
  * @generated from protobuf message nimi.runtime.v1.SpeechAlignmentToken
@@ -5699,55 +4972,6 @@ export interface UploadArtifactResponse {
     traceId: string;
 }
 /**
- * @generated from protobuf enum nimi.runtime.v1.Modal
- */
-export enum Modal {
-    /**
-     * @generated from protobuf enum value: MODAL_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: MODAL_TEXT = 1;
-     */
-    TEXT = 1,
-    /**
-     * @generated from protobuf enum value: MODAL_IMAGE = 2;
-     */
-    IMAGE = 2,
-    /**
-     * @generated from protobuf enum value: MODAL_VIDEO = 3;
-     */
-    VIDEO = 3,
-    /**
-     * @generated from protobuf enum value: MODAL_TTS = 4;
-     */
-    TTS = 4,
-    /**
-     * @generated from protobuf enum value: MODAL_STT = 5;
-     */
-    STT = 5,
-    /**
-     * @generated from protobuf enum value: MODAL_EMBEDDING = 6;
-     */
-    EMBEDDING = 6,
-    /**
-     * @generated from protobuf enum value: MODAL_MUSIC = 7;
-     */
-    MUSIC = 7,
-    /**
-     * @generated from protobuf enum value: MODAL_WORLD = 8;
-     */
-    WORLD = 8,
-    /**
-     * @generated from protobuf enum value: MODAL_VISION = 9;
-     */
-    VISION = 9,
-    /**
-     * @generated from protobuf enum value: MODAL_SOUND_EFFECT = 10;
-     */
-    SOUND_EFFECT = 10
-}
-/**
  * @generated from protobuf enum nimi.runtime.v1.ScenarioType
  */
 export enum ScenarioType {
@@ -5780,85 +5004,85 @@ export enum ScenarioType {
      */
     SPEECH_TRANSCRIBE = 6,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_MUSIC_GENERATE = 9;
+     * @generated from protobuf enum value: SCENARIO_TYPE_MUSIC_GENERATE = 7;
      */
-    MUSIC_GENERATE = 9,
+    MUSIC_GENERATE = 7,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_WORLD_GENERATE = 10;
+     * @generated from protobuf enum value: SCENARIO_TYPE_WORLD_GENERATE = 8;
      */
-    WORLD_GENERATE = 10,
+    WORLD_GENERATE = 8,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_VOICE_CREATE = 11;
+     * @generated from protobuf enum value: SCENARIO_TYPE_VOICE_CREATE = 9;
      */
-    VOICE_CREATE = 11,
+    VOICE_CREATE = 9,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_VISION_LOCATE = 12;
+     * @generated from protobuf enum value: SCENARIO_TYPE_VISION_LOCATE = 10;
      */
-    VISION_LOCATE = 12,
+    VISION_LOCATE = 10,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_IMAGE_FACE_SWAP = 13;
+     * @generated from protobuf enum value: SCENARIO_TYPE_IMAGE_FACE_SWAP = 11;
      */
-    IMAGE_FACE_SWAP = 13,
+    IMAGE_FACE_SWAP = 11,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_VIDEO_FACE_SWAP = 14;
+     * @generated from protobuf enum value: SCENARIO_TYPE_VIDEO_FACE_SWAP = 12;
      */
-    VIDEO_FACE_SWAP = 14,
+    VIDEO_FACE_SWAP = 12,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_AUDIO_SEPARATE = 15;
+     * @generated from protobuf enum value: SCENARIO_TYPE_AUDIO_SEPARATE = 13;
      */
-    AUDIO_SEPARATE = 15,
+    AUDIO_SEPARATE = 13,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_TEXT_ANNOTATE = 16;
+     * @generated from protobuf enum value: SCENARIO_TYPE_TEXT_ANNOTATE = 14;
      */
-    TEXT_ANNOTATE = 16,
+    TEXT_ANNOTATE = 14,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_MUSIC_TRANSCRIBE = 17;
+     * @generated from protobuf enum value: SCENARIO_TYPE_MUSIC_TRANSCRIBE = 15;
      */
-    MUSIC_TRANSCRIBE = 17,
+    MUSIC_TRANSCRIBE = 15,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_AUDIO_VOICE_CONVERT = 18;
+     * @generated from protobuf enum value: SCENARIO_TYPE_AUDIO_VOICE_CONVERT = 16;
      */
-    AUDIO_VOICE_CONVERT = 18,
+    AUDIO_VOICE_CONVERT = 16,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_TEXT_DECIDE = 19;
+     * @generated from protobuf enum value: SCENARIO_TYPE_TEXT_DECIDE = 17;
      */
-    TEXT_DECIDE = 19,
+    TEXT_DECIDE = 17,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_AUDIO_SPEAKER_EMBED = 20;
+     * @generated from protobuf enum value: SCENARIO_TYPE_AUDIO_SPEAKER_EMBED = 18;
      */
-    AUDIO_SPEAKER_EMBED = 20,
+    AUDIO_SPEAKER_EMBED = 18,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_IMAGE_UPSCALE = 21;
+     * @generated from protobuf enum value: SCENARIO_TYPE_IMAGE_UPSCALE = 19;
      */
-    IMAGE_UPSCALE = 21,
+    IMAGE_UPSCALE = 19,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_VIDEO_UPSCALE = 22;
+     * @generated from protobuf enum value: SCENARIO_TYPE_VIDEO_UPSCALE = 20;
      */
-    VIDEO_UPSCALE = 22,
+    VIDEO_UPSCALE = 20,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_TEXT_RERANK = 23;
+     * @generated from protobuf enum value: SCENARIO_TYPE_TEXT_RERANK = 21;
      */
-    TEXT_RERANK = 23,
+    TEXT_RERANK = 21,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_SOUND_EFFECT_GENERATE = 24;
+     * @generated from protobuf enum value: SCENARIO_TYPE_SOUND_EFFECT_GENERATE = 22;
      */
-    SOUND_EFFECT_GENERATE = 24,
+    SOUND_EFFECT_GENERATE = 22,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_DOCUMENT_LAYOUT = 25;
+     * @generated from protobuf enum value: SCENARIO_TYPE_DOCUMENT_LAYOUT = 23;
      */
-    DOCUMENT_LAYOUT = 25,
+    DOCUMENT_LAYOUT = 23,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_DOCUMENT_OCR = 26;
+     * @generated from protobuf enum value: SCENARIO_TYPE_DOCUMENT_OCR = 24;
      */
-    DOCUMENT_OCR = 26,
+    DOCUMENT_OCR = 24,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_VISION_HAND_LANDMARKS = 27;
+     * @generated from protobuf enum value: SCENARIO_TYPE_VISION_HAND_LANDMARKS = 25;
      */
-    VISION_HAND_LANDMARKS = 27,
+    VISION_HAND_LANDMARKS = 25,
     /**
-     * @generated from protobuf enum value: SCENARIO_TYPE_IMAGE_NORMAL_MAP = 28;
+     * @generated from protobuf enum value: SCENARIO_TYPE_IMAGE_NORMAL_MAP = 26;
      */
-    IMAGE_NORMAL_MAP = 28
+    IMAGE_NORMAL_MAP = 26
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.ExecutionMode
@@ -6058,17 +5282,17 @@ export enum StreamEventType {
      */
     STREAM_EVENT_DELTA = 2,
     /**
-     * @generated from protobuf enum value: STREAM_EVENT_USAGE = 5;
+     * @generated from protobuf enum value: STREAM_EVENT_USAGE = 3;
      */
-    STREAM_EVENT_USAGE = 5,
+    STREAM_EVENT_USAGE = 3,
     /**
-     * @generated from protobuf enum value: STREAM_EVENT_COMPLETED = 6;
+     * @generated from protobuf enum value: STREAM_EVENT_COMPLETED = 4;
      */
-    STREAM_EVENT_COMPLETED = 6,
+    STREAM_EVENT_COMPLETED = 4,
     /**
-     * @generated from protobuf enum value: STREAM_EVENT_FAILED = 7;
+     * @generated from protobuf enum value: STREAM_EVENT_FAILED = 5;
      */
-    STREAM_EVENT_FAILED = 7
+    STREAM_EVENT_FAILED = 5
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.VideoMode
@@ -6094,68 +5318,6 @@ export enum VideoMode {
      * @generated from protobuf enum value: VIDEO_MODE_I2V_REFERENCE = 4;
      */
     I2V_REFERENCE = 4
-}
-/**
- * @generated from protobuf enum nimi.runtime.v1.VideoContentType
- */
-export enum VideoContentType {
-    /**
-     * @generated from protobuf enum value: VIDEO_CONTENT_TYPE_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: VIDEO_CONTENT_TYPE_TEXT = 1;
-     */
-    TEXT = 1,
-    /**
-     * @generated from protobuf enum value: VIDEO_CONTENT_TYPE_IMAGE_URL = 2;
-     */
-    IMAGE_URL = 2,
-    /**
-     * @generated from protobuf enum value: VIDEO_CONTENT_TYPE_VIDEO_URL = 3;
-     */
-    VIDEO_URL = 3,
-    /**
-     * @generated from protobuf enum value: VIDEO_CONTENT_TYPE_AUDIO_URL = 4;
-     */
-    AUDIO_URL = 4,
-    /**
-     * @generated from protobuf enum value: VIDEO_CONTENT_TYPE_ARTIFACT_REF = 5;
-     */
-    ARTIFACT_REF = 5
-}
-/**
- * @generated from protobuf enum nimi.runtime.v1.VideoContentRole
- */
-export enum VideoContentRole {
-    /**
-     * @generated from protobuf enum value: VIDEO_CONTENT_ROLE_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: VIDEO_CONTENT_ROLE_PROMPT = 1;
-     */
-    PROMPT = 1,
-    /**
-     * @generated from protobuf enum value: VIDEO_CONTENT_ROLE_FIRST_FRAME = 2;
-     */
-    FIRST_FRAME = 2,
-    /**
-     * @generated from protobuf enum value: VIDEO_CONTENT_ROLE_LAST_FRAME = 3;
-     */
-    LAST_FRAME = 3,
-    /**
-     * @generated from protobuf enum value: VIDEO_CONTENT_ROLE_REFERENCE_IMAGE = 4;
-     */
-    REFERENCE_IMAGE = 4,
-    /**
-     * @generated from protobuf enum value: VIDEO_CONTENT_ROLE_REFERENCE_VIDEO = 5;
-     */
-    REFERENCE_VIDEO = 5,
-    /**
-     * @generated from protobuf enum value: VIDEO_CONTENT_ROLE_REFERENCE_AUDIO = 6;
-     */
-    REFERENCE_AUDIO = 6
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.SpeechTimingMode
@@ -6222,13 +5384,7 @@ export enum ChatContentPartType {
     /**
      * @generated from protobuf enum value: CHAT_CONTENT_PART_TYPE_ARTIFACT_REF = 5;
      */
-    ARTIFACT_REF = 5,
-    /**
-     * Internal driver materialization of an authorized PDF artifact.
-     *
-     * @generated from protobuf enum value: CHAT_CONTENT_PART_TYPE_PDF_DOCUMENT = 6;
-     */
-    PDF_DOCUMENT = 6
+    ARTIFACT_REF = 5
 }
 /**
  * Requested structured-output shape for a text scenario.
@@ -6288,129 +5444,6 @@ export enum TextEmbedPurpose {
     RETRIEVAL_QUERY = 2
 }
 /**
- * @generated from protobuf enum nimi.runtime.v1.ImageControlType
- */
-export enum ImageControlType {
-    /**
-     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_OPENPOSE = 1;
-     */
-    OPENPOSE = 1,
-    /**
-     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_DEPTH = 2;
-     */
-    DEPTH = 2,
-    /**
-     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_SCRIBBLE = 3;
-     */
-    SCRIBBLE = 3,
-    /**
-     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_CANNY = 4;
-     */
-    CANNY = 4,
-    /**
-     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_NORMAL = 5;
-     */
-    NORMAL = 5,
-    /**
-     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_SEGMENT = 6;
-     */
-    SEGMENT = 6,
-    /**
-     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_TILE = 7;
-     */
-    TILE = 7,
-    /**
-     * @generated from protobuf enum value: IMAGE_CONTROL_TYPE_REPAINT = 8;
-     */
-    REPAINT = 8
-}
-/**
- * @generated from protobuf enum nimi.runtime.v1.MusicScoreFormat
- */
-export enum MusicScoreFormat {
-    /**
-     * @generated from protobuf enum value: MUSIC_SCORE_FORMAT_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: MUSIC_SCORE_FORMAT_ABC = 1;
-     */
-    ABC = 1,
-    /**
-     * @generated from protobuf enum value: MUSIC_SCORE_FORMAT_MIDI = 2;
-     */
-    MIDI = 2
-}
-/**
- * @generated from protobuf enum nimi.runtime.v1.MusicScoreConditioning
- */
-export enum MusicScoreConditioning {
-    /**
-     * @generated from protobuf enum value: MUSIC_SCORE_CONDITIONING_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: MUSIC_SCORE_CONDITIONING_MELODY_ONLY = 1;
-     */
-    MELODY_ONLY = 1,
-    /**
-     * @generated from protobuf enum value: MUSIC_SCORE_CONDITIONING_MELODY_AND_HARMONY = 2;
-     */
-    MELODY_AND_HARMONY = 2
-}
-/**
- * @generated from protobuf enum nimi.runtime.v1.MusicTranscriptionFormat
- */
-export enum MusicTranscriptionFormat {
-    /**
-     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_FORMAT_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_FORMAT_ABC = 1;
-     */
-    ABC = 1,
-    /**
-     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_FORMAT_MIDI = 2;
-     */
-    MIDI = 2,
-    /**
-     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_FORMAT_TIMELINE = 3;
-     */
-    TIMELINE = 3
-}
-/**
- * @generated from protobuf enum nimi.runtime.v1.MusicTranscriptionPart
- */
-export enum MusicTranscriptionPart {
-    /**
-     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_PART_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_PART_VOCAL_MELODY = 1;
-     */
-    VOCAL_MELODY = 1,
-    /**
-     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_PART_LEAD_SHEET = 2;
-     */
-    LEAD_SHEET = 2,
-    /**
-     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_PART_FULL_ARRANGEMENT = 3;
-     */
-    FULL_ARRANGEMENT = 3,
-    /**
-     * Estimated polyphonic notes without instrument or vocal-role claims.
-     *
-     * @generated from protobuf enum value: MUSIC_TRANSCRIPTION_PART_NOTE_EVENTS = 4;
-     */
-    NOTE_EVENTS = 4
-}
-/**
  * @generated from protobuf enum nimi.runtime.v1.AudioInstrumentPartKind
  */
 export enum AudioInstrumentPartKind {
@@ -6460,25 +5493,6 @@ export enum VoiceConversionLengthRelation {
      * @generated from protobuf enum value: VOICE_CONVERSION_LENGTH_RELATION_MODEL_FRAME_ROUNDING = 2;
      */
     MODEL_FRAME_ROUNDING = 2
-}
-/**
- * Explicit user intent; 2:1 dimensions alone do not establish a 360 panorama.
- *
- * @generated from protobuf enum nimi.runtime.v1.WorldImageProjection
- */
-export enum WorldImageProjection {
-    /**
-     * @generated from protobuf enum value: WORLD_IMAGE_PROJECTION_UNSPECIFIED = 0;
-     */
-    UNSPECIFIED = 0,
-    /**
-     * @generated from protobuf enum value: WORLD_IMAGE_PROJECTION_ORDINARY = 1;
-     */
-    ORDINARY = 1,
-    /**
-     * @generated from protobuf enum value: WORLD_IMAGE_PROJECTION_EQUIRECTANGULAR_360 = 2;
-     */
-    EQUIRECTANGULAR_360 = 2
 }
 /**
  * @generated from protobuf enum nimi.runtime.v1.VisionLocateGeometry
@@ -6905,7 +5919,7 @@ class ChatMessage$Type extends MessageType<ChatMessage> {
             { no: 2, name: "content", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "parts", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => ChatContentPart },
-            { no: 9, name: "turn_items", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => TextTurnItem }
+            { no: 5, name: "turn_items", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => TextTurnItem }
         ]);
     }
     create(value?: PartialMessage<ChatMessage>): ChatMessage {
@@ -6936,7 +5950,7 @@ class ChatMessage$Type extends MessageType<ChatMessage> {
                 case /* repeated nimi.runtime.v1.ChatContentPart parts */ 4:
                     message.parts.push(ChatContentPart.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* repeated nimi.runtime.v1.TextTurnItem turn_items */ 9:
+                case /* repeated nimi.runtime.v1.TextTurnItem turn_items */ 5:
                     message.turnItems.push(TextTurnItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
@@ -6963,9 +5977,9 @@ class ChatMessage$Type extends MessageType<ChatMessage> {
         /* repeated nimi.runtime.v1.ChatContentPart parts = 4; */
         for (let i = 0; i < message.parts.length; i++)
             ChatContentPart.internalBinaryWrite(message.parts[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.TextTurnItem turn_items = 9; */
+        /* repeated nimi.runtime.v1.TextTurnItem turn_items = 5; */
         for (let i = 0; i < message.turnItems.length; i++)
-            TextTurnItem.internalBinaryWrite(message.turnItems[i], writer.tag(9, WireType.LengthDelimited).fork(), options).join();
+            TextTurnItem.internalBinaryWrite(message.turnItems[i], writer.tag(5, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -7036,15 +6050,13 @@ class ChatContentArtifactRef$Type extends MessageType<ChatContentArtifactRef> {
     constructor() {
         super("nimi.runtime.v1.ChatContentArtifactRef", [
             { no: 1, name: "artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "local_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "mime_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 2, name: "mime_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 3, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ChatContentArtifactRef>): ChatContentArtifactRef {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.artifactId = "";
-        message.localArtifactId = "";
         message.mimeType = "";
         message.displayName = "";
         if (value !== undefined)
@@ -7059,13 +6071,10 @@ class ChatContentArtifactRef$Type extends MessageType<ChatContentArtifactRef> {
                 case /* string artifact_id */ 1:
                     message.artifactId = reader.string();
                     break;
-                case /* string local_artifact_id */ 2:
-                    message.localArtifactId = reader.string();
-                    break;
-                case /* string mime_type */ 3:
+                case /* string mime_type */ 2:
                     message.mimeType = reader.string();
                     break;
-                case /* string display_name */ 4:
+                case /* string display_name */ 3:
                     message.displayName = reader.string();
                     break;
                 default:
@@ -7083,15 +6092,12 @@ class ChatContentArtifactRef$Type extends MessageType<ChatContentArtifactRef> {
         /* string artifact_id = 1; */
         if (message.artifactId !== "")
             writer.tag(1, WireType.LengthDelimited).string(message.artifactId);
-        /* string local_artifact_id = 2; */
-        if (message.localArtifactId !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.localArtifactId);
-        /* string mime_type = 3; */
+        /* string mime_type = 2; */
         if (message.mimeType !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.mimeType);
-        /* string display_name = 4; */
+            writer.tag(2, WireType.LengthDelimited).string(message.mimeType);
+        /* string display_name = 3; */
         if (message.displayName !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.displayName);
+            writer.tag(3, WireType.LengthDelimited).string(message.displayName);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -7111,8 +6117,7 @@ class ChatContentPart$Type extends MessageType<ChatContentPart> {
             { no: 3, name: "image_url", kind: "message", oneof: "content", T: () => ChatContentImageURL },
             { no: 4, name: "video_url", kind: "scalar", oneof: "content", T: 9 /*ScalarType.STRING*/ },
             { no: 5, name: "audio_url", kind: "scalar", oneof: "content", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "artifact_ref", kind: "message", oneof: "content", T: () => ChatContentArtifactRef },
-            { no: 7, name: "pdf_document", kind: "scalar", oneof: "content", T: 12 /*ScalarType.BYTES*/ }
+            { no: 6, name: "artifact_ref", kind: "message", oneof: "content", T: () => ChatContentArtifactRef }
         ]);
     }
     create(value?: PartialMessage<ChatContentPart>): ChatContentPart {
@@ -7161,12 +6166,6 @@ class ChatContentPart$Type extends MessageType<ChatContentPart> {
                         artifactRef: ChatContentArtifactRef.internalBinaryRead(reader, reader.uint32(), options, (message.content as any).artifactRef)
                     };
                     break;
-                case /* bytes pdf_document */ 7:
-                    message.content = {
-                        oneofKind: "pdfDocument",
-                        pdfDocument: reader.bytes()
-                    };
-                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -7197,9 +6196,6 @@ class ChatContentPart$Type extends MessageType<ChatContentPart> {
         /* nimi.runtime.v1.ChatContentArtifactRef artifact_ref = 6; */
         if (message.content.oneofKind === "artifactRef")
             ChatContentArtifactRef.internalBinaryWrite(message.content.artifactRef, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* bytes pdf_document = 7; */
-        if (message.content.oneofKind === "pdfDocument")
-            writer.tag(7, WireType.LengthDelimited).bytes(message.content.pdfDocument);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -7387,8 +6383,8 @@ class ToolCall$Type extends MessageType<ToolCall> {
             { no: 1, name: "id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "arguments_json", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "dynamic", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 6, name: "provider_metadata", kind: "message", T: () => Struct }
+            { no: 4, name: "dynamic", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 5, name: "provider_metadata", kind: "message", T: () => Struct }
         ]);
     }
     create(value?: PartialMessage<ToolCall>): ToolCall {
@@ -7415,10 +6411,10 @@ class ToolCall$Type extends MessageType<ToolCall> {
                 case /* string arguments_json */ 3:
                     message.argumentsJson = reader.string();
                     break;
-                case /* bool dynamic */ 5:
+                case /* bool dynamic */ 4:
                     message.dynamic = reader.bool();
                     break;
-                case /* google.protobuf.Struct provider_metadata */ 6:
+                case /* google.protobuf.Struct provider_metadata */ 5:
                     message.providerMetadata = Struct.internalBinaryRead(reader, reader.uint32(), options, message.providerMetadata);
                     break;
                 default:
@@ -7442,12 +6438,12 @@ class ToolCall$Type extends MessageType<ToolCall> {
         /* string arguments_json = 3; */
         if (message.argumentsJson !== "")
             writer.tag(3, WireType.LengthDelimited).string(message.argumentsJson);
-        /* bool dynamic = 5; */
+        /* bool dynamic = 4; */
         if (message.dynamic !== false)
-            writer.tag(5, WireType.Varint).bool(message.dynamic);
-        /* google.protobuf.Struct provider_metadata = 6; */
+            writer.tag(4, WireType.Varint).bool(message.dynamic);
+        /* google.protobuf.Struct provider_metadata = 5; */
         if (message.providerMetadata)
-            Struct.internalBinaryWrite(message.providerMetadata, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+            Struct.internalBinaryWrite(message.providerMetadata, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -7715,7 +6711,7 @@ class TextOutputItem$Type extends MessageType<TextOutputItem> {
             { no: 1, name: "text", kind: "message", oneof: "item", T: () => TextOutputText },
             { no: 2, name: "reasoning_summary", kind: "message", oneof: "item", T: () => ReasoningSummary },
             { no: 3, name: "tool_call", kind: "message", oneof: "item", T: () => ToolCall },
-            { no: 6, name: "reasoning_continuity", kind: "message", oneof: "item", T: () => ReasoningContinuityCarrier }
+            { no: 4, name: "reasoning_continuity", kind: "message", oneof: "item", T: () => ReasoningContinuityCarrier }
         ]);
     }
     create(value?: PartialMessage<TextOutputItem>): TextOutputItem {
@@ -7748,7 +6744,7 @@ class TextOutputItem$Type extends MessageType<TextOutputItem> {
                         toolCall: ToolCall.internalBinaryRead(reader, reader.uint32(), options, (message.item as any).toolCall)
                     };
                     break;
-                case /* nimi.runtime.v1.ReasoningContinuityCarrier reasoning_continuity */ 6:
+                case /* nimi.runtime.v1.ReasoningContinuityCarrier reasoning_continuity */ 4:
                     message.item = {
                         oneofKind: "reasoningContinuity",
                         reasoningContinuity: ReasoningContinuityCarrier.internalBinaryRead(reader, reader.uint32(), options, (message.item as any).reasoningContinuity)
@@ -7775,9 +6771,9 @@ class TextOutputItem$Type extends MessageType<TextOutputItem> {
         /* nimi.runtime.v1.ToolCall tool_call = 3; */
         if (message.item.oneofKind === "toolCall")
             ToolCall.internalBinaryWrite(message.item.toolCall, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ReasoningContinuityCarrier reasoning_continuity = 6; */
+        /* nimi.runtime.v1.ReasoningContinuityCarrier reasoning_continuity = 4; */
         if (message.item.oneofKind === "reasoningContinuity")
-            ReasoningContinuityCarrier.internalBinaryWrite(message.item.reasoningContinuity, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+            ReasoningContinuityCarrier.internalBinaryWrite(message.item.reasoningContinuity, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -7950,8 +6946,8 @@ class TextOutputItemDelta$Type extends MessageType<TextOutputItemDelta> {
             { no: 2, name: "text", kind: "message", oneof: "delta", T: () => TextOutputTextDelta },
             { no: 3, name: "reasoning_summary", kind: "message", oneof: "delta", T: () => ReasoningSummaryDelta },
             { no: 4, name: "tool_call", kind: "message", oneof: "delta", T: () => ToolCall },
-            { no: 7, name: "reasoning_continuity", kind: "message", oneof: "delta", T: () => ReasoningContinuityCarrier },
-            { no: 8, name: "item_completed", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 5, name: "reasoning_continuity", kind: "message", oneof: "delta", T: () => ReasoningContinuityCarrier },
+            { no: 6, name: "item_completed", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
     create(value?: PartialMessage<TextOutputItemDelta>): TextOutputItemDelta {
@@ -7989,13 +6985,13 @@ class TextOutputItemDelta$Type extends MessageType<TextOutputItemDelta> {
                         toolCall: ToolCall.internalBinaryRead(reader, reader.uint32(), options, (message.delta as any).toolCall)
                     };
                     break;
-                case /* nimi.runtime.v1.ReasoningContinuityCarrier reasoning_continuity */ 7:
+                case /* nimi.runtime.v1.ReasoningContinuityCarrier reasoning_continuity */ 5:
                     message.delta = {
                         oneofKind: "reasoningContinuity",
                         reasoningContinuity: ReasoningContinuityCarrier.internalBinaryRead(reader, reader.uint32(), options, (message.delta as any).reasoningContinuity)
                     };
                     break;
-                case /* bool item_completed */ 8:
+                case /* bool item_completed */ 6:
                     message.itemCompleted = reader.bool();
                     break;
                 default:
@@ -8022,12 +7018,12 @@ class TextOutputItemDelta$Type extends MessageType<TextOutputItemDelta> {
         /* nimi.runtime.v1.ToolCall tool_call = 4; */
         if (message.delta.oneofKind === "toolCall")
             ToolCall.internalBinaryWrite(message.delta.toolCall, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ReasoningContinuityCarrier reasoning_continuity = 7; */
+        /* nimi.runtime.v1.ReasoningContinuityCarrier reasoning_continuity = 5; */
         if (message.delta.oneofKind === "reasoningContinuity")
-            ReasoningContinuityCarrier.internalBinaryWrite(message.delta.reasoningContinuity, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
-        /* bool item_completed = 8; */
+            ReasoningContinuityCarrier.internalBinaryWrite(message.delta.reasoningContinuity, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* bool item_completed = 6; */
         if (message.itemCompleted !== false)
-            writer.tag(8, WireType.Varint).bool(message.itemCompleted);
+            writer.tag(6, WireType.Varint).bool(message.itemCompleted);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -8184,7 +7180,7 @@ class ScenarioRequestHead$Type extends MessageType<ScenarioRequestHead> {
         super("nimi.runtime.v1.ScenarioRequestHead", [
             { no: 1, name: "app_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "subject_user_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "timeout_ms", kind: "scalar", T: 5 /*ScalarType.INT32*/ }
+            { no: 3, name: "timeout_ms", kind: "scalar", T: 5 /*ScalarType.INT32*/ }
         ]);
     }
     create(value?: PartialMessage<ScenarioRequestHead>): ScenarioRequestHead {
@@ -8207,7 +7203,7 @@ class ScenarioRequestHead$Type extends MessageType<ScenarioRequestHead> {
                 case /* string subject_user_id */ 2:
                     message.subjectUserId = reader.string();
                     break;
-                case /* int32 timeout_ms */ 6:
+                case /* int32 timeout_ms */ 3:
                     message.timeoutMs = reader.int32();
                     break;
                 default:
@@ -8228,9 +7224,9 @@ class ScenarioRequestHead$Type extends MessageType<ScenarioRequestHead> {
         /* string subject_user_id = 2; */
         if (message.subjectUserId !== "")
             writer.tag(2, WireType.LengthDelimited).string(message.subjectUserId);
-        /* int32 timeout_ms = 6; */
+        /* int32 timeout_ms = 3; */
         if (message.timeoutMs !== 0)
-            writer.tag(6, WireType.Varint).int32(message.timeoutMs);
+            writer.tag(3, WireType.Varint).int32(message.timeoutMs);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -8354,10 +7350,10 @@ export const IgnoredScenarioExtension = new IgnoredScenarioExtension$Type();
 class ReasoningConfig$Type extends MessageType<ReasoningConfig> {
     constructor() {
         super("nimi.runtime.v1.ReasoningConfig", [
-            { no: 4, name: "activation", kind: "enum", T: () => ["nimi.runtime.v1.ReasoningActivation", ReasoningActivation, "REASONING_ACTIVATION_"] },
-            { no: 5, name: "effort", kind: "enum", oneof: "intensity", T: () => ["nimi.runtime.v1.ReasoningEffort", ReasoningEffort, "REASONING_EFFORT_"] },
-            { no: 6, name: "exact_budget_tokens", kind: "scalar", oneof: "intensity", T: 13 /*ScalarType.UINT32*/ },
-            { no: 7, name: "presentation", kind: "enum", T: () => ["nimi.runtime.v1.ReasoningPresentation", ReasoningPresentation, "REASONING_PRESENTATION_"] }
+            { no: 1, name: "activation", kind: "enum", T: () => ["nimi.runtime.v1.ReasoningActivation", ReasoningActivation, "REASONING_ACTIVATION_"] },
+            { no: 2, name: "effort", kind: "enum", oneof: "intensity", T: () => ["nimi.runtime.v1.ReasoningEffort", ReasoningEffort, "REASONING_EFFORT_"] },
+            { no: 3, name: "exact_budget_tokens", kind: "scalar", oneof: "intensity", T: 13 /*ScalarType.UINT32*/ },
+            { no: 4, name: "presentation", kind: "enum", T: () => ["nimi.runtime.v1.ReasoningPresentation", ReasoningPresentation, "REASONING_PRESENTATION_"] }
         ]);
     }
     create(value?: PartialMessage<ReasoningConfig>): ReasoningConfig {
@@ -8374,22 +7370,22 @@ class ReasoningConfig$Type extends MessageType<ReasoningConfig> {
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* nimi.runtime.v1.ReasoningActivation activation */ 4:
+                case /* nimi.runtime.v1.ReasoningActivation activation */ 1:
                     message.activation = reader.int32();
                     break;
-                case /* nimi.runtime.v1.ReasoningEffort effort */ 5:
+                case /* nimi.runtime.v1.ReasoningEffort effort */ 2:
                     message.intensity = {
                         oneofKind: "effort",
                         effort: reader.int32()
                     };
                     break;
-                case /* uint32 exact_budget_tokens */ 6:
+                case /* uint32 exact_budget_tokens */ 3:
                     message.intensity = {
                         oneofKind: "exactBudgetTokens",
                         exactBudgetTokens: reader.uint32()
                     };
                     break;
-                case /* nimi.runtime.v1.ReasoningPresentation presentation */ 7:
+                case /* nimi.runtime.v1.ReasoningPresentation presentation */ 4:
                     message.presentation = reader.int32();
                     break;
                 default:
@@ -8404,18 +7400,18 @@ class ReasoningConfig$Type extends MessageType<ReasoningConfig> {
         return message;
     }
     internalBinaryWrite(message: ReasoningConfig, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.ReasoningActivation activation = 4; */
+        /* nimi.runtime.v1.ReasoningActivation activation = 1; */
         if (message.activation !== 0)
-            writer.tag(4, WireType.Varint).int32(message.activation);
-        /* nimi.runtime.v1.ReasoningEffort effort = 5; */
+            writer.tag(1, WireType.Varint).int32(message.activation);
+        /* nimi.runtime.v1.ReasoningEffort effort = 2; */
         if (message.intensity.oneofKind === "effort")
-            writer.tag(5, WireType.Varint).int32(message.intensity.effort);
-        /* uint32 exact_budget_tokens = 6; */
+            writer.tag(2, WireType.Varint).int32(message.intensity.effort);
+        /* uint32 exact_budget_tokens = 3; */
         if (message.intensity.oneofKind === "exactBudgetTokens")
-            writer.tag(6, WireType.Varint).uint32(message.intensity.exactBudgetTokens);
-        /* nimi.runtime.v1.ReasoningPresentation presentation = 7; */
+            writer.tag(3, WireType.Varint).uint32(message.intensity.exactBudgetTokens);
+        /* nimi.runtime.v1.ReasoningPresentation presentation = 4; */
         if (message.presentation !== 0)
-            writer.tag(7, WireType.Varint).int32(message.presentation);
+            writer.tag(4, WireType.Varint).int32(message.presentation);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -8820,68 +7816,6 @@ class TextEmbedScenarioSpec$Type extends MessageType<TextEmbedScenarioSpec> {
  */
 export const TextEmbedScenarioSpec = new TextEmbedScenarioSpec$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class ImageControlInput$Type extends MessageType<ImageControlInput> {
-    constructor() {
-        super("nimi.runtime.v1.ImageControlInput", [
-            { no: 1, name: "image_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "type", kind: "enum", T: () => ["nimi.runtime.v1.ImageControlType", ImageControlType, "IMAGE_CONTROL_TYPE_"] },
-            { no: 3, name: "strength", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ }
-        ]);
-    }
-    create(value?: PartialMessage<ImageControlInput>): ImageControlInput {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.imageArtifactId = "";
-        message.type = 0;
-        if (value !== undefined)
-            reflectionMergePartial<ImageControlInput>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: ImageControlInput): ImageControlInput {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string image_artifact_id */ 1:
-                    message.imageArtifactId = reader.string();
-                    break;
-                case /* nimi.runtime.v1.ImageControlType type */ 2:
-                    message.type = reader.int32();
-                    break;
-                case /* optional float strength */ 3:
-                    message.strength = reader.float();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: ImageControlInput, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string image_artifact_id = 1; */
-        if (message.imageArtifactId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.imageArtifactId);
-        /* nimi.runtime.v1.ImageControlType type = 2; */
-        if (message.type !== 0)
-            writer.tag(2, WireType.Varint).int32(message.type);
-        /* optional float strength = 3; */
-        if (message.strength !== undefined)
-            writer.tag(3, WireType.Bit32).float(message.strength);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.ImageControlInput
- */
-export const ImageControlInput = new ImageControlInput$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class ImageGenerateScenarioSpec$Type extends MessageType<ImageGenerateScenarioSpec> {
     constructor() {
         super("nimi.runtime.v1.ImageGenerateScenarioSpec", [
@@ -8893,20 +7827,12 @@ class ImageGenerateScenarioSpec$Type extends MessageType<ImageGenerateScenarioSp
             { no: 6, name: "quality", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 7, name: "style", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 8, name: "seed", kind: "scalar", opt: true, T: 3 /*ScalarType.INT64*/ },
-            { no: 9, name: "reference_images", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 10, name: "mask", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 11, name: "response_format", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 12, name: "reference_image_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 13, name: "mask_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 14, name: "strength", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
-            { no: 15, name: "complexity", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 16, name: "output_format", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 17, name: "markup", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 18, name: "markup_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 19, name: "frame_count", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 20, name: "frame_duration_ms", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 21, name: "control_image", kind: "message", T: () => ImageControlInput },
-            { no: 22, name: "reference_image_artifact_ids", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
+            { no: 9, name: "strength", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
+            { no: 10, name: "complexity", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 11, name: "output_format", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 12, name: "frame_count", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
+            { no: 13, name: "frame_duration_ms", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
+            { no: 14, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
         ]);
     }
     create(value?: PartialMessage<ImageGenerateScenarioSpec>): ImageGenerateScenarioSpec {
@@ -8917,16 +7843,9 @@ class ImageGenerateScenarioSpec$Type extends MessageType<ImageGenerateScenarioSp
         message.aspectRatio = "";
         message.quality = "";
         message.style = "";
-        message.referenceImages = [];
-        message.mask = "";
-        message.responseFormat = "";
-        message.referenceImageArtifactId = "";
-        message.maskArtifactId = "";
         message.complexity = "";
         message.outputFormat = "";
-        message.markup = "";
-        message.markupArtifactId = "";
-        message.referenceImageArtifactIds = [];
+        message.inputs = [];
         if (value !== undefined)
             reflectionMergePartial<ImageGenerateScenarioSpec>(this, message, value);
         return message;
@@ -8960,47 +7879,23 @@ class ImageGenerateScenarioSpec$Type extends MessageType<ImageGenerateScenarioSp
                 case /* optional int64 seed */ 8:
                     message.seed = reader.int64().toString();
                     break;
-                case /* repeated string reference_images */ 9:
-                    message.referenceImages.push(reader.string());
-                    break;
-                case /* string mask */ 10:
-                    message.mask = reader.string();
-                    break;
-                case /* string response_format */ 11:
-                    message.responseFormat = reader.string();
-                    break;
-                case /* string reference_image_artifact_id */ 12:
-                    message.referenceImageArtifactId = reader.string();
-                    break;
-                case /* string mask_artifact_id */ 13:
-                    message.maskArtifactId = reader.string();
-                    break;
-                case /* optional float strength */ 14:
+                case /* optional float strength */ 9:
                     message.strength = reader.float();
                     break;
-                case /* string complexity */ 15:
+                case /* string complexity */ 10:
                     message.complexity = reader.string();
                     break;
-                case /* string output_format */ 16:
+                case /* string output_format */ 11:
                     message.outputFormat = reader.string();
                     break;
-                case /* string markup */ 17:
-                    message.markup = reader.string();
-                    break;
-                case /* string markup_artifact_id */ 18:
-                    message.markupArtifactId = reader.string();
-                    break;
-                case /* optional int32 frame_count */ 19:
+                case /* optional int32 frame_count */ 12:
                     message.frameCount = reader.int32();
                     break;
-                case /* optional int32 frame_duration_ms */ 20:
+                case /* optional int32 frame_duration_ms */ 13:
                     message.frameDurationMs = reader.int32();
                     break;
-                case /* nimi.runtime.v1.ImageControlInput control_image */ 21:
-                    message.controlImage = ImageControlInput.internalBinaryRead(reader, reader.uint32(), options, message.controlImage);
-                    break;
-                case /* repeated string reference_image_artifact_ids */ 22:
-                    message.referenceImageArtifactIds.push(reader.string());
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 14:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -9038,48 +7933,24 @@ class ImageGenerateScenarioSpec$Type extends MessageType<ImageGenerateScenarioSp
         /* optional int64 seed = 8; */
         if (message.seed !== undefined)
             writer.tag(8, WireType.Varint).int64(message.seed);
-        /* repeated string reference_images = 9; */
-        for (let i = 0; i < message.referenceImages.length; i++)
-            writer.tag(9, WireType.LengthDelimited).string(message.referenceImages[i]);
-        /* string mask = 10; */
-        if (message.mask !== "")
-            writer.tag(10, WireType.LengthDelimited).string(message.mask);
-        /* string response_format = 11; */
-        if (message.responseFormat !== "")
-            writer.tag(11, WireType.LengthDelimited).string(message.responseFormat);
-        /* string reference_image_artifact_id = 12; */
-        if (message.referenceImageArtifactId !== "")
-            writer.tag(12, WireType.LengthDelimited).string(message.referenceImageArtifactId);
-        /* string mask_artifact_id = 13; */
-        if (message.maskArtifactId !== "")
-            writer.tag(13, WireType.LengthDelimited).string(message.maskArtifactId);
-        /* optional float strength = 14; */
+        /* optional float strength = 9; */
         if (message.strength !== undefined)
-            writer.tag(14, WireType.Bit32).float(message.strength);
-        /* string complexity = 15; */
+            writer.tag(9, WireType.Bit32).float(message.strength);
+        /* string complexity = 10; */
         if (message.complexity !== "")
-            writer.tag(15, WireType.LengthDelimited).string(message.complexity);
-        /* string output_format = 16; */
+            writer.tag(10, WireType.LengthDelimited).string(message.complexity);
+        /* string output_format = 11; */
         if (message.outputFormat !== "")
-            writer.tag(16, WireType.LengthDelimited).string(message.outputFormat);
-        /* string markup = 17; */
-        if (message.markup !== "")
-            writer.tag(17, WireType.LengthDelimited).string(message.markup);
-        /* string markup_artifact_id = 18; */
-        if (message.markupArtifactId !== "")
-            writer.tag(18, WireType.LengthDelimited).string(message.markupArtifactId);
-        /* optional int32 frame_count = 19; */
+            writer.tag(11, WireType.LengthDelimited).string(message.outputFormat);
+        /* optional int32 frame_count = 12; */
         if (message.frameCount !== undefined)
-            writer.tag(19, WireType.Varint).int32(message.frameCount);
-        /* optional int32 frame_duration_ms = 20; */
+            writer.tag(12, WireType.Varint).int32(message.frameCount);
+        /* optional int32 frame_duration_ms = 13; */
         if (message.frameDurationMs !== undefined)
-            writer.tag(20, WireType.Varint).int32(message.frameDurationMs);
-        /* nimi.runtime.v1.ImageControlInput control_image = 21; */
-        if (message.controlImage)
-            ImageControlInput.internalBinaryWrite(message.controlImage, writer.tag(21, WireType.LengthDelimited).fork(), options).join();
-        /* repeated string reference_image_artifact_ids = 22; */
-        for (let i = 0; i < message.referenceImageArtifactIds.length; i++)
-            writer.tag(22, WireType.LengthDelimited).string(message.referenceImageArtifactIds[i]);
+            writer.tag(13, WireType.Varint).int32(message.frameDurationMs);
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 14; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(14, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -9097,8 +7968,8 @@ class VideoGenerateScenarioSpec$Type extends MessageType<VideoGenerateScenarioSp
             { no: 1, name: "prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "negative_prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "mode", kind: "enum", T: () => ["nimi.runtime.v1.VideoMode", VideoMode, "VIDEO_MODE_"] },
-            { no: 4, name: "content", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => VideoContentItem },
-            { no: 5, name: "options", kind: "message", T: () => VideoGenerationOptions }
+            { no: 4, name: "options", kind: "message", T: () => VideoGenerationOptions },
+            { no: 5, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
         ]);
     }
     create(value?: PartialMessage<VideoGenerateScenarioSpec>): VideoGenerateScenarioSpec {
@@ -9106,7 +7977,7 @@ class VideoGenerateScenarioSpec$Type extends MessageType<VideoGenerateScenarioSp
         message.prompt = "";
         message.negativePrompt = "";
         message.mode = 0;
-        message.content = [];
+        message.inputs = [];
         if (value !== undefined)
             reflectionMergePartial<VideoGenerateScenarioSpec>(this, message, value);
         return message;
@@ -9125,11 +7996,11 @@ class VideoGenerateScenarioSpec$Type extends MessageType<VideoGenerateScenarioSp
                 case /* nimi.runtime.v1.VideoMode mode */ 3:
                     message.mode = reader.int32();
                     break;
-                case /* repeated nimi.runtime.v1.VideoContentItem content */ 4:
-                    message.content.push(VideoContentItem.internalBinaryRead(reader, reader.uint32(), options));
-                    break;
-                case /* nimi.runtime.v1.VideoGenerationOptions options */ 5:
+                case /* nimi.runtime.v1.VideoGenerationOptions options */ 4:
                     message.options = VideoGenerationOptions.internalBinaryRead(reader, reader.uint32(), options, message.options);
+                    break;
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 5:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -9152,12 +8023,12 @@ class VideoGenerateScenarioSpec$Type extends MessageType<VideoGenerateScenarioSp
         /* nimi.runtime.v1.VideoMode mode = 3; */
         if (message.mode !== 0)
             writer.tag(3, WireType.Varint).int32(message.mode);
-        /* repeated nimi.runtime.v1.VideoContentItem content = 4; */
-        for (let i = 0; i < message.content.length; i++)
-            VideoContentItem.internalBinaryWrite(message.content[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VideoGenerationOptions options = 5; */
+        /* nimi.runtime.v1.VideoGenerationOptions options = 4; */
         if (message.options)
-            VideoGenerationOptions.internalBinaryWrite(message.options, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+            VideoGenerationOptions.internalBinaryWrite(message.options, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 5; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(5, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -9183,8 +8054,7 @@ class SpeechSynthesizeScenarioSpec$Type extends MessageType<SpeechSynthesizeScen
             { no: 9, name: "voice_ref", kind: "message", T: () => VoiceReference },
             { no: 10, name: "timing_mode", kind: "enum", T: () => ["nimi.runtime.v1.SpeechTimingMode", SpeechTimingMode, "SPEECH_TIMING_MODE_"] },
             { no: 11, name: "voice_render_hints", kind: "message", T: () => VoiceRenderHints },
-            { no: 12, name: "identity_audio", kind: "message", T: () => SpeechAudioReference },
-            { no: 13, name: "performance_audio", kind: "message", T: () => SpeechPerformanceReference }
+            { no: 12, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
         ]);
     }
     create(value?: PartialMessage<SpeechSynthesizeScenarioSpec>): SpeechSynthesizeScenarioSpec {
@@ -9194,6 +8064,7 @@ class SpeechSynthesizeScenarioSpec$Type extends MessageType<SpeechSynthesizeScen
         message.audioFormat = "";
         message.emotion = "";
         message.timingMode = 0;
+        message.inputs = [];
         if (value !== undefined)
             reflectionMergePartial<SpeechSynthesizeScenarioSpec>(this, message, value);
         return message;
@@ -9236,11 +8107,8 @@ class SpeechSynthesizeScenarioSpec$Type extends MessageType<SpeechSynthesizeScen
                 case /* nimi.runtime.v1.VoiceRenderHints voice_render_hints */ 11:
                     message.voiceRenderHints = VoiceRenderHints.internalBinaryRead(reader, reader.uint32(), options, message.voiceRenderHints);
                     break;
-                case /* nimi.runtime.v1.SpeechAudioReference identity_audio */ 12:
-                    message.identityAudio = SpeechAudioReference.internalBinaryRead(reader, reader.uint32(), options, message.identityAudio);
-                    break;
-                case /* nimi.runtime.v1.SpeechPerformanceReference performance_audio */ 13:
-                    message.performanceAudio = SpeechPerformanceReference.internalBinaryRead(reader, reader.uint32(), options, message.performanceAudio);
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 12:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -9287,12 +8155,9 @@ class SpeechSynthesizeScenarioSpec$Type extends MessageType<SpeechSynthesizeScen
         /* nimi.runtime.v1.VoiceRenderHints voice_render_hints = 11; */
         if (message.voiceRenderHints)
             VoiceRenderHints.internalBinaryWrite(message.voiceRenderHints, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.SpeechAudioReference identity_audio = 12; */
-        if (message.identityAudio)
-            SpeechAudioReference.internalBinaryWrite(message.identityAudio, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.SpeechPerformanceReference performance_audio = 13; */
-        if (message.performanceAudio)
-            SpeechPerformanceReference.internalBinaryWrite(message.performanceAudio, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 12; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(12, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -9304,108 +8169,6 @@ class SpeechSynthesizeScenarioSpec$Type extends MessageType<SpeechSynthesizeScen
  */
 export const SpeechSynthesizeScenarioSpec = new SpeechSynthesizeScenarioSpec$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class SpeechAudioReference$Type extends MessageType<SpeechAudioReference> {
-    constructor() {
-        super("nimi.runtime.v1.SpeechAudioReference", [
-            { no: 1, name: "artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<SpeechAudioReference>): SpeechAudioReference {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.artifactId = "";
-        if (value !== undefined)
-            reflectionMergePartial<SpeechAudioReference>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SpeechAudioReference): SpeechAudioReference {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string artifact_id */ 1:
-                    message.artifactId = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: SpeechAudioReference, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string artifact_id = 1; */
-        if (message.artifactId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.artifactId);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.SpeechAudioReference
- */
-export const SpeechAudioReference = new SpeechAudioReference$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class SpeechPerformanceReference$Type extends MessageType<SpeechPerformanceReference> {
-    constructor() {
-        super("nimi.runtime.v1.SpeechPerformanceReference", [
-            { no: 1, name: "artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "text", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<SpeechPerformanceReference>): SpeechPerformanceReference {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.artifactId = "";
-        message.text = "";
-        if (value !== undefined)
-            reflectionMergePartial<SpeechPerformanceReference>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SpeechPerformanceReference): SpeechPerformanceReference {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string artifact_id */ 1:
-                    message.artifactId = reader.string();
-                    break;
-                case /* string text */ 2:
-                    message.text = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: SpeechPerformanceReference, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string artifact_id = 1; */
-        if (message.artifactId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.artifactId);
-        /* string text = 2; */
-        if (message.text !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.text);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.SpeechPerformanceReference
- */
-export const SpeechPerformanceReference = new SpeechPerformanceReference$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class SpeechTranscribeScenarioSpec$Type extends MessageType<SpeechTranscribeScenarioSpec> {
     constructor() {
         super("nimi.runtime.v1.SpeechTranscribeScenarioSpec", [
@@ -9415,8 +8178,9 @@ class SpeechTranscribeScenarioSpec$Type extends MessageType<SpeechTranscribeScen
             { no: 4, name: "diarization", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
             { no: 5, name: "speaker_count", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
             { no: 6, name: "prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 7, name: "audio_source", kind: "message", T: () => SpeechTranscriptionAudioSource },
-            { no: 8, name: "response_format", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 7, name: "response_format", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 8, name: "local_only", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 9, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
         ]);
     }
     create(value?: PartialMessage<SpeechTranscribeScenarioSpec>): SpeechTranscribeScenarioSpec {
@@ -9425,6 +8189,8 @@ class SpeechTranscribeScenarioSpec$Type extends MessageType<SpeechTranscribeScen
         message.language = "";
         message.prompt = "";
         message.responseFormat = "";
+        message.localOnly = false;
+        message.inputs = [];
         if (value !== undefined)
             reflectionMergePartial<SpeechTranscribeScenarioSpec>(this, message, value);
         return message;
@@ -9452,11 +8218,14 @@ class SpeechTranscribeScenarioSpec$Type extends MessageType<SpeechTranscribeScen
                 case /* string prompt */ 6:
                     message.prompt = reader.string();
                     break;
-                case /* nimi.runtime.v1.SpeechTranscriptionAudioSource audio_source */ 7:
-                    message.audioSource = SpeechTranscriptionAudioSource.internalBinaryRead(reader, reader.uint32(), options, message.audioSource);
-                    break;
-                case /* string response_format */ 8:
+                case /* string response_format */ 7:
                     message.responseFormat = reader.string();
+                    break;
+                case /* bool local_only */ 8:
+                    message.localOnly = reader.bool();
+                    break;
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 9:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -9488,12 +8257,15 @@ class SpeechTranscribeScenarioSpec$Type extends MessageType<SpeechTranscribeScen
         /* string prompt = 6; */
         if (message.prompt !== "")
             writer.tag(6, WireType.LengthDelimited).string(message.prompt);
-        /* nimi.runtime.v1.SpeechTranscriptionAudioSource audio_source = 7; */
-        if (message.audioSource)
-            SpeechTranscriptionAudioSource.internalBinaryWrite(message.audioSource, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
-        /* string response_format = 8; */
+        /* string response_format = 7; */
         if (message.responseFormat !== "")
-            writer.tag(8, WireType.LengthDelimited).string(message.responseFormat);
+            writer.tag(7, WireType.LengthDelimited).string(message.responseFormat);
+        /* bool local_only = 8; */
+        if (message.localOnly !== false)
+            writer.tag(8, WireType.Varint).bool(message.localOnly);
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 9; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(9, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -9508,15 +8280,15 @@ export const SpeechTranscribeScenarioSpec = new SpeechTranscribeScenarioSpec$Typ
 class VoiceCreateScenarioSpec$Type extends MessageType<VoiceCreateScenarioSpec> {
     constructor() {
         super("nimi.runtime.v1.VoiceCreateScenarioSpec", [
-            { no: 1, name: "target_model_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "reference_audio", kind: "message", oneof: "source", T: () => VoiceV2VInput },
-            { no: 3, name: "text_description", kind: "message", oneof: "source", T: () => VoiceT2VInput }
+            { no: 1, name: "reference_audio", kind: "message", oneof: "source", T: () => VoiceV2VInput },
+            { no: 2, name: "text_description", kind: "message", oneof: "source", T: () => VoiceT2VInput },
+            { no: 3, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
         ]);
     }
     create(value?: PartialMessage<VoiceCreateScenarioSpec>): VoiceCreateScenarioSpec {
         const message = globalThis.Object.create((this.messagePrototype!));
-        message.targetModelId = "";
         message.source = { oneofKind: undefined };
+        message.inputs = [];
         if (value !== undefined)
             reflectionMergePartial<VoiceCreateScenarioSpec>(this, message, value);
         return message;
@@ -9526,20 +8298,20 @@ class VoiceCreateScenarioSpec$Type extends MessageType<VoiceCreateScenarioSpec> 
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* string target_model_id */ 1:
-                    message.targetModelId = reader.string();
-                    break;
-                case /* nimi.runtime.v1.VoiceV2VInput reference_audio */ 2:
+                case /* nimi.runtime.v1.VoiceV2VInput reference_audio */ 1:
                     message.source = {
                         oneofKind: "referenceAudio",
                         referenceAudio: VoiceV2VInput.internalBinaryRead(reader, reader.uint32(), options, (message.source as any).referenceAudio)
                     };
                     break;
-                case /* nimi.runtime.v1.VoiceT2VInput text_description */ 3:
+                case /* nimi.runtime.v1.VoiceT2VInput text_description */ 2:
                     message.source = {
                         oneofKind: "textDescription",
                         textDescription: VoiceT2VInput.internalBinaryRead(reader, reader.uint32(), options, (message.source as any).textDescription)
                     };
+                    break;
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 3:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -9553,15 +8325,15 @@ class VoiceCreateScenarioSpec$Type extends MessageType<VoiceCreateScenarioSpec> 
         return message;
     }
     internalBinaryWrite(message: VoiceCreateScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string target_model_id = 1; */
-        if (message.targetModelId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.targetModelId);
-        /* nimi.runtime.v1.VoiceV2VInput reference_audio = 2; */
+        /* nimi.runtime.v1.VoiceV2VInput reference_audio = 1; */
         if (message.source.oneofKind === "referenceAudio")
-            VoiceV2VInput.internalBinaryWrite(message.source.referenceAudio, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VoiceT2VInput text_description = 3; */
+            VoiceV2VInput.internalBinaryWrite(message.source.referenceAudio, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VoiceT2VInput text_description = 2; */
         if (message.source.oneofKind === "textDescription")
-            VoiceT2VInput.internalBinaryWrite(message.source.textDescription, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+            VoiceT2VInput.internalBinaryWrite(message.source.textDescription, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 3; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(3, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -9573,170 +8345,6 @@ class VoiceCreateScenarioSpec$Type extends MessageType<VoiceCreateScenarioSpec> 
  */
 export const VoiceCreateScenarioSpec = new VoiceCreateScenarioSpec$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class MusicScoreReference$Type extends MessageType<MusicScoreReference> {
-    constructor() {
-        super("nimi.runtime.v1.MusicScoreReference", [
-            { no: 1, name: "artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "format", kind: "enum", T: () => ["nimi.runtime.v1.MusicScoreFormat", MusicScoreFormat, "MUSIC_SCORE_FORMAT_"] }
-        ]);
-    }
-    create(value?: PartialMessage<MusicScoreReference>): MusicScoreReference {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.artifactId = "";
-        message.format = 0;
-        if (value !== undefined)
-            reflectionMergePartial<MusicScoreReference>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: MusicScoreReference): MusicScoreReference {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string artifact_id */ 1:
-                    message.artifactId = reader.string();
-                    break;
-                case /* nimi.runtime.v1.MusicScoreFormat format */ 2:
-                    message.format = reader.int32();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: MusicScoreReference, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string artifact_id = 1; */
-        if (message.artifactId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.artifactId);
-        /* nimi.runtime.v1.MusicScoreFormat format = 2; */
-        if (message.format !== 0)
-            writer.tag(2, WireType.Varint).int32(message.format);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.MusicScoreReference
- */
-export const MusicScoreReference = new MusicScoreReference$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class AudioFrameRange$Type extends MessageType<AudioFrameRange> {
-    constructor() {
-        super("nimi.runtime.v1.AudioFrameRange", [
-            { no: 1, name: "start_frame", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
-            { no: 2, name: "end_frame", kind: "scalar", T: 4 /*ScalarType.UINT64*/ }
-        ]);
-    }
-    create(value?: PartialMessage<AudioFrameRange>): AudioFrameRange {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.startFrame = "0";
-        message.endFrame = "0";
-        if (value !== undefined)
-            reflectionMergePartial<AudioFrameRange>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AudioFrameRange): AudioFrameRange {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* uint64 start_frame */ 1:
-                    message.startFrame = reader.uint64().toString();
-                    break;
-                case /* uint64 end_frame */ 2:
-                    message.endFrame = reader.uint64().toString();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: AudioFrameRange, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* uint64 start_frame = 1; */
-        if (message.startFrame !== "0")
-            writer.tag(1, WireType.Varint).uint64(message.startFrame);
-        /* uint64 end_frame = 2; */
-        if (message.endFrame !== "0")
-            writer.tag(2, WireType.Varint).uint64(message.endFrame);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.AudioFrameRange
- */
-export const AudioFrameRange = new AudioFrameRange$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class MusicAudioInput$Type extends MessageType<MusicAudioInput> {
-    constructor() {
-        super("nimi.runtime.v1.MusicAudioInput", [
-            { no: 1, name: "artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "range", kind: "message", T: () => AudioFrameRange }
-        ]);
-    }
-    create(value?: PartialMessage<MusicAudioInput>): MusicAudioInput {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.artifactId = "";
-        if (value !== undefined)
-            reflectionMergePartial<MusicAudioInput>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: MusicAudioInput): MusicAudioInput {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string artifact_id */ 1:
-                    message.artifactId = reader.string();
-                    break;
-                case /* nimi.runtime.v1.AudioFrameRange range */ 2:
-                    message.range = AudioFrameRange.internalBinaryRead(reader, reader.uint32(), options, message.range);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: MusicAudioInput, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string artifact_id = 1; */
-        if (message.artifactId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.artifactId);
-        /* nimi.runtime.v1.AudioFrameRange range = 2; */
-        if (message.range)
-            AudioFrameRange.internalBinaryWrite(message.range, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.MusicAudioInput
- */
-export const MusicAudioInput = new MusicAudioInput$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class MusicGenerateScenarioSpec$Type extends MessageType<MusicGenerateScenarioSpec> {
     constructor() {
         super("nimi.runtime.v1.MusicGenerateScenarioSpec", [
@@ -9747,12 +8355,10 @@ class MusicGenerateScenarioSpec$Type extends MessageType<MusicGenerateScenarioSp
             { no: 5, name: "title", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 6, name: "duration_seconds", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
             { no: 7, name: "instrumental", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 8, name: "score", kind: "message", T: () => MusicScoreReference },
-            { no: 9, name: "score_conditioning", kind: "enum", T: () => ["nimi.runtime.v1.MusicScoreConditioning", MusicScoreConditioning, "MUSIC_SCORE_CONDITIONING_"] },
-            { no: 10, name: "seed", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
-            { no: 11, name: "return_generated_score", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 12, name: "audio_reference", kind: "message", T: () => MusicAudioInput },
-            { no: 13, name: "video_reference", kind: "message", T: () => MusicVideoReference }
+            { no: 8, name: "score_conditioning", kind: "enum", T: () => ["nimi.runtime.v1.MusicScoreConditioning", MusicScoreConditioning, "MUSIC_SCORE_CONDITIONING_"] },
+            { no: 9, name: "seed", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
+            { no: 10, name: "return_generated_score", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 11, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
         ]);
     }
     create(value?: PartialMessage<MusicGenerateScenarioSpec>): MusicGenerateScenarioSpec {
@@ -9766,6 +8372,7 @@ class MusicGenerateScenarioSpec$Type extends MessageType<MusicGenerateScenarioSp
         message.instrumental = false;
         message.scoreConditioning = 0;
         message.returnGeneratedScore = false;
+        message.inputs = [];
         if (value !== undefined)
             reflectionMergePartial<MusicGenerateScenarioSpec>(this, message, value);
         return message;
@@ -9796,23 +8403,17 @@ class MusicGenerateScenarioSpec$Type extends MessageType<MusicGenerateScenarioSp
                 case /* bool instrumental */ 7:
                     message.instrumental = reader.bool();
                     break;
-                case /* nimi.runtime.v1.MusicScoreReference score */ 8:
-                    message.score = MusicScoreReference.internalBinaryRead(reader, reader.uint32(), options, message.score);
-                    break;
-                case /* nimi.runtime.v1.MusicScoreConditioning score_conditioning */ 9:
+                case /* nimi.runtime.v1.MusicScoreConditioning score_conditioning */ 8:
                     message.scoreConditioning = reader.int32();
                     break;
-                case /* optional uint32 seed */ 10:
+                case /* optional uint32 seed */ 9:
                     message.seed = reader.uint32();
                     break;
-                case /* bool return_generated_score */ 11:
+                case /* bool return_generated_score */ 10:
                     message.returnGeneratedScore = reader.bool();
                     break;
-                case /* nimi.runtime.v1.MusicAudioInput audio_reference */ 12:
-                    message.audioReference = MusicAudioInput.internalBinaryRead(reader, reader.uint32(), options, message.audioReference);
-                    break;
-                case /* nimi.runtime.v1.MusicVideoReference video_reference */ 13:
-                    message.videoReference = MusicVideoReference.internalBinaryRead(reader, reader.uint32(), options, message.videoReference);
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 11:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -9847,24 +8448,18 @@ class MusicGenerateScenarioSpec$Type extends MessageType<MusicGenerateScenarioSp
         /* bool instrumental = 7; */
         if (message.instrumental !== false)
             writer.tag(7, WireType.Varint).bool(message.instrumental);
-        /* nimi.runtime.v1.MusicScoreReference score = 8; */
-        if (message.score)
-            MusicScoreReference.internalBinaryWrite(message.score, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MusicScoreConditioning score_conditioning = 9; */
+        /* nimi.runtime.v1.MusicScoreConditioning score_conditioning = 8; */
         if (message.scoreConditioning !== 0)
-            writer.tag(9, WireType.Varint).int32(message.scoreConditioning);
-        /* optional uint32 seed = 10; */
+            writer.tag(8, WireType.Varint).int32(message.scoreConditioning);
+        /* optional uint32 seed = 9; */
         if (message.seed !== undefined)
-            writer.tag(10, WireType.Varint).uint32(message.seed);
-        /* bool return_generated_score = 11; */
+            writer.tag(9, WireType.Varint).uint32(message.seed);
+        /* bool return_generated_score = 10; */
         if (message.returnGeneratedScore !== false)
-            writer.tag(11, WireType.Varint).bool(message.returnGeneratedScore);
-        /* nimi.runtime.v1.MusicAudioInput audio_reference = 12; */
-        if (message.audioReference)
-            MusicAudioInput.internalBinaryWrite(message.audioReference, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MusicVideoReference video_reference = 13; */
-        if (message.videoReference)
-            MusicVideoReference.internalBinaryWrite(message.videoReference, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+            writer.tag(10, WireType.Varint).bool(message.returnGeneratedScore);
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 11; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(11, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -9876,65 +8471,19 @@ class MusicGenerateScenarioSpec$Type extends MessageType<MusicGenerateScenarioSp
  */
 export const MusicGenerateScenarioSpec = new MusicGenerateScenarioSpec$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class MusicVideoReference$Type extends MessageType<MusicVideoReference> {
-    constructor() {
-        super("nimi.runtime.v1.MusicVideoReference", [
-            { no: 1, name: "artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<MusicVideoReference>): MusicVideoReference {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.artifactId = "";
-        if (value !== undefined)
-            reflectionMergePartial<MusicVideoReference>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: MusicVideoReference): MusicVideoReference {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string artifact_id */ 1:
-                    message.artifactId = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: MusicVideoReference, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string artifact_id = 1; */
-        if (message.artifactId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.artifactId);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.MusicVideoReference
- */
-export const MusicVideoReference = new MusicVideoReference$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class MusicTranscribeScenarioSpec$Type extends MessageType<MusicTranscribeScenarioSpec> {
     constructor() {
         super("nimi.runtime.v1.MusicTranscribeScenarioSpec", [
-            { no: 1, name: "source_audio", kind: "message", T: () => MusicAudioInput },
-            { no: 2, name: "requested_formats", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.MusicTranscriptionFormat", MusicTranscriptionFormat, "MUSIC_TRANSCRIPTION_FORMAT_"] },
-            { no: 3, name: "requested_parts", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.MusicTranscriptionPart", MusicTranscriptionPart, "MUSIC_TRANSCRIPTION_PART_"] }
+            { no: 1, name: "requested_formats", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.MusicTranscriptionFormat", MusicTranscriptionFormat, "MUSIC_TRANSCRIPTION_FORMAT_"] },
+            { no: 2, name: "requested_parts", kind: "enum", repeat: 1 /*RepeatType.PACKED*/, T: () => ["nimi.runtime.v1.MusicTranscriptionPart", MusicTranscriptionPart, "MUSIC_TRANSCRIPTION_PART_"] },
+            { no: 3, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
         ]);
     }
     create(value?: PartialMessage<MusicTranscribeScenarioSpec>): MusicTranscribeScenarioSpec {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.requestedFormats = [];
         message.requestedParts = [];
+        message.inputs = [];
         if (value !== undefined)
             reflectionMergePartial<MusicTranscribeScenarioSpec>(this, message, value);
         return message;
@@ -9944,22 +8493,22 @@ class MusicTranscribeScenarioSpec$Type extends MessageType<MusicTranscribeScenar
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* nimi.runtime.v1.MusicAudioInput source_audio */ 1:
-                    message.sourceAudio = MusicAudioInput.internalBinaryRead(reader, reader.uint32(), options, message.sourceAudio);
-                    break;
-                case /* repeated nimi.runtime.v1.MusicTranscriptionFormat requested_formats */ 2:
+                case /* repeated nimi.runtime.v1.MusicTranscriptionFormat requested_formats */ 1:
                     if (wireType === WireType.LengthDelimited)
                         for (let e = reader.int32() + reader.pos; reader.pos < e;)
                             message.requestedFormats.push(reader.int32());
                     else
                         message.requestedFormats.push(reader.int32());
                     break;
-                case /* repeated nimi.runtime.v1.MusicTranscriptionPart requested_parts */ 3:
+                case /* repeated nimi.runtime.v1.MusicTranscriptionPart requested_parts */ 2:
                     if (wireType === WireType.LengthDelimited)
                         for (let e = reader.int32() + reader.pos; reader.pos < e;)
                             message.requestedParts.push(reader.int32());
                     else
                         message.requestedParts.push(reader.int32());
+                    break;
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 3:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -9973,23 +8522,23 @@ class MusicTranscribeScenarioSpec$Type extends MessageType<MusicTranscribeScenar
         return message;
     }
     internalBinaryWrite(message: MusicTranscribeScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.MusicAudioInput source_audio = 1; */
-        if (message.sourceAudio)
-            MusicAudioInput.internalBinaryWrite(message.sourceAudio, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.MusicTranscriptionFormat requested_formats = 2; */
+        /* repeated nimi.runtime.v1.MusicTranscriptionFormat requested_formats = 1; */
         if (message.requestedFormats.length) {
-            writer.tag(2, WireType.LengthDelimited).fork();
+            writer.tag(1, WireType.LengthDelimited).fork();
             for (let i = 0; i < message.requestedFormats.length; i++)
                 writer.int32(message.requestedFormats[i]);
             writer.join();
         }
-        /* repeated nimi.runtime.v1.MusicTranscriptionPart requested_parts = 3; */
+        /* repeated nimi.runtime.v1.MusicTranscriptionPart requested_parts = 2; */
         if (message.requestedParts.length) {
-            writer.tag(3, WireType.LengthDelimited).fork();
+            writer.tag(2, WireType.LengthDelimited).fork();
             for (let i = 0; i < message.requestedParts.length; i++)
                 writer.int32(message.requestedParts[i]);
             writer.join();
         }
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 3; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(3, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -10005,15 +8554,15 @@ class AudioSeparateScenarioSpec$Type extends MessageType<AudioSeparateScenarioSp
     constructor() {
         super("nimi.runtime.v1.AudioSeparateScenarioSpec", [
             { no: 1, name: "mime_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "audio_source", kind: "message", T: () => SpeechTranscriptionAudioSource },
-            { no: 3, name: "source_audio", kind: "message", T: () => MusicAudioInput },
-            { no: 4, name: "include_instrument_parts", kind: "scalar", T: 8 /*ScalarType.BOOL*/ }
+            { no: 2, name: "include_instrument_parts", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
+            { no: 3, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
         ]);
     }
     create(value?: PartialMessage<AudioSeparateScenarioSpec>): AudioSeparateScenarioSpec {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.mimeType = "";
         message.includeInstrumentParts = false;
+        message.inputs = [];
         if (value !== undefined)
             reflectionMergePartial<AudioSeparateScenarioSpec>(this, message, value);
         return message;
@@ -10026,14 +8575,11 @@ class AudioSeparateScenarioSpec$Type extends MessageType<AudioSeparateScenarioSp
                 case /* string mime_type */ 1:
                     message.mimeType = reader.string();
                     break;
-                case /* nimi.runtime.v1.SpeechTranscriptionAudioSource audio_source */ 2:
-                    message.audioSource = SpeechTranscriptionAudioSource.internalBinaryRead(reader, reader.uint32(), options, message.audioSource);
-                    break;
-                case /* nimi.runtime.v1.MusicAudioInput source_audio */ 3:
-                    message.sourceAudio = MusicAudioInput.internalBinaryRead(reader, reader.uint32(), options, message.sourceAudio);
-                    break;
-                case /* bool include_instrument_parts */ 4:
+                case /* bool include_instrument_parts */ 2:
                     message.includeInstrumentParts = reader.bool();
+                    break;
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 3:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -10050,15 +8596,12 @@ class AudioSeparateScenarioSpec$Type extends MessageType<AudioSeparateScenarioSp
         /* string mime_type = 1; */
         if (message.mimeType !== "")
             writer.tag(1, WireType.LengthDelimited).string(message.mimeType);
-        /* nimi.runtime.v1.SpeechTranscriptionAudioSource audio_source = 2; */
-        if (message.audioSource)
-            SpeechTranscriptionAudioSource.internalBinaryWrite(message.audioSource, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MusicAudioInput source_audio = 3; */
-        if (message.sourceAudio)
-            MusicAudioInput.internalBinaryWrite(message.sourceAudio, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        /* bool include_instrument_parts = 4; */
+        /* bool include_instrument_parts = 2; */
         if (message.includeInstrumentParts !== false)
-            writer.tag(4, WireType.Varint).bool(message.includeInstrumentParts);
+            writer.tag(2, WireType.Varint).bool(message.includeInstrumentParts);
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 3; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(3, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -10074,13 +8617,13 @@ class AudioSpeakerEmbedScenarioSpec$Type extends MessageType<AudioSpeakerEmbedSc
     constructor() {
         super("nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec", [
             { no: 1, name: "mime_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "audio_source", kind: "message", T: () => SpeechTranscriptionAudioSource },
-            { no: 3, name: "source_audio", kind: "message", T: () => MusicAudioInput }
+            { no: 2, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
         ]);
     }
     create(value?: PartialMessage<AudioSpeakerEmbedScenarioSpec>): AudioSpeakerEmbedScenarioSpec {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.mimeType = "";
+        message.inputs = [];
         if (value !== undefined)
             reflectionMergePartial<AudioSpeakerEmbedScenarioSpec>(this, message, value);
         return message;
@@ -10093,11 +8636,8 @@ class AudioSpeakerEmbedScenarioSpec$Type extends MessageType<AudioSpeakerEmbedSc
                 case /* string mime_type */ 1:
                     message.mimeType = reader.string();
                     break;
-                case /* nimi.runtime.v1.SpeechTranscriptionAudioSource audio_source */ 2:
-                    message.audioSource = SpeechTranscriptionAudioSource.internalBinaryRead(reader, reader.uint32(), options, message.audioSource);
-                    break;
-                case /* nimi.runtime.v1.MusicAudioInput source_audio */ 3:
-                    message.sourceAudio = MusicAudioInput.internalBinaryRead(reader, reader.uint32(), options, message.sourceAudio);
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 2:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -10114,12 +8654,9 @@ class AudioSpeakerEmbedScenarioSpec$Type extends MessageType<AudioSpeakerEmbedSc
         /* string mime_type = 1; */
         if (message.mimeType !== "")
             writer.tag(1, WireType.LengthDelimited).string(message.mimeType);
-        /* nimi.runtime.v1.SpeechTranscriptionAudioSource audio_source = 2; */
-        if (message.audioSource)
-            SpeechTranscriptionAudioSource.internalBinaryWrite(message.audioSource, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MusicAudioInput source_audio = 3; */
-        if (message.sourceAudio)
-            MusicAudioInput.internalBinaryWrite(message.sourceAudio, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 2; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(2, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -10252,9 +8789,8 @@ export const AudioSeparation = new AudioSeparation$Type();
 class VoiceConvertTargetVoice$Type extends MessageType<VoiceConvertTargetVoice> {
     constructor() {
         super("nimi.runtime.v1.VoiceConvertTargetVoice", [
-            { no: 1, name: "reference_audio", kind: "message", oneof: "target", T: () => MusicAudioInput },
-            { no: 2, name: "preset_voice_id", kind: "scalar", oneof: "target", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "voice_asset_id", kind: "scalar", oneof: "target", T: 9 /*ScalarType.STRING*/ }
+            { no: 1, name: "preset_voice_id", kind: "scalar", oneof: "target", T: 9 /*ScalarType.STRING*/ },
+            { no: 2, name: "voice_asset_id", kind: "scalar", oneof: "target", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<VoiceConvertTargetVoice>): VoiceConvertTargetVoice {
@@ -10269,19 +8805,13 @@ class VoiceConvertTargetVoice$Type extends MessageType<VoiceConvertTargetVoice> 
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* nimi.runtime.v1.MusicAudioInput reference_audio */ 1:
-                    message.target = {
-                        oneofKind: "referenceAudio",
-                        referenceAudio: MusicAudioInput.internalBinaryRead(reader, reader.uint32(), options, (message.target as any).referenceAudio)
-                    };
-                    break;
-                case /* string preset_voice_id */ 2:
+                case /* string preset_voice_id */ 1:
                     message.target = {
                         oneofKind: "presetVoiceId",
                         presetVoiceId: reader.string()
                     };
                     break;
-                case /* string voice_asset_id */ 3:
+                case /* string voice_asset_id */ 2:
                     message.target = {
                         oneofKind: "voiceAssetId",
                         voiceAssetId: reader.string()
@@ -10299,15 +8829,12 @@ class VoiceConvertTargetVoice$Type extends MessageType<VoiceConvertTargetVoice> 
         return message;
     }
     internalBinaryWrite(message: VoiceConvertTargetVoice, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.MusicAudioInput reference_audio = 1; */
-        if (message.target.oneofKind === "referenceAudio")
-            MusicAudioInput.internalBinaryWrite(message.target.referenceAudio, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* string preset_voice_id = 2; */
+        /* string preset_voice_id = 1; */
         if (message.target.oneofKind === "presetVoiceId")
-            writer.tag(2, WireType.LengthDelimited).string(message.target.presetVoiceId);
-        /* string voice_asset_id = 3; */
+            writer.tag(1, WireType.LengthDelimited).string(message.target.presetVoiceId);
+        /* string voice_asset_id = 2; */
         if (message.target.oneofKind === "voiceAssetId")
-            writer.tag(3, WireType.LengthDelimited).string(message.target.voiceAssetId);
+            writer.tag(2, WireType.LengthDelimited).string(message.target.voiceAssetId);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -10322,15 +8849,16 @@ export const VoiceConvertTargetVoice = new VoiceConvertTargetVoice$Type();
 class AudioVoiceConvertScenarioSpec$Type extends MessageType<AudioVoiceConvertScenarioSpec> {
     constructor() {
         super("nimi.runtime.v1.AudioVoiceConvertScenarioSpec", [
-            { no: 1, name: "source_vocal", kind: "message", T: () => MusicAudioInput },
-            { no: 2, name: "source_kind", kind: "enum", T: () => ["nimi.runtime.v1.VoiceConvertSourceKind", VoiceConvertSourceKind, "VOICE_CONVERT_SOURCE_KIND_"] },
-            { no: 3, name: "target_voice", kind: "message", T: () => VoiceConvertTargetVoice },
-            { no: 4, name: "semitone_shift", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ }
+            { no: 1, name: "source_kind", kind: "enum", T: () => ["nimi.runtime.v1.VoiceConvertSourceKind", VoiceConvertSourceKind, "VOICE_CONVERT_SOURCE_KIND_"] },
+            { no: 2, name: "target_voice", kind: "message", T: () => VoiceConvertTargetVoice },
+            { no: 3, name: "semitone_shift", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
+            { no: 4, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
         ]);
     }
     create(value?: PartialMessage<AudioVoiceConvertScenarioSpec>): AudioVoiceConvertScenarioSpec {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.sourceKind = 0;
+        message.inputs = [];
         if (value !== undefined)
             reflectionMergePartial<AudioVoiceConvertScenarioSpec>(this, message, value);
         return message;
@@ -10340,17 +8868,17 @@ class AudioVoiceConvertScenarioSpec$Type extends MessageType<AudioVoiceConvertSc
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* nimi.runtime.v1.MusicAudioInput source_vocal */ 1:
-                    message.sourceVocal = MusicAudioInput.internalBinaryRead(reader, reader.uint32(), options, message.sourceVocal);
-                    break;
-                case /* nimi.runtime.v1.VoiceConvertSourceKind source_kind */ 2:
+                case /* nimi.runtime.v1.VoiceConvertSourceKind source_kind */ 1:
                     message.sourceKind = reader.int32();
                     break;
-                case /* nimi.runtime.v1.VoiceConvertTargetVoice target_voice */ 3:
+                case /* nimi.runtime.v1.VoiceConvertTargetVoice target_voice */ 2:
                     message.targetVoice = VoiceConvertTargetVoice.internalBinaryRead(reader, reader.uint32(), options, message.targetVoice);
                     break;
-                case /* optional int32 semitone_shift */ 4:
+                case /* optional int32 semitone_shift */ 3:
                     message.semitoneShift = reader.int32();
+                    break;
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 4:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -10364,18 +8892,18 @@ class AudioVoiceConvertScenarioSpec$Type extends MessageType<AudioVoiceConvertSc
         return message;
     }
     internalBinaryWrite(message: AudioVoiceConvertScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.MusicAudioInput source_vocal = 1; */
-        if (message.sourceVocal)
-            MusicAudioInput.internalBinaryWrite(message.sourceVocal, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VoiceConvertSourceKind source_kind = 2; */
+        /* nimi.runtime.v1.VoiceConvertSourceKind source_kind = 1; */
         if (message.sourceKind !== 0)
-            writer.tag(2, WireType.Varint).int32(message.sourceKind);
-        /* nimi.runtime.v1.VoiceConvertTargetVoice target_voice = 3; */
+            writer.tag(1, WireType.Varint).int32(message.sourceKind);
+        /* nimi.runtime.v1.VoiceConvertTargetVoice target_voice = 2; */
         if (message.targetVoice)
-            VoiceConvertTargetVoice.internalBinaryWrite(message.targetVoice, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        /* optional int32 semitone_shift = 4; */
+            VoiceConvertTargetVoice.internalBinaryWrite(message.targetVoice, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* optional int32 semitone_shift = 3; */
         if (message.semitoneShift !== undefined)
-            writer.tag(4, WireType.Varint).int32(message.semitoneShift);
+            writer.tag(3, WireType.Varint).int32(message.semitoneShift);
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 4; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -10533,332 +9061,6 @@ class AudioVoiceConvertResult$Type extends MessageType<AudioVoiceConvertResult> 
  */
 export const AudioVoiceConvertResult = new AudioVoiceConvertResult$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class WorldGenerateAssetSource$Type extends MessageType<WorldGenerateAssetSource> {
-    constructor() {
-        super("nimi.runtime.v1.WorldGenerateAssetSource", [
-            { no: 1, name: "uri", kind: "scalar", oneof: "source", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "media_asset_id", kind: "scalar", oneof: "source", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "artifact_id", kind: "scalar", oneof: "source", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<WorldGenerateAssetSource>): WorldGenerateAssetSource {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.source = { oneofKind: undefined };
-        if (value !== undefined)
-            reflectionMergePartial<WorldGenerateAssetSource>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: WorldGenerateAssetSource): WorldGenerateAssetSource {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string uri */ 1:
-                    message.source = {
-                        oneofKind: "uri",
-                        uri: reader.string()
-                    };
-                    break;
-                case /* string media_asset_id */ 2:
-                    message.source = {
-                        oneofKind: "mediaAssetId",
-                        mediaAssetId: reader.string()
-                    };
-                    break;
-                case /* string artifact_id */ 3:
-                    message.source = {
-                        oneofKind: "artifactId",
-                        artifactId: reader.string()
-                    };
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: WorldGenerateAssetSource, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string uri = 1; */
-        if (message.source.oneofKind === "uri")
-            writer.tag(1, WireType.LengthDelimited).string(message.source.uri);
-        /* string media_asset_id = 2; */
-        if (message.source.oneofKind === "mediaAssetId")
-            writer.tag(2, WireType.LengthDelimited).string(message.source.mediaAssetId);
-        /* string artifact_id = 3; */
-        if (message.source.oneofKind === "artifactId")
-            writer.tag(3, WireType.LengthDelimited).string(message.source.artifactId);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.WorldGenerateAssetSource
- */
-export const WorldGenerateAssetSource = new WorldGenerateAssetSource$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class WorldGenerateImagePrompt$Type extends MessageType<WorldGenerateImagePrompt> {
-    constructor() {
-        super("nimi.runtime.v1.WorldGenerateImagePrompt", [
-            { no: 1, name: "content", kind: "message", T: () => WorldGenerateAssetSource },
-            { no: 2, name: "projection", kind: "enum", T: () => ["nimi.runtime.v1.WorldImageProjection", WorldImageProjection, "WORLD_IMAGE_PROJECTION_"] }
-        ]);
-    }
-    create(value?: PartialMessage<WorldGenerateImagePrompt>): WorldGenerateImagePrompt {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.projection = 0;
-        if (value !== undefined)
-            reflectionMergePartial<WorldGenerateImagePrompt>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: WorldGenerateImagePrompt): WorldGenerateImagePrompt {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.WorldGenerateAssetSource content */ 1:
-                    message.content = WorldGenerateAssetSource.internalBinaryRead(reader, reader.uint32(), options, message.content);
-                    break;
-                case /* nimi.runtime.v1.WorldImageProjection projection */ 2:
-                    message.projection = reader.int32();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: WorldGenerateImagePrompt, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.WorldGenerateAssetSource content = 1; */
-        if (message.content)
-            WorldGenerateAssetSource.internalBinaryWrite(message.content, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.WorldImageProjection projection = 2; */
-        if (message.projection !== 0)
-            writer.tag(2, WireType.Varint).int32(message.projection);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.WorldGenerateImagePrompt
- */
-export const WorldGenerateImagePrompt = new WorldGenerateImagePrompt$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class WorldGenerateOwnedImageInput$Type extends MessageType<WorldGenerateOwnedImageInput> {
-    constructor() {
-        super("nimi.runtime.v1.WorldGenerateOwnedImageInput", [
-            { no: 1, name: "artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "projection", kind: "enum", T: () => ["nimi.runtime.v1.WorldImageProjection", WorldImageProjection, "WORLD_IMAGE_PROJECTION_"] }
-        ]);
-    }
-    create(value?: PartialMessage<WorldGenerateOwnedImageInput>): WorldGenerateOwnedImageInput {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.artifactId = "";
-        message.projection = 0;
-        if (value !== undefined)
-            reflectionMergePartial<WorldGenerateOwnedImageInput>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: WorldGenerateOwnedImageInput): WorldGenerateOwnedImageInput {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string artifact_id */ 1:
-                    message.artifactId = reader.string();
-                    break;
-                case /* nimi.runtime.v1.WorldImageProjection projection */ 2:
-                    message.projection = reader.int32();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: WorldGenerateOwnedImageInput, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string artifact_id = 1; */
-        if (message.artifactId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.artifactId);
-        /* nimi.runtime.v1.WorldImageProjection projection = 2; */
-        if (message.projection !== 0)
-            writer.tag(2, WireType.Varint).int32(message.projection);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.WorldGenerateOwnedImageInput
- */
-export const WorldGenerateOwnedImageInput = new WorldGenerateOwnedImageInput$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class WorldGenerateMultiImageReference$Type extends MessageType<WorldGenerateMultiImageReference> {
-    constructor() {
-        super("nimi.runtime.v1.WorldGenerateMultiImageReference", [
-            { no: 1, name: "azimuth", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
-            { no: 2, name: "content", kind: "message", T: () => WorldGenerateAssetSource }
-        ]);
-    }
-    create(value?: PartialMessage<WorldGenerateMultiImageReference>): WorldGenerateMultiImageReference {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.azimuth = 0;
-        if (value !== undefined)
-            reflectionMergePartial<WorldGenerateMultiImageReference>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: WorldGenerateMultiImageReference): WorldGenerateMultiImageReference {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* int32 azimuth */ 1:
-                    message.azimuth = reader.int32();
-                    break;
-                case /* nimi.runtime.v1.WorldGenerateAssetSource content */ 2:
-                    message.content = WorldGenerateAssetSource.internalBinaryRead(reader, reader.uint32(), options, message.content);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: WorldGenerateMultiImageReference, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* int32 azimuth = 1; */
-        if (message.azimuth !== 0)
-            writer.tag(1, WireType.Varint).int32(message.azimuth);
-        /* nimi.runtime.v1.WorldGenerateAssetSource content = 2; */
-        if (message.content)
-            WorldGenerateAssetSource.internalBinaryWrite(message.content, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.WorldGenerateMultiImageReference
- */
-export const WorldGenerateMultiImageReference = new WorldGenerateMultiImageReference$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class WorldGenerateMultiImagePrompt$Type extends MessageType<WorldGenerateMultiImagePrompt> {
-    constructor() {
-        super("nimi.runtime.v1.WorldGenerateMultiImagePrompt", [
-            { no: 1, name: "images", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => WorldGenerateMultiImageReference }
-        ]);
-    }
-    create(value?: PartialMessage<WorldGenerateMultiImagePrompt>): WorldGenerateMultiImagePrompt {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.images = [];
-        if (value !== undefined)
-            reflectionMergePartial<WorldGenerateMultiImagePrompt>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: WorldGenerateMultiImagePrompt): WorldGenerateMultiImagePrompt {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* repeated nimi.runtime.v1.WorldGenerateMultiImageReference images */ 1:
-                    message.images.push(WorldGenerateMultiImageReference.internalBinaryRead(reader, reader.uint32(), options));
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: WorldGenerateMultiImagePrompt, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* repeated nimi.runtime.v1.WorldGenerateMultiImageReference images = 1; */
-        for (let i = 0; i < message.images.length; i++)
-            WorldGenerateMultiImageReference.internalBinaryWrite(message.images[i], writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.WorldGenerateMultiImagePrompt
- */
-export const WorldGenerateMultiImagePrompt = new WorldGenerateMultiImagePrompt$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class WorldGenerateVideoPrompt$Type extends MessageType<WorldGenerateVideoPrompt> {
-    constructor() {
-        super("nimi.runtime.v1.WorldGenerateVideoPrompt", [
-            { no: 1, name: "content", kind: "message", T: () => WorldGenerateAssetSource }
-        ]);
-    }
-    create(value?: PartialMessage<WorldGenerateVideoPrompt>): WorldGenerateVideoPrompt {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        if (value !== undefined)
-            reflectionMergePartial<WorldGenerateVideoPrompt>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: WorldGenerateVideoPrompt): WorldGenerateVideoPrompt {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.WorldGenerateAssetSource content */ 1:
-                    message.content = WorldGenerateAssetSource.internalBinaryRead(reader, reader.uint32(), options, message.content);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: WorldGenerateVideoPrompt, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.WorldGenerateAssetSource content = 1; */
-        if (message.content)
-            WorldGenerateAssetSource.internalBinaryWrite(message.content, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.WorldGenerateVideoPrompt
- */
-export const WorldGenerateVideoPrompt = new WorldGenerateVideoPrompt$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class WorldGenerateScenarioSpec$Type extends MessageType<WorldGenerateScenarioSpec> {
     constructor() {
         super("nimi.runtime.v1.WorldGenerateScenarioSpec", [
@@ -10866,9 +9068,7 @@ class WorldGenerateScenarioSpec$Type extends MessageType<WorldGenerateScenarioSp
             { no: 2, name: "text_prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 3, name: "tags", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "seed", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
-            { no: 5, name: "image_prompt", kind: "message", oneof: "conditioning", T: () => WorldGenerateImagePrompt },
-            { no: 6, name: "multi_image_prompt", kind: "message", oneof: "conditioning", T: () => WorldGenerateMultiImagePrompt },
-            { no: 7, name: "video_prompt", kind: "message", oneof: "conditioning", T: () => WorldGenerateVideoPrompt }
+            { no: 5, name: "inputs", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => MediaInputItem }
         ]);
     }
     create(value?: PartialMessage<WorldGenerateScenarioSpec>): WorldGenerateScenarioSpec {
@@ -10877,7 +9077,7 @@ class WorldGenerateScenarioSpec$Type extends MessageType<WorldGenerateScenarioSp
         message.textPrompt = "";
         message.tags = [];
         message.seed = "0";
-        message.conditioning = { oneofKind: undefined };
+        message.inputs = [];
         if (value !== undefined)
             reflectionMergePartial<WorldGenerateScenarioSpec>(this, message, value);
         return message;
@@ -10899,23 +9099,8 @@ class WorldGenerateScenarioSpec$Type extends MessageType<WorldGenerateScenarioSp
                 case /* uint64 seed */ 4:
                     message.seed = reader.uint64().toString();
                     break;
-                case /* nimi.runtime.v1.WorldGenerateImagePrompt image_prompt */ 5:
-                    message.conditioning = {
-                        oneofKind: "imagePrompt",
-                        imagePrompt: WorldGenerateImagePrompt.internalBinaryRead(reader, reader.uint32(), options, (message.conditioning as any).imagePrompt)
-                    };
-                    break;
-                case /* nimi.runtime.v1.WorldGenerateMultiImagePrompt multi_image_prompt */ 6:
-                    message.conditioning = {
-                        oneofKind: "multiImagePrompt",
-                        multiImagePrompt: WorldGenerateMultiImagePrompt.internalBinaryRead(reader, reader.uint32(), options, (message.conditioning as any).multiImagePrompt)
-                    };
-                    break;
-                case /* nimi.runtime.v1.WorldGenerateVideoPrompt video_prompt */ 7:
-                    message.conditioning = {
-                        oneofKind: "videoPrompt",
-                        videoPrompt: WorldGenerateVideoPrompt.internalBinaryRead(reader, reader.uint32(), options, (message.conditioning as any).videoPrompt)
-                    };
+                case /* repeated nimi.runtime.v1.MediaInputItem inputs */ 5:
+                    message.inputs.push(MediaInputItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -10941,15 +9126,9 @@ class WorldGenerateScenarioSpec$Type extends MessageType<WorldGenerateScenarioSp
         /* uint64 seed = 4; */
         if (message.seed !== "0")
             writer.tag(4, WireType.Varint).uint64(message.seed);
-        /* nimi.runtime.v1.WorldGenerateImagePrompt image_prompt = 5; */
-        if (message.conditioning.oneofKind === "imagePrompt")
-            WorldGenerateImagePrompt.internalBinaryWrite(message.conditioning.imagePrompt, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.WorldGenerateMultiImagePrompt multi_image_prompt = 6; */
-        if (message.conditioning.oneofKind === "multiImagePrompt")
-            WorldGenerateMultiImagePrompt.internalBinaryWrite(message.conditioning.multiImagePrompt, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.WorldGenerateVideoPrompt video_prompt = 7; */
-        if (message.conditioning.oneofKind === "videoPrompt")
-            WorldGenerateVideoPrompt.internalBinaryWrite(message.conditioning.videoPrompt, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.MediaInputItem inputs = 5; */
+        for (let i = 0; i < message.inputs.length; i++)
+            MediaInputItem.internalBinaryWrite(message.inputs[i], writer.tag(5, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -14159,26 +12338,26 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
             { no: 4, name: "video_generate", kind: "message", oneof: "spec", T: () => VideoGenerateScenarioSpec },
             { no: 5, name: "speech_synthesize", kind: "message", oneof: "spec", T: () => SpeechSynthesizeScenarioSpec },
             { no: 6, name: "speech_transcribe", kind: "message", oneof: "spec", T: () => SpeechTranscribeScenarioSpec },
-            { no: 9, name: "music_generate", kind: "message", oneof: "spec", T: () => MusicGenerateScenarioSpec },
-            { no: 10, name: "world_generate", kind: "message", oneof: "spec", T: () => WorldGenerateScenarioSpec },
-            { no: 11, name: "voice_create", kind: "message", oneof: "spec", T: () => VoiceCreateScenarioSpec },
-            { no: 12, name: "vision_locate", kind: "message", oneof: "spec", T: () => VisionLocateScenarioSpec },
-            { no: 13, name: "image_face_swap", kind: "message", oneof: "spec", T: () => ImageFaceSwapScenarioSpec },
-            { no: 14, name: "video_face_swap", kind: "message", oneof: "spec", T: () => VideoFaceSwapScenarioSpec },
-            { no: 15, name: "audio_separate", kind: "message", oneof: "spec", T: () => AudioSeparateScenarioSpec },
-            { no: 16, name: "text_annotate", kind: "message", oneof: "spec", T: () => TextAnnotateScenarioSpec },
-            { no: 17, name: "music_transcribe", kind: "message", oneof: "spec", T: () => MusicTranscribeScenarioSpec },
-            { no: 18, name: "audio_voice_convert", kind: "message", oneof: "spec", T: () => AudioVoiceConvertScenarioSpec },
-            { no: 19, name: "text_decide", kind: "message", oneof: "spec", T: () => TextDecideScenarioSpec },
-            { no: 20, name: "audio_speaker_embed", kind: "message", oneof: "spec", T: () => AudioSpeakerEmbedScenarioSpec },
-            { no: 21, name: "image_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
-            { no: 22, name: "video_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
-            { no: 23, name: "text_rerank", kind: "message", oneof: "spec", T: () => TextRerankScenarioSpec },
-            { no: 24, name: "sound_effect_generate", kind: "message", oneof: "spec", T: () => SoundEffectGenerateScenarioSpec },
-            { no: 25, name: "document_layout", kind: "message", oneof: "spec", T: () => DocumentLayoutScenarioSpec },
-            { no: 26, name: "document_ocr", kind: "message", oneof: "spec", T: () => DocumentOcrScenarioSpec },
-            { no: 27, name: "vision_hand_landmarks", kind: "message", oneof: "spec", T: () => HandLandmarksScenarioSpec },
-            { no: 28, name: "image_normal_map", kind: "message", oneof: "spec", T: () => NormalMapScenarioSpec }
+            { no: 7, name: "music_generate", kind: "message", oneof: "spec", T: () => MusicGenerateScenarioSpec },
+            { no: 8, name: "world_generate", kind: "message", oneof: "spec", T: () => WorldGenerateScenarioSpec },
+            { no: 9, name: "voice_create", kind: "message", oneof: "spec", T: () => VoiceCreateScenarioSpec },
+            { no: 10, name: "vision_locate", kind: "message", oneof: "spec", T: () => VisionLocateScenarioSpec },
+            { no: 11, name: "image_face_swap", kind: "message", oneof: "spec", T: () => ImageFaceSwapScenarioSpec },
+            { no: 12, name: "video_face_swap", kind: "message", oneof: "spec", T: () => VideoFaceSwapScenarioSpec },
+            { no: 13, name: "audio_separate", kind: "message", oneof: "spec", T: () => AudioSeparateScenarioSpec },
+            { no: 14, name: "text_annotate", kind: "message", oneof: "spec", T: () => TextAnnotateScenarioSpec },
+            { no: 15, name: "music_transcribe", kind: "message", oneof: "spec", T: () => MusicTranscribeScenarioSpec },
+            { no: 16, name: "audio_voice_convert", kind: "message", oneof: "spec", T: () => AudioVoiceConvertScenarioSpec },
+            { no: 17, name: "text_decide", kind: "message", oneof: "spec", T: () => TextDecideScenarioSpec },
+            { no: 18, name: "audio_speaker_embed", kind: "message", oneof: "spec", T: () => AudioSpeakerEmbedScenarioSpec },
+            { no: 19, name: "image_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
+            { no: 20, name: "video_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
+            { no: 21, name: "text_rerank", kind: "message", oneof: "spec", T: () => TextRerankScenarioSpec },
+            { no: 22, name: "sound_effect_generate", kind: "message", oneof: "spec", T: () => SoundEffectGenerateScenarioSpec },
+            { no: 23, name: "document_layout", kind: "message", oneof: "spec", T: () => DocumentLayoutScenarioSpec },
+            { no: 24, name: "document_ocr", kind: "message", oneof: "spec", T: () => DocumentOcrScenarioSpec },
+            { no: 25, name: "vision_hand_landmarks", kind: "message", oneof: "spec", T: () => HandLandmarksScenarioSpec },
+            { no: 26, name: "image_normal_map", kind: "message", oneof: "spec", T: () => NormalMapScenarioSpec }
         ]);
     }
     create(value?: PartialMessage<ScenarioSpec>): ScenarioSpec {
@@ -14229,121 +12408,121 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
                         speechTranscribe: SpeechTranscribeScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).speechTranscribe)
                     };
                     break;
-                case /* nimi.runtime.v1.MusicGenerateScenarioSpec music_generate */ 9:
+                case /* nimi.runtime.v1.MusicGenerateScenarioSpec music_generate */ 7:
                     message.spec = {
                         oneofKind: "musicGenerate",
                         musicGenerate: MusicGenerateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).musicGenerate)
                     };
                     break;
-                case /* nimi.runtime.v1.WorldGenerateScenarioSpec world_generate */ 10:
+                case /* nimi.runtime.v1.WorldGenerateScenarioSpec world_generate */ 8:
                     message.spec = {
                         oneofKind: "worldGenerate",
                         worldGenerate: WorldGenerateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).worldGenerate)
                     };
                     break;
-                case /* nimi.runtime.v1.VoiceCreateScenarioSpec voice_create */ 11:
+                case /* nimi.runtime.v1.VoiceCreateScenarioSpec voice_create */ 9:
                     message.spec = {
                         oneofKind: "voiceCreate",
                         voiceCreate: VoiceCreateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).voiceCreate)
                     };
                     break;
-                case /* nimi.runtime.v1.VisionLocateScenarioSpec vision_locate */ 12:
+                case /* nimi.runtime.v1.VisionLocateScenarioSpec vision_locate */ 10:
                     message.spec = {
                         oneofKind: "visionLocate",
                         visionLocate: VisionLocateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).visionLocate)
                     };
                     break;
-                case /* nimi.runtime.v1.ImageFaceSwapScenarioSpec image_face_swap */ 13:
+                case /* nimi.runtime.v1.ImageFaceSwapScenarioSpec image_face_swap */ 11:
                     message.spec = {
                         oneofKind: "imageFaceSwap",
                         imageFaceSwap: ImageFaceSwapScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).imageFaceSwap)
                     };
                     break;
-                case /* nimi.runtime.v1.VideoFaceSwapScenarioSpec video_face_swap */ 14:
+                case /* nimi.runtime.v1.VideoFaceSwapScenarioSpec video_face_swap */ 12:
                     message.spec = {
                         oneofKind: "videoFaceSwap",
                         videoFaceSwap: VideoFaceSwapScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).videoFaceSwap)
                     };
                     break;
-                case /* nimi.runtime.v1.AudioSeparateScenarioSpec audio_separate */ 15:
+                case /* nimi.runtime.v1.AudioSeparateScenarioSpec audio_separate */ 13:
                     message.spec = {
                         oneofKind: "audioSeparate",
                         audioSeparate: AudioSeparateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).audioSeparate)
                     };
                     break;
-                case /* nimi.runtime.v1.TextAnnotateScenarioSpec text_annotate */ 16:
+                case /* nimi.runtime.v1.TextAnnotateScenarioSpec text_annotate */ 14:
                     message.spec = {
                         oneofKind: "textAnnotate",
                         textAnnotate: TextAnnotateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textAnnotate)
                     };
                     break;
-                case /* nimi.runtime.v1.MusicTranscribeScenarioSpec music_transcribe */ 17:
+                case /* nimi.runtime.v1.MusicTranscribeScenarioSpec music_transcribe */ 15:
                     message.spec = {
                         oneofKind: "musicTranscribe",
                         musicTranscribe: MusicTranscribeScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).musicTranscribe)
                     };
                     break;
-                case /* nimi.runtime.v1.AudioVoiceConvertScenarioSpec audio_voice_convert */ 18:
+                case /* nimi.runtime.v1.AudioVoiceConvertScenarioSpec audio_voice_convert */ 16:
                     message.spec = {
                         oneofKind: "audioVoiceConvert",
                         audioVoiceConvert: AudioVoiceConvertScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).audioVoiceConvert)
                     };
                     break;
-                case /* nimi.runtime.v1.TextDecideScenarioSpec text_decide */ 19:
+                case /* nimi.runtime.v1.TextDecideScenarioSpec text_decide */ 17:
                     message.spec = {
                         oneofKind: "textDecide",
                         textDecide: TextDecideScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textDecide)
                     };
                     break;
-                case /* nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec audio_speaker_embed */ 20:
+                case /* nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec audio_speaker_embed */ 18:
                     message.spec = {
                         oneofKind: "audioSpeakerEmbed",
                         audioSpeakerEmbed: AudioSpeakerEmbedScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).audioSpeakerEmbed)
                     };
                     break;
-                case /* nimi.runtime.v1.MediaUpscaleScenarioSpec image_upscale */ 21:
+                case /* nimi.runtime.v1.MediaUpscaleScenarioSpec image_upscale */ 19:
                     message.spec = {
                         oneofKind: "imageUpscale",
                         imageUpscale: MediaUpscaleScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).imageUpscale)
                     };
                     break;
-                case /* nimi.runtime.v1.MediaUpscaleScenarioSpec video_upscale */ 22:
+                case /* nimi.runtime.v1.MediaUpscaleScenarioSpec video_upscale */ 20:
                     message.spec = {
                         oneofKind: "videoUpscale",
                         videoUpscale: MediaUpscaleScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).videoUpscale)
                     };
                     break;
-                case /* nimi.runtime.v1.TextRerankScenarioSpec text_rerank */ 23:
+                case /* nimi.runtime.v1.TextRerankScenarioSpec text_rerank */ 21:
                     message.spec = {
                         oneofKind: "textRerank",
                         textRerank: TextRerankScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textRerank)
                     };
                     break;
-                case /* nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate */ 24:
+                case /* nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate */ 22:
                     message.spec = {
                         oneofKind: "soundEffectGenerate",
                         soundEffectGenerate: SoundEffectGenerateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).soundEffectGenerate)
                     };
                     break;
-                case /* nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout */ 25:
+                case /* nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout */ 23:
                     message.spec = {
                         oneofKind: "documentLayout",
                         documentLayout: DocumentLayoutScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).documentLayout)
                     };
                     break;
-                case /* nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr */ 26:
+                case /* nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr */ 24:
                     message.spec = {
                         oneofKind: "documentOcr",
                         documentOcr: DocumentOcrScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).documentOcr)
                     };
                     break;
-                case /* nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks */ 27:
+                case /* nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks */ 25:
                     message.spec = {
                         oneofKind: "visionHandLandmarks",
                         visionHandLandmarks: HandLandmarksScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).visionHandLandmarks)
                     };
                     break;
-                case /* nimi.runtime.v1.NormalMapScenarioSpec image_normal_map */ 28:
+                case /* nimi.runtime.v1.NormalMapScenarioSpec image_normal_map */ 26:
                     message.spec = {
                         oneofKind: "imageNormalMap",
                         imageNormalMap: NormalMapScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).imageNormalMap)
@@ -14379,66 +12558,66 @@ class ScenarioSpec$Type extends MessageType<ScenarioSpec> {
         /* nimi.runtime.v1.SpeechTranscribeScenarioSpec speech_transcribe = 6; */
         if (message.spec.oneofKind === "speechTranscribe")
             SpeechTranscribeScenarioSpec.internalBinaryWrite(message.spec.speechTranscribe, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MusicGenerateScenarioSpec music_generate = 9; */
+        /* nimi.runtime.v1.MusicGenerateScenarioSpec music_generate = 7; */
         if (message.spec.oneofKind === "musicGenerate")
-            MusicGenerateScenarioSpec.internalBinaryWrite(message.spec.musicGenerate, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.WorldGenerateScenarioSpec world_generate = 10; */
+            MusicGenerateScenarioSpec.internalBinaryWrite(message.spec.musicGenerate, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.WorldGenerateScenarioSpec world_generate = 8; */
         if (message.spec.oneofKind === "worldGenerate")
-            WorldGenerateScenarioSpec.internalBinaryWrite(message.spec.worldGenerate, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VoiceCreateScenarioSpec voice_create = 11; */
+            WorldGenerateScenarioSpec.internalBinaryWrite(message.spec.worldGenerate, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VoiceCreateScenarioSpec voice_create = 9; */
         if (message.spec.oneofKind === "voiceCreate")
-            VoiceCreateScenarioSpec.internalBinaryWrite(message.spec.voiceCreate, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VisionLocateScenarioSpec vision_locate = 12; */
+            VoiceCreateScenarioSpec.internalBinaryWrite(message.spec.voiceCreate, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VisionLocateScenarioSpec vision_locate = 10; */
         if (message.spec.oneofKind === "visionLocate")
-            VisionLocateScenarioSpec.internalBinaryWrite(message.spec.visionLocate, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ImageFaceSwapScenarioSpec image_face_swap = 13; */
+            VisionLocateScenarioSpec.internalBinaryWrite(message.spec.visionLocate, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ImageFaceSwapScenarioSpec image_face_swap = 11; */
         if (message.spec.oneofKind === "imageFaceSwap")
-            ImageFaceSwapScenarioSpec.internalBinaryWrite(message.spec.imageFaceSwap, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VideoFaceSwapScenarioSpec video_face_swap = 14; */
+            ImageFaceSwapScenarioSpec.internalBinaryWrite(message.spec.imageFaceSwap, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VideoFaceSwapScenarioSpec video_face_swap = 12; */
         if (message.spec.oneofKind === "videoFaceSwap")
-            VideoFaceSwapScenarioSpec.internalBinaryWrite(message.spec.videoFaceSwap, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AudioSeparateScenarioSpec audio_separate = 15; */
+            VideoFaceSwapScenarioSpec.internalBinaryWrite(message.spec.videoFaceSwap, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AudioSeparateScenarioSpec audio_separate = 13; */
         if (message.spec.oneofKind === "audioSeparate")
-            AudioSeparateScenarioSpec.internalBinaryWrite(message.spec.audioSeparate, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.TextAnnotateScenarioSpec text_annotate = 16; */
+            AudioSeparateScenarioSpec.internalBinaryWrite(message.spec.audioSeparate, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextAnnotateScenarioSpec text_annotate = 14; */
         if (message.spec.oneofKind === "textAnnotate")
-            TextAnnotateScenarioSpec.internalBinaryWrite(message.spec.textAnnotate, writer.tag(16, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MusicTranscribeScenarioSpec music_transcribe = 17; */
+            TextAnnotateScenarioSpec.internalBinaryWrite(message.spec.textAnnotate, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.MusicTranscribeScenarioSpec music_transcribe = 15; */
         if (message.spec.oneofKind === "musicTranscribe")
-            MusicTranscribeScenarioSpec.internalBinaryWrite(message.spec.musicTranscribe, writer.tag(17, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AudioVoiceConvertScenarioSpec audio_voice_convert = 18; */
+            MusicTranscribeScenarioSpec.internalBinaryWrite(message.spec.musicTranscribe, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AudioVoiceConvertScenarioSpec audio_voice_convert = 16; */
         if (message.spec.oneofKind === "audioVoiceConvert")
-            AudioVoiceConvertScenarioSpec.internalBinaryWrite(message.spec.audioVoiceConvert, writer.tag(18, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.TextDecideScenarioSpec text_decide = 19; */
+            AudioVoiceConvertScenarioSpec.internalBinaryWrite(message.spec.audioVoiceConvert, writer.tag(16, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextDecideScenarioSpec text_decide = 17; */
         if (message.spec.oneofKind === "textDecide")
-            TextDecideScenarioSpec.internalBinaryWrite(message.spec.textDecide, writer.tag(19, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec audio_speaker_embed = 20; */
+            TextDecideScenarioSpec.internalBinaryWrite(message.spec.textDecide, writer.tag(17, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec audio_speaker_embed = 18; */
         if (message.spec.oneofKind === "audioSpeakerEmbed")
-            AudioSpeakerEmbedScenarioSpec.internalBinaryWrite(message.spec.audioSpeakerEmbed, writer.tag(20, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MediaUpscaleScenarioSpec image_upscale = 21; */
+            AudioSpeakerEmbedScenarioSpec.internalBinaryWrite(message.spec.audioSpeakerEmbed, writer.tag(18, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.MediaUpscaleScenarioSpec image_upscale = 19; */
         if (message.spec.oneofKind === "imageUpscale")
-            MediaUpscaleScenarioSpec.internalBinaryWrite(message.spec.imageUpscale, writer.tag(21, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MediaUpscaleScenarioSpec video_upscale = 22; */
+            MediaUpscaleScenarioSpec.internalBinaryWrite(message.spec.imageUpscale, writer.tag(19, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.MediaUpscaleScenarioSpec video_upscale = 20; */
         if (message.spec.oneofKind === "videoUpscale")
-            MediaUpscaleScenarioSpec.internalBinaryWrite(message.spec.videoUpscale, writer.tag(22, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.TextRerankScenarioSpec text_rerank = 23; */
+            MediaUpscaleScenarioSpec.internalBinaryWrite(message.spec.videoUpscale, writer.tag(20, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextRerankScenarioSpec text_rerank = 21; */
         if (message.spec.oneofKind === "textRerank")
-            TextRerankScenarioSpec.internalBinaryWrite(message.spec.textRerank, writer.tag(23, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 24; */
+            TextRerankScenarioSpec.internalBinaryWrite(message.spec.textRerank, writer.tag(21, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 22; */
         if (message.spec.oneofKind === "soundEffectGenerate")
-            SoundEffectGenerateScenarioSpec.internalBinaryWrite(message.spec.soundEffectGenerate, writer.tag(24, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout = 25; */
+            SoundEffectGenerateScenarioSpec.internalBinaryWrite(message.spec.soundEffectGenerate, writer.tag(22, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout = 23; */
         if (message.spec.oneofKind === "documentLayout")
-            DocumentLayoutScenarioSpec.internalBinaryWrite(message.spec.documentLayout, writer.tag(25, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 26; */
+            DocumentLayoutScenarioSpec.internalBinaryWrite(message.spec.documentLayout, writer.tag(23, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 24; */
         if (message.spec.oneofKind === "documentOcr")
-            DocumentOcrScenarioSpec.internalBinaryWrite(message.spec.documentOcr, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks = 27; */
+            DocumentOcrScenarioSpec.internalBinaryWrite(message.spec.documentOcr, writer.tag(24, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks = 25; */
         if (message.spec.oneofKind === "visionHandLandmarks")
-            HandLandmarksScenarioSpec.internalBinaryWrite(message.spec.visionHandLandmarks, writer.tag(27, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 28; */
+            HandLandmarksScenarioSpec.internalBinaryWrite(message.spec.visionHandLandmarks, writer.tag(25, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 26; */
         if (message.spec.oneofKind === "imageNormalMap")
-            NormalMapScenarioSpec.internalBinaryWrite(message.spec.imageNormalMap, writer.tag(28, WireType.LengthDelimited).fork(), options).join();
+            NormalMapScenarioSpec.internalBinaryWrite(message.spec.imageNormalMap, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -14532,10 +12711,10 @@ class TextGenerateOutput$Type extends MessageType<TextGenerateOutput> {
         super("nimi.runtime.v1.TextGenerateOutput", [
             { no: 1, name: "text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "tool_calls", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => ToolCall },
-            { no: 5, name: "sources", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => TextSource },
-            { no: 6, name: "raw_chunks", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => RawChunk },
-            { no: 7, name: "items", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => TextOutputItem },
-            { no: 8, name: "reasoning_summary", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 3, name: "sources", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => TextSource },
+            { no: 4, name: "raw_chunks", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => RawChunk },
+            { no: 5, name: "items", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => TextOutputItem },
+            { no: 6, name: "reasoning_summary", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<TextGenerateOutput>): TextGenerateOutput {
@@ -14561,16 +12740,16 @@ class TextGenerateOutput$Type extends MessageType<TextGenerateOutput> {
                 case /* repeated nimi.runtime.v1.ToolCall tool_calls */ 2:
                     message.toolCalls.push(ToolCall.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* repeated nimi.runtime.v1.TextSource sources */ 5:
+                case /* repeated nimi.runtime.v1.TextSource sources */ 3:
                     message.sources.push(TextSource.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* repeated nimi.runtime.v1.RawChunk raw_chunks */ 6:
+                case /* repeated nimi.runtime.v1.RawChunk raw_chunks */ 4:
                     message.rawChunks.push(RawChunk.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* repeated nimi.runtime.v1.TextOutputItem items */ 7:
+                case /* repeated nimi.runtime.v1.TextOutputItem items */ 5:
                     message.items.push(TextOutputItem.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* string reasoning_summary */ 8:
+                case /* string reasoning_summary */ 6:
                     message.reasoningSummary = reader.string();
                     break;
                 default:
@@ -14591,18 +12770,18 @@ class TextGenerateOutput$Type extends MessageType<TextGenerateOutput> {
         /* repeated nimi.runtime.v1.ToolCall tool_calls = 2; */
         for (let i = 0; i < message.toolCalls.length; i++)
             ToolCall.internalBinaryWrite(message.toolCalls[i], writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.TextSource sources = 5; */
+        /* repeated nimi.runtime.v1.TextSource sources = 3; */
         for (let i = 0; i < message.sources.length; i++)
-            TextSource.internalBinaryWrite(message.sources[i], writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.RawChunk raw_chunks = 6; */
+            TextSource.internalBinaryWrite(message.sources[i], writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.RawChunk raw_chunks = 4; */
         for (let i = 0; i < message.rawChunks.length; i++)
-            RawChunk.internalBinaryWrite(message.rawChunks[i], writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.TextOutputItem items = 7; */
+            RawChunk.internalBinaryWrite(message.rawChunks[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* repeated nimi.runtime.v1.TextOutputItem items = 5; */
         for (let i = 0; i < message.items.length; i++)
-            TextOutputItem.internalBinaryWrite(message.items[i], writer.tag(7, WireType.LengthDelimited).fork(), options).join();
-        /* string reasoning_summary = 8; */
+            TextOutputItem.internalBinaryWrite(message.items[i], writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* string reasoning_summary = 6; */
         if (message.reasoningSummary !== "")
-            writer.tag(8, WireType.LengthDelimited).string(message.reasoningSummary);
+            writer.tag(6, WireType.LengthDelimited).string(message.reasoningSummary);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -15881,7 +14060,7 @@ class WorldGenerateResult$Type extends MessageType<WorldGenerateResult> {
             { no: 7, name: "collider_mesh_url", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 8, name: "spz_urls", kind: "map", K: 9 /*ScalarType.STRING*/, V: { kind: "scalar", T: 9 /*ScalarType.STRING*/ } },
             { no: 9, name: "semantics_metadata", kind: "message", T: () => WorldGenerateSemanticsMetadata },
-            { no: 11, name: "artifacts", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => ScenarioArtifact }
+            { no: 10, name: "artifacts", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => ScenarioArtifact }
         ]);
     }
     create(value?: PartialMessage<WorldGenerateResult>): WorldGenerateResult {
@@ -15931,7 +14110,7 @@ class WorldGenerateResult$Type extends MessageType<WorldGenerateResult> {
                 case /* nimi.runtime.v1.WorldGenerateSemanticsMetadata semantics_metadata */ 9:
                     message.semanticsMetadata = WorldGenerateSemanticsMetadata.internalBinaryRead(reader, reader.uint32(), options, message.semanticsMetadata);
                     break;
-                case /* repeated nimi.runtime.v1.ScenarioArtifact artifacts */ 11:
+                case /* repeated nimi.runtime.v1.ScenarioArtifact artifacts */ 10:
                     message.artifacts.push(ScenarioArtifact.internalBinaryRead(reader, reader.uint32(), options));
                     break;
                 default:
@@ -15989,9 +14168,9 @@ class WorldGenerateResult$Type extends MessageType<WorldGenerateResult> {
         /* nimi.runtime.v1.WorldGenerateSemanticsMetadata semantics_metadata = 9; */
         if (message.semanticsMetadata)
             WorldGenerateSemanticsMetadata.internalBinaryWrite(message.semanticsMetadata, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
-        /* repeated nimi.runtime.v1.ScenarioArtifact artifacts = 11; */
+        /* repeated nimi.runtime.v1.ScenarioArtifact artifacts = 10; */
         for (let i = 0; i < message.artifacts.length; i++)
-            ScenarioArtifact.internalBinaryWrite(message.artifacts[i], writer.tag(11, WireType.LengthDelimited).fork(), options).join();
+            ScenarioArtifact.internalBinaryWrite(message.artifacts[i], writer.tag(10, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -16300,7 +14479,7 @@ class ExecuteScenarioResponse$Type extends MessageType<ExecuteScenarioResponse> 
             { no: 5, name: "model_resolved", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 6, name: "trace_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 7, name: "ignored_extensions", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => IgnoredScenarioExtension },
-            { no: 9, name: "effective_input_identity", kind: "message", T: () => LoadoutEffectiveInputIdentity }
+            { no: 8, name: "effective_input_identity", kind: "message", T: () => LoadoutEffectiveInputIdentity }
         ]);
     }
     create(value?: PartialMessage<ExecuteScenarioResponse>): ExecuteScenarioResponse {
@@ -16340,7 +14519,7 @@ class ExecuteScenarioResponse$Type extends MessageType<ExecuteScenarioResponse> 
                 case /* repeated nimi.runtime.v1.IgnoredScenarioExtension ignored_extensions */ 7:
                     message.ignoredExtensions.push(IgnoredScenarioExtension.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity */ 9:
+                case /* nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity */ 8:
                     message.effectiveInputIdentity = LoadoutEffectiveInputIdentity.internalBinaryRead(reader, reader.uint32(), options, message.effectiveInputIdentity);
                     break;
                 default:
@@ -16376,9 +14555,9 @@ class ExecuteScenarioResponse$Type extends MessageType<ExecuteScenarioResponse> 
         /* repeated nimi.runtime.v1.IgnoredScenarioExtension ignored_extensions = 7; */
         for (let i = 0; i < message.ignoredExtensions.length; i++)
             IgnoredScenarioExtension.internalBinaryWrite(message.ignoredExtensions[i], writer.tag(7, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity = 9; */
+        /* nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity = 8; */
         if (message.effectiveInputIdentity)
-            LoadoutEffectiveInputIdentity.internalBinaryWrite(message.effectiveInputIdentity, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
+            LoadoutEffectiveInputIdentity.internalBinaryWrite(message.effectiveInputIdentity, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -16733,292 +14912,13 @@ class LocalAppScenarioArtifact$Type extends MessageType<LocalAppScenarioArtifact
  */
 export const LocalAppScenarioArtifact = new LocalAppScenarioArtifact$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class LocalAppTextEmbedScenarioSpec$Type extends MessageType<LocalAppTextEmbedScenarioSpec> {
-    constructor() {
-        super("nimi.runtime.v1.LocalAppTextEmbedScenarioSpec", [
-            { no: 1, name: "inputs", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "dimensions", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
-            { no: 3, name: "purpose", kind: "enum", T: () => ["nimi.runtime.v1.TextEmbedPurpose", TextEmbedPurpose, "TEXT_EMBED_PURPOSE_"] },
-            { no: 4, name: "image_artifact_ids", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<LocalAppTextEmbedScenarioSpec>): LocalAppTextEmbedScenarioSpec {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.inputs = [];
-        message.purpose = 0;
-        message.imageArtifactIds = [];
-        if (value !== undefined)
-            reflectionMergePartial<LocalAppTextEmbedScenarioSpec>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppTextEmbedScenarioSpec): LocalAppTextEmbedScenarioSpec {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* repeated string inputs */ 1:
-                    message.inputs.push(reader.string());
-                    break;
-                case /* optional uint32 dimensions */ 2:
-                    message.dimensions = reader.uint32();
-                    break;
-                case /* nimi.runtime.v1.TextEmbedPurpose purpose */ 3:
-                    message.purpose = reader.int32();
-                    break;
-                case /* repeated string image_artifact_ids */ 4:
-                    message.imageArtifactIds.push(reader.string());
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: LocalAppTextEmbedScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* repeated string inputs = 1; */
-        for (let i = 0; i < message.inputs.length; i++)
-            writer.tag(1, WireType.LengthDelimited).string(message.inputs[i]);
-        /* optional uint32 dimensions = 2; */
-        if (message.dimensions !== undefined)
-            writer.tag(2, WireType.Varint).uint32(message.dimensions);
-        /* nimi.runtime.v1.TextEmbedPurpose purpose = 3; */
-        if (message.purpose !== 0)
-            writer.tag(3, WireType.Varint).int32(message.purpose);
-        /* repeated string image_artifact_ids = 4; */
-        for (let i = 0; i < message.imageArtifactIds.length; i++)
-            writer.tag(4, WireType.LengthDelimited).string(message.imageArtifactIds[i]);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppTextEmbedScenarioSpec
- */
-export const LocalAppTextEmbedScenarioSpec = new LocalAppTextEmbedScenarioSpec$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class LocalAppImageGenerateScenarioSpec$Type extends MessageType<LocalAppImageGenerateScenarioSpec> {
-    constructor() {
-        super("nimi.runtime.v1.LocalAppImageGenerateScenarioSpec", [
-            { no: 1, name: "prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "negative_prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "n", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 4, name: "size", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 5, name: "aspect_ratio", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 6, name: "quality", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 7, name: "style", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 8, name: "seed", kind: "scalar", opt: true, T: 3 /*ScalarType.INT64*/ },
-            { no: 9, name: "reference_images", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ },
-            { no: 10, name: "mask", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 11, name: "response_format", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 12, name: "reference_image_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 13, name: "mask_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 14, name: "strength", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
-            { no: 15, name: "complexity", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 16, name: "output_format", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 17, name: "markup", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 18, name: "markup_artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 19, name: "frame_count", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 20, name: "frame_duration_ms", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 21, name: "control_image", kind: "message", T: () => ImageControlInput },
-            { no: 22, name: "reference_image_artifact_ids", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<LocalAppImageGenerateScenarioSpec>): LocalAppImageGenerateScenarioSpec {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.prompt = "";
-        message.negativePrompt = "";
-        message.size = "";
-        message.aspectRatio = "";
-        message.quality = "";
-        message.style = "";
-        message.referenceImages = [];
-        message.mask = "";
-        message.responseFormat = "";
-        message.referenceImageArtifactId = "";
-        message.maskArtifactId = "";
-        message.complexity = "";
-        message.outputFormat = "";
-        message.markup = "";
-        message.markupArtifactId = "";
-        message.referenceImageArtifactIds = [];
-        if (value !== undefined)
-            reflectionMergePartial<LocalAppImageGenerateScenarioSpec>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppImageGenerateScenarioSpec): LocalAppImageGenerateScenarioSpec {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string prompt */ 1:
-                    message.prompt = reader.string();
-                    break;
-                case /* string negative_prompt */ 2:
-                    message.negativePrompt = reader.string();
-                    break;
-                case /* optional int32 n */ 3:
-                    message.n = reader.int32();
-                    break;
-                case /* string size */ 4:
-                    message.size = reader.string();
-                    break;
-                case /* string aspect_ratio */ 5:
-                    message.aspectRatio = reader.string();
-                    break;
-                case /* string quality */ 6:
-                    message.quality = reader.string();
-                    break;
-                case /* string style */ 7:
-                    message.style = reader.string();
-                    break;
-                case /* optional int64 seed */ 8:
-                    message.seed = reader.int64().toString();
-                    break;
-                case /* repeated string reference_images */ 9:
-                    message.referenceImages.push(reader.string());
-                    break;
-                case /* string mask */ 10:
-                    message.mask = reader.string();
-                    break;
-                case /* string response_format */ 11:
-                    message.responseFormat = reader.string();
-                    break;
-                case /* string reference_image_artifact_id */ 12:
-                    message.referenceImageArtifactId = reader.string();
-                    break;
-                case /* string mask_artifact_id */ 13:
-                    message.maskArtifactId = reader.string();
-                    break;
-                case /* optional float strength */ 14:
-                    message.strength = reader.float();
-                    break;
-                case /* string complexity */ 15:
-                    message.complexity = reader.string();
-                    break;
-                case /* string output_format */ 16:
-                    message.outputFormat = reader.string();
-                    break;
-                case /* string markup */ 17:
-                    message.markup = reader.string();
-                    break;
-                case /* string markup_artifact_id */ 18:
-                    message.markupArtifactId = reader.string();
-                    break;
-                case /* optional int32 frame_count */ 19:
-                    message.frameCount = reader.int32();
-                    break;
-                case /* optional int32 frame_duration_ms */ 20:
-                    message.frameDurationMs = reader.int32();
-                    break;
-                case /* nimi.runtime.v1.ImageControlInput control_image */ 21:
-                    message.controlImage = ImageControlInput.internalBinaryRead(reader, reader.uint32(), options, message.controlImage);
-                    break;
-                case /* repeated string reference_image_artifact_ids */ 22:
-                    message.referenceImageArtifactIds.push(reader.string());
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: LocalAppImageGenerateScenarioSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string prompt = 1; */
-        if (message.prompt !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.prompt);
-        /* string negative_prompt = 2; */
-        if (message.negativePrompt !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.negativePrompt);
-        /* optional int32 n = 3; */
-        if (message.n !== undefined)
-            writer.tag(3, WireType.Varint).int32(message.n);
-        /* string size = 4; */
-        if (message.size !== "")
-            writer.tag(4, WireType.LengthDelimited).string(message.size);
-        /* string aspect_ratio = 5; */
-        if (message.aspectRatio !== "")
-            writer.tag(5, WireType.LengthDelimited).string(message.aspectRatio);
-        /* string quality = 6; */
-        if (message.quality !== "")
-            writer.tag(6, WireType.LengthDelimited).string(message.quality);
-        /* string style = 7; */
-        if (message.style !== "")
-            writer.tag(7, WireType.LengthDelimited).string(message.style);
-        /* optional int64 seed = 8; */
-        if (message.seed !== undefined)
-            writer.tag(8, WireType.Varint).int64(message.seed);
-        /* repeated string reference_images = 9; */
-        for (let i = 0; i < message.referenceImages.length; i++)
-            writer.tag(9, WireType.LengthDelimited).string(message.referenceImages[i]);
-        /* string mask = 10; */
-        if (message.mask !== "")
-            writer.tag(10, WireType.LengthDelimited).string(message.mask);
-        /* string response_format = 11; */
-        if (message.responseFormat !== "")
-            writer.tag(11, WireType.LengthDelimited).string(message.responseFormat);
-        /* string reference_image_artifact_id = 12; */
-        if (message.referenceImageArtifactId !== "")
-            writer.tag(12, WireType.LengthDelimited).string(message.referenceImageArtifactId);
-        /* string mask_artifact_id = 13; */
-        if (message.maskArtifactId !== "")
-            writer.tag(13, WireType.LengthDelimited).string(message.maskArtifactId);
-        /* optional float strength = 14; */
-        if (message.strength !== undefined)
-            writer.tag(14, WireType.Bit32).float(message.strength);
-        /* string complexity = 15; */
-        if (message.complexity !== "")
-            writer.tag(15, WireType.LengthDelimited).string(message.complexity);
-        /* string output_format = 16; */
-        if (message.outputFormat !== "")
-            writer.tag(16, WireType.LengthDelimited).string(message.outputFormat);
-        /* string markup = 17; */
-        if (message.markup !== "")
-            writer.tag(17, WireType.LengthDelimited).string(message.markup);
-        /* string markup_artifact_id = 18; */
-        if (message.markupArtifactId !== "")
-            writer.tag(18, WireType.LengthDelimited).string(message.markupArtifactId);
-        /* optional int32 frame_count = 19; */
-        if (message.frameCount !== undefined)
-            writer.tag(19, WireType.Varint).int32(message.frameCount);
-        /* optional int32 frame_duration_ms = 20; */
-        if (message.frameDurationMs !== undefined)
-            writer.tag(20, WireType.Varint).int32(message.frameDurationMs);
-        /* nimi.runtime.v1.ImageControlInput control_image = 21; */
-        if (message.controlImage)
-            ImageControlInput.internalBinaryWrite(message.controlImage, writer.tag(21, WireType.LengthDelimited).fork(), options).join();
-        /* repeated string reference_image_artifact_ids = 22; */
-        for (let i = 0; i < message.referenceImageArtifactIds.length; i++)
-            writer.tag(22, WireType.LengthDelimited).string(message.referenceImageArtifactIds[i]);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppImageGenerateScenarioSpec
- */
-export const LocalAppImageGenerateScenarioSpec = new LocalAppImageGenerateScenarioSpec$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class ExecuteLocalAppScenarioRequest$Type extends MessageType<ExecuteLocalAppScenarioRequest> {
     constructor() {
         super("nimi.runtime.v1.ExecuteLocalAppScenarioRequest", [
-            { no: 1, name: "text_embed", kind: "message", oneof: "spec", T: () => LocalAppTextEmbedScenarioSpec },
-            { no: 3, name: "text_generate", kind: "message", oneof: "spec", T: () => StreamLocalAppTextTurnRequest },
-            { no: 4, name: "text_decide", kind: "message", oneof: "spec", T: () => TextDecideScenarioSpec },
-            { no: 6, name: "text_rerank", kind: "message", oneof: "spec", T: () => TextRerankScenarioSpec },
+            { no: 1, name: "text_embed", kind: "message", oneof: "spec", T: () => TextEmbedScenarioSpec },
+            { no: 2, name: "text_generate", kind: "message", oneof: "spec", T: () => StreamLocalAppTextTurnRequest },
+            { no: 3, name: "text_decide", kind: "message", oneof: "spec", T: () => TextDecideScenarioSpec },
+            { no: 4, name: "text_rerank", kind: "message", oneof: "spec", T: () => TextRerankScenarioSpec },
             { no: 5, name: "timeout_ms", kind: "scalar", T: 5 /*ScalarType.INT32*/ }
         ]);
     }
@@ -17035,25 +14935,25 @@ class ExecuteLocalAppScenarioRequest$Type extends MessageType<ExecuteLocalAppSce
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* nimi.runtime.v1.LocalAppTextEmbedScenarioSpec text_embed */ 1:
+                case /* nimi.runtime.v1.TextEmbedScenarioSpec text_embed */ 1:
                     message.spec = {
                         oneofKind: "textEmbed",
-                        textEmbed: LocalAppTextEmbedScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textEmbed)
+                        textEmbed: TextEmbedScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textEmbed)
                     };
                     break;
-                case /* nimi.runtime.v1.StreamLocalAppTextTurnRequest text_generate */ 3:
+                case /* nimi.runtime.v1.StreamLocalAppTextTurnRequest text_generate */ 2:
                     message.spec = {
                         oneofKind: "textGenerate",
                         textGenerate: StreamLocalAppTextTurnRequest.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textGenerate)
                     };
                     break;
-                case /* nimi.runtime.v1.TextDecideScenarioSpec text_decide */ 4:
+                case /* nimi.runtime.v1.TextDecideScenarioSpec text_decide */ 3:
                     message.spec = {
                         oneofKind: "textDecide",
                         textDecide: TextDecideScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textDecide)
                     };
                     break;
-                case /* nimi.runtime.v1.TextRerankScenarioSpec text_rerank */ 6:
+                case /* nimi.runtime.v1.TextRerankScenarioSpec text_rerank */ 4:
                     message.spec = {
                         oneofKind: "textRerank",
                         textRerank: TextRerankScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textRerank)
@@ -17074,21 +14974,21 @@ class ExecuteLocalAppScenarioRequest$Type extends MessageType<ExecuteLocalAppSce
         return message;
     }
     internalBinaryWrite(message: ExecuteLocalAppScenarioRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.LocalAppTextEmbedScenarioSpec text_embed = 1; */
+        /* nimi.runtime.v1.TextEmbedScenarioSpec text_embed = 1; */
         if (message.spec.oneofKind === "textEmbed")
-            LocalAppTextEmbedScenarioSpec.internalBinaryWrite(message.spec.textEmbed, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.StreamLocalAppTextTurnRequest text_generate = 3; */
+            TextEmbedScenarioSpec.internalBinaryWrite(message.spec.textEmbed, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.StreamLocalAppTextTurnRequest text_generate = 2; */
         if (message.spec.oneofKind === "textGenerate")
-            StreamLocalAppTextTurnRequest.internalBinaryWrite(message.spec.textGenerate, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.TextDecideScenarioSpec text_decide = 4; */
+            StreamLocalAppTextTurnRequest.internalBinaryWrite(message.spec.textGenerate, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextDecideScenarioSpec text_decide = 3; */
         if (message.spec.oneofKind === "textDecide")
-            TextDecideScenarioSpec.internalBinaryWrite(message.spec.textDecide, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+            TextDecideScenarioSpec.internalBinaryWrite(message.spec.textDecide, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextRerankScenarioSpec text_rerank = 4; */
+        if (message.spec.oneofKind === "textRerank")
+            TextRerankScenarioSpec.internalBinaryWrite(message.spec.textRerank, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
         /* int32 timeout_ms = 5; */
         if (message.timeoutMs !== 0)
             writer.tag(5, WireType.Varint).int32(message.timeoutMs);
-        /* nimi.runtime.v1.TextRerankScenarioSpec text_rerank = 6; */
-        if (message.spec.oneofKind === "textRerank")
-            TextRerankScenarioSpec.internalBinaryWrite(message.spec.textRerank, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -17228,10 +15128,10 @@ class ExecuteLocalAppScenarioResponse$Type extends MessageType<ExecuteLocalAppSc
     constructor() {
         super("nimi.runtime.v1.ExecuteLocalAppScenarioResponse", [
             { no: 1, name: "text_embed", kind: "message", oneof: "output", T: () => LocalAppTextEmbedOutput },
-            { no: 4, name: "text_generate", kind: "message", oneof: "output", T: () => LocalAppTextGenerateOutput },
-            { no: 5, name: "text_decide", kind: "message", oneof: "output", T: () => TextDecisionResult },
-            { no: 6, name: "text_rerank", kind: "message", oneof: "output", T: () => TextRerankOutput },
-            { no: 3, name: "trace_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 2, name: "text_generate", kind: "message", oneof: "output", T: () => LocalAppTextGenerateOutput },
+            { no: 3, name: "text_decide", kind: "message", oneof: "output", T: () => TextDecisionResult },
+            { no: 4, name: "text_rerank", kind: "message", oneof: "output", T: () => TextRerankOutput },
+            { no: 5, name: "trace_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<ExecuteLocalAppScenarioResponse>): ExecuteLocalAppScenarioResponse {
@@ -17253,25 +15153,25 @@ class ExecuteLocalAppScenarioResponse$Type extends MessageType<ExecuteLocalAppSc
                         textEmbed: LocalAppTextEmbedOutput.internalBinaryRead(reader, reader.uint32(), options, (message.output as any).textEmbed)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppTextGenerateOutput text_generate */ 4:
+                case /* nimi.runtime.v1.LocalAppTextGenerateOutput text_generate */ 2:
                     message.output = {
                         oneofKind: "textGenerate",
                         textGenerate: LocalAppTextGenerateOutput.internalBinaryRead(reader, reader.uint32(), options, (message.output as any).textGenerate)
                     };
                     break;
-                case /* nimi.runtime.v1.TextDecisionResult text_decide */ 5:
+                case /* nimi.runtime.v1.TextDecisionResult text_decide */ 3:
                     message.output = {
                         oneofKind: "textDecide",
                         textDecide: TextDecisionResult.internalBinaryRead(reader, reader.uint32(), options, (message.output as any).textDecide)
                     };
                     break;
-                case /* nimi.runtime.v1.TextRerankOutput text_rerank */ 6:
+                case /* nimi.runtime.v1.TextRerankOutput text_rerank */ 4:
                     message.output = {
                         oneofKind: "textRerank",
                         textRerank: TextRerankOutput.internalBinaryRead(reader, reader.uint32(), options, (message.output as any).textRerank)
                     };
                     break;
-                case /* string trace_id */ 3:
+                case /* string trace_id */ 5:
                     message.traceId = reader.string();
                     break;
                 default:
@@ -17289,18 +15189,18 @@ class ExecuteLocalAppScenarioResponse$Type extends MessageType<ExecuteLocalAppSc
         /* nimi.runtime.v1.LocalAppTextEmbedOutput text_embed = 1; */
         if (message.output.oneofKind === "textEmbed")
             LocalAppTextEmbedOutput.internalBinaryWrite(message.output.textEmbed, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* string trace_id = 3; */
-        if (message.traceId !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.traceId);
-        /* nimi.runtime.v1.LocalAppTextGenerateOutput text_generate = 4; */
+        /* nimi.runtime.v1.LocalAppTextGenerateOutput text_generate = 2; */
         if (message.output.oneofKind === "textGenerate")
-            LocalAppTextGenerateOutput.internalBinaryWrite(message.output.textGenerate, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.TextDecisionResult text_decide = 5; */
+            LocalAppTextGenerateOutput.internalBinaryWrite(message.output.textGenerate, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextDecisionResult text_decide = 3; */
         if (message.output.oneofKind === "textDecide")
-            TextDecisionResult.internalBinaryWrite(message.output.textDecide, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.TextRerankOutput text_rerank = 6; */
+            TextDecisionResult.internalBinaryWrite(message.output.textDecide, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextRerankOutput text_rerank = 4; */
         if (message.output.oneofKind === "textRerank")
-            TextRerankOutput.internalBinaryWrite(message.output.textRerank, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+            TextRerankOutput.internalBinaryWrite(message.output.textRerank, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* string trace_id = 5; */
+        if (message.traceId !== "")
+            writer.tag(5, WireType.LengthDelimited).string(message.traceId);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -17312,708 +15212,38 @@ class ExecuteLocalAppScenarioResponse$Type extends MessageType<ExecuteLocalAppSc
  */
 export const ExecuteLocalAppScenarioResponse = new ExecuteLocalAppScenarioResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class LocalAppVideoGenerationOptions$Type extends MessageType<LocalAppVideoGenerationOptions> {
-    constructor() {
-        super("nimi.runtime.v1.LocalAppVideoGenerationOptions", [
-            { no: 1, name: "resolution", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "ratio", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "duration_sec", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 4, name: "frames", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 5, name: "fps", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 6, name: "seed", kind: "scalar", opt: true, T: 3 /*ScalarType.INT64*/ },
-            { no: 7, name: "camera_fixed", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
-            { no: 8, name: "watermark", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
-            { no: 9, name: "generate_audio", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
-            { no: 10, name: "draft", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
-            { no: 11, name: "return_last_frame", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
-        ]);
-    }
-    create(value?: PartialMessage<LocalAppVideoGenerationOptions>): LocalAppVideoGenerationOptions {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.resolution = "";
-        message.ratio = "";
-        if (value !== undefined)
-            reflectionMergePartial<LocalAppVideoGenerationOptions>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppVideoGenerationOptions): LocalAppVideoGenerationOptions {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string resolution */ 1:
-                    message.resolution = reader.string();
-                    break;
-                case /* string ratio */ 2:
-                    message.ratio = reader.string();
-                    break;
-                case /* optional int32 duration_sec */ 3:
-                    message.durationSec = reader.int32();
-                    break;
-                case /* optional int32 frames */ 4:
-                    message.frames = reader.int32();
-                    break;
-                case /* optional int32 fps */ 5:
-                    message.fps = reader.int32();
-                    break;
-                case /* optional int64 seed */ 6:
-                    message.seed = reader.int64().toString();
-                    break;
-                case /* optional bool camera_fixed */ 7:
-                    message.cameraFixed = reader.bool();
-                    break;
-                case /* optional bool watermark */ 8:
-                    message.watermark = reader.bool();
-                    break;
-                case /* optional bool generate_audio */ 9:
-                    message.generateAudio = reader.bool();
-                    break;
-                case /* optional bool draft */ 10:
-                    message.draft = reader.bool();
-                    break;
-                case /* optional bool return_last_frame */ 11:
-                    message.returnLastFrame = reader.bool();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: LocalAppVideoGenerationOptions, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string resolution = 1; */
-        if (message.resolution !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.resolution);
-        /* string ratio = 2; */
-        if (message.ratio !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.ratio);
-        /* optional int32 duration_sec = 3; */
-        if (message.durationSec !== undefined)
-            writer.tag(3, WireType.Varint).int32(message.durationSec);
-        /* optional int32 frames = 4; */
-        if (message.frames !== undefined)
-            writer.tag(4, WireType.Varint).int32(message.frames);
-        /* optional int32 fps = 5; */
-        if (message.fps !== undefined)
-            writer.tag(5, WireType.Varint).int32(message.fps);
-        /* optional int64 seed = 6; */
-        if (message.seed !== undefined)
-            writer.tag(6, WireType.Varint).int64(message.seed);
-        /* optional bool camera_fixed = 7; */
-        if (message.cameraFixed !== undefined)
-            writer.tag(7, WireType.Varint).bool(message.cameraFixed);
-        /* optional bool watermark = 8; */
-        if (message.watermark !== undefined)
-            writer.tag(8, WireType.Varint).bool(message.watermark);
-        /* optional bool generate_audio = 9; */
-        if (message.generateAudio !== undefined)
-            writer.tag(9, WireType.Varint).bool(message.generateAudio);
-        /* optional bool draft = 10; */
-        if (message.draft !== undefined)
-            writer.tag(10, WireType.Varint).bool(message.draft);
-        /* optional bool return_last_frame = 11; */
-        if (message.returnLastFrame !== undefined)
-            writer.tag(11, WireType.Varint).bool(message.returnLastFrame);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppVideoGenerationOptions
- */
-export const LocalAppVideoGenerationOptions = new LocalAppVideoGenerationOptions$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class LocalAppVideoGenerateJobSpec$Type extends MessageType<LocalAppVideoGenerateJobSpec> {
-    constructor() {
-        super("nimi.runtime.v1.LocalAppVideoGenerateJobSpec", [
-            { no: 1, name: "prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "negative_prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "mode", kind: "enum", T: () => ["nimi.runtime.v1.VideoMode", VideoMode, "VIDEO_MODE_"] },
-            { no: 4, name: "content", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => VideoContentItem },
-            { no: 5, name: "options", kind: "message", T: () => LocalAppVideoGenerationOptions }
-        ]);
-    }
-    create(value?: PartialMessage<LocalAppVideoGenerateJobSpec>): LocalAppVideoGenerateJobSpec {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.prompt = "";
-        message.negativePrompt = "";
-        message.mode = 0;
-        message.content = [];
-        if (value !== undefined)
-            reflectionMergePartial<LocalAppVideoGenerateJobSpec>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppVideoGenerateJobSpec): LocalAppVideoGenerateJobSpec {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string prompt */ 1:
-                    message.prompt = reader.string();
-                    break;
-                case /* string negative_prompt */ 2:
-                    message.negativePrompt = reader.string();
-                    break;
-                case /* nimi.runtime.v1.VideoMode mode */ 3:
-                    message.mode = reader.int32();
-                    break;
-                case /* repeated nimi.runtime.v1.VideoContentItem content */ 4:
-                    message.content.push(VideoContentItem.internalBinaryRead(reader, reader.uint32(), options));
-                    break;
-                case /* nimi.runtime.v1.LocalAppVideoGenerationOptions options */ 5:
-                    message.options = LocalAppVideoGenerationOptions.internalBinaryRead(reader, reader.uint32(), options, message.options);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: LocalAppVideoGenerateJobSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string prompt = 1; */
-        if (message.prompt !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.prompt);
-        /* string negative_prompt = 2; */
-        if (message.negativePrompt !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.negativePrompt);
-        /* nimi.runtime.v1.VideoMode mode = 3; */
-        if (message.mode !== 0)
-            writer.tag(3, WireType.Varint).int32(message.mode);
-        /* repeated nimi.runtime.v1.VideoContentItem content = 4; */
-        for (let i = 0; i < message.content.length; i++)
-            VideoContentItem.internalBinaryWrite(message.content[i], writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppVideoGenerationOptions options = 5; */
-        if (message.options)
-            LocalAppVideoGenerationOptions.internalBinaryWrite(message.options, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppVideoGenerateJobSpec
- */
-export const LocalAppVideoGenerateJobSpec = new LocalAppVideoGenerateJobSpec$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class LocalAppSpeechSynthesizeJobSpec$Type extends MessageType<LocalAppSpeechSynthesizeJobSpec> {
-    constructor() {
-        super("nimi.runtime.v1.LocalAppSpeechSynthesizeJobSpec", [
-            { no: 1, name: "text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "language", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "audio_format", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "sample_rate_hz", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 5, name: "speed", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
-            { no: 6, name: "pitch", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
-            { no: 7, name: "volume", kind: "scalar", opt: true, T: 2 /*ScalarType.FLOAT*/ },
-            { no: 8, name: "emotion", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 9, name: "voice_ref", kind: "message", T: () => VoiceReference },
-            { no: 10, name: "timing_mode", kind: "enum", T: () => ["nimi.runtime.v1.SpeechTimingMode", SpeechTimingMode, "SPEECH_TIMING_MODE_"] },
-            { no: 11, name: "voice_render_hints", kind: "message", T: () => VoiceRenderHints },
-            { no: 12, name: "identity_audio", kind: "message", T: () => SpeechAudioReference },
-            { no: 13, name: "performance_audio", kind: "message", T: () => SpeechPerformanceReference }
-        ]);
-    }
-    create(value?: PartialMessage<LocalAppSpeechSynthesizeJobSpec>): LocalAppSpeechSynthesizeJobSpec {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.text = "";
-        message.language = "";
-        message.audioFormat = "";
-        message.emotion = "";
-        message.timingMode = 0;
-        if (value !== undefined)
-            reflectionMergePartial<LocalAppSpeechSynthesizeJobSpec>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppSpeechSynthesizeJobSpec): LocalAppSpeechSynthesizeJobSpec {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string text */ 1:
-                    message.text = reader.string();
-                    break;
-                case /* string language */ 2:
-                    message.language = reader.string();
-                    break;
-                case /* string audio_format */ 3:
-                    message.audioFormat = reader.string();
-                    break;
-                case /* optional int32 sample_rate_hz */ 4:
-                    message.sampleRateHz = reader.int32();
-                    break;
-                case /* optional float speed */ 5:
-                    message.speed = reader.float();
-                    break;
-                case /* optional float pitch */ 6:
-                    message.pitch = reader.float();
-                    break;
-                case /* optional float volume */ 7:
-                    message.volume = reader.float();
-                    break;
-                case /* string emotion */ 8:
-                    message.emotion = reader.string();
-                    break;
-                case /* nimi.runtime.v1.VoiceReference voice_ref */ 9:
-                    message.voiceRef = VoiceReference.internalBinaryRead(reader, reader.uint32(), options, message.voiceRef);
-                    break;
-                case /* nimi.runtime.v1.SpeechTimingMode timing_mode */ 10:
-                    message.timingMode = reader.int32();
-                    break;
-                case /* nimi.runtime.v1.VoiceRenderHints voice_render_hints */ 11:
-                    message.voiceRenderHints = VoiceRenderHints.internalBinaryRead(reader, reader.uint32(), options, message.voiceRenderHints);
-                    break;
-                case /* nimi.runtime.v1.SpeechAudioReference identity_audio */ 12:
-                    message.identityAudio = SpeechAudioReference.internalBinaryRead(reader, reader.uint32(), options, message.identityAudio);
-                    break;
-                case /* nimi.runtime.v1.SpeechPerformanceReference performance_audio */ 13:
-                    message.performanceAudio = SpeechPerformanceReference.internalBinaryRead(reader, reader.uint32(), options, message.performanceAudio);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: LocalAppSpeechSynthesizeJobSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string text = 1; */
-        if (message.text !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.text);
-        /* string language = 2; */
-        if (message.language !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.language);
-        /* string audio_format = 3; */
-        if (message.audioFormat !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.audioFormat);
-        /* optional int32 sample_rate_hz = 4; */
-        if (message.sampleRateHz !== undefined)
-            writer.tag(4, WireType.Varint).int32(message.sampleRateHz);
-        /* optional float speed = 5; */
-        if (message.speed !== undefined)
-            writer.tag(5, WireType.Bit32).float(message.speed);
-        /* optional float pitch = 6; */
-        if (message.pitch !== undefined)
-            writer.tag(6, WireType.Bit32).float(message.pitch);
-        /* optional float volume = 7; */
-        if (message.volume !== undefined)
-            writer.tag(7, WireType.Bit32).float(message.volume);
-        /* string emotion = 8; */
-        if (message.emotion !== "")
-            writer.tag(8, WireType.LengthDelimited).string(message.emotion);
-        /* nimi.runtime.v1.VoiceReference voice_ref = 9; */
-        if (message.voiceRef)
-            VoiceReference.internalBinaryWrite(message.voiceRef, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.SpeechTimingMode timing_mode = 10; */
-        if (message.timingMode !== 0)
-            writer.tag(10, WireType.Varint).int32(message.timingMode);
-        /* nimi.runtime.v1.VoiceRenderHints voice_render_hints = 11; */
-        if (message.voiceRenderHints)
-            VoiceRenderHints.internalBinaryWrite(message.voiceRenderHints, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.SpeechAudioReference identity_audio = 12; */
-        if (message.identityAudio)
-            SpeechAudioReference.internalBinaryWrite(message.identityAudio, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.SpeechPerformanceReference performance_audio = 13; */
-        if (message.performanceAudio)
-            SpeechPerformanceReference.internalBinaryWrite(message.performanceAudio, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppSpeechSynthesizeJobSpec
- */
-export const LocalAppSpeechSynthesizeJobSpec = new LocalAppSpeechSynthesizeJobSpec$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class LocalAppSpeechTranscribeJobSpec$Type extends MessageType<LocalAppSpeechTranscribeJobSpec> {
-    constructor() {
-        super("nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec", [
-            { no: 1, name: "mime_type", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "language", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "timestamps", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
-            { no: 4, name: "diarization", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
-            { no: 5, name: "speaker_count", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
-            { no: 6, name: "prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 7, name: "audio_source", kind: "message", T: () => SpeechTranscriptionAudioSource },
-            { no: 8, name: "response_format", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<LocalAppSpeechTranscribeJobSpec>): LocalAppSpeechTranscribeJobSpec {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.mimeType = "";
-        message.language = "";
-        message.prompt = "";
-        message.responseFormat = "";
-        if (value !== undefined)
-            reflectionMergePartial<LocalAppSpeechTranscribeJobSpec>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppSpeechTranscribeJobSpec): LocalAppSpeechTranscribeJobSpec {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string mime_type */ 1:
-                    message.mimeType = reader.string();
-                    break;
-                case /* string language */ 2:
-                    message.language = reader.string();
-                    break;
-                case /* optional bool timestamps */ 3:
-                    message.timestamps = reader.bool();
-                    break;
-                case /* optional bool diarization */ 4:
-                    message.diarization = reader.bool();
-                    break;
-                case /* optional int32 speaker_count */ 5:
-                    message.speakerCount = reader.int32();
-                    break;
-                case /* string prompt */ 6:
-                    message.prompt = reader.string();
-                    break;
-                case /* nimi.runtime.v1.SpeechTranscriptionAudioSource audio_source */ 7:
-                    message.audioSource = SpeechTranscriptionAudioSource.internalBinaryRead(reader, reader.uint32(), options, message.audioSource);
-                    break;
-                case /* string response_format */ 8:
-                    message.responseFormat = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: LocalAppSpeechTranscribeJobSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string mime_type = 1; */
-        if (message.mimeType !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.mimeType);
-        /* string language = 2; */
-        if (message.language !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.language);
-        /* optional bool timestamps = 3; */
-        if (message.timestamps !== undefined)
-            writer.tag(3, WireType.Varint).bool(message.timestamps);
-        /* optional bool diarization = 4; */
-        if (message.diarization !== undefined)
-            writer.tag(4, WireType.Varint).bool(message.diarization);
-        /* optional int32 speaker_count = 5; */
-        if (message.speakerCount !== undefined)
-            writer.tag(5, WireType.Varint).int32(message.speakerCount);
-        /* string prompt = 6; */
-        if (message.prompt !== "")
-            writer.tag(6, WireType.LengthDelimited).string(message.prompt);
-        /* nimi.runtime.v1.SpeechTranscriptionAudioSource audio_source = 7; */
-        if (message.audioSource)
-            SpeechTranscriptionAudioSource.internalBinaryWrite(message.audioSource, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
-        /* string response_format = 8; */
-        if (message.responseFormat !== "")
-            writer.tag(8, WireType.LengthDelimited).string(message.responseFormat);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec
- */
-export const LocalAppSpeechTranscribeJobSpec = new LocalAppSpeechTranscribeJobSpec$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class LocalAppVoiceCreateJobSpec$Type extends MessageType<LocalAppVoiceCreateJobSpec> {
-    constructor() {
-        super("nimi.runtime.v1.LocalAppVoiceCreateJobSpec", [
-            { no: 1, name: "reference_audio", kind: "message", oneof: "source", T: () => VoiceV2VInput },
-            { no: 2, name: "text_description", kind: "message", oneof: "source", T: () => VoiceT2VInput }
-        ]);
-    }
-    create(value?: PartialMessage<LocalAppVoiceCreateJobSpec>): LocalAppVoiceCreateJobSpec {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.source = { oneofKind: undefined };
-        if (value !== undefined)
-            reflectionMergePartial<LocalAppVoiceCreateJobSpec>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppVoiceCreateJobSpec): LocalAppVoiceCreateJobSpec {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.VoiceV2VInput reference_audio */ 1:
-                    message.source = {
-                        oneofKind: "referenceAudio",
-                        referenceAudio: VoiceV2VInput.internalBinaryRead(reader, reader.uint32(), options, (message.source as any).referenceAudio)
-                    };
-                    break;
-                case /* nimi.runtime.v1.VoiceT2VInput text_description */ 2:
-                    message.source = {
-                        oneofKind: "textDescription",
-                        textDescription: VoiceT2VInput.internalBinaryRead(reader, reader.uint32(), options, (message.source as any).textDescription)
-                    };
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: LocalAppVoiceCreateJobSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.VoiceV2VInput reference_audio = 1; */
-        if (message.source.oneofKind === "referenceAudio")
-            VoiceV2VInput.internalBinaryWrite(message.source.referenceAudio, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VoiceT2VInput text_description = 2; */
-        if (message.source.oneofKind === "textDescription")
-            VoiceT2VInput.internalBinaryWrite(message.source.textDescription, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppVoiceCreateJobSpec
- */
-export const LocalAppVoiceCreateJobSpec = new LocalAppVoiceCreateJobSpec$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class LocalAppMusicGenerateJobSpec$Type extends MessageType<LocalAppMusicGenerateJobSpec> {
-    constructor() {
-        super("nimi.runtime.v1.LocalAppMusicGenerateJobSpec", [
-            { no: 1, name: "prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "lyrics", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "duration_seconds", kind: "scalar", T: 13 /*ScalarType.UINT32*/ },
-            { no: 4, name: "instrumental", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 5, name: "seed", kind: "scalar", opt: true, T: 13 /*ScalarType.UINT32*/ },
-            { no: 6, name: "score", kind: "message", T: () => MusicScoreReference },
-            { no: 7, name: "score_conditioning", kind: "enum", T: () => ["nimi.runtime.v1.MusicScoreConditioning", MusicScoreConditioning, "MUSIC_SCORE_CONDITIONING_"] },
-            { no: 8, name: "return_generated_score", kind: "scalar", T: 8 /*ScalarType.BOOL*/ },
-            { no: 9, name: "audio_reference", kind: "message", T: () => MusicAudioInput },
-            { no: 10, name: "video_reference", kind: "message", T: () => MusicVideoReference }
-        ]);
-    }
-    create(value?: PartialMessage<LocalAppMusicGenerateJobSpec>): LocalAppMusicGenerateJobSpec {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.prompt = "";
-        message.lyrics = "";
-        message.durationSeconds = 0;
-        message.instrumental = false;
-        message.scoreConditioning = 0;
-        message.returnGeneratedScore = false;
-        if (value !== undefined)
-            reflectionMergePartial<LocalAppMusicGenerateJobSpec>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppMusicGenerateJobSpec): LocalAppMusicGenerateJobSpec {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string prompt */ 1:
-                    message.prompt = reader.string();
-                    break;
-                case /* string lyrics */ 2:
-                    message.lyrics = reader.string();
-                    break;
-                case /* uint32 duration_seconds */ 3:
-                    message.durationSeconds = reader.uint32();
-                    break;
-                case /* bool instrumental */ 4:
-                    message.instrumental = reader.bool();
-                    break;
-                case /* optional uint32 seed */ 5:
-                    message.seed = reader.uint32();
-                    break;
-                case /* nimi.runtime.v1.MusicScoreReference score */ 6:
-                    message.score = MusicScoreReference.internalBinaryRead(reader, reader.uint32(), options, message.score);
-                    break;
-                case /* nimi.runtime.v1.MusicScoreConditioning score_conditioning */ 7:
-                    message.scoreConditioning = reader.int32();
-                    break;
-                case /* bool return_generated_score */ 8:
-                    message.returnGeneratedScore = reader.bool();
-                    break;
-                case /* nimi.runtime.v1.MusicAudioInput audio_reference */ 9:
-                    message.audioReference = MusicAudioInput.internalBinaryRead(reader, reader.uint32(), options, message.audioReference);
-                    break;
-                case /* nimi.runtime.v1.MusicVideoReference video_reference */ 10:
-                    message.videoReference = MusicVideoReference.internalBinaryRead(reader, reader.uint32(), options, message.videoReference);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: LocalAppMusicGenerateJobSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string prompt = 1; */
-        if (message.prompt !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.prompt);
-        /* string lyrics = 2; */
-        if (message.lyrics !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.lyrics);
-        /* uint32 duration_seconds = 3; */
-        if (message.durationSeconds !== 0)
-            writer.tag(3, WireType.Varint).uint32(message.durationSeconds);
-        /* bool instrumental = 4; */
-        if (message.instrumental !== false)
-            writer.tag(4, WireType.Varint).bool(message.instrumental);
-        /* optional uint32 seed = 5; */
-        if (message.seed !== undefined)
-            writer.tag(5, WireType.Varint).uint32(message.seed);
-        /* nimi.runtime.v1.MusicScoreReference score = 6; */
-        if (message.score)
-            MusicScoreReference.internalBinaryWrite(message.score, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MusicScoreConditioning score_conditioning = 7; */
-        if (message.scoreConditioning !== 0)
-            writer.tag(7, WireType.Varint).int32(message.scoreConditioning);
-        /* bool return_generated_score = 8; */
-        if (message.returnGeneratedScore !== false)
-            writer.tag(8, WireType.Varint).bool(message.returnGeneratedScore);
-        /* nimi.runtime.v1.MusicAudioInput audio_reference = 9; */
-        if (message.audioReference)
-            MusicAudioInput.internalBinaryWrite(message.audioReference, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MusicVideoReference video_reference = 10; */
-        if (message.videoReference)
-            MusicVideoReference.internalBinaryWrite(message.videoReference, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppMusicGenerateJobSpec
- */
-export const LocalAppMusicGenerateJobSpec = new LocalAppMusicGenerateJobSpec$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class LocalAppWorldGenerateJobSpec$Type extends MessageType<LocalAppWorldGenerateJobSpec> {
-    constructor() {
-        super("nimi.runtime.v1.LocalAppWorldGenerateJobSpec", [
-            { no: 1, name: "prompt", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 2, name: "display_name", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "image", kind: "message", T: () => WorldGenerateOwnedImageInput }
-        ]);
-    }
-    create(value?: PartialMessage<LocalAppWorldGenerateJobSpec>): LocalAppWorldGenerateJobSpec {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.prompt = "";
-        message.displayName = "";
-        if (value !== undefined)
-            reflectionMergePartial<LocalAppWorldGenerateJobSpec>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppWorldGenerateJobSpec): LocalAppWorldGenerateJobSpec {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string prompt */ 1:
-                    message.prompt = reader.string();
-                    break;
-                case /* string display_name */ 2:
-                    message.displayName = reader.string();
-                    break;
-                case /* nimi.runtime.v1.WorldGenerateOwnedImageInput image */ 3:
-                    message.image = WorldGenerateOwnedImageInput.internalBinaryRead(reader, reader.uint32(), options, message.image);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: LocalAppWorldGenerateJobSpec, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string prompt = 1; */
-        if (message.prompt !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.prompt);
-        /* string display_name = 2; */
-        if (message.displayName !== "")
-            writer.tag(2, WireType.LengthDelimited).string(message.displayName);
-        /* nimi.runtime.v1.WorldGenerateOwnedImageInput image = 3; */
-        if (message.image)
-            WorldGenerateOwnedImageInput.internalBinaryWrite(message.image, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppWorldGenerateJobSpec
- */
-export const LocalAppWorldGenerateJobSpec = new LocalAppWorldGenerateJobSpec$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppScenarioJobRequest> {
     constructor() {
         super("nimi.runtime.v1.SubmitLocalAppScenarioJobRequest", [
-            { no: 1, name: "image_generate", kind: "message", oneof: "spec", T: () => LocalAppImageGenerateScenarioSpec },
-            { no: 2, name: "video_generate", kind: "message", oneof: "spec", T: () => LocalAppVideoGenerateJobSpec },
-            { no: 3, name: "speech_synthesize", kind: "message", oneof: "spec", T: () => LocalAppSpeechSynthesizeJobSpec },
-            { no: 4, name: "speech_transcribe", kind: "message", oneof: "spec", T: () => LocalAppSpeechTranscribeJobSpec },
-            { no: 7, name: "voice_create", kind: "message", oneof: "spec", T: () => LocalAppVoiceCreateJobSpec },
-            { no: 8, name: "music_generate", kind: "message", oneof: "spec", T: () => LocalAppMusicGenerateJobSpec },
-            { no: 10, name: "world_generate", kind: "message", oneof: "spec", T: () => LocalAppWorldGenerateJobSpec },
-            { no: 11, name: "vision_locate", kind: "message", oneof: "spec", T: () => VisionLocateScenarioSpec },
-            { no: 12, name: "image_face_swap", kind: "message", oneof: "spec", T: () => ImageFaceSwapScenarioSpec },
-            { no: 13, name: "video_face_swap", kind: "message", oneof: "spec", T: () => VideoFaceSwapScenarioSpec },
-            { no: 14, name: "audio_separate", kind: "message", oneof: "spec", T: () => AudioSeparateScenarioSpec },
-            { no: 15, name: "text_annotate", kind: "message", oneof: "spec", T: () => TextAnnotateScenarioSpec },
-            { no: 17, name: "music_transcribe", kind: "message", oneof: "spec", T: () => MusicTranscribeScenarioSpec },
-            { no: 18, name: "audio_voice_convert", kind: "message", oneof: "spec", T: () => AudioVoiceConvertScenarioSpec },
-            { no: 19, name: "audio_speaker_embed", kind: "message", oneof: "spec", T: () => AudioSpeakerEmbedScenarioSpec },
-            { no: 20, name: "image_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
-            { no: 21, name: "video_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
-            { no: 23, name: "sound_effect_generate", kind: "message", oneof: "spec", T: () => SoundEffectGenerateScenarioSpec },
-            { no: 24, name: "local_speech_transcribe", kind: "message", oneof: "spec", T: () => LocalAppSpeechTranscribeJobSpec },
-            { no: 25, name: "document_layout", kind: "message", oneof: "spec", T: () => DocumentLayoutScenarioSpec },
-            { no: 26, name: "document_ocr", kind: "message", oneof: "spec", T: () => DocumentOcrScenarioSpec },
-            { no: 27, name: "vision_hand_landmarks", kind: "message", oneof: "spec", T: () => HandLandmarksScenarioSpec },
-            { no: 28, name: "image_normal_map", kind: "message", oneof: "spec", T: () => NormalMapScenarioSpec },
-            { no: 9, name: "timeout_ms", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
-            { no: 16, name: "client_submission_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 22, name: "config_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
+            { no: 1, name: "image_generate", kind: "message", oneof: "spec", T: () => ImageGenerateScenarioSpec },
+            { no: 2, name: "video_generate", kind: "message", oneof: "spec", T: () => VideoGenerateScenarioSpec },
+            { no: 3, name: "speech_synthesize", kind: "message", oneof: "spec", T: () => SpeechSynthesizeScenarioSpec },
+            { no: 4, name: "speech_transcribe", kind: "message", oneof: "spec", T: () => SpeechTranscribeScenarioSpec },
+            { no: 5, name: "voice_create", kind: "message", oneof: "spec", T: () => VoiceCreateScenarioSpec },
+            { no: 6, name: "music_generate", kind: "message", oneof: "spec", T: () => MusicGenerateScenarioSpec },
+            { no: 7, name: "world_generate", kind: "message", oneof: "spec", T: () => WorldGenerateScenarioSpec },
+            { no: 8, name: "vision_locate", kind: "message", oneof: "spec", T: () => VisionLocateScenarioSpec },
+            { no: 9, name: "image_face_swap", kind: "message", oneof: "spec", T: () => ImageFaceSwapScenarioSpec },
+            { no: 10, name: "video_face_swap", kind: "message", oneof: "spec", T: () => VideoFaceSwapScenarioSpec },
+            { no: 11, name: "audio_separate", kind: "message", oneof: "spec", T: () => AudioSeparateScenarioSpec },
+            { no: 12, name: "text_annotate", kind: "message", oneof: "spec", T: () => TextAnnotateScenarioSpec },
+            { no: 13, name: "music_transcribe", kind: "message", oneof: "spec", T: () => MusicTranscribeScenarioSpec },
+            { no: 14, name: "audio_voice_convert", kind: "message", oneof: "spec", T: () => AudioVoiceConvertScenarioSpec },
+            { no: 15, name: "audio_speaker_embed", kind: "message", oneof: "spec", T: () => AudioSpeakerEmbedScenarioSpec },
+            { no: 16, name: "image_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
+            { no: 17, name: "video_upscale", kind: "message", oneof: "spec", T: () => MediaUpscaleScenarioSpec },
+            { no: 18, name: "sound_effect_generate", kind: "message", oneof: "spec", T: () => SoundEffectGenerateScenarioSpec },
+            { no: 19, name: "document_layout", kind: "message", oneof: "spec", T: () => DocumentLayoutScenarioSpec },
+            { no: 20, name: "document_ocr", kind: "message", oneof: "spec", T: () => DocumentOcrScenarioSpec },
+            { no: 21, name: "vision_hand_landmarks", kind: "message", oneof: "spec", T: () => HandLandmarksScenarioSpec },
+            { no: 22, name: "image_normal_map", kind: "message", oneof: "spec", T: () => NormalMapScenarioSpec },
+            { no: 23, name: "client_submission_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
+            { no: 24, name: "config_ref", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
         ]);
     }
     create(value?: PartialMessage<SubmitLocalAppScenarioJobRequest>): SubmitLocalAppScenarioJobRequest {
         const message = globalThis.Object.create((this.messagePrototype!));
         message.spec = { oneofKind: undefined };
-        message.timeoutMs = 0;
         message.clientSubmissionId = "";
         message.configRef = "";
         if (value !== undefined)
@@ -18025,151 +15255,142 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* nimi.runtime.v1.LocalAppImageGenerateScenarioSpec image_generate */ 1:
+                case /* nimi.runtime.v1.ImageGenerateScenarioSpec image_generate */ 1:
                     message.spec = {
                         oneofKind: "imageGenerate",
-                        imageGenerate: LocalAppImageGenerateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).imageGenerate)
+                        imageGenerate: ImageGenerateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).imageGenerate)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppVideoGenerateJobSpec video_generate */ 2:
+                case /* nimi.runtime.v1.VideoGenerateScenarioSpec video_generate */ 2:
                     message.spec = {
                         oneofKind: "videoGenerate",
-                        videoGenerate: LocalAppVideoGenerateJobSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).videoGenerate)
+                        videoGenerate: VideoGenerateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).videoGenerate)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppSpeechSynthesizeJobSpec speech_synthesize */ 3:
+                case /* nimi.runtime.v1.SpeechSynthesizeScenarioSpec speech_synthesize */ 3:
                     message.spec = {
                         oneofKind: "speechSynthesize",
-                        speechSynthesize: LocalAppSpeechSynthesizeJobSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).speechSynthesize)
+                        speechSynthesize: SpeechSynthesizeScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).speechSynthesize)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec speech_transcribe */ 4:
+                case /* nimi.runtime.v1.SpeechTranscribeScenarioSpec speech_transcribe */ 4:
                     message.spec = {
                         oneofKind: "speechTranscribe",
-                        speechTranscribe: LocalAppSpeechTranscribeJobSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).speechTranscribe)
+                        speechTranscribe: SpeechTranscribeScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).speechTranscribe)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppVoiceCreateJobSpec voice_create */ 7:
+                case /* nimi.runtime.v1.VoiceCreateScenarioSpec voice_create */ 5:
                     message.spec = {
                         oneofKind: "voiceCreate",
-                        voiceCreate: LocalAppVoiceCreateJobSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).voiceCreate)
+                        voiceCreate: VoiceCreateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).voiceCreate)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppMusicGenerateJobSpec music_generate */ 8:
+                case /* nimi.runtime.v1.MusicGenerateScenarioSpec music_generate */ 6:
                     message.spec = {
                         oneofKind: "musicGenerate",
-                        musicGenerate: LocalAppMusicGenerateJobSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).musicGenerate)
+                        musicGenerate: MusicGenerateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).musicGenerate)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppWorldGenerateJobSpec world_generate */ 10:
+                case /* nimi.runtime.v1.WorldGenerateScenarioSpec world_generate */ 7:
                     message.spec = {
                         oneofKind: "worldGenerate",
-                        worldGenerate: LocalAppWorldGenerateJobSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).worldGenerate)
+                        worldGenerate: WorldGenerateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).worldGenerate)
                     };
                     break;
-                case /* nimi.runtime.v1.VisionLocateScenarioSpec vision_locate */ 11:
+                case /* nimi.runtime.v1.VisionLocateScenarioSpec vision_locate */ 8:
                     message.spec = {
                         oneofKind: "visionLocate",
                         visionLocate: VisionLocateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).visionLocate)
                     };
                     break;
-                case /* nimi.runtime.v1.ImageFaceSwapScenarioSpec image_face_swap */ 12:
+                case /* nimi.runtime.v1.ImageFaceSwapScenarioSpec image_face_swap */ 9:
                     message.spec = {
                         oneofKind: "imageFaceSwap",
                         imageFaceSwap: ImageFaceSwapScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).imageFaceSwap)
                     };
                     break;
-                case /* nimi.runtime.v1.VideoFaceSwapScenarioSpec video_face_swap */ 13:
+                case /* nimi.runtime.v1.VideoFaceSwapScenarioSpec video_face_swap */ 10:
                     message.spec = {
                         oneofKind: "videoFaceSwap",
                         videoFaceSwap: VideoFaceSwapScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).videoFaceSwap)
                     };
                     break;
-                case /* nimi.runtime.v1.AudioSeparateScenarioSpec audio_separate */ 14:
+                case /* nimi.runtime.v1.AudioSeparateScenarioSpec audio_separate */ 11:
                     message.spec = {
                         oneofKind: "audioSeparate",
                         audioSeparate: AudioSeparateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).audioSeparate)
                     };
                     break;
-                case /* nimi.runtime.v1.TextAnnotateScenarioSpec text_annotate */ 15:
+                case /* nimi.runtime.v1.TextAnnotateScenarioSpec text_annotate */ 12:
                     message.spec = {
                         oneofKind: "textAnnotate",
                         textAnnotate: TextAnnotateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).textAnnotate)
                     };
                     break;
-                case /* nimi.runtime.v1.MusicTranscribeScenarioSpec music_transcribe */ 17:
+                case /* nimi.runtime.v1.MusicTranscribeScenarioSpec music_transcribe */ 13:
                     message.spec = {
                         oneofKind: "musicTranscribe",
                         musicTranscribe: MusicTranscribeScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).musicTranscribe)
                     };
                     break;
-                case /* nimi.runtime.v1.AudioVoiceConvertScenarioSpec audio_voice_convert */ 18:
+                case /* nimi.runtime.v1.AudioVoiceConvertScenarioSpec audio_voice_convert */ 14:
                     message.spec = {
                         oneofKind: "audioVoiceConvert",
                         audioVoiceConvert: AudioVoiceConvertScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).audioVoiceConvert)
                     };
                     break;
-                case /* nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec audio_speaker_embed */ 19:
+                case /* nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec audio_speaker_embed */ 15:
                     message.spec = {
                         oneofKind: "audioSpeakerEmbed",
                         audioSpeakerEmbed: AudioSpeakerEmbedScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).audioSpeakerEmbed)
                     };
                     break;
-                case /* nimi.runtime.v1.MediaUpscaleScenarioSpec image_upscale */ 20:
+                case /* nimi.runtime.v1.MediaUpscaleScenarioSpec image_upscale */ 16:
                     message.spec = {
                         oneofKind: "imageUpscale",
                         imageUpscale: MediaUpscaleScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).imageUpscale)
                     };
                     break;
-                case /* nimi.runtime.v1.MediaUpscaleScenarioSpec video_upscale */ 21:
+                case /* nimi.runtime.v1.MediaUpscaleScenarioSpec video_upscale */ 17:
                     message.spec = {
                         oneofKind: "videoUpscale",
                         videoUpscale: MediaUpscaleScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).videoUpscale)
                     };
                     break;
-                case /* nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate */ 23:
+                case /* nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate */ 18:
                     message.spec = {
                         oneofKind: "soundEffectGenerate",
                         soundEffectGenerate: SoundEffectGenerateScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).soundEffectGenerate)
                     };
                     break;
-                case /* nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec local_speech_transcribe */ 24:
-                    message.spec = {
-                        oneofKind: "localSpeechTranscribe",
-                        localSpeechTranscribe: LocalAppSpeechTranscribeJobSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).localSpeechTranscribe)
-                    };
-                    break;
-                case /* nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout */ 25:
+                case /* nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout */ 19:
                     message.spec = {
                         oneofKind: "documentLayout",
                         documentLayout: DocumentLayoutScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).documentLayout)
                     };
                     break;
-                case /* nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr */ 26:
+                case /* nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr */ 20:
                     message.spec = {
                         oneofKind: "documentOcr",
                         documentOcr: DocumentOcrScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).documentOcr)
                     };
                     break;
-                case /* nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks */ 27:
+                case /* nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks */ 21:
                     message.spec = {
                         oneofKind: "visionHandLandmarks",
                         visionHandLandmarks: HandLandmarksScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).visionHandLandmarks)
                     };
                     break;
-                case /* nimi.runtime.v1.NormalMapScenarioSpec image_normal_map */ 28:
+                case /* nimi.runtime.v1.NormalMapScenarioSpec image_normal_map */ 22:
                     message.spec = {
                         oneofKind: "imageNormalMap",
                         imageNormalMap: NormalMapScenarioSpec.internalBinaryRead(reader, reader.uint32(), options, (message.spec as any).imageNormalMap)
                     };
                     break;
-                case /* int32 timeout_ms = 9 [deprecated = true] */ 9:
-                    message.timeoutMs = reader.int32();
-                    break;
-                case /* string client_submission_id */ 16:
+                case /* string client_submission_id */ 23:
                     message.clientSubmissionId = reader.string();
                     break;
-                case /* string config_ref */ 22:
+                case /* string config_ref */ 24:
                     message.configRef = reader.string();
                     break;
                 default:
@@ -18184,84 +15405,78 @@ class SubmitLocalAppScenarioJobRequest$Type extends MessageType<SubmitLocalAppSc
         return message;
     }
     internalBinaryWrite(message: SubmitLocalAppScenarioJobRequest, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.LocalAppImageGenerateScenarioSpec image_generate = 1; */
+        /* nimi.runtime.v1.ImageGenerateScenarioSpec image_generate = 1; */
         if (message.spec.oneofKind === "imageGenerate")
-            LocalAppImageGenerateScenarioSpec.internalBinaryWrite(message.spec.imageGenerate, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppVideoGenerateJobSpec video_generate = 2; */
+            ImageGenerateScenarioSpec.internalBinaryWrite(message.spec.imageGenerate, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VideoGenerateScenarioSpec video_generate = 2; */
         if (message.spec.oneofKind === "videoGenerate")
-            LocalAppVideoGenerateJobSpec.internalBinaryWrite(message.spec.videoGenerate, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppSpeechSynthesizeJobSpec speech_synthesize = 3; */
+            VideoGenerateScenarioSpec.internalBinaryWrite(message.spec.videoGenerate, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.SpeechSynthesizeScenarioSpec speech_synthesize = 3; */
         if (message.spec.oneofKind === "speechSynthesize")
-            LocalAppSpeechSynthesizeJobSpec.internalBinaryWrite(message.spec.speechSynthesize, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec speech_transcribe = 4; */
+            SpeechSynthesizeScenarioSpec.internalBinaryWrite(message.spec.speechSynthesize, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.SpeechTranscribeScenarioSpec speech_transcribe = 4; */
         if (message.spec.oneofKind === "speechTranscribe")
-            LocalAppSpeechTranscribeJobSpec.internalBinaryWrite(message.spec.speechTranscribe, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppVoiceCreateJobSpec voice_create = 7; */
+            SpeechTranscribeScenarioSpec.internalBinaryWrite(message.spec.speechTranscribe, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VoiceCreateScenarioSpec voice_create = 5; */
         if (message.spec.oneofKind === "voiceCreate")
-            LocalAppVoiceCreateJobSpec.internalBinaryWrite(message.spec.voiceCreate, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppMusicGenerateJobSpec music_generate = 8; */
+            VoiceCreateScenarioSpec.internalBinaryWrite(message.spec.voiceCreate, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.MusicGenerateScenarioSpec music_generate = 6; */
         if (message.spec.oneofKind === "musicGenerate")
-            LocalAppMusicGenerateJobSpec.internalBinaryWrite(message.spec.musicGenerate, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
-        /* int32 timeout_ms = 9 [deprecated = true]; */
-        if (message.timeoutMs !== 0)
-            writer.tag(9, WireType.Varint).int32(message.timeoutMs);
-        /* nimi.runtime.v1.LocalAppWorldGenerateJobSpec world_generate = 10; */
+            MusicGenerateScenarioSpec.internalBinaryWrite(message.spec.musicGenerate, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.WorldGenerateScenarioSpec world_generate = 7; */
         if (message.spec.oneofKind === "worldGenerate")
-            LocalAppWorldGenerateJobSpec.internalBinaryWrite(message.spec.worldGenerate, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VisionLocateScenarioSpec vision_locate = 11; */
+            WorldGenerateScenarioSpec.internalBinaryWrite(message.spec.worldGenerate, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VisionLocateScenarioSpec vision_locate = 8; */
         if (message.spec.oneofKind === "visionLocate")
-            VisionLocateScenarioSpec.internalBinaryWrite(message.spec.visionLocate, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ImageFaceSwapScenarioSpec image_face_swap = 12; */
+            VisionLocateScenarioSpec.internalBinaryWrite(message.spec.visionLocate, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ImageFaceSwapScenarioSpec image_face_swap = 9; */
         if (message.spec.oneofKind === "imageFaceSwap")
-            ImageFaceSwapScenarioSpec.internalBinaryWrite(message.spec.imageFaceSwap, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VideoFaceSwapScenarioSpec video_face_swap = 13; */
+            ImageFaceSwapScenarioSpec.internalBinaryWrite(message.spec.imageFaceSwap, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VideoFaceSwapScenarioSpec video_face_swap = 10; */
         if (message.spec.oneofKind === "videoFaceSwap")
-            VideoFaceSwapScenarioSpec.internalBinaryWrite(message.spec.videoFaceSwap, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AudioSeparateScenarioSpec audio_separate = 14; */
+            VideoFaceSwapScenarioSpec.internalBinaryWrite(message.spec.videoFaceSwap, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AudioSeparateScenarioSpec audio_separate = 11; */
         if (message.spec.oneofKind === "audioSeparate")
-            AudioSeparateScenarioSpec.internalBinaryWrite(message.spec.audioSeparate, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.TextAnnotateScenarioSpec text_annotate = 15; */
+            AudioSeparateScenarioSpec.internalBinaryWrite(message.spec.audioSeparate, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextAnnotateScenarioSpec text_annotate = 12; */
         if (message.spec.oneofKind === "textAnnotate")
-            TextAnnotateScenarioSpec.internalBinaryWrite(message.spec.textAnnotate, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
-        /* string client_submission_id = 16; */
-        if (message.clientSubmissionId !== "")
-            writer.tag(16, WireType.LengthDelimited).string(message.clientSubmissionId);
-        /* nimi.runtime.v1.MusicTranscribeScenarioSpec music_transcribe = 17; */
+            TextAnnotateScenarioSpec.internalBinaryWrite(message.spec.textAnnotate, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.MusicTranscribeScenarioSpec music_transcribe = 13; */
         if (message.spec.oneofKind === "musicTranscribe")
-            MusicTranscribeScenarioSpec.internalBinaryWrite(message.spec.musicTranscribe, writer.tag(17, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AudioVoiceConvertScenarioSpec audio_voice_convert = 18; */
+            MusicTranscribeScenarioSpec.internalBinaryWrite(message.spec.musicTranscribe, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AudioVoiceConvertScenarioSpec audio_voice_convert = 14; */
         if (message.spec.oneofKind === "audioVoiceConvert")
-            AudioVoiceConvertScenarioSpec.internalBinaryWrite(message.spec.audioVoiceConvert, writer.tag(18, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec audio_speaker_embed = 19; */
+            AudioVoiceConvertScenarioSpec.internalBinaryWrite(message.spec.audioVoiceConvert, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AudioSpeakerEmbedScenarioSpec audio_speaker_embed = 15; */
         if (message.spec.oneofKind === "audioSpeakerEmbed")
-            AudioSpeakerEmbedScenarioSpec.internalBinaryWrite(message.spec.audioSpeakerEmbed, writer.tag(19, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MediaUpscaleScenarioSpec image_upscale = 20; */
+            AudioSpeakerEmbedScenarioSpec.internalBinaryWrite(message.spec.audioSpeakerEmbed, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.MediaUpscaleScenarioSpec image_upscale = 16; */
         if (message.spec.oneofKind === "imageUpscale")
-            MediaUpscaleScenarioSpec.internalBinaryWrite(message.spec.imageUpscale, writer.tag(20, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MediaUpscaleScenarioSpec video_upscale = 21; */
+            MediaUpscaleScenarioSpec.internalBinaryWrite(message.spec.imageUpscale, writer.tag(16, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.MediaUpscaleScenarioSpec video_upscale = 17; */
         if (message.spec.oneofKind === "videoUpscale")
-            MediaUpscaleScenarioSpec.internalBinaryWrite(message.spec.videoUpscale, writer.tag(21, WireType.LengthDelimited).fork(), options).join();
-        /* string config_ref = 22; */
-        if (message.configRef !== "")
-            writer.tag(22, WireType.LengthDelimited).string(message.configRef);
-        /* nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 23; */
+            MediaUpscaleScenarioSpec.internalBinaryWrite(message.spec.videoUpscale, writer.tag(17, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.SoundEffectGenerateScenarioSpec sound_effect_generate = 18; */
         if (message.spec.oneofKind === "soundEffectGenerate")
-            SoundEffectGenerateScenarioSpec.internalBinaryWrite(message.spec.soundEffectGenerate, writer.tag(23, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppSpeechTranscribeJobSpec local_speech_transcribe = 24; */
-        if (message.spec.oneofKind === "localSpeechTranscribe")
-            LocalAppSpeechTranscribeJobSpec.internalBinaryWrite(message.spec.localSpeechTranscribe, writer.tag(24, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout = 25; */
+            SoundEffectGenerateScenarioSpec.internalBinaryWrite(message.spec.soundEffectGenerate, writer.tag(18, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentLayoutScenarioSpec document_layout = 19; */
         if (message.spec.oneofKind === "documentLayout")
-            DocumentLayoutScenarioSpec.internalBinaryWrite(message.spec.documentLayout, writer.tag(25, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 26; */
+            DocumentLayoutScenarioSpec.internalBinaryWrite(message.spec.documentLayout, writer.tag(19, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentOcrScenarioSpec document_ocr = 20; */
         if (message.spec.oneofKind === "documentOcr")
-            DocumentOcrScenarioSpec.internalBinaryWrite(message.spec.documentOcr, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks = 27; */
+            DocumentOcrScenarioSpec.internalBinaryWrite(message.spec.documentOcr, writer.tag(20, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.HandLandmarksScenarioSpec vision_hand_landmarks = 21; */
         if (message.spec.oneofKind === "visionHandLandmarks")
-            HandLandmarksScenarioSpec.internalBinaryWrite(message.spec.visionHandLandmarks, writer.tag(27, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 28; */
+            HandLandmarksScenarioSpec.internalBinaryWrite(message.spec.visionHandLandmarks, writer.tag(21, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.NormalMapScenarioSpec image_normal_map = 22; */
         if (message.spec.oneofKind === "imageNormalMap")
-            NormalMapScenarioSpec.internalBinaryWrite(message.spec.imageNormalMap, writer.tag(28, WireType.LengthDelimited).fork(), options).join();
+            NormalMapScenarioSpec.internalBinaryWrite(message.spec.imageNormalMap, writer.tag(22, WireType.LengthDelimited).fork(), options).join();
+        /* string client_submission_id = 23; */
+        if (message.clientSubmissionId !== "")
+            writer.tag(23, WireType.LengthDelimited).string(message.clientSubmissionId);
+        /* string config_ref = 24; */
+        if (message.configRef !== "")
+            writer.tag(24, WireType.LengthDelimited).string(message.configRef);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -18288,20 +15503,20 @@ class LocalAppScenarioJob$Type extends MessageType<LocalAppScenarioJob> {
             { no: 10, name: "trace_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 11, name: "created_at", kind: "message", T: () => Timestamp },
             { no: 12, name: "updated_at", kind: "message", T: () => Timestamp },
-            { no: 13, name: "transcription_text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 14, name: "interruption", kind: "message", T: () => ExecutionInterruption },
-            { no: 15, name: "video_face_swap_summary", kind: "message", T: () => VideoFaceSwapSummary },
-            { no: 16, name: "transcription", kind: "message", T: () => SpeechTranscript },
-            { no: 17, name: "audio_separation", kind: "message", T: () => AudioSeparation },
-            { no: 18, name: "text_annotation", kind: "message", T: () => TextAnnotationResult },
-            { no: 19, name: "recovery_expires_at", kind: "message", T: () => Timestamp },
-            { no: 20, name: "music_generation", kind: "message", T: () => MusicGeneration },
-            { no: 21, name: "music_transcription", kind: "message", T: () => MusicTranscription },
-            { no: 22, name: "voice_conversion", kind: "message", T: () => VoiceConversion },
-            { no: 23, name: "submission_outcome", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioJobSubmissionOutcome", ScenarioJobSubmissionOutcome, "SCENARIO_JOB_SUBMISSION_OUTCOME_"] },
-            { no: 24, name: "stop_outcome", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioJobStopOutcome", ScenarioJobStopOutcome, "SCENARIO_JOB_STOP_OUTCOME_"] },
-            { no: 25, name: "speaker_embedding", kind: "message", T: () => AudioSpeakerEmbedResult },
-            { no: 26, name: "hand_landmarks", kind: "message", T: () => HandLandmarksResult }
+            { no: 13, name: "interruption", kind: "message", T: () => ExecutionInterruption },
+            { no: 14, name: "video_face_swap_summary", kind: "message", T: () => VideoFaceSwapSummary },
+            { no: 15, name: "transcription", kind: "message", T: () => SpeechTranscript },
+            { no: 16, name: "audio_separation", kind: "message", T: () => AudioSeparation },
+            { no: 17, name: "text_annotation", kind: "message", T: () => TextAnnotationResult },
+            { no: 18, name: "recovery_expires_at", kind: "message", T: () => Timestamp },
+            { no: 19, name: "music_generation", kind: "message", T: () => MusicGeneration },
+            { no: 20, name: "music_transcription", kind: "message", T: () => MusicTranscription },
+            { no: 21, name: "voice_conversion", kind: "message", T: () => VoiceConversion },
+            { no: 22, name: "submission_outcome", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioJobSubmissionOutcome", ScenarioJobSubmissionOutcome, "SCENARIO_JOB_SUBMISSION_OUTCOME_"] },
+            { no: 23, name: "stop_outcome", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioJobStopOutcome", ScenarioJobStopOutcome, "SCENARIO_JOB_STOP_OUTCOME_"] },
+            { no: 24, name: "speaker_embedding", kind: "message", T: () => AudioSpeakerEmbedResult },
+            { no: 25, name: "hand_landmarks", kind: "message", T: () => HandLandmarksResult },
+            { no: 26, name: "diagnostic", kind: "message", T: () => ExecutionDiagnostic }
         ]);
     }
     create(value?: PartialMessage<LocalAppScenarioJob>): LocalAppScenarioJob {
@@ -18316,7 +15531,6 @@ class LocalAppScenarioJob$Type extends MessageType<LocalAppScenarioJob> {
         message.reasonDetail = "";
         message.artifacts = [];
         message.traceId = "";
-        message.transcriptionText = "";
         message.submissionOutcome = 0;
         message.stopOutcome = 0;
         if (value !== undefined)
@@ -18364,47 +15578,47 @@ class LocalAppScenarioJob$Type extends MessageType<LocalAppScenarioJob> {
                 case /* google.protobuf.Timestamp updated_at */ 12:
                     message.updatedAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.updatedAt);
                     break;
-                case /* string transcription_text */ 13:
-                    message.transcriptionText = reader.string();
-                    break;
-                case /* nimi.runtime.v1.ExecutionInterruption interruption */ 14:
+                case /* nimi.runtime.v1.ExecutionInterruption interruption */ 13:
                     message.interruption = ExecutionInterruption.internalBinaryRead(reader, reader.uint32(), options, message.interruption);
                     break;
-                case /* nimi.runtime.v1.VideoFaceSwapSummary video_face_swap_summary */ 15:
+                case /* nimi.runtime.v1.VideoFaceSwapSummary video_face_swap_summary */ 14:
                     message.videoFaceSwapSummary = VideoFaceSwapSummary.internalBinaryRead(reader, reader.uint32(), options, message.videoFaceSwapSummary);
                     break;
-                case /* nimi.runtime.v1.SpeechTranscript transcription */ 16:
+                case /* nimi.runtime.v1.SpeechTranscript transcription */ 15:
                     message.transcription = SpeechTranscript.internalBinaryRead(reader, reader.uint32(), options, message.transcription);
                     break;
-                case /* nimi.runtime.v1.AudioSeparation audio_separation */ 17:
+                case /* nimi.runtime.v1.AudioSeparation audio_separation */ 16:
                     message.audioSeparation = AudioSeparation.internalBinaryRead(reader, reader.uint32(), options, message.audioSeparation);
                     break;
-                case /* nimi.runtime.v1.TextAnnotationResult text_annotation */ 18:
+                case /* nimi.runtime.v1.TextAnnotationResult text_annotation */ 17:
                     message.textAnnotation = TextAnnotationResult.internalBinaryRead(reader, reader.uint32(), options, message.textAnnotation);
                     break;
-                case /* google.protobuf.Timestamp recovery_expires_at */ 19:
+                case /* google.protobuf.Timestamp recovery_expires_at */ 18:
                     message.recoveryExpiresAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.recoveryExpiresAt);
                     break;
-                case /* nimi.runtime.v1.MusicGeneration music_generation */ 20:
+                case /* nimi.runtime.v1.MusicGeneration music_generation */ 19:
                     message.musicGeneration = MusicGeneration.internalBinaryRead(reader, reader.uint32(), options, message.musicGeneration);
                     break;
-                case /* nimi.runtime.v1.MusicTranscription music_transcription */ 21:
+                case /* nimi.runtime.v1.MusicTranscription music_transcription */ 20:
                     message.musicTranscription = MusicTranscription.internalBinaryRead(reader, reader.uint32(), options, message.musicTranscription);
                     break;
-                case /* nimi.runtime.v1.VoiceConversion voice_conversion */ 22:
+                case /* nimi.runtime.v1.VoiceConversion voice_conversion */ 21:
                     message.voiceConversion = VoiceConversion.internalBinaryRead(reader, reader.uint32(), options, message.voiceConversion);
                     break;
-                case /* nimi.runtime.v1.ScenarioJobSubmissionOutcome submission_outcome */ 23:
+                case /* nimi.runtime.v1.ScenarioJobSubmissionOutcome submission_outcome */ 22:
                     message.submissionOutcome = reader.int32();
                     break;
-                case /* nimi.runtime.v1.ScenarioJobStopOutcome stop_outcome */ 24:
+                case /* nimi.runtime.v1.ScenarioJobStopOutcome stop_outcome */ 23:
                     message.stopOutcome = reader.int32();
                     break;
-                case /* nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding */ 25:
+                case /* nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding */ 24:
                     message.speakerEmbedding = AudioSpeakerEmbedResult.internalBinaryRead(reader, reader.uint32(), options, message.speakerEmbedding);
                     break;
-                case /* nimi.runtime.v1.HandLandmarksResult hand_landmarks */ 26:
+                case /* nimi.runtime.v1.HandLandmarksResult hand_landmarks */ 25:
                     message.handLandmarks = HandLandmarksResult.internalBinaryRead(reader, reader.uint32(), options, message.handLandmarks);
+                    break;
+                case /* nimi.runtime.v1.ExecutionDiagnostic diagnostic */ 26:
+                    message.diagnostic = ExecutionDiagnostic.internalBinaryRead(reader, reader.uint32(), options, message.diagnostic);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -18454,48 +15668,48 @@ class LocalAppScenarioJob$Type extends MessageType<LocalAppScenarioJob> {
         /* google.protobuf.Timestamp updated_at = 12; */
         if (message.updatedAt)
             Timestamp.internalBinaryWrite(message.updatedAt, writer.tag(12, WireType.LengthDelimited).fork(), options).join();
-        /* string transcription_text = 13; */
-        if (message.transcriptionText !== "")
-            writer.tag(13, WireType.LengthDelimited).string(message.transcriptionText);
-        /* nimi.runtime.v1.ExecutionInterruption interruption = 14; */
+        /* nimi.runtime.v1.ExecutionInterruption interruption = 13; */
         if (message.interruption)
-            ExecutionInterruption.internalBinaryWrite(message.interruption, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VideoFaceSwapSummary video_face_swap_summary = 15; */
+            ExecutionInterruption.internalBinaryWrite(message.interruption, writer.tag(13, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VideoFaceSwapSummary video_face_swap_summary = 14; */
         if (message.videoFaceSwapSummary)
-            VideoFaceSwapSummary.internalBinaryWrite(message.videoFaceSwapSummary, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.SpeechTranscript transcription = 16; */
+            VideoFaceSwapSummary.internalBinaryWrite(message.videoFaceSwapSummary, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.SpeechTranscript transcription = 15; */
         if (message.transcription)
-            SpeechTranscript.internalBinaryWrite(message.transcription, writer.tag(16, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AudioSeparation audio_separation = 17; */
+            SpeechTranscript.internalBinaryWrite(message.transcription, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AudioSeparation audio_separation = 16; */
         if (message.audioSeparation)
-            AudioSeparation.internalBinaryWrite(message.audioSeparation, writer.tag(17, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.TextAnnotationResult text_annotation = 18; */
+            AudioSeparation.internalBinaryWrite(message.audioSeparation, writer.tag(16, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextAnnotationResult text_annotation = 17; */
         if (message.textAnnotation)
-            TextAnnotationResult.internalBinaryWrite(message.textAnnotation, writer.tag(18, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Timestamp recovery_expires_at = 19; */
+            TextAnnotationResult.internalBinaryWrite(message.textAnnotation, writer.tag(17, WireType.LengthDelimited).fork(), options).join();
+        /* google.protobuf.Timestamp recovery_expires_at = 18; */
         if (message.recoveryExpiresAt)
-            Timestamp.internalBinaryWrite(message.recoveryExpiresAt, writer.tag(19, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MusicGeneration music_generation = 20; */
+            Timestamp.internalBinaryWrite(message.recoveryExpiresAt, writer.tag(18, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.MusicGeneration music_generation = 19; */
         if (message.musicGeneration)
-            MusicGeneration.internalBinaryWrite(message.musicGeneration, writer.tag(20, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MusicTranscription music_transcription = 21; */
+            MusicGeneration.internalBinaryWrite(message.musicGeneration, writer.tag(19, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.MusicTranscription music_transcription = 20; */
         if (message.musicTranscription)
-            MusicTranscription.internalBinaryWrite(message.musicTranscription, writer.tag(21, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VoiceConversion voice_conversion = 22; */
+            MusicTranscription.internalBinaryWrite(message.musicTranscription, writer.tag(20, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VoiceConversion voice_conversion = 21; */
         if (message.voiceConversion)
-            VoiceConversion.internalBinaryWrite(message.voiceConversion, writer.tag(22, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ScenarioJobSubmissionOutcome submission_outcome = 23; */
+            VoiceConversion.internalBinaryWrite(message.voiceConversion, writer.tag(21, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ScenarioJobSubmissionOutcome submission_outcome = 22; */
         if (message.submissionOutcome !== 0)
-            writer.tag(23, WireType.Varint).int32(message.submissionOutcome);
-        /* nimi.runtime.v1.ScenarioJobStopOutcome stop_outcome = 24; */
+            writer.tag(22, WireType.Varint).int32(message.submissionOutcome);
+        /* nimi.runtime.v1.ScenarioJobStopOutcome stop_outcome = 23; */
         if (message.stopOutcome !== 0)
-            writer.tag(24, WireType.Varint).int32(message.stopOutcome);
-        /* nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding = 25; */
+            writer.tag(23, WireType.Varint).int32(message.stopOutcome);
+        /* nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding = 24; */
         if (message.speakerEmbedding)
-            AudioSpeakerEmbedResult.internalBinaryWrite(message.speakerEmbedding, writer.tag(25, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.HandLandmarksResult hand_landmarks = 26; */
+            AudioSpeakerEmbedResult.internalBinaryWrite(message.speakerEmbedding, writer.tag(24, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.HandLandmarksResult hand_landmarks = 25; */
         if (message.handLandmarks)
-            HandLandmarksResult.internalBinaryWrite(message.handLandmarks, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
+            HandLandmarksResult.internalBinaryWrite(message.handLandmarks, writer.tag(25, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ExecutionDiagnostic diagnostic = 26; */
+        if (message.diagnostic)
+            ExecutionDiagnostic.internalBinaryWrite(message.diagnostic, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -18511,11 +15725,11 @@ class LocalAppVoiceAsset$Type extends MessageType<LocalAppVoiceAsset> {
     constructor() {
         super("nimi.runtime.v1.LocalAppVoiceAsset", [
             { no: 1, name: "voice_asset_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "status", kind: "enum", T: () => ["nimi.runtime.v1.VoiceAssetStatus", VoiceAssetStatus, "VOICE_ASSET_STATUS_"] },
-            { no: 4, name: "created_at", kind: "message", T: () => Timestamp },
-            { no: 5, name: "updated_at", kind: "message", T: () => Timestamp },
-            { no: 6, name: "expires_at", kind: "message", T: () => Timestamp },
-            { no: 7, name: "creation_source", kind: "enum", T: () => ["nimi.runtime.v1.VoiceCreationSource", VoiceCreationSource, "VOICE_CREATION_SOURCE_"] }
+            { no: 2, name: "status", kind: "enum", T: () => ["nimi.runtime.v1.VoiceAssetStatus", VoiceAssetStatus, "VOICE_ASSET_STATUS_"] },
+            { no: 3, name: "created_at", kind: "message", T: () => Timestamp },
+            { no: 4, name: "updated_at", kind: "message", T: () => Timestamp },
+            { no: 5, name: "expires_at", kind: "message", T: () => Timestamp },
+            { no: 6, name: "creation_source", kind: "enum", T: () => ["nimi.runtime.v1.VoiceCreationSource", VoiceCreationSource, "VOICE_CREATION_SOURCE_"] }
         ]);
     }
     create(value?: PartialMessage<LocalAppVoiceAsset>): LocalAppVoiceAsset {
@@ -18535,19 +15749,19 @@ class LocalAppVoiceAsset$Type extends MessageType<LocalAppVoiceAsset> {
                 case /* string voice_asset_id */ 1:
                     message.voiceAssetId = reader.string();
                     break;
-                case /* nimi.runtime.v1.VoiceAssetStatus status */ 3:
+                case /* nimi.runtime.v1.VoiceAssetStatus status */ 2:
                     message.status = reader.int32();
                     break;
-                case /* google.protobuf.Timestamp created_at */ 4:
+                case /* google.protobuf.Timestamp created_at */ 3:
                     message.createdAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.createdAt);
                     break;
-                case /* google.protobuf.Timestamp updated_at */ 5:
+                case /* google.protobuf.Timestamp updated_at */ 4:
                     message.updatedAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.updatedAt);
                     break;
-                case /* google.protobuf.Timestamp expires_at */ 6:
+                case /* google.protobuf.Timestamp expires_at */ 5:
                     message.expiresAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.expiresAt);
                     break;
-                case /* nimi.runtime.v1.VoiceCreationSource creation_source */ 7:
+                case /* nimi.runtime.v1.VoiceCreationSource creation_source */ 6:
                     message.creationSource = reader.int32();
                     break;
                 default:
@@ -18565,21 +15779,21 @@ class LocalAppVoiceAsset$Type extends MessageType<LocalAppVoiceAsset> {
         /* string voice_asset_id = 1; */
         if (message.voiceAssetId !== "")
             writer.tag(1, WireType.LengthDelimited).string(message.voiceAssetId);
-        /* nimi.runtime.v1.VoiceAssetStatus status = 3; */
+        /* nimi.runtime.v1.VoiceAssetStatus status = 2; */
         if (message.status !== 0)
-            writer.tag(3, WireType.Varint).int32(message.status);
-        /* google.protobuf.Timestamp created_at = 4; */
+            writer.tag(2, WireType.Varint).int32(message.status);
+        /* google.protobuf.Timestamp created_at = 3; */
         if (message.createdAt)
-            Timestamp.internalBinaryWrite(message.createdAt, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Timestamp updated_at = 5; */
+            Timestamp.internalBinaryWrite(message.createdAt, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* google.protobuf.Timestamp updated_at = 4; */
         if (message.updatedAt)
-            Timestamp.internalBinaryWrite(message.updatedAt, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Timestamp expires_at = 6; */
+            Timestamp.internalBinaryWrite(message.updatedAt, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* google.protobuf.Timestamp expires_at = 5; */
         if (message.expiresAt)
-            Timestamp.internalBinaryWrite(message.expiresAt, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VoiceCreationSource creation_source = 7; */
+            Timestamp.internalBinaryWrite(message.expiresAt, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VoiceCreationSource creation_source = 6; */
         if (message.creationSource !== 0)
-            writer.tag(7, WireType.Varint).int32(message.creationSource);
+            writer.tag(6, WireType.Varint).int32(message.creationSource);
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -18692,20 +15906,73 @@ class GetLocalAppScenarioJobRequest$Type extends MessageType<GetLocalAppScenario
  */
 export const GetLocalAppScenarioJobRequest = new GetLocalAppScenarioJobRequest$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class LocalAppVoiceCreateJobResult$Type extends MessageType<LocalAppVoiceCreateJobResult> {
+    constructor() {
+        super("nimi.runtime.v1.LocalAppVoiceCreateJobResult", [
+            { no: 1, name: "asset", kind: "message", T: () => LocalAppVoiceAsset },
+            { no: 2, name: "voice_reference", kind: "message", T: () => VoiceReference }
+        ]);
+    }
+    create(value?: PartialMessage<LocalAppVoiceCreateJobResult>): LocalAppVoiceCreateJobResult {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<LocalAppVoiceCreateJobResult>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: LocalAppVoiceCreateJobResult): LocalAppVoiceCreateJobResult {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.LocalAppVoiceAsset asset */ 1:
+                    message.asset = LocalAppVoiceAsset.internalBinaryRead(reader, reader.uint32(), options, message.asset);
+                    break;
+                case /* nimi.runtime.v1.VoiceReference voice_reference */ 2:
+                    message.voiceReference = VoiceReference.internalBinaryRead(reader, reader.uint32(), options, message.voiceReference);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: LocalAppVoiceCreateJobResult, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.LocalAppVoiceAsset asset = 1; */
+        if (message.asset)
+            LocalAppVoiceAsset.internalBinaryWrite(message.asset, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VoiceReference voice_reference = 2; */
+        if (message.voiceReference)
+            VoiceReference.internalBinaryWrite(message.voiceReference, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.LocalAppVoiceCreateJobResult
+ */
+export const LocalAppVoiceCreateJobResult = new LocalAppVoiceCreateJobResult$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class GetLocalAppScenarioJobResponse$Type extends MessageType<GetLocalAppScenarioJobResponse> {
     constructor() {
         super("nimi.runtime.v1.GetLocalAppScenarioJobResponse", [
             { no: 1, name: "job", kind: "message", T: () => LocalAppScenarioJob },
-            { no: 2, name: "asset", kind: "message", T: () => LocalAppVoiceAsset },
-            { no: 3, name: "voice_reference", kind: "message", T: () => VoiceReference },
-            { no: 4, name: "vision_locate", kind: "message", T: () => VisionLocateResult },
-            { no: 5, name: "observation_issue", kind: "message", T: () => ScenarioJobObservationIssue },
-            { no: 6, name: "document_layout", kind: "message", T: () => DocumentLayoutResult },
-            { no: 7, name: "document_ocr", kind: "message", T: () => DocumentOcrResult }
+            { no: 2, name: "observation_issue", kind: "message", T: () => ScenarioJobObservationIssue },
+            { no: 3, name: "vision_locate", kind: "message", oneof: "result", T: () => VisionLocateResult },
+            { no: 4, name: "document_layout", kind: "message", oneof: "result", T: () => DocumentLayoutResult },
+            { no: 5, name: "document_ocr", kind: "message", oneof: "result", T: () => DocumentOcrResult },
+            { no: 6, name: "voice_create", kind: "message", oneof: "result", T: () => LocalAppVoiceCreateJobResult }
         ]);
     }
     create(value?: PartialMessage<GetLocalAppScenarioJobResponse>): GetLocalAppScenarioJobResponse {
         const message = globalThis.Object.create((this.messagePrototype!));
+        message.result = { oneofKind: undefined };
         if (value !== undefined)
             reflectionMergePartial<GetLocalAppScenarioJobResponse>(this, message, value);
         return message;
@@ -18718,23 +15985,32 @@ class GetLocalAppScenarioJobResponse$Type extends MessageType<GetLocalAppScenari
                 case /* nimi.runtime.v1.LocalAppScenarioJob job */ 1:
                     message.job = LocalAppScenarioJob.internalBinaryRead(reader, reader.uint32(), options, message.job);
                     break;
-                case /* nimi.runtime.v1.LocalAppVoiceAsset asset */ 2:
-                    message.asset = LocalAppVoiceAsset.internalBinaryRead(reader, reader.uint32(), options, message.asset);
-                    break;
-                case /* nimi.runtime.v1.VoiceReference voice_reference */ 3:
-                    message.voiceReference = VoiceReference.internalBinaryRead(reader, reader.uint32(), options, message.voiceReference);
-                    break;
-                case /* nimi.runtime.v1.VisionLocateResult vision_locate */ 4:
-                    message.visionLocate = VisionLocateResult.internalBinaryRead(reader, reader.uint32(), options, message.visionLocate);
-                    break;
-                case /* nimi.runtime.v1.ScenarioJobObservationIssue observation_issue */ 5:
+                case /* nimi.runtime.v1.ScenarioJobObservationIssue observation_issue */ 2:
                     message.observationIssue = ScenarioJobObservationIssue.internalBinaryRead(reader, reader.uint32(), options, message.observationIssue);
                     break;
-                case /* nimi.runtime.v1.DocumentLayoutResult document_layout */ 6:
-                    message.documentLayout = DocumentLayoutResult.internalBinaryRead(reader, reader.uint32(), options, message.documentLayout);
+                case /* nimi.runtime.v1.VisionLocateResult vision_locate */ 3:
+                    message.result = {
+                        oneofKind: "visionLocate",
+                        visionLocate: VisionLocateResult.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).visionLocate)
+                    };
                     break;
-                case /* nimi.runtime.v1.DocumentOcrResult document_ocr */ 7:
-                    message.documentOcr = DocumentOcrResult.internalBinaryRead(reader, reader.uint32(), options, message.documentOcr);
+                case /* nimi.runtime.v1.DocumentLayoutResult document_layout */ 4:
+                    message.result = {
+                        oneofKind: "documentLayout",
+                        documentLayout: DocumentLayoutResult.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).documentLayout)
+                    };
+                    break;
+                case /* nimi.runtime.v1.DocumentOcrResult document_ocr */ 5:
+                    message.result = {
+                        oneofKind: "documentOcr",
+                        documentOcr: DocumentOcrResult.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).documentOcr)
+                    };
+                    break;
+                case /* nimi.runtime.v1.LocalAppVoiceCreateJobResult voice_create */ 6:
+                    message.result = {
+                        oneofKind: "voiceCreate",
+                        voiceCreate: LocalAppVoiceCreateJobResult.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).voiceCreate)
+                    };
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -18751,24 +16027,21 @@ class GetLocalAppScenarioJobResponse$Type extends MessageType<GetLocalAppScenari
         /* nimi.runtime.v1.LocalAppScenarioJob job = 1; */
         if (message.job)
             LocalAppScenarioJob.internalBinaryWrite(message.job, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.LocalAppVoiceAsset asset = 2; */
-        if (message.asset)
-            LocalAppVoiceAsset.internalBinaryWrite(message.asset, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VoiceReference voice_reference = 3; */
-        if (message.voiceReference)
-            VoiceReference.internalBinaryWrite(message.voiceReference, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VisionLocateResult vision_locate = 4; */
-        if (message.visionLocate)
-            VisionLocateResult.internalBinaryWrite(message.visionLocate, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ScenarioJobObservationIssue observation_issue = 5; */
+        /* nimi.runtime.v1.ScenarioJobObservationIssue observation_issue = 2; */
         if (message.observationIssue)
-            ScenarioJobObservationIssue.internalBinaryWrite(message.observationIssue, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.DocumentLayoutResult document_layout = 6; */
-        if (message.documentLayout)
-            DocumentLayoutResult.internalBinaryWrite(message.documentLayout, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.DocumentOcrResult document_ocr = 7; */
-        if (message.documentOcr)
-            DocumentOcrResult.internalBinaryWrite(message.documentOcr, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+            ScenarioJobObservationIssue.internalBinaryWrite(message.observationIssue, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VisionLocateResult vision_locate = 3; */
+        if (message.result.oneofKind === "visionLocate")
+            VisionLocateResult.internalBinaryWrite(message.result.visionLocate, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentLayoutResult document_layout = 4; */
+        if (message.result.oneofKind === "documentLayout")
+            DocumentLayoutResult.internalBinaryWrite(message.result.documentLayout, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentOcrResult document_ocr = 5; */
+        if (message.result.oneofKind === "documentOcr")
+            DocumentOcrResult.internalBinaryWrite(message.result.documentOcr, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.LocalAppVoiceCreateJobResult voice_create = 6; */
+        if (message.result.oneofKind === "voiceCreate")
+            LocalAppVoiceCreateJobResult.internalBinaryWrite(message.result.voiceCreate, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -19586,7 +16859,8 @@ class LocalAppTextTurnFailed$Type extends MessageType<LocalAppTextTurnFailed> {
         super("nimi.runtime.v1.LocalAppTextTurnFailed", [
             { no: 1, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
             { no: 2, name: "action_hint", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "interruption", kind: "message", T: () => ExecutionInterruption }
+            { no: 3, name: "interruption", kind: "message", T: () => ExecutionInterruption },
+            { no: 4, name: "diagnostic", kind: "message", T: () => ExecutionDiagnostic }
         ]);
     }
     create(value?: PartialMessage<LocalAppTextTurnFailed>): LocalAppTextTurnFailed {
@@ -19611,6 +16885,9 @@ class LocalAppTextTurnFailed$Type extends MessageType<LocalAppTextTurnFailed> {
                 case /* nimi.runtime.v1.ExecutionInterruption interruption */ 3:
                     message.interruption = ExecutionInterruption.internalBinaryRead(reader, reader.uint32(), options, message.interruption);
                     break;
+                case /* nimi.runtime.v1.ExecutionDiagnostic diagnostic */ 4:
+                    message.diagnostic = ExecutionDiagnostic.internalBinaryRead(reader, reader.uint32(), options, message.diagnostic);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -19632,6 +16909,9 @@ class LocalAppTextTurnFailed$Type extends MessageType<LocalAppTextTurnFailed> {
         /* nimi.runtime.v1.ExecutionInterruption interruption = 3; */
         if (message.interruption)
             ExecutionInterruption.internalBinaryWrite(message.interruption, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ExecutionDiagnostic diagnostic = 4; */
+        if (message.diagnostic)
+            ExecutionDiagnostic.internalBinaryWrite(message.diagnostic, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -20436,8 +17716,8 @@ class ScenarioStreamStarted$Type extends MessageType<ScenarioStreamStarted> {
         super("nimi.runtime.v1.ScenarioStreamStarted", [
             { no: 1, name: "model_resolved", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "route_decision", kind: "enum", T: () => ["nimi.runtime.v1.RoutePolicy", RoutePolicy, "ROUTE_POLICY_"] },
-            { no: 4, name: "voice_output_mode", kind: "enum", T: () => ["nimi.runtime.v1.VoiceOutputMode", VoiceOutputMode, "VOICE_OUTPUT_MODE_"] },
-            { no: 5, name: "effective_input_identity", kind: "message", T: () => LoadoutEffectiveInputIdentity }
+            { no: 3, name: "voice_output_mode", kind: "enum", T: () => ["nimi.runtime.v1.VoiceOutputMode", VoiceOutputMode, "VOICE_OUTPUT_MODE_"] },
+            { no: 4, name: "effective_input_identity", kind: "message", T: () => LoadoutEffectiveInputIdentity }
         ]);
     }
     create(value?: PartialMessage<ScenarioStreamStarted>): ScenarioStreamStarted {
@@ -20460,10 +17740,10 @@ class ScenarioStreamStarted$Type extends MessageType<ScenarioStreamStarted> {
                 case /* nimi.runtime.v1.RoutePolicy route_decision */ 2:
                     message.routeDecision = reader.int32();
                     break;
-                case /* nimi.runtime.v1.VoiceOutputMode voice_output_mode */ 4:
+                case /* nimi.runtime.v1.VoiceOutputMode voice_output_mode */ 3:
                     message.voiceOutputMode = reader.int32();
                     break;
-                case /* nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity */ 5:
+                case /* nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity */ 4:
                     message.effectiveInputIdentity = LoadoutEffectiveInputIdentity.internalBinaryRead(reader, reader.uint32(), options, message.effectiveInputIdentity);
                     break;
                 default:
@@ -20484,12 +17764,12 @@ class ScenarioStreamStarted$Type extends MessageType<ScenarioStreamStarted> {
         /* nimi.runtime.v1.RoutePolicy route_decision = 2; */
         if (message.routeDecision !== 0)
             writer.tag(2, WireType.Varint).int32(message.routeDecision);
-        /* nimi.runtime.v1.VoiceOutputMode voice_output_mode = 4; */
+        /* nimi.runtime.v1.VoiceOutputMode voice_output_mode = 3; */
         if (message.voiceOutputMode !== 0)
-            writer.tag(4, WireType.Varint).int32(message.voiceOutputMode);
-        /* nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity = 5; */
+            writer.tag(3, WireType.Varint).int32(message.voiceOutputMode);
+        /* nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity = 4; */
         if (message.effectiveInputIdentity)
-            LoadoutEffectiveInputIdentity.internalBinaryWrite(message.effectiveInputIdentity, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+            LoadoutEffectiveInputIdentity.internalBinaryWrite(message.effectiveInputIdentity, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -20559,10 +17839,10 @@ export const ArtifactStreamDelta = new ArtifactStreamDelta$Type();
 class ScenarioStreamDelta$Type extends MessageType<ScenarioStreamDelta> {
     constructor() {
         super("nimi.runtime.v1.ScenarioStreamDelta", [
-            { no: 2, name: "artifact", kind: "message", oneof: "delta", T: () => ArtifactStreamDelta },
-            { no: 4, name: "source", kind: "message", oneof: "delta", T: () => TextSource },
-            { no: 5, name: "raw", kind: "message", oneof: "delta", T: () => RawChunk },
-            { no: 6, name: "text_output_item", kind: "message", oneof: "delta", T: () => TextOutputItemDelta }
+            { no: 1, name: "artifact", kind: "message", oneof: "delta", T: () => ArtifactStreamDelta },
+            { no: 2, name: "source", kind: "message", oneof: "delta", T: () => TextSource },
+            { no: 3, name: "raw", kind: "message", oneof: "delta", T: () => RawChunk },
+            { no: 4, name: "text_output_item", kind: "message", oneof: "delta", T: () => TextOutputItemDelta }
         ]);
     }
     create(value?: PartialMessage<ScenarioStreamDelta>): ScenarioStreamDelta {
@@ -20577,25 +17857,25 @@ class ScenarioStreamDelta$Type extends MessageType<ScenarioStreamDelta> {
         while (reader.pos < end) {
             let [fieldNo, wireType] = reader.tag();
             switch (fieldNo) {
-                case /* nimi.runtime.v1.ArtifactStreamDelta artifact */ 2:
+                case /* nimi.runtime.v1.ArtifactStreamDelta artifact */ 1:
                     message.delta = {
                         oneofKind: "artifact",
                         artifact: ArtifactStreamDelta.internalBinaryRead(reader, reader.uint32(), options, (message.delta as any).artifact)
                     };
                     break;
-                case /* nimi.runtime.v1.TextSource source */ 4:
+                case /* nimi.runtime.v1.TextSource source */ 2:
                     message.delta = {
                         oneofKind: "source",
                         source: TextSource.internalBinaryRead(reader, reader.uint32(), options, (message.delta as any).source)
                     };
                     break;
-                case /* nimi.runtime.v1.RawChunk raw */ 5:
+                case /* nimi.runtime.v1.RawChunk raw */ 3:
                     message.delta = {
                         oneofKind: "raw",
                         raw: RawChunk.internalBinaryRead(reader, reader.uint32(), options, (message.delta as any).raw)
                     };
                     break;
-                case /* nimi.runtime.v1.TextOutputItemDelta text_output_item */ 6:
+                case /* nimi.runtime.v1.TextOutputItemDelta text_output_item */ 4:
                     message.delta = {
                         oneofKind: "textOutputItem",
                         textOutputItem: TextOutputItemDelta.internalBinaryRead(reader, reader.uint32(), options, (message.delta as any).textOutputItem)
@@ -20613,18 +17893,18 @@ class ScenarioStreamDelta$Type extends MessageType<ScenarioStreamDelta> {
         return message;
     }
     internalBinaryWrite(message: ScenarioStreamDelta, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.ArtifactStreamDelta artifact = 2; */
+        /* nimi.runtime.v1.ArtifactStreamDelta artifact = 1; */
         if (message.delta.oneofKind === "artifact")
-            ArtifactStreamDelta.internalBinaryWrite(message.delta.artifact, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.TextSource source = 4; */
+            ArtifactStreamDelta.internalBinaryWrite(message.delta.artifact, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextSource source = 2; */
         if (message.delta.oneofKind === "source")
-            TextSource.internalBinaryWrite(message.delta.source, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.RawChunk raw = 5; */
+            TextSource.internalBinaryWrite(message.delta.source, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.RawChunk raw = 3; */
         if (message.delta.oneofKind === "raw")
-            RawChunk.internalBinaryWrite(message.delta.raw, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.TextOutputItemDelta text_output_item = 6; */
+            RawChunk.internalBinaryWrite(message.delta.raw, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextOutputItemDelta text_output_item = 4; */
         if (message.delta.oneofKind === "textOutputItem")
-            TextOutputItemDelta.internalBinaryWrite(message.delta.textOutputItem, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+            TextOutputItemDelta.internalBinaryWrite(message.delta.textOutputItem, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -20703,7 +17983,8 @@ class ScenarioStreamFailed$Type extends MessageType<ScenarioStreamFailed> {
         super("nimi.runtime.v1.ScenarioStreamFailed", [
             { no: 1, name: "reason_code", kind: "enum", T: () => ["nimi.runtime.v1.ReasonCode", ReasonCode] },
             { no: 2, name: "action_hint", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "interruption", kind: "message", T: () => ExecutionInterruption }
+            { no: 3, name: "interruption", kind: "message", T: () => ExecutionInterruption },
+            { no: 4, name: "diagnostic", kind: "message", T: () => ExecutionDiagnostic }
         ]);
     }
     create(value?: PartialMessage<ScenarioStreamFailed>): ScenarioStreamFailed {
@@ -20728,6 +18009,9 @@ class ScenarioStreamFailed$Type extends MessageType<ScenarioStreamFailed> {
                 case /* nimi.runtime.v1.ExecutionInterruption interruption */ 3:
                     message.interruption = ExecutionInterruption.internalBinaryRead(reader, reader.uint32(), options, message.interruption);
                     break;
+                case /* nimi.runtime.v1.ExecutionDiagnostic diagnostic */ 4:
+                    message.diagnostic = ExecutionDiagnostic.internalBinaryRead(reader, reader.uint32(), options, message.diagnostic);
+                    break;
                 default:
                     let u = options.readUnknownField;
                     if (u === "throw")
@@ -20749,6 +18033,9 @@ class ScenarioStreamFailed$Type extends MessageType<ScenarioStreamFailed> {
         /* nimi.runtime.v1.ExecutionInterruption interruption = 3; */
         if (message.interruption)
             ExecutionInterruption.internalBinaryWrite(message.interruption, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ExecutionDiagnostic diagnostic = 4; */
+        if (message.diagnostic)
+            ExecutionDiagnostic.internalBinaryWrite(message.diagnostic, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -20767,11 +18054,11 @@ class StreamScenarioEvent$Type extends MessageType<StreamScenarioEvent> {
             { no: 2, name: "sequence", kind: "scalar", T: 4 /*ScalarType.UINT64*/ },
             { no: 3, name: "trace_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 4, name: "timestamp", kind: "message", T: () => Timestamp },
-            { no: 10, name: "started", kind: "message", oneof: "payload", T: () => ScenarioStreamStarted },
-            { no: 11, name: "delta", kind: "message", oneof: "payload", T: () => ScenarioStreamDelta },
-            { no: 14, name: "usage", kind: "message", oneof: "payload", T: () => UsageStats },
-            { no: 15, name: "completed", kind: "message", oneof: "payload", T: () => ScenarioStreamCompleted },
-            { no: 16, name: "failed", kind: "message", oneof: "payload", T: () => ScenarioStreamFailed }
+            { no: 5, name: "started", kind: "message", oneof: "payload", T: () => ScenarioStreamStarted },
+            { no: 6, name: "delta", kind: "message", oneof: "payload", T: () => ScenarioStreamDelta },
+            { no: 7, name: "usage", kind: "message", oneof: "payload", T: () => UsageStats },
+            { no: 8, name: "completed", kind: "message", oneof: "payload", T: () => ScenarioStreamCompleted },
+            { no: 9, name: "failed", kind: "message", oneof: "payload", T: () => ScenarioStreamFailed }
         ]);
     }
     create(value?: PartialMessage<StreamScenarioEvent>): StreamScenarioEvent {
@@ -20801,31 +18088,31 @@ class StreamScenarioEvent$Type extends MessageType<StreamScenarioEvent> {
                 case /* google.protobuf.Timestamp timestamp */ 4:
                     message.timestamp = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.timestamp);
                     break;
-                case /* nimi.runtime.v1.ScenarioStreamStarted started */ 10:
+                case /* nimi.runtime.v1.ScenarioStreamStarted started */ 5:
                     message.payload = {
                         oneofKind: "started",
                         started: ScenarioStreamStarted.internalBinaryRead(reader, reader.uint32(), options, (message.payload as any).started)
                     };
                     break;
-                case /* nimi.runtime.v1.ScenarioStreamDelta delta */ 11:
+                case /* nimi.runtime.v1.ScenarioStreamDelta delta */ 6:
                     message.payload = {
                         oneofKind: "delta",
                         delta: ScenarioStreamDelta.internalBinaryRead(reader, reader.uint32(), options, (message.payload as any).delta)
                     };
                     break;
-                case /* nimi.runtime.v1.UsageStats usage */ 14:
+                case /* nimi.runtime.v1.UsageStats usage */ 7:
                     message.payload = {
                         oneofKind: "usage",
                         usage: UsageStats.internalBinaryRead(reader, reader.uint32(), options, (message.payload as any).usage)
                     };
                     break;
-                case /* nimi.runtime.v1.ScenarioStreamCompleted completed */ 15:
+                case /* nimi.runtime.v1.ScenarioStreamCompleted completed */ 8:
                     message.payload = {
                         oneofKind: "completed",
                         completed: ScenarioStreamCompleted.internalBinaryRead(reader, reader.uint32(), options, (message.payload as any).completed)
                     };
                     break;
-                case /* nimi.runtime.v1.ScenarioStreamFailed failed */ 16:
+                case /* nimi.runtime.v1.ScenarioStreamFailed failed */ 9:
                     message.payload = {
                         oneofKind: "failed",
                         failed: ScenarioStreamFailed.internalBinaryRead(reader, reader.uint32(), options, (message.payload as any).failed)
@@ -20855,21 +18142,21 @@ class StreamScenarioEvent$Type extends MessageType<StreamScenarioEvent> {
         /* google.protobuf.Timestamp timestamp = 4; */
         if (message.timestamp)
             Timestamp.internalBinaryWrite(message.timestamp, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ScenarioStreamStarted started = 10; */
+        /* nimi.runtime.v1.ScenarioStreamStarted started = 5; */
         if (message.payload.oneofKind === "started")
-            ScenarioStreamStarted.internalBinaryWrite(message.payload.started, writer.tag(10, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ScenarioStreamDelta delta = 11; */
+            ScenarioStreamStarted.internalBinaryWrite(message.payload.started, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ScenarioStreamDelta delta = 6; */
         if (message.payload.oneofKind === "delta")
-            ScenarioStreamDelta.internalBinaryWrite(message.payload.delta, writer.tag(11, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.UsageStats usage = 14; */
+            ScenarioStreamDelta.internalBinaryWrite(message.payload.delta, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.UsageStats usage = 7; */
         if (message.payload.oneofKind === "usage")
-            UsageStats.internalBinaryWrite(message.payload.usage, writer.tag(14, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ScenarioStreamCompleted completed = 15; */
+            UsageStats.internalBinaryWrite(message.payload.usage, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ScenarioStreamCompleted completed = 8; */
         if (message.payload.oneofKind === "completed")
-            ScenarioStreamCompleted.internalBinaryWrite(message.payload.completed, writer.tag(15, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ScenarioStreamFailed failed = 16; */
+            ScenarioStreamCompleted.internalBinaryWrite(message.payload.completed, writer.tag(8, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ScenarioStreamFailed failed = 9; */
         if (message.payload.oneofKind === "failed")
-            ScenarioStreamFailed.internalBinaryWrite(message.payload.failed, writer.tag(16, WireType.LengthDelimited).fork(), options).join();
+            ScenarioStreamFailed.internalBinaryWrite(message.payload.failed, writer.tag(9, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -21120,27 +18407,25 @@ class ScenarioJob$Type extends MessageType<ScenarioJob> {
             { no: 16, name: "usage", kind: "message", T: () => UsageStats },
             { no: 17, name: "trace_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 18, name: "ignored_extensions", kind: "message", repeat: 2 /*RepeatType.UNPACKED*/, T: () => IgnoredScenarioExtension },
-            { no: 19, name: "reason_metadata", kind: "message", T: () => Struct },
-            { no: 20, name: "progress_percent", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
-            { no: 21, name: "progress_current_step", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
-            { no: 22, name: "progress_total_steps", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
-            { no: 23, name: "transcription_text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 24, name: "effective_input_identity", kind: "message", T: () => LoadoutEffectiveInputIdentity },
-            { no: 25, name: "interruption", kind: "message", T: () => ExecutionInterruption },
-            { no: 26, name: "video_face_swap_summary", kind: "message", T: () => VideoFaceSwapSummary },
-            { no: 27, name: "transcription", kind: "message", T: () => SpeechTranscript },
-            { no: 28, name: "audio_separation", kind: "message", T: () => AudioSeparation },
-            { no: 29, name: "text_annotation", kind: "message", T: () => TextAnnotationResult },
-            { no: 30, name: "recovery_expires_at", kind: "message", T: () => Timestamp },
-            { no: 31, name: "music_generation", kind: "message", T: () => MusicGeneration },
-            { no: 32, name: "music_transcription", kind: "message", T: () => MusicTranscription },
-            { no: 33, name: "voice_conversion", kind: "message", T: () => VoiceConversion },
-            { no: 34, name: "submission_outcome", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioJobSubmissionOutcome", ScenarioJobSubmissionOutcome, "SCENARIO_JOB_SUBMISSION_OUTCOME_"] },
-            { no: 35, name: "stop_outcome", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioJobStopOutcome", ScenarioJobStopOutcome, "SCENARIO_JOB_STOP_OUTCOME_"] },
-            { no: 36, name: "speaker_embedding", kind: "message", T: () => AudioSpeakerEmbedResult },
-            { no: 37, name: "document_layout", kind: "message", T: () => DocumentLayoutResult },
-            { no: 38, name: "document_ocr", kind: "message", T: () => DocumentOcrResult },
-            { no: 39, name: "hand_landmarks", kind: "message", T: () => HandLandmarksResult }
+            { no: 19, name: "progress_percent", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
+            { no: 20, name: "progress_current_step", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
+            { no: 21, name: "progress_total_steps", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
+            { no: 22, name: "effective_input_identity", kind: "message", T: () => LoadoutEffectiveInputIdentity },
+            { no: 23, name: "interruption", kind: "message", T: () => ExecutionInterruption },
+            { no: 24, name: "video_face_swap_summary", kind: "message", T: () => VideoFaceSwapSummary },
+            { no: 25, name: "transcription", kind: "message", T: () => SpeechTranscript },
+            { no: 26, name: "audio_separation", kind: "message", T: () => AudioSeparation },
+            { no: 27, name: "text_annotation", kind: "message", T: () => TextAnnotationResult },
+            { no: 28, name: "recovery_expires_at", kind: "message", T: () => Timestamp },
+            { no: 29, name: "music_generation", kind: "message", T: () => MusicGeneration },
+            { no: 30, name: "music_transcription", kind: "message", T: () => MusicTranscription },
+            { no: 31, name: "voice_conversion", kind: "message", T: () => VoiceConversion },
+            { no: 32, name: "submission_outcome", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioJobSubmissionOutcome", ScenarioJobSubmissionOutcome, "SCENARIO_JOB_SUBMISSION_OUTCOME_"] },
+            { no: 33, name: "stop_outcome", kind: "enum", T: () => ["nimi.runtime.v1.ScenarioJobStopOutcome", ScenarioJobStopOutcome, "SCENARIO_JOB_STOP_OUTCOME_"] },
+            { no: 34, name: "speaker_embedding", kind: "message", T: () => AudioSpeakerEmbedResult },
+            { no: 35, name: "hand_landmarks", kind: "message", T: () => HandLandmarksResult },
+            { no: 36, name: "diagnostic", kind: "message", T: () => ExecutionDiagnostic },
+            { no: 37, name: "input_cleanup", kind: "message", T: () => InputCleanupDisposition }
         ]);
     }
     create(value?: PartialMessage<ScenarioJob>): ScenarioJob {
@@ -21161,7 +18446,6 @@ class ScenarioJob$Type extends MessageType<ScenarioJob> {
         message.progressPercent = 0;
         message.progressCurrentStep = 0;
         message.progressTotalSteps = 0;
-        message.transcriptionText = "";
         message.submissionOutcome = 0;
         message.stopOutcome = 0;
         if (value !== undefined)
@@ -21227,68 +18511,62 @@ class ScenarioJob$Type extends MessageType<ScenarioJob> {
                 case /* repeated nimi.runtime.v1.IgnoredScenarioExtension ignored_extensions */ 18:
                     message.ignoredExtensions.push(IgnoredScenarioExtension.internalBinaryRead(reader, reader.uint32(), options));
                     break;
-                case /* google.protobuf.Struct reason_metadata */ 19:
-                    message.reasonMetadata = Struct.internalBinaryRead(reader, reader.uint32(), options, message.reasonMetadata);
-                    break;
-                case /* int32 progress_percent */ 20:
+                case /* int32 progress_percent */ 19:
                     message.progressPercent = reader.int32();
                     break;
-                case /* int32 progress_current_step */ 21:
+                case /* int32 progress_current_step */ 20:
                     message.progressCurrentStep = reader.int32();
                     break;
-                case /* int32 progress_total_steps */ 22:
+                case /* int32 progress_total_steps */ 21:
                     message.progressTotalSteps = reader.int32();
                     break;
-                case /* string transcription_text */ 23:
-                    message.transcriptionText = reader.string();
-                    break;
-                case /* nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity */ 24:
+                case /* nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity */ 22:
                     message.effectiveInputIdentity = LoadoutEffectiveInputIdentity.internalBinaryRead(reader, reader.uint32(), options, message.effectiveInputIdentity);
                     break;
-                case /* nimi.runtime.v1.ExecutionInterruption interruption */ 25:
+                case /* nimi.runtime.v1.ExecutionInterruption interruption */ 23:
                     message.interruption = ExecutionInterruption.internalBinaryRead(reader, reader.uint32(), options, message.interruption);
                     break;
-                case /* nimi.runtime.v1.VideoFaceSwapSummary video_face_swap_summary */ 26:
+                case /* nimi.runtime.v1.VideoFaceSwapSummary video_face_swap_summary */ 24:
                     message.videoFaceSwapSummary = VideoFaceSwapSummary.internalBinaryRead(reader, reader.uint32(), options, message.videoFaceSwapSummary);
                     break;
-                case /* nimi.runtime.v1.SpeechTranscript transcription */ 27:
+                case /* nimi.runtime.v1.SpeechTranscript transcription */ 25:
                     message.transcription = SpeechTranscript.internalBinaryRead(reader, reader.uint32(), options, message.transcription);
                     break;
-                case /* nimi.runtime.v1.AudioSeparation audio_separation */ 28:
+                case /* nimi.runtime.v1.AudioSeparation audio_separation */ 26:
                     message.audioSeparation = AudioSeparation.internalBinaryRead(reader, reader.uint32(), options, message.audioSeparation);
                     break;
-                case /* nimi.runtime.v1.TextAnnotationResult text_annotation */ 29:
+                case /* nimi.runtime.v1.TextAnnotationResult text_annotation */ 27:
                     message.textAnnotation = TextAnnotationResult.internalBinaryRead(reader, reader.uint32(), options, message.textAnnotation);
                     break;
-                case /* google.protobuf.Timestamp recovery_expires_at */ 30:
+                case /* google.protobuf.Timestamp recovery_expires_at */ 28:
                     message.recoveryExpiresAt = Timestamp.internalBinaryRead(reader, reader.uint32(), options, message.recoveryExpiresAt);
                     break;
-                case /* nimi.runtime.v1.MusicGeneration music_generation */ 31:
+                case /* nimi.runtime.v1.MusicGeneration music_generation */ 29:
                     message.musicGeneration = MusicGeneration.internalBinaryRead(reader, reader.uint32(), options, message.musicGeneration);
                     break;
-                case /* nimi.runtime.v1.MusicTranscription music_transcription */ 32:
+                case /* nimi.runtime.v1.MusicTranscription music_transcription */ 30:
                     message.musicTranscription = MusicTranscription.internalBinaryRead(reader, reader.uint32(), options, message.musicTranscription);
                     break;
-                case /* nimi.runtime.v1.VoiceConversion voice_conversion */ 33:
+                case /* nimi.runtime.v1.VoiceConversion voice_conversion */ 31:
                     message.voiceConversion = VoiceConversion.internalBinaryRead(reader, reader.uint32(), options, message.voiceConversion);
                     break;
-                case /* nimi.runtime.v1.ScenarioJobSubmissionOutcome submission_outcome */ 34:
+                case /* nimi.runtime.v1.ScenarioJobSubmissionOutcome submission_outcome */ 32:
                     message.submissionOutcome = reader.int32();
                     break;
-                case /* nimi.runtime.v1.ScenarioJobStopOutcome stop_outcome */ 35:
+                case /* nimi.runtime.v1.ScenarioJobStopOutcome stop_outcome */ 33:
                     message.stopOutcome = reader.int32();
                     break;
-                case /* nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding */ 36:
+                case /* nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding */ 34:
                     message.speakerEmbedding = AudioSpeakerEmbedResult.internalBinaryRead(reader, reader.uint32(), options, message.speakerEmbedding);
                     break;
-                case /* nimi.runtime.v1.DocumentLayoutResult document_layout */ 37:
-                    message.documentLayout = DocumentLayoutResult.internalBinaryRead(reader, reader.uint32(), options, message.documentLayout);
-                    break;
-                case /* nimi.runtime.v1.DocumentOcrResult document_ocr */ 38:
-                    message.documentOcr = DocumentOcrResult.internalBinaryRead(reader, reader.uint32(), options, message.documentOcr);
-                    break;
-                case /* nimi.runtime.v1.HandLandmarksResult hand_landmarks */ 39:
+                case /* nimi.runtime.v1.HandLandmarksResult hand_landmarks */ 35:
                     message.handLandmarks = HandLandmarksResult.internalBinaryRead(reader, reader.uint32(), options, message.handLandmarks);
+                    break;
+                case /* nimi.runtime.v1.ExecutionDiagnostic diagnostic */ 36:
+                    message.diagnostic = ExecutionDiagnostic.internalBinaryRead(reader, reader.uint32(), options, message.diagnostic);
+                    break;
+                case /* nimi.runtime.v1.InputCleanupDisposition input_cleanup */ 37:
+                    message.inputCleanup = InputCleanupDisposition.internalBinaryRead(reader, reader.uint32(), options, message.inputCleanup);
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -21356,69 +18634,63 @@ class ScenarioJob$Type extends MessageType<ScenarioJob> {
         /* repeated nimi.runtime.v1.IgnoredScenarioExtension ignored_extensions = 18; */
         for (let i = 0; i < message.ignoredExtensions.length; i++)
             IgnoredScenarioExtension.internalBinaryWrite(message.ignoredExtensions[i], writer.tag(18, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Struct reason_metadata = 19; */
-        if (message.reasonMetadata)
-            Struct.internalBinaryWrite(message.reasonMetadata, writer.tag(19, WireType.LengthDelimited).fork(), options).join();
-        /* int32 progress_percent = 20; */
+        /* int32 progress_percent = 19; */
         if (message.progressPercent !== 0)
-            writer.tag(20, WireType.Varint).int32(message.progressPercent);
-        /* int32 progress_current_step = 21; */
+            writer.tag(19, WireType.Varint).int32(message.progressPercent);
+        /* int32 progress_current_step = 20; */
         if (message.progressCurrentStep !== 0)
-            writer.tag(21, WireType.Varint).int32(message.progressCurrentStep);
-        /* int32 progress_total_steps = 22; */
+            writer.tag(20, WireType.Varint).int32(message.progressCurrentStep);
+        /* int32 progress_total_steps = 21; */
         if (message.progressTotalSteps !== 0)
-            writer.tag(22, WireType.Varint).int32(message.progressTotalSteps);
-        /* string transcription_text = 23; */
-        if (message.transcriptionText !== "")
-            writer.tag(23, WireType.LengthDelimited).string(message.transcriptionText);
-        /* nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity = 24; */
+            writer.tag(21, WireType.Varint).int32(message.progressTotalSteps);
+        /* nimi.runtime.v1.LoadoutEffectiveInputIdentity effective_input_identity = 22; */
         if (message.effectiveInputIdentity)
-            LoadoutEffectiveInputIdentity.internalBinaryWrite(message.effectiveInputIdentity, writer.tag(24, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ExecutionInterruption interruption = 25; */
+            LoadoutEffectiveInputIdentity.internalBinaryWrite(message.effectiveInputIdentity, writer.tag(22, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ExecutionInterruption interruption = 23; */
         if (message.interruption)
-            ExecutionInterruption.internalBinaryWrite(message.interruption, writer.tag(25, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VideoFaceSwapSummary video_face_swap_summary = 26; */
+            ExecutionInterruption.internalBinaryWrite(message.interruption, writer.tag(23, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VideoFaceSwapSummary video_face_swap_summary = 24; */
         if (message.videoFaceSwapSummary)
-            VideoFaceSwapSummary.internalBinaryWrite(message.videoFaceSwapSummary, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.SpeechTranscript transcription = 27; */
+            VideoFaceSwapSummary.internalBinaryWrite(message.videoFaceSwapSummary, writer.tag(24, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.SpeechTranscript transcription = 25; */
         if (message.transcription)
-            SpeechTranscript.internalBinaryWrite(message.transcription, writer.tag(27, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.AudioSeparation audio_separation = 28; */
+            SpeechTranscript.internalBinaryWrite(message.transcription, writer.tag(25, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.AudioSeparation audio_separation = 26; */
         if (message.audioSeparation)
-            AudioSeparation.internalBinaryWrite(message.audioSeparation, writer.tag(28, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.TextAnnotationResult text_annotation = 29; */
+            AudioSeparation.internalBinaryWrite(message.audioSeparation, writer.tag(26, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.TextAnnotationResult text_annotation = 27; */
         if (message.textAnnotation)
-            TextAnnotationResult.internalBinaryWrite(message.textAnnotation, writer.tag(29, WireType.LengthDelimited).fork(), options).join();
-        /* google.protobuf.Timestamp recovery_expires_at = 30; */
+            TextAnnotationResult.internalBinaryWrite(message.textAnnotation, writer.tag(27, WireType.LengthDelimited).fork(), options).join();
+        /* google.protobuf.Timestamp recovery_expires_at = 28; */
         if (message.recoveryExpiresAt)
-            Timestamp.internalBinaryWrite(message.recoveryExpiresAt, writer.tag(30, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MusicGeneration music_generation = 31; */
+            Timestamp.internalBinaryWrite(message.recoveryExpiresAt, writer.tag(28, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.MusicGeneration music_generation = 29; */
         if (message.musicGeneration)
-            MusicGeneration.internalBinaryWrite(message.musicGeneration, writer.tag(31, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.MusicTranscription music_transcription = 32; */
+            MusicGeneration.internalBinaryWrite(message.musicGeneration, writer.tag(29, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.MusicTranscription music_transcription = 30; */
         if (message.musicTranscription)
-            MusicTranscription.internalBinaryWrite(message.musicTranscription, writer.tag(32, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VoiceConversion voice_conversion = 33; */
+            MusicTranscription.internalBinaryWrite(message.musicTranscription, writer.tag(30, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VoiceConversion voice_conversion = 31; */
         if (message.voiceConversion)
-            VoiceConversion.internalBinaryWrite(message.voiceConversion, writer.tag(33, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ScenarioJobSubmissionOutcome submission_outcome = 34; */
+            VoiceConversion.internalBinaryWrite(message.voiceConversion, writer.tag(31, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ScenarioJobSubmissionOutcome submission_outcome = 32; */
         if (message.submissionOutcome !== 0)
-            writer.tag(34, WireType.Varint).int32(message.submissionOutcome);
-        /* nimi.runtime.v1.ScenarioJobStopOutcome stop_outcome = 35; */
+            writer.tag(32, WireType.Varint).int32(message.submissionOutcome);
+        /* nimi.runtime.v1.ScenarioJobStopOutcome stop_outcome = 33; */
         if (message.stopOutcome !== 0)
-            writer.tag(35, WireType.Varint).int32(message.stopOutcome);
-        /* nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding = 36; */
+            writer.tag(33, WireType.Varint).int32(message.stopOutcome);
+        /* nimi.runtime.v1.AudioSpeakerEmbedResult speaker_embedding = 34; */
         if (message.speakerEmbedding)
-            AudioSpeakerEmbedResult.internalBinaryWrite(message.speakerEmbedding, writer.tag(36, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.DocumentLayoutResult document_layout = 37; */
-        if (message.documentLayout)
-            DocumentLayoutResult.internalBinaryWrite(message.documentLayout, writer.tag(37, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.DocumentOcrResult document_ocr = 38; */
-        if (message.documentOcr)
-            DocumentOcrResult.internalBinaryWrite(message.documentOcr, writer.tag(38, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.HandLandmarksResult hand_landmarks = 39; */
+            AudioSpeakerEmbedResult.internalBinaryWrite(message.speakerEmbedding, writer.tag(34, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.HandLandmarksResult hand_landmarks = 35; */
         if (message.handLandmarks)
-            HandLandmarksResult.internalBinaryWrite(message.handLandmarks, writer.tag(39, WireType.LengthDelimited).fork(), options).join();
+            HandLandmarksResult.internalBinaryWrite(message.handLandmarks, writer.tag(35, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.ExecutionDiagnostic diagnostic = 36; */
+        if (message.diagnostic)
+            ExecutionDiagnostic.internalBinaryWrite(message.diagnostic, writer.tag(36, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.InputCleanupDisposition input_cleanup = 37; */
+        if (message.inputCleanup)
+            InputCleanupDisposition.internalBinaryWrite(message.inputCleanup, writer.tag(37, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -21640,20 +18912,73 @@ class GetScenarioJobRequest$Type extends MessageType<GetScenarioJobRequest> {
  */
 export const GetScenarioJobRequest = new GetScenarioJobRequest$Type();
 // @generated message type with reflection information, may provide speed optimized methods
+class VoiceCreateJobResult$Type extends MessageType<VoiceCreateJobResult> {
+    constructor() {
+        super("nimi.runtime.v1.VoiceCreateJobResult", [
+            { no: 1, name: "asset", kind: "message", T: () => VoiceAsset },
+            { no: 2, name: "voice_reference", kind: "message", T: () => VoiceReference }
+        ]);
+    }
+    create(value?: PartialMessage<VoiceCreateJobResult>): VoiceCreateJobResult {
+        const message = globalThis.Object.create((this.messagePrototype!));
+        if (value !== undefined)
+            reflectionMergePartial<VoiceCreateJobResult>(this, message, value);
+        return message;
+    }
+    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VoiceCreateJobResult): VoiceCreateJobResult {
+        let message = target ?? this.create(), end = reader.pos + length;
+        while (reader.pos < end) {
+            let [fieldNo, wireType] = reader.tag();
+            switch (fieldNo) {
+                case /* nimi.runtime.v1.VoiceAsset asset */ 1:
+                    message.asset = VoiceAsset.internalBinaryRead(reader, reader.uint32(), options, message.asset);
+                    break;
+                case /* nimi.runtime.v1.VoiceReference voice_reference */ 2:
+                    message.voiceReference = VoiceReference.internalBinaryRead(reader, reader.uint32(), options, message.voiceReference);
+                    break;
+                default:
+                    let u = options.readUnknownField;
+                    if (u === "throw")
+                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
+                    let d = reader.skip(wireType);
+                    if (u !== false)
+                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
+            }
+        }
+        return message;
+    }
+    internalBinaryWrite(message: VoiceCreateJobResult, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
+        /* nimi.runtime.v1.VoiceAsset asset = 1; */
+        if (message.asset)
+            VoiceAsset.internalBinaryWrite(message.asset, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VoiceReference voice_reference = 2; */
+        if (message.voiceReference)
+            VoiceReference.internalBinaryWrite(message.voiceReference, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        let u = options.writeUnknownFields;
+        if (u !== false)
+            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
+        return writer;
+    }
+}
+/**
+ * @generated MessageType for protobuf message nimi.runtime.v1.VoiceCreateJobResult
+ */
+export const VoiceCreateJobResult = new VoiceCreateJobResult$Type();
+// @generated message type with reflection information, may provide speed optimized methods
 class GetScenarioJobResponse$Type extends MessageType<GetScenarioJobResponse> {
     constructor() {
         super("nimi.runtime.v1.GetScenarioJobResponse", [
             { no: 1, name: "job", kind: "message", T: () => ScenarioJob },
-            { no: 2, name: "asset", kind: "message", T: () => VoiceAsset },
-            { no: 3, name: "voice_reference", kind: "message", T: () => VoiceReference },
-            { no: 4, name: "vision_locate", kind: "message", T: () => VisionLocateResult },
-            { no: 5, name: "observation_issue", kind: "message", T: () => ScenarioJobObservationIssue },
-            { no: 6, name: "document_layout", kind: "message", T: () => DocumentLayoutResult },
-            { no: 7, name: "document_ocr", kind: "message", T: () => DocumentOcrResult }
+            { no: 2, name: "observation_issue", kind: "message", T: () => ScenarioJobObservationIssue },
+            { no: 3, name: "vision_locate", kind: "message", oneof: "result", T: () => VisionLocateResult },
+            { no: 4, name: "document_layout", kind: "message", oneof: "result", T: () => DocumentLayoutResult },
+            { no: 5, name: "document_ocr", kind: "message", oneof: "result", T: () => DocumentOcrResult },
+            { no: 6, name: "voice_create", kind: "message", oneof: "result", T: () => VoiceCreateJobResult }
         ]);
     }
     create(value?: PartialMessage<GetScenarioJobResponse>): GetScenarioJobResponse {
         const message = globalThis.Object.create((this.messagePrototype!));
+        message.result = { oneofKind: undefined };
         if (value !== undefined)
             reflectionMergePartial<GetScenarioJobResponse>(this, message, value);
         return message;
@@ -21666,23 +18991,32 @@ class GetScenarioJobResponse$Type extends MessageType<GetScenarioJobResponse> {
                 case /* nimi.runtime.v1.ScenarioJob job */ 1:
                     message.job = ScenarioJob.internalBinaryRead(reader, reader.uint32(), options, message.job);
                     break;
-                case /* nimi.runtime.v1.VoiceAsset asset */ 2:
-                    message.asset = VoiceAsset.internalBinaryRead(reader, reader.uint32(), options, message.asset);
-                    break;
-                case /* nimi.runtime.v1.VoiceReference voice_reference */ 3:
-                    message.voiceReference = VoiceReference.internalBinaryRead(reader, reader.uint32(), options, message.voiceReference);
-                    break;
-                case /* nimi.runtime.v1.VisionLocateResult vision_locate */ 4:
-                    message.visionLocate = VisionLocateResult.internalBinaryRead(reader, reader.uint32(), options, message.visionLocate);
-                    break;
-                case /* nimi.runtime.v1.ScenarioJobObservationIssue observation_issue */ 5:
+                case /* nimi.runtime.v1.ScenarioJobObservationIssue observation_issue */ 2:
                     message.observationIssue = ScenarioJobObservationIssue.internalBinaryRead(reader, reader.uint32(), options, message.observationIssue);
                     break;
-                case /* nimi.runtime.v1.DocumentLayoutResult document_layout */ 6:
-                    message.documentLayout = DocumentLayoutResult.internalBinaryRead(reader, reader.uint32(), options, message.documentLayout);
+                case /* nimi.runtime.v1.VisionLocateResult vision_locate */ 3:
+                    message.result = {
+                        oneofKind: "visionLocate",
+                        visionLocate: VisionLocateResult.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).visionLocate)
+                    };
                     break;
-                case /* nimi.runtime.v1.DocumentOcrResult document_ocr */ 7:
-                    message.documentOcr = DocumentOcrResult.internalBinaryRead(reader, reader.uint32(), options, message.documentOcr);
+                case /* nimi.runtime.v1.DocumentLayoutResult document_layout */ 4:
+                    message.result = {
+                        oneofKind: "documentLayout",
+                        documentLayout: DocumentLayoutResult.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).documentLayout)
+                    };
+                    break;
+                case /* nimi.runtime.v1.DocumentOcrResult document_ocr */ 5:
+                    message.result = {
+                        oneofKind: "documentOcr",
+                        documentOcr: DocumentOcrResult.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).documentOcr)
+                    };
+                    break;
+                case /* nimi.runtime.v1.VoiceCreateJobResult voice_create */ 6:
+                    message.result = {
+                        oneofKind: "voiceCreate",
+                        voiceCreate: VoiceCreateJobResult.internalBinaryRead(reader, reader.uint32(), options, (message.result as any).voiceCreate)
+                    };
                     break;
                 default:
                     let u = options.readUnknownField;
@@ -21699,24 +19033,21 @@ class GetScenarioJobResponse$Type extends MessageType<GetScenarioJobResponse> {
         /* nimi.runtime.v1.ScenarioJob job = 1; */
         if (message.job)
             ScenarioJob.internalBinaryWrite(message.job, writer.tag(1, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VoiceAsset asset = 2; */
-        if (message.asset)
-            VoiceAsset.internalBinaryWrite(message.asset, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VoiceReference voice_reference = 3; */
-        if (message.voiceReference)
-            VoiceReference.internalBinaryWrite(message.voiceReference, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VisionLocateResult vision_locate = 4; */
-        if (message.visionLocate)
-            VisionLocateResult.internalBinaryWrite(message.visionLocate, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.ScenarioJobObservationIssue observation_issue = 5; */
+        /* nimi.runtime.v1.ScenarioJobObservationIssue observation_issue = 2; */
         if (message.observationIssue)
-            ScenarioJobObservationIssue.internalBinaryWrite(message.observationIssue, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.DocumentLayoutResult document_layout = 6; */
-        if (message.documentLayout)
-            DocumentLayoutResult.internalBinaryWrite(message.documentLayout, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.DocumentOcrResult document_ocr = 7; */
-        if (message.documentOcr)
-            DocumentOcrResult.internalBinaryWrite(message.documentOcr, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
+            ScenarioJobObservationIssue.internalBinaryWrite(message.observationIssue, writer.tag(2, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VisionLocateResult vision_locate = 3; */
+        if (message.result.oneofKind === "visionLocate")
+            VisionLocateResult.internalBinaryWrite(message.result.visionLocate, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentLayoutResult document_layout = 4; */
+        if (message.result.oneofKind === "documentLayout")
+            DocumentLayoutResult.internalBinaryWrite(message.result.documentLayout, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.DocumentOcrResult document_ocr = 5; */
+        if (message.result.oneofKind === "documentOcr")
+            DocumentOcrResult.internalBinaryWrite(message.result.documentOcr, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
+        /* nimi.runtime.v1.VoiceCreateJobResult voice_create = 6; */
+        if (message.result.oneofKind === "voiceCreate")
+            VoiceCreateJobResult.internalBinaryWrite(message.result.voiceCreate, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
         let u = options.writeUnknownFields;
         if (u !== false)
             (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
@@ -22235,291 +19566,12 @@ class ListScenarioProfilesResponse$Type extends MessageType<ListScenarioProfiles
  */
 export const ListScenarioProfilesResponse = new ListScenarioProfilesResponse$Type();
 // @generated message type with reflection information, may provide speed optimized methods
-class VideoContentImageURL$Type extends MessageType<VideoContentImageURL> {
-    constructor() {
-        super("nimi.runtime.v1.VideoContentImageURL", [
-            { no: 1, name: "url", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<VideoContentImageURL>): VideoContentImageURL {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.url = "";
-        if (value !== undefined)
-            reflectionMergePartial<VideoContentImageURL>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VideoContentImageURL): VideoContentImageURL {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string url */ 1:
-                    message.url = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: VideoContentImageURL, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string url = 1; */
-        if (message.url !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.url);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.VideoContentImageURL
- */
-export const VideoContentImageURL = new VideoContentImageURL$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class VideoContentVideoURL$Type extends MessageType<VideoContentVideoURL> {
-    constructor() {
-        super("nimi.runtime.v1.VideoContentVideoURL", [
-            { no: 1, name: "url", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<VideoContentVideoURL>): VideoContentVideoURL {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.url = "";
-        if (value !== undefined)
-            reflectionMergePartial<VideoContentVideoURL>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VideoContentVideoURL): VideoContentVideoURL {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string url */ 1:
-                    message.url = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: VideoContentVideoURL, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string url = 1; */
-        if (message.url !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.url);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.VideoContentVideoURL
- */
-export const VideoContentVideoURL = new VideoContentVideoURL$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class VideoContentAudioURL$Type extends MessageType<VideoContentAudioURL> {
-    constructor() {
-        super("nimi.runtime.v1.VideoContentAudioURL", [
-            { no: 1, name: "url", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<VideoContentAudioURL>): VideoContentAudioURL {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.url = "";
-        if (value !== undefined)
-            reflectionMergePartial<VideoContentAudioURL>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VideoContentAudioURL): VideoContentAudioURL {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string url */ 1:
-                    message.url = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: VideoContentAudioURL, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string url = 1; */
-        if (message.url !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.url);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.VideoContentAudioURL
- */
-export const VideoContentAudioURL = new VideoContentAudioURL$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class VideoContentArtifactRef$Type extends MessageType<VideoContentArtifactRef> {
-    constructor() {
-        super("nimi.runtime.v1.VideoContentArtifactRef", [
-            { no: 1, name: "artifact_id", kind: "scalar", T: 9 /*ScalarType.STRING*/ }
-        ]);
-    }
-    create(value?: PartialMessage<VideoContentArtifactRef>): VideoContentArtifactRef {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.artifactId = "";
-        if (value !== undefined)
-            reflectionMergePartial<VideoContentArtifactRef>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VideoContentArtifactRef): VideoContentArtifactRef {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* string artifact_id */ 1:
-                    message.artifactId = reader.string();
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: VideoContentArtifactRef, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* string artifact_id = 1; */
-        if (message.artifactId !== "")
-            writer.tag(1, WireType.LengthDelimited).string(message.artifactId);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.VideoContentArtifactRef
- */
-export const VideoContentArtifactRef = new VideoContentArtifactRef$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class VideoContentItem$Type extends MessageType<VideoContentItem> {
-    constructor() {
-        super("nimi.runtime.v1.VideoContentItem", [
-            { no: 1, name: "type", kind: "enum", T: () => ["nimi.runtime.v1.VideoContentType", VideoContentType, "VIDEO_CONTENT_TYPE_"] },
-            { no: 2, name: "role", kind: "enum", T: () => ["nimi.runtime.v1.VideoContentRole", VideoContentRole, "VIDEO_CONTENT_ROLE_"] },
-            { no: 3, name: "text", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 4, name: "image_url", kind: "message", T: () => VideoContentImageURL },
-            { no: 5, name: "video_url", kind: "message", T: () => VideoContentVideoURL },
-            { no: 6, name: "audio_url", kind: "message", T: () => VideoContentAudioURL },
-            { no: 7, name: "artifact_ref", kind: "message", T: () => VideoContentArtifactRef }
-        ]);
-    }
-    create(value?: PartialMessage<VideoContentItem>): VideoContentItem {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.type = 0;
-        message.role = 0;
-        message.text = "";
-        if (value !== undefined)
-            reflectionMergePartial<VideoContentItem>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: VideoContentItem): VideoContentItem {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* nimi.runtime.v1.VideoContentType type */ 1:
-                    message.type = reader.int32();
-                    break;
-                case /* nimi.runtime.v1.VideoContentRole role */ 2:
-                    message.role = reader.int32();
-                    break;
-                case /* string text */ 3:
-                    message.text = reader.string();
-                    break;
-                case /* nimi.runtime.v1.VideoContentImageURL image_url */ 4:
-                    message.imageUrl = VideoContentImageURL.internalBinaryRead(reader, reader.uint32(), options, message.imageUrl);
-                    break;
-                case /* nimi.runtime.v1.VideoContentVideoURL video_url */ 5:
-                    message.videoUrl = VideoContentVideoURL.internalBinaryRead(reader, reader.uint32(), options, message.videoUrl);
-                    break;
-                case /* nimi.runtime.v1.VideoContentAudioURL audio_url */ 6:
-                    message.audioUrl = VideoContentAudioURL.internalBinaryRead(reader, reader.uint32(), options, message.audioUrl);
-                    break;
-                case /* nimi.runtime.v1.VideoContentArtifactRef artifact_ref */ 7:
-                    message.artifactRef = VideoContentArtifactRef.internalBinaryRead(reader, reader.uint32(), options, message.artifactRef);
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: VideoContentItem, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* nimi.runtime.v1.VideoContentType type = 1; */
-        if (message.type !== 0)
-            writer.tag(1, WireType.Varint).int32(message.type);
-        /* nimi.runtime.v1.VideoContentRole role = 2; */
-        if (message.role !== 0)
-            writer.tag(2, WireType.Varint).int32(message.role);
-        /* string text = 3; */
-        if (message.text !== "")
-            writer.tag(3, WireType.LengthDelimited).string(message.text);
-        /* nimi.runtime.v1.VideoContentImageURL image_url = 4; */
-        if (message.imageUrl)
-            VideoContentImageURL.internalBinaryWrite(message.imageUrl, writer.tag(4, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VideoContentVideoURL video_url = 5; */
-        if (message.videoUrl)
-            VideoContentVideoURL.internalBinaryWrite(message.videoUrl, writer.tag(5, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VideoContentAudioURL audio_url = 6; */
-        if (message.audioUrl)
-            VideoContentAudioURL.internalBinaryWrite(message.audioUrl, writer.tag(6, WireType.LengthDelimited).fork(), options).join();
-        /* nimi.runtime.v1.VideoContentArtifactRef artifact_ref = 7; */
-        if (message.artifactRef)
-            VideoContentArtifactRef.internalBinaryWrite(message.artifactRef, writer.tag(7, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.VideoContentItem
- */
-export const VideoContentItem = new VideoContentItem$Type();
-// @generated message type with reflection information, may provide speed optimized methods
 class VideoGenerationOptions$Type extends MessageType<VideoGenerationOptions> {
     constructor() {
         super("nimi.runtime.v1.VideoGenerationOptions", [
             { no: 1, name: "resolution", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
             { no: 2, name: "ratio", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "duration_sec", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
+            { no: 3, name: "duration_seconds", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
             { no: 4, name: "frames", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
             { no: 5, name: "fps", kind: "scalar", opt: true, T: 5 /*ScalarType.INT32*/ },
             { no: 6, name: "seed", kind: "scalar", opt: true, T: 3 /*ScalarType.INT64*/ },
@@ -22528,7 +19580,7 @@ class VideoGenerationOptions$Type extends MessageType<VideoGenerationOptions> {
             { no: 9, name: "generate_audio", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
             { no: 10, name: "draft", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ },
             { no: 11, name: "service_tier", kind: "scalar", T: 9 /*ScalarType.STRING*/ },
-            { no: 12, name: "execution_expires_after_sec", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
+            { no: 12, name: "execution_expires_after_seconds", kind: "scalar", T: 5 /*ScalarType.INT32*/ },
             { no: 13, name: "return_last_frame", kind: "scalar", opt: true, T: 8 /*ScalarType.BOOL*/ }
         ]);
     }
@@ -22537,7 +19589,7 @@ class VideoGenerationOptions$Type extends MessageType<VideoGenerationOptions> {
         message.resolution = "";
         message.ratio = "";
         message.serviceTier = "";
-        message.executionExpiresAfterSec = 0;
+        message.executionExpiresAfterSeconds = 0;
         if (value !== undefined)
             reflectionMergePartial<VideoGenerationOptions>(this, message, value);
         return message;
@@ -22553,8 +19605,8 @@ class VideoGenerationOptions$Type extends MessageType<VideoGenerationOptions> {
                 case /* string ratio */ 2:
                     message.ratio = reader.string();
                     break;
-                case /* optional int32 duration_sec */ 3:
-                    message.durationSec = reader.int32();
+                case /* optional int32 duration_seconds */ 3:
+                    message.durationSeconds = reader.int32();
                     break;
                 case /* optional int32 frames */ 4:
                     message.frames = reader.int32();
@@ -22580,8 +19632,8 @@ class VideoGenerationOptions$Type extends MessageType<VideoGenerationOptions> {
                 case /* string service_tier */ 11:
                     message.serviceTier = reader.string();
                     break;
-                case /* int32 execution_expires_after_sec */ 12:
-                    message.executionExpiresAfterSec = reader.int32();
+                case /* int32 execution_expires_after_seconds */ 12:
+                    message.executionExpiresAfterSeconds = reader.int32();
                     break;
                 case /* optional bool return_last_frame */ 13:
                     message.returnLastFrame = reader.bool();
@@ -22604,9 +19656,9 @@ class VideoGenerationOptions$Type extends MessageType<VideoGenerationOptions> {
         /* string ratio = 2; */
         if (message.ratio !== "")
             writer.tag(2, WireType.LengthDelimited).string(message.ratio);
-        /* optional int32 duration_sec = 3; */
-        if (message.durationSec !== undefined)
-            writer.tag(3, WireType.Varint).int32(message.durationSec);
+        /* optional int32 duration_seconds = 3; */
+        if (message.durationSeconds !== undefined)
+            writer.tag(3, WireType.Varint).int32(message.durationSeconds);
         /* optional int32 frames = 4; */
         if (message.frames !== undefined)
             writer.tag(4, WireType.Varint).int32(message.frames);
@@ -22631,9 +19683,9 @@ class VideoGenerationOptions$Type extends MessageType<VideoGenerationOptions> {
         /* string service_tier = 11; */
         if (message.serviceTier !== "")
             writer.tag(11, WireType.LengthDelimited).string(message.serviceTier);
-        /* int32 execution_expires_after_sec = 12; */
-        if (message.executionExpiresAfterSec !== 0)
-            writer.tag(12, WireType.Varint).int32(message.executionExpiresAfterSec);
+        /* int32 execution_expires_after_seconds = 12; */
+        if (message.executionExpiresAfterSeconds !== 0)
+            writer.tag(12, WireType.Varint).int32(message.executionExpiresAfterSeconds);
         /* optional bool return_last_frame = 13; */
         if (message.returnLastFrame !== undefined)
             writer.tag(13, WireType.Varint).bool(message.returnLastFrame);
@@ -22726,123 +19778,6 @@ class VoiceRenderHints$Type extends MessageType<VoiceRenderHints> {
  * @generated MessageType for protobuf message nimi.runtime.v1.VoiceRenderHints
  */
 export const VoiceRenderHints = new VoiceRenderHints$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class AudioChunks$Type extends MessageType<AudioChunks> {
-    constructor() {
-        super("nimi.runtime.v1.AudioChunks", [
-            { no: 1, name: "chunks", kind: "scalar", repeat: 2 /*RepeatType.UNPACKED*/, T: 12 /*ScalarType.BYTES*/ }
-        ]);
-    }
-    create(value?: PartialMessage<AudioChunks>): AudioChunks {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.chunks = [];
-        if (value !== undefined)
-            reflectionMergePartial<AudioChunks>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: AudioChunks): AudioChunks {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* repeated bytes chunks */ 1:
-                    message.chunks.push(reader.bytes());
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: AudioChunks, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* repeated bytes chunks = 1; */
-        for (let i = 0; i < message.chunks.length; i++)
-            writer.tag(1, WireType.LengthDelimited).bytes(message.chunks[i]);
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.AudioChunks
- */
-export const AudioChunks = new AudioChunks$Type();
-// @generated message type with reflection information, may provide speed optimized methods
-class SpeechTranscriptionAudioSource$Type extends MessageType<SpeechTranscriptionAudioSource> {
-    constructor() {
-        super("nimi.runtime.v1.SpeechTranscriptionAudioSource", [
-            { no: 1, name: "audio_bytes", kind: "scalar", oneof: "source", T: 12 /*ScalarType.BYTES*/ },
-            { no: 2, name: "audio_uri", kind: "scalar", oneof: "source", T: 9 /*ScalarType.STRING*/ },
-            { no: 3, name: "audio_chunks", kind: "message", oneof: "source", T: () => AudioChunks }
-        ]);
-    }
-    create(value?: PartialMessage<SpeechTranscriptionAudioSource>): SpeechTranscriptionAudioSource {
-        const message = globalThis.Object.create((this.messagePrototype!));
-        message.source = { oneofKind: undefined };
-        if (value !== undefined)
-            reflectionMergePartial<SpeechTranscriptionAudioSource>(this, message, value);
-        return message;
-    }
-    internalBinaryRead(reader: IBinaryReader, length: number, options: BinaryReadOptions, target?: SpeechTranscriptionAudioSource): SpeechTranscriptionAudioSource {
-        let message = target ?? this.create(), end = reader.pos + length;
-        while (reader.pos < end) {
-            let [fieldNo, wireType] = reader.tag();
-            switch (fieldNo) {
-                case /* bytes audio_bytes */ 1:
-                    message.source = {
-                        oneofKind: "audioBytes",
-                        audioBytes: reader.bytes()
-                    };
-                    break;
-                case /* string audio_uri */ 2:
-                    message.source = {
-                        oneofKind: "audioUri",
-                        audioUri: reader.string()
-                    };
-                    break;
-                case /* nimi.runtime.v1.AudioChunks audio_chunks */ 3:
-                    message.source = {
-                        oneofKind: "audioChunks",
-                        audioChunks: AudioChunks.internalBinaryRead(reader, reader.uint32(), options, (message.source as any).audioChunks)
-                    };
-                    break;
-                default:
-                    let u = options.readUnknownField;
-                    if (u === "throw")
-                        throw new globalThis.Error(`Unknown field ${fieldNo} (wire type ${wireType}) for ${this.typeName}`);
-                    let d = reader.skip(wireType);
-                    if (u !== false)
-                        (u === true ? UnknownFieldHandler.onRead : u)(this.typeName, message, fieldNo, wireType, d);
-            }
-        }
-        return message;
-    }
-    internalBinaryWrite(message: SpeechTranscriptionAudioSource, writer: IBinaryWriter, options: BinaryWriteOptions): IBinaryWriter {
-        /* bytes audio_bytes = 1; */
-        if (message.source.oneofKind === "audioBytes")
-            writer.tag(1, WireType.LengthDelimited).bytes(message.source.audioBytes);
-        /* string audio_uri = 2; */
-        if (message.source.oneofKind === "audioUri")
-            writer.tag(2, WireType.LengthDelimited).string(message.source.audioUri);
-        /* nimi.runtime.v1.AudioChunks audio_chunks = 3; */
-        if (message.source.oneofKind === "audioChunks")
-            AudioChunks.internalBinaryWrite(message.source.audioChunks, writer.tag(3, WireType.LengthDelimited).fork(), options).join();
-        let u = options.writeUnknownFields;
-        if (u !== false)
-            (u == true ? UnknownFieldHandler.onWrite : u)(this.typeName, message, writer);
-        return writer;
-    }
-}
-/**
- * @generated MessageType for protobuf message nimi.runtime.v1.SpeechTranscriptionAudioSource
- */
-export const SpeechTranscriptionAudioSource = new SpeechTranscriptionAudioSource$Type();
 // @generated message type with reflection information, may provide speed optimized methods
 class SpeechAlignmentToken$Type extends MessageType<SpeechAlignmentToken> {
     constructor() {
