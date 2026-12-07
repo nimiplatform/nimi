@@ -24,10 +24,22 @@ func (e *WebSocketHandshakeError) Error() string {
 // DialServerWebSocket uses the same validated, pinned destination and original
 // TLS name as HTTP. Server API-key clients do not invent a browser Origin.
 func DialServerWebSocket(ctx context.Context, endpoint string, headers http.Header, allowLoopback bool) (*websocket.Conn, net.Conn, error) {
-	return dialServerWebSocket(ctx, endpoint, headers, allowLoopback, net.DefaultResolver, nil, nil)
+	return dialServerWebSocketWithProxy(ctx, endpoint, headers, allowLoopback, net.DefaultResolver, nil, nil, nil)
+}
+
+// @nimi-authority: rule.nimi.runtime.security-core.r034
+// DialServerWebSocketWithProxy dials a validated server WebSocket endpoint using
+// an explicit ProxyResolver when provided, falling back to the cached default
+// proxy resolver.
+func DialServerWebSocketWithProxy(ctx context.Context, endpoint string, headers http.Header, allowLoopback bool, proxyResolver *ProxyResolver) (*websocket.Conn, net.Conn, error) {
+	return dialServerWebSocketWithProxy(ctx, endpoint, headers, allowLoopback, net.DefaultResolver, nil, nil, proxyResolver)
 }
 
 func dialServerWebSocket(ctx context.Context, endpoint string, headers http.Header, allowLoopback bool, resolver HostResolver, dial dialContextFunc, security *tls.Config) (*websocket.Conn, net.Conn, error) {
+	return dialServerWebSocketWithProxy(ctx, endpoint, headers, allowLoopback, resolver, dial, security, nil)
+}
+
+func dialServerWebSocketWithProxy(ctx context.Context, endpoint string, headers http.Header, allowLoopback bool, resolver HostResolver, dial dialContextFunc, security *tls.Config, proxyResolver *ProxyResolver) (*websocket.Conn, net.Conn, error) {
 	parsed, err := url.Parse(endpoint)
 	if err != nil || parsed.Scheme != "wss" && parsed.Scheme != "ws" {
 		return nil, nil, fmt.Errorf("%w: invalid server WebSocket URL", ErrWebSocketEndpoint)
@@ -50,8 +62,11 @@ func dialServerWebSocket(ctx context.Context, endpoint string, headers http.Head
 		return nil, nil, fmt.Errorf("%w: %w", ErrWebSocketEndpoint, err)
 	}
 	var proxyURL *url.URL
-	if dial == nil && resolver == net.DefaultResolver && validated.Scheme == "https" {
-		pr := NewProxyResolver(ProxyConfig{})
+	pr := proxyResolver
+	if pr == nil && dial == nil && resolver == net.DefaultResolver {
+		pr = defaultProxyResolver()
+	}
+	if pr != nil && validated.Scheme == "https" {
 		pURL, proxyErr := pr.ProxyURLForTarget(bounded, validatedURL)
 		if proxyErr != nil {
 			return nil, nil, fmt.Errorf("%w: %w", ErrWebSocketEndpoint, proxyErr)

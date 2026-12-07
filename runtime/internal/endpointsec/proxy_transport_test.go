@@ -405,6 +405,109 @@ func TestParseScutilProxyOutput(t *testing.T) {
 	}
 }
 
+func TestParseScutilProxyOutput_IgnoresScopedSubDictionaries(t *testing.T) {
+	// Realistic macOS `scutil --proxy` output with VPN/Tailscale __SCOPED__ entries
+	// appearing AFTER top-level keys, where nested HTTPEnable:0 / nested HTTPProxy /
+	// nested ExceptionsList must NEVER overwrite or pollute depth-1 settings.
+	sample := `
+<dictionary> {
+  ExceptionsList : <array> {
+    0 : *.local
+    1 : 169.254/16
+  }
+  ExcludeSimpleHostnames : 0
+  HTTPEnable : 1
+  HTTPPort : 7890
+  HTTPProxy : 127.0.0.1
+  HTTPSEnable : 1
+  HTTPSPort : 7890
+  HTTPSProxy : 127.0.0.1
+  __SCOPED__ : <dictionary> {
+    en0 : <dictionary> {
+      ExceptionsList : <array> {
+        0 : scoped-en0.internal
+        1 : <local>
+      }
+      ExcludeSimpleHostnames : 1
+      HTTPEnable : 0
+      HTTPPort : 9999
+      HTTPProxy : 10.0.0.99
+      HTTPSEnable : 0
+      HTTPSPort : 9999
+      HTTPSProxy : 10.0.0.99
+    }
+    utun4 : <dictionary> {
+      ExceptionsList : <array> {
+        0 : tailnet.ts.net
+      }
+      SOCKSEnable : 1
+      SOCKSPort : 1080
+      SOCKSProxy : 100.64.0.1
+    }
+  }
+}
+`
+	snap := parseScutilProxyOutput(sample)
+	if snap.HTTPProxy != "http://127.0.0.1:7890" {
+		t.Fatalf("HTTPProxy = %q, want http://127.0.0.1:7890", snap.HTTPProxy)
+	}
+	if snap.HTTPSProxy != "http://127.0.0.1:7890" {
+		t.Fatalf("HTTPSProxy = %q, want http://127.0.0.1:7890", snap.HTTPSProxy)
+	}
+	if snap.SOCKSProxy != "" {
+		t.Fatalf("SOCKSProxy from __SCOPED__ leaked into top-level snapshot: %q", snap.SOCKSProxy)
+	}
+	if snap.ExcludeSimple {
+		t.Fatal("ExcludeSimple from __SCOPED__ leaked into top-level snapshot")
+	}
+	if len(snap.Exceptions) != 2 || snap.Exceptions[0] != "*.local" || snap.Exceptions[1] != "169.254/16" {
+		t.Fatalf("unexpected top-level exceptions: %#v", snap.Exceptions)
+	}
+
+	// Conversely, if top-level proxies are disabled, enabled __SCOPED__ sub-dictionaries
+	// must NOT turn them on.
+	scopedOnly := `
+<dictionary> {
+  HTTPEnable : 0
+  HTTPSEnable : 0
+  __SCOPED__ : <dictionary> {
+    utun3 : <dictionary> {
+      HTTPEnable : 1
+      HTTPPort : 8888
+      HTTPProxy : 127.0.0.1
+      HTTPSEnable : 1
+      HTTPSPort : 8888
+      HTTPSProxy : 127.0.0.1
+    }
+  }
+}
+`
+	snapScopedOnly := parseScutilProxyOutput(scopedOnly)
+	if snapScopedOnly.HTTPProxy != "" || snapScopedOnly.HTTPSProxy != "" || snapScopedOnly.SOCKSProxy != "" {
+		t.Fatalf("expected empty snapshot when only __SCOPED__ has proxies, got %+v", snapScopedOnly)
+	}
+}
+
+func TestDefaultProxyResolverSingletonReusedByStandaloneHelpers(t *testing.T) {
+	r1 := defaultProxyResolver()
+	r2 := defaultProxyResolver()
+	if r1 == nil || r1 != r2 {
+		t.Fatalf("expected defaultProxyResolver() to return a shared singleton, got %p and %p", r1, r2)
+	}
+	tr := NewOutboundTransport(OutboundTransportOptions{})
+	defer tr.CloseIdleConnections()
+	if tr.ProxyResolver() != r1 {
+		t.Fatalf("expected NewOutboundTransport with empty ProxyConfig to reuse defaultProxyResolver (%p), got %p", r1, tr.ProxyResolver())
+	}
+	trCustom := NewOutboundTransport(OutboundTransportOptions{
+		ProxyConfig: ProxyConfig{HTTPSProxy: "http://127.0.0.1:7890"},
+	})
+	defer trCustom.CloseIdleConnections()
+	if trCustom.ProxyResolver() == r1 {
+		t.Fatal("expected explicit ProxyConfig to build a dedicated ProxyResolver")
+	}
+}
+
 func TestParseWindowsProxySettings(t *testing.T) {
 	snap1 := parseWindowsProxySettings("127.0.0.1:7890", "localhost;127.*;192.168.*;<local>")
 	if snap1.HTTPProxy != "http://127.0.0.1:7890" || snap1.HTTPSProxy != "http://127.0.0.1:7890" || !snap1.ExcludeSimple {
@@ -868,5 +971,101 @@ func TestNewProxyTunnelDialContext_HTTPHTTPSConnectAndSOCKS5WithoutLocalDNS(t *t
 	metaProxy, _ := url.Parse("http://169.254.169.254:80")
 	if _, err := NewProxyTunnelDialContext(metaProxy, ProxyTunnelOptions{}); !errors.Is(err, ErrEndpointPolicy) {
 		t.Fatalf("expected ErrEndpointPolicy for metadata proxy, got %v", err)
+	}
+
+	// 5. Obfuscated numeric IPv4 and trailing-dot IP targets/proxies are rejected in tunnel mode.
+	for _, badProxy := range []string{
+		"http://2852039166:80",
+		"http://0xa9fea9fe:80",
+		"http://127.1:8080",
+		"http://169.254.169.254.:80",
+		"http://metadata.google.internal.:80",
+	} {
+		u, _ := url.Parse(badProxy)
+		if _, err := NewProxyTunnelDialContext(u, ProxyTunnelOptions{}); !errors.Is(err, ErrEndpointPolicy) {
+			t.Fatalf("expected ErrEndpointPolicy for proxy %s, got %v", badProxy, err)
+		}
+	}
+	for _, badTarget := range []string{
+		"2852039166:443",
+		"0xa9fea9fe:443",
+		"127.1:443",
+		"169.254.169.254.:443",
+		"metadata.google.internal.:443",
+	} {
+		if _, err := httpDial(context.Background(), "tcp", badTarget); !errors.Is(err, ErrEndpointPolicy) {
+			t.Fatalf("expected ErrEndpointPolicy for HTTP CONNECT target %s, got %v", badTarget, err)
+		}
+		if _, err := socksDial(context.Background(), "tcp", badTarget); !errors.Is(err, ErrEndpointPolicy) {
+			t.Fatalf("expected ErrEndpointPolicy for SOCKS5 target %s, got %v", badTarget, err)
+		}
+	}
+}
+
+func TestRejectsObfuscatedNumericIPv4AndTrailingDotIPsInDirectAndProxyModes(t *testing.T) {
+	obfuscated := []string{
+		"https://2852039166/latest/meta-data/",
+		"https://0xa9fea9fe/latest/meta-data/",
+		"https://127.1/v1",
+		"https://169.254.169.254./latest/meta-data/",
+		"https://127.0.0.1./v1",
+		"https://0177.0.0.1/v1",
+		"https://0251.0376.0251.0376/latest/meta-data/",
+		"https://metadata.google.internal./computeMetadata/v1/",
+	}
+
+	proxiedResolver := NewProxyResolverWithOptions(ProxyResolverOptions{
+		Config:         ProxyConfig{HTTPSProxy: "http://127.0.0.1:7890"},
+		DisableOSProxy: true,
+	})
+	directResolver := NewProxyResolverWithOptions(ProxyResolverOptions{
+		LookupEnv:      mapEnvLookup(nil),
+		DisableOSProxy: true,
+	})
+	failingDNS := testResolver{lookup: func(_ context.Context, host string) ([]string, error) {
+		return nil, errors.New("unexpected DNS lookup for " + host)
+	}}
+	dialCalled := false
+	proxiedTransport := NewOutboundTransport(OutboundTransportOptions{
+		AllowLoopback: true,
+		ProxyResolver: proxiedResolver,
+		Resolver:      failingDNS,
+		DialFn: func(context.Context, string, string) (net.Conn, error) {
+			dialCalled = true
+			return nil, errors.New("unexpected dial")
+		},
+	})
+	defer proxiedTransport.CloseIdleConnections()
+	directTransport := NewOutboundTransport(OutboundTransportOptions{
+		AllowLoopback: true,
+		ProxyResolver: directResolver,
+		Resolver:      failingDNS,
+		DialFn: func(context.Context, string, string) (net.Conn, error) {
+			dialCalled = true
+			return nil, errors.New("unexpected dial")
+		},
+	})
+	defer directTransport.CloseIdleConnections()
+
+	for _, raw := range obfuscated {
+		if err := ValidateEndpointWithProxy(context.Background(), failingDNS, proxiedResolver, raw, true); !errors.Is(err, ErrEndpointPolicy) {
+			t.Fatalf("ValidateEndpointWithProxy(proxied, %s) = %v, want ErrEndpointPolicy", raw, err)
+		}
+		if err := ValidateEndpointWithProxy(context.Background(), failingDNS, directResolver, raw, true); !errors.Is(err, ErrEndpointPolicy) {
+			t.Fatalf("ValidateEndpointWithProxy(direct, %s) = %v, want ErrEndpointPolicy", raw, err)
+		}
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, raw, nil)
+		if err != nil {
+			t.Fatalf("NewRequest(%s): %v", raw, err)
+		}
+		if _, err := proxiedTransport.RoundTrip(req); !errors.Is(err, ErrEndpointPolicy) {
+			t.Fatalf("proxiedTransport.RoundTrip(%s) = %v, want ErrEndpointPolicy", raw, err)
+		}
+		if _, err := directTransport.RoundTrip(req); !errors.Is(err, ErrEndpointPolicy) {
+			t.Fatalf("directTransport.RoundTrip(%s) = %v, want ErrEndpointPolicy", raw, err)
+		}
+	}
+	if dialCalled {
+		t.Fatal("blocked obfuscated/trailing-dot hosts must never reach dialer")
 	}
 }

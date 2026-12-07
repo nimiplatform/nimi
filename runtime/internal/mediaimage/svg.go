@@ -31,7 +31,7 @@ func staticSVGValue(value string) bool {
 	return true
 }
 
-// @nimi-authority: rule.nimi.runtime.ai-provider.openai-image26
+// @nimi-authority: rule.nimi.runtime.ai-provider.dialect-cloud-image
 // SVG is admitted as static vector output, not as an executable document or
 // a raster-input carrier. Returned bytes are validated, never silently edited.
 func InspectStaticSVG(data []byte, maxBytes int) (int32, int32, error) {

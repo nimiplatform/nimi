@@ -216,7 +216,7 @@ func cloneUsage(usage *runtimev1.UsageStats) *runtimev1.UsageStats {
 
 // SetModelUsage records native components of this same HTTP attempt. It never
 // creates an extra execution or attributes author tokens to the image model.
-// @nimi-authority: rule.nimi.runtime.ai-provider.openai-svg-author
+// @nimi-authority: rule.nimi.runtime.ai-provider.dialect-cloud-image
 func (a *Attempt) SetModelUsage(values []*runtimev1.DesktopAIModelUsage) {
 	if a == nil {
 		return

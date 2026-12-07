@@ -120,14 +120,34 @@ func TestCheckIP_TailscaleAndClashFakeIP_Allowed(t *testing.T) {
 func TestValidateEndpoint_BlocksMetadataHostnames(t *testing.T) {
 	for _, raw := range []string{
 		"https://metadata.google.internal/computeMetadata/v1/",
+		"https://metadata.google.internal./computeMetadata/v1/",
 		"https://sub.metadata.google.internal/",
 		"https://metadata.goog/computeMetadata/v1/",
+		"https://instance-data.ec2.internal./latest/meta-data/",
 		"https://[fd00:ec2::254]/latest/meta-data/",
 		"https://169.254.169.254/latest/meta-data/",
+		"https://169.254.169.254./latest/meta-data/",
+		"https://2852039166/latest/meta-data/",
+		"https://0xa9fea9fe/latest/meta-data/",
+		"https://127.1/v1",
+		"https://127.0.0.1./v1",
+		"https://0177.0.0.1/v1",
+		"https://0x7f.0.0.1/v1",
+		"https://169.254.43518/latest/meta-data/",
 	} {
 		err := ValidateEndpoint(context.Background(), raw, true)
 		if !errors.Is(err, ErrEndpointPolicy) {
 			t.Fatalf("expected ErrEndpointPolicy for %s, got %v", raw, err)
+		}
+	}
+	// Legitimate domain names with numeric labels remain admitted by URL validation.
+	for _, valid := range []string{
+		"https://123.example.com/v1",
+		"https://0x1.example.com/v1",
+		"https://api.example.com./v1",
+	} {
+		if _, err := ValidateEndpointURL(valid, false); err != nil {
+			t.Fatalf("expected valid hostname %s to pass ValidateEndpointURL, got %v", valid, err)
 		}
 	}
 }

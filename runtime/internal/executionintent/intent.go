@@ -24,18 +24,17 @@ import (
 // Driver-owned target intent; Runtime opens custody later for the separately
 // committed exact Connector reference.
 type Intent struct {
-	AppConfigRef        string
-	AppConfigRevision   string
-	CapabilityContract  string
-	RequiredFeatures    []string
-	Defaults            *structpb.Struct
-	Route               runtimev1.RoutePolicy
-	LocalLoadoutRef     string
-	ConnectorRef        string
-	CloudImplementation *runtimev1.CapabilityImplementationIdentity
-	ProviderModelTarget *structpb.Struct
+	AppConfigRef       string
+	AppConfigRevision  string
+	CapabilityContract string
+	RequiredFeatures   []string
+	Defaults           *structpb.Struct
+	Route              runtimev1.RoutePolicy
+	LocalLoadoutRef    string
+	ConnectorRef       string
+	CloudModelTarget   *runtimev1.CloudModelTarget
 	// CloudTarget remains for Runtime-private non-AIConfig callers that already
-	// captured a connector/catalog binding. AIConfig conversion never writes it.
+	// captured a connector/model binding. AIConfig conversion never writes it.
 	CloudTarget *runtimeidentity.CloudTarget
 	// External executor and target references for ROUTE_POLICY_EXTERNAL.
 	ExternalExecutorRef string
@@ -50,17 +49,16 @@ func (i Intent) IsCloud() bool {
 	if i.Route != runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD {
 		return false
 	}
-	if i.CloudImplementation != nil && len(i.ProviderModelTarget.GetFields()) > 0 {
-		return strings.TrimSpace(i.ConnectorRef) != "" && exactImplementation(i.CloudImplementation)
+	if i.IsAIConfigCloud() {
+		return true
 	}
 	return i.CloudTarget != nil && i.CloudTarget.Valid()
 }
 
 func (i Intent) IsAIConfigCloud() bool {
 	return i.Route == runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD &&
-		strings.TrimSpace(i.ConnectorRef) != "" &&
-		i.CloudImplementation != nil && exactImplementation(i.CloudImplementation) &&
-		len(i.ProviderModelTarget.GetFields()) > 0
+		exactCanonicalText(i.ConnectorRef) &&
+		validCloudModelTarget(i.CloudModelTarget)
 }
 
 func (i Intent) IsExternal() bool {
@@ -70,13 +68,43 @@ func (i Intent) IsExternal() bool {
 }
 
 func (i Intent) ModelID() string {
-	if model, ok := exactTargetText(i.ProviderModelTarget, "providerModelId"); ok {
-		return model
+	if i.CloudModelTarget != nil && exactCanonicalText(i.CloudModelTarget.GetModelId()) {
+		return i.CloudModelTarget.GetModelId()
 	}
 	if i.CloudTarget == nil {
 		return ""
 	}
 	return strings.TrimSpace(i.CloudTarget.ProviderModelID)
+}
+
+func (i Intent) Provider() string {
+	if i.CloudModelTarget != nil && exactCanonicalText(i.CloudModelTarget.GetProvider()) {
+		return i.CloudModelTarget.GetProvider()
+	}
+	if i.CloudTarget == nil {
+		return ""
+	}
+	return strings.TrimSpace(i.CloudTarget.Provider)
+}
+
+func (i Intent) WireDialect() string {
+	if i.CloudModelTarget != nil && exactCanonicalText(i.CloudModelTarget.GetWireDialect()) {
+		return i.CloudModelTarget.GetWireDialect()
+	}
+	if i.CloudTarget == nil {
+		return ""
+	}
+	return strings.TrimSpace(i.CloudTarget.WireDialect)
+}
+
+func (i Intent) ProviderBindingID() string {
+	if i.CloudModelTarget != nil {
+		return strings.TrimSpace(i.CloudModelTarget.GetProviderBindingId())
+	}
+	if i.CloudTarget == nil {
+		return ""
+	}
+	return strings.TrimSpace(i.CloudTarget.ProviderBindingID)
 }
 
 func (i Intent) ConnectorID() string {
@@ -105,11 +133,8 @@ func Clone(input Intent) Intent {
 	if input.Defaults != nil {
 		out.Defaults, _ = proto.Clone(input.Defaults).(*structpb.Struct)
 	}
-	if input.CloudImplementation != nil {
-		out.CloudImplementation, _ = proto.Clone(input.CloudImplementation).(*runtimev1.CapabilityImplementationIdentity)
-	}
-	if input.ProviderModelTarget != nil {
-		out.ProviderModelTarget, _ = proto.Clone(input.ProviderModelTarget).(*structpb.Struct)
+	if input.CloudModelTarget != nil {
+		out.CloudModelTarget, _ = proto.Clone(input.CloudModelTarget).(*runtimev1.CloudModelTarget)
 	}
 	return out
 }
@@ -136,16 +161,14 @@ func FromCapability(capability *runtimev1.AIConfigCapabilityIntent) (Intent, err
 		out.Route = runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL
 		return out, nil
 	case *runtimev1.AIConfigCapabilityIntent_Cloud:
-		if route.Cloud == nil || !exactImplementation(route.Cloud.GetImplementation()) ||
-			strings.TrimSpace(route.Cloud.GetConnectorRef()) == "" ||
-			strings.TrimSpace(route.Cloud.GetConnectorRef()) != route.Cloud.GetConnectorRef() ||
-			route.Cloud.GetProviderModelTarget() == nil || len(route.Cloud.GetProviderModelTarget().GetFields()) == 0 {
-			return Intent{}, fmt.Errorf("AIConfig Cloud connector, implementation, and provider-model target are required")
+		if route.Cloud == nil || len(route.Cloud.ProtoReflect().GetUnknown()) != 0 ||
+			!exactCanonicalText(route.Cloud.GetConnectorRef()) ||
+			!validCloudModelTarget(route.Cloud.GetTarget()) {
+			return Intent{}, fmt.Errorf("AIConfig Cloud connector and target are required")
 		}
 		out.Route = runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD
 		out.ConnectorRef = route.Cloud.GetConnectorRef()
-		out.CloudImplementation, _ = proto.Clone(route.Cloud.GetImplementation()).(*runtimev1.CapabilityImplementationIdentity)
-		out.ProviderModelTarget, _ = proto.Clone(route.Cloud.GetProviderModelTarget()).(*structpb.Struct)
+		out.CloudModelTarget, _ = proto.Clone(route.Cloud.GetTarget()).(*runtimev1.CloudModelTarget)
 		return out, nil
 	case *runtimev1.AIConfigCapabilityIntent_External:
 		if route.External == nil || len(route.External.ProtoReflect().GetUnknown()) != 0 ||
@@ -174,31 +197,27 @@ func exactCanonicalText(value string) bool {
 	return true
 }
 
-func exactImplementation(value *runtimev1.CapabilityImplementationIdentity) bool {
-	if value == nil {
+func validCloudModelTarget(value *runtimev1.CloudModelTarget) bool {
+	if value == nil || len(value.ProtoReflect().GetUnknown()) != 0 {
 		return false
 	}
-	for _, text := range []string{value.GetImplementationId(), value.GetDriverId(), value.GetDriverDialect()} {
-		if text == "" || text != strings.TrimSpace(text) {
-			return false
-		}
+	if !exactCanonicalText(value.GetProvider()) || !exactCanonicalText(value.GetModelId()) {
+		return false
 	}
-	return true
-}
-
-func exactTargetText(target *structpb.Struct, key string) (string, bool) {
-	if target == nil {
-		return "", false
+	if dialect := value.GetWireDialect(); dialect != "" && !exactCanonicalText(dialect) {
+		return false
 	}
-	value, exists := target.GetFields()[key]
-	if !exists || value == nil {
-		return "", false
+	if bindingID := value.GetProviderBindingId(); bindingID != "" && !exactCanonicalText(bindingID) {
+		return false
 	}
-	if _, ok := value.GetKind().(*structpb.Value_StringValue); !ok {
-		return "", false
+	switch value.GetTargetSource() {
+	case runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+		runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED,
+		runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT:
+		return true
+	default:
+		return false
 	}
-	text := strings.TrimSpace(value.GetStringValue())
-	return text, text != "" && text == value.GetStringValue()
 }
 
 type contextKey struct{}

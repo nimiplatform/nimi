@@ -31,7 +31,7 @@ var (
 // IsBlockedMetadataHost reports whether host names a well-known cloud instance
 // metadata service that must never be contacted directly or through a proxy.
 func IsBlockedMetadataHost(host string) bool {
-	lower := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	lower := strings.TrimRight(strings.ToLower(strings.TrimSpace(host)), ".")
 	if lower == "" {
 		return false
 	}
@@ -82,18 +82,22 @@ func ValidateEndpointURL(rawURL string, allowLoopback bool) (*url.URL, error) {
 		return nil, fmt.Errorf("%w: %w", ErrEndpointPolicy, err)
 	}
 	host := parsed.Hostname()
-	if IsBlockedMetadataHost(host) {
+	cleanHost, addr, isIP, hostErr := validateNormalizedHost(host)
+	if hostErr != nil {
+		return nil, fmt.Errorf("%w: %w", ErrEndpointPolicy, hostErr)
+	}
+	if IsBlockedMetadataHost(cleanHost) {
 		return nil, fmt.Errorf("%w: cloud metadata host %q is blocked", ErrEndpointPolicy, host)
 	}
 	if parsed.Scheme != "https" {
 		if parsed.Scheme != "http" || !allowLoopback {
 			return nil, fmt.Errorf("%w: HTTPS required for endpoint %q", ErrEndpointPolicy, rawURL)
 		}
-		if !isLoopbackHost(host) {
+		if !isLoopbackHost(cleanHost) {
 			return nil, fmt.Errorf("%w: HTTP endpoint host %q is not loopback", ErrEndpointPolicy, host)
 		}
 	}
-	if addr, err := netip.ParseAddr(host); err == nil {
+	if isIP {
 		if addr.Zone() != "" {
 			return nil, fmt.Errorf("%w: scoped IP address %q is blocked", ErrEndpointPolicy, host)
 		}
@@ -153,7 +157,7 @@ func ValidateEndpointWithProxy(
 	if parsed.Scheme == "https" && !isLoopbackHost(host) {
 		pr := proxyResolver
 		if pr == nil {
-			pr = NewProxyResolver(ProxyConfig{})
+			pr = defaultProxyResolver()
 		}
 		if proxyURL, proxyErr := pr.ProxyURLForTarget(ctx, parsed); proxyErr != nil {
 			return proxyErr
@@ -199,7 +203,7 @@ func NewPinnedTransportWithProxy(ctx context.Context, rawURL string, allowLoopba
 	}
 	pr := proxyResolver
 	if pr == nil {
-		pr = NewProxyResolver(ProxyConfig{})
+		pr = defaultProxyResolver()
 	}
 	if proxyURL, proxyErr := pr.ProxyURLForTarget(ctx, parsed); proxyErr != nil {
 		return nil, proxyErr
@@ -392,12 +396,74 @@ func checkIP(ip net.IP) error {
 	return CheckMetadataOrLinkLocalAddr(addr)
 }
 
+func validateNormalizedHost(rawHost string) (string, netip.Addr, bool, error) {
+	trimmed := strings.TrimSpace(rawHost)
+	if trimmed == "" {
+		return "", netip.Addr{}, false, fmt.Errorf("empty host")
+	}
+	hasTrailingDot := strings.HasSuffix(trimmed, ".")
+	clean := strings.TrimRight(trimmed, ".")
+	if clean == "" {
+		return "", netip.Addr{}, false, fmt.Errorf("invalid host %q", rawHost)
+	}
+	if addr, err := netip.ParseAddr(clean); err == nil {
+		if hasTrailingDot {
+			return "", netip.Addr{}, false, fmt.Errorf("non-canonical trailing-dot IP address %q is blocked", rawHost)
+		}
+		return clean, addr, true, nil
+	}
+	if isObfuscatedNumericIPv4(clean) {
+		return "", netip.Addr{}, false, fmt.Errorf("non-canonical numeric IPv4 host %q is blocked", rawHost)
+	}
+	return clean, netip.Addr{}, false, nil
+}
+
+func isObfuscatedNumericIPv4(host string) bool {
+	if host == "" || strings.Contains(host, ":") {
+		return false
+	}
+	parts := strings.Split(host, ".")
+	if len(parts) == 0 {
+		return false
+	}
+	for _, part := range parts {
+		if !isNumericIPv4Part(part) {
+			return false
+		}
+	}
+	return true
+}
+
+func isNumericIPv4Part(part string) bool {
+	if part == "" {
+		return false
+	}
+	if len(part) >= 2 && part[0] == '0' && (part[1] == 'x' || part[1] == 'X') {
+		if len(part) == 2 {
+			return false
+		}
+		for i := 2; i < len(part); i++ {
+			c := part[i]
+			if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+				return false
+			}
+		}
+		return true
+	}
+	for i := 0; i < len(part); i++ {
+		if part[i] < '0' || part[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func isLoopbackHost(host string) bool {
-	lower := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	lower := strings.TrimRight(strings.ToLower(strings.TrimSpace(host)), ".")
 	if lower == "localhost" || strings.HasSuffix(lower, ".localhost") {
 		return true
 	}
-	ip := net.ParseIP(host)
+	ip := net.ParseIP(lower)
 	if ip == nil {
 		return false
 	}

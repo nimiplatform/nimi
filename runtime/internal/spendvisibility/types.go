@@ -1,7 +1,7 @@
 // Package spendvisibility implements the typed AI spend visibility
 // projection per `.nimi/spec/runtime/ai-provider.authority.yaml`.
 //
-// Per Wave 5 close-requires: "AI spend visibility appears before
+// Per AI spend visibility policy: "AI spend visibility appears before
 // execution where policy requires it." This package projects typed
 // pre-execution spend hints from existing usage metrics without
 // fabricating estimates when policy data is absent.

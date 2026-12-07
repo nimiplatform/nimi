@@ -23,7 +23,7 @@ type CostHint struct {
 }
 
 // Project builds the typed SpendDisclosure for the given execution
-// input. Per Wave 5 close-require, the disclosure is what UI shows
+// input. Per AI spend visibility policy, the disclosure is what UI shows
 // BEFORE the AI call begins. Fail-closed: any unknown category or
 // missing required input returns an error.
 func Project(input ExecutionInput) (SpendDisclosure, error) {

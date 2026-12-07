@@ -72,7 +72,11 @@ type OutboundTransport struct {
 func NewOutboundTransport(opts OutboundTransportOptions) *OutboundTransport {
 	proxyResolver := opts.ProxyResolver
 	if proxyResolver == nil {
-		proxyResolver = NewProxyResolver(opts.ProxyConfig)
+		if opts.ProxyConfig == (ProxyConfig{}) {
+			proxyResolver = defaultProxyResolver()
+		} else {
+			proxyResolver = NewProxyResolver(opts.ProxyConfig)
+		}
 	}
 	resolver := opts.Resolver
 	if resolver == nil {
@@ -229,7 +233,11 @@ func newTargetSafeDialContext(resolver HostResolver, dialFn dialContextFunc, all
 		if err != nil {
 			return nil, fmt.Errorf("%w: invalid dial address %q: %w", ErrEndpointPolicy, addr, err)
 		}
-		if IsBlockedMetadataHost(host) {
+		cleanHost, parsedAddr, isIP, hostErr := validateNormalizedHost(host)
+		if hostErr != nil {
+			return nil, fmt.Errorf("%w: %w", ErrEndpointPolicy, hostErr)
+		}
+		if IsBlockedMetadataHost(cleanHost) {
 			return nil, fmt.Errorf("%w: cloud metadata host %q is blocked", ErrEndpointPolicy, host)
 		}
 		scheme, _ := ctx.Value(requestSchemeCtxKey{}).(string)
@@ -237,7 +245,7 @@ func newTargetSafeDialContext(resolver HostResolver, dialFn dialContextFunc, all
 			scheme = "https"
 		}
 
-		if parsedAddr, parseErr := netip.ParseAddr(host); parseErr == nil {
+		if isIP {
 			if parsedAddr.Zone() != "" {
 				return nil, fmt.Errorf("%w: scoped IP address %q is blocked", ErrEndpointPolicy, host)
 			}
@@ -375,10 +383,18 @@ func NewProxyTunnelDialContext(
 			return nil, fmt.Errorf("endpointsec: initialize SOCKS5 proxy dialer: %w", err)
 		}
 		if cd, ok := socksDialer.(xproxy.ContextDialer); ok {
-			return cd.DialContext, nil
+			return func(ctx context.Context, network, targetAddr string) (net.Conn, error) {
+				if err := validateTunnelTargetAddr(targetAddr); err != nil {
+					return nil, err
+				}
+				return cd.DialContext(ctx, network, targetAddr)
+			}, nil
 		}
-		return func(_ context.Context, network, addr string) (net.Conn, error) {
-			return socksDialer.Dial(network, addr)
+		return func(_ context.Context, network, targetAddr string) (net.Conn, error) {
+			if err := validateTunnelTargetAddr(targetAddr); err != nil {
+				return nil, err
+			}
+			return socksDialer.Dial(network, targetAddr)
 		}, nil
 
 	case "http", "https":
@@ -417,6 +433,9 @@ func NewProxyTunnelDialContext(
 			targetHost, targetPort, splitErr := net.SplitHostPort(targetAddr)
 			if splitErr != nil {
 				return nil, fmt.Errorf("%w: invalid tunnel target address %q: %w", ErrEndpointPolicy, targetAddr, splitErr)
+			}
+			if err := validateTunnelTargetHost(targetHost); err != nil {
+				return nil, err
 			}
 			authority := net.JoinHostPort(targetHost, targetPort)
 
@@ -518,6 +537,33 @@ func NewProxyTunnelDialContext(
 	}
 }
 
+func validateTunnelTargetAddr(targetAddr string) error {
+	targetHost, _, err := net.SplitHostPort(targetAddr)
+	if err != nil {
+		return fmt.Errorf("%w: invalid tunnel target address %q: %w", ErrEndpointPolicy, targetAddr, err)
+	}
+	return validateTunnelTargetHost(targetHost)
+}
+
+func validateTunnelTargetHost(targetHost string) error {
+	cleanHost, addr, isIP, hostErr := validateNormalizedHost(targetHost)
+	if hostErr != nil {
+		return fmt.Errorf("%w: tunnel target host %q is invalid: %w", ErrEndpointPolicy, targetHost, hostErr)
+	}
+	if IsBlockedMetadataHost(cleanHost) {
+		return fmt.Errorf("%w: tunnel target host %q is blocked", ErrEndpointPolicy, targetHost)
+	}
+	if isIP {
+		if addr.Zone() != "" {
+			return fmt.Errorf("%w: scoped tunnel target IP %q is blocked", ErrEndpointPolicy, targetHost)
+		}
+		if err := CheckMetadataOrLinkLocalAddr(addr.Unmap()); err != nil {
+			return fmt.Errorf("%w: tunnel target IP %s is blocked: %w", ErrEndpointPolicy, targetHost, err)
+		}
+	}
+	return nil
+}
+
 // newProxySafeDialContext dials an outbound proxy server (loopback, LAN, Tailscale,
 // ULA, or public) while still blocking cloud metadata / link-local proxy addresses.
 func newProxySafeDialContext(resolver HostResolver, dialFn dialContextFunc) dialContextFunc {
@@ -526,10 +572,14 @@ func newProxySafeDialContext(resolver HostResolver, dialFn dialContextFunc) dial
 		if err != nil {
 			return nil, fmt.Errorf("%w: invalid proxy dial address %q: %w", ErrEndpointPolicy, addr, err)
 		}
-		if IsBlockedMetadataHost(host) {
+		cleanHost, parsedAddr, isIP, hostErr := validateNormalizedHost(host)
+		if hostErr != nil {
+			return nil, fmt.Errorf("%w: proxy host %q is invalid: %w", ErrEndpointPolicy, host, hostErr)
+		}
+		if IsBlockedMetadataHost(cleanHost) {
 			return nil, fmt.Errorf("%w: proxy host %q is blocked", ErrEndpointPolicy, host)
 		}
-		if parsedAddr, parseErr := netip.ParseAddr(host); parseErr == nil {
+		if isIP {
 			if parsedAddr.Zone() != "" {
 				return nil, fmt.Errorf("%w: scoped proxy IP %q is blocked", ErrEndpointPolicy, host)
 			}

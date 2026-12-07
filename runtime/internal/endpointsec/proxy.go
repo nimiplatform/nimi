@@ -79,6 +79,12 @@ type ProxyResolver struct {
 	osInflight *osProxyRefreshCall
 }
 
+// defaultProxyResolver returns the process-wide default 15s-cached ProxyResolver
+// reused by standalone endpointsec helpers when no custom ProxyResolver is supplied.
+var defaultProxyResolver = sync.OnceValue(func() *ProxyResolver {
+	return NewProxyResolver(ProxyConfig{})
+})
+
 // NewProxyResolver constructs a layered ProxyResolver using cfg as Layer 1,
 // standard process environment variables as Layer 2, and cached OS system proxy
 // lookup as Layer 3.
@@ -150,11 +156,15 @@ func (r *ProxyResolver) ProxyURLForTarget(ctx context.Context, target *url.URL) 
 	if host == "" {
 		return nil, nil
 	}
+	cleanHost, addr, isIP, hostErr := validateNormalizedHost(host)
+	if hostErr != nil {
+		return nil, fmt.Errorf("%w: %w", ErrEndpointPolicy, hostErr)
+	}
 	// Never route loopback or cloud-metadata destinations through a proxy.
-	if isLoopbackHost(host) || IsBlockedMetadataHost(host) {
+	if isLoopbackHost(cleanHost) || IsBlockedMetadataHost(cleanHost) {
 		return nil, nil
 	}
-	if addr, err := netip.ParseAddr(host); err == nil {
+	if isIP {
 		unmapped := addr.Unmap()
 		if unmapped.IsLoopback() || CheckMetadataOrLinkLocalAddr(unmapped) != nil {
 			return nil, nil
@@ -464,10 +474,17 @@ func validateProxyURL(proxyURL *url.URL) error {
 	if host == "" {
 		return fmt.Errorf("%w: proxy URL has no host", ErrEndpointPolicy)
 	}
-	if IsBlockedMetadataHost(host) {
+	cleanHost, addr, isIP, hostErr := validateNormalizedHost(host)
+	if hostErr != nil {
+		return fmt.Errorf("%w: proxy host %q is invalid: %w", ErrEndpointPolicy, host, hostErr)
+	}
+	if IsBlockedMetadataHost(cleanHost) {
 		return fmt.Errorf("%w: proxy host %q is blocked", ErrEndpointPolicy, host)
 	}
-	if addr, err := netip.ParseAddr(host); err == nil {
+	if isIP {
+		if addr.Zone() != "" {
+			return fmt.Errorf("%w: scoped proxy address %q is blocked", ErrEndpointPolicy, host)
+		}
 		if err := checkProxySafeAddr(addr); err != nil {
 			return fmt.Errorf("%w: proxy address %s is blocked: %w", ErrEndpointPolicy, host, err)
 		}
@@ -487,7 +504,7 @@ func matchProxyBypass(target *url.URL, entries []string, excludeSimple bool) boo
 	if target == nil {
 		return false
 	}
-	host := strings.ToLower(strings.TrimSpace(target.Hostname()))
+	host := strings.TrimRight(strings.ToLower(strings.TrimSpace(target.Hostname())), ".")
 	if host == "" {
 		return false
 	}
@@ -636,12 +653,16 @@ func joinNonEmpty(sep string, values ...string) string {
 }
 
 // parseScutilProxyOutput parses the output of macOS `scutil --proxy`.
+// It tracks `{`/`}` brace depth, ignores `__SCOPED__` and any other nested
+// sub-dictionaries, and parses only depth-1 top-level keys plus the top-level
+// ExceptionsList array.
 func parseScutilProxyOutput(output string) SystemProxySnapshot {
 	var (
 		httpEnable, httpsEnable, socksEnable bool
 		httpHost, httpsHost, socksHost       string
 		httpPort, httpsPort, socksPort       string
 		snap                                 SystemProxySnapshot
+		depth                                int
 		inExceptions                         bool
 	)
 
@@ -651,9 +672,30 @@ func parseScutilProxyOutput(output string) SystemProxySnapshot {
 		if line == "" {
 			continue
 		}
-		if inExceptions {
-			if line == "}" {
+		opens := strings.Count(line, "{")
+		closes := strings.Count(line, "}")
+		if line == "}" {
+			if depth > 0 {
+				depth--
+			}
+			if depth < 2 {
 				inExceptions = false
+			}
+			continue
+		}
+		if depth == 0 {
+			depth += opens - closes
+			if depth < 0 {
+				depth = 0
+			}
+			continue
+		}
+		if inExceptions && depth == 2 {
+			if closes > opens {
+				depth += opens - closes
+				if depth < 2 {
+					inExceptions = false
+				}
 				continue
 			}
 			if idx := strings.Index(line, ":"); idx >= 0 {
@@ -665,41 +707,64 @@ func parseScutilProxyOutput(output string) SystemProxySnapshot {
 					snap.Exceptions = append(snap.Exceptions, val)
 				}
 			}
-			continue
-		}
-		if strings.HasPrefix(line, "ExceptionsList") && strings.Contains(line, "<array>") {
-			inExceptions = true
-			continue
-		}
-		idx := strings.Index(line, ":")
-		if idx < 0 {
-			continue
-		}
-		key := strings.TrimSpace(line[:idx])
-		val := strings.TrimSpace(line[idx+1:])
-		switch key {
-		case "HTTPEnable":
-			httpEnable = val == "1"
-		case "HTTPProxy":
-			httpHost = val
-		case "HTTPPort":
-			httpPort = val
-		case "HTTPSEnable":
-			httpsEnable = val == "1"
-		case "HTTPSProxy":
-			httpsHost = val
-		case "HTTPSPort":
-			httpsPort = val
-		case "SOCKSEnable":
-			socksEnable = val == "1"
-		case "SOCKSProxy":
-			socksHost = val
-		case "SOCKSPort":
-			socksPort = val
-		case "ExcludeSimpleHostnames":
-			if val == "1" {
-				snap.ExcludeSimple = true
+			depth += opens - closes
+			if depth < 2 {
+				inExceptions = false
 			}
+			continue
+		}
+		if depth == 1 {
+			if idx := strings.Index(line, ":"); idx >= 0 {
+				key := strings.TrimSpace(line[:idx])
+				val := strings.TrimSpace(line[idx+1:])
+				if key == "ExceptionsList" && strings.Contains(val, "<array>") {
+					depth += opens - closes
+					if depth == 2 {
+						inExceptions = true
+					}
+					continue
+				}
+				if opens > 0 || closes > 0 {
+					// Nested dictionary or array (e.g. __SCOPED__): skip completely.
+					depth += opens - closes
+					if depth < 0 {
+						depth = 0
+					}
+					continue
+				}
+				switch key {
+				case "HTTPEnable":
+					httpEnable = val == "1"
+				case "HTTPProxy":
+					httpHost = val
+				case "HTTPPort":
+					httpPort = val
+				case "HTTPSEnable":
+					httpsEnable = val == "1"
+				case "HTTPSProxy":
+					httpsHost = val
+				case "HTTPSPort":
+					httpsPort = val
+				case "SOCKSEnable":
+					socksEnable = val == "1"
+				case "SOCKSProxy":
+					socksHost = val
+				case "SOCKSPort":
+					socksPort = val
+				case "ExcludeSimpleHostnames":
+					if val == "1" {
+						snap.ExcludeSimple = true
+					}
+				}
+				continue
+			}
+		}
+		depth += opens - closes
+		if depth < 0 {
+			depth = 0
+		}
+		if depth < 2 {
+			inExceptions = false
 		}
 	}
 

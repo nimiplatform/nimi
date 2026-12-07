@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
@@ -160,33 +161,49 @@ func validateCloudIntent(cloud *runtimev1.AIConfigCloudIntent) error {
 	if err := requireExactNonEmpty("connector_ref", cloud.GetConnectorRef()); err != nil {
 		return err
 	}
-	implementation := cloud.GetImplementation()
-	if implementation == nil {
-		return fmt.Errorf("Cloud implementation is required")
+	target := cloud.GetTarget()
+	if target == nil {
+		return fmt.Errorf("Cloud target is required")
 	}
-	if err := requireExactNonEmpty("implementation_id", implementation.GetImplementationId()); err != nil {
+	if len(target.ProtoReflect().GetUnknown()) != 0 {
+		return fmt.Errorf("Cloud target contains unknown wire fields")
+	}
+	if err := requireExactNonEmpty("target.provider", target.GetProvider()); err != nil {
 		return err
 	}
-	if err := requireExactNonEmpty("driver_id", implementation.GetDriverId()); err != nil {
+	if isExplicitMachinePrivateReference(target.GetProvider()) || isURLReference(target.GetProvider()) {
+		return fmt.Errorf("target.provider is not permitted")
+	}
+	if err := requireExactNonEmpty("target.model_id", target.GetModelId()); err != nil {
 		return err
 	}
-	if err := requireExactNonEmpty("driver_dialect", implementation.GetDriverDialect()); err != nil {
-		return err
+	if utf8.RuneCountInString(target.GetModelId()) > 256 {
+		return fmt.Errorf("target.model_id exceeds 256 characters")
 	}
-	target := cloud.GetProviderModelTarget()
-	if target == nil || len(target.GetFields()) == 0 {
-		return fmt.Errorf("provider_model_target is required")
+	if isExplicitMachinePrivateReference(target.GetModelId()) || isURLReference(target.GetModelId()) {
+		return fmt.Errorf("target.model_id is not permitted")
 	}
-	if err := validateStruct(target, "provider_model_target", cloudTargetKeyAllowed); err != nil {
-		return err
+	if dialect := target.GetWireDialect(); dialect != "" {
+		if err := requireExactNonEmpty("target.wire_dialect", dialect); err != nil {
+			return err
+		}
+		if utf8.RuneCountInString(dialect) > 128 || isExplicitMachinePrivateReference(dialect) || isURLReference(dialect) {
+			return fmt.Errorf("target.wire_dialect is not permitted")
+		}
 	}
-	if _, exists := target.GetFields()["model"]; exists {
-		return fmt.Errorf("provider_model_target.model is not permitted")
+	switch target.GetTargetSource() {
+	case runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+		runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED,
+		runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT:
+	default:
+		return fmt.Errorf("target.target_source must be CATALOG, DISCOVERED, or DIRECT")
 	}
-	for _, key := range []string{"provider", "providerModelId", "remoteModelCatalogId"} {
-		value := target.GetFields()[key]
-		if value == nil || value.GetStringValue() == "" || strings.TrimSpace(value.GetStringValue()) != value.GetStringValue() {
-			return fmt.Errorf("provider_model_target.%s is required", key)
+	if bindingID := target.GetProviderBindingId(); bindingID != "" {
+		if err := requireExactNonEmpty("target.provider_binding_id", bindingID); err != nil {
+			return err
+		}
+		if utf8.RuneCountInString(bindingID) > 256 || isExplicitMachinePrivateReference(bindingID) || isURLReference(bindingID) {
+			return fmt.Errorf("target.provider_binding_id is not permitted")
 		}
 	}
 	return nil

@@ -63,11 +63,12 @@ func TestCanonicalizeAcceptsEmptyCapabilitiesAndRuntimeLocalAgentSubsystemSingle
 
 func TestCanonicalizeEnforcesLocalCloudStructure(t *testing.T) {
 	validCloud := cloudIntent(t, "image.generate")
-	validCloud.GetCloud().ProviderModelTarget = mustStruct(t, map[string]any{
-		"provider":             "provider-a",
-		"providerModelId":      "/projects/p/locations/us/publishers/provider-a/models/image-1",
-		"remoteModelCatalogId": "remote-model-catalog-image-1",
-	})
+	validCloud.GetCloud().Target = &runtimev1.CloudModelTarget{
+		Provider:     "provider-a",
+		ModelId:      "/projects/p/locations/us/publishers/provider-a/models/image-1",
+		WireDialect:  "openai.images",
+		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
+	}
 	if _, err := Canonicalize(&runtimev1.AIConfig{Owner: appOwner("app.cloud"), Capabilities: []*runtimev1.AIConfigCapabilityIntent{validCloud}}); err != nil {
 		t.Fatalf("valid Cloud intent: %v", err)
 	}
@@ -80,21 +81,23 @@ func TestCanonicalizeEnforcesLocalCloudStructure(t *testing.T) {
 	missingRoute.Route = nil
 	assertCanonicalizeFails(t, missingRoute, "route must be Local, Cloud, or External")
 
-	cloudWithSecretTarget := cloudIntent(t, "image.generate")
-	cloudWithSecretTarget.GetCloud().ProviderModelTarget = mustStruct(t, map[string]any{"provider": "provider-a", "api_key": "secret"})
-	assertCanonicalizeFails(t, cloudWithSecretTarget, "not permitted")
+	cloudWithoutTarget := cloudIntent(t, "image.generate")
+	cloudWithoutTarget.GetCloud().Target = nil
+	assertCanonicalizeFails(t, cloudWithoutTarget, "Cloud target is required")
 
-	cloudWithEndpoint := cloudIntent(t, "image.generate")
-	cloudWithEndpoint.GetCloud().ProviderModelTarget = mustStruct(t, map[string]any{"provider": "provider-a", "providerModelId": "image-1", "remoteModelCatalogId": "remote-model-catalog-image-1", "endpoint": "https://example.invalid"})
-	assertCanonicalizeFails(t, cloudWithEndpoint, "not permitted")
+	cloudWithURLModel := cloudIntent(t, "image.generate")
+	cloudWithURLModel.GetCloud().Target.ModelId = "https://example.invalid/model"
+	assertCanonicalizeFails(t, cloudWithURLModel, "not permitted")
 
-	cloudWithAlias := cloudIntent(t, "image.generate")
-	cloudWithAlias.GetCloud().ProviderModelTarget = mustStruct(t, map[string]any{"provider": "provider-a", "model": "image-1", "remoteModelCatalogId": "remote-model-catalog-image-1"})
-	assertCanonicalizeFails(t, cloudWithAlias, "model is not permitted")
+	cloudWithUnspecifiedSource := cloudIntent(t, "image.generate")
+	cloudWithUnspecifiedSource.GetCloud().Target.TargetSource = runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_UNSPECIFIED
+	assertCanonicalizeFails(t, cloudWithUnspecifiedSource, "target.target_source")
 
-	cloudWithoutCatalogIdentity := cloudIntent(t, "image.generate")
-	cloudWithoutCatalogIdentity.GetCloud().ProviderModelTarget = mustStruct(t, map[string]any{"provider": "provider-a", "providerModelId": "image-1"})
-	assertCanonicalizeFails(t, cloudWithoutCatalogIdentity, "remoteModelCatalogId is required")
+	cloudWithEmptyDialect := cloudIntent(t, "image.generate")
+	cloudWithEmptyDialect.GetCloud().Target.WireDialect = ""
+	if _, err := Canonicalize(&runtimev1.AIConfig{Owner: appOwner("app.cloud.default"), Capabilities: []*runtimev1.AIConfigCapabilityIntent{cloudWithEmptyDialect}}); err != nil {
+		t.Fatalf("empty wire_dialect should be allowed before save-time freeze: %v", err)
+	}
 }
 
 func TestCanonicalizeRejectsRemovedConnectorGrantWireField(t *testing.T) {
@@ -225,16 +228,12 @@ func cloudIntent(t *testing.T, contract string) *runtimev1.AIConfigCapabilityInt
 		CapabilityContract: contract,
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
 			ConnectorRef: "connector:provider-a",
-			Implementation: &runtimev1.CapabilityImplementationIdentity{
-				ImplementationId: "cloud.image.provider-a",
-				DriverId:         "cloud.provider-a",
-				DriverDialect:    "v1",
+			Target: &runtimev1.CloudModelTarget{
+				Provider:     "provider-a",
+				ModelId:      "image-1",
+				WireDialect:  "openai.images",
+				TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
 			},
-			ProviderModelTarget: mustStruct(t, map[string]any{
-				"provider":             "provider-a",
-				"providerModelId":      "image-1",
-				"remoteModelCatalogId": "remote-model-catalog-image-1",
-			}),
 		}},
 	}
 }

@@ -61,14 +61,19 @@ func readWinINETRegistryProxy(root registry.Key) (SystemProxySnapshot, bool) {
 	return snap, true
 }
 
+var (
+	winhttpDLL                       = windows.NewLazySystemDLL("winhttp.dll")
+	procWinHttpGetDefaultProxyConfig = winhttpDLL.NewProc("WinHttpGetDefaultProxyConfiguration")
+	kernel32DLL                      = windows.NewLazySystemDLL("kernel32.dll")
+	procGlobalFree                   = kernel32DLL.NewProc("GlobalFree")
+)
+
 func readWinHTTPDefaultProxy() (SystemProxySnapshot, bool) {
-	winhttpDLL := windows.NewLazySystemDLL("winhttp.dll")
-	proc := winhttpDLL.NewProc("WinHttpGetDefaultProxyConfiguration")
-	if err := proc.Find(); err != nil {
+	if err := procWinHttpGetDefaultProxyConfig.Find(); err != nil {
 		return SystemProxySnapshot{}, false
 	}
 	var info winHTTPProxyInfo
-	r1, _, _ := proc.Call(uintptr(unsafe.Pointer(&info)))
+	r1, _, _ := procWinHttpGetDefaultProxyConfig.Call(uintptr(unsafe.Pointer(&info)))
 	if r1 == 0 {
 		return SystemProxySnapshot{}, false
 	}
@@ -96,17 +101,15 @@ func freeWinHTTPProxyInfo(info *winHTTPProxyInfo) {
 	if info == nil {
 		return
 	}
-	kernel32 := windows.NewLazySystemDLL("kernel32.dll")
-	globalFree := kernel32.NewProc("GlobalFree")
-	if globalFree.Find() != nil {
+	if procGlobalFree.Find() != nil {
 		return
 	}
 	if info.Proxy != nil {
-		_, _, _ = globalFree.Call(uintptr(unsafe.Pointer(info.Proxy)))
+		_, _, _ = procGlobalFree.Call(uintptr(unsafe.Pointer(info.Proxy)))
 		info.Proxy = nil
 	}
 	if info.ProxyBypass != nil {
-		_, _, _ = globalFree.Call(uintptr(unsafe.Pointer(info.ProxyBypass)))
+		_, _, _ = procGlobalFree.Call(uintptr(unsafe.Pointer(info.ProxyBypass)))
 		info.ProxyBypass = nil
 	}
 }

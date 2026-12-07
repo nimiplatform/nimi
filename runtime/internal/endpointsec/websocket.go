@@ -20,10 +20,21 @@ var ErrWebSocketEndpoint = errors.New("WebSocket endpoint is not permitted")
 // interrupts a blocked frame writer without waiting for a WebSocket close frame.
 // @nimi-authority: rule.nimi.runtime.security-core.r034
 func DialWebSocket(ctx context.Context, config *websocket.Config, allowLoopback bool) (*websocket.Conn, net.Conn, error) {
-	return dialWebSocket(ctx, config, allowLoopback, net.DefaultResolver, nil)
+	return dialWebSocketWithProxy(ctx, config, allowLoopback, net.DefaultResolver, nil, nil)
+}
+
+// DialWebSocketWithProxy dials a validated WebSocket endpoint using an explicit
+// ProxyResolver when provided, falling back to the cached default proxy resolver.
+// @nimi-authority: rule.nimi.runtime.security-core.r034
+func DialWebSocketWithProxy(ctx context.Context, config *websocket.Config, allowLoopback bool, proxyResolver *ProxyResolver) (*websocket.Conn, net.Conn, error) {
+	return dialWebSocketWithProxy(ctx, config, allowLoopback, net.DefaultResolver, nil, proxyResolver)
 }
 
 func dialWebSocket(ctx context.Context, config *websocket.Config, allowLoopback bool, resolver HostResolver, dial dialContextFunc) (*websocket.Conn, net.Conn, error) {
+	return dialWebSocketWithProxy(ctx, config, allowLoopback, resolver, dial, nil)
+}
+
+func dialWebSocketWithProxy(ctx context.Context, config *websocket.Config, allowLoopback bool, resolver HostResolver, dial dialContextFunc, proxyResolver *ProxyResolver) (*websocket.Conn, net.Conn, error) {
 	if config == nil || config.Location == nil || config.Origin == nil {
 		return nil, nil, fmt.Errorf("%w: incomplete configuration", ErrWebSocketEndpoint)
 	}
@@ -46,12 +57,15 @@ func dialWebSocket(ctx context.Context, config *websocket.Config, allowLoopback 
 		proxyURL  *url.URL
 		err       error
 	)
-	if dial == nil && resolver == net.DefaultResolver && endpoint.Scheme == "https" {
+	pr := proxyResolver
+	if pr == nil && dial == nil && resolver == net.DefaultResolver {
+		pr = defaultProxyResolver()
+	}
+	if pr != nil && endpoint.Scheme == "https" {
 		validatedURL, valErr := ValidateEndpointURL(endpoint.String(), allowLoopback)
 		if valErr != nil {
 			return nil, nil, fmt.Errorf("%w: %w", ErrWebSocketEndpoint, valErr)
 		}
-		pr := NewProxyResolver(ProxyConfig{})
 		pURL, proxyErr := pr.ProxyURLForTarget(ctx, validatedURL)
 		if proxyErr != nil {
 			return nil, nil, fmt.Errorf("%w: %w", ErrWebSocketEndpoint, proxyErr)

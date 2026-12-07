@@ -146,8 +146,12 @@ func referenceSnapshot(account, connector string, rows []referenceOwnerRow) (*Co
 			if cloud == nil || cloud.GetConnectorRef() != connector {
 				continue
 			}
+			implID := cloud.GetTarget().GetWireDialect()
+			if implID == "" {
+				implID = cloud.GetTarget().GetProvider()
+			}
 			refs = append(refs, &runtimev1.DesktopConnectorReference{Owner: proto.Clone(config.GetOwner()).(*runtimev1.AIConfigOwner),
-				CapabilityContract: capability.GetCapabilityContract(), ImplementationId: cloud.GetImplementation().GetImplementationId(), ConfigRevision: encodeRevision(row.Revision), ConfigRef: proto.String(row.Ref)})
+				CapabilityContract: capability.GetCapabilityContract(), ImplementationId: implID, ConfigRevision: encodeRevision(row.Revision), ConfigRef: proto.String(row.Ref)})
 		}
 	}
 	encoded, err := json.Marshal(struct {
