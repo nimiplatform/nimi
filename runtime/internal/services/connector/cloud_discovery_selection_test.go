@@ -888,3 +888,124 @@ func TestListConnectorModelsLiveStrictCatalogPathOpenAIAndOpenAICompatibleV1Beta
 		}
 	})
 }
+
+func TestListConnectorModelsLiveFireworksDeletingGeminiMethodsAndOfficialBareOrigin(t *testing.T) {
+	t.Run("fireworks DELETING state preserves Available=false", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v1/accounts/fireworks/models" {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"models":[
+				{"name":"accounts/fireworks/models/live-ready","displayName":"Live Ready","state":"READY"},
+				{"name":"accounts/fireworks/models/live-deleting","displayName":"Live Deleting","state":"DELETING"}
+			]}`)
+		}))
+		t.Cleanup(srv.Close)
+
+		svc := newTestServiceWithModelCatalog(t)
+		svc.SetCloudProvider(nimillm.NewCloudProvider(nimillm.CloudConfig{
+			HTTPTimeout:           5 * time.Second,
+			AllowLoopbackEndpoint: true,
+		}))
+		ctx := userContext("user-1")
+		created, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{
+			Provider: "fireworks",
+			Endpoint: srv.URL + "/inference/v1",
+			ApiKey:   "fw-live-key",
+		})
+		if err != nil {
+			t.Fatalf("CreateConnector(fireworks): %v", err)
+		}
+		resp, err := svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{
+			ConnectorId: created.GetConnector().GetConnectorId(),
+			Mode:        runtimev1.ConnectorModelListMode_CONNECTOR_MODEL_LIST_MODE_LIVE,
+		})
+		if err != nil {
+			t.Fatalf("ListConnectorModels(fireworks LIVE): %v", err)
+		}
+		byID := map[string]*runtimev1.ConnectorModelDescriptor{}
+		for _, item := range resp.GetModels() {
+			byID[item.GetProviderModelId()] = item
+		}
+		ready := byID["accounts/fireworks/models/live-ready"]
+		deleting := byID["accounts/fireworks/models/live-deleting"]
+		if ready == nil || !ready.GetAvailable() {
+			t.Fatalf("expected READY fireworks model Available=true, got %+v", ready)
+		}
+		if deleting == nil || deleting.GetAvailable() {
+			t.Fatalf("expected DELETING fireworks model Available=false, got %+v", deleting)
+		}
+	})
+
+	t.Run("gemini unlisted embedContent model maps strictly to text.embed", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v1beta/models" {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"models":[
+				{"name":"models/custom-unlisted-embed-99","displayName":"Unlisted Embed","supportedGenerationMethods":["embedContent"]},
+				{"name":"models/custom-unlisted-live-99","displayName":"Unlisted Live","supportedGenerationMethods":["bidiGenerateContent"]}
+			]}`)
+		}))
+		t.Cleanup(srv.Close)
+
+		svc := newTestServiceWithModelCatalog(t)
+		svc.SetCloudProvider(nimillm.NewCloudProvider(nimillm.CloudConfig{
+			HTTPTimeout:           5 * time.Second,
+			AllowLoopbackEndpoint: true,
+		}))
+		ctx := userContext("user-1")
+		created, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{
+			Provider: "gemini",
+			Endpoint: srv.URL + "/v1beta/openai",
+			ApiKey:   "gm-live-key",
+		})
+		if err != nil {
+			t.Fatalf("CreateConnector(gemini): %v", err)
+		}
+		resp, err := svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{
+			ConnectorId: created.GetConnector().GetConnectorId(),
+			Mode:        runtimev1.ConnectorModelListMode_CONNECTOR_MODEL_LIST_MODE_LIVE,
+		})
+		if err != nil {
+			t.Fatalf("ListConnectorModels(gemini LIVE): %v", err)
+		}
+		byID := map[string]*runtimev1.ConnectorModelDescriptor{}
+		for _, item := range resp.GetModels() {
+			byID[item.GetProviderModelId()] = item
+		}
+		embed := byID["custom-unlisted-embed-99"]
+		if embed == nil || len(embed.GetCapabilities()) != 1 || embed.GetCapabilities()[0] != "text.embed" {
+			t.Fatalf("expected unlisted embedContent model caps=[text.embed], got %+v", embed)
+		}
+		live := byID["custom-unlisted-live-99"]
+		if live == nil || len(live.GetCapabilities()) != 1 || live.GetCapabilities()[0] != "realtime.interact" {
+			t.Fatalf("expected unlisted bidiGenerateContent model caps=[realtime.interact], got %+v", live)
+		}
+	})
+
+	t.Run("official bare origin normalizes to audited default while custom bare loopback stays exact", func(t *testing.T) {
+		if got := EffectiveDiscoveryEndpoint(ConnectorRecord{Provider: "openai", Endpoint: "https://api.openai.com"}); got != "https://api.openai.com/v1" {
+			t.Fatalf("EffectiveDiscoveryEndpoint(openai bare official) = %q, want https://api.openai.com/v1", got)
+		}
+		if got := EffectiveDiscoveryEndpoint(ConnectorRecord{Provider: "openai", Endpoint: "https://api.openai.com/"}); got != "https://api.openai.com/v1" {
+			t.Fatalf("EffectiveDiscoveryEndpoint(openai bare official trailing slash) = %q, want https://api.openai.com/v1", got)
+		}
+		if got := EffectiveDiscoveryEndpoint(ConnectorRecord{Provider: "openrouter", Endpoint: "https://openrouter.ai"}); got != "https://openrouter.ai/api/v1" {
+			t.Fatalf("EffectiveDiscoveryEndpoint(openrouter bare official) = %q, want https://openrouter.ai/api/v1", got)
+		}
+		if got := EffectiveDiscoveryEndpoint(ConnectorRecord{Provider: "openai", Endpoint: "http://127.0.0.1:43210"}); got != "http://127.0.0.1:43210" {
+			t.Fatalf("EffectiveDiscoveryEndpoint(openai custom loopback) = %q, want exact loopback", got)
+		}
+		if got := EffectiveDiscoveryEndpoint(ConnectorRecord{Provider: "openai", Endpoint: "https://custom-proxy.example.com"}); got != "https://custom-proxy.example.com" {
+			t.Fatalf("EffectiveDiscoveryEndpoint(openai custom bare host) = %q, want exact custom host", got)
+		}
+		if got := EffectiveDiscoveryEndpoint(ConnectorRecord{Provider: "openai_compatible", Endpoint: "https://api.openai.com"}); got != "https://api.openai.com" {
+			t.Fatalf("EffectiveDiscoveryEndpoint(openai_compatible) = %q, want exact endpoint", got)
+		}
+	})
+}

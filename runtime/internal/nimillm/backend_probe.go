@@ -790,9 +790,40 @@ func mapGeminiProbeModels(payload geminiModelsResponse) []ProbeModel {
 			ModelID:             modelID,
 			ModelLabel:          label,
 			Available:           true,
+			Capabilities:        inferGeminiProbeCapabilities(item.Supported),
 			ContextWindowTokens: ctxWindow,
 		})
 	}
+	return out
+}
+
+func inferGeminiProbeCapabilities(methods []string) []string {
+	if len(methods) == 0 {
+		return nil
+	}
+	capabilities := map[string]struct{}{}
+	for _, raw := range methods {
+		switch strings.ToLower(strings.TrimSpace(raw)) {
+		case "embedcontent", "batchembedcontents", "embedtext":
+			capabilities["text.embed"] = struct{}{}
+		case "generatecontent", "streamgeneratecontent", "generatemessage", "generatetext":
+			capabilities["text.generate"] = struct{}{}
+		case "predict":
+			capabilities["image.generate"] = struct{}{}
+		case "predictlongrunning":
+			capabilities["video.generate"] = struct{}{}
+		case "bidigeneratecontent":
+			capabilities["realtime.interact"] = struct{}{}
+		}
+	}
+	if len(capabilities) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(capabilities))
+	for capability := range capabilities {
+		out = append(out, capability)
+	}
+	sort.Strings(out)
 	return out
 }
 

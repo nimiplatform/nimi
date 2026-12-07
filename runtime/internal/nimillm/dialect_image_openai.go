@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"image/gif"
 	"mime/multipart"
 	"net/http"
 	"sort"
@@ -15,7 +17,9 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
+	"google.golang.org/grpc/codes"
 )
 
 var (
@@ -33,7 +37,6 @@ var openAIImagesAllowedRenderOptions = map[string]bool{
 	"complexity":         true,
 	"frame_count":        true,
 	"frame_duration_ms":  true,
-	"svg_author_model":   true,
 }
 
 var openAIImagesJSONReservedKeys = map[string]bool{
@@ -118,7 +121,7 @@ func (d *OpenAIImagesDialect) Surface(_ *DialectQuirks) WireSurface {
 			"output_format":  true,
 			"render_options": true,
 		},
-		SupportedOutputFormats: []string{"png", "jpeg", "webp", "svg"},
+		SupportedOutputFormats: []string{"png", "jpeg", "webp", "svg", "gif"},
 	}
 }
 
@@ -176,6 +179,30 @@ func (d *OpenAIImagesDialect) GenerateImage(
 		return nil, dialectSurfaceError(d.ID(), field, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "openai.images edit requires at least one source or reference image")
 	}
 
+	outFmt := normalizeImageFormatToken(req.OutputFormat)
+	if isEdit && (outFmt == "svg" || outFmt == "gif") {
+		return nil, dialectSurfaceError(d.ID(), "output_format", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, fmt.Sprintf("openai.images /images/edits does not support output_format %q", outFmt))
+	}
+	if outFmt == "svg" {
+		if strings.TrimSpace(target.SVGAuthorModelID) == "" {
+			return nil, grpcerr.WithReasonCodeOptions(codes.FailedPrecondition, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, grpcerr.ReasonOptions{
+				Message:    "SVG output requires an explicitly configured author model",
+				ActionHint: "configure_svg_author",
+			})
+		}
+		if req.N != 0 && req.N != 1 {
+			return nil, dialectSurfaceError(d.ID(), "n", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "openai.images svg output requires n=1")
+		}
+	}
+	if outFmt == "gif" {
+		if req.N != 0 && req.N != 1 {
+			return nil, dialectSurfaceError(d.ID(), "n", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "openai.images gif output requires n=1")
+		}
+		if sz := strings.TrimSpace(req.Size); sz != "" && sz != "auto" {
+			return nil, dialectSurfaceError(d.ID(), "size", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "openai.images gif output only supports omitted or auto size")
+		}
+	}
+
 	var (
 		resp *http.Response
 		err  error
@@ -215,17 +242,40 @@ func validateOpenAIImagesFields(dialectID string, req *ImageRequest) error {
 	if req.Steps != nil {
 		return dialectSurfaceError(dialectID, "steps", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "openai.images does not support steps")
 	}
-	if fmtToken := normalizeImageFormatToken(req.OutputFormat); fmtToken != "" {
+	fmtToken := normalizeImageFormatToken(req.OutputFormat)
+	if fmtToken != "" {
 		switch fmtToken {
-		case "png", "jpeg", "webp", "svg":
+		case "png", "jpeg", "webp", "svg", "gif":
 		default:
 			return dialectSurfaceError(dialectID, "output_format", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, fmt.Sprintf("openai.images does not support output_format %q", req.OutputFormat))
 		}
 	}
-	for k := range req.RenderOptions {
+	for k, rawVal := range req.RenderOptions {
 		key := strings.TrimSpace(k)
 		if !openAIImagesAllowedRenderOptions[key] {
 			return dialectSurfaceError(dialectID, "render_options."+key, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, fmt.Sprintf("openai.images does not support render_option %q", key))
+		}
+		val := strings.TrimSpace(rawVal)
+		if val == "" {
+			continue
+		}
+		switch key {
+		case "frame_count":
+			if fmtToken != "gif" {
+				return dialectSurfaceError(dialectID, "frame_count", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "openai.images frame_count requires output_format=gif")
+			}
+			parsed, err := strconv.Atoi(val)
+			if err != nil || parsed < 2 || parsed > 16 {
+				return dialectInputError(dialectID, "frame_count", fmt.Sprintf("openai.images frame_count must be between 2 and 16, got %q", val), err)
+			}
+		case "frame_duration_ms":
+			if fmtToken != "gif" {
+				return dialectSurfaceError(dialectID, "frame_duration_ms", runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, "openai.images frame_duration_ms requires output_format=gif")
+			}
+			parsed, err := strconv.Atoi(val)
+			if err != nil || parsed < 20 || parsed > 2000 {
+				return dialectInputError(dialectID, "frame_duration_ms", fmt.Sprintf("openai.images frame_duration_ms must be between 20 and 2000, got %q", val), err)
+			}
 		}
 	}
 	return nil
@@ -253,12 +303,17 @@ func (d *OpenAIImagesDialect) dispatchJSONGeneration(
 	if v := strings.TrimSpace(req.Style); v != "" {
 		body["style"] = v
 	}
-	if v := normalizeImageFormatToken(req.OutputFormat); v != "" {
-		body["output_format"] = v
+	outFmt := normalizeImageFormatToken(req.OutputFormat)
+	if outFmt != "" {
+		body["output_format"] = outFmt
 	} else if target.Quirks != nil && strings.TrimSpace(target.Quirks.DefaultOutputFormat) != "" {
 		body["output_format"] = normalizeImageFormatToken(target.Quirks.DefaultOutputFormat)
 	}
 	applyOpenAIImageRenderOptionsJSON(body, req.RenderOptions)
+	if outFmt == "svg" {
+		body["svg"] = map[string]string{"model": strings.TrimSpace(target.SVGAuthorModelID)}
+		body["n"] = 1
+	}
 
 	rawBody, err := json.Marshal(body)
 	if err != nil {
@@ -302,7 +357,7 @@ func (d *OpenAIImagesDialect) dispatchMultipartEdit(
 	for k, v := range req.RenderOptions {
 		key := strings.TrimSpace(k)
 		val := strings.TrimSpace(v)
-		if key == "" || val == "" || key == "svg_author_model" {
+		if key == "" || val == "" {
 			continue
 		}
 		fields[key] = val
@@ -388,8 +443,6 @@ func applyOpenAIImageRenderOptionsJSON(body map[string]any, opts map[string]stri
 			continue
 		}
 		switch key {
-		case "svg_author_model":
-			body["svg"] = map[string]string{"model": val}
 		case "output_compression", "frame_count", "frame_duration_ms":
 			if parsed, err := strconv.Atoi(val); err == nil {
 				body[key] = parsed
@@ -672,10 +725,19 @@ type openAIImageWireEntry struct {
 	Error         json.RawMessage `json:"error,omitempty"`
 }
 
+type openAISVGUsage struct {
+	Model           string `json:"model"`
+	InputTokens     *int64 `json:"input_tokens"`
+	OutputTokens    *int64 `json:"output_tokens"`
+	ReasoningTokens *int64 `json:"reasoning_tokens"`
+	TotalTokens     *int64 `json:"total_tokens"`
+}
+
 type openAIImageWireEnvelope struct {
-	Data   []openAIImageWireEntry `json:"data"`
-	Images []openAIImageWireEntry `json:"images"`
-	Usage  *struct {
+	Data     []openAIImageWireEntry `json:"data"`
+	Images   []openAIImageWireEntry `json:"images"`
+	SVGUsage *openAISVGUsage        `json:"svg_usage"`
+	Usage    *struct {
 		InputTokens  *int64 `json:"input_tokens"`
 		OutputTokens *int64 `json:"output_tokens"`
 		TotalTokens  *int64 `json:"total_tokens"`
@@ -683,6 +745,7 @@ type openAIImageWireEnvelope struct {
 	Error json.RawMessage `json:"error,omitempty"`
 }
 
+// @nimi-authority: rule.nimi.runtime.ai-provider.openai-svg-author
 func decodeOpenAIImageWireResponse(
 	ctx context.Context,
 	dialect BaseDialect,
@@ -716,6 +779,50 @@ func decodeOpenAIImageWireResponse(
 	}
 
 	expectedFormat := normalizeImageFormatToken(req.OutputFormat)
+	isOpenAIImages := dialect.ID() == DialectOpenAIImages
+	isNativeSVG := isOpenAIImages && expectedFormat == "svg"
+	isNativeGIF := isOpenAIImages && expectedFormat == "gif"
+
+	var usage *runtimev1.UsageStats
+	if env.Usage != nil {
+		if (env.Usage.InputTokens != nil && *env.Usage.InputTokens < 0) ||
+			(env.Usage.OutputTokens != nil && *env.Usage.OutputTokens < 0) ||
+			(env.Usage.TotalTokens != nil && *env.Usage.TotalTokens < 0) {
+			return nil, dialectWireDecodeError(dialect.ID(), "usage", "negative usage token count", nil)
+		}
+		if env.Usage.InputTokens != nil || env.Usage.OutputTokens != nil {
+			usage = &runtimev1.UsageStats{}
+			if env.Usage.InputTokens != nil {
+				usage.InputTokens = *env.Usage.InputTokens
+			}
+			if env.Usage.OutputTokens != nil {
+				usage.OutputTokens = *env.Usage.OutputTokens
+			}
+		}
+	}
+
+	authorModel := strings.TrimSpace(target.SVGAuthorModelID)
+	var svgUsage *runtimev1.UsageStats
+	if isNativeSVG {
+		if usage != nil && (usage.InputTokens > 1<<50 || usage.OutputTokens > 1<<50) {
+			return nil, dialectWireDecodeError(dialect.ID(), "usage", "image usage token count out of bounds", nil)
+		}
+		if env.SVGUsage != nil {
+			if err := validateOpenAISVGUsage(dialect.ID(), env.SVGUsage, authorModel); err != nil {
+				return nil, err
+			}
+			svgUsage = &runtimev1.UsageStats{
+				InputTokens:           *env.SVGUsage.InputTokens,
+				OutputTokens:          *env.SVGUsage.OutputTokens,
+				ReasoningOutputTokens: *env.SVGUsage.ReasoningTokens,
+			}
+		}
+	}
+
+	if (isNativeSVG || isNativeGIF) && len(ordered) != 1 {
+		return nil, dialectWireDecodeError(dialect.ID(), "data", fmt.Sprintf("openai.images %s output must contain exactly one item", expectedFormat), nil)
+	}
+
 	artifacts := make([]*runtimev1.ScenarioArtifact, 0, len(ordered))
 	bodies := make(map[string]*MediaArtifactBody, len(ordered))
 
@@ -741,7 +848,19 @@ func decodeOpenAIImageWireResponse(
 			return nil, dialectWireDecodeError(dialect.ID(), fmt.Sprintf("data[%d]", idx), "image item contains neither b64_json nor url", nil)
 		}
 
-		mimeType, width, height, verifyErr := verifyDialectImageBytes(dialect.ID(), imageBytes, expectedFormat, maxDialectImagePixels)
+		var (
+			mimeType   string
+			width      int32
+			height     int32
+			durationMs int64
+			verifyErr  error
+		)
+		if isNativeGIF {
+			width, height, durationMs, verifyErr = validateOpenAIAnimatedGIF(dialect.ID(), imageBytes, req.RenderOptions)
+			mimeType = "image/gif"
+		} else {
+			mimeType, width, height, verifyErr = verifyDialectImageBytes(dialect.ID(), imageBytes, expectedFormat, maxDialectImagePixels)
+		}
 		if verifyErr != nil {
 			return nil, verifyErr
 		}
@@ -752,32 +871,35 @@ func decodeOpenAIImageWireResponse(
 			"width":   width,
 			"height":  height,
 		}
+		if durationMs > 0 {
+			meta["duration_ms"] = durationMs
+		}
+		if isNativeSVG && env.SVGUsage != nil {
+			meta["svg_usage"] = map[string]any{
+				"model":            env.SVGUsage.Model,
+				"input_tokens":     *env.SVGUsage.InputTokens,
+				"output_tokens":    *env.SVGUsage.OutputTokens,
+				"reasoning_tokens": *env.SVGUsage.ReasoningTokens,
+				"total_tokens":     *env.SVGUsage.TotalTokens,
+			}
+		}
 		if rp := strings.TrimSpace(item.RevisedPrompt); rp != "" {
 			meta["revised_prompt"] = rp
 		}
 		art := BinaryArtifact(mimeType, imageBytes, meta)
 		art.Width = width
 		art.Height = height
+		art.DurationMs = durationMs
 		artifacts = append(artifacts, art)
 		bodies[art.ArtifactId] = &MediaArtifactBody{Bytes: append([]byte(nil), imageBytes...)}
 	}
 
-	var usage *runtimev1.UsageStats
-	if env.Usage != nil {
-		if (env.Usage.InputTokens != nil && *env.Usage.InputTokens < 0) ||
-			(env.Usage.OutputTokens != nil && *env.Usage.OutputTokens < 0) ||
-			(env.Usage.TotalTokens != nil && *env.Usage.TotalTokens < 0) {
-			return nil, dialectWireDecodeError(dialect.ID(), "usage", "negative usage token count", nil)
-		}
-		if env.Usage.InputTokens != nil || env.Usage.OutputTokens != nil {
-			usage = &runtimev1.UsageStats{}
-			if env.Usage.InputTokens != nil {
-				usage.InputTokens = *env.Usage.InputTokens
-			}
-			if env.Usage.OutputTokens != nil {
-				usage.OutputTokens = *env.Usage.OutputTokens
-			}
-		}
+	if isNativeSVG {
+		providerID := FirstNonEmpty(strings.TrimSpace(target.Provider), "openai")
+		reportModelUsage(ctx, []*runtimev1.DesktopAIModelUsage{
+			{Model: &runtimev1.DesktopAIExecutionModel{ProviderId: providerID, ModelId: target.ModelID, DisplayName: target.ModelID, Role: "image-render"}, Usage: usage},
+			{Model: &runtimev1.DesktopAIExecutionModel{ProviderId: providerID, ModelId: authorModel, DisplayName: authorModel, Role: "svg-author"}, Usage: svgUsage},
+		})
 	}
 
 	return &MediaResult{
@@ -785,6 +907,142 @@ func decodeOpenAIImageWireResponse(
 		ArtifactBodies: bodies,
 		Usage:          usage,
 	}, nil
+}
+
+func validateOpenAISVGUsage(dialectID string, value *openAISVGUsage, authorModel string) error {
+	if value == nil {
+		return nil
+	}
+	if authorModel == "" || value.Model != authorModel {
+		return dialectWireDecodeError(dialectID, "svg_usage.model", fmt.Sprintf("svg_usage model %q does not match configured author %q", value.Model, authorModel), nil)
+	}
+	if value.InputTokens == nil || value.OutputTokens == nil || value.ReasoningTokens == nil || value.TotalTokens == nil {
+		return dialectWireDecodeError(dialectID, "svg_usage", "svg_usage requires input_tokens, output_tokens, reasoning_tokens, and total_tokens", nil)
+	}
+	if *value.InputTokens < 0 || *value.OutputTokens < 0 || *value.ReasoningTokens < 0 ||
+		*value.ReasoningTokens > *value.OutputTokens ||
+		*value.InputTokens > 1<<50 || *value.OutputTokens > 1<<50 ||
+		*value.TotalTokens != *value.InputTokens+*value.OutputTokens {
+		return dialectWireDecodeError(dialectID, "svg_usage", "svg_usage token counts are invalid or inconsistent", nil)
+	}
+	return nil
+}
+
+func validateOpenAIAnimatedGIF(dialectID string, data []byte, renderOptions map[string]string) (width int32, height int32, durationMs int64, err error) {
+	count, err := boundedGIFFrameCount(data)
+	if err != nil {
+		return 0, 0, 0, dialectWireDecodeError(dialectID, "image", "invalid or oversized animated GIF output", err)
+	}
+	expectedFrames := 9
+	if raw := strings.TrimSpace(renderOptions["frame_count"]); raw != "" {
+		parsed, parseErr := strconv.Atoi(raw)
+		if parseErr != nil || parsed < 2 || parsed > 16 {
+			return 0, 0, 0, dialectWireDecodeError(dialectID, "frame_count", "invalid expected GIF frame_count", parseErr)
+		}
+		expectedFrames = parsed
+	}
+	if count != expectedFrames {
+		return 0, 0, 0, dialectWireDecodeError(dialectID, "image", fmt.Sprintf("animated GIF frame count %d does not match requested %d", count, expectedFrames), nil)
+	}
+	animation, err := gif.DecodeAll(bytes.NewReader(data))
+	if err != nil || len(animation.Image) != count {
+		return 0, 0, 0, dialectWireDecodeError(dialectID, "image", "failed decoding animated GIF output", err)
+	}
+	expectedDelayMs := 200
+	if raw := strings.TrimSpace(renderOptions["frame_duration_ms"]); raw != "" {
+		parsed, parseErr := strconv.Atoi(raw)
+		if parseErr != nil || parsed < 20 || parsed > 2000 {
+			return 0, 0, 0, dialectWireDecodeError(dialectID, "frame_duration_ms", "invalid expected GIF frame_duration_ms", parseErr)
+		}
+		expectedDelayMs = parsed
+	}
+	expectedDelay := (expectedDelayMs + 5) / 10
+	for _, actual := range animation.Delay {
+		if actual != expectedDelay {
+			return 0, 0, 0, dialectWireDecodeError(dialectID, "image", fmt.Sprintf("animated GIF frame delay %d0ms does not match requested %dms", actual, expectedDelayMs), nil)
+		}
+		durationMs += int64(actual) * 10
+	}
+	return int32(animation.Config.Width), int32(animation.Config.Height), durationMs, nil
+}
+
+// Check frame allocations before the standard GIF decoder allocates palettes
+// and rasters. The canvas-times-frame bound also limits downstream compositing.
+func boundedGIFFrameCount(data []byte) (int, error) {
+	bad := fmt.Errorf("invalid or oversized GIF")
+	if len(data) < 14 || len(data) > 32<<20 || (string(data[:6]) != "GIF89a" && string(data[:6]) != "GIF87a") {
+		return 0, bad
+	}
+	width, height := int(binary.LittleEndian.Uint16(data[6:])), int(binary.LittleEndian.Uint16(data[8:]))
+	if width == 0 || height == 0 {
+		return 0, bad
+	}
+	pos := 13
+	if data[10]&0x80 != 0 {
+		pos += 3 * (1 << ((data[10] & 7) + 1))
+	}
+	blocks := func() bool {
+		for pos < len(data) {
+			n := int(data[pos])
+			pos++
+			if n == 0 {
+				return true
+			}
+			if n > len(data)-pos {
+				return false
+			}
+			pos += n
+		}
+		return false
+	}
+	count := 0
+	for pos < len(data) {
+		marker := data[pos]
+		pos++
+		switch marker {
+		case 0x3b:
+			if count < 2 || pos != len(data) {
+				return 0, bad
+			}
+			return count, nil
+		case 0x21:
+			if pos >= len(data) {
+				return 0, bad
+			}
+			pos++
+			if !blocks() {
+				return 0, bad
+			}
+		case 0x2c:
+			if len(data)-pos < 9 {
+				return 0, bad
+			}
+			left, top := int(binary.LittleEndian.Uint16(data[pos:])), int(binary.LittleEndian.Uint16(data[pos+2:]))
+			w, h := int(binary.LittleEndian.Uint16(data[pos+4:])), int(binary.LittleEndian.Uint16(data[pos+6:]))
+			packed := data[pos+8]
+			pos += 9
+			if w == 0 || h == 0 || left+w > width || top+h > height {
+				return 0, bad
+			}
+			count++
+			if count > 16 || int64(width)*int64(height)*int64(count) > 64<<20 {
+				return 0, bad
+			}
+			if packed&0x80 != 0 {
+				pos += 3 * (1 << ((packed & 7) + 1))
+			}
+			if pos >= len(data) {
+				return 0, bad
+			}
+			pos++
+			if !blocks() {
+				return 0, bad
+			}
+		default:
+			return 0, bad
+		}
+	}
+	return 0, bad
 }
 
 func orderOpenAIImageEntries(dialectID string, entries []openAIImageWireEntry) ([]openAIImageWireEntry, error) {

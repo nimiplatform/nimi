@@ -361,6 +361,24 @@ func validateCloudImageSpecFields(
 				Layer: aidiagnostic.DialectSurface, Dialect: dialectID, Field: "style",
 			}, "openai.images /images/edits does not support style")
 		}
+		outFmt := strings.ToLower(strings.TrimSpace(spec.GetOutputFormat()))
+		if (outFmt == "svg" || outFmt == "gif") && (hasEditImage || hasMaskOrMarkup) {
+			return aidiagnostic.New(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, aidiagnostic.ExecutionDiagnostic{
+				Layer: aidiagnostic.DialectSurface, Dialect: dialectID, Field: "output_format",
+			}, fmt.Sprintf("openai.images %s output is generation-only", outFmt))
+		}
+		if (outFmt == "svg" || outFmt == "gif") && spec.N != nil && spec.GetN() != 1 {
+			return aidiagnostic.New(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, aidiagnostic.ExecutionDiagnostic{
+				Layer: aidiagnostic.DialectSurface, Dialect: dialectID, Field: "n",
+			}, fmt.Sprintf("openai.images %s output requires n=1", outFmt))
+		}
+		if outFmt == "gif" {
+			if sz := strings.TrimSpace(spec.GetSize()); sz != "" && sz != "auto" {
+				return aidiagnostic.New(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED, aidiagnostic.ExecutionDiagnostic{
+					Layer: aidiagnostic.DialectSurface, Dialect: dialectID, Field: "size",
+				}, "openai.images gif output only supports omitted or auto size")
+			}
+		}
 		for _, in := range capturedInputs {
 			switch in.Role {
 			case mediacustody.RoleMarkup:

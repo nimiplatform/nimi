@@ -23,7 +23,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-const sessionsSchemaVersion = 2
+const sessionsSchemaVersion = 3
 
 var (
 	errSessionNotFound           = errors.New("work session not found")

@@ -29,6 +29,7 @@ const protectedRequestRuntimeStopMethod = "/nimi.runtime.v1.RuntimeServiceContro
 const protectedRequestRuntimeRestartMethod = "/nimi.runtime.v1.RuntimeServiceControlService/RequestRuntimeRestart"
 const protectedGetRuntimeServiceStateMethod = "/nimi.runtime.v1.RuntimeServiceControlService/GetRuntimeServiceState"
 const protectedDesktopAuditProjectionMethod = "/nimi.runtime.v1.RuntimeAuditService/ListDesktopAuditEvents"
+const protectedUploadArtifactMethod = "/nimi.runtime.v1.RuntimeAiService/UploadArtifact"
 const protectedBundledProfileMetadata = "x-nimi-protected-bundled-profile"
 const protectedFirstPartyProfileMetadata = "x-nimi-protected-first-party-profile"
 
@@ -40,6 +41,9 @@ type protectedFormalAppAdmission interface {
 }
 
 func protectedDesktopUnaryMethodAllowed(method string) bool {
+	if method == protectedUploadArtifactMethod {
+		return false
+	}
 	_, allowed := protectedDesktopMethodRole(method)
 	return allowed
 }
@@ -47,6 +51,7 @@ func protectedDesktopUnaryMethodAllowed(method string) bool {
 func protectedDesktopStreamMethodAllowed(method string) bool {
 	return method == "/nimi.runtime.v1.RuntimeAccountService/SubscribeAccountSessionEvents" ||
 		method == "/nimi.runtime.v1.RuntimeRealmRealtimeService/SubscribeRealmRealtimeEvents" ||
+		method == protectedUploadArtifactMethod ||
 		method == "/nimi.runtime.v1.RuntimeAiRealtimeService/ReadRealtimeEvents" ||
 		method == "/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppAgentRealtimeEvents" ||
 		method == "/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppConversationEvents" ||
@@ -82,7 +87,8 @@ func protectedDesktopMethodRole(method string) (protectedlocal.OriginRole, bool)
 		"/nimi.runtime.v1.RuntimeRealmRealtimeService/AckRealmRealtimeEvents",
 		"/nimi.runtime.v1.RuntimeRealmRealtimeService/CloseRealmRealtimeSubscription",
 		"/nimi.runtime.v1.RuntimeRealmRealtimeService/CloseRealmRealtimeChannel",
-		"/nimi.runtime.v1.RuntimeRealmRealtimeService/SubscribeRealmRealtimeEvents":
+		"/nimi.runtime.v1.RuntimeRealmRealtimeService/SubscribeRealmRealtimeEvents",
+		protectedUploadArtifactMethod:
 		return protectedlocal.RoleDesktopAccountHost, true
 	case "/nimi.runtime.v1.RuntimeAppService/PrepareLocalAppLaunch",
 		"/nimi.runtime.v1.RuntimeAppService/PrepareInstalledAppLaunch",
@@ -545,6 +551,13 @@ func (stream *protectedDesktopServerStream) SendMsg(message any) error {
 	return stream.ServerStream.SendMsg(message)
 }
 
+func (stream *protectedDesktopServerStream) RecvMsg(message any) error {
+	if stream.principal != nil && !stream.principal.Valid() {
+		return grpcerr.WithReasonCode(codes.Unauthenticated, runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED)
+	}
+	return stream.ServerStream.RecvMsg(message)
+}
+
 func newStreamProtectedDesktopTransportInterceptor(desktopSessions *protectedlocal.DesktopSessionManager, accountPrincipalProvider protectedAccountPrincipalProvider, formalAppAdmission ...protectedFormalAppAdmission) grpc.StreamServerInterceptor {
 	var formalAdmission protectedFormalAppAdmission
 	if len(formalAppAdmission) == 1 {
@@ -619,8 +632,12 @@ func newStreamProtectedDesktopTransportInterceptor(desktopSessions *protectedloc
 				bundledProfile.Capability,
 			)
 			principal = &bound
-		} else if firstPartyProfile.account {
-			bound, err := bindDesktopAccountProductPrincipal(protectedContext, firstPartyProfile.profileID, desktopSessions, accountPrincipalProvider)
+		} else if firstPartyProfile.account || info.FullMethod == protectedUploadArtifactMethod {
+			profileID := firstPartyProfile.profileID
+			if info.FullMethod == protectedUploadArtifactMethod {
+				profileID = protectedlocal.DesktopAccountProductProfileID
+			}
+			bound, err := bindDesktopAccountProductPrincipal(protectedContext, profileID, desktopSessions, accountPrincipalProvider)
 			if err != nil {
 				return err
 			}

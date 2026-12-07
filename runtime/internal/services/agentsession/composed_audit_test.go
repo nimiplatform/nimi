@@ -1711,7 +1711,7 @@ func TestIssuedToolCallSingleRelationalTableNoLegacyJSONDualWriteOrFallback(t *t
 }
 
 func TestOpenStoreFailsClosedOnSchemaVersionMismatch(t *testing.T) {
-	for _, badVersion := range []string{"1", "99", "invalid"} {
+	for _, badVersion := range []string{"1", "2", "99", "invalid"} {
 		t.Run("rejects_schema_version_"+badVersion, func(t *testing.T) {
 			dbPath := filepath.Join(t.TempDir(), "sessions.db")
 			dsn := runtimepersistence.SQLiteFileURI(dbPath, "_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)")
@@ -1742,18 +1742,27 @@ func TestOpenStoreFailsClosedOnSchemaVersionMismatch(t *testing.T) {
 		})
 	}
 
-	t.Run("fresh_v2_db_opens_reopens_and_has_no_v1_empty_subject_tombstone_fallback", func(t *testing.T) {
-		dbPath := filepath.Join(t.TempDir(), "sessions-v2.db")
+	t.Run("fresh_v3_db_opens_reopens_and_has_no_v1_empty_subject_tombstone_fallback", func(t *testing.T) {
+		dbPath := filepath.Join(t.TempDir(), "sessions-v3.db")
 		st, err := OpenStore(dbPath)
 		if err != nil {
 			t.Fatalf("OpenStore(fresh): %v", err)
+		}
+		var storedVersion string
+		if err := st.readDB.QueryRow(`SELECT value FROM runtime_session_meta WHERE key = 'schema_version'`).Scan(&storedVersion); err != nil {
+			_ = st.Close()
+			t.Fatalf("read schema_version: %v", err)
+		}
+		if storedVersion != "3" {
+			_ = st.Close()
+			t.Fatalf("fresh sessions.db schema_version = %q, want \"3\"", storedVersion)
 		}
 		if err := st.Close(); err != nil {
 			t.Fatalf("Close: %v", err)
 		}
 		reopened, err := OpenStore(dbPath)
 		if err != nil {
-			t.Fatalf("OpenStore(reopen v2): %v", err)
+			t.Fatalf("OpenStore(reopen v3): %v", err)
 		}
 		defer func() { _ = reopened.Close() }()
 

@@ -16,6 +16,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
+	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/bundledavatar"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/health"
@@ -1231,5 +1232,110 @@ func TestBundledZhiyuProfileRejectsWrongIdentityAndHomeMethods(t *testing.T) {
 		} else if err == nil {
 			t.Fatalf("unadmitted bundled request passed: %+v", tc)
 		}
+	}
+}
+
+func TestProtectedDesktopStreamAdmitsUploadArtifactWithOwnerAuthz(t *testing.T) {
+	if protectedDesktopUnaryMethodAllowed(protectedUploadArtifactMethod) {
+		t.Fatal("UploadArtifact must not be admitted on the unary Desktop transport path")
+	}
+	if !protectedDesktopStreamMethodAllowed(protectedUploadArtifactMethod) {
+		t.Fatal("UploadArtifact must be admitted on the protected Desktop stream transport")
+	}
+
+	manager, connection := newProtectedRPCFixture(t)
+	_, foreignConnection := newProtectedRPCFixture(t)
+	invalidated := make(chan struct{})
+	provider := &protectedAccountPrincipalTestProvider{invalidated: invalidated}
+	info := &grpc.StreamServerInfo{FullMethod: protectedUploadArtifactMethod, IsClientStream: true}
+
+	// 1. Unauthenticated / non-protected peer is rejected before handler execution.
+	called := false
+	err := newStreamProtectedDesktopTransportInterceptor(manager, provider)(
+		nil,
+		&recordingServerStream{ctx: context.Background()},
+		info,
+		func(any, grpc.ServerStream) error { called = true; return nil },
+	)
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_DESKTOP_CONTROL_TRANSPORT_REQUIRED || called {
+		t.Fatalf("unauthenticated UploadArtifact = (%v, ok=%v, called=%v), want DESKTOP_CONTROL_TRANSPORT_REQUIRED", reason, ok, called)
+	}
+
+	// 2. Verified Desktop connection without an open Desktop session is rejected.
+	verifiedCtx := peer.NewContext(context.Background(), &peer.Peer{AuthInfo: &protectedDesktopAuthInfo{connection: connection}})
+	err = newStreamProtectedDesktopTransportInterceptor(manager, provider)(
+		nil,
+		&recordingServerStream{ctx: verifiedCtx},
+		info,
+		func(any, grpc.ServerStream) error { called = true; return nil },
+	)
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_PROTECTED_ORIGIN_ROLE_MISMATCH || called {
+		t.Fatalf("UploadArtifact without open Desktop session = (%v, ok=%v, called=%v), want PROTECTED_ORIGIN_ROLE_MISMATCH", reason, ok, called)
+	}
+
+	// Open the Desktop session for `connection`.
+	if _, err := manager.Open(protectedlocal.ContextWithDesktopConnection(context.Background(), connection)); err != nil {
+		t.Fatalf("open Desktop session: %v", err)
+	}
+
+	// 3. Foreign verified connection that does not own the open Desktop session is rejected.
+	foreignCtx := peer.NewContext(context.Background(), &peer.Peer{AuthInfo: &protectedDesktopAuthInfo{connection: foreignConnection}})
+	err = newStreamProtectedDesktopTransportInterceptor(manager, provider)(
+		nil,
+		&recordingServerStream{ctx: foreignCtx},
+		info,
+		func(any, grpc.ServerStream) error { called = true; return nil },
+	)
+	if err == nil || called {
+		t.Fatalf("foreign Desktop connection admitted for UploadArtifact: err=%v called=%v", err, called)
+	}
+
+	// 4. Open Desktop session without an authenticated account principal is rejected.
+	err = newStreamProtectedDesktopTransportInterceptor(manager, unavailableProtectedAccountPrincipalTestProvider{})(
+		nil,
+		&recordingServerStream{ctx: verifiedCtx},
+		info,
+		func(any, grpc.ServerStream) error { called = true; return nil },
+	)
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED || called {
+		t.Fatalf("UploadArtifact without account principal = (%v, ok=%v, called=%v), want PRINCIPAL_UNAUTHORIZED", reason, ok, called)
+	}
+
+	// 5. Verified Desktop connection with open session + authenticated account principal is admitted
+	// with real owner principal, authn identity, and protected connection owner token bound.
+	var capturedCtx context.Context
+	var capturedStream grpc.ServerStream
+	err = newStreamProtectedDesktopTransportInterceptor(manager, provider)(
+		nil,
+		&recordingServerStream{ctx: verifiedCtx},
+		info,
+		func(_ any, stream grpc.ServerStream) error {
+			called = true
+			capturedStream = stream
+			capturedCtx = stream.Context()
+			return nil
+		},
+	)
+	if err != nil || !called || capturedCtx == nil {
+		t.Fatalf("authorized protected Desktop UploadArtifact failed: err=%v called=%v", err, called)
+	}
+	principal, ok := protectedprincipal.FromContext(capturedCtx)
+	if !ok || principal.AccountID != "account-protected" {
+		t.Fatalf("UploadArtifact missing bound account principal: ok=%v principal=%+v", ok, principal)
+	}
+	identity := authn.IdentityFromContext(capturedCtx)
+	if identity == nil || identity.SubjectUserID != "account-protected" {
+		t.Fatalf("UploadArtifact missing bound authn identity: %+v", identity)
+	}
+	if _, ok := rpcctx.ProtectedConnectionOwnerTokenFromContext(capturedCtx); !ok {
+		t.Fatal("UploadArtifact missing bound protected connection owner token")
+	}
+
+	// 6. Revoking the account principal invalidates subsequent RecvMsg on the client stream.
+	close(invalidated)
+	if recvErr := capturedStream.RecvMsg(nil); recvErr == nil {
+		t.Fatal("expected RecvMsg to fail closed after account principal invalidation")
+	} else if reason, ok := grpcerr.ExtractReasonCode(recvErr); !ok || reason != runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED {
+		t.Fatalf("RecvMsg after invalidation reason = (%v, ok=%v), want PRINCIPAL_UNAUTHORIZED", reason, ok)
 	}
 }

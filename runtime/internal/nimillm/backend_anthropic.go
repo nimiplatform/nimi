@@ -17,17 +17,10 @@ func (b *Backend) supportsAnthropicMessages() bool {
 	if b == nil || b.azureOpenAI {
 		return false
 	}
-	lowerName := strings.ToLower(strings.TrimSpace(b.Name))
-	// These provider identities are captured by the Cloud backend factory.
-	// A proxy directory named /anthropic cannot change their credential scheme.
-	switch strings.TrimPrefix(lowerName, "cloud-") {
-	case "openai", "openai_compatible", "openrouter", "together", "siliconflow", "qianfan", "spark", "spark_reasoning", "spark_maas", "loudly", "mubert", "volcengine_openspeech", "minimax-audio":
-		return false
+	if strings.EqualFold(strings.TrimSpace(b.discoveryTransport), "anthropic_models") {
+		return true
 	}
-	lowerBase := strings.ToLower(strings.TrimSpace(b.baseURL))
-	return strings.Contains(lowerName, "anthropic") ||
-		strings.Contains(lowerBase, "api.anthropic.com") ||
-		strings.HasSuffix(strings.TrimSuffix(lowerBase, "/"), "/anthropic")
+	return normalizeProbeProviderToken(b.Name) == "anthropic"
 }
 
 func isAnthropicOAuthToken(token string) bool {

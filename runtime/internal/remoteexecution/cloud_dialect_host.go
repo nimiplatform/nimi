@@ -74,6 +74,7 @@ func buildDialectTarget(
 		AllowLoopback:          remoteTarget.AllowLoopback,
 		ConnectorID:            remoteTarget.ConnectorID,
 		TargetSynthesisModelID: strings.TrimSpace(target.SynthesisModelID),
+		SVGAuthorModelID:       strings.TrimSpace(remoteTarget.SVGAuthorModelID),
 		Quirks:                 quirks,
 	}
 }

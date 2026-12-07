@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
 	"google.golang.org/grpc/codes"
@@ -82,6 +83,33 @@ func TestUploadArtifactRejectsOversizedChunk(t *testing.T) {
 	}
 	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_ARTIFACT_UPLOAD_TOO_LARGE {
 		t.Fatalf("unexpected reason: got=%v ok=%v", reason, ok)
+	}
+}
+
+func TestUploadArtifactEnforcesBoundIdentitySubject(t *testing.T) {
+	svc := newTestService(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	artifactStore := runtimeartifact.NewMemoryStore()
+	svc.SetRuntimeArtifactStore(artifactStore)
+
+	boundCtx := authn.WithIdentity(context.Background(), &authn.Identity{SubjectUserID: "user-owner"})
+	spoofed := &mockUploadArtifactStream{ctx: boundCtx, reqs: []*runtimev1.UploadArtifactRequest{
+		{Payload: &runtimev1.UploadArtifactRequest_Metadata{Metadata: &runtimev1.UploadArtifactMetadata{AppId: "nimi.desktop", SubjectUserId: "user-other", MimeType: "audio/wav"}}},
+		{Payload: &runtimev1.UploadArtifactRequest_Chunk{Chunk: &runtimev1.UploadArtifactChunk{Sequence: 0, Bytes: []byte("wave-bytes")}}},
+	}}
+	err := svc.UploadArtifact(spoofed)
+	if status.Code(err) != codes.PermissionDenied {
+		t.Fatalf("spoofed UploadArtifact code = %v, want PermissionDenied (err=%v)", status.Code(err), err)
+	}
+	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_PRINCIPAL_UNAUTHORIZED {
+		t.Fatalf("spoofed UploadArtifact reason = (%v, ok=%v), want PRINCIPAL_UNAUTHORIZED", reason, ok)
+	}
+
+	matching := &mockUploadArtifactStream{ctx: boundCtx, reqs: []*runtimev1.UploadArtifactRequest{
+		{Payload: &runtimev1.UploadArtifactRequest_Metadata{Metadata: &runtimev1.UploadArtifactMetadata{AppId: "nimi.desktop", SubjectUserId: "user-owner", MimeType: "audio/wav"}}},
+		{Payload: &runtimev1.UploadArtifactRequest_Chunk{Chunk: &runtimev1.UploadArtifactChunk{Sequence: 0, Bytes: []byte("wave-bytes")}}},
+	}}
+	if err := svc.UploadArtifact(matching); err != nil {
+		t.Fatalf("matching UploadArtifact failed: %v", err)
 	}
 }
 

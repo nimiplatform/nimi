@@ -336,29 +336,28 @@ func (s *Service) captureCloudMediaEffectiveInputs(
 			if svgErr != nil {
 				return nil, svgErr
 			}
-		} else {
-			// @nimi-authority: rule.nimi.runtime.ai-provider.dialect-cloud-image
-			capturedSet, captureErr := s.captureCloudImageInputs(ctx, effectiveRequest.GetHead(), imageSpec, baseDialect, quirks)
-			if captureErr != nil {
-				return nil, captureErr
-			}
-			if err := validateCloudImageSpecFields(ctx, baseDialect.ID(), surface, imageSpec, capturedSet); err != nil {
-				if capturedSet != nil {
-					_ = capturedSet.Close()
-				}
-				return nil, err
-			}
+		}
+		// @nimi-authority: rule.nimi.runtime.ai-provider.dialect-cloud-image
+		capturedSet, captureErr := s.captureCloudImageInputs(ctx, effectiveRequest.GetHead(), imageSpec, baseDialect, quirks)
+		if captureErr != nil {
+			return nil, captureErr
+		}
+		if err := validateCloudImageSpecFields(ctx, baseDialect.ID(), surface, imageSpec, capturedSet); err != nil {
 			if capturedSet != nil {
-				if mode == runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
-					var stageErr error
-					stagedInputs, stageErr = pendingJobBodyInputsFromCapturedSet(ctx, capturedSet)
-					_ = capturedSet.Close()
-					if stageErr != nil {
-						return nil, stageErr
-					}
-				} else {
-					capturedMedia = capturedSet
+				_ = capturedSet.Close()
+			}
+			return nil, err
+		}
+		if capturedSet != nil {
+			if mode == runtimev1.ExecutionMode_EXECUTION_MODE_ASYNC_JOB {
+				var stageErr error
+				stagedInputs, stageErr = pendingJobBodyInputsFromCapturedSet(ctx, capturedSet)
+				_ = capturedSet.Close()
+				if stageErr != nil {
+					return nil, stageErr
 				}
+			} else {
+				capturedMedia = capturedSet
 			}
 		}
 

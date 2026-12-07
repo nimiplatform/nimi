@@ -293,6 +293,7 @@ type DialectTarget struct {
 	AllowLoopback          bool
 	ConnectorID            string
 	TargetSynthesisModelID string
+	SVGAuthorModelID       string
 	Quirks                 *DialectQuirks
 }
 

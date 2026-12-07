@@ -746,6 +746,21 @@ func IsOfficialDefaultEndpoint(record ConnectorRecord) bool {
 	return false
 }
 
+// EffectiveDiscoveryEndpoint returns the effective base URL for live model
+// discovery. Only when record matches IsOfficialDefaultEndpoint (including an
+// admitted official bare origin such as "https://api.openai.com" for official
+// default "https://api.openai.com/v1") does it normalize to the audited
+// policy.DefaultEndpoint; arbitrary custom endpoints remain exact.
+func EffectiveDiscoveryEndpoint(record ConnectorRecord) string {
+	actual := strings.TrimSpace(record.Endpoint)
+	if IsOfficialDefaultEndpoint(record) {
+		if policy, ok := ProviderDialectPolicyFor(record.Provider); ok && strings.TrimSpace(policy.DefaultEndpoint) != "" {
+			return strings.TrimSpace(policy.DefaultEndpoint)
+		}
+	}
+	return actual
+}
+
 func normalizeEndpointForComparison(raw string) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {

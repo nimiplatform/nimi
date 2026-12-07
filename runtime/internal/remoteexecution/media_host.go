@@ -18,7 +18,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/mediacustody"
-	"github.com/nimiplatform/nimi/runtime/internal/mediaimage"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/ossmedia"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
@@ -167,27 +166,11 @@ func (h *ProviderMediaHost) ExecuteImage(
 	var reportedUsage *runtimev1.UsageStats
 	defer func() { finishCloudAttempt(attempt, reportedUsage, executionErr) }()
 
-	// OpenAI SVG output uses the explicitly configured SVG author model via
-	// the OpenAI Responses dialect and validates static SVG output.
-	if target.Provider() == "openai" && strings.EqualFold(strings.TrimSpace(req.OutputFormat), "svg") && strings.TrimSpace(remoteTarget.SVGAuthorModelID) != "" {
-		attempt.SetModelUsage([]*runtimev1.DesktopAIModelUsage{
-			{Model: &runtimev1.DesktopAIExecutionModel{ProviderId: target.Provider(), ModelId: target.ProviderModelID(), DisplayName: target.ProviderModelID(), Role: "image-render"}},
-			{Model: &runtimev1.DesktopAIExecutionModel{ProviderId: target.Provider(), ModelId: remoteTarget.SVGAuthorModelID, DisplayName: remoteTarget.SVGAuthorModelID, Role: "svg-author"}},
-		})
-		res, svgErr := h.executeOpenAISVGAuthor(ctx, connectorRecord, remoteTarget, req, media)
-		reportedUsage = res.Usage
-		if svgErr != nil {
-			return MediaResponse{}, h.auditedError(audit, dispatchExit(ctx, "error"), svgErr)
-		}
-		if err := h.recordDispatch(audit, "complete", runtimev1.ReasonCode_ACTION_EXECUTED, false); err != nil {
-			capabilitydriver.CloseArtifactBodies(res.ArtifactBodies)
-			return MediaResponse{}, err
-		}
-		return res, nil
-	}
-
 	reg := h.dialectRegistry()
 	dispatchCtx := nimillm.WithProviderDispatchObserver(ctx, func() { NotifyImmediateDispatch(ctx) })
+	dispatchCtx = nimillm.WithModelUsageObserver(dispatchCtx, func(values []*runtimev1.DesktopAIModelUsage) {
+		attempt.SetModelUsage(values)
+	})
 	if imgDialect, err := reg.ResolveImage(target.WireDialect()); err == nil && imgDialect != nil {
 		res, genErr := imgDialect.GenerateImage(dispatchCtx, dialectTarget, req, media)
 		if res != nil {
@@ -224,82 +207,6 @@ func (h *ProviderMediaHost) ExecuteImage(
 		return MediaResponse{}, err
 	}
 	return res, nil
-}
-
-func (h *ProviderMediaHost) executeOpenAISVGAuthor(
-	ctx context.Context,
-	connectorRecord connector.ConnectorRecord,
-	remoteTarget *nimillm.RemoteTarget,
-	req *nimillm.ImageRequest,
-	media mediacustody.ResolvedMedia,
-) (MediaResponse, error) {
-	authorDialectID := strings.TrimSpace(connectorRecord.SVGAuthor.WireDialect)
-	if authorDialectID == "" {
-		authorDialectID = nimillm.DialectOpenAIResponses
-	}
-	textDialect, err := h.dialectRegistry().ResolveText(authorDialectID)
-	if err != nil {
-		return MediaResponse{}, err
-	}
-	authorProvider := strings.TrimSpace(connectorRecord.Provider)
-	if authorProvider == "" {
-		authorProvider = "openai"
-	}
-	authorTarget := buildDialectTarget(connectorRecord, CloudDialectTarget{
-		ProviderID: authorProvider,
-		ModelID:    remoteTarget.SVGAuthorModelID,
-		Dialect:    authorDialectID,
-		Capability: aicapabilities.TextGenerate,
-		Quirks:     connector.DialectQuirksForTarget(authorProvider, authorDialectID, remoteTarget.SVGAuthorModelID),
-	}, remoteTarget)
-	defer clearDialectTarget(&authorTarget)
-
-	prompt := fmt.Sprintf("Generate a single valid static SVG image (no scripts, no external references) matching the following description. Return ONLY the raw <svg>...</svg> markup.\n\nDescription: %s", strings.TrimSpace(req.Prompt))
-	if strings.TrimSpace(req.NegativePrompt) != "" {
-		prompt += "\nAvoid: " + strings.TrimSpace(req.NegativePrompt)
-	}
-	textResp, err := textDialect.GenerateSync(ctx, authorTarget, &nimillm.TextRequest{
-		Messages: []nimillm.TextMessage{{
-			Role:  nimillm.TextMessageRoleUser,
-			Parts: []nimillm.TextContentPart{{Kind: nimillm.TextContentPartKindText, Text: prompt}},
-		}},
-	}, media)
-	if err != nil {
-		return MediaResponse{}, err
-	}
-	svgText := extractSVGMarkup(textResp.Text)
-	svgBytes := []byte(svgText)
-	if _, _, svgErr := mediaimage.InspectStaticSVG(svgBytes, 4<<20); svgErr != nil {
-		return MediaResponse{}, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID, svgErr, grpcerr.ReasonOptions{Message: "invalid SVG author output"})
-	}
-	artID := ulid.Make().String()
-	sum := sha256.Sum256(svgBytes)
-	body, err := capabilitydriver.NewBoundedArtifactBody(svgBytes)
-	if err != nil {
-		return MediaResponse{}, err
-	}
-	return MediaResponse{
-		Artifacts: []*runtimev1.ScenarioArtifact{{
-			ArtifactId: artID,
-			MimeType:   "image/svg+xml",
-			Bytes:      svgBytes,
-			SizeBytes:  int64(len(svgBytes)),
-			Sha256:     hex.EncodeToString(sum[:]),
-		}},
-		ArtifactBodies: map[string]*capabilitydriver.ArtifactBody{artID: body},
-		Usage:          textResp.Usage,
-		FinishReason:   runtimev1.FinishReason_FINISH_REASON_STOP,
-	}, nil
-}
-
-func extractSVGMarkup(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	start := strings.Index(strings.ToLower(trimmed), "<svg")
-	end := strings.LastIndex(strings.ToLower(trimmed), "</svg>")
-	if start >= 0 && end > start {
-		return trimmed[start : end+len("</svg>")]
-	}
-	return trimmed
 }
 
 func (h *ProviderMediaHost) ExecuteVideo(

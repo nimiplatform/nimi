@@ -3,16 +3,26 @@ package ai
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/png"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/localappop"
+	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	runtimeartifact "github.com/nimiplatform/nimi/runtime/internal/services/runtimeartifact"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestOpenAISVGAuthorIsRequiredAndCapturedBeforeJob(t *testing.T) {
@@ -172,4 +182,171 @@ func TestOpenAIImage26PublicMarkupCustody(t *testing.T) {
 	closeOnce(host.release)
 	_ = waitForScenarioJobTerminalForLocalTextTest(t, f.service, id)
 	waitCompletedScenarioJobCleanup(t, f.service, id)
+}
+
+func makeAnimatedTestGIF(t *testing.T, frames, delay int) []byte {
+	t.Helper()
+	animation := &gif.GIF{}
+	for i := 0; i < frames; i++ {
+		frame := image.NewPaletted(image.Rect(0, 0, 8, 4), color.Palette{color.Black, color.White})
+		frame.SetColorIndex(i%8, 0, 1)
+		animation.Image = append(animation.Image, frame)
+		animation.Delay = append(animation.Delay, delay)
+	}
+	var b bytes.Buffer
+	if err := gif.EncodeAll(&b, animation); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestOpenAINativeSVGAndGIFEndToEndLoopback(t *testing.T) {
+	svgBytes := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="12" height="6"><rect width="12" height="6" fill="#000"/></svg>`)
+	gifBytes := makeAnimatedTestGIF(t, 3, 4)
+
+	var imagesHits atomic.Int32
+	var responsesHits atomic.Int32
+	var lastBody map[string]any
+	var returnBadSVGUsage atomic.Bool
+	var returnGIF atomic.Bool
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/responses":
+			responsesHits.Add(1)
+			http.Error(w, "responses must not be called for SVG", http.StatusBadRequest)
+			return
+		case "/v1/images/generations":
+			imagesHits.Add(1)
+			raw, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, "read error", http.StatusBadRequest)
+				return
+			}
+			var decoded map[string]any
+			if err := json.Unmarshal(raw, &decoded); err != nil {
+				http.Error(w, "json error", http.StatusBadRequest)
+				return
+			}
+			lastBody = decoded
+			w.Header().Set("Content-Type", "application/json")
+			if returnGIF.Load() {
+				_, _ = io.WriteString(w, `{"data":[{"b64_json":"`+base64.StdEncoding.EncodeToString(gifBytes)+`"}],"usage":{"input_tokens":7,"output_tokens":19}}`)
+				return
+			}
+			if returnBadSVGUsage.Load() {
+				_, _ = io.WriteString(w, `{"data":[{"b64_json":"`+base64.StdEncoding.EncodeToString(svgBytes)+`"}],"usage":{"input_tokens":11,"output_tokens":27},"svg_usage":{"model":"wrong-author","input_tokens":4,"output_tokens":9,"reasoning_tokens":3,"total_tokens":13}}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"data":[{"b64_json":"`+base64.StdEncoding.EncodeToString(svgBytes)+`"}],"usage":{"input_tokens":11,"output_tokens":27},"svg_usage":{"model":"gpt-6.1-sol","input_tokens":4,"output_tokens":9,"reasoning_tokens":3,"total_tokens":13}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	f := newManagedCloudScenarioTestFixture(t, "openai", "gpt-image-2.6-flare", server.URL+"/v1", Config{AllowLoopbackEndpoint: true})
+	intent := &runtimev1.AIConfigCapabilityIntent{
+		CapabilityContract: "image.generate",
+		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+			ConnectorRef: f.connectorID,
+			Target:       cloudModelTargetForDescriptor(f.descriptor, "image.generate"),
+		}},
+	}
+	if err := overwriteAIConfigStoreForTest(context.Background(), f.service.aiConfigStore, "user-001", appAIConfig("nimi.realm-persona-studio", intent)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.service.connStore.Update(f.connectorID, connector.ConnectorMutations{
+		ReplaceSVGAuthor: true,
+		SVGAuthor:        &connector.SVGAuthorConfig{ProviderModelID: "gpt-6.1-sol"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := accountservice.ContextWithAuthorizedLocalAppDecision(context.Background(), accountservice.LocalAppCallerDecision{
+		AccountID: "user-001", AppID: "nimi.realm-persona-studio", RegisteredAppSubject: "protected-app-principal",
+		Operation:      accountservice.LocalAppOperationScenarioJobSubmit,
+		AuthorityClass: localappop.AuthorityClassAppAccess, OperationCapability: localappop.AppOperationIDScenarioJobSubmit,
+	})
+
+	// 1. Native OpenAI SVG hits POST /v1/images/generations with n=1 + svg.model, zero /v1/responses calls.
+	svgResp, err := f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{
+		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+			Prompt:       "A crisp vector badge",
+			OutputFormat: "svg",
+			Quality:      "low",
+			Complexity:   "high",
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitLocalAppScenarioJob(svg): %v", err)
+	}
+	svgJob := waitForScenarioJobTerminalForLocalTextTest(t, f.service, svgResp.GetJob().GetJobId())
+	if svgJob.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
+		t.Fatalf("svg job status = %v reason=%v detail=%q", svgJob.GetStatus(), svgJob.GetReasonCode(), svgJob.GetReasonDetail())
+	}
+	if responsesHits.Load() != 0 || imagesHits.Load() != 1 {
+		t.Fatalf("hits images=%d responses=%d, want 1/0", imagesHits.Load(), responsesHits.Load())
+	}
+	svgField, ok := lastBody["svg"].(map[string]any)
+	if !ok || svgField["model"] != "gpt-6.1-sol" || lastBody["n"] != float64(1) || lastBody["output_format"] != "svg" || lastBody["complexity"] != "high" {
+		t.Fatalf("unexpected native SVG request body: %+v", lastBody)
+	}
+	if len(svgJob.GetArtifacts()) != 1 || svgJob.GetArtifacts()[0].GetMimeType() != "image/svg+xml" || svgJob.GetArtifacts()[0].GetWidth() != 12 || svgJob.GetArtifacts()[0].GetHeight() != 6 {
+		t.Fatalf("unexpected SVG artifact: %+v", svgJob.GetArtifacts())
+	}
+	if got := svgJob.GetArtifacts()[0].GetMetadata().GetFields()["svg_usage"].GetStructValue().GetFields()["model"].GetStringValue(); got != "gpt-6.1-sol" {
+		t.Fatalf("SVG artifact svg_usage.model = %q, want gpt-6.1-sol", got)
+	}
+	if svgJob.GetUsage().GetInputTokens() != 11 || svgJob.GetUsage().GetOutputTokens() != 27 {
+		t.Fatalf("SVG primary job usage = %+v, want input=11 output=27", svgJob.GetUsage())
+	}
+	waitCompletedScenarioJobCleanup(t, f.service, svgResp.GetJob().GetJobId())
+
+	// 2. Native SVG with mismatched svg_usage.model fails typed AI_OUTPUT_INVALID.
+	returnBadSVGUsage.Store(true)
+	badResp, err := f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{
+		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+			Prompt:       "A crisp vector badge",
+			OutputFormat: "svg",
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitLocalAppScenarioJob(bad svg_usage): %v", err)
+	}
+	badJob := waitForScenarioJobTerminalForLocalTextTest(t, f.service, badResp.GetJob().GetJobId())
+	if badJob.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_FAILED || badJob.GetReasonCode() != runtimev1.ReasonCode_AI_OUTPUT_INVALID {
+		t.Fatalf("mismatched svg_usage job = (%v, %v), want (FAILED, AI_OUTPUT_INVALID)", badJob.GetStatus(), badJob.GetReasonCode())
+	}
+	returnBadSVGUsage.Store(false)
+
+	// 3. Native Image 2.6 GIF with frame_count=3, frame_duration_ms=40 succeeds cleanly.
+	returnGIF.Store(true)
+	gifResp, err := f.service.SubmitLocalAppScenarioJob(ctx, &runtimev1.SubmitLocalAppScenarioJobRequest{
+		Spec: &runtimev1.SubmitLocalAppScenarioJobRequest_ImageGenerate{ImageGenerate: &runtimev1.ImageGenerateScenarioSpec{
+			Prompt:          "A waving flag",
+			OutputFormat:    "gif",
+			FrameCount:      proto.Int32(3),
+			FrameDurationMs: proto.Int32(40),
+		}},
+	})
+	if err != nil {
+		t.Fatalf("SubmitLocalAppScenarioJob(gif): %v", err)
+	}
+	gifJob := waitForScenarioJobTerminalForLocalTextTest(t, f.service, gifResp.GetJob().GetJobId())
+	if gifJob.GetStatus() != runtimev1.ScenarioJobStatus_SCENARIO_JOB_STATUS_COMPLETED {
+		t.Fatalf("gif job status = %v reason=%v detail=%q", gifJob.GetStatus(), gifJob.GetReasonCode(), gifJob.GetReasonDetail())
+	}
+	if lastBody["output_format"] != "gif" || lastBody["frame_count"] != float64(3) || lastBody["frame_duration_ms"] != float64(40) {
+		t.Fatalf("unexpected native GIF request body: %+v", lastBody)
+	}
+	if _, hasSVG := lastBody["svg"]; hasSVG {
+		t.Fatalf("unexpected svg field in GIF request: %+v", lastBody)
+	}
+	if len(gifJob.GetArtifacts()) != 1 || gifJob.GetArtifacts()[0].GetMimeType() != "image/gif" || gifJob.GetArtifacts()[0].GetWidth() != 8 || gifJob.GetArtifacts()[0].GetHeight() != 4 || gifJob.GetArtifacts()[0].GetDurationMs() != 120 {
+		t.Fatalf("unexpected GIF artifact: %+v", gifJob.GetArtifacts())
+	}
+	if responsesHits.Load() != 0 {
+		t.Fatalf("expected zero /v1/responses calls, got %d", responsesHits.Load())
+	}
+	waitCompletedScenarioJobCleanup(t, f.service, gifResp.GetJob().GetJobId())
 }

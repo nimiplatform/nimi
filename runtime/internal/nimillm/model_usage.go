@@ -8,7 +8,17 @@ import (
 type modelUsageObserverKey struct{}
 
 func WithModelUsageObserver(ctx context.Context, observer func([]*runtimev1.DesktopAIModelUsage)) context.Context {
-	return context.WithValue(ctx, modelUsageObserverKey{}, observer)
+	if observer == nil {
+		return ctx
+	}
+	prev, _ := ctx.Value(modelUsageObserverKey{}).(func([]*runtimev1.DesktopAIModelUsage))
+	if prev == nil {
+		return context.WithValue(ctx, modelUsageObserverKey{}, observer)
+	}
+	return context.WithValue(ctx, modelUsageObserverKey{}, func(values []*runtimev1.DesktopAIModelUsage) {
+		prev(values)
+		observer(values)
+	})
 }
 
 func reportModelUsage(ctx context.Context, values []*runtimev1.DesktopAIModelUsage) {

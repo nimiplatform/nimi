@@ -216,9 +216,10 @@ func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, r
 			},
 		)
 	}
+	discoveryEndpoint := EffectiveDiscoveryEndpoint(rec)
 	cacheKey := strings.Join([]string{
 		strings.TrimSpace(rec.ConnectorID),
-		strings.TrimSpace(rec.Endpoint),
+		strings.TrimSpace(discoveryEndpoint),
 		strings.TrimSpace(rec.CredentialRevision),
 	}, "|")
 	now := s.store.now()
@@ -254,7 +255,7 @@ func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, r
 		}
 		probeCtx, cancel := context.WithTimeout(ctx, connectorProbeTimeout)
 		defer cancel()
-		discovered, err := cloud.DiscoverConnectorModels(probeCtx, captured.Provider, captured.Endpoint, resolvedCredential.APIKey, resolvedCredential.Headers, nimillm.DiscoverySpec{
+		discovered, err := cloud.DiscoverConnectorModels(probeCtx, captured.Provider, EffectiveDiscoveryEndpoint(captured), resolvedCredential.APIKey, resolvedCredential.Headers, nimillm.DiscoverySpec{
 			Transport: policy.Discovery.Transport,
 			Path:      policy.Discovery.Path,
 		})
@@ -323,8 +324,13 @@ func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, r
 		}
 		if len(caps) == 0 {
 			if len(item.Capabilities) > 0 {
-				caps = append([]string(nil), item.Capabilities...)
-			} else {
+				for _, capName := range item.Capabilities {
+					if _, supported := policy.DefaultByCapability[capName]; supported {
+						caps = append(caps, capName)
+					}
+				}
+			}
+			if len(caps) == 0 {
 				caps = append([]string(nil), providerDefaultCaps...)
 			}
 		}
@@ -338,7 +344,7 @@ func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, r
 		}
 		descriptors = append(descriptors, &runtimev1.ConnectorModelDescriptor{
 			ModelLabel:                     label,
-			Available:                      true,
+			Available:                      item.Available,
 			Capabilities:                   caps,
 			ProviderModelId:                modelID,
 			Provider:                       provider,
