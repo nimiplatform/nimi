@@ -26,7 +26,7 @@ type publicChatFollowUpState struct {
 	MaxFollowUpTurns     int
 	SourceTurnID         string
 	SourceActionID       string
-	HookIntent           *runtimev1.HookIntent
+	HookIntent           *hookIntent
 	Context              context.Context
 	Cancel               context.CancelFunc
 	Armed                bool
@@ -303,10 +303,7 @@ func publicChatEnvelopeAttachmentRef(message *runtimev1.ChatMessage) (string, st
 	default:
 		return "", ""
 	}
-	artifactID := strings.TrimSpace(ref.GetLocalArtifactId())
-	if artifactID == "" {
-		artifactID = strings.TrimSpace(ref.GetArtifactId())
-	}
+	artifactID := strings.TrimSpace(ref.GetArtifactId())
 	if artifactID == "" {
 		return "", ""
 	}

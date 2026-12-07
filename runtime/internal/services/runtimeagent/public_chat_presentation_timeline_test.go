@@ -135,7 +135,7 @@ func TestPublicChatVoiceTimelineEventsRequireRuntimeOwnedPayload(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("emitVoiceTimingReadyTimelineEvent: %v", err)
 	}
-	voice := waitForVoicePresentation(t, svc, runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_READY)
+	voice := waitForVoicePresentation(t, svc, agentPresentationEventFamilyVoiceTimingReady)
 	if voice.GetAudioArtifactId() != "artifact-voice-1" || voice.GetAudioMimeType() != "audio/wav" || voice.GetMessageId() != "message-voice-1" || voice.GetTurnId() != turn.TurnID || voice.GetStreamId() != turn.StreamID || voice.GetDurationMs() != 1200 || voice.GetDeadlineOffsetMs() != 1500 {
 		t.Fatalf("voice presentation lost its captured identity or timing: %v", voice)
 	}

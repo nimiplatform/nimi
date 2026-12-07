@@ -3,13 +3,12 @@ package config
 import "time"
 
 const (
-	DefaultSchemaVersion             = 1
-	defaultGRPCAddr                  = "127.0.0.1:46371"
-	defaultHTTPAddr                  = "127.0.0.1:46372"
-	defaultLocalStateRelPath         = ".nimi/runtime/local-state.json"
-	defaultModelCatalogCustomRelPath = ".nimi/runtime/model-catalog/providers"
-	defaultRuntimeConfigRelPath      = ".nimi/runtime/config.json"
-	defaultCloudGeminiBaseURL        = "https://generativelanguage.googleapis.com/v1beta/openai"
+	DefaultSchemaVersion        = 1
+	defaultGRPCAddr             = "127.0.0.1:46371"
+	defaultHTTPAddr             = "127.0.0.1:46372"
+	defaultLocalStateRelPath    = ".nimi/runtime/local-state.json"
+	defaultRuntimeConfigRelPath = ".nimi/runtime/config.json"
+	defaultCloudGeminiBaseURL   = "https://generativelanguage.googleapis.com/v1beta/openai"
 
 	// LocalServiceModeDesktopLocal is the only admitted localService.mode value
 	// for the on-device Phase 1 product. (K-CFG-018)
@@ -23,8 +22,6 @@ type Config struct {
 	ShutdownTimeout time.Duration
 	LocalStatePath  string
 	LocalModelsPath string
-	// EngineRegistryPath is derived at protected startup for source Runtime.
-	EngineRegistryPath string
 
 	// RuntimeID is the stable local Runtime daemon identity, generated once at
 	// config init and immutable thereafter. (K-CFG-018)
@@ -124,11 +121,6 @@ type Config struct {
 	// auto-registration at startup.
 	Providers map[string]RuntimeFileTarget
 
-	// ModelCatalogCustomDir points to an optional writable directory that
-	// stores provider-level custom catalog YAML files.
-	// Default: ~/.nimi/runtime/model-catalog/providers
-	ModelCatalogCustomDir string
-
 	// AppBundledArtifactsRoot is the explicit non-production bundled-app fixture
 	// root. Protected production startup ignores this portable config/env field
 	// and accepts only the fixed native service resource binding. Empty disables
@@ -211,7 +203,6 @@ type FileConfig struct {
 	LocalAuditCapacity      *int                         `json:"localAuditCapacity,omitempty"`
 	SessionTTLMinSeconds    *int                         `json:"sessionTtlMinSeconds,omitempty"`
 	SessionTTLMaxSeconds    *int                         `json:"sessionTtlMaxSeconds,omitempty"`
-	ModelCatalogCustomDir   string                       `json:"modelCatalogCustomDir,omitempty"`
 	AppBundledArtifactsRoot string                       `json:"appBundledArtifactsRoot,omitempty"`
 	LogLevel                string                       `json:"logLevel,omitempty"`
 	Auth                    *FileConfigAuth              `json:"auth,omitempty"`

@@ -4,7 +4,6 @@ import (
 	"strings"
 	"time"
 
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -190,19 +189,19 @@ func (r publicChatRuntime) emitSemanticVoiceAgentEvent(session publicChatAnchorS
 	if err := validatePresentationDetail(presentation); err != nil {
 		return err
 	}
-	event := r.svc.newEventAt(session.AgentID, runtimev1.AgentEventType_AGENT_EVENT_TYPE_PRESENTATION, &runtimev1.AgentEvent_Presentation{Presentation: presentation}, observedAt)
+	event := r.svc.newEventAt(session.AgentID, agentEventTypePresentation, &agentEventPresentation{Presentation: presentation}, observedAt)
 	return r.svc.commitAgentEvents(event)
 }
 
-func publicChatSemanticVoiceAgentEventDetail(session publicChatAnchorState, turnID string, streamID string, messageType string, detail map[string]any) *runtimev1.AgentPresentationEventDetail {
-	base := &runtimev1.AgentPresentationEventDetail{
+func publicChatSemanticVoiceAgentEventDetail(session publicChatAnchorState, turnID string, streamID string, messageType string, detail map[string]any) *agentPresentationEventDetail {
+	base := &agentPresentationEventDetail{
 		ConversationAnchorId: strings.TrimSpace(session.ConversationAnchorID),
 		TurnId:               strings.TrimSpace(turnID),
 		StreamId:             strings.TrimSpace(streamID),
 	}
 	switch strings.TrimSpace(messageType) {
 	case publicChatConversationVoiceTimingReadyType:
-		base.Family = runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_READY
+		base.Family = agentPresentationEventFamilyVoiceTimingReady
 		base.AudioArtifactId = publicChatProjectionString(detail, "audio_artifact_id")
 		base.AudioMimeType = publicChatProjectionString(detail, "audio_mime_type")
 		base.MessageId = publicChatProjectionString(detail, "message_id")
@@ -212,7 +211,7 @@ func publicChatSemanticVoiceAgentEventDetail(session publicChatAnchorState, turn
 		base.Reason = publicChatProjectionString(detail, "reason")
 		return base
 	case publicChatConversationVoiceArtifactAvailableType:
-		base.Family = runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_ARTIFACT_AVAILABLE
+		base.Family = agentPresentationEventFamilyVoiceArtifactAvailable
 		base.AudioArtifactId = publicChatProjectionString(detail, "audio_artifact_id")
 		base.AudioMimeType = publicChatProjectionString(detail, "audio_mime_type")
 		base.MessageId = publicChatProjectionString(detail, "message_id")
@@ -223,7 +222,7 @@ func publicChatSemanticVoiceAgentEventDetail(session publicChatAnchorState, turn
 		base.Reason = publicChatProjectionString(detail, "reason")
 		return base
 	case publicChatConversationVoiceTimingTerminalType:
-		base.Family = runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_TERMINAL
+		base.Family = agentPresentationEventFamilyVoiceTimingTerminal
 		base.AudioArtifactId = publicChatProjectionString(detail, "audio_artifact_id")
 		base.AudioMimeType = publicChatProjectionString(detail, "audio_mime_type")
 		base.MessageId = publicChatProjectionString(detail, "message_id")
@@ -286,19 +285,19 @@ func publicChatProjectionUint64(detail map[string]any, key string) uint64 {
 	return 0
 }
 
-func runtimeAgentVoiceTimingPhaseFromName(value string) runtimev1.AgentVoiceTimingPhase {
+func runtimeAgentVoiceTimingPhaseFromName(value string) agentVoiceTimingPhase {
 	switch strings.TrimSpace(value) {
 	case "active":
-		return runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_ACTIVE
+		return agentVoiceTimingPhaseActive
 	case "completed":
-		return runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_COMPLETED
+		return agentVoiceTimingPhaseCompleted
 	case "failed":
-		return runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_FAILED
+		return agentVoiceTimingPhaseFailed
 	case "interrupted":
-		return runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_INTERRUPTED
+		return agentVoiceTimingPhaseInterrupted
 	case "canceled":
-		return runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_CANCELED
+		return agentVoiceTimingPhaseCanceled
 	default:
-		return runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_UNSPECIFIED
+		return agentVoiceTimingPhaseUnspecified
 	}
 }

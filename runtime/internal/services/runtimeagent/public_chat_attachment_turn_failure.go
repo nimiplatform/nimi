@@ -35,9 +35,9 @@ func publicChatCurrentUserCommitMessage(req publicChatTurnRequestPayload) *runti
 		message.Parts = []*runtimev1.ChatContentPart{{
 			Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF,
 			Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{
-				LocalArtifactId: attachment.ArtifactID,
-				MimeType:        attachment.MimeType,
-				DisplayName:     attachment.DisplayName,
+				ArtifactId:  attachment.ArtifactID,
+				MimeType:    attachment.MimeType,
+				DisplayName: attachment.DisplayName,
 			}},
 		}}
 	}

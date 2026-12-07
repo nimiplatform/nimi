@@ -32,9 +32,9 @@ func TestValidateDurableTargetRefExactCanonicalGrammar(t *testing.T) {
 			ref.Cloud.ConnectorID = " connector-1"
 			return ref
 		}(),
-		"padded remote catalog": func() *Target {
+		"padded wire dialect": func() *Target {
 			ref := canonicalCloudTargetRef()
-			ref.Cloud.RemoteModelCatalogID = "remote-catalog-1 "
+			ref.Cloud.WireDialect = "openai.responses "
 			return ref
 		}(),
 		"padded provider model": func() *Target {
@@ -59,9 +59,9 @@ func TestValidateDurableTargetRefExactCanonicalGrammar(t *testing.T) {
 
 func canonicalCloudTargetRef() *Target {
 	return &Target{Cloud: &CloudTarget{
-		ConnectorID:          "connector-1",
-		RemoteModelCatalogID: "remote-catalog-1",
-		ProviderModelID:      "provider-model-1",
-		Provider:             "provider-1",
+		ConnectorID:     "connector-1",
+		ProviderModelID: "provider-model-1",
+		Provider:        "provider-1",
+		WireDialect:     "openai.responses",
 	}}
 }

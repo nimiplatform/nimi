@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"time"
 
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/oklog/ulid/v2"
 )
 
@@ -171,7 +170,7 @@ func (l *agentLifeState) reviewFuture(now time.Time) {
 }
 
 func (s *Service) recordLifeInteractionRelease(ref, sourceID string, now time.Time) {
-	err := s.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	err := s.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		delete(e.Life.ActiveInteractions, sourceID)
 		i := e.Life.Interaction
 		if i == nil || i.SourceID != sourceID || !now.After(i.LastActivityAt) {
@@ -188,7 +187,7 @@ func (s *Service) recordLifeInteractionRelease(ref, sourceID string, now time.Ti
 // RecordSessionInteraction records multi-live interaction state on an Agent.
 // pc_work and alarm sessions never alter BehavioralPosture or interrupt companion activities.
 func (s *Service) RecordSessionInteraction(ref, sourceID, sessionKind string, active bool, now time.Time) {
-	err := s.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	err := s.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		if !active {
 			return nil, nil, e.Life.endSessionInteraction(sourceID, now)
 		}
@@ -262,7 +261,7 @@ func (s *Service) recordVoiceLife(session *localAppAgentRealtimeSession, utteran
 	}
 	s.cognitionMemoryOwnerLifecycleMu.Lock()
 	defer s.cognitionMemoryOwnerLifecycleMu.Unlock()
-	err := s.mutateAgent(session.agentID, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	err := s.mutateAgent(session.agentID, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		completed, err := e.Life.beginInteraction(sourceID, now, lifeEnabled(e) && source.WorldTimeDecodeFailure == "")
 		if err != nil {
 			return nil, nil, err

@@ -188,8 +188,17 @@ func buildResult(job *runtimev1.ScenarioJob, artifactPath string) probeResult {
 		ReasonCode:    job.GetReasonCode().String(),
 		ReasonDetail:  strings.TrimSpace(job.GetReasonDetail()),
 	}
-	if metadata := job.GetReasonMetadata(); metadata != nil {
-		result.ReasonMetadata = metadata.AsMap()
+	if diag := job.GetDiagnostic(); diag != nil {
+		result.ReasonMetadata = map[string]any{
+			"layer":            diag.GetLayer().String(),
+			"dialect":          diag.GetDialect(),
+			"field":            diag.GetField(),
+			"upstream_code":    diag.GetUpstreamCode(),
+			"upstream_message": diag.GetUpstreamMessage(),
+		}
+		if diag.UpstreamStatus != nil {
+			result.ReasonMetadata["upstream_status"] = diag.GetUpstreamStatus()
+		}
 	}
 	return result
 }

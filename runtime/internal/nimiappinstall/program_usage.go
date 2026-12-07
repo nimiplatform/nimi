@@ -69,9 +69,25 @@ func (c *Coordinator) publishUsage(ctx context.Context, reserve string) (map[str
 	return used, nil
 }
 
-func (c *Coordinator) reserveSharedProgram(ctx context.Context, jobID, digest, directory string) (bool, error) {
+func (c *Coordinator) lockSharedPackages() (func(), error) {
 	c.sharedPackagesMu.Lock()
-	defer c.sharedPackagesMu.Unlock()
+	unlockFile, err := acquireSharedPackagesFileLock(c.packagesPath)
+	if err != nil {
+		c.sharedPackagesMu.Unlock()
+		return nil, err
+	}
+	return func() {
+		unlockFile()
+		c.sharedPackagesMu.Unlock()
+	}, nil
+}
+
+func (c *Coordinator) reserveSharedProgram(ctx context.Context, jobID, digest, directory string) (bool, error) {
+	unlock, err := c.lockSharedPackages()
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	if _, err := os.Lstat(directory); errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	} else if err != nil {
@@ -86,8 +102,17 @@ func (c *Coordinator) reserveSharedProgram(ctx context.Context, jobID, digest, d
 }
 
 func (c *Coordinator) releaseReservation(jobID string) {
-	c.sharedPackagesMu.Lock()
-	defer c.sharedPackagesMu.Unlock()
+	unlock, err := c.lockSharedPackages()
+	if err != nil {
+		c.sharedPackagesMu.Lock()
+		delete(c.reservedPrograms, jobID)
+		c.sharedPackagesMu.Unlock()
+		if c.logger != nil {
+			c.logger.Warn("pending App program usage recovery", "error", err)
+		}
+		return
+	}
+	defer unlock()
 	delete(c.reservedPrograms, jobID)
 	ctx, cancel := context.WithTimeout(context.Background(), installCommitTimeout)
 	defer cancel()
@@ -206,8 +231,14 @@ func (c *Coordinator) finishUsage(ctx context.Context, digest string) (string, e
 func (c *Coordinator) CheckSharedPrograms(ctx context.Context) error {
 	c.operations.RLock()
 	defer c.operations.RUnlock()
-	c.sharedPackagesMu.Lock()
-	defer c.sharedPackagesMu.Unlock()
+	if c.isClosing() {
+		return ErrInstallQuiescing
+	}
+	unlock, err := c.lockSharedPackages()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if c.isClosing() {
 		return ErrInstallQuiescing
 	}

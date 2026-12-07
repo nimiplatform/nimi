@@ -87,7 +87,7 @@ func TestUtopiaClosingLocationPreservesEstablishedActivityAndIndependentFuture(t
 	ref := testRuntimeAgentLocalRef("agent-alpha")
 	// Use 12:00 UTC so wind-reading (morning/day/dusk) is valid before weather closes weather-deck.
 	start := time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Life.StartedAt, e.Life.SettledAt = start, start
 		if err := e.Life.acceptFuture([]lifeFrameProposal{
 			{Title: "Read wind outside", Kind: "routine", DurationMinutes: 20, EndProgress: 100, CompletesActivity: true, Place: "weather-deck", UtopiaActivity: "wind-reading"},
@@ -102,7 +102,7 @@ func TestUtopiaClosingLocationPreservesEstablishedActivityAndIndependentFuture(t
 	}
 	// Shift timestamps near real now so updateLifeUtopia's time.Now().UTC() falls inside Current.
 	now := time.Now().UTC()
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Life.Current.StartsAt = now.Add(-time.Minute)
 		e.Life.Current.EndsAt = now.Add(19 * time.Minute)
 		e.Life.Future[0].StartsAt = now.Add(20 * time.Minute)
@@ -179,7 +179,7 @@ func TestNextPersonalPlanReadsChangedUtopiaOnce(t *testing.T) {
 	ctx := context.Background()
 	ref := testRuntimeAgentLocalRef("agent-alpha")
 	now := time.Now().UTC()
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		e.Agent.Autonomy.Config.DailyTokenBudget = 0
@@ -248,7 +248,7 @@ func TestPublicLifeChoiceRunsWhilePersonalActivityRemainsValid(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		e.Life.StartedAt, e.Life.SettledAt = now, now
@@ -290,7 +290,7 @@ func TestPublicLifeChoiceRunsWhilePersonalActivityRemainsValid(t *testing.T) {
 		t.Fatal("tentative public activity was presented as current presence")
 	}
 	confirmedAt := result.Life.Future[0].StartsAt
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		_, err := e.Life.advance(confirmedAt)
 		return nil, nil, err
 	}); err != nil {
@@ -307,7 +307,7 @@ func TestPublicLifeChoiceRunsWhilePersonalActivityRemainsValid(t *testing.T) {
 func TestPolarTownWithoutPublicOptionsDoesNotSuppressDueContact(t *testing.T) {
 	svc, a, b, now := prepareSharedLifeTest(t)
 	ctx := context.Background()
-	if err := svc.mutateAgent(a, func(entry *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(a, func(entry *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		entry.Agent.Autonomy.Config.FreeContactEnabled = true
 		entry.Agent.Autonomy.Config.MaxFreeContactsPerDay = 2
 		entry.Agent.Autonomy.Config.DailyTokenBudget = 0
@@ -316,7 +316,7 @@ func TestPolarTownWithoutPublicOptionsDoesNotSuppressDueContact(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.mutateAgent(b, func(entry *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(b, func(entry *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		entry.Agent.Autonomy.SuspendedUntil = timestamppb.New(now.Add(time.Hour))
 		return nil, nil, nil
 	}); err != nil {
@@ -585,7 +585,7 @@ func TestUtopiaRelocationStateMachine_AllStates(t *testing.T) {
 		accepted.StartsAt = now.Add(-2 * time.Minute)
 		accepted.EndsAt = now.Add(15 * time.Minute)
 		for _, ref := range []string{a, b} {
-			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				life := newAgentLifeState()
 				life.StartedAt, life.SettledAt = accepted.AcceptedAt, accepted.AcceptedAt
 				if err := life.reserveSharedLife(accepted); err != nil {
@@ -626,7 +626,7 @@ func TestUtopiaRelocationStateMachine_AllStates(t *testing.T) {
 		accepted.StartsAt = now.Add(-3 * time.Minute)
 		accepted.EndsAt = now.Add(12 * time.Minute)
 		for _, ref := range []string{a, b} {
-			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				life := newAgentLifeState()
 				life.StartedAt, life.SettledAt = accepted.AcceptedAt, accepted.AcceptedAt
 				if err := life.reserveSharedLife(accepted); err != nil {
@@ -688,7 +688,7 @@ func TestUtopiaRelocationStateMachine_AllStates(t *testing.T) {
 		a, b := testRuntimeAgentLocalRef("agent-alpha"), testRuntimeAgentLocalRef("agent-beta")
 		now := time.Now().UTC()
 		for _, ref := range []string{a, b} {
-			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Agent.Autonomy.Enabled = true
 				e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 				e.Agent.Autonomy.Config.DailyTokenBudget = 0
@@ -714,7 +714,7 @@ func TestUtopiaRelocationStateMachine_AllStates(t *testing.T) {
 		if _, err := svc.updateLifeUtopia(ctx, "user-1", 1, lifeUtopiaChange{ActivateHabitat: &polar}, commit); err != nil {
 			t.Fatal(err)
 		}
-		_ = svc.mutateAgent(b, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+		_ = svc.mutateAgent(b, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 			e.Agent.Autonomy.SuspendedUntil = timestamppb.New(now.Add(10 * time.Hour))
 			return nil, nil, nil
 		})
@@ -730,7 +730,7 @@ func TestUtopiaRelocationStateMachine_AllStates(t *testing.T) {
 		if _, err := svc.updateLifeUtopia(ctx, "user-1", 2, lifeUtopiaChange{ActivateHabitat: &bamboo}, commit); err != nil {
 			t.Fatal(err)
 		}
-		_ = svc.mutateAgent(b, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+		_ = svc.mutateAgent(b, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 			e.Agent.Autonomy.SuspendedUntil = nil
 			return nil, nil, nil
 		})
@@ -831,7 +831,7 @@ func TestUtopiaAtomicTuningAndTimezoneTruncation(t *testing.T) {
 	if _, err := svc.updateLifeUtopia(ctx, "user-1", 2, lifeUtopiaChange{Public: &enabled, Timezone: &duskTZ}, commit); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		e.Agent.Autonomy.Config.DailyTokenBudget = 0
@@ -956,7 +956,7 @@ func TestUtopiaPrivacyAndInjectionFence(t *testing.T) {
 	}
 
 	// 3. Snapshot Privacy Iron Rule: private frame.Title & personal-quarter occupancy must NEVER leak!
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		e.Life.StartedAt, e.Life.SettledAt = now.Add(-10*time.Minute), now.Add(-10*time.Minute)
@@ -1075,7 +1075,7 @@ func TestUtopiaConcurrentRelocationAndInFlightPlanning_Race(t *testing.T) {
 	ctx := context.Background()
 	ref := testRuntimeAgentLocalRef("agent-alpha")
 	now := time.Now().UTC()
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		e.Life.StartedAt, e.Life.SettledAt = now, now

@@ -53,17 +53,18 @@ func (t *LocalTarget) Valid() bool {
 // CloudTarget is the exact Runtime-private connector/model binding captured
 // from canonical AIConfig and its committed Connector reference before execution.
 type CloudTarget struct {
-	ConnectorID          string `json:"connectorId"`
-	RemoteModelCatalogID string `json:"remoteModelCatalogId"`
-	ProviderModelID      string `json:"providerModelId"`
-	Provider             string `json:"provider"`
+	ConnectorID       string `json:"connectorId"`
+	ProviderModelID   string `json:"providerModelId"`
+	Provider          string `json:"provider"`
+	WireDialect       string `json:"wireDialect,omitempty"`
+	ProviderBindingID string `json:"providerBindingId,omitempty"`
 }
 
 func (t *CloudTarget) GetVersion() string {
 	if t == nil {
 		return ""
 	}
-	return "v2"
+	return "v3"
 }
 
 func (t *CloudTarget) GetConnectorId() string {
@@ -71,13 +72,6 @@ func (t *CloudTarget) GetConnectorId() string {
 		return ""
 	}
 	return t.ConnectorID
-}
-
-func (t *CloudTarget) GetRemoteModelCatalogId() string {
-	if t == nil {
-		return ""
-	}
-	return t.RemoteModelCatalogID
 }
 
 func (t *CloudTarget) GetProviderModelId() string {
@@ -94,24 +88,40 @@ func (t *CloudTarget) GetProvider() string {
 	return t.Provider
 }
 
+func (t *CloudTarget) GetWireDialect() string {
+	if t == nil {
+		return ""
+	}
+	return t.WireDialect
+}
+
+func (t *CloudTarget) GetProviderBindingId() string {
+	if t == nil {
+		return ""
+	}
+	return t.ProviderBindingID
+}
+
 func (t *CloudTarget) Clone() *CloudTarget {
 	if t == nil {
 		return nil
 	}
 	return &CloudTarget{
-		ConnectorID:          strings.TrimSpace(t.ConnectorID),
-		RemoteModelCatalogID: strings.TrimSpace(t.RemoteModelCatalogID),
-		ProviderModelID:      strings.TrimSpace(t.ProviderModelID),
-		Provider:             strings.TrimSpace(t.Provider),
+		ConnectorID:       strings.TrimSpace(t.ConnectorID),
+		ProviderModelID:   strings.TrimSpace(t.ProviderModelID),
+		Provider:          strings.TrimSpace(t.Provider),
+		WireDialect:       strings.TrimSpace(t.WireDialect),
+		ProviderBindingID: strings.TrimSpace(t.ProviderBindingID),
 	}
 }
 
 func (t *CloudTarget) Valid() bool {
 	return t != nil &&
 		t.ConnectorID == strings.TrimSpace(t.ConnectorID) && t.ConnectorID != "" &&
-		t.RemoteModelCatalogID == strings.TrimSpace(t.RemoteModelCatalogID) && t.RemoteModelCatalogID != "" &&
 		t.ProviderModelID == strings.TrimSpace(t.ProviderModelID) && t.ProviderModelID != "" &&
-		t.Provider == strings.TrimSpace(t.Provider) && t.Provider != ""
+		t.Provider == strings.TrimSpace(t.Provider) && t.Provider != "" &&
+		t.WireDialect == strings.TrimSpace(t.WireDialect) &&
+		t.ProviderBindingID == strings.TrimSpace(t.ProviderBindingID)
 }
 
 // Target is a closed Runtime-private route binding. Exactly one variant must
@@ -176,7 +186,8 @@ func Equal(left, right *Target) bool {
 	}
 	return left.Cloud != nil && right.Cloud != nil &&
 		left.Cloud.ConnectorID == right.Cloud.ConnectorID &&
-		left.Cloud.RemoteModelCatalogID == right.Cloud.RemoteModelCatalogID &&
 		left.Cloud.ProviderModelID == right.Cloud.ProviderModelID &&
-		left.Cloud.Provider == right.Cloud.Provider
+		left.Cloud.Provider == right.Cloud.Provider &&
+		left.Cloud.WireDialect == right.Cloud.WireDialect &&
+		left.Cloud.ProviderBindingID == right.Cloud.ProviderBindingID
 }

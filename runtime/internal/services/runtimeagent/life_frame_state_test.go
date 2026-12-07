@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
 func TestLifeStateMissingRowFailsClosedUntilExplicitInitialization(t *testing.T) {
@@ -112,7 +110,7 @@ func TestLifeStateSharesOwnerPersistenceRollbackAndRecovery(t *testing.T) {
 	}
 	id := testRuntimeAgentLocalRef(sourceRef)
 	start := time.Now().UTC().Add(time.Hour)
-	if err := svc.mutateAgent(id, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(id, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		return nil, nil, e.Life.acceptFuture([]lifeFrameProposal{{Title: "Sketch", Description: &lifeSelfDescription{Action: "create", Object: "Sketch", Result: "completed"}, Kind: "project", DurationMinutes: 30, EndProgress: 100, CompletesActivity: true}}, start, nil, false)
 	}); err != nil {
 		t.Fatal(err)
@@ -122,10 +120,10 @@ func TestLifeStateSharesOwnerPersistenceRollbackAndRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantErr := errors.New("transaction unavailable")
-	err = svc.mutateAgentWithPersistence(id, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	err = svc.mutateAgentWithPersistence(id, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Life.Future = nil
 		return nil, nil, e.Life.changed()
-	}, func(*agentEntry, []*runtimev1.AgentEvent, uint64, runtimeAgentStateTxHook) error { return wantErr })
+	}, func(*agentEntry, []*agentEvent, uint64, runtimeAgentStateTxHook) error { return wantErr })
 	if !errors.Is(err, wantErr) {
 		t.Fatal(err)
 	}

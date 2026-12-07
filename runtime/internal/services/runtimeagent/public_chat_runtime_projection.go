@@ -28,14 +28,14 @@ func (r publicChatRuntime) projectCommittedStatusCue(session publicChatAnchorSta
 	if anchorID == "" || turnID == "" || streamID == "" {
 		return
 	}
-	err := r.svc.mutateAgent(strings.TrimSpace(session.AgentID), func(entry *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	err := r.svc.mutateAgent(strings.TrimSpace(session.AgentID), func(entry *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		now := time.Now().UTC()
 		origin := stateEventOrigin{
 			ConversationAnchorID: anchorID,
 			OriginatingTurnID:    turnID,
 			OriginatingStreamID:  streamID,
 		}
-		events := make([]*runtimev1.AgentEvent, 0, 2)
+		events := make([]*agentEvent, 0, 2)
 		if mood != "" {
 			emotionEvent, eerr := r.svc.applyCurrentEmotionTransition(entry, mood, "chat_status_cue", origin, now)
 			if eerr != nil {

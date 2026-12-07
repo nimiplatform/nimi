@@ -23,16 +23,16 @@ func retainedAgentEventsForTest(
 	svc *Service,
 	agentID string,
 	afterSequence uint64,
-	filters ...runtimev1.AgentEventType,
-) []*runtimev1.AgentEvent {
+	filters ...agentEventType,
+) []*agentEvent {
 	t.Helper()
-	filterSet := make(map[runtimev1.AgentEventType]struct{}, len(filters))
+	filterSet := make(map[agentEventType]struct{}, len(filters))
 	for _, filter := range filters {
 		filterSet[filter] = struct{}{}
 	}
 	svc.mu.RLock()
 	defer svc.mu.RUnlock()
-	events := make([]*runtimev1.AgentEvent, 0)
+	events := make([]*agentEvent, 0)
 	for _, event := range svc.events {
 		if event.GetSequence() <= afterSequence || event.GetAgentId() != testRuntimeAgentLocalRef(agentID) {
 			continue
@@ -42,7 +42,7 @@ func retainedAgentEventsForTest(
 				continue
 			}
 		}
-		events = append(events, proto.Clone(event).(*runtimev1.AgentEvent))
+		events = append(events, cloneAgentEvent(event))
 	}
 	return events
 }

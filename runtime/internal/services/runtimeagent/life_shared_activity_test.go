@@ -9,7 +9,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 )
@@ -19,7 +18,7 @@ type sharedDecisionTestExecutor struct {
 }
 
 func (e *sharedDecisionTestExecutor) ExecuteScenario(_ context.Context, request *runtimev1.ExecuteScenarioRequest) (*runtimev1.ExecuteScenarioResponse, error) {
-	if _, err := capabilitydriver.OpenAIResponsesTextBehaviorRequestSerializer("gpt-6.1-terra", request.GetSpec().GetTextGenerate(), false); err != nil {
+	if _, err := serializeOpenAIResponsesSpecForTest("gpt-6.1-terra", request.GetSpec().GetTextGenerate(), false); err != nil {
 		return nil, fmt.Errorf("serialize public decision: %w", err)
 	}
 	text := request.GetSpec().GetTextGenerate().GetInput()[1].GetContent()
@@ -50,7 +49,7 @@ func prepareSharedLifeTest(t *testing.T) (*Service, string, string, time.Time) {
 	a, b := testRuntimeAgentLocalRef("agent-alpha"), testRuntimeAgentLocalRef("agent-beta")
 	now := time.Now().UTC()
 	for _, ref := range []string{a, b} {
-		if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+		if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 			e.Agent.Autonomy.Enabled = true
 			e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_HIGH
 			e.Life.StartedAt, e.Life.SettledAt = now, now
@@ -86,7 +85,7 @@ func TestSharedLifeConflictingInvitationConsumesPublicOpportunity(t *testing.T) 
 		t.Fatal(err)
 	}
 	loser := testRuntimeAgentLocalRef("agent-gamma")
-	if err := svc.mutateAgent(loser, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(loser, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_HIGH
 		e.Life.StartedAt, e.Life.SettledAt, e.Life.NextCheckAt = now, now, now.Add(time.Hour)
@@ -174,7 +173,7 @@ func TestSharedLifeUndispatchedResponseDoesNotDelayPersonalPlanning(t *testing.T
 	svc.runPublicLifeChoice(work, a, now)
 	svc.releaseAgentBackground(a, work)
 	before := onlySharedLifeTestRecord(t, svc)
-	if err := svc.mutateAgent(b, func(entry *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(b, func(entry *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		// The response cannot fit, but the window has not reached its actual token count.
 		entry.Agent.Autonomy.Config.DailyTokenBudget = 1
 		return nil, nil, nil
@@ -212,7 +211,7 @@ func TestSharedLifeCanStartAfterAnInteractionHasGoneQuiet(t *testing.T) {
 	if accepted.State != "accepted" {
 		t.Fatalf("expected an accepted arrangement, got %s", accepted.State)
 	}
-	if err := svc.mutateAgent(b, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(b, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		_, err := e.Life.beginInteraction("earlier-chat", accepted.StartsAt.Add(-lifeInteractionSilence-time.Second), true)
 		return nil, nil, err
 	}); err != nil {
@@ -305,7 +304,7 @@ func TestSharedLifeClockDoesNotSettleAcrossAccountInactivity(t *testing.T) {
 	accepted.AcceptedAt, accepted.Deadline = now.Add(-4*time.Minute), now.Add(-3*time.Minute)
 	accepted.StartsAt, accepted.EndsAt = now.Add(-2*time.Minute), now.Add(8*time.Minute)
 	for _, ref := range []string{a, b} {
-		if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+		if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 			life := newAgentLifeState()
 			life.StartedAt, life.SettledAt = accepted.AcceptedAt, accepted.AcceptedAt
 			if err := life.reserveSharedLife(accepted); err != nil {
@@ -414,7 +413,7 @@ func TestSharedLifeInvitationAndIndependentResponseDuringPersonalLife(t *testing
 				}
 			}
 			if interruption == "foreground" {
-				if err := svc.mutateAgent(b, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+				if err := svc.mutateAgent(b, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 					_, err := e.Life.beginInteraction("test-user-turn", accepted.StartsAt.Add(-time.Minute), true)
 					return nil, nil, err
 				}); err != nil {
@@ -524,7 +523,7 @@ func sweepSharedLifeTestWindow(t *testing.T, svc *Service, a, b string, accepted
 	t.Helper()
 	ctx := context.Background()
 	for _, ref := range []string{a, b} {
-		if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+		if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 			_, err := e.Life.advance(accepted.StartsAt)
 			return nil, nil, err
 		}); err != nil {

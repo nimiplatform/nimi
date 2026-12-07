@@ -26,9 +26,9 @@ func (s *Service) schedulePublicChatFollowUp(
 	}
 	if nextDepth > maxTurns {
 		emitErr := s.emitPublicChatFollowUpHookEvents(session, turn, action,
-			publicChatHookLifecycleTransition{state: runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_PROPOSED},
+			publicChatHookLifecycleTransition{state: hookAdmissionStateProposed},
 			publicChatHookLifecycleTransition{
-				state:      runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_REJECTED,
+				state:      hookAdmissionStateRejected,
 				reasonCode: runtimev1.ReasonCode_AI_OUTPUT_INVALID,
 				message:    "follow-up chain cap reached",
 			},
@@ -51,9 +51,9 @@ func (s *Service) schedulePublicChatFollowUp(
 	if action.PromptPayload.TriggerFamily == "event" {
 		message := "event hook trigger requires host-owned event detector admission"
 		emitErr := s.emitPublicChatFollowUpHookEvents(session, turn, action,
-			publicChatHookLifecycleTransition{state: runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_PROPOSED},
+			publicChatHookLifecycleTransition{state: hookAdmissionStateProposed},
 			publicChatHookLifecycleTransition{
-				state:      runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_REJECTED,
+				state:      hookAdmissionStateRejected,
 				reasonCode: runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED,
 				message:    message,
 			},
@@ -72,7 +72,7 @@ func (s *Service) schedulePublicChatFollowUp(
 			Message:          message,
 		}
 	}
-	pendingIntent, err := publicChatFollowUpHookIntent(session, turn, action, runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_PENDING)
+	pendingIntent, err := publicChatFollowUpHookIntent(session, turn, action, hookAdmissionStatePending)
 	if err != nil {
 		return publicChatFollowUpOutcome{
 			Status:           "rejected",
@@ -151,8 +151,8 @@ func (s *Service) schedulePublicChatFollowUp(
 		old.Cancel()
 	}
 	if err := s.emitPublicChatFollowUpHookEvents(session, turn, action,
-		publicChatHookLifecycleTransition{state: runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_PROPOSED},
-		publicChatHookLifecycleTransition{state: runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_PENDING}); err != nil && s.logger != nil {
+		publicChatHookLifecycleTransition{state: hookAdmissionStateProposed},
+		publicChatHookLifecycleTransition{state: hookAdmissionStatePending}); err != nil && s.logger != nil {
 		s.logger.Warn("publish saved follow-up event failed", "follow_up_id", followUpID, "error", err)
 	}
 	s.armPublicChatFollowUp(state)

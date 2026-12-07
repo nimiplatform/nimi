@@ -58,8 +58,6 @@ func validLocalDevelopmentHostPath(projectRoot string, hostExecutable string, sh
 		}
 		_, err = validateCanonicalLocalDevelopmentHostExecutable(root, host, canonicalAlias, shellKind)
 		return err == nil
-	case runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_TAURI:
-		return pathWithinLocalDevelopmentRoot(root, host)
 	default:
 		return false
 	}
@@ -108,10 +106,6 @@ func validateCanonicalLocalDevelopmentHostExecutable(
 	case runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON:
 		alias := filepath.Clean(electronAliasCanonical)
 		if alias == "." || !sameLocalDevelopmentFile(candidate, alias) {
-			return "", errLocalDevelopmentProjectChanged
-		}
-	case runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_TAURI:
-		if !pathWithinLocalDevelopmentRoot(projectRoot, candidate) {
 			return "", errLocalDevelopmentProjectChanged
 		}
 	default:

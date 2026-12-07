@@ -155,7 +155,7 @@ func LoadFileConfig(path string) (FileConfig, error) {
 			}
 		}
 		if _, legacyCatalogOverride := root["modelCatalogOverridePath"]; legacyCatalogOverride {
-			return FileConfig{}, fmt.Errorf("parse runtime config file %q: modelCatalogOverridePath is removed; use modelCatalogCustomDir", path)
+			return FileConfig{}, fmt.Errorf("parse runtime config file %q: modelCatalogOverridePath is removed", path)
 		}
 		if _, removedRemoteEnabled := root["modelCatalogRemoteEnabled"]; removedRemoteEnabled {
 			return FileConfig{}, fmt.Errorf("parse runtime config file %q: modelCatalogRemoteEnabled is removed; non-scenario catalog metadata is YAML-only", path)
@@ -168,6 +168,9 @@ func LoadFileConfig(path string) (FileConfig, error) {
 		}
 		if _, removedCachePath := root["modelCatalogCachePath"]; removedCachePath {
 			return FileConfig{}, fmt.Errorf("parse runtime config file %q: modelCatalogCachePath is removed; non-scenario catalog metadata is YAML-only", path)
+		}
+		if _, retiredCustomDir := root["modelCatalogCustomDir"]; retiredCustomDir {
+			return FileConfig{}, fmt.Errorf("parse runtime config file %q: modelCatalogCustomDir is removed; custom model catalog overrides are retired", path)
 		}
 	}
 	var parsed FileConfig
@@ -300,7 +303,7 @@ func rejectRemovedExecutionRoutingConfigKeys(path string, root map[string]json.R
 			continue
 		}
 		for providerID, providerRaw := range section {
-			if providerID == "local" || providerID == "nexa" || providerID == "nimi_media" {
+			if providerID == "local" {
 				return fmt.Errorf("parse runtime config file %q: providers.%s is removed; clear legacy local runtime config and reconfigure engines.llama", path, providerID)
 			}
 			var providerFields map[string]json.RawMessage
@@ -319,10 +322,8 @@ func rejectRemovedExecutionRoutingConfigKeys(path string, root map[string]json.R
 	if err := json.Unmarshal(raw, &engines); err != nil {
 		return nil
 	}
-	for _, legacyKey := range []string{"localai", "nexa", "nimi_media", "media"} {
-		if _, exists := engines[legacyKey]; exists {
-			return fmt.Errorf("parse runtime config file %q: engines.%s is removed; clear legacy local runtime config and reconfigure engines.llama", path, legacyKey)
-		}
+	if _, exists := engines["media"]; exists {
+		return fmt.Errorf("parse runtime config file %q: engines.media is removed; clear legacy local runtime config and reconfigure engines.llama", path)
 	}
 	return nil
 }

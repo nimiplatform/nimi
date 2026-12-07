@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/services/cognitionmemory"
 )
 
@@ -44,7 +43,7 @@ func (s *Service) qualifyLifeState(ctx context.Context, ref string) (*agentEntry
 
 func (s *Service) invalidateLifeMemorySources(ref string, refs map[string]bool, all bool) error {
 	s.invalidateConversationMemoryReads(ref, refs, all)
-	return s.mutateAgent(ref, func(entry *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	return s.mutateAgent(ref, func(entry *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		l := entry.Life
 		changed := l.invalidateMemory(refs, all)
 		remaining := l.MemoryReadSet.Refs[:0]

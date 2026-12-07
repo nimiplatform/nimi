@@ -180,21 +180,21 @@ func TestPublicChatCommittedTurnEmitsProviderVoiceProjectionWithoutAvatarAutopla
 
 	accepted := capture.waitForMessageType(t, publicChatTurnAcceptedType)
 	committed := capture.waitForMessageType(t, publicChatTurnMessageCommittedType)
-	artifact := waitForVoicePresentation(t, svc, runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_ARTIFACT_AVAILABLE)
-	ready := waitForVoicePresentation(t, svc, runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_READY)
-	terminal := waitForVoicePresentation(t, svc, runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_TERMINAL)
+	artifact := waitForVoicePresentation(t, svc, agentPresentationEventFamilyVoiceArtifactAvailable)
+	ready := waitForVoicePresentation(t, svc, agentPresentationEventFamilyVoiceTimingReady)
+	terminal := waitForVoicePresentation(t, svc, agentPresentationEventFamilyVoiceTimingTerminal)
 	acceptedPayload := publicChatPayloadMap(t, accepted)
 	turnID := strings.TrimSpace(acceptedPayload["turn_id"].(string))
 	streamID := strings.TrimSpace(acceptedPayload["stream_id"].(string))
 	committedPayload := publicChatPayloadMap(t, committed)
 	messageID := strings.TrimSpace(committedPayload["message_id"].(string))
 	requirePublicChatTimelineEnvelope(t, committedPayload, turnID, streamID, publicChatTimelineChannelText)
-	for _, detail := range []*runtimev1.AgentPresentationEventDetail{artifact, ready, terminal} {
+	for _, detail := range []*agentPresentationEventDetail{artifact, ready, terminal} {
 		if detail.GetTurnId() != turnID || detail.GetStreamId() != streamID || detail.GetMessageId() != messageID || detail.GetConversationAnchorId() != anchorID || detail.GetAudioArtifactId() != expectedAudioArtifactID || detail.GetAudioMimeType() != "audio/wav" {
 			t.Fatalf("voice presentation lost correlation or audio identity: %v", detail)
 		}
 	}
-	if ready.GetVoiceTimingPhase() != runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_ACTIVE || terminal.GetVoiceTimingPhase() != runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_COMPLETED || terminal.GetTerminalReason() != "final_artifact_completed" {
+	if ready.GetVoiceTimingPhase() != agentVoiceTimingPhaseActive || terminal.GetVoiceTimingPhase() != agentVoiceTimingPhaseCompleted || terminal.GetTerminalReason() != "final_artifact_completed" {
 		t.Fatalf("invalid voice lifecycle: ready=%v terminal=%v", ready, terminal)
 	}
 	for _, messageType := range capture.messageTypes() {
@@ -302,13 +302,13 @@ func TestPublicChatCommittedTurnEmitsTypedVoiceFailureWithoutRollingBackText(t *
 	}
 
 	committed := capture.waitForMessageType(t, publicChatTurnMessageCommittedType)
-	terminal := waitForVoicePresentation(t, svc, runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_TERMINAL)
+	terminal := waitForVoicePresentation(t, svc, agentPresentationEventFamilyVoiceTimingTerminal)
 	_ = capture.waitForMessageType(t, publicChatTurnCompletedType)
 	committedDetail := publicChatPayloadMap(t, committed)["detail"].(map[string]any)
 	if got := strings.TrimSpace(committedDetail["text"].(string)); got != "Text remains committed after voice failure." {
 		t.Fatalf("committed text = %q", got)
 	}
-	if terminal.GetVoiceTimingPhase() != runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_FAILED || terminal.GetTerminalReason() != "AI_LOCAL_EXECUTION_LOAD_FAILED" || terminal.GetAudioArtifactId() != "" {
+	if terminal.GetVoiceTimingPhase() != agentVoiceTimingPhaseFailed || terminal.GetTerminalReason() != "AI_LOCAL_EXECUTION_LOAD_FAILED" || terminal.GetAudioArtifactId() != "" {
 		t.Fatalf("failure presentation lost its reason or invented audio: %v", terminal)
 	}
 	requireNoReadyVoicePresentation(t, svc)

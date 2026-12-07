@@ -192,19 +192,19 @@ func (r agentAdminRuntime) terminateOwned(ctx context.Context, identity localAge
 
 	// Cancel background preparation and in-flight chat/follow-up execution before the
 	// projection row is removed so deletion does not strand live runtime work.
-	liveEvents := []*runtimev1.AgentEvent{
-		r.svc.newEventForIdentity(identity, runtimev1.AgentEventType_AGENT_EVENT_TYPE_LIFECYCLE, &runtimev1.AgentEvent_Lifecycle{
-			Lifecycle: &runtimev1.AgentLifecycleEventDetail{
+	liveEvents := []*agentEvent{
+		r.svc.newEventForIdentity(identity, agentEventTypeLifecycle, &agentEventLifecycle{
+			Lifecycle: &agentLifecycleEventDetail{
 				PreviousStatus: previousStatus,
 				CurrentStatus:  runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_TERMINATED,
 			},
 		}),
 	}
 	liveEvents = append(liveEvents, optionalEvents(r.svc.applyExecutionStateTransition(entry, runtimev1.AgentExecutionState_AGENT_EXECUTION_STATE_SUSPENDED, stateEventOrigin{}, now))...)
-	previousEvents := append([]*runtimev1.AgentEvent(nil), r.svc.events...)
+	previousEvents := append([]*agentEvent(nil), r.svc.events...)
 	previousSequence := r.svc.sequence
 	delete(r.svc.agents, localAgentRef)
-	retainedEvents := make([]*runtimev1.AgentEvent, 0, len(previousEvents))
+	retainedEvents := make([]*agentEvent, 0, len(previousEvents))
 	for _, event := range previousEvents {
 		if event.GetLocalAgentRef() != localAgentRef {
 			retainedEvents = append(retainedEvents, event)
@@ -397,7 +397,7 @@ func (r agentAdminRuntime) updateState(req *runtimev1.UpdateAgentStateRequest) (
 		return nil, err
 	}
 	var response *runtimev1.UpdateAgentStateResponse
-	err = r.svc.mutateAgent(identity.LocalAgentRef, func(entry *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	err = r.svc.mutateAgent(identity.LocalAgentRef, func(entry *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		if err := validateLocalAgentRecordIdentity(entry.Agent, identity); err != nil {
 			return nil, nil, err
 		}
@@ -437,7 +437,7 @@ func (r agentAdminRuntime) updateState(req *runtimev1.UpdateAgentStateRequest) (
 		now := time.Now().UTC()
 		nextState.UpdatedAt = timestamppb.New(now)
 		entry.State = nextState
-		events := make([]*runtimev1.AgentEvent, 0, 1)
+		events := make([]*agentEvent, 0, 1)
 		newStatusText := strings.TrimSpace(nextState.GetStatusText())
 		if newStatusText != previousStatusText {
 			events = append(events, r.svc.stateStatusTextChangedEvent(

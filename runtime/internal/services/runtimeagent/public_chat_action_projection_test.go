@@ -215,7 +215,7 @@ func emitPublicChatImageActionStream(traceID string, rawAPML string) func(contex
 func TestPublicChatImageActionSubmitRequestUsesAdmittedArtifactOwner(t *testing.T) {
 	t.Parallel()
 	targetRef := &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
-		ConnectorID: "connector-image", RemoteModelCatalogID: "remote-catalog-image",
+		ConnectorID:     "connector-image",
 		ProviderModelID: "gpt-image-1.5", Provider: "openai",
 	}}
 
@@ -225,8 +225,8 @@ func TestPublicChatImageActionSubmitRequestUsesAdmittedArtifactOwner(t *testing.
 		ConnectorID: "connector-image",
 		TargetRef:   targetRef,
 	}, map[string]any{
-		"size":           "1024x1024",
-		"responseFormat": "b64_json",
+		"size":         "1024x1024",
+		"outputFormat": "png",
 	}, "studio portrait of the current local agent", "runtime-agent-image-action:test", "desktop.app", "user-1")
 
 	head := req.GetHead()
@@ -242,7 +242,7 @@ func TestPublicChatImageActionUsesCommittedAIConfigSelectedParams(t *testing.T) 
 	t.Parallel()
 	selectedParams, err := structpb.NewStruct(map[string]any{
 		"size":              "768x768",
-		"responseFormat":    "base64",
+		"outputFormat":      "png",
 		"seed":              "42",
 		"timeoutMs":         "1200000",
 		"steps":             "7",
@@ -313,7 +313,7 @@ func TestPublicChatImageActionUsesCommittedAIConfigSelectedParams(t *testing.T) 
 		t.Fatal("image Job must not inherit a fabricated business deadline")
 	}
 	spec := req.GetSpec().GetImageGenerate()
-	if spec.GetSize() != "768x768" || spec.GetResponseFormat() != "b64_json" || spec.GetSeed() != 42 {
+	if spec.GetSize() != "768x768" || spec.GetOutputFormat() != "png" || spec.GetSeed() != 42 {
 		t.Fatalf("image spec did not use committed selected params: %+v", spec)
 	}
 	if len(req.GetExtensions()) != 1 {
@@ -429,10 +429,9 @@ func TestPublicChatImageActionHasNoBusinessDeadlineOnEitherRoute(t *testing.T) {
 				RoutePolicy: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
 				ConnectorID: "connector-image",
 				TargetRef: &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
-					ConnectorID:          "connector-image",
-					RemoteModelCatalogID: "remote-catalog-image",
-					ProviderModelID:      "gpt-image-1.5",
-					Provider:             "openai",
+					ConnectorID:     "connector-image",
+					ProviderModelID: "gpt-image-1.5",
+					Provider:        "openai",
 				}},
 			},
 		},

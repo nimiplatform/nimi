@@ -272,10 +272,6 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		"/nimi.runtime.v1.RuntimeConnectorService/UpdateConnector":           true,
 		"/nimi.runtime.v1.RuntimeConnectorService/DeleteConnector":           true,
 		"/nimi.runtime.v1.RuntimeConnectorService/TestConnector":             true,
-		"/nimi.runtime.v1.RuntimeConnectorService/UpsertModelCatalogProvider": true,
-		"/nimi.runtime.v1.RuntimeConnectorService/DeleteModelCatalogProvider": true,
-		"/nimi.runtime.v1.RuntimeConnectorService/UpsertCatalogModelOverlay": true,
-		"/nimi.runtime.v1.RuntimeConnectorService/DeleteCatalogModelOverlay": true,
 
 		// RuntimeDevelopmentService
 		"/nimi.runtime.v1.RuntimeDevelopmentService/SetDeveloperMode":                 true,
@@ -491,25 +487,51 @@ func TestLightweightReadAllowlistInvariantsAndFailClosedClassification(t *testin
 		}
 	}
 
-	// Private conversation snapshot and stream subscription RPCs return private
-	// message content and MUST write a durable audit row even on success.
+	// Private conversation snapshot, message/tool-arg/content, artifact/asset, and
+	// private message stream subscription RPCs return private user/model content
+	// and MUST write a durable audit row even on success.
 	privateConversationUnary := []string{
+		"/nimi.runtime.v1.RuntimeAiService/GetLocalAppScenarioJob",
+		"/nimi.runtime.v1.RuntimeAiService/GetScenarioJob",
+		"/nimi.runtime.v1.RuntimeAiService/GetScenarioArtifacts",
 		"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppConversationSnapshot",
 		"/nimi.runtime.v1.RuntimeAgentService/GetPublicChatSessionSnapshot",
+		"/nimi.runtime.v1.RuntimeAgentService/ListAgentConversationSummaries",
+		"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentWork",
+		"/nimi.runtime.v1.RuntimeAgentService/ListLocalAppAgentWorkToolCalls",
+		"/nimi.runtime.v1.RuntimeAgentService/GetAgentPresentationAsset",
 		"/nimi.runtime.v1.AgentSessionService/GetSession",
+		"/nimi.runtime.v1.RuntimeIntegrationService/GetIntegrationCall",
+		"/nimi.runtime.v1.RuntimeRealmRealtimeService/ListRealmChats",
 	}
 	for _, method := range privateConversationUnary {
 		if !requiresDurableAudit(method, true, ordinaryAuditUnaryReads) {
-			t.Errorf("private conversation unary read %q must write durable audit on success", method)
+			t.Errorf("private content/message unary read %q must write durable audit on success", method)
 		}
 	}
 	privateConversationStreams := []string{
 		"/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppConversationEvents",
+		"/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppAgentWorkEvents",
+		"/nimi.runtime.v1.RuntimeAgentService/SubscribeLocalAppAgentRealtimeEvents",
 		"/nimi.runtime.v1.AgentSessionService/SubscribeBrainSessionEvents",
+		"/nimi.runtime.v1.AgentSessionService/SubscribeBodyOutbox",
+		"/nimi.runtime.v1.RuntimeAppService/SubscribeAppMessages",
+		"/nimi.runtime.v1.RuntimeRealmRealtimeService/SubscribeRealmRealtimeEvents",
 	}
 	for _, method := range privateConversationStreams {
 		if !requiresDurableAudit(method, true, ordinaryAuditStreamReads) {
-			t.Errorf("private conversation stream %q must write durable audit on success", method)
+			t.Errorf("private content/message stream %q must write durable audit on success", method)
+		}
+	}
+	// Plain status polls stay zero-write on success.
+	for _, statusPoll := range []string{
+		"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentWorkStatus",
+		"/nimi.runtime.v1.RuntimeAgentService/GetLocalAppAgentRealtimeStatus",
+		"/nimi.runtime.v1.RuntimeAgentService/GetConversationAnchorSnapshot",
+		"/nimi.runtime.v1.RuntimeAuditService/GetRuntimeHealth",
+	} {
+		if requiresDurableAudit(statusPoll, true, ordinaryAuditUnaryReads) {
+			t.Errorf("plain status poll %q must stay zero-write on success", statusPoll)
 		}
 	}
 }
@@ -659,7 +681,7 @@ func TestStreamAuditInterceptorLightweightReadSkipsSQLiteAndAuditsFailures(t *te
 		"/grpc.health.v1.Health/Watch",
 		"/nimi.runtime.v1.RuntimeAuditService/SubscribeRuntimeHealthEvents",
 		"/nimi.runtime.v1.RuntimeLocalService/WatchLocalTransfers",
-		"/nimi.runtime.v1.AgentSessionService/SubscribeBodyOutbox",
+		"/nimi.runtime.v1.AgentSessionService/WatchSessionOverview",
 		"/nimi.runtime.v1.RuntimeAuditService/SubscribeDesktopAIActivity",
 	} {
 		err := interceptor(nil, &recordingServerStream{ctx: ctx}, &grpc.StreamServerInfo{

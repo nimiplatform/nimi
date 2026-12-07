@@ -26,15 +26,13 @@ test('platform resources copy the exact Desktop and Avatar formal release manife
       writeFileSync(path.join(releaseRoot, 'nimi.app.yaml'), `app_id: nimi.${releaseDirectory}\n`, 'utf8');
     }
     writeFileSync(path.join(resources, 'runtime-build-record.json'), '{}\n', 'utf8');
-    writeFileSync(path.join(resources, 'repair-local-agent-chat.exe'), 'fixture', 'utf8');
     const destination = path.join(tempRoot, 'candidate');
     const escapedInstallerPath = installerPath.replaceAll("'", "''");
     const escapedDestination = destination.replaceAll("'", "''");
     const command = [
       `. '${escapedInstallerPath}'`,
       `function Assert-FileSha256 { param([string] $Path, [string] $Expected); if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw ('missing ' + $Path) } }`,
-      `function Assert-LocalAgentChatRepairHelper { }`,
-      `Copy-PlatformResources -DestinationRoot '${escapedDestination}' -ExpectedSignerCertificateSha256 ('aa' * 32)`,
+      `Copy-PlatformResources -DestinationRoot '${escapedDestination}'`,
       `$formalRoot = Join-Path (Join-Path '${escapedDestination}' 'resources') 'nimi-apps'`,
       `[ordered]@{ desktop = (Get-Content -LiteralPath (Join-Path (Join-Path $formalRoot 'desktop') 'nimi.app.yaml') -Raw).Trim(); avatar = (Get-Content -LiteralPath (Join-Path (Join-Path $formalRoot 'avatar') 'nimi.app.yaml') -Raw).Trim(); files = @((Get-ChildItem -LiteralPath $formalRoot -Recurse -File).FullName).Count } | ConvertTo-Json -Compress`,
     ].join('; ');
@@ -67,14 +65,12 @@ test('platform resources fail closed when one formal release manifest is missing
     mkdirSync(path.join(resources, 'nimi-apps', 'desktop'), { recursive: true });
     writeFileSync(path.join(resources, 'nimi-apps', 'desktop', 'nimi.app.yaml'), 'app_id: nimi.desktop\n', 'utf8');
     writeFileSync(path.join(resources, 'runtime-build-record.json'), '{}\n', 'utf8');
-    writeFileSync(path.join(resources, 'repair-local-agent-chat.exe'), 'fixture', 'utf8');
     const escapedInstallerPath = installerPath.replaceAll("'", "''");
     const escapedDestination = path.join(tempRoot, 'candidate').replaceAll("'", "''");
     const command = [
       `. '${escapedInstallerPath}'`,
       `function Assert-FileSha256 { param([string] $Path, [string] $Expected); if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw ('missing ' + $Path) } }`,
-      `function Assert-LocalAgentChatRepairHelper { }`,
-      `try { Copy-PlatformResources -DestinationRoot '${escapedDestination}' -ExpectedSignerCertificateSha256 ('aa' * 32); throw 'expected missing manifest failure' } catch { $_.Exception.Message }`,
+      `try { Copy-PlatformResources -DestinationRoot '${escapedDestination}'; throw 'expected missing manifest failure' } catch { $_.Exception.Message }`,
     ].join('; ');
     const result = spawnSync(resolveWindowsPowerShell7(), [
       '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command,
@@ -205,117 +201,19 @@ test('existing installation state fails closed when takeown fails', {
   }
 });
 
-test('offline repair invokes only the fixed installed helper once in idempotent apply mode', {
-  skip: process.platform !== 'win32',
-}, () => {
-  const tempRoot = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'nimi-runtime-offline-repair-test-')));
-  const databasePath = path.join(tempRoot, 'memory.db');
-  const backupPath = `${databasePath}.pre-local-agent-chat-repair-20260731T020845.9306546Z-0123456789abcdef0123456789abcdef.sqlite`;
-  writeFileSync(databasePath, 'database', 'utf8');
-  try {
-    const installerPath = fileURLToPath(new URL('./install-windows-runtime-service.ps1', import.meta.url));
-    const escapedInstallerPath = installerPath.replaceAll("'", "''");
-    const escapedTempRoot = tempRoot.replaceAll("'", "''");
-    const escapedDatabasePath = databasePath.replaceAll("'", "''");
-    const escapedBackupPath = backupPath.replaceAll("'", "''");
-    const installedHelper = path.join(tempRoot, 'installed', 'resources', 'repair-local-agent-chat.exe');
-    const escapedInstalledHelper = installedHelper.replaceAll("'", "''");
-    const command = [
-      `. '${escapedInstallerPath}'`,
-      `$RuntimeStateRoot = '${escapedTempRoot}'`,
-      `$RuntimeDatabase = '${escapedDatabasePath}'`,
-      `$InstalledLocalAgentChatRepairHelper = '${escapedInstalledHelper}'`,
-      `$calls = [System.Collections.Generic.List[string]]::new()`,
-      `function Assert-LocalAgentChatRepairHelper { param([string] $Path, [string] $ExpectedSignerCertificateSha256); if ($Path -ne $InstalledLocalAgentChatRepairHelper) { throw 'unexpected helper path' } }`,
-      `function Invoke-NativeCommand { param([string] $FilePath, [string[]] $Arguments); $calls.Add($FilePath + ' ' + ($Arguments -join ' ')); [pscustomobject]@{ ExitCode = 0; StdOut = '{"schemaVersion":1,"status":"no-change","duplicateGroups":0,"reactivatedAnchors":0,"rewrittenAnchorRefs":0,"rewrittenTargetRefs":0,"removedLegacyIdentityFields":0,"originalVersion":176,"repairedVersion":176,"rewrittenFollowUpRefs":0,"rewrittenAvatarRefs":0}'; StdErr = '' } }`,
-      `$repair = Invoke-LocalAgentChatOfflineRepair -ExpectedSignerCertificateSha256 ('aa' * 32) -BackupPath '${escapedBackupPath}'`,
-      `[ordered]@{ repair = $repair; calls = $calls } | ConvertTo-Json -Depth 4 -Compress`,
-    ].join('; ');
-    const result = spawnSync(resolveWindowsPowerShell7(), [
-      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command,
-    ], { encoding: 'utf8', windowsHide: true });
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.deepEqual(JSON.parse(result.stdout.trim()), {
-      repair: {
-        status: 'no-change',
-        skipReason: null,
-        duplicateGroups: 0,
-        reactivatedAnchors: 0,
-        rewrittenAnchorRefs: 0,
-        rewrittenTargetRefs: 0,
-        removedLegacyIdentityFields: 0,
-        originalVersion: 176,
-        repairedVersion: 176,
-        backupPath: null,
-      },
-      calls: [
-        `${installedHelper} --db ${databasePath} --backup ${backupPath} --confirm-runtime-stopped --apply --installer-preinstall --json`,
-      ],
-    });
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('offline repair accepts only its verified same-directory backup for an applied result', {
-  skip: process.platform !== 'win32',
-}, () => {
-  const tempRoot = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'nimi-runtime-offline-backup-test-')));
-  const databasePath = path.join(tempRoot, 'memory.db');
-  const backupPath = `${databasePath}.pre-local-agent-chat-repair-20260731T020845.9306546Z-0123456789abcdef0123456789abcdef.sqlite`;
-  writeFileSync(databasePath, 'database', 'utf8');
-  writeFileSync(backupPath, 'backup', 'utf8');
-  try {
-    const installerPath = fileURLToPath(new URL('./install-windows-runtime-service.ps1', import.meta.url));
-    const escapedInstallerPath = installerPath.replaceAll("'", "''");
-    const escapedTempRoot = tempRoot.replaceAll("'", "''");
-    const escapedDatabasePath = databasePath.replaceAll("'", "''");
-    const escapedBackupPath = backupPath.replaceAll("'", "''");
-    const command = [
-      `. '${escapedInstallerPath}'`,
-      `$RuntimeStateRoot = '${escapedTempRoot}'`,
-      `$RuntimeDatabase = '${escapedDatabasePath}'`,
-      `$InstalledLocalAgentChatRepairHelper = 'C:\\Program Files\\Nimi\\Runtime\\versions\\fixed\\resources\\repair-local-agent-chat.exe'`,
-      `function Assert-LocalAgentChatRepairHelper { }`,
-      `function Invoke-NativeCommand { [pscustomobject]@{ ExitCode = 0; StdOut = ('{"schemaVersion":1,"status":"applied","duplicateGroups":0,"reactivatedAnchors":0,"rewrittenAnchorRefs":0,"rewrittenTargetRefs":2,"removedLegacyIdentityFields":0,"originalVersion":175,"repairedVersion":176,"rewrittenFollowUpRefs":0,"rewrittenAvatarRefs":0,"backupPath":"' + '${escapedBackupPath}'.Replace('\\', '\\\\') + '"}'); StdErr = '' } }`,
-      `Invoke-LocalAgentChatOfflineRepair -ExpectedSignerCertificateSha256 ('aa' * 32) -BackupPath '${escapedBackupPath}' | ConvertTo-Json -Compress`,
-    ].join('; ');
-    const result = spawnSync(resolveWindowsPowerShell7(), [
-      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command,
-    ], { encoding: 'utf8', windowsHide: true });
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.deepEqual(JSON.parse(result.stdout.trim()), {
-      status: 'applied',
-      skipReason: null,
-      duplicateGroups: 0,
-      reactivatedAnchors: 0,
-      rewrittenAnchorRefs: 0,
-      rewrittenTargetRefs: 2,
-      removedLegacyIdentityFields: 0,
-      originalVersion: 175,
-      repairedVersion: 176,
-      backupPath,
-    });
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('offline repair custody restoration covers only fixed database paths and its verified backup', {
+test('deployment state custody restoration covers installation state and runtime state directory', {
   skip: process.platform !== 'win32',
 }, () => {
   const installerPath = fileURLToPath(new URL('./install-windows-runtime-service.ps1', import.meta.url));
   const escapedInstallerPath = installerPath.replaceAll("'", "''");
   const command = [
     `. '${escapedInstallerPath}'`,
-    `$RuntimeDatabase = 'C:\\protected\\runtime\\memory.db'`,
     `$RuntimeInstallationState = 'C:\\protected\\runtime\\installation.json'`,
     `$RuntimeStateRoot = 'C:\\protected\\runtime'`,
     `$calls = [System.Collections.Generic.List[string]]::new()`,
-    `function Set-ServiceOnlyFileAcl { param([string] $Path); $calls.Add('file ' + $Path); return $true }`,
     `function Set-RuntimeInstallationStateAcl { $calls.Add('installation ' + $RuntimeInstallationState) }`,
     `function Set-RuntimeStateRootAcl { $calls.Add('directory ' + $RuntimeStateRoot); return $true }`,
-    `Set-RuntimeRepairStateAcl -BackupPath 'C:\\protected\\runtime\\memory.db.pre-local-agent-chat-repair-fixed.sqlite'`,
+    `Set-RuntimeDeploymentStateAcl`,
     `$calls | ConvertTo-Json -Compress`,
   ].join('; ');
   const result = spawnSync(resolveWindowsPowerShell7(), [
@@ -323,11 +221,6 @@ test('offline repair custody restoration covers only fixed database paths and it
   ], { encoding: 'utf8', windowsHide: true });
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.deepEqual(JSON.parse(result.stdout.trim()), [
-    'file C:\\protected\\runtime\\memory.db',
-    'file C:\\protected\\runtime\\memory.db-wal',
-    'file C:\\protected\\runtime\\memory.db-shm',
-    'file C:\\protected\\runtime\\memory.db-journal',
-    'file C:\\protected\\runtime\\memory.db.pre-local-agent-chat-repair-fixed.sqlite',
     'installation C:\\protected\\runtime\\installation.json',
     'directory C:\\protected\\runtime',
   ]);
@@ -341,9 +234,9 @@ test('installer stops the service before opening protected Runtime state custody
   const grant = installService.indexOf('Grant-InstallerStateAccess');
   assert.ok(stop >= 0 && grant > stop, 'Install-Service must stop the service before temporary ACL access');
   assert.equal(
-    installService.match(/Set-RuntimeRepairStateAcl -BackupPath \$plannedRepairBackupPath/gu)?.length,
+    installService.match(/Set-RuntimeDeploymentStateAcl/gu)?.length,
     2,
-    'success and rollback must both restore the installer-planned backup path',
+    'success and rollback must both restore protected Runtime deployment state custody',
   );
 });
 
@@ -637,56 +530,4 @@ test('uninstall is an explicit CLI mode with structured failure output', () => {
     source,
     /\[ordered\]@\{ status = 'failed'; mode = \$Mode; error = \$_\.Exception\.Message \} \| ConvertTo-Json -Compress/u,
   );
-});
-
-// Exact preinstall output of runtime/tools/repair-local-agent-chat for current
-// v2 conversation rows (pinned by its Go CLI test).
-const CURRENT_ROW_STORAGE_REPAIR = '{"schemaVersion":1,"status":"not-applicable","skipReason":"conversation_row_storage","duplicateGroups":0,"reactivatedAnchors":0,"originalVersion":0,"repairedVersion":0,"rewrittenAnchorRefs":0,"rewrittenTargetRefs":0,"removedLegacyIdentityFields":0,"rewrittenFollowUpRefs":0,"rewrittenAvatarRefs":0}';
-
-function invokeOfflineRepairWithOutput(stdout) {
-  const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'nimi-runtime-offline-repair-test-'));
-  try {
-    const installerPath = fileURLToPath(new URL('./install-windows-runtime-service.ps1', import.meta.url));
-    const escapedInstallerPath = installerPath.replaceAll("'", "''");
-    const database = path.join(tempRoot, 'memory.db').replaceAll("'", "''");
-    const output = stdout.replaceAll("'", "''");
-    const command = [
-      `. '${escapedInstallerPath}'`,
-      `$RuntimeDatabase = '${database}'`,
-      `$InstalledLocalAgentChatRepairHelper = 'repair-local-agent-chat.exe'`,
-      `function Resolve-LocalAgentChatRepairBackupPath { param([string] $Path); return $Path }`,
-      `function Assert-LocalAgentChatRepairHelper { }`,
-      `function Invoke-NativeCommand { param([string] $FilePath, [string[]] $Arguments); [pscustomobject]@{ ExitCode = 0; StdOut = '${output}'; StdErr = '' } }`,
-      `try { Invoke-LocalAgentChatOfflineRepair -ExpectedSignerCertificateSha256 ('aa' * 32) -BackupPath ('${database}' + '.pre-local-agent-chat-repair-planned.sqlite') | ConvertTo-Json -Compress } catch { 'REJECTED: ' + $_.Exception.Message }`,
-    ].join('; ');
-    return spawnSync(resolveWindowsPowerShell7(), [
-      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command,
-    ], { encoding: 'utf8', windowsHide: true });
-  } finally {
-    rmSync(tempRoot, { recursive: true, force: true });
-  }
-}
-
-test('offline repair accepts the current v2 conversation row storage result without a backup', {
-  skip: process.platform !== 'win32',
-}, () => {
-  const result = invokeOfflineRepairWithOutput(CURRENT_ROW_STORAGE_REPAIR);
-  assert.equal(result.status, 0, result.stderr || result.stdout);
-  const repair = JSON.parse(result.stdout.trim());
-  assert.equal(repair.status, 'not-applicable');
-  assert.equal(repair.skipReason, 'conversation_row_storage');
-  assert.equal(repair.backupPath ?? null, null);
-});
-
-test('offline repair still rejects an unknown not-applicable reason or a changed current result', {
-  skip: process.platform !== 'win32',
-}, () => {
-  for (const output of [
-    CURRENT_ROW_STORAGE_REPAIR.replace('conversation_row_storage', 'unknown_layout'),
-    CURRENT_ROW_STORAGE_REPAIR.replace('"duplicateGroups":0', '"duplicateGroups":1'),
-  ]) {
-    const result = invokeOfflineRepairWithOutput(output);
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.match(result.stdout, /^REJECTED: LocalAgent chat offline repair reported an invalid not-applicable result\./mu);
-  }
 });

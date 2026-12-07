@@ -864,7 +864,6 @@ func (d *Daemon) startSupervisedEngines(ctx context.Context) {
 		PrivateState: filepath.Dir(d.cfg.LocalStatePath),
 		Environments: strings.TrimSpace(d.cfg.ManagedRoots.Environments),
 		Dependencies: strings.TrimSpace(d.cfg.ManagedRoots.Dependencies),
-		RegistryPath: d.cfg.EngineRegistryPath,
 	}
 	// The llama flag requests only private manager setup used later by
 	// ExecutionHost; it never materializes a package, bootstraps a model, or

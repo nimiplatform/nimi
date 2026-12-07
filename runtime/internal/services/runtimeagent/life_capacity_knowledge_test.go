@@ -21,7 +21,7 @@ func TestCapacityPrunedCorrectionDoesNotCloseUnknownPast(t *testing.T) {
 		t.Fatalf("seed: %+v %v", before, err)
 	}
 	from := time.Now().UTC().Add(-time.Hour)
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		e.Agent.Autonomy.Config.MaxBackgroundOutputTokens = 73

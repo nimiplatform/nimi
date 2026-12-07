@@ -18,10 +18,10 @@ type preparedRealmSourceMaterializationProductV3 struct {
 	localAgentRef    string
 	previousEntry    *agentEntry
 	hadEntry         bool
-	previousEvents   []*runtimev1.AgentEvent
+	previousEvents   []*agentEvent
 	previousSequence uint64
 	persisted        persistedRuntimeAgentState
-	committedEvents  []*runtimev1.AgentEvent
+	committedEvents  []*agentEvent
 	snapshot         localAgentSourceSnapshotV2
 	encodedSnapshot  []byte
 	provenanceKey    string

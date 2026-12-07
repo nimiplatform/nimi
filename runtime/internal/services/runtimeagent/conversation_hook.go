@@ -4,12 +4,11 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	grpcerr "github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/protobuf/proto"
 	"strings"
 )
 
 // validateHookIntent enforces the narrow follow-up admission matrix.
-func validateHookIntent(intent *runtimev1.HookIntent) error {
+func validateHookIntent(intent *hookIntent) error {
 	if intent == nil {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
@@ -19,7 +18,7 @@ func validateHookIntent(intent *runtimev1.HookIntent) error {
 	// agent_id must be present once admitted; proposers (model-side) may emit
 	// the field empty and runtime fills it at admission. This validator is
 	// called both for proposal and admission paths; the caller sets agent_id.
-	if intent.GetEffect() != runtimev1.HookEffect_HOOK_EFFECT_FOLLOW_UP_TURN {
+	if intent.GetEffect() != hookEffectFollowUpTurn {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
 	detail := intent.GetTriggerDetail()
@@ -27,7 +26,7 @@ func validateHookIntent(intent *runtimev1.HookIntent) error {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
 	switch intent.GetTriggerFamily() {
-	case runtimev1.HookTriggerFamily_HOOK_TRIGGER_FAMILY_TIME:
+	case hookTriggerFamilyTime:
 		timeDetail := detail.GetTime()
 		if timeDetail == nil || timeDetail.GetDelay() == nil {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
@@ -38,7 +37,7 @@ func validateHookIntent(intent *runtimev1.HookIntent) error {
 		if timeDetail.GetDelay().AsDuration() < 0 {
 			return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 		}
-	case runtimev1.HookTriggerFamily_HOOK_TRIGGER_FAMILY_EVENT:
+	case hookTriggerFamilyEvent:
 		hasUserIdle := detail.GetEventUserIdle() != nil
 		hasChatEnded := detail.GetEventChatEnded() != nil
 		if !hasUserIdle && !hasChatEnded {
@@ -61,11 +60,4 @@ func validateHookIntent(intent *runtimev1.HookIntent) error {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_PROTOCOL_ENVELOPE_INVALID)
 	}
 	return nil
-}
-
-func cloneHookIntent(input *runtimev1.HookIntent) *runtimev1.HookIntent {
-	if input == nil {
-		return nil
-	}
-	return proto.Clone(input).(*runtimev1.HookIntent)
 }

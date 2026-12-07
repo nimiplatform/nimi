@@ -630,4 +630,45 @@ func TestBackgroundLoopEnqueueFailureTriggersTerminatedReconcileAndFarAlarmDoesN
 			t.Fatalf("far-future alarm polled every interval: sweeps=%d want=%d", got, afterCreateSweeps)
 		}
 	})
+
+	t.Run("future_alarm_wait_is_capped_for_os_sleep_drift_while_idle_stays_zero_polling", func(t *testing.T) {
+		fixedNow := time.Now().UTC().Truncate(time.Second)
+		svc := newStage2Service(t, Options{Now: func() time.Time { return fixedNow }})
+
+		// Zero active alarms / zero pending recovery -> zero polling.
+		if waitDur, useTimer := svc.computeBackgroundWait(context.Background(), 15*time.Second, 0, nil); useTimer || waitDur != 0 {
+			t.Fatalf("idle computeBackgroundWait = (%v, %v), want (0, false)", waitDur, useTimer)
+		}
+
+		// Active alarm 6 hours in the future -> capped at maxAlarmSleepWait (15m).
+		createCtx := testCallerCtx("nimi.desktop", "subj-home", DomainAgentTriggerDelegate, localappop.OperationAgentTriggerAlarmCreate)
+		if _, err := svc.CreateAlarm(createCtx, &runtimev1.CreateAlarmRequest{
+			AgentHandle:   "agent-sleep-drift",
+			AlarmKind:     runtimev1.AlarmKind_ALARM_KIND_AT,
+			FireAt:        fixedNow.Add(6 * time.Hour).Format(time.RFC3339Nano),
+			TimeZone:      "UTC",
+			TemplateTitle: "Six Hours Later",
+		}); err != nil {
+			t.Fatalf("CreateAlarm 6h: %v", err)
+		}
+		waitDur, useTimer := svc.computeBackgroundWait(context.Background(), 15*time.Second, 0, nil)
+		if !useTimer || waitDur != maxAlarmSleepWait {
+			t.Fatalf("6h alarm computeBackgroundWait = (%v, %v), want (%v, true)", waitDur, useTimer, maxAlarmSleepWait)
+		}
+
+		// Nearer alarm (5m away) -> exact uncapped duration.
+		if _, err := svc.CreateAlarm(createCtx, &runtimev1.CreateAlarmRequest{
+			AgentHandle:   "agent-sleep-drift",
+			AlarmKind:     runtimev1.AlarmKind_ALARM_KIND_AT,
+			FireAt:        fixedNow.Add(5 * time.Minute).Format(time.RFC3339Nano),
+			TimeZone:      "UTC",
+			TemplateTitle: "Five Minutes Later",
+		}); err != nil {
+			t.Fatalf("CreateAlarm 5m: %v", err)
+		}
+		waitDur, useTimer = svc.computeBackgroundWait(context.Background(), 15*time.Second, 0, nil)
+		if !useTimer || waitDur != 5*time.Minute {
+			t.Fatalf("5m alarm computeBackgroundWait = (%v, %v), want (5m, true)", waitDur, useTimer)
+		}
+	})
 }

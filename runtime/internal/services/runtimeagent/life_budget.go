@@ -25,7 +25,7 @@ func (s *Service) admitProactiveCall(ctx context.Context, turn publicChatTurnSta
 	if err != nil {
 		return err
 	}
-	return s.mutateAgent(turn.AgentID, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	return s.mutateAgent(turn.AgentID, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, nil, err
 		}
@@ -66,7 +66,7 @@ func lifeCallEstimate(compiled *agentTurnContextCompilation) (uint64, error) {
 }
 
 func (s *Service) admitLifeCall(input *lifeFrameExecutionInput, estimate uint64) error {
-	return s.mutateAgent(input.Entry.Agent.GetLocalAgentRef(), func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	return s.mutateAgent(input.Entry.Agent.GetLocalAgentRef(), func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		now := time.Now().UTC()
 		advanceAutonomyWindow(e, now)
 		if err := backgroundAllowance(e, estimate, 0); err != nil {

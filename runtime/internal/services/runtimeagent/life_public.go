@@ -398,7 +398,7 @@ func (s *Service) executePublicLifeChoice(work *agentBackgroundExecution, entry 
 
 func (s *Service) deferPublicLifeAttempt(work *agentBackgroundExecution, attempt *agentEntry, input lifePublicInput, cause error) {
 	now := time.Now().UTC()
-	err := s.mutateAgent(attempt.Agent.GetLocalAgentRef(), func(entry *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	err := s.mutateAgent(attempt.Agent.GetLocalAgentRef(), func(entry *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		if work.ctx.Err() == nil && lifeEnabled(entry) && proto.Equal(entry.Agent.GetCreatedAt(), attempt.Agent.GetCreatedAt()) {
 			entry.Life.LastLifeAttempt = maxTime(entry.Life.LastLifeAttempt, now)
 			if input.responseRef == "" {
@@ -414,7 +414,7 @@ func (s *Service) deferPublicLifeAttempt(work *agentBackgroundExecution, attempt
 
 func (s *Service) admitPublicLifeCall(work *agentBackgroundExecution, attempt *agentEntry, input lifePublicInput, estimate uint64) error {
 	ref := attempt.Agent.GetLocalAgentRef()
-	return s.mutateAgentWithPersistence(ref, func(entry *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	return s.mutateAgentWithPersistence(ref, func(entry *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		now := time.Now().UTC()
 		advanceAutonomyWindow(entry, now)
 		if err := work.ctx.Err(); err != nil {
@@ -458,7 +458,7 @@ func (s *Service) admitPublicLifeCall(work *agentBackgroundExecution, attempt *a
 			}
 			return persistSharedLifeTx(tx, accountID, *record)
 		}, nil
-	}, func(entry *agentEntry, events []*runtimev1.AgentEvent, sequence uint64, hook runtimeAgentStateTxHook) error {
+	}, func(entry *agentEntry, events []*agentEvent, sequence uint64, hook runtimeAgentStateTxHook) error {
 		return s.commitLifeAccount(work.ctx, attempt.Agent.GetOwnerUserId(), input.account, func(ctx context.Context) error {
 			return s.stateRepo.persistAgentDeltaContext(ctx, entry, events, sequence, hook)
 		})
@@ -472,7 +472,7 @@ func (s *Service) commitPublicLifeChoice(work *agentBackgroundExecution, attempt
 		s.commitSharedLifeDecision(work, attempt, input, choice, usage, executionErr, now)
 		return
 	}
-	err := s.mutateAgentWithPersistence(ref, func(entry *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	err := s.mutateAgentWithPersistence(ref, func(entry *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		now := time.Now().UTC()
 		if !proto.Equal(entry.Agent.GetCreatedAt(), attempt.Agent.GetCreatedAt()) {
 			return nil, nil, nil
@@ -532,7 +532,7 @@ func (s *Service) commitPublicLifeChoice(work *agentBackgroundExecution, attempt
 			}
 			return input.habitatRead.checkCommitTime()
 		}, nil
-	}, func(entry *agentEntry, events []*runtimev1.AgentEvent, sequence uint64, hook runtimeAgentStateTxHook) error {
+	}, func(entry *agentEntry, events []*agentEvent, sequence uint64, hook runtimeAgentStateTxHook) error {
 		if hook == nil {
 			return s.stateRepo.persistAgentDelta(entry, events, sequence, nil)
 		}
@@ -553,7 +553,7 @@ func (s *Service) recordPublicLifeUsage(attempt *agentEntry, usage int64, now ti
 		return
 	}
 	ref := attempt.Agent.GetLocalAgentRef()
-	err := s.mutateAgent(ref, func(entry *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	err := s.mutateAgent(ref, func(entry *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		if !proto.Equal(entry.Agent.GetCreatedAt(), attempt.Agent.GetCreatedAt()) {
 			return nil, nil, nil
 		}

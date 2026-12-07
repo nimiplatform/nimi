@@ -289,7 +289,7 @@ func (o runtimeAgentEmbodimentSemanticOwner) SnapshotLocalAppEmbodiment(
 
 func projectCapturedLocalAppEmbodimentSnapshot(
 	entry *agentEntry,
-	events []*runtimev1.AgentEvent,
+	events []*agentEvent,
 	sequence uint64,
 	posture *BehavioralPosture,
 	scope localAppEmbodimentScope,
@@ -381,11 +381,11 @@ func (o runtimeAgentEmbodimentSemanticOwner) SubscribeLocalAppEmbodiment(
 
 	sub := &subscriber{
 		agentID: scope.localAgentRef,
-		eventFilters: map[runtimev1.AgentEventType]struct{}{
-			runtimev1.AgentEventType_AGENT_EVENT_TYPE_STATE:        {},
-			runtimev1.AgentEventType_AGENT_EVENT_TYPE_PRESENTATION: {},
+		eventFilters: map[agentEventType]struct{}{
+			agentEventTypeState:        {},
+			agentEventTypePresentation: {},
 		},
-		ch: make(chan *runtimev1.AgentEvent, subscriberBuffer),
+		ch: make(chan *agentEvent, subscriberBuffer),
 	}
 	o.svc.mu.Lock()
 	if afterSequence > o.svc.sequence {
@@ -403,7 +403,7 @@ func (o runtimeAgentEmbodimentSemanticOwner) SubscribeLocalAppEmbodiment(
 	sub.id = o.svc.nextSubscriberID
 	o.svc.subscribers[sub.id] = sub
 	highWater := o.svc.sequence
-	backlog := make([]*runtimev1.AgentEvent, 0, len(o.svc.events))
+	backlog := make([]*agentEvent, 0, len(o.svc.events))
 	for _, event := range o.svc.events {
 		if event.GetSequence() > afterSequence && event.GetSequence() <= highWater && subscriberMatchesEvent(sub, event) {
 			backlog = append(backlog, cloneAgentEvent(event))
@@ -415,7 +415,7 @@ func (o runtimeAgentEmbodimentSemanticOwner) SubscribeLocalAppEmbodiment(
 		return err
 	}
 
-	deliver := func(raw *runtimev1.AgentEvent) error {
+	deliver := func(raw *agentEvent) error {
 		if err := revalidate(ctx); err != nil {
 			return err
 		}
@@ -480,7 +480,7 @@ func (o runtimeAgentEmbodimentSemanticOwner) retainedEventsAfterThrough(
 	scope localAppEmbodimentScope,
 	afterSequence uint64,
 	throughSequence uint64,
-) ([]*runtimev1.AgentEvent, error) {
+) ([]*agentEvent, error) {
 	if o.svc == nil || throughSequence <= afterSequence {
 		return nil, nil
 	}
@@ -495,15 +495,15 @@ func (o runtimeAgentEmbodimentSemanticOwner) retainedEventsAfterThrough(
 			return nil, errLocalAppEmbodimentCursorExpired
 		}
 	}
-	events := make([]*runtimev1.AgentEvent, 0)
+	events := make([]*agentEvent, 0)
 	for _, event := range o.svc.events {
 		if event.GetSequence() <= afterSequence || event.GetSequence() > throughSequence ||
 			event.GetAgentId() != scope.localAgentRef {
 			continue
 		}
 		switch event.GetEventType() {
-		case runtimev1.AgentEventType_AGENT_EVENT_TYPE_STATE,
-			runtimev1.AgentEventType_AGENT_EVENT_TYPE_PRESENTATION:
+		case agentEventTypeState,
+			agentEventTypePresentation:
 			events = append(events, cloneAgentEvent(event))
 		}
 	}
@@ -540,7 +540,7 @@ func (o runtimeAgentEmbodimentSemanticOwner) validateScope(ctx context.Context, 
 }
 
 func projectRuntimeAgentEmbodimentEvent(
-	raw *runtimev1.AgentEvent,
+	raw *agentEvent,
 	conversationAnchorID string,
 ) (localAppEmbodimentEvent, bool, error) {
 	if raw == nil || raw.GetSequence() == 0 || strings.TrimSpace(raw.GetAgentId()) == "" {
@@ -560,7 +560,7 @@ func projectRuntimeAgentEmbodimentEvent(
 	}
 
 	switch raw.GetEventType() {
-	case runtimev1.AgentEventType_AGENT_EVENT_TYPE_STATE:
+	case agentEventTypeState:
 		detail := raw.GetState()
 		if detail == nil {
 			return localAppEmbodimentEvent{}, false, errLocalAppEmbodimentUnavailable
@@ -570,7 +570,7 @@ func projectRuntimeAgentEmbodimentEvent(
 			return localAppEmbodimentEvent{}, false, nil
 		}
 		switch detail.GetFamily() {
-		case runtimev1.AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_EMOTION_CHANGED:
+		case agentStateEventFamilyEmotionChanged:
 			emotion, err := normalizeCurrentEmotion(detail.GetCurrentEmotion())
 			if err != nil {
 				return localAppEmbodimentEvent{}, false, err
@@ -581,7 +581,7 @@ func projectRuntimeAgentEmbodimentEvent(
 			}
 			projected.Kind = localAppEmbodimentEventEmotion
 			projected.Emotion = &localAppEmbodimentEmotion{Name: emotion, Source: source}
-		case runtimev1.AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_POSTURE_CHANGED:
+		case agentStateEventFamilyPostureChanged:
 			posture := detail.GetCurrentPosture()
 			if posture == nil {
 				return localAppEmbodimentEvent{}, false, errLocalAppEmbodimentUnavailable
@@ -595,7 +595,7 @@ func projectRuntimeAgentEmbodimentEvent(
 		default:
 			return localAppEmbodimentEvent{}, false, nil
 		}
-	case runtimev1.AgentEventType_AGENT_EVENT_TYPE_PRESENTATION:
+	case agentEventTypePresentation:
 		detail := raw.GetPresentation()
 		if detail == nil {
 			return localAppEmbodimentEvent{}, false, errLocalAppEmbodimentUnavailable
@@ -607,7 +607,7 @@ func projectRuntimeAgentEmbodimentEvent(
 			return localAppEmbodimentEvent{}, false, err
 		}
 		switch detail.GetFamily() {
-		case runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_ACTIVITY_REQUESTED:
+		case agentPresentationEventFamilyActivityRequested:
 			if err := validateActivityProjectionFields(
 				detail.GetActivityName(),
 				detail.GetActivityCategory(),
@@ -627,9 +627,9 @@ func projectRuntimeAgentEmbodimentEvent(
 				Source:    "runtime",
 				TurnRef:   strings.TrimSpace(detail.GetTurnId()),
 			}
-		case runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_READY,
-			runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_ARTIFACT_AVAILABLE,
-			runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_TERMINAL:
+		case agentPresentationEventFamilyVoiceTimingReady,
+			agentPresentationEventFamilyVoiceArtifactAvailable,
+			agentPresentationEventFamilyVoiceTimingTerminal:
 			voiceTiming, err := projectRuntimeAgentEmbodimentVoiceTiming(detail)
 			if err != nil {
 				return localAppEmbodimentEvent{}, false, err
@@ -663,7 +663,7 @@ func projectRuntimeAgentEmbodimentPosture(actionFamily, interruptMode string) (*
 }
 
 func projectRuntimeAgentEmbodimentVoiceTiming(
-	detail *runtimev1.AgentPresentationEventDetail,
+	detail *agentPresentationEventDetail,
 ) (*localAppEmbodimentVoiceTiming, error) {
 	if detail == nil || detail.GetDurationMs() < 0 || detail.GetDurationMs() > localAppEmbodimentMaxTimingMillis ||
 		detail.GetDeadlineOffsetMs() < 0 || detail.GetDeadlineOffsetMs() > localAppEmbodimentMaxTimingMillis {
@@ -678,15 +678,15 @@ func projectRuntimeAgentEmbodimentVoiceTiming(
 	}
 	phase := ""
 	switch detail.GetVoiceTimingPhase() {
-	case runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_ACTIVE:
+	case agentVoiceTimingPhaseActive:
 		phase = "active"
-	case runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_COMPLETED:
+	case agentVoiceTimingPhaseCompleted:
 		phase = "completed"
-	case runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_FAILED:
+	case agentVoiceTimingPhaseFailed:
 		phase = "failed"
-	case runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_INTERRUPTED:
+	case agentVoiceTimingPhaseInterrupted:
 		phase = "interrupted"
-	case runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_CANCELED:
+	case agentVoiceTimingPhaseCanceled:
 		phase = "canceled"
 	default:
 		return nil, fmt.Errorf("Runtime embodiment voice phase is invalid")

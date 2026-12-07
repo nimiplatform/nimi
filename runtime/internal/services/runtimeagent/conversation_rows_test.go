@@ -3,7 +3,6 @@ package runtimeagent
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"fmt"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"reflect"
@@ -119,62 +118,6 @@ func TestConversationRowsOrderPerAnchorAndFenceDeletedProjection(t *testing.T) {
 	}
 	if err := svc.backend.DB().QueryRow(`SELECT COUNT(*) FROM runtime_conversation_followup WHERE anchor_id=? AND followup_json IS NOT NULL`, a).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("late followup revived: %d %v", count, err)
-	}
-}
-
-func TestOfflineConversationConversionPreservesHistoryAndIsExplicit(t *testing.T) {
-	svc := newRuntimeAgentServiceForPublicChatTest(t)
-	id := openPublicChatTestAnchor(t, svc, "agent-alpha", "desktop.app", "user-1")
-	if err := svc.commitPublicChatTurnTranscript(id, &runtimev1.ChatMessage{Role: "user", Content: "preserve this"}, "durable reply"); err != nil {
-		t.Fatal(err)
-	}
-	svc.chatSurfaceMu.Lock()
-	snapshot, err := svc.capturePublicChatSurfaceSnapshotLocked()
-	svc.chatSurfaceMu.Unlock()
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The offline converter requires a stopped Runtime. Drain the fixture's
-	// background writers before replacing its durable layout.
-	svc.Close()
-	snapshot.StorageVersion = 0
-	raw, err := json.Marshal(snapshot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, table := range []string{"runtime_conversation_anchor", "runtime_conversation_turn", "runtime_conversation_followup"} {
-		if _, err := svc.backend.DB().Exec("DELETE FROM " + table); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := svc.backend.DB().Exec(`UPDATE runtime_local_agent_meta SET value=? WHERE key=?`, string(raw), runtimeAgentMetaPublicChatSurfaceStateKey); err != nil {
-		t.Fatal(err)
-	}
-	if err := svc.loadPublicChatSurfaceStateFromDB(); err == nil {
-		t.Fatal("startup silently read retired storage")
-	}
-	if needed, err := ConvertConversationStorage(context.Background(), svc.backend.DB(), false); err != nil || !needed {
-		t.Fatalf("inspect conversion: %v %v", needed, err)
-	}
-	var untouched string
-	if err := svc.backend.DB().QueryRow(`SELECT value FROM runtime_local_agent_meta WHERE key=?`, runtimeAgentMetaPublicChatSurfaceStateKey).Scan(&untouched); err != nil || untouched != string(raw) {
-		t.Fatal("dry run changed canonical history")
-	}
-	if changed, err := ConvertConversationStorage(context.Background(), svc.backend.DB(), true); err != nil || !changed {
-		t.Fatalf("convert: %v %v", changed, err)
-	}
-	if err := svc.loadPublicChatSurfaceStateFromDB(); err != nil {
-		t.Fatal(err)
-	}
-	reopened, _, _, _, err := svc.snapshotPublicChatAnchorForCaller("desktop.app", id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := reopened.CommittedTranscript; len(got) != 1 || got[0].InputText != "preserve this" || got[0].AssistantText != "durable reply" {
-		t.Fatalf("conversion lost transcript: %+v", got)
-	}
-	if changed, err := ConvertConversationStorage(context.Background(), svc.backend.DB(), true); err != nil || changed {
-		t.Fatalf("conversion retry: %v %v", changed, err)
 	}
 }
 

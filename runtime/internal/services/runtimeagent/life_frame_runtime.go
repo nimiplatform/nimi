@@ -84,7 +84,7 @@ func (s *Service) runLifeFrameSweep(ctx context.Context, now time.Time) error {
 		var shouldPlan, shouldContact, shouldChoosePublic, shouldRespond, delivered bool
 		var proactive *lifeProactiveIntent
 		s.cognitionMemoryOwnerLifecycleMu.Lock()
-		err := s.mutateAgent(ref, func(entry *agentEntry) (outEvents []*runtimev1.AgentEvent, outHook runtimeAgentStateTxHook, outErr error) {
+		err := s.mutateAgent(ref, func(entry *agentEntry) (outEvents []*agentEvent, outHook runtimeAgentStateTxHook, outErr error) {
 			beforeBudget := snapshotAutonomy(entry.Agent.GetAutonomy())
 			hadCurrent := entry.Life.Current != nil
 			hadInteraction := entry.Life.Interaction != nil
@@ -370,7 +370,7 @@ func (s *Service) commitLifeFramePlanning(work *agentBackgroundExecution, input 
 	if input.Context != nil {
 		habitatRead = input.Context.UtopiaRead
 	}
-	return s.mutateAgentWithPersistence(ref, func(current *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	return s.mutateAgentWithPersistence(ref, func(current *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		now := time.Now().UTC()
 		if !proto.Equal(current.Agent.GetCreatedAt(), input.Entry.Agent.GetCreatedAt()) {
 			return nil, nil, nil
@@ -613,7 +613,7 @@ func (s *Service) commitLifeFramePlanning(work *agentBackgroundExecution, input 
 			}
 			return nil
 		}, nil
-	}, func(entry *agentEntry, events []*runtimev1.AgentEvent, sequence uint64, hook runtimeAgentStateTxHook) error {
+	}, func(entry *agentEntry, events []*agentEvent, sequence uint64, hook runtimeAgentStateTxHook) error {
 		if hook == nil {
 			// Actual usage remains accountable after cancellation. This branch
 			// carries no new life or contact effects.
@@ -628,7 +628,7 @@ func (s *Service) commitLifeFramePlanning(work *agentBackgroundExecution, input 
 func (s *Service) recordLifePlanningFailure(work *agentBackgroundExecution, attempt *agentEntry, cause error, usage int64) {
 	ref, revision := attempt.Agent.GetLocalAgentRef(), attempt.Life.Revision
 	now := time.Now().UTC()
-	err := s.mutateAgent(ref, func(entry *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	err := s.mutateAgent(ref, func(entry *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		if !proto.Equal(entry.Agent.GetCreatedAt(), attempt.Agent.GetCreatedAt()) {
 			return nil, nil, nil
 		}

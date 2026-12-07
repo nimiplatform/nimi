@@ -36,13 +36,8 @@ func portableAIProfileJSON() []byte {
 			"image.generate":{
 				"route":"cloud",
 				"requiredFeatures":[],
-				"implementation":{
-					"implementationId":"cloud.image",
-					"driverId":"nimi.cloud.image",
-					"driverDialect":"v1",
-					"supportedFeatures":[]
-				},
-				"providerModelTarget":{"provider":"provider-a","providerModelId":"image-1","remoteModelCatalogId":"remote-model-catalog-image-1"}
+				"supportedFeatures":[],
+				"target":{"provider":"provider-a","modelId":"image-1","targetSource":"catalog"}
 			}
 		},
 		"provenance":{"publisher":"example"},
@@ -76,9 +71,8 @@ func TestSharedLocalAgentAIProfilePreviewDoesNotPersistAndApplyOverwrites(t *tes
 		t.Fatalf("Local profile recommendation was not projected as intent-only: %+v", local)
 	}
 	cloud := after.GetCapabilities()[0].GetCloud()
-	if cloud == nil || cloud.GetImplementation().GetImplementationId() != "cloud.image" ||
-		cloud.GetProviderModelTarget().GetFields()["providerModelId"].GetStringValue() != "image-1" ||
-		cloud.GetProviderModelTarget().GetFields()["remoteModelCatalogId"].GetStringValue() != "remote-model-catalog-image-1" {
+	if cloud == nil || cloud.GetTarget().GetProvider() != "provider-a" ||
+		cloud.GetTarget().GetModelId() != "image-1" {
 		t.Fatalf("Cloud profile recommendation = %+v", cloud)
 	}
 
@@ -243,27 +237,36 @@ func TestPortableAIProfileMatchesSDKNumberAndTrimSemantics(t *testing.T) {
 
 func TestSharedLocalAgentAIProfileRejectsSDKInvalidDocumentsFailClosed(t *testing.T) {
 	tests := map[string]string{
-		"empty":                   ``,
-		"non-object":              `[]`,
-		"unknown root field":      `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local"}},"extra":true}`,
-		"missing capabilities":    `{"profileId":"p","title":"t","capabilities":{}}`,
-		"trimmed identity":        `{"profileId":" p","title":"t","capabilities":{"text.generate":{"route":"local"}}}`,
-		"portable path":           `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"output":"/tmp/model"}}}}`,
-		"UNC path":                `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"output":"\\\\server\\share"}}}}`,
-		"token authority":         `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"token":"private"}}}}`,
-		"asset identity":          `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"assetId":"machine-private"}}}}`,
-		"unsafe integer":          `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"seed":9007199254740992}}}}`,
-		"machine identity":        `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"machineId":"machine-private"}}}}`,
-		"device identity":         `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"device_id":"device-private"}}}}`,
-		"host identity":           `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"host-id":"host-private"}}}}`,
-		"duplicate feature":       `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","requiredFeatures":["vision","vision"]}}}`,
-		"unsupported requirement": `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","requiredFeatures":["vision"],"implementation":{"implementationId":"i","driverId":"d","driverDialect":"v1","supportedFeatures":[]}}}}`,
-		"local cloud target":      `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","providerModelTarget":{}}}}`,
-		"local config no impl":    `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","driverPortableConfig":{}}}}`,
-		"cloud local config":      `{"profileId":"p","title":"t","capabilities":{"image.generate":{"route":"cloud","implementation":{"implementationId":"i","driverId":"d","driverDialect":"v1","supportedFeatures":[]},"providerModelTarget":{"provider":"p","model":"m"},"resourceOccurrences":[]}}}`,
-		"drive absolute source":   `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","implementation":{"implementationId":"i","driverId":"d","driverDialect":"v1","supportedFeatures":[]},"loadout":{"recipeId":"r","axes":[{"slotId":"model","contentId":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","expectedHash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","source":{"repo":"example/repo","revision":"main","file":"C:/private.gguf"}}],"options":{}}}}}`,
-		"empty cloud target":      `{"profileId":"p","title":"t","capabilities":{"image.generate":{"route":"cloud","implementation":{"implementationId":"i","driverId":"d","driverDialect":"v1","supportedFeatures":[]},"providerModelTarget":{}}}}`,
-		"trailing JSON":           `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local"}}}{}`,
+		"empty":                    ``,
+		"non-object":               `[]`,
+		"unknown root field":       `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local"}},"extra":true}`,
+		"missing capabilities":     `{"profileId":"p","title":"t","capabilities":{}}`,
+		"trimmed identity":         `{"profileId":" p","title":"t","capabilities":{"text.generate":{"route":"local"}}}`,
+		"portable path":            `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"output":"/tmp/model"}}}}`,
+		"UNC path":                 `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"output":"\\\\server\\share"}}}}`,
+		"token authority":          `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"token":"private"}}}}`,
+		"asset identity":           `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"assetId":"machine-private"}}}}`,
+		"unsafe integer":           `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"seed":9007199254740992}}}}`,
+		"machine identity":         `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"machineId":"machine-private"}}}}`,
+		"device identity":          `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"device_id":"device-private"}}}}`,
+		"host identity":            `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","defaults":{"host-id":"host-private"}}}}`,
+		"duplicate feature":        `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","requiredFeatures":["vision","vision"]}}}`,
+		"unsupported requirement":  `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","requiredFeatures":["vision"],"implementation":{"implementationId":"i","driverId":"d","driverDialect":"v1","supportedFeatures":[]}}}}`,
+		"local cloud target":       `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","target":{"provider":"p","modelId":"m","targetSource":"direct"}}}}`,
+		"local cloud supported":    `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","supportedFeatures":[]}}}`,
+		"local config no impl":     `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","driverPortableConfig":{}}}}`,
+		"cloud retired key":        `{"profileId":"p","title":"t","capabilities":{"image.generate":{"route":"cloud","providerModelTarget":{"provider":"p","modelId":"m","targetSource":"direct"}}}}`,
+		"cloud retired model id":   `{"profileId":"p","title":"t","capabilities":{"image.generate":{"route":"cloud","target":{"provider":"p","providerModelId":"m","targetSource":"direct"}}}}`,
+		"cloud retired catalog":    `{"profileId":"p","title":"t","capabilities":{"image.generate":{"route":"cloud","target":{"provider":"p","modelId":"m","remoteModelCatalogId":"cat-1","targetSource":"catalog"}}}}`,
+		"cloud binding id":         `{"profileId":"p","title":"t","capabilities":{"image.generate":{"route":"cloud","target":{"provider":"p","modelId":"m","providerBindingId":"bind-1","targetSource":"direct"}}}}`,
+		"cloud missing source":     `{"profileId":"p","title":"t","capabilities":{"image.generate":{"route":"cloud","target":{"provider":"p","modelId":"m"}}}}`,
+		"cloud unknown target key": `{"profileId":"p","title":"t","capabilities":{"image.generate":{"route":"cloud","target":{"provider":"p","modelId":"m","targetSource":"direct","extra":"x"}}}}`,
+		"cloud local impl":         `{"profileId":"p","title":"t","capabilities":{"image.generate":{"route":"cloud","implementation":{"implementationId":"i","driverId":"d","driverDialect":"v1","supportedFeatures":[]},"target":{"provider":"p","modelId":"m","targetSource":"direct"}}}}`,
+		"cloud local config":       `{"profileId":"p","title":"t","capabilities":{"image.generate":{"route":"cloud","target":{"provider":"p","modelId":"m","targetSource":"direct"},"resourceOccurrences":[]}}}`,
+		"cloud unsupported feat":   `{"profileId":"p","title":"t","capabilities":{"image.generate":{"route":"cloud","requiredFeatures":["input.image"],"supportedFeatures":[],"target":{"provider":"p","modelId":"m","targetSource":"direct"}}}}`,
+		"drive absolute source":    `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local","implementation":{"implementationId":"i","driverId":"d","driverDialect":"v1","supportedFeatures":[]},"loadout":{"recipeId":"r","axes":[{"slotId":"model","contentId":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","expectedHash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","source":{"repo":"example/repo","revision":"main","file":"C:/private.gguf"}}],"options":{}}}}}`,
+		"empty cloud target":       `{"profileId":"p","title":"t","capabilities":{"image.generate":{"route":"cloud","target":{}}}}`,
+		"trailing JSON":            `{"profileId":"p","title":"t","capabilities":{"text.generate":{"route":"local"}}}{}`,
 	}
 	for name, raw := range tests {
 		t.Run(name, func(t *testing.T) {

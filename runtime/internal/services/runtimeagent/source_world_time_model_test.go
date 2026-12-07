@@ -129,7 +129,7 @@ func TestLifeSweepAdvancesWithPausedOriginalWorld(t *testing.T) {
 	svc.turnSourceViews[ref] = view
 	svc.mu.Unlock()
 	start := time.Now().UTC()
-	if err := svc.mutateAgent(ref, func(entry *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(entry *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		entry.Agent.Autonomy.Enabled = true
 		entry.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		entry.Life.StartedAt, entry.Life.SettledAt = start, start

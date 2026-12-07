@@ -19,7 +19,7 @@ func TestLifePlanningFillsGapBeforeReservedFuture(t *testing.T) {
 	ai := &fakeLifeTurnAI{response: &runtimev1.ExecuteScenarioResponse{FinishReason: runtimev1.FinishReason_FINISH_REASON_STOP, Output: &runtimev1.ScenarioOutput{Output: &runtimev1.ScenarioOutput_TextGenerate{TextGenerate: &runtimev1.TextGenerateOutput{Text: `{"past":[],"future":[{"title":"Walk by the lake","kind":"routine","duration_minutes":10,"end_progress":100,"completes_activity":true}],"next_check_minutes":60}`}}}}}
 	svc.aiBridge.lifeFrameAI = ai
 	var reserved lifeFrame
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_MEDIUM
 		e.Life.StartedAt, e.Life.SettledAt = now.Add(-time.Hour), now.Add(-time.Hour)
@@ -181,7 +181,7 @@ func TestLifeDisableSettlesDueFramesCommitmentsAndMemory(t *testing.T) {
 	ref := testRuntimeAgentLocalRef(sourceRef)
 	start := time.Now().UTC().Add(-4 * time.Minute)
 	var activities []string
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_MEDIUM
 		e.Life.StartedAt, e.Life.SettledAt = start, start

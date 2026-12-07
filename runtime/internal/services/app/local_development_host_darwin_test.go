@@ -31,8 +31,8 @@ func TestMacOSLocalDevelopmentHostIsFixedOrUnavailable(t *testing.T) {
 	if err != nil && !errors.Is(err, errLocalDevelopmentProjectChanged) {
 		t.Fatalf("macOS fixed host unavailable error = %v", err)
 	}
-	project.ShellKind = runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_TAURI
+	project.ShellKind = runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB
 	if _, err := localDevelopmentHostExecutable(project); !errors.Is(err, errLocalDevelopmentProjectChanged) {
-		t.Fatalf("macOS Tauri must remain fail-closed, got %v", err)
+		t.Fatalf("macOS non-electron shell must remain fail-closed, got %v", err)
 	}
 }

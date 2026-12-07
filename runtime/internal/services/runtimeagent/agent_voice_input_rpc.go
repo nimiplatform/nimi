@@ -2,6 +2,7 @@ package runtimeagent
 
 import (
 	"context"
+	"io"
 	"strings"
 	"time"
 
@@ -9,12 +10,14 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
 const (
 	runtimeAgentVoiceInputAppID             = "runtime.agent.voice_input"
 	maxRuntimeAgentVoiceInputBytes          = 6 * 1024 * 1024
+	maxRuntimeAgentVoiceInputChunkBytes     = 4 << 20
 	defaultLocalAgentVoiceTranscriptionWait = 15 * time.Minute
 	defaultCloudAgentVoiceTranscriptionWait = 90 * time.Second
 	defaultAgentVoiceTranscriptionPoll      = 50 * time.Millisecond
@@ -30,10 +33,84 @@ func runtimeAgentVoiceInputTooLargeError() error {
 }
 
 type agentVoiceTranscriptionScenarioExecutor interface {
+	UploadArtifact(runtimev1.RuntimeAiService_UploadArtifactServer) error
 	SubmitScenarioJob(context.Context, *runtimev1.SubmitScenarioJobRequest) (*runtimev1.SubmitScenarioJobResponse, error)
 	GetScenarioJob(context.Context, *runtimev1.GetScenarioJobRequest) (*runtimev1.GetScenarioJobResponse, error)
 	CancelScenarioJob(context.Context, *runtimev1.CancelScenarioJobRequest) (*runtimev1.CancelScenarioJobResponse, error)
 	GetScenarioArtifacts(context.Context, *runtimev1.GetScenarioArtifactsRequest) (*runtimev1.GetScenarioArtifactsResponse, error)
+}
+
+type inProcessVoiceUploadArtifactStream struct {
+	ctx   context.Context
+	reqs  []*runtimev1.UploadArtifactRequest
+	index int
+	resp  *runtimev1.UploadArtifactResponse
+}
+
+func (s *inProcessVoiceUploadArtifactStream) Recv() (*runtimev1.UploadArtifactRequest, error) {
+	if s.index >= len(s.reqs) {
+		return nil, io.EOF
+	}
+	req := s.reqs[s.index]
+	s.index++
+	return req, nil
+}
+
+func (s *inProcessVoiceUploadArtifactStream) SendAndClose(resp *runtimev1.UploadArtifactResponse) error {
+	s.resp = resp
+	return nil
+}
+
+func (s *inProcessVoiceUploadArtifactStream) Context() context.Context       { return s.ctx }
+func (s *inProcessVoiceUploadArtifactStream) SendHeader(_ metadata.MD) error { return nil }
+func (s *inProcessVoiceUploadArtifactStream) SetHeader(_ metadata.MD) error  { return nil }
+func (s *inProcessVoiceUploadArtifactStream) SetTrailer(_ metadata.MD)       {}
+func (s *inProcessVoiceUploadArtifactStream) SendMsg(any) error              { return nil }
+func (s *inProcessVoiceUploadArtifactStream) RecvMsg(any) error              { return nil }
+
+func uploadAgentVoiceTranscriptionArtifact(
+	ctx context.Context,
+	executor agentVoiceTranscriptionScenarioExecutor,
+	appID string,
+	subjectUserID string,
+	mimeType string,
+	audioBytes []byte,
+) (string, error) {
+	reqs := make([]*runtimev1.UploadArtifactRequest, 0, 1+(len(audioBytes)+maxRuntimeAgentVoiceInputChunkBytes-1)/maxRuntimeAgentVoiceInputChunkBytes)
+	reqs = append(reqs, &runtimev1.UploadArtifactRequest{
+		Payload: &runtimev1.UploadArtifactRequest_Metadata{
+			Metadata: &runtimev1.UploadArtifactMetadata{
+				AppId:         appID,
+				SubjectUserId: subjectUserID,
+				MimeType:      mimeType,
+			},
+		},
+	})
+	var seq uint64
+	for offset := 0; offset < len(audioBytes); offset += maxRuntimeAgentVoiceInputChunkBytes {
+		end := offset + maxRuntimeAgentVoiceInputChunkBytes
+		if end > len(audioBytes) {
+			end = len(audioBytes)
+		}
+		reqs = append(reqs, &runtimev1.UploadArtifactRequest{
+			Payload: &runtimev1.UploadArtifactRequest_Chunk{
+				Chunk: &runtimev1.UploadArtifactChunk{
+					Sequence: seq,
+					Bytes:    append([]byte(nil), audioBytes[offset:end]...),
+				},
+			},
+		})
+		seq++
+	}
+	stream := &inProcessVoiceUploadArtifactStream{ctx: ctx, reqs: reqs}
+	if err := executor.UploadArtifact(stream); err != nil {
+		return "", err
+	}
+	artifactID := strings.TrimSpace(stream.resp.GetArtifact().GetArtifactId())
+	if artifactID == "" {
+		return "", grpcerr.WithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_OUTPUT_INVALID)
+	}
+	return artifactID, nil
 }
 
 func (s *Service) SetAgentVoiceTranscriptionScenarioExecutor(executor agentVoiceTranscriptionScenarioExecutor) {
@@ -112,6 +189,17 @@ func (s *Service) transcribeAgentVoiceInput(
 		idempotencyKey = "runtime-agent-voice-input:" + digest
 	}
 	waitCtx = withLocalAgentAIObservation(waitCtx, identity.LocalAgentRef, "agent-voice-input", scenarioRequestID, false)
+	artifactID, err := uploadAgentVoiceTranscriptionArtifact(
+		waitCtx,
+		s.voiceTranscription,
+		runtimeAgentVoiceInputAppID,
+		identity.OwnerUserID,
+		mimeType,
+		audioBytes,
+	)
+	if err != nil {
+		return nil, err
+	}
 	submit, err := s.voiceTranscription.SubmitScenarioJob(waitCtx, &runtimev1.SubmitScenarioJobRequest{
 		Head: &runtimev1.ScenarioRequestHead{
 			AppId:         runtimeAgentVoiceInputAppID,
@@ -124,8 +212,12 @@ func (s *Service) transcribeAgentVoiceInput(
 		Spec: &runtimev1.ScenarioSpec{Spec: &runtimev1.ScenarioSpec_SpeechTranscribe{
 			SpeechTranscribe: &runtimev1.SpeechTranscribeScenarioSpec{
 				MimeType: mimeType,
-				AudioSource: &runtimev1.SpeechTranscriptionAudioSource{Source: &runtimev1.SpeechTranscriptionAudioSource_AudioBytes{
-					AudioBytes: append([]byte(nil), audioBytes...),
+				Inputs: []*runtimev1.MediaInputItem{{
+					Role:      runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE,
+					MediaKind: runtimev1.MediaKind_MEDIA_KIND_AUDIO,
+					Ref: &runtimev1.MediaInputRef{
+						Source: &runtimev1.MediaInputRef_ArtifactId{ArtifactId: artifactID},
+					},
 				}},
 			},
 		}},

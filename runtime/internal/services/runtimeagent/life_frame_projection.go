@@ -9,7 +9,7 @@ import (
 
 // Life and chat share presentation truth, but activity settlement remains in
 // LifeState. A live user conversation owns its current presentation cues.
-func (s *Service) syncLifePresentation(entry *agentEntry, hadCurrent bool, now time.Time) *runtimev1.AgentEvent {
+func (s *Service) syncLifePresentation(entry *agentEntry, hadCurrent bool, now time.Time) *agentEvent {
 	if entry.State == nil || entry.State.GetExecutionState() == runtimev1.AgentExecutionState_AGENT_EXECUTION_STATE_CHAT_ACTIVE {
 		return nil
 	}

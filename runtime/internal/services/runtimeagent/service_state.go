@@ -31,29 +31,29 @@ func (s *Service) agentByID(agentID string) (*agentEntry, error) {
 	return s.agentStateRuntime().agentByID(agentID)
 }
 
-func (s *Service) insertAgent(entry *agentEntry, events ...*runtimev1.AgentEvent) error {
+func (s *Service) insertAgent(entry *agentEntry, events ...*agentEvent) error {
 	return s.agentStateRuntime().insertAgent(entry, events...)
 }
 
-func (s *Service) updateAgent(entry *agentEntry, events ...*runtimev1.AgentEvent) error {
+func (s *Service) updateAgent(entry *agentEntry, events ...*agentEvent) error {
 	return s.agentStateRuntime().updateAgent(entry, events...)
 }
 
-func (s *Service) appendEventsLocked(events ...*runtimev1.AgentEvent) []*runtimev1.AgentEvent {
+func (s *Service) appendEventsLocked(events ...*agentEvent) []*agentEvent {
 	return s.eventStreamRuntime().appendEventsLocked(events...)
 }
 
-func (s *Service) matchingSubscribersLocked(events []*runtimev1.AgentEvent) [][]*subscriber {
+func (s *Service) matchingSubscribersLocked(events []*agentEvent) [][]*subscriber {
 	return s.eventStreamRuntime().matchingSubscribersLocked(events)
 }
 
-func (s *Service) broadcast(events []*runtimev1.AgentEvent, targetsByEvent [][]*subscriber) {
+func (s *Service) broadcast(events []*agentEvent, targetsByEvent [][]*subscriber) {
 	s.eventStreamRuntime().broadcast(events, targetsByEvent)
 }
 
-func (s *Service) commitAgentEvents(events ...*runtimev1.AgentEvent) error {
+func (s *Service) commitAgentEvents(events ...*agentEvent) error {
 	s.mu.Lock()
-	previousEvents := append([]*runtimev1.AgentEvent(nil), s.events...)
+	previousEvents := append([]*agentEvent(nil), s.events...)
 	previousSequence := s.sequence
 	committedEvents := s.eventStreamRuntime().appendEventsLocked(events...)
 	if err := s.stateRepo.persistAgentDelta(nil, committedEvents, s.sequence, nil); err != nil {
@@ -72,7 +72,7 @@ func (s *Service) removeSubscriber(id uint64) {
 	s.eventStreamRuntime().removeSubscriber(id)
 }
 
-func subscriberMatchesEvent(sub *subscriber, event *runtimev1.AgentEvent) bool {
+func subscriberMatchesEvent(sub *subscriber, event *agentEvent) bool {
 	if sub == nil || event == nil {
 		return false
 	}
@@ -159,7 +159,7 @@ func (r *runtimeAgentStateRepository) snapshotStateLocked(s *Service) (persisted
 		persisted.Agents = append(persisted.Agents, item)
 	}
 	for _, event := range s.events {
-		raw, err := protojson.Marshal(event)
+		raw, err := marshalAgentEventJSON(event)
 		if err != nil {
 			return persistedRuntimeAgentState{}, fmt.Errorf("marshal event: %w", err)
 		}
@@ -239,8 +239,8 @@ func (r *runtimeAgentStateRepository) loadStateFromDB(s *Service) error {
 		if err := eventRows.Scan(&eventRaw); err != nil {
 			return err
 		}
-		event := &runtimev1.AgentEvent{}
-		if err := protojson.Unmarshal([]byte(eventRaw), event); err != nil {
+		event := &agentEvent{}
+		if err := unmarshalAgentEventJSON([]byte(eventRaw), event); err != nil {
 			return fmt.Errorf("parse persisted agent event: %w", err)
 		}
 		s.events = append(s.events, event)
@@ -293,8 +293,8 @@ func (r *runtimeAgentStateRepository) persistSnapshotTx(tx *sql.Tx, persisted pe
 
 	}
 	for _, raw := range persisted.Events {
-		event := &runtimev1.AgentEvent{}
-		if err := protojson.Unmarshal(raw, event); err != nil {
+		event := &agentEvent{}
+		if err := unmarshalAgentEventJSON(raw, event); err != nil {
 			return err
 		}
 		sequences = append(sequences, event.GetSequence())
@@ -336,8 +336,8 @@ func (r *runtimeAgentStateRepository) persistSnapshotTx(tx *sql.Tx, persisted pe
 
 	}
 	for _, eventRaw := range persisted.Events {
-		event := &runtimev1.AgentEvent{}
-		if err := protojson.Unmarshal(eventRaw, event); err != nil {
+		event := &agentEvent{}
+		if err := unmarshalAgentEventJSON(eventRaw, event); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`INSERT INTO runtime_local_agent_event_log(sequence, local_agent_ref, event_type, timestamp, event_json) VALUES (?, ?, ?, ?, ?) ON CONFLICT(sequence) DO UPDATE SET local_agent_ref=excluded.local_agent_ref,event_type=excluded.event_type,timestamp=excluded.timestamp,event_json=excluded.event_json WHERE event_json<>excluded.event_json`, event.GetSequence(), event.GetLocalAgentRef(), int(event.GetEventType()), timestampString(event.GetTimestamp()), string(eventRaw)); err != nil {

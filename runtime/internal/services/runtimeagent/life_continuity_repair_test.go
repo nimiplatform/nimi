@@ -19,7 +19,7 @@ func TestSolitaryIntentionChangeCommitsFutureAndMemoryTogether(t *testing.T) {
 			ref := testRuntimeAgentLocalRef("agent-alpha")
 			now := time.Now().UTC()
 			var target, retained string
-			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Agent.Autonomy.Enabled = true
 				e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 				e.Life.StartedAt, e.Life.SettledAt = now, now
@@ -137,7 +137,7 @@ func TestProactiveBudgetIncludesPriorResponseWithoutChargingTwice(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Config.DailyTokenBudget = int64(estimate) + 10
 		e.Agent.Autonomy.UsedTokensInWindow = 0
 		return nil, nil, nil

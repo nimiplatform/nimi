@@ -83,7 +83,7 @@ func TestPublicChatVoiceAssetPreservesVoiceDemoOwnerAndDashScopeTarget(t *testin
 		connectorID    = "connector-dashscope-owner"
 	)
 	targetRef := &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
-		ConnectorID: connectorID, RemoteModelCatalogID: "dashscope/cosyvoice-v3-flash",
+		ConnectorID:     connectorID,
 		ProviderModelID: "cosyvoice-v3-flash", Provider: "dashscope",
 	}}
 
@@ -200,10 +200,10 @@ func TestPublicChatVoiceAssetPreservesVoiceDemoOwnerAndDashScopeTarget(t *testin
 		t.Fatalf("ConsumePublicChatAppMessage(request): %v", err)
 	}
 
-	_ = waitForVoicePresentation(t, svc, runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_ARTIFACT_AVAILABLE)
-	_ = waitForVoicePresentation(t, svc, runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_READY)
-	terminal := waitForVoicePresentation(t, svc, runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_TERMINAL)
-	if terminal.GetVoiceTimingPhase() != runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_COMPLETED {
+	_ = waitForVoicePresentation(t, svc, agentPresentationEventFamilyVoiceArtifactAvailable)
+	_ = waitForVoicePresentation(t, svc, agentPresentationEventFamilyVoiceTimingReady)
+	terminal := waitForVoicePresentation(t, svc, agentPresentationEventFamilyVoiceTimingTerminal)
+	if terminal.GetVoiceTimingPhase() != agentVoiceTimingPhaseCompleted {
 		t.Fatalf("semantic voice terminal phase = %v", terminal.GetVoiceTimingPhase())
 	}
 

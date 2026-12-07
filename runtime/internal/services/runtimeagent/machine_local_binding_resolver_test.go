@@ -84,7 +84,7 @@ func (stub machineLocalExecutionResolverStub) ResolveLocalExecution(capabilityCo
 
 func TestMachineLocalExecutionProjectionAllowsUnboundOptionalModel(t *testing.T) {
 	selected := machineLocalExecutionProjectionForTest("text-only", capabilitydriver.LlamaCapabilityContract, "text-only", nil)
-	selected.Requirements = append(selected.Requirements, &runtimev1.LocalCapabilityRequirement{
+	selected.Requirements = append(selected.Requirements, &capabilitydriver.LocalCapabilityRequirement{
 		RequirementId:       capabilitydriver.CompanionMMProjRequirementID,
 		Presence:            runtimev1.LocalCapabilityRequirementPresence_LOCAL_CAPABILITY_REQUIREMENT_PRESENCE_OPTIONAL_CONDITIONAL,
 		ConditionalFeatures: []string{"input.image"},
@@ -179,21 +179,12 @@ func TestCommittedOptionalAudioBindingKeepsCloudTargetFailClosed(t *testing.T) {
 		CapabilityContract: capabilitydriver.AudioSynthesizeContract,
 		Route:              runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
 		ConnectorRef:       "connector:test",
-		CloudImplementation: &runtimev1.CapabilityImplementationIdentity{
-			ImplementationId: "cloud.audio.test",
-			DriverId:         "driver.audio.test",
-			DriverDialect:    "test/audio/v1",
+		CloudModelTarget: &runtimev1.CloudModelTarget{
+			Provider:     "test",
+			ModelId:      "cloud-tts",
+			TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
 		},
 	}
-	providerTarget, err := structpb.NewStruct(map[string]any{
-		"provider":             "test",
-		"providerModelId":      "cloud-tts",
-		"remoteModelCatalogId": "test/cloud-tts",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cloudIntent.ProviderModelTarget = providerTarget
 
 	missingTarget := publicChatExecutionBinding{
 		ModelID:            "cloud-tts",
@@ -207,10 +198,9 @@ func TestCommittedOptionalAudioBindingKeepsCloudTargetFailClosed(t *testing.T) {
 	}
 	valid := missingTarget
 	valid.TargetRef = &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
-		ConnectorID:          "connector-test",
-		Provider:             "test",
-		ProviderModelID:      "cloud-tts",
-		RemoteModelCatalogID: "test/cloud-tts",
+		ConnectorID:     "connector-test",
+		Provider:        "test",
+		ProviderModelID: "cloud-tts",
 	}}
 	if err := validateCommittedOptionalExecutionBinding(capabilitydriver.AudioSynthesizeContract, valid); err != nil {
 		t.Fatalf("valid Cloud audio binding rejected: %v", err)
@@ -329,18 +319,18 @@ func TestMachineBindingResolverCarriesCloudAIConfigIntentPrivately(t *testing.T)
 	if descriptor == nil {
 		t.Fatal("qwen-audio-3.0-tts-plus descriptor not found")
 	}
-	providerTarget, _ := structpb.NewStruct(map[string]any{
-		"provider": descriptor.GetProvider(), "providerModelId": descriptor.GetProviderModelId(), "remoteModelCatalogId": descriptor.GetRemoteModelCatalogId(),
-	})
 	store := aiconfig.NewMemoryStore()
 	if _, _, committed, err := store.Overwrite(context.Background(), accountID, aiconfig.InitialRevision, &runtimev1.AIConfig{
 		Owner: aiconfig.LocalAgentSubsystemOwner(),
 		Capabilities: []*runtimev1.AIConfigCapabilityIntent{{
 			CapabilityContract: "audio.synthesize",
 			Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-				ConnectorRef:        record.ConnectorID,
-				Implementation:      &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.audio.dashscope", DriverId: "driver.dashscope", DriverDialect: "dashscope/audio/v1"},
-				ProviderModelTarget: providerTarget,
+				ConnectorRef: record.ConnectorID,
+				Target: &runtimev1.CloudModelTarget{
+					Provider:     descriptor.GetProvider(),
+					ModelId:      descriptor.GetProviderModelId(),
+					TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+				},
 			}},
 		}},
 	}); err != nil || !committed {
@@ -421,7 +411,7 @@ func machineLocalExecutionProjectionForTest(configurationID, capabilityContract,
 			DriverDialect:    capabilitydriver.LlamaDriverDialect,
 		},
 		PortableConfig: portable,
-		Requirements: []*runtimev1.LocalCapabilityRequirement{{
+		Requirements: []*capabilitydriver.LocalCapabilityRequirement{{
 			RequirementId: capabilitydriver.MainGGUFRequirementID,
 		}},
 		ExactBindings: []localexecution.ExactBinding{{

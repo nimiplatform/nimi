@@ -58,7 +58,7 @@ func TestBackgroundPoliciesIndependentlyGateSimulationAndContact(t *testing.T) {
 			t.Run(control+"/"+source, func(t *testing.T) {
 				s := newRuntimeAgentServiceForPublicChatTest(t)
 				ref := testRuntimeAgentLocalRef("agent-alpha")
-				if err := s.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+				if err := s.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 					e.Agent.Autonomy.Enabled = true
 					e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_MEDIUM
 					e.Agent.Autonomy.Config.FreeContactEnabled = true

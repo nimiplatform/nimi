@@ -32,11 +32,11 @@ var portableAIProfileForbiddenKeys = map[string]struct{}{
 }
 
 type portableAIProfileCapability struct {
-	route               string
-	requiredFeatures    []string
-	defaults            *structpb.Struct
-	implementation      *runtimev1.CapabilityImplementationIdentity
-	providerModelTarget *structpb.Struct
+	route            string
+	requiredFeatures []string
+	defaults         *structpb.Struct
+	implementation   *runtimev1.CapabilityImplementationIdentity
+	cloudTarget      *runtimev1.CloudModelTarget
 }
 
 type portableAIProfile struct {
@@ -74,8 +74,7 @@ func sharedLocalAgentAIConfigFromProfile(raw []byte) (*runtimev1.AIConfig, error
 			intent.Route = &runtimev1.AIConfigCapabilityIntent_Local{Local: &runtimev1.AIConfigLocalIntent{}}
 		case "cloud":
 			intent.Route = &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-				Implementation:      capability.implementation,
-				ProviderModelTarget: capability.providerModelTarget,
+				Target: capability.cloudTarget,
 			}}
 		default:
 			return nil, errPortableAIProfileInvalid
@@ -158,7 +157,7 @@ func parsePortableAIProfile(raw []byte) (*portableAIProfile, error) {
 			return nil, errPortableAIProfileInvalid
 		}
 		if err := requirePortableExactKeys(record, []string{
-			"route", "requiredFeatures", "defaults", "implementation", "driverPortableConfig", "resourceOccurrences", "loadout", "providerModelTarget",
+			"route", "requiredFeatures", "defaults", "implementation", "driverPortableConfig", "resourceOccurrences", "loadout", "target", "supportedFeatures",
 		}); err != nil {
 			return nil, err
 		}
@@ -184,7 +183,10 @@ func parsePortableAIProfile(raw []byte) (*portableAIProfile, error) {
 		}
 		switch route {
 		case "local":
-			if _, present := record["providerModelTarget"]; present {
+			if _, present := record["target"]; present {
+				return nil, errPortableAIProfileInvalid
+			}
+			if _, present := record["supportedFeatures"]; present {
 				return nil, errPortableAIProfileInvalid
 			}
 			if value, present := record["implementation"]; present {
@@ -217,6 +219,9 @@ func parsePortableAIProfile(raw []byte) (*portableAIProfile, error) {
 				return nil, errPortableAIProfileInvalid
 			}
 		case "cloud":
+			if _, present := record["implementation"]; present {
+				return nil, errPortableAIProfileInvalid
+			}
 			if _, present := record["driverPortableConfig"]; present {
 				return nil, errPortableAIProfileInvalid
 			}
@@ -226,16 +231,28 @@ func parsePortableAIProfile(raw []byte) (*portableAIProfile, error) {
 			if _, present := record["loadout"]; present {
 				return nil, errPortableAIProfileInvalid
 			}
-			capability.providerModelTarget, err = portableStruct(record["providerModelTarget"])
-			if err != nil || len(capability.providerModelTarget.GetFields()) == 0 {
+			rawTargetVal, hasTarget := record["target"]
+			if !hasTarget {
 				return nil, errPortableAIProfileInvalid
 			}
-			if err := validatePortableCloudTarget(capability.providerModelTarget); err != nil {
-				return nil, err
-			}
-			capability.implementation, err = parsePortableImplementation(record["implementation"], requiredFeatures)
+			capability.cloudTarget, err = parsePortableCloudTarget(rawTargetVal)
 			if err != nil {
 				return nil, err
+			}
+			if _, present := record["supportedFeatures"]; present {
+				supportedFeatures, err := parsePortableFeatureSet(record, "supportedFeatures", true)
+				if err != nil {
+					return nil, err
+				}
+				supported := make(map[string]struct{}, len(supportedFeatures))
+				for _, feature := range supportedFeatures {
+					supported[feature] = struct{}{}
+				}
+				for _, feature := range requiredFeatures {
+					if _, ok := supported[feature]; !ok {
+						return nil, errPortableAIProfileInvalid
+					}
+				}
 			}
 		default:
 			return nil, errPortableAIProfileInvalid
@@ -332,20 +349,50 @@ func isPortableRelativeFile(value string) bool {
 	return true
 }
 
-func validatePortableCloudTarget(target *structpb.Struct) error {
-	if target == nil {
-		return errPortableAIProfileInvalid
+func parsePortableCloudTarget(value any) (*runtimev1.CloudModelTarget, error) {
+	record, ok := value.(map[string]any)
+	if !ok || len(record) == 0 {
+		return nil, errPortableAIProfileInvalid
 	}
-	if _, exists := target.GetFields()["model"]; exists {
-		return errPortableAIProfileInvalid
+	if err := requirePortableExactKeys(record, []string{"provider", "modelId", "wireDialect", "targetSource"}); err != nil {
+		return nil, err
 	}
-	for _, key := range []string{"provider", "providerModelId", "remoteModelCatalogId"} {
-		value := target.GetFields()[key].GetStringValue()
-		if value == "" || strings.TrimSpace(value) != value {
-			return errPortableAIProfileInvalid
+	provider, err := requirePortableText(record["provider"])
+	if err != nil {
+		return nil, err
+	}
+	modelID, err := requirePortableText(record["modelId"])
+	if err != nil {
+		return nil, err
+	}
+	var wireDialect string
+	if wireVal, present := record["wireDialect"]; present {
+		wireDialect, err = requirePortableExactText(wireVal)
+		if err != nil {
+			return nil, err
 		}
 	}
-	return nil
+	rawSource, err := requirePortableText(record["targetSource"])
+	if err != nil {
+		return nil, err
+	}
+	var source runtimev1.CloudModelTargetSource
+	switch strings.ToUpper(rawSource) {
+	case "CATALOG", "CLOUD_MODEL_TARGET_SOURCE_CATALOG":
+		source = runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG
+	case "DISCOVERED", "CLOUD_MODEL_TARGET_SOURCE_DISCOVERED":
+		source = runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED
+	case "DIRECT", "CLOUD_MODEL_TARGET_SOURCE_DIRECT":
+		source = runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT
+	default:
+		return nil, errPortableAIProfileInvalid
+	}
+	return &runtimev1.CloudModelTarget{
+		Provider:     provider,
+		ModelId:      modelID,
+		WireDialect:  wireDialect,
+		TargetSource: source,
+	}, nil
 }
 
 func parsePortableImplementation(value any, requiredFeatures []string) (*runtimev1.CapabilityImplementationIdentity, error) {

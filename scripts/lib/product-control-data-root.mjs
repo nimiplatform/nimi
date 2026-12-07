@@ -39,6 +39,7 @@ const PRODUCT_CONTROL_KEYS = Object.freeze([
 const DATA_ROOT_KEYS = Object.freeze([
   'path',
   'status',
+  'rootActivationId',
   'selectedAt',
   'verifiedAt',
   'selectedAtUnixMs',
@@ -195,8 +196,8 @@ function requireNullableNonEmptyText(value, label) {
 
 function validateRecordShape(record, recordPath, platform) {
   requireExactObject(record, PRODUCT_CONTROL_KEYS, 'record');
-  if (record.schemaVersion !== 1) {
-    throw new Error(`Product Control schemaVersion must be 1 at ${recordPath}`);
+  if (record.schemaVersion !== 2) {
+    throw new Error(`Product Control schemaVersion must be 2 at ${recordPath}`);
   }
   requireNonEmptyText(record.installId, 'installId');
   requireNonEmptyText(record.productVersion, 'productVersion');
@@ -213,6 +214,7 @@ function validateRecordShape(record, recordPath, platform) {
     if (!USABLE_DATA_ROOT_STATUSES.has(status) && status !== 'repair_required') {
       throw new Error(`Product Control dataRoot.status is invalid at ${recordPath}`);
     }
+    requireNonEmptyText(dataRoot.rootActivationId, 'dataRoot.rootActivationId');
     requireNonEmptyText(dataRoot.selectedAt, 'dataRoot.selectedAt');
     requireNonEmptyText(dataRoot.verifiedAt, 'dataRoot.verifiedAt');
     if (!Number.isSafeInteger(dataRoot.selectedAtUnixMs) || dataRoot.selectedAtUnixMs < 0

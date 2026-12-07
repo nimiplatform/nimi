@@ -94,9 +94,9 @@ func activateMacOSLaunchdSocket(name, expectedPath string, serviceUID uint32) (*
 	if result := C.nimi_launch_activate_single_socket(nameCString, &fd); result != 0 || fd < 0 {
 		return nil, fail(ReasonProtectedLocalTransportUnsupported, false, "repair_runtime_service", fmt.Errorf("activate fixed launchd socket %s: native status %d", name, int(result)))
 	}
-	accepted := false
+	fdClosedByFile := false
 	defer func() {
-		if !accepted {
+		if !fdClosedByFile {
 			_ = unix.Close(int(fd))
 		}
 	}()
@@ -113,6 +113,9 @@ func activateMacOSLaunchdSocket(name, expectedPath string, serviceUID uint32) (*
 	if file == nil {
 		return nil, fail(ReasonProtectedLocalTransportUnsupported, false, "repair_runtime_service", fmt.Errorf("adopt launchd socket descriptor"))
 	}
+	// Once os.NewFile adopts fd, file.Close() below closes it unconditionally;
+	// avoid closing the same descriptor a second time on subsequent error paths.
+	fdClosedByFile = true
 	listener, err := net.FileListener(file)
 	fileCloseErr := file.Close()
 	if err != nil || fileCloseErr != nil {
@@ -126,7 +129,6 @@ func activateMacOSLaunchdSocket(name, expectedPath string, serviceUID uint32) (*
 		_ = listener.Close()
 		return nil, fail(ReasonProtectedLocalTransportUnsupported, false, "repair_runtime_service", fmt.Errorf("launchd endpoint is not a Unix listener"))
 	}
-	accepted = true
 	return unixListener, nil
 }
 

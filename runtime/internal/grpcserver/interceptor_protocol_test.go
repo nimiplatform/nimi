@@ -242,8 +242,6 @@ func TestIsWriteMethodScenarioSurface(t *testing.T) {
 		"/nimi.runtime.v1.RuntimeConnectorService/UpdateConnector",
 		"/nimi.runtime.v1.RuntimeConnectorService/DeleteConnector",
 		"/nimi.runtime.v1.RuntimeConnectorService/TestConnector",
-		"/nimi.runtime.v1.RuntimeConnectorService/UpsertModelCatalogProvider",
-		"/nimi.runtime.v1.RuntimeConnectorService/DeleteCatalogModelOverlay",
 		"/nimi.runtime.v1.RuntimeAccountService/InvokeRealmUnary",
 		"/nimi.runtime.v1.RuntimeAccountService/RequestPresenceVerification",
 	}

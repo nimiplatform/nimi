@@ -2,8 +2,10 @@ package agentsession
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -12,6 +14,7 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
+	"github.com/nimiplatform/nimi/runtime/internal/runtimepersistence"
 	"github.com/nimiplatform/nimi/runtime/internal/scheduler"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	"github.com/nimiplatform/nimi/runtime/internal/services/cognitionmemory"
@@ -1559,4 +1562,214 @@ func TestInvalidationCannotRestoreAnUnconsumedWrite(t *testing.T) {
 	if err != nil || grant.GetAuthorized() || grant.GetDenyReason() == "" {
 		t.Fatalf("old write grant after ACK: %v, %v", grant, err)
 	}
+}
+
+func TestIssuedToolCallSingleRelationalTableNoLegacyJSONDualWriteOrFallback(t *testing.T) {
+	callArgs := `{"path":"single-truth.txt","content":"hello"}`
+	call := &runtimev1.BodyToolCall{
+		CallId:        "call_single_rel_1",
+		Name:          "write_file",
+		ArgumentsJson: callArgs,
+	}
+	svc := newStage2Service(t, Options{
+		ReadSetQualifier: func(_ context.Context, _, _, _ string, _ int64) (bool, int64, error) {
+			return true, 1, nil
+		},
+		BodyStepExecutor: func(_ context.Context, _ BodyStepExecutionInput, out BodyStepEmitter) (BodyStepExecutionResult, error) {
+			return BodyStepExecutionResult{
+				FinishReason:    "tool_calls",
+				IssuedToolCalls: []*runtimev1.BodyToolCall{call},
+			}, out.SendToolCall(call)
+		},
+	})
+	pc := func(op localappop.Operation) context.Context {
+		return callerCtxWithExactDomains("app.pc", "worker", DomainAgentBodyPC, op, DomainAgentBodyPC)
+	}
+	lease, err := svc.RegisterBodyCarrier(pc(localappop.OperationAgentBodyPCRegister), &runtimev1.RegisterBodyCarrierRequest{
+		DeviceId:            "dev-rel",
+		CapabilityNamespace: DefaultPCNamespace,
+		InstanceId:          "worker-rel",
+	})
+	if err != nil {
+		t.Fatalf("RegisterBodyCarrier: %v", err)
+	}
+	routeCtx := callerCtxWithExactDomains("app.home", "manager", DomainAgentLocal, localappop.OperationAgentSessionRouteSubmit, DomainAgentLocal+","+DomainAgentSessionManage)
+	route, err := svc.RouteAndSubmitInput(routeCtx, &runtimev1.RouteAndSubmitInputRequest{
+		RequestId:         "req-single-rel",
+		Text:              "write single-truth.txt",
+		AgentHandle:       "agent-rel",
+		WorkspaceRoot:     "/workspace",
+		WorkspaceWritable: true,
+	})
+	if err != nil {
+		t.Fatalf("RouteAndSubmitInput: %v", err)
+	}
+	ref := route.GetResolvedWorkSessionRef()
+	streamCtx := pc(localappop.OperationAgentBodyPCStepStream)
+	req := &runtimev1.StreamLocalAgentBodyStepRequest{
+		StepRequestId:       "step-single-rel-1",
+		WorkSessionRef:      ref,
+		LeaseEpoch:          lease.GetLeaseEpoch(),
+		DeviceId:            "dev-rel",
+		CapabilityNamespace: DefaultPCNamespace,
+		Purpose:             runtimev1.BodyStepPurpose_BODY_STEP_PURPOSE_INFERENCE,
+		WorkingMessages:     []*runtimev1.BodyWorkingMessage{{Role: "user", ContentJson: `"write single-truth.txt"`, OutboxId: route.GetOutboxId()}},
+	}
+	if err := svc.StreamLocalAgentBodyStep(req, &fakeBodyStepStream{ctx: streamCtx}); err != nil {
+		t.Fatalf("StreamLocalAgentBodyStep: %v", err)
+	}
+
+	// 1. Verify runtime_body_issued_tool_call is the single relational source of
+	//    truth and the dead issued_tool_args_json column is completely absent from DDL.
+	colRows, err := svc.store.readDB.QueryContext(context.Background(), `PRAGMA table_info(runtime_body_continuity_ledger)`)
+	if err != nil {
+		t.Fatalf("PRAGMA table_info(runtime_body_continuity_ledger): %v", err)
+	}
+	defer func() { _ = colRows.Close() }()
+	for colRows.Next() {
+		var cid int
+		var name, colType string
+		var notNull, pk int
+		var dflt sql.NullString
+		if err := colRows.Scan(&cid, &name, &colType, &notNull, &dflt, &pk); err != nil {
+			t.Fatalf("scan table_info: %v", err)
+		}
+		if name == "issued_tool_args_json" {
+			t.Fatal("dead column issued_tool_args_json must be removed from runtime_body_continuity_ledger DDL")
+		}
+	}
+	if err := colRows.Err(); err != nil {
+		t.Fatalf("iterate table_info: %v", err)
+	}
+	var relToolName, relConsumedAt string
+	if err := svc.store.readDB.QueryRowContext(context.Background(), `
+		SELECT tool_name, consumed_at FROM runtime_body_issued_tool_call
+		WHERE account_id = 'acct-1' AND work_session_ref = ? AND call_id = ?`, ref, call.CallId,
+	).Scan(&relToolName, &relConsumedAt); err != nil {
+		t.Fatalf("query runtime_body_issued_tool_call: %v", err)
+	}
+	if relToolName != call.Name || relConsumedAt != "" {
+		t.Fatalf("unexpected relational row: tool_name=%q consumed_at=%q", relToolName, relConsumedAt)
+	}
+
+	// 2. AuthorizeBodySideEffect succeeds once via the relational table and rejects replay.
+	authCtx := pc(localappop.OperationAgentBodyPCSideEffectAuthorize)
+	payloadHash := sha256HexString(canonicalJSONString(callArgs))
+	grant, err := svc.AuthorizeBodySideEffect(authCtx, &runtimev1.AuthorizeBodySideEffectRequest{
+		WorkSessionRef:      ref,
+		DeviceId:            "dev-rel",
+		LeaseEpoch:          lease.GetLeaseEpoch(),
+		CapabilityNamespace: DefaultPCNamespace,
+		CallId:              call.CallId,
+		ToolName:            call.Name,
+		ActionKind:          "file_write",
+		PayloadHash:         payloadHash,
+	})
+	if err != nil || !grant.GetAuthorized() {
+		t.Fatalf("expected relational AuthorizeBodySideEffect to succeed, resp=%+v err=%v", grant, err)
+	}
+	replay, err := svc.AuthorizeBodySideEffect(authCtx, &runtimev1.AuthorizeBodySideEffectRequest{
+		WorkSessionRef:      ref,
+		DeviceId:            "dev-rel",
+		LeaseEpoch:          lease.GetLeaseEpoch(),
+		CapabilityNamespace: DefaultPCNamespace,
+		CallId:              call.CallId,
+		ToolName:            call.Name,
+		ActionKind:          "file_write",
+		PayloadHash:         payloadHash,
+	})
+	if err != nil || replay.GetAuthorized() || replay.GetDenyReason() != "tool_call_already_consumed" {
+		t.Fatalf("expected tool_call_already_consumed on replay, resp=%+v err=%v", replay, err)
+	}
+
+	// 3. If a call_id is present in issued_tool_call_ids_json but MISSING from
+	//    runtime_body_issued_tool_call, AuthorizeBodySideEffect MUST fail closed
+	//    with tool_call_metadata_missing!
+	missingCallID := "call_missing_relational_1"
+	missingHash := sha256HexString(`{"path":"missing.txt"}`)
+	if _, err := svc.store.writeDB.ExecContext(context.Background(), `
+		UPDATE runtime_body_continuity_ledger
+		SET issued_tool_call_ids_json = ?
+		WHERE account_id = 'acct-1' AND work_session_ref = ?`,
+		`["call_single_rel_1","call_missing_relational_1"]`, ref,
+	); err != nil {
+		t.Fatalf("seed missing relational call_id: %v", err)
+	}
+	missingResp, err := svc.AuthorizeBodySideEffect(authCtx, &runtimev1.AuthorizeBodySideEffectRequest{
+		WorkSessionRef:      ref,
+		DeviceId:            "dev-rel",
+		LeaseEpoch:          lease.GetLeaseEpoch(),
+		CapabilityNamespace: DefaultPCNamespace,
+		CallId:              missingCallID,
+		ToolName:            "write_file",
+		ActionKind:          "file_write",
+		PayloadHash:         missingHash,
+	})
+	if err != nil || missingResp.GetAuthorized() || missingResp.GetDenyReason() != "tool_call_metadata_missing" {
+		t.Fatalf("missing relational tool call must fail closed; got resp=%+v err=%v, want tool_call_metadata_missing", missingResp, err)
+	}
+}
+
+func TestOpenStoreFailsClosedOnSchemaVersionMismatch(t *testing.T) {
+	for _, badVersion := range []string{"1", "99", "invalid"} {
+		t.Run("rejects_schema_version_"+badVersion, func(t *testing.T) {
+			dbPath := filepath.Join(t.TempDir(), "sessions.db")
+			dsn := runtimepersistence.SQLiteFileURI(dbPath, "_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)")
+			rawDB, err := sql.Open("sqlite", dsn)
+			if err != nil {
+				t.Fatalf("sql.Open: %v", err)
+			}
+			if _, err := rawDB.Exec(`CREATE TABLE runtime_session_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`); err != nil {
+				_ = rawDB.Close()
+				t.Fatalf("create meta table: %v", err)
+			}
+			if _, err := rawDB.Exec(`INSERT INTO runtime_session_meta(key, value) VALUES ('schema_version', ?);`, badVersion); err != nil {
+				_ = rawDB.Close()
+				t.Fatalf("insert schema_version: %v", err)
+			}
+			if err := rawDB.Close(); err != nil {
+				t.Fatalf("close raw db: %v", err)
+			}
+
+			st, err := OpenStore(dbPath)
+			if err == nil {
+				_ = st.Close()
+				t.Fatalf("expected OpenStore to fail closed on schema_version=%q", badVersion)
+			}
+			if !strings.Contains(err.Error(), "schema_version mismatch") {
+				t.Fatalf("expected schema_version mismatch error, got %v", err)
+			}
+		})
+	}
+
+	t.Run("fresh_v2_db_opens_reopens_and_has_no_v1_empty_subject_tombstone_fallback", func(t *testing.T) {
+		dbPath := filepath.Join(t.TempDir(), "sessions-v2.db")
+		st, err := OpenStore(dbPath)
+		if err != nil {
+			t.Fatalf("OpenStore(fresh): %v", err)
+		}
+		if err := st.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+		reopened, err := OpenStore(dbPath)
+		if err != nil {
+			t.Fatalf("OpenStore(reopen v2): %v", err)
+		}
+		defer func() { _ = reopened.Close() }()
+
+		// Seed an empty caller_subject row directly and verify LookupSubmission
+		// does NOT trigger the deleted v1 tombstone fallback for caller_subject="subj-a".
+		if _, err := reopened.writeDB.Exec(`
+			INSERT INTO runtime_session_submission(
+				account_id, caller_subject, client_submission_id, payload_hash,
+				resolved_work_session_ref, outcome, owner_body_kind, effective_permission_mode,
+				outbox_id, promoted_handoff_turns, created_at
+			) VALUES ('acct-1', '', 'req-no-v1-fallback', 'hash-legacy', 'ws-1', 1, 'pc', 'plan-readonly', '', 0, '2026-01-01T00:00:00Z')`); err != nil {
+			t.Fatalf("seed empty caller_subject row: %v", err)
+		}
+		resp, err := reopened.LookupSubmission(context.Background(), "acct-1", "subj-a", "req-no-v1-fallback", "hash-new")
+		if err != nil || resp != nil {
+			t.Fatalf("LookupSubmission must not consult deleted v1 empty-subject tombstone fallback: resp=%+v err=%v", resp, err)
+		}
+	})
 }

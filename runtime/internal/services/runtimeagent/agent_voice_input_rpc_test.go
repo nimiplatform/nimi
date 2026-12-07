@@ -2,6 +2,8 @@ package runtimeagent
 
 import (
 	"context"
+	"errors"
+	"io"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -20,8 +22,38 @@ import (
 )
 
 type captureAgentVoiceTranscriptionExecutor struct {
-	context context.Context
-	submit  *runtimev1.SubmitScenarioJobRequest
+	context       context.Context
+	uploadedMeta  *runtimev1.UploadArtifactMetadata
+	uploadedBytes []byte
+	submit        *runtimev1.SubmitScenarioJobRequest
+}
+
+func (f *captureAgentVoiceTranscriptionExecutor) UploadArtifact(
+	stream runtimev1.RuntimeAiService_UploadArtifactServer,
+) error {
+	f.uploadedBytes = nil
+	for {
+		req, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		switch part := req.GetPayload().(type) {
+		case *runtimev1.UploadArtifactRequest_Metadata:
+			f.uploadedMeta = proto.Clone(part.Metadata).(*runtimev1.UploadArtifactMetadata)
+		case *runtimev1.UploadArtifactRequest_Chunk:
+			f.uploadedBytes = append(f.uploadedBytes, part.Chunk.GetBytes()...)
+		}
+	}
+	return stream.SendAndClose(&runtimev1.UploadArtifactResponse{
+		Artifact: &runtimev1.ScenarioArtifact{
+			ArtifactId: "artifact_voice_input_1",
+			MimeType:   f.uploadedMeta.GetMimeType(),
+			SizeBytes:  int64(len(f.uploadedBytes)),
+		},
+	})
 }
 
 func (*captureAgentVoiceTranscriptionExecutor) CancelScenarioJob(
@@ -108,6 +140,23 @@ func newCancelObservedAgentVoiceTranscriptionExecutor() *cancelObservedAgentVoic
 
 func (f *cancelObservedAgentVoiceTranscriptionExecutor) releaseTerminal() {
 	f.releaseOnce.Do(func() { close(f.terminalRelease) })
+}
+
+func (f *cancelObservedAgentVoiceTranscriptionExecutor) UploadArtifact(
+	stream runtimev1.RuntimeAiService_UploadArtifactServer,
+) error {
+	for {
+		_, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return stream.SendAndClose(&runtimev1.UploadArtifactResponse{
+		Artifact: &runtimev1.ScenarioArtifact{ArtifactId: "artifact_voice_input_cancel"},
+	})
 }
 
 func (f *cancelObservedAgentVoiceTranscriptionExecutor) SubmitScenarioJob(
@@ -200,7 +249,7 @@ func configureLocalAgentVoiceTranscriptionBinding(t *testing.T, svc *Service) st
 			DriverId:         capabilitydriver.Qwen3ASRDriverID,
 			DriverDialect:    capabilitydriver.Qwen3ASRDriverDialect,
 		},
-		Requirements: []*runtimev1.LocalCapabilityRequirement{{
+		Requirements: []*capabilitydriver.LocalCapabilityRequirement{{
 			RequirementId: capabilitydriver.Qwen3ASRModelRequirementID,
 		}},
 		ExactBindings: []localexecution.ExactBinding{{
@@ -265,15 +314,21 @@ func TestTranscribeAgentVoiceInputUsesSharedLocalAgentExecutionSnapshot(t *testi
 	if response.GetText() != "transcribed intent" || response.GetJobId() != "voice-input-job-1" || response.GetTraceId() != "voice-input-trace-1" {
 		t.Fatalf("unexpected transcription response: %+v", response)
 	}
+	inputs := executor.submit.GetSpec().GetSpeechTranscribe().GetInputs()
 	if executor.submit.GetScenarioType() != runtimev1.ScenarioType_SCENARIO_TYPE_SPEECH_TRANSCRIBE ||
 		executor.submit.GetSpec().GetSpeechTranscribe().GetMimeType() != "audio/webm;codecs=opus" ||
-		len(executor.submit.GetSpec().GetSpeechTranscribe().GetAudioSource().GetAudioBytes()) != maxRuntimeAgentVoiceInputBytes ||
-		executor.submit.GetSpec().GetSpeechTranscribe().GetAudioSource().GetAudioBytes()[0] != 1 ||
-		executor.submit.GetSpec().GetSpeechTranscribe().GetAudioSource().GetAudioBytes()[maxRuntimeAgentVoiceInputBytes-1] != 4 {
-		t.Fatalf("unexpected transcription Job type=%s mime=%q audio_bytes=%d",
+		len(inputs) != 1 ||
+		inputs[0].GetRole() != runtimev1.MediaInputRole_MEDIA_INPUT_ROLE_SOURCE ||
+		inputs[0].GetMediaKind() != runtimev1.MediaKind_MEDIA_KIND_AUDIO ||
+		inputs[0].GetRef().GetArtifactId() != "artifact_voice_input_1" ||
+		len(executor.uploadedBytes) != maxRuntimeAgentVoiceInputBytes ||
+		executor.uploadedBytes[0] != 1 ||
+		executor.uploadedBytes[maxRuntimeAgentVoiceInputBytes-1] != 4 {
+		t.Fatalf("unexpected transcription Job type=%s mime=%q inputs=%+v uploaded_bytes=%d",
 			executor.submit.GetScenarioType(),
 			executor.submit.GetSpec().GetSpeechTranscribe().GetMimeType(),
-			len(executor.submit.GetSpec().GetSpeechTranscribe().GetAudioSource().GetAudioBytes()),
+			inputs,
+			len(executor.uploadedBytes),
 		)
 	}
 	if got := executor.submit.GetHead().GetTimeoutMs(); got != 0 {

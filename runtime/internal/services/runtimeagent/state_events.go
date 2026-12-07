@@ -20,7 +20,7 @@ type stateEventOrigin struct {
 	OriginatingStreamID  string
 }
 
-func (o stateEventOrigin) apply(detail *runtimev1.AgentStateEventDetail) {
+func (o stateEventOrigin) apply(detail *agentStateEventDetail) {
 	if detail == nil {
 		return
 	}
@@ -37,35 +37,35 @@ func (o stateEventOrigin) apply(detail *runtimev1.AgentStateEventDetail) {
 
 // stateStatusTextChangedEvent projects runtime.agent.state.status_text_changed.
 // `previous` may be empty; when non-empty we set has_previous_status_text.
-func (s *Service) stateStatusTextChangedEvent(agentID string, current string, previous string, hadPrevious bool, origin stateEventOrigin, observedAt time.Time) *runtimev1.AgentEvent {
-	detail := &runtimev1.AgentStateEventDetail{
-		Family:                runtimev1.AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_STATUS_TEXT_CHANGED,
+func (s *Service) stateStatusTextChangedEvent(agentID string, current string, previous string, hadPrevious bool, origin stateEventOrigin, observedAt time.Time) *agentEvent {
+	detail := &agentStateEventDetail{
+		Family:                agentStateEventFamilyStatusTextChanged,
 		CurrentStatusText:     strings.TrimSpace(current),
 		PreviousStatusText:    strings.TrimSpace(previous),
 		HasPreviousStatusText: hadPrevious,
 	}
 	origin.apply(detail)
-	return s.newEventAt(agentID, runtimev1.AgentEventType_AGENT_EVENT_TYPE_STATE, &runtimev1.AgentEvent_State{State: detail}, observedAt)
+	return s.newEventAt(agentID, agentEventTypeState, &agentEventState{State: detail}, observedAt)
 }
 
 // stateExecutionStateChangedEvent projects
 // runtime.agent.state.execution_state_changed. No previous_* admission
 // fabrication: `previous` may be UNSPECIFIED when no prior state is known.
-func (s *Service) stateExecutionStateChangedEvent(agentID string, current runtimev1.AgentExecutionState, previous runtimev1.AgentExecutionState, origin stateEventOrigin, observedAt time.Time) *runtimev1.AgentEvent {
-	detail := &runtimev1.AgentStateEventDetail{
-		Family:                 runtimev1.AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_EXECUTION_STATE_CHANGED,
+func (s *Service) stateExecutionStateChangedEvent(agentID string, current runtimev1.AgentExecutionState, previous runtimev1.AgentExecutionState, origin stateEventOrigin, observedAt time.Time) *agentEvent {
+	detail := &agentStateEventDetail{
+		Family:                 agentStateEventFamilyExecutionStateChanged,
 		CurrentExecutionState:  current,
 		PreviousExecutionState: previous,
 	}
 	origin.apply(detail)
-	return s.newEventAt(agentID, runtimev1.AgentEventType_AGENT_EVENT_TYPE_STATE, &runtimev1.AgentEvent_State{State: detail}, observedAt)
+	return s.newEventAt(agentID, agentEventTypeState, &agentEventState{State: detail}, observedAt)
 }
 
 // applyExecutionStateTransition commits an execution-state change and returns
 // the admitted `runtime.agent.state.execution_state_changed` projection when
 // the committed state actually changes. Callers must pass truthful origin and
 // keep it empty for no-origin lifecycle/admin transitions.
-func (s *Service) applyExecutionStateTransition(entry *agentEntry, next runtimev1.AgentExecutionState, origin stateEventOrigin, observedAt time.Time) *runtimev1.AgentEvent {
+func (s *Service) applyExecutionStateTransition(entry *agentEntry, next runtimev1.AgentExecutionState, origin stateEventOrigin, observedAt time.Time) *agentEvent {
 	if s == nil || entry == nil || entry.Agent == nil || entry.State == nil {
 		return nil
 	}
@@ -83,50 +83,50 @@ func (s *Service) applyExecutionStateTransition(entry *agentEntry, next runtimev
 
 // stateEmotionChangedEvent projects runtime.agent.state.emotion_changed.
 // `source` identifies the commit source (e.g. `chat_status_cue`, `sidecar`).
-func (s *Service) stateEmotionChangedEvent(agentID string, current string, previous string, source string, origin stateEventOrigin, observedAt time.Time) *runtimev1.AgentEvent {
-	detail := &runtimev1.AgentStateEventDetail{
-		Family:          runtimev1.AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_EMOTION_CHANGED,
+func (s *Service) stateEmotionChangedEvent(agentID string, current string, previous string, source string, origin stateEventOrigin, observedAt time.Time) *agentEvent {
+	detail := &agentStateEventDetail{
+		Family:          agentStateEventFamilyEmotionChanged,
 		CurrentEmotion:  strings.TrimSpace(current),
 		PreviousEmotion: strings.TrimSpace(previous),
 		EmotionSource:   strings.TrimSpace(source),
 	}
 	origin.apply(detail)
-	return s.newEventAt(agentID, runtimev1.AgentEventType_AGENT_EVENT_TYPE_STATE, &runtimev1.AgentEvent_State{State: detail}, observedAt)
+	return s.newEventAt(agentID, agentEventTypeState, &agentEventState{State: detail}, observedAt)
 }
 
 // statePostureChangedEvent projects runtime.agent.state.posture_changed with
 // K-AGCORE-037 `PostureProjection` shape. `previous` may be nil for first-set.
-func (s *Service) statePostureChangedEvent(agentID string, current *runtimev1.AgentPostureProjection, previous *runtimev1.AgentPostureProjection, origin stateEventOrigin, observedAt time.Time) *runtimev1.AgentEvent {
-	detail := &runtimev1.AgentStateEventDetail{
-		Family:          runtimev1.AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_POSTURE_CHANGED,
+func (s *Service) statePostureChangedEvent(agentID string, current *agentPostureProjection, previous *agentPostureProjection, origin stateEventOrigin, observedAt time.Time) *agentEvent {
+	detail := &agentStateEventDetail{
+		Family:          agentStateEventFamilyPostureChanged,
 		CurrentPosture:  clonePostureProjection(current),
 		PreviousPosture: clonePostureProjection(previous),
 	}
 	origin.apply(detail)
-	return s.newEventAt(agentID, runtimev1.AgentEventType_AGENT_EVENT_TYPE_STATE, &runtimev1.AgentEvent_State{State: detail}, observedAt)
+	return s.newEventAt(agentID, agentEventTypeState, &agentEventState{State: detail}, observedAt)
 }
 
 // postureProjectionFromPatch builds the read-only PostureProjection admitted
 // on the public surface from a runtime-private BehavioralPosture. Runtime-
 // private truth_basis_ids / transition_reason / posture_class remain
 // runtime-private per K-AGCORE-015.
-func postureProjectionFromBehavioral(posture BehavioralPosture) *runtimev1.AgentPostureProjection {
+func postureProjectionFromBehavioral(posture BehavioralPosture) *agentPostureProjection {
 	actionFamily := strings.TrimSpace(posture.ActionFamily)
 	interruptMode := strings.TrimSpace(posture.InterruptMode)
 	if actionFamily == "" && interruptMode == "" {
 		return nil
 	}
-	return &runtimev1.AgentPostureProjection{
+	return &agentPostureProjection{
 		ActionFamily:  actionFamily,
 		InterruptMode: interruptMode,
 	}
 }
 
-func clonePostureProjection(input *runtimev1.AgentPostureProjection) *runtimev1.AgentPostureProjection {
+func clonePostureProjection(input *agentPostureProjection) *agentPostureProjection {
 	if input == nil {
 		return nil
 	}
-	return &runtimev1.AgentPostureProjection{
+	return &agentPostureProjection{
 		ActionFamily:  input.GetActionFamily(),
 		InterruptMode: input.GetInterruptMode(),
 	}
@@ -134,7 +134,7 @@ func clonePostureProjection(input *runtimev1.AgentPostureProjection) *runtimev1.
 
 // emitPresentationActivityEvent is the corresponding activity_requested
 // commit path with fail-closed envelope validation.
-func (s *Service) emitPresentationActivityEvent(agentID string, anchorID string, turnID string, streamID string, activityName string, category string, intensity string, source string, observedAt time.Time) (*runtimev1.AgentEvent, error) {
+func (s *Service) emitPresentationActivityEvent(agentID string, anchorID string, turnID string, streamID string, activityName string, category string, intensity string, source string, observedAt time.Time) (*agentEvent, error) {
 	event := s.presentationActivityRequestedEvent(agentID, anchorID, turnID, streamID, activityName, category, intensity, source, observedAt)
 	if err := validatePresentationDetail(event.GetPresentation()); err != nil {
 		return nil, err
@@ -144,9 +144,9 @@ func (s *Service) emitPresentationActivityEvent(agentID string, anchorID string,
 
 // presentationActivityRequestedEvent emits
 // runtime.agent.presentation.activity_requested.
-func (s *Service) presentationActivityRequestedEvent(agentID string, anchorID string, turnID string, streamID string, activityName string, category string, intensity string, source string, observedAt time.Time) *runtimev1.AgentEvent {
-	detail := &runtimev1.AgentPresentationEventDetail{
-		Family:               runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_ACTIVITY_REQUESTED,
+func (s *Service) presentationActivityRequestedEvent(agentID string, anchorID string, turnID string, streamID string, activityName string, category string, intensity string, source string, observedAt time.Time) *agentEvent {
+	detail := &agentPresentationEventDetail{
+		Family:               agentPresentationEventFamilyActivityRequested,
 		ConversationAnchorId: strings.TrimSpace(anchorID),
 		TurnId:               strings.TrimSpace(turnID),
 		StreamId:             strings.TrimSpace(streamID),
@@ -155,12 +155,12 @@ func (s *Service) presentationActivityRequestedEvent(agentID string, anchorID st
 		ActivityIntensity:    strings.TrimSpace(intensity),
 		ActivitySource:       strings.TrimSpace(source),
 	}
-	return s.newEventAt(agentID, runtimev1.AgentEventType_AGENT_EVENT_TYPE_PRESENTATION, &runtimev1.AgentEvent_Presentation{Presentation: detail}, observedAt)
+	return s.newEventAt(agentID, agentEventTypePresentation, &agentEventPresentation{Presentation: detail}, observedAt)
 }
 
 // validatePresentationDetail enforces presentation_envelope: all four
 // identifiers must be present. Fail-closed prevents silent drift.
-func validatePresentationDetail(detail *runtimev1.AgentPresentationEventDetail) error {
+func validatePresentationDetail(detail *agentPresentationEventDetail) error {
 	if detail == nil {
 		return errPresentationEnvelopeMissing
 	}
@@ -169,7 +169,7 @@ func validatePresentationDetail(detail *runtimev1.AgentPresentationEventDetail) 
 		strings.TrimSpace(detail.GetStreamId()) == "" {
 		return errPresentationEnvelopeMissing
 	}
-	if detail.GetFamily() == runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_ACTIVITY_REQUESTED {
+	if detail.GetFamily() == agentPresentationEventFamilyActivityRequested {
 		return validateActivityProjectionFields(
 			detail.GetActivityName(),
 			detail.GetActivityCategory(),
@@ -222,14 +222,14 @@ func (s *Service) applyBehavioralPostureUpdate(
 	posture BehavioralPosture,
 	origin stateEventOrigin,
 	now time.Time,
-) ([]*runtimev1.AgentEvent, error) {
+) ([]*agentEvent, error) {
 	if entry == nil {
 		return nil, nil
 	}
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
-	var previousPosture *runtimev1.AgentPostureProjection
+	var previousPosture *agentPostureProjection
 	previousStatusText := strings.TrimSpace(entry.State.GetStatusText())
 	hadPreviousStatus := previousStatusText != ""
 	if s.postures != nil {
@@ -249,7 +249,7 @@ func (s *Service) applyBehavioralPostureUpdate(
 	if currentPosture == nil {
 		return nil, nil
 	}
-	events := make([]*runtimev1.AgentEvent, 0, 2)
+	events := make([]*agentEvent, 0, 2)
 	events = append(events, s.statePostureChangedEvent(
 		entry.Agent.GetLocalAgentRef(),
 		currentPosture,

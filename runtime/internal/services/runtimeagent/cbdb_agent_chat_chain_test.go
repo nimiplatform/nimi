@@ -223,7 +223,7 @@ func TestCBDBAgentChatIgnoresForgedAnchorMetadataForModelContext(t *testing.T) {
 	_ = capture.waitForMessageType(t, publicChatTurnTextDeltaType)
 	_ = capture.waitForMessageType(t, publicChatTurnStructuredType)
 	_ = capture.waitForMessageType(t, publicChatTurnMessageCommittedType)
-	voiceTiming := waitForVoicePresentation(t, svc, runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_READY)
+	voiceTiming := waitForVoicePresentation(t, svc, agentPresentationEventFamilyVoiceTimingReady)
 	_ = capture.waitForMessageType(t, publicChatTurnCompletedType)
 
 	if voiceTiming.GetAudioArtifactId() == "" {

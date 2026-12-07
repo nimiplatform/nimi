@@ -13,7 +13,6 @@ import (
 	"sort"
 	"time"
 
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	"github.com/oklog/ulid/v2"
 )
@@ -762,7 +761,7 @@ func (s *Service) updateLifeUtopia(ctx context.Context, accountID string, expect
 	s.cognitionMemoryOwnerLifecycleMu.Lock()
 	defer s.cognitionMemoryOwnerLifecycleMu.Unlock()
 	s.mu.Lock()
-	var committed []*runtimev1.AgentEvent
+	var committed []*agentEvent
 	var targets [][]*subscriber
 	defer func() {
 		s.mu.Unlock()
@@ -1036,7 +1035,7 @@ func (s *Service) updateLifeUtopia(ctx context.Context, accountID string, expect
 	}
 	sort.Strings(refs)
 	var next []*agentEntry
-	var events []*runtimev1.AgentEvent
+	var events []*agentEvent
 	for _, ref := range refs {
 		entry, sharedChanged := changedEntries[ref]
 		if !sharedChanged {
@@ -1052,7 +1051,7 @@ func (s *Service) updateLifeUtopia(ctx context.Context, accountID string, expect
 			events = append(events, optionalEvents(s.syncLifePresentation(entry, hadCurrent, now))...)
 		}
 	}
-	previousEvents := append([]*runtimev1.AgentEvent(nil), s.events...)
+	previousEvents := append([]*agentEvent(nil), s.events...)
 	previousSequence := s.sequence
 	settingsEvents := s.appendEventsLocked(events...)
 	if err := persist(ctx, func(current context.Context) error {

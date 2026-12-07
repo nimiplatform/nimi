@@ -550,9 +550,9 @@ func publicChatAgentTurnProviderMessages(input []agentTurnProviderMessage) []*ru
 			item.Parts = append(item.Parts, &runtimev1.ChatContentPart{
 				Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF,
 				Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{
-					LocalArtifactId: media.ArtifactRef,
-					MimeType:        media.MIMEType,
-					DisplayName:     media.MediaID,
+					ArtifactId:  media.ArtifactRef,
+					MimeType:    media.MIMEType,
+					DisplayName: media.MediaID,
 				}},
 			})
 		}

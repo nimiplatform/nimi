@@ -315,3 +315,65 @@ func TestReconcileUnusedProgramsSkipsOrphanSweepWhileJobActive(t *testing.T) {
 		t.Fatalf("orphan sweep removed release directory while a package job was active: %v", err)
 	}
 }
+
+func TestSharedPackagesOSLockSerializesCrossSlotReconcile(t *testing.T) {
+	if _, _, _, err := publicappregistry.CurrentPlatformTarget(); err != nil {
+		t.Skip("requires admitted desktop platform")
+	}
+	ctx := context.Background()
+	root := t.TempDir()
+
+	coreKernel := openProgramUsageTestKernel(t, root, "core", "installed-home")
+	core, err := openPackageOwner(coreKernel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	core.audit = auditlog.New(64, 16)
+	t.Cleanup(func() { _ = core.Close() })
+
+	devKernel := openProgramUsageTestKernel(t, root, "dev/local", "source-home")
+	dev, err := openPackageOwner(devKernel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev.audit = auditlog.New(64, 16)
+	t.Cleanup(func() { _ = dev.Close() })
+
+	// Publish initial leases for both slots via startup recovery.
+	if err := core.Recover(ctx); err != nil {
+		t.Fatalf("core initial Recover: %v", err)
+	}
+	if err := dev.Recover(ctx); err != nil {
+		t.Fatalf("dev initial Recover: %v", err)
+	}
+
+	// Hold the cross-slot OS lock via core (simulating an in-flight publish in core).
+	unlockCore, err := core.lockSharedPackages()
+	if err != nil {
+		t.Fatalf("core.lockSharedPackages: %v", err)
+	}
+
+	reconcileDone := make(chan error, 1)
+	go func() {
+		reconcileDone <- dev.CheckSharedPrograms(ctx)
+	}()
+
+	// While core holds the OS lock, dev's CheckSharedPrograms must block.
+	select {
+	case err := <-reconcileDone:
+		unlockCore()
+		t.Fatalf("dev CheckSharedPrograms bypassed cross-slot OS lock (err=%v)", err)
+	case <-time.After(120 * time.Millisecond):
+	}
+
+	unlockCore()
+
+	select {
+	case err := <-reconcileDone:
+		if err != nil {
+			t.Fatalf("dev CheckSharedPrograms after lock release: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("dev CheckSharedPrograms timed out after core released cross-slot OS lock")
+	}
+}

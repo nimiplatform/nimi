@@ -42,7 +42,7 @@ func TestContactOnlyUsesOneGenerationForSendOrNoSend(t *testing.T) {
 				return context.Canceled
 			}})
 			now := time.Now().UTC()
-			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Agent.Autonomy.Enabled = false
 				e.Agent.Autonomy.Config.FreeContactEnabled = true
 				e.Agent.Autonomy.Config.DailyTokenBudget = 24000
@@ -99,7 +99,7 @@ func TestContactWaitsForAccountWithoutConsumingOpportunity(t *testing.T) {
 	svc.aiBridge.lifeFrameAI = ai
 	svc.SetRuntimeAccountProjectionProvider(bundledAvatarTestProjectionProvider{})
 	now := time.Now().UTC()
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Config.FreeContactEnabled = true
 		e.Life.ContactNextAt = now
 		return nil, nil, nil
@@ -151,7 +151,7 @@ func TestContactGenerationReadsSelectedRecentConversationAndLifeWithoutPlanningW
 	}}
 	svc.aiBridge.lifeFrameAI = ai
 	now := time.Now().UTC()
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Config.FreeContactEnabled = true
 		e.Life.ContactNextAt = now
 		e.Life.Activities["own"] = &lifeActivity{Ref: "own", Title: "own-painting-canary", Kind: "project", Phase: lifePlanned}
@@ -195,7 +195,7 @@ func TestGeneratedContactCommitsOnceWithoutRegenerationOrDoubleCharging(t *testi
 	}})
 	now := time.Now().UTC()
 	var intent lifeProactiveIntent
-	err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Config.FreeContactEnabled = true
 		e.Agent.Autonomy.Config.DailyTokenBudget = 40
 		e.Agent.Autonomy.UsedTokensInWindow = 40
@@ -243,7 +243,7 @@ func TestGeneratedContactRechecksPermissionAndCancellationAtCommit(t *testing.T)
 			ref := testRuntimeAgentLocalRef("agent-alpha")
 			now := time.Now().UTC()
 			intent := lifeProactiveIntent{ID: "prepared", Source: "contact", DueAt: now, ExpiresAt: now.Add(time.Minute), Text: "Hello."}
-			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Agent.Autonomy.Config.FreeContactEnabled = true
 				e.Agent.Autonomy.UsedTokensInWindow = 40
 				e.Life.Intents = []lifeProactiveIntent{intent}
@@ -258,7 +258,7 @@ func TestGeneratedContactRechecksPermissionAndCancellationAtCommit(t *testing.T)
 						svc.chatSurfaceMu.Unlock()
 						cancel()
 					} else {
-						_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+						_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 							e.Agent.Autonomy.Config.FreeContactEnabled = false
 							return nil, nil, nil
 						})
@@ -289,7 +289,7 @@ func TestNewUserInputRetiresPreparedContactButPreservesLifeIntent(t *testing.T) 
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ref := testRuntimeAgentLocalRef("agent-alpha")
 	anchor := openPublicChatTestAnchor(t, svc, "agent-alpha", "desktop.app", "user-1")
-	_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Life.Intents = []lifeProactiveIntent{{ID: "prepared", Source: "contact", Text: "Earlier check-in."}, {ID: "life", Source: "life", Purpose: "Share a drawing"}}
 		return nil, nil, nil
 	})
@@ -310,7 +310,7 @@ func TestProactivePreparationOwnsOneCancelableAgentSlot(t *testing.T) {
 	ref := testRuntimeAgentLocalRef("agent-alpha")
 	now := time.Now().UTC()
 	var intent lifeProactiveIntent
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Config.FreeContactEnabled = true
 		e.Life.Intents = []lifeProactiveIntent{{ID: "preparation", Source: "contact", DueAt: now, ExpiresAt: now.Add(time.Hour), Text: "Hello"}}
 		intent = e.Life.Intents[0]

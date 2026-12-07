@@ -40,6 +40,7 @@ const (
 	DefaultPCNamespace    = "os.pc.workspace"
 	DefaultHeartbeatMs    = 10_000
 	LeaseTTL              = 35 * time.Second
+	maxAlarmSleepWait     = 15 * time.Minute
 
 	NamedHarnessAppID    = "nimi.harness"
 	MaxHandoffBriefRunes = 4000
@@ -599,6 +600,11 @@ func (s *Service) computeBackgroundWait(ctx context.Context, interval time.Durat
 				// No alarm advanced during the sweep; guard against hot-spinning.
 				untilDue = interval
 			}
+		} else if untilDue > maxAlarmSleepWait {
+			// Cap long future alarm waits so OS sleep monotonic-clock suspension
+			// cannot drift active alarms by hours after wake; idle mode (no active
+			// alarms or pending recovery) still blocks with zero polling.
+			untilDue = maxAlarmSleepWait
 		}
 		if !haveWait || untilDue < waitDur {
 			waitDur = untilDue

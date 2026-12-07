@@ -23,7 +23,7 @@ func TestLifeActivityCommitsIndependentFactAndOccurrenceWithOwnerState(t *testin
 	now := time.Now().UTC()
 	end := now.Add(-4 * 24 * time.Hour)
 	start := end.Add(-time.Hour)
-	err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		a := &lifeActivity{Ref: "activity-painting", Title: "Landscape painting", Kind: "project", Phase: lifeCompleted, Progress: 100, StartedAt: start, CompletedAt: end}
 		e.Life.Activities[a.Ref] = a
 		e.Life.Explanation = &lifeExplanation{Text: "The user likes blue", MemoryRefs: []string{"old-blue"}}
@@ -155,7 +155,7 @@ func TestLifeExperienceWhitespaceDoesNotPoisonSettlement(t *testing.T) {
 			}
 			ref := testRuntimeAgentLocalRef(source)
 			now := time.Now().UTC()
-			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				description := &lifeSelfDescription{Action: "create", Object: "Cloud postcard", Result: "completed", Outcome: "Finished the cloud postcard\n"}
 				if err := e.Life.acceptFuture([]lifeFrameProposal{{Title: "Cloud postcard", Kind: "project", DurationMinutes: 1, EndProgress: 100, CompletesActivity: true, Description: description}}, now.Add(-2*time.Minute), nil, false); err != nil {
 					return nil, nil, err
@@ -169,7 +169,7 @@ func TestLifeExperienceWhitespaceDoesNotPoisonSettlement(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				changes, err := e.Life.advance(now)
 				if err != nil {
 					return nil, nil, err
@@ -203,7 +203,7 @@ func TestLifeSweepIsolatesOutboxFailureWithoutLosingAtomicity(t *testing.T) {
 	now := time.Now().UTC()
 	var frames []string
 	for _, ref := range refs {
-		if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+		if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 			e.Agent.Autonomy.Enabled = true
 			e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 			e.Life.StartedAt, e.Life.SettledAt = now.Add(-2*time.Minute), now.Add(-2*time.Minute)

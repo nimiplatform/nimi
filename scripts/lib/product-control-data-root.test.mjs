@@ -71,13 +71,14 @@ function assertRecordRejected(value, label) {
 
 function record(dataRoot, overrides = {}) {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     installId: 'local-test',
     productVersion: '0.0.0-test',
     state: 'data_root_selected',
     dataRoot: {
       path: dataRoot,
       status: 'selected',
+      rootActivationId: 'rootact_local_test',
       selectedAt: '2026-07-26T00:00:00.000Z',
       verifiedAt: '2026-07-26T00:00:01.000Z',
       selectedAtUnixMs: 1,
@@ -99,6 +100,7 @@ function readyRecord(dataRoot) {
     dataRoot: {
       path: dataRoot,
       status: 'ready',
+      rootActivationId: 'rootact_local_test',
       selectedAt: '2026-07-26T00:00:00.000Z',
       verifiedAt: '2026-07-26T00:00:01.000Z',
       selectedAtUnixMs: 1,
@@ -135,6 +137,7 @@ test('resolver fails closed for repair, relative paths, and inconsistent ready s
       dataRoot: {
         path: absolute,
         status: 'selected',
+        rootActivationId: 'rootact_local_test',
         selectedAt: '2026-07-26T00:00:00.000Z',
         verifiedAt: '2026-07-26T00:00:01.000Z',
         selectedAtUnixMs: 1,
@@ -155,10 +158,11 @@ test('resolver rejects stale Product Control fields and incomplete records', () 
   const absolute = path.join(os.tmpdir(), 'NimiData');
   for (const invalid of [
     {
-      schemaVersion: 1,
+      schemaVersion: 2,
       state: 'data_root_selected',
-      dataRoot: { path: absolute, status: 'selected' },
+      dataRoot: { path: absolute, status: 'selected', rootActivationId: 'rootact_local_test' },
     },
+    record(absolute, { schemaVersion: 1 }),
     record(absolute, {
       pointers: {
         factoryProfileIndex: null,
@@ -275,6 +279,18 @@ test('shared raw-record vectors reject missing, null, wrong-type, and unknown fi
   }
   addMutation('missing dataRoot.path', (value) => {
     delete value.dataRoot.path;
+  });
+  addMutation('missing dataRoot.rootActivationId', (value) => {
+    delete value.dataRoot.rootActivationId;
+  });
+  addMutation('empty dataRoot.rootActivationId', (value) => {
+    value.dataRoot.rootActivationId = '';
+  });
+  addMutation('null dataRoot.rootActivationId', (value) => {
+    value.dataRoot.rootActivationId = null;
+  });
+  addMutation('legacy schemaVersion 1', (value) => {
+    value.schemaVersion = 1;
   });
   addMutation('missing firstRun.completed', (value) => {
     delete value.firstRun.completed;

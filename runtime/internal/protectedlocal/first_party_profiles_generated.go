@@ -262,14 +262,6 @@ func FirstPartyProfileMethod(profileID, methodID string) (FirstPartyMethodKind, 
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeConnectorService/GetCatalogModelDetail":
 			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeConnectorService/UpsertModelCatalogProvider":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeConnectorService/DeleteModelCatalogProvider":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeConnectorService/UpsertCatalogModelOverlay":
-			return FirstPartyMethodUnary, true
-		case "/nimi.runtime.v1.RuntimeConnectorService/DeleteCatalogModelOverlay":
-			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeConnectorService/ListConnectors":
 			return FirstPartyMethodUnary, true
 		case "/nimi.runtime.v1.RuntimeConnectorService/CreateConnector":
@@ -962,10 +954,6 @@ func FirstPartyProfileMethods(profileID string) []FirstPartyProfileMethodEntry {
 			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/ListModelCatalogProviders", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/ListCatalogProviderModels", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/GetCatalogModelDetail", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/UpsertModelCatalogProvider", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/DeleteModelCatalogProvider", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/UpsertCatalogModelOverlay", Kind: FirstPartyMethodUnary},
-			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/DeleteCatalogModelOverlay", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/ListConnectors", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/CreateConnector", Kind: FirstPartyMethodUnary},
 			{MethodID: "/nimi.runtime.v1.RuntimeConnectorService/UpdateConnector", Kind: FirstPartyMethodUnary},

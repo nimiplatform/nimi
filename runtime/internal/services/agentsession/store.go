@@ -173,6 +173,21 @@ func verifyAndInitStore(db *sql.DB) error {
 		return fmt.Errorf("sessions.db synchronous=%d want 2 (FULL)", syncMode)
 	}
 
+	expectedVersion := fmt.Sprintf("%d", sessionsSchemaVersion)
+	var metaTable string
+	if err := db.QueryRowContext(ctx, `SELECT name FROM sqlite_master WHERE type='table' AND name='runtime_session_meta'`).Scan(&metaTable); err == nil && metaTable == "runtime_session_meta" {
+		var existingVersion string
+		if err := db.QueryRowContext(ctx, `SELECT value FROM runtime_session_meta WHERE key = 'schema_version'`).Scan(&existingVersion); err == nil {
+			if strings.TrimSpace(existingVersion) != expectedVersion {
+				return fmt.Errorf("sessions.db schema_version mismatch: got %q, want %q", strings.TrimSpace(existingVersion), expectedVersion)
+			}
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("read existing sessions.db schema_version: %w", err)
+		}
+	} else if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("inspect sessions.db metadata table: %w", err)
+	}
+
 	ddl := []string{
 		`CREATE TABLE IF NOT EXISTS runtime_session (
 			work_session_ref TEXT PRIMARY KEY,
@@ -194,6 +209,8 @@ func verifyAndInitStore(db *sql.DB) error {
 			permission_mode TEXT NOT NULL DEFAULT 'plan-readonly',
 			latest_receipt_json TEXT NOT NULL DEFAULT '{}',
 			topic_summary TEXT NOT NULL DEFAULT '',
+			routing_goal TEXT NOT NULL DEFAULT '',
+			forgotten_memory_count INTEGER,
 			projection_seq INTEGER NOT NULL DEFAULT 0,
 			projection_lease_epoch INTEGER NOT NULL DEFAULT 0,
 			head_seq INTEGER NOT NULL DEFAULT 0,
@@ -214,6 +231,9 @@ func verifyAndInitStore(db *sql.DB) error {
 			work_session_ref TEXT NOT NULL, body_kind TEXT NOT NULL, kind TEXT NOT NULL,
 			summary TEXT NOT NULL, deliverables TEXT NOT NULL
 		);`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_runtime_session_milestone_delivery ON runtime_session_milestone(delivery_id);`,
+		`CREATE TRIGGER IF NOT EXISTS capture_session_routing_goal AFTER INSERT ON runtime_session
+			BEGIN UPDATE runtime_session SET routing_goal = CASE WHEN NEW.content_restricted != 0 THEN '' ELSE NEW.topic_summary END WHERE account_id=NEW.account_id AND work_session_ref=NEW.work_session_ref; END;`,
 		`CREATE INDEX IF NOT EXISTS idx_runtime_session_acct_agent ON runtime_session(account_id, agent_binding, status, updated_at DESC);`,
 		`CREATE INDEX IF NOT EXISTS idx_runtime_session_scope ON runtime_session(account_id, publisher_scope_key, status);`,
 		`CREATE INDEX IF NOT EXISTS idx_runtime_session_workspace ON runtime_session(account_id, agent_binding, workspace_root, status);`,
@@ -232,6 +252,7 @@ func verifyAndInitStore(db *sql.DB) error {
 			result_state TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL,
 			acked_at TEXT NOT NULL DEFAULT '',
+			input_committed INTEGER NOT NULL DEFAULT 0,
 			recipient_subject TEXT NOT NULL DEFAULT '',
 			recipient_app_id TEXT NOT NULL DEFAULT '',
 			recipient_required INTEGER NOT NULL DEFAULT 0
@@ -247,9 +268,9 @@ func verifyAndInitStore(db *sql.DB) error {
 			last_committed_count INTEGER NOT NULL DEFAULT 0,
 			post_compaction_mac TEXT NOT NULL DEFAULT '',
 			issued_tool_call_ids_json TEXT NOT NULL DEFAULT '[]',
-			issued_tool_args_json TEXT NOT NULL DEFAULT '{}',
 			read_set_epoch INTEGER NOT NULL DEFAULT 0,
 			compaction_count INTEGER NOT NULL DEFAULT 0,
+			generation INTEGER NOT NULL DEFAULT 0,
 			effective_context_budget_tokens INTEGER NOT NULL DEFAULT 64000,
 			updated_at TEXT NOT NULL
 		);`,
@@ -263,6 +284,7 @@ func verifyAndInitStore(db *sql.DB) error {
 			raw_args_hash TEXT NOT NULL,
 			consumed_at TEXT NOT NULL DEFAULT '',
 			result_committed_at TEXT NOT NULL DEFAULT '',
+			revoked INTEGER NOT NULL DEFAULT 0,
 			created_at TEXT NOT NULL,
 			PRIMARY KEY (account_id, work_session_ref, call_id)
 		);`,
@@ -305,6 +327,7 @@ func verifyAndInitStore(db *sql.DB) error {
 			effective_permission_mode TEXT NOT NULL DEFAULT '',
 			outbox_id TEXT NOT NULL DEFAULT '',
 			promoted_handoff_turns INTEGER NOT NULL DEFAULT 0,
+			split_record BLOB,
 			created_at TEXT NOT NULL,
 			PRIMARY KEY (account_id, caller_subject, client_submission_id)
 		);`,
@@ -413,318 +436,14 @@ func verifyAndInitStore(db *sql.DB) error {
 			return fmt.Errorf("init sessions.db ddl: %w", err)
 		}
 	}
-	// Additive column migrations for pre-existing local sessions.db files.
-	additiveAlters := []struct {
-		table string
-		col   string
-		sql   string
-	}{
-		{"runtime_session", "routing_goal", "ALTER TABLE runtime_session ADD COLUMN routing_goal TEXT NOT NULL DEFAULT ''"},
-		{"runtime_body_issued_tool_call", "revoked", "ALTER TABLE runtime_body_issued_tool_call ADD COLUMN revoked INTEGER NOT NULL DEFAULT 0"},
-		{"runtime_body_continuity_ledger", "generation", "ALTER TABLE runtime_body_continuity_ledger ADD COLUMN generation INTEGER NOT NULL DEFAULT 0"},
-		{"runtime_session_milestone", "delivery_id", `ALTER TABLE runtime_session_milestone ADD COLUMN delivery_id TEXT NOT NULL DEFAULT ''`},
-		{"runtime_session", "forgotten_memory_count", `ALTER TABLE runtime_session ADD COLUMN forgotten_memory_count INTEGER`},
-		{"runtime_session", "projection_lease_epoch", `ALTER TABLE runtime_session ADD COLUMN projection_lease_epoch INTEGER NOT NULL DEFAULT 0`},
-		{"runtime_body_outbox", "input_committed", "ALTER TABLE runtime_body_outbox ADD COLUMN input_committed INTEGER NOT NULL DEFAULT 0"},
-		{"runtime_body_continuity_ledger", "last_committed_count", `ALTER TABLE runtime_body_continuity_ledger ADD COLUMN last_committed_count INTEGER NOT NULL DEFAULT 0`},
-		{"runtime_body_continuity_ledger", "issued_tool_args_json", `ALTER TABLE runtime_body_continuity_ledger ADD COLUMN issued_tool_args_json TEXT NOT NULL DEFAULT '{}'`},
-		{"runtime_session_alarm", "last_claimed_occurrence", `ALTER TABLE runtime_session_alarm ADD COLUMN last_claimed_occurrence TEXT NOT NULL DEFAULT ''`},
-		{"runtime_session_alarm", "claim_expires_at", `ALTER TABLE runtime_session_alarm ADD COLUMN claim_expires_at TEXT NOT NULL DEFAULT ''`},
-		{"runtime_session", "handoff_sender_subject", `ALTER TABLE runtime_session ADD COLUMN handoff_sender_subject TEXT NOT NULL DEFAULT ''`},
-		{"runtime_session", "handoff_recipient_subject", `ALTER TABLE runtime_session ADD COLUMN handoff_recipient_subject TEXT NOT NULL DEFAULT ''`},
-		{"runtime_session", "handoff_recipient_app_id", `ALTER TABLE runtime_session ADD COLUMN handoff_recipient_app_id TEXT NOT NULL DEFAULT ''`},
-		{"runtime_session", "content_restricted", `ALTER TABLE runtime_session ADD COLUMN content_restricted INTEGER NOT NULL DEFAULT 0`},
-		{"runtime_body_outbox", "recipient_subject", `ALTER TABLE runtime_body_outbox ADD COLUMN recipient_subject TEXT NOT NULL DEFAULT ''`},
-		{"runtime_body_outbox", "recipient_app_id", `ALTER TABLE runtime_body_outbox ADD COLUMN recipient_app_id TEXT NOT NULL DEFAULT ''`},
-		{"runtime_body_outbox", "recipient_required", `ALTER TABLE runtime_body_outbox ADD COLUMN recipient_required INTEGER NOT NULL DEFAULT 0`},
+	var rawVersion string
+	if err := db.QueryRowContext(ctx, `SELECT value FROM runtime_session_meta WHERE key = 'schema_version'`).Scan(&rawVersion); err != nil {
+		return fmt.Errorf("read sessions.db schema_version: %w", err)
 	}
-	for _, alt := range additiveAlters {
-		exists, err := sqliteTableHasColumn(ctx, db, alt.table, alt.col)
-		if err != nil {
-			return fmt.Errorf("inspect sessions.db %s.%s: %w", alt.table, alt.col, err)
-		}
-		if !exists {
-			if _, err := db.ExecContext(ctx, alt.sql); err != nil {
-				return fmt.Errorf("migrate sessions.db %s.%s: %w", alt.table, alt.col, err)
-			}
-		}
+	if strings.TrimSpace(rawVersion) != expectedVersion {
+		return fmt.Errorf("sessions.db schema_version mismatch: got %q, want %q", strings.TrimSpace(rawVersion), expectedVersion)
 	}
-	// Old journals do not identify individual user inputs in their signed prefix.
-	// Retire legacy deliveries before the ledger head, including unacked redeliveries.
-	// Inputs routed after the last step and new-format inputs remain eligible.
-	migration, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = migration.Rollback() }()
-	if _, err := migration.ExecContext(ctx, `UPDATE runtime_session_milestone SET delivery_id = 'milestone_' || lower(hex(randomblob(12))) WHERE delivery_id = ''`); err != nil {
-		return fmt.Errorf("assign pending milestone identities: %w", err)
-	}
-	if _, err := migration.ExecContext(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS idx_runtime_session_milestone_delivery ON runtime_session_milestone(delivery_id)`); err != nil {
-		return err
-	}
-	tag, err := migration.ExecContext(ctx, "INSERT OR IGNORE INTO runtime_session_meta(key,value) VALUES('outbox_input_receipt_v1','1')")
-	if err != nil {
-		return err
-	}
-	applied, err := tag.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if applied == 1 {
-		if _, err = migration.ExecContext(ctx, `UPDATE runtime_body_outbox AS o SET input_committed=1
-			WHERE o.command_kind=? AND o.input_committed=0 AND json_type(o.payload_json, '$.bodyInputText') IS NULL
-			AND EXISTS (SELECT 1 FROM runtime_body_continuity_ledger l WHERE l.account_id=o.account_id
-			  AND l.work_session_ref=o.work_session_ref AND l.last_step_mac!='' AND julianday(o.created_at)<=julianday(l.updated_at))`,
-			int32(runtimev1.BodyOutboxCommandKind_BODY_OUTBOX_COMMAND_KIND_NEW_INTENT)); err != nil {
-			return fmt.Errorf("fence pre-migration body inputs: %w", err)
-		}
-	}
-	// Only Runtime's original, user-authored goal can enter a Cognition pointer.
-	// Named Harness handoffs (content_restricted=1) never place brief content in routing_goal.
-	if _, err := migration.ExecContext(ctx, `DROP TRIGGER IF EXISTS capture_session_routing_goal`); err != nil {
-		return err
-	}
-	if _, err := migration.ExecContext(ctx, `CREATE TRIGGER capture_session_routing_goal AFTER INSERT ON runtime_session
-		BEGIN UPDATE runtime_session SET routing_goal = CASE WHEN NEW.content_restricted != 0 THEN '' ELSE NEW.topic_summary END WHERE account_id=NEW.account_id AND work_session_ref=NEW.work_session_ref; END`); err != nil {
-		return err
-	}
-	if err := migrateSessionRoutingGoals(ctx, migration); err != nil {
-		return fmt.Errorf("migrate session routing goals: %w", err)
-	}
-	if err := migrateNamedHandoffIsolation(ctx, migration); err != nil {
-		return fmt.Errorf("migrate named handoff isolation: %w", err)
-	}
-	// Earlier authorizations did not retain exact memory dependencies.
-	tag, err = migration.ExecContext(ctx, "INSERT OR IGNORE INTO runtime_session_meta(key,value) VALUES('body_memory_dependencies_v1','1')")
-	if err != nil {
-		return err
-	}
-	applied, err = tag.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if applied == 1 {
-		for _, stmt := range []string{
-			"UPDATE runtime_body_issued_tool_call SET revoked=1",
-			"DELETE FROM runtime_body_step_journal",
-			"UPDATE runtime_body_continuity_ledger SET generation=generation+1,issued_tool_call_ids_json='[]',issued_tool_args_json='{}'",
-		} {
-			if _, err := migration.ExecContext(ctx, stmt); err != nil {
-				return err
-			}
-		}
-	}
-	if err := migration.Commit(); err != nil {
-		return err
-	}
-	// Upgrade v1 runtime_session_submission atomically inside a single transaction.
-	hasCallerSubject, err := sqliteTableHasColumn(ctx, db, "runtime_session_submission", "caller_subject")
-	if err != nil {
-		return fmt.Errorf("inspect runtime_session_submission: %w", err)
-	}
-	if !hasCallerSubject {
-		migTx, txErr := db.BeginTx(ctx, nil)
-		if txErr != nil {
-			return fmt.Errorf("begin runtime_session_submission v1->v2 migration: %w", txErr)
-		}
-		for _, mig := range []string{
-			`DROP TABLE IF EXISTS runtime_session_submission_v2;`,
-			`CREATE TABLE runtime_session_submission_v2 (
-				account_id TEXT NOT NULL,
-				caller_subject TEXT NOT NULL DEFAULT '',
-				client_submission_id TEXT NOT NULL,
-				payload_hash TEXT NOT NULL DEFAULT '',
-				resolved_work_session_ref TEXT NOT NULL,
-				outcome INTEGER NOT NULL,
-				route_reason TEXT NOT NULL DEFAULT '',
-				session_kind TEXT NOT NULL DEFAULT '',
-				owner_body_kind TEXT NOT NULL DEFAULT '',
-				effective_permission_mode TEXT NOT NULL DEFAULT '',
-				outbox_id TEXT NOT NULL DEFAULT '',
-				promoted_handoff_turns INTEGER NOT NULL DEFAULT 0,
-				created_at TEXT NOT NULL,
-				PRIMARY KEY (account_id, caller_subject, client_submission_id)
-			);`,
-			`INSERT INTO runtime_session_submission_v2(
-				account_id, caller_subject, client_submission_id, payload_hash,
-				resolved_work_session_ref, outcome, route_reason, session_kind,
-				owner_body_kind, effective_permission_mode, outbox_id, promoted_handoff_turns, created_at
-			) SELECT account_id, '', client_submission_id, '',
-				resolved_work_session_ref, outcome, route_reason, session_kind,
-				owner_body_kind, effective_permission_mode, outbox_id, promoted_handoff_turns, created_at
-			FROM runtime_session_submission;`,
-			`DROP TABLE runtime_session_submission;`,
-			`ALTER TABLE runtime_session_submission_v2 RENAME TO runtime_session_submission;`,
-		} {
-			if _, err := migTx.ExecContext(ctx, mig); err != nil {
-				_ = migTx.Rollback()
-				return fmt.Errorf("migrate runtime_session_submission v1->v2: %w", err)
-			}
-		}
-		if err := migTx.Commit(); err != nil {
-			return fmt.Errorf("commit runtime_session_submission v1->v2: %w", err)
-		}
-	}
-	hasSnapshot, err := sqliteTableHasColumn(ctx, db, "runtime_session_submission", "split_record")
-	if err != nil {
-		return err
-	}
-	if !hasSnapshot {
-		if _, err := db.ExecContext(ctx, "ALTER TABLE runtime_session_submission ADD COLUMN split_record BLOB"); err != nil {
-			return err
-		}
-	}
-	_, _ = db.ExecContext(ctx, fmt.Sprintf(`INSERT INTO runtime_session_meta(key, value) VALUES ('schema_version', '%d') ON CONFLICT(key) DO UPDATE SET value = excluded.value`, sessionsSchemaVersion))
 	return nil
-}
-
-func migrateSessionRoutingGoals(ctx context.Context, tx *sql.Tx) error {
-	tag, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO runtime_session_meta(key,value) VALUES('session_routing_goals_v1','1')")
-	if err != nil {
-		return err
-	}
-	applied, err := tag.RowsAffected()
-	if err != nil || applied == 0 {
-		return err
-	}
-	// The session and its first input were committed together. Later inputs and
-	// mutable Body titles/summaries cannot establish what the original user asked.
-	rows, err := tx.QueryContext(ctx, `SELECT s.account_id, s.work_session_ref,
-		CASE WHEN s.forked_from_session_ref != '' THEN (
-			SELECT json_extract(b.payload_json,'$.text') FROM runtime_brain_event b
-			WHERE b.work_session_ref=s.forked_from_session_ref AND b.moved_to_work_session_ref=s.work_session_ref
-			  AND b.event_type='user_message' ORDER BY b.seq DESC LIMIT 1)
-		WHEN json_extract(o.payload_json,'$.routeReason')='l2_editable_brief_handoff'
-			OR json_extract(o.payload_json,'$.entrySurface')='zhiyu_handoff'
-			OR COALESCE(json_extract(o.payload_json,'$.handoffBriefText'), '') != ''
-			THEN ''
-		ELSE json_extract(o.payload_json,'$.text') END
-		FROM runtime_session s JOIN runtime_body_outbox o ON o.rowid=(
-			SELECT first.rowid FROM runtime_body_outbox first WHERE first.account_id=s.account_id
-			AND first.work_session_ref=s.work_session_ref AND first.created_at=s.created_at AND first.command_kind=?
-			ORDER BY first.rowid LIMIT 1)
-		WHERE s.routing_goal='' AND s.deleted_at='' AND s.trust_tier='trusted'`,
-		int32(runtimev1.BodyOutboxCommandKind_BODY_OUTBOX_COMMAND_KIND_NEW_INTENT))
-	if err != nil {
-		return err
-	}
-	type goal struct{ account, session, title string }
-	var goals []goal
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var g goal
-		var text sql.NullString
-		if err := rows.Scan(&g.account, &g.session, &text); err != nil {
-			return err
-		}
-		if strings.TrimSpace(text.String) != "" {
-			g.title = deriveSessionTitle(text.String, "")
-			goals = append(goals, g)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	for _, g := range goals {
-		if _, err := tx.ExecContext(ctx, "UPDATE runtime_session SET routing_goal=? WHERE account_id=? AND work_session_ref=?", g.title, g.account, g.session); err != nil {
-			return err
-		}
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE runtime_session_milestone AS m SET summary=COALESCE((
-		SELECT CASE WHEN s.content_restricted != 0 THEN '' ELSE s.routing_goal END FROM runtime_session s WHERE s.account_id=m.account_id
-		AND s.work_session_ref=m.work_session_ref AND s.deleted_at=''), '')`)
-	return err
-}
-
-// migrateNamedHandoffIsolation fences historical Zhiyu-to-Harness handoff rows
-// that predate exact recipient_subject binding: their sessions are marked
-// content_restricted with scrubbed general-memory metadata, and any pending
-// outbox intents without a provable recipient_subject are flagged
-// recipient_required=1 so delivery withholds their content instead of leaking
-// to an unverified carrier.
-func migrateNamedHandoffIsolation(ctx context.Context, tx *sql.Tx) error {
-	tag, err := tx.ExecContext(ctx, "INSERT OR IGNORE INTO runtime_session_meta(key,value) VALUES('named_handoff_isolation_v1','1')")
-	if err != nil {
-		return err
-	}
-	applied, err := tag.RowsAffected()
-	if err != nil || applied == 0 {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE runtime_body_outbox
-		SET recipient_required = 1,
-		    recipient_app_id = CASE WHEN recipient_app_id = '' THEN ? ELSE recipient_app_id END
-		WHERE command_kind = ?
-		  AND (
-			json_extract(payload_json, '$.routeReason') = 'l2_editable_brief_handoff'
-			OR json_extract(payload_json, '$.entrySurface') = 'zhiyu_handoff'
-			OR COALESCE(json_extract(payload_json, '$.handoffBriefText'), '') != ''
-		  )`,
-		NamedHarnessAppID, int32(runtimev1.BodyOutboxCommandKind_BODY_OUTBOX_COMMAND_KIND_NEW_INTENT),
-	); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE runtime_session
-		SET content_restricted = 1,
-		    topic_summary = '',
-		    routing_goal = '',
-		    handoff_recipient_app_id = CASE WHEN handoff_recipient_app_id = '' THEN ? ELSE handoff_recipient_app_id END,
-		    handoff_sender_subject = CASE
-				WHEN handoff_sender_subject != '' THEN handoff_sender_subject
-				WHEN substr(publisher_scope_key, 1, 8) = 'subject:' THEN substr(publisher_scope_key, 9)
-				ELSE ''
-			END
-		WHERE EXISTS (
-			SELECT 1 FROM runtime_body_outbox o
-			WHERE o.account_id = runtime_session.account_id
-			  AND o.work_session_ref = runtime_session.work_session_ref
-			  AND o.recipient_required = 1
-		)`,
-		NamedHarnessAppID,
-	); err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, `
-		UPDATE runtime_session_milestone
-		SET summary = '', deliverables = '[]'
-		WHERE EXISTS (
-			SELECT 1 FROM runtime_session s
-			WHERE s.account_id = runtime_session_milestone.account_id
-			  AND s.work_session_ref = runtime_session_milestone.work_session_ref
-			  AND s.content_restricted != 0
-		)`)
-	return err
-}
-
-func sqliteTableHasColumn(ctx context.Context, db *sql.DB, table, column string) (bool, error) {
-	rows, err := db.QueryContext(ctx, `PRAGMA table_info(`+table+`)`)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var (
-			cid        int
-			name       string
-			colType    string
-			notNull    int
-			defaultVal sql.NullString
-			pk         int
-		)
-		if err := rows.Scan(&cid, &name, &colType, &notNull, &defaultVal, &pk); err != nil {
-			return false, err
-		}
-		if name == column {
-			return true, nil
-		}
-	}
-	return false, rows.Err()
 }
 
 // LoadOrCreateLedgerSecret durably persists a 32-byte HMAC secret in
@@ -1633,22 +1352,6 @@ func (st *Store) LookupSubmission(ctx context.Context, accountID, callerSubject,
 	row := st.readDB.QueryRowContext(ctx, lookupSubmissionSQL, accountID, callerSubject, requestID)
 	resp, err := readSubmissionReceipt(row, payloadHash)
 	if errors.Is(err, sql.ErrNoRows) {
-		// Fail closed on migrated v1 legacy submission tombstones (caller_subject == '')
-		// so pre-upgrade client_submission_id retries never execute a duplicate business action.
-		if callerSubject != "" {
-			var legacyExists int
-			legErr := st.readDB.QueryRowContext(ctx, `
-				SELECT 1 FROM runtime_session_submission
-				WHERE account_id = ? AND caller_subject = '' AND client_submission_id = ?`,
-				accountID, requestID,
-			).Scan(&legacyExists)
-			if legErr == nil {
-				return nil, errSubmissionPayloadConflict
-			}
-			if !errors.Is(legErr, sql.ErrNoRows) {
-				return nil, legErr
-			}
-		}
 		return nil, nil
 	}
 	if err != nil {
@@ -2866,7 +2569,7 @@ func (st *Store) AckOutbox(ctx context.Context, accountID, deviceID, ns, carrier
 			gen = *inv.Generation
 		}
 		res, err := tx.ExecContext(ctx, `UPDATE runtime_body_continuity_ledger SET read_set_epoch=?, generation=generation+1,
-			issued_tool_call_ids_json='[]', issued_tool_args_json='{}', updated_at=?
+			issued_tool_call_ids_json='[]', updated_at=?
 			WHERE account_id=? AND work_session_ref=? AND (? IS NULL OR read_set_epoch=?) AND (? IS NULL OR generation=?)`,
 			inv.Epoch, nowStr, accountID, workSessionRef, prev, prev, gen, gen)
 		if err != nil {
@@ -2946,7 +2649,6 @@ type ledgerRecord struct {
 	LastCommittedCount           int
 	PostCompactionMAC            string
 	IssuedToolCallIDsJSON        string
-	IssuedToolArgsJSON           string
 	ReadSetEpoch                 int64
 	CompactionCount              int64
 	EffectiveContextBudgetTokens uint32
@@ -2957,14 +2659,14 @@ func (st *Store) GetLedger(ctx context.Context, accountID, workSessionRef string
 	rec := &ledgerRecord{}
 	err := st.readDB.QueryRowContext(ctx, `
 		SELECT work_session_ref, account_id, agent_binding, last_step_mac, last_committed_count, post_compaction_mac,
-		       issued_tool_call_ids_json, issued_tool_args_json, read_set_epoch, compaction_count, effective_context_budget_tokens, updated_at, generation
+		       issued_tool_call_ids_json, read_set_epoch, compaction_count, effective_context_budget_tokens, updated_at, generation
 		FROM runtime_body_continuity_ledger
 		WHERE account_id = ? AND work_session_ref = ?`,
 		accountID, workSessionRef,
 	).Scan(
 		&rec.WorkSessionRef, &rec.AccountID, &rec.AgentBinding,
 		&rec.LastStepMAC, &rec.LastCommittedCount, &rec.PostCompactionMAC, &rec.IssuedToolCallIDsJSON,
-		&rec.IssuedToolArgsJSON, &rec.ReadSetEpoch, &rec.CompactionCount, &rec.EffectiveContextBudgetTokens, &rec.UpdatedAt, &rec.Generation,
+		&rec.ReadSetEpoch, &rec.CompactionCount, &rec.EffectiveContextBudgetTokens, &rec.UpdatedAt, &rec.Generation,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -3219,14 +2921,7 @@ func (st *Store) CommitStepLedger(ctx context.Context, in commitStepLedgerInput)
 		}
 	}
 
-	// Preserve any concurrent consumed flags in legacy issued_tool_args_json too.
-	var existingArgsJSON string
-	_ = tx.QueryRowContext(ctx, `
-		SELECT issued_tool_args_json FROM runtime_body_continuity_ledger
-		WHERE account_id = ? AND work_session_ref = ?`,
-		rec.AccountID, rec.WorkSessionRef,
-	).Scan(&existingArgsJSON)
-	mergedMeta := decodeIssuedToolMeta(existingArgsJSON)
+	// Single source of truth for issued tool call metadata: runtime_body_issued_tool_call.
 	for _, c := range in.NewlyIssuedToolCalls {
 		cid := strings.TrimSpace(c.GetCallId())
 		toolName := strings.TrimSpace(c.GetName())
@@ -3237,64 +2932,34 @@ func (st *Store) CommitStepLedger(ctx context.Context, in commitStepLedgerInput)
 		canonArgs := canonicalJSONString(rawArgs)
 		argsHash := sha256HexString(canonArgs)
 		rawHash := sha256HexString(rawArgs)
-		consumedAt := ""
-		if prev, ok := mergedMeta[cid]; ok && prev.Consumed {
-			consumedAt = nowStr
-		}
 		// Never overwrite an already-issued call_id row or reset its consumed_at!
 		if _, err := tx.ExecContext(ctx, `
 			INSERT OR IGNORE INTO runtime_body_issued_tool_call(
 				account_id, work_session_ref, call_id, tool_name, args_hash, raw_args_hash,
 				consumed_at, result_committed_at, created_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)`,
-			rec.AccountID, rec.WorkSessionRef, cid, toolName, argsHash, rawHash, consumedAt, nowStr,
+			) VALUES (?, ?, ?, ?, ?, ?, '', '', ?)`,
+			rec.AccountID, rec.WorkSessionRef, cid, toolName, argsHash, rawHash, nowStr,
 		); err != nil {
 			return err
 		}
-		if prev, exists := mergedMeta[cid]; !exists {
-			mergedMeta[cid] = issuedToolMeta{
-				ToolName:    toolName,
-				ArgsHash:    argsHash,
-				RawArgsHash: rawHash,
-				Consumed:    false,
-			}
-		} else {
-			mergedMeta[cid] = prev
-		}
-	}
-	issuedWindow := decodeIssuedWindow(rec.IssuedToolCallIDsJSON)
-	keep := make(map[string]struct{}, len(issuedWindow))
-	for _, id := range issuedWindow {
-		keep[id] = struct{}{}
-	}
-	for id := range mergedMeta {
-		if _, ok := keep[id]; !ok {
-			delete(mergedMeta, id)
-		}
-	}
-	mergedArgsBytes, _ := json.Marshal(mergedMeta)
-	rec.IssuedToolArgsJSON = string(mergedArgsBytes)
-	if rec.IssuedToolArgsJSON == "" {
-		rec.IssuedToolArgsJSON = "{}"
 	}
 
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO runtime_body_continuity_ledger(
 			work_session_ref, account_id, agent_binding, last_step_mac, last_committed_count, post_compaction_mac,
-			issued_tool_call_ids_json, issued_tool_args_json, read_set_epoch, compaction_count, effective_context_budget_tokens, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			issued_tool_call_ids_json, read_set_epoch, compaction_count, effective_context_budget_tokens, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(work_session_ref) DO UPDATE SET
 			last_step_mac = excluded.last_step_mac,
 			last_committed_count = excluded.last_committed_count,
 			post_compaction_mac = excluded.post_compaction_mac,
 			issued_tool_call_ids_json = excluded.issued_tool_call_ids_json,
-			issued_tool_args_json = excluded.issued_tool_args_json,
 			read_set_epoch = excluded.read_set_epoch,
 			compaction_count = excluded.compaction_count,
 			effective_context_budget_tokens = excluded.effective_context_budget_tokens,
 			updated_at = excluded.updated_at`,
 		rec.WorkSessionRef, rec.AccountID, rec.AgentBinding, rec.LastStepMAC, rec.LastCommittedCount, rec.PostCompactionMAC,
-		rec.IssuedToolCallIDsJSON, rec.IssuedToolArgsJSON, rec.ReadSetEpoch, rec.CompactionCount, rec.EffectiveContextBudgetTokens, rec.UpdatedAt,
+		rec.IssuedToolCallIDsJSON, rec.ReadSetEpoch, rec.CompactionCount, rec.EffectiveContextBudgetTokens, rec.UpdatedAt,
 	); err != nil {
 		return err
 	}
@@ -3356,26 +3021,22 @@ func (st *Store) CommitStepLedger(ctx context.Context, in commitStepLedgerInput)
 }
 
 func (st *Store) UpsertLedger(ctx context.Context, rec *ledgerRecord) error {
-	if rec.IssuedToolArgsJSON == "" {
-		rec.IssuedToolArgsJSON = "{}"
-	}
 	_, err := st.writeDB.ExecContext(ctx, `
 		INSERT INTO runtime_body_continuity_ledger(
 			work_session_ref, account_id, agent_binding, last_step_mac, last_committed_count, post_compaction_mac,
-			issued_tool_call_ids_json, issued_tool_args_json, read_set_epoch, compaction_count, effective_context_budget_tokens, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			issued_tool_call_ids_json, read_set_epoch, compaction_count, effective_context_budget_tokens, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(work_session_ref) DO UPDATE SET
 			last_step_mac = excluded.last_step_mac,
 			last_committed_count = excluded.last_committed_count,
 			post_compaction_mac = excluded.post_compaction_mac,
 			issued_tool_call_ids_json = excluded.issued_tool_call_ids_json,
-			issued_tool_args_json = excluded.issued_tool_args_json,
 			read_set_epoch = excluded.read_set_epoch,
 			compaction_count = excluded.compaction_count,
 			effective_context_budget_tokens = excluded.effective_context_budget_tokens,
 			updated_at = excluded.updated_at`,
 		rec.WorkSessionRef, rec.AccountID, rec.AgentBinding, rec.LastStepMAC, rec.LastCommittedCount, rec.PostCompactionMAC,
-		rec.IssuedToolCallIDsJSON, rec.IssuedToolArgsJSON, rec.ReadSetEpoch, rec.CompactionCount, rec.EffectiveContextBudgetTokens, rec.UpdatedAt,
+		rec.IssuedToolCallIDsJSON, rec.ReadSetEpoch, rec.CompactionCount, rec.EffectiveContextBudgetTokens, rec.UpdatedAt,
 	)
 	return err
 }
@@ -3488,14 +3149,14 @@ func (st *Store) ConsumeAuthorizedToolCall(ctx context.Context, in consumeToolCa
 	}
 	nowStr := formatRFC3339(in.Now)
 
-	var issuedIDsJSON, issuedArgsJSON string
+	var issuedIDsJSON string
 	var generation int64
 	err = tx.QueryRowContext(ctx, `
-		SELECT issued_tool_call_ids_json, issued_tool_args_json, generation
+		SELECT issued_tool_call_ids_json, generation
 		FROM runtime_body_continuity_ledger
 		WHERE account_id = ? AND work_session_ref = ?`,
 		in.AccountID, in.WorkSessionRef,
-	).Scan(&issuedIDsJSON, &issuedArgsJSON, &generation)
+	).Scan(&issuedIDsJSON, &generation)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &runtimev1.AuthorizeBodySideEffectResponse{
 			Authorized: false,
@@ -3517,7 +3178,8 @@ func (st *Store) ConsumeAuthorizedToolCall(ctx context.Context, in consumeToolCa
 		}, nil
 	}
 
-	// Primary path: atomic row-level once-only consumption from runtime_body_issued_tool_call.
+	// Single relational source of truth: atomic row-level once-only consumption
+	// strictly from runtime_body_issued_tool_call (fail closed when row is missing).
 	var (
 		relToolName   string
 		relArgsHash   string
@@ -3532,114 +3194,55 @@ func (st *Store) ConsumeAuthorizedToolCall(ctx context.Context, in consumeToolCa
 		WHERE account_id = ? AND work_session_ref = ? AND call_id = ?`,
 		in.AccountID, in.WorkSessionRef, in.CallID,
 	).Scan(&relToolName, &relArgsHash, &relRawHash, &relConsumedAt, &relSettledAt, &revoked)
-	if relErr == nil {
-		if revoked {
-			return &runtimev1.AuthorizeBodySideEffectResponse{DenyReason: "memory_read_set_invalidated", MemoryInvalidated: true}, nil
-		}
-		if strings.TrimSpace(relConsumedAt) != "" {
-			return &runtimev1.AuthorizeBodySideEffectResponse{
-				Authorized: false,
-				DenyReason: "tool_call_already_consumed",
-			}, nil
-		}
-		if relSettledAt != "" {
-			return &runtimev1.AuthorizeBodySideEffectResponse{DenyReason: "tool_result_already_committed"}, nil
-		}
-		if strings.TrimSpace(relToolName) == "" || !strings.EqualFold(relToolName, in.ToolName) {
-			return &runtimev1.AuthorizeBodySideEffectResponse{
-				Authorized: false,
-				DenyReason: "tool_name_mismatch",
-			}, nil
-		}
-		if (relArgsHash == "" && relRawHash == "") ||
-			(!strings.EqualFold(reqHash, relArgsHash) && !strings.EqualFold(reqHash, relRawHash)) {
-			return &runtimev1.AuthorizeBodySideEffectResponse{
-				Authorized: false,
-				DenyReason: "tool_payload_hash_mismatch",
-			}, nil
-		}
-		res, execErr := tx.ExecContext(ctx, `
-			UPDATE runtime_body_issued_tool_call
-			SET consumed_at = ?
-			WHERE account_id = ? AND work_session_ref = ? AND call_id = ? AND consumed_at = '' AND result_committed_at = ''`,
-			nowStr, in.AccountID, in.WorkSessionRef, in.CallID,
-		)
-		if execErr != nil {
-			return nil, execErr
-		}
-		affected, _ := res.RowsAffected()
-		if affected != 1 {
-			return &runtimev1.AuthorizeBodySideEffectResponse{
-				Authorized: false,
-				DenyReason: "tool_call_already_consumed",
-			}, nil
-		}
-		if err := tx.Commit(); err != nil {
-			return nil, err
-		}
-		return &runtimev1.AuthorizeBodySideEffectResponse{Authorized: true}, nil
-	}
-	if !errors.Is(relErr, sql.ErrNoRows) {
-		return nil, relErr
-	}
-
-	// Legacy upgrade fallback: verify against issued_tool_args_json and immediately
-	// record an irreversible consumed row in runtime_body_issued_tool_call.
-	issuedMeta := decodeIssuedToolMeta(issuedArgsJSON)
-	meta, ok := issuedMeta[in.CallID]
-	if !ok {
+	if errors.Is(relErr, sql.ErrNoRows) {
 		return &runtimev1.AuthorizeBodySideEffectResponse{
 			Authorized: false,
 			DenyReason: "tool_call_metadata_missing",
 		}, nil
 	}
-	if meta.Consumed {
+	if relErr != nil {
+		return nil, relErr
+	}
+	if revoked {
+		return &runtimev1.AuthorizeBodySideEffectResponse{DenyReason: "memory_read_set_invalidated", MemoryInvalidated: true}, nil
+	}
+	if strings.TrimSpace(relConsumedAt) != "" {
 		return &runtimev1.AuthorizeBodySideEffectResponse{
 			Authorized: false,
 			DenyReason: "tool_call_already_consumed",
 		}, nil
 	}
-	if strings.TrimSpace(meta.ToolName) == "" || !strings.EqualFold(meta.ToolName, in.ToolName) {
+	if relSettledAt != "" {
+		return &runtimev1.AuthorizeBodySideEffectResponse{DenyReason: "tool_result_already_committed"}, nil
+	}
+	if strings.TrimSpace(relToolName) == "" || !strings.EqualFold(relToolName, in.ToolName) {
 		return &runtimev1.AuthorizeBodySideEffectResponse{
 			Authorized: false,
 			DenyReason: "tool_name_mismatch",
 		}, nil
 	}
-	if meta.ArgsHash == "" && meta.RawArgsHash == "" {
-		return &runtimev1.AuthorizeBodySideEffectResponse{
-			Authorized: false,
-			DenyReason: "tool_payload_hash_missing",
-		}, nil
-	}
-	hashMatched := (meta.ArgsHash != "" && strings.EqualFold(reqHash, meta.ArgsHash)) ||
-		(meta.RawArgsHash != "" && strings.EqualFold(reqHash, meta.RawArgsHash))
-	if !hashMatched {
+	if (relArgsHash == "" && relRawHash == "") ||
+		(!strings.EqualFold(reqHash, relArgsHash) && !strings.EqualFold(reqHash, relRawHash)) {
 		return &runtimev1.AuthorizeBodySideEffectResponse{
 			Authorized: false,
 			DenyReason: "tool_payload_hash_mismatch",
 		}, nil
 	}
-
-	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO runtime_body_issued_tool_call(
-			account_id, work_session_ref, call_id, tool_name, args_hash, raw_args_hash,
-			consumed_at, result_committed_at, created_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)
-		ON CONFLICT(account_id, work_session_ref, call_id) DO UPDATE SET consumed_at = excluded.consumed_at`,
-		in.AccountID, in.WorkSessionRef, in.CallID, meta.ToolName, meta.ArgsHash, meta.RawArgsHash, nowStr, nowStr,
-	); err != nil {
-		return nil, err
+	res, execErr := tx.ExecContext(ctx, `
+		UPDATE runtime_body_issued_tool_call
+		SET consumed_at = ?
+		WHERE account_id = ? AND work_session_ref = ? AND call_id = ? AND consumed_at = '' AND result_committed_at = ''`,
+		nowStr, in.AccountID, in.WorkSessionRef, in.CallID,
+	)
+	if execErr != nil {
+		return nil, execErr
 	}
-	meta.Consumed = true
-	issuedMeta[in.CallID] = meta
-	updatedMetaJSON, _ := json.Marshal(issuedMeta)
-	if _, err := tx.ExecContext(ctx, `
-		UPDATE runtime_body_continuity_ledger
-		SET issued_tool_args_json = ?, updated_at = ?
-		WHERE account_id = ? AND work_session_ref = ?`,
-		string(updatedMetaJSON), nowStr, in.AccountID, in.WorkSessionRef,
-	); err != nil {
-		return nil, err
+	affected, _ := res.RowsAffected()
+	if affected != 1 {
+		return &runtimev1.AuthorizeBodySideEffectResponse{
+			Authorized: false,
+			DenyReason: "tool_call_already_consumed",
+		}, nil
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err

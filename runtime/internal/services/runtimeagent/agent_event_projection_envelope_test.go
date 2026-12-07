@@ -76,17 +76,17 @@ func TestAgentStatePostureProjectionAndEnvelopeInvariants(t *testing.T) {
 		t.Fatalf("updateAgent(posture): %v", err)
 	}
 
-	events := retainedAgentEventsForTest(t, svc, "agent-exec-pack-3", cursor, runtimev1.AgentEventType_AGENT_EVENT_TYPE_STATE)
+	events := retainedAgentEventsForTest(t, svc, "agent-exec-pack-3", cursor, agentEventTypeState)
 
 	if len(events) < 2 {
 		t.Fatalf("expected 2 state events (posture_changed + status_text_changed), got %d", len(events))
 	}
 	postureEvent := events[0]
-	if postureEvent.GetEventType() != runtimev1.AgentEventType_AGENT_EVENT_TYPE_STATE {
+	if postureEvent.GetEventType() != agentEventTypeState {
 		t.Fatalf("expected state event type, got %#v", postureEvent)
 	}
 	postureDetail := postureEvent.GetState()
-	if postureDetail.GetFamily() != runtimev1.AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_POSTURE_CHANGED {
+	if postureDetail.GetFamily() != agentStateEventFamilyPostureChanged {
 		t.Fatalf("expected posture_changed family, got %s", postureDetail.GetFamily())
 	}
 	if postureDetail.GetCurrentPosture() == nil {
@@ -107,7 +107,7 @@ func TestAgentStatePostureProjectionAndEnvelopeInvariants(t *testing.T) {
 
 	statusEvent := events[1]
 	statusDetail := statusEvent.GetState()
-	if statusDetail.GetFamily() != runtimev1.AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_STATUS_TEXT_CHANGED {
+	if statusDetail.GetFamily() != agentStateEventFamilyStatusTextChanged {
 		t.Fatalf("expected status_text_changed family, got %s", statusDetail.GetFamily())
 	}
 	if got := strings.TrimSpace(statusDetail.GetCurrentStatusText()); got != "steady and terse" {
@@ -125,8 +125,8 @@ func TestAgentStatePostureProjectionAndEnvelopeInvariants(t *testing.T) {
 	if err := validatePresentationDetail(nil); err == nil {
 		t.Fatalf("expected validatePresentationDetail(nil) error")
 	}
-	missing := &runtimev1.AgentPresentationEventDetail{
-		Family:               runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_ACTIVITY_REQUESTED,
+	missing := &agentPresentationEventDetail{
+		Family:               agentPresentationEventFamilyActivityRequested,
 		ConversationAnchorId: "anchor-1",
 		TurnId:               "turn-1",
 		// StreamId intentionally empty
@@ -137,8 +137,8 @@ func TestAgentStatePostureProjectionAndEnvelopeInvariants(t *testing.T) {
 	if err := validatePresentationDetail(missing); err == nil {
 		t.Fatalf("expected fail-closed when stream_id missing")
 	}
-	full := &runtimev1.AgentPresentationEventDetail{
-		Family:               runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_ACTIVITY_REQUESTED,
+	full := &agentPresentationEventDetail{
+		Family:               agentPresentationEventFamilyActivityRequested,
 		ConversationAnchorId: "anchor-1",
 		TurnId:               "turn-1",
 		StreamId:             "stream-1",
@@ -153,7 +153,7 @@ func TestAgentStatePostureProjectionAndEnvelopeInvariants(t *testing.T) {
 	// Common activity helper produces a presentation event with stream identity distinct
 	// from turn identity per K-AGCORE-030.
 	evt := svc.presentationActivityRequestedEvent("agent-exec-pack-3", "anchor-1", "turn-1", "stream-1", "thinking", "interaction", "", "runtime", time.Now().UTC())
-	if evt.GetEventType() != runtimev1.AgentEventType_AGENT_EVENT_TYPE_PRESENTATION {
+	if evt.GetEventType() != agentEventTypePresentation {
 		t.Fatalf("expected presentation event type")
 	}
 	if got := strings.TrimSpace(evt.GetPresentation().GetStreamId()); got != "stream-1" {
@@ -244,10 +244,10 @@ func TestPublicChatCommittedEmotionDoesNotCreateRendererEvent(t *testing.T) {
 	events := retainedAgentEventsForTest(t, svc, "agent-alpha", cursor)
 	var emotionFound bool
 	for _, event := range events {
-		if event.GetEventType() == runtimev1.AgentEventType_AGENT_EVENT_TYPE_PRESENTATION {
+		if event.GetEventType() == agentEventTypePresentation {
 			t.Fatalf("emotion must not create a renderer-owned presentation event: %#v", event)
 		}
-		if event.GetState().GetFamily() == runtimev1.AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_EMOTION_CHANGED &&
+		if event.GetState().GetFamily() == agentStateEventFamilyEmotionChanged &&
 			strings.TrimSpace(event.GetState().GetCurrentEmotion()) == "happy" {
 			emotionFound = true
 		}
@@ -334,13 +334,13 @@ func TestPublicChatCommittedAPMLActivityReachesTypedStream(t *testing.T) {
 	_ = capture.waitForMessageType(t, publicChatTurnPostTurnType)
 	_ = capture.waitForMessageType(t, publicChatTurnCompletedType)
 
-	events := retainedAgentEventsForTest(t, svc, "agent-alpha", cursor, runtimev1.AgentEventType_AGENT_EVENT_TYPE_PRESENTATION)
+	events := retainedAgentEventsForTest(t, svc, "agent-alpha", cursor, agentEventTypePresentation)
 
 	if len(events) != 1 {
 		t.Fatalf("expected one committed activity presentation event, got %d", len(events))
 	}
 	detail := events[0].GetPresentation()
-	if detail.GetFamily() != runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_ACTIVITY_REQUESTED {
+	if detail.GetFamily() != agentPresentationEventFamilyActivityRequested {
 		t.Fatalf("expected activity_requested family, got %s", detail.GetFamily())
 	}
 	if strings.TrimSpace(detail.GetConversationAnchorId()) != anchorID {

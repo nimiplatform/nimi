@@ -9,8 +9,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
 // Hold the real owner lock or serialized SQLite writer, not a substituted commit.
@@ -151,7 +149,7 @@ func TestUtopiaRepairProactiveExpiryDuringWriterWait(t *testing.T) {
 	attachRepairHabitat(t, svc, &input, time.Now().UTC())
 	ref := input.Entry.Agent.GetLocalAgentRef()
 	intent := lifeProactiveIntent{ID: "waiting-contact", Source: "contact", Text: "Meteor shower", DueAt: input.Now, ExpiresAt: input.Now.Add(time.Hour), UtopiaRead: input.Context.UtopiaRead}
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Life.Intents = []lifeProactiveIntent{intent}
 		return nil, nil, nil
 	}); err != nil {
@@ -207,7 +205,7 @@ func TestUtopiaRepairCustomProvenanceAcrossPlanningRounds(t *testing.T) {
 			ref := input.Entry.Agent.GetLocalAgentRef()
 			// Event expiry/clear is independent of durable derived state.
 			seedRepairScenery(t, svc, input.Now.Add(-31*time.Minute), input.Now.Add(-time.Minute))
-			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				if source != "explanation" {
 					e.Life.Explanation = nil
 				}
@@ -316,7 +314,7 @@ func TestUtopiaRepairConversationIntentionPreservesCustomSource(t *testing.T) {
 		t.Run(fmt.Sprint(custom), func(t *testing.T) {
 			svc := newRuntimeAgentServiceForPublicChatTest(t)
 			ref := testRuntimeAgentLocalRef("agent-alpha")
-			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Life.Explanation = &lifeExplanation{Text: "An earlier meteor drawing study", CustomSceneryDerived: custom}
 				return nil, nil, nil
 			}); err != nil {

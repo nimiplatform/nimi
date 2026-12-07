@@ -129,8 +129,11 @@ func (coordinator *Coordinator) CompleteUninstall(ctx context.Context, jobID, ha
 	job = advanced
 	commitCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), installCommitTimeout)
 	defer cancel()
-	coordinator.sharedPackagesMu.Lock()
-	defer coordinator.sharedPackagesMu.Unlock()
+	unlockShared, err := coordinator.lockSharedPackages()
+	if err != nil {
+		return localappkernel.PackageJob{}, coordinator.rollbackUninstall(commitCtx, job, err)
+	}
+	defer unlockShared()
 	var completed localappkernel.PackageJob
 	committed, commitErr := coordinator.commitRecordedPackage(job, func() error {
 		var err error

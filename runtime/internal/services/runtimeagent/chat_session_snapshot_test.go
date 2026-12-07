@@ -74,7 +74,7 @@ func TestPublicChatTranscriptProjectionIncludesAssistantOutputArtifact(t *testin
 	}
 	artifact := messages[2].GetParts()[0].GetArtifactRef()
 	if messages[2].GetRole() != "assistant" || messages[2].GetContent() != "" ||
-		artifact.GetLocalArtifactId() != "artifact-output-1" || artifact.GetMimeType() != "image/png" {
+		artifact.GetArtifactId() != "artifact-output-1" || artifact.GetMimeType() != "image/png" {
 		t.Fatalf("assistant output artifact projection mismatch: %#v", messages[2])
 	}
 }

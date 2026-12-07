@@ -305,6 +305,11 @@ func (coordinator *Coordinator) recoverLocked(ctx context.Context) error {
 	if err := coordinator.removeOrphanWork(keepWork); err != nil {
 		recoveryErr = errors.Join(recoveryErr, err)
 	}
+	unlockShared, lockErr := coordinator.lockSharedPackages()
+	if lockErr != nil {
+		return errors.Join(recoveryErr, lockErr)
+	}
+	defer unlockShared()
 	if recoveryErr != nil {
 		// Ensure a newly created slot does not remain on disk without an initial
 		// usage lease file even if unrelated job recovery failed.

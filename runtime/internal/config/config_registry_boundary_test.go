@@ -192,8 +192,7 @@ func TestLoadRejectsUnsupportedModelCatalogRemoteConfig(t *testing.T) {
   "modelCatalogRemoteEnabled": true,
   "modelCatalogRemoteUrl": "https://catalog.config.test/model-catalog.yaml",
   "modelCatalogRefreshIntervalSeconds": 120,
-  "modelCatalogCachePath": "~/runtime/model-catalog-cache.yaml",
-  "modelCatalogCustomDir": "~/runtime/model-catalog/providers"
+  "modelCatalogCachePath": "~/runtime/model-catalog-cache.yaml"
 }`
 	if err := os.WriteFile(configPath, []byte(configBody), 0o600); err != nil {
 		t.Fatalf("write config file: %v", err)
@@ -213,11 +212,51 @@ func TestLoadRejectsUnsupportedModelCatalogRemoteConfig(t *testing.T) {
 	}
 }
 
+func TestLoadRejectsRetiredModelCatalogCustomDir(t *testing.T) {
+	t.Run("file_config_key", func(t *testing.T) {
+		configPath := filepath.Join(t.TempDir(), "runtime-config.json")
+		configBody := `{
+  "schemaVersion": 1,
+  "modelCatalogCustomDir": "~/runtime/model-catalog/providers"
+}`
+		if err := os.WriteFile(configPath, []byte(configBody), 0o600); err != nil {
+			t.Fatalf("write config file: %v", err)
+		}
+		homeDir := t.TempDir()
+		setRuntimeTestHome(t, homeDir)
+		t.Setenv("NIMI_RUNTIME_CONFIG_PATH", configPath)
+		clearRuntimeConfigEnv(t)
+
+		_, err := Load()
+		if err == nil {
+			t.Fatalf("expected retired modelCatalogCustomDir config key to be rejected")
+		}
+		if !strings.Contains(err.Error(), "modelCatalogCustomDir is removed") {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+
+	t.Run("env_var", func(t *testing.T) {
+		homeDir := t.TempDir()
+		setRuntimeTestHome(t, homeDir)
+		t.Setenv("NIMI_RUNTIME_CONFIG_PATH", filepath.Join(t.TempDir(), "missing-config.json"))
+		clearRuntimeConfigEnv(t)
+		t.Setenv("NIMI_RUNTIME_MODEL_CATALOG_CUSTOM_DIR", "~/runtime/model-catalog/providers")
+
+		_, err := Load()
+		if err == nil {
+			t.Fatalf("expected retired NIMI_RUNTIME_MODEL_CATALOG_CUSTOM_DIR env to be rejected")
+		}
+		if !strings.Contains(err.Error(), "NIMI_RUNTIME_MODEL_CATALOG_CUSTOM_DIR is removed") {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+}
+
 func TestLoadRejectsUnsupportedModelCatalogRemoteEnv(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "runtime-config.json")
 	configBody := `{
-  "schemaVersion": 1,
-  "modelCatalogCustomDir": "~/runtime/model-catalog/providers"
+  "schemaVersion": 1
 }`
 	if err := os.WriteFile(configPath, []byte(configBody), 0o600); err != nil {
 		t.Fatalf("write config file: %v", err)
@@ -322,10 +361,6 @@ func clearRuntimeConfigEnv(t *testing.T) {
 		"NIMI_RUNTIME_LOCAL_SIDECAR_API_KEY",
 		"NIMI_RUNTIME_LOCAL_AI_BASE_URL",
 		"NIMI_RUNTIME_LOCAL_AI_API_KEY",
-		"NIMI_RUNTIME_LOCAL_NEXA_BASE_URL",
-		"NIMI_RUNTIME_LOCAL_NEXA_API_KEY",
-		"NIMI_RUNTIME_LOCAL_NIMI_MEDIA_BASE_URL",
-		"NIMI_RUNTIME_LOCAL_NIMI_MEDIA_API_KEY",
 		"NIMI_RUNTIME_AUTH_JWT_ISSUER",
 		"NIMI_RUNTIME_AUTH_JWT_AUDIENCE",
 		"NIMI_RUNTIME_AUTH_JWT_JWKS_URL",
@@ -334,7 +369,6 @@ func clearRuntimeConfigEnv(t *testing.T) {
 		"NIMI_RUNTIME_ACCOUNT_AUTHORIZATION_URL",
 		"NIMI_RUNTIME_ACCOUNT_TOKEN_URL",
 		"NIMI_REALM_URL",
-		"LOCALAI_API_KEY",
 		"NIMI_RUNTIME_ALLOW_LOOPBACK_PROVIDER_ENDPOINT",
 		"NIMI_RUNTIME_SESSION_TTL_MIN_SECONDS",
 		"NIMI_RUNTIME_SESSION_TTL_MAX_SECONDS",
@@ -346,22 +380,6 @@ func clearRuntimeConfigEnv(t *testing.T) {
 		"NIMI_RUNTIME_AUDIT_RING_BUFFER_SIZE",
 		"NIMI_RUNTIME_USAGE_STATS_BUFFER_SIZE",
 		"NIMI_RUNTIME_LOCAL_AUDIT_CAPACITY",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_ENABLED",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_VERSION",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_PORT",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_IMAGE_BACKEND_MODE",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_IMAGE_BACKEND_NAME",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_IMAGE_BACKEND_ADDRESS",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_IMAGE_BACKEND_COMMAND",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_IMAGE_BACKEND_ARGS_JSON",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_IMAGE_BACKEND_ENV_JSON",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_IMAGE_BACKEND_WORKING_DIR",
-		"NIMI_RUNTIME_ENGINE_NEXA_ENABLED",
-		"NIMI_RUNTIME_ENGINE_NEXA_VERSION",
-		"NIMI_RUNTIME_ENGINE_NEXA_PORT",
-		"NIMI_RUNTIME_ENGINE_NIMI_MEDIA_ENABLED",
-		"NIMI_RUNTIME_ENGINE_NIMI_MEDIA_VERSION",
-		"NIMI_RUNTIME_ENGINE_NIMI_MEDIA_PORT",
 		"NIMI_RUNTIME_ENGINE_MEDIA_ENABLED",
 		"NIMI_RUNTIME_ENGINE_MEDIA_VERSION",
 		"NIMI_RUNTIME_ENGINE_MEDIA_PORT",
@@ -369,6 +387,7 @@ func clearRuntimeConfigEnv(t *testing.T) {
 		"NIMI_RUNTIME_MODEL_CATALOG_REMOTE_URL",
 		"NIMI_RUNTIME_MODEL_CATALOG_REFRESH_INTERVAL",
 		"NIMI_RUNTIME_MODEL_CATALOG_CACHE_PATH",
+		"NIMI_RUNTIME_MODEL_CATALOG_CUSTOM_DIR",
 	}
 	for _, binding := range providerEnvBindings {
 		keys = append(keys, binding.baseURLKey, binding.apiKeyKey)

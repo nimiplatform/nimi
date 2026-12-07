@@ -122,9 +122,10 @@ func (r *aiBackedPublicChatBindingResolver) ResolvePublicChatBinding(ctx context
 		Release:             release,
 	}
 	resolution.RouteDigest = publicChatResolvedRouteDigest(resolution, resolution.TargetRef)
-	targetRequired := resolution.RoutePolicy != runtimev1.RoutePolicy_ROUTE_POLICY_LOCAL
+	targetRequired := resolution.RoutePolicy == runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD
+	unverifiedUnknownWindow := resolution.ContextWindowTokens == 0 && resolution.CatalogRevision == "unverified"
 	if targetRequired && (resolution.TargetRef == nil || resolution.TargetRef.GetTarget() == nil) ||
-		resolution.ContextWindowTokens == 0 || resolution.CatalogRevision == "" || resolution.ModelRevision == "" || resolution.ProviderID == "" || resolution.RouteDigest == "" {
+		(!unverifiedUnknownWindow && resolution.ContextWindowTokens == 0) || resolution.CatalogRevision == "" || resolution.ModelRevision == "" || resolution.ProviderID == "" || resolution.RouteDigest == "" {
 		if resolution.Release != nil {
 			resolution.Release()
 		}
@@ -134,6 +135,25 @@ func (r *aiBackedPublicChatBindingResolver) ResolvePublicChatBinding(ctx context
 		)
 	}
 	return resolution, nil
+}
+
+// SetUnknownContextWindowHistoryBudget configures RuntimeAgent's own internal
+// history truncation budget used when an UNVERIFIED target has an unknown (nil)
+// context window. Public CapabilityProfile.context_window_tokens remains nil.
+func (s *Service) SetUnknownContextWindowHistoryBudget(tokens uint64) {
+	if s == nil {
+		return
+	}
+	s.unknownContextWindowBudget.Store(tokens)
+}
+
+func (s *Service) unknownContextWindowHistoryBudget() uint64 {
+	if s != nil {
+		if configured := s.unknownContextWindowBudget.Load(); configured > 0 {
+			return configured
+		}
+	}
+	return DefaultAgentUnknownContextWindowBudgetTokens
 }
 
 func publicChatResolvedRouteDigest(resolution PublicChatBindingResolution, targetRef *runtimeidentity.Target) string {
@@ -348,9 +368,20 @@ func (s *Service) resolvePublicChatTextExecutionBinding(
 			!runtimeidentity.Equal(resolvedTargetRef, textBinding.TargetRef)) {
 		return fail(status.Error(codes.FailedPrecondition, "Cloud AIConfig intent changed during catalog context resolution"))
 	}
+	if textBinding.ExecutionIntent.IsExternal() {
+		if resolved.RoutePolicy != runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL ||
+			strings.TrimSpace(resolved.ModelID) != strings.TrimSpace(textBinding.ExecutionIntent.ExternalTargetRef) {
+			return fail(status.Error(codes.FailedPrecondition, "External AIConfig intent changed during context resolution"))
+		}
+		resolvedTargetRef = nil
+	}
 	targetMissing := resolvedTargetRef == nil || resolvedTargetRef.GetTarget() == nil
+	effectiveContextWindow := resolved.ContextWindowTokens
+	if effectiveContextWindow == 0 && strings.TrimSpace(resolved.CatalogRevision) == "unverified" {
+		effectiveContextWindow = s.unknownContextWindowHistoryBudget()
+	}
 	if strings.TrimSpace(resolved.ModelID) == "" || resolved.RoutePolicy == runtimev1.RoutePolicy_ROUTE_POLICY_UNSPECIFIED ||
-		(!textBinding.LocalAIConfigIntent && targetMissing) || resolved.ContextWindowTokens == 0 ||
+		(!textBinding.LocalAIConfigIntent && !textBinding.ExecutionIntent.IsExternal() && targetMissing) || effectiveContextWindow == 0 ||
 		strings.TrimSpace(resolved.CatalogRevision) == "" || strings.TrimSpace(resolved.ModelRevision) == "" ||
 		strings.TrimSpace(resolved.ProviderID) == "" || !validSHA256Hex(strings.TrimSpace(resolved.RouteDigest)) {
 		return fail(status.Error(codes.FailedPrecondition, "runtime public chat binding resolver returned incomplete catalog context metadata"))
@@ -360,6 +391,7 @@ func (s *Service) resolvePublicChatTextExecutionBinding(
 		ModelID:             strings.TrimSpace(resolved.ModelID),
 		RoutePolicy:         resolved.RoutePolicy,
 		ConnectorID:         strings.TrimSpace(resolved.ConnectorID),
+		ExternalLocality:    textBinding.ExternalLocality,
 		TargetRef:           clonePublicChatTargetRef(resolvedTargetRef),
 		ExecutionIntent:     executionintent.Clone(textBinding.ExecutionIntent),
 		LocalExecution:      localexecution.CloneSelectedLocalExecution(textBinding.LocalExecution),
@@ -367,7 +399,7 @@ func (s *Service) resolvePublicChatTextExecutionBinding(
 		CapabilityContract:  textBinding.CapabilityContract,
 		RequiredFeatures:    append([]string(nil), textBinding.RequiredFeatures...),
 		LocalAIConfigIntent: textBinding.LocalAIConfigIntent,
-		ContextWindowTokens: resolved.ContextWindowTokens,
+		ContextWindowTokens: effectiveContextWindow,
 		CatalogRevision:     strings.TrimSpace(resolved.CatalogRevision),
 		ModelRevision:       strings.TrimSpace(resolved.ModelRevision),
 		ProviderID:          strings.TrimSpace(resolved.ProviderID),
@@ -417,6 +449,12 @@ func validateCommittedOptionalExecutionBinding(capability string, binding public
 		if cloud == nil || !binding.TargetRef.Valid() || strings.TrimSpace(binding.ConnectorID) != strings.TrimSpace(cloud.GetConnectorId()) ||
 			!intent.IsAIConfigCloud() || intent.CapabilityContract != capability ||
 			intent.ModelID() != strings.TrimSpace(cloud.GetProviderModelId()) {
+			return unresolvedSharedAIConfigExecutionBindingError()
+		}
+	case runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL:
+		if binding.TargetRef != nil || !intent.IsExternal() || intent.CapabilityContract != capability ||
+			strings.TrimSpace(binding.BindingAlias) != strings.TrimSpace(intent.ExternalExecutorRef) ||
+			strings.TrimSpace(binding.ModelID) != strings.TrimSpace(intent.ExternalTargetRef) {
 			return unresolvedSharedAIConfigExecutionBindingError()
 		}
 	default:
@@ -521,9 +559,20 @@ func (s *Service) resolveRuntimeDefaultPublicChatBinding(
 		}
 		resolvedTargetRef = nil
 	}
+	if binding.ExecutionIntent.IsExternal() {
+		if resolved.RoutePolicy != runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL ||
+			strings.TrimSpace(resolved.ModelID) != strings.TrimSpace(binding.ExecutionIntent.ExternalTargetRef) {
+			return publicChatExecutionBinding{}, unresolvedSharedAIConfigExecutionBindingError()
+		}
+		resolvedTargetRef = nil
+	}
 	targetMissing := resolvedTargetRef == nil || resolvedTargetRef.GetTarget() == nil
+	effectiveContextWindow := resolved.ContextWindowTokens
+	if effectiveContextWindow == 0 && strings.TrimSpace(resolved.CatalogRevision) == "unverified" {
+		effectiveContextWindow = s.unknownContextWindowHistoryBudget()
+	}
 	if strings.TrimSpace(resolved.ModelID) == "" || resolved.RoutePolicy == runtimev1.RoutePolicy_ROUTE_POLICY_UNSPECIFIED ||
-		(!binding.LocalAIConfigIntent && targetMissing) || resolved.ContextWindowTokens == 0 ||
+		(!binding.LocalAIConfigIntent && !binding.ExecutionIntent.IsExternal() && targetMissing) || effectiveContextWindow == 0 ||
 		strings.TrimSpace(resolved.CatalogRevision) == "" || strings.TrimSpace(resolved.ModelRevision) == "" ||
 		strings.TrimSpace(resolved.ProviderID) == "" || !validSHA256Hex(strings.TrimSpace(resolved.RouteDigest)) {
 		return publicChatExecutionBinding{}, unresolvedSharedAIConfigExecutionBindingError()
@@ -531,11 +580,11 @@ func (s *Service) resolveRuntimeDefaultPublicChatBinding(
 	return publicChatExecutionBinding{
 		BindingAlias: firstNonEmpty(strings.TrimSpace(resolved.BindingAlias), binding.BindingAlias),
 		ModelID:      strings.TrimSpace(resolved.ModelID), RoutePolicy: resolved.RoutePolicy,
-		ConnectorID: strings.TrimSpace(resolved.ConnectorID), TargetRef: clonePublicChatTargetRef(resolvedTargetRef),
+		ConnectorID: strings.TrimSpace(resolved.ConnectorID), ExternalLocality: binding.ExternalLocality, TargetRef: clonePublicChatTargetRef(resolvedTargetRef),
 		ExecutionIntent: executionintent.Clone(binding.ExecutionIntent), LocalExecution: localexecution.CloneSelectedLocalExecution(binding.LocalExecution),
 		SelectedParams: clonePublicChatSelectedParams(binding.SelectedParams), CapabilityContract: binding.CapabilityContract,
 		RequiredFeatures: append([]string(nil), binding.RequiredFeatures...), LocalAIConfigIntent: binding.LocalAIConfigIntent,
-		ContextWindowTokens: resolved.ContextWindowTokens,
+		ContextWindowTokens: effectiveContextWindow,
 		CatalogRevision:     strings.TrimSpace(resolved.CatalogRevision), ModelRevision: strings.TrimSpace(resolved.ModelRevision),
 		ProviderID: strings.TrimSpace(resolved.ProviderID), RouteDigest: strings.TrimSpace(resolved.RouteDigest),
 	}, nil

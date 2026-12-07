@@ -184,9 +184,9 @@ func TestLocalAppEmbodimentSnapshotProjectsOnlyBoundedRuntimeTruth(t *testing.T)
 	}
 	voiceEvent := composition.svc.newEventAt(
 		composition.agentRef,
-		runtimev1.AgentEventType_AGENT_EVENT_TYPE_PRESENTATION,
-		&runtimev1.AgentEvent_Presentation{Presentation: &runtimev1.AgentPresentationEventDetail{
-			Family:               runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_READY,
+		agentEventTypePresentation,
+		&agentEventPresentation{Presentation: &agentPresentationEventDetail{
+			Family:               agentPresentationEventFamilyVoiceTimingReady,
 			ConversationAnchorId: composition.anchorID,
 			TurnId:               "turn-opaque",
 			StreamId:             "stream-private",
@@ -195,12 +195,12 @@ func TestLocalAppEmbodimentSnapshotProjectsOnlyBoundedRuntimeTruth(t *testing.T)
 			AudioMimeType:        "audio/opus",
 			DurationMs:           640,
 			DeadlineOffsetMs:     80,
-			VoiceTimingPhase:     runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_ACTIVE,
+			VoiceTimingPhase:     agentVoiceTimingPhaseActive,
 			Reason:               "private-backend-reason",
 		}},
 		now.Add(3*time.Millisecond),
 	)
-	if err := composition.svc.updateAgent(entry, append([]*runtimev1.AgentEvent{emotionEvent}, append(postureEvents, activityEvent, voiceEvent)...)...); err != nil {
+	if err := composition.svc.updateAgent(entry, append([]*agentEvent{emotionEvent}, append(postureEvents, activityEvent, voiceEvent)...)...); err != nil {
 		t.Fatalf("commit embodiment owner truth: %v", err)
 	}
 
@@ -558,13 +558,13 @@ func TestLocalAppEmbodimentSubscriptionFailsClosedWhileIdle(t *testing.T) {
 }
 
 func TestLocalAppEmbodimentProjectionRejectsMalformedSemanticCarrier(t *testing.T) {
-	badTimestamp := &runtimev1.AgentEvent{
+	badTimestamp := &agentEvent{
 		Sequence:  1,
 		AgentId:   testRuntimeAgentLocalRef("agent-malformed"),
-		EventType: runtimev1.AgentEventType_AGENT_EVENT_TYPE_STATE,
+		EventType: agentEventTypeState,
 		Timestamp: &timestamppb.Timestamp{Seconds: 253402300800},
-		Detail: &runtimev1.AgentEvent_State{State: &runtimev1.AgentStateEventDetail{
-			Family:         runtimev1.AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_EMOTION_CHANGED,
+		Detail: &agentEventState{State: &agentStateEventDetail{
+			Family:         agentStateEventFamilyEmotionChanged,
 			CurrentEmotion: "happy",
 			EmotionSource:  "runtime",
 		}},
@@ -573,13 +573,13 @@ func TestLocalAppEmbodimentProjectionRejectsMalformedSemanticCarrier(t *testing.
 		t.Fatalf("invalid timestamp carrier admitted=%v err=%v", admitted, err)
 	}
 
-	retiredRendererFamily := &runtimev1.AgentEvent{
+	retiredRendererFamily := &agentEvent{
 		Sequence:  2,
 		AgentId:   testRuntimeAgentLocalRef("agent-malformed"),
-		EventType: runtimev1.AgentEventType_AGENT_EVENT_TYPE_PRESENTATION,
+		EventType: agentEventTypePresentation,
 		Timestamp: timestamppb.Now(),
-		Detail: &runtimev1.AgentEvent_Presentation{Presentation: &runtimev1.AgentPresentationEventDetail{
-			Family:               runtimev1.AgentPresentationEventFamily(3),
+		Detail: &agentEventPresentation{Presentation: &agentPresentationEventDetail{
+			Family:               agentPresentationEventFamily(3),
 			ConversationAnchorId: "agent_anchor_embodiment",
 			TurnId:               "turn-opaque",
 			StreamId:             "stream-private",
@@ -589,19 +589,19 @@ func TestLocalAppEmbodimentProjectionRejectsMalformedSemanticCarrier(t *testing.
 		t.Fatalf("retired renderer family leaked: projected=%+v admitted=%v err=%v", projected, admitted, err)
 	}
 
-	unboundedVoiceTiming := &runtimev1.AgentEvent{
+	unboundedVoiceTiming := &agentEvent{
 		Sequence:  3,
 		AgentId:   testRuntimeAgentLocalRef("agent-malformed"),
-		EventType: runtimev1.AgentEventType_AGENT_EVENT_TYPE_PRESENTATION,
+		EventType: agentEventTypePresentation,
 		Timestamp: timestamppb.Now(),
-		Detail: &runtimev1.AgentEvent_Presentation{Presentation: &runtimev1.AgentPresentationEventDetail{
-			Family:               runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_READY,
+		Detail: &agentEventPresentation{Presentation: &agentPresentationEventDetail{
+			Family:               agentPresentationEventFamilyVoiceTimingReady,
 			ConversationAnchorId: "agent_anchor_embodiment",
 			TurnId:               "turn-opaque",
 			StreamId:             "stream-private",
 			MessageId:            "voice-opaque",
 			DurationMs:           localAppEmbodimentMaxTimingMillis + 1,
-			VoiceTimingPhase:     runtimev1.AgentVoiceTimingPhase_AGENT_VOICE_TIMING_PHASE_ACTIVE,
+			VoiceTimingPhase:     agentVoiceTimingPhaseActive,
 		}},
 	}
 	if _, admitted, err := projectRuntimeAgentEmbodimentEvent(unboundedVoiceTiming, "agent_anchor_embodiment"); err == nil || admitted {

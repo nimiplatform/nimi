@@ -15,7 +15,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 const sharedAIConfigOptionsLimit = 100
@@ -61,14 +60,9 @@ func (s *Service) validateChangedSharedAIConfigResourceReferences(
 			continue
 		}
 		if cloud := capability.GetCloud(); cloud != nil {
-			target := cloud.GetProviderModelTarget().GetFields()
-			if _, _, err := connector.ValidateAIConfigCloudSelection(
+			if _, err := connector.ValidateAIConfigCloudSelection(
 				s.connectorStore, s.modelCatalog, accountNamespace,
-				capability.GetCapabilityContract(), cloud.GetImplementation(), connector.RemoteModelCatalogRef{
-					ConnectorID: cloud.GetConnectorRef(), Provider: target["provider"].GetStringValue(),
-					ProviderModelID:      target["providerModelId"].GetStringValue(),
-					RemoteModelCatalogID: target["remoteModelCatalogId"].GetStringValue(),
-				},
+				capability.GetCapabilityContract(), cloud.GetConnectorRef(), cloud.GetTarget(),
 			); err != nil {
 				return err
 			}
@@ -155,7 +149,12 @@ func (s *Service) projectSharedAIConfigEffectiveSelections(
 			selection.Reasons = appendSharedReasonOnce(selection.Reasons, runtimev1.ReasonCode_AI_LOCAL_CAPABILITY_MISMATCH.String())
 		}
 		if option.Implementation != nil && strings.TrimSpace(option.DisplayName) != "" {
-			selection.Resource = &runtimev1.AIConfigEffectiveSelection_Local{Local: projectSharedLocalResource(option)}
+			localProjection := s.projectSharedLocalResource(option)
+			selection.Resource = &runtimev1.AIConfigEffectiveSelection_Local{Local: localProjection}
+			selection.VerificationState = localProjection.GetVerificationState()
+			if localProjection.GetCapabilityProfile() != nil {
+				selection.CapabilityProfile, _ = proto.Clone(localProjection.GetCapabilityProfile()).(*runtimev1.CapabilityProfile)
+			}
 		}
 		result = append(result, selection)
 	}
@@ -178,19 +177,14 @@ func (s *Service) projectSharedCloudEffectiveSelection(
 	cloud *runtimev1.AIConfigCloudIntent,
 ) *runtimev1.AIConfigEffectiveSelection {
 	selection := &runtimev1.AIConfigEffectiveSelection{CapabilityContract: capabilityContract}
-	if s == nil || s.connectorStore == nil || s.modelCatalog == nil {
+	if s == nil || s.connectorStore == nil {
 		selection.State = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_UNAVAILABLE
 		selection.Reasons = []string{runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE.String()}
 		return selection
 	}
-	target := cloud.GetProviderModelTarget().GetFields()
-	record, _, err := connector.ValidateAIConfigCloudSelection(
-		s.connectorStore, s.modelCatalog, accountNamespace, capabilityContract, cloud.GetImplementation(),
-		connector.RemoteModelCatalogRef{
-			ConnectorID: cloud.GetConnectorRef(), Provider: target["provider"].GetStringValue(),
-			ProviderModelID:      target["providerModelId"].GetStringValue(),
-			RemoteModelCatalogID: target["remoteModelCatalogId"].GetStringValue(),
-		},
+	resolution, err := connector.ValidateAIConfigCloudSelection(
+		s.connectorStore, s.modelCatalog, accountNamespace, capabilityContract,
+		cloud.GetConnectorRef(), cloud.GetTarget(),
 	)
 	if err != nil {
 		selection.State = connector.AIConfigEffectiveFailureState(err)
@@ -199,28 +193,41 @@ func (s *Service) projectSharedCloudEffectiveSelection(
 		}
 		return selection
 	}
-	if connector.AIConfigAccountModelBlocked(ctx, s.connectorStore, record, target["providerModelId"].GetStringValue()) {
+	if connector.AIConfigAccountModelBlocked(ctx, s.connectorStore, resolution.Record, resolution.Target.GetModelId()) {
 		// The Connector's current account does not list this exact model.
 		selection.State = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED
 		selection.Reasons = []string{connector.AIConfigAccountModelMissingReason.String()}
 		return selection
 	}
-	implementation, _ := proto.Clone(cloud.GetImplementation()).(*runtimev1.CapabilityImplementationIdentity)
-	providerTarget, _ := proto.Clone(cloud.GetProviderModelTarget()).(*structpb.Struct)
-	label := strings.TrimSpace(record.Label)
+	label := strings.TrimSpace(resolution.Record.Label)
 	if label == "" {
-		label = strings.TrimSpace(record.Provider)
+		label = strings.TrimSpace(resolution.Record.Provider)
 	}
 	selection.State = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY
+	selection.VerificationState = resolution.VerificationState
+	if resolution.CapabilityProfile != nil {
+		selection.CapabilityProfile, _ = proto.Clone(resolution.CapabilityProfile).(*runtimev1.CapabilityProfile)
+	}
+	targetClone, _ := proto.Clone(resolution.Target).(*runtimev1.CloudModelTarget)
+	profileClone, _ := proto.Clone(resolution.CapabilityProfile).(*runtimev1.CapabilityProfile)
 	selection.Resource = &runtimev1.AIConfigEffectiveSelection_Cloud{Cloud: &runtimev1.AIConfigCloudResourceProjection{
 		Connector: &runtimev1.AIConfigCloudConnectorProjection{
-			ConnectorRef: cloud.GetConnectorRef(), Label: label, Provider: record.Provider,
-			State: runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY,
+			ConnectorRef:          cloud.GetConnectorRef(),
+			Label:                 label,
+			Provider:              resolution.Record.Provider,
+			State:                 runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY,
+			SelectableDialects:    selectableSharedCloudConnectorWireDialects(resolution.Record.Provider, capabilityContract),
+			SupportsLiveDiscovery: sharedCloudConnectorSupportsLiveDiscovery(resolution.Record.Provider),
 		},
 		Target: &runtimev1.AIConfigCloudTargetProjection{
-			ConnectorRef: cloud.GetConnectorRef(), Label: target["providerModelId"].GetStringValue(),
-			CapabilityContract: capabilityContract, Implementation: implementation,
-			ProviderModelTarget: providerTarget, State: runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY,
+			ConnectorRef:       cloud.GetConnectorRef(),
+			Label:              resolution.Target.GetModelId(),
+			CapabilityContract: capabilityContract,
+			Target:             targetClone,
+			SupportedFeatures:  append([]string(nil), resolution.Features...),
+			State:              runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY,
+			VerificationState:  resolution.VerificationState,
+			CapabilityProfile:  profileClone,
 		},
 	}}
 	return selection
@@ -256,9 +263,13 @@ func (s *Service) projectSharedExternalEffectiveSelection(
 	selection.State = state
 	selection.Reasons = reasons
 	if res != nil {
-		// ContextWindowTokens is Local-only (capability_configuration.proto);
-		// External selections project context length on target.ContextLength.
 		selection.Resource = &runtimev1.AIConfigEffectiveSelection_External{External: res}
+		if res.GetTarget() != nil {
+			selection.VerificationState = res.GetTarget().GetVerificationState()
+			if res.GetTarget().GetCapabilityProfile() != nil {
+				selection.CapabilityProfile, _ = proto.Clone(res.GetTarget().GetCapabilityProfile()).(*runtimev1.CapabilityProfile)
+			}
+		}
 	}
 	return selection
 }
@@ -350,7 +361,7 @@ func (s *Service) listSharedAIConfigLocalOptions(
 	search := strings.ToLower(query.GetSearch())
 	if found && (search == "" || strings.Contains(strings.ToLower(option.LoadoutID), search) || strings.Contains(strings.ToLower(option.DisplayName), search)) &&
 		option.Implementation != nil && strings.TrimSpace(option.DisplayName) != "" {
-		projected = append(projected, projectSharedLocalResource(option))
+		projected = append(projected, s.projectSharedLocalResource(option))
 	}
 	return projected, false, nil
 }
@@ -378,11 +389,39 @@ func (s *Service) listSharedAIConfigCloudConnectorOptions(
 			reasons = append(reasons, reason.String())
 		}
 		projected = append(projected, &runtimev1.AIConfigCloudConnectorProjection{
-			ConnectorRef: option.ConnectorRef, Label: option.Label, Provider: option.Provider,
-			State: option.State, Reasons: reasons,
+			ConnectorRef:          option.ConnectorRef,
+			Label:                 option.Label,
+			Provider:              option.Provider,
+			State:                 option.State,
+			Reasons:               reasons,
+			SelectableDialects:    selectableSharedCloudConnectorWireDialects(option.Provider, query.GetCapabilityContract()),
+			SupportsLiveDiscovery: option.SupportsLiveDiscovery,
 		})
 	}
 	return projected, truncated, nil
+}
+
+func sharedCloudConnectorSupportsLiveDiscovery(provider string) bool {
+	policy, ok := connector.ProviderDialectPolicyFor(provider)
+	return ok && policy.SupportsLiveDiscovery
+}
+
+func selectableSharedCloudConnectorWireDialects(provider, capabilityContract string) []string {
+	policy, ok := connector.ProviderDialectPolicyFor(provider)
+	if !ok {
+		return nil
+	}
+	capabilityContract = strings.TrimSpace(capabilityContract)
+	if capabilityContract == "" {
+		return nil
+	}
+	if dialects := policy.SelectableByCapability[capabilityContract]; len(dialects) > 0 {
+		return append([]string(nil), dialects...)
+	}
+	if def := strings.TrimSpace(policy.DefaultByCapability[capabilityContract]); def != "" {
+		return []string{def}
+	}
+	return nil
 }
 
 func (s *Service) listSharedAIConfigCloudTargetOptions(
@@ -405,15 +444,15 @@ func (s *Service) listSharedAIConfigCloudTargetOptions(
 	}
 	projected := make([]*runtimev1.AIConfigCloudTargetProjection, 0, len(options))
 	for _, option := range options {
-		implementation, _ := proto.Clone(option.Implementation).(*runtimev1.CapabilityImplementationIdentity)
-		target, _ := proto.Clone(option.ProviderTarget).(*structpb.Struct)
+		target, _ := proto.Clone(option.Target).(*runtimev1.CloudModelTarget)
+		profile, _ := proto.Clone(option.CapabilityProfile).(*runtimev1.CapabilityProfile)
 		reasons := make([]string, 0, len(option.Reasons))
 		for _, reason := range option.Reasons {
 			reasons = append(reasons, reason.String())
 		}
 		projected = append(projected, &runtimev1.AIConfigCloudTargetProjection{
 			ConnectorRef: option.ConnectorRef, Label: option.Label, CapabilityContract: option.Capability,
-			Implementation: implementation, ProviderModelTarget: target,
+			Target: target, VerificationState: option.VerificationState, CapabilityProfile: profile,
 			SupportedFeatures: append([]string(nil), option.SupportedFeatures...), State: option.State, Reasons: reasons,
 		})
 	}
@@ -484,21 +523,9 @@ func validSharedPresetVoiceText(value string, maxRunes int) bool {
 	return value != "" && strings.TrimSpace(value) == value && utf8.ValidString(value) && utf8.RuneCountInString(value) <= maxRunes
 }
 
-func projectSharedLocalResource(option localexecution.LoadoutOption) *runtimev1.AIConfigLocalResourceProjection {
-	implementation, _ := proto.Clone(option.Implementation).(*runtimev1.CapabilityImplementationIdentity)
-	state := runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED
-	if option.ValidationState == runtimev1.LoadoutValidationState_LOADOUT_VALIDATION_STATE_CONFIGURED {
-		state = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY
+func (s *Service) projectSharedLocalResource(option localexecution.LoadoutOption) *runtimev1.AIConfigLocalResourceProjection {
+	if s == nil {
+		return localexecution.ProjectLocalResource(nil, option)
 	}
-	reasons := make([]string, 0, len(option.Reasons))
-	for _, reason := range option.Reasons {
-		reasons = append(reasons, reason.String())
-	}
-	return &runtimev1.AIConfigLocalResourceProjection{
-		LoadoutRef: option.LoadoutID, Label: option.DisplayName,
-		CapabilityContract: option.CapabilityContract, Implementation: implementation,
-		ImplementationSupportedFeatures: append([]string(nil), option.ImplementationSupportedFeatures...),
-		ConfiguredFeatures:              append([]string(nil), option.ConfiguredFeatures...),
-		State:                           state, Reasons: reasons,
-	}
+	return localexecution.ProjectLocalResource(s.capabilityDrivers, option)
 }

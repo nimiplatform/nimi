@@ -170,10 +170,10 @@ func (e *aiBackedPublicChatActionExecutor) cancelImageActionJob(parent context.C
 // @nimi-authority: rule.nimi.runtime.service-operations.r066
 func buildPublicChatImageActionSubmitRequest(binding publicChatExecutionBinding, params map[string]any, prompt string, idempotencyKey string, ownerAppID string, ownerUserID string) *runtimev1.SubmitScenarioJobRequest {
 	spec := &runtimev1.ImageGenerateScenarioSpec{
-		Prompt:         strings.TrimSpace(prompt),
-		N:              proto.Int32(1),
-		Size:           publicChatStringParam(params, "size"),
-		ResponseFormat: normalizePublicChatImageResponseFormat(publicChatStringParam(params, "responseFormat", "response_format")),
+		Prompt:       strings.TrimSpace(prompt),
+		N:            proto.Int32(1),
+		Size:         publicChatStringParam(params, "size"),
+		OutputFormat: publicChatStringParam(params, "outputFormat", "output_format"),
 	}
 	if seed := publicChatPositiveIntParam(params, "seed"); seed != 0 {
 		spec.Seed = proto.Int64(int64(seed))
@@ -387,17 +387,6 @@ func publicChatPositiveIntParam(params map[string]any, keys ...string) int64 {
 		}
 	}
 	return 0
-}
-
-func normalizePublicChatImageResponseFormat(value string) string {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "", "auto":
-		return ""
-	case "base64":
-		return "b64_json"
-	default:
-		return strings.ToLower(strings.TrimSpace(value))
-	}
 }
 
 func runtimeAgentImageActionContext(parent context.Context, ownerAppID string, ownerUserID string) context.Context {

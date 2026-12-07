@@ -50,7 +50,7 @@ func TestLifeAccountReplacementRejectsOldPlanningResultEvenAfterRelogin(t *testi
 	svc.aiBridge.lifeFrameAI = lifeAIAccountReplacementExecutor{next: ai, owner: owner}
 	ref := testRuntimeAgentLocalRef("agent-alpha")
 	now := time.Now().UTC()
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		e.Agent.Autonomy.Config.DailyTokenBudget = 0
@@ -87,7 +87,7 @@ func TestJointLifeJudgmentConsumesDueContactWithoutSending(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ref := testRuntimeAgentLocalRef("agent-alpha")
 	now := time.Now().UTC()
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		e.Agent.Autonomy.Config.FreeContactEnabled = true
@@ -113,7 +113,7 @@ func TestJointLifeJudgmentConsumesDueContactWithoutSending(t *testing.T) {
 func TestLifeCancellationWhileWaitingForCommitRollsBackEffects(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ref := testRuntimeAgentLocalRef("agent-alpha")
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		return nil, nil, nil
@@ -166,7 +166,7 @@ func TestJointContactCommitUsesCurrentQuietHours(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ref := testRuntimeAgentLocalRef("agent-alpha")
 	before := time.Now().UTC()
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		e.Agent.Autonomy.Config.FreeContactEnabled = true
@@ -179,7 +179,7 @@ func TestJointContactCommitUsesCurrentQuietHours(t *testing.T) {
 	oldEntry, _ := svc.agentByID(ref)
 	source, _ := svc.turnSourceView(ref)
 	minute := uint32(before.In(time.UTC).Hour()*60 + before.In(time.UTC).Minute())
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Config.QuietHours = &runtimev1.AgentContactQuietHours{Timezone: "UTC", StartMinute: minute, EndMinute: (minute + 1) % 1440}
 		return nil, nil, nil
 	}); err != nil {

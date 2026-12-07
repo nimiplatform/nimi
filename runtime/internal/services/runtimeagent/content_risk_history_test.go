@@ -24,7 +24,6 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func TestContentRiskHistoryRefusesThroughScenarioAndRemainsReadable(t *testing.T) {
@@ -77,8 +76,14 @@ func TestContentRiskHistoryRefusesThroughScenarioAndRemainsReadable(t *testing.T
 	if descriptor == nil {
 		t.Fatal("fixture model not in current catalog")
 	}
-	target, _ := structpb.NewStruct(map[string]any{"provider": "deepseek", "providerModelId": descriptor.GetProviderModelId(), "remoteModelCatalogId": descriptor.GetRemoteModelCatalogId()})
-	capability := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{ConnectorRef: created.ConnectorID, Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "deepseek", DriverId: "nimillm", DriverDialect: "deepseek"}, ProviderModelTarget: target}}}
+	capability := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+		ConnectorRef: created.ConnectorID,
+		Target: &runtimev1.CloudModelTarget{
+			Provider:     "deepseek",
+			ModelId:      descriptor.GetProviderModelId(),
+			TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+		},
+	}}}
 	resolver := &selectedLocalMachineExecutionBindingResolver{owner: &Service{connectorStore: store, modelCatalog: aiSvc.SpeechCatalogResolver()}}
 	binding, err := resolver.resolveCloudMachineExecutionBinding("user-001", capability)
 	if err != nil {

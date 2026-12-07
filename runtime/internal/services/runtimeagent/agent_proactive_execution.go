@@ -19,7 +19,7 @@ func isProactiveOrigin(origin string) bool {
 
 func (s *Service) accountProactiveUsage(turn publicChatTurnState, usage *runtimev1.UsageStats) {
 	now := time.Now().UTC()
-	err := s.mutateAgent(turn.AgentID, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	err := s.mutateAgent(turn.AgentID, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		if !proto.Equal(e.Agent.GetCreatedAt(), turn.AgentCreatedAt) {
 			return nil, nil, nil
 		}
@@ -116,7 +116,7 @@ func (s *Service) launchLifeProactive(ref string, intent lifeProactiveIntent) {
 	work.conversationRead = projectConversationRead(intent.ConversationRead, selection)
 	s.chatSurfaceMu.Unlock()
 	if !sourceConversationAllowed(intent.ConversationRead, selection) {
-		_ = s.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+		_ = s.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 			kept := e.Life.Intents[:0]
 			for _, item := range e.Life.Intents {
 				if item.ID != intent.ID {
@@ -188,7 +188,7 @@ func (s *Service) launchLifeProactive(ref string, intent lifeProactiveIntent) {
 }
 
 func (s *Service) retireLifeProactiveIntent(ref, id string) {
-	_ = s.mutateAgent(ref, func(entry *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	_ = s.mutateAgent(ref, func(entry *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		kept := entry.Life.Intents[:0]
 		for _, intent := range entry.Life.Intents {
 			if intent.ID != id {

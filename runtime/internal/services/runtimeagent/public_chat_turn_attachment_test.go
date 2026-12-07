@@ -173,8 +173,8 @@ func TestValidRuntimeOwnedCurrentUserMessageWithAttachment(t *testing.T) {
 		return &runtimev1.ChatContentPart{
 			Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF,
 			Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{
-				LocalArtifactId: "artifact_01J",
-				MimeType:        "image/png",
+				ArtifactId: "artifact_01J",
+				MimeType:   "image/png",
 			}},
 		}
 	}
@@ -195,8 +195,8 @@ func TestValidRuntimeOwnedCurrentUserMessageWithAttachment(t *testing.T) {
 		{name: "non image artifact mime", message: &runtimev1.ChatMessage{Role: "user", Parts: []*runtimev1.ChatContentPart{{
 			Type: runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_ARTIFACT_REF,
 			Content: &runtimev1.ChatContentPart_ArtifactRef{ArtifactRef: &runtimev1.ChatContentArtifactRef{
-				LocalArtifactId: "artifact_01J",
-				MimeType:        "audio/wav",
+				ArtifactId: "artifact_01J",
+				MimeType:   "audio/wav",
 			}},
 		}}}, want: false},
 	}
@@ -247,7 +247,7 @@ func TestPublicChatAttachmentTranscriptCommitAndProjection(t *testing.T) {
 		t.Fatalf("user attachment message mismatch: %#v", user)
 	}
 	ref := user.GetParts()[0].GetArtifactRef()
-	if ref.GetLocalArtifactId() != "artifact_01J" || ref.GetMimeType() != "image/png" {
+	if ref.GetArtifactId() != "artifact_01J" || ref.GetMimeType() != "image/png" {
 		t.Fatalf("user attachment part mismatch: %#v", ref)
 	}
 
@@ -549,7 +549,7 @@ func TestPublicChatVisionCapableRouteCompletesAttachmentTurn(t *testing.T) {
 							continue
 						}
 						if ref := message.GetParts()[imageIndex].GetArtifactRef(); ref != nil {
-							observedArtifactID = ref.GetLocalArtifactId()
+							observedArtifactID = ref.GetArtifactId()
 							observedMime = ref.GetMimeType()
 							observedDisplayName = ref.GetDisplayName()
 						}
@@ -654,7 +654,7 @@ func TestPublicChatVisionCapableRouteCompletesAttachmentTurn(t *testing.T) {
 
 func TestProviderMultipartPreservesCurrentQuestionWithImage(t *testing.T) {
 	messages := publicChatAgentTurnProviderMessages([]agentTurnProviderMessage{{Role: "user", Content: "Describe the original image", Media: []agentTurnContextMedia{{MediaID: "picture", Kind: "image", MIMEType: "image/png", ArtifactRef: "owned-image"}}}})
-	if len(messages) != 1 || messages[0].Role != "user" || messages[0].Content != "" || len(messages[0].Parts) != 2 || messages[0].Parts[0].GetText() != "Describe the original image" || messages[0].Parts[1].GetArtifactRef().LocalArtifactId != "owned-image" {
+	if len(messages) != 1 || messages[0].Role != "user" || messages[0].Content != "" || len(messages[0].Parts) != 2 || messages[0].Parts[0].GetText() != "Describe the original image" || messages[0].Parts[1].GetArtifactRef().GetArtifactId() != "owned-image" {
 		t.Fatalf("text/image lost: %v", messages)
 	}
 }

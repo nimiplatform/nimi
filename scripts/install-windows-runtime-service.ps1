@@ -21,8 +21,6 @@ $InstallRoot = Join-Path $env:ProgramFiles 'Nimi\Runtime'
 $StateRoot = Join-Path $env:ProgramData 'Nimi\Runtime\Protected'
 $RuntimeStateRoot = Join-Path $StateRoot 'runtime'
 $RuntimeInstallationState = Join-Path $RuntimeStateRoot 'installation.json'
-$RuntimeDatabase = Join-Path $RuntimeStateRoot 'memory.db'
-$BundledLocalAgentChatRepairHelper = Join-Path $PSScriptRoot 'resources\repair-local-agent-chat.exe'
 $DeploymentRealmOrigins = @{
   production = 'https://realm.nimi.ai'
   'local-development' = 'http://127.0.0.1:3002'
@@ -31,7 +29,6 @@ $DesktopPipeName = 'nimi-runtime-protected-v1'
 $LocalAppPipeName = 'nimi-runtime-local-app-v1'
 $ExpectedRuntimeSha256 = '__BUILD_RUNTIME_SHA256__'
 $ExpectedRuntimeBuildRecordSha256 = '__BUILD_RUNTIME_RECORD_SHA256__'
-$ExpectedLocalAgentChatRepairSha256 = '__BUILD_LOCAL_AGENT_CHAT_REPAIR_SHA256__'
 $ExpectedFormalAppReleaseManifestSha256 = @{
   'desktop' = '__BUILD_FORMAL_APP_DESKTOP_MANIFEST_SHA256__'
   'avatar' = '__BUILD_FORMAL_APP_AVATAR_MANIFEST_SHA256__'
@@ -42,7 +39,6 @@ $InstalledBinary = Join-Path $InstalledVersionRoot 'nimi.exe'
 $ResourcesRoot = Join-Path $InstalledVersionRoot 'resources'
 $InstalledFormalAppReleaseRoot = Join-Path $ResourcesRoot 'nimi-apps'
 $InstalledRuntimeBuildRecord = Join-Path $ResourcesRoot 'runtime-build-record.json'
-$InstalledLocalAgentChatRepairHelper = Join-Path $ResourcesRoot 'repair-local-agent-chat.exe'
 $RuntimeStartupStages = @{
   42240 = 'unclassified'
   42241 = 'principal'
@@ -183,30 +179,24 @@ function Assert-FormalAppReleaseManifests {
 
 function Copy-PlatformResources {
   param(
-    [Parameter(Mandatory = $true)] [string] $DestinationRoot,
-    [Parameter(Mandatory = $true)] [string] $ExpectedSignerCertificateSha256
+    [Parameter(Mandatory = $true)] [string] $DestinationRoot
   )
   $payloadRoot = Join-Path $PSScriptRoot 'resources'
   $sourceRuntimeBuildRecord = Join-Path $payloadRoot 'runtime-build-record.json'
-  $sourceLocalAgentChatRepairHelper = Join-Path $payloadRoot 'repair-local-agent-chat.exe'
   $sourceFormalAppReleaseRoot = Join-Path $payloadRoot 'nimi-apps'
   Assert-FileSha256 -Path $sourceRuntimeBuildRecord -Expected $ExpectedRuntimeBuildRecordSha256
-  Assert-LocalAgentChatRepairHelper -Path $sourceLocalAgentChatRepairHelper -ExpectedSignerCertificateSha256 $ExpectedSignerCertificateSha256
   Assert-FormalAppReleaseManifests -Root $sourceFormalAppReleaseRoot
   $destinationResources = Join-Path $DestinationRoot 'resources'
   New-Item -ItemType Directory -Path $destinationResources -Force | Out-Null
   $destinationBuildRecord = Join-Path $destinationResources 'runtime-build-record.json'
-  $destinationLocalAgentChatRepairHelper = Join-Path $destinationResources 'repair-local-agent-chat.exe'
   $destinationFormalAppReleaseRoot = Join-Path $destinationResources 'nimi-apps'
   Copy-Item -LiteralPath $sourceRuntimeBuildRecord -Destination $destinationBuildRecord
-  Copy-Item -LiteralPath $sourceLocalAgentChatRepairHelper -Destination $destinationLocalAgentChatRepairHelper
   foreach ($releaseDirectory in @('desktop', 'avatar')) {
     $destinationReleaseRoot = Join-Path $destinationFormalAppReleaseRoot $releaseDirectory
     New-Item -ItemType Directory -Path $destinationReleaseRoot -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path (Join-Path $sourceFormalAppReleaseRoot $releaseDirectory) 'nimi.app.yaml') -Destination (Join-Path $destinationReleaseRoot 'nimi.app.yaml')
   }
   Assert-FileSha256 -Path $destinationBuildRecord -Expected $ExpectedRuntimeBuildRecordSha256
-  Assert-LocalAgentChatRepairHelper -Path $destinationLocalAgentChatRepairHelper -ExpectedSignerCertificateSha256 $ExpectedSignerCertificateSha256
   Assert-FormalAppReleaseManifests -Root $destinationFormalAppReleaseRoot
 }
 
@@ -239,7 +229,6 @@ function Assert-InstalledCandidate {
   param([Parameter(Mandatory = $true)] [string] $ExpectedSignerCertificateSha256)
   Assert-FileSha256 -Path $InstalledBinary -Expected $ExpectedRuntimeSha256
   Assert-FileSha256 -Path $InstalledRuntimeBuildRecord -Expected $ExpectedRuntimeBuildRecordSha256
-  Assert-LocalAgentChatRepairHelper -Path $InstalledLocalAgentChatRepairHelper -ExpectedSignerCertificateSha256 $ExpectedSignerCertificateSha256
   Assert-FormalAppReleaseManifests -Root $InstalledFormalAppReleaseRoot
   $certificate = Assert-SignedFile -Path $InstalledBinary
   if ((Get-CertificateSha256 -Certificate $certificate) -ne $ExpectedSignerCertificateSha256) {
@@ -248,18 +237,6 @@ function Assert-InstalledCandidate {
   $record = Read-RuntimeBuildRecord
   if ($record.runtime.signerCertificateSha256 -ne $ExpectedSignerCertificateSha256) {
     throw 'Installed Runtime build record signer does not match the signed installer candidate.'
-  }
-}
-
-function Assert-LocalAgentChatRepairHelper {
-  param(
-    [Parameter(Mandatory = $true)] [string] $Path,
-    [Parameter(Mandatory = $true)] [string] $ExpectedSignerCertificateSha256
-  )
-  Assert-FileSha256 -Path $Path -Expected $ExpectedLocalAgentChatRepairSha256
-  $certificate = Assert-SignedFile -Path $Path
-  if ((Get-CertificateSha256 -Certificate $certificate) -ne $ExpectedSignerCertificateSha256) {
-    throw 'LocalAgent chat repair helper signer does not match the signed installer.'
   }
 }
 
@@ -283,7 +260,7 @@ function Stage-InstallCandidate {
     if ((Get-CertificateSha256 -Certificate $stagedCertificate) -ne $ExpectedSignerCertificateSha256) {
       throw 'Staged Runtime signer changed during candidate preparation.'
     }
-    Copy-PlatformResources -DestinationRoot $stagingRoot -ExpectedSignerCertificateSha256 $ExpectedSignerCertificateSha256
+    Copy-PlatformResources -DestinationRoot $stagingRoot
     Move-Item -LiteralPath $stagingRoot -Destination $InstalledVersionRoot
     Assert-InstalledCandidate -ExpectedSignerCertificateSha256 $ExpectedSignerCertificateSha256
   } finally {
@@ -632,19 +609,7 @@ function Set-RuntimeInstallationStateAcl {
   [void] (Set-ServiceOnlyFileAcl -Path $RuntimeInstallationState)
 }
 
-function Set-RuntimeRepairStateAcl {
-  param([string] $BackupPath = '')
-  foreach ($path in @(
-    $RuntimeDatabase,
-    "$RuntimeDatabase-wal",
-    "$RuntimeDatabase-shm",
-    "$RuntimeDatabase-journal"
-  )) {
-    [void] (Set-ServiceOnlyFileAcl -Path $path)
-  }
-  if (-not [string]::IsNullOrWhiteSpace($BackupPath)) {
-    [void] (Set-ServiceOnlyFileAcl -Path $BackupPath)
-  }
+function Set-RuntimeDeploymentStateAcl {
   Set-RuntimeInstallationStateAcl
   [void] (Set-RuntimeStateRootAcl)
 }
@@ -738,175 +703,6 @@ function Grant-InstallerRuntimeInstallationStateAccess {
   return (Grant-InstallerFileAccess -Path $RuntimeInstallationState -Label 'Runtime installation state')
 }
 
-function Grant-InstallerRuntimeDatabaseAccess {
-  $databaseExists = Grant-InstallerFileAccess -Path $RuntimeDatabase -Label 'Runtime SQLite database'
-  if (-not $databaseExists) {
-    return $false
-  }
-  foreach ($path in @(
-    "$RuntimeDatabase-wal",
-    "$RuntimeDatabase-shm",
-    "$RuntimeDatabase-journal"
-  )) {
-    [void] (Grant-InstallerFileAccess -Path $path -Label 'Runtime SQLite sidecar')
-  }
-  return $true
-}
-
-function Resolve-LocalAgentChatRepairBackupPath {
-  param([Parameter(Mandatory = $true)] [string] $Path)
-  $resolved = [IO.Path]::GetFullPath($Path)
-  $expectedDirectory = [IO.Path]::GetFullPath($RuntimeStateRoot).TrimEnd('\')
-  $actualDirectory = [IO.Path]::GetDirectoryName($resolved).TrimEnd('\')
-  $name = [IO.Path]::GetFileName($resolved)
-  if (-not $actualDirectory.Equals($expectedDirectory, [StringComparison]::OrdinalIgnoreCase) -or
-      $name -cnotmatch '^memory\.db\.pre-local-agent-chat-repair-\d{8}T\d{6}\.\d{7}Z-[0-9a-f]{32}\.sqlite$') {
-    throw "LocalAgent chat repair backup path is outside the fixed Runtime database namespace: $resolved"
-  }
-  return $resolved
-}
-
-function New-LocalAgentChatRepairBackupPath {
-  $timestamp = [DateTime]::UtcNow.ToString(
-    'yyyyMMddTHHmmss.fffffffZ',
-    [Globalization.CultureInfo]::InvariantCulture
-  )
-  $candidate = "$RuntimeDatabase.pre-local-agent-chat-repair-$timestamp-$([Guid]::NewGuid().ToString('N')).sqlite"
-  $resolved = Resolve-LocalAgentChatRepairBackupPath -Path $candidate
-  try {
-    [void] [IO.File]::GetAttributes($resolved)
-  } catch [IO.FileNotFoundException] {
-    return $resolved
-  } catch [IO.DirectoryNotFoundException] {
-    throw "Runtime state directory is missing while planning LocalAgent chat repair backup: $RuntimeStateRoot"
-  } catch {
-    throw "Unable to confirm the planned LocalAgent chat repair backup is absent: $($_.Exception.Message)"
-  }
-  throw "Planned LocalAgent chat repair backup already exists: $resolved"
-}
-
-function Invoke-LocalAgentChatOfflineRepair {
-  param(
-    [Parameter(Mandatory = $true)] [string] $ExpectedSignerCertificateSha256,
-    [Parameter(Mandatory = $true)] [string] $BackupPath
-  )
-  $plannedBackupPath = Resolve-LocalAgentChatRepairBackupPath -Path $BackupPath
-  Assert-LocalAgentChatRepairHelper -Path $InstalledLocalAgentChatRepairHelper -ExpectedSignerCertificateSha256 $ExpectedSignerCertificateSha256
-  $result = Invoke-NativeCommand -FilePath $InstalledLocalAgentChatRepairHelper -Arguments @(
-    '--db',
-    $RuntimeDatabase,
-    '--backup',
-    $plannedBackupPath,
-    '--confirm-runtime-stopped',
-    '--apply',
-    '--installer-preinstall',
-    '--json'
-  )
-  if ($result.ExitCode -ne 0) {
-    throw "LocalAgent chat offline repair failed before Runtime installation.`n$($result.StdOut)`n$($result.StdErr)"
-  }
-  try {
-    $repair = $result.StdOut | ConvertFrom-Json
-  } catch {
-    throw "LocalAgent chat offline repair returned invalid JSON: $($_.Exception.Message)"
-  }
-  $keys = @($repair.PSObject.Properties.Name | Sort-Object)
-  $requiredKeys = @(
-    'duplicateGroups',
-    'originalVersion',
-    'reactivatedAnchors',
-    'repairedVersion',
-	'removedLegacyIdentityFields',
-    'rewrittenAnchorRefs',
-    'rewrittenAvatarRefs',
-    'rewrittenFollowUpRefs',
-    'rewrittenTargetRefs',
-    'schemaVersion',
-    'status'
-  )
-  foreach ($required in $requiredKeys) {
-    if ($keys -notcontains $required) {
-      throw "LocalAgent chat offline repair result is missing $required."
-    }
-  }
-  if ([int] $repair.schemaVersion -ne 1) {
-    throw 'LocalAgent chat offline repair result schemaVersion is invalid.'
-  }
-  $status = [string] $repair.status
-  $duplicateGroups = [int] $repair.duplicateGroups
-  $reactivatedAnchors = [int] $repair.reactivatedAnchors
-  $rewrittenAnchorRefs = [int] $repair.rewrittenAnchorRefs
-  $rewrittenTargetRefs = [int] $repair.rewrittenTargetRefs
-	$removedLegacyIdentityFields = [int] $repair.removedLegacyIdentityFields
-  $originalVersion = [uint64] $repair.originalVersion
-  $repairedVersion = [uint64] $repair.repairedVersion
-  if ($duplicateGroups -lt 0 -or $reactivatedAnchors -lt 0 -or $rewrittenAnchorRefs -lt 0 -or $rewrittenTargetRefs -lt 0 -or $removedLegacyIdentityFields -lt 0) {
-    throw 'LocalAgent chat offline repair returned negative change counts.'
-  }
-  $changeCount = $duplicateGroups + $reactivatedAnchors + $rewrittenAnchorRefs + $rewrittenTargetRefs + $removedLegacyIdentityFields
-  $backupProperty = $repair.PSObject.Properties['backupPath']
-  $skipProperty = $repair.PSObject.Properties['skipReason']
-  $backupPath = if ($null -eq $backupProperty -or $null -eq $backupProperty.Value) { '' } else { [string] $backupProperty.Value }
-  $skipReason = if ($null -eq $skipProperty -or $null -eq $skipProperty.Value) { '' } else { [string] $skipProperty.Value }
-  switch ($status) {
-    'applied' {
-      if ($changeCount -eq 0 -or
-          $repairedVersion -ne ($originalVersion + 1) -or
-          [string]::IsNullOrWhiteSpace($backupPath)) {
-        throw 'LocalAgent chat offline repair reported an invalid applied result.'
-      }
-      if (-not (Test-Path -LiteralPath $backupPath -PathType Leaf)) {
-        throw "LocalAgent chat offline repair backup is missing: $backupPath"
-      }
-      $resolvedDatabase = (Resolve-Path -LiteralPath $RuntimeDatabase).Path
-      $resolvedBackup = (Resolve-Path -LiteralPath $backupPath).Path
-      $backupPrefix = $resolvedDatabase + '.pre-local-agent-chat-repair-'
-      if (-not $backupPath.Equals($plannedBackupPath, [StringComparison]::OrdinalIgnoreCase) -or
-          -not $resolvedBackup.Equals($plannedBackupPath, [StringComparison]::OrdinalIgnoreCase) -or
-          -not $resolvedBackup.StartsWith($backupPrefix, [StringComparison]::OrdinalIgnoreCase)) {
-        throw "LocalAgent chat offline repair created a backup outside the fixed Runtime database namespace: $resolvedBackup"
-      }
-    }
-    'no-change' {
-      if ($changeCount -ne 0 -or
-          $originalVersion -ne $repairedVersion -or
-          -not [string]::IsNullOrWhiteSpace($backupPath)) {
-        throw 'LocalAgent chat offline repair reported an invalid no-change result.'
-      }
-      if (Test-Path -LiteralPath $plannedBackupPath) {
-        throw "LocalAgent chat offline repair created an unexpected no-change backup: $plannedBackupPath"
-      }
-    }
-    'not-applicable' {
-      # Current conversation row storage (v2) is already in the supported
-      # format; like uninitialized chat state it needs no repair or backup.
-      if (@('public_chat_state_uninitialized', 'conversation_row_storage') -notcontains $skipReason -or
-          $changeCount -ne 0 -or
-          -not [string]::IsNullOrWhiteSpace($backupPath)) {
-        throw 'LocalAgent chat offline repair reported an invalid not-applicable result.'
-      }
-      if (Test-Path -LiteralPath $plannedBackupPath) {
-        throw "LocalAgent chat offline repair created an unexpected not-applicable backup: $plannedBackupPath"
-      }
-    }
-    default {
-      throw "LocalAgent chat offline repair returned unsupported status: $status"
-    }
-  }
-  return [ordered]@{
-    status = $status
-    skipReason = if ([string]::IsNullOrWhiteSpace($skipReason)) { $null } else { $skipReason }
-    duplicateGroups = $duplicateGroups
-    reactivatedAnchors = $reactivatedAnchors
-    rewrittenAnchorRefs = $rewrittenAnchorRefs
-    rewrittenTargetRefs = $rewrittenTargetRefs
-	removedLegacyIdentityFields = $removedLegacyIdentityFields
-    originalVersion = $originalVersion
-    repairedVersion = $repairedVersion
-    backupPath = if ([string]::IsNullOrWhiteSpace($backupPath)) { $null } else { $backupPath }
-  }
-}
-
 function Write-RuntimeInstallationState {
   param([Parameter(Mandatory = $true)] [string] $Raw)
   $stream = [IO.FileStream]::new(
@@ -983,8 +779,6 @@ function Get-Status {
   $signature = if (Test-Path -LiteralPath $InstalledBinary -PathType Leaf) { Get-AuthenticodeSignature -LiteralPath $InstalledBinary } else { $null }
   $runtimeSha256 = if (Test-Path -LiteralPath $InstalledBinary -PathType Leaf) { (Get-FileHash -LiteralPath $InstalledBinary -Algorithm SHA256).Hash.ToLowerInvariant() } else { $null }
   $runtimeBuildRecordSha256 = if (Test-Path -LiteralPath $InstalledRuntimeBuildRecord -PathType Leaf) { (Get-FileHash -LiteralPath $InstalledRuntimeBuildRecord -Algorithm SHA256).Hash.ToLowerInvariant() } else { $null }
-  $repairHelperSignature = if (Test-Path -LiteralPath $InstalledLocalAgentChatRepairHelper -PathType Leaf) { Get-AuthenticodeSignature -LiteralPath $InstalledLocalAgentChatRepairHelper } else { $null }
-  $repairHelperSha256 = if (Test-Path -LiteralPath $InstalledLocalAgentChatRepairHelper -PathType Leaf) { (Get-FileHash -LiteralPath $InstalledLocalAgentChatRepairHelper -Algorithm SHA256).Hash.ToLowerInvariant() } else { $null }
   $runtimeBuildRecord = if ($runtimeBuildRecordSha256 -eq $ExpectedRuntimeBuildRecordSha256) {
     try { Read-RuntimeBuildRecord } catch { $null }
   } else { $null }
@@ -1014,11 +808,6 @@ function Get-Status {
     runtimeBuildRecordSha256 = $runtimeBuildRecordSha256
     expectedRuntimeBuildRecordSha256 = $ExpectedRuntimeBuildRecordSha256
     runtimeBuildRecordMatchesCandidate = $null -ne $runtimeBuildRecord
-    localAgentChatRepairHelperSha256 = $repairHelperSha256
-    expectedLocalAgentChatRepairHelperSha256 = $ExpectedLocalAgentChatRepairSha256
-    localAgentChatRepairHelperMatchesCandidate = $null -ne $repairHelperSha256 -and $repairHelperSha256 -eq $ExpectedLocalAgentChatRepairSha256
-    localAgentChatRepairHelperSignatureStatus = if ($null -eq $repairHelperSignature) { 'Missing' } else { [string] $repairHelperSignature.Status }
-    localAgentChatRepairHelperSignerCertificateSha256 = if ($null -eq $repairHelperSignature -or $null -eq $repairHelperSignature.SignerCertificate) { $null } else { Get-CertificateSha256 -Certificate $repairHelperSignature.SignerCertificate }
     runtimeCandidateId = if ($null -eq $runtimeBuildRecord) { $null } else { $runtimeBuildRecord.candidateId }
     sourceDirtyDescriptorSha256 = if ($null -eq $runtimeBuildRecord) { $null } else { $runtimeBuildRecord.source.dirtyDescriptorSha256 }
     sourceTreeSha256 = if ($null -eq $runtimeBuildRecord) { $null } else { $runtimeBuildRecord.source.sourceTreeSha256 }
@@ -1036,7 +825,6 @@ function Install-Service {
   if ($installerSigner -ne $runtimeSigner) {
     throw 'Runtime binary and service installer do not share the exact signing identity.'
   }
-  Assert-LocalAgentChatRepairHelper -Path $BundledLocalAgentChatRepairHelper -ExpectedSignerCertificateSha256 $installerSigner
   Import-SignerForLocalSystem -Certificate $runtimeCertificate
   Stage-InstallCandidate -SourceBinary $source -ExpectedSignerCertificateSha256 $installerSigner
 
@@ -1049,27 +837,11 @@ function Install-Service {
   $mutatedService = $false
   $installerStateTouched = $false
   $runtimeStateTouched = $false
-  $runtimeDatabaseTouched = $false
   $installationStateTouched = $false
-  $runtimeStateAccess = $false
-  $runtimeDatabaseAccess = $false
   $installationStateAccess = $false
   $deploymentStateChanged = $false
   $previousInstallationState = $null
   $stateCustodyRestored = $true
-  $plannedRepairBackupPath = ''
-  $offlineRepair = [ordered]@{
-    status = 'not-applicable'
-    skipReason = 'runtime_database_absent'
-    duplicateGroups = 0
-    reactivatedAnchors = 0
-    rewrittenAnchorRefs = 0
-    rewrittenTargetRefs = 0
-    removedLegacyIdentityFields = 0
-    originalVersion = 0
-    repairedVersion = 0
-    backupPath = $null
-  }
 
   try {
     if ($previousWasRunning) {
@@ -1080,24 +852,14 @@ function Install-Service {
     $installerStateTouched = $true
     Grant-InstallerStateAccess
     $runtimeStateTouched = $true
-    $runtimeStateAccess = Grant-InstallerRuntimeStateAccess
+    [void] (Grant-InstallerRuntimeStateAccess)
     $installationStateTouched = $true
     $installationStateAccess = Grant-InstallerRuntimeInstallationStateAccess
-    if ($runtimeStateAccess) {
-      $runtimeDatabaseTouched = $true
-      $runtimeDatabaseAccess = Grant-InstallerRuntimeDatabaseAccess
-    }
-    if ($runtimeDatabaseAccess) {
-      $plannedRepairBackupPath = New-LocalAgentChatRepairBackupPath
-      $offlineRepair = Invoke-LocalAgentChatOfflineRepair `
-        -ExpectedSignerCertificateSha256 $installerSigner `
-        -BackupPath $plannedRepairBackupPath
-    }
     if (Test-Path -LiteralPath $RuntimeInstallationState -PathType Leaf) {
       $previousInstallationState = Get-Content -LiteralPath $RuntimeInstallationState -Raw -Encoding UTF8
     }
     $deploymentStateChanged = Set-RuntimeDeploymentProfile
-    Set-RuntimeRepairStateAcl -BackupPath $plannedRepairBackupPath
+    Set-RuntimeDeploymentStateAcl
     Set-StateRootAcl
     $stateCustodyRestored = $true
 
@@ -1134,9 +896,6 @@ function Install-Service {
         -not $status.desktopPipePresent -or -not $status.localAppPipePresent -or
         -not $status.runtimeBinaryMatchesCandidate -or
         -not $status.runtimeBuildRecordMatchesCandidate -or
-        -not $status.localAgentChatRepairHelperMatchesCandidate -or
-        $status.localAgentChatRepairHelperSignatureStatus -ne 'Valid' -or
-        $status.localAgentChatRepairHelperSignerCertificateSha256 -ne $installerSigner -or
         $status.signatureStatus -ne 'Valid' -or $status.state -ne 'running') {
       throw 'NimiRuntime failed post-install fixed-service validation.'
     }
@@ -1150,7 +909,6 @@ function Install-Service {
     $status['atomicVersionRoot'] = $InstalledVersionRoot
     $status['deploymentProfile'] = $DeploymentProfile
     $status['realmOrigin'] = $DeploymentRealmOrigins[$DeploymentProfile]
-    $status['offlineRepair'] = $offlineRepair
     $previousVersionRoot = Resolve-InstalledVersionRootFromServicePath -ServiceBinaryPath $previousBinaryPath
     $keepVersionRoots = @($InstalledVersionRoot)
     if (-not [string]::IsNullOrWhiteSpace($previousVersionRoot)) {
@@ -1206,16 +964,13 @@ function Install-Service {
         if ($runtimeStateTouched) {
           [void] (Grant-InstallerRuntimeStateAccess)
         }
-        if ($runtimeDatabaseTouched) {
-          [void] (Grant-InstallerRuntimeDatabaseAccess)
-        }
         if ($installationStateTouched) {
           [void] (Grant-InstallerRuntimeInstallationStateAccess)
           if ($installationStateAccess -and $deploymentStateChanged -and $null -ne $previousInstallationState) {
             Write-RuntimeInstallationState -Raw $previousInstallationState
           }
         }
-        Set-RuntimeRepairStateAcl -BackupPath $plannedRepairBackupPath
+        Set-RuntimeDeploymentStateAcl
         Set-StateRootAcl
         $stateCustodyRestored = $true
       } catch {

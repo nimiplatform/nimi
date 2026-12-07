@@ -414,21 +414,6 @@ func containsString(list []string, target string) bool {
 	return false
 }
 
-type issuedToolMeta struct {
-	ToolName    string `json:"toolName"`
-	ArgsHash    string `json:"argsHash"`
-	RawArgsHash string `json:"rawArgsHash,omitempty"`
-	Consumed    bool   `json:"consumed,omitempty"`
-}
-
-func decodeIssuedToolMeta(raw string) map[string]issuedToolMeta {
-	out := make(map[string]issuedToolMeta)
-	if strings.TrimSpace(raw) != "" {
-		_ = json.Unmarshal([]byte(raw), &out)
-	}
-	return out
-}
-
 func isAllowedBodyWorkingRole(role string) bool {
 	switch strings.ToLower(strings.TrimSpace(role)) {
 	case "user", "assistant", "tool", "toolresult":

@@ -243,7 +243,6 @@ func (s *Service) executeBodyStep(stepCtx context.Context, stepCancel context.Ca
 			AccountID:                    decision.AccountID,
 			AgentBinding:                 sess.Record.GetAgentBinding(),
 			IssuedToolCallIDsJSON:        "[]",
-			IssuedToolArgsJSON:           "{}",
 			EffectiveContextBudgetTokens: defaultContextBudgetToken,
 		}
 	}

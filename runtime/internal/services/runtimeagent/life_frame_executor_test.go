@@ -2,16 +2,248 @@ package runtimeagent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
-	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
+	"fmt"
+	"io"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
+	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 )
+
+func serializeOpenAIResponsesSpecForTest(modelID string, spec *runtimev1.TextGenerateScenarioSpec, stream bool) (map[string]any, error) {
+	if spec == nil {
+		return nil, fmt.Errorf("text generate spec is required")
+	}
+	req := &nimillm.TextRequest{
+		SystemPrompt: spec.GetSystemPrompt(),
+		Stop:         append([]string(nil), spec.GetStop()...),
+	}
+	if spec.MaxTokens != nil {
+		v := spec.GetMaxTokens()
+		req.MaxTokens = &v
+	}
+	if spec.Temperature != nil {
+		v := spec.GetTemperature()
+		req.Temperature = &v
+	}
+	if spec.TopP != nil {
+		v := spec.GetTopP()
+		req.TopP = &v
+	}
+	if spec.Seed != nil {
+		v := spec.GetSeed()
+		req.Seed = &v
+	}
+	for _, tool := range spec.GetTools() {
+		if tool == nil {
+			continue
+		}
+		var schemaRaw json.RawMessage
+		if tool.GetInputSchema() != nil {
+			encoded, err := json.Marshal(tool.GetInputSchema().AsMap())
+			if err != nil {
+				return nil, fmt.Errorf("marshal tool schema: %w", err)
+			}
+			schemaRaw = encoded
+		}
+		req.Tools = append(req.Tools, nimillm.TextToolDefinition{
+			Name:                 strings.TrimSpace(tool.GetName()),
+			Description:          strings.TrimSpace(tool.GetDescription()),
+			ParametersJSONSchema: schemaRaw,
+		})
+	}
+	switch spec.GetToolChoice() {
+	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_AUTO:
+		req.ToolChoice = &nimillm.TextToolChoice{Mode: "auto"}
+	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_NONE:
+		req.ToolChoice = &nimillm.TextToolChoice{Mode: "none"}
+	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_REQUIRED:
+		req.ToolChoice = &nimillm.TextToolChoice{Mode: "required"}
+	case runtimev1.ToolChoiceMode_TOOL_CHOICE_MODE_TOOL:
+		req.ToolChoice = &nimillm.TextToolChoice{Mode: "tool", ToolName: strings.TrimSpace(spec.GetToolChoiceName())}
+	}
+	if rf := spec.GetResponseFormat(); rf != nil {
+		switch rf.GetKind() {
+		case runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_OBJECT:
+			req.StructuredOutput = &nimillm.TextStructuredOutput{Mode: "json_object"}
+		case runtimev1.ResponseFormatKind_RESPONSE_FORMAT_KIND_JSON_SCHEMA:
+			var schemaRaw json.RawMessage
+			if rf.GetJsonSchema() != nil {
+				encoded, err := json.Marshal(rf.GetJsonSchema().AsMap())
+				if err != nil {
+					return nil, fmt.Errorf("marshal response schema: %w", err)
+				}
+				schemaRaw = encoded
+			}
+			schemaName := strings.TrimSpace(rf.GetSchemaName())
+			if schemaName == "" {
+				schemaName = "response"
+			}
+			req.StructuredOutput = &nimillm.TextStructuredOutput{
+				Mode:              "json_schema",
+				SchemaName:        schemaName,
+				SchemaDescription: strings.TrimSpace(rf.GetSchemaDescription()),
+				JSONSchema:        schemaRaw,
+				Strict:            rf.GetStrict(),
+			}
+		}
+	}
+	for _, msg := range spec.GetInput() {
+		if msg == nil {
+			continue
+		}
+		var role nimillm.TextMessageRole
+		switch strings.ToLower(strings.TrimSpace(msg.GetRole())) {
+		case "system":
+			role = nimillm.TextMessageRoleSystem
+		case "developer":
+			role = nimillm.TextMessageRoleDeveloper
+		case "assistant":
+			role = nimillm.TextMessageRoleAssistant
+		case "tool":
+			role = nimillm.TextMessageRoleTool
+		default:
+			role = nimillm.TextMessageRoleUser
+		}
+		if len(msg.GetTurnItems()) > 0 {
+			var assistantParts []nimillm.TextContentPart
+			flushAssistant := func() {
+				if len(assistantParts) == 0 {
+					return
+				}
+				req.Messages = append(req.Messages, nimillm.TextMessage{
+					Role:  role,
+					Name:  strings.TrimSpace(msg.GetName()),
+					Parts: assistantParts,
+				})
+				assistantParts = nil
+			}
+			for _, item := range msg.GetTurnItems() {
+				if item == nil {
+					continue
+				}
+				if out := item.GetOutput(); out != nil {
+					switch v := out.GetItem().(type) {
+					case *runtimev1.TextOutputItem_Text:
+						if v.Text != nil && v.Text.GetText() != "" {
+							assistantParts = append(assistantParts, nimillm.TextContentPart{Kind: nimillm.TextContentPartKindText, Text: v.Text.GetText()})
+						}
+					case *runtimev1.TextOutputItem_ReasoningSummary:
+						if v.ReasoningSummary != nil && v.ReasoningSummary.GetText() != "" {
+							assistantParts = append(assistantParts, nimillm.TextContentPart{Kind: nimillm.TextContentPartKindReasoning, Reasoning: &nimillm.TextReasoningBlock{Text: v.ReasoningSummary.GetText()}})
+						}
+					case *runtimev1.TextOutputItem_ToolCall:
+						if v.ToolCall != nil {
+							assistantParts = append(assistantParts, nimillm.TextContentPart{
+								Kind: nimillm.TextContentPartKindToolCall,
+								ToolCall: &nimillm.TextToolCall{
+									ID:            v.ToolCall.GetId(),
+									Name:          v.ToolCall.GetName(),
+									ArgumentsJSON: v.ToolCall.GetArgumentsJson(),
+								},
+							})
+						}
+					}
+					continue
+				}
+				if tr := item.GetToolResult(); tr != nil {
+					flushAssistant()
+					content := ""
+					if tr.GetResult() != nil {
+						if encoded, err := json.Marshal(tr.GetResult().AsInterface()); err == nil {
+							content = string(encoded)
+						}
+					}
+					req.Messages = append(req.Messages, nimillm.TextMessage{
+						Role: nimillm.TextMessageRoleTool,
+						Parts: []nimillm.TextContentPart{{
+							Kind: nimillm.TextContentPartKindToolResult,
+							ToolResult: &nimillm.TextToolResult{
+								ToolCallID: tr.GetToolCallId(),
+								Name:       tr.GetToolName(),
+								Content:    content,
+								IsError:    tr.GetIsError(),
+							},
+						}},
+					})
+				}
+			}
+			flushAssistant()
+			continue
+		}
+		var parts []nimillm.TextContentPart
+		if msg.GetContent() != "" {
+			parts = append(parts, nimillm.TextContentPart{Kind: nimillm.TextContentPartKindText, Text: msg.GetContent()})
+		}
+		for _, p := range msg.GetParts() {
+			if p != nil && p.GetType() == runtimev1.ChatContentPartType_CHAT_CONTENT_PART_TYPE_TEXT && p.GetText() != "" {
+				parts = append(parts, nimillm.TextContentPart{Kind: nimillm.TextContentPartKindText, Text: p.GetText()})
+			}
+		}
+		if len(parts) > 0 {
+			req.Messages = append(req.Messages, nimillm.TextMessage{
+				Role:  role,
+				Name:  strings.TrimSpace(msg.GetName()),
+				Parts: parts,
+			})
+		}
+	}
+
+	var (
+		mu         sync.Mutex
+		dispatched bool
+		rawBody    []byte
+	)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		dispatched = r.Method == http.MethodPost && r.URL.Path == "/v1/responses"
+		rawBody = body
+		mu.Unlock()
+		w.WriteHeader(http.StatusTeapot)
+	}))
+	defer server.Close()
+
+	dialect := nimillm.NewOpenAIResponsesDialect()
+	target := nimillm.DialectTarget{
+		Provider:      "openai",
+		ModelID:       modelID,
+		Endpoint:      server.URL,
+		APIKey:        "test-serialization-key",
+		AllowLoopback: true,
+	}
+	var dispatchErr error
+	if stream {
+		dispatchErr = dialect.GenerateStream(context.Background(), target, req, nil, nimillm.TextStreamEmitterFunc(func(nimillm.TextStreamDelta) error { return nil }))
+	} else {
+		_, dispatchErr = dialect.GenerateSync(context.Background(), target, req, nil)
+	}
+	mu.Lock()
+	ok := dispatched
+	captured := append([]byte(nil), rawBody...)
+	mu.Unlock()
+	if !ok {
+		return nil, dispatchErr
+	}
+	var wire map[string]any
+	if err := json.Unmarshal(captured, &wire); err != nil {
+		return nil, fmt.Errorf("decode serialized openai.responses payload: %w", err)
+	}
+	if wire["model"] != modelID || wire["stream"] != stream || wire["store"] != false {
+		return nil, fmt.Errorf("unexpected openai.responses wire envelope: model=%v stream=%v store=%v", wire["model"], wire["stream"], wire["store"])
+	}
+	return wire, nil
+}
 
 func lifeExecutorTestInput(t *testing.T, cap int64) lifeFrameExecutionInput {
 	t.Helper()
@@ -30,7 +262,7 @@ func TestLifeFrameExecutorUsesCommonCompilerCommittedRouteAndActualUsage(t *test
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	svc.aiBridge.lifeFrameAI = ai
 	ref := testRuntimeAgentLocalRef("agent-alpha")
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_MEDIUM
 		e.Agent.Autonomy.Config.MaxBackgroundOutputTokens = 73
@@ -53,7 +285,7 @@ func TestLifeFrameExecutorUsesCommonCompilerCommittedRouteAndActualUsage(t *test
 		t.Fatal("planner omitted its structured response contract")
 	}
 	schema := req.GetSpec().GetTextGenerate().GetResponseFormat().GetJsonSchema().AsMap()
-	if _, err := capabilitydriver.OpenAIResponsesTextBehaviorRequestSerializer("gpt-6.1-terra", req.GetSpec().GetTextGenerate(), false); err != nil {
+	if _, err := serializeOpenAIResponsesSpecForTest("gpt-6.1-terra", req.GetSpec().GetTextGenerate(), false); err != nil {
 		t.Fatalf("Life request cannot be serialized on the admitted OpenAI Responses route: %v", err)
 	}
 	props := schema["properties"].(map[string]any)
@@ -120,7 +352,7 @@ func TestLifeBudgetPruningDoesNotSealPastWithOmittedConversation(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ref := testRuntimeAgentLocalRef("agent-alpha")
 	from := input.Now.Add(-time.Hour)
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		e.Agent.Autonomy.Config.MaxBackgroundOutputTokens = 73
@@ -141,7 +373,7 @@ func TestLifeBudgetPruningDoesNotSealPastWithOmittedConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Config.DailyTokenBudget = int64(minimum) + 200
 		return nil, nil, nil
 	}); err != nil {
@@ -169,7 +401,7 @@ func TestLifeFrameLoopPlansWithoutConversationAndPersistsAcceptedCoverage(t *tes
 	svc.aiBridgeMu.Lock()
 	svc.aiBridge.lifeFrameAI = ai
 	svc.aiBridgeMu.Unlock()
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		return nil, nil, nil

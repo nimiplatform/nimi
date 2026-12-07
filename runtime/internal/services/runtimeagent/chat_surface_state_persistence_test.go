@@ -612,10 +612,9 @@ func TestPublicChatSurfaceStateRoundTripsDurableReadinessTargetRef(t *testing.T)
 
 func TestPublicChatSurfaceStateRoundTripsCloudDurableTargetRef(t *testing.T) {
 	targetRef := &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
-		ConnectorID:          "connector-openai",
-		RemoteModelCatalogID: "catalog-gpt",
-		ProviderModelID:      "gpt-5-mini",
-		Provider:             "openai",
+		ConnectorID:     "connector-openai",
+		ProviderModelID: "gpt-5-mini",
+		Provider:        "openai",
 	}}
 	state := persistedPublicChatSurfaceState{
 		Version: 1,
@@ -648,7 +647,7 @@ func TestPublicChatSurfaceStateRoundTripsCloudDurableTargetRef(t *testing.T) {
 	if err := json.Unmarshal(raw, &restored); err != nil {
 		t.Fatalf("unmarshal public chat state: %v\njson=%s", err, raw)
 	}
-	assertPublicChatBindingCloudTarget(t, restored.Anchors[0].Binding, "connector-openai", "catalog-gpt", "gpt-5-mini", "openai")
+	assertPublicChatBindingCloudTarget(t, restored.Anchors[0].Binding, "connector-openai", "gpt-5-mini", "openai")
 }
 
 func assertPublicChatBindingProfileTarget(t *testing.T, binding publicChatExecutionBinding, want string) {
@@ -665,21 +664,19 @@ func assertPublicChatBindingReadinessTarget(t *testing.T, binding publicChatExec
 	}
 }
 
-func assertPublicChatBindingCloudTarget(t *testing.T, binding publicChatExecutionBinding, connectorID string, catalogID string, providerModelID string, provider string) {
+func assertPublicChatBindingCloudTarget(t *testing.T, binding publicChatExecutionBinding, connectorID string, providerModelID string, provider string) {
 	t.Helper()
 	cloud := binding.TargetRef.GetCloud()
 	if cloud == nil {
 		t.Fatal("expected cloud target ref")
 	}
-	if cloud.GetConnectorId() != connectorID || cloud.GetRemoteModelCatalogId() != catalogID || cloud.GetProviderModelId() != providerModelID || cloud.GetProvider() != provider {
+	if cloud.GetConnectorId() != connectorID || cloud.GetProviderModelId() != providerModelID || cloud.GetProvider() != provider {
 		t.Fatalf(
-			"expected cloud target %q/%q/%q/%q, got %q/%q/%q/%q",
+			"expected cloud target %q/%q/%q, got %q/%q/%q",
 			connectorID,
-			catalogID,
 			providerModelID,
 			provider,
 			cloud.GetConnectorId(),
-			cloud.GetRemoteModelCatalogId(),
 			cloud.GetProviderModelId(),
 			cloud.GetProvider(),
 		)

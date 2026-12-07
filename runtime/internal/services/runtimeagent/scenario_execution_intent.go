@@ -12,7 +12,7 @@ func withPublicChatExecutionIntent(ctx context.Context, binding publicChatExecut
 	capabilityContract = strings.TrimSpace(capabilityContract)
 	captured := executionintent.Clone(binding.ExecutionIntent)
 	if captured.CapabilityContract == capabilityContract && captured.Route == binding.RoutePolicy &&
-		(captured.IsLocal() || captured.IsAIConfigCloud()) {
+		(captured.IsLocal() || captured.IsAIConfigCloud() || captured.IsExternal()) {
 		ctx = executionintent.WithIntent(ctx, captured)
 		if captured.IsLocal() && binding.LocalExecution != nil {
 			ctx = localexecution.WithSelectedLocalExecution(ctx, binding.LocalExecution)

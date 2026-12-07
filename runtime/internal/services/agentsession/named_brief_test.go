@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -599,104 +598,5 @@ func TestNamedBriefOverviewOnlyIsolationSearchWatchAndRecall(t *testing.T) {
 	}
 	if len(refs) != 1 || refs[0] != normRef {
 		t.Fatalf("expected only normal session ref recalled, got %v", refs)
-	}
-}
-
-func TestNamedBriefLegacyMigrationFencesUnprovableSessionsOutboxAndMilestones(t *testing.T) {
-	ctx := context.Background()
-	dbPath := filepath.Join(t.TempDir(), "legacy-sessions.db")
-	st, err := OpenStore(dbPath)
-	if err != nil {
-		t.Fatalf("open store: %v", err)
-	}
-	nowStr := formatRFC3339(time.Now().UTC())
-	// Seed a simulated pre-upgrade legacy zhiyu_handoff session, queued outbox, and milestone with private content.
-	if _, err := st.writeDB.ExecContext(ctx, `
-		INSERT INTO runtime_session(
-			work_session_ref, account_id, agent_binding, session_kind, owner_body_kind,
-			device_id, publisher_scope_key, title, status, trust_tier, permission_mode,
-			latest_receipt_json, topic_summary, last_active_at, created_at, updated_at,
-			handoff_sender_subject, handoff_recipient_subject, handoff_recipient_app_id, content_restricted
-		) VALUES (
-			'ws_legacy_1', 'acct-1', 'agent-xiaoman', 'pc_work', 'os.pc.workspace',
-			'local-default', 'subject:subj-zhiyu', '旧私密简报标题', 'queued_body_offline', 'trusted', 'plan-readonly',
-			'{"secret":"legacy"}', '旧私密摘要', ?, ?, ?,
-			'', '', '', 0
-		)`, nowStr, nowStr, nowStr); err != nil {
-		t.Fatalf("seed legacy session: %v", err)
-	}
-	if _, err := st.writeDB.ExecContext(ctx, `
-		INSERT INTO runtime_body_outbox(
-			outbox_id, account_id, device_id, capability_namespace, work_session_ref,
-			agent_binding, command_kind, payload_json, payload_hash, state, created_at,
-			recipient_subject, recipient_app_id, recipient_required
-		) VALUES (
-			'ob_legacy_1', 'acct-1', 'local-default', 'os.pc.workspace', 'ws_legacy_1',
-			'agent-xiaoman', 1, '{"entrySurface":"zhiyu_handoff","handoffBriefText":"旧机密简报"}', 'h1', 'pending', ?,
-			'', '', 0
-		)`, nowStr); err != nil {
-		t.Fatalf("seed legacy outbox: %v", err)
-	}
-	if _, err := st.writeDB.ExecContext(ctx, `
-		INSERT INTO runtime_session_milestone(
-			delivery_id, account_id, agent_binding, work_session_ref, body_kind, kind, summary, deliverables
-		) VALUES (
-			'ms_legacy_1', 'acct-1', 'agent-xiaoman', 'ws_legacy_1', 'os.pc.workspace', 'completed', '旧机密里程碑', '["/secret/file.md"]'
-		)`); err != nil {
-		t.Fatalf("seed legacy milestone: %v", err)
-	}
-	// Simulate a pre-upgrade database that predates named_handoff_isolation_v1.
-	if _, err := st.writeDB.ExecContext(ctx, `DELETE FROM runtime_session_meta WHERE key = 'named_handoff_isolation_v1'`); err != nil {
-		t.Fatalf("reset migration marker: %v", err)
-	}
-	if err := st.Close(); err != nil {
-		t.Fatalf("close store: %v", err)
-	}
-
-	// Re-opening runs migrateNamedHandoffIsolation automatically.
-	svc, err := Open(Options{
-		DBPath: dbPath,
-		NamedRecipientVerifier: func(context.Context, string, string, string) (bool, error) {
-			return true, nil
-		},
-	})
-	if err != nil {
-		t.Fatalf("reopen service: %v", err)
-	}
-	defer func() { _ = svc.Close() }()
-
-	row, err := svc.store.GetSession(ctx, "acct-1", "ws_legacy_1")
-	if err != nil {
-		t.Fatalf("load migrated legacy session: %v", err)
-	}
-	if !row.ContentRestricted || row.TopicSummary != "" || row.HandoffRecipientSubject != "" {
-		t.Fatalf("legacy session not fenced properly: restricted=%v summary=%q recipient=%q", row.ContentRestricted, row.TopicSummary, row.HandoffRecipientSubject)
-	}
-
-	// Even a valid Harness carrier MUST NOT receive the unprovable legacy queued outbox!
-	hRegCtx := testCallerCtx("nimi.harness", "subj-harness-any", DomainAgentBodyPC, localappop.OperationAgentBodyPCRegister)
-	hReg, err := svc.RegisterBodyCarrier(hRegCtx, &runtimev1.RegisterBodyCarrierRequest{
-		DeviceId:            "dev-1",
-		CapabilityNamespace: DefaultPCNamespace,
-		InstanceId:          "inst-1",
-	})
-	if err != nil {
-		t.Fatalf("harness register: %v", err)
-	}
-	if len(hReg.GetPendingIntents()) != 0 {
-		t.Fatalf("unprovable legacy queued handoff outbox was delivered to carrier: %+v", hReg.GetPendingIntents())
-	}
-
-	// Replaying pending legacy milestones MUST deliver scrubbed empty summary/deliverables!
-	var delivered []SessionMilestone
-	svc.SetMilestoneHook(func(_ context.Context, m SessionMilestone) error {
-		delivered = append(delivered, m)
-		return nil
-	})
-	if err := svc.deliverMilestones(ctx, "ws_legacy_1"); err != nil {
-		t.Fatalf("deliverMilestones: %v", err)
-	}
-	if len(delivered) != 1 || delivered[0].TopicSummary != "" || len(delivered[0].Deliverables) != 0 {
-		t.Fatalf("legacy milestone was not scrubbed on migration/replay: %+v", delivered)
 	}
 }

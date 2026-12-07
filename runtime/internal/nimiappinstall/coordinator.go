@@ -658,8 +658,11 @@ func (coordinator *Coordinator) finishPackageInstall(ctx context.Context, job lo
 			return InstallResult{}, coordinator.failInstall(ctx, job, errors.Join(publicappregistry.ErrStaleSelection, err))
 		}
 	}
-	coordinator.sharedPackagesMu.Lock()
-	defer coordinator.sharedPackagesMu.Unlock()
+	unlockShared, err := coordinator.lockSharedPackages()
+	if err != nil {
+		return InstallResult{}, coordinator.failInstall(ctx, job, err)
+	}
+	defer unlockShared()
 	reservedDigest := approvedDigest
 	if jobRoot != nil {
 		reservedDigest = nimiapppackage.PayloadRootDigestRef(materialized.PayloadRootSHA256)

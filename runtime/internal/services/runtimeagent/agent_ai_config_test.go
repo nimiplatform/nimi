@@ -7,12 +7,14 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
 	"github.com/nimiplatform/nimi/runtime/internal/aiprofile"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
 	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
+	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -297,6 +299,105 @@ func TestSharedLocalAgentAIConfigRejectsPerAgentSelectors(t *testing.T) {
 	if status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("code = %s, want InvalidArgument: %v", status.Code(err), err)
 	}
+}
+
+func TestSharedLocalAgentAIConfigProjectsSupportsLiveDiscovery(t *testing.T) {
+	svc := newSharedAIConfigTestService(t)
+	modelCatalog, err := aicatalog.NewResolver(aicatalog.ResolverConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	connectorStore := connector.NewConnectorStoreWithMemorySecrets(t.TempDir())
+	openAIRecord, err := connectorStore.Create(connector.ConnectorRecord{
+		ConnectorID: "connector-live-openai",
+		Kind:        runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED,
+		OwnerType:   runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER,
+		OwnerID:     "account-a",
+		Provider:    "openai",
+		Label:       "OpenAI Live",
+		Status:      runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
+	}, "sk-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	minimaxRecord, err := connectorStore.Create(connector.ConnectorRecord{
+		ConnectorID: "connector-static-minimax",
+		Kind:        runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED,
+		OwnerType:   runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER,
+		OwnerID:     "account-a",
+		Provider:    "minimax",
+		Label:       "MiniMax Static",
+		Status:      runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
+	}, "mm-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetConnectorStore(connectorStore)
+	svc.SetModelCatalog(modelCatalog)
+
+	ctx, requestContext := sharedAIConfigTestContext("account-a", "nimi.desktop")
+	optionsResp, err := svc.ListSharedLocalAgentAIConfigOptions(ctx, &runtimev1.ListSharedLocalAgentAIConfigOptionsRequest{
+		Context: requestContext,
+		Query: &runtimev1.ListSharedLocalAgentAIConfigOptionsRequest_CloudConnectors{
+			CloudConnectors: &runtimev1.AIConfigCloudConnectorOptionsQuery{CapabilityContract: "text.generate"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("ListSharedLocalAgentAIConfigOptions(CloudConnectors): %v", err)
+	}
+	byConnector := make(map[string]*runtimev1.AIConfigCloudConnectorProjection)
+	for _, option := range optionsResp.GetCloudConnectors().GetOptions() {
+		byConnector[option.GetConnectorRef()] = option
+	}
+	if !byConnector[openAIRecord.ConnectorID].GetSupportsLiveDiscovery() {
+		t.Fatalf("expected openai connector option SupportsLiveDiscovery=true, got %+v", byConnector[openAIRecord.ConnectorID])
+	}
+	if byConnector[minimaxRecord.ConnectorID] == nil || byConnector[minimaxRecord.ConnectorID].GetSupportsLiveDiscovery() {
+		t.Fatalf("expected minimax connector option SupportsLiveDiscovery=false, got %+v", byConnector[minimaxRecord.ConnectorID])
+	}
+
+	assertEffectiveLiveDiscovery := func(connectorRef string, expectedRevision string, want bool) string {
+		t.Helper()
+		targetsResp, targetErr := svc.ListSharedLocalAgentAIConfigOptions(ctx, &runtimev1.ListSharedLocalAgentAIConfigOptionsRequest{
+			Context: requestContext,
+			Query: &runtimev1.ListSharedLocalAgentAIConfigOptionsRequest_CloudTargets{
+				CloudTargets: &runtimev1.AIConfigCloudTargetOptionsQuery{
+					CapabilityContract: "text.generate",
+					ConnectorRef:       connectorRef,
+				},
+			},
+		})
+		if targetErr != nil || len(targetsResp.GetCloudTargets().GetOptions()) == 0 {
+			t.Fatalf("ListSharedLocalAgentAIConfigOptions(CloudTargets %s) = (%+v, %v)", connectorRef, targetsResp, targetErr)
+		}
+		target := targetsResp.GetCloudTargets().GetOptions()[0].GetTarget()
+		written, writeErr := svc.OverwriteSharedLocalAgentAIConfig(ctx, &runtimev1.OverwriteSharedLocalAgentAIConfigRequest{
+			Context:          requestContext,
+			ExpectedRevision: expectedRevision,
+			Capabilities: []*runtimev1.AIConfigCapabilityIntent{{
+				CapabilityContract: "text.generate",
+				Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
+					ConnectorRef: connectorRef,
+					Target:       target,
+				}},
+			}},
+		})
+		if writeErr != nil || !written.GetCommitted() {
+			t.Fatalf("OverwriteSharedLocalAgentAIConfig(%s) = (%+v, %v)", connectorRef, written, writeErr)
+		}
+		read, readErr := svc.GetSharedLocalAgentAIConfig(ctx, &runtimev1.GetSharedLocalAgentAIConfigRequest{Context: requestContext})
+		if readErr != nil || len(read.GetEffectiveSelections()) != 1 {
+			t.Fatalf("GetSharedLocalAgentAIConfig(%s) = (%+v, %v)", connectorRef, read, readErr)
+		}
+		projectedConnector := read.GetEffectiveSelections()[0].GetCloud().GetConnector()
+		if projectedConnector == nil || projectedConnector.GetSupportsLiveDiscovery() != want {
+			t.Fatalf("effective selection cloud connector for %s = %+v, want SupportsLiveDiscovery=%v", connectorRef, projectedConnector, want)
+		}
+		return written.GetRevision()
+	}
+
+	rev := assertEffectiveLiveDiscovery(openAIRecord.ConnectorID, "0", true)
+	assertEffectiveLiveDiscovery(minimaxRecord.ConnectorID, rev, false)
 }
 
 // Retired per-Agent AIConfig setup calls in unrelated Runtime behavior tests

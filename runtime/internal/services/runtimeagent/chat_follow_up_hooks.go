@@ -52,16 +52,16 @@ func publicChatHookIntentAdmissionState(status string) string {
 	}
 }
 
-func publicChatHookTriggerFamilyLabel(family runtimev1.HookTriggerFamily) string {
+func publicChatHookTriggerFamilyLabel(family hookTriggerFamily) string {
 	switch family {
-	case runtimev1.HookTriggerFamily_HOOK_TRIGGER_FAMILY_EVENT:
+	case hookTriggerFamilyEvent:
 		return "event"
 	default:
 		return "time"
 	}
 }
 
-func publicChatHookTriggerDetailPayload(detail *runtimev1.HookTriggerDetail) map[string]any {
+func publicChatHookTriggerDetailPayload(detail *hookTriggerDetail) map[string]any {
 	if detail == nil {
 		return map[string]any{}
 	}
@@ -92,7 +92,7 @@ func publicChatHookTriggerDetailPayload(detail *runtimev1.HookTriggerDetail) map
 }
 
 type publicChatHookLifecycleTransition struct {
-	state      runtimev1.HookAdmissionState
+	state      hookAdmissionState
 	reasonCode runtimev1.ReasonCode
 	message    string
 }
@@ -101,8 +101,8 @@ func publicChatFollowUpHookIntent(
 	session publicChatAnchorState,
 	turn publicChatTurnState,
 	action *publicChatStructuredAction,
-	state runtimev1.HookAdmissionState,
-) (*runtimev1.HookIntent, error) {
+	state hookAdmissionState,
+) (*hookIntent, error) {
 	intent, err := publicChatHookIntentFromAction(action, session.AgentID)
 	if err != nil {
 		return nil, err
@@ -132,13 +132,13 @@ func (s *Service) emitPublicChatFollowUpHookEvents(
 		return err
 	}
 	now := time.Now().UTC()
-	events := make([]*runtimev1.AgentEvent, 0, len(transitions))
+	events := make([]*agentEvent, 0, len(transitions))
 	for _, transition := range transitions {
 		intent, err := publicChatFollowUpHookIntent(session, turn, action, transition.state)
 		if err != nil {
 			return err
 		}
-		events = append(events, hookEventAt(entry.Agent.GetLocalAgentRef(), &runtimev1.HookExecutionOutcome{
+		events = append(events, hookEventAt(entry.Agent.GetLocalAgentRef(), &hookExecutionOutcome{
 			Intent:     intent,
 			ObservedAt: timestamppb.New(now),
 			ReasonCode: transition.reasonCode,

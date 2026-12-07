@@ -9,7 +9,6 @@ import (
 	"sort"
 	"time"
 
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/protobuf/proto"
 )
@@ -343,12 +342,12 @@ func (l *agentLifeState) closeSharedLife(record lifeSharedRecord, now time.Time)
 	return false
 }
 
-func (s *Service) commitSharedLifeLocked(ctx context.Context, account string, record *lifeSharedRecord, updates []*agentEntry, now time.Time, hook runtimeAgentStateTxHook, events ...*runtimev1.AgentEvent) error {
+func (s *Service) commitSharedLifeLocked(ctx context.Context, account string, record *lifeSharedRecord, updates []*agentEntry, now time.Time, hook runtimeAgentStateTxHook, events ...*agentEvent) error {
 	for _, entry := range updates {
 		prior := s.agents[entry.Agent.GetLocalAgentRef()]
 		events = append(events, optionalEvents(s.syncLifePresentation(entry, prior.Life.Current != nil, now))...)
 	}
-	saved, sequence := append([]*runtimev1.AgentEvent(nil), s.events...), s.sequence
+	saved, sequence := append([]*agentEvent(nil), s.events...), s.sequence
 	committed := s.appendEventsLocked(events...)
 	if err := s.backend.WriteTx(ctx, func(tx *sql.Tx) error {
 		if record != nil {

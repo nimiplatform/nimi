@@ -21,7 +21,7 @@ func repairPlanningFixture(t *testing.T) (*Service, lifeFrameExecutionInput) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ref := testRuntimeAgentLocalRef("agent-alpha")
 	now := time.Now().UTC()
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 		e.Agent.Autonomy.Config.DailyTokenBudget = 0
@@ -271,7 +271,7 @@ func seedRepairSharedAgreement(t *testing.T, svc *Service, a, b string, u lifeUt
 		StartsAt: start, EndsAt: start.Add(30 * time.Minute), Deadline: start.Add(-time.Minute)})
 	record.State, record.AcceptedAt = "accepted", start.Add(-2*time.Minute)
 	for _, ref := range []string{a, b} {
-		if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+		if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 			e.Life = newAgentLifeState()
 			e.Life.StartedAt, e.Life.SettledAt = start.Add(-3*time.Minute), start.Add(-3*time.Minute)
 			return nil, nil, e.Life.reserveSharedLife(record)
@@ -361,7 +361,7 @@ func TestUtopiaRepairSolitudeAlsoEndsSoloActivityInPublicPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := input.Entry.Agent.GetLocalAgentRef()
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		p := u.enrichProposal(lifeFrameProposal{Title: "Quiet watching", Kind: "routine", DurationMinutes: 30, Place: "bird-hide", UtopiaActivity: "watch-birds", EndProgress: 100, CompletesActivity: true})
 		if err := e.Life.acceptFuture([]lifeFrameProposal{p}, now.Add(-time.Minute), nil, false); err != nil {
 			return nil, nil, err
@@ -494,7 +494,7 @@ func TestUtopiaRepairGeneratedContactRetiresInvalidSceneryWithoutResending(t *te
 			}
 			intent := lifeProactiveIntent{ID: "captured-scenery-contact", Source: "contact", DueAt: now,
 				ExpiresAt: now.Add(time.Hour), Text: "A meteor shower is visible", UtopiaRead: captured.modelRead(1)}
-			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Agent.Autonomy.Config.FreeContactEnabled = true
 				e.Agent.Autonomy.UsedTokensInWindow = 40
 				e.Life.Intents = []lifeProactiveIntent{intent}
@@ -590,7 +590,7 @@ func TestUtopiaRepairLifePlannedProactiveIntentRetiresExpiredScenery(t *testing.
 			svc := newRuntimeAgentServiceForPublicChatTest(t)
 			ref := testRuntimeAgentLocalRef("agent-alpha")
 			now := time.Now().UTC()
-			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Agent.Autonomy.Enabled = true
 				e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
 				e.Agent.Autonomy.Config.DailyTokenBudget = 0
@@ -739,7 +739,7 @@ func TestUtopiaRepairRelocationAndInvalidationSettleElapsedSharedActivitiesFirst
 			t.Fatal(err)
 		}
 		for _, ref := range []string{a, b} {
-			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Life = newAgentLifeState()
 				e.Life.StartedAt, e.Life.SettledAt = start.Add(-3*time.Minute), start.Add(-3*time.Minute)
 				if err := e.Life.reserveSharedLife(record); err != nil {
@@ -797,7 +797,7 @@ func TestUtopiaRepairRelocationAndInvalidationSettleElapsedSharedActivitiesFirst
 			t.Fatal(err)
 		}
 		for _, ref := range []string{a, b} {
-			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Life = newAgentLifeState()
 				e.Life.StartedAt, e.Life.SettledAt = start.Add(-3*time.Minute), start.Add(-3*time.Minute)
 				if err := e.Life.reserveSharedLife(record); err != nil {
@@ -1030,7 +1030,7 @@ func TestUtopiaRepairPostCompletionInteractionPreservesCompletedSharedActivity(t
 			t.Fatal(err)
 		}
 		for _, ref := range []string{a, b} {
-			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Life = newAgentLifeState()
 				e.Life.StartedAt, e.Life.SettledAt = start.Add(-3*time.Minute), start.Add(-3*time.Minute)
 				if err := e.Life.reserveSharedLife(record); err != nil {
@@ -1047,7 +1047,7 @@ func TestUtopiaRepairPostCompletionInteractionPreservesCompletedSharedActivity(t
 
 		// 1 second AFTER the scheduled end, companion `a` begins a foreground conversation,
 		// moving its shared frame from Current into Recent before the periodic scan runs.
-		if err := svc.mutateAgent(a, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+		if err := svc.mutateAgent(a, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 			_, err := e.Life.beginInteraction("post-end-chat", end.Add(time.Second), true)
 			return nil, nil, err
 		}); err != nil {
@@ -1113,7 +1113,7 @@ func TestUtopiaRepairPostCompletionInteractionPreservesCompletedSharedActivity(t
 			t.Fatal(err)
 		}
 		for _, ref := range []string{a, b} {
-			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Life = newAgentLifeState()
 				e.Life.StartedAt, e.Life.SettledAt = start.Add(-3*time.Minute), start.Add(-3*time.Minute)
 				if err := e.Life.reserveSharedLife(record); err != nil {
@@ -1128,7 +1128,7 @@ func TestUtopiaRepairPostCompletionInteractionPreservesCompletedSharedActivity(t
 			}
 		}
 
-		if err := svc.mutateAgent(a, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+		if err := svc.mutateAgent(a, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 			_, err := e.Life.beginInteraction("early-chat", interruptAt, true)
 			return nil, nil, err
 		}); err != nil {
@@ -1270,7 +1270,7 @@ func TestUtopiaRepairAutonomyDisableAfterSharedWindowSettlesCompleted(t *testing
 			t.Fatal(err)
 		}
 		for _, ref := range []string{a, b} {
-			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Life = newAgentLifeState()
 				e.Life.StartedAt, e.Life.SettledAt = start.Add(-3*time.Minute), start.Add(-3*time.Minute)
 				if err := e.Life.reserveSharedLife(record); err != nil {
@@ -1343,7 +1343,7 @@ func TestUtopiaRepairAutonomyDisableAfterSharedWindowSettlesCompleted(t *testing
 			t.Fatal(err)
 		}
 		for _, ref := range []string{a, b} {
-			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Life = newAgentLifeState()
 				e.Life.StartedAt, e.Life.SettledAt = start.Add(-3*time.Minute), start.Add(-3*time.Minute)
 				if err := e.Life.reserveSharedLife(record); err != nil {

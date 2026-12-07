@@ -4,11 +4,15 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"strings"
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
+	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/externalexec"
+	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 	externalexecservice "github.com/nimiplatform/nimi/runtime/internal/services/externalexec"
 )
@@ -151,10 +155,6 @@ func TestSharedLocalAgentExternalAIConfigOptionsValidationAndProjections(t *test
 		t.Fatalf("expected READY external effective selection, got %+v", owResp.GetEffectiveSelections())
 	}
 	sel := owResp.GetEffectiveSelections()[0]
-	if sel.ContextWindowTokens != nil || sel.RequestCapacityFloorTokens != nil {
-		t.Fatalf("external text.generate selection must not set local/cloud capacity fields: contextWindowTokens=%v requestCapacityFloorTokens=%v",
-			sel.ContextWindowTokens, sel.RequestCapacityFloorTokens)
-	}
 	if gotCtx := sel.GetExternal().GetTarget().GetContextLength(); gotCtx != ctxLen {
 		t.Fatalf("external target context_length = %d, want %d", gotCtx, ctxLen)
 	}
@@ -293,5 +293,120 @@ func TestResolveAgentEndpointKeyExternalLocalities(t *testing.T) {
 				t.Fatalf("ResolveAgentEndpointKey(%s) = %q, want %q", tc.name, got, want)
 			}
 		})
+	}
+}
+
+type stubExternalPublicChatResolver struct {
+	lastReq PublicChatBindingResolutionRequest
+}
+
+func (r *stubExternalPublicChatResolver) ResolvePublicChatBinding(_ context.Context, req PublicChatBindingResolutionRequest) (PublicChatBindingResolution, error) {
+	r.lastReq = req
+	return PublicChatBindingResolution{
+		BindingAlias:        req.BindingAlias,
+		ModelID:             req.ModelID,
+		RoutePolicy:         runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ContextWindowTokens: 8192,
+		CatalogRevision:     "external-unverified",
+		ModelRevision:       "sha256:agentextchat1",
+		ProviderID:          "ollama",
+		RouteDigest:         strings.Repeat("a", 64),
+		Release:             func() {},
+	}, nil
+}
+
+func TestSharedLocalAgentExternalTextGenerateResolvesPublicChatBinding(t *testing.T) {
+	svc := newSharedAIConfigTestService(t)
+	ctxLen := uint64(8192)
+	inspector := &stubRuntimeAgentExternalInspector{
+		targets: []externalexec.DiscoveredTarget{
+			{
+				TargetID:           "llama3.2:latest",
+				DisplayName:        "llama3.2:latest",
+				CapabilityContract: aicapabilities.TextGenerate,
+				SupportedFeatures:  []string{"text.generate"},
+				OllamaModel: &externalexec.OllamaTargetMetadata{
+					ModelName:             "llama3.2:latest",
+					Digest:                "sha256:agentextchat1",
+					DeclaredCapabilities:  []string{"completion"},
+					SupportedCapabilities: []string{aicapabilities.TextGenerate},
+					ContextLength:         &ctxLen,
+				},
+			},
+		},
+	}
+	reg := externalexec.NewRegistry()
+	if err := reg.RegisterInspector(inspector); err != nil {
+		t.Fatal(err)
+	}
+	extStore := externalexecservice.NewStoreWithMemorySecrets(t.TempDir())
+	extSvc := externalexecservice.New(slog.New(slog.NewTextHandler(io.Discard, nil)), extStore, reg, nil)
+	svc.SetExternalExecutorService(extSvc)
+	chatResolver := &stubExternalPublicChatResolver{}
+	svc.SetPublicChatBindingResolver(chatResolver)
+
+	rec, err := extStore.CreateExecutor(externalexecservice.ExecutorRecord{
+		OwnerAccountID: "acct-ext-chat",
+		DisplayName:    "Local Ollama",
+		AdapterKind:    externalexec.AdapterOllama,
+		Locality:       externalexec.LocalitySameHost,
+		BaseURL:        "http://127.0.0.1:11434",
+		AuthKind:       externalexec.AuthNone,
+	}, "", 64)
+	if err != nil {
+		t.Fatalf("CreateExecutor: %v", err)
+	}
+
+	binding := publicChatExecutionBinding{
+		BindingAlias: rec.ExecutorID,
+		ModelID:      "llama3.2:latest",
+		RoutePolicy:  runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+		ExecutionIntent: executionintent.Intent{
+			CapabilityContract:  aicapabilities.TextGenerate,
+			Route:               runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL,
+			ExternalExecutorRef: rec.ExecutorID,
+			ExternalTargetRef:   "llama3.2:latest",
+		},
+	}
+	if err := validateCommittedOptionalExecutionBinding(aicapabilities.TextGenerate, binding); err != nil {
+		t.Fatalf("validateCommittedOptionalExecutionBinding(external text.generate): %v", err)
+	}
+	resolved, release, err := svc.resolvePublicChatTextExecutionBinding(context.Background(), "acct-ext-chat", binding, publicChatTurnRequestPayload{
+		SystemPrompt: "be helpful",
+	})
+	if err != nil {
+		t.Fatalf("resolvePublicChatTextExecutionBinding(external): %v", err)
+	}
+	defer release()
+	if resolved.RoutePolicy != runtimev1.RoutePolicy_ROUTE_POLICY_EXTERNAL || resolved.ModelID != "llama3.2:latest" || resolved.BindingAlias != rec.ExecutorID || resolved.ContextWindowTokens != 8192 {
+		t.Fatalf("unexpected resolved external chat binding: %+v", resolved)
+	}
+	if !resolved.ExecutionIntent.IsExternal() || resolved.ExecutionIntent.ExternalExecutorRef != rec.ExecutorID || resolved.ExecutionIntent.ExternalTargetRef != "llama3.2:latest" {
+		t.Fatalf("resolved external ExecutionIntent lost identity: %+v", resolved.ExecutionIntent)
+	}
+}
+
+func TestSharedLocalAgentProjectAllProductionRecipesNonEmptyDialect(t *testing.T) {
+	svc := newSharedAIConfigTestService(t)
+	reg := capabilitydriver.NewProductionRegistry()
+	recipes := reg.Recipes()
+	if len(recipes) < 139 {
+		t.Fatalf("production recipe count = %d, want >= 139", len(recipes))
+	}
+	for _, recipe := range recipes {
+		opt := localexecution.LoadoutOption{
+			LoadoutID:          "loadout-" + recipe.RecipeID,
+			DisplayName:        recipe.Title,
+			CapabilityContract: recipe.CapabilityContract,
+			RecipeID:           recipe.RecipeID,
+			Implementation:     recipe.Identity.Proto(),
+			ConfiguredFeatures: append([]string(nil), recipe.SupportedFeatures...),
+			ValidationState:    runtimev1.LoadoutValidationState_LOADOUT_VALIDATION_STATE_CONFIGURED,
+			PlatformTuple:      "windows/amd64",
+		}
+		proj := svc.projectSharedLocalResource(opt)
+		if proj == nil || proj.GetCapabilityProfile() == nil || proj.GetCapabilityProfile().GetWireDialect() == "" {
+			t.Fatalf("runtimeagent projectSharedLocalResource produced empty WireDialect for recipe %q (%s): %+v", recipe.RecipeID, recipe.CapabilityContract, proj)
+		}
 	}
 }

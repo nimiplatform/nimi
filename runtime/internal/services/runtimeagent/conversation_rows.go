@@ -287,7 +287,7 @@ func readConversationHeaders(db conversationRowReader, raw string) (persistedPub
 		return snapshot, nil, err
 	}
 	if snapshot.StorageVersion != conversationStorageVersion {
-		return snapshot, nil, conversationStorageConversionRefusal()
+		return snapshot, nil, fmt.Errorf("unsupported conversation storage version %d (expected %d)", snapshot.StorageVersion, conversationStorageVersion)
 	}
 	if len(snapshot.Anchors) > 0 || len(snapshot.FollowUps) > 0 {
 		return snapshot, nil, fmt.Errorf("conversation storage marker contains inline history")

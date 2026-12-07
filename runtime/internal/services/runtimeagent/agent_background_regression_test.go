@@ -15,7 +15,7 @@ func TestBackgroundBudgetFailureDefersOnlyItsPurpose(t *testing.T) {
 			svc := newRuntimeAgentServiceForPublicChatTest(t)
 			ref := testRuntimeAgentLocalRef("agent-alpha")
 			now := time.Now().UTC()
-			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Agent.Autonomy.Enabled = true
 				e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_MEDIUM
 				e.Agent.Autonomy.Config.FreeContactEnabled = true
@@ -44,7 +44,7 @@ func TestLateContactFailureKeepsCostWithoutReschedulingRetiredWork(t *testing.T)
 		t.Run(map[bool]string{false: "disabled", true: "reopened"}[sourceChanged], func(t *testing.T) {
 			svc := newRuntimeAgentServiceForPublicChatTest(t)
 			ref := testRuntimeAgentLocalRef("agent-alpha")
-			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Agent.Autonomy.Config.FreeContactEnabled = true
 				return nil, nil, nil
 			})
@@ -57,7 +57,7 @@ func TestLateContactFailureKeepsCostWithoutReschedulingRetiredWork(t *testing.T)
 			} else {
 				work.cancel()
 			}
-			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Agent.Autonomy.Config.FreeContactEnabled = sourceChanged
 				e.Life.ContactEpoch++
 				e.Life.ContactNextAt = nextAt
@@ -78,7 +78,7 @@ func TestBudgetIncreaseResumesOnlyBlockedPurposeEvenDuringInteraction(t *testing
 			svc := newRuntimeAgentServiceForPublicChatTest(t)
 			ref := testRuntimeAgentLocalRef("agent-alpha")
 			now := time.Now().UTC()
-			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+			_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 				e.Agent.Autonomy.Enabled = true
 				e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_MEDIUM
 				e.Agent.Autonomy.Config.FreeContactEnabled = true
@@ -115,7 +115,7 @@ func TestBudgetIncreaseResumesOnlyBlockedPurposeEvenDuringInteraction(t *testing
 func TestInvalidLifeOutputWaitsForNormalPlanningOpportunity(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ref := testRuntimeAgentLocalRef("agent-alpha")
-	_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_HIGH
 		e.Agent.Autonomy.Config.DailyTokenBudget = 0
@@ -135,7 +135,7 @@ func TestInvalidLifeOutputWaitsForNormalPlanningOpportunity(t *testing.T) {
 func TestForegroundYieldDoesNotBackoffLifePlanning(t *testing.T) {
 	svc := newRuntimeAgentServiceForPublicChatTest(t)
 	ref := testRuntimeAgentLocalRef("agent-alpha")
-	_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	_ = svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.Enabled = true
 		e.Agent.Autonomy.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_MEDIUM
 		return nil, nil, nil

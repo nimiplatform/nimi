@@ -75,15 +75,15 @@ func (s *Service) emitPublicChatFollowUpCanceled(
 	})
 	intent := cloneHookIntent(followUp.HookIntent)
 	if intent == nil {
-		intent = &runtimev1.HookIntent{
+		intent = &hookIntent{
 			IntentId:             strings.TrimSpace(followUp.SourceActionID),
 			AgentId:              strings.TrimSpace(followUp.AgentID),
 			ConversationAnchorId: strings.TrimSpace(followUp.ConversationAnchorID),
 			OriginatingTurnId:    strings.TrimSpace(followUp.SourceTurnID),
-			Effect:               runtimev1.HookEffect_HOOK_EFFECT_FOLLOW_UP_TURN,
+			Effect:               hookEffectFollowUpTurn,
 		}
 	}
-	intent.AdmissionState = runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_CANCELED
+	intent.AdmissionState = hookAdmissionStateCanceled
 	agentID := strings.TrimSpace(intent.GetAgentId())
 	if agentID == "" {
 		agentID = strings.TrimSpace(followUp.AgentID)
@@ -96,7 +96,7 @@ func (s *Service) emitPublicChatFollowUpCanceled(
 		return err
 	}
 	now := time.Now().UTC()
-	return s.appendAgentEvents(entry.Agent.GetLocalAgentRef(), hookEventAt(entry.Agent.GetLocalAgentRef(), &runtimev1.HookExecutionOutcome{
+	return s.appendAgentEvents(entry.Agent.GetLocalAgentRef(), hookEventAt(entry.Agent.GetLocalAgentRef(), &hookExecutionOutcome{
 		Intent:     intent,
 		ObservedAt: timestamppb.New(now),
 		Reason:     strings.TrimSpace(reason),

@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"google.golang.org/protobuf/proto"
 )
 
 func TestAgentDeltaRetainsEventWindowAfterOtherAgentDeletion(t *testing.T) {
@@ -30,7 +29,7 @@ func TestAgentDeltaRetainsEventWindowAfterOtherAgentDeletion(t *testing.T) {
 	}
 	assertReload := func() {
 		t.Helper()
-		want := append([]*runtimev1.AgentEvent(nil), svc.events...)
+		want := append([]*agentEvent(nil), svc.events...)
 		sequence := svc.sequence
 		if err := svc.stateRepo.loadStateFromDB(svc); err != nil {
 			t.Fatal(err)
@@ -39,7 +38,7 @@ func TestAgentDeltaRetainsEventWindowAfterOtherAgentDeletion(t *testing.T) {
 			t.Fatalf("reload window: sequence=%d events=%d, want sequence=%d events=%d", svc.sequence, len(svc.events), sequence, len(want))
 		}
 		for i, event := range want {
-			if !proto.Equal(event, svc.events[i]) {
+			if !agentEventsEqual(event, svc.events[i]) {
 				t.Fatalf("reload changed retained event %d", event.GetSequence())
 			}
 		}

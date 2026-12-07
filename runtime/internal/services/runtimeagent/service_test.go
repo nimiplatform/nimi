@@ -37,7 +37,7 @@ func TestRuntimeAgentEventBroadcastSkipsClosedSubscriber(t *testing.T) {
 	sub := &subscriber{
 		id:      1,
 		agentID: "agent-closed",
-		ch:      make(chan *runtimev1.AgentEvent, 1),
+		ch:      make(chan *agentEvent, 1),
 	}
 	svc.mu.Lock()
 	svc.subscribers[sub.id] = sub
@@ -55,7 +55,7 @@ func TestRuntimeAgentEventBroadcastSkipsClosedSubscriber(t *testing.T) {
 		"test",
 		time.Now().UTC(),
 	)
-	svc.eventStreamRuntime().broadcast([]*runtimev1.AgentEvent{event}, [][]*subscriber{{sub}})
+	svc.eventStreamRuntime().broadcast([]*agentEvent{event}, [][]*subscriber{{sub}})
 }
 
 func TestRuntimeAgentInitializeStateAndHooks(t *testing.T) {
@@ -506,50 +506,50 @@ func TestValidateHookIntentRejectsNonAdmittedMatrix(t *testing.T) {
 	t.Parallel()
 
 	// Missing effect.
-	if err := validateHookIntent(&runtimev1.HookIntent{
+	if err := validateHookIntent(&hookIntent{
 		IntentId:       "h1",
-		TriggerFamily:  runtimev1.HookTriggerFamily_HOOK_TRIGGER_FAMILY_TIME,
-		TriggerDetail:  &runtimev1.HookTriggerDetail{Detail: &runtimev1.HookTriggerDetail_Time{Time: &runtimev1.HookTriggerTimeDetail{Delay: durationpb.New(time.Second)}}},
-		AdmissionState: runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_PROPOSED,
+		TriggerFamily:  hookTriggerFamilyTime,
+		TriggerDetail:  &hookTriggerDetail{Detail: &hookTriggerDetailTime{Time: &hookTriggerTimeDetail{Delay: durationpb.New(time.Second)}}},
+		AdmissionState: hookAdmissionStateProposed,
 	}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("expected InvalidArgument for missing effect, got %v", err)
 	}
 
 	// Missing trigger_detail branch for TIME family.
-	if err := validateHookIntent(&runtimev1.HookIntent{
+	if err := validateHookIntent(&hookIntent{
 		IntentId:       "h2",
-		TriggerFamily:  runtimev1.HookTriggerFamily_HOOK_TRIGGER_FAMILY_TIME,
-		TriggerDetail:  &runtimev1.HookTriggerDetail{},
-		Effect:         runtimev1.HookEffect_HOOK_EFFECT_FOLLOW_UP_TURN,
-		AdmissionState: runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_PROPOSED,
+		TriggerFamily:  hookTriggerFamilyTime,
+		TriggerDetail:  &hookTriggerDetail{},
+		Effect:         hookEffectFollowUpTurn,
+		AdmissionState: hookAdmissionStateProposed,
 	}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("expected InvalidArgument for missing TIME detail, got %v", err)
 	}
 
 	// EVENT family with both user_idle and chat_ended (mutually exclusive).
-	if err := validateHookIntent(&runtimev1.HookIntent{
+	if err := validateHookIntent(&hookIntent{
 		IntentId:      "h3",
-		TriggerFamily: runtimev1.HookTriggerFamily_HOOK_TRIGGER_FAMILY_EVENT,
-		TriggerDetail: &runtimev1.HookTriggerDetail{
-			Detail: &runtimev1.HookTriggerDetail_EventUserIdle{
-				EventUserIdle: &runtimev1.HookTriggerEventUserIdleDetail{IdleFor: durationpb.New(time.Minute)},
+		TriggerFamily: hookTriggerFamilyEvent,
+		TriggerDetail: &hookTriggerDetail{
+			Detail: &hookTriggerDetailEventUserIdle{
+				EventUserIdle: &hookTriggerEventUserIdleDetail{IdleFor: durationpb.New(time.Minute)},
 			},
 		},
-		Effect:         runtimev1.HookEffect_HOOK_EFFECT_FOLLOW_UP_TURN,
-		AdmissionState: runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_PROPOSED,
+		Effect:         hookEffectFollowUpTurn,
+		AdmissionState: hookAdmissionStateProposed,
 	}); err != nil {
 		t.Fatalf("expected EVENT user_idle to be admitted, got %v", err)
 	}
-	if err := validateHookIntent(&runtimev1.HookIntent{
+	if err := validateHookIntent(&hookIntent{
 		IntentId:      "h4",
-		TriggerFamily: runtimev1.HookTriggerFamily_HOOK_TRIGGER_FAMILY_TIME,
-		TriggerDetail: &runtimev1.HookTriggerDetail{
-			Detail: &runtimev1.HookTriggerDetail_EventUserIdle{
-				EventUserIdle: &runtimev1.HookTriggerEventUserIdleDetail{IdleFor: durationpb.New(time.Minute)},
+		TriggerFamily: hookTriggerFamilyTime,
+		TriggerDetail: &hookTriggerDetail{
+			Detail: &hookTriggerDetailEventUserIdle{
+				EventUserIdle: &hookTriggerEventUserIdleDetail{IdleFor: durationpb.New(time.Minute)},
 			},
 		},
-		Effect:         runtimev1.HookEffect_HOOK_EFFECT_FOLLOW_UP_TURN,
-		AdmissionState: runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_PROPOSED,
+		Effect:         hookEffectFollowUpTurn,
+		AdmissionState: hookAdmissionStateProposed,
 	}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("expected InvalidArgument for TIME family with event detail, got %v", err)
 	}

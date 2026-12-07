@@ -22,7 +22,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/services/ai"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/grpc/metadata"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 type chatGPTPlanAgentTestRenewer struct{ t *testing.T }
@@ -136,10 +135,13 @@ func TestLocalAgentTurnOnChatGPTPlanKeepsReserveInternal(t *testing.T) {
 
 	// The Agent's shared AIConfig text.generate intent resolves through the
 	// production cloud binding resolver, exactly as a LocalAgent turn does.
-	target, _ := structpb.NewStruct(map[string]any{"provider": "openai_chatgpt_plan", "providerModelId": modelID, "remoteModelCatalogId": descriptor.GetRemoteModelCatalogId()})
 	capability := &runtimev1.AIConfigCapabilityIntent{CapabilityContract: "text.generate", Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-		Implementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "openai_chatgpt_plan", DriverId: "nimillm", DriverDialect: "openai_chatgpt_plan"},
-		ConnectorRef:   created.ConnectorID, ProviderModelTarget: target,
+		ConnectorRef: created.ConnectorID,
+		Target: &runtimev1.CloudModelTarget{
+			Provider:     "openai_chatgpt_plan",
+			ModelId:      modelID,
+			TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED,
+		},
 	}}}
 	resolver := &selectedLocalMachineExecutionBindingResolver{owner: &Service{connectorStore: store, modelCatalog: aiSvc.SpeechCatalogResolver()}}
 	binding, err := resolver.resolveCloudMachineExecutionBinding("user-001", capability)

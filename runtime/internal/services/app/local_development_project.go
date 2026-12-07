@@ -28,7 +28,6 @@ func resolveLocalDevelopmentProject(rootPath, expectedAppID string, shellKind ru
 		return localDevelopmentProjectSnapshot{}, fmt.Errorf("local-development manifest app_id %s does not match expected app_id %s", appID, expectedAppID)
 	}
 	if shellKind != runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_ELECTRON &&
-		shellKind != runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_TAURI &&
 		shellKind != runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB {
 		return localDevelopmentProjectSnapshot{}, errors.New("local-development shell kind is invalid")
 	}

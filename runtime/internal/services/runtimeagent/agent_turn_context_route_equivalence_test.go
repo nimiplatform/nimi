@@ -30,10 +30,9 @@ func TestAgentTurnContextLocalAndCloudRoutesPreserveSemanticPromptIdentity(t *te
 		ProviderID:          "fixture-cloud-provider",
 	}
 	cloudTarget := &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
-		ConnectorID:          cloudResolution.ConnectorID,
-		RemoteModelCatalogID: cloudResolution.CatalogRevision,
-		ProviderModelID:      cloudResolution.ModelID,
-		Provider:             cloudResolution.ProviderID,
+		ConnectorID:     cloudResolution.ConnectorID,
+		ProviderModelID: cloudResolution.ModelID,
+		Provider:        cloudResolution.ProviderID,
 	}}
 
 	localRoute := agentTurnContextTestRouteIdentity(t, localResolution, localTarget)

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"strconv"
@@ -8,7 +9,6 @@ import (
 	"time"
 
 	"github.com/nimiplatform/nimi/runtime/internal/engine"
-	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 )
 
 const DefaultShutdownTimeout = 10 * time.Second
@@ -82,8 +82,8 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg := Config{
-		GRPCAddr:                        readString("NIMI_RUNTIME_GRPC_ADDR", nimillm.FirstNonEmpty(fileCfg.GRPCAddr, defaultGRPCAddr)),
-		HTTPAddr:                        readString("NIMI_RUNTIME_HTTP_ADDR", nimillm.FirstNonEmpty(fileCfg.HTTPAddr, defaultHTTPAddr)),
+		GRPCAddr:                        readString("NIMI_RUNTIME_GRPC_ADDR", cmp.Or(strings.TrimSpace(fileCfg.GRPCAddr), defaultGRPCAddr)),
+		HTTPAddr:                        readString("NIMI_RUNTIME_HTTP_ADDR", cmp.Or(strings.TrimSpace(fileCfg.HTTPAddr), defaultHTTPAddr)),
 		ShutdownTimeout:                 DefaultShutdownTimeout,
 		LocalStatePath:                  resolveLocalStatePath(fileCfg),
 		LocalModelsPath:                 resolveLocalModelsPath(fileCfg),
@@ -94,7 +94,6 @@ func Load() (Config, error) {
 		SessionTTLMinSeconds:            sessionTTLMinSeconds,
 		SessionTTLMaxSeconds:            sessionTTLMaxSeconds,
 		AIHTTPTimeoutSeconds:            aiHTTPTimeoutSeconds,
-		ModelCatalogCustomDir:           resolveModelCatalogCustomDir(fileCfg),
 		AppBundledArtifactsRoot:         resolveAppBundledArtifactsRoot(fileCfg),
 		GlobalConcurrencyLimit:          globalConcurrencyLimit,
 		PerAppConcurrencyLimit:          perAppConcurrencyLimit,
@@ -233,9 +232,13 @@ func rejectRemovedModelCatalogRemoteEnv() error {
 		"NIMI_RUNTIME_MODEL_CATALOG_REMOTE_URL",
 		"NIMI_RUNTIME_MODEL_CATALOG_REFRESH_INTERVAL",
 		"NIMI_RUNTIME_MODEL_CATALOG_CACHE_PATH",
+		"NIMI_RUNTIME_MODEL_CATALOG_CUSTOM_DIR",
 	}
 	for _, key := range removedKeys {
 		if value, ok := os.LookupEnv(key); ok && strings.TrimSpace(value) != "" {
+			if key == "NIMI_RUNTIME_MODEL_CATALOG_CUSTOM_DIR" {
+				return fmt.Errorf("%s is removed; custom model catalog overrides are retired", key)
+			}
 			return fmt.Errorf("%s is removed; non-scenario catalog metadata is YAML-only", key)
 		}
 	}
@@ -244,39 +247,19 @@ func rejectRemovedModelCatalogRemoteEnv() error {
 
 func rejectLegacyLocalRuntimeEnv() error {
 	legacyMessages := map[string]string{
-		"NIMI_RUNTIME_DEFAULT_LOCAL_TEXT_MODEL":                 "local execution is selected by AIConfig intent and the machine-selected Loadout",
-		"NIMI_RUNTIME_DEFAULT_CLOUD_PROVIDER":                   "cloud execution is selected by caller-owned AIConfig intent",
-		"NIMI_RUNTIME_LOCAL_LLAMA_BASE_URL":                     "ambient llama endpoints are retired; use a selected Loadout",
-		"NIMI_RUNTIME_LOCAL_LLAMA_API_KEY":                      "ambient llama endpoints are retired; use a selected Loadout",
-		"NIMI_RUNTIME_LOCAL_MEDIA_BASE_URL":                     "ambient media endpoints are retired; Runtime owns the supervised Host",
-		"NIMI_RUNTIME_LOCAL_MEDIA_API_KEY":                      "ambient media credentials are retired; Runtime owns supervised Host custody",
-		"NIMI_RUNTIME_LOCAL_SPEECH_BASE_URL":                    "ambient speech endpoints are retired; Runtime owns the supervised Host",
-		"NIMI_RUNTIME_LOCAL_SPEECH_API_KEY":                     "ambient speech credentials are retired; Runtime owns supervised Host custody",
-		"NIMI_RUNTIME_LOCAL_AI_BASE_URL":                        "ambient local AI endpoints are retired; use a selected Loadout",
-		"NIMI_RUNTIME_LOCAL_AI_API_KEY":                         "ambient local AI endpoints are retired; use a selected Loadout",
-		"NIMI_RUNTIME_LOCAL_NEXA_BASE_URL":                      "Nexa support was removed; clear this variable and migrate to llama and media providers",
-		"NIMI_RUNTIME_LOCAL_NEXA_API_KEY":                       "Nexa support was removed; clear this variable and migrate to llama and media providers",
-		"NIMI_RUNTIME_LOCAL_NIMI_MEDIA_BASE_URL":                "ambient media endpoints are retired; clear this variable",
-		"NIMI_RUNTIME_LOCAL_NIMI_MEDIA_API_KEY":                 "ambient media credentials are retired; clear this variable",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_ENABLED":                   "use NIMI_RUNTIME_ENGINE_LLAMA_ENABLED instead",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_VERSION":                   "use NIMI_RUNTIME_ENGINE_LLAMA_VERSION instead",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_PORT":                      "use NIMI_RUNTIME_ENGINE_LLAMA_PORT instead",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_IMAGE_BACKEND_MODE":        "the LocalAI image-backend config surface was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_IMAGE_BACKEND_NAME":        "the LocalAI image-backend config surface was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_IMAGE_BACKEND_ADDRESS":     "the LocalAI image-backend config surface was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_IMAGE_BACKEND_COMMAND":     "the LocalAI image-backend config surface was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_IMAGE_BACKEND_ARGS_JSON":   "the LocalAI image-backend config surface was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_IMAGE_BACKEND_ENV_JSON":    "the LocalAI image-backend config surface was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_LOCALAI_IMAGE_BACKEND_WORKING_DIR": "the LocalAI image-backend config surface was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_NEXA_ENABLED":                      "Nexa engine support was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_NEXA_VERSION":                      "Nexa engine support was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_NEXA_PORT":                         "Nexa engine support was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_NIMI_MEDIA_ENABLED":                "the supervised media engine was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_NIMI_MEDIA_VERSION":                "the supervised media engine was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_NIMI_MEDIA_PORT":                   "the supervised media engine was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_MEDIA_ENABLED":                     "the supervised media engine was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_MEDIA_VERSION":                     "the supervised media engine was removed; clear this variable",
-		"NIMI_RUNTIME_ENGINE_MEDIA_PORT":                        "the supervised media engine was removed; clear this variable",
+		"NIMI_RUNTIME_DEFAULT_LOCAL_TEXT_MODEL": "local execution is selected by AIConfig intent and the machine-selected Loadout",
+		"NIMI_RUNTIME_DEFAULT_CLOUD_PROVIDER":   "cloud execution is selected by caller-owned AIConfig intent",
+		"NIMI_RUNTIME_LOCAL_LLAMA_BASE_URL":     "ambient llama endpoints are retired; use a selected Loadout",
+		"NIMI_RUNTIME_LOCAL_LLAMA_API_KEY":      "ambient llama endpoints are retired; use a selected Loadout",
+		"NIMI_RUNTIME_LOCAL_MEDIA_BASE_URL":     "ambient media endpoints are retired; Runtime owns the supervised Host",
+		"NIMI_RUNTIME_LOCAL_MEDIA_API_KEY":      "ambient media credentials are retired; Runtime owns supervised Host custody",
+		"NIMI_RUNTIME_LOCAL_SPEECH_BASE_URL":    "ambient speech endpoints are retired; Runtime owns the supervised Host",
+		"NIMI_RUNTIME_LOCAL_SPEECH_API_KEY":     "ambient speech credentials are retired; Runtime owns supervised Host custody",
+		"NIMI_RUNTIME_LOCAL_AI_BASE_URL":        "ambient local AI endpoints are retired; use a selected Loadout",
+		"NIMI_RUNTIME_LOCAL_AI_API_KEY":         "ambient local AI endpoints are retired; use a selected Loadout",
+		"NIMI_RUNTIME_ENGINE_MEDIA_ENABLED":     "the supervised media engine was removed; clear this variable",
+		"NIMI_RUNTIME_ENGINE_MEDIA_VERSION":     "the supervised media engine was removed; clear this variable",
+		"NIMI_RUNTIME_ENGINE_MEDIA_PORT":        "the supervised media engine was removed; clear this variable",
 	}
 	for key, hint := range legacyMessages {
 		if value, ok := os.LookupEnv(key); ok && strings.TrimSpace(value) != "" {

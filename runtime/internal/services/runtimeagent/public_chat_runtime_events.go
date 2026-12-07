@@ -46,7 +46,7 @@ func (r publicChatRuntime) setExecutionStateWithOriginLocked(
 	worldID string,
 	state runtimev1.AgentExecutionState,
 	origin stateEventOrigin,
-) ([]*runtimev1.AgentEvent, [][]*subscriber, error) {
+) ([]*agentEvent, [][]*subscriber, error) {
 	if r.svc == nil || r.svc.isClosed() {
 		return nil, nil, nil
 	}
@@ -78,7 +78,7 @@ func (r publicChatRuntime) setExecutionStateWithOriginLocked(
 	}
 	now := time.Now().UTC()
 	entry.State.UpdatedAt = timestamppb.New(now)
-	events := make([]*runtimev1.AgentEvent, 0, 1)
+	events := make([]*agentEvent, 0, 1)
 	if executionChanged {
 		events = append(events, r.svc.stateExecutionStateChangedEvent(entry.Agent.GetLocalAgentRef(), state, previousExecution, origin, now))
 	}
@@ -90,7 +90,7 @@ func (r publicChatRuntime) setExecutionStateWithOriginLocked(
 	if !hadEntry {
 		return nil, nil, status.Error(codes.NotFound, "agent not found")
 	}
-	previousEvents := append([]*runtimev1.AgentEvent(nil), r.svc.events...)
+	previousEvents := append([]*agentEvent(nil), r.svc.events...)
 	previousSequence := r.svc.sequence
 	r.svc.agents[committedAgentRef] = cloneAgentEntry(entry)
 	committedEvents := r.svc.eventStreamRuntime().appendEventsLocked(events...)

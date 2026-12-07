@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -60,7 +59,7 @@ func publicChatStatusCueMoodAdmitted(value string) bool {
 // applyCurrentEmotionTransition is the single Runtime-owned mutation helper for
 // transient current_emotion. It replaces the previous value only after value and
 // source validation, and emits emotion_changed only for real changes.
-func (s *Service) applyCurrentEmotionTransition(entry *agentEntry, current string, source string, origin stateEventOrigin, observedAt time.Time) (*runtimev1.AgentEvent, error) {
+func (s *Service) applyCurrentEmotionTransition(entry *agentEntry, current string, source string, origin stateEventOrigin, observedAt time.Time) (*agentEvent, error) {
 	if s == nil || entry == nil || entry.Agent == nil || entry.State == nil {
 		return nil, nil
 	}
@@ -91,11 +90,11 @@ func (s *Service) applyCurrentEmotionTransition(entry *agentEntry, current strin
 	), nil
 }
 
-func (s *Service) clearCurrentEmotion(entry *agentEntry, origin stateEventOrigin, observedAt time.Time) (*runtimev1.AgentEvent, error) {
+func (s *Service) clearCurrentEmotion(entry *agentEntry, origin stateEventOrigin, observedAt time.Time) (*agentEvent, error) {
 	return s.applyCurrentEmotionTransition(entry, neutralCurrentEmotion, "clear", origin, observedAt)
 }
 
-func (s *Service) decayCurrentEmotion(entry *agentEntry, expectedCurrent string, origin stateEventOrigin, observedAt time.Time) (*runtimev1.AgentEvent, error) {
+func (s *Service) decayCurrentEmotion(entry *agentEntry, expectedCurrent string, origin stateEventOrigin, observedAt time.Time) (*agentEvent, error) {
 	expected, err := normalizeCurrentEmotion(expectedCurrent)
 	if err != nil {
 		return nil, err

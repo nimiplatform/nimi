@@ -1012,8 +1012,8 @@ func TestValidateFallbackUsesCachedHistoricalKeyOnRefreshFailure(t *testing.T) {
 // =============================================================================
 
 // newRevocationServer wires a httptest.NewServer that runs `handler` on every
-// hit and exposes a hit counter. Wave 4 tests use this to assert HTTP request
-// shape and to assert pass-without-HTTP for the empty-revocationUrl case.
+// hit and exposes a hit counter for asserting HTTP request shape and
+// pass-without-HTTP for the empty-revocationUrl case.
 func newRevocationServer(t *testing.T, handler http.HandlerFunc) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
 	var hits atomic.Int64
@@ -1044,7 +1044,7 @@ func validatorWithJWKSAndRevocation(t *testing.T, revocationURL string) (*Valida
 	return v, token
 }
 
-// TestValidateRejectsExpiredRowDecisionMatrixRow3 covers Wave 1 introspection
+// TestValidateRejectsExpiredRowDecisionMatrixRow3 covers introspection
 // matrix row 3: backend found a session row but its exp has passed.
 // Response shape: {active: false, revoked: false, expires_at: "<past>"}.
 // Validator must FAIL closed (not silently pass anonymous).
@@ -1067,7 +1067,7 @@ func TestValidateRejectsExpiredRowDecisionMatrixRow3(t *testing.T) {
 	}
 }
 
-// TestValidateRejectsRowNotFoundDecisionMatrixRow4 covers Wave 1 row 4: no
+// TestValidateRejectsRowNotFoundDecisionMatrixRow4 covers matrix row 4: no
 // session row exists for the presented sid. Response omits expires_at to make
 // the row-not-found case distinguishable from row 3.
 func TestValidateRejectsRowNotFoundDecisionMatrixRow4(t *testing.T) {
@@ -1086,7 +1086,7 @@ func TestValidateRejectsRowNotFoundDecisionMatrixRow4(t *testing.T) {
 
 // TestValidateRejectsSubjectMismatchDecisionMatrixRow5 covers row 5: stored row
 // has a different subject_user_id than the presented bearer. Backend returns
-// {active=false, revoked=true} per Wave 1 decision_matrix_rationale.
+// {active=false, revoked=true} per decision_matrix_rationale.
 func TestValidateRejectsSubjectMismatchDecisionMatrixRow5(t *testing.T) {
 	futureExpiry := time.Now().Add(1 * time.Hour).UTC().Format(time.RFC3339)
 	revocationServer, hits := newRevocationServer(t, func(w http.ResponseWriter, _ *http.Request) {
@@ -1208,7 +1208,7 @@ func TestValidateRejectsIntrospectionWrongContentType(t *testing.T) {
 }
 
 // TestValidateRejectsIntrospectionMissingActiveField — network-failure branch:
-// JSON body missing the required `active` field. Per Wave 1 decision matrix
+// JSON body missing the required `active` field. Per the decision matrix
 // every documented row populates `active`; a response that omits it violates
 // the contract. The validator must classify the response as unavailable rather
 // than converting a missing fact into a revoked or active session.

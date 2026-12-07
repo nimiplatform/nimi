@@ -473,7 +473,7 @@ func prepareAgentRealtimeSessionForTest(
 	handle := mintLocalAppAgentHandle(decision, agentID)
 	anchorID := openPublicChatTestAnchor(t, svc, "agent-alpha", decision.AppID, decision.AccountID)
 	session := &localAppAgentRealtimeSession{
-		binding:           realtimeContextBinding(agentRealtimeTestContext()),
+		binding:           realtimeContextBinding(agentRealtimeTestContext(), DefaultAgentUnknownContextWindowBudgetTokens),
 		realtimeSessionID: "realtime-session-1", channelID: "channel-1", generation: 1,
 		accountID: decision.AccountID, appID: decision.AppID, registeredAppSubject: decision.RegisteredAppSubject,
 		agentID: agentID, agentHandle: handle, conversationAnchorID: anchorID,

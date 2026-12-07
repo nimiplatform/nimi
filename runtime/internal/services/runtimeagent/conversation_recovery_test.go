@@ -270,7 +270,7 @@ func TestAcceptedPictureRemainsConversationMemberAfterRestart(t *testing.T) {
 	svc.SetPublicChatTurnExecutor(stubPublicChatTurnExecutor{stream: func(ctx context.Context, request *PublicChatTurnExecutionRequest, emit func(*runtimev1.StreamScenarioEvent) error) error {
 		for _, message := range request.Messages {
 			for _, part := range message.Parts {
-				if part.GetArtifactRef().GetLocalArtifactId() == uploaded.ArtifactId {
+				if part.GetArtifactRef().GetArtifactId() == uploaded.ArtifactId {
 					received++
 				}
 			}

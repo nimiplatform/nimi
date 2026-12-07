@@ -67,7 +67,7 @@ func TestAutonomyBudgetRolloverResumesDueLifePlanning(t *testing.T) {
 		}},
 	}}
 	svc.aiBridge.lifeFrameAI = ai
-	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(ref, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		a := e.Agent.Autonomy
 		a.Enabled = true
 		a.Config.Mode = runtimev1.AgentAutonomyMode_AGENT_AUTONOMY_MODE_LOW
@@ -120,7 +120,7 @@ func TestAutonomyBudgetWindowRollbackAndRestart(t *testing.T) {
 	id := testRuntimeAgentLocalRef("agent-alpha")
 	now := time.Now().UTC()
 	start := now.Add(-49 * time.Hour)
-	if err := svc.mutateAgent(id, func(e *agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) {
+	if err := svc.mutateAgent(id, func(e *agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) {
 		e.Agent.Autonomy.WindowStartedAt = timestamppb.New(start)
 		e.Agent.Autonomy.UsedTokensInWindow = 20
 		e.Agent.Autonomy.Config.DailyTokenBudget = 10

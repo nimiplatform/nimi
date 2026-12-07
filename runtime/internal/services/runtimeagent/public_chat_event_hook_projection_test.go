@@ -86,7 +86,7 @@ func TestPublicChatEventHookRejectsWithoutHostEventDetector(t *testing.T) {
 	if _, exists := publicChatTurnDetail(t, postTurn)["hook_intent"]; exists {
 		t.Fatal("unsupported model control was presented as an admitted intent")
 	}
-	hookEvents := retainedAgentEventsForTest(t, svc, "agent-alpha", cursor, runtimev1.AgentEventType_AGENT_EVENT_TYPE_HOOK)
+	hookEvents := retainedAgentEventsForTest(t, svc, "agent-alpha", cursor, agentEventTypeHook)
 	if len(hookEvents) != 0 {
 		t.Fatalf("unsupported control created hook lifecycle: %#v", hookEvents)
 	}

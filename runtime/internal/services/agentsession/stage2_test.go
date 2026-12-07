@@ -2,7 +2,6 @@ package agentsession
 
 import (
 	"context"
-	"database/sql"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -80,20 +79,8 @@ func newStage2Service(t *testing.T, opts Options) *Service {
 	return svc
 }
 
-func TestMilestoneIdentitySurvivesUpgradeAndLostAcknowledgement(t *testing.T) {
+func TestMilestoneIdentitySurvivesLostAcknowledgement(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sessions.db")
-	old, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = old.Exec(`CREATE TABLE runtime_session_milestone (
-		id INTEGER PRIMARY KEY, account_id TEXT NOT NULL, agent_binding TEXT NOT NULL,
-		work_session_ref TEXT NOT NULL, body_kind TEXT NOT NULL, kind TEXT NOT NULL,
-		summary TEXT NOT NULL, deliverables TEXT NOT NULL);
-		INSERT INTO runtime_session_milestone VALUES(1,'account','agent','ws-old','os.pc.workspace','completed','Done','[]')`)
-	if closeErr := old.Close(); closeErr != nil || err != nil {
-		t.Fatalf("prepare old database: exec=%v close=%v", err, closeErr)
-	}
 	var delivered []SessionMilestone
 	opts := Options{DBPath: path, MilestoneHook: func(_ context.Context, m SessionMilestone) error {
 		delivered = append(delivered, m)
@@ -103,6 +90,11 @@ func TestMilestoneIdentitySurvivesUpgradeAndLostAcknowledgement(t *testing.T) {
 	t.Run("interrupt after owner accepts", func(t *testing.T) {
 		svc := newStage2Service(t, opts)
 		db := svc.Store().writeDB
+		if _, err := db.Exec(`INSERT INTO runtime_session_milestone(
+			account_id, agent_binding, work_session_ref, body_kind, kind, summary, deliverables, delivery_id
+		) VALUES('account', 'agent', 'ws-pending', 'os.pc.workspace', 'completed', 'Done', '[]', 'ms-delivery-1')`); err != nil {
+			t.Fatalf("seed pending milestone: %v", err)
+		}
 		if _, err := db.Exec(`CREATE TRIGGER lose_ack BEFORE DELETE ON runtime_session_milestone
 			BEGIN SELECT RAISE(ABORT, 'ack interrupted'); END`); err != nil {
 			t.Fatal(err)
@@ -145,36 +137,19 @@ func TestMilestoneIdentitySurvivesUpgradeAndLostAcknowledgement(t *testing.T) {
 	}
 }
 
-func TestUpgradeRestoresPendingAndFutureMilestonesFromOriginalInput(t *testing.T) {
+func TestCaptureSessionRoutingGoalPreservesOriginalGoalAcrossProjections(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sessions.db")
 	const goal = "Review the project notes"
-	var ref string
-	t.Run("existing session", func(t *testing.T) {
-		svc := newStage2Service(t, Options{DBPath: path})
-		route, err := svc.RouteAndSubmitInput(testCallerCtx("nimi.desktop", "home", DomainAgentLocal, localappop.OperationAgentSessionRouteSubmit),
-			&runtimev1.RouteAndSubmitInputRequest{RequestId: "start", AgentHandle: "agent", Text: goal, WorkspaceRoot: "/work"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		ref = route.ResolvedWorkSessionRef
-		db := svc.Store().writeDB
-		if _, err := db.Exec(`INSERT INTO runtime_session_milestone(delivery_id, account_id, agent_binding, work_session_ref, body_kind, kind, summary, deliverables)
-			VALUES('milestone_old','acct-1','agent',?,?,'progress','Body summary','[]')`, ref, DefaultPCNamespace); err != nil {
-			t.Fatal(err)
-		}
-		// Earlier Body projections could overwrite both the title and topic summary.
-		if _, err := db.Exec(`DROP TRIGGER capture_session_routing_goal;
-			ALTER TABLE runtime_session DROP COLUMN routing_goal;
-			UPDATE runtime_session SET title='Edited title', topic_summary='Body summary';
-			DELETE FROM runtime_session_meta WHERE key='session_routing_goals_v1'`); err != nil {
-			t.Fatal(err)
-		}
-	})
 	var delivered []SessionMilestone
 	svc := newStage2Service(t, Options{DBPath: path, MilestoneHook: func(_ context.Context, m SessionMilestone) error {
 		delivered = append(delivered, m)
 		return nil
 	}})
+	route, err := svc.RouteAndSubmitInput(testCallerCtx("nimi.desktop", "home", DomainAgentLocal, localappop.OperationAgentSessionRouteSubmit),
+		&runtimev1.RouteAndSubmitInputRequest{RequestId: "start", AgentHandle: "agent", Text: goal, WorkspaceRoot: "/work"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	pc := func(op localappop.Operation) context.Context {
 		return testCallerCtx("nimi.harness", "pc", DomainAgentBodyPC, op)
 	}
@@ -185,14 +160,14 @@ func TestUpgradeRestoresPendingAndFutureMilestonesFromOriginalInput(t *testing.T
 		t.Fatal(err)
 	}
 	reply, err := svc.ReportBodySessionProjection(pc(localappop.OperationAgentBodyPCProjectionReport), &runtimev1.ReportBodySessionProjectionRequest{
-		WorkSessionRef: ref, DeviceId: "pc", CapabilityNamespace: DefaultPCNamespace, LeaseEpoch: lease.LeaseEpoch,
+		WorkSessionRef: route.ResolvedWorkSessionRef, DeviceId: "pc", CapabilityNamespace: DefaultPCNamespace, LeaseEpoch: lease.LeaseEpoch,
 		ProjectionSeq: 1, MilestoneKind: "completed", TopicSummary: "New Body summary",
 	})
 	if err != nil || !reply.GetApplied() {
-		t.Fatalf("project milestone after upgrade: %v, %v", reply, err)
+		t.Fatalf("project milestone: %v, %v", reply, err)
 	}
-	if len(delivered) != 2 || delivered[0].DeliveryID != "milestone_old" || delivered[0].TopicSummary != goal || delivered[1].TopicSummary != goal {
-		t.Fatalf("pending and new milestones must use the original goal: %+v", delivered)
+	if len(delivered) != 1 || delivered[0].TopicSummary != goal {
+		t.Fatalf("milestone must preserve original routing_goal: %+v", delivered)
 	}
 }
 

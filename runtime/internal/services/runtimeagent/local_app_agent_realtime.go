@@ -205,7 +205,7 @@ func (s *Service) OpenLocalAppAgentRealtime(ctx context.Context, req *runtimev1.
 		return nil, err
 	}
 	session = &localAppAgentRealtimeSession{
-		binding:           realtimeContextBinding(captured),
+		binding:           realtimeContextBinding(captured, s.unknownContextWindowHistoryBudget()),
 		realtimeSessionID: opened.GetRealtimeSessionId(), channelID: opened.GetChannelId(), generation: opened.GetGeneration(),
 		accountID: resolved.decision.AccountID, appID: resolved.decision.AppID, registeredAppSubject: resolved.decision.RegisteredAppSubject,
 		agentID: resolved.identity.LocalAgentRef, agentHandle: req.GetAgentHandle(), conversationAnchorID: anchorID,
@@ -233,11 +233,26 @@ func (s *Service) OpenLocalAppAgentRealtime(ctx context.Context, req *runtimev1.
 	}, nil
 }
 
-func realtimeContextBinding(captured agentintent.RealtimeContext) publicChatExecutionBinding {
+func realtimeContextBinding(captured agentintent.RealtimeContext, fallbackHistoryBudget uint64) publicChatExecutionBinding {
+	contextWindow := captured.ContextWindowTokens
+	catalogRevision := strings.TrimSpace(captured.CatalogRevision)
+	modelRevision := strings.TrimSpace(captured.ModelRevision)
+	if contextWindow == 0 {
+		if fallbackHistoryBudget == 0 {
+			fallbackHistoryBudget = DefaultAgentUnknownContextWindowBudgetTokens
+		}
+		contextWindow = fallbackHistoryBudget
+		if catalogRevision == "" {
+			catalogRevision = "unverified"
+		}
+		if modelRevision == "" {
+			modelRevision = "unverified"
+		}
+	}
 	resolution := PublicChatBindingResolution{
 		ModelID: captured.ModelID, ProviderID: captured.ProviderID, ConnectorID: captured.ConnectorID,
-		RoutePolicy: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD, ContextWindowTokens: captured.ContextWindowTokens,
-		CatalogRevision: captured.CatalogRevision, ModelRevision: captured.ModelRevision,
+		RoutePolicy: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD, ContextWindowTokens: contextWindow,
+		CatalogRevision: catalogRevision, ModelRevision: modelRevision,
 	}
 	return publicChatExecutionBinding{
 		ModelID: resolution.ModelID, ProviderID: resolution.ProviderID, ConnectorID: resolution.ConnectorID,

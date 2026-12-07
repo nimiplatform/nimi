@@ -39,7 +39,6 @@ func DefaultFileConfig() FileConfig {
 		LocalAuditCapacity:      intPtr(5000),
 		SessionTTLMinSeconds:    intPtr(60),
 		SessionTTLMaxSeconds:    intPtr(86400),
-		ModelCatalogCustomDir:   "~/" + defaultModelCatalogCustomRelPath,
 		AppBundledArtifactsRoot: "",
 		Providers:               map[string]RuntimeFileTarget{},
 	}

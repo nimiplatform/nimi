@@ -107,31 +107,6 @@ func TestLocalDevelopmentHostExecutableAcceptsSameElectronFileIdentity(t *testin
 	}
 }
 
-func TestLocalDevelopmentHostExecutableKeepsTauriInsideProjectOutput(t *testing.T) {
-	requireWindowsLocalDevelopmentHostFixture(t)
-	root := filepath.Join(t.TempDir(), "project")
-	projectTarget := filepath.Join(root, "src-tauri", "target", "debug", "sample.exe")
-	externalTarget := filepath.Join(t.TempDir(), "outside", "sample.exe")
-
-	selected, err := validateCanonicalLocalDevelopmentHostExecutable(
-		root,
-		projectTarget,
-		"",
-		runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_TAURI,
-	)
-	if err != nil || selected != projectTarget {
-		t.Fatalf("Tauri project build output must be admitted, got %q, %v", selected, err)
-	}
-	if _, err := validateCanonicalLocalDevelopmentHostExecutable(
-		root,
-		externalTarget,
-		"",
-		runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_TAURI,
-	); !errors.Is(err, errLocalDevelopmentProjectChanged) {
-		t.Fatalf("external Tauri executable must remain rejected, got %v", err)
-	}
-}
-
 func TestCanonicalLocalDevelopmentHostExecutableAllowsProjectElectronAliasIntoPackageStore(t *testing.T) {
 	requireWindowsLocalDevelopmentHostFixture(t)
 	root := filepath.Join(t.TempDir(), "project")

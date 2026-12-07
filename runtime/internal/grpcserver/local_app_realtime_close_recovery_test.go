@@ -10,10 +10,10 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/authn"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/config"
 	"github.com/nimiplatform/nimi/runtime/internal/executionintent"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/protectedlocal"
 	"github.com/nimiplatform/nimi/runtime/internal/remoteexecution"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -24,7 +24,6 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 // Only the provider transport is a fixture. Open, Driver readiness, resource
@@ -42,11 +41,30 @@ func (p *closeRecoveryTransport) Close() error                       { p.closes.
 
 type closeRecoveryHost struct{ sessions []*closeRecoveryTransport }
 
-func (h *closeRecoveryHost) Open(context.Context, string, connector.ConnectorRecord, string, remoteexecution.RealtimeProviderTarget, capabilitydriver.CloudRealtimeTransport) (remoteexecution.RealtimeSession, error) {
+func (h *closeRecoveryHost) OpenDialect(
+	_ context.Context,
+	_ string,
+	record connector.ConnectorRecord,
+	_ string,
+	target remoteexecution.CloudDialectTarget,
+	dialect nimillm.RealtimeDialect,
+	req *nimillm.RealtimeSessionRequest,
+) (remoteexecution.RealtimeSession, nimillm.RealtimeCodec, error) {
+	codec, err := dialect.NewSessionCodec(nimillm.DialectTarget{
+		Provider:          target.Provider(),
+		ModelID:           target.ProviderModelID(),
+		ProviderBindingID: target.ProviderBindingID(),
+		Endpoint:          record.Endpoint,
+		ConnectorID:       record.ConnectorID,
+		Quirks:            connector.DialectQuirksForTarget(target.Provider(), dialect.ID(), target.ProviderModelID()),
+	}, req)
+	if err != nil {
+		return nil, nil, err
+	}
 	p := &closeRecoveryTransport{events: make(chan []byte, 1), errors: make(chan error)}
 	p.events <- []byte(`{"type":"session.updated"}`)
 	h.sessions = append(h.sessions, p)
-	return p, nil
+	return p, codec, nil
 }
 
 func TestProtectedRealtimeCloseLostReplyUsesActualOwnerTerminal(t *testing.T) {
@@ -87,8 +105,16 @@ func TestProtectedRealtimeCloseLostReplyUsesActualOwnerTerminal(t *testing.T) {
 			invalidated, _ := connection.SessionInvalidated(handle)
 			decision := accountservice.LocalAppCallerDecision{SessionID: handle.SessionID, AccountID: "account", AppID: "app.test", RegisteredAppSubject: "subject", SessionInvalidated: invalidated}
 			admission := &localAppAdmissionStub{decision: &decision}
-			target, _ := structpb.NewStruct(map[string]any{"provider": "dashscope", "providerModelId": descriptor.GetProviderModelId(), "remoteModelCatalogId": descriptor.GetRemoteModelCatalogId()})
-			ctx := executionintent.WithIntent(peer.NewContext(context.Background(), &peer.Peer{AuthInfo: &protectedLocalAppAuthInfo{connection: connection}}), executionintent.Intent{CapabilityContract: "realtime.interact", Route: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD, ConnectorRef: created.ConnectorID, CloudImplementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.realtime.interact.dashscope", DriverId: "nimi.runtime.driver.dashscope", DriverDialect: "dashscope/realtime/v1"}, ProviderModelTarget: target})
+			ctx := executionintent.WithIntent(peer.NewContext(context.Background(), &peer.Peer{AuthInfo: &protectedLocalAppAuthInfo{connection: connection}}), executionintent.Intent{
+				CapabilityContract: "realtime.interact",
+				Route:              runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
+				ConnectorRef:       created.ConnectorID,
+				CloudModelTarget: &runtimev1.CloudModelTarget{
+					Provider:     "dashscope",
+					ModelId:      descriptor.GetProviderModelId(),
+					TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+				},
+			})
 			intercept := newUnaryProtectedLocalAppTransportInterceptor(admission)
 			open := func() *runtimev1.OpenRealtimeSessionResponse {
 				response, err := intercept(ctx, &runtimev1.OpenRealtimeSessionRequest{InputAudio: &runtimev1.AiRealtimeAudioFormat{Codec: runtimev1.AiRealtimeAudioCodec_AI_REALTIME_AUDIO_CODEC_PCM_S16LE, SampleRateHz: 16000, ChannelCount: 1, FrameDurationMs: 20, MaximumFrameBytes: 640}}, &grpc.UnaryServerInfo{FullMethod: protectedOpenAIRealtimeMethod, Server: owner}, func(ctx context.Context, req any) (any, error) {

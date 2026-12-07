@@ -96,7 +96,7 @@ func (s *Service) GetLocalAppAgentIntroduction(ctx context.Context, req *runtime
 	if (result.VoiceSampleUrl != nil || result.VoicePreviewUrl != nil) && public.VoiceSampleDurationSec != nil {
 		duration := *public.VoiceSampleDurationSec
 		if !math.IsNaN(duration) && !math.IsInf(duration, 0) && duration > 0 {
-			result.VoiceSampleDurationSec = &duration
+			result.VoiceSampleDurationSeconds = &duration
 		}
 	}
 	seen := map[string]bool{}

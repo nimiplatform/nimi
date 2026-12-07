@@ -17,15 +17,15 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-func (s *Service) newEvent(agentID string, eventType runtimev1.AgentEventType, detail any) *runtimev1.AgentEvent {
+func (s *Service) newEvent(agentID string, eventType agentEventType, detail any) *agentEvent {
 	return s.newEventAt(agentID, eventType, detail, time.Now().UTC())
 }
 
-func (s *Service) newEventForIdentity(identity localAgentIdentity, eventType runtimev1.AgentEventType, detail any) *runtimev1.AgentEvent {
+func (s *Service) newEventForIdentity(identity localAgentIdentity, eventType agentEventType, detail any) *agentEvent {
 	return s.newEventForIdentityAt(identity, eventType, detail, time.Now().UTC())
 }
 
-func (s *Service) newEventForIdentityAt(identity localAgentIdentity, eventType runtimev1.AgentEventType, detail any, observedAt time.Time) *runtimev1.AgentEvent {
+func (s *Service) newEventForIdentityAt(identity localAgentIdentity, eventType agentEventType, detail any, observedAt time.Time) *agentEvent {
 	event := s.newEventAt(identity.LocalAgentRef, eventType, detail, observedAt)
 	event.LocalAgentRef = identity.LocalAgentRef
 	event.OwnerUserId = identity.OwnerUserID
@@ -33,25 +33,25 @@ func (s *Service) newEventForIdentityAt(identity localAgentIdentity, eventType r
 	return event
 }
 
-func (s *Service) newEventAt(agentID string, eventType runtimev1.AgentEventType, detail any, observedAt time.Time) *runtimev1.AgentEvent {
-	event := &runtimev1.AgentEvent{
+func (s *Service) newEventAt(agentID string, eventType agentEventType, detail any, observedAt time.Time) *agentEvent {
+	event := &agentEvent{
 		EventType:     eventType,
 		AgentId:       agentID,
 		LocalAgentRef: strings.TrimSpace(agentID),
 		Timestamp:     timestamppb.New(observedAt.UTC()),
 	}
 	switch typed := detail.(type) {
-	case *runtimev1.AgentEvent_Lifecycle:
+	case *agentEventLifecycle:
 		event.Detail = typed
-	case *runtimev1.AgentEvent_Hook:
+	case *agentEventHook:
 		event.Detail = typed
-	case *runtimev1.AgentEvent_Budget:
+	case *agentEventBudget:
 		event.Detail = typed
-	case *runtimev1.AgentEvent_State:
+	case *agentEventState:
 		event.Detail = typed
-	case *runtimev1.AgentEvent_Presentation:
+	case *agentEventPresentation:
 		event.Detail = typed
-	case *runtimev1.AgentEvent_Proactive:
+	case *agentEventProactive:
 		event.Detail = typed
 	}
 	return event
@@ -283,21 +283,6 @@ func cloneAgentState(input *runtimev1.AgentStateProjection) *runtimev1.AgentStat
 		return nil
 	}
 	return proto.Clone(input).(*runtimev1.AgentStateProjection)
-}
-
-func cloneAgentEvent(input *runtimev1.AgentEvent) *runtimev1.AgentEvent {
-	if input == nil {
-		return nil
-	}
-	return proto.Clone(input).(*runtimev1.AgentEvent)
-}
-
-func cloneAgentEvents(input []*runtimev1.AgentEvent) []*runtimev1.AgentEvent {
-	out := make([]*runtimev1.AgentEvent, 0, len(input))
-	for _, event := range input {
-		out = append(out, cloneAgentEvent(event))
-	}
-	return out
 }
 
 func cloneAgentEntry(input *agentEntry) *agentEntry {

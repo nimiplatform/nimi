@@ -12,7 +12,6 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/runtimeidentity"
 	"github.com/nimiplatform/nimi/runtime/internal/services/connector"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 type selectedLocalMachineExecutionBindingResolver struct {
@@ -172,18 +171,10 @@ func (r *selectedLocalMachineExecutionBindingResolver) resolveCloudMachineExecut
 	if err != nil || !intent.IsAIConfigCloud() {
 		return publicChatExecutionBinding{}, machineExecutionProjectionError(runtimev1.ReasonCode_AI_CONFIG_INVALID, "Cloud AIConfig execution intent is invalid", nil)
 	}
-	provider, providerOK := machineCloudTargetText(intent.ProviderModelTarget, "provider")
-	providerModelID, modelOK := machineCloudTargetText(intent.ProviderModelTarget, "providerModelId")
-	remoteCatalogID, catalogOK := machineCloudTargetText(intent.ProviderModelTarget, "remoteModelCatalogId")
-	if !providerOK || !modelOK || !catalogOK {
-		return publicChatExecutionBinding{}, machineExecutionProjectionError(runtimev1.ReasonCode_AI_CONFIG_INVALID, "Cloud AIConfig target is incomplete", nil)
-	}
-	connectorRecord, binding, err := connector.ResolveExactAccountConnectorBinding(r.owner.connectorStore, r.owner.modelCatalog, accountNamespace, connector.RemoteModelCatalogRef{
-		ConnectorID:          intent.ConnectorRef,
-		RemoteModelCatalogID: remoteCatalogID,
-		ProviderModelID:      providerModelID,
-		Provider:             provider,
-	})
+	resolution, err := connector.ResolveAccountCloudTarget(
+		r.owner.connectorStore, r.owner.modelCatalog, accountNamespace,
+		intent.CapabilityContract, intent.ConnectorRef, intent.CloudModelTarget,
+	)
 	if err != nil {
 		reason := runtimev1.ReasonCode_AI_PROVIDER_INTERNAL
 		if extracted, ok := grpcerr.ExtractReasonCode(err); ok {
@@ -191,18 +182,21 @@ func (r *selectedLocalMachineExecutionBindingResolver) resolveCloudMachineExecut
 		}
 		return publicChatExecutionBinding{}, machineExecutionProjectionError(reason, "Cloud AIConfig selected Connector is not executable", nil)
 	}
-	if binding == nil {
-		return publicChatExecutionBinding{}, machineExecutionProjectionError(runtimev1.ReasonCode_AI_CONFIG_INVALID, "Cloud AIConfig catalog target is incomplete", nil)
-	}
+	connectorRecord := resolution.Record
+	provider := strings.TrimSpace(resolution.Target.GetProvider())
+	providerModelID := strings.TrimSpace(resolution.Target.GetModelId())
 	target := &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
-		ConnectorID: connectorRecord.ConnectorID, RemoteModelCatalogID: binding.RemoteModelCatalogID,
-		ProviderModelID: providerModelID, Provider: provider,
+		ConnectorID:       connectorRecord.ConnectorID,
+		ProviderModelID:   providerModelID,
+		Provider:          provider,
+		WireDialect:       strings.TrimSpace(resolution.Target.GetWireDialect()),
+		ProviderBindingID: strings.TrimSpace(resolution.Target.GetProviderBindingId()),
 	}}
 	if !target.Valid() {
 		return publicChatExecutionBinding{}, machineExecutionProjectionError(runtimev1.ReasonCode_AI_CONFIG_INVALID, "Cloud AIConfig target is incomplete", nil)
 	}
 	return publicChatExecutionBinding{
-		BindingAlias: strings.TrimSpace(intent.CloudImplementation.GetImplementationId()), ModelID: providerModelID,
+		BindingAlias: provider, ModelID: providerModelID,
 		RoutePolicy: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD, ConnectorID: connectorRecord.ConnectorID, TargetRef: target,
 		ExecutionIntent: executionintent.Clone(intent), SelectedParams: clonePublicChatSelectedParams(intent.Defaults),
 		CapabilityContract: intent.CapabilityContract, RequiredFeatures: append([]string(nil), intent.RequiredFeatures...),
@@ -238,21 +232,6 @@ func (r *selectedLocalMachineExecutionBindingResolver) resolveExternalMachineExe
 		CapabilityContract: intent.CapabilityContract,
 		RequiredFeatures:   append([]string(nil), intent.RequiredFeatures...),
 	}, nil
-}
-
-func machineCloudTargetText(target *structpb.Struct, key string) (string, bool) {
-	if target == nil {
-		return "", false
-	}
-	value := target.GetFields()[key]
-	if value == nil {
-		return "", false
-	}
-	if _, ok := value.GetKind().(*structpb.Value_StringValue); !ok {
-		return "", false
-	}
-	text := strings.TrimSpace(value.GetStringValue())
-	return text, text != "" && text == value.GetStringValue()
 }
 
 // @nimi-authority: rule.nimi.runtime.local-compute.r108

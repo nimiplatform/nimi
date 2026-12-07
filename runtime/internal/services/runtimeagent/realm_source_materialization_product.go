@@ -674,8 +674,8 @@ func (s *Service) prepareRealmSourceMaterializationProductV3(
 		UpdatedAt: timestamppb.New(capturedAt),
 	}
 	entry := &agentEntry{Agent: agent, State: state, Life: newAgentLifeState()}
-	lifecycleEvent := s.newEventForIdentityAt(identity, runtimev1.AgentEventType_AGENT_EVENT_TYPE_LIFECYCLE, &runtimev1.AgentEvent_Lifecycle{
-		Lifecycle: &runtimev1.AgentLifecycleEventDetail{
+	lifecycleEvent := s.newEventForIdentityAt(identity, agentEventTypeLifecycle, &agentEventLifecycle{
+		Lifecycle: &agentLifecycleEventDetail{
 			PreviousStatus: runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_UNSPECIFIED,
 			CurrentStatus:  runtimev1.AgentLifecycleStatus_AGENT_LIFECYCLE_STATUS_ACTIVE,
 		},
@@ -691,7 +691,7 @@ func (s *Service) prepareRealmSourceMaterializationProductV3(
 		s.mu.Unlock()
 		return nil, nil, fmt.Errorf("Realm source materialization local_agent_ref already exists")
 	}
-	previousEvents := append([]*runtimev1.AgentEvent(nil), s.events...)
+	previousEvents := append([]*agentEvent(nil), s.events...)
 	previousSequence := s.sequence
 	s.agents[localAgentRef] = cloneAgentEntry(entry)
 	committedEvents := s.eventStreamRuntime().appendEventsLocked(lifecycleEvent)

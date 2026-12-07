@@ -15,7 +15,6 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -42,16 +41,15 @@ func testVoiceAssetExecutionIntent(target *runtimeidentity.Target) executioninte
 		return executionintent.Intent{}
 	}
 	cloud := target.GetCloud()
-	rawTarget, _ := structpb.NewStruct(map[string]any{
-		"provider": cloud.Provider, "providerModelId": cloud.ProviderModelID, "remoteModelCatalogId": cloud.RemoteModelCatalogID,
-	})
 	return executionintent.Intent{
 		CapabilityContract: "audio.synthesize", Route: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
 		ConnectorRef: cloud.ConnectorID,
-		CloudImplementation: &runtimev1.CapabilityImplementationIdentity{
-			ImplementationId: "cloud.audio.test", DriverId: "driver." + cloud.Provider, DriverDialect: "provider/audio/v1",
+		CloudModelTarget: &runtimev1.CloudModelTarget{
+			Provider:     cloud.Provider,
+			ModelId:      cloud.ProviderModelID,
+			WireDialect:  cloud.WireDialect,
+			TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
 		},
-		ProviderModelTarget: rawTarget,
 	}
 }
 
@@ -78,10 +76,9 @@ func (service testRuntimeAIVoiceAssetService) ListRuntimeAgentVoiceAssets(ctx co
 
 func durableVoiceAssetTargetRef() *runtimeidentity.Target {
 	return &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
-		ConnectorID:          "connector-1",
-		RemoteModelCatalogID: "remote-catalog-1",
-		ProviderModelID:      "provider-model-1",
-		Provider:             "provider-1",
+		ConnectorID:     "connector-1",
+		ProviderModelID: "provider-model-1",
+		Provider:        "provider-1",
 	}}
 }
 

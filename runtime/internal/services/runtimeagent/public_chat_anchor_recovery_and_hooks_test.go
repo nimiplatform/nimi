@@ -475,13 +475,13 @@ func TestPublicChatHookProjectionAndNoRawAPMLConsumerPath(t *testing.T) {
 
 	requirePublicChatPostTurnHookIntent(t, postTurn, "action-pack4-hook", "pending", 300)
 
-	hookEvents := retainedAgentEventsForTest(t, svc, "agent-alpha", cursor, runtimev1.AgentEventType_AGENT_EVENT_TYPE_HOOK)
+	hookEvents := retainedAgentEventsForTest(t, svc, "agent-alpha", cursor, agentEventTypeHook)
 	if len(hookEvents) != 2 {
 		t.Fatalf("expected proposed+pending public chat hook projection events, got %#v", hookEvents)
 	}
-	for index, want := range []runtimev1.HookAdmissionState{
-		runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_PROPOSED,
-		runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_PENDING,
+	for index, want := range []hookAdmissionState{
+		hookAdmissionStateProposed,
+		hookAdmissionStatePending,
 	} {
 		detail := hookEvents[index].GetHook()
 		if got := detail.GetFamily(); got != want {

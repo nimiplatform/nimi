@@ -4,11 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/runtimepersistence"
+	"github.com/nimiplatform/nimi/runtime/internal/storedformat"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/structpb"
 )
@@ -17,12 +20,63 @@ const (
 	runtimeAgentMetaPublicChatSurfaceVersionKey = "public_chat_surface_version"
 	runtimeAgentMetaPublicChatSurfaceStateKey   = "public_chat_surface_state"
 	runtimeAgentMetaConversationAnchorMetadata  = "public_chat_anchor_metadata:"
+	conversationStorageOwner                    = "runtimeagent.conversation"
 )
+
+func conversationStateRepairRefusal(cause error) *storedformat.Refusal {
+	return storedformat.Refuse(conversationStorageOwner, storedformat.OfflineRepair,
+		fmt.Errorf("public chat surface state requires explicit offline repair: %w", cause))
+}
+
+// @nimi-authority: rule.nimi.runtime.service-operations.r092
+// PreflightStoredConversation checks read-only before opening the root whether
+// the current-schema conversation storage under localStatePath triggers an
+// explicit stored-format refusal.
+func PreflightStoredConversation(localStatePath string) *storedformat.Refusal {
+	err := runtimepersistence.InspectStoredDatabase(localStatePath, func(db *sql.DB) error {
+		return ValidateConversationStorage(db, false)
+	})
+	refusal, _ := storedformat.As(err)
+	return refusal
+}
+
+// ValidateConversationStorage validates current-schema conversation storage on
+// startup and during isolated database recovery.
+func ValidateConversationStorage(db *sql.DB, recovery bool) error {
+	var tables int
+	if err := db.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='runtime_local_agent_meta'`).Scan(&tables); err != nil || tables == 0 {
+		return err
+	}
+	var raw string
+	if err := db.QueryRow(`SELECT value FROM runtime_local_agent_meta WHERE key = ?`, runtimeAgentMetaPublicChatSurfaceStateKey).Scan(&raw); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		return err
+	}
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var persisted persistedPublicChatSurfaceState
+	var err error
+	if recovery {
+		persisted, err = readConversationRows(db, raw)
+	} else {
+		persisted, _, err = readConversationHeaders(db, raw)
+	}
+	if err != nil {
+		return err
+	}
+	if err := validatePersistedPublicChatConversationSingletons(persisted.Anchors); err != nil {
+		return conversationStateRepairRefusal(err)
+	}
+	return nil
+}
 
 // persistedPublicChatSurfaceState persists Runtime-owned LocalAgent
 // conversation truth. More than one durable anchor for the same LocalAgent is
-// invalid and requires the explicit offline repair tool; Runtime never mutates
-// historical conversation truth during startup.
+// invalid; Runtime fails closed and never mutates historical conversation truth
+// during startup.
 type persistedPublicChatSurfaceState struct {
 	StorageVersion int                           `json:"storageVersion,omitempty"`
 	AnchorScope    []string                      `json:"-"`
@@ -191,7 +245,6 @@ func (s *Service) capturePublicChatSurfaceSnapshotLocked(anchorIDs ...string) (p
 		Anchors:        make([]persistedPublicChatAnchor, 0, capacity),
 		FollowUps:      nil,
 	}
-	marshal := protojson.MarshalOptions{UseProtoNames: true}
 	anchors := s.chatAnchors
 	selected := make(map[string]bool, len(anchorIDs))
 	if len(anchorIDs) > 0 {
@@ -276,7 +329,7 @@ func (s *Service) capturePublicChatSurfaceSnapshotLocked(anchorIDs ...string) (p
 			SourceActionID:       followUp.SourceActionID,
 		}
 		if followUp.HookIntent != nil {
-			raw, err := marshal.Marshal(followUp.HookIntent)
+			raw, err := marshalHookIntentJSON(followUp.HookIntent)
 			if err != nil {
 				return persistedPublicChatSurfaceState{}, fmt.Errorf("marshal public chat follow-up hook intent: %w", err)
 			}
@@ -617,10 +670,10 @@ func (r *publicChatSurfaceStateRepository) loadPublicChatSurfaceStateFromDB(s *S
 		if err != nil {
 			return fmt.Errorf("parse public chat follow-up scheduled time: %w", err)
 		}
-		var hookIntent *runtimev1.HookIntent
+		var intent *hookIntent
 		if len(item.HookIntent) > 0 {
-			hookIntent = &runtimev1.HookIntent{}
-			if err := protojson.Unmarshal(item.HookIntent, hookIntent); err != nil {
+			intent = &hookIntent{}
+			if err := unmarshalHookIntentJSON(item.HookIntent, intent); err != nil {
 				return fmt.Errorf("unmarshal public chat follow-up hook intent: %w", err)
 			}
 		}
@@ -638,7 +691,7 @@ func (r *publicChatSurfaceStateRepository) loadPublicChatSurfaceStateFromDB(s *S
 			MaxFollowUpTurns:     item.MaxFollowUpTurns,
 			SourceTurnID:         item.SourceTurnID,
 			SourceActionID:       item.SourceActionID,
-			HookIntent:           hookIntent,
+			HookIntent:           intent,
 		}
 	}
 	if len(repaired) > 0 {

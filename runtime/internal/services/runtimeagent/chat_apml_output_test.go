@@ -3,8 +3,6 @@ package runtimeagent
 import (
 	"strings"
 	"testing"
-
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
 func TestParsePublicChatAPMLOutputMessageAndRuntimeIdentity(t *testing.T) {
@@ -76,7 +74,7 @@ func TestParsePublicChatAPMLOutputTimeHookBecomesFollowUpIntent(t *testing.T) {
 		t.Fatalf("parse hook: %#v %v", envelope, err)
 	}
 	intent, err := publicChatHookIntentFromAction(&envelope.Actions[0], "agent-1")
-	if err != nil || intent.GetTriggerFamily() != runtimev1.HookTriggerFamily_HOOK_TRIGGER_FAMILY_TIME ||
+	if err != nil || intent.GetTriggerFamily() != hookTriggerFamilyTime ||
 		intent.GetTriggerDetail().GetTime().GetDelay().AsDuration().Milliseconds() != 250 {
 		t.Fatalf("hook: %#v %v", intent, err)
 	}

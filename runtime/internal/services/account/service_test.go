@@ -561,7 +561,7 @@ func TestSwitchAccountClearsActiveProjection(t *testing.T) {
 		t.Fatalf("SwitchAccount: %v", err)
 	}
 	if !resp.GetAccepted() || resp.GetState() != runtimev1.AccountSessionState_ACCOUNT_SESSION_STATE_ANONYMOUS {
-		t.Fatalf("switch must clear old active account in wave-2 substrate: %+v", resp)
+		t.Fatalf("switch must clear old active account in account session store: %+v", resp)
 	}
 	begin, err := svc.BeginLogin(context.Background(), &runtimev1.BeginLoginRequest{Caller: desktopAccountControlCaller()})
 	if err != nil || !begin.GetAccepted() {

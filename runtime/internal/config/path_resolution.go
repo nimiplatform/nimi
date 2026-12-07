@@ -66,20 +66,6 @@ func resolveManagedRoots(fileCfg FileConfig) ManagedRootsConfig {
 	}
 }
 
-func resolveModelCatalogCustomDir(fileCfg FileConfig) string {
-	if value := strings.TrimSpace(os.Getenv("NIMI_RUNTIME_MODEL_CATALOG_CUSTOM_DIR")); value != "" {
-		return expandUserPath(value)
-	}
-	if value := strings.TrimSpace(fileCfg.ModelCatalogCustomDir); value != "" {
-		return expandUserPath(value)
-	}
-	home, err := os.UserHomeDir()
-	if err != nil || strings.TrimSpace(home) == "" {
-		return ""
-	}
-	return filepath.Join(home, defaultModelCatalogCustomRelPath)
-}
-
 // resolveAppBundledArtifactsRoot resolves the runtime-local bundled Nimi App
 // artifacts directory. An empty value disables the bundled install path.
 func resolveAppBundledArtifactsRoot(fileCfg FileConfig) string {

@@ -15,7 +15,6 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 func newLocalAppConfigureTestService(t *testing.T) (*Service, string, string) {
@@ -158,13 +157,13 @@ func TestLocalAppSharedAIConfigListsExactCloudOptions(t *testing.T) {
 		t.Fatalf("shared Cloud target options = (%+v, %v)", targets, err)
 	}
 	selected := targets.GetCloudTargets().GetOptions()[0]
-	badImplementation, _ := proto.Clone(selected.GetImplementation()).(*runtimev1.CapabilityImplementationIdentity)
-	badImplementation.DriverDialect += ".forged"
+	badTarget, _ := proto.Clone(selected.GetTarget()).(*runtimev1.CloudModelTarget)
+	badTarget.WireDialect = "forged.wire.dialect"
 	badIntent := &runtimev1.AIConfigCapabilityIntent{
 		CapabilityContract: "text.generate",
 		Route: &runtimev1.AIConfigCapabilityIntent_Cloud{Cloud: &runtimev1.AIConfigCloudIntent{
-			ConnectorRef: record.ConnectorID, Implementation: badImplementation,
-			ProviderModelTarget: proto.Clone(selected.GetProviderModelTarget()).(*structpb.Struct),
+			ConnectorRef: record.ConnectorID,
+			Target:       badTarget,
 		}},
 	}
 	_, overwriteCtx := localAppConfigureContext(accountservice.LocalAppOperationSharedAIConfigOverwrite, 0x22, accountID)

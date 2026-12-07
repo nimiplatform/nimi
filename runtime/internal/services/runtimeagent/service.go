@@ -14,6 +14,7 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
 	"github.com/nimiplatform/nimi/runtime/internal/aiprofile"
 	"github.com/nimiplatform/nimi/runtime/internal/auditlog"
+	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/localexecution"
 	"github.com/nimiplatform/nimi/runtime/internal/runtimepersistence"
 	"github.com/nimiplatform/nimi/runtime/internal/services/cognitionmemory"
@@ -24,11 +25,12 @@ import (
 )
 
 const (
-	runtimeAgentStateSchemaVersion = 1
-	defaultAgentPageSize           = 50
-	maxAgentPageSize               = 200
-	maxEventLogSize                = 256
-	subscriberBuffer               = 32
+	runtimeAgentStateSchemaVersion                      = 1
+	defaultAgentPageSize                                = 50
+	maxAgentPageSize                                    = 200
+	maxEventLogSize                                     = 256
+	subscriberBuffer                                    = 32
+	DefaultAgentUnknownContextWindowBudgetTokens uint64 = 16384
 )
 
 type agentEntry struct {
@@ -40,8 +42,8 @@ type agentEntry struct {
 type subscriber struct {
 	id           uint64
 	agentID      string
-	eventFilters map[runtimev1.AgentEventType]struct{}
-	ch           chan *runtimev1.AgentEvent
+	eventFilters map[agentEventType]struct{}
+	ch           chan *agentEvent
 	mu           sync.Mutex
 	closed       bool
 }
@@ -124,6 +126,7 @@ type Service struct {
 	machineExecutionBindingMu                sync.RWMutex
 	machineExecutionBindingResolver          machineExecutionBindingResolver
 	localExecution                           localexecution.Resolver
+	capabilityDrivers                        *capabilitydriver.Registry
 	aiConfigStore                            aiconfig.Store
 	aiProfileStore                           aiprofile.Store
 	connectorStore                           *connector.ConnectorStore
@@ -131,6 +134,7 @@ type Service struct {
 	modelCatalog                             *aicatalog.Resolver
 	sharedPresetVoices                       sharedLocalAgentPresetVoiceResolver
 	auditStore                               *auditlog.Store
+	unknownContextWindowBudget               atomic.Uint64
 	delegatedMu                              sync.RWMutex
 	delegatedGateway                         delegatedCapabilityGateway
 	delegatedFirewall                        delegatedOutputFirewall
@@ -151,7 +155,7 @@ type Service struct {
 	mu               sync.RWMutex
 	agents           map[string]*agentEntry
 	turnSourceViews  map[string]localAgentTurnSourceViewV1
-	events           []*runtimev1.AgentEvent
+	events           []*agentEvent
 	sequence         uint64
 	nextSubscriberID uint64
 	subscribers      map[uint64]*subscriber
@@ -239,10 +243,11 @@ func newWithBackend(logger *slog.Logger, localStatePath string, backend *runtime
 		sourceMaterializationNow:                 func() time.Time { return time.Now().UTC() },
 		voiceAssetResolver:                       rejectingVoiceAssetResolver{},
 		aiBridge:                                 newRuntimePrivateAIBridge(),
+		capabilityDrivers:                        capabilitydriver.NewProductionRegistry(),
 		delegatedFirewall:                        delegatedFirewall,
 		agents:                                   make(map[string]*agentEntry),
 		turnSourceViews:                          make(map[string]localAgentTurnSourceViewV1),
-		events:                                   make([]*runtimev1.AgentEvent, 0, maxEventLogSize),
+		events:                                   make([]*agentEvent, 0, maxEventLogSize),
 		subscribers:                              make(map[uint64]*subscriber),
 		chatAnchors:                              make(map[string]*publicChatAnchorState),
 		chatTurns:                                make(map[string]*publicChatTurnState),

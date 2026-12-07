@@ -35,7 +35,7 @@ func (r agentStateRuntime) agentByID(localAgentRef string) (*agentEntry, error) 
 	return entry, nil
 }
 
-func (r agentStateRuntime) insertAgent(entry *agentEntry, events ...*runtimev1.AgentEvent) error {
+func (r agentStateRuntime) insertAgent(entry *agentEntry, events ...*agentEvent) error {
 	localAgentRef, err := localAgentRefForEntry(entry)
 	if err != nil {
 		return err
@@ -46,7 +46,7 @@ func (r agentStateRuntime) insertAgent(entry *agentEntry, events ...*runtimev1.A
 		return status.Error(codes.FailedPrecondition, "Realm Account is terminal")
 	}
 	previousEntry, hadEntry := r.svc.agents[localAgentRef]
-	previousEvents := append([]*runtimev1.AgentEvent(nil), r.svc.events...)
+	previousEvents := append([]*agentEvent(nil), r.svc.events...)
 	previousSequence := r.svc.sequence
 	r.svc.agents[localAgentRef] = cloneAgentEntry(entry)
 	committedEvents := r.svc.eventStreamRuntime().appendEventsLocked(events...)
@@ -75,11 +75,11 @@ func (r agentStateRuntime) insertAgent(entry *agentEntry, events ...*runtimev1.A
 	return nil
 }
 
-func (r agentStateRuntime) updateAgent(entry *agentEntry, events ...*runtimev1.AgentEvent) error {
+func (r agentStateRuntime) updateAgent(entry *agentEntry, events ...*agentEvent) error {
 	return r.updateAgentWithTxHook(entry, nil, events...)
 }
 
-func (r agentStateRuntime) updateAgentWithTxHook(entry *agentEntry, txHook runtimeAgentStateTxHook, events ...*runtimev1.AgentEvent) error {
+func (r agentStateRuntime) updateAgentWithTxHook(entry *agentEntry, txHook runtimeAgentStateTxHook, events ...*agentEvent) error {
 	localAgentRef, err := localAgentRefForEntry(entry)
 	if err != nil {
 		return err
@@ -94,7 +94,7 @@ func (r agentStateRuntime) updateAgentWithTxHook(entry *agentEntry, txHook runti
 		r.svc.mu.Unlock()
 		return status.Error(codes.FailedPrecondition, "Realm Account is terminal")
 	}
-	previousEvents := append([]*runtimev1.AgentEvent(nil), r.svc.events...)
+	previousEvents := append([]*agentEvent(nil), r.svc.events...)
 	previousSequence := r.svc.sequence
 	r.svc.agents[localAgentRef] = cloneAgentEntry(entry)
 	committedEvents := r.svc.eventStreamRuntime().appendEventsLocked(events...)
@@ -159,11 +159,11 @@ func (r agentStateRuntime) saveStateLockedOrPanicContext(label string) error {
 // mutateAgent applies an owner transition to the latest state under the same
 // lock as persistence and event sequence commit. External model work belongs
 // before this call; it must not write back an old Agent clone.
-func (s *Service) mutateAgent(localAgentRef string, mutate func(*agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error)) error {
+func (s *Service) mutateAgent(localAgentRef string, mutate func(*agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error)) error {
 	return s.mutateAgentWithPersistence(localAgentRef, mutate, s.stateRepo.persistAgentDelta)
 }
 
-func (s *Service) mutateAgentWithPersistence(localAgentRef string, mutate func(*agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error), persist func(*agentEntry, []*runtimev1.AgentEvent, uint64, runtimeAgentStateTxHook) error) error {
+func (s *Service) mutateAgentWithPersistence(localAgentRef string, mutate func(*agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error), persist func(*agentEntry, []*agentEvent, uint64, runtimeAgentStateTxHook) error) error {
 	s.mu.Lock()
 	previous := s.agents[localAgentRef]
 	if previous == nil || previous.Agent == nil {
@@ -197,7 +197,7 @@ func (s *Service) mutateAgentWithPersistence(localAgentRef string, mutate func(*
 		s.mu.Unlock()
 		return status.Error(codes.FailedPrecondition, "Agent is terminating")
 	}
-	previousEvents := append([]*runtimev1.AgentEvent(nil), s.events...)
+	previousEvents := append([]*agentEvent(nil), s.events...)
 	previousSequence := s.sequence
 	s.agents[localAgentRef] = next
 	committed := s.eventStreamRuntime().appendEventsLocked(events...)
@@ -216,6 +216,6 @@ func (s *Service) mutateAgentWithPersistence(localAgentRef string, mutate func(*
 	return nil
 }
 
-func (s *Service) appendAgentEvents(localAgentRef string, events ...*runtimev1.AgentEvent) error {
-	return s.mutateAgent(localAgentRef, func(*agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error) { return events, nil, nil })
+func (s *Service) appendAgentEvents(localAgentRef string, events ...*agentEvent) error {
+	return s.mutateAgent(localAgentRef, func(*agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error) { return events, nil, nil })
 }

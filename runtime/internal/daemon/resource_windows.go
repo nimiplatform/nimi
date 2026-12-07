@@ -38,7 +38,7 @@ func runtimeVRAMBytes() int64 {
 	if status, _, _ := openQuery.Call(0, 0, uintptr(unsafe.Pointer(&query))); status != 0 {
 		return 0
 	}
-	defer closeQuery.Call(query)
+	defer func() { _, _, _ = closeQuery.Call(query) }()
 	path := windows.StringToUTF16Ptr(`\GPU Process Memory(*)\Dedicated Usage`)
 	if status, _, _ := addCounter.Call(query, uintptr(unsafe.Pointer(path)), 0, uintptr(unsafe.Pointer(&counter))); status != 0 {
 		return 0
@@ -91,7 +91,7 @@ func runtimeProcessTree() map[uint32]bool {
 	if err != nil {
 		return owned
 	}
-	defer windows.CloseHandle(snapshot)
+	defer func() { _ = windows.CloseHandle(snapshot) }()
 	var entry windows.ProcessEntry32
 	entry.Size = uint32(unsafe.Sizeof(entry))
 	children := make(map[uint32][]uint32)

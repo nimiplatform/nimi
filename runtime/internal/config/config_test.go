@@ -102,10 +102,6 @@ func TestLoadDefaultsWithoutConfigFile(t *testing.T) {
 	if cfg.LocalAuditCapacity != 5000 {
 		t.Fatalf("localAuditCapacity default mismatch: got=%d want=5000", cfg.LocalAuditCapacity)
 	}
-	expectedCatalogCustomDir := filepath.Join(homeDir, defaultModelCatalogCustomRelPath)
-	if cfg.ModelCatalogCustomDir != expectedCatalogCustomDir {
-		t.Fatalf("model catalog custom dir mismatch: got=%q want=%q", cfg.ModelCatalogCustomDir, expectedCatalogCustomDir)
-	}
 }
 
 func TestLoadFromConfigFileAppliesRuntimeAndProviderDefaults(t *testing.T) {
@@ -133,7 +129,6 @@ func TestLoadFromConfigFileAppliesRuntimeAndProviderDefaults(t *testing.T) {
 	t.Setenv("NIMI_RUNTIME_CONFIG_PATH", configPath)
 	clearRuntimeConfigEnv(t)
 	t.Setenv("NIMI_RUNTIME_CLOUD_GEMINI_API_KEY", "gemini-from-env")
-	t.Setenv("LOCALAI_API_KEY", "local-ai-key-from-env")
 
 	cfg, err := Load()
 	if err != nil {

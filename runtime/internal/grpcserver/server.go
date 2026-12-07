@@ -14,7 +14,6 @@ import (
 
 	"github.com/nimiplatform/nimi/nimi-cognition/memoryv1"
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/aiconfig"
 	"github.com/nimiplatform/nimi/runtime/internal/aiprofile"
 	"github.com/nimiplatform/nimi/runtime/internal/aitelemetry"
@@ -746,7 +745,7 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 	if err := externalExecStore.ReconcileStartup(); err != nil {
 		return nil, fmt.Errorf("reconcile external executor store: %w", err)
 	}
-	externalExecRegistry, err := NewDefaultExternalExecutorRegistry()
+	externalExecRegistry, err := NewDefaultExternalExecutorRegistry(externalExecStore)
 	if err != nil {
 		return nil, fmt.Errorf("register built-in external executors: %w", err)
 	}
@@ -841,9 +840,6 @@ func newServer(cfg config.Config, state *health.State, logger *slog.Logger, vers
 		return nil, fmt.Errorf("init AIProfile store: %w", err)
 	}
 	aiSvc.SetAIConfigStore(aiConfigStore)
-	if err := migrateLegacyRemoteModelCatalogIDs(context.Background(), logger, connStore, aiSvc.SpeechCatalogResolver(), aiConfigStore, aiSvc); err != nil {
-		return nil, fmt.Errorf("migrate legacy remoteModelCatalogId state: %w", err)
-	}
 	agentSvc, err := runtimeagentservice.NewWithBackend(logger, cfg.LocalStatePath, backend)
 	if err != nil {
 		return nil, fmt.Errorf("init agent core service: %w", err)
@@ -1318,9 +1314,18 @@ func (s *Server) ExternalExecutorRegistry() *externalexec.Registry {
 // ollama (EndpointInspector + TextEmbedExecutor),
 // comfyui_server (EndpointInspector + MediaJobExecutor), and
 // comfy_api_v2 (EndpointInspector + MediaJobExecutor).
-func NewDefaultExternalExecutorRegistry() (*externalexec.Registry, error) {
+func NewDefaultExternalExecutorRegistry(stores ...externalexec.OllamaSnapshotStore) (*externalexec.Registry, error) {
 	reg := externalexec.NewRegistry()
-	ollamaAdapter := ollama.NewAdapter()
+	var snapshotStore externalexec.OllamaSnapshotStore
+	for _, store := range stores {
+		if store != nil {
+			snapshotStore = store
+			break
+		}
+	}
+	ollamaAdapter := ollama.NewAdapterWithOptions(ollama.Options{
+		SnapshotStore: snapshotStore,
+	})
 	comfyServerAdapter := comfyui.NewServerAdapter()
 	comfyV2Adapter := comfyui.NewV2Adapter()
 	if err := errors.Join(
@@ -1334,53 +1339,4 @@ func NewDefaultExternalExecutorRegistry() (*externalexec.Registry, error) {
 		return nil, err
 	}
 	return reg, nil
-}
-
-func migrateLegacyRemoteModelCatalogIDs(
-	ctx context.Context,
-	logger *slog.Logger,
-	connStore *connectorservice.ConnectorStore,
-	modelCatalog *aicatalog.Resolver,
-	aiConfigStore *aiconfig.SQLiteStore,
-	aiSvc *aiservice.Service,
-) error {
-	if connStore == nil || modelCatalog == nil {
-		return nil
-	}
-	svgMigrated, err := connStore.MigrateLegacyRemoteModelCatalogIDs(modelCatalog)
-	if err != nil {
-		if logger != nil {
-			logger.Warn("skipping legacy remoteModelCatalogId migration because connector registry could not be read", "error", err)
-		}
-		return nil
-	}
-	rewriter, err := connectorservice.NewLegacyRemoteModelCatalogMigrator(connStore, modelCatalog)
-	if err != nil {
-		if logger != nil {
-			logger.Warn("skipping legacy remoteModelCatalogId migration because connector migrator could not be initialized", "error", err)
-		}
-		return nil
-	}
-	var configMigrated int
-	if aiConfigStore != nil {
-		configMigrated, err = aiConfigStore.MigrateRemoteModelCatalogIDsWithLogger(ctx, logger, rewriter)
-		if err != nil {
-			return fmt.Errorf("migrate runtime_ai_config remoteModelCatalogId: %w", err)
-		}
-	}
-	var voiceMigrated int
-	if aiSvc != nil {
-		voiceMigrated, err = aiSvc.MigrateLegacyRemoteModelCatalogIDs(rewriter)
-		if err != nil {
-			return fmt.Errorf("migrate voice asset remoteModelCatalogId: %w", err)
-		}
-	}
-	if logger != nil && (svgMigrated > 0 || configMigrated > 0 || voiceMigrated > 0) {
-		logger.Info("migrated legacy remoteModelCatalogId references",
-			"connector_svg_authors", svgMigrated,
-			"ai_config_rows", configMigrated,
-			"voice_assets", voiceMigrated,
-		)
-	}
-	return nil
 }

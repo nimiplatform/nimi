@@ -37,10 +37,10 @@ func TestRuntimeAgentTerminateBroadcastsTeardownThenHardDeletes(t *testing.T) {
 	// is observable only to a subscriber that is live at terminate time.
 	sub := &subscriber{
 		agentID: testRuntimeAgentLocalRef("agent-terminate-state"),
-		eventFilters: map[runtimev1.AgentEventType]struct{}{
-			runtimev1.AgentEventType_AGENT_EVENT_TYPE_STATE: {},
+		eventFilters: map[agentEventType]struct{}{
+			agentEventTypeState: {},
 		},
-		ch: make(chan *runtimev1.AgentEvent, 1),
+		ch: make(chan *agentEvent, 1),
 	}
 	svc.mu.Lock()
 	svc.nextSubscriberID++
@@ -57,14 +57,14 @@ func TestRuntimeAgentTerminateBroadcastsTeardownThenHardDeletes(t *testing.T) {
 		t.Fatalf("TerminateAgent: %v", err)
 	}
 
-	var event *runtimev1.AgentEvent
+	var event *agentEvent
 	select {
 	case event = <-sub.ch:
 	case <-time.After(time.Second):
 		t.Fatal("expected the terminate teardown event to reach the live subscriber")
 	}
 	detail := event.GetState()
-	if detail.GetFamily() != runtimev1.AgentStateEventFamily_AGENT_STATE_EVENT_FAMILY_EXECUTION_STATE_CHANGED {
+	if detail.GetFamily() != agentStateEventFamilyExecutionStateChanged {
 		t.Fatalf("expected execution_state_changed on terminate, got %#v", event)
 	}
 	if detail.GetCurrentExecutionState() != runtimev1.AgentExecutionState_AGENT_EXECUTION_STATE_SUSPENDED {

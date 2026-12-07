@@ -9,8 +9,8 @@ import (
 	"sort"
 )
 
-func (s *Service) mutateLocalAppLife(ctx context.Context, resolved localAppAgentIdentity, ingress localappop.Ingress, mutate func(*agentEntry) ([]*runtimev1.AgentEvent, runtimeAgentStateTxHook, error)) error {
-	return s.mutateAgentWithPersistence(resolved.identity.LocalAgentRef, mutate, func(entry *agentEntry, events []*runtimev1.AgentEvent, sequence uint64, hook runtimeAgentStateTxHook) error {
+func (s *Service) mutateLocalAppLife(ctx context.Context, resolved localAppAgentIdentity, ingress localappop.Ingress, mutate func(*agentEntry) ([]*agentEvent, runtimeAgentStateTxHook, error)) error {
+	return s.mutateAgentWithPersistence(resolved.identity.LocalAgentRef, mutate, func(entry *agentEntry, events []*agentEvent, sequence uint64, hook runtimeAgentStateTxHook) error {
 		return s.commitLocalAppOwnerMutation(ctx, ingress, resolved.decision, func(current context.Context) error {
 			return s.stateRepo.persistAgentDeltaContext(current, entry, events, sequence, hook)
 		})

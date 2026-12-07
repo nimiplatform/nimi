@@ -90,7 +90,7 @@ func TestListDesktopAuditEventsRejectsUnboundedFilters(t *testing.T) {
 		{name: "page over limit", mutate: func(req *runtimev1.ListDesktopAuditEventsRequest) { req.PageSize = 101 }},
 		{name: "negative page", mutate: func(req *runtimev1.ListDesktopAuditEventsRequest) { req.PageSize = -1 }},
 		{name: "arbitrary text filter", mutate: func(req *runtimev1.ListDesktopAuditEventsRequest) { req.Domain = "runtime.agent OR secret" }},
-		{name: "reserved caller kind", mutate: func(req *runtimev1.ListDesktopAuditEventsRequest) { req.CallerKind = runtimev1.CallerKind(2) }},
+		{name: "unknown caller kind", mutate: func(req *runtimev1.ListDesktopAuditEventsRequest) { req.CallerKind = runtimev1.CallerKind(99) }},
 		{name: "unknown reason", mutate: func(req *runtimev1.ListDesktopAuditEventsRequest) { req.ReasonCode = runtimev1.ReasonCode(9999) }},
 	}
 	for _, tc := range tests {

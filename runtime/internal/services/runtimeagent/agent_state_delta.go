@@ -5,18 +5,17 @@ import (
 	"database/sql"
 	"fmt"
 
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // @nimi-authority: rule.nimi.runtime.agent-service.r021
 // The caller holds the Agent mutex until this transaction commits, and retains
 // responsibility for rollback and post-commit broadcasts.
-func (r *runtimeAgentStateRepository) persistAgentDelta(entry *agentEntry, events []*runtimev1.AgentEvent, sequence uint64, hook runtimeAgentStateTxHook) error {
+func (r *runtimeAgentStateRepository) persistAgentDelta(entry *agentEntry, events []*agentEvent, sequence uint64, hook runtimeAgentStateTxHook) error {
 	return r.persistAgentDeltaContext(context.Background(), entry, events, sequence, hook)
 }
 
-func (r *runtimeAgentStateRepository) persistAgentDeltaContext(ctx context.Context, entry *agentEntry, events []*runtimev1.AgentEvent, sequence uint64, hook runtimeAgentStateTxHook) error {
+func (r *runtimeAgentStateRepository) persistAgentDeltaContext(ctx context.Context, entry *agentEntry, events []*agentEvent, sequence uint64, hook runtimeAgentStateTxHook) error {
 	if r == nil || r.backend == nil {
 		return fmt.Errorf("Runtime Agent persistence unavailable")
 	}
@@ -25,7 +24,7 @@ func (r *runtimeAgentStateRepository) persistAgentDeltaContext(ctx context.Conte
 	})
 }
 
-func persistAgentDeltasTx(tx *sql.Tx, entries []*agentEntry, events []*runtimev1.AgentEvent, sequence uint64, hook runtimeAgentStateTxHook) error {
+func persistAgentDeltasTx(tx *sql.Tx, entries []*agentEntry, events []*agentEvent, sequence uint64, hook runtimeAgentStateTxHook) error {
 	for _, entry := range entries {
 		if entry != nil {
 			ref, err := localAgentRefForEntry(entry)
@@ -52,7 +51,7 @@ func persistAgentDeltasTx(tx *sql.Tx, entries []*agentEntry, events []*runtimev1
 		}
 	}
 	for _, event := range events {
-		raw, err := protojson.Marshal(event)
+		raw, err := marshalAgentEventJSON(event)
 		if err != nil {
 			return err
 		}

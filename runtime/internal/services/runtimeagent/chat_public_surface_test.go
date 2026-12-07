@@ -51,12 +51,9 @@ func TestAIBackedPublicChatTurnExecutorPassesCloudIntentPrivately(t *testing.T) 
 	streamer := &targetRefCapturePublicChatScenarioStreamer{}
 	executor := NewAIBackedPublicChatTurnExecutor(streamer)
 	targetRef := &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
-		ConnectorID: "connector-1", RemoteModelCatalogID: "catalog-1",
+		ConnectorID:     "connector-1",
 		ProviderModelID: "provider-model-1", Provider: "openai",
 	}}
-	rawTarget, _ := structpb.NewStruct(map[string]any{
-		"provider": "openai", "providerModelId": "provider-model-1", "remoteModelCatalogId": "catalog-1",
-	})
 	err := executor.StreamChatTurn(context.Background(), &PublicChatTurnExecutionRequest{
 		AppID:         "nimi.zhiyu",
 		SubjectUserID: "user-1",
@@ -70,9 +67,12 @@ func TestAIBackedPublicChatTurnExecutorPassesCloudIntentPrivately(t *testing.T) 
 			TargetRef:   targetRef,
 			ExecutionIntent: executionintent.Intent{
 				CapabilityContract: "text.generate", Route: runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD,
-				ConnectorRef:        targetRef.GetCloud().ConnectorID,
-				CloudImplementation: &runtimev1.CapabilityImplementationIdentity{ImplementationId: "cloud.text.openai", DriverId: "driver.openai", DriverDialect: "openai/chat/v1"},
-				ProviderModelTarget: rawTarget,
+				ConnectorRef: targetRef.GetCloud().ConnectorID,
+				CloudModelTarget: &runtimev1.CloudModelTarget{
+					Provider:     "openai",
+					ModelId:      "provider-model-1",
+					TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
+				},
 			},
 			CapabilityContract: "text.generate",
 		},
@@ -362,10 +362,9 @@ func newRuntimeAgentServiceForPublicChatStatePathWithClose(t *testing.T, localSt
 			if resolvedTargetRef == nil {
 				if route == runtimev1.RoutePolicy_ROUTE_POLICY_CLOUD {
 					resolvedTargetRef = &runtimeidentity.Target{Cloud: &runtimeidentity.CloudTarget{
-						ConnectorID:          firstNonEmpty(strings.TrimSpace(req.ConnectorID), "public-chat-test-connector"),
-						RemoteModelCatalogID: "public-chat-test-catalog-v1",
-						ProviderModelID:      strings.TrimSpace(req.ModelID),
-						Provider:             "public-chat-test-provider",
+						ConnectorID:     firstNonEmpty(strings.TrimSpace(req.ConnectorID), "public-chat-test-connector"),
+						ProviderModelID: strings.TrimSpace(req.ModelID),
+						Provider:        "public-chat-test-provider",
 					}}
 				} else {
 					resolvedTargetRef = publicChatTestLocalRuntimeTargetRef("local-runtime:public-chat-test")

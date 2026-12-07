@@ -21,15 +21,16 @@ type idempotentVoiceLipsyncScenarioExecutor struct {
 	artifactIDs   []string
 }
 
-func waitForVoicePresentation(t *testing.T, svc *Service, family runtimev1.AgentPresentationEventFamily) *runtimev1.AgentPresentationEventDetail {
+func waitForVoicePresentation(t *testing.T, svc *Service, family agentPresentationEventFamily) *agentPresentationEventDetail {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
 		svc.mu.RLock()
-		var found *runtimev1.AgentPresentationEventDetail
+		var found *agentPresentationEventDetail
 		for _, event := range svc.events {
 			if detail := event.GetPresentation(); detail != nil && detail.GetFamily() == family {
-				found = proto.Clone(detail).(*runtimev1.AgentPresentationEventDetail)
+				copied := *detail
+				found = &copied
 				break
 			}
 		}
@@ -50,8 +51,8 @@ func requireNoReadyVoicePresentation(t *testing.T, svc *Service) {
 	defer svc.mu.RUnlock()
 	for _, event := range svc.events {
 		switch event.GetPresentation().GetFamily() {
-		case runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_TIMING_READY,
-			runtimev1.AgentPresentationEventFamily_AGENT_PRESENTATION_EVENT_FAMILY_VOICE_ARTIFACT_AVAILABLE:
+		case agentPresentationEventFamilyVoiceTimingReady,
+			agentPresentationEventFamilyVoiceArtifactAvailable:
 			t.Fatalf("unexpected ready voice presentation: %v", event)
 		}
 	}

@@ -1,7 +1,5 @@
 package runtimeagent
 
-import runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-
 type eventStreamRuntime struct {
 	svc *Service
 }
@@ -10,8 +8,8 @@ func (s *Service) eventStreamRuntime() eventStreamRuntime {
 	return eventStreamRuntime{svc: s}
 }
 
-func (r eventStreamRuntime) appendEventsLocked(events ...*runtimev1.AgentEvent) []*runtimev1.AgentEvent {
-	committed := make([]*runtimev1.AgentEvent, 0, len(events))
+func (r eventStreamRuntime) appendEventsLocked(events ...*agentEvent) []*agentEvent {
+	committed := make([]*agentEvent, 0, len(events))
 	for _, event := range events {
 		if event == nil {
 			continue
@@ -21,14 +19,14 @@ func (r eventStreamRuntime) appendEventsLocked(events ...*runtimev1.AgentEvent) 
 		cloned.Sequence = r.svc.sequence
 		r.svc.events = append(r.svc.events, cloned)
 		if len(r.svc.events) > maxEventLogSize {
-			r.svc.events = append([]*runtimev1.AgentEvent(nil), r.svc.events[len(r.svc.events)-maxEventLogSize:]...)
+			r.svc.events = append([]*agentEvent(nil), r.svc.events[len(r.svc.events)-maxEventLogSize:]...)
 		}
 		committed = append(committed, cloned)
 	}
 	return committed
 }
 
-func (r eventStreamRuntime) matchingSubscribersLocked(events []*runtimev1.AgentEvent) [][]*subscriber {
+func (r eventStreamRuntime) matchingSubscribersLocked(events []*agentEvent) [][]*subscriber {
 	targetsByEvent := make([][]*subscriber, 0, len(events))
 	for _, event := range events {
 		targets := make([]*subscriber, 0, len(r.svc.subscribers))
@@ -42,7 +40,7 @@ func (r eventStreamRuntime) matchingSubscribersLocked(events []*runtimev1.AgentE
 	return targetsByEvent
 }
 
-func (r eventStreamRuntime) broadcast(events []*runtimev1.AgentEvent, targetsByEvent [][]*subscriber) {
+func (r eventStreamRuntime) broadcast(events []*agentEvent, targetsByEvent [][]*subscriber) {
 	for i, event := range events {
 		if i >= len(targetsByEvent) {
 			return
@@ -70,7 +68,7 @@ func (r eventStreamRuntime) removeSubscriber(id uint64) {
 	}
 }
 
-func sendSubscriberEvent(sub *subscriber, event *runtimev1.AgentEvent) {
+func sendSubscriberEvent(sub *subscriber, event *agentEvent) {
 	if sub == nil || event == nil {
 		return
 	}

@@ -195,18 +195,18 @@ func TestProductionUpgradeFencesLegacyCognitionOutboxAndPendingReceiptsForRestri
 	localStatePath := filepath.Join(dataDir, "local-state.json")
 	sessionsDBPath := filepath.Join(dataDir, "sessions.db")
 
-	// 1. Seed a disposable pre-migration sessions.db with a legacy Zhiyu handoff
-	//    session (content_restricted=0 before migration) AND an ordinary session.
+	// 1. Seed a sessions.db with a restricted Zhiyu handoff session
+	//    (content_restricted=1) AND an ordinary session.
 	legacyStore, err := agentsession.OpenStore(sessionsDBPath)
 	if err != nil {
-		t.Fatalf("open legacy sessions.db: %v", err)
+		t.Fatalf("open sessions.db: %v", err)
 	}
 	if err := legacyStore.Close(); err != nil {
-		t.Fatalf("close initialized legacy sessions.db: %v", err)
+		t.Fatalf("close initialized sessions.db: %v", err)
 	}
 	legacyDB, err := sql.Open("sqlite", sessionsDBPath)
 	if err != nil {
-		t.Fatalf("open raw legacy sessions.db: %v", err)
+		t.Fatalf("open raw sessions.db: %v", err)
 	}
 	nowStr := time.Now().UTC().Format(time.RFC3339Nano)
 	if _, err := legacyDB.ExecContext(ctx, `
@@ -218,13 +218,13 @@ func TestProductionUpgradeFencesLegacyCognitionOutboxAndPendingReceiptsForRestri
 		) VALUES (
 			'ws_upgrade_restricted', 'acct-up-1', 'agent-upgrade-1', 'pc_work', 'os.pc.workspace',
 			'local-default', 'subject:subj-zhiyu', '旧私密简报', 'queued_body_offline', 'trusted', 'plan-readonly',
-			'{}', '旧私密摘要', ?, ?, ?, '', '', '', 0
+			'{}', '旧私密摘要', ?, ?, ?, '', '', '', 1
 		), (
 			'ws_upgrade_ordinary', 'acct-up-1', 'agent-upgrade-1', 'pc_work', 'os.pc.workspace',
 			'local-default', 'subject:subj-other', '常规公开任务', 'active', 'trusted', 'full',
 			'{}', '常规公开任务摘要', ?, ?, ?, '', '', '', 0
 		)`, nowStr, nowStr, nowStr, nowStr, nowStr, nowStr); err != nil {
-		t.Fatalf("seed legacy sessions: %v", err)
+		t.Fatalf("seed sessions: %v", err)
 	}
 	if _, err := legacyDB.ExecContext(ctx, `
 		INSERT INTO runtime_body_outbox(
@@ -235,14 +235,10 @@ func TestProductionUpgradeFencesLegacyCognitionOutboxAndPendingReceiptsForRestri
 			'ob_upgrade_legacy_1', 'acct-up-1', 'local-default', 'os.pc.workspace', 'ws_upgrade_restricted',
 			'agent-upgrade-1', 1, '{"entrySurface":"zhiyu_handoff","handoffBriefText":"玉露机密口令"}', 'h1', 'pending', ?, '', '', 0
 		)`, nowStr); err != nil {
-		t.Fatalf("seed legacy body outbox: %v", err)
-	}
-	// Reset migration marker to simulate pre-upgrade database on disk.
-	if _, err := legacyDB.ExecContext(ctx, `DELETE FROM runtime_session_meta WHERE key = 'named_handoff_isolation_v1'`); err != nil {
-		t.Fatalf("reset migration marker: %v", err)
+		t.Fatalf("seed body outbox: %v", err)
 	}
 	if err := legacyDB.Close(); err != nil {
-		t.Fatalf("close raw legacy sessions.db: %v", err)
+		t.Fatalf("close raw sessions.db: %v", err)
 	}
 
 	// 2. Seed pre-migration runtime_cognition_memory_outbox AND an already-received
@@ -322,9 +318,9 @@ func TestProductionUpgradeFencesLegacyCognitionOutboxAndPendingReceiptsForRestri
 	// Row 4: ordinary pending pointer behind it.
 	pendingOrdinaryOp := enqueue("up-ordinary-pending", "ws_upgrade_ordinary", "公开升级验证普通会话", 4*time.Minute)
 
-	// 3. Open upgraded production AgentSession service with memoryFacade wired
-	//    (runs migrateNamedHandoffIsolation + installs SessionRestrictionChecker +
-	//    fences legacy pending outbox & unremembered receipts BEFORE replay!).
+	// 3. Open production AgentSession service with memoryFacade wired
+	//    (installs SessionRestrictionChecker + fences pending outbox &
+	//    unremembered receipts for restricted sessions BEFORE replay!).
 	svc, err := openProductionAgentSessionService(
 		config.Config{LocalStatePath: localStatePath},
 		nil, nil, nil, facade, nil,

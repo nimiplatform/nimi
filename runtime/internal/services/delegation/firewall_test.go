@@ -20,7 +20,7 @@ func TestFirewallAcceptsCleanObservation(t *testing.T) {
 		t.Fatal("expected normalized output")
 	}
 	if decision.ModelContextAdmitted || decision.ProjectionAdmitted || decision.ActionAdmitted {
-		t.Fatalf("wave-3 firewall must not directly admit consumers: %+v", decision)
+		t.Fatalf("delegation firewall must not directly admit consumers: %+v", decision)
 	}
 	if decision.SensitivityClass != SensitivityClassNone {
 		t.Fatalf("clean output must classify as NONE, got %s", decision.SensitivityClass)

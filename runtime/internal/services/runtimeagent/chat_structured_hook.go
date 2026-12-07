@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
 
@@ -16,18 +15,18 @@ func publicChatAPMLHookOperation(hook publicChatAPMLHookDraft) string {
 	return "assistant.turn.schedule"
 }
 
-func publicChatHookIntentFromAction(action *publicChatStructuredAction, agentID string) (*runtimev1.HookIntent, error) {
+func publicChatHookIntentFromAction(action *publicChatStructuredAction, agentID string) (*hookIntent, error) {
 	if action == nil {
 		return nil, nil
 	}
 	if action.Modality != "follow-up-turn" {
 		return nil, nil
 	}
-	intent := &runtimev1.HookIntent{
+	intent := &hookIntent{
 		IntentId:             strings.TrimSpace(action.ActionID),
 		AgentId:              strings.TrimSpace(agentID),
-		Effect:               runtimev1.HookEffect_HOOK_EFFECT_FOLLOW_UP_TURN,
-		AdmissionState:       runtimev1.HookAdmissionState_HOOK_ADMISSION_STATE_PROPOSED,
+		Effect:               hookEffectFollowUpTurn,
+		AdmissionState:       hookAdmissionStateProposed,
 		Reason:               strings.TrimSpace(action.PromptPayload.PromptText),
 		ConversationAnchorId: "",
 		OriginatingTurnId:    "",
@@ -35,15 +34,15 @@ func publicChatHookIntentFromAction(action *publicChatStructuredAction, agentID 
 	}
 	switch action.PromptPayload.TriggerFamily {
 	case "", "time":
-		intent.TriggerFamily = runtimev1.HookTriggerFamily_HOOK_TRIGGER_FAMILY_TIME
-		intent.TriggerDetail = &runtimev1.HookTriggerDetail{Detail: &runtimev1.HookTriggerDetail_Time{Time: &runtimev1.HookTriggerTimeDetail{Delay: durationpb.New(time.Duration(action.PromptPayload.DelayMs) * time.Millisecond)}}}
+		intent.TriggerFamily = hookTriggerFamilyTime
+		intent.TriggerDetail = &hookTriggerDetail{Detail: &hookTriggerDetailTime{Time: &hookTriggerTimeDetail{Delay: durationpb.New(time.Duration(action.PromptPayload.DelayMs) * time.Millisecond)}}}
 	case "event":
-		intent.TriggerFamily = runtimev1.HookTriggerFamily_HOOK_TRIGGER_FAMILY_EVENT
+		intent.TriggerFamily = hookTriggerFamilyEvent
 		switch action.PromptPayload.TriggerEvent {
 		case "user-idle":
-			intent.TriggerDetail = &runtimev1.HookTriggerDetail{Detail: &runtimev1.HookTriggerDetail_EventUserIdle{EventUserIdle: &runtimev1.HookTriggerEventUserIdleDetail{IdleFor: durationpb.New(time.Duration(action.PromptPayload.IdleMs) * time.Millisecond)}}}
+			intent.TriggerDetail = &hookTriggerDetail{Detail: &hookTriggerDetailEventUserIdle{EventUserIdle: &hookTriggerEventUserIdleDetail{IdleFor: durationpb.New(time.Duration(action.PromptPayload.IdleMs) * time.Millisecond)}}}
 		case "chat-ended":
-			intent.TriggerDetail = &runtimev1.HookTriggerDetail{Detail: &runtimev1.HookTriggerDetail_EventChatEnded{EventChatEnded: &runtimev1.HookTriggerEventChatEndedDetail{}}}
+			intent.TriggerDetail = &hookTriggerDetail{Detail: &hookTriggerDetailEventChatEnded{EventChatEnded: &hookTriggerEventChatEndedDetail{}}}
 		default:
 			return nil, fmt.Errorf("APML event-hook trigger is invalid")
 		}

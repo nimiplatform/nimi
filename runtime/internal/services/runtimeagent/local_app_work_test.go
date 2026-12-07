@@ -9,7 +9,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	"github.com/nimiplatform/nimi/runtime/internal/capabilitydriver"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/localappop"
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
@@ -162,7 +161,7 @@ func TestLocalAppWorkIsolatedSameAgentToolContinuationAndMemory(t *testing.T) {
 		if textbehavior.RequiresOrderedSystemMessages(spec) || spec.GetInput()[0].GetRole() != "system" {
 			t.Error("App work must keep its attributed instructions in one leading system message")
 		}
-		if _, err := capabilitydriver.OpenAIResponsesTextBehaviorRequestSerializer("gpt-6.1-terra", spec, true); err != nil {
+		if _, err := serializeOpenAIResponsesSpecForTest("gpt-6.1-terra", spec, true); err != nil {
 			t.Errorf("App work request cannot reach the OpenAI adapter: %v", err)
 		}
 		if n == 1 {

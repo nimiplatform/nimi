@@ -68,7 +68,7 @@ func snapshotAutonomy(state *runtimev1.AgentAutonomyState) autonomySnapshot {
 	return snapshot
 }
 
-func budgetEventForTransition(agentID string, before autonomySnapshot, after *runtimev1.AgentAutonomyState, now time.Time) *runtimev1.AgentEvent {
+func budgetEventForTransition(agentID string, before autonomySnapshot, after *runtimev1.AgentAutonomyState, now time.Time) *agentEvent {
 	if after == nil {
 		return nil
 	}
@@ -80,12 +80,12 @@ func budgetEventForTransition(agentID string, before autonomySnapshot, after *ru
 		(!before.hasWindowStart || before.windowStartedAt.Equal(current.windowStartedAt)) {
 		return nil
 	}
-	return &runtimev1.AgentEvent{
-		EventType: runtimev1.AgentEventType_AGENT_EVENT_TYPE_BUDGET,
+	return &agentEvent{
+		EventType: agentEventTypeBudget,
 		AgentId:   strings.TrimSpace(agentID),
 		Timestamp: timestamppb.New(now.UTC()),
-		Detail: &runtimev1.AgentEvent_Budget{
-			Budget: &runtimev1.AgentBudgetEventDetail{
+		Detail: &agentEventBudget{
+			Budget: &agentBudgetEventDetail{
 				BudgetExhausted: after.GetBudgetExhausted(),
 				RemainingTokens: remainingTokens(after),
 				WindowStartedAt: cloneTimestamp(after.GetWindowStartedAt()),
@@ -94,8 +94,8 @@ func budgetEventForTransition(agentID string, before autonomySnapshot, after *ru
 	}
 }
 
-func optionalEvents(events ...*runtimev1.AgentEvent) []*runtimev1.AgentEvent {
-	out := make([]*runtimev1.AgentEvent, 0, len(events))
+func optionalEvents(events ...*agentEvent) []*agentEvent {
+	out := make([]*agentEvent, 0, len(events))
 	for _, event := range events {
 		if event != nil {
 			out = append(out, event)
