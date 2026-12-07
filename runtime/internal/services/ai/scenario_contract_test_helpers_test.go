@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
@@ -187,6 +188,7 @@ func newManagedCloudScenarioTestFixture(t *testing.T, providerID string, provide
 	if err != nil {
 		t.Fatalf("new managed cloud ai service: %v", err)
 	}
+	registerScenarioJobDrainCleanup(t, svc)
 	targetRef := cloudScenarioTargetRefForDescriptor(created.ConnectorID, descriptor)
 	return managedCloudScenarioTestFixture{
 		service:          svc,
@@ -196,6 +198,17 @@ func newManagedCloudScenarioTestFixture(t *testing.T, providerID string, provide
 		descriptor:       descriptor,
 		targetRef:        targetRef,
 	}
+}
+
+func registerScenarioJobDrainCleanup(t *testing.T, svc *Service) {
+	t.Helper()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := svc.DrainRuntimeJobs(ctx); err != nil {
+			t.Errorf("drain scenario job workers: %v", err)
+		}
+	})
 }
 
 func connectorModelDescriptorForAITest(

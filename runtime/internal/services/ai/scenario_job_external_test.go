@@ -173,6 +173,7 @@ func newExternalMediaTestFixture(t *testing.T, kind externalexec.AdapterKind, au
 	if err != nil {
 		t.Fatalf("ai.New: %v", err)
 	}
+	registerScenarioJobDrainCleanup(t, svc)
 	svc.SetRuntimeArtifactStore(runtimeartifact.NewMemoryStore())
 
 	adapter := &stubExternalMediaAdapter{kind: kind}
