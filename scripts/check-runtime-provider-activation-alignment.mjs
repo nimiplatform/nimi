@@ -10,9 +10,10 @@ import { capabilityFlags } from './generate-runtime-provider-registry.mjs';
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 
-const sourceDir = path.join(repoRoot, 'runtime', 'catalog', 'source', 'providers');
+const sourceDir = path.join(repoRoot, 'runtime', 'catalog', 'source');
 const registryPath = path.join(repoRoot, 'runtime', 'internal', 'providerregistry', 'generated.go');
-const voiceAdapterPath = path.join(repoRoot, 'runtime', 'internal', 'nimillm', 'adapter_voice.go');
+const providerDialectsPath = path.join(repoRoot, 'runtime', 'internal', 'services', 'connector', 'provider_dialects.go');
+const dialectRegisterPath = path.join(repoRoot, 'runtime', 'internal', 'nimillm', 'dialect_register.go');
 const runtimeNativeVoiceWorkflowProviders = new Set(['local']);
 
 let failed = false;
@@ -28,15 +29,6 @@ function readText(absPath) {
 
 function normalizeProviderId(value) {
   return String(value || '').trim().toLowerCase();
-}
-
-function normalizeStringArray(value) {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value
-    .map((item) => normalizeProviderId(item))
-    .filter(Boolean);
 }
 
 function inferSourceCapabilities(doc) {
@@ -69,90 +61,53 @@ function parseRegistryRecords(absPath) {
   return records;
 }
 
-function extractGoFunctionBody(source, signatureToken) {
-  const sourceText = String(source || '');
-  const signatureIndex = sourceText.indexOf(signatureToken);
-  if (signatureIndex === -1) {
-    return '';
-  }
-  const braceIndex = sourceText.indexOf('{', signatureIndex);
-  if (braceIndex === -1) {
-    return '';
-  }
-
-  let depth = 1;
-  for (let index = braceIndex + 1; index < sourceText.length; index += 1) {
-    const char = sourceText[index];
-    if (char === '{') {
-      depth += 1;
-      continue;
-    }
-    if (char === '}') {
-      depth -= 1;
-      if (depth === 0) {
-        return sourceText.slice(braceIndex + 1, index);
-      }
-    }
-  }
-
-  return '';
-}
-
-function addProviders(target, values) {
-  for (const value of values) {
-    const provider = normalizeProviderId(value);
-    if (provider) {
-      target.add(provider);
-    }
-  }
-}
-
-function parseCaseProviders(body) {
+function parseVoiceWorkflowProviders(dialectsPath, registerPath, sourceFiles) {
+  const dialectsSource = readText(dialectsPath);
+  const registerSource = readText(registerPath);
   const providers = new Set();
-  const caseRegex = /case\s+([^:]+):/g;
-  let match;
-  while ((match = caseRegex.exec(body)) !== null) {
-    const clause = String(match[1] || '');
-    const itemRegex = /"([^"]+)"/g;
-    let itemMatch;
-    while ((itemMatch = itemRegex.exec(clause)) !== null) {
-      addProviders(providers, [itemMatch[1]]);
-    }
-  }
-  return providers;
-}
 
-function collectVoiceWorkflowProvidersFromSource(source) {
-  const providers = new Set();
-  const dispatchBody = extractGoFunctionBody(source, 'func ExecuteVoiceWorkflowAdapter(');
-  const providerBody = extractGoFunctionBody(source, 'func voiceWorkflowProviderForAdapter(');
-  const dispatchedAdapters = parseCaseProviders(dispatchBody);
-  const mappingRegex = /case\s+"([^"]+)":\s*return\s+"([^"]+)"/g;
-  let match;
-  while ((match = mappingRegex.exec(providerBody)) !== null) {
-    const adapter = normalizeProviderId(match[1]);
-    const provider = normalizeProviderId(match[2]);
-    if (adapter && provider && dispatchedAdapters.has(adapter)) {
+  // Verify canonical Cloud dialect registration registers Voice dialects (New*VoiceDialect())
+  if (!/func\s+RegisterCloudDialects\b/u.test(registerSource)) {
+    fail(`${path.relative(repoRoot, registerPath)} missing RegisterCloudDialects`);
+    return providers;
+  }
+  if (!/New\w+VoiceDialect\(\)/u.test(registerSource)) {
+    fail(`${path.relative(repoRoot, registerPath)} does not register Cloud Voice dialects`);
+    return providers;
+  }
+
+  // Verify ProviderDialectPolicies is backed by the embedded YAML catalog SSOT.
+  if (!/ProviderDialectPolicies\s*=\s*buildProviderDialectPolicies\(\)/u.test(dialectsSource) ||
+      !/aicatalog\.BuiltInCloudProviderRuntimeMetadata\(\)/u.test(dialectsSource)) {
+    fail(`${path.relative(repoRoot, dialectsPath)} must derive ProviderDialectPolicies from aicatalog.BuiltInCloudProviderRuntimeMetadata()`);
+    return providers;
+  }
+
+  // Extract each provider whose YAML runtime.dialects binds voice.create.
+  for (const sourceEntry of sourceFiles) {
+    const doc = sourceEntry.doc || {};
+    const provider = normalizeProviderId(doc?.provider || sourceEntry.provider);
+    const voiceDialectSpec = doc?.runtime?.dialects?.['voice.create'];
+    const defaultDialect = String(voiceDialectSpec?.default || '').trim();
+    const selectable = Array.isArray(voiceDialectSpec?.selectable)
+      ? voiceDialectSpec.selectable.map((item) => String(item || '').trim()).filter(Boolean)
+      : [];
+    if (provider && (defaultDialect || selectable.length > 0)) {
       providers.add(provider);
     }
   }
-
   return providers;
 }
 
-function parseVoiceWorkflowProviders(absPath) {
-  return collectVoiceWorkflowProvidersFromSource(readText(absPath));
-}
-
-function supportsVoiceWorkflowExecution(provider, nimillmProviders) {
+function supportsVoiceWorkflowExecution(provider, dialectProviders) {
   const normalized = normalizeProviderId(provider);
-  return runtimeNativeVoiceWorkflowProviders.has(normalized) || nimillmProviders.has(normalized);
+  return runtimeNativeVoiceWorkflowProviders.has(normalized) || dialectProviders.has(normalized);
 }
 
 function main() {
   const registryRecords = parseRegistryRecords(registryPath);
-  const voiceWorkflowProviders = parseVoiceWorkflowProviders(voiceAdapterPath);
   const sourceFiles = listProviderSourceDocs(sourceDir);
+  const voiceWorkflowProviders = parseVoiceWorkflowProviders(providerDialectsPath, dialectRegisterPath, sourceFiles);
 
   for (const sourceEntry of sourceFiles) {
     const relPath = path.relative(repoRoot, sourceEntry.absPath);
@@ -171,7 +126,7 @@ function main() {
       fail(`${relPath} provider ${provider} audio.transcribe mismatch with provider registry (source=${inferred.supportsSTT}, registry=${registry.supportsSTT})`);
     }
     if (inferred.workflowCount > 0 && !supportsVoiceWorkflowExecution(provider, voiceWorkflowProviders)) {
-      fail(`${relPath} provider ${provider} declares voice workflows but has no admitted workflow execution path`);
+      fail(`${relPath} provider ${provider} declares voice workflows but has no admitted Cloud VoiceDialect execution path`);
     }
   }
 

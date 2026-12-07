@@ -1,0 +1,216 @@
+schema_version: 4
+provider: cohere
+catalog_version: 2026-12-02-cohere-rerank
+generated_target: runtime/catalog/cloud/cohere.yaml
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: ""
+  requires_explicit_endpoint: true
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: cohere_models
+    path: /v1/models
+    cache_ttl_sec: 300
+  dialects:
+    text.generate:
+      default: openai.chat_completions
+      selectable:
+        - openai.chat_completions
+    text.embed:
+      default: cohere.embed_v2
+      selectable:
+        - cohere.embed_v2
+    text.rerank:
+      default: cohere.rerank
+      selectable:
+        - cohere.rerank
+defaults:
+  default_text_model: command-a-plus-05-2026
+  model_type: chat
+  context_window_tokens: 8192
+  pricing:
+    unit: token
+    input: unknown
+    output: unknown
+    currency: USD
+    as_of: 2026-04-18
+    notes: Cohere pricing varies by model family and account plan.
+sources:
+  - source_id: cohere_embed5_models
+    url: https://docs.cohere.com/docs/models
+    retrieved_at: 2026-11-04
+    note: Embed v5.0 Pro and Fast support text embedding with selectable 256/512/768/1024/1536/2048 output dimensions and default 2048; native text and image modes remain separate.
+  - source_id: cohere_embed5_api
+    url: https://docs.cohere.com/reference/embed
+    retrieved_at: 2026-11-04
+    note: Native POST /v2/embed accepts typed inputs, required search_document/search_query input_type, output_dimension, float embeddings and truncate NONE.
+  - source_id: cohere_rerank_v2
+    url: https://docs.cohere.com/v2/reference/rerank
+    retrieved_at: 2026-12-02
+    note: Native v2 document reranking and original candidate indices.
+  - source_id: cohere_models_doc
+    url: https://docs.cohere.com/docs/models
+    retrieved_at: 2026-07-20
+    note: Cohere official model catalog.
+  - source_id: cohere_command_a_doc
+    url: https://docs.cohere.com/docs/command-a-plus
+    retrieved_at: 2026-07-20
+    note: Command A+ model documentation with the exact current API model id.
+  - source_id: cohere_north_mini_code_doc
+    url: https://docs.cohere.com/docs/north-mini-code-1.0
+    retrieved_at: 2026-07-20
+    note: North Mini Code model card and exact Chat API model id.
+  - source_id: cohere_north_mini_code_changelog
+    url: https://docs.cohere.com/changelog/north-mini-code-1-0
+    retrieved_at: 2026-07-20
+    note: North Mini Code release and availability announcement.
+  - source_id: cohere_command_r_doc
+    url: https://docs.cohere.com/docs/command-r
+    retrieved_at: 2026-04-18
+    note: Command R and Command R+ August 2024 model documentation.
+  - source_id: cohere_command_r7b_doc
+    url: https://docs.cohere.com/v1/docs/command-r7b
+    retrieved_at: 2026-04-18
+    note: Command R7B model documentation.
+  - source_id: cohere_embed_doc
+    url: https://docs.cohere.com/v1/docs/embeddings
+    retrieved_at: 2026-04-18
+    note: Cohere Embed v4 documentation.
+  - source_id: cohere_embed_v4_changelog
+    url: https://docs.cohere.com/changelog/embed-multimodal-v4
+    retrieved_at: 2026-04-18
+    note: Embed v4 announcement and multimodal capability summary.
+models:
+  - model_id: embed-v5.0-pro
+    model_type: embedding
+    updated_at: 2026-11-04
+    capabilities:
+      - text.embed
+    features:
+      - input.image
+    embedding_dimension: 2048
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-04
+      notes: Native Embed 5 text search protocol. The default output width is 2048; supported explicit widths are 256, 512, 768, 1024, 1536 and 2048.
+    source_ids:
+      - cohere_embed5_models
+      - cohere_embed5_api
+  - model_id: embed-v5.0-fast
+    model_type: embedding
+    updated_at: 2026-11-04
+    capabilities:
+      - text.embed
+    features:
+      - input.image
+    embedding_dimension: 2048
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-04
+      notes: Lower-latency Embed 5 target. Nimi retains exact model identity in space_id rather than inferring cross-model index compatibility.
+    source_ids:
+      - cohere_embed5_models
+      - cohere_embed5_api
+  - model_id: north-mini-code-1-0
+    model_type: chat
+    updated_at: 2026-06-09
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-07-20
+      notes: Current North-family agentic coding model available through Chat V2; production deployment is provided through Model Vault.
+    source_ids:
+      - cohere_north_mini_code_doc
+      - cohere_north_mini_code_changelog
+      - cohere_models_doc
+  - model_id: command-a-plus-05-2026
+    model_type: chat
+    updated_at: 2026-06-03
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-06-03
+      notes: Current flagship Command A+ text route from Cohere's official model catalog. Exact public pricing is intentionally not inferred when not machine-verifiable in this refresh.
+    source_ids:
+      - cohere_models_doc
+      - cohere_command_a_doc
+  - model_id: command-a-03-2025
+    model_type: chat
+    updated_at: 2025-03-01
+    capabilities:
+      - text.generate
+    pricing:
+      unit: token
+      input: "2.50"
+      output: "10.00"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Current flagship text model. Per 1M tokens.
+    source_ids:
+      - cohere_models_doc
+      - cohere_command_a_doc
+  - model_id: command-r7b-12-2024
+    model_type: chat
+    updated_at: 2024-12-01
+    capabilities:
+      - text.generate
+    pricing:
+      unit: token
+      input: "0.0375"
+      output: "0.15"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Small and fast current Cohere text model. Per 1M tokens.
+    source_ids:
+      - cohere_models_doc
+      - cohere_command_r7b_doc
+  - model_id: embed-v4.0
+    model_type: embedding
+    updated_at: 2025-04-15
+    capabilities:
+      - text.embed
+    embedding_dimension: 1536
+    pricing:
+      unit: token
+      input: "0.10"
+      output: "0"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Current Cohere embedding model with multimodal embedding support. Per 1M tokens.
+    source_ids:
+      - cohere_embed_doc
+      - cohere_embed_v4_changelog
+      - cohere_models_doc
+  - model_id: rerank-v5.0-pro
+    model_type: rerank
+    capabilities:
+      - text.rerank
+    source_ids:
+      - cohere_rerank_v2

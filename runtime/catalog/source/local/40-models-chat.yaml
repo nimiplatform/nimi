@@ -1,0 +1,384 @@
+models:
+  - model_id: gemma-4-e2b-it-local
+    aliases:
+      - local/gemma-4-e2b-it
+      - llama/gemma-4-e2b-it
+      - unsloth/gemma-4-E2B-it-GGUF
+    model_type: chat
+    updated_at: 2026-05-04
+    capabilities:
+      - text.generate
+    install:
+      repo: unsloth/gemma-4-E2B-it-GGUF
+      revision: 90f9618340396838ee7ff5b0ba2da27da62953d3 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: gemma-4-E2B-it-Q4_K_M.gguf
+      artifact_roles:
+        - llm
+      preferred_engine: llama
+    variants:
+      - variant_id: local.chat.gemma-4-e2b-it.q3-k-m
+        quant: Q3_K_M
+        files:
+          - gemma-4-E2B-it-Q3_K_M.gguf
+        hashes:
+          gemma-4-E2B-it-Q3_K_M.gguf: sha256:31aeee4a8b5c4a743f51f4021c29cfaa809d31a892cf9b918b9bb40542941197 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 2536784000
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 5368709120
+      - variant_id: local.chat.gemma-4-e2b-it.q4-k-m
+        quant: Q4_K_M
+        files:
+          - gemma-4-E2B-it-Q4_K_M.gguf
+        hashes:
+          gemma-4-E2B-it-Q4_K_M.gguf: sha256:9378bc471710229ef165709b62e34bfb62231420ddaf6d729e727305b5b8672d # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 3106736256
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 6442450944
+      - variant_id: local.chat.gemma-4-e2b-it.q5-k-m
+        quant: Q5_K_M
+        files:
+          - gemma-4-E2B-it-Q5_K_M.gguf
+        hashes:
+          gemma-4-E2B-it-Q5_K_M.gguf: sha256:d8fc2ac6fd597481dfd9c5ef9543ea1f0bda8088086da3853ce5e5564ab43bf8 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 3356035200
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 6979321856
+      - variant_id: local.chat.gemma-4-e2b-it.q6-k
+        quant: Q6_K
+        files:
+          - gemma-4-E2B-it-Q6_K.gguf
+        hashes:
+          gemma-4-E2B-it-Q6_K.gguf: sha256:b36824f13bf9fab2910cb7b4282a4d73b13799ee4126d4ec241309ce69c0e783 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 4501719168
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 8589934592
+      - variant_id: local.chat.gemma-4-e2b-it.q8-0
+        quant: Q8_0
+        files:
+          - gemma-4-E2B-it-Q8_0.gguf
+        hashes:
+          gemma-4-E2B-it-Q8_0.gguf: sha256:0a8488b149e1f700712c35d5bf0a3795f9dcc2563b4944d5ef2fb89375f9483e # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 5048350848
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 9663676416
+    fitness:
+      param_count: 2000000000
+      context_length: 32768
+      authored_context_length: 131072
+      kv_cache_bytes_per_token: 6144
+    source_ids:
+      - gemma4_e2b_gguf_modelcard
+  - model_id: gemma-4-26b-a4b-it-local
+    aliases:
+      - local/gemma-4-26b-a4b-it
+      - llama/gemma-4-26b-a4b-it
+      - unsloth/gemma-4-26B-A4B-it-GGUF
+    model_type: chat
+    updated_at: 2026-05-04
+    capabilities:
+      - text.generate
+    install:
+      repo: unsloth/gemma-4-26B-A4B-it-GGUF
+      revision: 3365c68df1a83799b846d05324ebfadbb8cc70b3 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: gemma-4-26B-A4B-it-UD-Q4_K_M.gguf
+      artifact_roles:
+        - llm
+      preferred_engine: llama
+    variants:
+      - variant_id: local.chat.gemma-4-26b-a4b-it.q4-k-m
+        quant: Q4_K_M
+        files:
+          - gemma-4-26B-A4B-it-UD-Q4_K_M.gguf
+        hashes:
+          gemma-4-26B-A4B-it-UD-Q4_K_M.gguf: sha256:34c746b1d50ab813e29cd46c4796e3f43c741901a582f93a67b55b9fc9687b35 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 16947539744
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 25769803776
+      - variant_id: local.chat.gemma-4-26b-a4b-it.q5-k-m
+        quant: Q5_K_M
+        files:
+          - gemma-4-26B-A4B-it-UD-Q5_K_M.gguf
+        hashes:
+          gemma-4-26B-A4B-it-UD-Q5_K_M.gguf: sha256:f2fe28fc1d82e7c74f47d570a8c8847513fe2712a1b3a5bcd869031d952c4936 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 21150363424
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 32212254720
+      - variant_id: local.chat.gemma-4-26b-a4b-it.q6-k
+        quant: Q6_K
+        files:
+          - gemma-4-26B-A4B-it-UD-Q6_K.gguf
+        hashes:
+          gemma-4-26B-A4B-it-UD-Q6_K.gguf: sha256:d3d9e6a63845bdc83e9f9fc5923e77c023ccc1197c9e145e6a8754bad80b5d75 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 23172476704
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 34359738368
+      - variant_id: local.chat.gemma-4-26b-a4b-it.q8-0
+        quant: Q8_0
+        files:
+          - gemma-4-26B-A4B-it-Q8_0.gguf
+        hashes:
+          gemma-4-26B-A4B-it-Q8_0.gguf: sha256:b26c56ea4bf724b4efa0161bb4615e974847ec64450a4dd49da8712614a128c7 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 26859859744
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 38654705664
+    fitness:
+      param_count: 26000000000
+      context_length: 32768
+      authored_context_length: 262144
+      kv_cache_bytes_per_token: 20480
+    source_ids:
+      - gemma4_26b_a4b_gguf_modelcard
+  - model_id: qwen3.5-4b-local
+    aliases:
+      - unsloth/Qwen3.5-4B-GGUF
+    model_type: chat
+    updated_at: 2026-09-28
+    capabilities:
+      - text.generate
+    install:
+      repo: unsloth/Qwen3.5-4B-GGUF
+      revision: e87f176479d0855a907a41277aca2f8ee7a09523 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: Qwen3.5-4B-Q4_K_M.gguf
+      artifact_roles:
+        - llm
+      preferred_engine: llama
+    variants:
+      - variant_id: local.chat.qwen3.5-4b.q4-k-m.cuda
+        quant: Q4_K_M
+        files:
+          - Qwen3.5-4B-Q4_K_M.gguf
+        hashes:
+          Qwen3.5-4B-Q4_K_M.gguf: sha256:00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 2740937888
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 17179869184
+          min_vram_bytes: 17179869184
+    fitness:
+      param_count: 4205751296
+      context_length: 262144
+    source_ids:
+      - qwen35_4b_author_modelcard
+      - qwen35_4b_unsloth_gguf_modelcard
+  - model_id: qwen3.8-27b-local
+    model_type: chat
+    family: qwen35
+    updated_at: 2026-11-04
+    capabilities:
+      - text.generate
+    install:
+      repo: ggml-org/Qwen3.8-27B-GGUF
+      revision: a316ea527fde32c12487be7574e2db5ac2ad2a7e # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: Apache-2.0
+      entry: Qwen3.8-27B-Q4_K_M.gguf
+      artifact_roles:
+        - llm
+      preferred_engine: llama
+    variants:
+      - variant_id: local.chat.qwen3.8-27b.q4-k-m.cuda
+        quant: Q4_K_M
+        files:
+          - Qwen3.8-27B-Q4_K_M.gguf
+        hashes:
+          Qwen3.8-27B-Q4_K_M.gguf: sha256:c600de0300ae8a0eb3a6c0b8b5561b8b96f16bd2c863c2a66c42de29d391a747 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 18973870528
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 34359738368
+          min_vram_bytes: 25769803776
+    fitness:
+      param_count: 26895998464
+      context_length: 8192
+      authored_context_length: 262144
+      kv_cache_bytes_per_token: 65536
+    source_ids:
+      - qwen38_27b_author_modelcard
+      - qwen38_27b_ggml_org_gguf
+  - model_id: lfm3-1.7b-local
+    model_type: chat
+    family: lfm3
+    updated_at: 2026-11-04
+    capabilities:
+      - text.generate
+    install:
+      repo: LiquidAI/LFM3-1.7B-GGUF
+      revision: cd0c74c575b5c416f3011b5b4c298077f26ca8c2 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: LFM Open License v1.0
+      provenance: Official LiquidAI weights. Model use and redistribution remain subject to the model license, including its commercial-use revenue condition; runtime interface integration does not relicense the weights.
+      entry: LFM3-1.7B-Q4_K_M.gguf
+      artifact_roles:
+        - llm
+      preferred_engine: llama
+    variants:
+      - variant_id: local.chat.lfm3-1.7b.q4-k-m.cuda
+        quant: Q4_K_M
+        files:
+          - LFM3-1.7B-Q4_K_M.gguf
+        hashes:
+          LFM3-1.7B-Q4_K_M.gguf: sha256:3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 1099627808
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 4294967296
+          min_vram_bytes: 4294967296
+    fitness:
+      param_count: 1728801600
+      context_length: 8192
+      authored_context_length: 262144
+      kv_cache_bytes_per_token: 12288
+    source_ids:
+      - lfm3_17b_author_modelcard
+      - lfm3_17b_gguf_modelcard
+      - lfm3_open_license_v1
+  - model_id: gemma-4-12b-unified-local
+    model_type: chat
+    family: gemma4
+    updated_at: 2026-11-05
+    capabilities:
+      - text.generate
+    install:
+      repo: google/gemma-4-12B-it-qat-q4_0-gguf
+      revision: 29d097773436b69ff9feafd636ab4cf873786537 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: Apache-2.0
+      entry: gemma-4-12b-it-qat-q4_0.gguf
+      artifact_roles:
+        - llm
+      preferred_engine: llama
+    variants:
+      - variant_id: local.chat.gemma4-12b-unified.qat-q4-0.cuda
+        quant: Q4_0
+        files:
+          - gemma-4-12b-it-qat-q4_0.gguf
+        hashes:
+          gemma-4-12b-it-qat-q4_0.gguf: sha256:93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 6975879296
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 17179869184
+          min_vram_bytes: 17179869184
+    fitness:
+      param_count: 11907350576
+      context_length: 8192
+      authored_context_length: 262144
+      kv_cache_bytes_per_token: 16384
+    source_ids:
+      - gemma4_12b_unified_author
+      - gemma4_12b_qat_gguf
+  - model_id: domyn-edge-sft-local
+    model_type: chat
+    family: domynedge
+    updated_at: 2026-11-28
+    capabilities:
+      - text.generate
+    install:
+      repo: prithivMLmods/Domyn-Edge-SFT-GGUF # pragma: allowlist secret -- public Hugging Face repo
+      revision: 85f795a5501b1c30e82dbccd4a59c4a4eb8bfdc2 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: Apache-2.0
+      entry: Domyn-Edge-SFT.Q4_K_M.gguf
+      artifact_roles:
+        - llm
+      preferred_engine: llama
+    variants:
+      - variant_id: local.chat.domyn-edge-sft.q4-k-m.cuda
+        quant: Q4_K_M
+        files:
+          - Domyn-Edge-SFT.Q4_K_M.gguf
+        hashes:
+          Domyn-Edge-SFT.Q4_K_M.gguf: sha256:6355c85546e261c3fb093ce32b3b61bc3238b4f19e8be6837cd46ba6b621466c # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 2423095616
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 8589934592
+          min_vram_bytes: 6442450944
+    fitness:
+      param_count: 3928787968
+      context_length: 8192
+      authored_context_length: 262144
+      kv_cache_bytes_per_token: 98304
+    source_ids:
+      - domyn_edge_sft_author
+      - domyn_edge_sft_gguf
+  - model_id: raon-1-mini-preview-local
+    model_type: chat
+    family: raon1
+    updated_at: 2026-11-28
+    capabilities:
+      - text.generate
+    install:
+      repo: KRAFTON/Raon-1-mini-preview-gguf
+      revision: 6a239aaedecf281277b7aed87c17a6c5e9128e81 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: Apache-2.0
+      entry: raon-1-mini-preview-Q4_K_M.gguf
+      artifact_roles:
+        - llm
+      preferred_engine: llama
+    variants:
+      - variant_id: local.chat.raon-1-mini-preview.q4-k-m.cuda
+        quant: Q4_K_M
+        files:
+          - raon-1-mini-preview-Q4_K_M.gguf
+        hashes:
+          raon-1-mini-preview-Q4_K_M.gguf: sha256:ba56ad4bd6d15f8c4255876ff252890143074a5d3835fccfc656cee915999ee8 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 19686434240
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 34359738368
+          min_vram_bytes: 25769803776
+    fitness:
+      param_count: 28783218602
+      context_length: 8192
+      authored_context_length: 262144
+      kv_cache_bytes_per_token: 8064
+    source_ids:
+      - raon_1_mini_preview_gguf
+  - model_id: inkling-2-mini-local
+    model_type: chat
+    family: inkling2_loop
+    updated_at: 2026-11-23
+    capabilities:
+      - text.generate
+    install:
+      repo: unsloth/Inkling-2-Mini-GGUF
+      revision: 45fd08764f2b0bf16b03a5483a80e5c7aaec8772 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: Apache-2.0
+      entry: Inkling-2-Mini-UD-Q4_K_XL.gguf
+      artifact_roles:
+        - llm
+      preferred_engine: llama
+    variants:
+      - variant_id: local.chat.inkling-2-mini.ud-q4-k-xl.cuda
+        quant: UD-Q4_K_XL
+        files:
+          - Inkling-2-Mini-UD-Q4_K_XL.gguf
+        source_entry: Mainline_Support/Inkling-2-Mini-UD-Q4_K_XL.gguf_file
+        hashes:
+          Inkling-2-Mini-UD-Q4_K_XL.gguf: sha256:e64276656f072e9b2197a61723667cbdb71da66a716ffd966e572c21088f3cd3 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 17629760736
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 34359738368
+          min_vram_bytes: 25769803776
+    fitness:
+      param_count: 26070390272
+      context_length: 8192
+    source_ids:
+      - inkling2_mini_author
+      - inkling2_mini_mainline

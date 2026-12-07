@@ -221,20 +221,20 @@ func TestListConnectorsAnonymousDoesNotSeeUserRemoteOrRetiredLocal(t *testing.T)
 	}
 }
 
-func TestListConnectorsRetiredLocalKindFilterFailsClosed(t *testing.T) {
+func TestListConnectorsUnknownKindFilterFailsClosed(t *testing.T) {
 	svc := newTestService(t)
 	_, err := svc.ListConnectors(userContext("user-1"), &runtimev1.ListConnectorsRequest{
-		KindFilter: runtimev1.ConnectorKind(1),
+		KindFilter: runtimev1.ConnectorKind(99),
 	})
 	if err == nil {
-		t.Fatal("expected retired local kind filter to fail closed")
+		t.Fatal("expected unknown kind filter to fail closed")
 	}
 	st, _ := status.FromError(err)
-	if st.Code() != codes.FailedPrecondition {
-		t.Fatalf("expected FailedPrecondition, got %v", st.Code())
+	if st.Code() != codes.InvalidArgument {
+		t.Fatalf("expected InvalidArgument, got %v", st.Code())
 	}
-	if st.Message() != runtimev1.ReasonCode_AI_LOCAL_CONNECTOR_RETIRED.String() {
-		t.Fatalf("expected AI_LOCAL_CONNECTOR_RETIRED, got %s", st.Message())
+	if st.Message() != runtimev1.ReasonCode_AI_CONNECTOR_INVALID.String() {
+		t.Fatalf("expected AI_CONNECTOR_INVALID, got %s", st.Message())
 	}
 }
 
@@ -636,35 +636,34 @@ func TestUpdateConnectorRejectsMaskPathWithoutOptionalValue(t *testing.T) {
 		t.Fatalf("expected InvalidArgument, got %v", st.Code())
 	}
 }
-func TestUpdateRetiredLocalConnectorFailsClosed(t *testing.T) {
+func TestUpdateInvalidConnectorKindFailsClosed(t *testing.T) {
 	svc := newTestService(t)
 	ctx := userContext("user-1")
 	_, err := svc.store.Create(ConnectorRecord{
-		ConnectorID:          "old-local",
-		Kind:                 runtimev1.ConnectorKind(1),
-		OwnerType:            runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_SYSTEM,
-		OwnerID:              "system",
-		Provider:             "local",
-		Status:               runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
-		RetiredLocalCategory: 1,
+		ConnectorID: "invalid-kind",
+		Kind:        runtimev1.ConnectorKind(99),
+		OwnerType:   runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_SYSTEM,
+		OwnerID:     "system",
+		Provider:    "local",
+		Status:      runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
 	}, "")
 	if err != nil {
-		t.Fatalf("seed retired local connector: %v", err)
+		t.Fatalf("seed invalid kind connector: %v", err)
 	}
 	_, err = svc.UpdateConnector(ctx, &runtimev1.UpdateConnectorRequest{
-		ConnectorId: "old-local",
+		ConnectorId: "invalid-kind",
 		Label:       proto.String("Hacked"),
 		UpdateMask:  &fieldmaskpb.FieldMask{Paths: []string{"label"}},
 	})
 	if err == nil {
-		t.Fatal("expected retired error for local connector")
+		t.Fatal("expected invalid error for unknown connector kind")
 	}
 	st, _ := status.FromError(err)
 	if st.Code() != codes.FailedPrecondition {
 		t.Errorf("expected FailedPrecondition, got %v", st.Code())
 	}
-	if st.Message() != runtimev1.ReasonCode_AI_LOCAL_CONNECTOR_RETIRED.String() {
-		t.Fatalf("expected AI_LOCAL_CONNECTOR_RETIRED, got %s", st.Message())
+	if st.Message() != runtimev1.ReasonCode_AI_CONNECTOR_INVALID.String() {
+		t.Fatalf("expected AI_CONNECTOR_INVALID, got %s", st.Message())
 	}
 }
 func TestDeleteConnector(t *testing.T) {
@@ -717,33 +716,32 @@ func TestListConnectorsPageSizeClampTo200(t *testing.T) {
 		t.Fatalf("expected no next page token when all items fit in clamped page")
 	}
 }
-func TestDeleteRetiredLocalConnectorFailsClosed(t *testing.T) {
+func TestDeleteInvalidConnectorKindFailsClosed(t *testing.T) {
 	svc := newTestService(t)
 	ctx := userContext("user-1")
 	_, err := svc.store.Create(ConnectorRecord{
-		ConnectorID:          "old-local",
-		Kind:                 runtimev1.ConnectorKind(1),
-		OwnerType:            runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_SYSTEM,
-		OwnerID:              "system",
-		Provider:             "local",
-		Status:               runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
-		RetiredLocalCategory: 1,
+		ConnectorID: "invalid-kind",
+		Kind:        runtimev1.ConnectorKind(99),
+		OwnerType:   runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_SYSTEM,
+		OwnerID:     "system",
+		Provider:    "local",
+		Status:      runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
 	}, "")
 	if err != nil {
-		t.Fatalf("seed retired local connector: %v", err)
+		t.Fatalf("seed invalid kind connector: %v", err)
 	}
 	_, err = svc.DeleteConnector(ctx, &runtimev1.DeleteConnectorRequest{
-		ConnectorId: "old-local",
+		ConnectorId: "invalid-kind",
 	})
 	if err == nil {
-		t.Fatal("expected error deleting retired local connector")
+		t.Fatal("expected error deleting invalid kind connector")
 	}
 	st, _ := status.FromError(err)
 	if st.Code() != codes.FailedPrecondition {
 		t.Fatalf("expected FailedPrecondition, got %v", st.Code())
 	}
-	if st.Message() != runtimev1.ReasonCode_AI_LOCAL_CONNECTOR_RETIRED.String() {
-		t.Fatalf("expected AI_LOCAL_CONNECTOR_RETIRED, got %s", st.Message())
+	if st.Message() != runtimev1.ReasonCode_AI_CONNECTOR_INVALID.String() {
+		t.Fatalf("expected AI_CONNECTOR_INVALID, got %s", st.Message())
 	}
 }
 func TestDeleteConnectorMissingReturnsNotFound(t *testing.T) {

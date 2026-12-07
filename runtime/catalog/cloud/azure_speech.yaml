@@ -1,0 +1,688 @@
+schema_version: 4
+provider: azure_speech
+catalog_version: 2026-11-06-native-speech-mai21
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: ""
+  requires_explicit_endpoint: true
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: none
+    path: ""
+    cache_ttl_sec: 0
+  dialects:
+    audio.synthesize:
+      default: azure_speech.tts
+      selectable:
+        - azure_speech.tts
+models:
+  - model_id: azure-neural-tts
+    provider: azure_speech
+    model_type: tts
+    updated_at: 2026-11-06
+    capabilities:
+      - audio.synthesize
+    voice_set_id: azure_speech:neural-defaults-v1
+    voice_discovery_mode: static_catalog
+    voice_ref_kinds:
+      - preset_voice_id
+      - provider_voice_ref
+    pricing:
+      unit: char
+      input: unknown
+      output: "0"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Azure Speech standard neural voices are billed per character; public price depends on region and plan.
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/text-to-speech
+      retrieved_at: 2026-04-18
+      note: Azure Speech text-to-speech baseline capability.
+  - model_id: azure-hd-tts
+    provider: azure_speech
+    model_type: tts
+    updated_at: 2026-11-06
+    capabilities:
+      - audio.synthesize
+    voice_set_id: azure_speech:hd-defaults-v1
+    voice_discovery_mode: static_catalog
+    voice_ref_kinds:
+      - preset_voice_id
+      - provider_voice_ref
+    pricing:
+      unit: char
+      input: unknown
+      output: "0"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Azure Speech HD voices and Dragon HD Omni are billed per character under separate HD pricing terms that vary by region and plan.
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - model_id: azure-openai-tts-preview
+    provider: azure_speech
+    model_type: tts
+    updated_at: 2026-11-06
+    capabilities:
+      - audio.synthesize
+    voice_set_id: azure_speech:openai-defaults-preview-v1
+    voice_discovery_mode: static_catalog
+    voice_ref_kinds:
+      - preset_voice_id
+      - provider_voice_ref
+    pricing:
+      unit: char
+      input: unknown
+      output: "0"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Azure Speech OpenAI voices are currently preview-only and region-limited to North Central US and Sweden Central; pricing is not modeled here as a stable static public rate.
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/openai-voices
+      retrieved_at: 2026-11-06
+      note: OpenAI text-to-speech voices in Azure Speech, including preview region limits and SSML differences.
+  - model_id: azure-hd-flash-tts
+    provider: azure_speech
+    model_type: tts
+    updated_at: 2026-11-06
+    capabilities:
+      - audio.synthesize
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    voice_discovery_mode: static_catalog
+    voice_ref_kinds:
+      - preset_voice_id
+      - provider_voice_ref
+    pricing:
+      unit: char
+      input: unknown
+      output: "0"
+      currency: USD
+      as_of: 2026-11-06
+      notes: Dragon HD Flash voices through native Azure Speech; English and Chinese only. LatestNeural remains a moving provider version.
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - model_id: azure-mai-voice-2.1
+    provider: azure_speech
+    model_type: tts
+    updated_at: 2026-11-06
+    capabilities:
+      - audio.synthesize
+    voice_set_id: azure_speech:azure-mai-voice-2.1-presets-v1
+    voice_discovery_mode: static_catalog
+    voice_ref_kinds:
+      - preset_voice_id
+      - provider_voice_ref
+    pricing:
+      unit: char
+      input: unknown
+      output: "0"
+      currency: USD
+      as_of: 2026-11-06
+      notes: MAI-Voice-2.1 Preview through Azure Speech. This is not a production-readiness claim; preset voices only.
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+  - model_id: azure-mai-voice-2.1-flash
+    provider: azure_speech
+    model_type: tts
+    updated_at: 2026-11-06
+    capabilities:
+      - audio.synthesize
+    voice_set_id: azure_speech:azure-mai-voice-2.1-flash-presets-v1
+    voice_discovery_mode: static_catalog
+    voice_ref_kinds:
+      - preset_voice_id
+      - provider_voice_ref
+    pricing:
+      unit: char
+      input: unknown
+      output: "0"
+      currency: USD
+      as_of: 2026-11-06
+      notes: MAI-Voice-2.1-Flash Preview through Azure Speech. Preset voices only; region and account availability apply.
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+voices:
+  - voice_id: en-US-JennyNeural
+    voice_set_id: azure_speech:neural-defaults-v1
+    provider: azure_speech
+    name: Jenny
+    langs:
+      - en-US
+    model_ids:
+      - azure-neural-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/text-to-speech
+      retrieved_at: 2026-04-18
+      note: Azure Speech text-to-speech baseline capability.
+  - voice_id: en-US-GuyNeural
+    voice_set_id: azure_speech:neural-defaults-v1
+    provider: azure_speech
+    name: Guy
+    langs:
+      - en-US
+    model_ids:
+      - azure-neural-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/text-to-speech
+      retrieved_at: 2026-04-18
+      note: Azure Speech text-to-speech baseline capability.
+  - voice_id: zh-CN-XiaoxiaoNeural
+    voice_set_id: azure_speech:neural-defaults-v1
+    provider: azure_speech
+    name: Xiaoxiao
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-neural-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/text-to-speech
+      retrieved_at: 2026-04-18
+      note: Azure Speech text-to-speech baseline capability.
+  - voice_id: ja-JP-NanamiNeural
+    voice_set_id: azure_speech:neural-defaults-v1
+    provider: azure_speech
+    name: Nanami
+    langs:
+      - ja-JP
+    model_ids:
+      - azure-neural-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/text-to-speech
+      retrieved_at: 2026-04-18
+      note: Azure Speech text-to-speech baseline capability.
+  - voice_id: en-US-Ava:DragonHDLatestNeural
+    voice_set_id: azure_speech:hd-defaults-v1
+    provider: azure_speech
+    name: Ava DragonHD
+    langs:
+      - en-US
+    model_ids:
+      - azure-hd-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: en-US-Jenny:DragonHDLatestNeural
+    voice_set_id: azure_speech:hd-defaults-v1
+    provider: azure_speech
+    name: Jenny DragonHD
+    langs:
+      - en-US
+    model_ids:
+      - azure-hd-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: ja-JP-Nanami:DragonHDLatestNeural
+    voice_set_id: azure_speech:hd-defaults-v1
+    provider: azure_speech
+    name: Nanami DragonHD
+    langs:
+      - ja-JP
+    model_ids:
+      - azure-hd-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: zh-CN-Xiaochen:DragonHDLatestNeural
+    voice_set_id: azure_speech:hd-defaults-v1
+    provider: azure_speech
+    name: Xiaochen DragonHD
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: en-us-ava:DragonHDOmniLatestNeural
+    voice_set_id: azure_speech:hd-defaults-v1
+    provider: azure_speech
+    name: Ava DragonHDOmni
+    langs:
+      - en-US
+    model_ids:
+      - azure-hd-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: en-US-AlloyMultilingualNeural
+    voice_set_id: azure_speech:openai-defaults-preview-v1
+    provider: azure_speech
+    name: Alloy
+    langs:
+      - en-US
+    model_ids:
+      - azure-openai-tts-preview
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/openai-voices
+      retrieved_at: 2026-11-06
+      note: OpenAI text-to-speech voices in Azure Speech, including preview region limits and SSML differences.
+  - voice_id: en-US-NovaMultilingualNeural
+    voice_set_id: azure_speech:openai-defaults-preview-v1
+    provider: azure_speech
+    name: Nova
+    langs:
+      - en-US
+    model_ids:
+      - azure-openai-tts-preview
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/openai-voices
+      retrieved_at: 2026-11-06
+      note: OpenAI text-to-speech voices in Azure Speech, including preview region limits and SSML differences.
+  - voice_id: en-US-AlloyMultilingualNeuralHD
+    voice_set_id: azure_speech:openai-defaults-preview-v1
+    provider: azure_speech
+    name: Alloy HD
+    langs:
+      - en-US
+    model_ids:
+      - azure-openai-tts-preview
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/openai-voices
+      retrieved_at: 2026-11-06
+      note: OpenAI text-to-speech voices in Azure Speech, including preview region limits and SSML differences.
+  - voice_id: en-US-NovaMultilingualNeuralHD
+    voice_set_id: azure_speech:openai-defaults-preview-v1
+    provider: azure_speech
+    name: Nova HD
+    langs:
+      - en-US
+    model_ids:
+      - azure-openai-tts-preview
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/openai-voices
+      retrieved_at: 2026-11-06
+      note: OpenAI text-to-speech voices in Azure Speech, including preview region limits and SSML differences.
+  - voice_id: zh-CN-Xiaoxiao:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Xiaoxiao DragonHDFlashLatestNeural
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: zh-CN-Xiaoxiao2:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Xiaoxiao2 DragonHDFlashLatestNeural
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: zh-CN-Xiaochen:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Xiaochen DragonHDFlashLatestNeural
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: zh-CN-Xiaoyi:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Xiaoyi DragonHDFlashLatestNeural
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: zh-CN-Xiaoyu:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Xiaoyu DragonHDFlashLatestNeural
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: zh-CN-Xiaohan:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Xiaohan DragonHDFlashLatestNeural
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: zh-CN-Xiaoshuang:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Xiaoshuang DragonHDFlashLatestNeural
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: zh-CN-Xiaoyou:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Xiaoyou DragonHDFlashLatestNeural
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: zh-CN-Yunxi:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Yunxi DragonHDFlashLatestNeural
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: zh-CN-Yunyi:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Yunyi DragonHDFlashLatestNeural
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: zh-CN-Yunxiao:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Yunxiao DragonHDFlashLatestNeural
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: zh-CN-Yunhan:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Yunhan DragonHDFlashLatestNeural
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: zh-CN-Yunxia:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Yunxia DragonHDFlashLatestNeural
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: zh-CN-Yunye:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Yunye DragonHDFlashLatestNeural
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: en-US-Tiana:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Tiana DragonHDFlashLatestNeural
+    langs:
+      - en-US
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: en-US-Tyler:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Tyler DragonHDFlashLatestNeural
+    langs:
+      - en-US
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: en-US-Jimmie:DragonHDFlashLatestNeural
+    voice_set_id: azure_speech:azure-hd-flash-tts-presets-v1
+    provider: azure_speech
+    name: Jimmie DragonHDFlashLatestNeural
+    langs:
+      - en-US
+    model_ids:
+      - azure-hd-flash-tts
+    source_ref:
+      url: https://learn.microsoft.com/azure/ai-services/speech-service/high-definition-voices
+      retrieved_at: 2026-11-06
+      note: Azure Speech HD voices including DragonHD and Dragon HD Omni.
+  - voice_id: en-US-Grant:MAI-Voice-2.1
+    voice_set_id: azure_speech:azure-mai-voice-2.1-presets-v1
+    provider: azure_speech
+    name: Grant MAI-Voice-2.1
+    langs:
+      - en-US
+    model_ids:
+      - azure-mai-voice-2.1
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+  - voice_id: en-US-Harper:MAI-Voice-2.1
+    voice_set_id: azure_speech:azure-mai-voice-2.1-presets-v1
+    provider: azure_speech
+    name: Harper MAI-Voice-2.1
+    langs:
+      - en-US
+    model_ids:
+      - azure-mai-voice-2.1
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+  - voice_id: es-MX-Valeria:MAI-Voice-2.1
+    voice_set_id: azure_speech:azure-mai-voice-2.1-presets-v1
+    provider: azure_speech
+    name: Valeria MAI-Voice-2.1
+    langs:
+      - es-MX
+    model_ids:
+      - azure-mai-voice-2.1
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+  - voice_id: fr-FR-Harper:MAI-Voice-2.1
+    voice_set_id: azure_speech:azure-mai-voice-2.1-presets-v1
+    provider: azure_speech
+    name: Harper MAI-Voice-2.1
+    langs:
+      - fr-FR
+    model_ids:
+      - azure-mai-voice-2.1
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+  - voice_id: ko-KR-Harper:MAI-Voice-2.1
+    voice_set_id: azure_speech:azure-mai-voice-2.1-presets-v1
+    provider: azure_speech
+    name: Harper MAI-Voice-2.1
+    langs:
+      - ko-KR
+    model_ids:
+      - azure-mai-voice-2.1
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+  - voice_id: zh-CN-Bo:MAI-Voice-2.1
+    voice_set_id: azure_speech:azure-mai-voice-2.1-presets-v1
+    provider: azure_speech
+    name: Bo MAI-Voice-2.1
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-mai-voice-2.1
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+  - voice_id: zh-CN-Mei:MAI-Voice-2.1
+    voice_set_id: azure_speech:azure-mai-voice-2.1-presets-v1
+    provider: azure_speech
+    name: Mei MAI-Voice-2.1
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-mai-voice-2.1
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+  - voice_id: en-US-Grant:MAI-Voice-2.1-Flash
+    voice_set_id: azure_speech:azure-mai-voice-2.1-flash-presets-v1
+    provider: azure_speech
+    name: Grant MAI-Voice-2.1-Flash
+    langs:
+      - en-US
+    model_ids:
+      - azure-mai-voice-2.1-flash
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+  - voice_id: en-US-Harper:MAI-Voice-2.1-Flash
+    voice_set_id: azure_speech:azure-mai-voice-2.1-flash-presets-v1
+    provider: azure_speech
+    name: Harper MAI-Voice-2.1-Flash
+    langs:
+      - en-US
+    model_ids:
+      - azure-mai-voice-2.1-flash
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+  - voice_id: es-MX-Valeria:MAI-Voice-2.1-Flash
+    voice_set_id: azure_speech:azure-mai-voice-2.1-flash-presets-v1
+    provider: azure_speech
+    name: Valeria MAI-Voice-2.1-Flash
+    langs:
+      - es-MX
+    model_ids:
+      - azure-mai-voice-2.1-flash
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+  - voice_id: fr-FR-Harper:MAI-Voice-2.1-Flash
+    voice_set_id: azure_speech:azure-mai-voice-2.1-flash-presets-v1
+    provider: azure_speech
+    name: Harper MAI-Voice-2.1-Flash
+    langs:
+      - fr-FR
+    model_ids:
+      - azure-mai-voice-2.1-flash
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+  - voice_id: ko-KR-Harper:MAI-Voice-2.1-Flash
+    voice_set_id: azure_speech:azure-mai-voice-2.1-flash-presets-v1
+    provider: azure_speech
+    name: Harper MAI-Voice-2.1-Flash
+    langs:
+      - ko-KR
+    model_ids:
+      - azure-mai-voice-2.1-flash
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+  - voice_id: zh-CN-Bo:MAI-Voice-2.1-Flash
+    voice_set_id: azure_speech:azure-mai-voice-2.1-flash-presets-v1
+    provider: azure_speech
+    name: Bo MAI-Voice-2.1-Flash
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-mai-voice-2.1-flash
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.
+  - voice_id: zh-CN-Mei:MAI-Voice-2.1-Flash
+    voice_set_id: azure_speech:azure-mai-voice-2.1-flash-presets-v1
+    provider: azure_speech
+    name: Mei MAI-Voice-2.1-Flash
+    langs:
+      - zh-CN
+    model_ids:
+      - azure-mai-voice-2.1-flash
+    source_ref:
+      url: https://learn.microsoft.com/en-us/azure/ai-services/speech-service/mai-voices
+      retrieved_at: 2026-11-06
+      note: MAI-Voice-2.1 and Flash Preview, native SSML voice suffixes and per-voice style table. Gated cloning is outside this preset-voice composition.

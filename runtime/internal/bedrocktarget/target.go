@@ -8,31 +8,17 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
-var runtimeHost = regexp.MustCompile(`^bedrock-runtime\.([a-z]{2}(?:-[a-z]+)+-[0-9]+)\.amazonaws\.com$`)
-var modelID = regexp.MustCompile(`^[a-z][a-z0-9-]*\.[a-zA-Z0-9][a-zA-Z0-9.:-]*$`)
+var (
+	modelToken      = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:-]*$`)
+	invocationToken = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]*$`)
+)
 
-// Exact system-profile families reviewed from the current AWS model cards.
-// An empty scope denotes native in-region access, never an automatic fallback.
-var invocationScopes = map[string][]string{
-	"anthropic.claude-haiku-5-5":  {"us", "ca", "eu", "au", "jp", "global"},
-	"anthropic.claude-sonnet-5-5": {"us", "eu", "au", "global"},
-	"anthropic.claude-opus-5-5":   {"", "us", "eu", "au", "jp", "global"},
-	"anthropic.claude-fable-5-1":  {"us", "global"},
-	"openai.gpt-6-astra":          {"us", "global", "us-gov"},
-	"openai.gpt-6-luna":           {"us", "global", "us-gov"},
-	"openai.gpt-6.1-sol":          {"us", "global", "us-gov"},
-	"openai.gpt-6.1-terra":        {"us", "global", "us-gov"},
-	"amazon.nova-2-lite-v1:0":     {"us", "eu", "jp", "global"},
-	"amazon.nova-pro-v1:0":        {"", "us", "eu", "apac"},
-	"amazon.nova-lite-v1:0":       {"", "us", "ca", "eu", "apac"},
-	"amazon.nova-micro-v1:0":      {"", "us", "eu"},
-}
-
-// Endpoint accepts the reviewed Runtime resource root, including the native
-// API bases users can copy from AWS. Mantle is a different product endpoint.
-// Literal loopback still requires the existing outbound-security opt-in.
+// Endpoint validates a Bedrock Runtime resource root, supporting commercial AWS,
+// GovCloud, China, and VPC endpoints under standard outbound-security policy,
+// stripping recognized API base suffixes.
 func Endpoint(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	invalid := fmt.Errorf("use an AWS Bedrock Runtime resource endpoint")
@@ -40,8 +26,11 @@ func Endpoint(raw string) (string, error) {
 		return "", invalid
 	}
 	host := u.Hostname()
-	local := host == "localhost" || net.ParseIP(host) != nil && net.ParseIP(host).IsLoopback()
-	if !local && (!runtimeHost.MatchString(host) || u.Port() != "") || u.Scheme != "https" && !(local && u.Scheme == "http") {
+	if host == "" || strings.ContainsFunc(host, unicode.IsSpace) {
+		return "", invalid
+	}
+	local := host == "localhost" || (net.ParseIP(host) != nil && net.ParseIP(host).IsLoopback())
+	if u.Scheme != "https" && !(local && u.Scheme == "http") {
 		return "", invalid
 	}
 	switch strings.TrimRight(u.Path, "/") {
@@ -65,32 +54,31 @@ func ControlEndpoint(endpoint string) string {
 	return u.String()
 }
 
-// ValidInvocation checks that a declaration addresses the selected base model.
-// AWS still decides regional/profile/account availability. An arbitrary ARN,
-// application profile or another model cannot masquerade as this identity.
+// ValidInvocation performs structured token syntax validation for a Bedrock
+// base model ID and its invocation/inference-profile ID without static model
+// allowlists or regional prefix hardcoding.
 func ValidInvocation(model, invocation string) bool {
-	if len(model) > 256 || len(invocation) > 256 || !modelID.MatchString(model) {
+	if model == "" || invocation == "" || len(model) > 256 || len(invocation) > 256 {
 		return false
 	}
-	for _, scope := range invocationScopes[model] {
-		expected := model
-		if scope != "" {
-			expected = scope + "." + model
-		}
-		if invocation == expected {
-			return true
-		}
+	if model != strings.TrimSpace(model) || invocation != strings.TrimSpace(invocation) {
+		return false
 	}
-	return false
+	if strings.ContainsFunc(model, unicode.IsControl) || strings.ContainsFunc(invocation, unicode.IsControl) {
+		return false
+	}
+	if strings.Contains(invocation, "..") || strings.Contains(model, "..") {
+		return false
+	}
+	return modelToken.MatchString(model) && invocationToken.MatchString(invocation)
 }
 
-// Opus 5.5 is the reviewed exception that allows a bare Claude model ID on
-// Runtime, and only from London. Other source-region/profile availability is
-// still decided by AWS; this never chooses a substitute geographic scope.
+// InvocationRegionAllowed validates that the endpoint is a valid Bedrock Runtime
+// URL and the invocation syntax is well-formed. Regional availability is
+// adjudicated by AWS Bedrock Runtime at execution time.
 func InvocationRegionAllowed(endpoint, model, invocation string) bool {
-	if model != "anthropic.claude-opus-5-5" || invocation != model {
-		return true
+	if _, err := Endpoint(endpoint); err != nil {
+		return false
 	}
-	u, err := url.Parse(endpoint)
-	return err == nil && u.Hostname() == "bedrock-runtime.eu-west-2.amazonaws.com"
+	return ValidInvocation(model, invocation)
 }

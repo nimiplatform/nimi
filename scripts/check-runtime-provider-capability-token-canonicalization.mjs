@@ -9,8 +9,9 @@ import { listProviderSourceDocs } from './lib/provider-source.mjs';
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 
-const sourceDir = path.join(repoRoot, 'runtime', 'catalog', 'source', 'providers');
-const snapshotDir = path.join(repoRoot, 'runtime', 'catalog', 'providers');
+const sourceDir = path.join(repoRoot, 'runtime', 'catalog', 'source');
+const cloudSnapshotDir = path.join(repoRoot, 'runtime', 'catalog', 'cloud');
+const localOffersSnapshotPath = path.join(repoRoot, 'runtime', 'catalog', 'local', 'offers.yaml');
 const goldFixtureDir = path.join(repoRoot, 'config', 'live', 'fixtures', 'ai-gold-path');
 const capabilityVocabularyPath = path.join(
   repoRoot,
@@ -138,10 +139,12 @@ function checkGoldFixtureFile(absPath, vocabulary) {
 function main() {
   const vocabulary = loadCapabilityVocabulary();
   const sourceProviders = listProviderSourceDocs(sourceDir);
-  const snapshotFiles = fs.readdirSync(snapshotDir)
-    .filter((entry) => entry.endsWith('.yaml'))
-    .map((entry) => path.join(snapshotDir, entry))
-    .sort((left, right) => left.localeCompare(right));
+  const snapshotFiles = [
+    ...fs.readdirSync(cloudSnapshotDir)
+      .filter((entry) => entry.endsWith('.yaml'))
+      .map((entry) => path.join(cloudSnapshotDir, entry)),
+    localOffersSnapshotPath,
+  ].sort((left, right) => left.localeCompare(right));
   const goldFixtureFiles = fs.readdirSync(goldFixtureDir)
     .filter((entry) => entry.endsWith('.yaml'))
     .map((entry) => path.join(goldFixtureDir, entry))

@@ -1,0 +1,262 @@
+schema_version: 4
+provider: pika
+catalog_version: 2026-11-07-pika-owned-video
+generated_target: runtime/catalog/cloud/pika.yaml
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: ""
+  requires_explicit_endpoint: true
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: none
+    path: ""
+    cache_ttl_sec: 0
+  dialects:
+    video.generate:
+      default: pika.video
+      selectable:
+        - pika.video
+defaults:
+  model_type: video
+  pricing:
+    unit: request
+    input: unknown
+    output: unknown
+    currency: USD
+    as_of: 2026-11-07
+    notes: Reviewed first-party Pika API Club video operations with exact URL and owned presigned-upload mappings. API Key, paid balance and real inference are verified separately.
+sources:
+  - source_id: pika_openapi
+    url: https://dev.pika.art/openapi.json
+    retrieved_at: 2026-11-07
+    note: Current authentication, original job, upload, cancellation and deletion contracts.
+  - source_id: pika_operation_0
+    url: https://dev.pika.art/llms/pika/pika-2.5/text-to-video
+    retrieved_at: 2026-11-07
+    note: Current exact native operation; upstream capability labels do not grant other operations.
+  - source_id: pika_operation_1
+    url: https://dev.pika.art/llms/pika/pika-2.5/image-to-video
+    retrieved_at: 2026-11-07
+    note: Current exact native operation; upstream capability labels do not grant other operations.
+  - source_id: pika_operation_2
+    url: https://dev.pika.art/llms/pika/pika-h3-flex/text-to-video
+    retrieved_at: 2026-11-07
+    note: Current exact native operation; upstream capability labels do not grant other operations.
+  - source_id: pika_operation_3
+    url: https://dev.pika.art/llms/pika/pika-h3-flex/image-to-video
+    retrieved_at: 2026-11-07
+    note: Current exact native operation; upstream capability labels do not grant other operations.
+  - source_id: pika_operation_4
+    url: https://dev.pika.art/llms/pika/pika-h3-flex/reference-to-video
+    retrieved_at: 2026-11-07
+    note: Current exact native operation; upstream capability labels do not grant other operations.
+  - source_id: pika_inputs_0
+    url: https://api.dev.pika.art/catalog/apis/pika/pika-2.5/text-to-video?expand=inputs
+    retrieved_at: 2026-11-07
+    note: Anonymous expanded request schema reviewed manually. Not a runtime inventory source.
+  - source_id: pika_inputs_1
+    url: https://api.dev.pika.art/catalog/apis/pika/pika-2.5/image-to-video?expand=inputs
+    retrieved_at: 2026-11-07
+    note: Anonymous expanded request schema reviewed manually. Not a runtime inventory source.
+  - source_id: pika_inputs_2
+    url: https://api.dev.pika.art/catalog/apis/pika/pika-h3-flex/text-to-video?expand=inputs
+    retrieved_at: 2026-11-07
+    note: Anonymous expanded request schema reviewed manually. Not a runtime inventory source.
+  - source_id: pika_inputs_3
+    url: https://api.dev.pika.art/catalog/apis/pika/pika-h3-flex/image-to-video?expand=inputs
+    retrieved_at: 2026-11-07
+    note: Anonymous expanded request schema reviewed manually. Not a runtime inventory source.
+  - source_id: pika_inputs_4
+    url: https://api.dev.pika.art/catalog/apis/pika/pika-h3-flex/reference-to-video?expand=inputs
+    retrieved_at: 2026-11-07
+    note: Anonymous expanded request schema reviewed manually. Not a runtime inventory source.
+models:
+  - model_id: pika/pika-2.5/text-to-video
+    model_type: video
+    updated_at: 2026-11-07
+    capabilities:
+      - video.generate
+    profile:
+      video_modes:
+        - t2v
+      video_duration_secs:
+        - 5
+        - 10
+      video_resolutions:
+        - 480p
+        - 720p
+        - 1080p
+      video_aspect_ratios:
+        - 5:2
+        - 16:9
+        - 4:3
+        - 1:1
+        - 4:5
+        - 9:16
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: duration_s5/10, native resolution field; no audio toggle. Prompt-only generation. Original task status and complete artifact custody; no upstream cancellation claim until confirmed. Owned PNG/JPEG/WebP images and admitted WAV/MPEG or MP4 references use private presigned uploads. Images/audio <=20MB, MP4 <=32MiB, captured aggregate <=64MB, raster decode <=16MiPixels. Completed PUTs are deleted after original terminal proof or known non-dispatch; unconfirmed cleanup stays explicit and does not imply provider cancellation.
+    source_ids:
+      - pika_openapi
+      - pika_operation_0
+      - pika_inputs_0
+  - model_id: pika/pika-2.5/image-to-video
+    model_type: video
+    updated_at: 2026-11-07
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - i2v_first_frame
+      video_duration_secs:
+        - 5
+        - 10
+      video_resolutions:
+        - 480p
+        - 720p
+        - 1080p
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: duration_s5/10, native resolution field; no audio toggle. Owned or HTTPS first frame only; no aspect-ratio parameter. Original task status and complete artifact custody; no upstream cancellation claim until confirmed. Owned PNG/JPEG/WebP images and admitted WAV/MPEG or MP4 references use private presigned uploads. Images/audio <=20MB, MP4 <=32MiB, captured aggregate <=64MB, raster decode <=16MiPixels. Completed PUTs are deleted after original terminal proof or known non-dispatch; unconfirmed cleanup stays explicit and does not imply provider cancellation.
+    source_ids:
+      - pika_openapi
+      - pika_operation_1
+      - pika_inputs_1
+  - model_id: pika/pika-h3-flex/text-to-video
+    model_type: video
+    updated_at: 2026-11-07
+    capabilities:
+      - video.generate
+    profile:
+      video_modes:
+        - t2v
+      video_resolutions:
+        - 480p
+        - 768p
+        - 1080p
+        - 2k
+        - 4k
+      video_aspect_ratios:
+        - auto
+        - 21:9
+        - 16:9
+        - 3:2
+        - 4:3
+        - 5:4
+        - 1:1
+        - 4:5
+        - 3:4
+        - 2:3
+        - 9:16
+        - 9:21
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: Native audio, 480p/768p native; 1080p/2k/4k explicitly upscale. rewrite=false, output_mode=video.Prompt-only generation. Original task status and complete artifact custody; no upstream cancellation claim until confirmed. Owned PNG/JPEG/WebP images and admitted WAV/MPEG or MP4 references use private presigned uploads. Images/audio <=20MB, MP4 <=32MiB, captured aggregate <=64MB, raster decode <=16MiPixels. Completed PUTs are deleted after original terminal proof or known non-dispatch; unconfirmed cleanup stays explicit and does not imply provider cancellation.
+    source_ids:
+      - pika_openapi
+      - pika_operation_2
+      - pika_inputs_2
+  - model_id: pika/pika-h3-flex/image-to-video
+    model_type: video
+    updated_at: 2026-11-07
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - i2v_first_frame
+        - i2v_first_last
+      video_resolutions:
+        - 480p
+        - 768p
+        - 1080p
+        - 2k
+        - 4k
+      video_aspect_ratios:
+        - auto
+        - 21:9
+        - 16:9
+        - 3:2
+        - 4:3
+        - 5:4
+        - 1:1
+        - 4:5
+        - 3:4
+        - 2:3
+        - 9:16
+        - 9:21
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: Native audio, 480p/768p native; 1080p/2k/4k explicitly upscale. rewrite=false, output_mode=video.Owned or HTTPS first frame and optional last frame. Original task status and complete artifact custody; no upstream cancellation claim until confirmed. Owned PNG/JPEG/WebP images and admitted WAV/MPEG or MP4 references use private presigned uploads. Images/audio <=20MB, MP4 <=32MiB, captured aggregate <=64MB, raster decode <=16MiPixels. Completed PUTs are deleted after original terminal proof or known non-dispatch; unconfirmed cleanup stays explicit and does not imply provider cancellation.
+    source_ids:
+      - pika_openapi
+      - pika_operation_3
+      - pika_inputs_3
+  - model_id: pika/pika-h3-flex/reference-to-video
+    model_type: video
+    updated_at: 2026-11-07
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - i2v_reference
+      video_resolutions:
+        - 480p
+        - 768p
+        - 1080p
+        - 2k
+        - 4k
+      video_aspect_ratios:
+        - auto
+        - 21:9
+        - 16:9
+        - 3:2
+        - 4:3
+        - 5:4
+        - 1:1
+        - 4:5
+        - 3:4
+        - 2:3
+        - 9:16
+        - 9:21
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: Native audio, 480p/768p native; 1080p/2k/4k explicitly upscale. rewrite=false, output_mode=video.Ordered owned or HTTPS image/video/audio references (<=12; image or video required). Native codec/duration/preparation bounds remain provider-enforced. Original task status and complete artifact custody; no upstream cancellation claim until confirmed. Owned PNG/JPEG/WebP images and admitted WAV/MPEG or MP4 references use private presigned uploads. Images/audio <=20MB, MP4 <=32MiB, captured aggregate <=64MB, raster decode <=16MiPixels. Completed PUTs are deleted after original terminal proof or known non-dispatch; unconfirmed cleanup stays explicit and does not imply provider cancellation.
+    source_ids:
+      - pika_openapi
+      - pika_operation_4
+      - pika_inputs_4

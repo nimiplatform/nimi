@@ -1,9 +1,18 @@
-schema_version: 3
+schema_version: 4
 provider: duplicate-video-fixture
 catalog_version: fixture-v1
-generated_target: runtime/catalog/providers/duplicate-video-fixture.yaml
+generated_target: runtime/catalog/cloud/duplicate-video-fixture.yaml
 runtime:
-  inventory_mode: static_source
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: https://example.invalid/v1
+  requires_explicit_endpoint: false
+  dialects:
+    video.generate:
+      default: openai.video_compat
+      selectable:
+        - openai.video_compat
 defaults:
   pricing:
     unit: request
@@ -22,14 +31,5 @@ models:
     model_type: video
     capabilities: [video.generate]
     source_ids: [fixture-source]
-    video_generation:
-      modes: [t2v, T2V]
-      input_roles:
-        t2v: [prompt]
-      limits:
-        duration_sec: {min: 1, max: 2}
-      options:
-        supports: [duration_sec]
-        constraints: {}
-      outputs:
-        video_url: true
+    profile:
+      video_modes: [t2v, T2V]

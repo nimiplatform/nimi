@@ -11,12 +11,16 @@ import (
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"github.com/nimiplatform/nimi/runtime/internal/pagination"
 )
 
 // An explicit connection check must allow a cold DNS/TLS round trip and the
 // provider's response. It still inherits an earlier caller cancellation.
-const connectorProbeTimeout = 30 * time.Second
+const (
+	connectorProbeTimeout        = 30 * time.Second
+	defaultLiveDiscoveryCacheTTL = 5 * time.Minute
+)
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.r025
 func (s *Service) TestConnector(ctx context.Context, req *runtimev1.TestConnectorRequest) (*runtimev1.TestConnectorResponse, error) {
@@ -44,10 +48,10 @@ func (s *Service) TestConnector(ctx context.Context, req *runtimev1.TestConnecto
 		}, nil
 	}
 
-	if IsRetiredLocalConnectorKind(rec.Kind) {
-		s.emitAudit(ctx, "connector.test", runtimev1.ReasonCode_AI_LOCAL_CONNECTOR_RETIRED, auditPayload)
+	if !isValidConnectorKind(rec.Kind) {
+		s.emitAudit(ctx, "connector.test", runtimev1.ReasonCode_AI_CONNECTOR_INVALID, auditPayload)
 		return &runtimev1.TestConnectorResponse{
-			Ack: &runtimev1.Ack{Ok: false, ReasonCode: runtimev1.ReasonCode_AI_LOCAL_CONNECTOR_RETIRED},
+			Ack: &runtimev1.Ack{Ok: false, ReasonCode: runtimev1.ReasonCode_AI_CONNECTOR_INVALID},
 		}, nil
 	}
 	if !storedConnectorProviderAdmitted(rec) {
@@ -125,27 +129,37 @@ func (s *Service) ListConnectorModels(ctx context.Context, req *runtimev1.ListCo
 	if rec.Status == runtimev1.ConnectorStatus_CONNECTOR_STATUS_DISABLED {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
 	}
-	if IsRetiredLocalConnectorKind(rec.Kind) {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONNECTOR_RETIRED)
+	if !isValidConnectorKind(rec.Kind) {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
 	}
 	if !storedConnectorProviderAdmitted(rec) {
 		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
 	}
 
-	filterDigest := pagination.FilterDigest(connectorID)
+	mode := req.GetMode()
+	if mode == runtimev1.ConnectorModelListMode_CONNECTOR_MODEL_LIST_MODE_UNSPECIFIED {
+		mode = runtimev1.ConnectorModelListMode_CONNECTOR_MODEL_LIST_MODE_SNAPSHOT
+	}
+
+	filterDigest := pagination.FilterDigest(connectorID, mode.String())
 	cursor, err := pagination.ValidatePageToken(req.GetPageToken(), filterDigest)
 	if err != nil {
 		return nil, err
 	}
 
 	var models []*runtimev1.ConnectorModelDescriptor
-	providerCatalogEntry := ProviderCatalog[strings.TrimSpace(rec.Provider)]
-	if IsChatGPTPlanRecord(rec) {
-		models, err = s.listChatGPTPlanConnectorModels(ctx, ownerID, rec)
-	} else if providerCatalogEntry.InventoryMode == "dynamic_endpoint" {
+	switch mode {
+	case runtimev1.ConnectorModelListMode_CONNECTOR_MODEL_LIST_MODE_LIVE:
+		if IsChatGPTPlanRecord(rec) {
+			models, err = s.listChatGPTPlanConnectorModels(ctx, ownerID, rec)
+		} else {
+			models, err = s.listLiveConnectorModels(ctx, ownerID, rec, req.GetForceRefresh())
+		}
+	case runtimev1.ConnectorModelListMode_CONNECTOR_MODEL_LIST_MODE_SNAPSHOT:
+		// SNAPSHOT mode performs strictly zero outbound network calls.
 		models, err = s.listCatalogConnectorModels(ownerID, rec.Provider, rec)
-	} else {
-		models, err = s.listCatalogConnectorModels(ownerID, rec.Provider, rec)
+	default:
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_INPUT_INVALID)
 	}
 	if err != nil {
 		return nil, err
@@ -153,10 +167,7 @@ func (s *Service) ListConnectorModels(ctx context.Context, req *runtimev1.ListCo
 
 	sort.Slice(models, func(i, j int) bool {
 		if models[i].GetProviderModelId() == models[j].GetProviderModelId() {
-			if models[i].GetRemoteModelCatalogId() == models[j].GetRemoteModelCatalogId() {
-				return models[i].GetModelLabel() < models[j].GetModelLabel()
-			}
-			return models[i].GetRemoteModelCatalogId() < models[j].GetRemoteModelCatalogId()
+			return models[i].GetModelLabel() < models[j].GetModelLabel()
 		}
 		return models[i].GetProviderModelId() < models[j].GetProviderModelId()
 	})
@@ -190,4 +201,153 @@ func (s *Service) ListConnectorModels(ctx context.Context, req *runtimev1.ListCo
 		Models:        models[startIdx:endIdx],
 		NextPageToken: nextToken,
 	}, nil
+}
+
+func (s *Service) listLiveConnectorModels(ctx context.Context, ownerID string, rec ConnectorRecord, forceRefresh bool) ([]*runtimev1.ConnectorModelDescriptor, error) {
+	provider := strings.TrimSpace(rec.Provider)
+	policy, hasPolicy := ProviderDialectPolicyFor(provider)
+	if !hasPolicy || !policy.SupportsLiveDiscovery {
+		return nil, grpcerr.WithReasonCodeOptions(
+			codes.Unimplemented,
+			runtimev1.ReasonCode_AI_ROUTE_UNSUPPORTED,
+			grpcerr.ReasonOptions{
+				Message:    "provider does not support live model discovery",
+				ActionHint: "use_snapshot_catalog_or_direct_model_id",
+			},
+		)
+	}
+	cacheKey := strings.Join([]string{
+		strings.TrimSpace(rec.ConnectorID),
+		strings.TrimSpace(rec.Endpoint),
+		strings.TrimSpace(rec.CredentialRevision),
+	}, "|")
+	now := s.store.now()
+	var probeModels []nimillm.ProbeModel
+	cacheHit := false
+	if !forceRefresh {
+		s.discoveryMu.Lock()
+		if entry, ok := s.discoveryCache[cacheKey]; ok && now.Before(entry.expiresAt) {
+			probeModels = append([]nimillm.ProbeModel(nil), entry.models...)
+			cacheHit = true
+		}
+		s.discoveryMu.Unlock()
+	}
+
+	if !cacheHit {
+		captured, secretPayload, found, err := s.store.captureCheck(rec.ConnectorID)
+		if err != nil {
+			return nil, s.internalProviderError("list_connector_models.load_credential", err)
+		}
+		if !found {
+			return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		}
+		if captured.Status != runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE {
+			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+		}
+		resolvedCredential := ResolveCredential(captured, secretPayload)
+		if resolvedCredential.APIKey == "" {
+			return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
+		}
+		cloud := s.cloudProvider()
+		if cloud == nil {
+			return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_PROVIDER_UNAVAILABLE)
+		}
+		probeCtx, cancel := context.WithTimeout(ctx, connectorProbeTimeout)
+		defer cancel()
+		discovered, err := cloud.DiscoverConnectorModels(probeCtx, captured.Provider, captured.Endpoint, resolvedCredential.APIKey, resolvedCredential.Headers, nimillm.DiscoverySpec{
+			Transport: policy.Discovery.Transport,
+			Path:      policy.Discovery.Path,
+		})
+		if err != nil {
+			return nil, err
+		}
+		probeModels = discovered
+		ttl := defaultLiveDiscoveryCacheTTL
+		if policy.Discovery.CacheTTLSeconds > 0 {
+			ttl = time.Duration(policy.Discovery.CacheTTLSeconds) * time.Second
+		}
+		s.discoveryMu.Lock()
+		if s.discoveryCache == nil {
+			s.discoveryCache = make(map[string]liveDiscoveryCacheEntry)
+		}
+		s.discoveryCache[cacheKey] = liveDiscoveryCacheEntry{
+			models:    append([]nimillm.ProbeModel(nil), probeModels...),
+			expiresAt: now.Add(ttl),
+		}
+		s.discoveryMu.Unlock()
+	}
+
+	// Build catalog lookup map for orthogonal VERIFIED enrichment and WireDialectOverrides.
+	catalogByID := make(map[string]*runtimev1.ConnectorModelDescriptor)
+	if catalogModels, err := s.listCatalogConnectorModels(ownerID, provider, rec); err == nil {
+		for _, item := range catalogModels {
+			catalogByID[strings.TrimSpace(item.GetProviderModelId())] = item
+		}
+	}
+
+	providerDefaultCaps := make([]string, 0, len(policy.DefaultByCapability))
+	for capName := range policy.DefaultByCapability {
+		providerDefaultCaps = append(providerDefaultCaps, capName)
+	}
+	sort.Strings(providerDefaultCaps)
+
+	seen := make(map[string]struct{}, len(probeModels))
+	descriptors := make([]*runtimev1.ConnectorModelDescriptor, 0, len(probeModels))
+	for _, item := range probeModels {
+		modelID := strings.TrimSpace(item.ModelID)
+		if modelID == "" {
+			continue
+		}
+		if _, dup := seen[modelID]; dup {
+			continue
+		}
+		seen[modelID] = struct{}{}
+
+		label := strings.TrimSpace(item.ModelLabel)
+		if label == "" {
+			label = modelID
+		}
+		var caps []string
+		var ctxWindow *uint64
+		verification := runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED
+		catalogMatch, hasCatalogMatch := catalogByID[modelID]
+		if hasCatalogMatch && catalogMatch != nil {
+			caps = append([]string(nil), catalogMatch.GetCapabilities()...)
+			if catalogMatch.GetVerificationState() == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
+				verification = runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED
+				if catalogMatch.ContextWindowTokens != nil && *catalogMatch.ContextWindowTokens > 0 {
+					v := *catalogMatch.ContextWindowTokens
+					ctxWindow = &v
+				}
+			}
+		}
+		if len(caps) == 0 {
+			if len(item.Capabilities) > 0 {
+				caps = append([]string(nil), item.Capabilities...)
+			} else {
+				caps = append([]string(nil), providerDefaultCaps...)
+			}
+		}
+		if ctxWindow == nil && item.ContextWindowTokens != nil && *item.ContextWindowTokens > 0 {
+			v := *item.ContextWindowTokens
+			ctxWindow = &v
+		}
+		defaults, selectable := ProviderDialectProjections(provider, caps)
+		if hasCatalogMatch && catalogMatch != nil && len(catalogMatch.DefaultWireDialectByCapability) > 0 {
+			applyCatalogModelDialectOverrides(provider, defaults, catalogMatch.DefaultWireDialectByCapability)
+		}
+		descriptors = append(descriptors, &runtimev1.ConnectorModelDescriptor{
+			ModelLabel:                     label,
+			Available:                      true,
+			Capabilities:                   caps,
+			ProviderModelId:                modelID,
+			Provider:                       provider,
+			TargetSource:                   runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED,
+			VerificationState:              verification,
+			DefaultWireDialectByCapability: defaults,
+			SelectableDialects:             selectable,
+			ContextWindowTokens:            ctxWindow,
+		})
+	}
+	return descriptors, nil
 }

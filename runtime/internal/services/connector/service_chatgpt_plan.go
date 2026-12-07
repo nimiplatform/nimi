@@ -98,10 +98,12 @@ func chatGPTPlanActionHintOf(err error) string {
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.r024
-// listChatGPTPlanConnectorModels serves only reviewed catalog rows and marks
-// each one available when the current account lists it for display.
+// listChatGPTPlanConnectorModels discovers all models offered to the current
+// SIWC account without static catalog lock: catalog rows carry their audited
+// verification state and account availability, while newly released account
+// models appear Day-0 as DISCOVERED/UNVERIFIED.
 func (s *Service) listChatGPTPlanConnectorModels(ctx context.Context, ownerID string, record ConnectorRecord) ([]*runtimev1.ConnectorModelDescriptor, error) {
-	models, err := s.listCatalogConnectorModels(ownerID, record.Provider, record)
+	catalogModels, err := s.listCatalogConnectorModels(ownerID, record.Provider, record)
 	if err != nil {
 		return nil, err
 	}
@@ -117,15 +119,47 @@ func (s *Service) listChatGPTPlanConnectorModels(ctx context.Context, ownerID st
 	if err != nil {
 		return nil, err
 	}
-	listed := make(map[string]struct{}, len(inventory))
+	listed := make(map[string]nimillm.ChatGPTPlanModel, len(inventory))
 	for _, model := range inventory {
-		listed[model.ID] = struct{}{}
+		if id := strings.TrimSpace(model.ID); id != "" {
+			listed[id] = model
+		}
 	}
-	for _, model := range models {
-		_, available := listed[model.GetProviderModelId()]
+	seen := make(map[string]struct{}, len(catalogModels)+len(listed))
+	for _, model := range catalogModels {
+		id := strings.TrimSpace(model.GetProviderModelId())
+		seen[id] = struct{}{}
+		_, available := listed[id]
 		model.Available = available
+		if available {
+			model.TargetSource = runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED
+		}
 	}
-	return models, nil
+	// Include newly released account models not yet in the built-in catalog as
+	// DISCOVERED / UNVERIFIED Day-0 entries.
+	defaultCaps := []string{"text.generate"}
+	defaults, selectable := ProviderDialectProjections(record.Provider, defaultCaps)
+	for id, live := range listed {
+		if _, already := seen[id]; already {
+			continue
+		}
+		label := strings.TrimSpace(live.DisplayName)
+		if label == "" {
+			label = id
+		}
+		catalogModels = append(catalogModels, &runtimev1.ConnectorModelDescriptor{
+			ModelLabel:                     label,
+			Available:                      true,
+			Capabilities:                   append([]string(nil), defaultCaps...),
+			ProviderModelId:                id,
+			Provider:                       record.Provider,
+			TargetSource:                   runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED,
+			VerificationState:              runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED,
+			DefaultWireDialectByCapability: defaults,
+			SelectableDialects:             selectable,
+		})
+	}
+	return catalogModels, nil
 }
 
 // chatGPTPlanTarget uses the Connector's fixed endpoint; the transport admits

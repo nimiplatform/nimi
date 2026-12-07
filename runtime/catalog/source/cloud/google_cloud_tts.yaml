@@ -1,0 +1,277 @@
+schema_version: 4
+provider: google_cloud_tts
+catalog_version: 2026-11-06-cloud-tts-native
+generated_target: runtime/catalog/cloud/google_cloud_tts.yaml
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: ""
+  requires_explicit_endpoint: true
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: none
+    path: ""
+    cache_ttl_sec: 0
+  dialects:
+    audio.synthesize:
+      default: google_cloud.tts
+      selectable:
+        - google_cloud.tts
+defaults:
+  model_type: tts
+  capabilities:
+    - audio.synthesize
+  pricing:
+    unit: request
+    input: unknown
+    output: unknown
+    currency: USD
+    as_of: 2026-04-18
+    notes: Google Cloud Text-to-Speech pricing now varies by Chirp character billing versus Gemini-TTS token billing, plus region and quota surface.
+sources:
+  - source_id: google_tts_doc
+    url: https://cloud.google.com/text-to-speech/docs
+    retrieved_at: 2026-04-18
+    note: Google Cloud Text-to-Speech documentation.
+  - source_id: google_chirp3_hd_doc
+    url: https://cloud.google.com/text-to-speech/docs/chirp3-hd
+    retrieved_at: 2026-11-06
+    note: Chirp 3 HD voices guide and request examples.
+  - source_id: google_gemini_tts_doc
+    url: https://cloud.google.com/text-to-speech/docs/gemini-tts
+    retrieved_at: 2026-11-06
+    note: Gemini-TTS models, voice options, limits, and request examples under Cloud Text-to-Speech.
+  - source_id: google_tts_release_notes
+    url: https://cloud.google.com/text-to-speech/docs/release-notes
+    retrieved_at: 2026-04-18
+    note: Release notes documenting Chirp 3 HD GA and Gemini-TTS GA.
+  - source_id: google_tts_pricing
+    url: https://cloud.google.com/text-to-speech/pricing?hl=en
+    retrieved_at: 2026-04-18
+    note: Pricing page covering Chirp 3 HD character pricing and Gemini-TTS token pricing.
+  - source_id: google_tts_endpoints
+    url: https://cloud.google.com/text-to-speech/docs/endpoints
+    retrieved_at: 2026-04-18
+    note: Regional endpoint matrix showing both Chirp 3 HD and Gemini-TTS availability.
+  - source_id: google_instant_custom_voice_doc
+    url: https://cloud.google.com/text-to-speech/docs/chirp3-instant-custom-voice
+    retrieved_at: 2026-04-18
+    note: Instant Custom Voice is tracked as deferred provider extension in this phase.
+language_profiles:
+  native_multilingual_v1:
+    - en-US
+    - cmn-CN
+    - de-DE
+    - it-IT
+    - pt-BR
+    - es-ES
+    - ja-JP
+    - ko-KR
+    - fr-FR
+    - ru-RU
+voice_sets:
+  - voice_set_id: chirp3-defaults-v1
+    langs_ref: native_multilingual_v1
+    source_ids:
+      - google_tts_doc
+      - google_chirp3_hd_doc
+      - google_gemini_tts_doc
+    voices:
+      - voice_id: en-US-Chirp3-HD-Charon
+        name: Charon
+        langs:
+          - en-US
+      - voice_id: en-US-Chirp3-HD-Kore
+        name: Kore
+        langs:
+          - en-US
+      - voice_id: ja-JP-Chirp3-HD-Leda
+        name: Leda
+        langs:
+          - ja-JP
+      - voice_id: cmn-CN-Chirp3-HD-Orus
+        name: Orus
+        langs:
+          - cmn-CN
+  - voice_set_id: gemini-native-presets-v1
+    langs_ref: native_multilingual_v1
+    source_ids:
+      - google_gemini_tts_doc
+    voices:
+      - voice_id: Achernar
+        name: Achernar
+      - voice_id: Achird
+        name: Achird
+      - voice_id: Algenib
+        name: Algenib
+      - voice_id: Algieba
+        name: Algieba
+      - voice_id: Alnilam
+        name: Alnilam
+      - voice_id: Aoede
+        name: Aoede
+      - voice_id: Autonoe
+        name: Autonoe
+      - voice_id: Callirrhoe
+        name: Callirrhoe
+      - voice_id: Charon
+        name: Charon
+      - voice_id: Despina
+        name: Despina
+      - voice_id: Enceladus
+        name: Enceladus
+      - voice_id: Erinome
+        name: Erinome
+      - voice_id: Fenrir
+        name: Fenrir
+      - voice_id: Gacrux
+        name: Gacrux
+      - voice_id: Iapetus
+        name: Iapetus
+      - voice_id: Kore
+        name: Kore
+      - voice_id: Laomedeia
+        name: Laomedeia
+      - voice_id: Leda
+        name: Leda
+      - voice_id: Orus
+        name: Orus
+      - voice_id: Pulcherrima
+        name: Pulcherrima
+      - voice_id: Puck
+        name: Puck
+      - voice_id: Rasalgethi
+        name: Rasalgethi
+      - voice_id: Sadachbia
+        name: Sadachbia
+      - voice_id: Sadaltager
+        name: Sadaltager
+      - voice_id: Schedar
+        name: Schedar
+      - voice_id: Sulafat
+        name: Sulafat
+      - voice_id: Umbriel
+        name: Umbriel
+      - voice_id: Vindemiatrix
+        name: Vindemiatrix
+      - voice_id: Zephyr
+        name: Zephyr
+      - voice_id: Zubenelgenubi
+        name: Zubenelgenubi
+models:
+  - model_id: chirp-3-hd
+    aliases:
+      - chirp3-hd
+    updated_at: 2026-11-06
+    voice:
+      discovery_mode: static_catalog
+      supports_voice_ref_kinds:
+        - preset_voice_id
+        - provider_voice_ref
+      voice_set_ref: chirp3-defaults-v1
+      langs_ref: native_multilingual_v1
+    pricing:
+      unit: char
+      input: "30.00"
+      output: "0"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Chirp 3 HD voices are billed at $30 per 1M input characters after the free tier.
+    source_ids:
+      - google_tts_doc
+      - google_chirp3_hd_doc
+      - google_tts_release_notes
+      - google_tts_pricing
+      - google_tts_endpoints
+  - model_id: gemini-2.5-flash-tts
+    updated_at: 2026-11-06
+    voice:
+      discovery_mode: static_catalog
+      supports_voice_ref_kinds:
+        - preset_voice_id
+        - provider_voice_ref
+      voice_set_ref: gemini-native-presets-v1
+      langs_ref: native_multilingual_v1
+    pricing:
+      unit: token
+      input: "0.50"
+      output: "10.00"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Gemini 2.5 Flash TTS input text tokens at $0.50 and output audio tokens at $10.00 per 1M tokens.
+    source_ids:
+      - google_gemini_tts_doc
+      - google_tts_release_notes
+      - google_tts_pricing
+      - google_tts_endpoints
+  - model_id: gemini-2.5-pro-tts
+    updated_at: 2026-11-06
+    voice:
+      discovery_mode: static_catalog
+      supports_voice_ref_kinds:
+        - preset_voice_id
+        - provider_voice_ref
+      voice_set_ref: gemini-native-presets-v1
+      langs_ref: native_multilingual_v1
+    pricing:
+      unit: token
+      input: "1.00"
+      output: "20.00"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Gemini 2.5 Pro TTS input text tokens at $1.00 and output audio tokens at $20.00 per 1M tokens.
+    source_ids:
+      - google_gemini_tts_doc
+      - google_tts_release_notes
+      - google_tts_pricing
+      - google_tts_endpoints
+  - model_id: gemini-3.1-flash-tts-preview
+    updated_at: 2026-11-06
+    voice:
+      discovery_mode: static_catalog
+      supports_voice_ref_kinds:
+        - preset_voice_id
+        - provider_voice_ref
+      voice_set_ref: gemini-native-presets-v1
+      langs_ref: native_multilingual_v1
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Cloud TTS Preview. Account, region and native quota apply; no usage is invented when omitted by synthesis.
+    source_ids:
+      - google_gemini_tts_doc
+      - google_tts_release_notes
+      - google_tts_pricing
+      - google_tts_endpoints
+  - model_id: gemini-2.5-flash-lite-preview-tts
+    updated_at: 2026-11-06
+    voice:
+      discovery_mode: static_catalog
+      supports_voice_ref_kinds:
+        - preset_voice_id
+        - provider_voice_ref
+      voice_set_ref: gemini-native-presets-v1
+      langs_ref: native_multilingual_v1
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Cloud TTS Preview. Account, region and native quota apply; no usage is invented when omitted by synthesis.
+    source_ids:
+      - google_gemini_tts_doc
+      - google_tts_release_notes
+      - google_tts_pricing
+      - google_tts_endpoints

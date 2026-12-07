@@ -1,0 +1,58 @@
+schema_version: 4
+provider: spark_reasoning
+catalog_version: 2026-11-07-spark_reasoning-native
+generated_target: runtime/catalog/cloud/spark_reasoning.yaml
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: https://spark-api-open.xf-yun.com/x2
+  requires_explicit_endpoint: false
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: none
+    path: ""
+    cache_ttl_sec: 0
+  dialects:
+    text.generate:
+      default: openai.chat_completions
+      selectable:
+        - openai.chat_completions
+defaults:
+  default_text_model: spark-x
+  model_type: chat
+  context_window_tokens: 8192
+  pricing:
+    unit: token
+    input: unknown
+    output: unknown
+    currency: CNY
+    as_of: 2026-04-18
+    notes: Spark reasoning pricing varies by package tier and account plan. This surface is curated around the current X2 endpoint-scoped public contract.
+sources:
+  - source_id: spark_reasoning_http_doc
+    url: https://www.xfyun.cn/doc/spark/X1http.html
+    retrieved_at: 2026-11-07
+    note: Official native X2 HTTP schema, original sid/code/status and thinking controls; /v2 describes distinct X1.5, not a route migration.
+models:
+  - model_id: spark-x
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-07-20
+      notes: Reviewed X2 native HTTP with spark-x at /x2. The same model string at /v2 identifies X1.5 and is rejected by this X2 implementation.
+    source_ids:
+      - spark_reasoning_http_doc

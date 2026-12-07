@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"path/filepath"
 	"testing"
 
 	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
@@ -22,9 +21,7 @@ func newTestService(t *testing.T) *Service {
 func newTestServiceWithModelCatalog(t *testing.T) *Service {
 	t.Helper()
 	svc := newTestService(t)
-	resolver, err := aicatalog.NewResolver(aicatalog.ResolverConfig{
-		CustomDir: filepath.Join(t.TempDir(), "provider-catalog"),
-	})
+	resolver, err := aicatalog.NewResolver(aicatalog.ResolverConfig{})
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}

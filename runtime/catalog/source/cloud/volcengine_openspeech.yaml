@@ -1,0 +1,132 @@
+schema_version: 4
+provider: volcengine_openspeech
+catalog_version: 2026-11-07-openspeech-native-v3
+generated_target: runtime/catalog/cloud/volcengine_openspeech.yaml
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: https://openspeech.bytedance.com
+  requires_explicit_endpoint: false
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: none
+    path: ""
+    cache_ttl_sec: 0
+  dialects:
+    audio.synthesize:
+      default: openspeech.tts
+      selectable:
+        - openspeech.tts
+    audio.transcribe:
+      default: openspeech.asr
+      selectable:
+        - openspeech.asr
+defaults:
+  model_type: tts
+  pricing:
+    unit: request
+    input: unknown
+    output: unknown
+    currency: CNY
+    as_of: 2026-11-07
+    notes: Current OpenSpeech speech products use a dedicated API Key and resource-specific entitlements. Character/duration billing is not LLM token usage. Account rates remain unknown.
+sources:
+  - source_id: openspeech_tts_v3
+    url: https://docs.volcengine.com/docs/doubao-voice/http-chunked-sse-unidirectional-streaming-v3?lang=zh
+    retrieved_at: 2026-11-07
+    note: Native X-Api-Key, resource-id, audio_params, code0 chunks and explicit20000000 completion; preserve native request semantics.
+  - source_id: openspeech_current_voices
+    url: https://docs.volcengine.com/docs/doubao-voice/tone-list-3?lang=zh
+    retrieved_at: 2026-11-07
+    note: Actual dynamically rendered current-generation voice table; reviewed subset, not account grant evidence.
+  - source_id: openspeech_asr_flash
+    url: https://docs.volcengine.com/docs/doubao-voice/large-model-recording-file-lite-recognition-api?lang=zh
+    retrieved_at: 2026-11-07
+    note: "Finite file flash recognition: rawBase64 audio.data, native status header and no-speech code."
+  - source_id: openspeech_asr_fields
+    url: https://docs.volcengine.com/docs/doubao-voice/large-model-recording-file-recognition-standard-version-api?lang=zh
+    retrieved_at: 2026-11-07
+    note: Shared file ASR request fields and native utterance/word timestamps; flash explicitly references this field contract.
+language_profiles:
+  zh_en:
+    - zh
+    - en
+  en:
+    - en
+voice_sets:
+  - voice_set_id: seed-tts-2.0
+    langs_ref: zh_en
+    source_ids:
+      - openspeech_current_voices
+    voices:
+      - voice_id: zh_female_vv_uranus_bigtts
+        name: Vivi 2.0
+        langs_ref: zh_en
+      - voice_id: zh_female_xiaohe_uranus_bigtts
+        name: 小何 2.0
+        langs_ref: zh_en
+      - voice_id: zh_male_m191_uranus_bigtts
+        name: 云舟 2.0
+        langs_ref: zh_en
+      - voice_id: en_male_tim_uranus_bigtts
+        name: Tim
+        langs_ref: en
+      - voice_id: en_female_dacey_uranus_bigtts
+        name: Dacey
+        langs_ref: en
+  - voice_set_id: seed-tts-1.0
+    langs_ref: zh_en
+    source_ids:
+      - openspeech_current_voices
+    voices:
+      - voice_id: zh_female_shuangkuaisisi_moon_bigtts
+        name: 爽快思思 / Skye
+        langs_ref: zh_en
+      - voice_id: zh_male_jingqiangkanye_moon_bigtts
+        name: 京腔侃爷 / Harmony
+        langs_ref: zh_en
+models:
+  - model_id: seed-tts-2.0
+    model_type: tts
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.synthesize
+    voice:
+      discovery_mode: static_catalog
+      supports_voice_ref_kinds:
+        - preset_voice_id
+      voice_set_ref: seed-tts-2.0
+      langs_ref: zh_en
+    source_ids:
+      - openspeech_tts_v3
+      - openspeech_current_voices
+  - model_id: seed-tts-1.0
+    model_type: tts
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.synthesize
+    voice:
+      discovery_mode: static_catalog
+      supports_voice_ref_kinds:
+        - preset_voice_id
+      voice_set_ref: seed-tts-1.0
+      langs_ref: zh_en
+    source_ids:
+      - openspeech_tts_v3
+      - openspeech_current_voices
+  - model_id: volc.bigasr.auc_turbo
+    model_type: stt
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.transcribe
+    source_ids:
+      - openspeech_asr_flash
+      - openspeech_asr_fields

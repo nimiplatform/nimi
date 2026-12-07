@@ -52,7 +52,7 @@ func TestDashScopeCosyVoiceCatalogAdmitsNativeStreamTTSOnlyForRealtimeCapableRou
 	if err != nil {
 		t.Fatalf("ResolveModelEntry(cosyvoice-v3-flash): %v", err)
 	}
-	if cosyVoice.VoiceRequestOptions == nil || !cosyVoice.VoiceRequestOptions.SupportsNativeStreamTTS {
+	if cosyVoice.Profile == nil || !cosyVoice.Profile.SupportsNativeStreamTTS {
 		t.Fatalf("cosyvoice-v3-flash must advertise native WebSocket TTS stream support")
 	}
 
@@ -60,28 +60,28 @@ func TestDashScopeCosyVoiceCatalogAdmitsNativeStreamTTSOnlyForRealtimeCapableRou
 	if err != nil {
 		t.Fatalf("ResolveModelEntry(qwen3-tts-flash): %v", err)
 	}
-	if batchQwen.VoiceRequestOptions != nil && batchQwen.VoiceRequestOptions.SupportsNativeStreamTTS {
+	if batchQwen.Profile != nil && batchQwen.Profile.SupportsNativeStreamTTS {
 		t.Fatalf("non-realtime qwen3-tts-flash must not advertise native stream support")
 	}
 }
 
-func TestSupportsFeatureForSubjectUsesExactModelFeatures(t *testing.T) {
+func TestSupportsFeatureUsesExactModelFeatures(t *testing.T) {
 	resolver, err := NewResolver(ResolverConfig{})
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}
 
-	supported, err := resolver.SupportsFeatureForSubject("", "openai", "gpt-4o-mini", " INPUT.IMAGE ")
+	supported, err := resolver.SupportsFeature("openai", "gpt-4o-mini", " INPUT.IMAGE ")
 	if err != nil {
-		t.Fatalf("SupportsFeatureForSubject: %v", err)
+		t.Fatalf("SupportsFeature: %v", err)
 	}
 	if !supported {
 		t.Fatal("gpt-4o-mini should support input.image from its catalog row")
 	}
 
-	supported, err = resolver.SupportsFeatureForSubject("", "openai", "gpt-4o-mini", "vision")
+	supported, err = resolver.SupportsFeature("openai", "gpt-4o-mini", "vision")
 	if err != nil {
-		t.Fatalf("SupportsFeatureForSubject alias check: %v", err)
+		t.Fatalf("SupportsFeature alias check: %v", err)
 	}
 	if supported {
 		t.Fatal("feature aliases must not be inferred")
@@ -195,9 +195,8 @@ func TestResolveVoicesVolcengineOpenSpeechCanonicalModels(t *testing.T) {
 }
 
 func TestParseProviderDocumentYAMLRejectsFilenameProviderInference(t *testing.T) {
-	raw := []byte(`version: 1
+	raw := []byte(`schema_version: 4
 catalog_version: test-v1
-inventory_mode: static_source
 models:
   - model_id: gpt-test
     capabilities: [text.generate]
@@ -208,7 +207,7 @@ models:
 }
 
 func TestParseProviderDocumentYAMLPreservesDashScopeCanonicalVoiceIDs(t *testing.T) {
-	raw, err := runtimecatalog.DefaultProvidersFS.ReadFile("providers/dashscope.yaml")
+	raw, err := runtimecatalog.CloudProvidersFS.ReadFile("cloud/dashscope.yaml")
 	if err != nil {
 		t.Fatalf("ReadFile(dashscope.yaml): %v", err)
 	}
@@ -242,105 +241,27 @@ func TestParseProviderDocumentYAMLPreservesDashScopeCanonicalVoiceIDs(t *testing
 	}
 }
 
-func TestParseProviderDocumentYAMLAllowsDynamicEndpointWithoutModels(t *testing.T) {
-	raw := []byte(`version: 1
-provider: openrouter
-catalog_version: 2026-04-18-openrouter-dynamic-v1
-inventory_mode: dynamic_endpoint
-dynamic_inventory:
-  discovery_transport: connector_list_models
-  cache_ttl_sec: 300
-  selection_mode: pass_through
-  failure_policy: use_cache_then_fail_closed
-  allowed_capabilities: [text.generate]
-`)
-
-	doc, err := parseProviderDocumentYAML(raw, "openrouter.yaml")
-	if err != nil {
-		t.Fatalf("parseProviderDocumentYAML: %v", err)
-	}
-	if doc.InventoryMode != "dynamic_endpoint" {
-		t.Fatalf("expected dynamic_endpoint inventory_mode, got %q", doc.InventoryMode)
-	}
-	if doc.DynamicInventory == nil {
-		t.Fatal("expected dynamic_inventory to be preserved")
-	}
-	if len(doc.Models) != 0 {
-		t.Fatalf("expected dynamic provider to omit models, got %d rows", len(doc.Models))
-	}
-}
-
-func TestResolveVoicesLocalModel(t *testing.T) {
+func TestCloudResolverLoadsOpenProvidersAndExcludesLocalPlane(t *testing.T) {
 	resolver, err := NewResolver(ResolverConfig{})
 	if err != nil {
 		t.Fatalf("NewResolver: %v", err)
 	}
 
-	result, err := resolver.ResolveVoices("local", "qwen3-tts-local")
-	if err != nil {
-		t.Fatalf("ResolveVoices: %v", err)
-	}
-	if result.Source != SourceBuiltinSnapshot {
-		t.Fatalf("unexpected source: %s", result.Source)
-	}
-	if len(result.Voices) == 0 {
-		t.Fatalf("expected non-empty local voices")
-	}
-	if result.Voices[0].VoiceID != "user-custom" {
-		t.Fatalf("unexpected local voice id: %s", result.Voices[0].VoiceID)
-	}
-	model, err := resolver.ResolveModelEntry("local", "qwen3-tts-local")
-	if err != nil {
-		t.Fatalf("ResolveModelEntry: %v", err)
-	}
-	if want := []string{"preset_voice_id", "provider_voice_ref"}; !slices.Equal(model.VoiceRefKinds, want) {
-		t.Fatalf("local qwen3 TTS voice ref kinds=%v, want %v", model.VoiceRefKinds, want)
-	}
-}
-
-func TestResolveVoxCPMExposesOneSynthesisFamilyAndDefaultVoice(t *testing.T) {
-	resolver, err := NewResolver(ResolverConfig{})
-	if err != nil {
-		t.Fatalf("NewResolver: %v", err)
-	}
-	model, err := resolver.ResolveModelEntry("local", "voxcpm2-local")
-	if err != nil {
-		t.Fatalf("ResolveModelEntry: %v", err)
-	}
-	if model.Family != "voxcpm" || !slices.Equal(model.Capabilities, []string{"audio.synthesize"}) || !slices.Equal(model.VoiceRefKinds, []string{"preset_voice_id"}) {
-		t.Fatalf("VoxCPM catalog identity=%+v", model)
-	}
-	voices, err := resolver.ResolveVoices("local", "voxcpm2-local")
-	if err != nil {
-		t.Fatalf("ResolveVoices: %v", err)
-	}
-	if len(voices.Voices) != 1 || voices.Voices[0].VoiceID != "default" {
-		t.Fatalf("VoxCPM voices=%+v", voices.Voices)
-	}
-}
-
-func TestLocalModelsDoNotAdvertiseUnresolvedVoiceAssets(t *testing.T) {
-	resolver, err := NewResolver(ResolverConfig{})
-	if err != nil {
-		t.Fatalf("NewResolver: %v", err)
-	}
-
-	for _, modelID := range []string{
-		"qwen3-tts-local",
-		"qwen3-tts-base-local",
-		"qwen3-tts-voicedesign-local",
-		"cosyvoice2-local",
-		"gpt-sovits-local",
-		"f5-tts-local",
-		"voxcpm2-local",
-	} {
-		model, resolveErr := resolver.ResolveModelEntry("local", modelID)
-		if resolveErr != nil {
-			t.Fatalf("ResolveModelEntry(%s): %v", modelID, resolveErr)
+	for _, openProvider := range []string{"openai_compatible", "nimillm"} {
+		models, _, listErr := resolver.ListModelsForProvider(openProvider)
+		if listErr != nil {
+			t.Fatalf("ListModelsForProvider(%s): %v", openProvider, listErr)
 		}
-		if slices.Contains(model.VoiceRefKinds, "voice_asset_id") {
-			t.Fatalf("local model %s advertises unresolved voice assets: %v", modelID, model.VoiceRefKinds)
+		if len(models) != 0 {
+			t.Fatalf("expected open provider %s to have 0 static models, got %d", openProvider, len(models))
 		}
+	}
+
+	if _, _, err := resolver.ListModelsForProvider("local"); err != ErrProviderUnsupported {
+		t.Fatalf("expected Cloud resolver to reject local plane with ErrProviderUnsupported, got %v", err)
+	}
+	if _, err := resolver.ResolveModelEntry("local", "qwen3-tts-local"); err != ErrModelNotFound {
+		t.Fatalf("expected Cloud resolver to exclude local models, got %v", err)
 	}
 }
 
@@ -475,7 +396,7 @@ func TestDashScopeQwenAudioVoiceWorkflowKeepsInputAndSynthesisCompatibility(t *t
 			t.Fatalf("design target: %+v %v", design, err)
 		}
 		entry, err := resolver.ResolveModelEntry("dashscope", model)
-		if err != nil || entry.VoiceRequestOptions == nil || !entry.VoiceRequestOptions.SupportsNativeStreamTTS {
+		if err != nil || entry.Profile == nil || !entry.Profile.SupportsNativeStreamTTS {
 			t.Fatalf("synthesis target: %+v %v", entry, err)
 		}
 	}
@@ -615,72 +536,6 @@ func TestResolveVoiceWorkflowStepFunClone(t *testing.T) {
 	}
 }
 
-func TestResolveVoiceWorkflowLocalQwenClone(t *testing.T) {
-	resolver, err := NewResolver(ResolverConfig{})
-	if err != nil {
-		t.Fatalf("NewResolver: %v", err)
-	}
-
-	resolved, err := resolver.ResolveVoiceWorkflow("local", "qwen3-tts-base-local", "reference_audio")
-	if err != nil {
-		t.Fatalf("ResolveVoiceWorkflow: %v", err)
-	}
-	if resolved.Provider != "local" {
-		t.Fatalf("provider mismatch: got=%s", resolved.Provider)
-	}
-	if resolved.WorkflowModelID != "qwen3-local-voice-clone" {
-		t.Fatalf("unexpected workflow model id: %s", resolved.WorkflowModelID)
-	}
-	if got := strings.TrimSpace(resolved.WorkflowFamily); got != "qwen3_tts" {
-		t.Fatalf("workflow family mismatch: got=%q", got)
-	}
-	if got := strings.TrimSpace(resolved.HandlePolicyID); got != "local_runtime_session_ephemeral_default" {
-		t.Fatalf("handle policy mismatch: got=%q", got)
-	}
-	if got := strings.TrimSpace(resolved.HandlePolicyPersistence); got != "session_ephemeral" {
-		t.Fatalf("handle persistence mismatch: got=%q", got)
-	}
-	if got := strings.TrimSpace(resolved.HandlePolicyDeleteSemantics); got != "runtime_authoritative_delete" {
-		t.Fatalf("delete semantics mismatch: got=%q", got)
-	}
-	if resolved.RuntimeReconciliationRequired {
-		t.Fatalf("local session-ephemeral workflow should not require runtime reconciliation")
-	}
-	if resolved.RequestOptions == nil {
-		t.Fatalf("expected workflow request options")
-	}
-	if got := strings.TrimSpace(resolved.RequestOptions.TextPromptMode); got != "optional" {
-		t.Fatalf("text prompt mode mismatch: got=%q", got)
-	}
-}
-
-func TestResolveVoiceWorkflowLocalQwenDesign(t *testing.T) {
-	resolver, err := NewResolver(ResolverConfig{})
-	if err != nil {
-		t.Fatalf("NewResolver: %v", err)
-	}
-
-	resolved, err := resolver.ResolveVoiceWorkflow("local", "speech/qwen3tts-design", "text_description")
-	if err != nil {
-		t.Fatalf("ResolveVoiceWorkflow: %v", err)
-	}
-	if resolved.Provider != "local" {
-		t.Fatalf("provider mismatch: got=%s", resolved.Provider)
-	}
-	if resolved.WorkflowModelID != "qwen3-local-voice-design" {
-		t.Fatalf("unexpected workflow model id: %s", resolved.WorkflowModelID)
-	}
-	if got := strings.TrimSpace(resolved.WorkflowFamily); got != "qwen3_tts" {
-		t.Fatalf("workflow family mismatch: got=%q", got)
-	}
-	if resolved.RequestOptions == nil {
-		t.Fatalf("expected workflow request options")
-	}
-	if got := strings.TrimSpace(resolved.RequestOptions.InstructionTextMode); got != "required" {
-		t.Fatalf("instruction text mode mismatch: got=%q", got)
-	}
-}
-
 func TestResolveVoiceWorkflowUnsupportedReturnsError(t *testing.T) {
 	resolver, err := NewResolver(ResolverConfig{})
 	if err != nil {
@@ -690,58 +545,6 @@ func TestResolveVoiceWorkflowUnsupportedReturnsError(t *testing.T) {
 	_, err = resolver.ResolveVoiceWorkflow("dashscope", "qwen3-tts-flash", "reference_audio")
 	if err == nil {
 		t.Fatalf("expected voice workflow unsupported error")
-	}
-	if err != ErrVoiceWorkflowUnsupported {
-		t.Fatalf("expected ErrVoiceWorkflowUnsupported, got=%v", err)
-	}
-}
-
-func TestResolveVoiceWorkflowLocalUnsupportedReturnsError(t *testing.T) {
-	resolver, err := NewResolver(ResolverConfig{})
-	if err != nil {
-		t.Fatalf("NewResolver: %v", err)
-	}
-
-	_, err = resolver.ResolveVoiceWorkflow("local", "kokoro-local", "reference_audio")
-	if err == nil {
-		t.Fatalf("expected local voice workflow unsupported error")
-	}
-	if err != ErrVoiceWorkflowUnsupported {
-		t.Fatalf("expected ErrVoiceWorkflowUnsupported, got=%v", err)
-	}
-}
-
-func TestResolveVoiceWorkflowLocalPlainSynthLaneUnsupported(t *testing.T) {
-	resolver, err := NewResolver(ResolverConfig{})
-	if err != nil {
-		t.Fatalf("NewResolver: %v", err)
-	}
-
-	_, err = resolver.ResolveVoiceWorkflow("local", "speech/qwen3tts", "reference_audio")
-	if err == nil {
-		t.Fatalf("expected plain synth qwen3 lane to be unsupported for voice clone")
-	}
-	if err != ErrVoiceWorkflowUnsupported {
-		t.Fatalf("expected ErrVoiceWorkflowUnsupported, got=%v", err)
-	}
-	_, err = resolver.ResolveVoiceWorkflow("local", "speech/qwen3tts", "text_description")
-	if err == nil {
-		t.Fatalf("expected plain synth qwen3 lane to be unsupported for voice design")
-	}
-	if err != ErrVoiceWorkflowUnsupported {
-		t.Fatalf("expected ErrVoiceWorkflowUnsupported, got=%v", err)
-	}
-}
-
-func TestResolveVoiceWorkflowLocalUnsupportedDesignReturnsError(t *testing.T) {
-	resolver, err := NewResolver(ResolverConfig{})
-	if err != nil {
-		t.Fatalf("NewResolver: %v", err)
-	}
-
-	_, err = resolver.ResolveVoiceWorkflow("local", "kokoro-local", "text_description")
-	if err == nil {
-		t.Fatalf("expected local voice design unsupported error")
 	}
 	if err != ErrVoiceWorkflowUnsupported {
 		t.Fatalf("expected ErrVoiceWorkflowUnsupported, got=%v", err)
@@ -762,7 +565,7 @@ func TestSupportsScenarioVoiceWorkflowUsesBindings(t *testing.T) {
 		t.Fatalf("expected voice cloning to be supported for dashscope/qwen-audio-3.0-tts-plus")
 	}
 
-	supported, err = resolver.SupportsFeatureForSubject("", "dashscope", "qwen-audio-3.0-tts-plus", "input.video")
+	supported, err = resolver.SupportsFeature("dashscope", "qwen-audio-3.0-tts-plus", "input.video")
 	if err != nil {
 		t.Fatalf("SupportsFeature input.video: %v", err)
 	}

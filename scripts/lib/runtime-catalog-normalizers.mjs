@@ -1,9 +1,11 @@
 import { promises as fs } from 'node:fs';
 
-const canonicalModelCapabilities = new Set([
+export const canonicalModelCapabilities = new Set([
   'text.generate',
   'text.embed',
   'image.generate',
+  'image.upscale',
+  'video.upscale',
   'vision.locate',
   'vision.hand_landmarks',
   'image.normal_map',
@@ -15,12 +17,80 @@ const canonicalModelCapabilities = new Set([
   'audio.separate',
   'text.annotate',
   'text.decide',
+  'text.rerank',
   'music.generate',
   'music.transcribe',
   'audio.voice.convert',
   'voice.create',
+  'realtime.interact',
 ]);
 
+export const RETIRED_TOP_LEVEL_FIELDS = new Set([
+  'inventory_mode',
+  'dynamic_inventory',
+  'selection_profiles',
+  'loadout_recipes',
+  'verified_recipes',
+  'presets',
+]);
+
+export const RETIRED_RUNTIME_FIELDS = new Set([
+  'inventory_mode',
+  'dynamic_inventory',
+  'capabilities',
+  'provider_extensions',
+]);
+
+export const RETIRED_MODEL_FIELDS = new Set([
+  'image_request_options',
+  'transcription',
+  'voice_request_options',
+  'video_generation',
+  'embedding',
+  'provider_extensions',
+  'selection_profiles',
+  'loadout_recipes',
+  'verified_recipes',
+]);
+
+export const RETIRED_LOCAL_SLOT_FIELDS = new Set([
+  'driver_id',
+  'driver_dialect',
+  'implementation_id',
+  'default_options',
+  'model_contract',
+  'custody',
+  'revision',
+  'supported_features',
+  'slot_metadata',
+]);
+
+const allowedCloudProfileKeys = new Set([
+  'supports_native_stream_tts',
+  'video_modes',
+  'video_resolutions',
+  'video_aspect_ratios',
+  'video_duration_secs',
+  'video_return_last_frame',
+]);
+
+const allowedVideoModes = new Set([
+  't2v',
+  'i2v_first_frame',
+  'i2v_first_last',
+  'i2v_reference',
+]);
+
+export function assertNoRetiredFields(raw, retiredSet, label) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return;
+  }
+  for (const key of Object.keys(raw)) {
+    if (retiredSet.has(key)) {
+      throw new Error(`${label} contains retired schema field: ${key}`);
+    }
+  }
+}
 
 export function normalizeProvider(value) {
   return String(value || '').trim().toLowerCase();
@@ -53,57 +123,6 @@ export function normalizeStringArray(value) {
     out.push(trimmed);
   }
   return out;
-}
-
-export function normalizeInventoryMode(value) {
-  const normalized = normalizeString(value).toLowerCase();
-  if (!normalized) {
-    return 'static_source';
-  }
-  if (normalized !== 'static_source' && normalized !== 'dynamic_endpoint') {
-    throw new Error(`runtime.inventory_mode must be static_source or dynamic_endpoint, got: ${value}`);
-  }
-  return normalized;
-}
-
-export function normalizeDynamicInventory(value, provider) {
-  if (!value || typeof value !== 'object') {
-    throw new Error(`${provider} runtime.dynamic_inventory is required for dynamic_endpoint providers`);
-  }
-  const discoveryTransport = normalizeString(value.discovery_transport);
-  if (discoveryTransport !== 'connector_list_models') {
-    throw new Error(`${provider} runtime.dynamic_inventory.discovery_transport must be connector_list_models`);
-  }
-  const cacheTTLSeconds = Number(value.cache_ttl_sec);
-  if (!Number.isInteger(cacheTTLSeconds) || cacheTTLSeconds <= 0) {
-    throw new Error(`${provider} runtime.dynamic_inventory.cache_ttl_sec must be a positive integer`);
-  }
-  const selectionMode = normalizeString(value.selection_mode);
-  if (selectionMode !== 'curated_filter' && selectionMode !== 'pass_through') {
-    throw new Error(`${provider} runtime.dynamic_inventory.selection_mode must be curated_filter or pass_through`);
-  }
-  const failurePolicy = normalizeString(value.failure_policy);
-  if (failurePolicy !== 'use_cache_then_fail_closed' && failurePolicy !== 'fail_closed') {
-    throw new Error(`${provider} runtime.dynamic_inventory.failure_policy must be use_cache_then_fail_closed or fail_closed`);
-  }
-  return {
-    discovery_transport: discoveryTransport,
-    cache_ttl_sec: cacheTTLSeconds,
-    selection_mode: selectionMode,
-    failure_policy: failurePolicy,
-    ...(normalizeStringArray(value.allowed_capabilities).length > 0
-      ? { allowed_capabilities: normalizeStringArray(value.allowed_capabilities) }
-      : {}),
-    ...(normalizeStringArray(value.deny_model_patterns).length > 0
-      ? { deny_model_patterns: normalizeStringArray(value.deny_model_patterns) }
-      : {}),
-    ...(normalizeStringArray(value.allow_model_patterns).length > 0
-      ? { allow_model_patterns: normalizeStringArray(value.allow_model_patterns) }
-      : {}),
-    ...(normalizeStringArray(value.preferred_model_patterns).length > 0
-      ? { preferred_model_patterns: normalizeStringArray(value.preferred_model_patterns) }
-      : {}),
-  };
 }
 
 export function normalizeYAML(value) {
@@ -199,8 +218,17 @@ function normalizeCatalogSource(entry, label, provider) {
   };
 }
 
-export function buildSourceIndex(sourceList, provider) {
-  if (!Array.isArray(sourceList) || sourceList.length === 0) {
+export function buildSourceIndex(sourceList, provider, { allowEmpty = true } = {}) {
+  if (sourceList === undefined || sourceList === null) {
+    if (!allowEmpty) {
+      throw new Error(`${provider} sources must include at least one entry`);
+    }
+    return new Map();
+  }
+  if (!Array.isArray(sourceList)) {
+    throw new Error(`${provider} sources must be an array`);
+  }
+  if (sourceList.length === 0 && !allowEmpty) {
     throw new Error(`${provider} sources must include at least one entry`);
   }
   const out = new Map();
@@ -218,10 +246,13 @@ export function buildSourceIndex(sourceList, provider) {
 }
 
 // @nimi-authority: rule.nimi.runtime.model-catalog.r005
-export function resolveSourceRef(sourceIDs, sourceIndex, label) {
+export function resolveOptionalSourceRef(sourceIDs, sourceIndex, label, { required = false } = {}) {
   const ids = normalizeStringArray(sourceIDs);
   if (ids.length === 0) {
-    throw new Error(`${label} requires explicit source_ids`);
+    if (required) {
+      throw new Error(`${label} requires explicit source_ids`);
+    }
+    return null;
   }
   for (const sourceID of ids) {
     if (!sourceIndex.has(sourceID)) {
@@ -281,9 +312,9 @@ export function resolveUpdatedAt(entryModelID, modelUpdatedAt) {
   return 'unknown';
 }
 
-export function resolveCapabilities(defaultCaps, overrideCaps) {
+export function resolveCapabilities(defaultCaps, overrideCaps, { allowEmpty = false } = {}) {
   const merged = normalizeStringArray([...(defaultCaps || []), ...(overrideCaps || [])]);
-  if (merged.length === 0) {
+  if (merged.length === 0 && !allowEmpty) {
     throw new Error('capabilities must not be empty');
   }
   for (const capability of merged) {
@@ -294,10 +325,17 @@ export function resolveCapabilities(defaultCaps, overrideCaps) {
   return merged;
 }
 
-export function resolvePricing(defaultPricing, overridePricing) {
+const allowedPricingUnits = new Set(['token', 'char', 'second', 'request']);
+
+export function resolveOptionalPricing(defaultPricing, overridePricing) {
+  const hasDefault = defaultPricing && typeof defaultPricing === 'object' && Object.keys(defaultPricing).length > 0;
+  const hasOverride = overridePricing && typeof overridePricing === 'object' && Object.keys(overridePricing).length > 0;
+  if (!hasDefault && !hasOverride) {
+    return null;
+  }
   const source = {
-    ...(defaultPricing && typeof defaultPricing === 'object' ? defaultPricing : {}),
-    ...(overridePricing && typeof overridePricing === 'object' ? overridePricing : {}),
+    ...(hasDefault ? defaultPricing : {}),
+    ...(hasOverride ? overridePricing : {}),
   };
   const unit = normalizeString(source.unit);
   const input = normalizeString(source.input);
@@ -305,8 +343,14 @@ export function resolvePricing(defaultPricing, overridePricing) {
   const currency = normalizeString(source.currency);
   const asOf = normalizeString(source.as_of);
   const notes = normalizeString(source.notes);
+  if (!unit && !input && !output && !currency && !asOf && !notes) {
+    return null;
+  }
   if (!unit || !input || !output || !currency || !asOf || !notes) {
     throw new Error('pricing must include unit/input/output/currency/as_of/notes');
+  }
+  if (!allowedPricingUnits.has(unit)) {
+    throw new Error(`pricing.unit must be token|char|second|request, got: ${unit}`);
   }
   return {
     unit,
@@ -364,371 +408,255 @@ export function modelRequiresVoiceSupport(capabilities, discoveryMode, voiceSetR
   return capabilityRequiresVoice || normalizeString(discoveryMode) !== '' || normalizeString(voiceSetRef) !== '';
 }
 
-export function normalizeRoleList(value) {
-  return normalizeStringArray(value).map((item) => item.toLowerCase());
+export function normalizeEmbeddingDimension(rawValue, provider, modelID) {
+  if (rawValue === undefined || rawValue === null) {
+    return 0;
+  }
+  if (typeof rawValue !== 'number' || !Number.isSafeInteger(rawValue) || rawValue <= 0) {
+    throw new Error(`${provider} model ${modelID} embedding_dimension must be a positive integer`);
+  }
+  return rawValue;
 }
 
-export function normalizeInputRoles(value) {
-  if (!value || typeof value !== 'object') {
-    return {};
+export function normalizeWireDialectOverrides(raw, provider, modelID, normalizedCapabilities) {
+  if (raw === undefined || raw === null) {
+    return null;
   }
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(`${provider} model ${modelID} wire_dialect_overrides must be a mapping`);
+  }
+  const capSet = new Set(normalizedCapabilities);
   const out = {};
-  for (const [mode, roles] of Object.entries(value)) {
-    const normalizedMode = normalizeString(mode);
-    if (!normalizedMode) {
-      continue;
+  for (const [rawCap, rawDialect] of Object.entries(raw)) {
+    const cap = normalizeString(rawCap).toLowerCase();
+    const dialect = normalizeString(rawDialect);
+    if (!cap || !canonicalModelCapabilities.has(cap)) {
+      throw new Error(`${provider} model ${modelID} wire_dialect_overrides has non-canonical capability: ${rawCap}`);
     }
-    out[normalizedMode] = normalizeRoleList(roles);
-  }
-  return out;
-}
-
-export function normalizeVideoGeneration(raw) {
-  if (!raw || typeof raw !== 'object') {
-    return null;
-  }
-  const seenModes = new Set();
-  for (const sourceMode of Array.isArray(raw.modes) ? raw.modes : []) {
-    const canonicalMode = normalizeString(sourceMode).toLowerCase();
-    if (!canonicalMode) continue;
-    if (seenModes.has(canonicalMode)) {
-      throw new Error(`video_generation.modes contains duplicate normalized mode: ${canonicalMode}`);
+    if (!capSet.has(cap)) {
+      throw new Error(`${provider} model ${modelID} wire_dialect_overrides capability ${cap} is not declared on model`);
     }
-    seenModes.add(canonicalMode);
-  }
-  const modes = normalizeStringArray(raw.modes).map((mode) => mode.toLowerCase());
-  if (modes.length === 0) {
-    throw new Error('video_generation.modes must not be empty');
-  }
-  const allowedModes = new Set(['t2v', 'i2v_first_frame', 'i2v_first_last', 'i2v_reference']);
-  for (const mode of modes) {
-    if (!allowedModes.has(mode)) {
-      throw new Error(`video_generation.modes contains unsupported mode: ${mode}`);
+    if (!dialect) {
+      throw new Error(`${provider} model ${modelID} wire_dialect_overrides[${cap}] must be non-empty`);
     }
-  }
-
-  const inputRoles = normalizeInputRoles(raw.input_roles);
-  if (Object.keys(inputRoles).length === 0) {
-    throw new Error('video_generation.input_roles must not be empty');
-  }
-  let referenceAnchorRoles;
-  if (raw.reference_anchor_roles !== undefined) {
-    if (!Array.isArray(raw.reference_anchor_roles) || raw.reference_anchor_roles.length === 0 || !modes.includes('i2v_reference')) throw new Error('video_generation.reference_anchor_roles requires reference mode and a nonempty role set');
-    referenceAnchorRoles = raw.reference_anchor_roles.map(normalizeString);
-    if (new Set(referenceAnchorRoles).size !== referenceAnchorRoles.length || referenceAnchorRoles.some(role => !['reference_image', 'reference_video', 'reference_audio'].includes(role) || !inputRoles.i2v_reference?.includes(role))) throw new Error('video_generation.reference_anchor_roles must be unique declared reference roles');
-  }
-  const limits = raw.limits && typeof raw.limits === 'object' ? raw.limits : {};
-  if (Object.keys(limits).length === 0) {
-    throw new Error('video_generation.limits must not be empty');
-  }
-  const options = raw.options && typeof raw.options === 'object' ? raw.options : {};
-  if (Object.keys(options).length === 0) {
-    throw new Error('video_generation.options must not be empty');
-  }
-  const outputs = raw.outputs && typeof raw.outputs === 'object' ? raw.outputs : {};
-  if (Object.keys(outputs).length === 0) {
-    throw new Error('video_generation.outputs must not be empty');
-  }
-
-  return {
-    modes,
-    input_roles: inputRoles,
-    ...(referenceAnchorRoles ? { reference_anchor_roles: referenceAnchorRoles } : {}),
-    limits,
-    options,
-    outputs,
-  };
-}
-
-export function normalizeNumber(value) {
-  const numeric = Number(value);
-  return Number.isFinite(numeric) ? numeric : null;
-}
-
-export function normalizeNumericRange(raw, provider, modelID, field) {
-  if (!raw || typeof raw !== 'object') {
-    return null;
-  }
-  const min = normalizeNumber(raw.min);
-  const max = normalizeNumber(raw.max);
-  if (min === null || max === null) {
-    throw new Error(`${provider} model ${modelID} ${field} must include numeric min/max`);
-  }
-  if (max < min) {
-    throw new Error(`${provider} model ${modelID} ${field} max must be >= min`);
-  }
-  return { min, max };
-}
-
-export function normalizeProviderExtensions(raw, provider, modelID, field) {
-  if (!raw || typeof raw !== 'object') {
-    return null;
-  }
-  const namespace = normalizeString(raw.namespace);
-  const schemaVersion = normalizeString(raw.schema_version);
-  if (!namespace || !schemaVersion) {
-    throw new Error(`${provider} model ${modelID} ${field}.provider_extensions must include namespace and schema_version`);
-  }
-  return {
-    namespace,
-    schema_version: schemaVersion,
-  };
-}
-
-export function normalizeVoiceRenderHints(raw, provider, modelID) {
-  if (!raw || typeof raw !== 'object') {
-    return null;
-  }
-  const out = {};
-  const stability = normalizeNumericRange(raw.stability, provider, modelID, 'voice.request_options.voice_render_hints.stability');
-  const similarityBoost = normalizeNumericRange(raw.similarity_boost, provider, modelID, 'voice.request_options.voice_render_hints.similarity_boost');
-  const style = normalizeNumericRange(raw.style, provider, modelID, 'voice.request_options.voice_render_hints.style');
-  const speed = normalizeNumericRange(raw.speed, provider, modelID, 'voice.request_options.voice_render_hints.speed');
-  if (stability) {
-    out.stability = stability;
-  }
-  if (similarityBoost) {
-    out.similarity_boost = similarityBoost;
-  }
-  if (style) {
-    out.style = style;
-  }
-  if (speed) {
-    out.speed = speed;
-  }
-  if (Boolean(raw.use_speaker_boost)) {
-    out.use_speaker_boost = true;
+    out[cap] = dialect;
   }
   return Object.keys(out).length > 0 ? out : null;
 }
 
-export function normalizeVoiceRequestOptions(raw, provider, modelID) {
-  if (!raw || typeof raw !== 'object') {
+export function normalizeSilentIgnoreFields(raw) {
+  const items = normalizeStringArray(raw);
+  return items.length > 0 ? items : null;
+}
+
+export function normalizeCloudModelProfile(raw, provider, modelID, normalizedCapabilities, features) {
+  if (raw === undefined || raw === null) {
     return null;
   }
-  const timingModes = normalizeStringArray(raw.timing_modes).map((value) => value.toLowerCase());
-  const audioFormats = normalizeStringArray(raw.audio_formats).map((value) => value.toLowerCase());
-  const allowedTimingModes = new Set(['none', 'word', 'char']);
-  if (timingModes.length === 0) {
-    throw new Error(`${provider} model ${modelID} voice.request_options.timing_modes must not be empty`);
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error(`${provider} model ${modelID} profile must be a mapping`);
   }
-  if (audioFormats.length === 0) {
-    throw new Error(`${provider} model ${modelID} voice.request_options.audio_formats must not be empty`);
-  }
-  for (const mode of timingModes) {
-    if (!allowedTimingModes.has(mode)) {
-      throw new Error(`${provider} model ${modelID} voice.request_options.timing_modes contains unsupported value: ${mode}`);
+  for (const key of Object.keys(raw)) {
+    if (!allowedCloudProfileKeys.has(key)) {
+      throw new Error(`${provider} model ${modelID} profile contains unsupported key: ${key}`);
     }
   }
+  const hasTTS = normalizedCapabilities.includes('audio.synthesize');
+  const hasVideo = normalizedCapabilities.includes('video.generate');
+  const out = {};
+
+  if (raw.supports_native_stream_tts !== undefined) {
+    if (typeof raw.supports_native_stream_tts !== 'boolean') {
+      throw new Error(`${provider} model ${modelID} profile.supports_native_stream_tts must be boolean`);
+    }
+    if (raw.supports_native_stream_tts && !hasTTS) {
+      throw new Error(`${provider} model ${modelID} profile.supports_native_stream_tts requires audio.synthesize`);
+    }
+    if (raw.supports_native_stream_tts) {
+      out.supports_native_stream_tts = true;
+    }
+  }
+
+  if (raw.video_modes !== undefined) {
+    if (!hasVideo) {
+      throw new Error(`${provider} model ${modelID} profile.video_modes requires video.generate`);
+    }
+    if (!Array.isArray(raw.video_modes)) {
+      throw new Error(`${provider} model ${modelID} profile.video_modes must be an array`);
+    }
+    const seenModes = new Set();
+    const modes = [];
+    for (const rawMode of raw.video_modes) {
+      const mode = normalizeString(rawMode).toLowerCase();
+      if (!mode) {
+        continue;
+      }
+      if (seenModes.has(mode)) {
+        throw new Error(`profile.video_modes contains duplicate normalized mode: ${mode}`);
+      }
+      if (!allowedVideoModes.has(mode)) {
+        throw new Error(`${provider} model ${modelID} profile.video_modes contains unsupported mode: ${mode}`);
+      }
+      seenModes.add(mode);
+      modes.push(mode);
+    }
+    if (modes.length === 0) {
+      throw new Error(`${provider} model ${modelID} profile.video_modes must not be empty`);
+    }
+    if (modes.some((mode) => mode !== 't2v') && !features.includes('input.image')) {
+      throw new Error(`${provider} model ${modelID} declares image-conditioned video modes without feature input.image`);
+    }
+    out.video_modes = modes;
+  }
+
+  if (raw.video_resolutions !== undefined) {
+    if (!hasVideo) {
+      throw new Error(`${provider} model ${modelID} profile.video_resolutions requires video.generate`);
+    }
+    const resolutions = normalizeStringArray(raw.video_resolutions);
+    if (resolutions.length > 0) {
+      out.video_resolutions = resolutions;
+    }
+  }
+
+  if (raw.video_aspect_ratios !== undefined) {
+    if (!hasVideo) {
+      throw new Error(`${provider} model ${modelID} profile.video_aspect_ratios requires video.generate`);
+    }
+    const aspectRatios = normalizeStringArray(raw.video_aspect_ratios);
+    if (aspectRatios.length > 0) {
+      out.video_aspect_ratios = aspectRatios;
+    }
+  }
+
+  if (raw.video_duration_secs !== undefined) {
+    if (!hasVideo) {
+      throw new Error(`${provider} model ${modelID} profile.video_duration_secs requires video.generate`);
+    }
+    if (!Array.isArray(raw.video_duration_secs)) {
+      throw new Error(`${provider} model ${modelID} profile.video_duration_secs must be an array`);
+    }
+    const seenDurations = new Set();
+    const durations = [];
+    for (const rawDuration of raw.video_duration_secs) {
+      const n = Number(rawDuration);
+      if (!Number.isSafeInteger(n) || n <= 0) {
+        throw new Error(`${provider} model ${modelID} profile.video_duration_secs entries must be positive integers`);
+      }
+      if (!seenDurations.has(n)) {
+        seenDurations.add(n);
+        durations.push(n);
+      }
+    }
+    if (durations.length > 0) {
+      out.video_duration_secs = durations;
+    }
+  }
+
+  if (raw.video_return_last_frame !== undefined) {
+    if (typeof raw.video_return_last_frame !== 'boolean') {
+      throw new Error(`${provider} model ${modelID} profile.video_return_last_frame must be boolean`);
+    }
+    if (raw.video_return_last_frame && !hasVideo) {
+      throw new Error(`${provider} model ${modelID} profile.video_return_last_frame requires video.generate`);
+    }
+    if (raw.video_return_last_frame) {
+      out.video_return_last_frame = true;
+    }
+  }
+
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+export function normalizeCloudRuntime(rawRuntime, provider) {
+  if (!rawRuntime || typeof rawRuntime !== 'object' || Array.isArray(rawRuntime)) {
+    throw new Error(`${provider} missing runtime block`);
+  }
+  assertNoRetiredFields(rawRuntime, RETIRED_RUNTIME_FIELDS, `${provider} runtime`);
+
+  const runtimePlane = normalizeString(rawRuntime.runtime_plane).toLowerCase();
+  if (runtimePlane !== 'remote') {
+    throw new Error(`${provider} Cloud runtime.runtime_plane must be remote, got: ${runtimePlane}`);
+  }
+  const managedConnectorSupported = Boolean(rawRuntime.managed_connector_supported);
+  if (!managedConnectorSupported) {
+    throw new Error(`${provider} remote runtime must set managed_connector_supported=true`);
+  }
+  const inlineSupported = Boolean(rawRuntime.inline_supported);
+  const defaultEndpoint = normalizeString(rawRuntime.default_endpoint);
+  const requiresExplicitEndpoint = Boolean(rawRuntime.requires_explicit_endpoint);
+  if (defaultEndpoint && requiresExplicitEndpoint) {
+    throw new Error(`${provider} must not set both default_endpoint and requires_explicit_endpoint=true`);
+  }
+
   const out = {
-    timing_modes: timingModes,
-    audio_formats: audioFormats,
+    runtime_plane: 'remote',
+    managed_connector_supported: managedConnectorSupported,
+    inline_supported: inlineSupported,
+    default_endpoint: defaultEndpoint,
+    requires_explicit_endpoint: requiresExplicitEndpoint,
   };
-  if (Boolean(raw.supports_language)) {
-    out.supports_language = true;
+
+  if (rawRuntime.auth && typeof rawRuntime.auth === 'object' && !Array.isArray(rawRuntime.auth)) {
+    out.auth = {
+      api_key_supported: Boolean(rawRuntime.auth.api_key_supported),
+      oauth_profiles: normalizeStringArray(rawRuntime.auth.oauth_profiles),
+    };
   }
-  if (Boolean(raw.supports_emotion)) {
-    out.supports_emotion = true;
+
+  if (rawRuntime.connector_features && typeof rawRuntime.connector_features === 'object' && !Array.isArray(rawRuntime.connector_features)) {
+    out.connector_features = {
+      oss_media_storage: Boolean(rawRuntime.connector_features.oss_media_storage),
+      svg_author: Boolean(rawRuntime.connector_features.svg_author),
+      azure_deployments: Boolean(rawRuntime.connector_features.azure_deployments),
+      bedrock_invocations: Boolean(rawRuntime.connector_features.bedrock_invocations),
+    };
   }
-  if (Boolean(raw.supports_native_stream_tts)) {
-    out.supports_native_stream_tts = true;
+
+  if (rawRuntime.discovery && typeof rawRuntime.discovery === 'object' && !Array.isArray(rawRuntime.discovery)) {
+    const transport = normalizeString(rawRuntime.discovery.transport);
+    const discoveryPath = normalizeString(rawRuntime.discovery.path);
+    const cacheTTL = rawRuntime.discovery.cache_ttl_sec === undefined
+      ? 0
+      : Number(rawRuntime.discovery.cache_ttl_sec);
+    if (!Number.isSafeInteger(cacheTTL) || cacheTTL < 0) {
+      throw new Error(`${provider} runtime.discovery.cache_ttl_sec must be a non-negative integer`);
+    }
+    out.discovery = {
+      transport,
+      path: discoveryPath,
+      cache_ttl_sec: cacheTTL,
+    };
   }
-  const hints = normalizeVoiceRenderHints(raw.voice_render_hints, provider, modelID);
-  if (hints) {
-    out.voice_render_hints = hints;
+
+  if (rawRuntime.dialects && typeof rawRuntime.dialects === 'object' && !Array.isArray(rawRuntime.dialects)) {
+    const dialects = {};
+    for (const [rawCap, spec] of Object.entries(rawRuntime.dialects)) {
+      const cap = normalizeString(rawCap).toLowerCase();
+      if (!canonicalModelCapabilities.has(cap)) {
+        throw new Error(`${provider} runtime.dialects has non-canonical capability: ${rawCap}`);
+      }
+      const defaultDialect = normalizeString(spec?.default);
+      const selectable = normalizeStringArray(spec?.selectable);
+      if (!defaultDialect) {
+        throw new Error(`${provider} runtime.dialects.${cap} missing default`);
+      }
+      if (selectable.length === 0 || !selectable.includes(defaultDialect)) {
+        throw new Error(`${provider} runtime.dialects.${cap}.selectable must include default ${defaultDialect}`);
+      }
+      dialects[cap] = {
+        default: defaultDialect,
+        selectable,
+      };
+    }
+    out.dialects = dialects;
   }
-  const providerExtensions = normalizeProviderExtensions(raw.provider_extensions, provider, modelID, 'voice.request_options');
-  if (providerExtensions) {
-    out.provider_extensions = providerExtensions;
+
+  if (rawRuntime.dialect_quirks && typeof rawRuntime.dialect_quirks === 'object' && !Array.isArray(rawRuntime.dialect_quirks)) {
+    out.dialect_quirks = structuredClone(rawRuntime.dialect_quirks);
   }
+
   return out;
-}
-
-export function normalizeTranscriptionOptions(raw, provider, modelID) {
-  if (!raw || typeof raw !== 'object') {
-    return null;
-  }
-  const tiers = normalizeStringArray(raw.tiers).map((value) => value.toLowerCase());
-  const responseFormats = normalizeStringArray(raw.response_formats).map((value) => value.toLowerCase());
-  const allowedTiers = new Set(['core_transcript', 'timed_transcript', 'speaker_aware_transcript']);
-  if (tiers.length === 0) {
-    throw new Error(`${provider} model ${modelID} transcription.tiers must not be empty`);
-  }
-  if (responseFormats.length === 0) {
-    throw new Error(`${provider} model ${modelID} transcription.response_formats must not be empty`);
-  }
-  for (const tier of tiers) {
-    if (!allowedTiers.has(tier)) {
-      throw new Error(`${provider} model ${modelID} transcription.tiers contains unsupported value: ${tier}`);
-    }
-  }
-  const maxSpeakerCountRaw = raw.max_speaker_count;
-  let maxSpeakerCount = null;
-  if (typeof maxSpeakerCountRaw !== 'undefined' && maxSpeakerCountRaw !== null && String(maxSpeakerCountRaw).trim() !== '') {
-    const numeric = Number(maxSpeakerCountRaw);
-    if (!Number.isInteger(numeric) || numeric < 0) {
-      throw new Error(`${provider} model ${modelID} transcription.max_speaker_count must be a non-negative integer`);
-    }
-    maxSpeakerCount = numeric;
-  }
-  const out = {
-    tiers,
-    response_formats: responseFormats,
-  };
-  if (Boolean(raw.supports_language)) {
-    out.supports_language = true;
-  }
-  if (Boolean(raw.supports_prompt)) {
-    out.supports_prompt = true;
-  }
-  if (Boolean(raw.supports_timestamps)) {
-    out.supports_timestamps = true;
-  }
-  if (Boolean(raw.supports_diarization)) {
-    out.supports_diarization = true;
-  }
-  if (maxSpeakerCount !== null) {
-    if (!out.supports_diarization) {
-      throw new Error(`${provider} model ${modelID} transcription.max_speaker_count requires supports_diarization=true`);
-    }
-    out.max_speaker_count = maxSpeakerCount;
-  }
-  const providerExtensions = normalizeProviderExtensions(raw.provider_extensions, provider, modelID, 'transcription');
-  if (providerExtensions) {
-    out.provider_extensions = providerExtensions;
-  }
-  return out;
-}
-
-export function normalizeImageRequestOptions(raw, provider, modelID) {
-  if (!raw || typeof raw !== 'object') {
-    return null;
-  }
-  const responseFormats = normalizeStringArray(raw.response_formats).map((value) => value.toLowerCase());
-  const allowedResponseFormats = new Set(['b64_json', 'url']);
-  if (responseFormats.length === 0) {
-    throw new Error(`${provider} model ${modelID} image_request_options.response_formats must not be empty`);
-  }
-  for (const format of responseFormats) {
-    if (!allowedResponseFormats.has(format)) {
-      throw new Error(`${provider} model ${modelID} image_request_options.response_formats contains unsupported value: ${format}`);
-    }
-  }
-  const maxImagesPerRequest = Number(raw.max_images_per_request);
-  if (!Number.isInteger(maxImagesPerRequest) || maxImagesPerRequest <= 0 || maxImagesPerRequest > 16) {
-    throw new Error(`${provider} model ${modelID} image_request_options.max_images_per_request must be an integer in 1..16`);
-  }
-  const out = {
-    response_formats: responseFormats,
-    max_images_per_request: maxImagesPerRequest,
-    supports_negative_prompt: Boolean(raw.supports_negative_prompt),
-    supports_reference_images: Boolean(raw.supports_reference_images),
-    supports_mask: Boolean(raw.supports_mask),
-    supports_seed: Boolean(raw.supports_seed),
-    supports_size: Boolean(raw.supports_size),
-    supports_aspect_ratio: Boolean(raw.supports_aspect_ratio),
-    supports_quality: Boolean(raw.supports_quality),
-    supports_style: Boolean(raw.supports_style),
-  };
-  if (raw.complexity_levels !== undefined) {
-    const levels = normalizeStringArray(raw.complexity_levels);
-    if (levels.length === 0 || levels.some(value => !['low', 'medium', 'high'].includes(value))) throw new Error(`${provider} ${modelID} image complexity levels invalid`);
-    out.complexity_levels = levels;
-  }
-  if (raw.output_formats !== undefined) {
-    const formats = normalizeStringArray(raw.output_formats);
-    if (formats.length === 0 || formats.some(value => !['png', 'jpeg', 'webp', 'gif', 'svg'].includes(value))) throw new Error(`${provider} ${modelID} image output formats invalid`);
-    out.output_formats = formats;
-  }
-  if (raw.supports_markup !== undefined) {
-    if (typeof raw.supports_markup !== 'boolean' || raw.supports_markup && !out.supports_reference_images) throw new Error(`${provider} ${modelID} image markup requires source support`);
-    out.supports_markup = raw.supports_markup;
-  }
-  if (raw.max_animation_frames !== undefined) {
-    if (!Number.isInteger(raw.max_animation_frames) || raw.max_animation_frames < 2 || raw.max_animation_frames > 64 || !out.output_formats?.includes('gif')) throw new Error(`${provider} ${modelID} image animation limit invalid`);
-    out.max_animation_frames = raw.max_animation_frames;
-  }
-  const providerExtensions = normalizeProviderExtensions(raw.provider_extensions, provider, modelID, 'image_request_options');
-  if (providerExtensions) {
-    out.provider_extensions = providerExtensions;
-  }
-  return out;
-}
-
-// normalizeEmbeddingCapability projects the K-MCAT-002 capability-conditional
-// `embedding` block for `text.embed` models. It is the catalog authority for the
-// model output dimension consumed by the runtime memory embedding profile
-// resolver (K-MEM-004, K-AIEXEC-006). `dimension` MUST be a positive integer;
-// missing or invalid material fails closed at generation time so the snapshot
-// never carries an unusable embedding row.
-export function normalizeEmbeddingCapability(raw, provider, modelID) {
-  if (!raw || typeof raw !== 'object') {
-    return null;
-  }
-  const dimensionRaw = raw.dimension;
-  const dimension = Number(dimensionRaw);
-  if (!Number.isInteger(dimension) || dimension <= 0) {
-    throw new Error(`${provider} model ${modelID} embedding.dimension must be a positive integer`);
-  }
-  return { dimension };
-}
-
-export function normalizeSelectionProfiles(rawProfiles, provider, modelIndex) {
-  if (!Array.isArray(rawProfiles)) {
-    return [];
-  }
-  const out = [];
-  const seen = new Set();
-  for (const raw of rawProfiles) {
-    if (!raw || typeof raw !== 'object') {
-      throw new Error(`${provider} selection_profiles entries must be objects`);
-    }
-    const profileID = normalizeString(raw.profile_id);
-    const capability = normalizeString(raw.capability).toLowerCase();
-    const modelID = normalizeString(raw.model_id);
-    const reviewedAt = normalizeString(raw.reviewed_at);
-    const rationale = normalizeString(raw.rationale);
-    const freshnessSLADays = Number(raw.freshness_sla_days);
-    if (!profileID || !capability || !modelID || !reviewedAt) {
-      throw new Error(`${provider} selection profile must include profile_id/capability/model_id/reviewed_at`);
-    }
-    if (!Number.isInteger(freshnessSLADays) || freshnessSLADays <= 0) {
-      throw new Error(`${provider} selection profile ${profileID} freshness_sla_days must be a positive integer`);
-    }
-    if (!canonicalModelCapabilities.has(capability)) {
-      throw new Error(`${provider} selection profile ${profileID} uses non-canonical capability token: ${capability}`);
-    }
-    const dedupeKey = profileID.toLowerCase();
-    if (seen.has(dedupeKey)) {
-      throw new Error(`${provider} duplicate selection profile id: ${profileID}`);
-    }
-    seen.add(dedupeKey);
-    const model = modelIndex.get(modelID.toLowerCase());
-    if (!model) {
-      throw new Error(`${provider} selection profile ${profileID} references unknown model ${modelID}`);
-    }
-    const modelCapabilities = normalizeStringArray(model.capabilities).map((value) => value.toLowerCase());
-    if (!modelCapabilities.includes(capability)) {
-      throw new Error(`${provider} selection profile ${profileID} references model ${modelID} without capability ${capability}`);
-    }
-    out.push({
-      provider,
-      profile_id: profileID,
-      capability,
-      model_id: modelID,
-      reviewed_at: reviewedAt,
-      freshness_sla_days: freshnessSLADays,
-      ...(rationale ? { rationale } : {}),
-    });
-  }
-  return out;
-}
-
-export function selectionProfileModelID(selectionProfiles, profileID) {
-  const match = Array.isArray(selectionProfiles)
-    ? selectionProfiles.find((entry) => normalizeString(entry?.profile_id).toLowerCase() === String(profileID || '').trim().toLowerCase())
-    : null;
-  return normalizeString(match?.model_id);
 }
 
 const localInstallKinds = new Set(['binary', 'weights', 'verified-hf-multi-file', 'verified-release-archive', 'verified-github-commit-files']);
@@ -747,8 +675,6 @@ function normalizeInt(value, label) {
   return parsed;
 }
 
-// normalizeLocalHostRequirement projects a K-MCAT-032 variant host_requirement
-// block. min_vram_bytes is required only when accelerator != cpu.
 function normalizeLocalHostRequirement(raw, label, { capacityOptional = false } = {}) {
   if (!raw || typeof raw !== 'object') {
     throw new Error(`${label} requires a host_requirement block`);
@@ -779,11 +705,6 @@ function normalizeLocalHostRequirement(raw, label, { capacityOptional = false } 
   return out;
 }
 
-// normalizeLocalVariant projects one K-MCAT-032 variant. Every file MUST carry
-// a sha256 hash; missing integrity material fails closed. The variant entry is
-// the per-variant engine entry artifact; when omitted it defaults to
-// install.entry (multi-file bundles share one canonical entry name, while
-// per-quant GGUF variants each carry a distinct entry file).
 function normalizeLocalVariant(raw, modelID, installEntry, options = {}) {
   const variantID = normalizeString(raw?.variant_id);
   if (!variantID) {
@@ -877,9 +798,6 @@ function canonicalLocalArchivePath(value) {
   return value.split('/').every((segment) => segment && segment !== '.' && segment !== '..' && segment.trim() === segment);
 }
 
-// normalizeLocalReleaseArchive projects the pinned official release archive of
-// one verified-release-archive offer. Declared files stay the installed data
-// files below root; the archive integrity is separate transfer integrity.
 function normalizeLocalReleaseArchive(raw, files, label) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error(`${label} archive must be a mapping`);
@@ -904,9 +822,9 @@ function normalizeLocalReleaseArchive(raw, files, label) {
   if (!(format === 'tar.gz' && root === '.') && !canonicalLocalArchivePath(root)) {
     throw new Error(`${label} archive.root must be a canonical relative path, got: ${raw.root}`);
   }
-  for (const file of files) {
-    if (!canonicalLocalArchivePath(file)) {
-      throw new Error(`${label} archive file path ${file} is not canonical`);
+  for (const item of files) {
+    if (!canonicalLocalArchivePath(item)) {
+      throw new Error(`${label} archive file path ${item} is not canonical`);
     }
   }
   return { file, format, sha256, size_bytes: sizeBytes, root };
@@ -914,9 +832,6 @@ function normalizeLocalReleaseArchive(raw, files, label) {
 
 const localPassiveModelTypes = new Set(['vae', 'clip', 'lora', 'controlnet', 'auxiliary']);
 
-// normalizeLocalInstall projects a K-MCAT-032 install block. Runnable model
-// rows carry a preferred engine compatibility fact; passive independent
-// ModelAsset offer rows do not own execution-engine selection.
 function normalizeLocalInstall(install, label, { passive = false, privateHost = false } = {}) {
   if (!install || typeof install !== 'object') {
     throw new Error(`${label} requires an install block`);
@@ -939,7 +854,9 @@ function normalizeLocalInstall(install, label, { passive = false, privateHost = 
   if (!localInstallKinds.has(installKind)) {
     throw new Error(`${label} install.install_kind must be binary|weights|verified-hf-multi-file|verified-release-archive|verified-github-commit-files, got: ${installKind}`);
   }
-  if (installKind === "verified-github-commit-files" && (!/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+$/u.test(repo) || repo.includes("..") || !/^[0-9a-f]{40}$/u.test(revision))) { throw new Error(`${label} GitHub commit files require a canonical owner/repository and full commit`); }
+  if (installKind === 'verified-github-commit-files' && (!/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+$/u.test(repo) || repo.includes('..') || !/^[0-9a-f]{40}$/u.test(revision))) {
+    throw new Error(`${label} GitHub commit files require a canonical owner/repository and full commit`);
+  }
   const entry = normalizeString(install.entry);
   if (!entry) {
     throw new Error(`${label} install.entry is required`);
@@ -978,8 +895,6 @@ function normalizeLocalInstall(install, label, { passive = false, privateHost = 
   return out;
 }
 
-// normalizeLocalVariantList projects a K-MCAT-032 variants array (shared by the
-// main model row and by companion blocks), enforcing unique variant_id.
 function normalizeLocalVariantList(rawVariants, modelID, installEntry, options = {}) {
   const variants = [];
   const seenVariantIDs = new Set();
@@ -995,9 +910,6 @@ function normalizeLocalVariantList(rawVariants, modelID, installEntry, options =
   return variants;
 }
 
-// normalizeLocalPlaneRow projects one independent local ModelAsset offer.
-// Runnable rows require fitness; passive rows are identified by their closed
-// model_type and carry no capability or execution-engine authority.
 export function normalizeLocalPlaneRow(model, modelID) {
   const hasInstall = model?.install && typeof model.install === 'object';
   const hasVariants = Array.isArray(model?.variants) && model.variants.length > 0;
@@ -1019,7 +931,8 @@ export function normalizeLocalPlaneRow(model, modelID) {
     throw new Error(`local passive ModelAsset offer ${modelID} must not declare capabilities`);
   }
   const privateHost = normalizeString(model?.model_type).toLowerCase() === 'vision';
-  const fitnessOptional = ['tts', 'stt', 'vision'].includes(normalizeString(model?.model_type).toLowerCase()) || normalizeStringArray(model?.capabilities).some(capability => ['music.transcribe', 'audio.separate'].includes(capability));
+  const fitnessOptional = ['tts', 'stt', 'vision'].includes(normalizeString(model?.model_type).toLowerCase())
+    || normalizeStringArray(model?.capabilities).some((capability) => ['music.transcribe', 'audio.separate'].includes(capability));
   if (!passive && !fitnessOptional && !hasFitness) {
     throw new Error(`local runnable model ${modelID} requires fitness`);
   }
@@ -1030,8 +943,6 @@ export function normalizeLocalPlaneRow(model, modelID) {
   if (passive && (install.artifact_roles.length !== 1 || !/^[a-z0-9]+(?:_[a-z0-9]+)*$/u.test(install.artifact_roles[0]))) {
     throw new Error(`local passive ModelAsset offer ${modelID} requires exactly one canonical artifact role`);
   }
-  // Image memory depends on the complete independently selected model set.
-  // R031 forbids turning an unmeasured estimate into catalog fit evidence.
   const capacityOptional = passive || fitnessOptional || normalizeString(model?.model_type).toLowerCase() === 'image';
   const variants = normalizeLocalVariantList(model.variants, modelID, install.entry, { capacityOptional, installKind: install.install_kind });
   const out = { install, variants };
@@ -1045,9 +956,6 @@ export function normalizeLocalPlaneRow(model, modelID) {
       throw new Error(`local model ${modelID} fitness.context_length is required`);
     }
     out.fitness = { param_count: paramCount, context_length: contextLength };
-    // Context evidence comes from the model's GGUF metadata as one pair:
-    // the authored capacity and the per-token KV bytes above the reference
-    // context_length at which host requirements are authored.
     const authoredContextLength = normalizeInt(model.fitness.authored_context_length, `local model ${modelID} fitness.authored_context_length`);
     const kvCacheBytesPerToken = normalizeInt(model.fitness.kv_cache_bytes_per_token, `local model ${modelID} fitness.kv_cache_bytes_per_token`);
     if ((authoredContextLength === undefined) !== (kvCacheBytesPerToken === undefined)) {
@@ -1065,86 +973,4 @@ export function normalizeLocalPlaneRow(model, modelID) {
     }
   }
   return out;
-}
-
-// normalizePresets projects the K-MCAT-033 curated presets section. install
-// level keys are fixed to minimal and recommended. Each slot.model_ref must
-// resolve to a local-plane row whose capabilities include slot.capability.
-export function normalizePresets(rawPresets, localPlaneByModelID, modelCapabilitiesByID) {
-  if (rawPresets === undefined || rawPresets === null) {
-    return undefined;
-  }
-  if (typeof rawPresets !== 'object' || Array.isArray(rawPresets)) {
-    throw new Error('presets must be a mapping of install-level keys');
-  }
-  const allowedLevels = ['minimal', 'recommended'];
-  for (const level of Object.keys(rawPresets)) {
-    if (!allowedLevels.includes(level)) {
-      throw new Error(`presets install level must be minimal or recommended, got: ${level}`);
-    }
-  }
-  const out = {};
-  for (const level of allowedLevels) {
-    const preset = rawPresets[level];
-    if (preset === undefined) {
-      continue;
-    }
-    if (!preset || typeof preset !== 'object') {
-      throw new Error(`presets.${level} must be an object`);
-    }
-    const factoryAlias = normalizeString(preset.factory_aiprofile_alias);
-    if (!factoryAlias) {
-      throw new Error(`presets.${level} missing factory_aiprofile_alias`);
-    }
-    const slotsRaw = Array.isArray(preset.slots) ? preset.slots : [];
-    if (slotsRaw.length === 0) {
-      throw new Error(`presets.${level} must declare at least one slot`);
-    }
-    const slots = [];
-    const seenSlots = new Set();
-    for (const slotRaw of slotsRaw) {
-      const slotID = normalizeString(slotRaw?.slot);
-      if (!slotID) {
-        throw new Error(`presets.${level} slot entry missing slot id`);
-      }
-      if (seenSlots.has(slotID.toLowerCase())) {
-        throw new Error(`presets.${level} duplicate slot: ${slotID}`);
-      }
-      seenSlots.add(slotID.toLowerCase());
-      const capability = normalizeString(slotRaw?.capability);
-      if (!canonicalModelCapabilities.has(capability)) {
-        throw new Error(`presets.${level} slot ${slotID} capability is not a canonical token: ${capability}`);
-      }
-      if (capability === 'text.embed') {
-        throw new Error(`presets.${level} slot ${slotID}: text.embed is not allowed as a preset slot`);
-      }
-      const modelRef = normalizeString(slotRaw?.model_ref);
-      if (!modelRef) {
-        throw new Error(`presets.${level} slot ${slotID} missing model_ref`);
-      }
-      const modelKey = modelRef.toLowerCase();
-      if (!localPlaneByModelID.has(modelKey)) {
-        throw new Error(`presets.${level} slot ${slotID} model_ref ${modelRef} does not resolve to a local-plane catalog row`);
-      }
-      const caps = modelCapabilitiesByID.get(modelKey) || [];
-      if (!caps.map((value) => value.toLowerCase()).includes(capability.toLowerCase())) {
-        throw new Error(`presets.${level} slot ${slotID} model_ref ${modelRef} does not declare capability ${capability}`);
-      }
-      const slot = {
-        slot: slotID,
-        capability,
-        model_ref: modelRef,
-        required: Boolean(slotRaw?.required),
-      };
-      if (slotRaw?.host_conditional !== undefined) {
-        slot.host_conditional = Boolean(slotRaw.host_conditional);
-      }
-      slots.push(slot);
-    }
-    out[level] = {
-      factory_aiprofile_alias: factoryAlias,
-      slots,
-    };
-  }
-  return Object.keys(out).length > 0 ? out : undefined;
 }

@@ -36,23 +36,22 @@ func countsTowardManagedConnectorLimit(record ConnectorRecord) bool {
 
 // ConnectorRecord is the persistent representation of a connector.
 type ConnectorRecord struct {
-	ConnectorID          string                       `json:"connector_id"`
-	Kind                 runtimev1.ConnectorKind      `json:"kind"`
-	OwnerType            runtimev1.ConnectorOwnerType `json:"owner_type"`
-	OwnerID              string                       `json:"owner_id"`
-	Provider             string                       `json:"provider"`
-	Endpoint             string                       `json:"endpoint"`
-	Label                string                       `json:"label"`
-	Status               runtimev1.ConnectorStatus    `json:"status"`
-	RetiredLocalCategory int32                        `json:"local_category,omitempty"`
-	HasCredential        bool                         `json:"has_credential"`
-	AuthKind             runtimev1.ConnectorAuthKind  `json:"auth_kind,omitempty"`
-	ProviderAuthProfile  string                       `json:"provider_auth_profile,omitempty"`
-	CreatedAt            int64                        `json:"created_at"`
-	UpdatedAt            int64                        `json:"updated_at"`
-	DeletePending        bool                         `json:"delete_pending,omitempty"`
-	CredentialRevision   string                       `json:"credential_revision,omitempty"`
-	LastCheck            *ConnectionCheck             `json:"last_check,omitempty"`
+	ConnectorID         string                       `json:"connector_id"`
+	Kind                runtimev1.ConnectorKind      `json:"kind"`
+	OwnerType           runtimev1.ConnectorOwnerType `json:"owner_type"`
+	OwnerID             string                       `json:"owner_id"`
+	Provider            string                       `json:"provider"`
+	Endpoint            string                       `json:"endpoint"`
+	Label               string                       `json:"label"`
+	Status              runtimev1.ConnectorStatus    `json:"status"`
+	HasCredential       bool                         `json:"has_credential"`
+	AuthKind            runtimev1.ConnectorAuthKind  `json:"auth_kind,omitempty"`
+	ProviderAuthProfile string                       `json:"provider_auth_profile,omitempty"`
+	CreatedAt           int64                        `json:"created_at"`
+	UpdatedAt           int64                        `json:"updated_at"`
+	DeletePending       bool                         `json:"delete_pending,omitempty"`
+	CredentialRevision  string                       `json:"credential_revision,omitempty"`
+	LastCheck           *ConnectionCheck             `json:"last_check,omitempty"`
 	// OAuthRegistration is the non-secret projection of a managed OAuth
 	// registration; tokens stay only in sealed custody.
 	OAuthRegistration    *OAuthRegistration        `json:"oauth_registration,omitempty"`
@@ -472,29 +471,55 @@ func (s *ConnectorStore) LoadSecretPayload(connectorID string) (string, error) {
 }
 
 // CaptureRealtimeCredential returns one session-ephemeral Connector record and
-// credential snapshot from the same store generation. Realtime never persists
-// this material and a later Connector update affects only a later Open.
-func (s *ConnectorStore) CaptureRealtimeCredential(connectorID string) (ConnectorRecord, string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	record, found, err := s.getRecordLocked(connectorID)
+// credential snapshot from the same store generation for the owning account.
+// Realtime never persists this material and a later Connector update affects
+// only a later Open.
+func (s *ConnectorStore) CaptureRealtimeCredential(accountID string, connectorID string) (ConnectorRecord, string, error) {
+	record, payload, found, err := s.CaptureRealtimeSnapshot(accountID, "", connectorID)
 	if err != nil {
 		return ConnectorRecord{}, "", err
 	}
-	if found && IsChatGPTPlanRecord(record) {
-		return ConnectorRecord{}, "", fmt.Errorf("connector %q has no Realtime credential route", connectorID)
-	}
-	if !found || record.Status != runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE || !record.HasCredential {
+	if !found {
 		return ConnectorRecord{}, "", fmt.Errorf("connector %q has no active Realtime credential", connectorID)
 	}
-	payload, err := s.readStoredSecretPayloadLocked(record.ConnectorID)
-	if err != nil {
-		return ConnectorRecord{}, "", err
+	if IsChatGPTPlanRecord(record) {
+		return ConnectorRecord{}, "", fmt.Errorf("connector %q has no Realtime credential route", connectorID)
 	}
-	if strings.TrimSpace(payload) == "" {
+	if record.Status != runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE || !record.HasCredential || strings.TrimSpace(payload) == "" {
 		return ConnectorRecord{}, "", fmt.Errorf("connector %q has no active Realtime credential", connectorID)
 	}
 	return record, payload, nil
+}
+
+// CaptureRealtimeSnapshot atomically validates account ownership and provider
+// match BEFORE reading the connector's secret payload under a single store
+// lock, so an unauthorized caller never probes or triggers secret reads on
+// another account's connector.
+func (s *ConnectorStore) CaptureRealtimeSnapshot(accountID string, reqProvider string, connectorID string) (ConnectorRecord, string, bool, error) {
+	accountID = strings.TrimSpace(accountID)
+	reqProvider = strings.TrimSpace(reqProvider)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	record, found, err := s.getRecordLocked(connectorID)
+	if err != nil || !found {
+		return ConnectorRecord{}, "", found, err
+	}
+	provider := strings.TrimSpace(record.Provider)
+	if accountID == "" ||
+		record.Kind != runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED ||
+		record.OwnerType != runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER ||
+		record.OwnerID != accountID ||
+		(reqProvider != "" && reqProvider != provider) {
+		return ConnectorRecord{}, "", false, nil
+	}
+	if IsChatGPTPlanRecord(record) || record.Status != runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE || !record.HasCredential {
+		return record, "", true, nil
+	}
+	payload, err := s.readStoredSecretPayloadLocked(record.ConnectorID)
+	if err != nil {
+		return record, "", true, err
+	}
+	return record, payload, true, nil
 }
 
 // CaptureCredentialCustody seals the exact current Connector credential under
@@ -600,6 +625,17 @@ func (s *ConnectorStore) ReleaseCredentialCustody(ref string) error {
 		return nil
 	}
 	return s.deleteSecretPayloadLocked(validated)
+}
+
+// EphemeralCustodyCount returns the number of active in-memory immediate
+// execution credential custody entries held by the store.
+func (s *ConnectorStore) EphemeralCustodyCount() int {
+	if s == nil {
+		return 0
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.ephemeralCustody)
 }
 
 func scenarioJobCredentialCustodyRef(jobID string) (string, error) {

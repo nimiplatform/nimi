@@ -1,0 +1,421 @@
+schema_version: 4
+provider: xai
+catalog_version: 2026-11-07-xai-native-voice3
+generated_target: runtime/catalog/cloud/xai.yaml
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: https://api.x.ai/v1
+  requires_explicit_endpoint: false
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: openai_models
+    path: /models
+    cache_ttl_sec: 300
+  dialects:
+    text.generate:
+      default: openai.responses
+      selectable:
+        - openai.responses
+        - openai.chat_completions
+    image.generate:
+      default: xai.images
+      selectable:
+        - xai.images
+        - openai.images_json
+    video.generate:
+      default: xai.video
+      selectable:
+        - xai.video
+    audio.synthesize:
+      default: xai.tts
+      selectable:
+        - xai.tts
+    audio.transcribe:
+      default: xai.transcribe
+      selectable:
+        - xai.transcribe
+    realtime.interact:
+      default: openai.realtime_ws
+      selectable:
+        - openai.realtime_ws
+defaults:
+  default_text_model: grok-4.7
+  model_type: chat
+  pricing:
+    unit: request
+    input: unknown
+    output: unknown
+    currency: USD
+    as_of: 2026-11-06
+    notes: Published native cohort; account entitlement and actual usage are separate from catalog admission.
+sources:
+  - source_id: xai_models
+    url: https://docs.x.ai/developers/models
+    retrieved_at: 2026-11-06
+    note: Official current API or exact model behavior; real account acceptance is separate.
+  - source_id: xai_grok47
+    url: https://docs.x.ai/developers/grok-4-7
+    retrieved_at: 2026-11-06
+    note: Official current API or exact model behavior; real account acceptance is separate.
+  - source_id: xai_responses
+    url: https://docs.x.ai/developers/rest-api-reference/inference/responses
+    retrieved_at: 2026-11-06
+    note: Official current API or exact model behavior; real account acceptance is separate.
+  - source_id: xai_reasoning
+    url: https://docs.x.ai/developers/model-capabilities/text/reasoning
+    retrieved_at: 2026-11-06
+    note: Official current API or exact model behavior; real account acceptance is separate.
+  - source_id: xai_schema
+    url: https://docs.x.ai/developers/model-capabilities/text/structured-outputs
+    retrieved_at: 2026-11-06
+    note: Official current API or exact model behavior; real account acceptance is separate.
+  - source_id: xai_vision
+    url: https://docs.x.ai/developers/model-capabilities/images/understanding
+    retrieved_at: 2026-11-06
+    note: Official current API or exact model behavior; real account acceptance is separate.
+  - source_id: xai_image_generation
+    url: https://docs.x.ai/developers/model-capabilities/images/generation
+    retrieved_at: 2026-11-06
+    note: Official current API or exact model behavior; real account acceptance is separate.
+  - source_id: xai_image_edit
+    url: https://docs.x.ai/developers/model-capabilities/images/editing
+    retrieved_at: 2026-11-06
+    note: Official current API or exact model behavior; real account acceptance is separate.
+  - source_id: xai_image_api
+    url: https://docs.x.ai/developers/rest-api-reference/inference/images
+    retrieved_at: 2026-11-06
+    note: Official current API or exact model behavior; real account acceptance is separate.
+  - source_id: xai_video_generation
+    url: https://docs.x.ai/developers/model-capabilities/video/generation
+    retrieved_at: 2026-11-06
+    note: Official current API or exact model behavior; real account acceptance is separate.
+  - source_id: xai_video_overview
+    url: https://docs.x.ai/developers/model-capabilities/video/overview
+    retrieved_at: 2026-11-06
+    note: Official current API or exact model behavior; real account acceptance is separate.
+  - source_id: xai_video_reference
+    url: https://docs.x.ai/developers/model-capabilities/video/reference-to-video
+    retrieved_at: 2026-11-06
+    note: Official current API or exact model behavior; real account acceptance is separate.
+  - source_id: xai_video_api
+    url: https://docs.x.ai/developers/rest-api-reference/inference/videos
+    retrieved_at: 2026-11-06
+    note: Official current API or exact model behavior; real account acceptance is separate.
+  - source_id: xai_image_retirement
+    url: https://docs.x.ai/developers/migration/imagine-image-quality-nov-2
+    retrieved_at: 2026-11-06
+    note: Official current API or exact model behavior; real account acceptance is separate.
+  - source_id: xai_tts
+    url: https://docs.x.ai/developers/model-capabilities/audio/text-to-speech
+    retrieved_at: 2026-11-07
+    note: Current standalone speech protocol; preset IDs are reviewed documentation facts, not account access evidence.
+  - source_id: xai_stt
+    url: https://docs.x.ai/developers/model-capabilities/audio/speech-to-text
+    retrieved_at: 2026-11-07
+    note: Current standalone speech protocol; preset IDs are reviewed documentation facts, not account access evidence.
+  - source_id: xai_voice_api
+    url: https://docs.x.ai/developers/rest-api-reference/inference/voice
+    retrieved_at: 2026-11-07
+    note: Current standalone speech protocol; preset IDs are reviewed documentation facts, not account access evidence.
+  - source_id: xai_voice3
+    url: https://docs.x.ai/developers/models/grok-voice-3.0
+    retrieved_at: 2026-11-07
+    note: Exact current speech-to-speech target; previous2.0 deprecated, latest alias not pinned.
+  - source_id: xai_realtime_protocol
+    url: https://docs.x.ai/voice-realtime.ws.json
+    retrieved_at: 2026-11-07
+    note: Native manual commit, explicit response lifecycle, audio and transcript events; no provider session-close receipt.
+language_profiles:
+  speech:
+    - en
+    - ar-EG
+    - ar-SA
+    - ar-AE
+    - bn
+    - zh
+    - fr
+    - de
+    - hi
+    - id
+    - it
+    - ja
+    - ko
+    - pt-BR
+    - pt-PT
+    - ru
+    - es-MX
+    - es-ES
+    - tr
+    - vi
+voice_sets:
+  - voice_set_id: xai-built-in-speech
+    langs_ref: speech
+    source_ids:
+      - xai_tts
+      - xai_voice_api
+    voices:
+      - voice_id: carina
+        name: Carina
+        langs_ref: speech
+      - voice_id: zagan
+        name: Zagan
+        langs_ref: speech
+      - voice_id: helix
+        name: Helix
+        langs_ref: speech
+      - voice_id: orion
+        name: Orion
+        langs_ref: speech
+      - voice_id: luna
+        name: Luna
+        langs_ref: speech
+      - voice_id: iris
+        name: Iris
+        langs_ref: speech
+      - voice_id: altair
+        name: Altair
+        langs_ref: speech
+      - voice_id: zenith
+        name: Zenith
+        langs_ref: speech
+      - voice_id: perseus
+        name: Perseus
+        langs_ref: speech
+      - voice_id: helios
+        name: Helios
+        langs_ref: speech
+      - voice_id: lux
+        name: Lux
+        langs_ref: speech
+      - voice_id: kepler
+        name: Kepler
+        langs_ref: speech
+      - voice_id: rigel
+        name: Rigel
+        langs_ref: speech
+      - voice_id: cosmo
+        name: Cosmo
+        langs_ref: speech
+      - voice_id: celeste
+        name: Celeste
+        langs_ref: speech
+      - voice_id: ursa
+        name: Ursa
+        langs_ref: speech
+      - voice_id: sirius
+        name: Sirius
+        langs_ref: speech
+      - voice_id: lumen
+        name: Lumen
+        langs_ref: speech
+      - voice_id: castor
+        name: Castor
+        langs_ref: speech
+      - voice_id: naksh
+        name: Naksh
+        langs_ref: speech
+      - voice_id: atlas
+        name: Atlas
+        langs_ref: speech
+      - voice_id: ara
+        name: Ara
+        langs_ref: speech
+      - voice_id: eve
+        name: Eve
+        langs_ref: speech
+      - voice_id: leo
+        name: Leo
+        langs_ref: speech
+      - voice_id: rex
+        name: Rex
+        langs_ref: speech
+      - voice_id: sal
+        name: Sal
+        langs_ref: speech
+models:
+  - model_id: grok-4.7
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 500000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Pricing changes at 200k prompt tokens; a flat rate would omit long-context and regional pricing. Use provider-reported usage and account billing.
+    source_ids:
+      - xai_grok47
+      - xai_responses
+      - xai_reasoning
+      - xai_schema
+      - xai_vision
+  - model_id: grok-imagine-image-2.0
+    model_type: image
+    updated_at: 2026-11-06
+    capabilities:
+      - image.generate
+    features:
+      - input.image
+    source_ids:
+      - xai_image_generation
+      - xai_image_edit
+      - xai_image_api
+  - model_id: grok-imagine-image
+    model_type: image
+    updated_at: 2026-11-06
+    capabilities:
+      - image.generate
+    source_ids:
+      - xai_models
+      - xai_image_api
+      - xai_image_retirement
+  - model_id: grok-imagine-video-1.5
+    model_type: video
+    updated_at: 2026-11-06
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - t2v
+        - i2v_first_frame
+        - i2v_first_last
+        - i2v_reference
+      video_resolutions:
+        - 480p
+        - 720p
+        - 1080p
+      video_aspect_ratios:
+        - 16:9
+        - 9:16
+        - 1:1
+        - 4:3
+        - 3:4
+        - 3:2
+        - 2:3
+        - 21:9
+        - 5:2
+    source_ids:
+      - xai_video_generation
+      - xai_video_overview
+      - xai_video_reference
+      - xai_video_api
+  - model_id: grok-imagine-video-1.5-lite
+    model_type: video
+    updated_at: 2026-11-06
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - t2v
+        - i2v_first_frame
+      video_resolutions:
+        - 480p
+        - 720p
+        - 1080p
+      video_aspect_ratios:
+        - 16:9
+        - 9:16
+        - 1:1
+        - 4:3
+        - 3:4
+        - 3:2
+        - 2:3
+        - 21:9
+        - 5:2
+    source_ids:
+      - xai_video_generation
+      - xai_video_overview
+      - xai_video_reference
+      - xai_video_api
+  - model_id: grok-imagine-video
+    model_type: video
+    updated_at: 2026-11-06
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - t2v
+        - i2v_first_frame
+        - i2v_reference
+      video_resolutions:
+        - 480p
+        - 720p
+      video_aspect_ratios:
+        - 16:9
+        - 9:16
+        - 1:1
+        - 4:3
+        - 3:4
+        - 3:2
+        - 2:3
+        - 21:9
+        - 5:2
+    source_ids:
+      - xai_video_generation
+      - xai_video_overview
+      - xai_video_reference
+      - xai_video_api
+  - model_id: tts
+    model_type: tts
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.synthesize
+    voice:
+      discovery_mode: static_catalog
+      supports_voice_ref_kinds:
+        - preset_voice_id
+      voice_set_ref: xai-built-in-speech
+      langs_ref: speech
+    pricing:
+      unit: char
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: Fixed POST /v1/tts service operation identity, not an upstream model version. Native requests have no model parameter. Finite raw audio only; character timestamps are not word timing.
+    source_ids:
+      - xai_tts
+      - xai_voice_api
+  - model_id: grok-voice-transcribe-2.0
+    model_type: stt
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.transcribe
+    source_ids:
+      - xai_stt
+      - xai_voice_api
+  - model_id: grok-voice-3.0
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - realtime.interact
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: Requires manual owner-controlled turns and audio output;24kHz monoPCM JSON transport with eve voice. No automatic VAD, continuous mode, resumption, SIP or Agent tools. Only actual response token usage is retained; transport close is not a provider finalization receipt.
+    source_ids:
+      - xai_voice3
+      - xai_realtime_protocol

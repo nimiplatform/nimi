@@ -9,7 +9,7 @@ import { listProviderSourceDocs } from './lib/provider-source.mjs';
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
 
-const sourceDir = path.join(repoRoot, 'runtime', 'catalog', 'source', 'providers');
+const sourceDir = path.join(repoRoot, 'runtime', 'catalog', 'source');
 const providerCatalogPath = path.join(repoRoot, 'config', 'runtime-provider-catalog.yaml');
 const providerCapabilitiesPath = path.join(repoRoot, 'config', 'runtime-provider-capabilities.yaml');
 const registryPath = path.join(repoRoot, 'runtime', 'internal', 'providerregistry', 'generated.go');
@@ -57,7 +57,6 @@ function parseRegistryRecords(absPath) {
       inlineSupported: parseBool('InlineSupported'),
       defaultEndpoint: parseString('DefaultEndpoint'),
       requiresExplicitEndpoint: parseBool('RequiresExplicitEndpoint'),
-      inventoryMode: parseString('InventoryMode'),
     });
   }
   return records;
@@ -98,7 +97,6 @@ function main() {
     const inline = Boolean(runtime?.inline_supported);
     const defaultEndpoint = String(runtime?.default_endpoint || '').trim();
     const requiresExplicitEndpoint = Boolean(runtime?.requires_explicit_endpoint);
-    const inventoryMode = String(runtime?.inventory_mode || 'static_source').trim();
 
     const registry = registryRecords.get(provider);
     if (!registry) {
@@ -120,9 +118,6 @@ function main() {
     if (registry.requiresExplicitEndpoint !== requiresExplicitEndpoint) {
       fail(`${relPath} provider ${provider} requires_explicit_endpoint mismatch with providerregistry`);
     }
-    if (registry.inventoryMode !== inventoryMode) {
-      fail(`${relPath} provider ${provider} inventory_mode mismatch with providerregistry`);
-    }
 
     const capability = capabilityEntries.get(provider);
     if (!capability) {
@@ -141,9 +136,6 @@ function main() {
     if (String(capability?.endpoint_requirement || '').trim() !== endpointRequirement(runtimePlane, requiresExplicitEndpoint)) {
       fail(`${relPath} provider ${provider} endpoint_requirement mismatch with provider-capabilities`);
     }
-    if (String(capability?.inventory_mode || '').trim() !== inventoryMode) {
-      fail(`${relPath} provider ${provider} inventory_mode mismatch with provider-capabilities`);
-    }
 
     const catalog = catalogEntries.get(provider);
     if (runtimePlane === 'local') {
@@ -159,9 +151,6 @@ function main() {
         }
         if (Boolean(catalog?.requires_explicit_endpoint) !== requiresExplicitEndpoint) {
           fail(`${relPath} provider ${provider} requires_explicit_endpoint mismatch with provider-catalog`);
-        }
-        if (String(catalog?.inventory_mode || '').trim() !== inventoryMode) {
-          fail(`${relPath} provider ${provider} inventory_mode mismatch with provider-catalog`);
         }
       }
     }

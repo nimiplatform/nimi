@@ -1,0 +1,101 @@
+sources:
+  - source_id: opencv_palm_2023
+    url: https://huggingface.co/opencv/palm_detection_mediapipe/tree/233e619dcea1759bf6de707b9b904fe30881ea55
+    retrieved_at: 2026-12-02
+    note: MediaPipe palm detector model and upstream license at the verified revision.
+  - source_id: opencv_hand_2023
+    url: https://huggingface.co/opencv/handpose_estimation_mediapipe/tree/4b2a0b446e5cf2f11fb6b2c7251091c035d2c1f7
+    retrieved_at: 2026-12-02
+    note: MediaPipe hand landmarks model and upstream license at the verified revision.
+  - source_id: deepbump_official
+    url: https://github.com/HugoTini/DeepBump/tree/fad19ba87daed12b1d0410a57e74f3d79e82f78d
+    retrieved_at: 2026-12-02
+    note: DeepBump material normals model and upstream license at the verified revision.
+models:
+  - model_id: mediapipe-palm-onnx-local
+    model_type: vision
+    family: mediapipe-palm
+    updated_at: 2026-12-02
+    capabilities:
+      - vision.hand_landmarks
+    install:
+      repo: opencv/palm_detection_mediapipe
+      revision: 233e619dcea1759bf6de707b9b904fe30881ea55 # pragma: allowlist secret -- public immutable model revision
+      license: Apache-2.0
+      install_kind: verified-hf-multi-file
+      entry: palm_detection_mediapipe_2023feb.onnx
+      artifact_roles:
+        - vision_model
+    variants:
+      - variant_id: local.vision.mediapipe-palm.onnx.f32.cpu
+        quant: F32
+        entry: palm_detection_mediapipe_2023feb.onnx
+        files:
+          - LICENSE
+          - palm_detection_mediapipe_2023feb.onnx
+        hashes:
+          LICENSE: sha256:cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 # pragma: allowlist secret -- public immutable model checksum
+          palm_detection_mediapipe_2023feb.onnx: sha256:78ff51c38496b7fc8b8ebdb6cc8c1abb02fa6c38427c6848254cdaba57fcce7c # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 3917092
+        host_requirement:
+          accelerator: cpu
+    source_ids:
+      - opencv_palm_2023
+  - model_id: mediapipe-hand-onnx-local
+    model_type: vision
+    family: mediapipe-hand
+    updated_at: 2026-12-02
+    capabilities:
+      - vision.hand_landmarks
+    install:
+      repo: opencv/handpose_estimation_mediapipe
+      revision: 4b2a0b446e5cf2f11fb6b2c7251091c035d2c1f7 # pragma: allowlist secret -- public immutable model revision
+      license: Apache-2.0
+      install_kind: verified-hf-multi-file
+      entry: handpose_estimation_mediapipe_2023feb.onnx
+      artifact_roles:
+        - vision_model
+    variants:
+      - variant_id: local.vision.mediapipe-hand.onnx.f32.cpu
+        quant: F32
+        entry: handpose_estimation_mediapipe_2023feb.onnx
+        files:
+          - LICENSE
+          - handpose_estimation_mediapipe_2023feb.onnx
+        hashes:
+          LICENSE: sha256:58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd # pragma: allowlist secret -- public immutable model checksum
+          handpose_estimation_mediapipe_2023feb.onnx: sha256:db0898ae717b76b075d9bf563af315b29562e11f8df5027a1ef07b02bef6d81c # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 4110978
+        host_requirement:
+          accelerator: cpu
+    source_ids:
+      - opencv_hand_2023
+  - model_id: deepbump-onnx-local
+    model_type: vision
+    family: deepbump
+    updated_at: 2026-12-02
+    capabilities:
+      - image.normal_map
+    install:
+      repo: HugoTini/DeepBump
+      revision: fad19ba87daed12b1d0410a57e74f3d79e82f78d # pragma: allowlist secret -- public immutable model revision
+      license: GPL-3.0
+      install_kind: verified-github-commit-files
+      entry: deepbump256.onnx
+      artifact_roles:
+        - vision_model
+    variants:
+      - variant_id: local.vision.deepbump.onnx.f32.cpu
+        quant: F32
+        entry: deepbump256.onnx
+        files:
+          - LICENSE
+          - deepbump256.onnx
+        hashes:
+          LICENSE: sha256:3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986 # pragma: allowlist secret -- public immutable model checksum
+          deepbump256.onnx: sha256:3a2ababc5fa652b19040a0f3d639b71826368e52ad805cf70ffb0e7c96a54d67 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 26742128
+        host_requirement:
+          accelerator: cpu
+    source_ids:
+      - deepbump_official

@@ -22,10 +22,6 @@ func TestCatalogSourceRefProjectionPreservesAuthenticatedInventoryKind(t *testin
 	if projected.GetSourceKind() != runtimev1.CatalogSourceKind_CATALOG_SOURCE_KIND_AUTHENTICATED_PROVIDER_INVENTORY {
 		t.Fatalf("source kind = %v", projected.GetSourceKind())
 	}
-	roundTrip := catalogSourceRefProtoToEntry(projected)
-	if roundTrip.SourceKind != "authenticated_provider_inventory" {
-		t.Fatalf("round-trip source kind = %q", roundTrip.SourceKind)
-	}
 }
 
 func TestListModelCatalogProvidersReturnsBuiltins(t *testing.T) {
@@ -52,140 +48,7 @@ func TestListModelCatalogProvidersReturnsBuiltins(t *testing.T) {
 	}
 }
 
-func TestUpsertModelCatalogProviderRequiresAuth(t *testing.T) {
-	svc := newTestServiceWithModelCatalog(t)
-
-	_, err := svc.UpsertModelCatalogProvider(context.Background(), &runtimev1.UpsertModelCatalogProviderRequest{
-		Provider: "dashscope",
-		Yaml:     "version: 1\nprovider: dashscope\ncatalog_version: test\nmodels: []\nvoices: []\n",
-	})
-	if err == nil {
-		t.Fatalf("expected unauthenticated error")
-	}
-	st, _ := status.FromError(err)
-	if st.Code() != codes.Unauthenticated {
-		t.Fatalf("expected Unauthenticated, got %v", st.Code())
-	}
-}
-
-func TestUpsertAndDeleteModelCatalogProvider(t *testing.T) {
-	svc := newTestServiceWithModelCatalog(t)
-	ctx := userContext("user-1")
-
-	upsertResp, err := svc.UpsertModelCatalogProvider(ctx, &runtimev1.UpsertModelCatalogProviderRequest{
-		Provider: "dashscope",
-		Yaml: `version: 1
-provider: dashscope
-catalog_version: custom-test
-models:
-  - provider: dashscope
-    model_id: qwen3-tts-flash
-    model_type: tts
-    updated_at: "2026-01-26"
-    capabilities: [audio.synthesize]
-    pricing:
-      unit: char
-      input: "unknown"
-      output: "unknown"
-      currency: CNY
-      as_of: "2026-03-05"
-      notes: custom test
-    voice_set_id: dashscope:qwen3-tts-system-v1
-    voice_discovery_mode: static_catalog
-    voice_ref_kinds: [preset_voice_id, provider_voice_ref]
-    source_ref:
-      url: https://example.com/model
-      retrieved_at: "2026-03-05"
-      note: custom test
-voices:
-  - voice_set_id: dashscope:qwen3-tts-system-v1
-    provider: dashscope
-    voice_id: CustomCherry
-    name: CustomCherry
-    langs: [zh-cn]
-    model_ids: [qwen3-tts-flash]
-    source_ref:
-      url: https://example.com/model
-      retrieved_at: "2026-03-05"
-      note: custom test
-`,
-	})
-	if err != nil {
-		t.Fatalf("UpsertModelCatalogProvider: %v", err)
-	}
-	if upsertResp.GetProvider().GetProvider() != "dashscope" {
-		t.Fatalf("unexpected provider in upsert response: %q", upsertResp.GetProvider().GetProvider())
-	}
-	if upsertResp.GetProvider().GetSource() != runtimev1.ModelCatalogProviderSource_MODEL_CATALOG_PROVIDER_SOURCE_OVERRIDDEN {
-		t.Fatalf("expected overridden source after upsert")
-	}
-
-	listResp, err := svc.ListModelCatalogProviders(ctx, &runtimev1.ListModelCatalogProvidersRequest{})
-	if err != nil {
-		t.Fatalf("ListModelCatalogProviders after upsert: %v", err)
-	}
-	foundCustomVoice := false
-	for _, entry := range listResp.GetProviders() {
-		if entry.GetProvider() != "dashscope" {
-			continue
-		}
-		if entry.GetSource() != runtimev1.ModelCatalogProviderSource_MODEL_CATALOG_PROVIDER_SOURCE_OVERRIDDEN {
-			t.Fatalf("expected dashscope source=overridden after upsert")
-		}
-		if !strings.Contains(entry.GetYaml(), "CustomCherry") {
-			t.Fatalf("expected custom yaml to contain CustomCherry")
-		}
-		foundCustomVoice = true
-	}
-	if !foundCustomVoice {
-		t.Fatalf("expected dashscope custom provider entry")
-	}
-
-	_, err = svc.DeleteModelCatalogProvider(ctx, &runtimev1.DeleteModelCatalogProviderRequest{Provider: "dashscope"})
-	if err != nil {
-		t.Fatalf("DeleteModelCatalogProvider: %v", err)
-	}
-
-	finalList, err := svc.ListModelCatalogProviders(ctx, &runtimev1.ListModelCatalogProvidersRequest{})
-	if err != nil {
-		t.Fatalf("ListModelCatalogProviders after delete: %v", err)
-	}
-	for _, entry := range finalList.GetProviders() {
-		if entry.GetProvider() != "dashscope" {
-			continue
-		}
-		if entry.GetSource() != runtimev1.ModelCatalogProviderSource_MODEL_CATALOG_PROVIDER_SOURCE_BUILTIN {
-			t.Fatalf("expected dashscope source=builtin after delete")
-		}
-		if strings.Contains(entry.GetYaml(), "CustomCherry") {
-			t.Fatalf("custom yaml should be removed after delete")
-		}
-	}
-}
-
 func TestM1ConnectorCatalogAndOwnershipMatrix(t *testing.T) {
-	const customCatalog = `version: 1
-provider: dashscope
-catalog_version: m1-custom
-models:
-  - provider: dashscope
-    model_id: m1-account-model
-    model_type: chat
-    updated_at: "2026-07-22"
-    capabilities: [text.generate]
-    pricing:
-      unit: token
-      input: "unknown"
-      output: "unknown"
-      currency: CNY
-      as_of: "2026-07-22"
-      notes: m1 test
-    source_ref:
-      url: https://example.com/m1
-      retrieved_at: "2026-07-22"
-      note: m1 test
-voices: []
-`
 	assertCode := func(t *testing.T, err error, want codes.Code) {
 		t.Helper()
 		if status.Code(err) != want {
@@ -203,34 +66,29 @@ voices: []
 		if err != nil || len(account.GetProviders()) != len(machine.GetProviders()) {
 			t.Fatalf("account input altered machine catalog: machine=%d account=%d err=%v", len(machine.GetProviders()), len(account.GetProviders()), err)
 		}
+		foundOpenAI := false
+		for _, entry := range machine.GetProviders() {
+			if entry.GetProvider() == "openai" {
+				foundOpenAI = true
+				if !entry.GetSupportsLiveDiscovery() || !entry.GetSupportsDirectModelId() || len(entry.GetDefaultWireDialectByCapability()) == 0 {
+					t.Fatalf("openai provider entry missing dialect/discovery fields: %+v", entry)
+				}
+			}
+		}
+		if !foundOpenAI {
+			t.Fatal("expected openai in provider catalog")
+		}
 	})
 
 	t.Run("ListModelCatalogProviders", func(t *testing.T) {
 		svc := newTestServiceWithModelCatalog(t)
-		if _, err := svc.UpsertModelCatalogProvider(userContext("account-a"), &runtimev1.UpsertModelCatalogProviderRequest{Provider: "dashscope", Yaml: customCatalog}); err != nil {
-			t.Fatalf("upsert account catalog: %v", err)
-		}
 		owned, err := svc.ListModelCatalogProviders(userContext("account-a"), &runtimev1.ListModelCatalogProvidersRequest{})
-		if err != nil {
-			t.Fatalf("list owned providers: %v", err)
+		if err != nil || len(owned.GetProviders()) == 0 {
+			t.Fatalf("list owned providers: %+v err=%v", owned, err)
 		}
 		other, err := svc.ListModelCatalogProviders(userContext("account-b"), &runtimev1.ListModelCatalogProvidersRequest{})
-		if err != nil {
-			t.Fatalf("list other providers: %v", err)
-		}
-		var ownedYAML, otherYAML string
-		for _, provider := range owned.GetProviders() {
-			if provider.GetProvider() == "dashscope" {
-				ownedYAML = provider.GetYaml()
-			}
-		}
-		for _, provider := range other.GetProviders() {
-			if provider.GetProvider() == "dashscope" {
-				otherYAML = provider.GetYaml()
-			}
-		}
-		if !strings.Contains(ownedYAML, "m1-account-model") || strings.Contains(otherYAML, "m1-account-model") {
-			t.Fatalf("account catalog overlay leaked: owned=%q other=%q", ownedYAML, otherYAML)
+		if err != nil || len(other.GetProviders()) != len(owned.GetProviders()) {
+			t.Fatalf("list other providers: %+v err=%v", other, err)
 		}
 	})
 
@@ -253,64 +111,9 @@ voices: []
 		if err != nil || detail.GetModel().GetModelId() != modelID {
 			t.Fatalf("model detail=%+v err=%v", detail, err)
 		}
-	})
-
-	t.Run("UpsertModelCatalogProvider", func(t *testing.T) {
-		svc := newTestServiceWithModelCatalog(t)
-		response, err := svc.UpsertModelCatalogProvider(userContext("account-a"), &runtimev1.UpsertModelCatalogProviderRequest{Provider: "dashscope", Yaml: customCatalog})
-		if err != nil || !response.GetProvider().GetHasOverlay() || !strings.Contains(response.GetProvider().GetYaml(), "m1-account-model") {
-			t.Fatalf("upsert provider=%+v err=%v", response, err)
+		if detail.GetModel().GetCapabilityProfile() == nil {
+			t.Fatalf("model detail missing capability_profile: %+v", detail.GetModel())
 		}
-		_, err = svc.UpsertModelCatalogProvider(context.Background(), &runtimev1.UpsertModelCatalogProviderRequest{Provider: "dashscope", Yaml: customCatalog})
-		assertCode(t, err, codes.Unauthenticated)
-	})
-
-	t.Run("DeleteModelCatalogProvider", func(t *testing.T) {
-		svc := newTestServiceWithModelCatalog(t)
-		ctx := userContext("account-a")
-		if _, err := svc.UpsertModelCatalogProvider(ctx, &runtimev1.UpsertModelCatalogProviderRequest{Provider: "dashscope", Yaml: customCatalog}); err != nil {
-			t.Fatalf("seed provider: %v", err)
-		}
-		response, err := svc.DeleteModelCatalogProvider(ctx, &runtimev1.DeleteModelCatalogProviderRequest{Provider: "dashscope"})
-		if err != nil || !response.GetAck().GetOk() {
-			t.Fatalf("delete provider=%+v err=%v", response, err)
-		}
-		_, err = svc.DeleteModelCatalogProvider(context.Background(), &runtimev1.DeleteModelCatalogProviderRequest{Provider: "dashscope"})
-		assertCode(t, err, codes.Unauthenticated)
-	})
-
-	t.Run("UpsertCatalogModelOverlay", func(t *testing.T) {
-		svc := newTestServiceWithModelCatalog(t)
-		request := &runtimev1.UpsertCatalogModelOverlayRequest{Provider: "dashscope", Model: &runtimev1.CatalogModelInput{
-			Provider: "dashscope", ModelId: "m1-overlay-model", ModelType: "chat", UpdatedAt: "2026-07-22", Capabilities: []string{"text.generate"},
-			Pricing:   &runtimev1.CatalogPricing{Unit: "token", Input: "unknown", Output: "unknown", Currency: "CNY", AsOf: "2026-07-22", Notes: "m1 test"},
-			SourceRef: &runtimev1.CatalogSourceRef{Url: "https://example.com/m1-overlay", RetrievedAt: "2026-07-22", Note: "m1 test"},
-		}}
-		response, err := svc.UpsertCatalogModelOverlay(userContext("account-a"), request)
-		if err != nil || response.GetModel().GetModelId() != "m1-overlay-model" {
-			t.Fatalf("upsert overlay=%+v err=%v", response, err)
-		}
-		_, err = svc.GetCatalogModelDetail(userContext("account-b"), &runtimev1.GetCatalogModelDetailRequest{Provider: "dashscope", ModelId: "m1-overlay-model"})
-		assertCode(t, err, codes.NotFound)
-	})
-
-	t.Run("DeleteCatalogModelOverlay", func(t *testing.T) {
-		svc := newTestServiceWithModelCatalog(t)
-		ctx := userContext("account-a")
-		request := &runtimev1.UpsertCatalogModelOverlayRequest{Provider: "dashscope", Model: &runtimev1.CatalogModelInput{
-			Provider: "dashscope", ModelId: "m1-delete-overlay", ModelType: "chat", UpdatedAt: "2026-07-22", Capabilities: []string{"text.generate"},
-			Pricing:   &runtimev1.CatalogPricing{Unit: "token", Input: "unknown", Output: "unknown", Currency: "CNY", AsOf: "2026-07-22", Notes: "m1 test"},
-			SourceRef: &runtimev1.CatalogSourceRef{Url: "https://example.com/m1-delete", RetrievedAt: "2026-07-22", Note: "m1 test"},
-		}}
-		if _, err := svc.UpsertCatalogModelOverlay(ctx, request); err != nil {
-			t.Fatalf("seed overlay: %v", err)
-		}
-		response, err := svc.DeleteCatalogModelOverlay(ctx, &runtimev1.DeleteCatalogModelOverlayRequest{Provider: "dashscope", ModelId: "m1-delete-overlay"})
-		if err != nil || !response.GetAck().GetOk() {
-			t.Fatalf("delete overlay=%+v err=%v", response, err)
-		}
-		_, err = svc.GetCatalogModelDetail(ctx, &runtimev1.GetCatalogModelDetailRequest{Provider: "dashscope", ModelId: "m1-delete-overlay"})
-		assertCode(t, err, codes.NotFound)
 	})
 
 	connectorFixture := func(t *testing.T) (*Service, string) {

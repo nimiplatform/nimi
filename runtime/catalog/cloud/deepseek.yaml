@@ -1,0 +1,85 @@
+schema_version: 4
+provider: deepseek
+catalog_version: 2026-11-04-deepseek-flash-vision
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: https://api.deepseek.com/v1
+  requires_explicit_endpoint: false
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: openai_models
+    path: /models
+    cache_ttl_sec: 300
+  dialects:
+    text.generate:
+      default: openai.chat_completions
+      selectable:
+        - openai.chat_completions
+default_text_model: deepseek-flash
+models:
+  - model_id: deepseek-flash
+    provider: deepseek
+    model_type: chat
+    updated_at: 2026-11-04
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: "0.3"
+      output: "1.2"
+      currency: USD
+      as_of: 2026-09-16
+      notes: Current API target for DeepSeek V4.1 Flash. Per 1M tokens at peak cache-miss rates; off-peak input/output are $0.15/$0.6. Provider model aliases do not pin immutable weights; exact text behavior support is Runtime-owned.
+    source_ref:
+      url: https://api-docs.deepseek.com/quick_start/pricing
+      retrieved_at: 2026-09-28
+      note: Current model table maps deepseek-flash to DeepSeek-V4.1-Flash-1017 and deepseek-v4-pro to DeepSeek-V4-Pro-0813. The legacy deepseek-v4-flash name is still accepted, but its model is retired and requests are served by V4.1 Flash. Prices distinguish peak and off-peak.
+  - model_id: deepseek-v4-flash
+    provider: deepseek
+    model_type: chat
+    updated_at: 2026-04-24
+    capabilities:
+      - text.generate
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: "0.3"
+      output: "1.2"
+      currency: USD
+      as_of: 2026-09-16
+      notes: Legacy API alias still accepted by the provider and now served by DeepSeek V4.1 Flash, not a V4 Flash version pin. Per 1M tokens at peak cache-miss rates; off-peak input/output are $0.15/$0.6. Prefer the current deepseek-flash target for new selection.
+    source_ref:
+      url: https://api-docs.deepseek.com/quick_start/pricing
+      retrieved_at: 2026-09-28
+      note: Current model table maps deepseek-flash to DeepSeek-V4.1-Flash-1017 and deepseek-v4-pro to DeepSeek-V4-Pro-0813. The legacy deepseek-v4-flash name is still accepted, but its model is retired and requests are served by V4.1 Flash. Prices distinguish peak and off-peak.
+  - model_id: deepseek-v4-pro
+    provider: deepseek
+    model_type: chat
+    updated_at: 2026-04-24
+    capabilities:
+      - text.generate
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: "1.32"
+      output: "3.96"
+      currency: USD
+      as_of: 2026-09-16
+      notes: Current API target for DeepSeek V4 Pro 0813; official API availability continues after September 14. Per 1M tokens at peak cache-miss rates; off-peak input/output are $0.66/$1.98. Exact behavior support is Runtime-owned.
+    source_ref:
+      url: https://api-docs.deepseek.com/quick_start/pricing
+      retrieved_at: 2026-09-28
+      note: Current model table maps deepseek-flash to DeepSeek-V4.1-Flash-1017 and deepseek-v4-pro to DeepSeek-V4-Pro-0813. The legacy deepseek-v4-flash name is still accepted, but its model is retired and requests are served by V4.1 Flash. Prices distinguish peak and off-peak.
+voices: []

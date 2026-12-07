@@ -53,20 +53,17 @@ func TestLoadBuiltInLocalProviderCatalog(t *testing.T) {
 	}
 }
 
-func TestQwen3ASRPackageNativeCatalogDoesNotAdvertiseUnsupportedTimestamps(t *testing.T) {
+func TestQwen3ASRLocalOfferCarriesPureDownloadMetadata(t *testing.T) {
 	local := mustLoadLocal(t)
 	row, ok := local.ModelRow("qwen3-asr-local")
 	if !ok {
 		t.Fatal("expected qwen3-asr-local catalog row")
 	}
-	if row.Transcription == nil {
-		t.Fatal("expected qwen3-asr-local transcription metadata")
+	if row.Install == nil || len(row.Variants) == 0 {
+		t.Fatal("expected qwen3-asr-local install and variants")
 	}
-	if row.Transcription.SupportsTimestamps {
-		t.Fatal("package-native qwen3-asr must not advertise unsupported timestamps")
-	}
-	if len(row.Transcription.Tiers) != 1 || row.Transcription.Tiers[0] != "core_transcript" {
-		t.Fatalf("package-native qwen3-asr tiers = %v, want [core_transcript]", row.Transcription.Tiers)
+	if len(row.Capabilities) != 1 || row.Capabilities[0] != "audio.transcribe" {
+		t.Fatalf("qwen3-asr-local capabilities = %v, want [audio.transcribe]", row.Capabilities)
 	}
 }
 
@@ -90,11 +87,11 @@ func TestSelectVariantNeverSelectsTightVariant(t *testing.T) {
 
 func TestRecommendVariantForHostUsesRuntimeCatalogPolicy(t *testing.T) {
 	local := mustLoadLocal(t)
-	recipe, ok := local.LoadoutRecipe("z-image")
-	if !ok || len(recipe.SlotMetadata) == 0 {
-		t.Fatal("expected z-image recipe metadata")
+	rec, ok := local.SlotRecommendation("z-image")
+	if !ok || len(rec.Slots) == 0 {
+		t.Fatal("expected z-image slot recommendation")
 	}
-	variantIDs := recipe.SlotMetadata[0].RecommendedVariantIDs
+	variantIDs := rec.Slots[0].RecommendedVariantIDs
 	cudaVariant, ok := local.RecommendVariantForHost(variantIDs, cudaHost(64, 24))
 	if !ok || cudaVariant != "local.image.z-image-turbo.q4-k.cuda" {
 		t.Fatalf("CUDA recommendation = %q, ok=%t", cudaVariant, ok)
@@ -109,7 +106,7 @@ func TestRecommendVariantForHostUsesRuntimeCatalogPolicy(t *testing.T) {
 }
 
 func TestRankVariantsForHostUsesApplicabilityThenCanonicalOrdinal(t *testing.T) {
-	local := &LocalProviderCatalog{models: []ModelEntry{{
+	local := &LocalProviderCatalog{models: []LocalModelOffer{{
 		ModelID: "ranking-test",
 		Install: &LocalPlaneInstall{Repo: "owner/model", Revision: "revision"},
 		Variants: []LocalPlaneVariant{

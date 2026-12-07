@@ -67,9 +67,10 @@ func bedrockInvocationsProjection(value *BedrockInvocationsConfig) *runtimev1.Co
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.bedrock-native-routing
-func (s *Service) resolveBedrockInvocations(owner string, record ConnectorRecord, value *runtimev1.ConnectorBedrockInvocations) (*BedrockInvocationsConfig, error) {
+func (s *Service) resolveBedrockInvocations(_ string, record ConnectorRecord, value *runtimev1.ConnectorBedrockInvocations) (*BedrockInvocationsConfig, error) {
 	invalid := grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
-	if record.Provider != "bedrock" || normalizeAuthKind(record.AuthKind) != runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY {
+	policy, _ := ProviderDialectPolicyFor(record.Provider)
+	if !policy.ConnectorFeatures.BedrockInvocations || normalizeAuthKind(record.AuthKind) != runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY {
 		return nil, invalid
 	}
 	if len(value.GetInvocations()) == 0 {
@@ -82,16 +83,8 @@ func (s *Service) resolveBedrockInvocations(owner string, record ConnectorRecord
 	if !ValidBedrockInvocations(config) {
 		return nil, invalid
 	}
-	models, err := s.listCatalogConnectorModels(owner, record.Provider, record)
-	if err != nil {
-		return nil, err
-	}
-	known := map[string]bool{}
-	for _, model := range models {
-		known[model.GetProviderModelId()] = true
-	}
 	for _, binding := range config.Invocations {
-		if !known[binding.ProviderModelID] || !bedrocktarget.InvocationRegionAllowed(record.Endpoint, binding.ProviderModelID, binding.InvocationModelID) {
+		if !bedrocktarget.InvocationRegionAllowed(record.Endpoint, binding.ProviderModelID, binding.InvocationModelID) {
 			return nil, invalid
 		}
 	}

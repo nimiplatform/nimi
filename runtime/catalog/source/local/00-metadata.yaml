@@ -1,0 +1,19 @@
+schema_version: 4
+provider: local
+catalog_version: 2026-11-05-local-gemma4-unified
+generated_target: runtime/catalog/local/offers.yaml
+runtime:
+  runtime_plane: local
+  managed_connector_supported: true
+  inline_supported: false
+  default_endpoint: ""
+  requires_explicit_endpoint: false
+defaults:
+  model_type: tts
+  pricing:
+    unit: request
+    input: "0"
+    output: "0"
+    currency: none
+    as_of: 2026-03-18
+    notes: Local execution uses self-hosted compute cost and has no provider-side public pricing.

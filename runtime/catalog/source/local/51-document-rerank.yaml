@@ -1,0 +1,33 @@
+sources:
+  - source_id: bge_reranker_v2_m3_modelcard
+    url: https://huggingface.co/BAAI/bge-reranker-v2-m3
+    retrieved_at: 2026-12-02
+  - source_id: bge_reranker_v2_m3_gpustack_gguf
+    url: https://huggingface.co/gpustack/bge-reranker-v2-m3-GGUF/tree/3093af03b1a635e67b084b1d8c03c5f5e020fd05
+    retrieved_at: 2026-12-02
+models:
+  - model_id: bge-reranker-v2-m3-gguf-local
+    model_type: auxiliary
+    family: bge-reranker-v2-m3
+    updated_at: 2026-12-02
+    install:
+      repo: gpustack/bge-reranker-v2-m3-GGUF
+      revision: 3093af03b1a635e67b084b1d8c03c5f5e020fd05 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: Apache-2.0
+      entry: bge-reranker-v2-m3-Q8_0.gguf
+      artifact_roles:
+        - reranker
+    variants:
+      - variant_id: local.rerank.bge-v2-m3.q8-0
+        quant: Q8_0
+        files:
+          - bge-reranker-v2-m3-Q8_0.gguf
+        hashes:
+          bge-reranker-v2-m3-Q8_0.gguf: sha256:a43c7c9b11a4c1517e5bf95151960e1621d1b72f7a493364b01e386cf1aaa1d3 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 635676416
+        host_requirement:
+          accelerator: cpu
+    source_ids:
+      - bge_reranker_v2_m3_modelcard
+      - bge_reranker_v2_m3_gpustack_gguf

@@ -1,0 +1,68 @@
+schema_version: 4
+provider: nimillm
+catalog_version: 2026-12-06-open-provider-v4
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: ""
+  requires_explicit_endpoint: true
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: openai_models
+    path: /models
+    cache_ttl_sec: 300
+  dialects:
+    text.generate:
+      default: openai.chat_completions
+      selectable:
+        - openai.chat_completions
+        - openai.responses
+        - anthropic.messages
+        - gemini.generate_content
+    text.embed:
+      default: openai.embeddings
+      selectable:
+        - openai.embeddings
+        - gemini.embed
+        - cohere.embed_v2
+    text.rerank:
+      default: cohere.rerank
+      selectable:
+        - cohere.rerank
+        - dashscope.rerank
+    image.generate:
+      default: openai.images
+      selectable:
+        - openai.images
+        - openai.images_json
+        - gemini.images
+    video.generate:
+      default: openai.video_compat
+      selectable:
+        - openai.video_compat
+    audio.synthesize:
+      default: openai.audio_speech
+      selectable:
+        - openai.audio_speech
+    audio.transcribe:
+      default: openai.audio_transcriptions
+      selectable:
+        - openai.audio_transcriptions
+    music.generate:
+      default: openai.music_compat
+      selectable:
+        - openai.music_compat
+    realtime.interact:
+      default: openai.realtime_ws
+      selectable:
+        - openai.realtime_ws
+models: []
+voices: []

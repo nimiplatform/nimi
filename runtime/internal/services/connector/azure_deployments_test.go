@@ -19,25 +19,28 @@ func TestAzureDeploymentBindingsAreOwnedAtomicAndModelScoped(t *testing.T) {
 	if created.Connector.Endpoint != "https://tenant.example/openai/v1" {
 		t.Fatal("resource endpoint not normalized")
 	}
-	models := func() map[string]string {
+	models := func() map[string]*runtimev1.ConnectorModelDescriptor {
 		t.Helper()
 		r, err := s.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{ConnectorId: id})
 		if err != nil {
 			t.Fatal(err)
 		}
-		out := map[string]string{}
+		out := map[string]*runtimev1.ConnectorModelDescriptor{}
 		for _, m := range r.Models {
-			out[m.ProviderModelId] = m.RemoteModelCatalogId
+			out[m.ProviderModelId] = m
 		}
 		return out
 	}
 	before := models()
-	if before["gpt-6.1-sol"] == "" {
+	if before["gpt-6.1-sol"] == nil {
 		t.Fatal("current Azure model absent")
 	}
-	impl := &runtimev1.CapabilityImplementationIdentity{ImplementationId: "azure", DriverId: "nimillm", DriverDialect: "azure"}
-	ref := RemoteModelCatalogRef{ConnectorID: id, Provider: "azure", ProviderModelID: "gpt-6.1-sol", RemoteModelCatalogID: before["gpt-6.1-sol"]}
-	if _, _, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", impl, ref); err == nil {
+	target := &runtimev1.CloudModelTarget{
+		Provider:     "azure",
+		ModelId:      "gpt-6.1-sol",
+		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+	}
+	if _, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", id, target); err == nil {
 		t.Fatal("unconfigured deployment selectable")
 	}
 	bind := func(model, name string) *runtimev1.ConnectorAzureDeployment {
@@ -47,12 +50,16 @@ func TestAzureDeploymentBindingsAreOwnedAtomicAndModelScoped(t *testing.T) {
 		return s.UpdateConnector(ctx, &runtimev1.UpdateConnectorRequest{ConnectorId: id, AzureDeployments: &runtimev1.ConnectorAzureDeployments{Deployments: entries}})
 	}
 	for _, entries := range [][]*runtimev1.ConnectorAzureDeployment{
-		{bind("unknown", "deployment")}, {bind("gpt-6.1-sol", "")}, {bind("gpt-6.1-sol", " x")}, {bind("gpt-6.1-sol", "x\n")}, {bind("gpt-6.1-sol", strings.Repeat("x", 257))},
+		{bind("", "deployment")}, {bind("gpt-6.1-sol", "")}, {bind("gpt-6.1-sol", " x")}, {bind("gpt-6.1-sol", "x\n")}, {bind("gpt-6.1-sol", strings.Repeat("x", 257))},
 		{bind("gpt-6.1-sol", "one"), bind("gpt-6.1-sol", "two")}, {bind("gpt-6.1-sol", "same"), bind("gpt-6.1-terra", "same")},
 	} {
 		if _, err := update(entries...); err == nil {
 			t.Fatal("invalid binding accepted")
 		}
+	}
+	// Unlisted Day-0 model deployment is admitted without static catalog lock.
+	if _, err := update(bind("day0-custom-model", "day0-deployment")); err != nil {
+		t.Fatalf("unlisted azure deployment rejected: %v", err)
 	}
 	first, err := update(bind("gpt-6.1-sol", "writing-prod"))
 	if err != nil {
@@ -61,16 +68,22 @@ func TestAzureDeploymentBindingsAreOwnedAtomicAndModelScoped(t *testing.T) {
 	if first.Connector.GetAzureDeployments().GetDeployments()[0].GetDeploymentName() != "writing-prod" {
 		t.Fatal("binding not projected")
 	}
-	after := models()
-	if after["gpt-6.1-sol"] == before["gpt-6.1-sol"] || after["gpt-6.1-terra"] != before["gpt-6.1-terra"] {
-		t.Fatal("deployment change affected wrong catalog identities")
-	}
-	if _, _, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", impl, ref); err == nil {
-		t.Fatal("old selection silently retargeted")
-	}
-	ref.RemoteModelCatalogID = after["gpt-6.1-sol"]
-	if _, _, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", impl, ref); err != nil {
+	resolved, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", id, target)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if resolved.AzureDeployment != "writing-prod" {
+		t.Fatalf("AzureDeployment = %q, want writing-prod", resolved.AzureDeployment)
+	}
+	// Explicit target.provider_binding_id is preferred over connector binding table even for unlisted DIRECT targets.
+	directResolved, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", id, &runtimev1.CloudModelTarget{
+		Provider:          "azure",
+		ModelId:           "gpt-7-direct",
+		TargetSource:      runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
+		ProviderBindingId: "direct-deployment",
+	})
+	if err != nil || directResolved.AzureDeployment != "direct-deployment" {
+		t.Fatalf("direct azure provider_binding_id = %+v err=%v", directResolved, err)
 	}
 	captured, custody, err := s.store.CaptureCredentialCustody(id, "azure-original-job")
 	if err != nil {
@@ -79,8 +92,8 @@ func TestAzureDeploymentBindingsAreOwnedAtomicAndModelScoped(t *testing.T) {
 	if _, err := update(bind("gpt-6.1-sol", "writing-prod"), bind("gpt-6.1-terra", "vision-prod")); err != nil {
 		t.Fatal(err)
 	}
-	if models()["gpt-6.1-sol"] != after["gpt-6.1-sol"] {
-		t.Fatal("unrelated binding invalidated selection")
+	if _, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", id, target); err != nil {
+		t.Fatalf("unrelated binding invalidated selection: %v", err)
 	}
 	if _, err := s.UpdateConnector(ctx, &runtimev1.UpdateConnectorRequest{ConnectorId: id, ApiKey: proto.String("replacement-key")}); err != nil {
 		t.Fatal(err)

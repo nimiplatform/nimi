@@ -61,7 +61,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - text.generate
     sources:
@@ -74,7 +73,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: explicit_required
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
     sources:
@@ -87,11 +85,13 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: explicit_required
-    inventory_mode: static_source
     capabilities:
+      - audio.synthesize
+      - audio.transcribe
       - image.generate
       - text.embed
       - text.generate
+      - video.generate
     sources:
       - K-MCAT-027
       - K-CONN-008
@@ -102,7 +102,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: explicit_required
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
     sources:
@@ -115,7 +114,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: explicit_required
-    inventory_mode: static_source
     capabilities:
       - text.generate
     sources:
@@ -128,7 +126,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: explicit_required
-    inventory_mode: static_source
     capabilities:
       - text.embed
       - text.generate
@@ -143,7 +140,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
       - audio.transcribe
@@ -151,6 +147,7 @@ providers:
       - realtime.interact
       - text.embed
       - text.generate
+      - text.rerank
       - video.generate
       - voice.create
     sources:
@@ -163,7 +160,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - text.generate
     sources:
@@ -176,11 +172,9 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.sound_effect.generate
       - audio.synthesize
-      - audio.transcribe
       - music.generate
       - voice.create
     sources:
@@ -193,8 +187,8 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
+      - text.embed
       - text.generate
     sources:
       - K-MCAT-027
@@ -206,7 +200,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
       - voice.create
@@ -220,7 +213,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - image.generate
       - video.generate
@@ -234,7 +226,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
       - audio.transcribe
@@ -255,12 +246,13 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
+      - audio.synthesize
       - audio.transcribe
       - image.generate
       - text.embed
       - text.generate
+      - video.generate
     sources:
       - K-MCAT-027
       - K-CONN-008
@@ -271,7 +263,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: explicit_required
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
     sources:
@@ -284,7 +275,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
       - audio.transcribe
@@ -299,7 +289,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: explicit_required
-    inventory_mode: static_source
     capabilities:
       - image.generate
     sources:
@@ -312,8 +301,8 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
+      - image.generate
       - text.generate
     sources:
       - K-MCAT-027
@@ -325,7 +314,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: explicit_required
-    inventory_mode: static_source
     capabilities:
       - image.generate
       - video.generate
@@ -339,7 +327,6 @@ providers:
     managed_connector_supported: true
     inline_supported: false
     endpoint_requirement: empty_string_only
-    inventory_mode: static_source
     capabilities:
       - audio.separate
       - audio.synthesize
@@ -367,7 +354,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - music.generate
     sources:
@@ -380,7 +366,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: explicit_required
-    inventory_mode: static_source
     capabilities:
       - image.generate
       - video.generate
@@ -394,7 +379,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
       - audio.transcribe
@@ -410,7 +394,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
       - image.generate
@@ -427,7 +410,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
       - audio.transcribe
@@ -444,7 +426,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - music.generate
     sources:
@@ -457,8 +438,16 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: explicit_required
-    inventory_mode: static_source
-    capabilities: []
+    capabilities:
+      - audio.synthesize
+      - audio.transcribe
+      - image.generate
+      - music.generate
+      - realtime.interact
+      - text.embed
+      - text.generate
+      - text.rerank
+      - video.generate
     sources:
       - K-MCAT-027
       - K-CONN-008
@@ -469,7 +458,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
       - audio.transcribe
@@ -477,6 +465,7 @@ providers:
       - realtime.interact
       - text.embed
       - text.generate
+      - video.generate
     sources:
       - K-MCAT-027
       - K-CONN-008
@@ -487,7 +476,6 @@ providers:
     managed_connector_supported: true
     inline_supported: false
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - text.generate
     sources:
@@ -500,8 +488,16 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: explicit_required
-    inventory_mode: static_source
-    capabilities: []
+    capabilities:
+      - audio.synthesize
+      - audio.transcribe
+      - image.generate
+      - music.generate
+      - realtime.interact
+      - text.embed
+      - text.generate
+      - text.rerank
+      - video.generate
     sources:
       - K-MCAT-027
       - K-CONN-008
@@ -512,7 +508,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
       - audio.transcribe
@@ -530,7 +525,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - text.generate
     sources:
@@ -543,7 +537,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: explicit_required
-    inventory_mode: static_source
     capabilities:
       - video.generate
     sources:
@@ -556,7 +549,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - text.embed
       - text.generate
@@ -570,7 +562,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: explicit_required
-    inventory_mode: static_source
     capabilities:
       - video.generate
     sources:
@@ -583,14 +574,13 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
       - audio.transcribe
       - image.generate
       - text.embed
       - text.generate
-      - video.generate
+      - text.rerank
     sources:
       - K-MCAT-027
       - K-CONN-008
@@ -601,7 +591,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - music.generate
     sources:
@@ -614,7 +603,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - world.generate
     sources:
@@ -627,7 +615,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - text.generate
     sources:
@@ -640,7 +627,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - text.generate
     sources:
@@ -653,7 +639,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - text.generate
     sources:
@@ -666,7 +651,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - image.generate
       - music.generate
@@ -680,10 +664,8 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
-      - image.generate
       - text.generate
       - voice.create
     sources:
@@ -696,7 +678,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
       - audio.transcribe
@@ -714,7 +695,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - text.decide
     sources:
@@ -727,7 +707,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - image.generate
       - text.embed
@@ -743,7 +722,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
       - audio.transcribe
@@ -757,7 +735,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - world.generate
     sources:
@@ -770,7 +747,6 @@ providers:
     managed_connector_supported: true
     inline_supported: true
     endpoint_requirement: default_or_explicit
-    inventory_mode: static_source
     capabilities:
       - audio.synthesize
       - audio.transcribe

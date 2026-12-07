@@ -1,0 +1,872 @@
+schema_version: 4
+provider: gemini
+catalog_version: 2026-11-06-gemini-continuous-live
+generated_target: runtime/catalog/cloud/gemini.yaml
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: https://generativelanguage.googleapis.com/v1beta/openai
+  requires_explicit_endpoint: false
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: gemini_models
+    path: /v1beta/models
+    cache_ttl_sec: 300
+  dialects:
+    text.generate:
+      default: gemini.generate_content
+      selectable:
+        - gemini.generate_content
+        - gemini.interactions
+        - openai.chat_completions
+    text.embed:
+      default: gemini.embed
+      selectable:
+        - gemini.embed
+    image.generate:
+      default: gemini.images
+      selectable:
+        - gemini.images
+    video.generate:
+      default: gemini.omni_video
+      selectable:
+        - gemini.omni_video
+    audio.synthesize:
+      default: gemini.tts
+      selectable:
+        - gemini.tts
+    audio.transcribe:
+      default: gemini.transcribe
+      selectable:
+        - gemini.transcribe
+    voice.create:
+      default: gemini.voice
+      selectable:
+        - gemini.voice
+    music.generate:
+      default: gemini.lyria
+      selectable:
+        - gemini.lyria
+    realtime.interact:
+      default: gemini.bidi_ws
+      selectable:
+        - gemini.bidi_ws
+defaults:
+  default_text_model: gemini-3.8-flash
+  model_type: chat
+  context_window_tokens: 8192
+  pricing:
+    unit: token
+    input: unknown
+    output: unknown
+    currency: USD
+    as_of: 2026-04-18
+    notes: Gemini public pricing varies by model family, inference tier, and modality mix. This family-scoped refresh only normalizes text and embedding public contract pricing.
+sources:
+  - source_id: gemini_interactions_thinking_doc
+    url: https://aistudio.google.com/docs/thinking
+    retrieved_at: 2026-11-04
+    note: Signed thought steps are replayed unchanged in stateless mode; public text summaries are explicitly requested and are separate from the opaque signature, not raw reasoning.
+  - source_id: gemini_argon_doc
+    url: https://aistudio.google.com/docs/latest-model
+    retrieved_at: 2026-11-04
+    note: Exact Argon model, unified 1048576 input plus output context, native low/medium/high thinking and default 65536 output limit; long-decode continuation is not admitted by this synchronous model-step adapter.
+  - source_id: gemini_interactions_text_doc
+    url: https://aistudio.google.com/docs/streaming
+    retrieved_at: 2026-11-04
+    note: Native created/step start/delta/stop/completed boundaries, function argument fragments and cumulative usage; stateless thought steps retain their signed payload for replay.
+  - source_id: gemini_nano_banana21_doc
+    url: https://aistudio.google.com/docs/models/gemini-nano-banana-2.1
+    retrieved_at: 2026-11-04
+    note: Latest Nano Banana 2.1 exact id; default 1K output, up to fourteen reference images and the wide and panoramic ratios. Native generateContent imageConfig maps reviewed 1K/2K/4K resolution tiers; returned pixel dimensions are measured and preserved, not promised from the example geometry table. No provider Files or conversation storage is introduced.
+  - source_id: gemini_nano_banana21_geometry_doc
+    url: https://aistudio.google.com/docs/image-generation
+    retrieved_at: 2026-11-04
+    note: Nano Banana 2.1 documents fourteen aspect ratios and nominal 1K, 2K and 4K resolution tiers; actual pixel dimensions may differ from the table and are preserved from the decoded output; imageConfig.imageSize and aspectRatio are documented in the generate-content API reference. Model thinking controls, search grounding, video/PDF input and provider conversation state are outside this finite image.generate mapping.
+  - source_id: gemini_omni_video_doc
+    url: https://aistudio.google.com/docs/omni
+    retrieved_at: 2026-11-06
+    note: Stable Omni 1.1 and 1.2 Flash use unary Interactions with stored URI delivery for text, first/last-frame and reference-image tasks up to 4K. Inputs and outputs are temporarily stored by Google. Runtime captures the original interaction and file, takes complete local custody, then requests deletion of both; failures and absent resources are recorded separately without claiming instant deletion or stopped computation/billing. There is no replay of creation or automatic delivery fallback.
+  - source_id: gemini_omni_model_doc
+    url: https://aistudio.google.com/docs/models/gemini-omni-flash
+    retrieved_at: 2026-11-06
+    note: Exact stable 1.2 model supports 3–15 second generation and native audio at 24 FPS; first/last interpolation stays 3–10 seconds. The 1.1 name remains available until its documented routing change on 2026-12-03; Runtime does not rewrite captured model identities.
+  - source_id: gemini_interactions_video_format_doc
+    url: https://aistudio.google.com/api-reference/interactions-api
+    retrieved_at: 2026-11-04
+    note: Native VideoResponseFormat carries duration, resolution and aspect_ratio; explicit image_to_video uses the first and optional second images as first and last frames.
+  - source_id: gemini_voices_api
+    url: https://ai.google.dev/static/api/interactions.openapi.json
+    retrieved_at: 2026-10-03
+    note: Native Beta stored prompted voices, top-level sample_audio in the formal OpenAPI Voice schema, provider expire_time, optional usage and Get/Delete resource operations.
+  - source_id: gemini_voice_design_doc
+    url: https://ai.google.dev/gemini-api/docs/voice-design
+    retrieved_at: 2026-10-03
+    note: Exact Gemini 3.8 Flash TTS prompted voice creation, Interactions synthesis, project quota and one year inactivity renewal.
+  - source_id: gemini_models_doc
+    url: https://ai.google.dev/gemini-api/docs/models
+    retrieved_at: 2026-09-28
+    note: Gemini API model index and capability overview.
+  - source_id: gemini_deprecations_doc
+    url: https://ai.google.dev/gemini-api/docs/deprecations
+    retrieved_at: 2026-09-28
+    note: Gemini API model lifecycle table with release dates, shutdown dates, and recommended replacements.
+  - source_id: gemini_pricing_doc
+    url: https://ai.google.dev/gemini-api/docs/pricing
+    retrieved_at: 2026-09-28
+    note: Gemini Developer API pricing page covering current text, embedding, image, live, and media pricing.
+  - source_id: gemini_changelog_doc
+    url: https://ai.google.dev/gemini-api/docs/changelog
+    retrieved_at: 2026-07-20
+    note: Gemini API release notes and deprecation announcements.
+  - source_id: gemini_3_8_flash_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash
+    retrieved_at: 2026-09-28
+    note: Stable Gemini 3.8 Flash model card with exact model id, modalities, and token limits.
+  - source_id: gemini_3_5_flash_lite_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite
+    retrieved_at: 2026-09-28
+    note: Stable Gemini 3.5 Flash-Lite model card with exact model id, modalities, and token limits.
+  - source_id: gemini_3_5_flash_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash
+    retrieved_at: 2026-09-28
+    note: Stable Gemini 3.5 Flash model card with exact model id, modalities, and token limits.
+  - source_id: gemini_3_1_flash_lite_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite
+    retrieved_at: 2026-09-28
+    note: Stable Gemini 3.1 Flash-Lite model card.
+  - source_id: gemini_audio_understanding_doc
+    url: https://ai.google.dev/gemini-api/docs/audio
+    retrieved_at: 2026-03-05
+    note: Gemini audio understanding guide with speech-to-text examples.
+  - source_id: gemini_2_5_flash_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-2.5-flash
+    retrieved_at: 2026-11-15
+    note: Gemini 2.5 Flash model card; documents image input and a 1,048,576-token input limit. The request-capacity floor uses that input bound, with Runtime reserving output inside it. API access remains available to existing users until 2026-12-01.
+  - source_id: gemini_2_5_flash_lite_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-v2
+    retrieved_at: 2026-04-18
+    note: Gemini 2.5 model-family card covering stable `gemini-2.5-flash-lite`.
+  - source_id: gemini_embedding_001_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-embedding-001
+    retrieved_at: 2026-04-18
+    note: Gemini embedding model card.
+  - source_id: gemini_embedding_2_stable_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-embedding-2
+    retrieved_at: 2026-09-28
+    note: Stable gemini-embedding-2 model code and 128–3072-dimensional text embedding output.
+  - source_id: gemini_embeddings_guide
+    url: https://ai.google.dev/gemini-api/docs/embeddings
+    retrieved_at: 2026-09-28
+    note: Gemini Embedding 2 defaults to 3072 output dimensions without output_dimensionality.
+  - source_id: gemini_embedding_2_preview_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-embedding-2-preview
+    retrieved_at: 2026-09-28
+    note: Gemini Embedding 2 preview model card, which still lists the exact gemini-embedding-2-preview model code. First natively multimodal embedding model.
+  - source_id: gemini_3_1_flash_image_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-image
+    retrieved_at: 2026-09-28
+    note: Stable Gemini 3.1 Flash Image (Nano Banana 2) model card with exact model id, text and image input, and image output.
+  - source_id: gemini_3_1_flash_lite_image_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite-image
+    retrieved_at: 2026-09-28
+    note: Stable 1K-only Gemini 3.1 Flash Lite Image model with text/reference edit modes and its exact aspect ratios.
+  - source_id: gemini_3_pro_image_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-3-pro-image
+    retrieved_at: 2026-09-29
+    note: Stable Gemini 3 Pro Image exact model ID with text/image inputs and image output.
+  - source_id: gemini_3_8_flash_tts_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash-tts
+    retrieved_at: 2026-09-29
+    note: Stable Gemini 3.8 Flash TTS exact model code, single-speaker voice and default WAV output.
+  - source_id: gemini_3_8_flash_lite_tts_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash-lite-tts
+    retrieved_at: 2026-09-29
+    note: Stable Gemini 3.8 Flash-Lite TTS exact model code with the same native speech request schema and default WAV output.
+  - source_id: gemini_tts_guide
+    url: https://ai.google.dev/gemini-api/docs/generate-content/speech-generation
+    retrieved_at: 2026-10-03
+    note: Shared native GenerateContent schema for Flash and Flash-Lite, 30 prebuilt studio voices, verbatim text and turn-level speech_metadata.style, plus WAV 24 kHz mono output.
+  - source_id: gemini_3_5_transcribe_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-3.5-transcribe
+    retrieved_at: 2026-09-29
+    note: Exact unary Gemini 3.5 Transcribe model code, text output and finite audio-file processing limits.
+  - source_id: gemini_transcribe_guide
+    url: https://ai.google.dev/gemini-api/docs/transcribe
+    retrieved_at: 2026-10-03
+    note: Interactions verbatim mode with word timestamp granularities and word_info annotations carrying actual duration offsets; diarization and custom vocabulary remain outside Nimi's inline cell.
+  - source_id: gemini_interactions_audio_guide
+    url: https://ai.google.dev/gemini-api/docs/audio
+    retrieved_at: 2026-09-29
+    note: Interactions inline audio data under the documented 20 MB total-request limit.
+  - source_id: gemini_interactions_state_guide
+    url: https://ai.google.dev/gemini-api/docs/interactions-overview
+    retrieved_at: 2026-09-29
+    note: Synchronous store=false Interaction behavior without a retained server-side turn.
+  - source_id: lyria_3_clip_model_doc
+    url: https://ai.google.dev/gemini-api/docs/models/lyria-3-clip-preview
+    retrieved_at: 2026-09-29
+    note: Exact legacy-preview model ID with text input and nominal 30-second MP3 stereo output.
+  - source_id: lyria_3_5_model_doc
+    url: https://ai.google.dev/gemini-api/docs/models/lyria-3.5
+    retrieved_at: 2026-09-29
+    note: Stable Lyria 3.5 model ID with text input, full-song MP3 and generated-lyrics text output; no numeric duration API control.
+  - source_id: lyria_generate_content_music_guide
+    url: https://ai.google.dev/gemini-api/docs/generate-content/music-generation
+    retrieved_at: 2026-09-29
+    note: Native GenerateContent request for Lyria 3 Clip and Lyria 3.5, inline MP3 response with text/audio parts and prompt-only duration steering for the full-song model.
+  - source_id: gemini_generate_content_image_doc
+    url: https://ai.google.dev/gemini-api/docs/generate-content/image-generation
+    retrieved_at: 2026-09-28
+    note: Gemini generateContent image generation and editing guide, including imageConfig aspect ratios for gemini-3.1-flash-image.
+  - source_id: gemini_3_pro_owned_image_references_doc
+    url: https://aistudio.google.com/docs/image-generation#use-14-images
+    retrieved_at: 2026-12-05
+    note: The generateContent image guide documents up to fourteen reference images for the stable Gemini 3 Pro Image target.
+  - source_id: gemini_2_5_pro_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-2.5-pro
+    retrieved_at: 2026-04-18
+    note: Gemini 2.5 Pro model card.
+  - source_id: gemini_3_flash_preview_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-3-flash-preview
+    retrieved_at: 2026-04-18
+    note: Gemini 3 Flash preview model card.
+  - source_id: gemini_3_1_pro_preview_doc
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-3.1-pro-preview
+    retrieved_at: 2026-09-28
+    note: Gemini 3.1 Pro preview model card.
+  - source_id: gemini38_live_model
+    url: https://ai.google.dev/gemini-api/docs/models/gemini-3.8-live?authuser=5
+    retrieved_at: 2026-11-06
+    note: Stable native audio Live model; proactivity cannot be disabled, thinking controls omitted, clientContent turnComplete false does not force generation.
+  - source_id: gemini_live_protocol
+    url: https://ai.google.dev/api/live?hl=en
+    retrieved_at: 2026-11-06
+    note: Native v1beta BidiGenerateContent, transcription deltas, 16k input/24k output PCM and observed interrupted/turnComplete. No final session-close receipt or cumulative audio-second usage is invented.
+language_profiles:
+  gemini_tts_en_zh_v2:
+    - en
+    - zh
+voice_sets:
+  - voice_set_id: gemini-3-8-prebuilt-v3
+    langs:
+      - en
+      - zh
+    source_ids:
+      - gemini_3_8_flash_tts_doc
+      - gemini_3_8_flash_lite_tts_doc
+      - gemini_tts_guide
+    voices:
+      - voice_id: Zephyr
+        name: Zephyr
+      - voice_id: Puck
+        name: Puck
+      - voice_id: Charon
+        name: Charon
+      - voice_id: Kore
+        name: Kore
+      - voice_id: Fenrir
+        name: Fenrir
+      - voice_id: Leda
+        name: Leda
+      - voice_id: Orus
+        name: Orus
+      - voice_id: Aoede
+        name: Aoede
+      - voice_id: Callirrhoe
+        name: Callirrhoe
+      - voice_id: Autonoe
+        name: Autonoe
+      - voice_id: Enceladus
+        name: Enceladus
+      - voice_id: Iapetus
+        name: Iapetus
+      - voice_id: Umbriel
+        name: Umbriel
+      - voice_id: Algieba
+        name: Algieba
+      - voice_id: Despina
+        name: Despina
+      - voice_id: Erinome
+        name: Erinome
+      - voice_id: Algenib
+        name: Algenib
+      - voice_id: Rasalgethi
+        name: Rasalgethi
+      - voice_id: Laomedeia
+        name: Laomedeia
+      - voice_id: Achernar
+        name: Achernar
+      - voice_id: Alnilam
+        name: Alnilam
+      - voice_id: Schedar
+        name: Schedar
+      - voice_id: Gacrux
+        name: Gacrux
+      - voice_id: Pulcherrima
+        name: Pulcherrima
+      - voice_id: Achird
+        name: Achird
+      - voice_id: Zubenelgenubi
+        name: Zubenelgenubi
+      - voice_id: Vindemiatrix
+        name: Vindemiatrix
+      - voice_id: Sadachbia
+        name: Sadachbia
+      - voice_id: Sadaltager
+        name: Sadaltager
+      - voice_id: Sulafat
+        name: Sulafat
+models:
+  - model_id: gemini-3.8-live
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - realtime.interact
+    context_window_tokens: 131072
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Requires explicit continuous mode and audio output. Transcripts may have no timestamps; native interruption is delivered. Close confirms local resource release separately from provider closure, with no final session usage claim. No owner-controlled turns, provider tools, video, requested thinking or automatic resumption in this slice.
+    source_ids:
+      - gemini38_live_model
+      - gemini_live_protocol
+  - model_id: gemini-4-argon
+    model_type: chat
+    updated_at: 2026-11-04
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.audio
+      - input.video
+    wire_dialect_overrides:
+      text.generate: gemini.interactions
+    context_window_tokens: 983040
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-04
+      notes: Introductory and post-November pricing differ; use provider-reported usage without a permanent introductory cost claim.
+    source_ids:
+      - gemini_argon_doc
+      - gemini_interactions_text_doc
+      - gemini_interactions_thinking_doc
+  - model_id: gemini-nano-banana-2.1
+    model_type: image
+    updated_at: 2026-11-04
+    capabilities:
+      - image.generate
+    features:
+      - input.image
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-04
+      notes: Native one-image generation or reference editing at default 1K or explicit reviewed 1K/2K/4K output sizes; provider usage is preserved when reported.
+    source_ids:
+      - gemini_nano_banana21_doc
+      - gemini_generate_content_image_doc
+  - model_id: gemini-omni-1.2-flash
+    model_type: video
+    updated_at: 2026-11-06
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - t2v
+        - i2v_first_frame
+        - i2v_first_last
+        - i2v_reference
+      video_resolutions:
+        - 360p
+        - 720p
+        - 1080p
+        - 4k
+      video_aspect_ratios:
+        - 16:9
+        - 9:16
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-04
+      notes: Current stable Omni target. Text, first-frame and image-reference generation allow 3–15 seconds; first/last interpolation remains 3–10 seconds. Native URI storage and cleanup retain exact original resource custody. Price varies by resolution and duration; measured cost is not inferred.
+    source_ids:
+      - gemini_omni_video_doc
+      - gemini_omni_model_doc
+      - gemini_interactions_video_format_doc
+  - model_id: gemini-omni-1.1-flash
+    model_type: video
+    updated_at: 2026-11-05
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - t2v
+        - i2v_first_frame
+        - i2v_first_last
+        - i2v_reference
+      video_resolutions:
+        - 360p
+        - 720p
+        - 1080p
+        - 4k
+      video_aspect_ratios:
+        - 16:9
+        - 9:16
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-04
+      notes: Provider pricing varies by output resolution and duration; Runtime does not infer charges from the generated clip.
+    source_ids:
+      - gemini_omni_video_doc
+      - gemini_omni_model_doc
+      - gemini_interactions_video_format_doc
+  - model_id: gemini-3.8-flash
+    model_type: chat
+    updated_at: 2026-10-02
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.audio
+      - input.video
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-09-28
+      notes: Stable Flash model for long-horizon agentic and software engineering workloads, with text, image, video, audio, and PDF inputs, a 1,048,576-token input limit, and a 65,536-token output limit.
+    source_ids:
+      - gemini_3_8_flash_doc
+      - gemini_models_doc
+      - gemini_deprecations_doc
+      - gemini_pricing_doc
+  - model_id: gemini-3.5-flash-lite
+    model_type: chat
+    updated_at: 2026-07-21
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-09-28
+      notes: Stable low-latency Flash-Lite model for high-throughput, cost-sensitive workloads, with text, image, video, audio, and PDF inputs, a 1,048,576-token input limit, and a 65,536-token output limit.
+    source_ids:
+      - gemini_3_5_flash_lite_doc
+      - gemini_models_doc
+      - gemini_deprecations_doc
+      - gemini_pricing_doc
+  - model_id: gemini-3.5-flash
+    model_type: chat
+    updated_at: 2026-05-19
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-09-28
+      notes: Stable model that Google now labels its legacy Flash model, with text, image, video, audio, and PDF inputs, a 1,048,576-token input limit, and a 65,536-token output limit.
+    source_ids:
+      - gemini_3_5_flash_doc
+      - gemini_models_doc
+      - gemini_pricing_doc
+      - gemini_changelog_doc
+  - model_id: gemini-3.1-flash-lite
+    model_type: chat
+    updated_at: 2026-05-07
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-09-28
+      notes: Stable Flash-Lite route with an announced 2027-05-07 shutdown; Google names gemini-3.5-flash-lite as its replacement.
+    source_ids:
+      - gemini_3_1_flash_lite_doc
+      - gemini_models_doc
+      - gemini_deprecations_doc
+      - gemini_pricing_doc
+      - gemini_changelog_doc
+  - model_id: gemini-2.5-pro
+    model_type: chat
+    updated_at: 2026-04-18
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    pricing:
+      unit: token
+      input: "1.25"
+      output: "10.00"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Standard paid-tier pricing for prompts up to 200K tokens. Higher prompt-length and inference-tier prices also exist. Per 1M tokens.
+    source_ids:
+      - gemini_2_5_pro_doc
+      - gemini_models_doc
+      - gemini_pricing_doc
+  - model_id: gemini-2.5-flash
+    model_type: chat
+    updated_at: 2026-11-15
+    capabilities:
+      - text.generate
+      - audio.transcribe
+    features:
+      - input.image
+    context_window_tokens: 1048576
+    pricing:
+      unit: token
+      input: "0.30"
+      output: "2.50"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Standard paid-tier pricing. Output price includes thinking tokens. Audio input and alternate inference tiers have separate pricing. Per 1M tokens.
+    source_ids:
+      - gemini_2_5_flash_doc
+      - gemini_audio_understanding_doc
+      - gemini_models_doc
+      - gemini_pricing_doc
+  - model_id: gemini-2.5-flash-lite
+    model_type: chat
+    updated_at: 2026-04-18
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    pricing:
+      unit: token
+      input: "0.10"
+      output: "0.40"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Standard paid-tier pricing for the stable Gemini 2.5 Flash-Lite model. Audio input and alternate inference tiers have separate pricing. Per 1M tokens.
+    source_ids:
+      - gemini_2_5_flash_lite_doc
+      - gemini_models_doc
+      - gemini_pricing_doc
+  - model_id: gemini-embedding-001
+    model_type: embedding
+    updated_at: 2026-04-18
+    capabilities:
+      - text.embed
+    embedding_dimension: 3072
+    pricing:
+      unit: token
+      input: "0.15"
+      output: "0"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Standard paid-tier text-only embedding price. Batch price is lower. Per 1M tokens.
+    source_ids:
+      - gemini_embedding_001_doc
+      - gemini_models_doc
+      - gemini_pricing_doc
+  - model_id: gemini-embedding-2
+    model_type: embedding
+    updated_at: 2026-09-28
+    capabilities:
+      - text.embed
+    features:
+      - input.image
+    embedding_dimension: 3072
+    pricing:
+      unit: token
+      input: "0.20"
+      output: "0"
+      currency: USD
+      as_of: 2026-09-28
+      notes: Standard paid-tier text input per 1M tokens; Batch and non-text input have separate rates.
+    source_ids:
+      - gemini_embedding_2_stable_doc
+      - gemini_embeddings_guide
+      - gemini_pricing_doc
+  - model_id: gemini-embedding-2-preview
+    model_type: embedding
+    updated_at: 2026-04-18
+    capabilities:
+      - text.embed
+    pricing:
+      unit: token
+      input: "0.20"
+      output: "0"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Text input price for the multimodal embedding model. Image, audio, and video inputs have separate rates. Supports text, image, video, audio, and PDF inputs. Per 1M text tokens. The lifecycle table lists a shortened embedding-2-preview ID with a 2026-08-10 shutdown, while this exact preview ID was still listed and served on 2026-09-28; the row declares no fixed output dimension.
+    source_ids:
+      - gemini_embedding_2_preview_doc
+      - gemini_models_doc
+      - gemini_deprecations_doc
+      - gemini_pricing_doc
+      - gemini_changelog_doc
+  - model_id: gemini-3.1-flash-image
+    model_type: image
+    updated_at: 2026-05-28
+    capabilities:
+      - image.generate
+    features:
+      - input.image
+    pricing:
+      unit: request
+      input: unknown
+      output: "0.067"
+      currency: USD
+      as_of: 2026-09-28
+      notes: Standard paid tier bills $0.067 for each default 1K output image; text and image input tokens bill at $0.50 per 1M. Stable replacement for the retired image previews and for gemini-2.5-flash-image, which shuts down on 2026-10-02.
+    source_ids:
+      - gemini_3_1_flash_image_doc
+      - gemini_generate_content_image_doc
+      - gemini_models_doc
+      - gemini_deprecations_doc
+      - gemini_pricing_doc
+  - model_id: gemini-3.1-flash-lite-image
+    model_type: image
+    updated_at: 2026-09-28
+    capabilities:
+      - image.generate
+    features:
+      - input.image
+    pricing:
+      unit: request
+      input: unknown
+      output: "0.0336"
+      currency: USD
+      as_of: 2026-09-28
+      notes: Standard paid tier bills $0.0336 for one default 1K image; text/image input tokens have separate charges. The model does not support 2K or 4K output.
+    source_ids:
+      - gemini_3_1_flash_lite_image_doc
+      - gemini_generate_content_image_doc
+      - gemini_models_doc
+      - gemini_pricing_doc
+  - model_id: gemini-3-pro-image
+    model_type: image
+    updated_at: 2026-12-05
+    capabilities:
+      - image.generate
+    features:
+      - input.image
+    pricing:
+      unit: request
+      input: unknown
+      output: "0.134"
+      currency: USD
+      as_of: 2026-09-29
+      notes: Standard paid tier for one default 1K/2K output image. Input text/image tokens and output thinking/text tokens bill separately. Nimi accepts up to fourteen ordered Runtime-owned reference images or one HTTPS reference, with default, 1:1 or 16:9 aspect ratio.
+    source_ids:
+      - gemini_3_pro_image_doc
+      - gemini_3_pro_owned_image_references_doc
+      - gemini_generate_content_image_doc
+      - gemini_models_doc
+      - gemini_deprecations_doc
+      - gemini_pricing_doc
+  - model_id: gemini-3.8-flash-tts
+    model_type: tts
+    updated_at: 2026-10-03
+    capabilities:
+      - audio.synthesize
+      - voice.create
+    features:
+      - input.text
+    voice:
+      discovery_mode: mixed
+      supports_voice_ref_kinds:
+        - preset_voice_id
+        - voice_asset_id
+      voice_set_ref: gemini-3-8-prebuilt-v3
+      langs_ref: gemini_tts_en_zh_v2
+    pricing:
+      unit: token
+      input: "0.50"
+      output: "9.00"
+      currency: USD
+      as_of: 2026-09-29
+      notes: Standard paid tier per 1M text input and audio output tokens through 2026-12-31; the rates double on 2027-01-01. Nimi admits English and Chinese single-speaker prebuilt voices with optional emotion mapped to speech_metadata.style, or an owned stored prompted voice without emotion, as complete 24 kHz WAV. Precise speed, pitch, volume, render hints, timing and streaming remain unsupported. Voice design has its own provider-reported usage; synthesis prices do not estimate creation charges.
+    source_ids:
+      - gemini_3_8_flash_tts_doc
+      - gemini_tts_guide
+      - gemini_pricing_doc
+      - gemini_voices_api
+      - gemini_voice_design_doc
+  - model_id: gemini-3.8-flash-lite-tts
+    model_type: tts
+    updated_at: 2026-10-03
+    capabilities:
+      - audio.synthesize
+    voice:
+      discovery_mode: static_catalog
+      supports_voice_ref_kinds:
+        - preset_voice_id
+      voice_set_ref: gemini-3-8-prebuilt-v3
+      langs_ref: gemini_tts_en_zh_v2
+    pricing:
+      unit: token
+      input: "0.50"
+      output: "6.00"
+      currency: USD
+      as_of: 2026-09-29
+      notes: Standard paid tier per 1M text input and audio output tokens through 2026-12-31; the rates double on 2027-01-01. Nimi admits English and Chinese single-speaker prebuilt voices with optional emotion mapped to speech_metadata.style as complete 24 kHz WAV. Precise speed, pitch, volume, render hints, timing and streaming remain unsupported.
+    source_ids:
+      - gemini_3_8_flash_lite_tts_doc
+      - gemini_tts_guide
+      - gemini_pricing_doc
+  - model_id: gemini-3.5-transcribe
+    model_type: stt
+    updated_at: 2026-10-03
+    capabilities:
+      - audio.transcribe
+    pricing:
+      unit: token
+      input: "2.00"
+      output: "12.00"
+      currency: USD
+      as_of: 2026-09-29
+      notes: Standard paid tier per 1M audio input and text output tokens, about $0.005/minute combined at Google's stated estimate. Nimi admits short inline mono 24 kHz PCM16 WAV up to 30 seconds and 2 MiB with store=false, returning the actual transcript and optional real word timestamps. No guessed detected language or no_speech, Files upload, retained Interaction, language/vocabulary hints or diarization.
+    source_ids:
+      - gemini_3_5_transcribe_doc
+      - gemini_transcribe_guide
+      - gemini_interactions_audio_guide
+      - gemini_interactions_state_guide
+      - gemini_pricing_doc
+  - model_id: lyria-3-clip-preview
+    model_type: music
+    updated_at: 2026-09-29
+    capabilities:
+      - music.generate
+    pricing:
+      unit: request
+      input: unknown
+      output: "0.04"
+      currency: USD
+      as_of: 2026-09-29
+      notes: Legacy paid-preview model at $0.04 per nominal 30-second clip; this is an explicit development cell, not a current stable music recommendation. Nimi first admits text prompt only and one inline MP3 mix; a real decoded output measured 30.772 seconds of non-silent audio, so Nimi captures a 35-second upper budget and rejects output beyond it. Generated lyrics text is not a score artifact.
+    source_ids:
+      - lyria_3_clip_model_doc
+      - lyria_generate_content_music_guide
+      - gemini_deprecations_doc
+      - gemini_pricing_doc
+  - model_id: lyria-3.5
+    model_type: music
+    updated_at: 2026-09-29
+    capabilities:
+      - music.generate
+    pricing:
+      unit: request
+      input: unknown
+      output: "0.08"
+      currency: USD
+      as_of: 2026-09-29
+      notes: Stable full-song Lyria 3.5 paid-tier target at $0.08 per request. Nimi's selected mode is prompt-only native GenerateContent MP3; duration can be steered by prompt but has no numeric provider guarantee. Only an omitted or exact 300-second output ceiling is admitted, and measured audio length is checked before publishing the canonical WAV mix; shorter budgets, independent lyrics, score and prior-audio controls are not admitted.
+    source_ids:
+      - lyria_3_5_model_doc
+      - lyria_generate_content_music_guide
+      - gemini_deprecations_doc
+      - gemini_pricing_doc
+  - model_id: gemini-3.1-pro-preview
+    model_type: chat
+    updated_at: 2026-04-18
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    pricing:
+      unit: token
+      input: "2.00"
+      output: "12.00"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Standard paid-tier pricing for prompts up to 200K tokens. Higher prompt-length and inference-tier prices also exist. Preview pricing may change. Per 1M tokens.
+    source_ids:
+      - gemini_3_1_pro_preview_doc
+      - gemini_models_doc
+      - gemini_pricing_doc
+      - gemini_changelog_doc
+  - model_id: gemini-3-flash-preview
+    model_type: chat
+    updated_at: 2026-04-18
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    pricing:
+      unit: token
+      input: "0.50"
+      output: "3.00"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Standard paid-tier pricing. Audio input and alternate inference tiers have separate pricing. Preview pricing may change. Per 1M tokens.
+    source_ids:
+      - gemini_3_flash_preview_doc
+      - gemini_models_doc
+      - gemini_pricing_doc
+voice_workflow_models:
+  - workflow_model_id: gemini-3.8-flash-tts
+    workflow_type: text_description
+    workflow_family: gemini
+    input_contract_ref: gemini_stored_prompted_voice_v1
+    output_persistence: provider_persistent
+    request_options:
+      instruction_text_mode: required
+      preview_text_mode: unsupported
+      supports_language: true
+      supports_preferred_name: true
+    target_model_refs:
+      - gemini-3.8-flash-tts
+    langs_ref: gemini_tts_en_zh_v2
+    source_ids:
+      - gemini_voices_api
+      - gemini_voice_design_doc
+model_workflow_bindings:
+  - model_id: gemini-3.8-flash-tts
+    workflow_model_refs:
+      - gemini-3.8-flash-tts
+    workflow_types:
+      - text_description
+voice_handle_policies:
+  - policy_id: gemini_stored_prompted_voice_v1
+    applies_to_workflow_types:
+      - text_description
+    persistence: provider_persistent
+    default_ttl: provider_reported_one_year_inactivity
+    scope: user_scoped
+    delete_semantics: best_effort_provider_delete
+    runtime_reconciliation_required: true
+    source_ids:
+      - gemini_voices_api
+      - gemini_voice_design_doc

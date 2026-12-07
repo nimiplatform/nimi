@@ -1,0 +1,1753 @@
+models:
+  - model_id: asset-image-vae-qwen-image-21
+    model_type: vae
+    family: qwen-image-21-vae
+    updated_at: 2026-11-28
+    install:
+      repo: Comfy-Org/Qwen-Image-2.1
+      revision: aacf31a6d48e707f352ecba714cee0680da3479b # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: vae/qwen_image_2.1_vae_bf16.safetensors
+      artifact_roles:
+        - vae
+    variants:
+      - variant_id: local.image-vae.qwen-image-21.bf16.cuda
+        quant: BF16
+        files:
+          - vae/qwen_image_2.1_vae_bf16.safetensors
+        hashes:
+          vae/qwen_image_2.1_vae_bf16.safetensors: sha256:bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 675509688
+        host_requirement:
+          accelerator: cuda
+    source_ids:
+      - qwen_image_21_vae
+  - model_id: asset-image-textenc-qwen3-vl-8b
+    model_type: auxiliary
+    family: qwen-vl
+    updated_at: 2026-11-28
+    install:
+      repo: Qwen/Qwen3-VL-8B-Instruct-GGUF
+      revision: f982a07559d4a2f6c8744d840bf6fccab30eea96 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: Qwen3VL-8B-Instruct-Q4_K_M.gguf
+      artifact_roles:
+        - text_encoder
+    variants:
+      - variant_id: local.image-textenc.qwen3-vl-8b.q4-k-m.cuda
+        quant: Q4_K_M
+        files:
+          - Qwen3VL-8B-Instruct-Q4_K_M.gguf
+        hashes:
+          Qwen3VL-8B-Instruct-Q4_K_M.gguf: sha256:67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 5027784800
+        host_requirement:
+          accelerator: cuda
+    source_ids:
+      - qwen3_vl_8b_encoder_gguf
+  - model_id: asset-sdxl-controlnet-union-promax
+    model_type: auxiliary
+    family: sdxl-controlnet-union-promax
+    updated_at: 2026-11-11
+    install:
+      repo: xinsir/controlnet-union-sdxl-1.0
+      revision: 801a4a3fa3d4c936f4feea95b98607bc6726f80c # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: Apache-2.0
+      entry: diffusion_pytorch_model_promax.safetensors
+      artifact_roles:
+        - controlnet
+    variants:
+      - variant_id: local.controlnet.sdxl-union-promax.f16.cuda
+        quant: F16
+        entry: diffusion_pytorch_model_promax.safetensors
+        files:
+          - diffusion_pytorch_model_promax.safetensors
+        hashes:
+          diffusion_pytorch_model_promax.safetensors: sha256:9fae2e50cb431bfcbe05822b59ec2228df545ef27f711dea8949e9f4ed9f7cdc # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 2513342408
+        host_requirement:
+          accelerator: cuda
+      - variant_id: local.controlnet.sdxl-union-promax.f16.metal
+        quant: F16
+        entry: diffusion_pytorch_model_promax.safetensors
+        files:
+          - diffusion_pytorch_model_promax.safetensors
+        hashes:
+          diffusion_pytorch_model_promax.safetensors: sha256:9fae2e50cb431bfcbe05822b59ec2228df545ef27f711dea8949e9f4ed9f7cdc # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 2513342408
+        host_requirement:
+          accelerator: metal
+    source_ids:
+      - sdxl_controlnet_union_official
+      - stable_diffusion_cpp_controlnet_union
+  - model_id: asset-video-vae-wan22-ti2v
+    model_type: vae
+    family: wan22-vae
+    updated_at: 2026-11-06
+    install:
+      repo: QuantStack/Wan2.2-TI2V-5B-GGUF
+      revision: 57437632ddd08bdcbd1508c866aa22e126ed51d2 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: Apache-2.0
+      entry: VAE/Wan2.2_VAE.safetensors
+      artifact_roles:
+        - video_vae
+    variants:
+      - variant_id: local.video-vae.wan22-ti2v.f16.cuda
+        quant: F16
+        entry: VAE/Wan2.2_VAE.safetensors
+        files:
+          - VAE/Wan2.2_VAE.safetensors
+        hashes:
+          VAE/Wan2.2_VAE.safetensors: sha256:e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 1409400960
+        host_requirement:
+          accelerator: cuda
+    source_ids:
+      - wan22_ti2v_gguf
+      - stable_diffusion_cpp_wan22_guide
+  - model_id: asset-video-textenc-umt5-xxl
+    model_type: auxiliary
+    family: umt5-xxl
+    updated_at: 2026-11-06
+    install:
+      repo: city96/umt5-xxl-encoder-gguf
+      revision: b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: Apache-2.0
+      entry: umt5-xxl-encoder-Q8_0.gguf
+      artifact_roles:
+        - text_encoder
+    variants:
+      - variant_id: local.video-textenc.umt5-xxl.q8-0.cuda
+        quant: Q8_0
+        entry: umt5-xxl-encoder-Q8_0.gguf
+        files:
+          - umt5-xxl-encoder-Q8_0.gguf
+        hashes:
+          umt5-xxl-encoder-Q8_0.gguf: sha256:2521d4de0bf9e1cc6549866463ceae85e4ec3239bc6063f7488810be39033bbc # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 6043068256
+        host_requirement:
+          accelerator: cuda
+    source_ids:
+      - wan22_umt5_encoder
+      - stable_diffusion_cpp_wan22_guide
+  - model_id: asset-image-textenc-qwen3-vl-4b-instruct
+    model_type: auxiliary
+    family: qwen-vl
+    updated_at: 2026-11-05
+    install:
+      repo: Qwen/Qwen3-VL-4B-Instruct-GGUF
+      revision: 1cd86afb9a95c410a6038ab3b40d8b578c892266 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: Apache-2.0
+      entry: Qwen3VL-4B-Instruct-Q4_K_M.gguf
+      artifact_roles:
+        - text_encoder
+    variants:
+      - variant_id: local.image-textenc.qwen3-vl-4b-instruct.q4-k-m.cuda
+        quant: Q4_K_M
+        files:
+          - Qwen3VL-4B-Instruct-Q4_K_M.gguf
+        hashes:
+          Qwen3VL-4B-Instruct-Q4_K_M.gguf: sha256:66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 2497281664
+        host_requirement:
+          accelerator: cuda
+    source_ids:
+      - qwen3_vl_4b_flux3_encoder
+      - stable_diffusion_cpp_flux3_guide
+  - model_id: asset-image-textenc-clip-l
+    model_type: auxiliary
+    family: clip-l
+    updated_at: 2026-10-02
+    install:
+      repo: comfyanonymous/flux_text_encoders
+      revision: 6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: MIT
+      provenance: OpenAI CLIP ViT-L/14 text weights, distributed by comfyanonymous. Original CLIP repository terms are MIT; the distribution repository metadata declares Apache-2.0 separately.
+      entry: clip_l.safetensors
+      artifact_roles:
+        - text_encoder
+    variants:
+      - variant_id: local.image-textenc.clip-l.f16.cuda
+        quant: F16
+        files:
+          - clip_l.safetensors
+        hashes:
+          clip_l.safetensors: sha256:660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 246144152
+        host_requirement:
+          accelerator: cuda
+    source_ids:
+      - flux_text_encoders_modelcard
+      - openai_clip_l_modelcard
+      - openai_clip_license
+      - flux_reference_clip_loader
+      - stable_diffusion_cpp_flux_guide
+  - model_id: asset-image-textenc-t5-v1-1-xxl
+    model_type: auxiliary
+    family: t5-v1_1-xxl
+    updated_at: 2026-10-02
+    install:
+      repo: city96/t5-v1_1-xxl-encoder-gguf
+      revision: 005a6ea51a7d0b84d677b3e633bb52a8c85a83d9 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: Apache-2.0
+      entry: t5-v1_1-xxl-encoder-Q5_K_M.gguf
+      artifact_roles:
+        - text_encoder
+    variants:
+      - variant_id: local.image-textenc.t5-v1-1-xxl.q5-k-m.cuda
+        quant: Q5_K_M
+        files:
+          - t5-v1_1-xxl-encoder-Q5_K_M.gguf
+        hashes:
+          t5-v1_1-xxl-encoder-Q5_K_M.gguf: sha256:b51cbb10b1a7aac6dd1c3b62f0ed908bfd06e0b42d2f3577d43e061361f51dae # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 3386856640
+        host_requirement:
+          accelerator: cuda
+    source_ids:
+      - t5_v1_1_xxl_gguf_modelcard
+      - t5_v1_1_xxl_modelcard
+      - stable_diffusion_cpp_flux_guide
+  - model_id: asset-silero-vad-onnx
+    model_type: auxiliary
+    family: silero-vad
+    updated_at: 2026-09-16
+    install:
+      repo: onnx-community/silero-vad
+      revision: e71cae966052b992a7eca6b17738916ce0eca4ec # pragma: allowlist secret -- public immutable model revision
+      install_kind: verified-hf-multi-file
+      entry: onnx/model.onnx
+      artifact_roles:
+        - silero_vad_model
+    variants:
+      - variant_id: local.aux.silero-vad.onnx
+        quant: F32
+        files:
+          - onnx/model.onnx
+          - LICENSE
+        hashes:
+          onnx/model.onnx: sha256:a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808 # pragma: allowlist secret -- public immutable model checksum
+          LICENSE: sha256:2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 2244097
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 1073741824
+    source_ids:
+      - silero_vad_onnx_modelcard
+  - model_id: asset-image-vae-z-image-ae
+    model_type: vae
+    family: flux1-vae
+    updated_at: 2026-08-14
+    install:
+      repo: Comfy-Org/z_image_turbo
+      revision: 2f862278568d3f0a83167a16e5f11094da6dee72 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: split_files/vae/ae.safetensors
+      artifact_roles:
+        - vae
+    variants:
+      - variant_id: local.image-vae.z-image-ae.f16.cuda
+        quant: F16
+        entry: split_files/vae/ae.safetensors
+        files:
+          - split_files/vae/ae.safetensors
+        hashes:
+          split_files/vae/ae.safetensors: sha256:afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 335304388
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 8589934592
+          min_vram_bytes: 4294967296
+      - variant_id: local.image-vae.z-image-ae.f16.metal
+        quant: F16
+        entry: split_files/vae/ae.safetensors
+        files:
+          - split_files/vae/ae.safetensors
+        hashes:
+          split_files/vae/ae.safetensors: sha256:afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 335304388
+        host_requirement:
+          accelerator: metal
+          min_ram_bytes: 8589934592
+          min_vram_bytes: 4294967296
+    source_ids:
+      - comfy_org_z_image_turbo_modelcard
+  - model_id: asset-image-textenc-qwen3-4b-instruct-2507
+    model_type: auxiliary
+    family: qwen
+    updated_at: 2026-08-14
+    install:
+      repo: unsloth/Qwen3-4B-Instruct-2507-GGUF
+      revision: a06e946bb6b655725eafa393f4a9745d460374c9 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+      artifact_roles:
+        - text_encoder
+    variants:
+      - variant_id: local.image-textenc.qwen3-4b-instruct-2507.q4-k-m.cuda
+        quant: Q4_K_M
+        entry: Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+        files:
+          - Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+        hashes:
+          Qwen3-4B-Instruct-2507-Q4_K_M.gguf: sha256:3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 2497281120
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 8589934592
+          min_vram_bytes: 4294967296
+      - variant_id: local.image-textenc.qwen3-4b-instruct-2507.q4-k-m.metal
+        quant: Q4_K_M
+        entry: Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+        files:
+          - Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+        hashes:
+          Qwen3-4B-Instruct-2507-Q4_K_M.gguf: sha256:3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 2497281120
+        host_requirement:
+          accelerator: metal
+          min_ram_bytes: 8589934592
+          min_vram_bytes: 4294967296
+      - variant_id: local.image-textenc.qwen3-4b-instruct-2507.q5-k-m.cuda
+        quant: Q5_K_M
+        entry: Qwen3-4B-Instruct-2507-Q5_K_M.gguf
+        files:
+          - Qwen3-4B-Instruct-2507-Q5_K_M.gguf
+        hashes:
+          Qwen3-4B-Instruct-2507-Q5_K_M.gguf: sha256:5bde5e9d883622acb02bf77fe7dcbc56a8b9a9ad4be78a72ca23a532658b4ecb # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 2889514080
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 10737418240
+          min_vram_bytes: 5368709120
+      - variant_id: local.image-textenc.qwen3-4b-instruct-2507.q5-k-m.metal
+        quant: Q5_K_M
+        entry: Qwen3-4B-Instruct-2507-Q5_K_M.gguf
+        files:
+          - Qwen3-4B-Instruct-2507-Q5_K_M.gguf
+        hashes:
+          Qwen3-4B-Instruct-2507-Q5_K_M.gguf: sha256:5bde5e9d883622acb02bf77fe7dcbc56a8b9a9ad4be78a72ca23a532658b4ecb # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 2889514080
+        host_requirement:
+          accelerator: metal
+          min_ram_bytes: 10737418240
+          min_vram_bytes: 5368709120
+      - variant_id: local.image-textenc.qwen3-4b-instruct-2507.q6-k.cuda
+        quant: Q6_K
+        entry: Qwen3-4B-Instruct-2507-Q6_K.gguf
+        files:
+          - Qwen3-4B-Instruct-2507-Q6_K.gguf
+        hashes:
+          Qwen3-4B-Instruct-2507-Q6_K.gguf: sha256:cd7b21b38b3e71400587c184b6a9b04d3beb4d13fdae6464d4075dee4f1bc5ad # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 3306261600
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 10737418240
+          min_vram_bytes: 6442450944
+      - variant_id: local.image-textenc.qwen3-4b-instruct-2507.q6-k.metal
+        quant: Q6_K
+        entry: Qwen3-4B-Instruct-2507-Q6_K.gguf
+        files:
+          - Qwen3-4B-Instruct-2507-Q6_K.gguf
+        hashes:
+          Qwen3-4B-Instruct-2507-Q6_K.gguf: sha256:cd7b21b38b3e71400587c184b6a9b04d3beb4d13fdae6464d4075dee4f1bc5ad # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 3306261600
+        host_requirement:
+          accelerator: metal
+          min_ram_bytes: 10737418240
+          min_vram_bytes: 6442450944
+      - variant_id: local.image-textenc.qwen3-4b-instruct-2507.q8-0.cuda
+        quant: Q8_0
+        entry: Qwen3-4B-Instruct-2507-Q8_0.gguf
+        files:
+          - Qwen3-4B-Instruct-2507-Q8_0.gguf
+        hashes:
+          Qwen3-4B-Instruct-2507-Q8_0.gguf: sha256:391c1e410fd9f4cf2de2b510273b56a84c19ce18f4fa3bfb3774031dac4ef068 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 4280405600
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 12884901888
+          min_vram_bytes: 8589934592
+      - variant_id: local.image-textenc.qwen3-4b-instruct-2507.q8-0.metal
+        quant: Q8_0
+        entry: Qwen3-4B-Instruct-2507-Q8_0.gguf
+        files:
+          - Qwen3-4B-Instruct-2507-Q8_0.gguf
+        hashes:
+          Qwen3-4B-Instruct-2507-Q8_0.gguf: sha256:391c1e410fd9f4cf2de2b510273b56a84c19ce18f4fa3bfb3774031dac4ef068 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 4280405600
+        host_requirement:
+          accelerator: metal
+          min_ram_bytes: 12884901888
+          min_vram_bytes: 8589934592
+    source_ids:
+      - qwen3_4b_instruct_2507_gguf_modelcard
+  - model_id: asset-image-vae-flux2-ae
+    model_type: vae
+    family: flux2-vae
+    updated_at: 2026-08-16
+    install:
+      repo: black-forest-labs/FLUX.2-dev
+      revision: 26afe3a78bb242c0a8bb181dcc8937bb16e5c66c # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: ae.safetensors
+      artifact_roles:
+        - vae
+    variants:
+      - variant_id: local.image-vae.flux2-ae.f16.cuda
+        quant: F16
+        entry: ae.safetensors
+        files:
+          - ae.safetensors
+        hashes:
+          ae.safetensors: sha256:868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 336211292
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 8589934592
+          min_vram_bytes: 4294967296
+    source_ids:
+      - flux2_dev_modelcard
+  - model_id: asset-image-vae-qwen-image
+    model_type: vae
+    family: qwen-image-vae
+    updated_at: 2026-08-14
+    install:
+      repo: QuantStack/Qwen-Image-GGUF
+      revision: 257f261fa92593bed760aa6fa3f7921a49fea00f # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: VAE/Qwen_Image-VAE.safetensors
+      artifact_roles:
+        - vae
+    variants:
+      - variant_id: local.image-vae.qwen-image.f16.cuda
+        quant: F16
+        entry: VAE/Qwen_Image-VAE.safetensors
+        files:
+          - VAE/Qwen_Image-VAE.safetensors
+        hashes:
+          VAE/Qwen_Image-VAE.safetensors: sha256:a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 253806246
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 8589934592
+          min_vram_bytes: 4294967296
+    source_ids:
+      - quantstack_qwen_image_gguf_modelcard
+  - model_id: asset-image-textenc-qwen2-5-vl-7b
+    model_type: auxiliary
+    family: qwen-vl
+    updated_at: 2026-08-14
+    install:
+      repo: mradermacher/Qwen2.5-VL-7B-Instruct-GGUF
+      revision: cfa2baa09946b211c107e6e104948987a64dd2c1 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf
+      artifact_roles:
+        - text_encoder
+    variants:
+      - variant_id: local.image-textenc.qwen2.5-vl-7b.q4-k-m.cuda
+        quant: Q4_K_M
+        entry: Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf
+        files:
+          - Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf
+        hashes:
+          Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf: sha256:0f00a930ba3108b6861ddadf74d8ebbd82e257c63eba728e62c3e8970f5eed94 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 4683072512
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 17179869184
+          min_vram_bytes: 8589934592
+    source_ids:
+      - mradermacher_qwen25_vl_7b_gguf_modelcard
+  - model_id: asset-image-vae-qwen-image-edit-2511
+    model_type: vae
+    family: qwen-image-vae
+    updated_at: 2026-08-14
+    install:
+      repo: QuantStack/Qwen-Image-GGUF
+      revision: 257f261fa92593bed760aa6fa3f7921a49fea00f # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: VAE/Qwen_Image-VAE.safetensors
+      artifact_roles:
+        - vae
+    variants:
+      - variant_id: local.image-vae.qwen-image-edit-2511.f16.cuda
+        quant: F16
+        entry: VAE/Qwen_Image-VAE.safetensors
+        files:
+          - VAE/Qwen_Image-VAE.safetensors
+        hashes:
+          VAE/Qwen_Image-VAE.safetensors: sha256:a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 253806246
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 8589934592
+          min_vram_bytes: 4294967296
+    source_ids:
+      - quantstack_qwen_image_gguf_modelcard
+  - model_id: asset-image-textenc-qwen2-5-vl-7b-edit-2511
+    model_type: auxiliary
+    family: qwen-vl
+    updated_at: 2026-08-14
+    install:
+      repo: mradermacher/Qwen2.5-VL-7B-Instruct-GGUF
+      revision: cfa2baa09946b211c107e6e104948987a64dd2c1 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf
+      artifact_roles:
+        - text_encoder
+    variants:
+      - variant_id: local.image-textenc.qwen2.5-vl-7b-edit-2511.q4-k-m.cuda
+        quant: Q4_K_M
+        entry: Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf
+        files:
+          - Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf
+        hashes:
+          Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf: sha256:0f00a930ba3108b6861ddadf74d8ebbd82e257c63eba728e62c3e8970f5eed94 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 4683072512
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 17179869184
+          min_vram_bytes: 8589934592
+    source_ids:
+      - mradermacher_qwen25_vl_7b_gguf_modelcard
+  - model_id: asset-image-vae-minimax-h3-image
+    model_type: vae
+    family: minimax-h3-image-vae
+    updated_at: 2026-11-11
+    install:
+      repo: Comfy-Org/MiniMax-H3-Image
+      revision: 892de7cb61df49753bf15145a711154803a355cb # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: MiniMax-H3-Image Community License Agreement
+      entry: vae/minimax_h3_image_vae_fp16.safetensors
+      artifact_roles:
+        - vae
+    variants:
+      - variant_id: local.image-vae.minimax-h3-image.f16.cuda
+        quant: F16
+        entry: vae/minimax_h3_image_vae_fp16.safetensors
+        files:
+          - vae/minimax_h3_image_vae_fp16.safetensors
+        hashes:
+          vae/minimax_h3_image_vae_fp16.safetensors: sha256:d80e9c2e5cfc9844869961ff5a58c9a9e52182df6bfb30b26018dd7f348721af # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 1168505312
+        host_requirement:
+          accelerator: cuda
+      - variant_id: local.image-vae.minimax-h3-image.f16.metal
+        quant: F16
+        entry: vae/minimax_h3_image_vae_fp16.safetensors
+        files:
+          - vae/minimax_h3_image_vae_fp16.safetensors
+        hashes:
+          vae/minimax_h3_image_vae_fp16.safetensors: sha256:d80e9c2e5cfc9844869961ff5a58c9a9e52182df6bfb30b26018dd7f348721af # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 1168505312
+        host_requirement:
+          accelerator: metal
+    source_ids:
+      - minimax_h3_image_comfy_weights
+      - minimax_h3_image_modelcard
+  - model_id: asset-video-vae-sol-h3
+    model_type: vae
+    family: minimax-h3-video-vae
+    updated_at: 2026-11-11
+    install:
+      repo: Comfy-Org/MiniMax-H3
+      revision: 54472221d27c695fca9621b0c3ed52f06c4af707 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: vae/minimax_h3_sol_vae_fp16.safetensors
+      artifact_roles:
+        - video_vae
+    variants:
+      - variant_id: local.video-vae.sol-h3.f16.cuda
+        quant: F16
+        entry: vae/minimax_h3_sol_vae_fp16.safetensors
+        files:
+          - vae/minimax_h3_sol_vae_fp16.safetensors
+        hashes:
+          vae/minimax_h3_sol_vae_fp16.safetensors: sha256:61eaab3d7ca1659f20bce4d02bbc5bd5e5af608c73328d30cda96c8dc4d033e0 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 3596335728
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 17179869184
+          min_vram_bytes: 8589934592
+      - variant_id: local.video-vae.sol-h3.f16.metal
+        quant: F16
+        entry: vae/minimax_h3_sol_vae_fp16.safetensors
+        files:
+          - vae/minimax_h3_sol_vae_fp16.safetensors
+        hashes:
+          vae/minimax_h3_sol_vae_fp16.safetensors: sha256:61eaab3d7ca1659f20bce4d02bbc5bd5e5af608c73328d30cda96c8dc4d033e0 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 3596335728
+        host_requirement:
+          accelerator: metal
+          min_ram_bytes: 17179869184
+          min_vram_bytes: 8589934592
+    source_ids:
+      - sol_h3_vae_comfy
+      - stable_diffusion_cpp_hyperflow_sol
+  - model_id: asset-video-vae-minimax-h3
+    model_type: vae
+    family: minimax-h3-video-vae
+    updated_at: 2026-08-16
+    install:
+      repo: Comfy-Org/MiniMax-H3
+      revision: d07f69bc8fa09c9717e1e47180034f9322e0e54d # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: vae/minimax_h3_video_vae_fp16.safetensors
+      artifact_roles:
+        - video_vae
+    variants:
+      - variant_id: local.video-vae.minimax-h3.f16.cuda
+        quant: F16
+        entry: vae/minimax_h3_video_vae_fp16.safetensors
+        files:
+          - vae/minimax_h3_video_vae_fp16.safetensors
+        hashes:
+          vae/minimax_h3_video_vae_fp16.safetensors: sha256:7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 5207808496
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 17179869184
+          min_vram_bytes: 8589934592
+      - variant_id: local.video-vae.minimax-h3.f16.metal
+        quant: F16
+        entry: vae/minimax_h3_video_vae_fp16.safetensors
+        files:
+          - vae/minimax_h3_video_vae_fp16.safetensors
+        hashes:
+          vae/minimax_h3_video_vae_fp16.safetensors: sha256:7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 5207808496
+        host_requirement:
+          accelerator: metal
+          min_ram_bytes: 17179869184
+          min_vram_bytes: 8589934592
+    source_ids:
+      - minimax_h3_comfy_modelcard
+  - model_id: asset-audio-vae-minimax-h3
+    model_type: vae
+    family: minimax-h3-audio-vae
+    updated_at: 2026-08-16
+    install:
+      repo: Comfy-Org/MiniMax-H3
+      revision: d07f69bc8fa09c9717e1e47180034f9322e0e54d # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: vae/minimax_h3_audio_vae_fp32.safetensors
+      artifact_roles:
+        - audio_vae
+    variants:
+      - variant_id: local.audio-vae.minimax-h3.f32.cuda
+        quant: F32
+        entry: vae/minimax_h3_audio_vae_fp32.safetensors
+        files:
+          - vae/minimax_h3_audio_vae_fp32.safetensors
+        hashes:
+          vae/minimax_h3_audio_vae_fp32.safetensors: sha256:8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 605254808
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 8589934592
+          min_vram_bytes: 4294967296
+      - variant_id: local.audio-vae.minimax-h3.f32.metal
+        quant: F32
+        entry: vae/minimax_h3_audio_vae_fp32.safetensors
+        files:
+          - vae/minimax_h3_audio_vae_fp32.safetensors
+        hashes:
+          vae/minimax_h3_audio_vae_fp32.safetensors: sha256:8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 605254808
+        host_requirement:
+          accelerator: metal
+          min_ram_bytes: 8589934592
+          min_vram_bytes: 4294967296
+    source_ids:
+      - minimax_h3_comfy_modelcard
+  - model_id: gemma-4-e2b-it-mmproj-local
+    model_type: auxiliary
+    family: gemma4
+    updated_at: 2026-08-30
+    install:
+      repo: unsloth/gemma-4-E2B-it-GGUF
+      revision: 90f9618340396838ee7ff5b0ba2da27da62953d3 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: mmproj-F16.gguf
+      artifact_roles:
+        - mmproj
+    variants:
+      - variant_id: local.aux.gemma-4-e2b-it.mmproj-f16.cuda
+        quant: F16
+        entry: mmproj-F16.gguf
+        files:
+          - mmproj-F16.gguf
+        hashes:
+          mmproj-F16.gguf: sha256:140be8d7849741f88c50757d529b84373ee8e27052cc2236855b537f4a8215fa # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 985654080
+        host_requirement:
+          accelerator: cuda
+      - variant_id: local.aux.gemma-4-e2b-it.mmproj-f16.metal
+        quant: F16
+        entry: mmproj-F16.gguf
+        files:
+          - mmproj-F16.gguf
+        hashes:
+          mmproj-F16.gguf: sha256:140be8d7849741f88c50757d529b84373ee8e27052cc2236855b537f4a8215fa # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 985654080
+        host_requirement:
+          accelerator: metal
+    source_ids:
+      - gemma4_e2b_gguf_modelcard
+  - model_id: gemma-4-26b-a4b-it-mmproj-local
+    model_type: auxiliary
+    family: gemma4
+    updated_at: 2026-08-30
+    install:
+      repo: unsloth/gemma-4-26B-A4B-it-GGUF
+      revision: 3365c68df1a83799b846d05324ebfadbb8cc70b3 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: mmproj-F16.gguf
+      artifact_roles:
+        - mmproj
+    variants:
+      - variant_id: local.aux.gemma-4-26b-a4b-it.mmproj-f16.cuda
+        quant: F16
+        entry: mmproj-F16.gguf
+        files:
+          - mmproj-F16.gguf
+        hashes:
+          mmproj-F16.gguf: sha256:418a6d8723067cd712235facbbc5cba6c8fbbd413fc1292d2aace5a027d5a42f # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 1193058784
+        host_requirement:
+          accelerator: cuda
+      - variant_id: local.aux.gemma-4-26b-a4b-it.mmproj-f16.metal
+        quant: F16
+        entry: mmproj-F16.gguf
+        files:
+          - mmproj-F16.gguf
+        hashes:
+          mmproj-F16.gguf: sha256:418a6d8723067cd712235facbbc5cba6c8fbbd413fc1292d2aace5a027d5a42f # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 1193058784
+        host_requirement:
+          accelerator: metal
+    source_ids:
+      - gemma4_26b_a4b_gguf_modelcard
+  - model_id: qwen3.5-4b-mmproj-local
+    model_type: auxiliary
+    family: qwen35
+    updated_at: 2026-09-29
+    install:
+      repo: unsloth/Qwen3.5-4B-GGUF
+      revision: e87f176479d0855a907a41277aca2f8ee7a09523 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      entry: mmproj-F16.gguf
+      artifact_roles:
+        - mmproj
+    variants:
+      - variant_id: local.aux.qwen3.5-4b.mmproj-f16.cuda
+        quant: F16
+        entry: mmproj-F16.gguf
+        files:
+          - mmproj-F16.gguf
+        hashes:
+          mmproj-F16.gguf: sha256:cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 672423616
+        host_requirement:
+          accelerator: cuda
+    source_ids:
+      - qwen35_4b_unsloth_gguf_modelcard
+      - qwen35_4b_author_modelcard
+  - model_id: asset-speech-aligner-qwen3-transformers-0.6b
+    model_type: auxiliary
+    updated_at: 2026-09-14
+    install:
+      repo: Qwen/Qwen3-ForcedAligner-0.6B-hf
+      revision: c07281df297b9905d24a508279258cccf987a064 # pragma: allowlist secret -- public immutable model revision
+      install_kind: verified-hf-multi-file
+      entry: model.safetensors
+      artifact_roles:
+        - stt_transformers_aligner
+    variants:
+      - variant_id: local.stt.qwen3-forced-aligner-transformers-0.6b.safetensors
+        quant: BF16
+        files:
+          - model.safetensors
+          - tokenizer.json
+          - config.json
+          - processor_config.json
+          - tokenizer_config.json
+          - chat_template.jinja
+        hashes:
+          model.safetensors: sha256:00568245ceca5af1991d28562a75fe1ddc9bfeb041c27fda66947ea05c47fb86 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer.json: sha256:cadfb9cbd9ff8f4e309075ec6a71b063295ff796afb4b5dbc0fd2873fbb301f2 # pragma: allowlist secret -- public immutable model checksum
+          config.json: sha256:82ac390b36a8f80c5a0c4e202367debd149e5d8c30abe4cf5eed439101b1c5ce # pragma: allowlist secret -- public immutable model checksum
+          processor_config.json: sha256:bc0b230081b44e629dd5b9045b78495615c1831b4b9f4cffe97bd37e82a6156a # pragma: allowlist secret -- public immutable model checksum
+          tokenizer_config.json: sha256:945e980986de2ca7768f3326bfdbb4fbea3406f972b8ae0be233089f2b253c11 # pragma: allowlist secret -- public immutable model checksum
+          chat_template.jinja: sha256:59b5ae119bda7c00089bba5f49af775791ea67c7aeb7d2b828cddda9463121bf # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 1847225867
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 8589934592
+    source_ids:
+      - qwen3_forced_aligner_transformers_modelcard
+  - model_id: asset-nlp-spacy-en-core-web-md-3.8.0
+    model_type: auxiliary
+    family: spacy
+    updated_at: 2026-09-24
+    install:
+      repo: explosion/spacy-models
+      revision: en_core_web_md-3.8.0
+      install_kind: verified-release-archive
+      entry: config.cfg
+      artifact_roles:
+        - text_analysis_model
+      license: MIT
+      provenance: https://github.com/explosion/spacy-models/releases/tag/en_core_web_md-3.8.0
+    variants:
+      - variant_id: local.nlp.spacy-en-core-web-md.3.8.0
+        quant: F32
+        files:
+          - LICENSE
+          - LICENSES_SOURCES
+          - attribute_ruler/patterns
+          - config.cfg
+          - lemmatizer/lookups/lookups.bin
+          - meta.json
+          - ner/cfg
+          - ner/model
+          - ner/moves
+          - parser/cfg
+          - parser/model
+          - parser/moves
+          - senter/cfg
+          - senter/model
+          - tagger/cfg
+          - tagger/model
+          - tok2vec/cfg
+          - tok2vec/model
+          - tokenizer
+          - vocab/key2row
+          - vocab/lookups.bin
+          - vocab/strings.json
+          - vocab/vectors
+          - vocab/vectors.cfg
+        hashes:
+          LICENSE: sha256:3933c176979b68bc6d0bcc902c7d6c130f1d127f476f17ba5cdba8d99cfd0012 # pragma: allowlist secret -- public immutable model checksum
+          LICENSES_SOURCES: sha256:ea21333cecd2593c1fea842e9362bedf7b556abfb97cd08ce0650f2228b2eb58 # pragma: allowlist secret -- public immutable model checksum
+          attribute_ruler/patterns: sha256:f8b97f7ebef9b8536bba5f0fc1e73af6183563e96e2325bcbb021b8c6dbc6683 # pragma: allowlist secret -- public immutable model checksum
+          config.cfg: sha256:24b1b17065a74a6a3f999dd9c722f5532dc6bb5994b6a7ba5aa4f2ce09d434cc # pragma: allowlist secret -- public immutable model checksum
+          lemmatizer/lookups/lookups.bin: sha256:eb64f40c0f8396d1762730c0ddf4dad2a52d138f5a389f71a1a1d088173b7737 # pragma: allowlist secret -- public immutable model checksum
+          meta.json: sha256:5bcf739c5ac3b0038fc218d3227f8600e35a420e29fbe4c6bcc643688ab63b1b # pragma: allowlist secret -- public immutable model checksum
+          ner/cfg: sha256:a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d # pragma: allowlist secret -- public immutable model checksum
+          ner/model: sha256:7454af3a8d841f9724f932f95b06591a13da659e0f99dd44ebbb2be804739d6d # pragma: allowlist secret -- public immutable model checksum
+          ner/moves: sha256:d82b13473ebd33e0396004dd22f00c71fe3c1251742bf1f7c4554f23fd3b0af4 # pragma: allowlist secret -- public immutable model checksum
+          parser/cfg: sha256:e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780 # pragma: allowlist secret -- public immutable model checksum
+          parser/model: sha256:9d2f5ec9fe1cdf6b709cc3bcf746e82788ee3561f1f659a9bc94dadcd7648225 # pragma: allowlist secret -- public immutable model checksum
+          parser/moves: sha256:ec41318c32eb7f9e4d8f050b2e8466ee67954d2d3455c1aec73abf46c82dd67f # pragma: allowlist secret -- public immutable model checksum
+          senter/cfg: sha256:2a4db4a729b6469da1f87d71cc7cd3ed2a73360cc85326821e850836c4671103 # pragma: allowlist secret -- public immutable model checksum
+          senter/model: sha256:44e30022d4b5068e59448053cc2514759f9a978b8e9e994485a76b150ca11a5a # pragma: allowlist secret -- public immutable model checksum
+          tagger/cfg: sha256:d484c3d9391f37bf9c727aa2eb4c477a24cb103020f95e52dc37842818b50118 # pragma: allowlist secret -- public immutable model checksum
+          tagger/model: sha256:4ddde747a73dfd6fc1e40d9702e5185526f7d27e3b56200852761a03f0814533 # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/cfg: sha256:f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/model: sha256:c20baba06c75a2882f19758ed64ad94e0e5e4078cfcb515bca59e4456b710675 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer: sha256:b014e8bba4958b120af2d0c1c63eabb7c00379f2bacaf10df7c5325efd2ea467 # pragma: allowlist secret -- public immutable model checksum
+          vocab/key2row: sha256:1a1825f75ae9d691024317632021a49970ce61bcc007bc176f77ca429c3bcf5c # pragma: allowlist secret -- public immutable model checksum
+          vocab/lookups.bin: sha256:fce9c883c56165f29573cc938c2a1c9d417ac61bd8f56b671dd5f7996de70682 # pragma: allowlist secret -- public immutable model checksum
+          vocab/strings.json: sha256:efd814b36290d2513b683c924571d9e3b25bf6c60bb89c13cb8c3436d2cb6cfa # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors: sha256:22d102290ba09bb681c5a2e6063e9b4cea4c41dec9517565181a907b6ba6a830 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors.cfg: sha256:ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 56524490
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 2147483648
+        archive:
+          file: en_core_web_md-3.8.0-py3-none-any.whl
+          format: zip
+          sha256: sha256:5e6329fe3fecedb1d1a02c3ea2172ee0fede6cea6e4aefb6a02d832dba78a310 # pragma: allowlist secret -- public immutable model checksum
+          size_bytes: 33480380
+          root: en_core_web_md/en_core_web_md-3.8.0
+    source_ids:
+      - spacy_models_en_core_web_md_3_8_0_release
+  - model_id: asset-nlp-spacy-en-core-web-trf-3.8.0
+    model_type: auxiliary
+    family: spacy
+    updated_at: 2026-09-29
+    install:
+      repo: explosion/spacy-models
+      revision: en_core_web_trf-3.8.0
+      install_kind: verified-release-archive
+      entry: config.cfg
+      artifact_roles:
+        - text_analysis_model
+      license: MIT
+      provenance: https://github.com/explosion/spacy-models/releases/tag/en_core_web_trf-3.8.0
+    variants:
+      - variant_id: local.nlp.spacy-en-core-web-trf.3.8.0
+        quant: F32
+        files:
+          - LICENSE
+          - LICENSES_SOURCES
+          - README.md
+          - accuracy.json
+          - config.cfg
+          - meta.json
+          - tokenizer
+          - attribute_ruler/patterns
+          - lemmatizer/lookups/lookups.bin
+          - ner/cfg
+          - ner/model
+          - ner/moves
+          - parser/cfg
+          - parser/model
+          - parser/moves
+          - tagger/cfg
+          - tagger/model
+          - transformer/cfg
+          - transformer/model
+          - vocab/key2row
+          - vocab/lookups.bin
+          - vocab/strings.json
+          - vocab/vectors
+          - vocab/vectors.cfg
+        hashes:
+          LICENSE: sha256:3933c176979b68bc6d0bcc902c7d6c130f1d127f476f17ba5cdba8d99cfd0012 # pragma: allowlist secret -- public immutable model checksum
+          LICENSES_SOURCES: sha256:e94b3033acaecc8b3515a9b8d59917ef0d0ded835a281dbe7185afaf2953122a # pragma: allowlist secret -- public immutable model checksum
+          README.md: sha256:81f5fad856ee95bc7c408bb475d3a8c9221700920756f670680385e575c63e38 # pragma: allowlist secret -- public immutable model checksum
+          accuracy.json: sha256:bb710b7b01ad90644956f02850ec07ab5fc9a4f5f63edc8ed63c85c8c8458d95 # pragma: allowlist secret -- public immutable model checksum
+          config.cfg: sha256:ec6d73663a9a137377402267eaff233e24aa06ed5079af80caf01566e56e858e # pragma: allowlist secret -- public immutable model checksum
+          meta.json: sha256:8f77a2124b659dc1285516a6400c50dfb159d0b93242d3945eecaedf5429c9a0 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer: sha256:b014e8bba4958b120af2d0c1c63eabb7c00379f2bacaf10df7c5325efd2ea467 # pragma: allowlist secret -- public immutable model checksum
+          attribute_ruler/patterns: sha256:f8b97f7ebef9b8536bba5f0fc1e73af6183563e96e2325bcbb021b8c6dbc6683 # pragma: allowlist secret -- public immutable model checksum
+          lemmatizer/lookups/lookups.bin: sha256:eb64f40c0f8396d1762730c0ddf4dad2a52d138f5a389f71a1a1d088173b7737 # pragma: allowlist secret -- public immutable model checksum
+          ner/cfg: sha256:a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d # pragma: allowlist secret -- public immutable model checksum
+          ner/model: sha256:3ba4661fd057a26bd1c765ab778a318a7f3a9141062cc49663a487447e12bb30 # pragma: allowlist secret -- public immutable model checksum
+          ner/moves: sha256:0517fdd4073fb9077de11a1fb003b1020e38994051a22e0857825218cc1cb01e # pragma: allowlist secret -- public immutable model checksum
+          parser/cfg: sha256:e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780 # pragma: allowlist secret -- public immutable model checksum
+          parser/model: sha256:aab8d7722a0c422d3a1452a2e6c3d6b8f9166f9d6844f6d5b2bfbd495b1f7cf9 # pragma: allowlist secret -- public immutable model checksum
+          parser/moves: sha256:aef3064f71b0a0166b629301548ceb80dcde38db1a3917114602bea01dfbf878 # pragma: allowlist secret -- public immutable model checksum
+          tagger/cfg: sha256:e19ed3035f1b1d645b7ddd338120ec88c88d9f9c37bb33fd5ccd67deb044ed25 # pragma: allowlist secret -- public immutable model checksum
+          tagger/model: sha256:a489a41d998a6c042eaa279b6b823cd24b40854faf602e696d280788ed62f84c # pragma: allowlist secret -- public immutable model checksum
+          transformer/cfg: sha256:f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de # pragma: allowlist secret -- public immutable model checksum
+          transformer/model: sha256:2b7061c623f424486e5dddcff79276927127cee339cc6a9d26d87837c3e6074a # pragma: allowlist secret -- public immutable model checksum
+          vocab/key2row: sha256:76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71 # pragma: allowlist secret -- public immutable model checksum
+          vocab/lookups.bin: sha256:fce9c883c56165f29573cc938c2a1c9d417ac61bd8f56b671dd5f7996de70682 # pragma: allowlist secret -- public immutable model checksum
+          vocab/strings.json: sha256:c7728f12b29cdb3908bd5d2b5ef0efac558033e58c30246e0d2ce86fd781ed67 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors: sha256:14772b683e726436d5948ad3fff2b43d036ef2ebbe3458aafed6004e05a40706 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors.cfg: sha256:ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 500707252
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 8589934592
+        archive:
+          file: en_core_web_trf-3.8.0-py3-none-any.whl
+          format: zip
+          sha256: sha256:272a31e9d8530d1e075351d30a462d7e80e31da23574f1b274e200f3fff35bf5 # pragma: allowlist secret -- public immutable model checksum
+          size_bytes: 457421864
+          root: en_core_web_trf/en_core_web_trf-3.8.0
+    source_ids:
+      - spacy_models_en_core_web_trf_3_8_0_release
+  - model_id: asset-nlp-spacy-de-core-news-md-3.8.0
+    model_type: auxiliary
+    family: spacy
+    updated_at: 2026-09-24
+    install:
+      repo: explosion/spacy-models
+      revision: de_core_news_md-3.8.0
+      install_kind: verified-release-archive
+      entry: config.cfg
+      artifact_roles:
+        - text_analysis_model
+      license: MIT
+      provenance: https://github.com/explosion/spacy-models/releases/tag/de_core_news_md-3.8.0
+    variants:
+      - variant_id: local.nlp.spacy-de-core-news-md.3.8.0
+        quant: F32
+        files:
+          - LICENSE
+          - LICENSES_SOURCES
+          - attribute_ruler/patterns
+          - config.cfg
+          - lemmatizer/cfg
+          - lemmatizer/model
+          - lemmatizer/trees
+          - meta.json
+          - morphologizer/cfg
+          - morphologizer/model
+          - ner/cfg
+          - ner/model
+          - ner/moves
+          - parser/cfg
+          - parser/model
+          - parser/moves
+          - senter/cfg
+          - senter/model
+          - tagger/cfg
+          - tagger/model
+          - tok2vec/cfg
+          - tok2vec/model
+          - tokenizer
+          - vocab/key2row
+          - vocab/lookups.bin
+          - vocab/strings.json
+          - vocab/vectors
+          - vocab/vectors.cfg
+        hashes:
+          LICENSE: sha256:3933c176979b68bc6d0bcc902c7d6c130f1d127f476f17ba5cdba8d99cfd0012 # pragma: allowlist secret -- public immutable model checksum
+          LICENSES_SOURCES: sha256:5c1460fbf2193f7fbd80bdea331870e23edc6d11f9f3c24a2d10a91ee236b61d # pragma: allowlist secret -- public immutable model checksum
+          attribute_ruler/patterns: sha256:6241300d1efc3b0263997a4a429ce4692f85a7c71470394c6b07371186ea93ba # pragma: allowlist secret -- public immutable model checksum
+          config.cfg: sha256:f9429742959c513a99a35e9607d2c2eebdf4a15a8fc6a6c97cd6a3aaab874d04 # pragma: allowlist secret -- public immutable model checksum
+          lemmatizer/cfg: sha256:5b147c534e61b7286fb4b04a5a6e7b35eadebaabeca85c43aaadba9774f1156e # pragma: allowlist secret -- public immutable model checksum
+          lemmatizer/model: sha256:06e2a0a86f7a1c9ec02a1d7e74e7e9176d042737b2ddc4a216d0f8d653100be8 # pragma: allowlist secret -- public immutable model checksum
+          lemmatizer/trees: sha256:627ffb537321d682ad47cf33d60dd49a976544c1b2192b77f44da1fc092ddd85 # pragma: allowlist secret -- public immutable model checksum
+          meta.json: sha256:47fde0ef22416cb2ce7ef81afe50a50bb4c7cdc8aba33f75203af76852992dd3 # pragma: allowlist secret -- public immutable model checksum
+          morphologizer/cfg: sha256:3dd694d5d091031ba16b1510bb55e5cd4fd2e891966248561dd8a6211fd22885 # pragma: allowlist secret -- public immutable model checksum
+          morphologizer/model: sha256:a3b052e8f3fed159db48e8714663e4f97a9e419e7643c77938d78d10c4085bdd # pragma: allowlist secret -- public immutable model checksum
+          ner/cfg: sha256:a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d # pragma: allowlist secret -- public immutable model checksum
+          ner/model: sha256:eace5535cdba6f5e492d4245794d0ebb87cefda0ff8a6d92390fe66ec06110a2 # pragma: allowlist secret -- public immutable model checksum
+          ner/moves: sha256:c4a69879c86b2d718f21b539dd7ff2f1dd57e5c65a3b2948d51c8430d37e612b # pragma: allowlist secret -- public immutable model checksum
+          parser/cfg: sha256:e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780 # pragma: allowlist secret -- public immutable model checksum
+          parser/model: sha256:30ac1e6a0a9590c226ea426351711a9981660add62e67e011bc952b95db0ac60 # pragma: allowlist secret -- public immutable model checksum
+          parser/moves: sha256:84d098f96ebf27b149128b91157fe7bc1ead7e53ded1a790f2b3000d30705cbd # pragma: allowlist secret -- public immutable model checksum
+          senter/cfg: sha256:2a4db4a729b6469da1f87d71cc7cd3ed2a73360cc85326821e850836c4671103 # pragma: allowlist secret -- public immutable model checksum
+          senter/model: sha256:2412aad4e3434171c80c515892c52f31a0ed4c46611e4d44c1105f453d8c2449 # pragma: allowlist secret -- public immutable model checksum
+          tagger/cfg: sha256:05ab51eb95028199eed91e04b849cc993248ba30e174fb45c1b1e11585576f32 # pragma: allowlist secret -- public immutable model checksum
+          tagger/model: sha256:cf28b5e7c6077aa476b582e7e976c82480481b654623558dff2bec6694e88fb0 # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/cfg: sha256:f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/model: sha256:2d713fd4768e7caf0dfc4d62da85243e2747603d489d6808d838730fef6b16eb # pragma: allowlist secret -- public immutable model checksum
+          tokenizer: sha256:de9ff2caf5338582c90987fe9e6c5f06855639e7565433030950092240636a1c # pragma: allowlist secret -- public immutable model checksum
+          vocab/key2row: sha256:e03cb8631c06036a364245d61c065bcddb32533d38356c7ea63c8365f73275dc # pragma: allowlist secret -- public immutable model checksum
+          vocab/lookups.bin: sha256:15c33cca0a6b138fa982c8c2fcffa7341c85e49add5c898fec405db6e16cd36c # pragma: allowlist secret -- public immutable model checksum
+          vocab/strings.json: sha256:cc85b952ba8a8d58cff69360a9bb20f7eab1f650119b0ecfb9aa1a4eb7a95d39 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors: sha256:1281d1a73dd0d9c0a9511f8118da09d3e92299db91efc3139597b878d6eac5d2 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors.cfg: sha256:ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 62422412
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 2147483648
+        archive:
+          file: de_core_news_md-3.8.0-py3-none-any.whl
+          format: zip
+          sha256: sha256:b903f59220f1e76dd672acdaa7fa454d6703fe056c5ccd6457820e70874116d0 # pragma: allowlist secret -- public immutable model checksum
+          size_bytes: 44398316
+          root: de_core_news_md/de_core_news_md-3.8.0
+    source_ids:
+      - spacy_models_de_core_news_md_3_8_0_release
+  - model_id: asset-nlp-spacy-es-core-news-md-3.8.0
+    model_type: auxiliary
+    family: spacy
+    updated_at: 2026-09-24
+    install:
+      repo: explosion/spacy-models
+      revision: es_core_news_md-3.8.0
+      install_kind: verified-release-archive
+      entry: config.cfg
+      artifact_roles:
+        - text_analysis_model
+      license: GNU GPL 3.0
+      provenance: https://github.com/explosion/spacy-models/releases/tag/es_core_news_md-3.8.0
+    variants:
+      - variant_id: local.nlp.spacy-es-core-news-md.3.8.0
+        quant: F32
+        files:
+          - LICENSE
+          - LICENSES_SOURCES
+          - attribute_ruler/patterns
+          - config.cfg
+          - lemmatizer/lookups/lookups.bin
+          - meta.json
+          - morphologizer/cfg
+          - morphologizer/model
+          - ner/cfg
+          - ner/model
+          - ner/moves
+          - parser/cfg
+          - parser/model
+          - parser/moves
+          - senter/cfg
+          - senter/model
+          - tok2vec/cfg
+          - tok2vec/model
+          - tokenizer
+          - vocab/key2row
+          - vocab/lookups.bin
+          - vocab/strings.json
+          - vocab/vectors
+          - vocab/vectors.cfg
+        hashes:
+          LICENSE: sha256:3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986 # pragma: allowlist secret -- public immutable model checksum
+          LICENSES_SOURCES: sha256:ba88e34debb14e8ef93fcb24e603b15bbb950c4316971c6299f8054d971c3739 # pragma: allowlist secret -- public immutable model checksum
+          attribute_ruler/patterns: sha256:4f75cda3457fb69177271ea919b9718de483d613a6934e705284a0d7a3f5f8d4 # pragma: allowlist secret -- public immutable model checksum
+          config.cfg: sha256:0287eff7a5b4e86c91d59629a3e039a159bf232c03352ebd56579af59aa3d5e9 # pragma: allowlist secret -- public immutable model checksum
+          lemmatizer/lookups/lookups.bin: sha256:ee3740fdad2ebc1cf79a63a8e5b2d2f3dd47b33c3a7a0bc9351ba5a1246b6a07 # pragma: allowlist secret -- public immutable model checksum
+          meta.json: sha256:889a2fd05d217fa7c1bcffa867af7fc30911bc7b48523f87b5b2525846553ef5 # pragma: allowlist secret -- public immutable model checksum
+          morphologizer/cfg: sha256:fb6ef1fde55d6fdfc62928ad473b02ec6f60c918de3630b24193155e9b44e6b6 # pragma: allowlist secret -- public immutable model checksum
+          morphologizer/model: sha256:d1acf7ca5d52626da749f356b92ab8b5cc3de4058d27fe82264ffec8c5fac154 # pragma: allowlist secret -- public immutable model checksum
+          ner/cfg: sha256:a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d # pragma: allowlist secret -- public immutable model checksum
+          ner/model: sha256:3a5162759252275ea3ba0413c0821b932ac01e84e6939194991766de3ee8d40f # pragma: allowlist secret -- public immutable model checksum
+          ner/moves: sha256:388a36c16aef7bcb5337914cbeb4294615eed7f43d9428d54ce7d5cec3fbda88 # pragma: allowlist secret -- public immutable model checksum
+          parser/cfg: sha256:e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780 # pragma: allowlist secret -- public immutable model checksum
+          parser/model: sha256:0a610e39c67e8e52489f3542f1c04b00daa44a34d6c516dbaef2a34a73848f0d # pragma: allowlist secret -- public immutable model checksum
+          parser/moves: sha256:8d24e3afe08cdb49c58d10b045fb3f2238be46e9ec61c5310603627a1aa1de5b # pragma: allowlist secret -- public immutable model checksum
+          senter/cfg: sha256:2a4db4a729b6469da1f87d71cc7cd3ed2a73360cc85326821e850836c4671103 # pragma: allowlist secret -- public immutable model checksum
+          senter/model: sha256:1d59abc728863a21bd024af418b99c45d3b1a5a141b3a1bf1a7a897cabeddaab # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/cfg: sha256:f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/model: sha256:24a88bfb3c927f7ceb4911064428660e88b9a76162e08f1411a1640417dfb1e8 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer: sha256:b59b7b576c81115906b8fcf07f331a84846f77b431676a0803906c94c817462f # pragma: allowlist secret -- public immutable model checksum
+          vocab/key2row: sha256:e8671a09a41a5b75945090b0587993eff21adca55f626dae7bb36f159a6eb5f7 # pragma: allowlist secret -- public immutable model checksum
+          vocab/lookups.bin: sha256:76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71 # pragma: allowlist secret -- public immutable model checksum
+          vocab/strings.json: sha256:075e99764ce5265fb5a2345aac18d6ced24ad612ad238378908b52b15bc38136 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors: sha256:e62c4610ae1cf28f17f80020f38ac20d3f8c57b10c348d4403141e16e79b7664 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors.cfg: sha256:ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 54287234
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 2147483648
+        archive:
+          file: es_core_news_md-3.8.0-py3-none-any.whl
+          format: zip
+          sha256: sha256:478b8bb3f3e8eb149192f7d80e7cd64f990b7e9bccbc5329df41a57e86326be2 # pragma: allowlist secret -- public immutable model checksum
+          size_bytes: 42284033
+          root: es_core_news_md/es_core_news_md-3.8.0
+    source_ids:
+      - spacy_models_es_core_news_md_3_8_0_release
+  - model_id: asset-nlp-spacy-fr-core-news-md-3.8.0
+    model_type: auxiliary
+    family: spacy
+    updated_at: 2026-09-24
+    install:
+      repo: explosion/spacy-models
+      revision: fr_core_news_md-3.8.0
+      install_kind: verified-release-archive
+      entry: config.cfg
+      artifact_roles:
+        - text_analysis_model
+      license: LGPL-LR
+      provenance: https://github.com/explosion/spacy-models/releases/tag/fr_core_news_md-3.8.0
+    variants:
+      - variant_id: local.nlp.spacy-fr-core-news-md.3.8.0
+        quant: F32
+        files:
+          - LICENSE
+          - LICENSES_SOURCES
+          - attribute_ruler/patterns
+          - config.cfg
+          - lemmatizer/lookups/lookups.bin
+          - meta.json
+          - morphologizer/cfg
+          - morphologizer/model
+          - ner/cfg
+          - ner/model
+          - ner/moves
+          - parser/cfg
+          - parser/model
+          - parser/moves
+          - senter/cfg
+          - senter/model
+          - tok2vec/cfg
+          - tok2vec/model
+          - tokenizer
+          - vocab/key2row
+          - vocab/lookups.bin
+          - vocab/strings.json
+          - vocab/vectors
+          - vocab/vectors.cfg
+        hashes:
+          LICENSE: sha256:fcfeb5f3a67aa25d659d1162b4f4a9c52a92171d4df68a11d87c52e3af982a17 # pragma: allowlist secret -- public immutable model checksum
+          LICENSES_SOURCES: sha256:04c6d1ecb70fbe2449975a7af0b7c8cbb516ecc57022d447a0cb2370df866a65 # pragma: allowlist secret -- public immutable model checksum
+          attribute_ruler/patterns: sha256:7729f95ca78f12afec2a16a34e39a9a929bb0a136ee523639bd4ccdbfb950a86 # pragma: allowlist secret -- public immutable model checksum
+          config.cfg: sha256:64a5ed369a003285fc526180d901aacc628db7295f81a93d4c23ef60aad790aa # pragma: allowlist secret -- public immutable model checksum
+          lemmatizer/lookups/lookups.bin: sha256:085ec6e824162d6d75a6b5e1b2cb69cbb784be324f6029900334896203fa81b3 # pragma: allowlist secret -- public immutable model checksum
+          meta.json: sha256:a392d1f29f4e990c7fd2afd1cc944e3a7553129198f7fb58de25e067936a4f56 # pragma: allowlist secret -- public immutable model checksum
+          morphologizer/cfg: sha256:cd2bb0350f53f278db97566e385b2aca489d14c2fc9761dbe4c3cdc40c7af851 # pragma: allowlist secret -- public immutable model checksum
+          morphologizer/model: sha256:4d97793018d10c206ba9862c37906cf50649dcc72d627202ae9b36167edb4199 # pragma: allowlist secret -- public immutable model checksum
+          ner/cfg: sha256:a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d # pragma: allowlist secret -- public immutable model checksum
+          ner/model: sha256:ca499e9977f1e7c386a6991595635cf1b150077ac502992b55c8fe27dc1547cc # pragma: allowlist secret -- public immutable model checksum
+          ner/moves: sha256:caaec5c72440377c4e050f5f7af17287354c81426e5126f7e23a5f875850f0f1 # pragma: allowlist secret -- public immutable model checksum
+          parser/cfg: sha256:e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780 # pragma: allowlist secret -- public immutable model checksum
+          parser/model: sha256:81fcd12c100eab942576949dc508a8a9cc44aecff9a4722759ae18aeb12ac986 # pragma: allowlist secret -- public immutable model checksum
+          parser/moves: sha256:d20730affa2a16af252c1434a21bea4c8c436475a77c79e2707c3442e7f8a198 # pragma: allowlist secret -- public immutable model checksum
+          senter/cfg: sha256:2a4db4a729b6469da1f87d71cc7cd3ed2a73360cc85326821e850836c4671103 # pragma: allowlist secret -- public immutable model checksum
+          senter/model: sha256:4120f08bb5070d50b82a821ab891147c00f9b6f0a2b5abd943007687e59cf238 # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/cfg: sha256:f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/model: sha256:79e5092eab3c61ecfeb8cdcd0f3eced2f5a3d716aabf9341eeed5212b587b95b # pragma: allowlist secret -- public immutable model checksum
+          tokenizer: sha256:0c5994780fdf69912547eff13b24e61764efefae670274e56112354430afe0f4 # pragma: allowlist secret -- public immutable model checksum
+          vocab/key2row: sha256:9306ce6306d84627696543c087a53e1d43a8bcad1b9ee5af725ef5e33dc96d29 # pragma: allowlist secret -- public immutable model checksum
+          vocab/lookups.bin: sha256:76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71 # pragma: allowlist secret -- public immutable model checksum
+          vocab/strings.json: sha256:d1682f44c3970ac1b66bdeb8cab47800e8656eb09fceb3dfe362b5b2ff8624ea # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors: sha256:5ca43f943cbd2a97105dd46cabf14edf5ffd1a930fb7b73f87c5a1d5403d0447 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors.cfg: sha256:ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 65125305
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 2147483648
+        archive:
+          file: fr_core_news_md-3.8.0-py3-none-any.whl
+          format: zip
+          sha256: sha256:8a70d090a54ef77525c3ffa6a6195b9d365f2cf369ae1cd84ede93f3d709079e # pragma: allowlist secret -- public immutable model checksum
+          size_bytes: 45836173
+          root: fr_core_news_md/fr_core_news_md-3.8.0
+    source_ids:
+      - spacy_models_fr_core_news_md_3_8_0_release
+  - model_id: asset-nlp-spacy-it-core-news-md-3.8.0
+    model_type: auxiliary
+    family: spacy
+    updated_at: 2026-09-24
+    install:
+      repo: explosion/spacy-models
+      revision: it_core_news_md-3.8.0
+      install_kind: verified-release-archive
+      entry: config.cfg
+      artifact_roles:
+        - text_analysis_model
+      license: CC BY-NC-SA 3.0
+      provenance: https://github.com/explosion/spacy-models/releases/tag/it_core_news_md-3.8.0
+    variants:
+      - variant_id: local.nlp.spacy-it-core-news-md.3.8.0
+        quant: F32
+        files:
+          - LICENSE
+          - LICENSES_SOURCES
+          - attribute_ruler/patterns
+          - config.cfg
+          - lemmatizer/cfg
+          - lemmatizer/model
+          - lemmatizer/trees
+          - meta.json
+          - morphologizer/cfg
+          - morphologizer/model
+          - ner/cfg
+          - ner/model
+          - ner/moves
+          - parser/cfg
+          - parser/model
+          - parser/moves
+          - senter/cfg
+          - senter/model
+          - tagger/cfg
+          - tagger/model
+          - tok2vec/cfg
+          - tok2vec/model
+          - tokenizer
+          - vocab/key2row
+          - vocab/lookups.bin
+          - vocab/strings.json
+          - vocab/vectors
+          - vocab/vectors.cfg
+        hashes:
+          LICENSE: sha256:8812f83442fd0eca14eb0208988e190fdcbfebec58fa5459d3218edfdfdc5a32 # pragma: allowlist secret -- public immutable model checksum
+          LICENSES_SOURCES: sha256:847038ac65cec688f9ee2dcf6d1c8cf1e5b8ecfcb82163b156559966ba90906a # pragma: allowlist secret -- public immutable model checksum
+          attribute_ruler/patterns: sha256:6241300d1efc3b0263997a4a429ce4692f85a7c71470394c6b07371186ea93ba # pragma: allowlist secret -- public immutable model checksum
+          config.cfg: sha256:f27f6fe74a49b625079cb176f1ea226a712781b6b2ee02301303088c1c67c75f # pragma: allowlist secret -- public immutable model checksum
+          lemmatizer/cfg: sha256:a275b533c83a472d3a8e8cc94219c921459f26424079dd2663afa51c6715a68c # pragma: allowlist secret -- public immutable model checksum
+          lemmatizer/model: sha256:a7acf70687190adf298496658a3471336c317eda51ea43ceb7cb9bb5e1a0a09d # pragma: allowlist secret -- public immutable model checksum
+          lemmatizer/trees: sha256:e83cbe175dcd0ae49b6f52786199462bdb1b7973e2ef53291d5be99f7515307e # pragma: allowlist secret -- public immutable model checksum
+          meta.json: sha256:a682589c2cc25d9523434505ad8e290d1107201b20d675c43cfd0e498b7d7bc2 # pragma: allowlist secret -- public immutable model checksum
+          morphologizer/cfg: sha256:8a0e0b83ce98e04649946a96bc79f20df6f3c995f9d5bac11c166c7b9178036d # pragma: allowlist secret -- public immutable model checksum
+          morphologizer/model: sha256:96e180995cfb3e024893348e4eb3663a16c76f12c9e01572d32db4cd6f80a17a # pragma: allowlist secret -- public immutable model checksum
+          ner/cfg: sha256:a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d # pragma: allowlist secret -- public immutable model checksum
+          ner/model: sha256:5549212d8a30f6acad1b7529989e8d0e0b8733066703295965763fe1aba3ffa4 # pragma: allowlist secret -- public immutable model checksum
+          ner/moves: sha256:0601b7e8848f0745a8af0968b4328a4923cc1142648b6022e8c19cef8d9dc574 # pragma: allowlist secret -- public immutable model checksum
+          parser/cfg: sha256:e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780 # pragma: allowlist secret -- public immutable model checksum
+          parser/model: sha256:534aa5bc982cec704050808c7b67c2018e8b37e435c7d6b056272e5a46f10c41 # pragma: allowlist secret -- public immutable model checksum
+          parser/moves: sha256:927e9bdf97ced442e65fec25a6dbf80a23be73e79447f692ef0a3310431c954e # pragma: allowlist secret -- public immutable model checksum
+          senter/cfg: sha256:2a4db4a729b6469da1f87d71cc7cd3ed2a73360cc85326821e850836c4671103 # pragma: allowlist secret -- public immutable model checksum
+          senter/model: sha256:bea5d2658eff79f13494ea2c61bc294af45c1b769ccc1fe30eda8419a0316723 # pragma: allowlist secret -- public immutable model checksum
+          tagger/cfg: sha256:41f20f4a57632523838d7216737f20da48771b68334c93b1f7a6485bc842d2be # pragma: allowlist secret -- public immutable model checksum
+          tagger/model: sha256:28923bd6918c9f1154d4b94b81f45be62088e66e75da9c23d3e5f19b4c489faf # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/cfg: sha256:f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/model: sha256:3913a518cf385d5f2a69ddf38de7896888fb2902d49d74fd2b40272df638b295 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer: sha256:1ba4ca6ea64d364089b97fc1d578b1d8adb7d5e0563bc87360e33ddfffb27cd5 # pragma: allowlist secret -- public immutable model checksum
+          vocab/key2row: sha256:c6b65ca3d219f28c0ab2104f6f8e65eec213c4060c4593685d7f73e49fde602d # pragma: allowlist secret -- public immutable model checksum
+          vocab/lookups.bin: sha256:76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71 # pragma: allowlist secret -- public immutable model checksum
+          vocab/strings.json: sha256:c7814eeab2da9b6950f2c15d5f9d967c75e824e581e98709f89a2ce31f2ab8d5 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors: sha256:0f544f5753c5fd1f3b77b68d8aa0aea7fd8aa9dff437f524bdd965ce3134a41a # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors.cfg: sha256:ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 53875030
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 2147483648
+        archive:
+          file: it_core_news_md-3.8.0-py3-none-any.whl
+          format: zip
+          sha256: sha256:a731d2d8e7c5a7093ac42f88774ea2a2ad3d5809959eedee65632b3533f804ec # pragma: allowlist secret -- public immutable model checksum
+          size_bytes: 42389964
+          root: it_core_news_md/it_core_news_md-3.8.0
+    source_ids:
+      - spacy_models_it_core_news_md_3_8_0_release
+  - model_id: asset-nlp-spacy-ru-core-news-md-3.8.0
+    model_type: auxiliary
+    family: spacy
+    updated_at: 2026-09-24
+    install:
+      repo: explosion/spacy-models
+      revision: ru_core_news_md-3.8.0
+      install_kind: verified-release-archive
+      entry: config.cfg
+      artifact_roles:
+        - text_analysis_model
+      license: MIT
+      provenance: https://github.com/explosion/spacy-models/releases/tag/ru_core_news_md-3.8.0
+    variants:
+      - variant_id: local.nlp.spacy-ru-core-news-md.3.8.0
+        quant: F32
+        files:
+          - LICENSE
+          - LICENSES_SOURCES
+          - attribute_ruler/patterns
+          - config.cfg
+          - lemmatizer/lookups/lookups.bin
+          - meta.json
+          - morphologizer/cfg
+          - morphologizer/model
+          - ner/cfg
+          - ner/model
+          - ner/moves
+          - parser/cfg
+          - parser/model
+          - parser/moves
+          - senter/cfg
+          - senter/model
+          - tok2vec/cfg
+          - tok2vec/model
+          - tokenizer
+          - vocab/key2row
+          - vocab/lookups.bin
+          - vocab/strings.json
+          - vocab/vectors
+          - vocab/vectors.cfg
+        hashes:
+          LICENSE: sha256:3933c176979b68bc6d0bcc902c7d6c130f1d127f476f17ba5cdba8d99cfd0012 # pragma: allowlist secret -- public immutable model checksum
+          LICENSES_SOURCES: sha256:903f74bbbf35c28e255cd5bfe069da85e56ce717ab248717c3fa79f8503bfd6f # pragma: allowlist secret -- public immutable model checksum
+          attribute_ruler/patterns: sha256:ba1beeaecd4d4f8234f4be79d74d82ef55c52066bfbfbf1f45e8007da780ff40 # pragma: allowlist secret -- public immutable model checksum
+          config.cfg: sha256:83e10820566c18ec311f3c5e8d0465a22a791f443aa33cb31e788458d94bf779 # pragma: allowlist secret -- public immutable model checksum
+          lemmatizer/lookups/lookups.bin: sha256:76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71 # pragma: allowlist secret -- public immutable model checksum
+          meta.json: sha256:56bc0190228499d8f85a7c71e03a04299a3868c15703c1132c638ce4a22334f2 # pragma: allowlist secret -- public immutable model checksum
+          morphologizer/cfg: sha256:94577e702cbab1510878b3335de7310d5ef35c05dae0dda34e8df2fbeb60c7a4 # pragma: allowlist secret -- public immutable model checksum
+          morphologizer/model: sha256:45bd7946e689bd44d55d71fdd8bfd261187c33d40a4b33708b8858fe13dc9e56 # pragma: allowlist secret -- public immutable model checksum
+          ner/cfg: sha256:a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d # pragma: allowlist secret -- public immutable model checksum
+          ner/model: sha256:26405f2f2806377c128a5be5f83d1c8b11689e63f3388b4246cf909615b263f7 # pragma: allowlist secret -- public immutable model checksum
+          ner/moves: sha256:68989d605c2ae4d537b4833c1883afa6cbd1daaa8ee39ab2460538d7ca7652f2 # pragma: allowlist secret -- public immutable model checksum
+          parser/cfg: sha256:e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780 # pragma: allowlist secret -- public immutable model checksum
+          parser/model: sha256:26bafe49060c3024b83fbace192c0e2924e1644fad1ea66d10f96796d9a9714d # pragma: allowlist secret -- public immutable model checksum
+          parser/moves: sha256:9a704f4105f8ac121eb295e7f46c5de1b1a627ccd709a2ea1f79ace2fa53c1ea # pragma: allowlist secret -- public immutable model checksum
+          senter/cfg: sha256:2a4db4a729b6469da1f87d71cc7cd3ed2a73360cc85326821e850836c4671103 # pragma: allowlist secret -- public immutable model checksum
+          senter/model: sha256:668c49914d7ad1f07b401b960f22d3c01df285b8bc66ac3eec9a1766a582be69 # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/cfg: sha256:f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/model: sha256:eb10c058fc88abed1a81a8b5825c6850e4b8d9c43a7214101956915fc61c55e4 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer: sha256:2227a2106f96afd2a302f3a71f5ef8068df8cf871efd3e1672ea375bde057366 # pragma: allowlist secret -- public immutable model checksum
+          vocab/key2row: sha256:d4d3d2342f3336a8dbee5688c3be0d38e0ad725771f92ce063ed5ccd70d86a74 # pragma: allowlist secret -- public immutable model checksum
+          vocab/lookups.bin: sha256:76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71 # pragma: allowlist secret -- public immutable model checksum
+          vocab/strings.json: sha256:967899b299d4c01affbceff241c8c8546b171c66d05a57fe8dc078c192759284 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors: sha256:d9e55769bc5661f6b5b34d850cc1a9658676faecd09845ba527080932f053574 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors.cfg: sha256:ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 93048929
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 2147483648
+        archive:
+          file: ru_core_news_md-3.8.0-py3-none-any.whl
+          format: zip
+          sha256: sha256:43f456d40e4b70726874e01ce01fce32f50089ba98a2660292e9a6c63a06ebe9 # pragma: allowlist secret -- public immutable model checksum
+          size_bytes: 41884158
+          root: ru_core_news_md/ru_core_news_md-3.8.0
+    source_ids:
+      - spacy_models_ru_core_news_md_3_8_0_release
+  - model_id: asset-nlp-spacy-zh-core-web-md-3.8.0
+    model_type: auxiliary
+    family: spacy
+    updated_at: 2026-09-24
+    install:
+      repo: explosion/spacy-models
+      revision: zh_core_web_md-3.8.0
+      install_kind: verified-release-archive
+      entry: config.cfg
+      artifact_roles:
+        - text_analysis_model
+      license: MIT
+      provenance: https://github.com/explosion/spacy-models/releases/tag/zh_core_web_md-3.8.0
+    variants:
+      - variant_id: local.nlp.spacy-zh-core-web-md.3.8.0
+        quant: F32
+        files:
+          - LICENSE
+          - LICENSES_SOURCES
+          - attribute_ruler/patterns
+          - config.cfg
+          - meta.json
+          - ner/cfg
+          - ner/model
+          - ner/moves
+          - parser/cfg
+          - parser/model
+          - parser/moves
+          - senter/cfg
+          - senter/model
+          - tagger/cfg
+          - tagger/model
+          - tok2vec/cfg
+          - tok2vec/model
+          - tokenizer/cfg
+          - tokenizer/pkuseg_model/features.msgpack
+          - tokenizer/pkuseg_model/weights.npz
+          - tokenizer/pkuseg_processors
+          - vocab/key2row
+          - vocab/lookups.bin
+          - vocab/strings.json
+          - vocab/vectors
+          - vocab/vectors.cfg
+        hashes:
+          LICENSE: sha256:3933c176979b68bc6d0bcc902c7d6c130f1d127f476f17ba5cdba8d99cfd0012 # pragma: allowlist secret -- public immutable model checksum
+          LICENSES_SOURCES: sha256:0fc6687af277abef52cfcc65a5d970476af9b9e2e056b43a4040ff483b83c886 # pragma: allowlist secret -- public immutable model checksum
+          attribute_ruler/patterns: sha256:c129c90a51277a9c75593c6f57c1408bb1079c2f162f5dacb43082f2a65d5a1c # pragma: allowlist secret -- public immutable model checksum
+          config.cfg: sha256:93bd171ad59dba9100f085ef5855c1069e0d09c042b01f52cf748cc5f9e4a5c5 # pragma: allowlist secret -- public immutable model checksum
+          meta.json: sha256:4032cf5741d5b42d5e5c730c9c214c2085bb43b1603dc60fbecbc21e68f29f06 # pragma: allowlist secret -- public immutable model checksum
+          ner/cfg: sha256:a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d # pragma: allowlist secret -- public immutable model checksum
+          ner/model: sha256:48c25aa3974082435f82fd64a1a9afaa8ee0f3c9e38f3a29383103ccc1485528 # pragma: allowlist secret -- public immutable model checksum
+          ner/moves: sha256:48f9e5435d71f80a5f3f234a72f995dfd45b12272ba51487abcd1b8a272edd81 # pragma: allowlist secret -- public immutable model checksum
+          parser/cfg: sha256:e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780 # pragma: allowlist secret -- public immutable model checksum
+          parser/model: sha256:b37f7360630fa92655beb0e81239e8543a9837b45cde1e0baa218ecd62fe8fa8 # pragma: allowlist secret -- public immutable model checksum
+          parser/moves: sha256:8cb478214977f9a6565c99f48a5d3b5a70a75eaa9989156a159fc99144340dcc # pragma: allowlist secret -- public immutable model checksum
+          senter/cfg: sha256:2a4db4a729b6469da1f87d71cc7cd3ed2a73360cc85326821e850836c4671103 # pragma: allowlist secret -- public immutable model checksum
+          senter/model: sha256:2c3c6160e692fbc2a90185a814bddcdb1cc2b4f8025d56304278207006682262 # pragma: allowlist secret -- public immutable model checksum
+          tagger/cfg: sha256:336117ec934d4de27bc0222b9e88488831440bfdd681ddc0b0dea0cb488d9bb8 # pragma: allowlist secret -- public immutable model checksum
+          tagger/model: sha256:a0ca1235ffe6e36528483b97012a870cb3b38d7f05c47c40aeb940dfa30cad6f # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/cfg: sha256:f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/model: sha256:0133b4b9f7979c9b05a26b820ffe9f9dcf770c030cb757cef337ff3edefb2fc0 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer/cfg: sha256:e292e55366dc1320ae9a3d78b60836928e04cb08ff3cf8a62cc7b016986e8814 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer/pkuseg_model/features.msgpack: sha256:fd4322482a7018b9bce9216173ae9d2848efe6d310b468bbb4383fb55c874a18 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer/pkuseg_model/weights.npz: sha256:5ada075eb25a854f71d6e6fa4e7d55e7be0ae049255b1f8f19d05c13b1b68c9e # pragma: allowlist secret -- public immutable model checksum
+          tokenizer/pkuseg_processors: sha256:cdc3129ffe89371aeaf4abacde2b4f00f5e0ff3cae022e937b14c1ed2b54879e # pragma: allowlist secret -- public immutable model checksum
+          vocab/key2row: sha256:6881609f4aabe2a8b2de9d8de475c72913e0f3c58228267c30e685f01c26b303 # pragma: allowlist secret -- public immutable model checksum
+          vocab/lookups.bin: sha256:76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71 # pragma: allowlist secret -- public immutable model checksum
+          vocab/strings.json: sha256:3461a794887471cf95a50367004c80f6218c16c7d4bff4824a8109a50ceede6f # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors: sha256:b8e94a33f5749fc0203883b41ba61814c42dceab6b577d9376fc0565de39b92a # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors.cfg: sha256:ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 118541883
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 2147483648
+        archive:
+          file: zh_core_web_md-3.8.0-py3-none-any.whl
+          format: zip
+          sha256: sha256:bcf300540fbd15b1b0aac358f327f2a31de8992b346162d5600f843514da0e98 # pragma: allowlist secret -- public immutable model checksum
+          size_bytes: 78021257
+          root: zh_core_web_md/zh_core_web_md-3.8.0
+    source_ids:
+      - spacy_models_zh_core_web_md_3_8_0_release
+  - model_id: asset-nlp-spacy-ja-core-news-md-3.8.0
+    model_type: auxiliary
+    family: spacy
+    updated_at: 2026-09-24
+    install:
+      repo: explosion/spacy-models
+      revision: ja_core_news_md-3.8.0
+      install_kind: verified-release-archive
+      entry: config.cfg
+      artifact_roles:
+        - text_analysis_model
+      license: CC BY-SA 4.0
+      provenance: https://github.com/explosion/spacy-models/releases/tag/ja_core_news_md-3.8.0
+    variants:
+      - variant_id: local.nlp.spacy-ja-core-news-md.3.8.0
+        quant: F32
+        files:
+          - LICENSE
+          - LICENSES_SOURCES
+          - attribute_ruler/patterns
+          - config.cfg
+          - meta.json
+          - morphologizer/cfg
+          - morphologizer/model
+          - ner/cfg
+          - ner/model
+          - ner/moves
+          - parser/cfg
+          - parser/model
+          - parser/moves
+          - senter/cfg
+          - senter/model
+          - tok2vec/cfg
+          - tok2vec/model
+          - tokenizer/cfg
+          - vocab/key2row
+          - vocab/lookups.bin
+          - vocab/strings.json
+          - vocab/vectors
+          - vocab/vectors.cfg
+        hashes:
+          LICENSE: sha256:3b2890eacd851373001c4a14623458e3adaf1b1967939aa9c38a318e28d61c00 # pragma: allowlist secret -- public immutable model checksum
+          LICENSES_SOURCES: sha256:9b0d6128f240f16479d4640fd0c97ba56513be14a8df8ca33c8efafd61298703 # pragma: allowlist secret -- public immutable model checksum
+          attribute_ruler/patterns: sha256:b4b56afe54f869e1d647f777f15328e2b5ee2ef80ce4dc19a997944cf60b7354 # pragma: allowlist secret -- public immutable model checksum
+          config.cfg: sha256:c64179403c2f1b0a679c70da7a33f6c29dc98397b4730fa4bf8f2a62e42b895b # pragma: allowlist secret -- public immutable model checksum
+          meta.json: sha256:743140d4b97bdbee209a88d98dab5f427da4f987959a78e0d3c5d9c8c2d6f3e2 # pragma: allowlist secret -- public immutable model checksum
+          morphologizer/cfg: sha256:108e90190cac4d95af1481fc6e9eb264cc76edcdeae6fbb5bafb788d0f254252 # pragma: allowlist secret -- public immutable model checksum
+          morphologizer/model: sha256:d968b3b899cf947336c7f1b6c171d993b3fda5e3e1c6bd29fe03791795cefdf2 # pragma: allowlist secret -- public immutable model checksum
+          ner/cfg: sha256:a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d # pragma: allowlist secret -- public immutable model checksum
+          ner/model: sha256:a7e6aa2c6315f91cb4408e03222796ed9b907870de233996d6df475b9c41d566 # pragma: allowlist secret -- public immutable model checksum
+          ner/moves: sha256:8124d9dbda10ac0e51136ca7a8af57a1e41dd750098b76c5e2e74d9b466728a7 # pragma: allowlist secret -- public immutable model checksum
+          parser/cfg: sha256:e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780 # pragma: allowlist secret -- public immutable model checksum
+          parser/model: sha256:5a6427b7260567818ef197b1561d1f49bcc8f7a1142c94cf4cffdfe57f0274ed # pragma: allowlist secret -- public immutable model checksum
+          parser/moves: sha256:7b77ae660c62a34d4805c3b3e9c29fd6cbd6a3145d64d6dafc4a98efa6a8c012 # pragma: allowlist secret -- public immutable model checksum
+          senter/cfg: sha256:2a4db4a729b6469da1f87d71cc7cd3ed2a73360cc85326821e850836c4671103 # pragma: allowlist secret -- public immutable model checksum
+          senter/model: sha256:4bdf906c35465756072aeaaa820092322d56b01b847b622ece31a5629021d51d # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/cfg: sha256:f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de # pragma: allowlist secret -- public immutable model checksum
+          tok2vec/model: sha256:a36b704d05e5d837ba39f3b85da476dfc8d3eeb54ef42d64f379ac4931c78d26 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer/cfg: sha256:27edcd2388bf8c1090f7fab30a3bb93e0d0a47593641c20224dd5420dcbdbfcf # pragma: allowlist secret -- public immutable model checksum
+          vocab/key2row: sha256:dee5b86de2f94dac1f48db1115ad21a94755e370debb78b5cc46dbcf3950cad0 # pragma: allowlist secret -- public immutable model checksum
+          vocab/lookups.bin: sha256:76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71 # pragma: allowlist secret -- public immutable model checksum
+          vocab/strings.json: sha256:17b0de309c327168045363ef9dfde883e8f8e88e8f6ebaca5bee1010f57a0bd3 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors: sha256:8c16f062e90069d86fc58df57af9c9c948aae9b0033684332c99538fbdcff4bf # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors.cfg: sha256:ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 58738753
+        host_requirement:
+          accelerator: cpu
+          min_ram_bytes: 2147483648
+        archive:
+          file: ja_core_news_md-3.8.0-py3-none-any.whl
+          format: zip
+          sha256: sha256:17c3497539bd970546b75e36c274b3fa183511b6ef59a178017aa02dde3a090a # pragma: allowlist secret -- public immutable model checksum
+          size_bytes: 42105500
+          root: ja_core_news_md/ja_core_news_md-3.8.0
+    source_ids:
+      - spacy_models_ja_core_news_md_3_8_0_release
+  - model_id: asset-nlp-spacy-de-dep-news-trf-3.8.0
+    model_type: auxiliary
+    family: spacy
+    updated_at: 2026-10-03
+    install:
+      repo: explosion/spacy-models
+      revision: de_dep_news_trf-3.8.0
+      install_kind: verified-release-archive
+      entry: config.cfg
+      artifact_roles:
+        - text_analysis_model
+      license: MIT
+      provenance: https://github.com/explosion/spacy-models/releases/tag/de_dep_news_trf-3.8.0
+    variants:
+      - variant_id: local.nlp.spacy-de-dep-news-trf.3.8.0
+        quant: F32
+        files:
+          - LICENSE
+          - LICENSES_SOURCES
+          - README.md
+          - accuracy.json
+          - attribute_ruler/patterns
+          - config.cfg
+          - lemmatizer/cfg
+          - lemmatizer/model
+          - lemmatizer/trees
+          - meta.json
+          - morphologizer/cfg
+          - morphologizer/model
+          - parser/cfg
+          - parser/model
+          - parser/moves
+          - tagger/cfg
+          - tagger/model
+          - tokenizer
+          - transformer/cfg
+          - transformer/model
+          - vocab/key2row
+          - vocab/lookups.bin
+          - vocab/strings.json
+          - vocab/vectors
+          - vocab/vectors.cfg
+        hashes:
+          LICENSE: sha256:3933c176979b68bc6d0bcc902c7d6c130f1d127f476f17ba5cdba8d99cfd0012 # pragma: allowlist secret -- public immutable model checksum
+          LICENSES_SOURCES: sha256:af4380f6e0774e48be00fd36a599ad12b5294ceb49575d37fe0d62d17d16bcd6 # pragma: allowlist secret -- public immutable model checksum
+          README.md: sha256:c843d6e0d9e2050ddcf8dc3b8e78771871d1c807a174550ed51b7305c09ea88e # pragma: allowlist secret -- public immutable model checksum
+          accuracy.json: sha256:18f4f900d6f2257e95b31cd9bdb22741c70d1318ca91f1701c6b5b2540f7032b # pragma: allowlist secret -- public immutable model checksum
+          attribute_ruler/patterns: sha256:6241300d1efc3b0263997a4a429ce4692f85a7c71470394c6b07371186ea93ba # pragma: allowlist secret -- public immutable model checksum
+          config.cfg: sha256:f32a73529de2ce52c167e4b12479a904c4559dd03942e1359623a0de5eeb097f # pragma: allowlist secret -- public immutable model checksum
+          lemmatizer/cfg: sha256:d55b253e30af3691480b999fb52084894a1550f458876f9546e7ff1504fde2f9 # pragma: allowlist secret -- public immutable model checksum
+          lemmatizer/model: sha256:080eec47c9862364a325e35cfe8b01bd44327c1518b467aae0d9c067592f4f80 # pragma: allowlist secret -- public immutable model checksum
+          lemmatizer/trees: sha256:2db7001dc4b535c63c8d9b43cdd44cf032a2d80d1a3a6b4576a5ebe863321063 # pragma: allowlist secret -- public immutable model checksum
+          meta.json: sha256:9ce8f227a5ca35637c1958c561adcffd417689177d6e1e931d8d880cf442832a # pragma: allowlist secret -- public immutable model checksum
+          morphologizer/cfg: sha256:39b0475d81853d3f36828d78e986b996c9492806e16e05ca7678af3f405f3e15 # pragma: allowlist secret -- public immutable model checksum
+          morphologizer/model: sha256:116f7152740ef07fecc9776bb74b4214a119d0203c940149812b1d6ec5ee2464 # pragma: allowlist secret -- public immutable model checksum
+          parser/cfg: sha256:e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780 # pragma: allowlist secret -- public immutable model checksum
+          parser/model: sha256:f0fd023e0340c0ecc581744e9ced37b69827a7e33ed621b271968f2d69eb9779 # pragma: allowlist secret -- public immutable model checksum
+          parser/moves: sha256:15a1aef69bfb4c56021be8390c16db152e57b38bae591992c502b11c3d572974 # pragma: allowlist secret -- public immutable model checksum
+          tagger/cfg: sha256:6757c37aeac0eeb83c61a6e0269f37691427d35d878320bc8efb515e6c56434f # pragma: allowlist secret -- public immutable model checksum
+          tagger/model: sha256:ac4bb50e0cda5468d5c7a69923351a5b295265901548b53bd20e7c41940c639f # pragma: allowlist secret -- public immutable model checksum
+          tokenizer: sha256:de9ff2caf5338582c90987fe9e6c5f06855639e7565433030950092240636a1c # pragma: allowlist secret -- public immutable model checksum
+          transformer/cfg: sha256:f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de # pragma: allowlist secret -- public immutable model checksum
+          transformer/model: sha256:fb54db94a7c93de25cb62cfe409fbe5ee1b785341b158550a00b8248210443d9 # pragma: allowlist secret -- public immutable model checksum
+          vocab/key2row: sha256:76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71 # pragma: allowlist secret -- public immutable model checksum
+          vocab/lookups.bin: sha256:15c33cca0a6b138fa982c8c2fcffa7341c85e49add5c898fec405db6e16cd36c # pragma: allowlist secret -- public immutable model checksum
+          vocab/strings.json: sha256:81b795eabda1e82e788e2e55c61e7ec1cff31578fb7b1558afb75ac74ce1e229 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors: sha256:14772b683e726436d5948ad3fff2b43d036ef2ebbe3458aafed6004e05a40706 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors.cfg: sha256:ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 444890871
+        host_requirement:
+          accelerator: cpu
+        archive:
+          file: de_dep_news_trf-3.8.0-py3-none-any.whl
+          format: zip
+          sha256: sha256:6da411d41d5b0465beb1725549039e05caf00fec9ae1dc41794c8f7555824905 # pragma: allowlist secret -- public immutable model checksum
+          size_bytes: 410449584
+          root: de_dep_news_trf/de_dep_news_trf-3.8.0
+    source_ids:
+      - spacy_models_de_dep_news_trf_3_8_0_release
+  - model_id: asset-nlp-spacy-zh-core-web-trf-3.8.0
+    model_type: auxiliary
+    family: spacy
+    updated_at: 2026-10-03
+    install:
+      repo: explosion/spacy-models
+      revision: zh_core_web_trf-3.8.0
+      install_kind: verified-release-archive
+      entry: config.cfg
+      artifact_roles:
+        - text_analysis_model
+      license: MIT
+      provenance: https://github.com/explosion/spacy-models/releases/tag/zh_core_web_trf-3.8.0
+    variants:
+      - variant_id: local.nlp.spacy-zh-core-web-trf.3.8.0
+        quant: F32
+        files:
+          - LICENSE
+          - LICENSES_SOURCES
+          - README.md
+          - accuracy.json
+          - attribute_ruler/patterns
+          - config.cfg
+          - meta.json
+          - ner/cfg
+          - ner/model
+          - ner/moves
+          - parser/cfg
+          - parser/model
+          - parser/moves
+          - tagger/cfg
+          - tagger/model
+          - tokenizer/cfg
+          - tokenizer/pkuseg_model/features.msgpack
+          - tokenizer/pkuseg_model/weights.npz
+          - tokenizer/pkuseg_processors
+          - transformer/cfg
+          - transformer/model
+          - vocab/key2row
+          - vocab/lookups.bin
+          - vocab/strings.json
+          - vocab/vectors
+          - vocab/vectors.cfg
+        hashes:
+          LICENSE: sha256:3933c176979b68bc6d0bcc902c7d6c130f1d127f476f17ba5cdba8d99cfd0012 # pragma: allowlist secret -- public immutable model checksum
+          LICENSES_SOURCES: sha256:1646b588c52127cbe316bf8eba3fd3e3d8c12ca150225d047b5a05ae75d6010c # pragma: allowlist secret -- public immutable model checksum
+          README.md: sha256:809fe3091010f12569a6ff70cf7356ffda82be20c873a703ae1e5b53c92b0c7f # pragma: allowlist secret -- public immutable model checksum
+          accuracy.json: sha256:1e0a41113c8d2f5bb7918d5803d73ce32614bc9f727b7ee90ff3e533b9817ec3 # pragma: allowlist secret -- public immutable model checksum
+          attribute_ruler/patterns: sha256:c129c90a51277a9c75593c6f57c1408bb1079c2f162f5dacb43082f2a65d5a1c # pragma: allowlist secret -- public immutable model checksum
+          config.cfg: sha256:5443fc0518bcd3dbcf52e8c2fc21348e3e88ff99276d5e85e945cced174d6000 # pragma: allowlist secret -- public immutable model checksum
+          meta.json: sha256:9a14ffb715b283306920d5acc84d99ff9873192308cd24a710aeec001c36e04d # pragma: allowlist secret -- public immutable model checksum
+          ner/cfg: sha256:a7172edadafba9f472e9ac0f2660eec04b6405e471be9e20267b79c67288d22d # pragma: allowlist secret -- public immutable model checksum
+          ner/model: sha256:4872cfa6dead050eaae6cc5ae7e3030cc8e65468ad3e8449c1c6bae240567d6a # pragma: allowlist secret -- public immutable model checksum
+          ner/moves: sha256:f4f4ce2ed489b99568996885249324be46ae4ed8327d6602fce70a2fd9328f47 # pragma: allowlist secret -- public immutable model checksum
+          parser/cfg: sha256:e2a240ef01f95e58f5dd4c9d6e90d61f597b8d998966570d3009dd81e8879780 # pragma: allowlist secret -- public immutable model checksum
+          parser/model: sha256:6516e7662f181ac47d308f86d3dc33012eab59d6ded1764ebff96e36da642d11 # pragma: allowlist secret -- public immutable model checksum
+          parser/moves: sha256:5c66449a401ac0e82c64410d1dcde95a8d355fee94369afe38d887be695d1c26 # pragma: allowlist secret -- public immutable model checksum
+          tagger/cfg: sha256:6b18cdbcdf444e3eb20d3476ec17626288a1184ce0367b6d19f8c8c2ad3dcb9e # pragma: allowlist secret -- public immutable model checksum
+          tagger/model: sha256:81013ea00775e0c76d3afbc9238122cbf6199c8e776d80b5515c40a42097a5e0 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer/cfg: sha256:e292e55366dc1320ae9a3d78b60836928e04cb08ff3cf8a62cc7b016986e8814 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer/pkuseg_model/features.msgpack: sha256:fd4322482a7018b9bce9216173ae9d2848efe6d310b468bbb4383fb55c874a18 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer/pkuseg_model/weights.npz: sha256:5ada075eb25a854f71d6e6fa4e7d55e7be0ae049255b1f8f19d05c13b1b68c9e # pragma: allowlist secret -- public immutable model checksum
+          tokenizer/pkuseg_processors: sha256:cdc3129ffe89371aeaf4abacde2b4f00f5e0ff3cae022e937b14c1ed2b54879e # pragma: allowlist secret -- public immutable model checksum
+          transformer/cfg: sha256:f8a5a26e3056eb6fb06deeb3dbccfd88ae74900200c98c70b5966bbb7ec9d4de # pragma: allowlist secret -- public immutable model checksum
+          transformer/model: sha256:45b13834ce8ffb947698ef5532e91417d9561789e21ad5db4d507003e6824feb # pragma: allowlist secret -- public immutable model checksum
+          vocab/key2row: sha256:76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71 # pragma: allowlist secret -- public immutable model checksum
+          vocab/lookups.bin: sha256:76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71 # pragma: allowlist secret -- public immutable model checksum
+          vocab/strings.json: sha256:294990baaab33a255307e97829ac7de76d9f2f8a364fad0425007c11fa89c258 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors: sha256:14772b683e726436d5948ad3fff2b43d036ef2ebbe3458aafed6004e05a40706 # pragma: allowlist secret -- public immutable model checksum
+          vocab/vectors.cfg: sha256:ff4359091952c8cd16f1f0482f5770fb82d1707368d5cca3c46aa501f552e3c5 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 473732213
+        host_requirement:
+          accelerator: cpu
+        archive:
+          file: zh_core_web_trf-3.8.0-py3-none-any.whl
+          format: zip
+          sha256: sha256:5c177a1df422ec114b2e83da8b8906cd44890ef27300e9014349dc6efc908c0a # pragma: allowlist secret -- public immutable model checksum
+          size_bytes: 415134867
+          root: zh_core_web_trf/zh_core_web_trf-3.8.0
+    source_ids:
+      - spacy_models_zh_core_web_trf_3_8_0_release
+  - model_id: asset-qwen3.8-27b-mmproj
+    model_type: auxiliary
+    family: qwen35
+    updated_at: 2026-11-04
+    install:
+      repo: ggml-org/Qwen3.8-27B-GGUF
+      revision: a316ea527fde32c12487be7574e2db5ac2ad2a7e # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: Apache-2.0
+      entry: mmproj-Qwen3.8-27B-BF16.gguf
+      artifact_roles:
+        - mmproj
+    variants:
+      - variant_id: local.aux.qwen3.8-27b.mmproj-bf16.cuda
+        quant: BF16
+        files:
+          - mmproj-Qwen3.8-27B-BF16.gguf
+        hashes:
+          mmproj-Qwen3.8-27B-BF16.gguf: sha256:de2a49866988ea272c43dc2a43ee2662c25725a717ca5b9059ea420a97f53fe8 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 931145888
+        host_requirement:
+          accelerator: cuda
+    source_ids:
+      - qwen38_27b_ggml_org_gguf
+      - qwen38_27b_author_modelcard
+  - model_id: asset-gemma4-12b-unified-projection
+    model_type: auxiliary
+    family: gemma4
+    updated_at: 2026-11-05
+    install:
+      repo: google/gemma-4-12B-it-qat-q4_0-gguf
+      revision: 29d097773436b69ff9feafd636ab4cf873786537 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: Apache-2.0
+      entry: mmproj-gemma-4-12b-it-qat-q4_0.gguf
+      artifact_roles:
+        - mmproj
+    variants:
+      - variant_id: local.aux.gemma4-12b-unified.projection.cuda
+        quant: BF16
+        files:
+          - mmproj-gemma-4-12b-it-qat-q4_0.gguf
+        hashes:
+          mmproj-gemma-4-12b-it-qat-q4_0.gguf: sha256:cb018338a7538a9814d994bfe54644c71eb7ed54e31eae2f721e45fd3c260da7 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 175115616
+        host_requirement:
+          accelerator: cuda
+          min_ram_bytes: 268435456
+          min_vram_bytes: 268435456
+    source_ids:
+      - gemma4_12b_qat_gguf
+      - gemma4_12b_unified_author
+  - model_id: asset-inkling-2-mini-mmproj
+    model_type: auxiliary
+    family: inkling2_loop
+    updated_at: 2026-11-23
+    install:
+      repo: unsloth/Inkling-2-Mini-GGUF
+      revision: 45fd08764f2b0bf16b03a5483a80e5c7aaec8772 # pragma: allowlist secret -- public immutable model revision
+      install_kind: weights
+      license: Apache-2.0
+      entry: mmproj-F16.gguf
+      artifact_roles:
+        - mmproj
+    variants:
+      - variant_id: local.aux.inkling-2-mini.mmproj-f16.cuda
+        quant: F16
+        files:
+          - mmproj-F16.gguf
+        hashes:
+          mmproj-F16.gguf: sha256:3bff75ffeb2d6e0371ba7bd42e30d26a7d98aea681fa44b03b5a20891cfa2c5f # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 639348160
+        host_requirement:
+          accelerator: cuda
+    source_ids:
+      - inkling2_mini_author
+      - inkling2_mini_mainline

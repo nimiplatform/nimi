@@ -1,0 +1,450 @@
+schema_version: 4
+provider: together
+catalog_version: 2026-11-07-together-reviewed-media
+generated_target: runtime/catalog/cloud/together.yaml
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: https://api.together.ai/v1
+  requires_explicit_endpoint: false
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: openai_models
+    path: /models
+    cache_ttl_sec: 300
+  dialects:
+    text.generate:
+      default: openai.chat_completions
+      selectable:
+        - openai.chat_completions
+    text.embed:
+      default: openai.embeddings
+      selectable:
+        - openai.embeddings
+    image.generate:
+      default: openai.images_json
+      selectable:
+        - openai.images_json
+        - openai.images
+    video.generate:
+      default: together.video
+      selectable:
+        - together.video
+    audio.synthesize:
+      default: openai.audio_speech
+      selectable:
+        - openai.audio_speech
+    audio.transcribe:
+      default: openai.audio_transcriptions
+      selectable:
+        - openai.audio_transcriptions
+defaults:
+  model_type: chat
+  context_window_tokens: 1000000
+  pricing:
+    unit: token
+    input: unknown
+    output: unknown
+    currency: USD
+    as_of: 2026-11-07
+    notes: Reviewed serverless targets. The embedding declaration retains explicit custom-catalog entries with a fixed output contract and captured connection; it does not invent a serverless model or a deployment identity.
+sources:
+  - source_id: together_serverless
+    url: https://docs.together.ai/docs/serverless/models
+    retrieved_at: 2026-11-07
+    note: Official Together contract; real account inference is recorded separately.
+  - source_id: together_chat
+    url: https://docs.together.ai/reference/chat-completions
+    retrieved_at: 2026-11-07
+    note: Official Together contract; real account inference is recorded separately.
+  - source_id: together_reasoning
+    url: https://docs.together.ai/docs/inference/chat/reasoning
+    retrieved_at: 2026-11-07
+    note: Official Together contract; real account inference is recorded separately.
+  - source_id: together_structured
+    url: https://docs.together.ai/docs/inference/chat/structured-outputs
+    retrieved_at: 2026-11-07
+    note: Official Together contract; real account inference is recorded separately.
+  - source_id: together_kimi
+    url: https://docs.together.ai/docs/kimi-k3-quickstart
+    retrieved_at: 2026-11-07
+    note: Official Together contract; real account inference is recorded separately.
+  - source_id: together_glm
+    url: https://docs.together.ai/docs/glm-5.3-quickstart
+    retrieved_at: 2026-11-07
+    note: Official Together contract; real account inference is recorded separately.
+  - source_id: together_deepseek
+    url: https://docs.together.ai/docs/deepseek-v4-quickstart
+    retrieved_at: 2026-11-07
+    note: Official Together contract; real account inference is recorded separately.
+  - source_id: together_images
+    url: https://docs.together.ai/reference/post-images-generations
+    retrieved_at: 2026-11-07
+    note: Official exact native media contract; engineering and account acceptance are separate.
+  - source_id: together_flux
+    url: https://docs.together.ai/docs/quickstart-flux
+    retrieved_at: 2026-11-07
+    note: Official exact native media contract; engineering and account acceptance are separate.
+  - source_id: together_video
+    url: https://docs.together.ai/reference/create-videos
+    retrieved_at: 2026-11-07
+    note: Official exact native media contract; engineering and account acceptance are separate.
+  - source_id: together_wan
+    url: https://docs.together.ai/docs/wan2.7-quickstart
+    retrieved_at: 2026-11-07
+    note: Official exact native media contract; engineering and account acceptance are separate.
+  - source_id: together_speech
+    url: https://docs.together.ai/docs/inference/text-to-speech/overview
+    retrieved_at: 2026-11-07
+    note: Official exact native media contract; engineering and account acceptance are separate.
+  - source_id: together_transcribe
+    url: https://docs.together.ai/reference/audio-transcriptions
+    retrieved_at: 2026-11-07
+    note: Official exact native media contract; engineering and account acceptance are separate.
+language_profiles:
+  together_qwen3_languages:
+    - zh
+    - en
+    - fr
+    - de
+    - it
+    - ja
+    - ko
+    - pt
+    - ru
+    - es
+voice_sets:
+  - voice_set_id: together-qwen3-customvoice
+    langs_ref: together_qwen3_languages
+    source_ids:
+      - together_speech
+    voices:
+      - voice_id: vivian
+        name: vivian
+        langs_ref: together_qwen3_languages
+      - voice_id: serena
+        name: serena
+        langs_ref: together_qwen3_languages
+      - voice_id: uncle_fu
+        name: uncle fu
+        langs_ref: together_qwen3_languages
+      - voice_id: dylan
+        name: dylan
+        langs_ref: together_qwen3_languages
+      - voice_id: eric
+        name: eric
+        langs_ref: together_qwen3_languages
+      - voice_id: ryan
+        name: ryan
+        langs_ref: together_qwen3_languages
+      - voice_id: aiden
+        name: aiden
+        langs_ref: together_qwen3_languages
+      - voice_id: ono_anna
+        name: ono anna
+        langs_ref: together_qwen3_languages
+      - voice_id: sohee
+        name: sohee
+        langs_ref: together_qwen3_languages
+models:
+  - model_id: deepseek-ai/DeepSeek-V4-Pro-0813
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    source_ids:
+      - together_serverless
+      - together_chat
+      - together_reasoning
+      - together_structured
+      - together_deepseek
+  - model_id: deepseek-ai/DeepSeek-V4.1-Flash
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    source_ids:
+      - together_serverless
+      - together_chat
+      - together_reasoning
+      - together_structured
+  - model_id: deepseek-ai/DeepSeek-V4.1-Flash-1017
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    source_ids:
+      - together_serverless
+      - together_chat
+      - together_reasoning
+      - together_structured
+  - model_id: moonshotai/Kimi-K3
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    source_ids:
+      - together_serverless
+      - together_chat
+      - together_reasoning
+      - together_structured
+      - together_kimi
+  - model_id: moonshotai/Kimi-K3.1-Pro
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    source_ids:
+      - together_serverless
+      - together_chat
+      - together_reasoning
+      - together_structured
+  - model_id: zai-org/GLM-5.3
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    source_ids:
+      - together_serverless
+      - together_chat
+      - together_reasoning
+      - together_structured
+      - together_glm
+  - model_id: zai-org/GLM-5.3-Flash
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    source_ids:
+      - together_serverless
+      - together_chat
+      - together_reasoning
+      - together_structured
+      - together_glm
+  - model_id: MiniMaxAI/MiniMax-M3.1-Flash
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    source_ids:
+      - together_serverless
+      - together_chat
+      - together_reasoning
+      - together_structured
+  - model_id: Qwen/Qwen3.8-Flash
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    source_ids:
+      - together_serverless
+      - together_chat
+      - together_reasoning
+      - together_structured
+  - model_id: meta-models/Muse-Glimmer-30B
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    context_window_tokens: 131072
+    source_ids:
+      - together_serverless
+      - together_chat
+      - together_reasoning
+      - together_structured
+  - model_id: meta-models/Muse-Spark-Open-816B-A42B
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    source_ids:
+      - together_serverless
+      - together_chat
+      - together_reasoning
+      - together_structured
+  - model_id: nvidia/NVIDIA-Nemotron-3.5-Super-VL
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 262144
+    source_ids:
+      - together_serverless
+      - together_chat
+      - together_reasoning
+      - together_structured
+  - model_id: black-forest-labs/FLUX.2-dev
+    model_type: image
+    updated_at: 2026-11-07
+    capabilities:
+      - image.generate
+    features:
+      - input.image
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: Finite PNG/JPEG bytes. 256-1920px in multiples of eight; aspect ratio maps to a reviewed size or must match a supplied size. One public HTTPS reference URL; uploaded reference artifacts, masks, markup and negative prompts are not mapped.
+    source_ids:
+      - together_serverless
+      - together_images
+      - together_flux
+  - model_id: black-forest-labs/FLUX.2-pro
+    model_type: image
+    updated_at: 2026-11-07
+    capabilities:
+      - image.generate
+    features:
+      - input.image
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: Finite PNG/JPEG bytes. 256-1920px in multiples of eight; aspect ratio maps to a reviewed size or must match a supplied size. One public HTTPS reference URL; uploaded reference artifacts, masks, markup and negative prompts are not mapped.
+    source_ids:
+      - together_serverless
+      - together_images
+      - together_flux
+  - model_id: Wan-AI/wan2.7-t2v
+    model_type: video
+    updated_at: 2026-11-07
+    capabilities:
+      - video.generate
+    profile:
+      video_modes:
+        - t2v
+      video_resolutions:
+        - 720p
+        - 1080p
+      video_aspect_ratios:
+        - 16:9
+        - 9:16
+        - 1:1
+        - 4:3
+        - 3:4
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: Original v2 video job; 2-15 seconds, 30fps and native audio. First/last images use owned PNG/JPEG. No upstream cancel or fee-stop claim; continuation, R2V and audio inputs are not mapped.
+    source_ids:
+      - together_serverless
+      - together_video
+      - together_wan
+  - model_id: Wan-AI/wan2.7-i2v
+    model_type: video
+    updated_at: 2026-11-07
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - i2v_first_frame
+        - i2v_first_last
+      video_resolutions:
+        - 720p
+        - 1080p
+      video_aspect_ratios:
+        - 16:9
+        - 9:16
+        - 1:1
+        - 4:3
+        - 3:4
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: Original v2 video job; 2-15 seconds, 30fps and native audio. First/last images use owned PNG/JPEG. No upstream cancel or fee-stop claim; continuation, R2V and audio inputs are not mapped.
+    source_ids:
+      - together_serverless
+      - together_video
+      - together_wan
+  - model_id: Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice
+    model_type: tts
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.synthesize
+    voice:
+      discovery_mode: static_catalog
+      supports_voice_ref_kinds:
+        - preset_voice_id
+      voice_set_ref: together-qwen3-customvoice
+      langs_ref: together_qwen3_languages
+    pricing:
+      unit: char
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: Finite preset WAV/MP3 at 8000 or 24000Hz. No cloned voice, alignment or separate speed/pitch/emotion controls.
+    source_ids:
+      - together_serverless
+      - together_speech
+  - model_id: openai/whisper-large-v3
+    model_type: stt
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.transcribe
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: Finite owned WAV/MP3; native prompt, language and word timing. No diarization or invented no-speech/billing facts.
+    source_ids:
+      - together_serverless
+      - together_transcribe
+  - model_id: nvidia/parakeet-tdt-0.6b-v3
+    model_type: stt
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.transcribe
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: Finite owned WAV/MP3 transcript only; prompt, explicit language and word timing are not mapped. Streaming in the upstream model name does not declare a Runtime realtime capability.
+    source_ids:
+      - together_serverless
+      - together_transcribe
+  - model_id: nvidia/nemotron-3.5-asr-streaming-0.6b
+    model_type: stt
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.transcribe
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: Finite owned WAV/MP3 transcript only; prompt, explicit language and word timing are not mapped. Streaming in the upstream model name does not declare a Runtime realtime capability.
+    source_ids:
+      - together_serverless
+      - together_transcribe

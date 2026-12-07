@@ -2,29 +2,22 @@ package catalog
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
+	"log/slog"
 	"testing"
 )
 
-func TestResolveTextContextMetadataUsesCatalogCapacity(t *testing.T) {
-	resolver, err := NewResolver(ResolverConfig{})
+func TestLocalOfferCarriesCatalogFitnessCapacity(t *testing.T) {
+	local, err := LoadBuiltInLocalProviderCatalog()
 	if err != nil {
-		t.Fatalf("NewResolver: %v", err)
+		t.Fatalf("LoadBuiltInLocalProviderCatalog: %v", err)
 	}
 
-	metadata, err := resolver.ResolveTextContextMetadataForSubject("", "local", "gemma-4-e2b-it-local")
-	if err != nil {
-		t.Fatalf("ResolveTextContextMetadataForSubject: %v", err)
+	row, ok := local.ModelRow("gemma-4-e2b-it-local")
+	if !ok || row.Fitness == nil {
+		t.Fatalf("expected gemma-4-e2b-it-local fitness row")
 	}
-	if metadata.Provider != "local" || metadata.ModelID != "gemma-4-e2b-it-local" {
-		t.Fatalf("resolved identity = %+v", metadata)
-	}
-	if metadata.ContextWindowTokens != 32768 {
-		t.Fatalf("context window = %d, want 32768", metadata.ContextWindowTokens)
-	}
-	if metadata.CatalogVersion == "" || metadata.ModelRevision == "" {
-		t.Fatalf("catalog identity incomplete: %+v", metadata)
+	if row.Fitness.ContextLength != 32768 {
+		t.Fatalf("context window = %d, want 32768", row.Fitness.ContextLength)
 	}
 }
 
@@ -54,9 +47,9 @@ func TestEveryBuiltInRemoteTextModelHasCatalogContextCapacity(t *testing.T) {
 			if model.ContextWindowTokens == 0 {
 				t.Fatalf("text model %s/%s has no catalog-authored context_window_tokens", provider.Provider, model.ModelID)
 			}
-			metadata, resolveErr := resolver.ResolveTextContextMetadataForSubject("", provider.Provider, model.ModelID)
+			metadata, resolveErr := resolver.ResolveTextContextMetadata(provider.Provider, model.ModelID)
 			if resolveErr != nil {
-				t.Fatalf("ResolveTextContextMetadataForSubject(%s/%s): %v", provider.Provider, model.ModelID, resolveErr)
+				t.Fatalf("ResolveTextContextMetadata(%s/%s): %v", provider.Provider, model.ModelID, resolveErr)
 			}
 			if metadata.ContextWindowTokens != model.ContextWindowTokens {
 				t.Fatalf("resolved capacity for %s/%s = %d, catalog row = %d", provider.Provider, model.ModelID, metadata.ContextWindowTokens, model.ContextWindowTokens)
@@ -77,11 +70,11 @@ func TestRealtimeContextUsesItsOwnReviewedModelFloor(t *testing.T) {
 		provider, model string
 		floor           uint64
 	}{{"openai", "gpt-realtime-2.1", 96000}, {"dashscope", "qwen3.5-omni-flash-realtime", 196608}} {
-		metadata, err := resolver.ResolveRealtimeContextMetadataForSubject("", tc.provider, tc.model)
+		metadata, err := resolver.ResolveRealtimeContextMetadata(tc.provider, tc.model)
 		if err != nil || metadata.ContextWindowTokens != tc.floor || metadata.ModelID != tc.model {
 			t.Fatalf("Realtime capacity not captured from its model: %+v %v", metadata, err)
 		}
-		if _, err := resolver.ResolveTextContextMetadataForSubject("", tc.provider, tc.model); err == nil {
+		if _, err := resolver.ResolveTextContextMetadata(tc.provider, tc.model); err == nil {
 			t.Fatal("Realtime model admitted as a text.generate route")
 		}
 	}
@@ -92,9 +85,9 @@ func TestResolveTextContextMetadataUsesRealCloudCatalogCapacity(t *testing.T) {
 		t.Fatalf("NewResolver: %v", err)
 	}
 
-	metadata, err := resolver.ResolveTextContextMetadataForSubject("", "openai", "gpt-5.5")
+	metadata, err := resolver.ResolveTextContextMetadata("openai", "gpt-5.5")
 	if err != nil {
-		t.Fatalf("ResolveTextContextMetadataForSubject: %v", err)
+		t.Fatalf("ResolveTextContextMetadata: %v", err)
 	}
 	if metadata.Provider != "openai" || metadata.ModelID != "gpt-5.5" {
 		t.Fatalf("resolved cloud identity = %+v", metadata)
@@ -127,9 +120,9 @@ func TestResolveTextContextMetadataPreservesSourceModelOverrides(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.provider+"/"+tt.model, func(t *testing.T) {
-			metadata, resolveErr := resolver.ResolveTextContextMetadataForSubject("", tt.provider, tt.model)
+			metadata, resolveErr := resolver.ResolveTextContextMetadata(tt.provider, tt.model)
 			if resolveErr != nil {
-				t.Fatalf("ResolveTextContextMetadataForSubject: %v", resolveErr)
+				t.Fatalf("ResolveTextContextMetadata: %v", resolveErr)
 			}
 			if metadata.ContextWindowTokens != tt.want {
 				t.Fatalf("context window = %d, want %d", metadata.ContextWindowTokens, tt.want)
@@ -139,43 +132,31 @@ func TestResolveTextContextMetadataPreservesSourceModelOverrides(t *testing.T) {
 }
 
 func TestResolveTextContextMetadataFailsClosedWithoutCatalogCapacity(t *testing.T) {
-	customDir := t.TempDir()
-	fixture := []byte(`version: 1
+	fixture := []byte(`schema_version: 4
 provider: openai
 catalog_version: missing-context-fixture-v1
-inventory_mode: static_source
 models:
   - model_id: missing-context-fixture
     provider: openai
     model_type: chat
     updated_at: 2026-07-11
     capabilities: [text.generate]
-    fitness:
-      context_length: 8192
-    pricing:
-      unit: token
-      input: unknown
-      output: unknown
-      currency: USD
-      as_of: 2026-07-11
-      notes: Test-only remote overlay row intentionally missing the remote context authority while forging local-only fitness metadata.
-    source_ref:
-      url: https://example.invalid/missing-context-fixture
-      retrieved_at: 2026-07-11
-      note: Test-only fixture.
 voices: []
 `)
-	if err := os.WriteFile(filepath.Join(customDir, "openai.yaml"), fixture, 0o600); err != nil {
-		t.Fatalf("write missing-capacity fixture: %v", err)
-	}
-
-	resolver, err := NewResolver(ResolverConfig{CustomDir: customDir})
+	doc, err := parseProviderDocumentYAML(fixture, "openai.yaml")
 	if err != nil {
-		t.Fatalf("NewResolver: %v", err)
+		t.Fatalf("parseProviderDocumentYAML: %v", err)
+	}
+	resolver := &Resolver{
+		logger:           slog.Default(),
+		builtInProviders: map[string]ProviderDocument{"openai": doc},
+	}
+	if err := resolver.initGlobalState(); err != nil {
+		t.Fatalf("initGlobalState: %v", err)
 	}
 
-	_, err = resolver.ResolveTextContextMetadataForSubject("", "openai", "missing-context-fixture")
+	_, err = resolver.ResolveTextContextMetadata("openai", "missing-context-fixture")
 	if !errors.Is(err, ErrModelContextWindowUnavailable) {
-		t.Fatalf("expected remote fitness.context_length to remain inadmissible and return ErrModelContextWindowUnavailable, got %v", err)
+		t.Fatalf("expected missing context_window_tokens to fail closed with ErrModelContextWindowUnavailable, got %v", err)
 	}
 }

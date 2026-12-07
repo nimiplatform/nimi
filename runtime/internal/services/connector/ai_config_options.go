@@ -8,31 +8,29 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
-	"github.com/nimiplatform/nimi/runtime/internal/providerregistry"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/proto"
-	"google.golang.org/protobuf/types/known/structpb"
 )
 
 type AIConfigCloudConnectorOption struct {
-	ConnectorRef string
-	Label        string
-	Provider     string
-	State        runtimev1.AIConfigEffectiveState
-	Reasons      []runtimev1.ReasonCode
+	ConnectorRef          string
+	Label                 string
+	Provider              string
+	State                 runtimev1.AIConfigEffectiveState
+	Reasons               []runtimev1.ReasonCode
+	SupportsLiveDiscovery bool
 }
 
 type AIConfigCloudTargetOption struct {
-	ConnectorRef        string
-	Label               string
-	Capability          string
-	Implementation      *runtimev1.CapabilityImplementationIdentity
-	ProviderTarget      *structpb.Struct
-	SupportedFeatures   []string
-	ReferenceAudioInput *runtimev1.VoiceReferenceInputCapabilities
-	State               runtimev1.AIConfigEffectiveState
-	Reasons             []runtimev1.ReasonCode
+	ConnectorRef      string
+	Label             string
+	Capability        string
+	Target            *runtimev1.CloudModelTarget
+	SupportedFeatures []string
+	VerificationState runtimev1.VerificationState
+	CapabilityProfile *runtimev1.CapabilityProfile
+	State             runtimev1.AIConfigEffectiveState
+	Reasons           []runtimev1.ReasonCode
 }
 
 // @nimi-authority: rule.nimi.platform.core-protocol.p-caiex-006
@@ -54,62 +52,20 @@ func AIConfigEffectiveFailureState(err error) runtimev1.AIConfigEffectiveState {
 	return runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_UNAVAILABLE
 }
 
-// @nimi-authority: rule.nimi.runtime.ai-provider.gemini-live-owner-controls
-func aiConfigCloudImplementation(provider string, capabilityContract string) (*runtimev1.CapabilityImplementationIdentity, bool) {
-	provider = strings.TrimSpace(provider)
-	providerCapability, supported := ProviderCapabilities[provider]
-	if !supported || providerCapability.RuntimePlane != "remote" || !providerCapability.ManagedSupported ||
-		strings.TrimSpace(providerCapability.ExecutionModule) == "" {
-		return nil, false
-	}
-	if capabilityContract == "realtime.interact" {
-		protocol, found := providerregistry.Lookup(provider)
-		if !found || !protocol.SupportsRealtime {
-			return nil, false
-		}
-		return &runtimev1.CapabilityImplementationIdentity{
-			ImplementationId: "cloud.realtime.interact." + provider,
-			DriverId:         "nimi.runtime.driver." + provider,
-			DriverDialect:    provider + "/realtime/v1",
-		}, true
-	}
-	return &runtimev1.CapabilityImplementationIdentity{
-		ImplementationId: provider,
-		DriverId:         providerCapability.ExecutionModule,
-		DriverDialect:    provider,
-	}, true
-}
-
 // ValidateAIConfigCloudSelection closes the safe configuration boundary for
-// one exact Connector, capability, implementation, and provider-model target.
-// It performs no credential projection, provider probe, routing, or fallback.
+// one exact Connector, capability, and CloudModelTarget using the unified 4
+// lightweight validation rules (v2.1 §4.3). It performs no credential
+// projection, provider probe, routing, or fallback, and accepts unlisted
+// DIRECT and DISCOVERED model IDs on both official and compatible Connectors.
 func ValidateAIConfigCloudSelection(
 	store *ConnectorStore,
 	modelCatalog *aicatalog.Resolver,
 	accountID string,
 	capabilityContract string,
-	implementation *runtimev1.CapabilityImplementationIdentity,
-	ref RemoteModelCatalogRef,
-) (ConnectorRecord, *RemoteModelCatalogBinding, error) {
-	record, binding, err := ResolveExactAccountConnectorBinding(store, modelCatalog, accountID, ref)
-	if err != nil {
-		return ConnectorRecord{}, nil, err
-	}
-	expected, supported := aiConfigCloudImplementation(record.Provider, capabilityContract)
-	if binding == nil || !supported || !containsExact(binding.Capabilities, strings.TrimSpace(capabilityContract)) ||
-		!proto.Equal(implementation, expected) {
-		return ConnectorRecord{}, nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
-	}
-	if capabilityContract == "text.embed" && binding.EmbeddingDimension <= 0 {
-		return ConnectorRecord{}, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_CAPABILITY_CATALOG_MISMATCH)
-	}
-	if record.Provider == "azure" && AzureDeploymentForModel(record.AzureDeployments, ref.ProviderModelID) == "" {
-		return ConnectorRecord{}, nil, AzureDeploymentRequiredError()
-	}
-	if record.Provider == "bedrock" && BedrockInvocationForModel(record.BedrockInvocations, ref.ProviderModelID) == "" {
-		return ConnectorRecord{}, nil, BedrockInvocationRequiredError()
-	}
-	return record, binding, nil
+	connectorRef string,
+	target *runtimev1.CloudModelTarget,
+) (CloudTargetResolution, error) {
+	return ResolveAccountCloudTarget(store, modelCatalog, accountID, capabilityContract, connectorRef, target)
 }
 
 func ListAIConfigCloudConnectorOptions(
@@ -123,12 +79,14 @@ func ListAIConfigCloudConnectorOptions(
 	accountID = strings.TrimSpace(accountID)
 	capabilityContract = strings.TrimSpace(capabilityContract)
 	search = strings.ToLower(strings.TrimSpace(search))
-	if store == nil || modelCatalog == nil || accountID == "" || capabilityContract == "" || limit <= 0 {
+	if store == nil || accountID == "" || capabilityContract == "" || limit <= 0 {
 		return nil, false, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
-	providers := make(map[string]aicatalog.CatalogProviderRecord)
-	for _, provider := range modelCatalog.ListProvidersForSubject(accountID) {
-		providers[strings.TrimSpace(provider.Provider)] = provider
+	catalogProviders := make(map[string]aicatalog.CatalogProviderRecord)
+	if modelCatalog != nil {
+		for _, provider := range modelCatalog.ListProviders() {
+			catalogProviders[strings.TrimSpace(provider.Provider)] = provider
+		}
 	}
 	records, err := store.Load()
 	if err != nil {
@@ -137,12 +95,19 @@ func ListAIConfigCloudConnectorOptions(
 	options := make([]AIConfigCloudConnectorOption, 0)
 	for _, record := range records {
 		provider := strings.TrimSpace(record.Provider)
-		catalogProvider, found := providers[provider]
 		providerCapability, supported := ProviderCapabilities[provider]
-		if !found || !supported || providerCapability.RuntimePlane != "remote" || !providerCapability.ManagedSupported ||
+		if !supported || providerCapability.RuntimePlane != "remote" || !providerCapability.ManagedSupported ||
 			record.Kind != runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED ||
-			record.OwnerType != runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER || record.OwnerID != accountID ||
-			!containsExact(catalogProvider.Capabilities, capabilityContract) {
+			record.OwnerType != runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER || record.OwnerID != accountID {
+			continue
+		}
+		capSupported := ProviderSupportsCapability(provider, capabilityContract)
+		if !capSupported {
+			if catalogProvider, found := catalogProviders[provider]; found && containsExact(catalogProvider.Capabilities, capabilityContract) {
+				capSupported = true
+			}
+		}
+		if !capSupported {
 			continue
 		}
 		label := strings.TrimSpace(record.Label)
@@ -162,8 +127,14 @@ func ListAIConfigCloudConnectorOptions(
 			state = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED
 			reasons = append(reasons, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
 		}
+		policy, _ := ProviderDialectPolicyFor(provider)
 		options = append(options, AIConfigCloudConnectorOption{
-			ConnectorRef: record.ConnectorID, Label: label, Provider: provider, State: state, Reasons: reasons,
+			ConnectorRef:          record.ConnectorID,
+			Label:                 label,
+			Provider:              provider,
+			State:                 state,
+			Reasons:               reasons,
+			SupportsLiveDiscovery: policy.SupportsLiveDiscovery,
 		})
 	}
 	sort.Slice(options, func(i, j int) bool {
@@ -207,11 +178,12 @@ func ListAIConfigCloudTargetOptions(
 		record.OwnerType != runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER || record.OwnerID != accountID {
 		return nil, false, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
 	}
-	models, _, err := modelCatalog.ListModelsForProviderForSubject(accountID, provider)
+	models, _, err := modelCatalog.ListCatalogModelsForProvider(provider)
 	if err != nil {
-		return nil, false, err
+		// Providers without built-in static rows (e.g. openai_compatible, nimillm)
+		// still support DIRECT and DISCOVERED targets cleanly.
+		models = nil
 	}
-	providerRecord := catalogProviderRecordForSubject(modelCatalog, accountID, provider)
 	state := runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_READY
 	reasons := []runtimev1.ReasonCode{}
 	if record.Status != runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE {
@@ -231,16 +203,20 @@ func ListAIConfigCloudTargetOptions(
 	options := make([]AIConfigCloudTargetOption, 0)
 	seenTargets := make(map[string]struct{})
 	matchingTargets := make(map[string]bool)
+	officialDefaultEndpoint := IsOfficialDefaultEndpoint(record)
+	defaultDialect, dialectOK := ResolveProviderWireDialect(provider, capabilityContract, "")
 	for _, model := range models {
-		if !containsExact(model.Model.Capabilities, capabilityContract) {
+		caps := catalogConnectorModelCapabilities(modelCatalog, accountID, provider, model.Model.ModelID, model.Model.Capabilities)
+		if !containsExact(caps, capabilityContract) {
+			continue
+		}
+		cp := model
+		modelDialect, modelDialectOK := ResolveCloudModelWireDialect(provider, capabilityContract, "", &cp)
+		if !modelDialectOK {
 			continue
 		}
 		modelState := state
 		modelReasons := append([]runtimev1.ReasonCode(nil), reasons...)
-		if capabilityContract == "text.embed" && (model.Model.Embedding == nil || model.Model.Embedding.Dimension <= 0) {
-			modelState = runtimev1.AIConfigEffectiveState_AI_CONFIG_EFFECTIVE_STATE_BLOCKED
-			modelReasons = append(modelReasons, runtimev1.ReasonCode_CAPABILITY_CATALOG_MISMATCH)
-		}
 		providerModelID := catalogProviderModelID(model.Model)
 		deployment := ""
 		if provider == "azure" {
@@ -268,41 +244,72 @@ func ListAIConfigCloudTargetOptions(
 		if deployment != "" {
 			label += " · " + deployment
 		}
-		identity := remoteModelCatalogIdentityForConnector(record, providerRecord, model)
-		id := identity.remoteModelCatalogID
 		if search == "" || strings.Contains(strings.ToLower(label+" "+providerModelID+" "+provider), search) {
-			matchingTargets[id] = true
+			matchingTargets[providerModelID] = true
 		}
-		// Catalog aliases share one executable target. Keep its canonical
-		// projection, as ListConnectorModels does, while allowing searches to
-		// match any alias. Pagination counts resources rather than aliases.
-		if _, found := seenTargets[id]; found {
+		if _, found := seenTargets[providerModelID]; found {
 			continue
 		}
-		target, err := structpb.NewStruct(map[string]any{
-			"provider": provider, "providerModelId": providerModelID,
-			"remoteModelCatalogId": identity.remoteModelCatalogID,
-		})
-		if err != nil {
-			return nil, false, err
+		seenTargets[providerModelID] = struct{}{}
+		verification := runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED
+		if officialDefaultEndpoint {
+			verification = runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED
 		}
-		implementation, implementationSupported := aiConfigCloudImplementation(provider, capabilityContract)
-		if !implementationSupported {
-			continue
-		}
-		seenTargets[id] = struct{}{}
+		profile := ProjectCloudCapabilityProfile(provider, capabilityContract, providerModelID, modelDialect, verification, &cp, nil)
+		supportedFeatures := ResolveCloudSupportedFeatures(provider, capabilityContract, modelDialect, &cp, true)
 		options = append(options, AIConfigCloudTargetOption{
-			ConnectorRef: connectorRef, Label: label, Capability: capabilityContract,
-			Implementation: implementation,
-			ProviderTarget: target, SupportedFeatures: append([]string(nil), model.Model.Features...),
-			ReferenceAudioInput: VoiceReferenceInputProjection(modelCatalog, accountID, provider, model.Model.ModelID, capabilityContract),
-			State:               modelState, Reasons: modelReasons,
+			ConnectorRef: connectorRef,
+			Label:        label,
+			Capability:   capabilityContract,
+			Target: &runtimev1.CloudModelTarget{
+				Provider:          provider,
+				ModelId:           providerModelID,
+				WireDialect:       modelDialect,
+				TargetSource:      runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+				ProviderBindingId: deployment,
+			},
+			SupportedFeatures: supportedFeatures,
+			VerificationState: verification,
+			CapabilityProfile: profile,
+			State:             modelState,
+			Reasons:           modelReasons,
 		})
+	}
+	// For ChatGPT Plan connectors, include any account-listed Day-0 models not yet
+	// in the built-in catalog as DISCOVERED/UNVERIFIED options.
+	if listedKnown && dialectOK {
+		discoveredFeatures, _ := DeriveCloudDialectFeatures(provider, capabilityContract, defaultDialect)
+		for providerModelID := range listed {
+			if _, seen := seenTargets[providerModelID]; seen {
+				continue
+			}
+			if search != "" && !strings.Contains(strings.ToLower(providerModelID+" "+provider), search) {
+				continue
+			}
+			seenTargets[providerModelID] = struct{}{}
+			matchingTargets[providerModelID] = true
+			profile := ProjectCloudCapabilityProfile(provider, capabilityContract, providerModelID, defaultDialect, runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED, nil, nil)
+			options = append(options, AIConfigCloudTargetOption{
+				ConnectorRef: connectorRef,
+				Label:        providerModelID,
+				Capability:   capabilityContract,
+				Target: &runtimev1.CloudModelTarget{
+					Provider:     provider,
+					ModelId:      providerModelID,
+					WireDialect:  defaultDialect,
+					TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED,
+				},
+				SupportedFeatures: append([]string(nil), discoveredFeatures...),
+				VerificationState: runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED,
+				CapabilityProfile: profile,
+				State:             state,
+				Reasons:           append([]runtimev1.ReasonCode(nil), reasons...),
+			})
+		}
 	}
 	filtered := options[:0]
 	for _, option := range options {
-		id := option.ProviderTarget.GetFields()["remoteModelCatalogId"].GetStringValue()
-		if matchingTargets[id] {
+		if matchingTargets[option.Target.GetModelId()] {
 			filtered = append(filtered, option)
 		}
 	}
@@ -312,27 +319,6 @@ func ListAIConfigCloudTargetOptions(
 		return options[:limit], true, nil
 	}
 	return options, false, nil
-}
-
-// @nimi-authority: rule.nimi.runtime.ai-provider.voice-reference-input-projection
-func VoiceReferenceInputProjection(resolver *aicatalog.Resolver, accountID, provider, model, capability string) *runtimev1.VoiceReferenceInputCapabilities {
-	if capability != "voice.create" {
-		return nil
-	}
-	workflow, err := resolver.ResolveVoiceWorkflowForSubject(accountID, provider, model, "reference_audio")
-	if err != nil || workflow.RequestOptions == nil {
-		return nil
-	}
-	options := workflow.RequestOptions
-	if options.TextPromptMode != "unsupported" && options.TextPromptMode != "optional" && options.TextPromptMode != "required" {
-		return nil
-	}
-	return &runtimev1.VoiceReferenceInputCapabilities{
-		SupportsBytes: options.ReferenceAudioBytesInput != nil && *options.ReferenceAudioBytesInput,
-		SupportsUri:   options.ReferenceAudioURIInput != nil && *options.ReferenceAudioURIInput,
-		TextMode:      options.TextPromptMode,
-		MimeTypes:     append([]string(nil), options.AllowedReferenceAudioMimeTypes...),
-	}
 }
 
 func containsExact(values []string, expected string) bool {

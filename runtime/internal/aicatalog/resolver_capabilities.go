@@ -8,11 +8,7 @@ import (
 )
 
 func (r *Resolver) SupportsScenario(providerType string, modelID string, scenarioType runtimev1.ScenarioType) (bool, error) {
-	return r.SupportsScenarioForSubject("", providerType, modelID, scenarioType)
-}
-
-func (r *Resolver) SupportsScenarioForSubject(subjectUserID string, providerType string, modelID string, scenarioType runtimev1.ScenarioType) (bool, error) {
-	model, err := r.ResolveModelEntryForSubject(subjectUserID, providerType, modelID)
+	model, err := r.ResolveModelEntry(providerType, modelID)
 	if err != nil {
 		return false, err
 	}
@@ -64,8 +60,8 @@ func (r *Resolver) SupportsScenarioForSubject(subjectUserID string, providerType
 	}
 }
 
-func (r *Resolver) SupportsFeatureForSubject(subjectUserID string, providerType string, modelID string, feature string) (bool, error) {
-	model, err := r.ResolveModelEntryForSubject(subjectUserID, providerType, modelID)
+func (r *Resolver) SupportsFeature(providerType string, modelID string, feature string) (bool, error) {
+	model, err := r.ResolveModelEntry(providerType, modelID)
 	if err != nil {
 		return false, err
 	}
@@ -82,11 +78,7 @@ func (r *Resolver) SupportsFeatureForSubject(subjectUserID string, providerType 
 }
 
 func (r *Resolver) SupportsCapability(providerType string, modelID string, capability string) (bool, error) {
-	return r.SupportsCapabilityForSubject("", providerType, modelID, capability)
-}
-
-func (r *Resolver) SupportsCapabilityForSubject(subjectUserID string, providerType string, modelID string, capability string) (bool, error) {
-	model, err := r.ResolveModelEntryForSubject(subjectUserID, providerType, modelID)
+	model, err := r.ResolveModelEntry(providerType, modelID)
 	if err != nil {
 		return false, err
 	}
@@ -97,11 +89,7 @@ func (r *Resolver) SupportsCapabilityForSubject(subjectUserID string, providerTy
 // If the catalog entry has an explicit ApiModelID, that value is returned;
 // otherwise modelID is returned unchanged.
 func (r *Resolver) ResolveAPIModelID(providerType string, modelID string) string {
-	return r.ResolveAPIModelIDForSubject("", providerType, modelID)
-}
-
-func (r *Resolver) ResolveAPIModelIDForSubject(subjectUserID string, providerType string, modelID string) string {
-	entry, err := r.ResolveModelEntryForSubject(subjectUserID, providerType, modelID)
+	entry, err := r.ResolveModelEntry(providerType, modelID)
 	if err != nil {
 		return modelID
 	}
@@ -112,11 +100,7 @@ func (r *Resolver) ResolveAPIModelIDForSubject(subjectUserID string, providerTyp
 }
 
 func (r *Resolver) SupportsVoice(providerType string, modelID string, voiceID string) (ResolveVoicesResult, bool, error) {
-	return r.SupportsVoiceForSubject("", providerType, modelID, voiceID)
-}
-
-func (r *Resolver) SupportsVoiceForSubject(subjectUserID string, providerType string, modelID string, voiceID string) (ResolveVoicesResult, bool, error) {
-	result, err := r.ResolveVoicesForSubject(subjectUserID, providerType, modelID)
+	result, err := r.ResolveVoices(providerType, modelID)
 	if err != nil {
 		return ResolveVoicesResult{}, false, err
 	}

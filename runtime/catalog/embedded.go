@@ -2,7 +2,12 @@ package runtimecatalog
 
 import "embed"
 
-// DefaultProvidersFS holds built-in provider catalog YAML files.
+// CloudProvidersFS holds built-in Cloud provider catalog snapshots (runtime/catalog/cloud/*.yaml).
 //
-//go:embed providers/*.yaml
-var DefaultProvidersFS embed.FS
+//go:embed cloud/*.yaml
+var CloudProvidersFS embed.FS
+
+// LocalOffersFS holds the built-in Local pure download offers catalog (runtime/catalog/local/offers.yaml).
+//
+//go:embed local/offers.yaml
+var LocalOffersFS embed.FS

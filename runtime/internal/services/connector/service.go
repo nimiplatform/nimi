@@ -3,6 +3,7 @@ package connector
 import (
 	"log/slog"
 	"sync"
+	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
@@ -11,6 +12,11 @@ import (
 )
 
 const maxConnectorsPerUser = 128
+
+type liveDiscoveryCacheEntry struct {
+	models    []nimillm.ProbeModel
+	expiresAt time.Time
+}
 
 // Service implements RuntimeConnectorServiceServer.
 type Service struct {
@@ -21,14 +27,18 @@ type Service struct {
 	depsMu       sync.RWMutex
 	cloud        *nimillm.CloudProvider
 	modelCatalog *aicatalog.Resolver
+
+	discoveryMu    sync.Mutex
+	discoveryCache map[string]liveDiscoveryCacheEntry
 }
 
 // New creates a new ConnectorService.
 func New(logger *slog.Logger, store *ConnectorStore, audit *auditlog.Store) *Service {
 	svc := &Service{
-		logger: logger,
-		store:  store,
-		audit:  audit,
+		logger:         logger,
+		store:          store,
+		audit:          audit,
+		discoveryCache: make(map[string]liveDiscoveryCacheEntry),
 	}
 	if resolver, err := aicatalog.NewResolver(aicatalog.ResolverConfig{Logger: logger}); err == nil {
 		svc.modelCatalog = resolver

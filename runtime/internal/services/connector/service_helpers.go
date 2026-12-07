@@ -18,10 +18,8 @@ import (
 	accountservice "github.com/nimiplatform/nimi/runtime/internal/services/account"
 )
 
-const retiredLocalConnectorKindNumber int32 = 1
-
-func IsRetiredLocalConnectorKind(kind runtimev1.ConnectorKind) bool {
-	return int32(kind) == retiredLocalConnectorKindNumber
+func isValidConnectorKind(kind runtimev1.ConnectorKind) bool {
+	return kind == runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED
 }
 
 func (s *Service) internalProviderError(operation string, err error) error {

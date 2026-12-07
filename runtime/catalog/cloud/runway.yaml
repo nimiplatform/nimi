@@ -1,0 +1,87 @@
+schema_version: 4
+provider: runway
+catalog_version: 2026-11-07-runway-native-video
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: ""
+  requires_explicit_endpoint: true
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: none
+    path: ""
+    cache_ttl_sec: 0
+  dialects:
+    video.generate:
+      default: runway.video
+      selectable:
+        - runway.video
+models:
+  - model_id: gen4.5
+    provider: runway
+    model_type: video
+    updated_at: 2026-11-07
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - t2v
+        - i2v_first_frame
+      video_aspect_ratios:
+        - 1280:720
+        - 720:1280
+        - 1104:832
+        - 960:960
+        - 832:1104
+        - 1584:672
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: 12 credits/second; T2V only1280:720 or720:1280, I2V additionally1104:832/960:960/832:1104/1584:672. Prompt limit1000 UTF16 units. Native-required duration/ratio use explicit Runtime defaults5s and1280:720. Owned PNG/JPEG/WebP data URI <=5MiB including prefix/Base64; no mask, audio toggle, negative prompt, watermark, separate resolution, HDR/ProRes or automatic upload. Account access and real model quality are verified separately.
+    source_ref:
+      url: https://docs.dev.runwayml.com/openapi.json
+      retrieved_at: 2026-11-07
+      note: Reviewed current official model/protocol contract. Original provider and gateway capabilities are not interchangeable.
+  - model_id: gen4_turbo
+    provider: runway
+    model_type: video
+    updated_at: 2026-11-07
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - i2v_first_frame
+      video_aspect_ratios:
+        - 1280:720
+        - 720:1280
+        - 1104:832
+        - 960:960
+        - 832:1104
+        - 1584:672
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: 5 credits/second; one first frame is required and prompt may be omitted. Prompt limit1000 UTF16 units. Native-required ratio defaults to1280:720; omitted duration keeps the native default. Owned PNG/JPEG/WebP data URI <=5MiB including prefix/Base64; no mask, audio toggle, negative prompt, watermark, separate resolution, HDR/ProRes or automatic upload. Account access and real model quality are verified separately.
+    source_ref:
+      url: https://docs.dev.runwayml.com/openapi.json
+      retrieved_at: 2026-11-07
+      note: Reviewed current official model/protocol contract. Original provider and gateway capabilities are not interchangeable.
+voices: []

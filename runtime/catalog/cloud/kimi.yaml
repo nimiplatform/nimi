@@ -1,0 +1,96 @@
+schema_version: 4
+provider: kimi
+catalog_version: 2026-11-06-kimi-k3-native
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: https://api.moonshot.cn/v1
+  requires_explicit_endpoint: false
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: openai_models
+    path: /models
+    cache_ttl_sec: 300
+  dialects:
+    text.generate:
+      default: openai.chat_completions
+      selectable:
+        - openai.chat_completions
+    image.generate:
+      default: openai.chat_images
+      selectable:
+        - openai.chat_images
+default_text_model: kimi-k3.1-pro
+models:
+  - model_id: kimi-k3.1-pro
+    provider: kimi
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-06
+      notes: Context, cache tier and exact target affect pricing. Native usage is reported without inferred charges.
+    source_ref:
+      url: https://platform.kimi.com/docs/models
+      retrieved_at: 2026-11-06
+      note: Current exact K3 request, response or lifecycle contract.
+  - model_id: kimi-k3.1-pro-highspeed
+    provider: kimi
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-06
+      notes: Context, cache tier and exact target affect pricing. Native usage is reported without inferred charges.
+    source_ref:
+      url: https://platform.kimi.com/docs/models
+      retrieved_at: 2026-11-06
+      note: Current exact K3 request, response or lifecycle contract.
+  - model_id: kimi-k3
+    provider: kimi
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-06
+      notes: Context, cache tier and exact target affect pricing. Native usage is reported without inferred charges.
+    source_ref:
+      url: https://platform.kimi.com/docs/models
+      retrieved_at: 2026-11-06
+      note: Current exact K3 request, response or lifecycle contract.
+voices: []

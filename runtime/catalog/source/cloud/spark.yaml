@@ -1,0 +1,77 @@
+schema_version: 4
+provider: spark
+catalog_version: 2026-11-07-spark-native
+generated_target: runtime/catalog/cloud/spark.yaml
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: https://spark-api-open.xf-yun.com/v1
+  requires_explicit_endpoint: false
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: none
+    path: ""
+    cache_ttl_sec: 0
+  dialects:
+    text.generate:
+      default: openai.chat_completions
+      selectable:
+        - openai.chat_completions
+defaults:
+  default_text_model: 4.0Ultra
+  model_type: chat
+  context_window_tokens: 8192
+  pricing:
+    unit: token
+    input: unknown
+    output: unknown
+    currency: CNY
+    as_of: 2026-04-18
+    notes: Spark pricing varies by model edition, package tier, and account plan.
+sources:
+  - source_id: spark_http_doc
+    url: https://www.xfyun.cn/doc/spark/HTTP%E8%B0%83%E7%94%A8%E6%96%87%E6%A1%A3.html
+    retrieved_at: 2026-11-07
+    note: Official Spark HTTP chat documentation for the current `/v1/chat/completions` general-language surface.
+  - source_id: spark_batch_doc
+    url: https://www.xfyun.cn/doc/spark/BatchAPI.html
+    retrieved_at: 2026-04-18
+    note: Official Spark batch API documentation confirming current admitted `/v1` public model ids.
+models:
+  - model_id: 4.0Ultra
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-04-18
+      notes: Spark 4.0 Ultra is the current admitted flagship on the stable `/v1` general-chat surface.
+    source_ids:
+      - spark_http_doc
+      - spark_batch_doc
+  - model_id: lite
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-04-18
+      notes: Lite is the current admitted lightweight public id on the stable `/v1` general-chat surface.
+    source_ids:
+      - spark_http_doc

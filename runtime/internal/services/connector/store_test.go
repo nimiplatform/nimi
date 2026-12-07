@@ -8,6 +8,11 @@ import (
 	"testing"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
+	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type failingSecretStore struct {
@@ -325,8 +330,8 @@ func TestReconcileStartupDoesNotCreateRetiredLocalCategories(t *testing.T) {
 		t.Fatalf("reconciled remote connector projection = (%+v, %v)", records, err)
 	}
 	for _, record := range records {
-		if record.RetiredLocalCategory != 0 {
-			t.Fatalf("startup retained or minted retired local connector category: %+v", record)
+		if record.Kind != runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED {
+			t.Fatalf("startup retained or minted non-remote connector kind: %+v", record)
 		}
 	}
 }
@@ -543,5 +548,119 @@ func TestConnectorStoreRejectsCredentialCustodyNamespaceAsConnectorID(t *testing
 	ref := scenarioJobCredentialCustodyPrefix + "job-1"
 	if captured, err := store.LoadCredentialCustody(ref); err != nil || captured != "" {
 		t.Fatalf("reserved Connector ID wrote credential custody = %q, err=%v", captured, err)
+	}
+}
+
+type spySecretStore struct {
+	inner      SecretStore
+	readCalls  int
+	corruptErr error
+}
+
+func (s *spySecretStore) WriteSecret(connectorID string, payload string) error {
+	return s.inner.WriteSecret(connectorID, payload)
+}
+
+func (s *spySecretStore) ReadSecret(connectorID string) (string, bool, error) {
+	s.readCalls++
+	if s.corruptErr != nil {
+		return "", false, s.corruptErr
+	}
+	return s.inner.ReadSecret(connectorID)
+}
+
+func (s *spySecretStore) DeleteSecret(connectorID string) error {
+	return s.inner.DeleteSecret(connectorID)
+}
+
+func TestResolveAccountCloudTargetWithRealtimeCredentialChecksAuthZBeforeSecretRead(t *testing.T) {
+	spy := &spySecretStore{inner: newMemorySecretStore()}
+	store := newConnectorStore(t.TempDir(), spy)
+
+	rec, err := store.Create(ConnectorRecord{
+		ConnectorID: "conn-account-a-rt",
+		Kind:        runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED,
+		OwnerType:   runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER,
+		OwnerID:     "account-a",
+		Provider:    "openai",
+		Endpoint:    "https://api.openai.com/v1",
+		Status:      runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
+	}, `{"apiKey":"sk-account-a"}`)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	target := &runtimev1.CloudModelTarget{
+		Provider:     "openai",
+		ModelId:      "gpt-realtime",
+		WireDialect:  nimillm.DialectOpenAIRealtimeWS,
+		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
+	}
+
+	// Baseline: nonexistent connector returns AI_CONNECTOR_NOT_FOUND.
+	_, _, nonexistentErr := ResolveAccountCloudTargetWithRealtimeCredential(store, nil, "account-b", aicapabilities.RealtimeInteract, "nonexistent-conn", target)
+	nonexistentReason, nonexistentOK := grpcerr.ExtractReasonCode(nonexistentErr)
+	if !nonexistentOK || nonexistentReason != runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND {
+		t.Fatalf("nonexistent connector reason=%v ok=%v err=%v", nonexistentReason, nonexistentOK, nonexistentErr)
+	}
+
+	// Case 1: Account A's secret is corrupted (ReadSecret returns error).
+	// Account B MUST get AI_CONNECTOR_NOT_FOUND without touching ReadSecret!
+	spy.corruptErr = errors.New("corrupt secret payload")
+	spy.readCalls = 0
+	_, _, crossCorruptErr := ResolveAccountCloudTargetWithRealtimeCredential(store, nil, "account-b", aicapabilities.RealtimeInteract, rec.ConnectorID, target)
+	if spy.readCalls != 0 {
+		t.Fatalf("cross-account caller triggered %d secret reads on corrupted connector, want 0", spy.readCalls)
+	}
+	crossReason, crossOK := grpcerr.ExtractReasonCode(crossCorruptErr)
+	if !crossOK || crossReason != runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND || status.Code(crossCorruptErr) != status.Code(nonexistentErr) {
+		t.Fatalf("cross-account corrupted secret error = code=%v reason=%v (ok=%v), want identical AI_CONNECTOR_NOT_FOUND (code=%v)",
+			status.Code(crossCorruptErr), crossReason, crossOK, status.Code(nonexistentErr))
+	}
+
+	// Case 2: Account A's secret is missing from SecretStore while HasCredential=true.
+	// Account B MUST STILL get AI_CONNECTOR_NOT_FOUND without touching ReadSecret!
+	spy.corruptErr = nil
+	if err := spy.DeleteSecret(rec.ConnectorID); err != nil {
+		t.Fatalf("DeleteSecret: %v", err)
+	}
+	spy.readCalls = 0
+	_, _, crossMissingErr := ResolveAccountCloudTargetWithRealtimeCredential(store, nil, "account-b", aicapabilities.RealtimeInteract, rec.ConnectorID, target)
+	if spy.readCalls != 0 {
+		t.Fatalf("cross-account caller triggered %d secret reads on missing-secret connector, want 0", spy.readCalls)
+	}
+	crossMissingReason, crossMissingOK := grpcerr.ExtractReasonCode(crossMissingErr)
+	if !crossMissingOK || crossMissingReason != runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND {
+		t.Fatalf("cross-account missing secret reason=%v (ok=%v), want AI_CONNECTOR_NOT_FOUND", crossMissingReason, crossMissingOK)
+	}
+
+	// Provider mismatch on Account A's own connector also fails with AI_CONNECTOR_NOT_FOUND before reading secret.
+	spy.corruptErr = errors.New("corrupt secret payload")
+	spy.readCalls = 0
+	wrongProviderTarget := &runtimev1.CloudModelTarget{
+		Provider:     "gemini",
+		ModelId:      "gemini-live",
+		WireDialect:  nimillm.DialectGeminiBidiWS,
+		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
+	}
+	_, _, wrongProvErr := ResolveAccountCloudTargetWithRealtimeCredential(store, nil, "account-a", aicapabilities.RealtimeInteract, rec.ConnectorID, wrongProviderTarget)
+	if spy.readCalls != 0 {
+		t.Fatalf("provider mismatch triggered %d secret reads, want 0", spy.readCalls)
+	}
+	if reason, ok := grpcerr.ExtractReasonCode(wrongProvErr); !ok || reason != runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND {
+		t.Fatalf("provider mismatch reason=%v (ok=%v), want AI_CONNECTOR_NOT_FOUND", reason, ok)
+	}
+
+	// Confirm the actual owner (Account A) with matching provider DOES read secret and receives AI_CONNECTOR_DISABLED on corrupt secret.
+	spy.readCalls = 0
+	_, _, ownerErr := ResolveAccountCloudTargetWithRealtimeCredential(store, nil, "account-a", aicapabilities.RealtimeInteract, rec.ConnectorID, target)
+	if spy.readCalls != 1 {
+		t.Fatalf("owner caller triggered %d secret reads, want 1", spy.readCalls)
+	}
+	if reason, ok := grpcerr.ExtractReasonCode(ownerErr); !ok || reason != runtimev1.ReasonCode_AI_CONNECTOR_DISABLED {
+		t.Fatalf("owner corrupt secret reason=%v (ok=%v), want AI_CONNECTOR_DISABLED", reason, ok)
+	}
+	if status.Code(ownerErr) != codes.FailedPrecondition {
+		t.Fatalf("owner corrupt secret gRPC code=%v, want FailedPrecondition", status.Code(ownerErr))
 	}
 }

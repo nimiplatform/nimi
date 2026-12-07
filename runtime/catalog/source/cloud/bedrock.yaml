@@ -1,0 +1,393 @@
+schema_version: 4
+provider: bedrock
+catalog_version: 2026-11-06-bedrock-native-current
+generated_target: runtime/catalog/cloud/bedrock.yaml
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: ""
+  requires_explicit_endpoint: true
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: true
+  discovery:
+    transport: none
+    path: ""
+    cache_ttl_sec: 0
+  dialects:
+    text.generate:
+      default: bedrock.converse
+      selectable:
+        - bedrock.converse
+        - anthropic.messages
+        - openai.responses
+defaults:
+  default_text_model: anthropic.claude-sonnet-5-5
+  model_type: chat
+  context_window_tokens: 8192
+  pricing:
+    unit: token
+    input: unknown
+    output: unknown
+    currency: USD
+    as_of: 2026-04-18
+    notes: AWS regional access, permissions, model subscriptions and system inference profiles are independent acceptance conditions. Nimi requires an explicit model invocation binding in Home; it never chooses cross-region inference automatically.
+sources:
+  - source_id: bedrock_native_apis
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/apis.html
+    retrieved_at: 2026-11-06
+    note: Native Runtime Invoke, Converse and Responses have different request and stream protocols. Mantle is not interchangeable.
+  - source_id: bedrock_models_doc
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/models.html
+    retrieved_at: 2026-04-18
+    note: Amazon Bedrock supported foundation models overview across providers and families.
+  - source_id: bedrock_anthropic_cards_doc
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards-anthropic.html
+    retrieved_at: 2026-07-20
+    note: Anthropic model cards index for current Bedrock Claude family availability.
+  - source_id: bedrock_claude_sonnet_5_card
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5.html
+    retrieved_at: 2026-07-20
+    note: Claude Sonnet 5 model card with canonical programmatic id and active lifecycle.
+  - source_id: bedrock_claude_fable_5_card
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5.html
+    retrieved_at: 2026-07-20
+    note: Claude Fable 5 model card with canonical programmatic id, refusal behavior, and provider data-sharing requirement.
+  - source_id: bedrock_amazon_cards_doc
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-cards-amazon.html
+    retrieved_at: 2026-04-18
+    note: Amazon model cards index for current Nova family availability.
+  - source_id: bedrock_claude_adaptive_thinking_doc
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/claude-messages-adaptive-thinking.html
+    retrieved_at: 2026-04-18
+    note: Current Bedrock Claude adaptive thinking guide showing canonical 4.6 programmatic model ids without legacy :0 suffixes.
+  - source_id: bedrock_claude_opus_4_5_card
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-5.html
+    retrieved_at: 2026-04-18
+    note: Claude Opus 4.5 model card with dated programmatic id.
+  - source_id: bedrock_claude_opus_4_8_card
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-4-8.html
+    retrieved_at: 2026-06-03
+    note: Claude Opus 4.8 model card with current programmatic id.
+  - source_id: bedrock_claude_sonnet_4_5_card
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-4-5.html
+    retrieved_at: 2026-04-18
+    note: Claude Sonnet 4.5 model card with dated programmatic id.
+  - source_id: bedrock_claude_haiku_4_5_card
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-4-5.html
+    retrieved_at: 2026-04-18
+    note: Claude Haiku 4.5 model card with dated programmatic id.
+  - source_id: bedrock_nova_pro_card
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-pro.html
+    retrieved_at: 2026-11-06
+    note: Nova Pro model card with canonical programmatic id.
+  - source_id: bedrock_nova_lite_card
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html
+    retrieved_at: 2026-11-06
+    note: Nova Lite model card with canonical programmatic id.
+  - source_id: bedrock_nova_micro_card
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-micro.html
+    retrieved_at: 2026-11-06
+    note: Nova Micro model card with canonical programmatic id.
+  - source_id: bedrock_nova_premier_card
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-premier.html
+    retrieved_at: 2026-04-18
+    note: Nova Premier model card with canonical programmatic id.
+  - source_id: bedrock_anthropic_claude_haiku_5_5
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-haiku-5-5.html
+    retrieved_at: 2026-11-06
+    note: "Current exact model card: native API support, model and inference-profile identity, region, lifecycle, reasoning and structured-output limits."
+  - source_id: bedrock_anthropic_claude_sonnet_5_5
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5-5.html
+    retrieved_at: 2026-11-06
+    note: "Current exact model card: native API support, model and inference-profile identity, region, lifecycle, reasoning and structured-output limits."
+  - source_id: bedrock_anthropic_claude_opus_5_5
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-opus-5-5.html
+    retrieved_at: 2026-11-06
+    note: "Current exact model card: native API support, model and inference-profile identity, region, lifecycle, reasoning and structured-output limits."
+  - source_id: bedrock_anthropic_claude_fable_5_1
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-fable-5-1.html
+    retrieved_at: 2026-11-06
+    note: "Current exact model card: native API support, model and inference-profile identity, region, lifecycle, reasoning and structured-output limits."
+  - source_id: bedrock_openai_gpt_6_astra
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-astra.html
+    retrieved_at: 2026-11-06
+    note: "Current exact model card: native API support, model and inference-profile identity, region, lifecycle, reasoning and structured-output limits."
+  - source_id: bedrock_openai_gpt_6_luna
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-luna.html
+    retrieved_at: 2026-11-06
+    note: "Current exact model card: native API support, model and inference-profile identity, region, lifecycle, reasoning and structured-output limits."
+  - source_id: bedrock_openai_gpt_6_1_sol
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-1-sol.html
+    retrieved_at: 2026-11-06
+    note: "Current exact model card: native API support, model and inference-profile identity, region, lifecycle, reasoning and structured-output limits."
+  - source_id: bedrock_openai_gpt_6_1_terra
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-1-terra.html
+    retrieved_at: 2026-11-06
+    note: "Current exact model card: native API support, model and inference-profile identity, region, lifecycle, reasoning and structured-output limits."
+  - source_id: bedrock_nova2_card
+    url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-2-lite.html
+    retrieved_at: 2026-11-06
+    note: Current Nova 2 Lite model, native Converse/Invoke, text/image/video, explicit profile and off-by-default reasoning.
+  - source_id: bedrock_nova2_converse
+    url: https://docs.aws.amazon.com/nova/latest/nova2-userguide/using-converse-api.html
+    retrieved_at: 2026-11-06
+    note: Native inferenceConfig, reasoningConfig, low/medium/high, 65000 output limit; reasoning is redacted, not a summary or replay carrier.
+  - source_id: bedrock_nova2_media
+    url: https://docs.aws.amazon.com/nova/latest/nova2-userguide/using-multimodal-models.html
+    retrieved_at: 2026-11-06
+    note: Model-specific image/video modes and inline request limit; no implicit S3 upload.
+  - source_id: bedrock_nova_premier_eol
+    url: https://docs.aws.amazon.com/it_it/bedrock/latest/userguide/model-lifecycle-legacy.html
+    retrieved_at: 2026-11-06
+    note: AWS announced Nova Premier EOL September 14, 2026 in its three serving US regions; its model card now redirects. Removed from Nimi current admission, without migration.
+models:
+  - model_id: amazon.nova-2-lite-v1:0
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Converse and AWS event stream; tools auto/any/named and explicit low/medium/high reasoning. No native structured output or reasoning-summary claim. Owner-authorized inline media stays within the complete 25 MB request; external S3 storage is not introduced. Account availability remains independently verified.
+    source_ids:
+      - bedrock_nova2_card
+      - bedrock_nova2_converse
+      - bedrock_nova2_media
+  - model_id: anthropic.claude-haiku-5-5
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    wire_dialect_overrides:
+      text.generate: anthropic.messages
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Invoke Messages with model-specific opaque thinking replay. Explicit invocation ID, AWS account and model access required; fixture and direct Anthropic success do not establish AWS availability.
+    source_ids:
+      - bedrock_native_apis
+      - bedrock_anthropic_claude_haiku_5_5
+  - model_id: anthropic.claude-sonnet-5-5
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    wire_dialect_overrides:
+      text.generate: anthropic.messages
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Invoke Messages with model-specific opaque thinking replay. Explicit invocation ID, AWS account and model access required; fixture and direct Anthropic success do not establish AWS availability.
+    source_ids:
+      - bedrock_native_apis
+      - bedrock_anthropic_claude_sonnet_5_5
+  - model_id: anthropic.claude-opus-5-5
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    wire_dialect_overrides:
+      text.generate: anthropic.messages
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Invoke Messages with model-specific opaque thinking replay. Explicit invocation ID, AWS account and model access required; fixture and direct Anthropic success do not establish AWS availability.
+    source_ids:
+      - bedrock_native_apis
+      - bedrock_anthropic_claude_opus_5_5
+  - model_id: anthropic.claude-fable-5-1
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    wire_dialect_overrides:
+      text.generate: anthropic.messages
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Invoke Messages with model-specific opaque thinking replay. Explicit invocation ID, AWS account and model access required; fixture and direct Anthropic success do not establish AWS availability.
+    source_ids:
+      - bedrock_native_apis
+      - bedrock_anthropic_claude_fable_5_1
+  - model_id: openai.gpt-6-astra
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    wire_dialect_overrides:
+      text.generate: openai.responses
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Responses with store=false and model-specific encrypted continuity. Only Sol currently admits streaming JSON Schema; other reviewed models use native non-streaming structured output. Explicit invocation profile and account access required.
+    source_ids:
+      - bedrock_native_apis
+      - bedrock_openai_gpt_6_astra
+  - model_id: openai.gpt-6-luna
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    wire_dialect_overrides:
+      text.generate: openai.responses
+    context_window_tokens: 1050000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Responses with store=false and model-specific encrypted continuity. Only Sol currently admits streaming JSON Schema; other reviewed models use native non-streaming structured output. Explicit invocation profile and account access required.
+    source_ids:
+      - bedrock_native_apis
+      - bedrock_openai_gpt_6_luna
+  - model_id: openai.gpt-6.1-sol
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    wire_dialect_overrides:
+      text.generate: openai.responses
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Responses with store=false and model-specific encrypted continuity. Only Sol currently admits streaming JSON Schema; other reviewed models use native non-streaming structured output. Explicit invocation profile and account access required.
+    source_ids:
+      - bedrock_native_apis
+      - bedrock_openai_gpt_6_1_sol
+  - model_id: openai.gpt-6.1-terra
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    wire_dialect_overrides:
+      text.generate: openai.responses
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Responses with store=false and model-specific encrypted continuity. Only Sol currently admits streaming JSON Schema; other reviewed models use native non-streaming structured output. Explicit invocation profile and account access required.
+    source_ids:
+      - bedrock_native_apis
+      - bedrock_openai_gpt_6_1_terra
+  - model_id: amazon.nova-pro-v1:0
+    aliases:
+      - nova-pro
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 300000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-04-18
+      notes: Active native Converse model, with a 10000-token admitted output ceiling and explicit in-region or supported geographic profile binding. Global profiles are not supported. Real account availability is independent.
+    source_ids:
+      - bedrock_models_doc
+      - bedrock_amazon_cards_doc
+      - bedrock_nova_pro_card
+  - model_id: amazon.nova-lite-v1:0
+    aliases:
+      - nova-lite
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 300000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-04-18
+      notes: Active native Converse model, with a 10000-token admitted output ceiling and explicit in-region or supported geographic profile binding. Global profiles are not supported. Real account availability is independent.
+    source_ids:
+      - bedrock_models_doc
+      - bedrock_amazon_cards_doc
+      - bedrock_nova_lite_card
+  - model_id: amazon.nova-micro-v1:0
+    aliases:
+      - nova-micro
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    context_window_tokens: 128000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-04-18
+      notes: Active native Converse model, with a 10000-token admitted output ceiling and explicit in-region or supported geographic profile binding. Global profiles are not supported. Real account availability is independent.
+    source_ids:
+      - bedrock_models_doc
+      - bedrock_amazon_cards_doc
+      - bedrock_nova_micro_card

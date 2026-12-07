@@ -1,0 +1,1121 @@
+slot_recommendations:
+  - recipe_id: llama.text-rerank.bge-v2-m3.v1
+    capability_contract: text.rerank
+    title: BGE multilingual document reranking
+    slots:
+      - slot_id: reranker.gguf
+        recommended_variant_ids:
+          - local.rerank.bge-v2-m3.q8-0
+  - recipe_id: mediapipe-hands.onnx-cpu.v1
+    capability_contract: vision.hand_landmarks
+    title: Hand landmarks
+    slots:
+      - slot_id: vision.palms
+        recommended_variant_ids:
+          - local.vision.mediapipe-palm.onnx.f32.cpu
+      - slot_id: vision.hands
+        recommended_variant_ids:
+          - local.vision.mediapipe-hand.onnx.f32.cpu
+  - recipe_id: deepbump.onnx-cpu.v1
+    capability_contract: image.normal_map
+    title: Material normal maps
+    slots:
+      - slot_id: image.normals
+        recommended_variant_ids:
+          - local.vision.deepbump.onnx.f32.cpu
+  - recipe_id: relayvsr-2x.image.upscale
+    capability_contract: image.upscale
+    title: RelayVSR 2x image upscaling
+    slots:
+      - slot_id: upscale.transformer
+        recommended_variant_ids:
+          - local.upscale.relayvsr-2x.cuda
+          - local.upscale.relayvsr-2x.metal
+      - slot_id: upscale.vae
+        recommended_variant_ids:
+          - local.upscale.asset-relayvsr-2x-vae.cuda
+          - local.upscale.asset-relayvsr-2x-vae.metal
+  - recipe_id: relayvsr-2x.video.upscale
+    capability_contract: video.upscale
+    title: RelayVSR 2x video upscaling
+    slots:
+      - slot_id: upscale.transformer
+        recommended_variant_ids:
+          - local.upscale.relayvsr-2x.cuda
+          - local.upscale.relayvsr-2x.metal
+      - slot_id: upscale.vae
+        recommended_variant_ids:
+          - local.upscale.asset-relayvsr-2x-vae.cuda
+          - local.upscale.asset-relayvsr-2x-vae.metal
+  - recipe_id: relayvsr-4x.image.upscale
+    capability_contract: image.upscale
+    title: RelayVSR 4x image upscaling
+    slots:
+      - slot_id: upscale.transformer
+        recommended_variant_ids:
+          - local.upscale.relayvsr-4x.cuda
+          - local.upscale.relayvsr-4x.metal
+      - slot_id: upscale.vae
+        recommended_variant_ids:
+          - local.upscale.asset-relayvsr-4x-vae.cuda
+          - local.upscale.asset-relayvsr-4x-vae.metal
+  - recipe_id: relayvsr-4x.video.upscale
+    capability_contract: video.upscale
+    title: RelayVSR 4x video upscaling
+    slots:
+      - slot_id: upscale.transformer
+        recommended_variant_ids:
+          - local.upscale.relayvsr-4x.cuda
+          - local.upscale.relayvsr-4x.metal
+      - slot_id: upscale.vae
+        recommended_variant_ids:
+          - local.upscale.asset-relayvsr-4x-vae.cuda
+          - local.upscale.asset-relayvsr-4x-vae.metal
+  - recipe_id: seedvr2-3b.image.upscale
+    capability_contract: image.upscale
+    title: SeedVR2 3B (experimental) image upscaling
+    slots:
+      - slot_id: upscale.transformer
+        recommended_variant_ids:
+          - local.upscale.seedvr2-3b.cuda
+          - local.upscale.seedvr2-3b.metal
+      - slot_id: upscale.vae
+        recommended_variant_ids:
+          - local.upscale.asset-seedvr2-vae.cuda
+          - local.upscale.asset-seedvr2-vae.metal
+  - recipe_id: seedvr2-3b.video.upscale
+    capability_contract: video.upscale
+    title: SeedVR2 3B (experimental) video upscaling
+    slots:
+      - slot_id: upscale.transformer
+        recommended_variant_ids:
+          - local.upscale.seedvr2-3b.cuda
+          - local.upscale.seedvr2-3b.metal
+      - slot_id: upscale.vae
+        recommended_variant_ids:
+          - local.upscale.asset-seedvr2-vae.cuda
+          - local.upscale.asset-seedvr2-vae.metal
+  - recipe_id: seedvr2-7b-sharp.image.upscale
+    capability_contract: image.upscale
+    title: SeedVR2 7B Sharp (experimental) image upscaling
+    slots:
+      - slot_id: upscale.transformer
+        recommended_variant_ids:
+          - local.upscale.seedvr2-7b-sharp.cuda
+          - local.upscale.seedvr2-7b-sharp.metal
+      - slot_id: upscale.vae
+        recommended_variant_ids:
+          - local.upscale.asset-seedvr2-vae.cuda
+          - local.upscale.asset-seedvr2-vae.metal
+  - recipe_id: seedvr2-7b-sharp.video.upscale
+    capability_contract: video.upscale
+    title: SeedVR2 7B Sharp (experimental) video upscaling
+    slots:
+      - slot_id: upscale.transformer
+        recommended_variant_ids:
+          - local.upscale.seedvr2-7b-sharp.cuda
+          - local.upscale.seedvr2-7b-sharp.metal
+      - slot_id: upscale.vae
+        recommended_variant_ids:
+          - local.upscale.asset-seedvr2-vae.cuda
+          - local.upscale.asset-seedvr2-vae.metal
+  - recipe_id: basic-pitch.onnx-cpu.v1
+    capability_contract: music.transcribe
+    title: Basic Pitch note estimates
+    slots:
+      - slot_id: music.model
+        recommended_variant_ids:
+          - local.music.basic-pitch.onnx.f32.cpu
+  - recipe_id: spleeter.2stems.tf-cpu.v1
+    capability_contract: audio.separate
+    title: Spleeter 2 stems CPU
+    slots:
+      - slot_id: separation.model
+        recommended_variant_ids:
+          - local.audio.spleeter.2stems.f32.cpu
+  - recipe_id: spleeter.4stems.tf-cpu.v1
+    capability_contract: audio.separate
+    title: Spleeter 4 stems CPU
+    slots:
+      - slot_id: separation.model
+        recommended_variant_ids:
+          - local.audio.spleeter.4stems.f32.cpu
+  - recipe_id: sdxl
+    capability_contract: image.generate
+    title: Stable Diffusion XL (SDXL)
+    slots:
+      - slot_id: main.diffusion
+        recommended_variant_ids:
+          - local.image.sdxl-base-1.0.f16.cuda
+          - local.image.sdxl-base-1.0.f16.metal
+      - slot_id: companion.controlnet
+        recommended_variant_ids:
+          - local.controlnet.sdxl-union-promax.f16.cuda
+          - local.controlnet.sdxl-union-promax.f16.metal
+  - recipe_id: faster-whisper-sherpa-diarized
+    capability_contract: audio.transcribe
+    title: Whisper transcription with source-local speaker intervals
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.whisper-large-v3-turbo.ct2
+      - slot_id: stt.vad
+        recommended_variant_ids:
+          - local.aux.silero-vad.onnx
+      - slot_id: stt.segmenter
+      - slot_id: stt.speaker.encoder
+  - recipe_id: sherpa-speaker-encoder.v1
+    capability_contract: audio.speaker.embed
+    title: Short-audio speaker representation
+    slots:
+      - slot_id: speaker.encoder
+  - recipe_id: faster-whisper-vad
+    capability_contract: audio.transcribe
+    title: Whisper transcription with voice activity detection
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.whisper-large-v3-turbo.ct2
+      - slot_id: stt.vad
+        recommended_variant_ids:
+          - local.aux.silero-vad.onnx
+  - recipe_id: spacy-md-en
+    capability_contract: text.annotate
+    title: English language analysis
+    slots:
+      - slot_id: text.model
+        recommended_variant_ids:
+          - local.nlp.spacy-en-core-web-md.3.8.0
+  - recipe_id: spacy-trf-en
+    capability_contract: text.annotate
+    title: English transformer language analysis
+    slots:
+      - slot_id: text.model
+        recommended_variant_ids:
+          - local.nlp.spacy-en-core-web-trf.3.8.0
+  - recipe_id: spacy-md-de
+    capability_contract: text.annotate
+    title: German language analysis
+    slots:
+      - slot_id: text.model
+        recommended_variant_ids:
+          - local.nlp.spacy-de-core-news-md.3.8.0
+  - recipe_id: spacy-md-es
+    capability_contract: text.annotate
+    title: Spanish language analysis
+    slots:
+      - slot_id: text.model
+        recommended_variant_ids:
+          - local.nlp.spacy-es-core-news-md.3.8.0
+  - recipe_id: spacy-md-fr
+    capability_contract: text.annotate
+    title: French language analysis
+    slots:
+      - slot_id: text.model
+        recommended_variant_ids:
+          - local.nlp.spacy-fr-core-news-md.3.8.0
+  - recipe_id: spacy-md-it
+    capability_contract: text.annotate
+    title: Italian language analysis
+    slots:
+      - slot_id: text.model
+        recommended_variant_ids:
+          - local.nlp.spacy-it-core-news-md.3.8.0
+  - recipe_id: spacy-md-ru
+    capability_contract: text.annotate
+    title: Russian language analysis
+    slots:
+      - slot_id: text.model
+        recommended_variant_ids:
+          - local.nlp.spacy-ru-core-news-md.3.8.0
+  - recipe_id: spacy-md-zh
+    capability_contract: text.annotate
+    title: Chinese language analysis
+    slots:
+      - slot_id: text.model
+        recommended_variant_ids:
+          - local.nlp.spacy-zh-core-web-md.3.8.0
+  - recipe_id: spacy-md-ja
+    capability_contract: text.annotate
+    title: Japanese language analysis
+    slots:
+      - slot_id: text.model
+        recommended_variant_ids:
+          - local.nlp.spacy-ja-core-news-md.3.8.0
+  - recipe_id: demucs-vocals-background
+    capability_contract: audio.separate
+    title: Demucs separation (weight terms unconfirmed)
+    slots:
+      - slot_id: separation.model
+  - recipe_id: insightface.video-face-swap.v1
+    capability_contract: video.face_swap
+    title: Video face replacement
+    slots:
+      - slot_id: detector.onnx
+      - slot_id: recognizer.onnx
+      - slot_id: swapper.onnx
+  - recipe_id: insightface.image-face-swap.v1
+    capability_contract: image.face_swap
+    title: Image face replacement
+    slots:
+      - slot_id: detector.onnx
+      - slot_id: recognizer.onnx
+      - slot_id: swapper.onnx
+  - recipe_id: hyperswap-1a.image-face-swap.v1
+    capability_contract: image.face_swap
+    title: HyperSwap 1a image face replacement
+    slots:
+      - slot_id: detector.onnx
+      - slot_id: recognizer.onnx
+      - slot_id: swapper.onnx
+  - recipe_id: hyperswap-1a.video-face-swap.v1
+    capability_contract: video.face_swap
+    title: HyperSwap 1a video face replacement
+    slots:
+      - slot_id: detector.onnx
+      - slot_id: recognizer.onnx
+      - slot_id: swapper.onnx
+  - recipe_id: locateanything.vision-locate.v1
+    capability_contract: vision.locate
+    title: LocateAnything image localization
+    slots:
+      - slot_id: vision.model
+        recommended_variant_ids:
+          - local.vision.locateanything.bf16.cuda
+          - local.vision.locateanything.mixed-4-8.metal
+  - recipe_id: grounding-dino.vision-locate.box-v2
+    capability_contract: vision.locate
+    title: Grounding DINO box localization
+    slots:
+      - slot_id: vision.model
+        recommended_variant_ids:
+          - local.vision.grounding-dino-tiny.f32.cuda
+          - local.vision.grounding-dino-base.f32.cuda
+  - recipe_id: llama.text-generate.gguf.v1
+    capability_contract: text.generate
+    title: llama.cpp GGUF text generation
+    slots:
+      - slot_id: main.gguf
+        recommended_variant_ids:
+          - local.chat.gemma-4-e2b-it.q3-k-m
+          - local.chat.gemma-4-e2b-it.q4-k-m
+          - local.chat.gemma-4-e2b-it.q5-k-m
+          - local.chat.gemma-4-e2b-it.q6-k
+          - local.chat.gemma-4-e2b-it.q8-0
+          - local.chat.domyn-edge-sft.q4-k-m.cuda
+          - local.chat.raon-1-mini-preview.q4-k-m.cuda
+      - slot_id: companion.mmproj
+  - recipe_id: llama.text-embed.gguf.v1
+    capability_contract: text.embed
+    title: llama.cpp GGUF embeddings
+    slots:
+      - slot_id: embedding.gguf
+        recommended_variant_ids:
+          - local.embedding.nomic-embed-text-v1.5.q4-k-m
+  - recipe_id: llama.text-embed.qwen3-last.v1
+    capability_contract: text.embed
+    title: Qwen3 last-token normalized embeddings
+    slots:
+      - slot_id: embedding.gguf
+        recommended_variant_ids:
+          - local.embedding.qwen3-0.6b.q8-0.cuda
+  - recipe_id: llama.text-embed.embeddinggemma2-retrieval.v1
+    capability_contract: text.embed
+    title: EmbeddingGemma 2 text retrieval
+    slots:
+      - slot_id: embedding.gguf
+        recommended_variant_ids:
+          - local.embedding.embeddinggemma2.q8-0.cuda
+  - recipe_id: voxcpm2
+    capability_contract: audio.synthesize
+    title: VoxCPM2 speech synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.voxcpm2.standard.cuda
+          - local.tts.voxcpm2.standard.cpu
+          - local.tts.voxcpm2.mlx.metal
+  - recipe_id: qwen3-tts-customvoice
+    capability_contract: audio.synthesize
+    title: Qwen3 TTS CustomVoice synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.qwen3-tts-customvoice-0.6b.safetensors
+  - recipe_id: qwen3-tts-customvoice.audio-cpp.v1
+    capability_contract: audio.synthesize
+    title: Qwen3 TTS CustomVoice audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.qwen3-tts-customvoice-1.7b.audio-cpp.q8-0.cuda
+  - recipe_id: qwen3-tts-base
+    capability_contract: audio.synthesize
+    title: Qwen3 TTS Base synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.voice.qwen3-tts-base-0.6b.safetensors
+  - recipe_id: qwen3-tts-voicedesign
+    capability_contract: audio.synthesize
+    title: Qwen3 TTS VoiceDesign synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.voice.qwen3-tts-voicedesign-1.7b.safetensors
+  - recipe_id: qwen3-local-voice-library
+    capability_contract: voice.create
+    title: Qwen3 design and reference voice library
+    slots:
+      - slot_id: voice.base
+        recommended_variant_ids:
+          - local.voice.qwen3-tts-base-0.6b.safetensors
+      - slot_id: voice.design
+        recommended_variant_ids:
+          - local.voice.qwen3-tts-voicedesign-1.7b.safetensors
+  - recipe_id: qwen3-local-voice-clone
+    capability_contract: voice.create
+    title: Qwen3 local voice clone
+    slots:
+      - slot_id: voice.model
+        recommended_variant_ids:
+          - local.voice.qwen3-tts-base-0.6b.safetensors
+  - recipe_id: qwen3-local-voice-design
+    capability_contract: voice.create
+    title: Qwen3 local voice design
+    slots:
+      - slot_id: voice.model
+        recommended_variant_ids:
+          - local.voice.qwen3-tts-voicedesign-1.7b.safetensors
+  - recipe_id: qwen3-asr
+    capability_contract: audio.transcribe
+    title: Qwen3 ASR transcription
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.qwen3-asr-0.6b.safetensors
+  - recipe_id: qwen3-asr-transformers-aligned
+    capability_contract: audio.transcribe
+    title: Qwen3 ASR with word alignment
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.qwen3-asr-transformers-0.6b.safetensors
+      - slot_id: stt.aligner
+        recommended_variant_ids:
+          - local.stt.qwen3-forced-aligner-transformers-0.6b.safetensors
+  - recipe_id: qwen3-asr-transformers
+    capability_contract: audio.transcribe
+    title: Qwen3 ASR Transformers transcription
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.qwen3-asr-transformers-0.6b.safetensors
+  - recipe_id: flux3-klein
+    capability_contract: image.generate
+    title: FLUX3 Klein generation and editing (Windows CUDA)
+    slots:
+      - slot_id: main.diffusion
+        recommended_variant_ids:
+          - local.image.flux3-klein.q4-k.cuda
+      - slot_id: companion.text-encoder
+        recommended_variant_ids:
+          - local.image-textenc.qwen3-vl-4b-instruct.q4-k-m.cuda
+      - slot_id: companion.vae
+        recommended_variant_ids:
+          - local.image-vae.flux2-ae.f16.cuda
+  - recipe_id: flux1-schnell
+    capability_contract: image.generate
+    title: FLUX.1 Schnell generation
+    slots:
+      - slot_id: main.diffusion
+        recommended_variant_ids:
+          - local.image.flux1-schnell.q4-k-s.cuda
+      - slot_id: companion.text-encoder
+        recommended_variant_ids:
+          - local.image-textenc.t5-v1-1-xxl.q5-k-m.cuda
+      - slot_id: companion.vae
+        recommended_variant_ids:
+          - local.image-vae.z-image-ae.f16.cuda
+      - slot_id: companion.clip-l
+        recommended_variant_ids:
+          - local.image-textenc.clip-l.f16.cuda
+  - recipe_id: z-image
+    capability_contract: image.generate
+    title: Z-Image Turbo generation
+    slots:
+      - slot_id: main.diffusion
+        recommended_variant_ids:
+          - local.image.z-image-turbo.q4-k.cuda
+          - local.image.z-image-turbo.q4-k.metal
+          - local.image.z-image-turbo.q3-k.cuda
+          - local.image.z-image-turbo.q3-k.metal
+      - slot_id: companion.text-encoder
+        recommended_variant_ids:
+          - local.image-textenc.qwen3-4b-instruct-2507.q4-k-m.cuda
+          - local.image-textenc.qwen3-4b-instruct-2507.q4-k-m.metal
+      - slot_id: companion.vae
+        recommended_variant_ids:
+          - local.image-vae.z-image-ae.f16.cuda
+          - local.image-vae.z-image-ae.f16.metal
+  - recipe_id: ideogram4
+    capability_contract: image.generate
+    title: Ideogram4 generation
+    slots:
+      - slot_id: main.diffusion
+        recommended_variant_ids:
+          - local.image.ideogram4.q4-0.cuda
+      - slot_id: companion.text-encoder
+        recommended_variant_ids:
+          - local.image-textenc.qwen3-vl-8b-instruct.q8-0.cuda
+      - slot_id: companion.vae
+        recommended_variant_ids:
+          - local.image-vae.flux2-ae.f16.cuda
+      - slot_id: companion.uncond-diffusion
+        recommended_variant_ids:
+          - local.image.ideogram4-uncond.q4-0.cuda
+  - recipe_id: wan22-ti2v-5b
+    capability_contract: video.generate
+    title: Wan2.2 TI2V 5B silent video (Windows CUDA)
+    slots:
+      - slot_id: diffusion.wan22-ti2v
+        recommended_variant_ids:
+          - local.video.wan22-ti2v-5b.q4-k-m.cuda
+      - slot_id: encoder.umt5-xxl
+        recommended_variant_ids:
+          - local.video-textenc.umt5-xxl.q8-0.cuda
+      - slot_id: vae.video
+        recommended_variant_ids:
+          - local.video-vae.wan22-ti2v.f16.cuda
+  - recipe_id: hyperflow-h3-flash
+    capability_contract: video.generate
+    title: HyperFlow H3 Flash video generation
+    slots:
+      - slot_id: diffusion.fl2va
+        recommended_variant_ids:
+          - local.video.hyperflow-h3-flash-fl2va.int8-convrot.cuda
+          - local.video.hyperflow-h3-flash-fl2va.int8-convrot.metal
+      - slot_id: diffusion.ref2va
+        recommended_variant_ids:
+          - local.video.hyperflow-h3-flash-ref2va.int8-convrot.cuda
+          - local.video.hyperflow-h3-flash-ref2va.int8-convrot.metal
+      - slot_id: encoder.h3-combined
+        recommended_variant_ids:
+          - local.video-encoder.minimax-h3-qwen3-vl-32b.q4-k-m.cuda
+          - local.video-encoder.minimax-h3-qwen3-vl-32b.q4-k-m.metal
+      - slot_id: vae.video
+        recommended_variant_ids:
+          - local.video-vae.sol-h3.f16.cuda
+          - local.video-vae.sol-h3.f16.metal
+          - local.video-vae.minimax-h3.f16.cuda
+          - local.video-vae.minimax-h3.f16.metal
+      - slot_id: vae.audio
+        recommended_variant_ids:
+          - local.audio-vae.minimax-h3.f32.cuda
+          - local.audio-vae.minimax-h3.f32.metal
+  - recipe_id: minimax-h3
+    capability_contract: video.generate
+    title: MiniMax-H3 video generation
+    slots:
+      - slot_id: diffusion.fl2va
+        recommended_variant_ids:
+          - local.video.minimax-h3-fl2va.q4-k-m.cuda
+      - slot_id: diffusion.ref2va
+        recommended_variant_ids:
+          - local.video.minimax-h3-ref2va-pruned.q4-k-m.cuda
+      - slot_id: encoder.h3-combined
+        recommended_variant_ids:
+          - local.video-encoder.minimax-h3-qwen3-vl-32b.q4-k-m.cuda
+      - slot_id: vae.video
+        recommended_variant_ids:
+          - local.video-vae.minimax-h3.f16.cuda
+      - slot_id: vae.audio
+        recommended_variant_ids:
+          - local.audio-vae.minimax-h3.f32.cuda
+  - recipe_id: sheetsage2.audio-cpp.v1
+    capability_contract: music.transcribe
+    title: SheetSage2 music transcription (non-commercial)
+    slots:
+      - slot_id: music.model
+        recommended_variant_ids:
+          - local.music.sheetsage2.audio-cpp.orig.cuda
+  - recipe_id: seed-vc.v1-svc.audio-cpp.v1
+    capability_contract: audio.voice.convert
+    title: Seed-VC singing voice conversion
+    slots:
+      - slot_id: voice.model
+  - recipe_id: vevo2.audio-cpp.v1
+    capability_contract: audio.voice.convert
+    title: VeVo2 singing voice conversion (non-commercial)
+    slots:
+      - slot_id: voice.model
+        recommended_variant_ids:
+          - local.audio.voice.convert.vevo2.audio-cpp.q8.cuda
+          - local.audio.voice.convert.vevo2.audio-cpp.q8.cpu
+  - recipe_id: htdemucs.audio-cpp.v1
+    capability_contract: audio.separate
+    title: HTDemucs separation (weight terms unconfirmed)
+    slots:
+      - slot_id: separation.model
+  - recipe_id: yue2.audio-cpp.v1
+    capability_contract: music.generate
+    title: YuE2 score-guided music (non-commercial)
+    slots:
+      - slot_id: music.bundle
+        recommended_variant_ids:
+          - local.music.yue2.audio-cpp.q8-f16.cuda
+  - recipe_id: minimax-music3.audio-cpp.v1
+    capability_contract: music.generate
+    title: MiniMax-Music3 audio.cpp music generation
+    slots:
+      - slot_id: music.bundle
+        recommended_variant_ids:
+          - local.music.minimax-music3.audio-cpp.q4-q8-q4.cuda
+  - recipe_id: qwen-image-21
+    capability_contract: image.generate
+    title: Qwen Image 2.1 generation
+    slots:
+      - slot_id: main.diffusion
+        recommended_variant_ids:
+          - local.image.qwen-image-21.q4-k.cuda
+      - slot_id: companion.text-encoder
+        recommended_variant_ids:
+          - local.image-textenc.qwen3-vl-8b.q4-k-m.cuda
+      - slot_id: companion.vae
+        recommended_variant_ids:
+          - local.image-vae.qwen-image-21.bf16.cuda
+  - recipe_id: qwen-image
+    capability_contract: image.generate
+    title: Qwen Image generation
+    slots:
+      - slot_id: main.diffusion
+        recommended_variant_ids:
+          - local.image.qwen-image.q4-k-m.cuda
+      - slot_id: companion.text-encoder
+        recommended_variant_ids:
+          - local.image-textenc.qwen2.5-vl-7b.q4-k-m.cuda
+      - slot_id: companion.vae
+        recommended_variant_ids:
+          - local.image-vae.qwen-image.f16.cuda
+  - recipe_id: minimax-h3-image
+    capability_contract: image.generate
+    title: MiniMax-H3-Image
+    slots:
+      - slot_id: main.diffusion
+        recommended_variant_ids:
+          - local.image.minimax-h3-image.pruned-int8-convrot.cuda
+          - local.image.minimax-h3-image.pruned-int8-convrot.metal
+      - slot_id: companion.text-encoder
+        recommended_variant_ids:
+          - local.video-encoder.minimax-h3-qwen3-vl-32b.q4-k-m.cuda
+          - local.video-encoder.minimax-h3-qwen3-vl-32b.q4-k-m.metal
+      - slot_id: companion.vae
+        recommended_variant_ids:
+          - local.image-vae.minimax-h3-image.f16.cuda
+          - local.image-vae.minimax-h3-image.f16.metal
+  - recipe_id: qwen-image-edit-2511
+    capability_contract: image.generate
+    title: Qwen Image Edit 2511
+    slots:
+      - slot_id: main.diffusion
+        recommended_variant_ids:
+          - local.image.qwen-image-edit-2511.q4-k-m.cuda
+      - slot_id: companion.text-encoder
+        recommended_variant_ids:
+          - local.image-textenc.qwen2.5-vl-7b-edit-2511.q4-k-m.cuda
+      - slot_id: companion.vae
+        recommended_variant_ids:
+          - local.image-vae.qwen-image-edit-2511.f16.cuda
+  - recipe_id: spacy-trf-de
+    capability_contract: text.annotate
+    title: German transformer language analysis
+    slots:
+      - slot_id: text.model
+        recommended_variant_ids:
+          - local.nlp.spacy-de-dep-news-trf.3.8.0
+  - recipe_id: spacy-trf-zh
+    capability_contract: text.annotate
+    title: Chinese transformer language analysis
+    slots:
+      - slot_id: text.model
+        recommended_variant_ids:
+          - local.nlp.spacy-zh-core-web-trf.3.8.0
+  - recipe_id: voxmel-tts.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: VoxMel 0.6B synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.voxmel.audio-cpp.f16.cuda
+  - recipe_id: voxmel-tts.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: VoxMel 0.6B reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.voxmel.audio-cpp.f16.cuda
+  - recipe_id: chatterbox.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: Chatterbox audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.chatterbox.audio-cpp.q8-0.cuda
+  - recipe_id: confucius4-tts.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: Confucius4-TTS audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.confucius4-tts.audio-cpp.orig.cuda
+  - recipe_id: dots-tts.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: DotTTS audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.dots-tts.audio-cpp.q8-0.cuda
+  - recipe_id: dramabox.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: DramaBox audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.dramabox.audio-cpp.q8-0.cuda
+  - recipe_id: fish-audio.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: Fish Audio S2 Pro audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.fish-audio.audio-cpp.q8-0.cuda
+  - recipe_id: glm-tts.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: GLM-TTS audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.glm-tts.audio-cpp.q8-0.cuda
+  - recipe_id: higgs-audio-tts.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: Higgs Audio v3 TTS audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.higgs-audio-tts.audio-cpp.q8-0.cuda
+  - recipe_id: index-tts2.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: IndexTTS2 audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.index-tts2.audio-cpp.q8-0.cuda
+  - recipe_id: inflect-v2.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: Inflect Micro v2 audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.inflect-v2.audio-cpp.orig.cuda
+  - recipe_id: irodori-tts.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: Irodori-TTS audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.irodori-tts.audio-cpp.q8-0.cuda
+  - recipe_id: miotts.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: MioTTS audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.miotts.audio-cpp.q8-0.cuda
+      - slot_id: codec.model
+        recommended_variant_ids:
+          - local.codec.miocodec-v2.audio-cpp.q8-0.cuda
+  - recipe_id: moss-tts-local.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: MOSS-TTS-Local audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.moss-tts-local.audio-cpp.q8-0.cuda
+  - recipe_id: moss-tts-nano.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: MOSS-TTS-Nano audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.moss-tts-nano.audio-cpp.q8-0.cuda
+  - recipe_id: neutts.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: NeuTTS audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.neutts.audio-cpp.orig.cuda
+  - recipe_id: omnivoice.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: OmniVoice audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.omnivoice.audio-cpp.q8-0.cuda
+  - recipe_id: outetts.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: Llama-OuteTTS 1.0 audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.outetts.audio-cpp.q8-0.cuda
+  - recipe_id: pocket-tts.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: PocketTTS audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.pocket-tts.audio-cpp.q8-0.cuda
+  - recipe_id: qwen3-tts.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: Qwen3-TTS Base audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.qwen3-tts-base.audio-cpp.q8-0.cuda
+  - recipe_id: supertonic.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: Supertonic 3 audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.supertonic.audio-cpp.orig.cuda
+  - recipe_id: vibevoice.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: VibeVoice audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.vibevoice.audio-cpp.q8-0.cuda
+  - recipe_id: vietneu-tts.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: VieNeu-TTS v3 Turbo audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.vietneu-tts.audio-cpp.q8-0.cuda
+  - recipe_id: voxcpm2.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: VoxCPM2 audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.voxcpm2.audio-cpp.q8-0.cuda
+  - recipe_id: minimax-h3.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: MiniMax-H3 Dialogue audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.minimax-h3.audio-cpp.q4-k.cuda
+  - recipe_id: vevo2.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: Vevo2 audio.cpp synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.vevo2.audio-cpp.q8-0.cuda
+  - recipe_id: citrinet-asr.audio-cpp.transcribe.v1
+    capability_contract: audio.transcribe
+    title: Citrinet ASR audio.cpp transcription
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.citrinet-asr.audio-cpp.q8-0.cuda
+  - recipe_id: fun-asr-nano.audio-cpp.transcribe.v1
+    capability_contract: audio.transcribe
+    title: Fun-ASR-Nano audio.cpp transcription
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.fun-asr-nano.audio-cpp.q8-0.cuda
+  - recipe_id: higgs-audio-stt.audio-cpp.transcribe.v1
+    capability_contract: audio.transcribe
+    title: Higgs Audio v3 STT audio.cpp transcription
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.higgs-audio-stt.audio-cpp.q8-0.cuda
+  - recipe_id: hviske-asr.audio-cpp.transcribe.v1
+    capability_contract: audio.transcribe
+    title: Hviske v5.3 audio.cpp transcription
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.hviske-asr.audio-cpp.q8-0.cuda
+  - recipe_id: kroko-asr.audio-cpp.transcribe.v1
+    capability_contract: audio.transcribe
+    title: Kroko ASR English audio.cpp transcription
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.kroko-asr-en.audio-cpp.q8-0.cuda
+  - recipe_id: nemotron-asr.audio-cpp.transcribe.v1
+    capability_contract: audio.transcribe
+    title: Nemotron 3.5 ASR audio.cpp transcription
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.nemotron-asr.audio-cpp.q8-0.cuda
+  - recipe_id: parakeet-tdt.audio-cpp.transcribe.v1
+    capability_contract: audio.transcribe
+    title: Parakeet-TDT 0.6B v3 audio.cpp transcription
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.parakeet-tdt.audio-cpp.q8-0.cuda
+  - recipe_id: qwen3-asr.audio-cpp.transcribe.v1
+    capability_contract: audio.transcribe
+    title: Qwen3-ASR 1.7B audio.cpp transcription
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.qwen3-asr-1.7b.audio-cpp.q8-0.cuda
+  - recipe_id: sense-asr.audio-cpp.transcribe.v1
+    capability_contract: audio.transcribe
+    title: SenseVoice Small audio.cpp transcription
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.sense-asr.audio-cpp.q8-0.cuda
+  - recipe_id: vibevoice-asr.audio-cpp.transcribe.v1
+    capability_contract: audio.transcribe
+    title: VibeVoice ASR audio.cpp transcription
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.vibevoice-asr.audio-cpp.q8-0.cuda
+  - recipe_id: voxtral-realtime.audio-cpp.transcribe.v1
+    capability_contract: audio.transcribe
+    title: Voxtral Realtime audio.cpp transcription
+    slots:
+      - slot_id: stt.model
+        recommended_variant_ids:
+          - local.stt.voxtral-realtime.audio-cpp.q8-0.cuda
+  - recipe_id: chatterbox.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: Chatterbox audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.chatterbox.audio-cpp.q8-0.cuda
+  - recipe_id: confucius4-tts.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: Confucius4-TTS audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.confucius4-tts.audio-cpp.orig.cuda
+  - recipe_id: dots-tts.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: DotTTS audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.dots-tts.audio-cpp.q8-0.cuda
+  - recipe_id: dramabox.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: DramaBox audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.dramabox.audio-cpp.q8-0.cuda
+  - recipe_id: fish-audio.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: Fish Audio S2 Pro audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.fish-audio.audio-cpp.q8-0.cuda
+  - recipe_id: glm-tts.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: GLM-TTS audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.glm-tts.audio-cpp.q8-0.cuda
+  - recipe_id: higgs-audio-tts.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: Higgs Audio v3 TTS audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.higgs-audio-tts.audio-cpp.q8-0.cuda
+  - recipe_id: index-tts2.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: IndexTTS2 audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.index-tts2.audio-cpp.q8-0.cuda
+  - recipe_id: irodori-tts.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: Irodori-TTS audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.irodori-tts.audio-cpp.q8-0.cuda
+  - recipe_id: miotts.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: MioTTS audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.miotts.audio-cpp.q8-0.cuda
+  - recipe_id: moss-tts-local.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: MOSS-TTS-Local audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.moss-tts-local.audio-cpp.q8-0.cuda
+  - recipe_id: moss-tts-nano.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: MOSS-TTS-Nano audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.moss-tts-nano.audio-cpp.q8-0.cuda
+  - recipe_id: omnivoice.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: OmniVoice audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.omnivoice.audio-cpp.q8-0.cuda
+  - recipe_id: outetts.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: Llama-OuteTTS 1.0 audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.outetts.audio-cpp.q8-0.cuda
+  - recipe_id: pocket-tts.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: PocketTTS audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.pocket-tts.audio-cpp.q8-0.cuda
+  - recipe_id: qwen3-tts.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: Qwen3-TTS Base audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.qwen3-tts-base.audio-cpp.q8-0.cuda
+  - recipe_id: vibevoice.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: VibeVoice audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.vibevoice.audio-cpp.q8-0.cuda
+  - recipe_id: vietneu-tts.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: VieNeu-TTS v3 Turbo audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.vietneu-tts.audio-cpp.q8-0.cuda
+  - recipe_id: voxcpm2.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: VoxCPM2 audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.voxcpm2.audio-cpp.q8-0.cuda
+  - recipe_id: vevo2.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: Vevo2 audio.cpp reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.vevo2.audio-cpp.q8-0.cuda
+  - recipe_id: fish-drama3.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: Fish Audio Drama 3 Small - Built with Fish Audio synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.fish-drama3.audio-cpp.iq3-xxs.cuda
+  - recipe_id: fish-drama3.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: Fish Audio Drama 3 Small - Built with Fish Audio reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.fish-drama3.audio-cpp.iq3-xxs.cuda
+  - recipe_id: kitten-tts2.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: Kitten TTS 2 - Powered by KittenML synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.kitten-tts2.audio-cpp.q8-0.cuda
+  - recipe_id: kitten-tts2.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: Kitten TTS 2 - Powered by KittenML reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.kitten-tts2.audio-cpp.q8-0.cuda
+  - recipe_id: plapre.audio-cpp.synthesize.v1
+    capability_contract: audio.synthesize
+    title: Plapre 3 Danish synthesis
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.plapre.audio-cpp.bf16.cuda
+  - recipe_id: plapre.audio-cpp.reference-voice.v1
+    capability_contract: voice.create
+    title: Plapre 3 Danish reference voice
+    slots:
+      - slot_id: tts.model
+        recommended_variant_ids:
+          - local.tts.plapre.audio-cpp.bf16.cuda
+  - recipe_id: laya-typed-decisions
+    capability_contract: text.decide
+    title: Laya typed decisions (English)
+    slots:
+      - slot_id: decision.model
+        recommended_variant_ids:
+          - local.decision.laya-typed-decisions.safetensors
+  - recipe_id: laya-multilingual
+    capability_contract: text.decide
+    title: Laya multilingual decisions
+    slots:
+      - slot_id: decision.model
+        recommended_variant_ids:
+          - local.decision.laya-multilingual.safetensors
+  - recipe_id: laya-browser-v10s
+    capability_contract: text.decide
+    title: Laya browser steps (v10s)
+    slots:
+      - slot_id: decision.model
+        recommended_variant_ids:
+          - local.decision.laya-browser-v10s.safetensors
+  - recipe_id: docstructbench-layout-v1
+    capability_contract: document.layout
+    title: Document layout
+    slots:
+      - slot_id: document.model
+        recommended_variant_ids:
+          - local.document.docstructbench.cpu
+  - recipe_id: tesseract-page-v1
+    capability_contract: document.ocr
+    title: Document optical character recognition
+    slots:
+      - slot_id: document.model
+        recommended_variant_ids:
+          - local.document.tesseract.cpu

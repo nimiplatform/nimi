@@ -16,45 +16,68 @@ func TestBedrockInvocationBindingsAreExplicitOwnedAndCaptured(t *testing.T) {
 		t.Fatal(created.Connector.Endpoint)
 	}
 	const model = "anthropic.claude-sonnet-5-5"
-	list := func() map[string]string {
+	list := func() map[string]*runtimev1.ConnectorModelDescriptor {
 		t.Helper()
 		r, err := s.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{ConnectorId: id})
 		if err != nil {
 			t.Fatal(err)
 		}
-		out := map[string]string{}
+		out := map[string]*runtimev1.ConnectorModelDescriptor{}
 		for _, m := range r.Models {
-			out[m.ProviderModelId] = m.RemoteModelCatalogId
+			out[m.ProviderModelId] = m
 		}
 		return out
 	}
 	before := list()
-	ref := RemoteModelCatalogRef{ConnectorID: id, Provider: "bedrock", ProviderModelID: model, RemoteModelCatalogID: before[model]}
-	impl := &runtimev1.CapabilityImplementationIdentity{ImplementationId: "bedrock", DriverId: "nimillm", DriverDialect: "bedrock"}
-	if _, _, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", impl, ref); err == nil {
+	if before[model] == nil {
+		t.Fatalf("expected %s in catalog models", model)
+	}
+	target := &runtimev1.CloudModelTarget{
+		Provider:     "bedrock",
+		ModelId:      model,
+		TargetSource: runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+	}
+	if _, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", id, target); err == nil {
 		t.Fatal("unconfigured target selected")
 	}
 	update := func(invocation string) (*runtimev1.UpdateConnectorResponse, error) {
 		return s.UpdateConnector(ctx, &runtimev1.UpdateConnectorRequest{ConnectorId: id, BedrockInvocations: &runtimev1.ConnectorBedrockInvocations{Invocations: []*runtimev1.ConnectorBedrockInvocation{{ProviderModelId: model, InvocationModelId: invocation}}}})
 	}
-	for _, bad := range []string{"", "us.anthropic.claude-fable-5", "arn:aws:bedrock:us-east-1:123:inference-profile/example", "global." + model + " ", "xx." + model} {
+	for _, bad := range []string{"", " global." + model, "global." + model + " ", "bad/../traversal", "us." + model + "?x=1"} {
 		if _, err := update(bad); err == nil {
 			t.Fatal("bad invocation admitted", bad)
 		}
 	}
+	// Day-0 unlisted model invocation and ARN inference profiles are admitted by syntax without static catalog lock.
+	if _, err := s.UpdateConnector(ctx, &runtimev1.UpdateConnectorRequest{
+		ConnectorId: id,
+		BedrockInvocations: &runtimev1.ConnectorBedrockInvocations{
+			Invocations: []*runtimev1.ConnectorBedrockInvocation{
+				{ProviderModelId: "anthropic.claude-next-gen-v1:0", InvocationModelId: "arn:aws:bedrock:us-east-1:123:inference-profile/example"},
+			},
+		},
+	}); err != nil {
+		t.Fatalf("day-0 unlisted bedrock invocation rejected: %v", err)
+	}
 	if _, err := update("us." + model); err != nil {
 		t.Fatal(err)
 	}
-	after := list()
-	if after[model] == before[model] || after["amazon.nova-micro-v1:0"] != before["amazon.nova-micro-v1:0"] {
-		t.Fatal("wrong identity scope")
-	}
-	if _, _, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", impl, ref); err == nil {
-		t.Fatal("stale selection admitted")
-	}
-	ref.RemoteModelCatalogID = after[model]
-	if _, _, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", impl, ref); err != nil {
+	resolved, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", id, target)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if resolved.BedrockInvocation != "us."+model {
+		t.Fatalf("BedrockInvocation = %q, want %q", resolved.BedrockInvocation, "us."+model)
+	}
+	// Explicit target.provider_binding_id is preferred over connector invocation map even for DIRECT unlisted targets.
+	directResolved, err := ValidateAIConfigCloudSelection(s.store, s.modelCatalogResolver(), "user-1", "text.generate", id, &runtimev1.CloudModelTarget{
+		Provider:          "bedrock",
+		ModelId:           "anthropic.claude-next-gen-v1:0",
+		TargetSource:      runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT,
+		ProviderBindingId: "us.anthropic.claude-next-gen-v1:0",
+	})
+	if err != nil || directResolved.BedrockInvocation != "us.anthropic.claude-next-gen-v1:0" {
+		t.Fatalf("direct bedrock invocation = %+v err=%v", directResolved, err)
 	}
 	captured, _, err := s.store.CaptureCredentialCustody(id, "bedrock-original")
 	if err != nil {

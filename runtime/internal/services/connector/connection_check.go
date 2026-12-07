@@ -2,9 +2,11 @@ package connector
 
 import (
 	"fmt"
+	"strconv"
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aidiagnostic"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -25,9 +27,13 @@ func (s *ConnectorStore) ObserveCredentialFailure(captured ConnectorRecord, star
 	}
 	reason, ok := grpcerr.ExtractReasonCode(cause)
 	metadata, _ := grpcerr.ExtractReasonMetadata(cause)
+	providerStatus := metadata["provider_http_status"]
+	if diag, hasDiag := aidiagnostic.Extract(cause); hasDiag && diag.UpstreamStatus != nil {
+		providerStatus = strconv.FormatInt(int64(*diag.UpstreamStatus), 10)
+	}
 	if !ok || reason != runtimev1.ReasonCode_AI_PROVIDER_AUTH_FAILED ||
-		(metadata["provider_http_status"] != "401" &&
-			!((metadata["provider_http_status"] == "400" || metadata["provider_http_status"] == "422") && metadata["action_hint"] == "refresh_provider_api_key_or_reconnect_connector")) {
+		(providerStatus != "401" &&
+			!((providerStatus == "400" || providerStatus == "422") && metadata["action_hint"] == "refresh_provider_api_key_or_reconnect_connector")) {
 		return nil
 	}
 	_, _, err := s.saveConnectionCheck(captured, ConnectionCheck{Reason: reason, CheckedAt: s.now().UnixMilli(), StartedAt: started.UnixNano()})

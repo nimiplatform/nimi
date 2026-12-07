@@ -123,16 +123,35 @@ func TestChatGPTPlanListMarksAccountAvailabilityAndTestUsesRenewedCredential(t *
 		t.Fatal(err)
 	}
 	ctx := userContext("user-1")
-	listed, err := svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{ConnectorId: record.ConnectorID, PageSize: 50})
+	// SNAPSHOT mode (and default UNSPECIFIED) performs zero outbound network calls.
+	if _, err := svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{ConnectorId: record.ConnectorID, PageSize: 50}); err != nil {
+		t.Fatalf("ListConnectorModels SNAPSHOT: %v", err)
+	}
+	if modelRequests.Load() != 0 {
+		t.Fatalf("SNAPSHOT listing triggered %d outbound requests, want 0", modelRequests.Load())
+	}
+	// LIVE mode discovers account-listed models, keeping Day-0 unlisted models as DISCOVERED/UNVERIFIED.
+	listed, err := svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{
+		ConnectorId: record.ConnectorID,
+		PageSize:    50,
+		Mode:        runtimev1.ConnectorModelListMode_CONNECTOR_MODEL_LIST_MODE_LIVE,
+	})
 	if err != nil {
-		t.Fatalf("ListConnectorModels: %v", err)
+		t.Fatalf("ListConnectorModels LIVE: %v", err)
 	}
 	availability := map[string]bool{}
+	byID := map[string]*runtimev1.ConnectorModelDescriptor{}
 	for _, model := range listed.GetModels() {
 		availability[model.GetProviderModelId()] = model.GetAvailable()
+		byID[model.GetProviderModelId()] = model
 	}
-	if len(availability) != 3 || !availability["gpt-6-luna"] || availability["gpt-6.1-sol"] || availability["gpt-6-astra"] {
-		t.Fatalf("reviewed-row availability = %v", availability)
+	if len(availability) != 4 || !availability["gpt-6-luna"] || availability["gpt-6.1-sol"] || availability["gpt-6-astra"] || !availability["remote-only"] {
+		t.Fatalf("account availability = %v", availability)
+	}
+	if remoteOnly := byID["remote-only"]; remoteOnly == nil ||
+		remoteOnly.GetTargetSource() != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED ||
+		remoteOnly.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
+		t.Fatalf("day-0 remote-only descriptor = %+v", remoteOnly)
 	}
 	tested, err := svc.TestConnector(ctx, &runtimev1.TestConnectorRequest{ConnectorId: record.ConnectorID})
 	if err != nil || !tested.GetAck().GetOk() || modelRequests.Load() != 2 {
@@ -148,7 +167,10 @@ func TestChatGPTPlanListMarksAccountAvailabilityAndTestUsesRenewedCredential(t *
 	if err != nil || tested.GetAck().GetOk() || tested.GetAck().GetReasonCode() != runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING || tested.GetAck().GetActionHint() != ChatGPTPlanReauthorizeHint {
 		t.Fatalf("reauthorization projection = %+v err=%v", tested, err)
 	}
-	_, err = svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{ConnectorId: record.ConnectorID})
+	_, err = svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{
+		ConnectorId: record.ConnectorID,
+		Mode:        runtimev1.ConnectorModelListMode_CONNECTOR_MODEL_LIST_MODE_LIVE,
+	})
 	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING || modelRequests.Load() != 2 {
 		t.Fatalf("unrenewable credential listing = %v requests=%d", err, modelRequests.Load())
 	}

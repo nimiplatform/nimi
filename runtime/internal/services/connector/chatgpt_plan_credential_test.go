@@ -658,7 +658,7 @@ func TestChatGPTPlanRequestCaptureNeverCopiesRefreshToken(t *testing.T) {
 	if _, _, err := store.CaptureCredentialCustody(record.ConnectorID, "job-1"); err == nil {
 		t.Fatal("generic custody capture copied a SIWC record")
 	}
-	if _, _, err := store.CaptureRealtimeCredential(record.ConnectorID); err == nil {
+	if _, _, err := store.CaptureRealtimeCredential(record.OwnerID, record.ConnectorID); err == nil {
 		t.Fatal("Realtime capture accepted a SIWC record")
 	}
 	captured, ref, err := store.CaptureChatGPTPlanRequestCredential(context.Background(), record.ConnectorID, "job-1")

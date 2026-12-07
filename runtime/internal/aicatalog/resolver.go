@@ -1,13 +1,9 @@
 package catalog
 
 import (
-	"fmt"
 	"log/slog"
-	"os"
 	"sort"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 )
@@ -22,10 +18,9 @@ type indexedSnapshot struct {
 }
 
 type providerState struct {
-	record           CatalogProviderRecord
-	document         ProviderDocument
-	modelSources     map[string]ModelSource
-	userScopedModels map[string]bool
+	record       CatalogProviderRecord
+	document     ProviderDocument
+	modelSources map[string]ModelSource
 }
 
 type catalogState struct {
@@ -37,18 +32,10 @@ type catalogState struct {
 // @nimi-authority: definition.nimi.runtime.model-catalog.catalog-plane
 // @nimi-authority: rule.nimi.runtime.model-catalog.r006
 type Resolver struct {
-	mu sync.RWMutex
-
 	logger *slog.Logger
 
 	builtInProviders map[string]ProviderDocument
-	sharedOverlays   map[string]overlayDocument
-	subjectOverlays  map[string]map[string]overlayDocument
-	subjectLoaded    map[string]bool
-
-	globalState   *catalogState
-	subjectStates map[string]*catalogState
-	customDir     string
+	globalState      *catalogState
 }
 
 func NewResolver(cfg ResolverConfig) (*Resolver, error) {
@@ -65,22 +52,9 @@ func NewResolver(cfg ResolverConfig) (*Resolver, error) {
 	resolver := &Resolver{
 		logger:           logger,
 		builtInProviders: builtInProviders,
-		sharedOverlays:   map[string]overlayDocument{},
-		subjectOverlays:  map[string]map[string]overlayDocument{},
-		subjectLoaded:    map[string]bool{},
-		subjectStates:    map[string]*catalogState{},
-		customDir:        strings.TrimSpace(cfg.CustomDir),
 	}
 
-	if resolver.customDir != "" {
-		sharedOverlays, loadErr := loadOverlayProviderDocumentsFromDir(resolver.customDir)
-		if loadErr != nil {
-			return nil, fmt.Errorf("load catalog custom dir %s: %w", resolver.customDir, loadErr)
-		}
-		resolver.sharedOverlays = sharedOverlays
-	}
-
-	if err := resolver.recomputeGlobalStateLocked(); err != nil {
+	if err := resolver.initGlobalState(); err != nil {
 		return nil, err
 	}
 
@@ -88,20 +62,13 @@ func NewResolver(cfg ResolverConfig) (*Resolver, error) {
 }
 
 func (r *Resolver) ResolveVoices(providerType string, modelID string) (ResolveVoicesResult, error) {
-	return r.ResolveVoicesForSubject("", providerType, modelID)
-}
-
-func (r *Resolver) ResolveVoicesForSubject(subjectUserID string, providerType string, modelID string) (ResolveVoicesResult, error) {
 	provider := normalizeProvider(providerType)
 	normalizedModel := normalizeLookupModelID(modelID, provider)
 	if provider == "" || normalizedModel == "" {
 		return ResolveVoicesResult{}, ErrModelNotFound
 	}
 
-	state, err := r.stateForSubject(subjectUserID)
-	if err != nil {
-		return ResolveVoicesResult{}, err
-	}
+	state := r.globalState
 	if state == nil || state.snapshot == nil {
 		return ResolveVoicesResult{}, ErrModelNotFound
 	}
@@ -148,20 +115,13 @@ func (r *Resolver) ResolveVoicesForSubject(subjectUserID string, providerType st
 }
 
 func (r *Resolver) ResolveModelEntry(providerType string, modelID string) (ModelEntry, error) {
-	return r.ResolveModelEntryForSubject("", providerType, modelID)
-}
-
-func (r *Resolver) ResolveModelEntryForSubject(subjectUserID string, providerType string, modelID string) (ModelEntry, error) {
 	provider := normalizeProvider(providerType)
 	normalizedModel := normalizeLookupModelID(modelID, provider)
 	if provider == "" || normalizedModel == "" {
 		return ModelEntry{}, ErrModelNotFound
 	}
 
-	state, err := r.stateForSubject(subjectUserID)
-	if err != nil {
-		return ModelEntry{}, err
-	}
+	state := r.globalState
 	if state == nil || state.snapshot == nil {
 		return ModelEntry{}, ErrModelNotFound
 	}
@@ -172,26 +132,26 @@ func (r *Resolver) ResolveModelEntryForSubject(subjectUserID string, providerTyp
 	return modelEntry, nil
 }
 
-// ResolveTextContextMetadataForSubject resolves the context-capacity facts for
-// the exact provider/model catalog row selected for a Runtime Agent turn. A
-// missing capacity or catalog identity fails closed; callers must not replace
-// it with an app or Runtime constant.
-func (r *Resolver) ResolveTextContextMetadataForSubject(subjectUserID string, providerType string, modelID string) (TextContextMetadata, error) {
-	return r.resolveContextMetadataForSubject(subjectUserID, providerType, modelID, aicapabilities.TextGenerate)
+// ResolveTextContextMetadata resolves the context-capacity facts for the exact
+// provider/model catalog row selected for a Runtime Agent turn. A missing
+// capacity or catalog identity fails closed; callers must not replace it with
+// an app or Runtime constant.
+func (r *Resolver) ResolveTextContextMetadata(providerType string, modelID string) (TextContextMetadata, error) {
+	return r.resolveContextMetadata(providerType, modelID, aicapabilities.TextGenerate)
 }
 
-func (r *Resolver) ResolveRealtimeContextMetadataForSubject(subjectUserID string, providerType string, modelID string) (TextContextMetadata, error) {
-	return r.resolveContextMetadataForSubject(subjectUserID, providerType, modelID, aicapabilities.RealtimeInteract)
+func (r *Resolver) ResolveRealtimeContextMetadata(providerType string, modelID string) (TextContextMetadata, error) {
+	return r.resolveContextMetadata(providerType, modelID, aicapabilities.RealtimeInteract)
 }
 
-func (r *Resolver) resolveContextMetadataForSubject(subjectUserID string, providerType string, modelID, requiredCapability string) (TextContextMetadata, error) {
+func (r *Resolver) resolveContextMetadata(providerType string, modelID, requiredCapability string) (TextContextMetadata, error) {
 	provider := normalizeProvider(providerType)
 	normalizedModel := normalizeLookupModelID(modelID, provider)
 	if provider == "" || normalizedModel == "" {
 		return TextContextMetadata{}, ErrModelNotFound
 	}
 
-	detail, providerRecord, _, err := r.GetModelDetailForSubject(subjectUserID, provider, normalizedModel)
+	detail, providerRecord, _, err := r.GetModelDetail(provider, normalizedModel)
 	if err != nil {
 		return TextContextMetadata{}, err
 	}
@@ -207,14 +167,8 @@ func (r *Resolver) resolveContextMetadataForSubject(subjectUserID string, provid
 		return TextContextMetadata{}, ErrModelContextWindowUnavailable
 	}
 	contextWindow := detail.Model.ContextWindowTokens
-	if contextWindow == 0 && provider == localProviderID && detail.Model.Fitness != nil && detail.Model.Fitness.ContextLength > 0 {
-		contextWindow = uint64(detail.Model.Fitness.ContextLength)
-	}
 	catalogVersion := strings.TrimSpace(providerRecord.CatalogVersion)
 	modelRevision := strings.TrimSpace(detail.Model.UpdatedAt)
-	if modelRevision == "" && detail.Model.Install != nil {
-		modelRevision = strings.TrimSpace(detail.Model.Install.Revision)
-	}
 	if contextWindow == 0 || catalogVersion == "" || modelRevision == "" {
 		return TextContextMetadata{}, ErrModelContextWindowUnavailable
 	}
@@ -228,7 +182,7 @@ func (r *Resolver) resolveContextMetadataForSubject(subjectUserID string, provid
 }
 
 func (r *Resolver) ListModelsForProvider(providerType string) ([]ModelEntry, CatalogSource, error) {
-	models, source, err := r.ListModelsForProviderForSubject("", providerType)
+	models, source, err := r.ListCatalogModelsForProvider(providerType)
 	if err != nil {
 		return nil, source, err
 	}
@@ -239,16 +193,13 @@ func (r *Resolver) ListModelsForProvider(providerType string) ([]ModelEntry, Cat
 	return out, source, nil
 }
 
-func (r *Resolver) ListModelsForProviderForSubject(subjectUserID string, providerType string) ([]CatalogModelRecord, CatalogSource, error) {
+func (r *Resolver) ListCatalogModelsForProvider(providerType string) ([]CatalogModelRecord, CatalogSource, error) {
 	provider := normalizeProvider(providerType)
 	if provider == "" {
 		return nil, SourceBuiltinSnapshot, ErrProviderUnsupported
 	}
 
-	state, err := r.stateForSubject(subjectUserID)
-	if err != nil {
-		return nil, SourceBuiltinSnapshot, err
-	}
+	state := r.globalState
 	if state == nil {
 		return nil, SourceBuiltinSnapshot, ErrProviderUnsupported
 	}
@@ -266,10 +217,8 @@ func (r *Resolver) ListModelsForProviderForSubject(subjectUserID string, provide
 			source = ModelSourceBuiltin
 		}
 		models = append(models, CatalogModelRecord{
-			Model:      model,
-			Source:     source,
-			UserScoped: providerState.userScopedModels[key],
-			Warnings:   warningsForModelSource(source, providerState.userScopedModels[key]),
+			Model:  model,
+			Source: source,
 		})
 	}
 	sort.Slice(models, func(i, j int) bool {
@@ -283,25 +232,16 @@ func (r *Resolver) ListModelsForProviderForSubject(subjectUserID string, provide
 	return models, state.source, nil
 }
 
-func (r *Resolver) GetModelDetailForSubject(subjectUserID string, providerType string, modelID string) (CatalogModelDetailRecord, CatalogProviderRecord, CatalogSource, error) {
+func (r *Resolver) GetModelDetail(providerType string, modelID string) (CatalogModelDetailRecord, CatalogProviderRecord, CatalogSource, error) {
 	provider := normalizeProvider(providerType)
 	normalizedModel := normalizeLookupModelID(modelID, provider)
 	if provider == "" || normalizedModel == "" {
 		return CatalogModelDetailRecord{}, CatalogProviderRecord{}, SourceBuiltinSnapshot, ErrModelNotFound
 	}
-
-	state, err := r.stateForSubject(subjectUserID)
-	if err != nil {
-		return CatalogModelDetailRecord{}, CatalogProviderRecord{}, SourceBuiltinSnapshot, err
-	}
-	return r.getModelDetailFromState(state, provider, modelID)
+	return r.getModelDetailFromState(r.globalState, provider, modelID)
 }
 
 func (r *Resolver) ResolveVoiceWorkflow(providerType string, modelID string, workflowType string) (ResolveVoiceWorkflowResult, error) {
-	return r.ResolveVoiceWorkflowForSubject("", providerType, modelID, workflowType)
-}
-
-func (r *Resolver) ResolveVoiceWorkflowForSubject(subjectUserID string, providerType string, modelID string, workflowType string) (ResolveVoiceWorkflowResult, error) {
 	provider := normalizeProvider(providerType)
 	normalizedModel := normalizeLookupModelID(modelID, provider)
 	if provider == "" || normalizedModel == "" {
@@ -312,10 +252,7 @@ func (r *Resolver) ResolveVoiceWorkflowForSubject(subjectUserID string, provider
 		return ResolveVoiceWorkflowResult{}, ErrVoiceWorkflowUnsupported
 	}
 
-	state, err := r.stateForSubject(subjectUserID)
-	if err != nil {
-		return ResolveVoiceWorkflowResult{}, err
-	}
+	state := r.globalState
 	if state == nil || state.snapshot == nil {
 		return ResolveVoiceWorkflowResult{}, ErrModelNotFound
 	}
@@ -365,12 +302,8 @@ func (r *Resolver) ResolveVoiceWorkflowForSubject(subjectUserID string, provider
 }
 
 func (r *Resolver) ListProviders() []CatalogProviderRecord {
-	return r.ListProvidersForSubject("")
-}
-
-func (r *Resolver) ListProvidersForSubject(subjectUserID string) []CatalogProviderRecord {
-	state, err := r.stateForSubject(subjectUserID)
-	if err != nil || state == nil {
+	state := r.globalState
+	if state == nil {
 		return nil
 	}
 	providers := make([]string, 0, len(state.providers))
@@ -385,329 +318,20 @@ func (r *Resolver) ListProvidersForSubject(subjectUserID string) []CatalogProvid
 	return records
 }
 
-func (r *Resolver) UpsertCustomProvider(provider string, rawYAML []byte) (CatalogProviderRecord, error) {
-	return r.UpsertCustomProviderForSubject("", provider, rawYAML)
-}
-
-func (r *Resolver) UpsertCustomProviderForSubject(subjectUserID string, provider string, rawYAML []byte) (CatalogProviderRecord, error) {
-	if strings.TrimSpace(r.customDir) == "" {
-		return CatalogProviderRecord{}, ErrCatalogMutationDisabled
-	}
-	candidate, err := parseOverlayProviderDocumentYAML(rawYAML, provider+providerFileExt)
-	if err != nil {
-		return CatalogProviderRecord{}, err
-	}
-	requestedProvider := normalizeProvider(provider)
-	if requestedProvider != "" && requestedProvider != candidate.Provider {
-		return CatalogProviderRecord{}, fmt.Errorf("provider mismatch: request=%s yaml=%s", requestedProvider, candidate.Provider)
-	}
-	yamlText, err := marshalProviderDocumentYAML(candidate)
-	if err != nil {
-		return CatalogProviderRecord{}, err
-	}
-	candidate.RawYAML = yamlText
-	return r.persistSubjectOverlay(subjectUserID, overlayDocument{
-		doc:        candidate,
-		updatedAt:  time.Now().UTC().Format(time.RFC3339),
-		userScoped: strings.TrimSpace(subjectUserID) != "",
-	})
-}
-
-func (r *Resolver) DeleteCustomProvider(provider string) error {
-	return r.DeleteCustomProviderForSubject("", provider)
-}
-
-func (r *Resolver) DeleteCustomProviderForSubject(subjectUserID string, provider string) error {
-	if strings.TrimSpace(r.customDir) == "" {
-		return ErrCatalogMutationDisabled
-	}
-	normalized := normalizeProvider(provider)
-	if normalized == "" {
-		return fmt.Errorf("%w: %s", ErrProviderUnsupported, normalized)
-	}
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if strings.TrimSpace(subjectUserID) == "" {
-		delete(r.sharedOverlays, normalized)
-		if err := r.recomputeGlobalStateLocked(); err != nil {
-			return err
-		}
-		for subject := range r.subjectOverlays {
-			if err := r.recomputeSubjectStateLocked(subject); err != nil {
-				return err
-			}
-		}
-		path := customProviderFilePath(r.customDir, normalized)
-		if path != "" {
-			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-				return err
-			}
-		}
-		return nil
-	}
-
-	subjectKey := strings.TrimSpace(subjectUserID)
-	if err := r.ensureSubjectLoadedLocked(subjectKey); err != nil {
-		return err
-	}
-	delete(r.subjectOverlays[subjectKey], normalized)
-	if err := r.recomputeSubjectStateLocked(subjectKey); err != nil {
-		return err
-	}
-	path := customProviderFilePath(subjectCatalogDir(r.customDir, subjectKey), normalized)
-	if path != "" {
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-	}
-	return nil
-}
-
-func (r *Resolver) UpsertModelOverlayForSubject(
-	subjectUserID string,
-	provider string,
-	model ModelEntry,
-	voices []VoiceEntry,
-	voiceWorkflowModels []VoiceWorkflowModel,
-	modelWorkflowBinding *ModelWorkflowBinding,
-) (CatalogModelDetailRecord, CatalogProviderRecord, error) {
-	if strings.TrimSpace(subjectUserID) == "" {
-		return CatalogModelDetailRecord{}, CatalogProviderRecord{}, ErrCatalogMutationDisabled
-	}
-	normalizedProvider := normalizeProvider(provider)
-	if normalizedProvider == "" || !isSupportedProvider(normalizedProvider) {
-		return CatalogModelDetailRecord{}, CatalogProviderRecord{}, ErrProviderUnsupported
-	}
-	model.Provider = normalizedProvider
-	if normalizeID(model.ModelID) == "" {
-		return CatalogModelDetailRecord{}, CatalogProviderRecord{}, fmt.Errorf("model_id is required")
-	}
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if err := r.ensureSubjectLoadedLocked(subjectUserID); err != nil {
-		return CatalogModelDetailRecord{}, CatalogProviderRecord{}, err
-	}
-	current := cloneProviderDocument(r.subjectOverlayDocumentLocked(subjectUserID, normalizedProvider))
-	if current.Provider == "" {
-		current = ProviderDocument{
-			Version:        1,
-			Provider:       normalizedProvider,
-			CatalogVersion: "user-overlay",
-		}
-	}
-	current.Provider = normalizedProvider
-	current.Version = max(1, current.Version)
-	if strings.TrimSpace(current.CatalogVersion) == "" {
-		current.CatalogVersion = "user-overlay"
-	}
-
-	current.Models = upsertOverlayModels(current.Models, model)
-	current.Voices = replaceOverlayVoices(current.Voices, normalizedProvider, model.VoiceSetID, voices)
-	current.VoiceWorkflowModels, current.ModelWorkflowBindings = replaceOverlayWorkflowState(
-		current.VoiceWorkflowModels,
-		current.ModelWorkflowBindings,
-		model.ModelID,
-		voiceWorkflowModels,
-		modelWorkflowBinding,
-	)
-
-	current.RawYAML = ""
-	yamlText, err := marshalProviderDocumentYAML(current)
-	if err != nil {
-		return CatalogModelDetailRecord{}, CatalogProviderRecord{}, err
-	}
-	current.RawYAML = yamlText
-
-	record, err := r.persistSubjectOverlayLocked(subjectUserID, overlayDocument{
-		doc:        current,
-		updatedAt:  time.Now().UTC().Format(time.RFC3339),
-		userScoped: true,
-	})
-	if err != nil {
-		return CatalogModelDetailRecord{}, CatalogProviderRecord{}, err
-	}
-
-	state := r.subjectStates[strings.TrimSpace(subjectUserID)]
-	if state == nil {
-		return CatalogModelDetailRecord{}, record, fmt.Errorf("catalog subject state unavailable")
-	}
-	detail, _, _, detailErr := r.getModelDetailFromState(state, normalizedProvider, model.ModelID)
-	if detailErr != nil {
-		return CatalogModelDetailRecord{}, record, detailErr
-	}
-	return detail, record, nil
-}
-
-func (r *Resolver) DeleteModelOverlayForSubject(subjectUserID string, provider string, modelID string) (CatalogProviderRecord, error) {
-	if strings.TrimSpace(subjectUserID) == "" {
-		return CatalogProviderRecord{}, ErrCatalogMutationDisabled
-	}
-	if strings.TrimSpace(r.customDir) == "" {
-		return CatalogProviderRecord{}, ErrCatalogMutationDisabled
-	}
-	normalizedProvider := normalizeProvider(provider)
-	normalizedModelID := normalizeID(modelID)
-	if normalizedProvider == "" || normalizedModelID == "" {
-		return CatalogProviderRecord{}, ErrProviderUnsupported
-	}
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if err := r.ensureSubjectLoadedLocked(subjectUserID); err != nil {
-		return CatalogProviderRecord{}, err
-	}
-	current := cloneProviderDocument(r.subjectOverlayDocumentLocked(subjectUserID, normalizedProvider))
-	if current.Provider == "" {
-		if state := r.subjectStates[strings.TrimSpace(subjectUserID)]; state != nil {
-			if providerState, ok := state.providers[normalizedProvider]; ok {
-				return providerState.record, nil
-			}
-		}
-		if r.globalState != nil {
-			if providerState, ok := r.globalState.providers[normalizedProvider]; ok {
-				return providerState.record, nil
-			}
-		}
-		return CatalogProviderRecord{}, nil
-	}
-
-	var removedModel *ModelEntry
-	filteredModels := make([]ModelEntry, 0, len(current.Models))
-	for _, item := range current.Models {
-		if normalizeID(item.ModelID) == normalizedModelID {
-			copyModel := item
-			removedModel = &copyModel
-			continue
-		}
-		filteredModels = append(filteredModels, item)
-	}
-	current.Models = filteredModels
-	current.VoiceWorkflowModels, current.ModelWorkflowBindings = removeOverlayWorkflowState(
-		current.VoiceWorkflowModels,
-		current.ModelWorkflowBindings,
-		modelID,
-	)
-	if removedModel != nil {
-		removeVoiceSet := normalizeID(removedModel.VoiceSetID)
-		if removeVoiceSet != "" && !overlayUsesVoiceSet(current.Models, removeVoiceSet) {
-			filteredVoices := make([]VoiceEntry, 0, len(current.Voices))
-			for _, voice := range current.Voices {
-				if normalizeID(voice.VoiceSetID) == removeVoiceSet {
-					continue
-				}
-				filteredVoices = append(filteredVoices, voice)
-			}
-			current.Voices = filteredVoices
-		}
-	}
-
-	if providerDocumentIsEmptyOverlay(current) {
-		delete(r.subjectOverlays[strings.TrimSpace(subjectUserID)], normalizedProvider)
-		if err := r.recomputeSubjectStateLocked(subjectUserID); err != nil {
-			return CatalogProviderRecord{}, err
-		}
-		path := customProviderFilePath(subjectCatalogDir(r.customDir, subjectUserID), normalizedProvider)
-		if path != "" {
-			if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-				return CatalogProviderRecord{}, err
-			}
-		}
-		if state := r.subjectStates[strings.TrimSpace(subjectUserID)]; state != nil {
-			if providerState, ok := state.providers[normalizedProvider]; ok {
-				return providerState.record, nil
-			}
-		}
-		if r.globalState != nil {
-			if providerState, ok := r.globalState.providers[normalizedProvider]; ok {
-				return providerState.record, nil
-			}
-		}
-		return CatalogProviderRecord{}, nil
-	}
-
-	current.RawYAML = ""
-	yamlText, err := marshalProviderDocumentYAML(current)
-	if err != nil {
-		return CatalogProviderRecord{}, err
-	}
-	current.RawYAML = yamlText
-	return r.persistSubjectOverlayLocked(subjectUserID, overlayDocument{
-		doc:        current,
-		updatedAt:  time.Now().UTC().Format(time.RFC3339),
-		userScoped: true,
-	})
-}
-
-func (r *Resolver) subjectOverlayDocumentLocked(subjectUserID string, provider string) ProviderDocument {
-	subjectKey := strings.TrimSpace(subjectUserID)
-	if subjectKey == "" {
-		if overlay, ok := r.sharedOverlays[provider]; ok {
-			return overlay.doc
-		}
-		return ProviderDocument{}
-	}
-	overlays := r.subjectOverlays[subjectKey]
-	if overlay, ok := overlays[provider]; ok {
-		return overlay.doc
-	}
-	return ProviderDocument{}
-}
-
-func (r *Resolver) persistSubjectOverlay(subjectUserID string, overlay overlayDocument) (CatalogProviderRecord, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.persistSubjectOverlayLocked(subjectUserID, overlay)
-}
-
-func (r *Resolver) persistSubjectOverlayLocked(subjectUserID string, overlay overlayDocument) (CatalogProviderRecord, error) {
-	if strings.TrimSpace(r.customDir) == "" {
-		return CatalogProviderRecord{}, ErrCatalogMutationDisabled
-	}
-	provider := normalizeProvider(overlay.doc.Provider)
+// CloudProviderRuntime returns the parsed CloudProviderRuntimeMetadata for a
+// canonical Cloud provider loaded by this Resolver.
+func (r *Resolver) CloudProviderRuntime(providerType string) (CloudProviderRuntimeMetadata, bool) {
+	provider := normalizeProvider(providerType)
 	if provider == "" {
-		return CatalogProviderRecord{}, ErrProviderUnsupported
+		return CloudProviderRuntimeMetadata{}, false
 	}
-
-	if strings.TrimSpace(subjectUserID) == "" {
-		r.sharedOverlays[provider] = overlay
-		if err := r.recomputeGlobalStateLocked(); err != nil {
-			delete(r.sharedOverlays, provider)
-			_ = r.recomputeGlobalStateLocked()
-			return CatalogProviderRecord{}, err
-		}
-		for subject := range r.subjectOverlays {
-			if err := r.recomputeSubjectStateLocked(subject); err != nil {
-				return CatalogProviderRecord{}, err
-			}
-		}
-		path := customProviderFilePath(r.customDir, provider)
-		if err := writeOverlayDocument(path, overlay.doc); err != nil {
-			return CatalogProviderRecord{}, err
-		}
-		return r.globalState.providers[provider].record, nil
+	state := r.globalState
+	if state == nil {
+		return CloudProviderRuntimeMetadata{}, false
 	}
-
-	subjectKey := strings.TrimSpace(subjectUserID)
-	if err := r.ensureSubjectLoadedLocked(subjectKey); err != nil {
-		return CatalogProviderRecord{}, err
+	ps, ok := state.providers[provider]
+	if !ok || ps.document.Runtime == nil {
+		return CloudProviderRuntimeMetadata{}, false
 	}
-	if r.subjectOverlays[subjectKey] == nil {
-		r.subjectOverlays[subjectKey] = map[string]overlayDocument{}
-	}
-	r.subjectOverlays[subjectKey][provider] = overlay
-	if err := r.recomputeSubjectStateLocked(subjectKey); err != nil {
-		delete(r.subjectOverlays[subjectKey], provider)
-		_ = r.recomputeSubjectStateLocked(subjectKey)
-		return CatalogProviderRecord{}, err
-	}
-	path := customProviderFilePath(subjectCatalogDir(r.customDir, subjectKey), provider)
-	if err := writeOverlayDocument(path, overlay.doc); err != nil {
-		return CatalogProviderRecord{}, err
-	}
-	return r.subjectStates[subjectKey].providers[provider].record, nil
+	return *cloneCloudProviderRuntimeMetadata(ps.document.Runtime), true
 }

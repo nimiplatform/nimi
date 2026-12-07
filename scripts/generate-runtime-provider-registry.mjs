@@ -5,12 +5,19 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
-import { listProviderSourceDocs } from './lib/provider-source.mjs';
-import { providerCapabilityDeclaration } from './lib/provider-capability-declaration.mjs';
+import {
+  assertNoRetiredCatalogSourceLayout,
+  listProviderSourceDocs,
+} from './lib/provider-source.mjs';
+import {
+  RETIRED_RUNTIME_FIELDS,
+  assertNoRetiredFields,
+  canonicalModelCapabilities,
+} from './lib/runtime-catalog-normalizers.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
-const sourceDir = path.join(repoRoot, 'runtime', 'catalog', 'source', 'providers');
+const sourceDir = path.join(repoRoot, 'runtime', 'catalog', 'source');
 const generatedPath = path.join(repoRoot, 'runtime', 'internal', 'providerregistry', 'generated.go');
 const providerCatalogTablePath = path.join(repoRoot, 'config', 'runtime-provider-catalog.yaml');
 const providerCapabilitiesTablePath = path.join(repoRoot, 'config', 'runtime-provider-capabilities.yaml');
@@ -26,68 +33,8 @@ const configTableHeader = [
   '',
 ].join('\n');
 
-const supplementalProviders = [
-  {
-    id: 'nimillm',
-    runtimePlane: 'remote',
-    managedConnectorSupported: true,
-    inlineSupported: true,
-    requiresExplicitEndpoint: true,
-    defaultEndpoint: '',
-    defaultTextModel: '',
-    inventoryMode: 'static_source',
-    dynamicInventory: null,
-    supports: { text: true, embed: true, image: true, video: true, tts: true, stt: true, music: false, realtime: false, decide: false, voiceReferenceAudio: false, voiceTextDescription: false },
-  },
-  {
-    id: 'openai_compatible',
-    runtimePlane: 'remote',
-    managedConnectorSupported: true,
-    inlineSupported: true,
-    requiresExplicitEndpoint: true,
-    defaultEndpoint: '',
-    defaultTextModel: '',
-    inventoryMode: 'static_source',
-    dynamicInventory: null,
-    supports: { text: true, embed: true, image: true, video: true, tts: true, stt: true, music: false, realtime: false, decide: false, voiceReferenceAudio: false, voiceTextDescription: false },
-  },
-];
-
-const canonicalModelCapabilities = new Set([
-  'text.generate',
-  'text.embed',
-  'image.generate',
-  'image.upscale',
-  'vision.locate',
-  'vision.hand_landmarks',
-  'image.normal_map',
-  'video.generate',
-  'video.upscale',
-  'audio.sound_effect.generate',
-  'world.generate',
-  'audio.synthesize',
-  'audio.transcribe',
-  'audio.separate',
-  'text.annotate',
-  'text.decide',
-  'text.rerank',
-  'music.generate',
-  'music.transcribe',
-  'audio.voice.convert',
-  'voice.create',
-  'realtime.interact',
-]);
-
 function normalizeProvider(value) {
   return String(value || '').trim().toLowerCase();
-}
-
-function providerEnvToken(providerID) {
-  return String(providerID || '')
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '');
 }
 
 function normalizeStringArray(value) {
@@ -111,50 +58,42 @@ function normalizeStringArray(value) {
   return out;
 }
 
-function normalizeInventoryMode(value) {
-  const normalized = String(value || '').trim().toLowerCase();
-  if (!normalized) {
-    return 'static_source';
-  }
-  if (normalized !== 'static_source' && normalized !== 'dynamic_endpoint') {
-    throw new Error(`runtime.inventory_mode must be static_source or dynamic_endpoint, got: ${value}`);
-  }
-  return normalized;
-}
+export function collectProviderCapabilities(sourceDoc) {
+  const providerLabel = sourceDoc?.provider || '<unknown>';
+  const runtime = sourceDoc?.runtime && typeof sourceDoc.runtime === 'object' ? sourceDoc.runtime : {};
+  assertNoRetiredFields(runtime, RETIRED_RUNTIME_FIELDS, `${providerLabel} runtime`);
+  const runtimePlane = String(runtime.runtime_plane || '').trim().toLowerCase();
+  const defaults = normalizeStringArray(sourceDoc?.defaults?.capabilities);
+  const models = Array.isArray(sourceDoc?.models) ? sourceDoc.models : [];
+  const capabilitySet = new Set();
 
-function normalizeDynamicInventory(value, providerID) {
-  if (!value || typeof value !== 'object') {
-    throw new Error(`provider ${providerID} runtime.dynamic_inventory is required for dynamic_endpoint`);
+  if (runtimePlane !== 'local' && runtime.dialects && typeof runtime.dialects === 'object' && !Array.isArray(runtime.dialects)) {
+    for (const capability of Object.keys(runtime.dialects)) {
+      const normalized = String(capability || '').trim().toLowerCase();
+      if (!canonicalModelCapabilities.has(normalized)) {
+        throw new Error(`provider ${providerLabel} runtime.dialects uses non-canonical capability token: ${capability}`);
+      }
+      capabilitySet.add(normalized);
+    }
   }
-  const discoveryTransport = String(value.discovery_transport || '').trim();
-  const cacheTTLSeconds = Number(value.cache_ttl_sec);
-  const selectionMode = String(value.selection_mode || '').trim();
-  const failurePolicy = String(value.failure_policy || '').trim();
-  if (discoveryTransport !== 'connector_list_models') {
-    throw new Error(`provider ${providerID} runtime.dynamic_inventory.discovery_transport must be connector_list_models`);
+
+  for (const model of models) {
+    const capabilities = normalizeStringArray(model?.capabilities);
+    const effectiveCaps = capabilities.length > 0 ? capabilities : defaults;
+    for (const capability of effectiveCaps) {
+      const normalized = capability.toLowerCase();
+      if (!canonicalModelCapabilities.has(normalized)) {
+        throw new Error(`provider ${providerLabel} uses non-canonical capability token: ${capability}`);
+      }
+      capabilitySet.add(normalized);
+    }
   }
-  if (!Number.isInteger(cacheTTLSeconds) || cacheTTLSeconds <= 0) {
-    throw new Error(`provider ${providerID} runtime.dynamic_inventory.cache_ttl_sec must be a positive integer`);
-  }
-  if (selectionMode !== 'curated_filter' && selectionMode !== 'pass_through') {
-    throw new Error(`provider ${providerID} runtime.dynamic_inventory.selection_mode must be curated_filter or pass_through`);
-  }
-  if (failurePolicy !== 'use_cache_then_fail_closed' && failurePolicy !== 'fail_closed') {
-    throw new Error(`provider ${providerID} runtime.dynamic_inventory.failure_policy must be use_cache_then_fail_closed or fail_closed`);
-  }
-  return {
-    discoveryTransport,
-    cacheTTLSeconds,
-    selectionMode,
-    failurePolicy,
-    allowedCapabilities: normalizeStringArray(value.allowed_capabilities),
-    denyModelPatterns: normalizeStringArray(value.deny_model_patterns),
-    allowModelPatterns: normalizeStringArray(value.allow_model_patterns),
-    preferredModelPatterns: normalizeStringArray(value.preferred_model_patterns),
-  };
+
+  return [...capabilitySet].sort((left, right) => left.localeCompare(right));
 }
 
 export function capabilityFlags(sourceDoc) {
+  const runtimePlane = String(sourceDoc?.runtime?.runtime_plane || '').trim().toLowerCase();
   const models = Array.isArray(sourceDoc?.models) ? sourceDoc.models : [];
   const defaults = normalizeStringArray(sourceDoc?.defaults?.capabilities).map((entry) => entry.toLowerCase());
   const declaredCapabilities = collectProviderCapabilities(sourceDoc);
@@ -183,8 +122,34 @@ export function capabilityFlags(sourceDoc) {
     if (capability === 'text.decide') decide = true;
   }
 
-  const workflows = Array.isArray(sourceDoc.voice_workflow_models) ? sourceDoc.voice_workflow_models : [];
-  const bindings = Array.isArray(sourceDoc.model_workflow_bindings) ? sourceDoc.model_workflow_bindings : [];
+  if (runtimePlane === 'local') {
+    let voiceReferenceAudio = false;
+    let voiceTextDescription = false;
+    for (const model of models) {
+      const caps = normalizeStringArray(model?.capabilities).map((value) => value.toLowerCase());
+      if (!caps.includes('voice.create')) continue;
+      const features = normalizeStringArray(model?.features).map((value) => value.toLowerCase());
+      if (features.includes('input.audio')) voiceReferenceAudio = true;
+      if (features.includes('input.text')) voiceTextDescription = true;
+    }
+    return {
+      text,
+      embed,
+      image,
+      video,
+      tts,
+      stt,
+      music,
+      soundEffect,
+      realtime,
+      decide,
+      voiceReferenceAudio,
+      voiceTextDescription,
+    };
+  }
+
+  const workflows = Array.isArray(sourceDoc?.voice_workflow_models) ? sourceDoc.voice_workflow_models : [];
+  const bindings = Array.isArray(sourceDoc?.model_workflow_bindings) ? sourceDoc.model_workflow_bindings : [];
   const workflowById = new Map(workflows.map((workflow) => [workflow.workflow_model_id, workflow]));
   const admittedModels = new Set(models.filter((model) => {
     const declared = normalizeStringArray(model.capabilities).map((value) => value.toLowerCase());
@@ -195,42 +160,26 @@ export function capabilityFlags(sourceDoc) {
     if (!admittedModels.has(binding.model_id)) continue;
     for (const ref of normalizeStringArray(binding.workflow_model_refs)) {
       const workflow = workflowById.get(ref);
-      if (!workflow || !normalizeStringArray(binding.workflow_types).includes(workflow.workflow_type)) throw new Error(`provider ${sourceDoc.provider} has an invalid voice workflow binding`);
+      if (!workflow || !normalizeStringArray(binding.workflow_types).includes(workflow.workflow_type)) {
+        throw new Error(`provider ${sourceDoc.provider} has an invalid voice workflow binding`);
+      }
       boundTypes.add(workflow.workflow_type);
     }
   }
-  return { text, embed, image, video, tts, stt, music, soundEffect, realtime, decide,
-    voiceReferenceAudio: boundTypes.has('reference_audio'), voiceTextDescription: boundTypes.has('text_description') };
-}
-
-function collectProviderCapabilities(sourceDoc) {
-  const runtime = sourceDoc?.runtime && typeof sourceDoc.runtime === 'object' ? sourceDoc.runtime : {};
-  const inventoryMode = normalizeInventoryMode(runtime?.inventory_mode);
-  const dynamicInventory = inventoryMode === 'dynamic_endpoint'
-    ? normalizeDynamicInventory(runtime?.dynamic_inventory, sourceDoc?.provider || '<unknown>')
-    : null;
-  const defaults = normalizeStringArray(sourceDoc?.defaults?.capabilities);
-  const models = Array.isArray(sourceDoc?.models) ? sourceDoc.models : [];
-  const capabilitySet = new Set();
-  for (const capability of normalizeStringArray(dynamicInventory?.allowedCapabilities)) {
-    const normalized = capability.toLowerCase();
-    if (!canonicalModelCapabilities.has(normalized)) {
-      throw new Error(`provider ${sourceDoc?.provider || '<unknown>'} uses non-canonical capability token: ${capability}`);
-    }
-    capabilitySet.add(normalized);
-  }
-  for (const model of models) {
-    const capabilities = normalizeStringArray(model?.capabilities);
-    const effectiveCaps = capabilities.length > 0 ? capabilities : defaults;
-    for (const capability of effectiveCaps) {
-      const normalized = capability.toLowerCase();
-      if (!canonicalModelCapabilities.has(normalized)) {
-        throw new Error(`provider ${sourceDoc?.provider || '<unknown>'} uses non-canonical capability token: ${capability}`);
-      }
-      capabilitySet.add(normalized);
-    }
-  }
-  return providerCapabilityDeclaration(runtime, capabilitySet, canonicalModelCapabilities, sourceDoc?.provider || '<unknown>');
+  return {
+    text,
+    embed,
+    image,
+    video,
+    tts,
+    stt,
+    music,
+    soundEffect,
+    realtime,
+    decide,
+    voiceReferenceAudio: boundTypes.has('reference_audio'),
+    voiceTextDescription: boundTypes.has('text_description'),
+  };
 }
 
 async function loadTokenProbeProviders(recordsByID) {
@@ -260,43 +209,19 @@ async function loadTokenProbeProviders(recordsByID) {
   return [...seen].sort(compareProviderID);
 }
 
-function readSelectionProfileDefaultTextModel(sourceDoc) {
-  const profiles = Array.isArray(sourceDoc?.selection_profiles) ? sourceDoc.selection_profiles : [];
-  for (const profile of profiles) {
-    const profileID = String(profile?.profile_id || '').trim().toLowerCase();
-    if (profileID !== 'text.general') {
-      continue;
-    }
-    return String(profile?.model_id || '').trim();
-  }
-  return '';
-}
-
 function readRuntimeMetadata(sourceDoc, providerID) {
   const runtime = sourceDoc?.runtime && typeof sourceDoc.runtime === 'object' ? sourceDoc.runtime : {};
+  assertNoRetiredFields(runtime, RETIRED_RUNTIME_FIELDS, `${providerID} runtime`);
   const runtimePlane = String(runtime?.runtime_plane || '').trim();
   const managedConnectorSupported = Boolean(runtime?.managed_connector_supported);
   const inlineSupported = Boolean(runtime?.inline_supported);
   const defaultEndpoint = String(runtime?.default_endpoint || '').trim();
-  const inventoryMode = normalizeInventoryMode(runtime?.inventory_mode);
-  const dynamicInventory = inventoryMode === 'dynamic_endpoint'
-    ? normalizeDynamicInventory(runtime?.dynamic_inventory, providerID)
-    : null;
-  const sourceDefaultTextModel = String(sourceDoc?.defaults?.default_text_model || '').trim();
-  const selectionProfileDefaultTextModel = readSelectionProfileDefaultTextModel(sourceDoc);
-  if (
-    inventoryMode === 'static_source'
-    &&
-    selectionProfileDefaultTextModel
-    && sourceDefaultTextModel
-    && selectionProfileDefaultTextModel.toLowerCase() !== sourceDefaultTextModel.toLowerCase()
-  ) {
-    throw new Error(`provider ${providerID} defaults.default_text_model must match selection_profiles[text.general]`);
-  }
-  const defaultTextModel = inventoryMode === 'static_source'
-    ? (selectionProfileDefaultTextModel || sourceDefaultTextModel)
-    : '';
+  const defaultTextModel = String(sourceDoc?.defaults?.default_text_model || '').trim();
   const requiresExplicitEndpoint = Boolean(runtime?.requires_explicit_endpoint);
+  const discoveryCacheTTLSeconds = Number.isSafeInteger(Number(runtime?.discovery?.cache_ttl_sec))
+    && Number(runtime?.discovery?.cache_ttl_sec) > 0
+    ? Number(runtime.discovery.cache_ttl_sec)
+    : 0;
 
   if (runtimePlane !== 'local' && runtimePlane !== 'remote') {
     throw new Error(`provider ${providerID} runtime.runtime_plane must be local or remote`);
@@ -325,8 +250,7 @@ function readRuntimeMetadata(sourceDoc, providerID) {
     defaultEndpoint,
     defaultTextModel,
     requiresExplicitEndpoint,
-    inventoryMode,
-    dynamicInventory,
+    discoveryCacheTTLSeconds,
   };
 }
 
@@ -336,13 +260,6 @@ function compareProviderID(a, b) {
 
 function boolLiteral(value) {
   return value ? 'true' : 'false';
-}
-
-function goStringSlice(values) {
-  if (!Array.isArray(values) || values.length === 0) {
-    return 'nil';
-  }
-  return `[]string{${values.map((value) => goString(value)).join(', ')}}`;
 }
 
 function goString(value) {
@@ -359,15 +276,7 @@ function renderProviderRecord(record) {
     `\t\tDefaultEndpoint: ${goString(record.defaultEndpoint)},\n` +
     `\t\tDefaultTextModel: ${goString(record.defaultTextModel)},\n` +
     `\t\tRequiresExplicitEndpoint: ${boolLiteral(record.requiresExplicitEndpoint)},\n` +
-    `\t\tInventoryMode: ${goString(record.inventoryMode)},\n` +
-    `\t\tDynamicDiscoveryTransport: ${goString(record.dynamicInventory?.discoveryTransport || '')},\n` +
-    `\t\tDynamicCacheTTLSeconds: ${String(record.dynamicInventory?.cacheTTLSeconds || 0)},\n` +
-    `\t\tDynamicSelectionMode: ${goString(record.dynamicInventory?.selectionMode || '')},\n` +
-    `\t\tDynamicFailurePolicy: ${goString(record.dynamicInventory?.failurePolicy || '')},\n` +
-    `\t\tDynamicAllowedCapabilities: ${goStringSlice(record.dynamicInventory?.allowedCapabilities)},\n` +
-    `\t\tDynamicDenyModelPatterns: ${goStringSlice(record.dynamicInventory?.denyModelPatterns)},\n` +
-    `\t\tDynamicAllowModelPatterns: ${goStringSlice(record.dynamicInventory?.allowModelPatterns)},\n` +
-    `\t\tDynamicPreferredModelPatterns: ${goStringSlice(record.dynamicInventory?.preferredModelPatterns)},\n` +
+    `\t\tDiscoveryCacheTTLSeconds: ${String(record.discoveryCacheTTLSeconds || 0)},\n` +
     `\t\tSupportsText: ${boolLiteral(record.supports.text)},\n` +
     `\t\tSupportsEmbed: ${boolLiteral(record.supports.embed)},\n` +
     `\t\tSupportsImage: ${boolLiteral(record.supports.image)},\n` +
@@ -384,6 +293,7 @@ function renderProviderRecord(record) {
 }
 
 async function loadSourceProviders() {
+  assertNoRetiredCatalogSourceLayout(sourceDir);
   const sourceDocs = listProviderSourceDocs(sourceDir);
 
   const out = [];
@@ -403,8 +313,7 @@ async function loadSourceProviders() {
       defaultEndpoint: runtimeMetadata.defaultEndpoint,
       defaultTextModel: runtimeMetadata.defaultTextModel,
       requiresExplicitEndpoint: runtimeMetadata.requiresExplicitEndpoint,
-      inventoryMode: runtimeMetadata.inventoryMode,
-      dynamicInventory: runtimeMetadata.dynamicInventory,
+      discoveryCacheTTLSeconds: runtimeMetadata.discoveryCacheTTLSeconds,
       supports: capabilityFlags(doc),
       capabilities: collectProviderCapabilities(doc),
     });
@@ -433,7 +342,6 @@ function providerCatalogTableDoc(records) {
       default_endpoint: record.defaultEndpoint || null,
       default_text_model: record.defaultTextModel || null,
       requires_explicit_endpoint: Boolean(record.requiresExplicitEndpoint),
-      inventory_mode: record.inventoryMode,
       source_rule: 'K-MCAT-027',
     }));
   return {
@@ -457,7 +365,6 @@ function providerCapabilitiesTableDoc(records) {
       managed_connector_supported: Boolean(record.managedConnectorSupported),
       inline_supported: Boolean(record.inlineSupported),
       endpoint_requirement: endpointRequirementFor(record),
-      inventory_mode: record.inventoryMode,
       capabilities: Array.isArray(record.capabilities) ? record.capabilities : [],
       sources: record.runtimePlane === 'local'
         ? ['K-MCAT-027', 'K-LOCAL-001', 'K-LOCAL-002']
@@ -481,7 +388,6 @@ function renderGoFile(records, tokenProbeProviders) {
     .join('\n');
 
   const sourceProviders = records
-    .filter((record) => !record.supplemental)
     .map((record) => record.id)
     .sort(compareProviderID);
 
@@ -497,34 +403,24 @@ function renderGoFile(records, tokenProbeProviders) {
   const allProvidersLiteral = allProviders.map((id) => `\t${goString(id)},`).join('\n');
   const tokenProbeProvidersLiteral = tokenProbeProviders.map((id) => `\t${goString(id)},`).join('\n');
 
-  return `// Code generated by scripts/generate-runtime-provider-registry.mjs. DO NOT EDIT.\n\npackage providerregistry\n\n// ProviderRecord captures runtime routing and capability metadata for one provider.\ntype ProviderRecord struct {\n\tID string\n\tRuntimePlane string\n\tManagedConnectorSupported bool\n\tInlineSupported bool\n\tDefaultEndpoint string\n\tDefaultTextModel string\n\tRequiresExplicitEndpoint bool\n\tInventoryMode string\n\tDynamicDiscoveryTransport string\n\tDynamicCacheTTLSeconds int\n\tDynamicSelectionMode string\n\tDynamicFailurePolicy string\n\tDynamicAllowedCapabilities []string\n\tDynamicDenyModelPatterns []string\n\tDynamicAllowModelPatterns []string\n\tDynamicPreferredModelPatterns []string\n\tSupportsText bool\n\tSupportsEmbed bool\n\tSupportsImage bool\n\tSupportsVideo bool\n\tSupportsTTS bool\n\tSupportsSTT bool\n\tSupportsSoundEffect bool\n\tSupportsMusic bool\n\tSupportsRealtime bool\n\tSupportsDecide bool\n\tSupportsVoiceReferenceAudio bool\n\tSupportsVoiceTextDescription bool\n}\n\nvar AllProviders = []string{\n${allProvidersLiteral}\n}\n\nvar SourceProviders = []string{\n${sourceProvidersLiteral}\n}\n\nvar RemoteProviders = []string{\n${remoteProvidersLiteral}\n}\n\nvar TokenProbeProviders = []string{\n${tokenProbeProvidersLiteral}\n}\n\nvar Records = map[string]ProviderRecord{\n${providerRecords}\n}\n`;
+  return `// Code generated by scripts/generate-runtime-provider-registry.mjs. DO NOT EDIT.\n\npackage providerregistry\n\n// ProviderRecord captures runtime routing and capability metadata for one provider.\ntype ProviderRecord struct {\n\tID string\n\tRuntimePlane string\n\tManagedConnectorSupported bool\n\tInlineSupported bool\n\tDefaultEndpoint string\n\tDefaultTextModel string\n\tRequiresExplicitEndpoint bool\n\tDiscoveryCacheTTLSeconds int\n\tSupportsText bool\n\tSupportsEmbed bool\n\tSupportsImage bool\n\tSupportsVideo bool\n\tSupportsTTS bool\n\tSupportsSTT bool\n\tSupportsSoundEffect bool\n\tSupportsMusic bool\n\tSupportsRealtime bool\n\tSupportsDecide bool\n\tSupportsVoiceReferenceAudio bool\n\tSupportsVoiceTextDescription bool\n}\n\nvar AllProviders = []string{\n${allProvidersLiteral}\n}\n\nvar SourceProviders = []string{\n${sourceProvidersLiteral}\n}\n\nvar RemoteProviders = []string{\n${remoteProvidersLiteral}\n}\n\nvar TokenProbeProviders = []string{\n${tokenProbeProvidersLiteral}\n}\n\nvar Records = map[string]ProviderRecord{\n${providerRecords}\n}\n`;
 }
 
 export function composeProviderRecords(sourceProviders) {
   const recordsByID = new Map();
   for (const record of sourceProviders) {
+    if (recordsByID.has(record.id)) {
+      throw new Error(`duplicate source provider record: ${record.id}`);
+    }
     recordsByID.set(record.id, record);
   }
-
-  for (const supplemental of supplementalProviders) {
-    const existing = recordsByID.get(supplemental.id);
-    if (existing) {
-      throw new Error(`supplemental provider ${supplemental.id} must not override a reviewed source provider`);
-    }
-    recordsByID.set(supplemental.id, {
-      ...supplemental,
-      capabilities: [],
-      supplemental: true,
-    });
-  }
-
   const records = [...recordsByID.values()]
     .sort((a, b) => compareProviderID(a.id, b.id));
   return { records, recordsByID };
 }
 
 async function main() {
-  const {records, recordsByID} = composeProviderRecords(await loadSourceProviders());
+  const { records, recordsByID } = composeProviderRecords(await loadSourceProviders());
   const tokenProbeProviders = await loadTokenProbeProviders(recordsByID);
   const rendered = renderGoFile(records, tokenProbeProviders);
   await fs.mkdir(path.dirname(generatedPath), { recursive: true });
@@ -551,7 +447,9 @@ async function main() {
   process.stdout.write(`generated provider registry: ${path.relative(repoRoot, generatedPath)} (${records.length} providers)\n`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch((error) => {
-  process.stderr.write(`generate-runtime-provider-registry failed: ${String(error)}\n`);
-  process.exit(1);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    process.stderr.write(`generate-runtime-provider-registry failed: ${String(error)}\n`);
+    process.exit(1);
+  });
+}

@@ -27,18 +27,40 @@ func TestSVGAuthorSelectionUsesCurrentCatalogAndFrozenTaskSnapshot(t *testing.T)
 	if chosen == nil {
 		t.Fatal("reviewed model absent")
 	}
-	selection := &runtimev1.ConnectorSVGAuthor{ProviderModelId: chosen.ProviderModelId, RemoteModelCatalogId: chosen.RemoteModelCatalogId}
-	for _, invalid := range []*runtimev1.ConnectorSVGAuthor{{ProviderModelId: "gpt-6.1-sol", RemoteModelCatalogId: "stale"}, {ProviderModelId: "unknown", RemoteModelCatalogId: chosen.RemoteModelCatalogId}} {
+	selection := &runtimev1.ConnectorSVGAuthor{
+		ProviderModelId: chosen.ProviderModelId,
+		WireDialect:     chosen.GetDefaultWireDialectByCapability()["text.generate"],
+	}
+	for _, invalid := range []*runtimev1.ConnectorSVGAuthor{
+		{ProviderModelId: "gpt-6.1-sol", WireDialect: "anthropic.messages"},
+		{ProviderModelId: "", WireDialect: selection.WireDialect},
+		{ProviderModelId: "https://evil.example/model", WireDialect: selection.WireDialect},
+	} {
 		if _, err = s.UpdateConnector(ctx, &runtimev1.UpdateConnectorRequest{ConnectorId: id, SvgAuthor: &runtimev1.ConnectorSVGAuthorUpdate{Change: &runtimev1.ConnectorSVGAuthorUpdate_Author{Author: invalid}}}); err == nil {
-			t.Fatal("unbound selection accepted")
+			t.Fatalf("invalid selection accepted: %+v", invalid)
 		}
+	}
+	// Day-0 unlisted OpenAI model ID is admitted without static catalog lock and freezes empty wire_dialect.
+	dayZero, err := s.UpdateConnector(ctx, &runtimev1.UpdateConnectorRequest{
+		ConnectorId: id,
+		SvgAuthor: &runtimev1.ConnectorSVGAuthorUpdate{
+			Change: &runtimev1.ConnectorSVGAuthorUpdate_Author{
+				Author: &runtimev1.ConnectorSVGAuthor{ProviderModelId: "gpt-7-day0-preview"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("unlisted SVG author rejected: %v", err)
+	}
+	if dayZero.GetConnector().GetSvgAuthor().GetWireDialect() != "openai.responses" {
+		t.Fatalf("unlisted SVG author wire_dialect = %q, want openai.responses", dayZero.GetConnector().GetSvgAuthor().GetWireDialect())
 	}
 	updated, err := s.UpdateConnector(ctx, &runtimev1.UpdateConnectorRequest{ConnectorId: id, SvgAuthor: &runtimev1.ConnectorSVGAuthorUpdate{Change: &runtimev1.ConnectorSVGAuthorUpdate_Author{Author: selection}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !proto.Equal(updated.Connector.SvgAuthor, selection) {
-		t.Fatal("selection not projected")
+		t.Fatalf("selection not projected: got=%+v want=%+v", updated.Connector.SvgAuthor, selection)
 	}
 	captured, ref, err := s.store.CaptureCredentialCustody(id, "svg-original-job")
 	if err != nil {

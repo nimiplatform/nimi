@@ -1,0 +1,62 @@
+schema_version: 4
+provider: soundverse
+catalog_version: 2026-11-07-soundverse-current-music
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: https://apiv2.soundverse.ai
+  requires_explicit_endpoint: false
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: none
+    path: ""
+    cache_ttl_sec: 0
+  dialects:
+    music.generate:
+      default: soundverse.music
+      selectable:
+        - soundverse.music
+models:
+  - model_id: v6
+    provider: soundverse
+    model_type: music
+    updated_at: 2026-11-07
+    capabilities:
+      - music.generate
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: One current-version song or instrumental mix. Runtime enforces a fixed600-second decoded-output ceiling; the provider controls actual track length. Account Library retention and native default license remain provider-owned.
+    source_ref:
+      url: https://help.soundverse.ai/api_documentation
+      retrieved_at: 2026-11-07
+      note: New apiv2 domain and self-serve keys are separate from legacy api domain credentials.
+  - model_id: v7
+    provider: soundverse
+    model_type: music
+    updated_at: 2026-11-07
+    capabilities:
+      - music.generate
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-07
+      notes: One current-version song or instrumental mix. Runtime enforces a fixed600-second decoded-output ceiling; the provider controls actual track length. Account Library retention and native default license remain provider-owned.
+    source_ref:
+      url: https://help.soundverse.ai/api_documentation
+      retrieved_at: 2026-11-07
+      note: New apiv2 domain and self-serve keys are separate from legacy api domain credentials.
+voices: []

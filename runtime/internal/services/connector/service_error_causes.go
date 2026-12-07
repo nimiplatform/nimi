@@ -15,48 +15,6 @@ func catalogModelNotFoundError(cause error) error {
 	)
 }
 
-func catalogMutationDisabledError(cause error) error {
-	return grpcerr.WrapWithReasonCode(
-		codes.FailedPrecondition,
-		runtimev1.ReasonCode_AI_MODULE_CONFIG_INVALID,
-		cause,
-		grpcerr.ReasonOptions{
-			ActionHint: "configure_runtime_model_catalog_custom_dir",
-			Message:    "model catalog mutations are disabled",
-		},
-	)
-}
-
-func catalogProviderUnsupportedError(cause error) error {
-	return grpcerr.WrapWithReasonCode(
-		codes.InvalidArgument,
-		runtimev1.ReasonCode_AI_INPUT_INVALID,
-		cause,
-		grpcerr.ReasonOptions{Message: "model catalog provider is unsupported"},
-	)
-}
-
-func catalogInputInvalidError(cause error) error {
-	return grpcerr.WrapWithReasonCode(
-		codes.InvalidArgument,
-		runtimev1.ReasonCode_AI_MODULE_CONFIG_INVALID,
-		cause,
-		grpcerr.ReasonOptions{
-			ActionHint: "fix_provider_catalog_yaml",
-			Message:    "model catalog input is invalid",
-		},
-	)
-}
-
-func remoteModelCatalogStaleError(cause error) error {
-	return grpcerr.WrapWithReasonCode(
-		codes.FailedPrecondition,
-		runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE,
-		cause,
-		grpcerr.ReasonOptions{Message: "remote model catalog binding is stale"},
-	)
-}
-
 func connectorLimitExceededError(cause error) error {
 	return grpcerr.WrapWithReasonCode(
 		codes.ResourceExhausted,

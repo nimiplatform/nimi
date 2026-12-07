@@ -190,8 +190,8 @@ func (s *Service) GetConnector(ctx context.Context, req *runtimev1.GetConnectorR
 	if !found || !connectorVisibleToCaller(rec, ownerID, hasOwner) {
 		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
 	}
-	if IsRetiredLocalConnectorKind(rec.Kind) {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONNECTOR_RETIRED)
+	if !isValidConnectorKind(rec.Kind) {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
 	}
 
 	return &runtimev1.GetConnectorResponse{
@@ -213,8 +213,8 @@ func (s *Service) ListConnectors(ctx context.Context, req *runtimev1.ListConnect
 	kindFilter := req.GetKindFilter()
 	statusFilter := req.GetStatusFilter()
 	providerFilter := strings.TrimSpace(req.GetProviderFilter())
-	if IsRetiredLocalConnectorKind(kindFilter) {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONNECTOR_RETIRED)
+	if kindFilter != runtimev1.ConnectorKind_CONNECTOR_KIND_UNSPECIFIED && !isValidConnectorKind(kindFilter) {
+		return nil, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
 	}
 
 	filterDigest := pagination.FilterDigest(ownerID, kindFilter.String(), statusFilter.String(), providerFilter)
@@ -225,7 +225,7 @@ func (s *Service) ListConnectors(ctx context.Context, req *runtimev1.ListConnect
 
 	filtered := make([]ConnectorRecord, 0, len(records))
 	for _, r := range records {
-		if IsRetiredLocalConnectorKind(r.Kind) {
+		if !isValidConnectorKind(r.Kind) {
 			continue
 		}
 		if connectorViolatesOAuthManagedUserBoundary(r) {
@@ -310,8 +310,8 @@ func (s *Service) UpdateConnector(ctx context.Context, req *runtimev1.UpdateConn
 	if connectorViolatesOAuthManagedUserBoundary(rec) {
 		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
 	}
-	if IsRetiredLocalConnectorKind(rec.Kind) {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONNECTOR_RETIRED)
+	if !isValidConnectorKind(rec.Kind) {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
 	}
 	if rec.OwnerType == runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_SYSTEM &&
 		rec.Kind == runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED &&
@@ -655,8 +655,8 @@ func (s *Service) DeleteConnector(ctx context.Context, req *runtimev1.DeleteConn
 	if connectorViolatesOAuthManagedUserBoundary(rec) {
 		return nil, grpcerr.WithReasonCode(codes.NotFound, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
 	}
-	if IsRetiredLocalConnectorKind(rec.Kind) {
-		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_LOCAL_CONNECTOR_RETIRED)
+	if !isValidConnectorKind(rec.Kind) {
+		return nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
 	}
 
 	if rec.OwnerType == runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_SYSTEM && rec.OwnerID == "system" {

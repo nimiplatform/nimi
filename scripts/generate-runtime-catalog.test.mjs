@@ -14,19 +14,35 @@ const duplicateVideoFixture = path.join(
   'runtime-catalog-duplicate-video-mode.source.yaml',
 );
 
-test('provider capabilities cannot create models or hide model capability declarations', () => {
-  const source = YAML.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'runtime', 'catalog', 'source', 'providers', 'together.source.yaml'), 'utf8'));
-  const generated = generateProviderCatalog(source);
-  assert.equal(generated.models.length, source.models.length);
+const cloudSourceDir = path.join(import.meta.dirname, '..', 'runtime', 'catalog', 'source', 'cloud');
+const localSourceDir = path.join(import.meta.dirname, '..', 'runtime', 'catalog', 'source', 'local');
+
+test('open Cloud providers permit empty static model lists and reject retired fields', () => {
+  for (const provider of ['openai_compatible', 'nimillm']) {
+    const source = YAML.parse(fs.readFileSync(path.join(cloudSourceDir, `${provider}.yaml`), 'utf8'));
+    const generated = generateProviderCatalog(source);
+    assert.equal(generated.schema_version, 4);
+    assert.equal(generated.provider, provider);
+    assert.deepEqual(generated.models, []);
+    assert.ok(generated.runtime.dialects['text.generate']);
+  }
+
+  const together = YAML.parse(fs.readFileSync(path.join(cloudSourceDir, 'together.yaml'), 'utf8'));
+  const generated = generateProviderCatalog(together);
+  assert.equal(generated.models.length, together.models.length);
   assert.ok(!generated.models.some((model) => model.capabilities.includes('text.embed')));
-  source.runtime.capabilities = ['text.embed'];
-  assert.throws(() => generateProviderCatalog(source), /omits model capability text.generate/u);
-  source.runtime.capabilities = [];
-  assert.throws(() => generateProviderCatalog(source), /unique canonical capability tokens/u);
+
+  const withRetired = structuredClone(together);
+  withRetired.runtime.inventory_mode = 'static_source';
+  assert.throws(() => generateProviderCatalog(withRetired), /retired schema field: inventory_mode/u);
+
+  const withLegacyCap = structuredClone(together);
+  withLegacyCap.runtime.capabilities = ['text.generate'];
+  assert.throws(() => generateProviderCatalog(withLegacyCap), /retired schema field: capabilities/u);
 });
 
 test('mixed Gemini voice discovery keeps presets separate from stored user voices', () => {
-  const source = YAML.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'runtime', 'catalog', 'source', 'providers', 'gemini.source.yaml'), 'utf8'));
+  const source = YAML.parse(fs.readFileSync(path.join(cloudSourceDir, 'gemini.yaml'), 'utf8'));
   const generated = generateProviderCatalog(source);
   const model = generated.models.find((entry) => entry.model_id === 'gemini-3.8-flash-tts');
   assert.equal(model.voice_discovery_mode, 'mixed');
@@ -39,7 +55,7 @@ test('mixed Gemini voice discovery keeps presets separate from stored user voice
 });
 
 test('image offers preserve unknown memory without weakening acquisition integrity', () => {
-  const source = readYamlResource(path.join(import.meta.dirname, '..', 'runtime', 'catalog', 'source', 'providers', 'local'), { merge: true });
+  const source = readYamlResource(localSourceDir, { merge: true });
   const image = source.models.find((row) => row.model_id === 'flux.1-schnell-local');
   const generated = generateProviderCatalog(source).models.find((row) => row.model_id === image.model_id);
   assert.deepEqual(generated.variants[0].host_requirement, { accelerator: 'cuda' });
@@ -52,7 +68,7 @@ test('real catalog generator rejects duplicate canonical video modes from source
   const source = YAML.parse(fs.readFileSync(duplicateVideoFixture, 'utf8'));
   assert.throws(
     () => generateProviderCatalog(source),
-    /video_generation\.modes contains duplicate normalized mode: t2v/u,
+    /profile\.video_modes contains duplicate normalized mode: t2v/u,
   );
 });
 
@@ -100,70 +116,48 @@ test('provider source YAML merge is opt-in only for the local provider', (t) => 
   assert.equal(Object.hasOwn(docs.get('remote-fixture').items[0], '<<'), true);
 });
 
-test('local speech recipes and empty executable custody are propagated', () => {
-  const source = readYamlResource(path.join(
-    import.meta.dirname,
-    '..',
-    'runtime',
-    'catalog',
-    'source',
-    'providers',
-    'local',
-  ), { merge: true });
-  const expectedSpeechIDs = source.loadout_recipes
-    .filter((recipe) => ['audio.synthesize', 'audio.transcribe'].includes(recipe.capability_contract))
-    .map((recipe) => recipe.recipe_id)
-    .sort();
+test('local offers carry pure slot_recommendations with content IDs and zero loadout_recipes', () => {
+  const source = readYamlResource(localSourceDir, { merge: true });
   const generated = generateProviderCatalog(source);
-  const speech = generated.loadout_recipes.filter((recipe) => (
-    recipe.capability_contract === 'audio.synthesize' || recipe.capability_contract === 'audio.transcribe'
-  ));
-  // Verify every declared recipe survives projection, including additions,
-  // without treating a historical catalog size as a product constraint.
-  assert.deepEqual(speech.map((recipe) => recipe.recipe_id).sort(), expectedSpeechIDs);
-  const byID = new Map(speech.map((recipe) => [recipe.recipe_id, recipe]));
-  for (const recipeID of ['voxcpm2', 'qwen3-tts-customvoice', 'qwen3-tts-base', 'qwen3-tts-voicedesign', 'qwen3-asr', 'qwen3-asr-transformers']) {
-    assert.deepEqual(byID.get(recipeID).custody, []);
-  }
-  for (const recipe of speech.filter((item) => item.driver_dialect.startsWith('audio.cpp/'))) {
-    assert.deepEqual(recipe.custody ?? [], []);
-  }
-  assert.deepEqual(byID.get('voxcpm2').slot_metadata[0].recommended_variant_ids, [
+  assert.equal(Object.hasOwn(generated, 'loadout_recipes'), false);
+  assert.ok(Array.isArray(generated.slot_recommendations));
+  assert.ok(generated.slot_recommendations.length >= 130);
+
+  const voxcpm = generated.slot_recommendations.find((rec) => rec.recipe_id === 'voxcpm2');
+  assert.ok(voxcpm);
+  assert.equal(voxcpm.capability_contract, 'audio.synthesize');
+  assert.deepEqual(voxcpm.slots[0].recommended_variant_ids, [
     'local.tts.voxcpm2.standard.cuda',
     'local.tts.voxcpm2.standard.cpu',
     'local.tts.voxcpm2.mlx.metal',
   ]);
-  assert.deepEqual(byID.get('voxcpm2').slot_metadata[0].model_contract, {
-    format: 'safetensors',
-    architecture: 'voxcpm2',
-    artifact_role: 'tts_model',
-    required_files: [
-      'config.json',
-      'tokenizer.json',
-      'tokenizer_config.json',
-    ],
-    backend_contracts: {
-      standard: {
-        tensor_contract: 'voxcpm2-main-v1',
-        audio_vae_files: ['audiovae.safetensors', 'audiovae.pth'],
-      },
-      mlx: {
-        tensor_contract: 'voxcpm2-mlx-bundle-v1',
-        forbidden_files: ['audiovae.safetensors', 'audiovae.pth', 'tokenization_voxcpm2.py'],
-      },
-    },
-  });
-  assert.equal(Object.hasOwn(generated.loadout_recipes.find((recipe) => recipe.recipe_id === 'llama.text-embed.gguf.v1'), 'custody'), false);
+  assert.equal(voxcpm.slots[0].recommended_content_ids.length, 2);
+  assert.equal(Object.hasOwn(voxcpm.slots[0], 'model_contract'), false);
+  assert.equal(Object.hasOwn(voxcpm, 'driver_id'), false);
+  assert.equal(Object.hasOwn(voxcpm, 'custody'), false);
+
+  const withRetiredRecipe = structuredClone(source);
+  withRetiredRecipe.loadout_recipes = [];
+  assert.throws(() => generateProviderCatalog(withRetiredRecipe), /retired schema field: loadout_recipes/u);
 });
 
 function staticTextProviderWithSource(source, provider = 'source-test') {
   return {
-    schema_version: 3,
+    schema_version: 4,
     provider,
     catalog_version: 'source-test-v1',
     runtime: {
-      inventory_mode: 'static_source',
       runtime_plane: 'remote',
+      managed_connector_supported: true,
+      inline_supported: true,
+      default_endpoint: 'https://provider.example/v1',
+      requires_explicit_endpoint: false,
+      dialects: {
+        'text.generate': {
+          default: 'openai.chat_completions',
+          selectable: ['openai.chat_completions'],
+        },
+      },
     },
     defaults: {
       model_type: 'chat',
@@ -177,12 +171,12 @@ function staticTextProviderWithSource(source, provider = 'source-test') {
         notes: 'Test pricing.',
       },
     },
-    sources: [source],
+    sources: source ? [source] : undefined,
     models: [{
       model_id: 'private-model-route',
       capabilities: ['text.generate'],
       updated_at: '2026-08-09',
-      source_ids: [source.source_id],
+      ...(source ? { source_ids: [source.source_id] } : {}),
     }],
   };
 }
@@ -206,12 +200,15 @@ test('Realtime context capacity uses only an explicit reviewed row, never the te
   doc.models[0].context_window_tokens = 96000;
   assert.equal(generateProviderCatalog(doc).models[0].context_window_tokens, 96000);
 });
-test('catalog generation rejects missing source references instead of crediting the first source', () => {
-  for (const sourceIDs of [undefined, [], [' ']]) {
-    const doc = staticTextProviderWithSource(explicitSourceFixture);
-    doc.models[0].source_ids = sourceIDs;
-    assert.throws(() => generateProviderCatalog(doc), /source-test model private-model-route requires explicit source_ids/u);
-  }
+
+test('optional pricing and source_ref may be omitted without fabricating defaults', () => {
+  const doc = staticTextProviderWithSource(null);
+  delete doc.defaults.pricing;
+  delete doc.defaults.context_window_tokens;
+  const generated = generateProviderCatalog(doc);
+  assert.equal(generated.models[0].pricing, undefined);
+  assert.equal(generated.models[0].source_ref, undefined);
+  assert.equal(generated.models[0].context_window_tokens, undefined);
 });
 
 test('every declared source reference must resolve, including secondary references', () => {
@@ -222,10 +219,8 @@ test('every declared source reference must resolve, including secondary referenc
   }
 });
 
-test('catalog generation rejects missing and duplicate source identities', () => {
+test('catalog generation rejects malformed and duplicate source identities', () => {
   const doc = staticTextProviderWithSource(explicitSourceFixture);
-  doc.sources = [];
-  assert.throws(() => generateProviderCatalog(doc), /sources must include at least one entry/u);
   doc.sources = [{ ...explicitSourceFixture, source_id: '' }];
   assert.throws(() => generateProviderCatalog(doc), /sources entry missing source_id/u);
   doc.sources = [explicitSourceFixture, { ...explicitSourceFixture, url: 'https://wrong.example/model' }];
@@ -247,19 +242,17 @@ test('models and voices can inherit the explicitly referenced voice set source',
   assert.equal(generated.models[0].source_ref.url, explicitSourceFixture.url);
   assert.equal(generated.voices[0].source_ref.url, explicitSourceFixture.url);
 
-  // An independently sourced model cannot silently supply an unsourced voice.
-  doc.models[0].source_ids = ['model_documentation'];
-  delete doc.voice_sets[0].source_ids;
-  assert.throws(() => generateProviderCatalog(doc), /voice example-voice .* requires explicit source_ids/u);
+  // Unknown voice source_id still fails closed.
+  doc.voice_sets[0].source_ids = ['missing_source'];
+  assert.throws(() => generateProviderCatalog(doc), /references unknown source_id: missing_source/u);
 });
 
 test('local companion assets have variant-neutral names and cite their artifact repository', () => {
-  const sourceDir = path.join(import.meta.dirname, '..', 'runtime', 'catalog', 'source', 'providers', 'local');
-  const source = readYamlResource(sourceDir, { merge: true });
+  const source = readYamlResource(localSourceDir, { merge: true });
   const generated = generateProviderCatalog(source);
   const sourcesById = new Map(source.sources.map((entry) => [entry.source_id, entry.url]));
   const companions = ['55-model-asset-offers.yaml', '65-models-upscale.yaml']
-    .flatMap((file) => readYamlResource(path.join(sourceDir, file)).models)
+    .flatMap((file) => readYamlResource(path.join(localSourceDir, file)).models)
     .filter((model) => model.install.artifact_roles.some((role) => ['vae', 'video_vae', 'audio_vae', 'text_encoder', 'mmproj'].includes(role)));
   assert.ok(companions.length > 0);
   for (const companion of companions) {
@@ -273,7 +266,6 @@ test('local companion assets have variant-neutral names and cite their artifact 
     }), `${companion.model_id}: missing citation for ${companion.install.repo}`);
     assert.doesNotMatch(companion.model_id, /(?:^|-)(?:q\d+|bf16|f16|f32|fp16|fp32|cuda|metal|cpu)(?:-|$)/iu);
   }
-  // Source list order carries no attribution meaning.
   assert.deepEqual(generateProviderCatalog({ ...source, sources: [...source.sources].reverse() }), generated);
 });
 
@@ -372,12 +364,9 @@ test('image-conditioned video modes require input.image', () => {
   };
   const doc = staticTextProviderWithSource(source);
   doc.models[0].capabilities = ['video.generate'];
-  doc.models[0].video_generation = {
-    modes: ['i2v_first_frame'],
-    input_roles: { i2v_first_frame: ['prompt', 'first_frame'] },
-    limits: { duration_sec: { min: 1, max: 8 } },
-    options: { supports: ['duration_sec'] },
-    outputs: { video_url: true },
+  doc.models[0].profile = {
+    video_modes: ['i2v_first_frame'],
+    video_duration_secs: [5, 8],
   };
 
   assert.throws(
@@ -500,9 +489,21 @@ test('catalog source kind vocabulary is closed', () => {
   );
 });
 
-test('Spleeter ordinary checkpoints retain tar integrity and symbolic audio fitness',()=>{
- const source=readYamlResource(path.join(import.meta.dirname,'..','runtime','catalog','source','providers','local'),{merge:true});
- const generated=generateProviderCatalog(source);const models=generated.models.filter(x=>x.model_id.startsWith('spleeter-'));
- assert.equal(models.length,2);for(const model of models){assert.equal(model.fitness,undefined);assert.equal(model.install.repo,'deezer/spleeter');assert.equal(model.install.revision,'v1.4.0');assert.equal(model.variants[0].archive.format,'tar.gz');assert.equal(model.variants[0].archive.root,'.');assert.equal(model.variants[0].files.length,4);assert.equal(Object.keys(model.variants[0].hashes).length,4)}
- const bad=structuredClone(source);bad.models.find(x=>x.model_id==='spleeter-2stems-local').variants[0].archive.root='../';assert.throws(()=>generateProviderCatalog(bad),/root/);
+test('Spleeter ordinary checkpoints retain tar integrity and symbolic audio fitness', () => {
+  const source = readYamlResource(localSourceDir, { merge: true });
+  const generated = generateProviderCatalog(source);
+  const models = generated.models.filter((x) => x.model_id.startsWith('spleeter-'));
+  assert.equal(models.length, 2);
+  for (const model of models) {
+    assert.equal(model.fitness, undefined);
+    assert.equal(model.install.repo, 'deezer/spleeter');
+    assert.equal(model.install.revision, 'v1.4.0');
+    assert.equal(model.variants[0].archive.format, 'tar.gz');
+    assert.equal(model.variants[0].archive.root, '.');
+    assert.equal(model.variants[0].files.length, 4);
+    assert.equal(Object.keys(model.variants[0].hashes).length, 4);
+  }
+  const bad = structuredClone(source);
+  bad.models.find((x) => x.model_id === 'spleeter-2stems-local').variants[0].archive.root = '../';
+  assert.throws(() => generateProviderCatalog(bad), /root/);
 });

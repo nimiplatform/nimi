@@ -18,18 +18,12 @@ func cpuHostBytes(ramBytes int64) *runtimev1.LocalDeviceProfile {
 
 func gemmaMainSlotCandidates(t *testing.T, local *LocalProviderCatalog) []string {
 	t.Helper()
-	for _, recipe := range local.LoadoutRecipes() {
-		if recipe.CapabilityContract != gemmaRecipeCap || recipe.RecipeID != "llama.text-generate.gguf.v1" {
-			continue
-		}
-		for _, slot := range recipe.SlotMetadata {
-			if slot.SlotID == "main.gguf" {
-				return slot.RecommendedVariantIDs
-			}
-		}
+	slot, ok := local.RecommendedSlotForRecipe("llama.text-generate.gguf.v1", "main.gguf")
+	if !ok {
+		t.Fatal("llama.text-generate.gguf.v1 main.gguf slot recommendation is missing")
+		return nil
 	}
-	t.Fatal("llama.text-generate.gguf.v1 main.gguf recipe slot is missing")
-	return nil
+	return slot.RecommendedVariantIDs
 }
 
 func TestGemmaCatalogCarriesGGUFContextEvidence(t *testing.T) {

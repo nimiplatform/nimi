@@ -1,10 +1,7 @@
 package connector
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
-	"fmt"
 	"strings"
 
 	"google.golang.org/grpc/codes"
@@ -12,29 +9,16 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
+	"github.com/nimiplatform/nimi/runtime/internal/bedrocktarget"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 )
 
-func mapCatalogProviderSource(source aicatalog.ProviderSource) runtimev1.ModelCatalogProviderSource {
-	switch source {
-	case aicatalog.ProviderSourceOverridden:
-		return runtimev1.ModelCatalogProviderSource_MODEL_CATALOG_PROVIDER_SOURCE_OVERRIDDEN
-	case aicatalog.ProviderSourceCustom:
-		return runtimev1.ModelCatalogProviderSource_MODEL_CATALOG_PROVIDER_SOURCE_CUSTOM
-	default:
-		return runtimev1.ModelCatalogProviderSource_MODEL_CATALOG_PROVIDER_SOURCE_BUILTIN
-	}
+func mapCatalogProviderSource(_ aicatalog.ProviderSource) runtimev1.ModelCatalogProviderSource {
+	return runtimev1.ModelCatalogProviderSource_MODEL_CATALOG_PROVIDER_SOURCE_BUILTIN
 }
 
-func mapCatalogModelSource(source aicatalog.ModelSource) runtimev1.CatalogModelSource {
-	switch source {
-	case aicatalog.ModelSourceCustom:
-		return runtimev1.CatalogModelSource_CATALOG_MODEL_SOURCE_CUSTOM
-	case aicatalog.ModelSourceOverridden:
-		return runtimev1.CatalogModelSource_CATALOG_MODEL_SOURCE_OVERRIDDEN
-	default:
-		return runtimev1.CatalogModelSource_CATALOG_MODEL_SOURCE_BUILTIN
-	}
+func mapCatalogModelSource(_ aicatalog.ModelSource) runtimev1.CatalogModelSource {
+	return runtimev1.CatalogModelSource_CATALOG_MODEL_SOURCE_BUILTIN
 }
 
 func modelCatalogProviderEntryFromRecord(record aicatalog.CatalogProviderRecord) *runtimev1.ModelCatalogProviderEntry {
@@ -50,57 +34,74 @@ func modelCatalogProviderEntryFromRecord(record aicatalog.CatalogProviderRecord)
 		Yaml:                     record.YAML,
 		DefaultTextModel:         record.DefaultTextModel,
 		Capabilities:             append([]string(nil), record.Capabilities...),
-		HasOverlay:               record.HasOverlay,
-		CustomModelCount:         uint32(record.CustomModelCount),
-		OverriddenModelCount:     uint32(record.OverriddenModelCount),
-		OverlayUpdatedAt:         record.OverlayUpdatedAt,
-		EffectiveYaml:            record.EffectiveYAML,
 		DefaultEndpoint:          entry.DefaultEndpoint,
 		RequiresExplicitEndpoint: entry.RequiresExplicitEndpoint,
 		RuntimePlane:             cap.RuntimePlane,
 		ExecutionModule:          cap.ExecutionModule,
 		ManagedSupported:         cap.ManagedSupported,
-		InventoryMode:            entry.InventoryMode,
 	}
 }
 
 func (s *Service) listCatalogConnectorModels(subjectUserID string, provider string, rec ConnectorRecord) ([]*runtimev1.ConnectorModelDescriptor, error) {
 	modelCatalog := s.modelCatalogResolver()
 	if modelCatalog == nil {
-		return nil, grpcerr.WithReasonCodeOptions(codes.Unavailable, runtimev1.ReasonCode_AI_MODULE_CONFIG_INVALID, grpcerr.ReasonOptions{
-			ActionHint: "configure_runtime_model_catalog_custom_dir",
-		})
+		return nil, grpcerr.WithReasonCode(codes.Unavailable, runtimev1.ReasonCode_AI_MODULE_CONFIG_INVALID)
 	}
 
 	provider = strings.TrimSpace(provider)
-	models, _, err := modelCatalog.ListModelsForProviderForSubject(subjectUserID, provider)
+	models, _, err := modelCatalog.ListCatalogModelsForProvider(provider)
 	if err != nil {
 		if errors.Is(err, aicatalog.ErrProviderUnsupported) {
 			return []*runtimev1.ConnectorModelDescriptor{}, nil
 		}
 		return nil, s.internalProviderError("list_connector_models.catalog_models", err)
 	}
-	providerRecord := catalogProviderRecordForSubject(modelCatalog, subjectUserID, provider)
 
+	officialDefaultEndpoint := IsOfficialDefaultEndpoint(rec)
 	descriptors := make([]*runtimev1.ConnectorModelDescriptor, 0, len(models))
 	descriptorByProviderModelID := make(map[string]int, len(models))
 	for _, model := range models {
 		providerModelID := catalogProviderModelID(model.Model)
-		identity := remoteModelCatalogIdentityForConnector(rec, providerRecord, model)
+		caps := catalogConnectorModelCapabilities(modelCatalog, subjectUserID, provider, model.Model.ModelID, model.Model.Capabilities)
+		defaults, selectable := ProviderDialectProjections(provider, caps)
+		applyCatalogModelDialectOverrides(provider, defaults, model.Model.WireDialectOverrides)
+		verification := runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED
+		if officialDefaultEndpoint && len(defaults) > 0 {
+			verification = runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED
+		}
+		var ctxWindow *uint64
+		if verification == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED && model.Model.ContextWindowTokens > 0 {
+			v := model.Model.ContextWindowTokens
+			ctxWindow = &v
+		}
 		candidate := &runtimev1.ConnectorModelDescriptor{
-			ModelLabel:           model.Model.ModelID,
-			Available:            true,
-			Capabilities:         catalogConnectorModelCapabilities(modelCatalog, subjectUserID, provider, model.Model.ModelID, model.Model.Capabilities),
-			RemoteModelCatalogId: identity.remoteModelCatalogID,
-			ProviderModelId:      providerModelID,
-			Provider:             provider,
-			ConnectorSnapshotId:  identity.connectorSnapshotID,
-			EndpointProfileId:    identity.endpointProfileID,
-			InventorySnapshotId:  identity.inventorySnapshotID,
+			ModelLabel:                     model.Model.ModelID,
+			Available:                      true,
+			Capabilities:                   caps,
+			ProviderModelId:                providerModelID,
+			Provider:                       provider,
+			TargetSource:                   runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+			VerificationState:              verification,
+			DefaultWireDialectByCapability: defaults,
+			SelectableDialects:             selectable,
+			ContextWindowTokens:            ctxWindow,
 		}
 		if index, ok := descriptorByProviderModelID[providerModelID]; ok {
 			existing := descriptors[index]
 			existing.Capabilities = mergeConnectorModelCapabilities(existing.GetCapabilities(), candidate.GetCapabilities())
+			mergedDefaults, mergedSelectable := ProviderDialectProjections(provider, existing.GetCapabilities())
+			for capKey, dialectID := range existing.DefaultWireDialectByCapability {
+				if _, ok := mergedDefaults[capKey]; ok && dialectID != "" {
+					mergedDefaults[capKey] = dialectID
+				}
+			}
+			applyCatalogModelDialectOverrides(provider, mergedDefaults, model.Model.WireDialectOverrides)
+			existing.DefaultWireDialectByCapability = mergedDefaults
+			existing.SelectableDialects = mergedSelectable
+			if existing.ContextWindowTokens == nil && candidate.ContextWindowTokens != nil {
+				v := *candidate.ContextWindowTokens
+				existing.ContextWindowTokens = &v
+			}
 			continue
 		}
 		descriptorByProviderModelID[providerModelID] = len(descriptors)
@@ -128,141 +129,227 @@ func mergeConnectorModelCapabilities(left, right []string) []string {
 	return merged
 }
 
-type remoteModelCatalogIdentity struct {
-	remoteModelCatalogID string
-	connectorSnapshotID  string
-	endpointProfileID    string
-	inventorySnapshotID  string
+// CloudTargetResolution holds the validated, frozen Cloud target binding and
+// its orthogonally derived VerificationState and CapabilityProfile.
+type CloudTargetResolution struct {
+	Record                  ConnectorRecord
+	Target                  *runtimev1.CloudModelTarget
+	CapabilityContract      string
+	VerificationState       runtimev1.VerificationState
+	CapabilityProfile       *runtimev1.CapabilityProfile
+	CatalogModel            *aicatalog.CatalogModelRecord
+	EmbeddingDimension      int32
+	Features                []string
+	DialectFeatures         []string
+	DialectFeaturesResolved bool
+	AzureDeployment         string
+	BedrockInvocation       string
 }
 
-type RemoteModelCatalogRef struct {
-	ConnectorID          string
-	RemoteModelCatalogID string
-	ProviderModelID      string
-	Provider             string
-}
-
-type RemoteModelCatalogBinding struct {
-	EmbeddingDimension   int32
-	ConnectorID          string
-	RemoteModelCatalogID string
-	ProviderModelID      string
-	Provider             string
-	EndpointProfileID    string
-	ConnectorSnapshotID  string
-	InventorySnapshotID  string
-	Capabilities         []string
-	Features             []string
-}
-
-// ResolveExactAccountConnectorBinding resolves only the exact account-owned
-// Connector reference committed by AIConfig. It never searches for or
-// substitutes another Connector.
-func ResolveExactAccountConnectorBinding(
+// ResolveAccountCloudTarget implements the unified 4 lightweight validation
+// rules (v2.1 §4.3) for CATALOG, DISCOVERED, and DIRECT Cloud model targets:
+//  1. Connector exists, is remote managed, owned by accountID, active, and has credential.
+//  2. wire_dialect is an implemented L2 dialect admitted for (provider, capabilityContract)
+//     (empty wire_dialect is resolved and frozen to the provider default).
+//  3. model_id is syntactically valid (1..256 printable chars, no URL/file refs)
+//     and target_source is CATALOG, DISCOVERED, or DIRECT.
+//  4. Azure/Bedrock provider binding (preferring target.provider_binding_id,
+//     falling back to Connector.azure_deployments / bedrock_invocations) is valid.
+//
+// It never performs outbound network calls and never rejects unlisted DIRECT or
+// DISCOVERED model IDs with AI_MODEL_NOT_FOUND or AI_REMOTE_MODEL_CATALOG_STALE.
+func ResolveAccountCloudTarget(
 	store *ConnectorStore,
 	modelCatalog *aicatalog.Resolver,
 	accountID string,
-	ref RemoteModelCatalogRef,
-) (ConnectorRecord, *RemoteModelCatalogBinding, error) {
+	capabilityContract string,
+	connectorRef string,
+	target *runtimev1.CloudModelTarget,
+) (CloudTargetResolution, error) {
 	accountID = strings.TrimSpace(accountID)
-	provider := strings.TrimSpace(ref.Provider)
-	connectorID := strings.TrimSpace(ref.ConnectorID)
-	if store == nil || accountID == "" || provider == "" || connectorID == "" {
-		return ConnectorRecord{}, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+	capabilityContract = strings.TrimSpace(capabilityContract)
+	connectorRef = strings.TrimSpace(connectorRef)
+	if store == nil || accountID == "" || connectorRef == "" {
+		return CloudTargetResolution{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
 	}
-	remoteModelCatalogID := strings.TrimSpace(ref.RemoteModelCatalogID)
-	if remoteModelCatalogID == "" {
-		return ConnectorRecord{}, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+	if capabilityContract == "" || target == nil {
+		return CloudTargetResolution{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
-	record, found, err := store.Get(connectorID)
+
+	record, found, err := store.Get(connectorRef)
 	if err != nil {
-		return ConnectorRecord{}, nil, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "connector registry could not be read"})
+		return CloudTargetResolution{}, grpcerr.WrapWithReasonCode(codes.Internal, runtimev1.ReasonCode_AI_PROVIDER_INTERNAL, err, grpcerr.ReasonOptions{Message: "connector registry could not be read"})
 	}
+	return resolveAccountCloudTargetFromRecord(record, found, modelCatalog, accountID, capabilityContract, target)
+}
+
+// ResolveAccountCloudTargetWithRealtimeCredential atomically captures the
+// Connector record and its Realtime credential payload under one store lock
+// and validates the Cloud model target against that exact captured snapshot.
+func ResolveAccountCloudTargetWithRealtimeCredential(
+	store *ConnectorStore,
+	modelCatalog *aicatalog.Resolver,
+	accountID string,
+	capabilityContract string,
+	connectorRef string,
+	target *runtimev1.CloudModelTarget,
+) (CloudTargetResolution, string, error) {
+	accountID = strings.TrimSpace(accountID)
+	capabilityContract = strings.TrimSpace(capabilityContract)
+	connectorRef = strings.TrimSpace(connectorRef)
+	if store == nil || accountID == "" || connectorRef == "" {
+		return CloudTargetResolution{}, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+	}
+	if capabilityContract == "" || target == nil {
+		return CloudTargetResolution{}, "", grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
+
+	record, payload, found, err := store.CaptureRealtimeSnapshot(accountID, strings.TrimSpace(target.GetProvider()), connectorRef)
+	if err != nil {
+		return CloudTargetResolution{}, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+	}
+	resolution, err := resolveAccountCloudTargetFromRecord(record, found, modelCatalog, accountID, capabilityContract, target)
+	if err != nil {
+		return CloudTargetResolution{}, "", err
+	}
+	if IsChatGPTPlanRecord(resolution.Record) || strings.TrimSpace(payload) == "" {
+		return CloudTargetResolution{}, "", grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+	}
+	return resolution, payload, nil
+}
+
+func resolveAccountCloudTargetFromRecord(
+	record ConnectorRecord,
+	found bool,
+	modelCatalog *aicatalog.Resolver,
+	accountID string,
+	capabilityContract string,
+	target *runtimev1.CloudModelTarget,
+) (CloudTargetResolution, error) {
+	// Rule 1: exact account-owned remote managed connector.
+	provider := strings.TrimSpace(record.Provider)
+	reqProvider := strings.TrimSpace(target.GetProvider())
 	if !found || record.Kind != runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED ||
 		record.OwnerType != runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER ||
-		record.OwnerID != accountID || strings.TrimSpace(record.Provider) != provider {
-		return ConnectorRecord{}, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
+		record.OwnerID != accountID ||
+		(reqProvider != "" && reqProvider != provider) {
+		return CloudTargetResolution{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_NOT_FOUND)
 	}
-	binding, err := ResolveRemoteModelCatalogBinding(modelCatalog, accountID, record, ref)
-	if err != nil {
-		return ConnectorRecord{}, nil, err
+	if !storedConnectorProviderAdmitted(record) {
+		return CloudTargetResolution{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
 	}
 	if record.Status != runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE {
-		return ConnectorRecord{}, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
+		return CloudTargetResolution{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_DISABLED)
 	}
 	if !record.HasCredential {
-		return ConnectorRecord{}, nil, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
+		return CloudTargetResolution{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_CONNECTOR_CREDENTIAL_MISSING)
 	}
-	return record, &binding, nil
-}
 
-func ResolveRemoteModelCatalogRef(modelCatalog *aicatalog.Resolver, subjectUserID string, rec ConnectorRecord, ref RemoteModelCatalogRef) (string, error) {
-	binding, err := ResolveRemoteModelCatalogBinding(modelCatalog, subjectUserID, rec, ref)
-	if err != nil {
-		return "", err
+	// Rule 3: model_id and target_source syntax.
+	modelID := strings.TrimSpace(target.GetModelId())
+	if !ValidateCloudModelIDSyntax(modelID) {
+		return CloudTargetResolution{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
-	return binding.ProviderModelID, nil
-}
+	source := target.GetTargetSource()
+	switch source {
+	case runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG,
+		runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DISCOVERED,
+		runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_DIRECT:
+	default:
+		return CloudTargetResolution{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+	}
 
-func ResolveRemoteModelCatalogBinding(modelCatalog *aicatalog.Resolver, subjectUserID string, rec ConnectorRecord, ref RemoteModelCatalogRef) (RemoteModelCatalogBinding, error) {
-	remoteModelCatalogID := strings.TrimSpace(ref.RemoteModelCatalogID)
-	if remoteModelCatalogID == "" {
-		return RemoteModelCatalogBinding{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_ID_REQUIRED)
+	// Rule 2: wire_dialect admitted for (provider, capabilityContract); freeze per-model override or provider default if empty.
+	catalogLookup := FindCatalogModelByProviderModelID(modelCatalog, accountID, provider, modelID)
+	resolvedDialect, dialectOK := ResolveCloudModelWireDialect(provider, capabilityContract, target.GetWireDialect(), catalogLookup)
+	if !dialectOK {
+		return CloudTargetResolution{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
 	}
-	provider := strings.TrimSpace(ref.Provider)
-	if provider == "" {
-		provider = strings.TrimSpace(rec.Provider)
-	}
-	if !strings.EqualFold(provider, strings.TrimSpace(rec.Provider)) {
-		return RemoteModelCatalogBinding{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE)
-	}
-	if connectorID := strings.TrimSpace(ref.ConnectorID); connectorID != "" && connectorID != strings.TrimSpace(rec.ConnectorID) {
-		return RemoteModelCatalogBinding{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE)
-	}
-	providerModelID := strings.TrimSpace(ref.ProviderModelID)
-	if providerModelID == "" {
-		return RemoteModelCatalogBinding{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MODEL_ID_REQUIRED)
-	}
-	if modelCatalog == nil {
-		return RemoteModelCatalogBinding{}, grpcerr.WithReasonCodeOptions(codes.Unavailable, runtimev1.ReasonCode_AI_MODULE_CONFIG_INVALID, grpcerr.ReasonOptions{
-			ActionHint: "configure_runtime_model_catalog_custom_dir",
-		})
-	}
-	models, _, err := modelCatalog.ListModelsForProviderForSubject(subjectUserID, provider)
-	if err != nil {
-		if errors.Is(err, aicatalog.ErrProviderUnsupported) {
-			return RemoteModelCatalogBinding{}, remoteModelCatalogStaleError(err)
+
+	// Rule 4: provider_binding_id is valid ONLY on Azure and Bedrock (preferring
+	// explicit target.provider_binding_id over Connector default map in all target
+	// sources); reject non-empty provider_binding_id on all other providers so
+	// display model_id never diverges from the wire model.
+	providerBindingID := strings.TrimSpace(target.GetProviderBindingId())
+	azureDeployment := ""
+	bedrockInvocation := ""
+	switch provider {
+	case "azure":
+		configured := AzureDeploymentForModel(record.AzureDeployments, modelID)
+		azureDeployment = providerBindingID
+		if azureDeployment == "" {
+			azureDeployment = configured
 		}
-		return RemoteModelCatalogBinding{}, err
+		if azureDeployment == "" {
+			return CloudTargetResolution{}, AzureDeploymentRequiredError()
+		}
+		if !ValidateCloudModelIDSyntax(azureDeployment) {
+			return CloudTargetResolution{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+		}
+	case "bedrock":
+		configured := BedrockInvocationForModel(record.BedrockInvocations, modelID)
+		bedrockInvocation = providerBindingID
+		if bedrockInvocation == "" {
+			bedrockInvocation = configured
+		}
+		if bedrockInvocation == "" {
+			return CloudTargetResolution{}, BedrockInvocationRequiredError()
+		}
+		if !bedrocktarget.ValidInvocation(modelID, bedrockInvocation) || !bedrocktarget.InvocationRegionAllowed(record.Endpoint, modelID, bedrockInvocation) {
+			return CloudTargetResolution{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+		}
+	default:
+		if providerBindingID != "" {
+			return CloudTargetResolution{}, grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONFIG_INVALID)
+		}
 	}
-	providerRecord := catalogProviderRecordForSubject(modelCatalog, subjectUserID, provider)
-	for _, model := range models {
-		identity := remoteModelCatalogIdentityForConnector(rec, providerRecord, model)
-		if identity.remoteModelCatalogID != remoteModelCatalogID {
-			continue
-		}
-		executableProviderModelID := catalogProviderModelID(model.Model)
-		if executableProviderModelID != providerModelID {
-			return RemoteModelCatalogBinding{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE)
-		}
-		var embeddingDimension int32
-		if model.Model.Embedding != nil {
-			embeddingDimension = model.Model.Embedding.Dimension
-		}
-		return RemoteModelCatalogBinding{
-			EmbeddingDimension:   embeddingDimension,
-			ConnectorID:          strings.TrimSpace(rec.ConnectorID),
-			RemoteModelCatalogID: identity.remoteModelCatalogID,
-			ProviderModelID:      executableProviderModelID,
-			Provider:             provider,
-			EndpointProfileID:    identity.endpointProfileID,
-			ConnectorSnapshotID:  identity.connectorSnapshotID,
-			InventorySnapshotID:  identity.inventorySnapshotID,
-			Capabilities:         append([]string(nil), model.Model.Capabilities...),
-			Features:             append([]string(nil), model.Model.Features...),
-		}, nil
+
+	verificationState, catalogModel := DeriveCloudVerificationState(record, modelCatalog, accountID, capabilityContract, modelID, resolvedDialect)
+	profile := ProjectCloudCapabilityProfile(provider, capabilityContract, modelID, resolvedDialect, verificationState, catalogModel, nil)
+
+	var embDim int32
+	if verificationState == runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED &&
+		catalogModel != nil && catalogModel.Model.EmbeddingDimension > 0 {
+		embDim = catalogModel.Model.EmbeddingDimension
 	}
-	return RemoteModelCatalogBinding{}, grpcerr.WithReasonCode(codes.FailedPrecondition, runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE)
+	catalogSupportsCap := false
+	if catalogModel != nil {
+		caps := catalogConnectorModelCapabilities(modelCatalog, accountID, provider, catalogModel.Model.ModelID, catalogModel.Model.Capabilities)
+		catalogSupportsCap = containsExact(caps, capabilityContract)
+	}
+	dialectFeatures, dialectFeaturesResolved := DeriveCloudDialectFeatures(provider, capabilityContract, resolvedDialect)
+	features := ResolveCloudSupportedFeatures(provider, capabilityContract, resolvedDialect, catalogModel, catalogSupportsCap)
+
+	frozenBindingID := providerBindingID
+	if frozenBindingID == "" {
+		if azureDeployment != "" {
+			frozenBindingID = azureDeployment
+		} else if bedrockInvocation != "" {
+			frozenBindingID = bedrockInvocation
+		}
+	}
+	frozenTarget := &runtimev1.CloudModelTarget{
+		Provider:          provider,
+		ModelId:           modelID,
+		WireDialect:       resolvedDialect,
+		TargetSource:      source,
+		ProviderBindingId: frozenBindingID,
+	}
+
+	return CloudTargetResolution{
+		Record:                  record,
+		Target:                  frozenTarget,
+		CapabilityContract:      capabilityContract,
+		VerificationState:       verificationState,
+		CapabilityProfile:       profile,
+		CatalogModel:            catalogModel,
+		EmbeddingDimension:      embDim,
+		Features:                features,
+		DialectFeatures:         dialectFeatures,
+		DialectFeaturesResolved: dialectFeaturesResolved,
+		AzureDeployment:         azureDeployment,
+		BedrockInvocation:       bedrockInvocation,
+	}, nil
 }
 
 func catalogProviderModelID(model aicatalog.ModelEntry) string {
@@ -272,274 +359,19 @@ func catalogProviderModelID(model aicatalog.ModelEntry) string {
 	return strings.TrimSpace(model.ModelID)
 }
 
-func catalogProviderRecordForSubject(modelCatalog *aicatalog.Resolver, subjectUserID string, provider string) aicatalog.CatalogProviderRecord {
-	if modelCatalog == nil {
-		return aicatalog.CatalogProviderRecord{Provider: strings.TrimSpace(provider)}
+func applyCatalogModelDialectOverrides(provider string, defaults map[string]string, overrides map[string]string) {
+	if len(defaults) == 0 || len(overrides) == 0 {
+		return
 	}
-	for _, record := range modelCatalog.ListProvidersForSubject(subjectUserID) {
-		if strings.EqualFold(strings.TrimSpace(record.Provider), strings.TrimSpace(provider)) {
-			return record
-		}
-	}
-	return aicatalog.CatalogProviderRecord{Provider: strings.TrimSpace(provider)}
-}
-
-func remoteModelCatalogIdentityForConnector(rec ConnectorRecord, providerRecord aicatalog.CatalogProviderRecord, model aicatalog.CatalogModelRecord) remoteModelCatalogIdentity {
-	provider := strings.TrimSpace(rec.Provider)
-	providerModelID := catalogProviderModelID(model.Model)
-	// Credential availability is live custody/admission state, not part of the
-	// durable implementation-target identity selected by Nimi configuration.
-	connectorSnapshotID := stableID("connector-snapshot",
-		strings.TrimSpace(rec.ConnectorID),
-		provider,
-		strings.TrimSpace(rec.Endpoint),
-		rec.AuthKind.String(),
-		strings.TrimSpace(rec.ProviderAuthProfile),
-	)
-	endpointProfileID := stableID("endpoint-profile",
-		provider,
-		strings.TrimSpace(rec.Endpoint),
-		rec.AuthKind.String(),
-		strings.TrimSpace(rec.ProviderAuthProfile),
-	)
-	inventorySnapshotID := stableID("remote-inventory",
-		provider,
-		fmt.Sprintf("%d", providerRecord.Version),
-		strings.TrimSpace(providerRecord.CatalogVersion),
-		fmt.Sprintf("%s", providerRecord.Source),
-		strings.TrimSpace(providerRecord.OverlayUpdatedAt),
-	)
-	modelIdentityParts := []string{
-		strings.TrimSpace(rec.ConnectorID),
-		provider,
-		providerModelID,
-		connectorSnapshotID,
-		endpointProfileID,
-	}
-	if provider == "azure" {
-		modelIdentityParts = append(modelIdentityParts, "azure-deployment", AzureDeploymentForModel(rec.AzureDeployments, providerModelID))
-	}
-	if provider == "bedrock" {
-		modelIdentityParts = append(modelIdentityParts, "bedrock-invocation", BedrockInvocationForModel(rec.BedrockInvocations, providerModelID))
-	}
-	return remoteModelCatalogIdentity{
-		remoteModelCatalogID: stableID("remote-model-catalog", modelIdentityParts...),
-		connectorSnapshotID:  connectorSnapshotID,
-		endpointProfileID:    endpointProfileID,
-		inventorySnapshotID:  inventorySnapshotID,
-	}
-}
-
-// LegacyRemoteModelCatalogID computes the pre-RST-02 remoteModelCatalogID that
-// included inventorySnapshotID (CatalogVersion/Source/OverlayUpdatedAt).
-// It exists strictly for the fail-closed one-time startup migration.
-func LegacyRemoteModelCatalogID(rec ConnectorRecord, providerRecord aicatalog.CatalogProviderRecord, model aicatalog.CatalogModelRecord) string {
-	provider := strings.TrimSpace(rec.Provider)
-	providerModelID := catalogProviderModelID(model.Model)
-	connectorSnapshotID := stableID("connector-snapshot",
-		strings.TrimSpace(rec.ConnectorID),
-		provider,
-		strings.TrimSpace(rec.Endpoint),
-		rec.AuthKind.String(),
-		strings.TrimSpace(rec.ProviderAuthProfile),
-	)
-	endpointProfileID := stableID("endpoint-profile",
-		provider,
-		strings.TrimSpace(rec.Endpoint),
-		rec.AuthKind.String(),
-		strings.TrimSpace(rec.ProviderAuthProfile),
-	)
-	inventorySnapshotID := stableID("remote-inventory",
-		provider,
-		fmt.Sprintf("%d", providerRecord.Version),
-		strings.TrimSpace(providerRecord.CatalogVersion),
-		fmt.Sprintf("%s", providerRecord.Source),
-		strings.TrimSpace(providerRecord.OverlayUpdatedAt),
-	)
-	modelIdentityParts := []string{
-		strings.TrimSpace(rec.ConnectorID),
-		provider,
-		providerModelID,
-		connectorSnapshotID,
-		endpointProfileID,
-		inventorySnapshotID,
-	}
-	if provider == "azure" {
-		modelIdentityParts = append(modelIdentityParts, "azure-deployment", AzureDeploymentForModel(rec.AzureDeployments, providerModelID))
-	}
-	if provider == "bedrock" {
-		modelIdentityParts = append(modelIdentityParts, "bedrock-invocation", BedrockInvocationForModel(rec.BedrockInvocations, providerModelID))
-	}
-	return stableID("remote-model-catalog", modelIdentityParts...)
-}
-
-type legacyCatalogProviderCacheEntry struct {
-	providerRecord aicatalog.CatalogProviderRecord
-	models         []aicatalog.CatalogModelRecord
-	ok             bool
-}
-
-type legacyCatalogProviderCacheKey struct {
-	subjectUserID string
-	provider      string
-}
-
-func resolveLegacyRemoteModelCatalogMigrationForRecord(
-	modelCatalog *aicatalog.Resolver,
-	cache map[legacyCatalogProviderCacheKey]legacyCatalogProviderCacheEntry,
-	subjectUserID string,
-	rec ConnectorRecord,
-	providerModelID string,
-	oldRemoteModelCatalogID string,
-) (string, bool) {
-	provider := strings.TrimSpace(rec.Provider)
-	providerModelID = strings.TrimSpace(providerModelID)
-	oldRemoteModelCatalogID = strings.TrimSpace(oldRemoteModelCatalogID)
-	if modelCatalog == nil || provider == "" || providerModelID == "" || oldRemoteModelCatalogID == "" {
-		return "", false
-	}
-	cacheKey := legacyCatalogProviderCacheKey{
-		subjectUserID: strings.TrimSpace(subjectUserID),
-		provider:      provider,
-	}
-	entry, cached := cache[cacheKey]
-	if !cached {
-		models, _, err := modelCatalog.ListModelsForProviderForSubject(cacheKey.subjectUserID, provider)
-		if err != nil {
-			entry = legacyCatalogProviderCacheEntry{ok: false}
-		} else {
-			entry = legacyCatalogProviderCacheEntry{
-				providerRecord: catalogProviderRecordForSubject(modelCatalog, cacheKey.subjectUserID, provider),
-				models:         models,
-				ok:             true,
-			}
-		}
-		if cache != nil {
-			cache[cacheKey] = entry
-		}
-	}
-	if !entry.ok {
-		return "", false
-	}
-	for _, model := range entry.models {
-		if catalogProviderModelID(model.Model) != providerModelID {
+	for capKey, rawDialect := range overrides {
+		capKey = strings.TrimSpace(capKey)
+		if _, ok := defaults[capKey]; !ok {
 			continue
 		}
-		if LegacyRemoteModelCatalogID(rec, entry.providerRecord, model) != oldRemoteModelCatalogID {
-			continue
+		if resolved, ok := ResolveProviderWireDialect(provider, capKey, rawDialect); ok && resolved != "" {
+			defaults[capKey] = resolved
 		}
-		next := remoteModelCatalogIdentityForConnector(rec, entry.providerRecord, model).remoteModelCatalogID
-		if next == "" || next == oldRemoteModelCatalogID {
-			return "", false
-		}
-		return next, true
 	}
-	return "", false
-}
-
-// NewLegacyRemoteModelCatalogMigrator builds a fail-closed rewriter that maps a
-// persisted pre-RST-02 remoteModelCatalogID to its decoupled RST-02 ID only when
-// the connector exists, belongs to accountID, matches provider, the model is
-// still present in the current catalog, and oldID == LegacyRemoteModelCatalogID.
-func NewLegacyRemoteModelCatalogMigrator(
-	store *ConnectorStore,
-	modelCatalog *aicatalog.Resolver,
-) (func(accountID, connectorID, provider, providerModelID, oldRemoteModelCatalogID string) (string, bool), error) {
-	if store == nil || modelCatalog == nil {
-		return func(string, string, string, string, string) (string, bool) { return "", false }, nil
-	}
-	records, err := store.Load()
-	if err != nil {
-		return nil, fmt.Errorf("load connectors for legacy remoteModelCatalogId migration: %w", err)
-	}
-	byID := make(map[string]ConnectorRecord, len(records))
-	for _, rec := range records {
-		byID[strings.TrimSpace(rec.ConnectorID)] = rec
-	}
-	cache := make(map[legacyCatalogProviderCacheKey]legacyCatalogProviderCacheEntry)
-	return func(accountID, connectorID, provider, providerModelID, oldRemoteModelCatalogID string) (string, bool) {
-		accountID = strings.TrimSpace(accountID)
-		connectorID = strings.TrimSpace(connectorID)
-		provider = strings.TrimSpace(provider)
-		rec, found := byID[connectorID]
-		if !found || rec.DeletePending || rec.Kind != runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED {
-			return "", false
-		}
-		if !strings.EqualFold(strings.TrimSpace(rec.Provider), provider) {
-			return "", false
-		}
-		subjectUserID := ""
-		if accountID != "" {
-			if rec.OwnerType != runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER || strings.TrimSpace(rec.OwnerID) != accountID {
-				return "", false
-			}
-			subjectUserID = accountID
-		} else if rec.OwnerType == runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER {
-			subjectUserID = strings.TrimSpace(rec.OwnerID)
-		}
-		return resolveLegacyRemoteModelCatalogMigrationForRecord(modelCatalog, cache, subjectUserID, rec, providerModelID, oldRemoteModelCatalogID)
-	}, nil
-}
-
-// MigrateLegacyRemoteModelCatalogIDs rewrites persisted ConnectorRecord.SVGAuthor
-// remoteModelCatalogID values in connector-registry.json using the fail-closed
-// RST-02 migration rule. It is idempotent and writes to disk only if rows changed.
-func (s *ConnectorStore) MigrateLegacyRemoteModelCatalogIDs(modelCatalog *aicatalog.Resolver) (int, error) {
-	if s == nil || modelCatalog == nil {
-		return 0, nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	records, err := s.loadRegistryLocked()
-	if err != nil {
-		return 0, fmt.Errorf("load connector registry for migration: %w", err)
-	}
-	cache := make(map[legacyCatalogProviderCacheKey]legacyCatalogProviderCacheEntry)
-	migrated := 0
-	for i := range records {
-		rec := &records[i]
-		if rec.DeletePending || rec.SVGAuthor == nil || rec.Kind != runtimev1.ConnectorKind_CONNECTOR_KIND_REMOTE_MANAGED {
-			continue
-		}
-		subjectUserID := ""
-		if rec.OwnerType == runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_REALM_USER {
-			subjectUserID = strings.TrimSpace(rec.OwnerID)
-		}
-		nextID, ok := resolveLegacyRemoteModelCatalogMigrationForRecord(
-			modelCatalog,
-			cache,
-			subjectUserID,
-			*rec,
-			rec.SVGAuthor.ProviderModelID,
-			rec.SVGAuthor.RemoteModelCatalogID,
-		)
-		if !ok {
-			continue
-		}
-		rec.SVGAuthor = &SVGAuthorConfig{
-			ProviderModelID:      rec.SVGAuthor.ProviderModelID,
-			RemoteModelCatalogID: nextID,
-		}
-		migrated++
-	}
-	if migrated == 0 {
-		return 0, nil
-	}
-	if err := s.persistRegistryLocked(records); err != nil {
-		return 0, fmt.Errorf("persist migrated connector registry: %w", err)
-	}
-	return migrated, nil
-}
-
-func stableID(namespace string, values ...string) string {
-	h := sha256.New()
-	_, _ = h.Write([]byte(strings.TrimSpace(namespace)))
-	for _, value := range values {
-		_, _ = h.Write([]byte{0})
-		_, _ = h.Write([]byte(strings.TrimSpace(value)))
-	}
-	sum := hex.EncodeToString(h.Sum(nil))
-	return strings.TrimSpace(namespace) + "_" + sum[:32]
 }
 
 func catalogConnectorModelCapabilities(
@@ -561,7 +393,7 @@ func catalogConnectorModelCapabilities(
 		if _, ok := seen[capability]; ok || modelCatalog == nil {
 			return
 		}
-		supported, err := modelCatalog.SupportsScenarioForSubject(subjectUserID, provider, modelID, scenarioType)
+		supported, err := modelCatalog.SupportsScenario(provider, modelID, scenarioType)
 		if err != nil || !supported {
 			return
 		}

@@ -6,14 +6,14 @@ This document defines the standard structure and review rules for provider catal
 update reports.
 
 It is a repository-wide reusable maintenance standard for
-`runtime/catalog/source/providers/*.source.yaml`.
+`runtime/catalog/source/cloud/*.yaml`.
 
 ## Core Rule
 
 A provider update report is a candidate-discovery and review artifact;
 it does not mutate source authority by itself.
 
-Only reviewed edits to `runtime/catalog/source/providers/*.source.yaml`
+Only reviewed edits to `runtime/catalog/source/cloud/*.yaml`
 change source truth.
 
 ## Report Modes
@@ -125,7 +125,7 @@ taxonomy_axes:
   lineage_or_track: []
 refresh_policy:
   keep_latest_generations: 2
-  authority_home: runtime/catalog/source/providers/<provider>.source.yaml
+  authority_home: runtime/catalog/source/cloud/<provider>.yaml
 evidence_urls:
   official: []
   official_product: []
@@ -143,7 +143,6 @@ curation_decision:
   defer: []
   reject_or_noise: []
 review_actions:
-  selection_profiles_review_required: true
   defaults_review_required: true
   capability_review_required: false
 notes: []
@@ -162,7 +161,7 @@ Every report should answer:
 - what should be added now
 - what should be deferred
 - what should not be admitted
-- whether defaults and `selection_profiles` need review
+- whether defaults need review
 
 ## Non-Goals
 

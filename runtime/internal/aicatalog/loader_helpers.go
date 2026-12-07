@@ -69,10 +69,6 @@ func isSpeechSynthesisModel(model ModelEntry) bool {
 	return containsCapability(model.Capabilities, aicapabilities.AudioSynthesize)
 }
 
-func modelRequiresVideoGeneration(model ModelEntry) bool {
-	return containsCapability(model.Capabilities, aicapabilities.VideoGenerate)
-}
-
 func containsCapability(capabilities []string, expected string) bool {
 	return aicapabilities.HasCatalogCapability(capabilities, expected)
 }

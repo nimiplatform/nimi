@@ -9,7 +9,7 @@ catalog update candidate report for Nimi.
 
 Goal:
 - determine what should be kept current in
-  runtime/catalog/source/providers/<provider>.source.yaml
+  runtime/catalog/source/cloud/<provider>.yaml
 - identify only the latest 1-2 generations per family in scope
 - do not attempt to enumerate the provider's full upstream inventory unless the
   scoped family requires that for comparison
@@ -26,7 +26,7 @@ Hard constraints:
 - use aggregate catalogs only as hints and label them clearly
 - if a page is ambiguous, personalized, login-gated, anti-bot gated, or
   regionally inconsistent, mark it as uncertain instead of guessing
-- do not recommend changes to default_text_model or selection_profiles unless
+- do not recommend changes to default_text_model unless
   the evidence is explicit and high-confidence
 
 Required output sections:

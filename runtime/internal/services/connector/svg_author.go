@@ -1,18 +1,18 @@
 package connector
 
 import (
-	"slices"
 	"strings"
-	"unicode"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
+	"github.com/nimiplatform/nimi/runtime/internal/aicapabilities"
 	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
+	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"google.golang.org/grpc/codes"
 )
 
 type SVGAuthorConfig struct {
-	ProviderModelID      string `json:"provider_model_id"`
-	RemoteModelCatalogID string `json:"remote_model_catalog_id"`
+	ProviderModelID string `json:"provider_model_id"`
+	WireDialect     string `json:"wire_dialect,omitempty"`
 }
 
 func CloneSVGAuthor(value *SVGAuthorConfig) *SVGAuthorConfig {
@@ -27,8 +27,11 @@ func ValidSVGAuthor(value *SVGAuthorConfig) bool {
 	if value == nil {
 		return false
 	}
-	for _, text := range []string{value.ProviderModelID, value.RemoteModelCatalogID} {
-		if text == "" || len(text) > 256 || text != strings.TrimSpace(text) || strings.ContainsFunc(text, unicode.IsControl) {
+	if !ValidateCloudModelIDSyntax(value.ProviderModelID) {
+		return false
+	}
+	if wd := strings.TrimSpace(value.WireDialect); wd != "" {
+		if err := nimillm.ValidateDialectID(wd); err != nil {
 			return false
 		}
 	}
@@ -39,24 +42,33 @@ func svgAuthorProjection(value *SVGAuthorConfig) *runtimev1.ConnectorSVGAuthor {
 	if value == nil {
 		return nil
 	}
-	return &runtimev1.ConnectorSVGAuthor{ProviderModelId: value.ProviderModelID, RemoteModelCatalogId: value.RemoteModelCatalogID}
+	return &runtimev1.ConnectorSVGAuthor{
+		ProviderModelId: value.ProviderModelID,
+		WireDialect:     value.WireDialect,
+	}
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.openai-svg-author
-func (s *Service) resolveSVGAuthor(owner string, record ConnectorRecord, value *runtimev1.ConnectorSVGAuthor) (*SVGAuthorConfig, error) {
+func (s *Service) resolveSVGAuthor(_ string, record ConnectorRecord, value *runtimev1.ConnectorSVGAuthor) (*SVGAuthorConfig, error) {
 	invalid := grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
-	author := &SVGAuthorConfig{ProviderModelID: value.GetProviderModelId(), RemoteModelCatalogID: value.GetRemoteModelCatalogId()}
-	if record.Provider != "openai" || normalizeAuthKind(record.AuthKind) != runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY || !ValidSVGAuthor(author) {
+	policy, _ := ProviderDialectPolicyFor(record.Provider)
+	if !policy.ConnectorFeatures.SVGAuthor || normalizeAuthKind(record.AuthKind) != runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY {
 		return nil, invalid
 	}
-	models, err := s.listCatalogConnectorModels(owner, record.Provider, record)
-	if err != nil {
-		return nil, err
+	modelID := strings.TrimSpace(value.GetProviderModelId())
+	if !ValidateCloudModelIDSyntax(modelID) {
+		return nil, invalid
 	}
-	for _, model := range models {
-		if model.GetProviderModelId() == author.ProviderModelID && model.GetRemoteModelCatalogId() == author.RemoteModelCatalogID && slices.Contains(model.GetCapabilities(), "text.generate") {
-			return author, nil
-		}
+	resolvedDialect, ok := ResolveProviderWireDialect(record.Provider, aicapabilities.TextGenerate, value.GetWireDialect())
+	if !ok {
+		return nil, invalid
 	}
-	return nil, invalid
+	author := &SVGAuthorConfig{
+		ProviderModelID: modelID,
+		WireDialect:     resolvedDialect,
+	}
+	if !ValidSVGAuthor(author) {
+		return nil, invalid
+	}
+	return author, nil
 }

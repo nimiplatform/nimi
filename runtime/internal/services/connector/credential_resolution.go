@@ -48,7 +48,7 @@ func anthropicCredentialHeaders(accessToken string) map[string]string {
 	headers := map[string]string{
 		"anthropic-version": "2023-06-01",
 	}
-	if !isAnthropicOAuthToken(accessToken) {
+	if !IsAnthropicOAuthToken(accessToken) {
 		return headers
 	}
 	headers["anthropic-beta"] = "fine-grained-tool-streaming-2025-05-14,claude-code-20250219,oauth-2025-04-20"
@@ -57,7 +57,9 @@ func anthropicCredentialHeaders(accessToken string) map[string]string {
 	return headers
 }
 
-func isAnthropicOAuthToken(token string) bool {
+// IsAnthropicOAuthToken reports whether token carries an Anthropic OAuth access
+// token (as opposed to an API key prefixed with sk-ant-api).
+func IsAnthropicOAuthToken(token string) bool {
 	normalized := strings.TrimSpace(token)
 	if normalized == "" {
 		return false

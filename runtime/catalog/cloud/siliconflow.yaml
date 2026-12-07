@@ -1,0 +1,588 @@
+schema_version: 4
+provider: siliconflow
+catalog_version: 2026-11-07-siliconflow-reviewed
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: https://api.siliconflow.cn/v1
+  requires_explicit_endpoint: false
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: openai_models
+    path: /models
+    cache_ttl_sec: 300
+  dialects:
+    text.generate:
+      default: openai.chat_completions
+      selectable:
+        - openai.chat_completions
+    text.embed:
+      default: openai.embeddings
+      selectable:
+        - openai.embeddings
+    text.rerank:
+      default: cohere.rerank
+      selectable:
+        - cohere.rerank
+    image.generate:
+      default: openai.images_json
+      selectable:
+        - openai.images_json
+        - openai.images
+    audio.synthesize:
+      default: openai.audio_speech
+      selectable:
+        - openai.audio_speech
+    audio.transcribe:
+      default: openai.audio_transcriptions
+      selectable:
+        - openai.audio_transcriptions
+models:
+  - model_id: deepseek-ai/DeepSeek-V4.1-Flash
+    provider: siliconflow
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    context_window_tokens: 8192
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Stable API ID serves the 1017 update since 2026-10-21. Native max_tokens excludes reasoning, so an explicit total output cap is unsupported in thinking mode. Conservative context floor, not a maximum-window claim.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/chat-completions-post
+      retrieved_at: 2026-11-07
+      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+  - model_id: deepseek-ai/DeepSeek-V4-Flash
+    provider: siliconflow
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    context_window_tokens: 8192
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/chat-completions-post
+      retrieved_at: 2026-11-07
+      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+  - model_id: deepseek-ai/DeepSeek-V4-Pro
+    provider: siliconflow
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    context_window_tokens: 8192
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/chat-completions-post
+      retrieved_at: 2026-11-07
+      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+  - model_id: Pro/zai-org/GLM-5.2
+    provider: siliconflow
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    context_window_tokens: 8192
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/chat-completions-post
+      retrieved_at: 2026-11-07
+      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+  - model_id: Pro/zai-org/GLM-5.1
+    provider: siliconflow
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    context_window_tokens: 8192
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/chat-completions-post
+      retrieved_at: 2026-11-07
+      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+  - model_id: Qwen/Qwen3.8-27B
+    provider: siliconflow
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 256000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Reviewed tool and PNG/JPEG input route. Explicit thinking-off permits a total output cap; exact thinking budgets are 128-32768. No inferred relative-effort mapping.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/chat-completions-post
+      retrieved_at: 2026-11-07
+      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+  - model_id: moonshotai/Kimi-K2.7-Code
+    provider: siliconflow
+    model_type: chat
+    updated_at: 2026-11-07
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 8192
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Native max_tokens excludes reasoning. Only documented model-specific thinking controls are mapped; no summary is manufactured from raw reasoning. Conservative context floor, not a maximum-window claim.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/chat-completions-post
+      retrieved_at: 2026-11-07
+      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+  - model_id: Qwen/Qwen3-Embedding-0.6B
+    provider: siliconflow
+    model_type: embedding
+    updated_at: 2026-11-07
+    capabilities:
+      - text.embed
+    embedding_dimension: 1024
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Text strings only; explicit float output width and reviewed discrete reductions. Original input is preserved for both retrieval intents; no origin instruction prefix, image input or truncation control is injected.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/embeddings-post
+      retrieved_at: 2026-11-07
+      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+  - model_id: Qwen/Qwen3-Embedding-4B
+    provider: siliconflow
+    model_type: embedding
+    updated_at: 2026-11-07
+    capabilities:
+      - text.embed
+    embedding_dimension: 2560
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Text strings only; explicit float output width and reviewed discrete reductions. Original input is preserved for both retrieval intents; no origin instruction prefix, image input or truncation control is injected.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/embeddings-post
+      retrieved_at: 2026-11-07
+      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+  - model_id: Qwen/Qwen3-Embedding-8B
+    provider: siliconflow
+    model_type: embedding
+    updated_at: 2026-11-07
+    capabilities:
+      - text.embed
+    embedding_dimension: 4096
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Text strings only; explicit float output width and reviewed discrete reductions. Original input is preserved for both retrieval intents; no origin instruction prefix, image input or truncation control is injected.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/embeddings-post
+      retrieved_at: 2026-11-07
+      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+  - model_id: Qwen/Qwen3-VL-Embedding-8B
+    provider: siliconflow
+    model_type: embedding
+    updated_at: 2026-11-07
+    capabilities:
+      - text.embed
+    embedding_dimension: 4096
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Text strings only; explicit float output width and reviewed discrete reductions. Original input is preserved for both retrieval intents; no origin instruction prefix, image input or truncation control is injected.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/embeddings-post
+      retrieved_at: 2026-11-07
+      note: Current official contract; origin model facts do not establish SiliconFlow account access.
+  - model_id: OpenMOSS-Team/MOSS-Image
+    provider: siliconflow
+    model_type: image
+    updated_at: 2026-11-07
+    capabilities:
+      - image.generate
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: One output, explicit width x height (Runtime bounds 4096 per axis / 16MiPixels), actual output dimensions checked. Default provider watermark retained.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/images-generations-post
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - model_id: Qwen/Qwen-Image
+    provider: siliconflow
+    model_type: image
+    updated_at: 2026-11-07
+    capabilities:
+      - image.generate
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: One output, explicit width x height (Runtime bounds 4096 per axis / 16MiPixels), actual output dimensions checked. Default provider watermark retained.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/images-generations-post
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - model_id: Qwen/Qwen-Image-Edit-2509
+    provider: siliconflow
+    model_type: image
+    updated_at: 2026-11-07
+    capabilities:
+      - image.generate
+    features:
+      - input.image
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: One owned PNG/JPEG or 1-3 HTTPS references, no size field. Default provider watermark retained; actual PNG/JPEG output.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/images-generations-post
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - model_id: FunAudioLLM/CosyVoice2-0.5B
+    provider: siliconflow
+    model_type: tts
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.synthesize
+    voice_set_id: siliconflow:siliconflow-cosyvoice2
+    voice_discovery_mode: static_catalog
+    voice_ref_kinds:
+      - preset_voice_id
+    pricing:
+      unit: char
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Single preset finite speech only. Full model-prefixed voice ID, native speed 0.25-4. WAV 8000/16000/24000/32000/44100Hz; MP3 32000/44100Hz. Explicit default 44100Hz; no alignment, multi-speaker or saved voice workflow.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/audio-speech-post
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - model_id: fnlp/MOSS-TTSD-v0.5
+    provider: siliconflow
+    model_type: tts
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.synthesize
+    voice_set_id: siliconflow:siliconflow-moss-ttsd
+    voice_discovery_mode: static_catalog
+    voice_ref_kinds:
+      - preset_voice_id
+    pricing:
+      unit: char
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Single preset finite speech only. Full model-prefixed voice ID, native speed 0.25-4. WAV 8000/16000/24000/32000/44100Hz; MP3 32000/44100Hz. Explicit default 44100Hz; no alignment, multi-speaker or saved voice workflow.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/audio-speech-post
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - model_id: FunAudioLLM/SenseVoiceSmall
+    provider: siliconflow
+    model_type: stt
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.transcribe
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Finite owned WAV/MP3 within 50MB and one hour. Plain transcript; no language/prompt/timing/diarization control or inferred usage.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/audio-transcriptions-post
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - model_id: TeleAI/TeleSpeechASR
+    provider: siliconflow
+    model_type: stt
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.transcribe
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Finite owned WAV/MP3 within 50MB and one hour. Plain transcript; no language/prompt/timing/diarization control or inferred usage.
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/api/audio-transcriptions-post
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+voices:
+  - voice_id: FunAudioLLM/CosyVoice2-0.5B:alex
+    voice_set_id: siliconflow:siliconflow-cosyvoice2
+    provider: siliconflow
+    name: alex
+    langs:
+      - zh
+      - en
+    model_ids:
+      - FunAudioLLM/CosyVoice2-0.5B
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: FunAudioLLM/CosyVoice2-0.5B:benjamin
+    voice_set_id: siliconflow:siliconflow-cosyvoice2
+    provider: siliconflow
+    name: benjamin
+    langs:
+      - zh
+      - en
+    model_ids:
+      - FunAudioLLM/CosyVoice2-0.5B
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: FunAudioLLM/CosyVoice2-0.5B:charles
+    voice_set_id: siliconflow:siliconflow-cosyvoice2
+    provider: siliconflow
+    name: charles
+    langs:
+      - zh
+      - en
+    model_ids:
+      - FunAudioLLM/CosyVoice2-0.5B
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: FunAudioLLM/CosyVoice2-0.5B:david
+    voice_set_id: siliconflow:siliconflow-cosyvoice2
+    provider: siliconflow
+    name: david
+    langs:
+      - zh
+      - en
+    model_ids:
+      - FunAudioLLM/CosyVoice2-0.5B
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: FunAudioLLM/CosyVoice2-0.5B:anna
+    voice_set_id: siliconflow:siliconflow-cosyvoice2
+    provider: siliconflow
+    name: anna
+    langs:
+      - zh
+      - en
+    model_ids:
+      - FunAudioLLM/CosyVoice2-0.5B
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: FunAudioLLM/CosyVoice2-0.5B:bella
+    voice_set_id: siliconflow:siliconflow-cosyvoice2
+    provider: siliconflow
+    name: bella
+    langs:
+      - zh
+      - en
+    model_ids:
+      - FunAudioLLM/CosyVoice2-0.5B
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: FunAudioLLM/CosyVoice2-0.5B:claire
+    voice_set_id: siliconflow:siliconflow-cosyvoice2
+    provider: siliconflow
+    name: claire
+    langs:
+      - zh
+      - en
+    model_ids:
+      - FunAudioLLM/CosyVoice2-0.5B
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: FunAudioLLM/CosyVoice2-0.5B:diana
+    voice_set_id: siliconflow:siliconflow-cosyvoice2
+    provider: siliconflow
+    name: diana
+    langs:
+      - zh
+      - en
+    model_ids:
+      - FunAudioLLM/CosyVoice2-0.5B
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: fnlp/MOSS-TTSD-v0.5:alex
+    voice_set_id: siliconflow:siliconflow-moss-ttsd
+    provider: siliconflow
+    name: alex
+    langs:
+      - zh
+      - en
+    model_ids:
+      - fnlp/MOSS-TTSD-v0.5
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: fnlp/MOSS-TTSD-v0.5:benjamin
+    voice_set_id: siliconflow:siliconflow-moss-ttsd
+    provider: siliconflow
+    name: benjamin
+    langs:
+      - zh
+      - en
+    model_ids:
+      - fnlp/MOSS-TTSD-v0.5
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: fnlp/MOSS-TTSD-v0.5:charles
+    voice_set_id: siliconflow:siliconflow-moss-ttsd
+    provider: siliconflow
+    name: charles
+    langs:
+      - zh
+      - en
+    model_ids:
+      - fnlp/MOSS-TTSD-v0.5
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: fnlp/MOSS-TTSD-v0.5:david
+    voice_set_id: siliconflow:siliconflow-moss-ttsd
+    provider: siliconflow
+    name: david
+    langs:
+      - zh
+      - en
+    model_ids:
+      - fnlp/MOSS-TTSD-v0.5
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: fnlp/MOSS-TTSD-v0.5:anna
+    voice_set_id: siliconflow:siliconflow-moss-ttsd
+    provider: siliconflow
+    name: anna
+    langs:
+      - zh
+      - en
+    model_ids:
+      - fnlp/MOSS-TTSD-v0.5
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: fnlp/MOSS-TTSD-v0.5:bella
+    voice_set_id: siliconflow:siliconflow-moss-ttsd
+    provider: siliconflow
+    name: bella
+    langs:
+      - zh
+      - en
+    model_ids:
+      - fnlp/MOSS-TTSD-v0.5
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: fnlp/MOSS-TTSD-v0.5:claire
+    voice_set_id: siliconflow:siliconflow-moss-ttsd
+    provider: siliconflow
+    name: claire
+    langs:
+      - zh
+      - en
+    model_ids:
+      - fnlp/MOSS-TTSD-v0.5
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.
+  - voice_id: fnlp/MOSS-TTSD-v0.5:diana
+    voice_set_id: siliconflow:siliconflow-moss-ttsd
+    provider: siliconflow
+    name: diana
+    langs:
+      - zh
+      - en
+    model_ids:
+      - fnlp/MOSS-TTSD-v0.5
+    source_ref:
+      url: https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech
+      retrieved_at: 2026-11-07
+      note: Reviewed native media contract; account inference verified separately.

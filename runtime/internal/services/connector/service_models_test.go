@@ -11,8 +11,6 @@ import (
 	"time"
 
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
-	aicatalog "github.com/nimiplatform/nimi/runtime/internal/aicatalog"
-	"github.com/nimiplatform/nimi/runtime/internal/grpcerr"
 	"github.com/nimiplatform/nimi/runtime/internal/nimillm"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -98,17 +96,23 @@ func TestListConnectorModelsProjectsRemoteCatalogIdentity(t *testing.T) {
 	if found == nil {
 		t.Fatal("expected gpt-4o-mini-tts model")
 	}
-	if found.GetRemoteModelCatalogId() == "" {
-		t.Fatalf("remote_model_catalog_id missing: %#v", found)
-	}
 	if found.GetModelLabel() != "gpt-4o-mini-tts" {
 		t.Fatalf("model_label = %q want %q", found.GetModelLabel(), "gpt-4o-mini-tts")
 	}
 	if found.GetProvider() != "openai" {
 		t.Fatalf("provider = %q", found.GetProvider())
 	}
-	if found.GetConnectorSnapshotId() == "" || found.GetEndpointProfileId() == "" || found.GetInventorySnapshotId() == "" {
-		t.Fatalf("snapshot fields missing: %#v", found)
+	if found.GetTargetSource() != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG {
+		t.Fatalf("target_source = %v, want CATALOG", found.GetTargetSource())
+	}
+	if found.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
+		t.Fatalf("verification_state = %v, want VERIFIED", found.GetVerificationState())
+	}
+	if found.GetDefaultWireDialectByCapability()["audio.synthesize"] != "openai.audio_speech" {
+		t.Fatalf("default_wire_dialect_by_capability = %v", found.GetDefaultWireDialectByCapability())
+	}
+	if len(found.GetSelectableDialects()) == 0 {
+		t.Fatalf("selectable_dialects missing: %#v", found)
 	}
 }
 
@@ -143,26 +147,17 @@ func TestListConnectorModelsCanonicalizesAliasesByExecutableProviderModelID(t *t
 	if found.GetModelLabel() != providerModelID {
 		t.Fatalf("model_label = %q want canonical catalog model label %q", found.GetModelLabel(), providerModelID)
 	}
-	if found.GetRemoteModelCatalogId() == "" {
-		t.Fatalf("remote_model_catalog_id missing: %#v", found)
+	if found.GetTargetSource() != runtimev1.CloudModelTargetSource_CLOUD_MODEL_TARGET_SOURCE_CATALOG {
+		t.Fatalf("target_source = %v, want CATALOG", found.GetTargetSource())
+	}
+	if len(found.GetDefaultWireDialectByCapability()) == 0 {
+		t.Fatalf("default_wire_dialect_by_capability missing: %#v", found)
 	}
 }
 
 func TestListConnectorModelsDashScopeAliasHasOneExecutableTarget(t *testing.T) {
 	svc := newTestServiceWithModelCatalog(t)
 	ctx := userContext("user-1")
-	// Alias identity is a catalog contract, independent of provider model retirement.
-	model, err := svc.modelCatalogResolver().ResolveModelEntry("dashscope", "qwen3.8-flash")
-	if err != nil {
-		t.Fatal(err)
-	}
-	model.ApiModelID = "test-model-2026-10-15"
-	for _, id := range []string{"test-model", "test-model-2026-10-15"} {
-		model.ModelID = id
-		if _, _, err := svc.modelCatalogResolver().UpsertModelOverlayForSubject("user-1", "dashscope", model, nil, nil, nil); err != nil {
-			t.Fatal(err)
-		}
-	}
 	created, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{
 		Provider: "dashscope",
 		ApiKey:   "managed-key",
@@ -177,19 +172,20 @@ func TestListConnectorModelsDashScopeAliasHasOneExecutableTarget(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListConnectorModels: %v", err)
 	}
-	const providerModelID = "test-model-2026-10-15"
-	var matches []*runtimev1.ConnectorModelDescriptor
+	seen := make(map[string]*runtimev1.ConnectorModelDescriptor, len(resp.GetModels()))
 	for _, model := range resp.GetModels() {
-		if model.GetProviderModelId() == providerModelID {
-			matches = append(matches, model)
+		pid := strings.TrimSpace(model.GetProviderModelId())
+		if pid == "" {
+			t.Fatalf("empty provider_model_id in descriptor: %#v", model)
 		}
+		if prev, dup := seen[pid]; dup {
+			t.Fatalf("duplicate provider_model_id %q: %q and %q", pid, prev.GetModelLabel(), model.GetModelLabel())
+		}
+		seen[pid] = model
 	}
-	if len(matches) != 1 {
-		t.Fatalf("provider_model_id %q projected %d descriptors, want 1", providerModelID, len(matches))
-	}
-	found := matches[0]
-	if found.GetModelLabel() != "test-model" {
-		t.Fatalf("model_label = %q want canonical catalog model label test-model", found.GetModelLabel())
+	found := seen["qwen3.8-flash"]
+	if found == nil {
+		t.Fatalf("expected qwen3.8-flash in dashscope models")
 	}
 	capabilities := map[string]bool{}
 	for _, capability := range found.GetCapabilities() {
@@ -198,105 +194,37 @@ func TestListConnectorModelsDashScopeAliasHasOneExecutableTarget(t *testing.T) {
 	if !capabilities["text.generate"] {
 		t.Fatalf("canonical descriptor capabilities = %v", found.GetCapabilities())
 	}
-
-	record, ok, err := svc.Store().Get(created.GetConnector().GetConnectorId())
-	if err != nil || !ok {
-		t.Fatalf("Get connector: ok=%v err=%v", ok, err)
-	}
-	modelCatalog := svc.modelCatalogResolver()
-	models, _, err := modelCatalog.ListModelsForProviderForSubject("user-1", "dashscope")
-	if err != nil {
-		t.Fatalf("ListModelsForProviderForSubject: %v", err)
-	}
-	providerRecord := catalogProviderRecordForSubject(modelCatalog, "user-1", "dashscope")
-	identities := map[string]remoteModelCatalogIdentity{}
-	for _, model := range models {
-		if model.Model.ModelID == "test-model" || model.Model.ModelID == providerModelID {
-			identities[model.Model.ModelID] = remoteModelCatalogIdentityForConnector(record, providerRecord, model)
-		}
-	}
-	canonical, canonicalOK := identities["test-model"]
-	alias, aliasOK := identities[providerModelID]
-	if !canonicalOK || !aliasOK {
-		t.Fatalf("catalog alias identities missing: %v", identities)
-	}
-	if canonical.remoteModelCatalogID != alias.remoteModelCatalogID {
-		t.Fatalf("same executable provider model produced different remote identities: canonical=%q alias=%q", canonical.remoteModelCatalogID, alias.remoteModelCatalogID)
-	}
-	_, err = ResolveRemoteModelCatalogBinding(modelCatalog, "user-1", record, RemoteModelCatalogRef{
-		ConnectorID:          record.ConnectorID,
-		RemoteModelCatalogID: canonical.remoteModelCatalogID,
-		ProviderModelID:      "test-model",
-		Provider:             "dashscope",
-	})
-	if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_REMOTE_MODEL_CATALOG_STALE {
-		t.Fatalf("catalog label alias resolved as executable provider identity: reason=%v present=%v err=%v", reason, ok, err)
+	if found.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
+		t.Fatalf("official dashscope model verification_state = %v, want VERIFIED", found.GetVerificationState())
 	}
 }
 
-func TestRemoteModelCatalogIdentityIgnoresDuplicateRowProvenance(t *testing.T) {
-	record := ConnectorRecord{
-		ConnectorID: "connector-1",
-		Provider:    "dashscope",
-		Endpoint:    "https://dashscope.aliyuncs.com",
-		AuthKind:    runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY,
-	}
-	providerRecord := aicatalog.CatalogProviderRecord{
-		Provider:       "dashscope",
-		Version:        1,
-		CatalogVersion: "2026-01",
-	}
-	canonical := remoteModelCatalogIdentityForConnector(record, providerRecord, aicatalog.CatalogModelRecord{
-		Model:  aicatalog.ModelEntry{ModelID: "qwen3-tts-vc", ApiModelID: "qwen3-tts-vc-2026-01-22"},
-		Source: aicatalog.ModelSourceBuiltin,
-	})
-	overlayAlias := remoteModelCatalogIdentityForConnector(record, providerRecord, aicatalog.CatalogModelRecord{
-		Model:      aicatalog.ModelEntry{ModelID: "qwen3-tts-vc-2026-01-22", ApiModelID: "qwen3-tts-vc-2026-01-22"},
-		Source:     aicatalog.ModelSourceCustom,
-		UserScoped: true,
-	})
-	if canonical != overlayAlias {
-		t.Fatalf("duplicate executable rows produced different target identities: canonical=%+v alias=%+v", canonical, overlayAlias)
-	}
-}
-
-func TestListConnectorModelsEndpointChangeInvalidatesRemoteCatalogID(t *testing.T) {
+func TestListConnectorModelsCustomEndpointDowngradesVerificationState(t *testing.T) {
 	svc := newTestService(t)
 	ctx := userContext("user-1")
-	firstEndpoint := "https://first.example.test/v1"
-	secondEndpoint := "https://second.example.test/v1"
+	customEndpoint := "https://custom-proxy.example.test/v1"
 	created, err := svc.CreateConnector(ctx, &runtimev1.CreateConnectorRequest{
 		Provider: "openai",
-		Endpoint: firstEndpoint,
 		ApiKey:   "managed-key",
 	})
 	if err != nil {
 		t.Fatalf("CreateConnector: %v", err)
 	}
 	connectorID := created.GetConnector().GetConnectorId()
-	first := connectorModelDescriptorByID(t, svc, ctx, connectorID, "gpt-4o-mini-tts")
-	if first.GetRemoteModelCatalogId() == "" {
-		t.Fatal("first remote_model_catalog_id missing")
+	official := connectorModelDescriptorByID(t, svc, ctx, connectorID, "gpt-4o-mini-tts")
+	if official.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_VERIFIED {
+		t.Fatalf("official default endpoint verification_state = %v, want VERIFIED", official.GetVerificationState())
 	}
 	_, err = svc.UpdateConnector(ctx, &runtimev1.UpdateConnectorRequest{
 		ConnectorId: connectorID,
-		Endpoint:    &secondEndpoint,
+		Endpoint:    &customEndpoint,
 	})
 	if err != nil {
 		t.Fatalf("UpdateConnector endpoint: %v", err)
 	}
-	second := connectorModelDescriptorByID(t, svc, ctx, connectorID, "gpt-4o-mini-tts")
-	if first.GetRemoteModelCatalogId() == second.GetRemoteModelCatalogId() {
-		t.Fatalf("remote_model_catalog_id should change after endpoint update: %q", first.GetRemoteModelCatalogId())
-	}
-	if first.GetEndpointProfileId() == second.GetEndpointProfileId() {
-		t.Fatalf("endpoint_profile_id should change after endpoint update: %q", first.GetEndpointProfileId())
-	}
-	if first.GetConnectorSnapshotId() == second.GetConnectorSnapshotId() {
-		t.Fatalf("connector_snapshot_id should change after endpoint update: %q", first.GetConnectorSnapshotId())
-	}
-	if first.GetInventorySnapshotId() != second.GetInventorySnapshotId() {
-		t.Fatalf("inventory_snapshot_id should not change for endpoint-only update: got %q want %q", second.GetInventorySnapshotId(), first.GetInventorySnapshotId())
+	custom := connectorModelDescriptorByID(t, svc, ctx, connectorID, "gpt-4o-mini-tts")
+	if custom.GetVerificationState() != runtimev1.VerificationState_VERIFICATION_STATE_UNVERIFIED {
+		t.Fatalf("custom endpoint verification_state = %v, want UNVERIFIED", custom.GetVerificationState())
 	}
 }
 
@@ -728,60 +656,58 @@ func TestTestConnectorSystemOwnedRemoteFailsClosedWithoutCloudProvider(t *testin
 		t.Fatalf("expected AI_PROVIDER_UNAVAILABLE, got %v", resp.GetAck().GetReasonCode())
 	}
 }
-func TestTestConnectorRetiredLocalFailsClosed(t *testing.T) {
+func TestTestConnectorInvalidKindFailsClosed(t *testing.T) {
 	svc := newTestService(t)
 	ctx := userContext("user-1")
 	_, err := svc.store.Create(ConnectorRecord{
-		ConnectorID:          "old-local",
-		Kind:                 runtimev1.ConnectorKind(1),
-		OwnerType:            runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_SYSTEM,
-		OwnerID:              "system",
-		Provider:             "local",
-		Status:               runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
-		RetiredLocalCategory: 1,
+		ConnectorID: "invalid-kind",
+		Kind:        runtimev1.ConnectorKind(99),
+		OwnerType:   runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_SYSTEM,
+		OwnerID:     "system",
+		Provider:    "local",
+		Status:      runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
 	}, "")
 	if err != nil {
-		t.Fatalf("seed retired local connector: %v", err)
+		t.Fatalf("seed invalid kind connector: %v", err)
 	}
-	resp, err := svc.TestConnector(ctx, &runtimev1.TestConnectorRequest{ConnectorId: "old-local"})
+	resp, err := svc.TestConnector(ctx, &runtimev1.TestConnectorRequest{ConnectorId: "invalid-kind"})
 	if err != nil {
-		t.Fatalf("TestConnector retired local: %v", err)
+		t.Fatalf("TestConnector invalid kind: %v", err)
 	}
 	if resp.GetAck().GetOk() {
-		t.Fatalf("expected retired local connector to fail closed")
+		t.Fatalf("expected invalid kind connector to fail closed")
 	}
-	if resp.GetAck().GetReasonCode() != runtimev1.ReasonCode_AI_LOCAL_CONNECTOR_RETIRED {
-		t.Fatalf("expected AI_LOCAL_CONNECTOR_RETIRED, got %v", resp.GetAck().GetReasonCode())
+	if resp.GetAck().GetReasonCode() != runtimev1.ReasonCode_AI_CONNECTOR_INVALID {
+		t.Fatalf("expected AI_CONNECTOR_INVALID, got %v", resp.GetAck().GetReasonCode())
 	}
 }
-func TestListConnectorModelsRetiredLocalFailsClosed(t *testing.T) {
+func TestListConnectorModelsInvalidKindFailsClosed(t *testing.T) {
 	svc := newTestService(t)
 	ctx := userContext("user-1")
 	_, err := svc.store.Create(ConnectorRecord{
-		ConnectorID:          "old-local",
-		Kind:                 runtimev1.ConnectorKind(1),
-		OwnerType:            runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_SYSTEM,
-		OwnerID:              "system",
-		Provider:             "local",
-		Status:               runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
-		RetiredLocalCategory: 1,
+		ConnectorID: "invalid-kind",
+		Kind:        runtimev1.ConnectorKind(99),
+		OwnerType:   runtimev1.ConnectorOwnerType_CONNECTOR_OWNER_TYPE_SYSTEM,
+		OwnerID:     "system",
+		Provider:    "local",
+		Status:      runtimev1.ConnectorStatus_CONNECTOR_STATUS_ACTIVE,
 	}, "")
 	if err != nil {
-		t.Fatalf("seed retired local connector: %v", err)
+		t.Fatalf("seed invalid kind connector: %v", err)
 	}
 	_, err = svc.ListConnectorModels(ctx, &runtimev1.ListConnectorModelsRequest{
-		ConnectorId: "old-local",
+		ConnectorId: "invalid-kind",
 		PageSize:    20,
 	})
 	if err == nil {
-		t.Fatalf("expected retired local connector model listing to fail closed")
+		t.Fatalf("expected invalid kind connector model listing to fail closed")
 	}
 	st, _ := status.FromError(err)
 	if st.Code() != codes.FailedPrecondition {
 		t.Fatalf("expected FailedPrecondition, got %v", st.Code())
 	}
-	if st.Message() != runtimev1.ReasonCode_AI_LOCAL_CONNECTOR_RETIRED.String() {
-		t.Fatalf("expected AI_LOCAL_CONNECTOR_RETIRED, got %s", st.Message())
+	if st.Message() != runtimev1.ReasonCode_AI_CONNECTOR_INVALID.String() {
+		t.Fatalf("expected AI_CONNECTOR_INVALID, got %s", st.Message())
 	}
 }
 func TestListConnectorModelsSystemOwnedRemoteVisibleWithoutCaller(t *testing.T) {

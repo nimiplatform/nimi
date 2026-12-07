@@ -9,7 +9,7 @@ import { listProviderSourceDocs } from './lib/provider-source.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..');
-const sourceDir = path.join(repoRoot, 'runtime', 'catalog', 'source', 'providers');
+const sourceDir = path.join(repoRoot, 'runtime', 'catalog', 'source');
 const defaultConfigPath = path.join(repoRoot, 'config', 'ai', 'runtime-provider-model-discovery.yaml');
 
 const builtinAdapters = {
@@ -267,9 +267,7 @@ function sourceModelSets(sourceDoc) {
     aliases.push(...normalizeStringArray(model?.aliases));
   }
   const known = normalizeStringArray([...primary, ...aliases]);
-  const selectionProfiles = Array.isArray(sourceDoc?.selection_profiles) ? sourceDoc.selection_profiles : [];
-  const selectionModels = normalizeStringArray(selectionProfiles.map((item) => item?.model_id));
-  return { primary, aliases, known, selectionModels };
+  return { primary, aliases, known };
 }
 
 function buildResolvedProviderConfig(providerID, sourceDoc, rootConfig) {
@@ -659,11 +657,10 @@ async function fetchProviderDiscovery(providerID, resolvedConfig) {
 }
 
 function compareProviderState(providerID, sourceDoc, resolvedConfig, fetchResult) {
-  const { primary, known, selectionModels } = sourceModelSets(sourceDoc);
+  const { primary, known } = sourceModelSets(sourceDoc);
   const compareConfig = resolvedConfig.compare && typeof resolvedConfig.compare === 'object' ? resolvedConfig.compare : {};
   const detectNewModels = compareConfig.detect_new_models !== false;
   const detectMissingPrimaryModels = compareConfig.detect_missing_primary_models !== false;
-  const detectSelectionProfileMisses = compareConfig.detect_selection_profile_misses !== false;
   const compareNotes = normalizeStringArray(compareConfig.notes);
   const compareNote = String(compareConfig.note || '').trim();
   if (compareNote) {
@@ -675,16 +672,12 @@ function compareProviderState(providerID, sourceDoc, resolvedConfig, fetchResult
   if (!detectMissingPrimaryModels) {
     compareNotes.push('missing-primary drift suppressed by compare policy');
   }
-  if (!detectSelectionProfileMisses) {
-    compareNotes.push('selection-profile drift suppressed by compare policy');
-  }
   const knownSet = new Set(known.map((item) => item.toLowerCase()));
   const discoveredIDs = fetchResult.discoveredIDs || [];
   const discoveredSet = new Set(discoveredIDs.map((item) => item.toLowerCase()));
   const newModels = detectNewModels ? discoveredIDs.filter((item) => !knownSet.has(item.toLowerCase())) : [];
   const missingPrimaryModels = detectMissingPrimaryModels ? primary.filter((item) => !discoveredSet.has(item.toLowerCase())) : [];
-  const selectionProfileMisses = detectSelectionProfileMisses ? selectionModels.filter((item) => !discoveredSet.has(item.toLowerCase())) : [];
-  const hasDrift = newModels.length > 0 || missingPrimaryModels.length > 0 || selectionProfileMisses.length > 0;
+  const hasDrift = newModels.length > 0 || missingPrimaryModels.length > 0;
   return {
     provider: providerID,
     sourcePrimaryCount: primary.length,
@@ -692,7 +685,6 @@ function compareProviderState(providerID, sourceDoc, resolvedConfig, fetchResult
     discoveredCount: discoveredIDs.length,
     newModels,
     missingPrimaryModels,
-    selectionProfileMisses,
     compareNotes,
     status: hasDrift ? 'drift_detected' : 'ok',
   };
@@ -712,15 +704,14 @@ function formatMarkdown(summary) {
   lines.push(`- missing_credentials: ${summary.providers.filter((item) => item.status === 'missing_credentials').length}`);
   lines.push(`- request_failed: ${summary.providers.filter((item) => item.status === 'request_failed').length}`);
   lines.push(`- unsupported: ${summary.providers.filter((item) => item.status === 'unsupported').length}`);
-  lines.push(`- providers with selection profile misses: ${summary.providers.filter((item) => (item.selectionProfileMisses?.length || 0) > 0).length}`);
   lines.push('');
   lines.push('## Providers');
   lines.push('');
-  lines.push('| Provider | Status | Adapter | Primary | Known | Discovered | New | Missing Primary | Selection Miss | Notes |');
-  lines.push('|---|---|---|---:|---:|---:|---:|---:|---:|---|');
+  lines.push('| Provider | Status | Adapter | Primary | Known | Discovered | New | Missing Primary | Notes |');
+  lines.push('|---|---|---|---:|---:|---:|---:|---:|---|');
   for (const item of summary.providers) {
     const note = String(item.note || '').replace(/\|/g, '/');
-    lines.push(`| \`${item.provider}\` | \`${item.status}\` | \`${item.adapter || '—'}\` | ${item.sourcePrimaryCount || 0} | ${item.sourceKnownCount || 0} | ${item.discoveredCount || 0} | ${item.newModels?.length || 0} | ${item.missingPrimaryModels?.length || 0} | ${item.selectionProfileMisses?.length || 0} | ${note || '—'} |`);
+    lines.push(`| \`${item.provider}\` | \`${item.status}\` | \`${item.adapter || '—'}\` | ${item.sourcePrimaryCount || 0} | ${item.sourceKnownCount || 0} | ${item.discoveredCount || 0} | ${item.newModels?.length || 0} | ${item.missingPrimaryModels?.length || 0} | ${note || '—'} |`);
   }
   const driftProviders = summary.providers.filter((item) => item.status === 'drift_detected');
   if (driftProviders.length > 0) {
@@ -736,9 +727,6 @@ function formatMarkdown(summary) {
       if (item.missingPrimaryModels.length > 0) {
         lines.push(`- missing primary models: ${item.missingPrimaryModels.join(', ')}`);
       }
-      if (item.selectionProfileMisses.length > 0) {
-        lines.push(`- selection profile misses: ${item.selectionProfileMisses.join(', ')}`);
-      }
       if (item.requestURL) {
         lines.push(`- request URL: ${item.requestURL}`);
       }
@@ -751,7 +739,7 @@ function formatMarkdown(summary) {
       lines.push('');
     }
   }
-  const reviewQueue = summary.providers.filter((item) => item.status === 'drift_detected' || (item.selectionProfileMisses?.length || 0) > 0);
+  const reviewQueue = summary.providers.filter((item) => item.status === 'drift_detected');
   if (reviewQueue.length > 0) {
     lines.push('## Review Queue');
     lines.push('');
@@ -762,9 +750,6 @@ function formatMarkdown(summary) {
       }
       if ((item.missingPrimaryModels?.length || 0) > 0) {
         reasons.push(`${item.missingPrimaryModels.length} missing primary model(s)`);
-      }
-      if ((item.selectionProfileMisses?.length || 0) > 0) {
-        reasons.push(`${item.selectionProfileMisses.length} selection profile miss(es)`);
       }
       lines.push(`- \`${item.provider}\`: ${reasons.join(', ') || 'review required'}`);
     }
@@ -826,7 +811,6 @@ async function main() {
         discoveredCount: 0,
         newModels: [],
         missingPrimaryModels: [],
-        selectionProfileMisses: [],
         note: 'no live discovery adapter configured',
       };
       providers.push(state);
@@ -843,7 +827,6 @@ async function main() {
         discoveredCount: 0,
         newModels: [],
         missingPrimaryModels: [],
-        selectionProfileMisses: [],
         note: fetchResult.reason || 'discovery skipped',
         requestURL: fetchResult.requestURL,
         requestURLs: fetchResult.requestURLs,

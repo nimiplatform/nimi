@@ -68,9 +68,10 @@ func azureDeploymentsProjection(value *AzureDeploymentsConfig) *runtimev1.Connec
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.azure-deployment-bindings
-func (s *Service) resolveAzureDeployments(owner string, record ConnectorRecord, value *runtimev1.ConnectorAzureDeployments) (*AzureDeploymentsConfig, error) {
+func (s *Service) resolveAzureDeployments(_ string, record ConnectorRecord, value *runtimev1.ConnectorAzureDeployments) (*AzureDeploymentsConfig, error) {
 	invalid := grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
-	if record.Provider != "azure" || normalizeAuthKind(record.AuthKind) != runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY {
+	policy, _ := ProviderDialectPolicyFor(record.Provider)
+	if !policy.ConnectorFeatures.AzureDeployments || normalizeAuthKind(record.AuthKind) != runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY {
 		return nil, invalid
 	}
 	if len(value.GetDeployments()) == 0 {
@@ -82,19 +83,6 @@ func (s *Service) resolveAzureDeployments(owner string, record ConnectorRecord, 
 	}
 	if !ValidAzureDeployments(config) {
 		return nil, invalid
-	}
-	models, err := s.listCatalogConnectorModels(owner, record.Provider, record)
-	if err != nil {
-		return nil, err
-	}
-	known := map[string]bool{}
-	for _, model := range models {
-		known[model.GetProviderModelId()] = true
-	}
-	for _, binding := range config.Deployments {
-		if !known[binding.ProviderModelID] {
-			return nil, invalid
-		}
 	}
 	return config, nil
 }

@@ -1,0 +1,198 @@
+sources:
+  - source_id: locateanything_modelcard
+    url: https://huggingface.co/nvidia/LocateAnything-3B
+    retrieved_at: 2026-09-09
+    note: Single-image grounding checkpoint; NVIDIA research/evaluation license and underlying component terms apply.
+  - source_id: locateanything_mlx_modelcard
+    url: https://huggingface.co/mlx-community/LocateAnything-3B-4bit
+    retrieved_at: 2026-09-09
+    note: Mixed 4/8-bit conversion, not a uniform 4-bit model; original weight license retained.
+  - source_id: grounding_dino_tiny_modelcard
+    url: https://huggingface.co/IDEA-Research/grounding-dino-tiny
+    retrieved_at: 2026-09-29
+    note: Official Transformers safetensors checkpoint and box-only object detection example; Apache-2.0 model tag.
+  - source_id: grounding_dino_project_license
+    url: https://github.com/IDEA-Research/GroundingDINO/blob/main/LICENSE
+    retrieved_at: 2026-09-29
+    note: IDEA-Research's Apache-2.0 source license; the exact Hugging Face model card independently carries the Apache-2.0 model tag.
+  - source_id: grounding_dino_base_modelcard
+    url: https://huggingface.co/IDEA-Research/grounding-dino-base/blob/12bdfa3120f3e7ec7b434d90674b3396eccf88eb/README.md
+    retrieved_at: 2026-10-04
+    note: Official fixed Swin-B Transformers safetensors checkpoint; exact README declares Apache-2.0. The complete BERT tokenizer bundle does not contain added_tokens.json.
+models:
+  - model_id: locateanything-local
+    model_type: vision
+    family: locateanything
+    updated_at: 2026-09-09
+    capabilities:
+      - vision.locate
+    install:
+      repo: nvidia/LocateAnything-3B
+      revision: c32291ca5e996f5a7a485845b4f57a233936bba0 # pragma: allowlist secret -- public immutable model revision
+      install_kind: verified-hf-multi-file
+      entry: model-00001-of-00002.safetensors
+      artifact_roles:
+        - vision_model
+      license: NVIDIA License (non-commercial research and evaluation)
+    variants:
+      - variant_id: local.vision.locateanything.bf16.cuda
+        quant: BF16
+        repo: nvidia/LocateAnything-3B
+        revision: c32291ca5e996f5a7a485845b4f57a233936bba0 # pragma: allowlist secret -- public immutable model revision
+        entry: model-00001-of-00002.safetensors
+        files:
+          - added_tokens.json
+          - chat_template.json
+          - config.json
+          - generation_config.json
+          - LICENSE
+          - merges.txt
+          - model-00001-of-00002.safetensors
+          - model-00002-of-00002.safetensors
+          - model.safetensors.index.json
+          - preprocessor_config.json
+          - processor_config.json
+          - special_tokens_map.json
+          - tokenizer_config.json
+          - vocab.json
+        hashes:
+          added_tokens.json: sha256:1a87d2bec4c707c3946235046555d91f9df6986b8dd4a3ac53e6d0b24c36d176 # pragma: allowlist secret -- public immutable model checksum
+          chat_template.json: sha256:a0cb84f5108587c8a2e944ad7d4b123bb413c34baeef30e3d6d7a3bb486a835d # pragma: allowlist secret -- public immutable model checksum
+          config.json: sha256:59e6b5104f9d948db6a38f778e29f86d5c01e373f46d02008fc3070377917007 # pragma: allowlist secret -- public immutable model checksum
+          generation_config.json: sha256:f15f5de33244a61325923e99bad2c061029acb8d6dd5c57f8458b3949ddd8f97 # pragma: allowlist secret -- public immutable model checksum
+          LICENSE: sha256:b4476ee5b676f02083d709e4ba3beb0b6314577bafbcb293d9e247b4eaa758e7 # pragma: allowlist secret -- public immutable model checksum
+          merges.txt: sha256:8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5 # pragma: allowlist secret -- public immutable model checksum
+          model-00001-of-00002.safetensors: sha256:923cfc10fed19808067da6df85a9a4220ddc1f9eb91ceee94c0fecd05d0f2d58 # pragma: allowlist secret -- public immutable model checksum
+          model-00002-of-00002.safetensors: sha256:3459ba101f40594f3f62d3312014f1f8378b4ba3da3b1d562480045938fc7d47 # pragma: allowlist secret -- public immutable model checksum
+          model.safetensors.index.json: sha256:2ecc63fee5f958ffc8142fa29ff7b704a58e80349e9c9ca155a9710d97700271 # pragma: allowlist secret -- public immutable model checksum
+          preprocessor_config.json: sha256:34f0dc33b40ee26d280d7ed93614c90b1d41a68d6ccfe5a8341e274e6169f94e # pragma: allowlist secret -- public immutable model checksum
+          processor_config.json: sha256:1274db3b9504d37e57ea41ba7de547194d381265c5946f6db8560f851a940992 # pragma: allowlist secret -- public immutable model checksum
+          special_tokens_map.json: sha256:bfadce2f545458bf9d39fc9153cd2ac1077371ed5ab553fa4988061fefe67ac7 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer_config.json: sha256:930b057de30312f861a22780017b09eccd87e893d966bd004bf4d70eec0e2652 # pragma: allowlist secret -- public immutable model checksum
+          vocab.json: sha256:87a257b04b17642a0688c98cd1df89c398bda4fee532d6f88b38a659ecb4ac8d # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 7666790907
+        host_requirement:
+          accelerator: cuda
+      - variant_id: local.vision.locateanything.mixed-4-8.metal
+        quant: MIXED_4_8
+        repo: mlx-community/LocateAnything-3B-4bit
+        revision: e4517cd171dfa6c5a376a50c5ef8b73949aea0b7 # pragma: allowlist secret -- public immutable model revision
+        entry: model.safetensors
+        files:
+          - added_tokens.json
+          - chat_template.json
+          - config.json
+          - generation_config.json
+          - LICENSE
+          - merges.txt
+          - model.safetensors
+          - model.safetensors.index.json
+          - preprocessor_config.json
+          - processor_config.json
+          - special_tokens_map.json
+          - tokenizer_config.json
+          - vocab.json
+        hashes:
+          added_tokens.json: sha256:1a87d2bec4c707c3946235046555d91f9df6986b8dd4a3ac53e6d0b24c36d176 # pragma: allowlist secret -- public immutable model checksum
+          chat_template.json: sha256:a0cb84f5108587c8a2e944ad7d4b123bb413c34baeef30e3d6d7a3bb486a835d # pragma: allowlist secret -- public immutable model checksum
+          config.json: sha256:c12df783e28022f16580d90b9dccf6779fc167a9a5286e323cec1a189b6b50c6 # pragma: allowlist secret -- public immutable model checksum
+          generation_config.json: sha256:f15f5de33244a61325923e99bad2c061029acb8d6dd5c57f8458b3949ddd8f97 # pragma: allowlist secret -- public immutable model checksum
+          LICENSE: sha256:b4476ee5b676f02083d709e4ba3beb0b6314577bafbcb293d9e247b4eaa758e7 # pragma: allowlist secret -- public immutable model checksum
+          merges.txt: sha256:8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5 # pragma: allowlist secret -- public immutable model checksum
+          model.safetensors: sha256:0737bfb20443aa6484bb07351c086a3c1c36225a9be65b2447d67ecd8c715d80 # pragma: allowlist secret -- public immutable model checksum
+          model.safetensors.index.json: sha256:89f4f2bd9e1889d03c9871ff46f53c066864eac229c5f8f0d1c2258082d79fe6 # pragma: allowlist secret -- public immutable model checksum
+          preprocessor_config.json: sha256:34f0dc33b40ee26d280d7ed93614c90b1d41a68d6ccfe5a8341e274e6169f94e # pragma: allowlist secret -- public immutable model checksum
+          processor_config.json: sha256:b18189377360adfbd75d2a2af0ba23dd6c45f30e4ad7e457985ab01cca50fdc0 # pragma: allowlist secret -- public immutable model checksum
+          special_tokens_map.json: sha256:bfadce2f545458bf9d39fc9153cd2ac1077371ed5ab553fa4988061fefe67ac7 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer_config.json: sha256:930b057de30312f861a22780017b09eccd87e893d966bd004bf4d70eec0e2652 # pragma: allowlist secret -- public immutable model checksum
+          vocab.json: sha256:87a257b04b17642a0688c98cd1df89c398bda4fee532d6f88b38a659ecb4ac8d # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 2967636049
+        host_requirement:
+          accelerator: metal
+    source_ids:
+      - locateanything_modelcard
+      - locateanything_mlx_modelcard
+  - model_id: grounding-dino-tiny-local
+    model_type: vision
+    family: grounding-dino-tiny
+    updated_at: 2026-09-29
+    capabilities:
+      - vision.locate
+    install:
+      repo: IDEA-Research/grounding-dino-tiny
+      revision: a2bb814dd30d776dcf7e30523b00659f4f141c71 # pragma: allowlist secret -- public immutable model revision
+      install_kind: verified-hf-multi-file
+      entry: model.safetensors
+      artifact_roles:
+        - vision_model
+      license: Apache-2.0
+    variants:
+      - variant_id: local.vision.grounding-dino-tiny.f32.cuda
+        quant: F32
+        files:
+          - added_tokens.json
+          - config.json
+          - model.safetensors
+          - preprocessor_config.json
+          - README.md
+          - special_tokens_map.json
+          - tokenizer_config.json
+          - tokenizer.json
+          - vocab.txt
+        hashes:
+          added_tokens.json: sha256:909e96cb32d92ce728a01bc99850cbba26196d74115c17ebeb019275412588f2 # pragma: allowlist secret -- public immutable model checksum
+          config.json: sha256:eec82c5ab66e16df12a9a212e68ac011779927c2536cf9078658e35d85f0c67a # pragma: allowlist secret -- public immutable model checksum
+          model.safetensors: sha256:1a2412ef99bd74bcd3c2a246fa1e48581f8889a1300c9051974741314fc042f3 # pragma: allowlist secret -- public immutable model checksum
+          preprocessor_config.json: sha256:8454179ba95e2ad22947835aad7b45862a601fc0055ab88bf1ee70892d3aea60 # pragma: allowlist secret -- public immutable model checksum
+          README.md: sha256:cf46f74c7b6850f1d5cbe406028324d8798148726016d46a69a365b4a2d3e89f # pragma: allowlist secret -- public immutable model checksum
+          special_tokens_map.json: sha256:b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer_config.json: sha256:d40ab645b68211910b9170d22433d43186a6ec8ee6fd10ba170524b25bf4fb56 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer.json: sha256:d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66 # pragma: allowlist secret -- public immutable model checksum
+          vocab.txt: sha256:07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 690308125
+        host_requirement:
+          accelerator: cuda
+    source_ids:
+      - grounding_dino_tiny_modelcard
+      - grounding_dino_project_license
+  - model_id: grounding-dino-base-local
+    model_type: vision
+    family: grounding-dino-base
+    updated_at: 2026-10-04
+    capabilities:
+      - vision.locate
+    install:
+      repo: IDEA-Research/grounding-dino-base
+      revision: 12bdfa3120f3e7ec7b434d90674b3396eccf88eb # pragma: allowlist secret -- public immutable model revision
+      install_kind: verified-hf-multi-file
+      entry: model.safetensors
+      artifact_roles:
+        - vision_model
+      license: Apache-2.0
+    variants:
+      - variant_id: local.vision.grounding-dino-base.f32.cuda
+        quant: F32
+        files:
+          - config.json
+          - model.safetensors
+          - preprocessor_config.json
+          - README.md
+          - special_tokens_map.json
+          - tokenizer_config.json
+          - tokenizer.json
+          - vocab.txt
+        hashes:
+          config.json: sha256:eda416dae6f49419ff831b1c190ec430a060b19aae688dbaf2425a075b650608 # pragma: allowlist secret -- public immutable model checksum
+          model.safetensors: sha256:5548f844c928c4b6f411fa8cbcc2bfa8dbbba437cb1d513975519f93c2a9ed21 # pragma: allowlist secret -- public immutable model checksum
+          preprocessor_config.json: sha256:8454179ba95e2ad22947835aad7b45862a601fc0055ab88bf1ee70892d3aea60 # pragma: allowlist secret -- public immutable model checksum
+          README.md: sha256:a0d03193076262a585dcb1edfe4b3b72fac678055008b688feb188cceb7f977d # pragma: allowlist secret -- public immutable model checksum
+          special_tokens_map.json: sha256:b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer_config.json: sha256:d40ab645b68211910b9170d22433d43186a6ec8ee6fd10ba170524b25bf4fb56 # pragma: allowlist secret -- public immutable model checksum
+          tokenizer.json: sha256:d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66 # pragma: allowlist secret -- public immutable model checksum
+          vocab.txt: sha256:07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3 # pragma: allowlist secret -- public immutable model checksum
+        total_size_bytes: 934349912
+        host_requirement:
+          accelerator: cuda
+    source_ids:
+      - grounding_dino_base_modelcard
+      - grounding_dino_project_license

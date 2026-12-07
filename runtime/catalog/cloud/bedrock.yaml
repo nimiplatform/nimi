@@ -1,0 +1,351 @@
+schema_version: 4
+provider: bedrock
+catalog_version: 2026-11-06-bedrock-native-current
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: ""
+  requires_explicit_endpoint: true
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: true
+  discovery:
+    transport: none
+    path: ""
+    cache_ttl_sec: 0
+  dialects:
+    text.generate:
+      default: bedrock.converse
+      selectable:
+        - bedrock.converse
+        - anthropic.messages
+        - openai.responses
+default_text_model: anthropic.claude-sonnet-5-5
+models:
+  - model_id: amazon.nova-2-lite-v1:0
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Converse and AWS event stream; tools auto/any/named and explicit low/medium/high reasoning. No native structured output or reasoning-summary claim. Owner-authorized inline media stays within the complete 25 MB request; external S3 storage is not introduced. Account availability remains independently verified.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-2-lite.html
+      retrieved_at: 2026-11-06
+      note: Current Nova 2 Lite model, native Converse/Invoke, text/image/video, explicit profile and off-by-default reasoning.
+  - model_id: anthropic.claude-haiku-5-5
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1000000
+    wire_dialect_overrides:
+      text.generate: anthropic.messages
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Invoke Messages with model-specific opaque thinking replay. Explicit invocation ID, AWS account and model access required; fixture and direct Anthropic success do not establish AWS availability.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/apis.html
+      retrieved_at: 2026-11-06
+      note: Native Runtime Invoke, Converse and Responses have different request and stream protocols. Mantle is not interchangeable.
+  - model_id: anthropic.claude-sonnet-5-5
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1000000
+    wire_dialect_overrides:
+      text.generate: anthropic.messages
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Invoke Messages with model-specific opaque thinking replay. Explicit invocation ID, AWS account and model access required; fixture and direct Anthropic success do not establish AWS availability.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/apis.html
+      retrieved_at: 2026-11-06
+      note: Native Runtime Invoke, Converse and Responses have different request and stream protocols. Mantle is not interchangeable.
+  - model_id: anthropic.claude-opus-5-5
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1000000
+    wire_dialect_overrides:
+      text.generate: anthropic.messages
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Invoke Messages with model-specific opaque thinking replay. Explicit invocation ID, AWS account and model access required; fixture and direct Anthropic success do not establish AWS availability.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/apis.html
+      retrieved_at: 2026-11-06
+      note: Native Runtime Invoke, Converse and Responses have different request and stream protocols. Mantle is not interchangeable.
+  - model_id: anthropic.claude-fable-5-1
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1000000
+    wire_dialect_overrides:
+      text.generate: anthropic.messages
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Invoke Messages with model-specific opaque thinking replay. Explicit invocation ID, AWS account and model access required; fixture and direct Anthropic success do not establish AWS availability.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/apis.html
+      retrieved_at: 2026-11-06
+      note: Native Runtime Invoke, Converse and Responses have different request and stream protocols. Mantle is not interchangeable.
+  - model_id: openai.gpt-6-astra
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1000000
+    wire_dialect_overrides:
+      text.generate: openai.responses
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Responses with store=false and model-specific encrypted continuity. Only Sol currently admits streaming JSON Schema; other reviewed models use native non-streaming structured output. Explicit invocation profile and account access required.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/apis.html
+      retrieved_at: 2026-11-06
+      note: Native Runtime Invoke, Converse and Responses have different request and stream protocols. Mantle is not interchangeable.
+  - model_id: openai.gpt-6-luna
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1050000
+    wire_dialect_overrides:
+      text.generate: openai.responses
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Responses with store=false and model-specific encrypted continuity. Only Sol currently admits streaming JSON Schema; other reviewed models use native non-streaming structured output. Explicit invocation profile and account access required.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/apis.html
+      retrieved_at: 2026-11-06
+      note: Native Runtime Invoke, Converse and Responses have different request and stream protocols. Mantle is not interchangeable.
+  - model_id: openai.gpt-6.1-sol
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1000000
+    wire_dialect_overrides:
+      text.generate: openai.responses
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Responses with store=false and model-specific encrypted continuity. Only Sol currently admits streaming JSON Schema; other reviewed models use native non-streaming structured output. Explicit invocation profile and account access required.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/apis.html
+      retrieved_at: 2026-11-06
+      note: Native Runtime Invoke, Converse and Responses have different request and stream protocols. Mantle is not interchangeable.
+  - model_id: openai.gpt-6.1-terra
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+    context_window_tokens: 1000000
+    wire_dialect_overrides:
+      text.generate: openai.responses
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-06
+      notes: Native Bedrock Responses with store=false and model-specific encrypted continuity. Only Sol currently admits streaming JSON Schema; other reviewed models use native non-streaming structured output. Explicit invocation profile and account access required.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/apis.html
+      retrieved_at: 2026-11-06
+      note: Native Runtime Invoke, Converse and Responses have different request and stream protocols. Mantle is not interchangeable.
+  - model_id: amazon.nova-pro-v1:0
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 300000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-04-18
+      notes: Active native Converse model, with a 10000-token admitted output ceiling and explicit in-region or supported geographic profile binding. Global profiles are not supported. Real account availability is independent.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/models.html
+      retrieved_at: 2026-04-18
+      note: Amazon Bedrock supported foundation models overview across providers and families.
+  - model_id: nova-pro
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    api_model_id: amazon.nova-pro-v1:0
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 300000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-04-18
+      notes: Active native Converse model, with a 10000-token admitted output ceiling and explicit in-region or supported geographic profile binding. Global profiles are not supported. Real account availability is independent.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/models.html
+      retrieved_at: 2026-04-18
+      note: Amazon Bedrock supported foundation models overview across providers and families.
+  - model_id: amazon.nova-lite-v1:0
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 300000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-04-18
+      notes: Active native Converse model, with a 10000-token admitted output ceiling and explicit in-region or supported geographic profile binding. Global profiles are not supported. Real account availability is independent.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/models.html
+      retrieved_at: 2026-04-18
+      note: Amazon Bedrock supported foundation models overview across providers and families.
+  - model_id: nova-lite
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    api_model_id: amazon.nova-lite-v1:0
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 300000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-04-18
+      notes: Active native Converse model, with a 10000-token admitted output ceiling and explicit in-region or supported geographic profile binding. Global profiles are not supported. Real account availability is independent.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/models.html
+      retrieved_at: 2026-04-18
+      note: Amazon Bedrock supported foundation models overview across providers and families.
+  - model_id: amazon.nova-micro-v1:0
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    context_window_tokens: 128000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-04-18
+      notes: Active native Converse model, with a 10000-token admitted output ceiling and explicit in-region or supported geographic profile binding. Global profiles are not supported. Real account availability is independent.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/models.html
+      retrieved_at: 2026-04-18
+      note: Amazon Bedrock supported foundation models overview across providers and families.
+  - model_id: nova-micro
+    provider: bedrock
+    model_type: chat
+    updated_at: 2026-11-06
+    capabilities:
+      - text.generate
+    api_model_id: amazon.nova-micro-v1:0
+    context_window_tokens: 128000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-04-18
+      notes: Active native Converse model, with a 10000-token admitted output ceiling and explicit in-region or supported geographic profile binding. Global profiles are not supported. Real account availability is independent.
+    source_ref:
+      url: https://docs.aws.amazon.com/bedrock/latest/userguide/models.html
+      retrieved_at: 2026-04-18
+      note: Amazon Bedrock supported foundation models overview across providers and families.
+voices: []

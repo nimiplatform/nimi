@@ -1,0 +1,501 @@
+schema_version: 4
+provider: minimax
+catalog_version: 2026-11-07-minimax-speech-music
+runtime:
+  runtime_plane: remote
+  managed_connector_supported: true
+  inline_supported: true
+  default_endpoint: https://api.minimax.cn/v1
+  requires_explicit_endpoint: false
+  auth:
+    api_key_supported: true
+    oauth_profiles: []
+  connector_features:
+    oss_media_storage: false
+    svg_author: false
+    azure_deployments: false
+    bedrock_invocations: false
+  discovery:
+    transport: none
+    path: ""
+    cache_ttl_sec: 0
+  dialects:
+    text.generate:
+      default: anthropic.messages
+      selectable:
+        - anthropic.messages
+        - openai.chat_completions
+    image.generate:
+      default: minimax.images
+      selectable:
+        - minimax.images
+    video.generate:
+      default: minimax.video
+      selectable:
+        - minimax.video
+    audio.synthesize:
+      default: minimax.tts
+      selectable:
+        - minimax.tts
+    music.generate:
+      default: minimax.music
+      selectable:
+        - minimax.music
+default_text_model: MiniMax-M3.1-Flash
+models:
+  - model_id: MiniMax-M3.1-Flash
+    provider: minimax
+    model_type: chat
+    updated_at: 2026-11-05
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-11-05
+      notes: Current exact Messages target; always-adaptive thinking, native default or low/medium/high/xhigh/max effort, and auto function tools. Account and regional availability require separate acceptance.
+    source_ref:
+      url: https://platform.minimax.cn/docs/api-reference/text-chat-anthropic
+      retrieved_at: 2026-11-05
+      note: Exact current M3.1-Flash and M3 Messages API, auto-only tools, native thinking/signature replay, and 512K maximum output.
+  - model_id: MiniMax-M3
+    provider: minimax
+    model_type: chat
+    updated_at: 2026-11-05
+    capabilities:
+      - text.generate
+    features:
+      - input.image
+      - input.video
+    context_window_tokens: 1000000
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-07-20
+      notes: Exact M3 Messages target with default thinking off or explicit adaptive native-default intensity; arbitrary effort values are not passed because the provider ignores them.
+    source_ref:
+      url: https://platform.minimax.cn/docs/api-reference/text-chat-anthropic
+      retrieved_at: 2026-11-05
+      note: Exact current M3.1-Flash and M3 Messages API, auto-only tools, native thinking/signature replay, and 512K maximum output.
+  - model_id: MiniMax-M2.7
+    provider: minimax
+    model_type: chat
+    updated_at: 2026-04-18
+    capabilities:
+      - text.generate
+    context_window_tokens: 8192
+    pricing:
+      unit: token
+      input: "0.3"
+      output: "1.2"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Official MiniMax pay-as-you-go pricing for the MiniMax-M2.7 text model.
+    source_ref:
+      url: https://platform.minimaxi.com/docs/api-reference/api-overview
+      retrieved_at: 2026-07-20
+      note: MiniMax API overview with text, image, and video model tables.
+  - model_id: MiniMax-Hailuo-2.3
+    provider: minimax
+    model_type: video
+    updated_at: 2026-04-18
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - t2v
+        - i2v_first_frame
+      video_resolutions:
+        - 768p
+        - 1080p
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-04-18
+      notes: Official pricing page exposes MiniMax-Hailuo-2.3-Fast prices clearly, but the non-fast MiniMax-Hailuo-2.3 row is not machine-readable enough to admit a precise stable price here.
+    source_ref:
+      url: https://platform.minimaxi.com/docs/api-reference/api-overview
+      retrieved_at: 2026-07-20
+      note: MiniMax API overview with text, image, and video model tables.
+  - model_id: image-01
+    provider: minimax
+    model_type: image
+    updated_at: 2026-04-18
+    capabilities:
+      - image.generate
+    pricing:
+      unit: request
+      input: "0.0035"
+      output: "0"
+      currency: USD
+      as_of: 2026-04-18
+      notes: Official MiniMax pay-as-you-go pricing for image-01.
+    source_ref:
+      url: https://platform.minimaxi.com/docs/api-reference/api-overview
+      retrieved_at: 2026-07-20
+      note: MiniMax API overview with text, image, and video model tables.
+  - model_id: MiniMax-H3
+    provider: minimax
+    model_type: video
+    updated_at: 2026-11-05
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - t2v
+        - i2v_first_frame
+        - i2v_first_last
+        - i2v_reference
+      video_resolutions:
+        - 768p
+        - 2k
+      video_aspect_ratios:
+        - 16:9
+        - 4:3
+        - 1:1
+        - 3:4
+        - 9:16
+        - 21:9
+        - adaptive
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-07-20
+      notes: Current MiniMax M3 pricing varies by pay-as-you-go and Token Plan product surface.
+    source_ref:
+      url: https://platform.minimax.cn/docs/api-reference/video-generation-v2-create
+      retrieved_at: 2026-11-05
+      note: Exact H3, Highspeed, Lite and Max media contracts and required native controls.
+  - model_id: MiniMax-H3-Highspeed
+    provider: minimax
+    model_type: video
+    updated_at: 2026-11-05
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - t2v
+        - i2v_first_frame
+        - i2v_first_last
+        - i2v_reference
+      video_resolutions:
+        - 480p
+        - 768p
+      video_aspect_ratios:
+        - 16:9
+        - 4:3
+        - 1:1
+        - 3:4
+        - 9:16
+        - 21:9
+        - adaptive
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-07-20
+      notes: Current MiniMax M3 pricing varies by pay-as-you-go and Token Plan product surface.
+    source_ref:
+      url: https://platform.minimax.cn/docs/api-reference/video-generation-v2-create
+      retrieved_at: 2026-11-05
+      note: Exact H3, Highspeed, Lite and Max media contracts and required native controls.
+  - model_id: MiniMax-H3-Lite
+    provider: minimax
+    model_type: video
+    updated_at: 2026-11-05
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - t2v
+        - i2v_first_frame
+        - i2v_first_last
+        - i2v_reference
+      video_resolutions:
+        - 480p
+        - 768p
+      video_aspect_ratios:
+        - 16:9
+        - 4:3
+        - 1:1
+        - 3:4
+        - 9:16
+        - 21:9
+        - adaptive
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-07-20
+      notes: Current MiniMax M3 pricing varies by pay-as-you-go and Token Plan product surface.
+    source_ref:
+      url: https://platform.minimax.cn/docs/api-reference/video-generation-v2-create
+      retrieved_at: 2026-11-05
+      note: Exact H3, Highspeed, Lite and Max media contracts and required native controls.
+  - model_id: MiniMax-H3-Max
+    provider: minimax
+    model_type: video
+    updated_at: 2026-11-05
+    capabilities:
+      - video.generate
+    features:
+      - input.image
+    profile:
+      video_modes:
+        - t2v
+        - i2v_first_frame
+        - i2v_first_last
+        - i2v_reference
+      video_resolutions:
+        - 480p
+        - 768p
+      video_aspect_ratios:
+        - 16:9
+        - 4:3
+        - 1:1
+        - 3:4
+        - 9:16
+        - 21:9
+        - adaptive
+    pricing:
+      unit: token
+      input: unknown
+      output: unknown
+      currency: USD
+      as_of: 2026-07-20
+      notes: Current MiniMax M3 pricing varies by pay-as-you-go and Token Plan product surface.
+    source_ref:
+      url: https://platform.minimax.cn/docs/api-reference/video-generation-v2-create
+      retrieved_at: 2026-11-05
+      note: Exact H3, Highspeed, Lite and Max media contracts and required native controls.
+  - model_id: speech-2.8-hd
+    provider: minimax
+    model_type: tts
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.synthesize
+    voice_set_id: minimax:minimax-current-presets
+    voice_discovery_mode: static_catalog
+    voice_ref_kinds:
+      - preset_voice_id
+    pricing:
+      unit: char
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Native character billing; exact regional/account rate remains unknown. Prior2.6 remains callable but is explicitly legacy in the provider model table.
+    source_ref:
+      url: https://platform.minimax.cn/docs/api-reference/speech-t2a-http
+      retrieved_at: 2026-11-07
+      note: Current finite native T2A schemas, generation-specific emotions, hex audio and terminal status.
+  - model_id: speech-2.8-turbo
+    provider: minimax
+    model_type: tts
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.synthesize
+    voice_set_id: minimax:minimax-current-presets
+    voice_discovery_mode: static_catalog
+    voice_ref_kinds:
+      - preset_voice_id
+    pricing:
+      unit: char
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Native character billing; exact regional/account rate remains unknown. Prior2.6 remains callable but is explicitly legacy in the provider model table.
+    source_ref:
+      url: https://platform.minimax.cn/docs/api-reference/speech-t2a-http
+      retrieved_at: 2026-11-07
+      note: Current finite native T2A schemas, generation-specific emotions, hex audio and terminal status.
+  - model_id: speech-2.6-hd
+    provider: minimax
+    model_type: tts
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.synthesize
+    voice_set_id: minimax:minimax-current-presets
+    voice_discovery_mode: static_catalog
+    voice_ref_kinds:
+      - preset_voice_id
+    pricing:
+      unit: char
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Native character billing; exact regional/account rate remains unknown. Prior2.6 remains callable but is explicitly legacy in the provider model table.
+    source_ref:
+      url: https://platform.minimax.cn/docs/api-reference/speech-t2a-http
+      retrieved_at: 2026-11-07
+      note: Current finite native T2A schemas, generation-specific emotions, hex audio and terminal status.
+  - model_id: speech-2.6-turbo
+    provider: minimax
+    model_type: tts
+    updated_at: 2026-11-07
+    capabilities:
+      - audio.synthesize
+    voice_set_id: minimax:minimax-current-presets
+    voice_discovery_mode: static_catalog
+    voice_ref_kinds:
+      - preset_voice_id
+    pricing:
+      unit: char
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Native character billing; exact regional/account rate remains unknown. Prior2.6 remains callable but is explicitly legacy in the provider model table.
+    source_ref:
+      url: https://platform.minimax.cn/docs/api-reference/speech-t2a-http
+      retrieved_at: 2026-11-07
+      note: Current finite native T2A schemas, generation-specific emotions, hex audio and terminal status.
+  - model_id: music-3.0
+    provider: minimax
+    model_type: music
+    updated_at: 2026-11-07
+    capabilities:
+      - music.generate
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Historical paying accounts only since2026-08-20; not offered to new users. Native generation has no numeric duration control; Runtime enforces a fixed600-second decoded-output ceiling.
+    source_ref:
+      url: https://platform.minimax.cn/docs/api-reference/music-generation
+      retrieved_at: 2026-11-07
+      note: Paid3.0/2.6 music APIs retain existing-paying-user access only since2026-08-20; free rows are discontinued.
+  - model_id: music-2.6
+    provider: minimax
+    model_type: music
+    updated_at: 2026-11-07
+    capabilities:
+      - music.generate
+    pricing:
+      unit: request
+      input: unknown
+      output: unknown
+      currency: CNY
+      as_of: 2026-11-07
+      notes: Historical paying accounts only since2026-08-20; not offered to new users. Native generation has no numeric duration control; Runtime enforces a fixed600-second decoded-output ceiling.
+    source_ref:
+      url: https://platform.minimax.cn/docs/api-reference/music-generation
+      retrieved_at: 2026-11-07
+      note: Paid3.0/2.6 music APIs retain existing-paying-user access only since2026-08-20; free rows are discontinued.
+voices:
+  - voice_id: male-qn-qingse
+    voice_set_id: minimax:minimax-current-presets
+    provider: minimax
+    name: 青涩青年
+    langs:
+      - zh
+    model_ids:
+      - speech-2.8-hd
+      - speech-2.8-turbo
+      - speech-2.6-hd
+      - speech-2.6-turbo
+    source_ref:
+      url: https://platform.minimax.cn/docs/faq/system-voice-id
+      retrieved_at: 2026-11-07
+      note: Reviewed system voice subset; newest additional IDs are also explicitly listed in the current T2A schema.
+  - voice_id: female-shaonv
+    voice_set_id: minimax:minimax-current-presets
+    provider: minimax
+    name: 少女
+    langs:
+      - zh
+    model_ids:
+      - speech-2.8-hd
+      - speech-2.8-turbo
+      - speech-2.6-hd
+      - speech-2.6-turbo
+    source_ref:
+      url: https://platform.minimax.cn/docs/faq/system-voice-id
+      retrieved_at: 2026-11-07
+      note: Reviewed system voice subset; newest additional IDs are also explicitly listed in the current T2A schema.
+  - voice_id: English_Graceful_Lady
+    voice_set_id: minimax:minimax-current-presets
+    provider: minimax
+    name: Graceful Lady
+    langs:
+      - en
+    model_ids:
+      - speech-2.8-hd
+      - speech-2.8-turbo
+      - speech-2.6-hd
+      - speech-2.6-turbo
+    source_ref:
+      url: https://platform.minimax.cn/docs/faq/system-voice-id
+      retrieved_at: 2026-11-07
+      note: Reviewed system voice subset; newest additional IDs are also explicitly listed in the current T2A schema.
+  - voice_id: English_Insightful_Speaker
+    voice_set_id: minimax:minimax-current-presets
+    provider: minimax
+    name: Insightful Speaker
+    langs:
+      - en
+    model_ids:
+      - speech-2.8-hd
+      - speech-2.8-turbo
+      - speech-2.6-hd
+      - speech-2.6-turbo
+    source_ref:
+      url: https://platform.minimax.cn/docs/faq/system-voice-id
+      retrieved_at: 2026-11-07
+      note: Reviewed system voice subset; newest additional IDs are also explicitly listed in the current T2A schema.
+  - voice_id: Japanese_Whisper_Belle
+    voice_set_id: minimax:minimax-current-presets
+    provider: minimax
+    name: Whisper Belle
+    langs:
+      - ja
+    model_ids:
+      - speech-2.8-hd
+      - speech-2.8-turbo
+      - speech-2.6-hd
+      - speech-2.6-turbo
+    source_ref:
+      url: https://platform.minimax.cn/docs/faq/system-voice-id
+      retrieved_at: 2026-11-07
+      note: Reviewed system voice subset; newest additional IDs are also explicitly listed in the current T2A schema.
+  - voice_id: Cantonese_GentleLady
+    voice_set_id: minimax:minimax-current-presets
+    provider: minimax
+    name: 温柔女声
+    langs:
+      - yue
+    model_ids:
+      - speech-2.8-hd
+      - speech-2.8-turbo
+      - speech-2.6-hd
+      - speech-2.6-turbo
+    source_ref:
+      url: https://platform.minimax.cn/docs/faq/system-voice-id
+      retrieved_at: 2026-11-07
+      note: Reviewed system voice subset; newest additional IDs are also explicitly listed in the current T2A schema.

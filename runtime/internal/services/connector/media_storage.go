@@ -18,7 +18,8 @@ type storedMediaCredential struct {
 // @nimi-authority: rule.nimi.runtime.ai-provider.oss-input-storage
 func parseMediaStorageUpdate(provider string, kind runtimev1.ConnectorAuthKind, update *runtimev1.ConnectorMediaStorageUpdate, creating bool) (*ossmedia.Credentials, error) {
 	invalid := grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_CONNECTOR_INVALID)
-	if provider != "dashscope" || kind != runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY || update == nil {
+	policy, _ := ProviderDialectPolicyFor(provider)
+	if !policy.ConnectorFeatures.OSSMediaStorage || kind != runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY || update == nil {
 		return nil, invalid
 	}
 	switch change := update.GetChange().(type) {
@@ -55,7 +56,8 @@ func decodeMediaCredential(record ConnectorRecord, payload string) (*ossmedia.Cr
 		return nil, nil
 	}
 	invalid := fmt.Errorf("captured OSS credential does not match its connection configuration")
-	if record.Provider != "dashscope" || normalizeAuthKind(record.AuthKind) != runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY {
+	policy, _ := ProviderDialectPolicyFor(record.Provider)
+	if !policy.ConnectorFeatures.OSSMediaStorage || normalizeAuthKind(record.AuthKind) != runtimev1.ConnectorAuthKind_CONNECTOR_AUTH_KIND_API_KEY {
 		return nil, invalid
 	}
 	var decoded storedMediaCredential
