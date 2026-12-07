@@ -35,7 +35,6 @@ function videoJobForTest(status: ScenarioJobStatus, overrides: Partial<ScenarioJ
     progressPercent: 0,
     progressCurrentStep: 0,
     progressTotalSteps: 0,
-    transcriptionText: '',
     ...overrides,
   };
 }
@@ -89,6 +88,7 @@ function fakeScenarioJobClient(config: FakeClientConfig) {
   });
   const getScenarioJob = vi.fn<NimiRuntimeScenarioJobClient['getScenarioJob']>(async () => ({
     job: (cancelScenarioJob.mock.calls.length ? config.cancelJob : undefined) ?? config.lookupJob ?? config.events?.[config.events.length - 1] ?? config.submitJob ?? videoJobForTest(ScenarioJobStatus.COMPLETED),
+    result: { oneofKind: undefined },
   }));
   const cancelScenarioJob = vi.fn<NimiRuntimeScenarioJobClient['cancelScenarioJob']>(async () => ({
     ...(config.cancelJob ? { job: config.cancelJob } : {}),
@@ -161,7 +161,7 @@ describe('runRuntimeVideoGenerate', () => {
     const fake = fakeScenarioJobClient({ events, artifacts: [hosted] });
     const onJobUpdate = vi.fn();
     const input = videoInputForTest(fake.client, {
-      options: { durationSec: 4, ratio: '16:9' },
+      options: { durationSeconds: 4, ratio: '16:9' },
       onJobUpdate,
     });
 
@@ -188,7 +188,7 @@ describe('runRuntimeVideoGenerate', () => {
     expect(spec.videoGenerate.prompt).toBe('waves at dusk');
     const options = spec.videoGenerate.options;
     if (!options) throw new Error('expected video options');
-    expect(options.durationSec).toBe(4);
+    expect(options.durationSeconds).toBe(4);
     expect(options.ratio).toBe('16:9');
     expect(options.generateAudio).toBeUndefined();
     expect(onJobUpdate).toHaveBeenCalled();

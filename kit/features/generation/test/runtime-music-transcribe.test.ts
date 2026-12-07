@@ -13,7 +13,7 @@ function setup() {
   const artifacts = [artifact, { ...artifact, artifactId: 'events-1', mimeType: 'application/vnd.nimi.music-timeline+json' }];
   const submitScenarioJob = vi.fn<NimiProtectedLocalScenarioJobClient['submitScenarioJob']>(async () => ({ job }));
   const client: NimiProtectedLocalScenarioJobClient = { terminalVoiceAssetProjection: 'protected-local', submitScenarioJob,
-    getScenarioJob: vi.fn(async () => ({ job })), cancelScenarioJob: vi.fn(async () => ({})),
+    getScenarioJob: vi.fn(async () => ({ job, result: { oneofKind: undefined } })), cancelScenarioJob: vi.fn(async () => ({})),
     subscribeScenarioJobEvents: vi.fn(() => ({ async *[Symbol.asyncIterator]() {} })),
     getScenarioArtifacts: vi.fn(async () => ({ jobId: job.jobId, artifacts, traceId: 'trace-1' })),
   };
@@ -41,7 +41,7 @@ describe('protected music transcription runner', () => {
     expect(result.output.artifacts).toHaveLength(2);
     expect(result.output.transcription).toMatchObject({ origin: 'transcribed-estimate', completeness: 'unknown', inputRange: { startFrame: 48000, endFrame: 480000 }, timelineArtifactId: 'events-1' });
     expect(submitScenarioJob.mock.calls[0]?.[0]).toMatchObject({ scenarioType: ScenarioType.MUSIC_TRANSCRIBE, executionMode: ExecutionMode.ASYNC_JOB,
-      spec: { spec: { oneofKind: 'musicTranscribe', musicTranscribe: { requestedFormats: [1, 3], requestedParts: [2], sourceAudio: { artifactId: 'source-1', range: { startFrame: '48000', endFrame: '480000' } } } } } });
+      spec: { spec: { oneofKind: 'musicTranscribe', musicTranscribe: { requestedFormats: [1, 3], requestedParts: [2], inputs: [{ ref: { source: { oneofKind: 'artifactId', artifactId: 'source-1' } }, attributes: { audioRange: { startFrame: '48000', endFrame: '480000' } } }] } } } });
   });
   it('recovers only the original job and fails closed when an output is missing', async () => {
     const { client, submitScenarioJob, artifacts } = setup();

@@ -8,9 +8,9 @@ import {
   buildNimiRuntimeScenarioJobIdentity,
   runNimiRuntimeVideoGeneration,
   type NimiError,
+  type NimiMediaInputItem,
   type NimiRuntimeScenarioArtifact,
   type NimiScenarioJobClient,
-  type NimiRuntimeVideoContentPart,
   type NimiRuntimeVideoGenerationOptions,
   type RuntimeTypedCallOptions,
   type ScenarioJob,
@@ -77,7 +77,7 @@ export type RuntimeVideoGenerateInput = {
   readonly mode: 't2v' | 'i2v-first-frame' | 'i2v-first-last' | 'i2v-reference';
   readonly prompt?: string;
   readonly negativePrompt?: string;
-  readonly content?: readonly NimiRuntimeVideoContentPart[];
+  readonly inputs?: readonly NimiMediaInputItem[];
   readonly options?: NimiRuntimeVideoGenerationOptions;
   readonly scenarioId: string;
   readonly subjectUserId?: string;
@@ -114,7 +114,7 @@ export async function runRuntimeVideoGenerate(
       mode: input.mode,
       prompt: input.prompt ?? '',
       ...(input.negativePrompt !== undefined ? { negativePrompt: input.negativePrompt } : {}),
-      ...(input.content !== undefined ? { content: input.content } : {}),
+      ...(input.inputs !== undefined ? { inputs: input.inputs } : {}),
 		options: input.options,
       requestId: identity.requestId,
       idempotencyKey: identity.idempotencyKey,

@@ -3,6 +3,7 @@ import type { NimiRuntimeScenarioJobObservation } from '@nimiplatform/kit/core/s
 import {
   ExecutionMode,
   MusicScoreFormat, MusicScoreConditioning, MusicGenerationTermination, MusicScoreOrigin,
+  toRuntimeMediaInputItem,
   validateNimiLocalAppMusicGenerateSpec, validateNimiLocalAppMusicGeneration,
   type NimiLocalAppMusicGenerateSpec, type NimiLocalAppMusicGeneration,
   ReasonCode,
@@ -87,6 +88,40 @@ export async function runRuntimeMusicGenerate(input: RuntimeMusicGenerateInput):
       ...(input.videoReference !== undefined ? { videoReference: input.videoReference } : {}),
     });
     const identity = buildNimiRuntimeScenarioJobIdentity({ appId: input.appId, capabilityId: 'music.generate', scenarioId: input.scenarioId });
+    const inputs = [
+      ...(spec.score
+        ? [toRuntimeMediaInputItem({
+            role: 'score',
+            mediaKind: 'score',
+            ref: { artifactId: spec.score.artifactId },
+            attributes: { scoreFormat: spec.score.format },
+          })]
+        : []),
+      ...(spec.audioReference
+        ? [toRuntimeMediaInputItem({
+            role: 'reference',
+            mediaKind: 'audio',
+            ref: { artifactId: spec.audioReference.artifactId },
+            ...(spec.audioReference.range
+              ? {
+                  attributes: {
+                    audioRange: {
+                      startFrame: String(spec.audioReference.range.startFrame),
+                      endFrame: String(spec.audioReference.range.endFrame),
+                    },
+                  },
+                }
+              : {}),
+          })]
+        : []),
+      ...(spec.videoReference
+        ? [toRuntimeMediaInputItem({
+            role: 'reference',
+            mediaKind: 'video',
+            ref: { artifactId: spec.videoReference.artifactId },
+          })]
+        : []),
+    ];
     const request: SubmitScenarioJobRequest = {
       head: { appId: requireMusicText(input.appId, 'appId'), subjectUserId: normalizeText(input.subjectUserId), timeoutMs: 0 },
       scenarioType: ScenarioType.MUSIC_GENERATE,
@@ -95,9 +130,7 @@ export async function runRuntimeMusicGenerate(input: RuntimeMusicGenerateInput):
         prompt: spec.prompt, lyrics: spec.lyrics, negativePrompt: '', style: '', title: '', durationSeconds: spec.durationSeconds ?? 0,
         instrumental: spec.instrumental ?? false, seed: spec.seed, returnGeneratedScore: spec.returnGeneratedScore ?? false,
         scoreConditioning: spec.scoreConditioning === 'melody-only' ? MusicScoreConditioning.MELODY_ONLY : spec.scoreConditioning === 'melody-and-harmony' ? MusicScoreConditioning.MELODY_AND_HARMONY : MusicScoreConditioning.UNSPECIFIED,
-        score: spec.score ? { artifactId: spec.score.artifactId, format: spec.score.format === 'abc' ? MusicScoreFormat.ABC : MusicScoreFormat.MIDI } : undefined,
-        audioReference: spec.audioReference ? { artifactId: spec.audioReference.artifactId, range: spec.audioReference.range ? { startFrame: String(spec.audioReference.range.startFrame), endFrame: String(spec.audioReference.range.endFrame) } : undefined } : undefined,
-        videoReference: spec.videoReference ? { artifactId: spec.videoReference.artifactId } : undefined,
+        inputs,
       } } },
       requestId: identity.requestId,
       idempotencyKey: identity.idempotencyKey,

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   ExecutionMode,
+  MediaInputRole,
   ReasonCode,
   ScenarioJobEventType,
   ScenarioJobStatus,
@@ -11,6 +12,7 @@ import {
   type NimiRuntimeScenarioJobClient,
   type ScenarioJob,
 } from '@nimiplatform/kit/core/sdk-contract';
+import { describeRuntimeGenerationError, executionDiagnosticFromError } from '../src/runtime-diagnostics.js';
 import {
   runRuntimeImageGenerate,
   observeRuntimeImageGenerate,
@@ -24,7 +26,7 @@ function imageJob(status: ScenarioJobStatus, overrides: Partial<ScenarioJob> = {
     executionMode: ExecutionMode.ASYNC_JOB, routeDecision: 1, modelResolved: 'image-runtime',
     status, providerJobId: '', reasonCode: 0, reasonDetail: '', retryCount: 0, artifacts: [],
     traceId: 'trace-image-1', ignoredExtensions: [], progressPercent: 0, progressCurrentStep: 0,
-    progressTotalSteps: 0, transcriptionText: '', ...overrides,
+    progressTotalSteps: 0, ...overrides,
   };
 }
 
@@ -71,6 +73,7 @@ function fakeClient(config: {
   });
   const getScenarioJob = vi.fn<NimiRuntimeScenarioJobClient['getScenarioJob']>(async () => ({
     job: (cancelScenarioJob.mock.calls.length ? config.cancelJob : undefined) ?? config.lookupJob ?? config.events?.at(-1) ?? imageJob(ScenarioJobStatus.COMPLETED),
+    result: { oneofKind: undefined },
   }));
   const cancelScenarioJob = vi.fn<NimiRuntimeScenarioJobClient['cancelScenarioJob']>(async () => ({
     ...(config.cancelJob ? { job: config.cancelJob } : {}),
@@ -108,12 +111,23 @@ function input(client: NimiRuntimeScenarioJobClient, overrides: Partial<RuntimeI
 }
 
 describe('runRuntimeImageGenerate', () => {
-  it('retains the selected order of owned reference images', async () => {
+  it('retains the selected order of owned reference images via canonical MediaInputItem[]', async () => {
     const fake = fakeClient({ events: [imageJob(ScenarioJobStatus.COMPLETED)] });
-    const result = await runRuntimeImageGenerate(input(fake.client, { referenceImageArtifactIds: ['foreground', 'background'] }));
+    const result = await runRuntimeImageGenerate(input(fake.client, {
+      inputs: [
+        { role: 'reference', mediaKind: 'image', ref: { artifactId: 'foreground' } },
+        { role: 'reference', mediaKind: 'image', ref: { artifactId: 'background' } },
+      ],
+    }));
     expect(result.ok).toBe(true);
     expect(fake.submitScenarioJob.mock.calls[0]![0].spec?.spec).toMatchObject({
-      oneofKind: 'imageGenerate', imageGenerate: { referenceImageArtifactIds: ['foreground', 'background'] },
+      oneofKind: 'imageGenerate',
+      imageGenerate: {
+        inputs: [
+          { role: MediaInputRole.REFERENCE, ref: { source: { oneofKind: 'artifactId', artifactId: 'foreground' } } },
+          { role: MediaInputRole.REFERENCE, ref: { source: { oneofKind: 'artifactId', artifactId: 'background' } } },
+        ],
+      },
     });
   });
 
@@ -128,7 +142,7 @@ describe('runRuntimeImageGenerate', () => {
     const request = input(fake.client, {
       count: 1,
       aspectRatio: '1:1',
-      referenceImageArtifactId: 'artifact-image-source-1',
+      inputs: [{ role: 'source', mediaKind: 'image', ref: { artifactId: 'artifact-image-source-1' } }],
       metadata: { source: 'tester' },
       onJobUpdate,
     });
@@ -140,7 +154,10 @@ describe('runRuntimeImageGenerate', () => {
     expect(runtimeRequest).toMatchObject({ scenarioType: ScenarioType.IMAGE_GENERATE, executionMode: ExecutionMode.ASYNC_JOB });
     expect(runtimeRequest.spec?.spec.oneofKind).toBe('imageGenerate');
     if (runtimeRequest.spec?.spec.oneofKind !== 'imageGenerate') throw new Error('image scenario missing');
-    expect(runtimeRequest.spec.spec.imageGenerate.referenceImageArtifactId).toBe('artifact-image-source-1');
+    expect(runtimeRequest.spec.spec.imageGenerate.inputs[0]?.ref?.source).toEqual({
+      oneofKind: 'artifactId',
+      artifactId: 'artifact-image-source-1',
+    });
     expect(runtimeRequest.labels).toEqual({ scenarioId: 'image-1', surfaceId: 'test', source: 'tester' });
     expect(onJobUpdate).toHaveBeenCalled();
     if (!result.ok) throw new Error(result.message);
@@ -200,6 +217,33 @@ describe('runRuntimeImageGenerate', () => {
     expect(result).toMatchObject({ ok: false, reason: 'runtime-canceled' });
     expect(fake.cancelScenarioJob).toHaveBeenCalledTimes(1);
     expect(fake.cancelScenarioJob.mock.calls[0]?.[0]).toMatchObject({ jobId: 'job-image-1', reason: 'tester abort' });
+  });
+
+  it('surfaces structured error.diagnostic through runtime diagnostics', () => {
+    const error = createNimiError({
+      message: 'Provider rejected image request',
+      reasonCode: ReasonCode.AI_PROVIDER_UNAVAILABLE,
+      actionHint: 'retry_later',
+      source: 'runtime',
+      diagnostic: {
+        layer: 'upstream_or_engine',
+        dialect: 'openai.images',
+        field: '',
+        upstreamStatus: 429,
+        upstreamCode: 'rate_limit_exceeded',
+        upstreamMessage: 'Too many requests',
+        retryable: true,
+      },
+    });
+    expect(executionDiagnosticFromError(error)).toMatchObject({
+      layer: 'upstream_or_engine',
+      dialect: 'openai.images',
+      upstreamStatus: 429,
+    });
+    const described = describeRuntimeGenerationError(error);
+    expect(described).toContain('Too many requests');
+    expect(described).toContain('layer=upstream_or_engine');
+    expect(described).toContain('dialect=openai.images');
   });
 });
 

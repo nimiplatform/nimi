@@ -9,8 +9,8 @@ import {
   createNimiError,
   runNimiRuntimeSpeechTranscription,
   type NimiError,
+  type NimiMediaInputItem,
   type NimiScenarioJobClient,
-  type NimiRuntimeSpeechTranscriptionAudioSource,
   type RuntimeTypedCallOptions,
   type ScenarioJob,
   type NimiLocalAppSpeechTranscript,
@@ -23,11 +23,6 @@ import {
 export type RuntimeSpeechTranscribeNonSuccessReason =
   | RuntimeScenarioJobNonSuccessReason
   | 'input-invalid';
-
-export type RuntimeSpeechTranscribeAudioInput =
-  | { readonly type: 'bytes'; readonly bytes: Uint8Array; readonly mimeType: string }
-  | { readonly type: 'url'; readonly url: string; readonly mimeType?: string }
-  | { readonly type: 'chunks'; readonly chunks: readonly Uint8Array[]; readonly mimeType: string };
 
 export type RuntimeSpeechTranscribeOutput = {
   readonly transcription?: NimiLocalAppSpeechTranscript;
@@ -69,8 +64,8 @@ export type RuntimeSpeechTranscribeRuntime = {
 export type RuntimeSpeechTranscribeInput = {
   readonly runtime: RuntimeSpeechTranscribeRuntime;
   readonly appId: string;
-  readonly audio?: RuntimeSpeechTranscribeAudioInput;
-  readonly audioUrl?: string;
+  readonly inputs: readonly NimiMediaInputItem[];
+  readonly localOnly?: boolean;
   readonly mimeType?: string;
   readonly language?: string;
   readonly timestamps?: boolean;
@@ -95,7 +90,15 @@ export async function runRuntimeSpeechTranscribe(
   input: RuntimeSpeechTranscribeInput,
 ): Promise<RuntimeSpeechTranscribeResult> {
   try {
-    const audioInput = speechTranscriptionAudio(input);
+    if (!Array.isArray(input.inputs) || input.inputs.length === 0) {
+      throw createNimiError({
+        message: 'Speech transcription requires at least one canonical audio input item.',
+        code: 'SDK_GENERATION_AUDIO_SOURCE_INVALID',
+        reasonCode: 'SDK_GENERATION_AUDIO_SOURCE_INVALID',
+        actionHint: 'provide_transcription_audio',
+        source: 'sdk',
+      });
+    }
     const identity = buildNimiRuntimeScenarioJobIdentity({
       appId: input.appId,
       capabilityId: 'audio.transcribe',
@@ -107,8 +110,9 @@ export async function runRuntimeSpeechTranscribe(
         appId: input.appId,
         ...(input.subjectUserId ? { subjectUserId: input.subjectUserId } : {}),
       },
-      audio: audioInput.audio,
-      mimeType: audioInput.mimeType,
+      inputs: input.inputs,
+      ...(input.localOnly !== undefined ? { localOnly: input.localOnly } : {}),
+      mimeType: normalizeText(input.mimeType),
       ...(input.language !== undefined ? { language: input.language } : {}),
       ...(input.timestamps !== undefined ? { timestamps: input.timestamps } : {}),
       ...(input.diarization !== undefined ? { diarization: input.diarization } : {}),
@@ -141,37 +145,6 @@ export async function runRuntimeSpeechTranscribe(
       error,
     };
   }
-}
-
-function speechTranscriptionAudio(input: RuntimeSpeechTranscribeInput): {
-  readonly audio: NimiRuntimeSpeechTranscriptionAudioSource;
-  readonly mimeType: string;
-} {
-  if (input.audio) {
-    const audio = input.audio.type === 'bytes'
-      ? { type: 'bytes' as const, bytes: input.audio.bytes }
-      : input.audio.type === 'chunks'
-        ? { type: 'chunks' as const, chunks: input.audio.chunks }
-        : { type: 'url' as const, url: input.audio.url };
-    return {
-      audio,
-      mimeType: normalizeText(input.audio.mimeType) || normalizeText(input.mimeType),
-    };
-  }
-  const audioUrl = normalizeText(input.audioUrl);
-  if (audioUrl) {
-    return {
-      audio: { type: 'url', url: audioUrl },
-      mimeType: normalizeText(input.mimeType),
-    };
-  }
-  throw createNimiError({
-    message: 'Speech transcription requires an audio source.',
-    code: 'SDK_GENERATION_AUDIO_SOURCE_INVALID',
-    reasonCode: 'SDK_GENERATION_AUDIO_SOURCE_INVALID',
-    actionHint: 'provide_transcription_audio',
-    source: 'sdk',
-  });
 }
 
 function speechTranscribeLabels(input: RuntimeSpeechTranscribeInput): Record<string, string> {

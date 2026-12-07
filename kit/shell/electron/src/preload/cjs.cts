@@ -92,6 +92,9 @@ function createStandardShellHostErrorRecord(value: unknown): Readonly<Record<str
   const actionHint = normalizeToken(record.actionHint, normalizeToken(envelope?.actionHint, 'check_electron_shell_host'));
   const source = normalizeToken(record.source, normalizeToken(envelope?.source, 'electron'));
   const details = asOptionalRecord(record.details) ?? asOptionalRecord(envelope?.details);
+  const diagnostic = asOptionalRecord(record.diagnostic)
+    ?? asOptionalRecord(envelope?.diagnostic)
+    ?? asOptionalRecord(details?.diagnostic);
   const retryable = typeof record.retryable === 'boolean' ? record.retryable : undefined;
   return {
     name: normalizeToken(record.name, 'NimiElectronShellHostError'),
@@ -102,12 +105,14 @@ function createStandardShellHostErrorRecord(value: unknown): Readonly<Record<str
     source,
     retryable,
     details,
+    ...(diagnostic ? { diagnostic } : {}),
     envelope: {
       code,
       reasonCode,
       actionHint,
       source,
       details,
+      ...(diagnostic ? { diagnostic } : {}),
     },
   };
 }

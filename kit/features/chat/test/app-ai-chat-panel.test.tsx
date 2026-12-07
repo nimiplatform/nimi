@@ -258,4 +258,48 @@ describe('AppAiChatPanel', () => {
     );
     expect(retryButton).toBeUndefined();
   });
+
+  it('uses non-billing local uncertain-outcome hint for local uncertain failures', async () => {
+    const session = makeSession({
+      error: 'Local stream interrupted',
+      isOutcomeUncertain: true,
+      isLocalOutcomeUncertain: true,
+      canManualRetry: true,
+      messages: [
+        {
+          id: 'user-local-1',
+          role: 'user',
+          content: 'Hello local',
+          timestamp: new Date().toISOString(),
+          status: 'complete',
+        },
+        {
+          id: 'assistant-local-err',
+          role: 'assistant',
+          content: 'Error: Local stream interrupted',
+          timestamp: new Date().toISOString(),
+          status: 'error',
+          error: 'Local stream interrupted',
+          isOutcomeUncertain: true,
+          isLocalOutcomeUncertain: true,
+          canManualRetry: true,
+        },
+      ],
+    });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    await act(async () => {
+      root?.render(<AppAiChatPanel session={session} retryLabel="Retry local" />);
+      await flush();
+    });
+
+    expect(container.textContent).toContain('Previous local request outcome is unknown; retrying starts a new request.');
+    expect(container.textContent).not.toContain('may incur charges');
+    const retryButton = Array.from(container.querySelectorAll('button')).find(
+      (button) => button.textContent?.trim() === 'Retry local',
+    );
+    expect(retryButton).toBeTruthy();
+  });
 });

@@ -1,4 +1,5 @@
 import {
+  FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS,
   NIMI_APP_ACTIVITY_LAUNCH_FAILURE_GRACE_MS,
   exactNimiLocalAppBytes,
   isNimiLocalAppByteView,
@@ -14,11 +15,13 @@ import {
   projectNimiLocalAppTextCandidateResult,
   projectNimiLocalAppTextTurnEvent,
   projectNimiLocalAppVoiceAssetsListResult,
+  validateNimiExecutionDiagnostic,
   validateNimiLocalAppArtifactUploadResult,
   validateNimiLocalAppArtifactUploadShellInput,
   validateNimiLocalAppSpeechAlignment,
   validateNimiLocalAppTextDecideShellSpec,
   type NimiLocalAppArtifactUploadShellInput,
+  type NimiExecutionDiagnostic,
   type NimiLocalAppTextDecideShellSpec,
 } from '@nimiplatform/kit/core/sdk-contract';
 import { isIntegrationOwnerReasonMetadata } from './integration-owner-errors.js';
@@ -328,6 +331,7 @@ const ADMITTED_REASON_CODES: ReadonlySet<string> = new Set([
   'invalid-cursor',
   'integrity-failure',
   'artifact-unavailable',
+  'artifact-mime-mismatch',
   'canceled',
   'timeout',
   'host-internal-error',
@@ -340,13 +344,6 @@ const ADMITTED_REASON_METADATA_KEYS: ReadonlySet<string> = new Set([
   'grpc_status_code',
   'integration_reason',
   'rule_id', 'failure_stage', 'content_part',
-]);
-
-const FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS: ReadonlySet<string> = new Set([
-  'account', 'accountid', 'accesstoken', 'apipromptjson', 'authorization', 'baseurl',
-  'bearertoken', 'binding', 'bindingid', 'connectorgrant', 'connectorgrantid',
-  'credential', 'custody', 'custodymaterial', 'grantid', 'providercredential',
-  'refreshtoken', 'targetrevision', 'token',
 ]);
 
 const FORBIDDEN_PROJECTION_KEYS: ReadonlySet<string> = new Set([
@@ -442,6 +439,7 @@ type NativeLocalAppOutcome =
       readonly reasonCode: string;
       readonly retryable: boolean;
       readonly reasonMetadata?: unknown;
+      readonly diagnostic?: unknown;
     };
 
 type NativeLocalAppBytesOutcome = NativeLocalAppOutcome & {
@@ -845,17 +843,20 @@ export class NimiElectronLocalAppHostError extends Error {
   readonly reasonCode: string;
   readonly retryable: boolean;
   readonly reasonMetadata: Readonly<Record<string, string>>;
+  readonly diagnostic?: NimiExecutionDiagnostic;
 
   constructor(
     reasonCode: string,
     retryable: boolean,
     reasonMetadata: Readonly<Record<string, string>> = {},
+    diagnostic?: NimiExecutionDiagnostic,
   ) {
     super(reasonCode);
     this.name = 'NimiElectronLocalAppHostError';
     this.reasonCode = reasonCode;
     this.retryable = retryable;
     this.reasonMetadata = Object.freeze({ ...reasonMetadata });
+    this.diagnostic = diagnostic;
   }
 }
 
@@ -1193,9 +1194,7 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
   }
 
   scenarioJobSubmit(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
-    let nativeInput: NimiElectronLocalAppRecord;
-    try { nativeInput = nativeScenarioJobSubmitInput(input); } catch (error) { return Promise.reject(error); }
-    return invokeScenarioJobSubmit(() => this.binding.localAppScenarioJobSubmit(nativeInput));
+    return invokeScenarioJobSubmit(() => this.binding.localAppScenarioJobSubmit(input));
   }
 
   scenarioJobGet(input: NimiElectronLocalAppRecord): Promise<NimiElectronLocalAppRecord> {
@@ -1810,7 +1809,12 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
       if (!ADMITTED_REASON_CODES.has(reasonCode) || typeof outcome.retryable !== 'boolean') {
         throw untrustedRuntimeError();
       }
-      throw new NimiElectronLocalAppHostError(reasonCode, outcome.retryable, validateReasonMetadata(outcome.reasonMetadata, reasonCode));
+      throw new NimiElectronLocalAppHostError(
+        reasonCode,
+        outcome.retryable,
+        validateReasonMetadata(outcome.reasonMetadata, reasonCode),
+        validateExecutionDiagnostic(outcome.diagnostic),
+      );
     }
     if (outcome?.status !== 'ok' || !isNimiLocalAppByteView(outcome.value)) {
       throw untrustedRuntimeError();
@@ -1846,7 +1850,12 @@ class ElectronLocalAppHost implements NimiElectronLocalAppHost {
       if (!ADMITTED_REASON_CODES.has(reasonCode) || typeof outcome.retryable !== 'boolean') {
         throw untrustedRuntimeError();
       }
-      throw new NimiElectronLocalAppHostError(reasonCode, outcome.retryable, validateReasonMetadata(outcome.reasonMetadata, reasonCode));
+      throw new NimiElectronLocalAppHostError(
+        reasonCode,
+        outcome.retryable,
+        validateReasonMetadata(outcome.reasonMetadata, reasonCode),
+        validateExecutionDiagnostic(outcome.diagnostic),
+      );
     }
     if (outcome?.status !== 'ok') throw untrustedRuntimeError();
     if (outcome.completed === true) return Object.freeze({ completed: true });
@@ -2050,6 +2059,7 @@ async function invoke(call: () => Promise<NativeLocalAppOutcome>): Promise<unkno
       reasonCode,
       outcome.retryable,
       validateReasonMetadata(outcome.reasonMetadata, reasonCode),
+      validateExecutionDiagnostic(outcome.diagnostic),
     );
   }
   if (outcome?.status !== 'ok' || !Object.hasOwn(outcome, 'value')) throw untrustedRuntimeError();
@@ -2177,7 +2187,36 @@ async function invokeScenarioJobGet(
   call: () => Promise<NativeLocalAppOutcome>,
 ): Promise<NimiElectronLocalAppRecord> {
   const value = await invoke(call);
-  return projectUntrusted(() => projectNimiLocalAppScenarioJobGetResult(decodeNativeJobEnvelope(value)));
+  return projectUntrusted(() => projectNimiLocalAppScenarioJobGetResult(decodeNativeScenarioJobGet(value)));
+}
+
+function decodeNativeScenarioJobGet(value: unknown): unknown {
+  if (!isPlainRecord(value) || !hasExactKeys(value, [
+    'job',
+    ...(Object.hasOwn(value, 'voiceCreate') ? ['voiceCreate'] : []),
+    ...(Object.hasOwn(value, 'visionLocate') ? ['visionLocate'] : []),
+    ...(Object.hasOwn(value, 'documentLayout') ? ['documentLayout'] : []),
+    ...(Object.hasOwn(value, 'documentOcr') ? ['documentOcr'] : []),
+    ...(Object.hasOwn(value, 'observationIssue') ? ['observationIssue'] : []),
+  ])) {
+    throw untrustedRuntimeError();
+  }
+  const resultCount = ['voiceCreate', 'visionLocate', 'documentLayout', 'documentOcr']
+    .filter((key) => Object.hasOwn(value, key))
+    .length;
+  if (resultCount > 1) throw untrustedRuntimeError();
+  const job = decodeNativeScenarioJob(value.job);
+  let asset: unknown = null;
+  let voiceReference: unknown = null;
+  if (value.voiceCreate !== undefined) {
+    if (!isPlainRecord(value.voiceCreate) || !hasExactKeys(value.voiceCreate, ['asset', 'voiceReference'])) {
+      throw untrustedRuntimeError();
+    }
+    asset = value.voiceCreate.asset;
+    voiceReference = value.voiceCreate.voiceReference;
+  }
+  const { voiceCreate: _voiceCreate, ...rest } = value;
+  return { ...rest, job, asset, voiceReference };
 }
 
 async function invokeScenarioJobEnvelope(
@@ -2265,22 +2304,6 @@ function validateScenarioJobEvent(value: unknown): NimiElectronLocalAppRecord {
 
 function validateTextTurnEvent(value: unknown): NimiElectronLocalAppRecord {
   return projectUntrusted(() => projectNimiLocalAppTextTurnEvent(value));
-}
-
-// Inline Job audio crosses the JSON-only native Scenario boundary as standard
-// padded base64. Each Job spec has at most one inline audio field.
-function nativeScenarioJobSubmitInput(input: NimiElectronLocalAppRecord): NimiElectronLocalAppRecord {
-  const spec = input.spec;
-  if (!isPlainRecord(spec)) return input;
-  for (const key of ['audioSource', 'referenceAudio'] as const) {
-    const source = spec[key];
-    if (isPlainRecord(source) && source.type === 'bytes') {
-      const limit = spec.type === 'voice-create' ? 20 * 1024 * 1024 : 32 * 1024 * 1024;
-      const bytes = validateInputByteView(source.bytes, limit);
-      return { ...input, spec: { ...spec, [key]: { type: 'bytes', bytes: nativeByteBuffer(bytes).toString('base64') } } };
-    }
-  }
-  return input;
 }
 
 function validateInputByteView(value: unknown, maximum: number): Uint8Array {
@@ -2537,7 +2560,12 @@ async function invokeAssetReadNext(call: () => Promise<NativeLocalAppBytesOutcom
   if (outcome.status === 'error') {
     const reasonCode = typeof outcome.reasonCode === 'string' ? outcome.reasonCode : '';
     if (!ADMITTED_REASON_CODES.has(reasonCode) || typeof outcome.retryable !== 'boolean') throw untrustedRuntimeError();
-    throw new NimiElectronLocalAppHostError(reasonCode, outcome.retryable, validateReasonMetadata(outcome.reasonMetadata, reasonCode));
+    throw new NimiElectronLocalAppHostError(
+      reasonCode,
+      outcome.retryable,
+      validateReasonMetadata(outcome.reasonMetadata, reasonCode),
+      validateExecutionDiagnostic(outcome.diagnostic),
+    );
   }
   if (outcome.status !== 'ok' || typeof outcome.completed !== 'boolean') throw untrustedRuntimeError();
   if (outcome.completed) {
@@ -2676,6 +2704,13 @@ async function invokeConversationSnapshot(
   return projectUntrusted(() => projectNimiLocalAppConversationSnapshot(value, { requireTurnReferences: false }));
 }
 
+
+function validateExecutionDiagnostic(value: unknown): NimiExecutionDiagnostic | undefined {
+  if (value === undefined) return undefined;
+  return validateNimiExecutionDiagnostic(value, () => {
+    throw untrustedRuntimeError();
+  });
+}
 
 function validateReasonMetadata(value: unknown, reasonCode: string): Readonly<Record<string, string>> {
   if (value === undefined) return {};

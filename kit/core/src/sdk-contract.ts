@@ -110,6 +110,18 @@ export {
   createNimiExternalAIConfigCapabilityIntent,
   createNimiLocalAIConfigCapabilityIntent,
   runtimeAIConfigStructToJson,
+  parseNimiVerificationState,
+  parseNimiCloudModelTargetSource,
+  parseNimiMediaInputRole,
+  parseNimiMediaKind,
+  parseNimiMediaCarrierMode,
+  parseNimiImageControlType,
+  projectPlainCloudModelTarget,
+  toRuntimeCloudModelTarget,
+  projectPlainCapabilityProfile,
+  validateMediaInputItem,
+  toRuntimeMediaInputItem,
+  fromRuntimeMediaInputItem,
 } from '@nimiplatform/sdk/ai';
 export type {
   NimiCapabilityAIConfig,
@@ -140,6 +152,38 @@ export type {
   NimiExternalAIConfigCapabilityInput,
   NimiPortableAppAIConfig,
   NimiPortableAppAIConfigIntent,
+  NimiVerificationState,
+  NimiCloudModelTargetSource,
+  NimiConnectorModelListMode,
+  NimiCloudModelTarget,
+  NimiCloudModelTargetInput,
+  NimiPortableCloudModelTarget,
+  NimiPortableCloudModelTargetInput,
+  NimiMediaInputRole,
+  NimiMediaKind,
+  NimiMediaCarrierMode,
+  NimiImageControlType,
+  NimiWorldImageProjection,
+  NimiCapabilityFieldMode,
+  NimiVoiceReferenceKind,
+  NimiMusicScoreFormat,
+  NimiMusicProfileScoreConditioning,
+  NimiMusicProfileTranscriptionPart,
+  NimiMusicProfileTranscriptionFormat,
+  NimiMediaInputRef,
+  NimiMediaAudioFrameRange,
+  NimiMediaInputAttributes,
+  NimiMediaInputItem,
+  NimiMediaRoleCapability,
+  NimiTextCapabilityProfile,
+  NimiImageCapabilityProfile,
+  NimiVideoCapabilityProfile,
+  NimiEmbedCapabilityProfile,
+  NimiSpeechCapabilityProfile,
+  NimiRealtimeCapabilityProfile,
+  NimiMusicCapabilityProfile,
+  NimiCapabilityProfileDetail,
+  NimiCapabilityProfile,
 } from '@nimiplatform/sdk/ai';
 
 // --- Runtime type family ----------------------------------------------------
@@ -167,6 +211,9 @@ export {
 } from '@nimiplatform/sdk/runtime';
 export {
   ExecutionMode,
+  ImageControlType,
+  MediaInputRole,
+  MediaKind,
   MusicScoreFormat, MusicScoreConditioning, MusicGenerationTermination, MusicScoreOrigin,
   MusicTranscriptionFormat, MusicTranscriptionPart, MusicTranscriptionCompleteness,
   VoiceConversionLengthRelation, VoiceConvertSourceKind,
@@ -211,13 +258,23 @@ export {
 } from '@nimiplatform/sdk/realm';
 
 // --- Typed error envelope ---------------------------------------------------
-export type { NimiError } from '@nimiplatform/sdk/types';
-export { asNimiError, createNimiError, isNimiError, extractNimiErrorFields, ReasonCode } from '@nimiplatform/sdk/types';
+export type { NimiError, NimiExecutionDiagnostic, NimiRejectionLayer } from '@nimiplatform/sdk/types';
+export {
+  asNimiError,
+  createNimiError,
+  isNimiError,
+  extractNimiErrorFields,
+  parseNimiRejectionLayer,
+  readNimiExecutionDiagnostic,
+  validateNimiExecutionDiagnostic,
+  ReasonCode,
+} from '@nimiplatform/sdk/types';
 export { AiVideoPixelFormat } from '@nimiplatform/sdk/runtime/wire-types';
 export { AppActivityOpenLaunchSourceClass } from '@nimiplatform/sdk/runtime/wire-types';
 
 // --- Nimi AI developer-experience primitives --------------------------------
 export {
+  FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS,
   coerceNimiAITextGenerationParams,
   createNimiRuntimeAIModel,
   createNimiRuntimeEmbeddingClient,
@@ -253,8 +310,6 @@ export {
   runNimiRuntimeVideoGeneration,
 } from '@nimiplatform/sdk/features/generation';
 export type {
-  NimiRuntimeSpeechTranscriptionAudioSource,
-  NimiRuntimeVideoContentPart,
   NimiRuntimeVideoGenerationOptions,
 } from '@nimiplatform/sdk/features/generation';
 export type {
@@ -419,13 +474,26 @@ export type { NimiLocalAppArtifactUploadShellInput, NimiLocalAppArtifactUploadRe
 export type { NimiLocalAppAudioSeparation, NimiLocalAppAudioInstrumentPart, NimiLocalAppAudioInstrumentPartKind } from '@nimiplatform/sdk/app';
 export { SpeechTranscriptStatus } from '@nimiplatform/sdk/runtime';
 
+export type {
+  NimiLocalAppImageGenerateSpec,
+  NimiLocalAppScenarioArtifact,
+  NimiLocalAppScenarioExecuteResult,
+  NimiLocalAppScenarioExecuteShellSpec,
+  NimiLocalAppScenarioExecuteSpec,
+  NimiLocalAppScenarioJob,
+  NimiLocalAppScenarioJobEvent,
+  NimiLocalAppScenarioJobGetResult,
+  NimiLocalAppScenarioJobSubmitOptions,
+  NimiLocalAppScenarioJobSubmitResult,
+  NimiLocalAppScenarioTimestamp,
+  NimiLocalAppStandardShell,
+  NimiLocalAppVoiceAsset,
+} from '@nimiplatform/sdk/app';
 export { validateNimiLocalAppTextAnnotationResult } from '@nimiplatform/sdk/app';
 export type { NimiLocalAppTextAnnotationResult, NimiLocalAppTextAnnotationDocument, NimiLocalAppTextAnnotationToken } from '@nimiplatform/sdk/app';
 
 export { validateNimiLocalAppMusicGenerateSpec, validateNimiLocalAppMusicGeneration, type NimiLocalAppMusicGenerateSpec, type NimiLocalAppMusicGeneration } from '@nimiplatform/sdk/app';
 
-export { projectMusicInputCapabilities, type NimiMusicInputCapabilities, type NimiMusicGenerationInputProfile, type NimiMusicTranscriptionInputProfile, type NimiVoiceConvertInputProfile } from '@nimiplatform/sdk/app';
-export { projectSpeechInputCapabilities, type NimiSpeechInputCapabilities } from '@nimiplatform/sdk/ai';
 export { projectReasoningInputCapabilities, projectStructuredOutputCapabilities } from '@nimiplatform/sdk/ai';
 export { validateNimiLocalAppMusicTranscribeSpec, validateNimiLocalAppMusicTranscription, type NimiLocalAppMusicTranscribeSpec, type NimiLocalAppMusicTranscription } from '@nimiplatform/sdk/app';
 export { validateNimiLocalAppVoiceConvertSpec, validateNimiLocalAppVoiceConversion, type NimiLocalAppVoiceConvertSpec, type NimiLocalAppVoiceConversion, type NimiLocalAppVoiceConvertTargetVoice, type NimiLocalAppVoiceConvertSource, type NimiVoiceConvertSourceKind, type NimiVoiceConvertTargetKind, type NimiVoiceConversionLengthRelation } from '@nimiplatform/sdk/app';
@@ -551,20 +619,6 @@ export type {
   NimiLocalAppTextCandidateMessage,
   NimiLocalAppTextCandidateInput,
   NimiLocalAppTextCandidateResult,
-  NimiLocalAppImageGenerateSpec,
-  NimiLocalAppScenarioExecuteSpec,
-  NimiLocalAppScenarioExecuteShellSpec,
-  NimiLocalAppScenarioExecuteResult,
-  NimiLocalAppVideoContent,
-  NimiLocalAppVideoContentRole,
-  NimiLocalAppScenarioJobSubmitOptions,
-  NimiLocalAppScenarioTimestamp,
-  NimiLocalAppScenarioArtifact,
-  NimiLocalAppScenarioJob,
-  NimiLocalAppScenarioJobSubmitResult,
-  NimiLocalAppScenarioJobGetResult,
-  NimiLocalAppScenarioJobEvent,
-  NimiLocalAppVoiceAsset,
   NimiLocalAppVoiceAssetsListInput,
   NimiLocalAppVoiceAssetsListResult,
   NimiLocalAppVideoFaceSwapSummary,

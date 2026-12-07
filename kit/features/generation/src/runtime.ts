@@ -16,6 +16,7 @@ export * from './runtime-voice-catalog.js';
 export {
   createRuntimeExecutionUnavailableError,
   describeRuntimeGenerationError,
+  executionDiagnosticFromError,
   runtimeGenerationNonSuccessReasonFromError,
   runtimeScenarioJobNonSuccessReasonFromError,
 } from './runtime-diagnostics.js';

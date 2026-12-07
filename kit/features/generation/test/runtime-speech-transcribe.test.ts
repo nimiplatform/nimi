@@ -20,7 +20,6 @@ function transcriptionJob(status: ScenarioJobStatus): ScenarioJob {
     executionMode: ExecutionMode.ASYNC_JOB, routeDecision: 2, modelResolved: 'stt-runtime', status,
     providerJobId: '', reasonCode: 0, reasonDetail: '', retryCount: 0, artifacts: [], traceId: 'trace-stt-1',
     ignoredExtensions: [], progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0,
-    transcriptionText: '',
   };
 }
 
@@ -41,6 +40,7 @@ function fakeClient(config: {
   });
   const getScenarioJob = vi.fn<NimiRuntimeScenarioJobClient['getScenarioJob']>(async () => ({
     job: (cancelScenarioJob.mock.calls.length ? config.cancelJob : undefined) ?? config.lookupJob ?? transcriptionJob(ScenarioJobStatus.COMPLETED),
+    result: { oneofKind: undefined },
   }));
   const cancelScenarioJob = vi.fn<NimiRuntimeScenarioJobClient['cancelScenarioJob']>(async () => ({
     ...(config.cancelJob ? { job: config.cancelJob } : {}),
@@ -74,7 +74,8 @@ function fakeClient(config: {
 function input(client: NimiRuntimeScenarioJobClient, overrides: Partial<RuntimeSpeechTranscribeInput> = {}): RuntimeSpeechTranscribeInput {
   return {
     runtime: { ai: client }, appId: 'app.test',
-    audio: { type: 'bytes', bytes: new Uint8Array([1, 2, 3]), mimeType: 'audio/wav' },
+    inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'artifact-audio-input-1' } }],
+    mimeType: 'audio/wav',
     scenarioId: 'transcribe-1', subjectUserId: 'user.test', surfaceId: 'test', ...overrides,
   };
 }
@@ -98,7 +99,9 @@ describe('runRuntimeSpeechTranscribe', () => {
     const spec = runtimeRequest.spec?.spec;
     if (spec?.oneofKind !== 'speechTranscribe') throw new Error('expected speechTranscribe spec');
     expect(spec.speechTranscribe.mimeType).toBe('audio/wav');
-    expect(spec.speechTranscribe.audioSource?.source).toEqual({ oneofKind: 'audioBytes', audioBytes: new Uint8Array([1, 2, 3]) });
+    expect(spec.speechTranscribe.inputs).toEqual([
+      expect.objectContaining({ ref: { source: { oneofKind: 'artifactId', artifactId: 'artifact-audio-input-1' }, displayName: '' } }),
+    ]);
     expect(onJobUpdate).toHaveBeenCalled();
     expect(result).toMatchObject({
       ok: true, capabilityId: 'audio.transcribe', message: 'hello transcript',
@@ -111,7 +114,8 @@ describe('runRuntimeSpeechTranscribe', () => {
     const fetch = vi.spyOn(globalThis, 'fetch');
     const fake = fakeClient();
     const result = await runRuntimeSpeechTranscribe(input(fake.client, {
-      audio: undefined, audioUrl: 'https://cdn.example.test/audio.wav', mimeType: 'audio/wav',
+      inputs: [{ role: 'source', mediaKind: 'audio', ref: { httpsUrl: 'https://cdn.example.test/audio.wav' } }],
+      mimeType: 'audio/wav',
     }));
     expect(result.ok).toBe(true);
     expect(fetch).not.toHaveBeenCalled();
@@ -125,7 +129,7 @@ describe('runRuntimeSpeechTranscribe', () => {
     expect(await runRuntimeSpeechTranscribe(input(principal.client))).toMatchObject({ ok: false, reason: 'principal-unauthorized' });
 
     const invalid = fakeClient();
-    expect(await runRuntimeSpeechTranscribe(input(invalid.client, { audio: undefined, audioUrl: undefined }))).toMatchObject({
+    expect(await runRuntimeSpeechTranscribe(input(invalid.client, { inputs: [] }))).toMatchObject({
       ok: false, reason: 'input-invalid',
     });
     expect(invalid.submitScenarioJob).not.toHaveBeenCalled();

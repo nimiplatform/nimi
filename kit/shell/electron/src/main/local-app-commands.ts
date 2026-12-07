@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabilities';
 import {
+  FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS,
   isNimiLocalAppByteView,
   validateAIConfigEdit,
   validateNimiAppActivityShellListInput,
@@ -45,10 +46,8 @@ const AIC_COMMANDS = {
 const MAX_IDENTIFIER_LENGTH = 512;
 const LOCAL_APP_PRESENTATION_COMMIT_MAX_BYTES = 32 * 1024 * 1024;
 const FORBIDDEN_PORTABLE_APP_AI_CONFIG_FIELDS = new Set([
-  'account', 'accountid', 'accesstoken', 'apipromptjson', 'authorization', 'baseurl',
-  'bearertoken', 'binding', 'bindingid', 'connectorgrant', 'connectorgrantid',
-  'credential', 'custody', 'custodymaterial', 'grantid', 'owner', 'appid',
-  'providercredential', 'refreshtoken', 'targetrevision', 'token',
+  ...FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS,
+  'owner', 'appid',
 ]);
 const FORBIDDEN_RENDERER_FIELDS = new Set([
   'endpoint', 'authorization', 'token', 'localAppPrincipalId', 'localAppRecordId',
@@ -462,7 +461,7 @@ function validatePayload(
     case 'sharedAgentAIConfigGet':
       assertExactKeys(payload, [], command);
       return {};
-    case 'aiConfigOverwrite':
+    case 'aiConfigOverwrite': {
       assertExactKeys(payload, ['expectedRevision', 'capabilities', ...(payload.record===undefined?[]:['record'])], command);
       if (typeof payload.expectedRevision !== 'string'
         || !/^(0|[1-9][0-9]*)$/u.test(payload.expectedRevision)
@@ -471,15 +470,16 @@ function validatePayload(
       }
       assertNoPortableAppAIConfigFields(payload.capabilities, command);
       validateJsonValue(payload.capabilities, command, 4 * 1024 * 1024);
-      validateAIConfigCapabilities(payload.capabilities, command);
+      const capabilities = validateAIConfigCapabilities(payload.capabilities, command);
       return {
         ...(payload.record===undefined?{}:{record:validateAIConfigEdit(payload.record)}),
         expectedRevision: payload.expectedRevision,
-        capabilities: payload.capabilities as NimiElectronLocalAppRecord[string],
+        capabilities,
       };
+    }
     case 'aiConfigLocalOptions':
       return aiConfigOptionsPayload(payload, command);
-    case 'sharedAgentAIConfigOverwrite':
+    case 'sharedAgentAIConfigOverwrite': {
       assertExactKeys(payload, ['expectedRevision', 'capabilities'], command);
       if (typeof payload.expectedRevision !== 'string'
         || !/^(0|[1-9][0-9]*)$/u.test(payload.expectedRevision)
@@ -488,11 +488,12 @@ function validatePayload(
       }
       assertNoPortableAppAIConfigFields(payload.capabilities, command);
       validateJsonValue(payload.capabilities, command, 4 * 1024 * 1024);
-      validateAIConfigCapabilities(payload.capabilities, command);
+      const capabilities = validateAIConfigCapabilities(payload.capabilities, command);
       return {
         expectedRevision: payload.expectedRevision,
-        capabilities: payload.capabilities as NimiElectronLocalAppRecord[string],
+        capabilities,
       };
+    }
     case 'sharedAgentAIConfigLocalOptions':
       return sharedAIConfigOptionsPayload(payload, command);
     case 'textGenerateCandidate':
@@ -523,11 +524,10 @@ function validatePayload(
     case 'scenarioJobSubmit': {
       assertExactKeys(payload, [
         'spec',
-        'timeoutMs',
         ...(Object.hasOwn(payload, 'clientSubmissionId') ? ['clientSubmissionId'] : []),
         ...(Object.hasOwn(payload, 'configRef') ? ['configRef'] : []),
       ], command);
-      validateScenarioSpec(payload.spec, command, false);
+      const spec = validateScenarioSpec(payload.spec, command, false);
       const clientSubmissionId = payload.clientSubmissionId;
       if (clientSubmissionId !== undefined && (typeof clientSubmissionId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(clientSubmissionId))) {
         throw invalidPayload(command, 'invalid Job clientSubmissionId');
@@ -537,8 +537,7 @@ function validatePayload(
         throw invalidPayload(command, 'invalid Job configRef');
       }
       return {
-        spec: payload.spec as NimiElectronLocalAppRecord[string],
-        timeoutMs: boundedSafeInteger(payload.timeoutMs, 'timeoutMs', command, 0, 0),
+        spec,
         ...(clientSubmissionId !== undefined ? { clientSubmissionId } : {}),
         ...(configRef !== undefined ? { configRef } : {}),
       };
@@ -1215,9 +1214,15 @@ function presentationIntentPayload(
   return projected;
 }
 
-function validateAIConfigCapabilities(capabilities: readonly unknown[], command: string): void {
+function validateAIConfigCapabilities(
+  capabilities: readonly unknown[],
+  command: string,
+): NimiElectronLocalAppRecord[string] {
   try {
-    validateNimiLocalAppAIConfigCapabilities(capabilities as never, { requireRuntimeStruct: false });
+    return validateNimiLocalAppAIConfigCapabilities(
+      capabilities as never,
+      { requireRuntimeStruct: false },
+    ) as unknown as NimiElectronLocalAppRecord[string];
   } catch {
     throw invalidPayload(command, 'capabilities are invalid');
   }
@@ -1316,24 +1321,142 @@ function validateScenarioSpec(value: unknown, command: string, execute: boolean)
   }
   if (value.type !== 'text-decide' && value.type !== 'text-generate') {
     assertNoForbiddenAuthorityValue(value, command);
-    const acceptsInlineAudio = !execute
-      && (value.type === 'local-speech-transcribe'
-        || value.type === 'speech-transcribe'
-        || value.type === 'voice-create'
-        || value.type === 'audio-separate'
-        || value.type === 'audio-speaker-embed');
-    validateJsonValue(value, command, 40 * 1024 * 1024, acceptsInlineAudio);
+    validateJsonValue(value, command, 40 * 1024 * 1024);
   }
+  const sdkCandidate = !execute && value.type === 'image-generate'
+    ? { negativePrompt: '', size: '', aspectRatio: '', quality: '', style: '', ...value }
+    : !execute && value.type === 'speech-transcribe'
+      ? { language: '', prompt: '', responseFormat: '', ...value }
+      : value;
+  let validated: NimiElectronLocalAppJson;
   try {
-    return validateNimiLocalAppScenarioSpec(value, execute) as unknown as NimiElectronLocalAppJson;
+    validated = validateNimiLocalAppScenarioSpec(sdkCandidate, execute) as unknown as NimiElectronLocalAppJson;
   } catch {
     throw invalidPayload(command, 'scenario spec is invalid');
   }
+  if (execute) return validated;
+  if (!isPlainRecord(validated)) {
+    throw invalidPayload(command, 'scenario spec is invalid');
+  }
+  if (validated.type === 'audio-speaker-embed' || validated.type === 'audio-separate') {
+    const maxFrame = validated.type === 'audio-separate' ? 57_600_000 : Number.MAX_SAFE_INTEGER;
+    const inputs = assertNativeMediaInputConstraints(validated.inputs, ['source'], [undefined, 'audio'], command, maxFrame);
+    if (inputs.length === 0) throw invalidPayload(command, 'inputs requires at least one source item');
+    return { ...validated, inputs } as NimiElectronLocalAppJson;
+  }
+  if (validated.type === 'speech-transcribe') {
+    const inputs = assertNativeMediaInputConstraints(validated.inputs, ['source'], [undefined, 'audio'], command);
+    if (inputs.length === 0) throw invalidPayload(command, 'transcription requires at least one source input');
+    return { ...validated, inputs } as NimiElectronLocalAppJson;
+  }
+  if (validated.type === 'image-generate') {
+    const inputs = validated.inputs === undefined
+      ? undefined
+      : assertNativeMediaInputConstraints(validated.inputs, ['source', 'reference', 'mask', 'markup', 'control'], [undefined, 'image'], command);
+    const hasSourceOrReference = (inputs ?? []).some((item) => item.role === 'source' || item.role === 'reference');
+    if (validated.strength !== undefined && !hasSourceOrReference) {
+      throw invalidPayload(command, 'image strength requires a source or reference input');
+    }
+    return (inputs === undefined ? validated : { ...validated, inputs }) as NimiElectronLocalAppJson;
+  }
+  if (validated.type === 'video-generate') {
+    const inputs = assertNativeMediaInputConstraints(
+      validated.inputs,
+      ['source', 'reference', 'first_frame', 'last_frame'],
+      [undefined, 'image', 'video', 'audio'],
+      command,
+    );
+    return { ...validated, inputs } as NimiElectronLocalAppJson;
+  }
+  if (validated.type === 'speech-synthesize' && validated.inputs !== undefined) {
+    const inputs = assertNativeMediaInputConstraints(validated.inputs, ['identity', 'performance', 'reference'], [undefined, 'audio'], command);
+    return { ...validated, inputs } as NimiElectronLocalAppJson;
+  }
+  if (validated.type === 'voice-create' && validated.creationSource === 'reference-audio' && validated.inputs !== undefined) {
+    const inputs = assertNativeMediaInputConstraints(validated.inputs, ['reference', 'source'], [undefined, 'audio'], command);
+    return { ...validated, inputs } as NimiElectronLocalAppJson;
+  }
+  return validated;
+}
+
+function parseMediaAudioFrameBound(value: unknown, field: string, command: string, min: number, max: number): number {
+  if (typeof value === 'number') {
+    return boundedSafeInteger(value, field, command, min, max);
+  }
+  if (typeof value === 'string' && /^(?:0|[1-9][0-9]*)$/u.test(value)) {
+    const parsed = Number(value);
+    if (Number.isSafeInteger(parsed) && parsed >= min && parsed <= max) {
+      return parsed;
+    }
+  }
+  throw invalidPayload(command, `${field} is invalid`);
+}
+
+function assertNativeMediaInputConstraints(
+  value: unknown,
+  allowedRoles: readonly string[],
+  allowedMediaKinds: readonly (string | undefined)[],
+  command: string,
+  maxAudioFrame = 57_600_000,
+): Record<string, unknown>[] {
+  if (!Array.isArray(value) || value.length > 64) {
+    throw invalidPayload(command, 'inputs must be an array of at most 64 MediaInputItem entries');
+  }
+  const normalized: Record<string, unknown>[] = [];
+  for (let i = 0; i < value.length; i += 1) {
+    const item = value[i];
+    if (!isPlainRecord(item)) throw invalidPayload(command, `inputs[${i}] must be an object`);
+    const role = typeof item.role === 'string' ? item.role : '';
+    if (!allowedRoles.includes(role)) {
+      throw invalidPayload(command, `inputs[${i}].role is not allowed for this scenario`);
+    }
+    const mediaKind = item.mediaKind === undefined || item.mediaKind === null ? undefined : String(item.mediaKind);
+    if (!allowedMediaKinds.includes(mediaKind)) {
+      throw invalidPayload(command, `inputs[${i}].mediaKind is not allowed for this scenario`);
+    }
+    let normalizedAttrs: Record<string, unknown> | undefined;
+    const attrs = isPlainRecord(item.attributes) ? item.attributes : undefined;
+    if (attrs?.strength !== undefined) {
+      boundedFiniteNumber(attrs.strength, `inputs[${i}].attributes.strength`, command, 0, 2);
+    }
+    if (role === 'control' && attrs?.controlType === undefined) {
+      throw invalidPayload(command, `inputs[${i}] with role "control" requires attributes.controlType`);
+    }
+    if (attrs && isPlainRecord(attrs.audioRange)) {
+      const startFrame = parseMediaAudioFrameBound(attrs.audioRange.startFrame, `inputs[${i}].attributes.audioRange.startFrame`, command, 0, maxAudioFrame);
+      const endFrame = parseMediaAudioFrameBound(attrs.audioRange.endFrame, `inputs[${i}].attributes.audioRange.endFrame`, command, 1, maxAudioFrame);
+      if (endFrame <= startFrame) {
+        throw invalidPayload(command, `inputs[${i}].attributes.audioRange must satisfy startFrame < endFrame`);
+      }
+      normalizedAttrs = { ...attrs, audioRange: { startFrame, endFrame } };
+    }
+    normalized.push(normalizedAttrs ? { ...item, attributes: normalizedAttrs } : item);
+  }
+  return normalized;
 }
 
 function optionalExactText(value: unknown, field: string, command: string, maxBytes: number): string {
   if (typeof value !== 'string' || value.trim() !== value || value.includes('\0')
     || Buffer.byteLength(value, 'utf8') > maxBytes) throw invalidPayload(command, `${field} is invalid`);
+  return value;
+}
+
+function optionalBoundedIdentifier(value: unknown, field: string, command: string): string {
+  const text = optionalExactText(value, field, command, 128);
+  if (/[\u0000-\u001f\u007f]/u.test(text)) throw invalidPayload(command, `${field} is invalid`);
+  return text;
+}
+
+function boundedFiniteNumber(
+  value: unknown,
+  field: string,
+  command: string,
+  minimum: number,
+  maximum: number,
+): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < minimum || value > maximum) {
+    throw invalidPayload(command, `${field} is invalid`);
+  }
   return value;
 }
 
@@ -1455,10 +1578,8 @@ function validateJsonValue(
   value: unknown,
   command: string,
   maxBytes: number,
-  admitInlineBytes = false,
 ): void {
   const state = { nodes: 0, ancestors: new Set<object>() };
-  const inlineBytes = new WeakSet<object>();
   const visit = (entry: unknown, depth = 0): void => {
     state.nodes += 1;
     if (depth > 32 || state.nodes > 100_000) {
@@ -1468,12 +1589,6 @@ function validateJsonValue(
     if (typeof entry === 'number' && Number.isFinite(entry)) return;
     if (!entry || typeof entry !== 'object' || state.ancestors.has(entry)) {
       throw invalidPayload(command, 'value is not JSON-compatible');
-    }
-    // Inline media is an exact byte view bounded at its own field; it is not
-    // charged against the JSON document budget.
-    if (admitInlineBytes && isNimiLocalAppByteView(entry)) {
-      inlineBytes.add(entry);
-      return;
     }
     state.ancestors.add(entry);
     if (Array.isArray(entry)) {
@@ -1486,13 +1601,7 @@ function validateJsonValue(
     state.ancestors.delete(entry);
   };
   visit(value);
-  const encoded = JSON.stringify(value, admitInlineBytes
-    ? (_key, entry: unknown) => (
-        entry && typeof entry === 'object' && inlineBytes.has(entry)
-          ? `[inline-bytes:${(entry as Uint8Array).byteLength}]`
-          : entry
-      )
-    : undefined);
+  const encoded = JSON.stringify(value);
   if (typeof encoded !== 'string' || Buffer.byteLength(encoded, 'utf8') > maxBytes) {
     throw invalidPayload(command, 'value exceeds the JSON document bound');
   }
@@ -1950,13 +2059,15 @@ async function pumpScenarioStream(
         reasonCode: mapped.reasonCode,
         actionHint: mapped.actionHint,
         source: mapped.source,
-		details: {
-			command,
-			retryable: error instanceof NimiElectronLocalAppHostError && error.retryable,
-			...(error instanceof NimiElectronLocalAppHostError && Object.keys(error.reasonMetadata).length > 0
-				? { reasonMetadata: error.reasonMetadata }
-				: {}),
-		},
+        ...(mapped.diagnostic ? { diagnostic: mapped.diagnostic as unknown as NimiElectronLocalAppRecord } : {}),
+        details: {
+          command,
+          retryable: error instanceof NimiElectronLocalAppHostError && error.retryable,
+          ...(error instanceof NimiElectronLocalAppHostError && Object.keys(error.reasonMetadata).length > 0
+            ? { reasonMetadata: error.reasonMetadata }
+            : {}),
+          ...(mapped.diagnostic ? { diagnostic: mapped.diagnostic as unknown as NimiElectronLocalAppRecord } : {}),
+        },
       },
     });
   } finally {
@@ -2005,12 +2116,14 @@ async function pumpConversationStream(
         reasonCode: mapped.reasonCode,
         actionHint: mapped.actionHint,
         source: mapped.source,
+        ...(mapped.diagnostic ? { diagnostic: mapped.diagnostic as unknown as NimiElectronLocalAppRecord } : {}),
         details: {
           command,
           retryable: error instanceof NimiElectronLocalAppHostError && error.retryable,
           ...(error instanceof NimiElectronLocalAppHostError && Object.keys(error.reasonMetadata).length > 0
             ? { reasonMetadata: error.reasonMetadata }
             : {}),
+          ...(mapped.diagnostic ? { diagnostic: mapped.diagnostic as unknown as NimiElectronLocalAppRecord } : {}),
         },
       },
     });
@@ -2059,12 +2172,14 @@ async function pumpRealtimeStream(
         reasonCode: mapped.reasonCode,
         actionHint: mapped.actionHint,
         source: mapped.source,
+        ...(mapped.diagnostic ? { diagnostic: mapped.diagnostic as unknown as NimiElectronLocalAppRecord } : {}),
         details: {
           command,
           retryable: error instanceof NimiElectronLocalAppHostError && error.retryable,
           ...(error instanceof NimiElectronLocalAppHostError && Object.keys(error.reasonMetadata).length > 0
             ? { reasonMetadata: error.reasonMetadata }
             : {}),
+          ...(mapped.diagnostic ? { diagnostic: mapped.diagnostic as unknown as NimiElectronLocalAppRecord } : {}),
         },
       },
     });
@@ -2082,12 +2197,14 @@ function mapHostError(error: NimiElectronLocalAppHostError, command: string): Ni
     reasonCode: error.reasonCode,
     actionHint: actionHint(error.reasonCode),
     source: error.reasonCode === 'protected-carrier-required' ? 'electron' : 'runtime',
+    ...(error.diagnostic ? { diagnostic: error.diagnostic } : {}),
     details: {
       command,
       retryable: error.retryable,
       ...(Object.keys(error.reasonMetadata).length > 0
         ? { reasonMetadata: error.reasonMetadata }
         : {}),
+      ...(error.diagnostic ? { diagnostic: error.diagnostic } : {}),
     },
   });
 }
@@ -2104,6 +2221,7 @@ function standardCode(reasonCode: string) {
     case 'agent-utopia-revision-conflict':
     case 'agent-conversation-context-revision-conflict': return 'content-conflict' as const;
     case 'ai-config-revision-conflict': return 'content-conflict' as const;
+    case 'artifact-mime-mismatch': return 'invalid-payload' as const;
     case 'realm-unavailable': return 'realm-unavailable' as const;
     case 'rate-limited': return 'rate-limited' as const;
     case 'upstream-failed': return 'upstream-failed' as const;
@@ -2208,6 +2326,7 @@ function actionHint(reasonCode: string): string {
     case 'ai-config-revision-conflict':
     case 'ai-connector-not-found': return 'reselect_app_ai_config_target';
     case 'ai-connector-disabled': return 'enable_cloud_connector_or_reselect_target';
+    case 'artifact-mime-mismatch': return 'use_artifact_media_type_supported_by_operation';
     case 'ai-connector-credential-missing': return 'add_cloud_connector_credential_or_reselect_target';
     case 'ai-media-storage-not-configured': return 'configure_oss_media_storage';
     case 'ai-media-storage-auth-failed': return 'update_oss_media_storage_credentials';

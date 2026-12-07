@@ -26,7 +26,7 @@ The AIConfig presentation provides the standard AI Model hub, capability detail,
 - **Cloud / Connector selection**: Every covered App uses the same options manager:
   1. The user selects a Connector.
   2. Model Config requests that Connector's provider-model targets.
-  3. A single Save atomically commits the exact `connectorRef`, implementation, `providerModelId`, and Connector-scoped `remoteModelCatalogId`.
+  3. A single Save atomically commits the exact `connectorRef` and `CloudModelTarget` (`provider`, `modelId`, `wireDialect`, `targetSource`, and optional `providerBindingId`).
 
 If a reloaded intent has a missing or inconsistent exact target identity, it remains unconfigured and is never repaired by provider-name inference. The retired `core/model-config` scoped configuration ontology is not restored.
 

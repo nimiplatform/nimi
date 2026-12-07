@@ -1,17 +1,21 @@
 import { rejectJobBusinessTimeout } from './runtime-identity.js';
 import type { NimiRuntimeScenarioJobObservation } from '@nimiplatform/kit/core/sdk-contract';
-import { ExecutionMode, ScenarioType, AudioInstrumentPartKind,
+import {
+  ExecutionMode, ScenarioType, AudioInstrumentPartKind,
   validateNimiLocalAppAudioSeparation, buildNimiRuntimeScenarioJobIdentity, runNimiRuntimeScenarioJob, observeNimiRuntimeScenarioJob,
-  asNimiError, createNimiError, ReasonCode, type NimiLocalAppAudioSeparation, type NimiProtectedLocalScenarioJobClient,
-  type NimiRuntimeScenarioJobResult, type ScenarioJob, type NimiError } from '@nimiplatform/kit/core/sdk-contract';
+  asNimiError, createNimiError, ReasonCode,
+  validateMediaInputItem, toRuntimeMediaInputItem,
+  type NimiMediaInputItem,
+  type NimiLocalAppAudioSeparation, type NimiProtectedLocalScenarioJobClient,
+  type NimiRuntimeScenarioJobResult, type ScenarioJob, type NimiError,
+} from '@nimiplatform/kit/core/sdk-contract';
 import { runtimeScenarioJobNonSuccessReasonFromError, type RuntimeScenarioJobNonSuccessReason } from './runtime-diagnostics.js';
 
 export type NimiLocalAppAudioSeparateSpec = {
-  type: 'audio-separate';
-  mimeType: string;
-  audioSource?: { type: 'bytes'; bytes: readonly number[] } | { type: 'uri'; uri: string };
-  sourceAudio?: { artifactId: string; range?: { startFrame: number; endFrame: number } };
-  includeInstrumentParts?: boolean;
+  readonly type: 'audio-separate';
+  readonly mimeType: string;
+  readonly inputs: readonly NimiMediaInputItem[];
+  readonly includeInstrumentParts?: boolean;
 };
 
 export type RuntimeAudioSeparationInput = Omit<NimiLocalAppAudioSeparateSpec, 'type'> & {
@@ -31,78 +35,52 @@ export type RuntimeAudioSeparationResult =
       readonly trace?: { readonly traceId?: string } }
   | { readonly ok: false; readonly capabilityId: 'audio.separate'; readonly reason: RuntimeScenarioJobNonSuccessReason | 'input-invalid'; readonly message: string; readonly error: NimiError };
 
-const MAX_ARTIFACT_BYTES = 32 * 1024 * 1024;
-
 function inputError(): never {
   throw createNimiError({ message: 'Invalid audio separation input', reasonCode: 'SDK_LOCAL_APP_INPUT_INVALID', actionHint: 'fix_input', source: 'sdk' });
 }
 const utf8Length = (value: string): number => new TextEncoder().encode(value).byteLength;
 const hasControl = (value: string): boolean => /[\u0000-\u001f\u007f]/u.test(value);
 const boundedToken = (value: unknown, maximum: number): boolean => typeof value === 'string' && value.trim() === value && utf8Length(value) <= maximum && !hasControl(value);
-const boundedIdentifier = (value: unknown): boolean => typeof value === 'string' && !!value.trim() && value.trim() === value && utf8Length(value) <= 128 && !hasControl(value);
 const onlyAllowedKeys = (value: Record<string, unknown>, allowed: readonly string[]): boolean =>
   Object.keys(value).every((key) => allowed.includes(key));
 
-function validateAudioSource(value: unknown): void {
-  const source = value as Record<string, unknown> | undefined;
-  if (!source) inputError();
-  if (source.type === 'bytes') {
-    if (!onlyAllowedKeys(source, ['type', 'bytes'])) inputError();
-    const bytes = source.bytes;
-    if (!Array.isArray(bytes) || bytes.length === 0 || bytes.length > MAX_ARTIFACT_BYTES
-      || bytes.some((byte) => !Number.isInteger(byte) || (byte as number) < 0 || (byte as number) > 255)) inputError();
-    return;
-  }
-  if (source.type === 'uri') {
-    if (!onlyAllowedKeys(source, ['type', 'uri'])) inputError();
-    const uri = source.uri;
-    if (typeof uri !== 'string' || !uri.trim() || uri.trim() !== uri || utf8Length(uri) > 2048 || uri.includes('\0')) inputError();
-    try { if (new URL(uri).protocol !== 'https:') inputError(); } catch { inputError(); }
-    return;
-  }
-  inputError();
-}
-
-function validateMusicAudioInput(value: unknown): void {
-  const source = value as Record<string, unknown> | undefined;
-  if (!source || !onlyAllowedKeys(source, ['artifactId', 'range']) || !boundedIdentifier(source.artifactId)) inputError();
-  if (source.range !== undefined) {
-    const range = source.range as Record<string, unknown> | undefined;
-    if (!range || !onlyAllowedKeys(range, ['startFrame', 'endFrame'])
-      || !Number.isSafeInteger(range.startFrame) || (range.startFrame as number) < 0 || (range.startFrame as number) > 57600000
-      || !Number.isSafeInteger(range.endFrame) || (range.endFrame as number) < 1 || (range.endFrame as number) > 57600000
-      || (range.startFrame as number) >= (range.endFrame as number)) inputError();
-  }
-}
-
 function validateAudioSeparateSpec(value: unknown): NimiLocalAppAudioSeparateSpec {
   const record = value as Record<string, unknown> | undefined;
-  if (!record || record.type !== 'audio-separate' || !boundedToken(record.mimeType, 128)) inputError();
-  if ((record.audioSource === undefined) === (record.sourceAudio === undefined)) inputError();
-  if (record.audioSource !== undefined) validateAudioSource(record.audioSource);
-  if (record.sourceAudio !== undefined) validateMusicAudioInput(record.sourceAudio);
+  if (!record || typeof record !== 'object' || Array.isArray(record)
+    || !onlyAllowedKeys(record, ['type', 'mimeType', 'inputs', 'includeInstrumentParts'])
+    || record.type !== 'audio-separate'
+    || !boundedToken(record.mimeType, 128)
+    || !Array.isArray(record.inputs)
+    || record.inputs.length !== 1) {
+    inputError();
+  }
+  const inputs = record.inputs.map((entry) => validateMediaInputItem(entry, { defaultMediaKind: 'audio', fail: inputError }));
+  if (inputs[0]?.role !== 'source') inputError();
   if (record.includeInstrumentParts !== undefined && typeof record.includeInstrumentParts !== 'boolean') inputError();
-  return value as NimiLocalAppAudioSeparateSpec;
+  return {
+    type: 'audio-separate',
+    mimeType: record.mimeType as string,
+    inputs,
+    ...(record.includeInstrumentParts !== undefined ? { includeInstrumentParts: record.includeInstrumentParts } : {}),
+  };
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.audio-separation
 export async function runRuntimeAudioSeparation(input: RuntimeAudioSeparationInput): Promise<RuntimeAudioSeparationResult> {
   try {
     rejectJobBusinessTimeout(input);
-    const spec = validateAudioSeparateSpec({ type: 'audio-separate', mimeType: input.mimeType,
-      ...(input.audioSource !== undefined ? { audioSource: input.audioSource } : {}),
-      ...(input.sourceAudio !== undefined ? { sourceAudio: input.sourceAudio } : {}),
-      ...(input.includeInstrumentParts !== undefined ? { includeInstrumentParts: input.includeInstrumentParts } : {}) });
+    const spec = validateAudioSeparateSpec({
+      type: 'audio-separate',
+      mimeType: input.mimeType,
+      inputs: input.inputs,
+      ...(input.includeInstrumentParts !== undefined ? { includeInstrumentParts: input.includeInstrumentParts } : {}),
+    });
     const identity = buildNimiRuntimeScenarioJobIdentity({ appId: input.appId, capabilityId: 'audio.separate', scenarioId: input.scenarioId });
     const result = await runNimiRuntimeScenarioJob({ ai: input.runtime.ai, request: {
       head: { appId: input.appId, subjectUserId: '', timeoutMs: 0 }, scenarioType: ScenarioType.AUDIO_SEPARATE, executionMode: ExecutionMode.ASYNC_JOB,
       spec: { spec: { oneofKind: 'audioSeparate', audioSeparate: {
         mimeType: spec.mimeType,
-        audioSource: spec.audioSource ? { source: spec.audioSource.type === 'bytes'
-          ? { oneofKind: 'audioBytes', audioBytes: Uint8Array.from(spec.audioSource.bytes) }
-          : { oneofKind: 'audioUri', audioUri: spec.audioSource.uri } } : undefined,
-        sourceAudio: spec.sourceAudio ? { artifactId: spec.sourceAudio.artifactId,
-          range: spec.sourceAudio.range ? { startFrame: String(spec.sourceAudio.range.startFrame), endFrame: String(spec.sourceAudio.range.endFrame) } : undefined } : undefined,
+        inputs: spec.inputs.map((entry) => toRuntimeMediaInputItem(entry, { defaultMediaKind: 'audio', fail: inputError })),
         includeInstrumentParts: spec.includeInstrumentParts ?? false,
       } } }, requestId: identity.requestId, idempotencyKey: identity.idempotencyKey, labels: { scenarioId: input.scenarioId, surfaceId: input.surfaceId }, extensions: [],
     }, signal: input.signal, observationSignal: input.observationSignal, abortReason: input.abortReason, getIntervalMs: input.getIntervalMs, onObservation: input.onObservation, onJobUpdate: input.onJobUpdate });

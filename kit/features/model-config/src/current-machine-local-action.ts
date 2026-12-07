@@ -117,7 +117,6 @@ function assertCurrentLocalOption(value: unknown, capabilityContract: string): v
 		|| !option.implementationSupportedFeatures.every(exactText)
 		|| !Array.isArray(option.configuredFeatures)
 		|| !option.configuredFeatures.every(exactText)
-		|| !Array.isArray(option.textBehaviors)
     || !Array.isArray(option.reasons)
     || !option.reasons.every(exactText)
   ) {

@@ -53,7 +53,7 @@ export function computeLive2DHitRegion(
 }
 
 // ---------------------------------------------------------------------------
-// Wave 4 chunk 4-B: alpha-mask isOpaqueAtClientPoint factory
+// Alpha-mask isOpaqueAtClientPoint factory
 // ---------------------------------------------------------------------------
 
 export type Live2DHitRegionDegradedDetail = {

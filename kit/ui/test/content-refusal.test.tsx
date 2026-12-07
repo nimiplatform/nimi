@@ -15,7 +15,7 @@ const report = (metadata: unknown = {}) => reportNimiContentRefusal({ correlatio
 
 const submittedJob = { jobId: 'job-1', scenarioType: 'image-generate', status: 'submitted', progressPercent: 0,
   progressCurrentStep: 0, progressTotalSteps: 1, reasonCode: 'unspecified', reasonDetail: '', artifacts: [],
-  traceId: 'trace', createdAt: null, updatedAt: null, transcriptionText: '' };
+  traceId: 'trace', createdAt: null, updatedAt: null };
 function installStreamHost(job: Record<string, unknown> = submittedJob) {
   let streamId = 0, generation = 0;
   const handlers = new Map<string, (event: { payload: unknown }) => void>();
@@ -40,7 +40,7 @@ it('reports current Job failures once while preserving replay and stream deliver
   const startedAt = Date.now(); vi.spyOn(Date, 'now').mockReturnValue(startedAt);
   const node = document.createElement('div'); document.body.append(node); root = createRoot(node);
   await act(async () => root!.render(<NimiContentRefusalNotice locale="en" />));
-  const result = await host.surface.ai.scenarioJobs.submit({ type: 'image-generate', prompt: 'a mug', negativePrompt: '', size: '', aspectRatio: '', quality: '', style: '', referenceImages: [], referenceImageArtifactId: '', mask: '', responseFormat: '' });
+  const result = await host.surface.ai.scenarioJobs.submit({ type: 'image-generate', prompt: 'a mug', negativePrompt: '', size: '', aspectRatio: '', quality: '', style: '', inputs: [] });
   const sub = await host.surface.ai.scenarioJobs.subscribe(result.job.jobId);
   const id = host.currentId(), iterator = sub.events[Symbol.asyncIterator]();
   const failed = (at: number) => ({ eventType: 'failed', sequence: '3', traceId: 'trace',
@@ -106,7 +106,7 @@ it.each(['subscription', 'polling', 'submit-terminal', 'reused', 'retired'])('ha
   const job = { ...submittedJob, createdAt: stamp(kind === 'reused' ? startedAt - 1000 : startedAt),
     status: terminal ? 'failed' : 'submitted', reasonCode: terminal ? 'ai-content-filter-blocked' : 'unspecified' };
   const host = installStreamHost(job);
-  const result = await host.surface.ai.scenarioJobs.submit({ type: 'image-generate', prompt: 'a mug', negativePrompt: '', size: '', aspectRatio: '', quality: '', style: '', referenceImages: [], referenceImageArtifactId: '', mask: '', responseFormat: '' });
+  const result = await host.surface.ai.scenarioJobs.submit({ type: 'image-generate', prompt: 'a mug', negativePrompt: '', size: '', aspectRatio: '', quality: '', style: '', inputs: [] });
   if (kind === 'submit-terminal') {
     expect(getNimiContentRefusalNotice()?.reasonCode).toBe('AI_CONTENT_FILTER_BLOCKED');
     return;

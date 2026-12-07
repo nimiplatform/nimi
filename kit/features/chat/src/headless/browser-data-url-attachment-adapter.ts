@@ -6,7 +6,7 @@ import {
   type NimiMessagePart,
 } from '@nimiplatform/kit/core/sdk-contract';
 
-export type BrowserDataUrlAttachmentKind = 'image' | 'video' | 'audio';
+export type BrowserDataUrlAttachmentKind = 'image' | 'video' | 'audio' | 'pdf';
 
 export type BrowserDataUrlAttachment = {
   id: string;
@@ -42,6 +42,7 @@ function inferBrowserAttachmentKind(mimeType: string): BrowserDataUrlAttachmentK
   if (mimeType.startsWith('image/')) return 'image';
   if (mimeType.startsWith('video/')) return 'video';
   if (mimeType.startsWith('audio/')) return 'audio';
+  if (mimeType === 'application/pdf') return 'pdf';
   return null;
 }
 
@@ -74,12 +75,13 @@ export async function browserFilesToDataUrlAttachments(
   for (const file of Array.from(files)) {
     const kind = inferBrowserAttachmentKind(file.type);
     if (!kind) continue;
-    // Audio is opt-in; existing image/video consumers retain their picker scope.
+    // Audio and PDF are opt-in; existing image/video consumers retain their picker scope.
     if (kind === 'audio' && !options.accept?.some((mime) => mime === file.type || mime === 'audio/*')) continue;
+    if (kind === 'pdf' && !options.accept?.some((mime) => mime === 'application/pdf')) continue;
     out.push({
       id: options.idFactory?.() ?? createBrowserAttachmentId(prefix),
       kind,
-      name: file.name || (kind === 'image' ? 'pasted-image.png' : kind === 'audio' ? 'audio.wav' : 'pasted-video.mp4'),
+      name: file.name || (kind === 'image' ? 'pasted-image.png' : kind === 'audio' ? 'audio.wav' : kind === 'pdf' ? 'document.pdf' : 'pasted-video.mp4'),
       dataUrl: await readFileAsDataUrl(file),
       mimeType: file.type,
     });

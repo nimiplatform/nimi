@@ -1,3 +1,7 @@
+import {
+  readNimiExecutionDiagnostic,
+  type NimiExecutionDiagnostic,
+} from '@nimiplatform/kit/core/sdk-contract';
 import { hasShellHostInvoke } from './env.js';
 import { invokeShell } from './shell-api.js';
 import { getNimiContentRefusalPresentationEpoch, nextNimiContentRefusalCorrelation, reportNimiContentRefusal } from './content-refusal.js';
@@ -12,6 +16,7 @@ export class BridgeError extends Error {
   readonly actionHint?: string;
   readonly source?: string;
   readonly details?: Record<string, unknown>;
+  readonly diagnostic?: NimiExecutionDiagnostic;
   readonly envelope?: NimiStandardShellErrorEnvelope;
 
   constructor(
@@ -27,6 +32,8 @@ export class BridgeError extends Error {
     this.actionHint = envelope?.actionHint;
     this.source = envelope?.source;
     this.details = envelope?.details;
+    this.diagnostic = readNimiExecutionDiagnostic(envelope?.diagnostic)
+      ?? readNimiExecutionDiagnostic(envelope?.details?.diagnostic);
   }
 }
 
@@ -125,12 +132,16 @@ function standardEnvelopeFromError(error: unknown): NimiStandardShellErrorEnvelo
     return undefined;
   }
   const details = optionalRecord(record.details) ?? optionalRecord(envelope?.details);
+  const diagnostic = readNimiExecutionDiagnostic(record.diagnostic)
+    ?? readNimiExecutionDiagnostic(envelope?.diagnostic)
+    ?? readNimiExecutionDiagnostic(details?.diagnostic);
   const candidate = {
     code: code as NimiStandardShellErrorEnvelope['code'],
     reasonCode,
     actionHint,
     source: source as NimiStandardShellErrorEnvelope['source'],
     details,
+    ...(diagnostic ? { diagnostic: { ...diagnostic } } : {}),
   };
   return isNimiStandardShellErrorEnvelope(candidate) ? candidate : undefined;
 }

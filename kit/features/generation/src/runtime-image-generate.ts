@@ -8,6 +8,7 @@ import {
   buildNimiRuntimeScenarioJobIdentity,
   runNimiRuntimeImageGeneration,
   type NimiError,
+  type NimiMediaInputItem,
   type NimiRuntimeScenarioArtifact,
   type NimiScenarioJobClient,
   type RuntimeTypedCallOptions,
@@ -89,19 +90,12 @@ export type RuntimeImageGenerateInput = {
   readonly quality?: string;
   readonly style?: string;
   readonly seed?: string | number | bigint;
-  readonly referenceImages?: readonly string[];
-  readonly referenceImageArtifactIds?: readonly string[];
-  readonly referenceImageArtifactId?: string;
-  readonly mask?: string;
-  readonly maskArtifactId?: string;
+  readonly inputs?: readonly NimiMediaInputItem[];
   readonly complexity?: '' | 'low' | 'medium' | 'high';
   readonly outputFormat?: '' | 'png' | 'jpeg' | 'webp' | 'gif' | 'svg';
-  readonly markup?: string;
-  readonly markupArtifactId?: string;
   readonly frameCount?: number;
   readonly frameDurationMs?: number;
-  readonly controlImage?: Parameters<typeof runNimiRuntimeImageGeneration>[0]['controlImage'];
-  readonly responseFormat?: string;
+  readonly strength?: number;
   readonly scenarioId: string;
   readonly subjectUserId?: string;
   readonly surfaceId: string;
@@ -143,19 +137,12 @@ export async function runRuntimeImageGenerate(
       ...(input.quality !== undefined ? { quality: input.quality } : {}),
       ...(input.style !== undefined ? { style: input.style } : {}),
       ...(input.seed !== undefined ? { seed: input.seed } : {}),
-      ...(input.referenceImages !== undefined ? { referenceImages: input.referenceImages } : {}),
-      ...(input.referenceImageArtifactIds !== undefined ? { referenceImageArtifactIds: input.referenceImageArtifactIds } : {}),
-      ...(input.referenceImageArtifactId !== undefined ? { referenceImageArtifactId: input.referenceImageArtifactId } : {}),
-      ...(input.mask !== undefined ? { mask: input.mask } : {}),
-      ...(input.maskArtifactId !== undefined ? { maskArtifactId: input.maskArtifactId } : {}),
+      ...(input.inputs !== undefined ? { inputs: input.inputs } : {}),
       ...(input.complexity !== undefined ? { complexity: input.complexity } : {}),
       ...(input.outputFormat !== undefined ? { outputFormat: input.outputFormat } : {}),
-      ...(input.markup !== undefined ? { markup: input.markup } : {}),
-      ...(input.markupArtifactId !== undefined ? { markupArtifactId: input.markupArtifactId } : {}),
       ...(input.frameCount !== undefined ? { frameCount: input.frameCount } : {}),
       ...(input.frameDurationMs !== undefined ? { frameDurationMs: input.frameDurationMs } : {}),
-      ...(input.controlImage !== undefined ? { controlImage: input.controlImage } : {}),
-      ...(input.responseFormat !== undefined ? { responseFormat: input.responseFormat } : {}),
+      ...(input.strength !== undefined ? { strength: input.strength } : {}),
       requestId: identity.requestId,
       idempotencyKey: identity.idempotencyKey,
       labels: imageScenarioLabels(input),

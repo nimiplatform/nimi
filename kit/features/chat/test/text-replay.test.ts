@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planConversationTextReplay, planAppAiChatReplay } from '../src/runtime/text-replay.js';
+import { planConversationTextReplay, planAppAiChatReplay, readSelectionTextCapabilities } from '../src/runtime/text-replay.js';
 
 const carrier = { type: 'reasoning-continuity' as const, kind: 'example.signed', version: 1, payloadBase64: 'AAECAw==' };
 const history = [
@@ -47,14 +47,91 @@ it('a common Host transcript preserves ordered tools and results without re-exec
   const history = [{ role: 'assistant' as const, content: [], turnItems: [
     { type: 'output' as const, output: { type: 'reasoning-continuity' as const, carrier: { kind: carrier.kind, version: 1, payload: new Uint8Array([0, 1, 2, 3]) } } }, call, result,
   ] }];
-  const plan = planAppAiChatReplay({ history, selection: { capabilityContract: 'text.generate', state: 'ready', resource: null, reasons: [], textReplay: { acceptedCarriers: [] } } });
+  const textProfile = {
+    wireDialect: 'openai.responses',
+    inputRoles: [],
+    silentIgnoreFields: [],
+    hints: {},
+    detail: {
+      oneofKind: 'text' as const,
+      text: {
+        replay: { acceptedCarriers: [] },
+        supportsStreaming: true,
+        acceptedAttachmentMimes: [],
+      },
+    },
+  };
+  const plan = planAppAiChatReplay({ history, selection: { capabilityContract: 'text.generate', state: 'ready', resource: null, reasons: [], capabilityProfile: textProfile } });
   expect(plan.history[0].turnItems).toEqual([call, result]);
   expect(plan.history[0].turnItems?.[0]).toBe(call);
   expect(history[0].turnItems).toHaveLength(3);
 });
 
+it('reads replay, reasoning, toolUse, and structuredOutput from capabilityProfile.detail.text', () => {
+  const profile = readSelectionTextCapabilities({
+    capabilityContract: 'text.generate',
+    state: 'ready',
+    resource: null,
+    reasons: [],
+    capabilityProfile: {
+      wireDialect: 'openai.responses',
+      inputRoles: [],
+      silentIgnoreFields: [],
+      hints: {},
+      detail: {
+        oneofKind: 'text',
+        text: {
+          replay: compatible,
+          reasoning: {
+            followsModelDefault: true,
+            supportsDisabled: true,
+            supportsRequired: true,
+            supportsAdaptive: false,
+            efforts: ['medium', 'high'],
+            supportsBudget: false,
+            presentations: ['hidden', 'summary'],
+          },
+          toolUse: {
+            supportedToolSpecKinds: ['function'],
+            supportedToolChoiceModes: ['auto'],
+            supportsSingleCall: true,
+            supportsMultipleCalls: true,
+            supportsParallelCalls: true,
+            supportsSync: true,
+            supportsStream: true,
+            supportsToolOnlyResponse: true,
+            supportsToolResultRoundTrip: true,
+            supportsMixedTextAndToolCalls: true,
+          },
+          structuredOutput: { jsonObjectSync: true, jsonObjectStream: true, strictJsonSchemaSync: true, strictJsonSchemaStream: false },
+          supportsStreaming: true,
+          acceptedAttachmentMimes: ['image/png'],
+        },
+      },
+    },
+  });
+  expect(profile?.replay).toEqual(compatible);
+  expect(profile?.reasoning?.efforts).toEqual(['medium', 'high']);
+  expect(profile?.toolUse?.supportsParallelCalls).toBe(true);
+  expect(profile?.structuredOutput?.strictJsonSchemaSync).toBe(true);
+});
+
 it('unsupported historical media requires an explicit action and preserves its source', () => {
   const history = [{ role: 'user' as const, content: [{ type: 'file' as const, mediaType: 'image/png', data: 'https://example.com/mug.png' }] }];
-  expect(() => planAppAiChatReplay({ history, selection: { capabilityContract: 'text.generate', state: 'ready', resource: null, reasons: [], textReplay: { acceptedCarriers: [] } } })).toThrow(/Choose an image-capable model/);
+  const textProfile = {
+    wireDialect: 'openai.responses',
+    inputRoles: [],
+    silentIgnoreFields: [],
+    hints: {},
+    detail: {
+      oneofKind: 'text' as const,
+      text: {
+        replay: { acceptedCarriers: [] },
+        supportsStreaming: true,
+        acceptedAttachmentMimes: [],
+      },
+    },
+  };
+  expect(() => planAppAiChatReplay({ history, selection: { capabilityContract: 'text.generate', state: 'ready', resource: null, reasons: [], capabilityProfile: textProfile } })).toThrow(/Choose an image-capable model/);
   expect(history[0].content[0].data).toBe('https://example.com/mug.png');
 });

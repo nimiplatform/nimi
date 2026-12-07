@@ -276,10 +276,30 @@ export async function sessionFor(
       },
       async listOptions(input) {
         if (input.kind === 'voice-assets') {
-          return { kind: input.kind, options: [], truncated: false };
+          const catalog = projection.appearance?.voiceCatalog;
+          const options = catalog?.state === 'ready'
+            ? catalog.options
+              .filter((option) => option.kind === 'voice_asset_id')
+              .map((option) => ({
+                voiceAssetId: option.reference.slice('voice_asset_id:'.length),
+                creationSource: 'reference-audio' as const,
+                status: 'active' as const,
+              }))
+            : [];
+          return { kind: input.kind, options, truncated: Boolean(catalog?.sources.custom.truncated) };
         }
         if (input.kind === 'preset-voices') {
-          return { kind: input.kind, options: [], truncated: false };
+          const catalog = projection.appearance?.voiceCatalog;
+          const options = catalog?.state === 'ready'
+            ? catalog.options
+              .filter((option) => option.kind === 'preset_voice_id')
+              .map((option) => ({
+                voiceId: option.reference.slice('preset_voice_id:'.length),
+                name: option.name,
+                supportedLangs: [...option.supportedLangs],
+              }))
+            : [];
+          return { kind: input.kind, options, truncated: Boolean(catalog?.sources.preset.truncated) };
         }
         if (input.kind === 'cloud-connectors') {
           return { kind: input.kind, options: cloudOptions?.connectors ?? [], truncated: false };

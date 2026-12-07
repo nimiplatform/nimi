@@ -1,5 +1,4 @@
 import {
-  isNimiLocalAppByteView,
   projectNimiLocalAppArtifactReadResult,
   projectNimiLocalAppScenarioExecuteResult,
   projectNimiLocalAppScenarioJobEnvelope,
@@ -34,8 +33,6 @@ import {
   type NimiLocalAppTextDecideShellSpec,
   type NimiLocalAppTextTurnEvent,
   type NimiLocalAppTextTurnInput,
-  type NimiLocalAppVideoContent,
-  type NimiLocalAppVideoContentRole,
   type NimiLocalAppVoiceAsset,
 } from '@nimiplatform/kit/core/sdk-contract';
 import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabilities';
@@ -76,8 +73,6 @@ export type {
   NimiLocalAppTextCandidateResult,
   NimiLocalAppTextTurnEvent,
   NimiLocalAppTextTurnInput,
-  NimiLocalAppVideoContent,
-  NimiLocalAppVideoContentRole,
   NimiLocalAppVoiceAsset,
 };
 
@@ -89,9 +84,7 @@ export type NimiLocalAppScenarioExecuteOptions = {
   readonly timeoutMs?: number;
 };
 
-export type NimiLocalAppScenarioJobSubmitOptions = SdkScenarioJobSubmitOptions & {
-  readonly timeoutMs?: number;
-};
+export type NimiLocalAppScenarioJobSubmitOptions = SdkScenarioJobSubmitOptions;
 
 const AIC_COMMANDS = {
   textTurnStream: NIMI_STANDARD_SHELL_COMMANDS['local-app.textTurnStream'],
@@ -258,7 +251,7 @@ export function submitNimiLocalAppScenarioJob(
   const command = AIC_COMMANDS.scenarioJobSubmit;
   const refusalEpoch = getNimiContentRefusalPresentationEpoch();
   const startedAtMs = Date.now();
-  const timeoutMs = options.timeoutMs ?? 0;
+  assertAllowedInputKeys(options, ['clientSubmissionId', 'configRef'], [], command);
   const clientSubmissionId = options.clientSubmissionId;
   if (clientSubmissionId !== undefined && (typeof clientSubmissionId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(clientSubmissionId))) {
     throw invalidInput(command, 'clientSubmissionId requires a bounded Job action id');
@@ -269,7 +262,6 @@ export function submitNimiLocalAppScenarioJob(
   }
   return invokeChecked(command, { payload: {
     spec: canonicalScenarioSpec(spec, command),
-    timeoutMs: boundedSafeInteger(timeoutMs, 'timeoutMs', command, 0, 2_147_483_647),
     ...(clientSubmissionId !== undefined ? { clientSubmissionId } : {}),
     ...(configRef !== undefined ? { configRef } : {}),
   } },
@@ -391,34 +383,18 @@ function canonicalScenarioSpec(spec: unknown, command: string): JsonObject {
     const { type, ...input } = record;
     return { type, ...canonicalTextTurnInput(input as unknown as NimiLocalAppTextTurnInput, command) };
   }
-  const audio = record.type === 'local-speech-transcribe' || record.type === 'speech-transcribe'
-    || record.type === 'audio-separate' || record.type === 'audio-speaker-embed'
-    ? record.audioSource
-    : record.type === 'voice-create' ? record.referenceAudio : undefined;
-  const audioRecord = audio && typeof audio === 'object' && !Array.isArray(audio) ? audio as JsonObject : undefined;
-  let inlineBytes: Uint8Array | undefined;
-  if (audioRecord?.type === 'bytes') {
-    const limit = (record.type === 'voice-create' ? 20 : 32) * 1024 * 1024;
-    const bytes: unknown = audioRecord.bytes;
-    if (!isNimiLocalAppByteView(bytes) || bytes.byteLength === 0 || bytes.byteLength > limit) {
-      throw invalidInput(command, 'inline audio bytes are invalid');
-    }
-    inlineBytes = bytes;
-  }
   validateProjectionValue(record as JsonValue, command);
-  // The declared audio bytes have their own bound; measure only the remaining
-  // JSON structure against the spec budget.
-  const encoded = JSON.stringify(record, (_key, value: unknown) =>
-    inlineBytes && value === inlineBytes ? `[inline-bytes:${inlineBytes.byteLength}]` : value);
+  const encoded = JSON.stringify(record);
   if (new TextEncoder().encode(encoded).byteLength > 40 * 1024 * 1024) {
     throw invalidInput(command, 'scenario spec exceeds the input bound');
   }
+  let validated: unknown;
   try {
-    validateNimiLocalAppScenarioSpec(record, execute);
+    validated = validateNimiLocalAppScenarioSpec(record, execute);
   } catch (error) {
     throw invalidInput(command, error instanceof Error ? error.message : 'scenario spec is invalid');
   }
-  return { ...record } as JsonObject;
+  return { ...(validated as JsonObject) };
 }
 
 function parseScenarioExecute(

@@ -404,7 +404,12 @@ class ManagerSession {
       ...(transport.referenceVoice && transport.useReferenceVoice ? { useReferenceVoice: () => commitAppearance(transport.useReferenceVoice!), cancelReferenceVoice: () => transport.referenceVoice!.cancel() } : {}),
       ...(appearance?.replaceAvatar ? { replaceAvatar: (kind: 'live2d' | 'vrm') => commitAppearance(() => appearance.replaceAvatar!(kind)) } : {}),
       ...(appearance?.importBackground ? { importBackground: () => commitAppearance(() => appearance.importBackground!()) } : {}),
-      ...(appearance?.setDefaultVoice ? { setDefaultVoice: (reference: string) => commitAppearance(() => appearance.setDefaultVoice!(reference)) } : {}),
+      ...(appearance?.setDefaultVoice ? {
+        setDefaultVoice: async (reference: string) => {
+          const normalized = validateDefaultVoiceReferenceCommit(reference, this.#snapshot.state.appearance.voiceCatalog);
+          return commitAppearance(() => appearance.setDefaultVoice!(normalized));
+        },
+      } : {}),
       ...(appearance?.setAvatarAutoplay ? { setAvatarAutoplay: (enabled: boolean) => commitAppearance(() => appearance.setAvatarAutoplay!(enabled)) } : {}),
       ...(transport.resourcePackTargetController && transport.selectResourcePack ? {
         selectResourcePack: async () => {
@@ -1470,9 +1475,10 @@ export function createAppAgentCenterSession(
       if (expectedRevision === null || expectedRevision === undefined) {
         throw new Error('Agent Center Runtime presentation revision is unavailable.');
       }
+      const normalized = validateDefaultVoiceReferenceCommit(reference, current?.voiceCatalog);
       return commitPresentation({
         expectedRevision,
-        intent: { defaultVoiceReference: reference },
+        intent: { defaultVoiceReference: normalized },
         importedAssets: [],
       });
     },
@@ -2104,6 +2110,45 @@ function appPresentationPatch(
       backgroundAssetRef: nullablePresentationText(patch.backgroundAssetReference),
     }),
   });
+}
+
+function validateDefaultVoiceReferenceCommit(
+  raw: string,
+  catalog: AgentCenterVoiceCatalogProjection | null | undefined,
+): string {
+  if (typeof raw !== 'string') {
+    throw new Error('Default voice reference must be a string.');
+  }
+  const reference = raw.trim();
+  if (!reference) return '';
+  if (reference !== raw || /[\u0000-\u001f\u007f]/u.test(reference) || new TextEncoder().encode(reference).byteLength > 256) {
+    throw new Error('Default voice reference must be a canonical single-line identifier.');
+  }
+  if (reference.startsWith('preset_voice_id:')) {
+    const presetId = reference.slice('preset_voice_id:'.length);
+    if (!presetId || presetId.trim() !== presetId) {
+      throw new Error('Preset voice reference requires a non-empty preset voice ID.');
+    }
+    return reference;
+  }
+  if (reference.startsWith('voice_asset_id:')) {
+    const assetId = reference.slice('voice_asset_id:'.length);
+    if (!assetId || assetId.trim() !== assetId) {
+      throw new Error('VoiceAsset reference requires a non-empty voice asset ID.');
+    }
+    // Strictly preserve voice_asset_id ownership validation: when the owner's
+    // complete VoiceAsset catalog is loaded, fail closed if the referenced
+    // asset is not owned by this account; Runtime also enforces ownership on commit.
+    if (
+      catalog?.sources.custom.state === 'ready'
+      && !catalog.sources.custom.truncated
+      && !catalog.options.some((option) => option.kind === 'voice_asset_id' && option.reference === reference)
+    ) {
+      throw new Error('VoiceAsset reference is not in the owned voice catalog.');
+    }
+    return reference;
+  }
+  throw new Error('Default voice reference must use preset_voice_id: or voice_asset_id: prefix.');
 }
 
 function nullablePresentationText(value: string | null): string {

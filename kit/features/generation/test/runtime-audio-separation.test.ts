@@ -17,7 +17,7 @@ function setup() {
   ];
   const submitScenarioJob = vi.fn<NimiProtectedLocalScenarioJobClient['submitScenarioJob']>(async () => ({ job }));
   const client: NimiProtectedLocalScenarioJobClient = { terminalVoiceAssetProjection: 'protected-local', submitScenarioJob,
-    getScenarioJob: vi.fn(async () => ({ job })), cancelScenarioJob: vi.fn(async () => ({})),
+    getScenarioJob: vi.fn(async () => ({ job, result: { oneofKind: undefined as undefined } })), cancelScenarioJob: vi.fn(async () => ({})),
     subscribeScenarioJobEvents: vi.fn(() => ({ async *[Symbol.asyncIterator]() {} })),
     getScenarioArtifacts: vi.fn(async () => ({ jobId: job.jobId, artifacts, traceId: 'trace-1' })),
   };
@@ -28,7 +28,7 @@ describe('protected audio separation runner', () => {
   it('submits one owned source and reports typed vocals, background and stems', async () => {
     const { client, submitScenarioJob } = setup();
     const result = await runRuntimeAudioSeparation({ runtime: { ai: client }, appId: 'test.app', scenarioId: 'test', surfaceId: 'test',
-      mimeType: 'audio/wav', sourceAudio: { artifactId: 'source-1', range: { startFrame: 0, endFrame: 480000 } }, includeInstrumentParts: true });
+      mimeType: 'audio/wav', inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'source-1' }, attributes: { audioRange: { startFrame: '0', endFrame: '480000' } } }], includeInstrumentParts: true });
     expect(result.ok).toBe(true); if (!result.ok) return;
     expect(result.output.kind).toBe('audio-separation');
     expect(result.output.artifactCount).toBe(3);
@@ -36,7 +36,7 @@ describe('protected audio separation runner', () => {
       instrumentParts: [{ kind: 'DRUMS', artifactId: 'drums-1' }] });
     expect(submitScenarioJob.mock.calls[0]?.[0]).toMatchObject({ scenarioType: ScenarioType.AUDIO_SEPARATE, executionMode: ExecutionMode.ASYNC_JOB,
       spec: { spec: { oneofKind: 'audioSeparate', audioSeparate: { mimeType: 'audio/wav', includeInstrumentParts: true,
-        sourceAudio: { artifactId: 'source-1', range: { startFrame: '0', endFrame: '480000' } } } } } });
+        inputs: [{ ref: { source: { oneofKind: 'artifactId', artifactId: 'source-1' } }, attributes: { audioRange: { startFrame: '0', endFrame: '480000' } } }] } } } });
   });
   it('recovers only the original job and fails closed when a stem artifact is missing', async () => {
     const { client, submitScenarioJob, artifacts } = setup();
@@ -46,10 +46,10 @@ describe('protected audio separation runner', () => {
     const broken = await observeRuntimeAudioSeparation({ runtime: { ai: client }, jobId: 'separate-job-1' });
     expect(broken.ok).toBe(false); expect(submitScenarioJob).not.toHaveBeenCalled();
   });
-  it('fails closed with input-invalid when both sources are set', async () => {
+  it('fails closed with input-invalid when inputs are empty or carry retired fields', async () => {
     const { client, submitScenarioJob } = setup();
     const result = await runRuntimeAudioSeparation({ runtime: { ai: client }, appId: 'test.app', scenarioId: 'test', surfaceId: 'test',
-      mimeType: 'audio/wav', audioSource: { type: 'bytes', bytes: [1, 2] }, sourceAudio: { artifactId: 'source-1' } });
+      mimeType: 'audio/wav', inputs: [] });
     expect(result).toMatchObject({ ok: false, capabilityId: 'audio.separate', reason: 'input-invalid' });
     expect(submitScenarioJob).not.toHaveBeenCalled();
   });
@@ -58,7 +58,7 @@ describe('protected audio separation runner', () => {
     const failure = createNimiError({ message: 'separation denied', reasonCode: ReasonCode.PRINCIPAL_UNAUTHORIZED, actionHint: 'retry', source: 'runtime' });
     submitScenarioJob.mockImplementationOnce(async () => { throw failure; });
     const result = await runRuntimeAudioSeparation({ runtime: { ai: client }, appId: 'test.app', scenarioId: 'test', surfaceId: 'test',
-      mimeType: 'audio/wav', sourceAudio: { artifactId: 'source-1' } });
+      mimeType: 'audio/wav', inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'source-1' } }] });
     expect(result).toMatchObject({ ok: false, capabilityId: 'audio.separate', reason: 'principal-unauthorized' });
     if (result.ok) throw new Error('expected non-success result');
     expect(result.error).toBe(failure);

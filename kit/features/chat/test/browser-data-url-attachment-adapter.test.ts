@@ -13,6 +13,12 @@ describe('browser data-url attachment adapter', () => {
     const result = await browserFilesToDataUrlAttachments([audio], { accept: ['audio/wav'] });
     expect(result[0]).toMatchObject({ kind: 'audio', mimeType: 'audio/wav', name: 'speech.wav' });
   });
+  it('admits PDF only when its consumer explicitly opts in', async () => {
+    const pdf = new File(['%PDF-1.7'], 'spec.pdf', { type: 'application/pdf' });
+    expect(await browserFilesToDataUrlAttachments([pdf])).toEqual([]);
+    const result = await browserFilesToDataUrlAttachments([pdf], { accept: ['application/pdf'] });
+    expect(result[0]).toMatchObject({ kind: 'pdf', mimeType: 'application/pdf', name: 'spec.pdf' });
+  });
   it('reads accepted image and video files as data-url attachments', async () => {
     const image = new File(['image-bytes'], 'screen.png', { type: 'image/png' });
     const video = new File(['video-bytes'], 'clip.mp4', { type: 'video/mp4' });

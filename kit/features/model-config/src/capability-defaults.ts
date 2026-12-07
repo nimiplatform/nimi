@@ -45,7 +45,7 @@ export const CAPABILITY_DEFAULT_FIELDS: Readonly<Record<string, readonly Capabil
     object('options', Object.freeze([
       string('resolution'),
       string('ratio'),
-      integer('durationSec', ['duration_sec']),
+      integer('durationSeconds', ['duration_seconds']),
       integer('frames'),
       integer('fps'),
       integer('seed'),
@@ -54,7 +54,7 @@ export const CAPABILITY_DEFAULT_FIELDS: Readonly<Record<string, readonly Capabil
       boolean('generateAudio', ['generate_audio']),
       boolean('draft'),
       string('serviceTier', ['service_tier']),
-      integer('executionExpiresAfterSec', ['execution_expires_after_sec']),
+      integer('executionExpiresAfterSeconds', ['execution_expires_after_seconds']),
       boolean('returnLastFrame', ['return_last_frame']),
     ])),
   ]),

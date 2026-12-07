@@ -1,4 +1,8 @@
-import type { NimiAIConfigEffectiveSelection, NimiTextReplayCompatibility } from '@nimiplatform/kit/core/sdk-contract';
+import type {
+  NimiAIConfigEffectiveSelection,
+  NimiTextCapabilityProfile,
+  NimiTextReplayCompatibility,
+} from '@nimiplatform/kit/core/sdk-contract';
 import type { AppAiChatMessage } from '../runtime.js';
 import { validateNimiLocalAppReasoningContinuityCarrier } from '@nimiplatform/kit/core/sdk-contract';
 import type { ConversationTurnHistoryMessage } from '../orchestration/contracts.js';
@@ -10,6 +14,21 @@ export type ConversationTextReplayPlan<T> = {
   readonly contextStart: number;
   readonly continuity: 'retained' | 'reset';
 };
+
+export function readSelectionTextCapabilities(
+  selection: NimiAIConfigEffectiveSelection | null | undefined,
+): NimiTextCapabilityProfile | undefined {
+  const detail = selection?.capabilityProfile?.detail;
+  if (detail?.oneofKind === 'text') return detail.text;
+  const resourceDetail = selection?.resource?.oneofKind === 'local'
+    ? selection.resource.local.capabilityProfile?.detail
+    : selection?.resource?.oneofKind === 'cloud'
+      ? selection.resource.cloud.target.capabilityProfile?.detail
+      : selection?.resource?.oneofKind === 'external'
+        ? selection.resource.external.target.capabilityProfile?.detail
+        : undefined;
+  return resourceDetail?.oneofKind === 'text' ? resourceDetail.text : undefined;
+}
 
 // @nimi-authority: rule.nimi.sdks.feature-clients.local-app-text-behaviors
 /**
@@ -76,9 +95,10 @@ export function planAppAiChatReplay(input: {
   const start = input.contextStart ?? 0;
   if (!Number.isSafeInteger(start) || start < 0 || start > input.history.length) throw new Error('Invalid conversation inference-context boundary.');
   let incompatible = false;
+  const textReplay = readSelectionTextCapabilities(selection)?.replay;
   const accepts = (kind: string, version: number) => {
-    if (!selection.textReplay) throw new Error('Text replay compatibility is unavailable. Refresh the model selection before continuing.');
-    return selection.textReplay.acceptedCarriers.some((format) => format.kind === kind && format.version === version && format.executionModes.includes(mode));
+    if (!textReplay) throw new Error('Text replay compatibility is unavailable. Refresh the model selection before continuing.');
+    return textReplay.acceptedCarriers.some((format) => format.kind === kind && format.version === version && format.executionModes.includes(mode));
   };
   for (const [index, message] of input.history.entries()) {
     if (message.outputItems) {

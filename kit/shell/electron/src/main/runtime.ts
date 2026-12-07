@@ -209,6 +209,7 @@ function electronDesktopControlError(
     reasonCode: error.reasonCode,
     actionHint: error.retryable ? 'retry_verified_desktop_control_operation' : 'refresh_desktop_control_projection',
     source: error.reasonCode === 'protected-carrier-required' ? 'electron' : 'runtime',
+    ...(error.diagnostic ? { diagnostic: error.diagnostic } : {}),
     details: {
       command,
       methodId,
@@ -216,6 +217,7 @@ function electronDesktopControlError(
       ...(Object.keys(error.reasonMetadata).length > 0
         ? { reasonMetadata: error.reasonMetadata }
         : {}),
+      ...(error.diagnostic ? { diagnostic: error.diagnostic } : {}),
     },
   });
 }

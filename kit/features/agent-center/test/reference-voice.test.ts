@@ -4,10 +4,47 @@ import { createAgentReferenceVoiceController } from '../src/reference-voice.js';
 
 function fixture() {
   let presentation: any = { presentationRevision: '1', defaultVoiceReference: '', profile: null };
-  const target = { providerModelTarget: { model: 'selected-model' }, supportedFeatures: ['input.audio'], referenceAudioInput: { supportsUri: true, supportsBytes: true, textMode: 'unsupported', mimeTypes: ['audio/wav'] } };
-  const selection = (capabilityContract: string) => ({ capabilityContract, state: 'ready', resource: { oneofKind: 'cloud', cloud: { connector: { connectorRef: 'owned-connector' }, target } } });
-  const app: any = { config: null, revision: '1', effectiveSelections: [selection('voice.create')] };
-  const shared: any = { config: null, revision: '2', effectiveSelections: [selection('audio.synthesize')] };
+  const makeTarget = (wireDialect: string, referenceTextMode: 'unsupported' | 'optional' | 'required' = 'unsupported') => ({
+    target: { provider: 'dashscope', modelId: 'cosyvoice-v2', wireDialect, targetSource: 'catalog' },
+    supportedFeatures: ['input.audio'],
+    capabilityProfile: {
+      wireDialect,
+      inputRoles: [{
+        role: 'reference',
+        mediaKind: 'audio',
+        minItems: 1,
+        maxItems: 1,
+        acceptedMimeTypes: ['audio/wav'],
+        carrierMode: 'artifact_or_https_url',
+      }],
+      silentIgnoreFields: [],
+      detail: {
+        oneofKind: 'speech',
+        speech: {
+          supportedAudioFormats: ['wav'],
+          supportedLanguages: ['en', 'zh'],
+          supportsNativeStreaming: false,
+          supportsLanguageSelection: true,
+          supportsTimestamps: false,
+          supportsDiarization: false,
+          supportsVoiceCloning: true,
+          supportsLocalOnly: false,
+          supportedVoiceRefKinds: ['voice_asset'],
+          supportsSemitoneShift: false,
+          supportsRange: false,
+          referenceTextMode,
+        },
+      },
+    },
+  });
+  const selection = (capabilityContract: string, wireDialect: string) => ({
+    capabilityContract,
+    state: 'ready',
+    resource: { oneofKind: 'cloud', cloud: { connector: { connectorRef: 'owned-connector' }, target: makeTarget(wireDialect) } },
+  });
+  // P0-05: voice.create and audio.synthesize legitimately use distinct wire dialects (dashscope.voice vs dashscope.tts).
+  const app: any = { config: null, revision: '1', effectiveSelections: [selection('voice.create', 'dashscope.voice')] };
+  const shared: any = { config: null, revision: '2', effectiveSelections: [selection('audio.synthesize', 'dashscope.tts')] };
   const result: any = { job: { jobId: 'job-1', status: 'completed', reasonCode: '', reasonDetail: '' }, asset: { voiceAssetId: 'owned-voice', status: 'active' }, voiceReference: { kind: 'voice_asset_id', voiceAssetId: 'owned-voice' } };
   const missing = () => createNimiError({ reasonCode: 'AI_MEDIA_JOB_NOT_FOUND', message: 'not found', source: 'runtime', actionHint: 'submit' });
   const client: any = {
@@ -31,8 +68,9 @@ describe('Agent reference voice owner journey', () => {
     f.client.agents.getIntroduction.mockImplementation(async () => ({ voiceSampleUrl: `https://assets.example.test/original.wav?grant=lease-${++lease}`, voicePreviewUrl: 'https://assets.example.test/preview.mp3', voiceSampleContentHash: 'a'.repeat(64), voiceSampleMimeType: 'audio/wav' }));
     await f.controller.refresh(); expect(f.controller.getSnapshot().previewUrl).toBe('https://assets.example.test/preview.mp3');
     await f.controller.start();
-    expect(f.client.ai.scenarioJobs.submit.mock.calls[0][0].referenceAudio.uri).toContain('/original.wav?grant=');
-    expect(f.client.ai.scenarioJobs.submit.mock.calls[0][0].referenceAudioMime).toBe('audio/wav');
+    expect(f.client.ai.scenarioJobs.submit.mock.calls[0][0].inputs).toEqual([
+      { role: 'reference', mediaKind: 'audio', ref: { httpsUrl: expect.stringContaining('/original.wav?grant=') } },
+    ]);
     expect(f.client.agentConfigure.presentation.commit).toHaveBeenCalledTimes(1);
     expect(f.controller.getSnapshot().phase).toBe('bound');
   });
@@ -57,7 +95,7 @@ describe('Agent reference voice owner journey', () => {
   });
   it('does not create on refresh and uses the current greeting as the reference', async () => {
     const f = fixture(); await f.controller.refresh(); expect(f.controller.getSnapshot().phase).toBe('ready'); expect(f.client.ai.scenarioJobs.submit).not.toHaveBeenCalled();
-    await f.controller.start(); expect(f.client.ai.scenarioJobs.submit.mock.calls[0][0]).toMatchObject({ creationSource: 'reference-audio', referenceAudio: { type: 'uri', uri: 'https://assets.example.test/current-greeting.wav' } });
+    await f.controller.start(); expect(f.client.ai.scenarioJobs.submit.mock.calls[0][0]).toMatchObject({ creationSource: 'reference-audio', inputs: [{ role: 'reference', mediaKind: 'audio', ref: { httpsUrl: 'https://assets.example.test/current-greeting.wav' } }] });
     expect(f.client.agentConfigure.presentation.commit).toHaveBeenCalledWith(expect.objectContaining({ expectedPresentationRevision: '1', intent: { defaultVoiceReference: 'voice_asset_id:owned-voice' } }));
   });
   it('deduplicates concurrent clicks and reuses an already bound owner voice', async () => {
@@ -142,8 +180,16 @@ describe('Agent reference voice owner journey', () => {
     const f = fixture(); f.shared.effectiveSelections[0].resource = { oneofKind: 'local', local: {} }; await f.controller.refresh(); expect(f.controller.getSnapshot().reason).toBe('synthesis-configuration-required'); await expect(f.controller.start()).rejects.toThrow(); expect(f.client.ai.scenarioJobs.submit).not.toHaveBeenCalled();
     f.app.effectiveSelections = []; await f.controller.refresh(); expect(f.controller.getSnapshot().reason).toBe('creation-configuration-required');
   });
-  it('does not use a different model or connector target', async () => {
-    const f = fixture(); f.shared.effectiveSelections[0].resource.cloud = { connector: { connectorRef: 'another' }, target: { providerModelTarget: { model: 'selected-model' } } }; await f.controller.refresh(); expect(f.controller.getSnapshot().reason).toBe('configuration-incompatible');
+  it('does not use a different model or connector target, and rejects required typed referenceTextMode', async () => {
+    const f = fixture();
+    f.shared.effectiveSelections[0].resource.cloud = { connector: { connectorRef: 'another' }, target: { target: { provider: 'dashscope', modelId: 'cosyvoice-v2', wireDialect: 'dashscope.tts', targetSource: 'catalog' } } };
+    await f.controller.refresh();
+    expect(f.controller.getSnapshot().reason).toBe('configuration-incompatible');
+
+    const g = fixture();
+    g.app.effectiveSelections[0].resource.cloud.target.capabilityProfile.detail.speech.referenceTextMode = 'required';
+    await g.controller.refresh();
+    expect(g.controller.getSnapshot().reason).toBe('reference-input-unsupported');
   });
   it('does not bind a failed creation or overwrite a concurrent presentation edit', async () => {
     const f = fixture(); f.result.job.status = 'failed'; f.result.asset = null; f.result.voiceReference = null; await expect(f.controller.start()).rejects.toThrow(); expect(f.client.agentConfigure.presentation.commit).not.toHaveBeenCalled();

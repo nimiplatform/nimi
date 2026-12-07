@@ -5,6 +5,7 @@ import {
   projectNimiLocalAppSharedAgentAIConfigOptions,
   projectNimiLocalAppSharedAgentAIConfigOverwrite,
   projectNimiLocalAppSharedAgentAIConfigSnapshot,
+  projectPlainCloudModelTarget,
   validateNimiLocalAppAIConfigCapabilities,
   type NimiAIConfigOptionsQuery,
   type NimiAIConfigOptionsResult,
@@ -146,8 +147,13 @@ function canonicalAIConfigCapabilities(
         ? (() => {
             const cloud = assertRecord(route.cloud, `${command}: capabilities[${index}].route.cloud is invalid`);
             const nextCloud: JsonObject = { ...cloud };
-            if (cloud.providerModelTarget !== undefined) {
-              nextCloud.providerModelTarget = canonicalAIConfigJsonValue(cloud.providerModelTarget, command);
+            if (cloud.target !== undefined) {
+              const rawTarget = canonicalAIConfigJsonValue(cloud.target, command);
+              nextCloud.target = {
+                ...projectPlainCloudModelTarget(rawTarget, (detail) => {
+                  throw invalidInput(command, detail);
+                }),
+              };
             }
             return { ...route, cloud: nextCloud };
           })()

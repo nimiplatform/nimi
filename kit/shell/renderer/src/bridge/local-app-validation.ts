@@ -1,4 +1,5 @@
 import {
+  FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS as SDK_FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS,
   isNimiLocalAppByteView,
   validateNimiLocalAppSpeechAlignment,
 } from '@nimiplatform/kit/core/sdk-contract';
@@ -25,10 +26,7 @@ export const FORBIDDEN_AI_CONFIG_INPUT_KEYS = new Set([
   ...FORBIDDEN_PROJECTION_KEYS,
   'owner', 'appid',
 ]);
-export const FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS = new Set([
-  ...FORBIDDEN_PROJECTION_KEYS,
-  'binding', 'bindingid', 'connectorgrant', 'connectorgrantid', 'custody',
-]);
+export const FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS: ReadonlySet<string> = SDK_FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS;
 
 const LOCAL_APP_STATUS_STATES = new Set([
   'authorizing', 'ready', 'denied', 'runtime-unavailable', 'revoked', 'project-changed',

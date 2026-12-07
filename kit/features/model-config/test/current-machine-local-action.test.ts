@@ -31,7 +31,6 @@ function localOption(
     },
 		implementationSupportedFeatures: ['stream'],
 		configuredFeatures: ['stream'],
-		textBehaviors: [],
     state,
     reasons: state === 'blocked' ? ['AI_LOADOUT_BLOCKED'] : [],
   };
@@ -71,15 +70,11 @@ function cloudIntent(
     connectorRef: 'connector:work',
     requiredFeatures,
     ...(defaults ? { defaults } : {}),
-    implementation: {
-      implementationId: `implementation:${capabilityContract}`,
-      driverId: 'driver.cloud',
-      driverDialect: 'driver.cloud/v1',
-    },
-    providerModelTarget: {
+    target: {
       provider: 'provider',
-      providerModelId: `model:${capabilityContract}`,
-      remoteModelCatalogId: `catalog:${capabilityContract}`,
+      modelId: `model:${capabilityContract}`,
+      wireDialect: 'driver.cloud/v1',
+      targetSource: 'catalog',
     },
   });
 }

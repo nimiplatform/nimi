@@ -4,7 +4,9 @@ import {
   getNimiRuntimeReasonCodeMessage,
   isNimiError,
   NIMI_RUNTIME_REASON_CODES,
+  readNimiExecutionDiagnostic,
   type NimiError,
+  type NimiExecutionDiagnostic,
 } from '@nimiplatform/kit/core/sdk-contract';
 import { parseOptionalJsonObject, type JsonObject, type JsonValue } from './types.js';
 
@@ -16,6 +18,7 @@ export type ShellBridgeStructuredError = {
   retryable?: boolean;
   message?: string;
   details?: JsonObject;
+  diagnostic?: NimiExecutionDiagnostic;
 };
 
 export type ShellBridgeUserMessageProjection = {
@@ -130,11 +133,17 @@ export function parseShellBridgeJsonPayload(input: unknown): ShellBridgeStructur
     const retryable = typeof retryableRaw === 'boolean'
       ? retryableRaw
       : undefined;
+    const details = asRecord(directRecord.details);
+    const envelope = asRecord(directRecord.envelope);
+    const diagnostic = readNimiExecutionDiagnostic(directRecord.diagnostic)
+      ?? readNimiExecutionDiagnostic(details.diagnostic)
+      ?? readNimiExecutionDiagnostic(envelope.diagnostic);
     const hasStructuredFields = Boolean(
       reasonCode
       || actionHint
       || traceId
-      || typeof retryable === 'boolean',
+      || typeof retryable === 'boolean'
+      || diagnostic,
     );
     if (!hasStructuredFields) {
       return null;
@@ -146,7 +155,8 @@ export function parseShellBridgeJsonPayload(input: unknown): ShellBridgeStructur
       traceId: traceId || undefined,
       retryable,
       message: message || undefined,
-      details: asRecord(directRecord.details),
+      details,
+      ...(diagnostic ? { diagnostic } : {}),
     };
   }
 
@@ -238,6 +248,7 @@ export function toShellBridgeNimiError(error: unknown, options?: ShellBridgeNimi
         retryable: parsedPayload.retryable ?? false,
         source: 'runtime',
         details: parsedPayload.details,
+        ...(parsedPayload.diagnostic ? { diagnostic: parsedPayload.diagnostic } : {}),
       });
     }
 
@@ -265,6 +276,12 @@ export function toShellBridgeNimiError(error: unknown, options?: ShellBridgeNimi
   const scrubbedTraceId = scrubBridgeErrorText(originalTraceId);
   normalized.traceId = scrubbedTraceId === originalTraceId ? scrubbedTraceId : '';
   const scrubbedDetails = scrubBridgeErrorDetails(normalized.details);
+  if (normalized.diagnostic) {
+    normalized.diagnostic = Object.freeze({
+      ...normalized.diagnostic,
+      upstreamMessage: scrubBridgeErrorText(normalized.diagnostic.upstreamMessage),
+    });
+  }
   normalized.details = {
     ...scrubbedDetails,
     userMessage: toShellBridgeUserMessage(normalized, options),

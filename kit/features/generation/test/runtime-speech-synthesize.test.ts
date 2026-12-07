@@ -20,7 +20,6 @@ function speechJob(status: ScenarioJobStatus): ScenarioJob {
     executionMode: ExecutionMode.ASYNC_JOB, routeDecision: 2, modelResolved: 'tts-runtime', status,
     providerJobId: '', reasonCode: 0, reasonDetail: '', retryCount: 0, artifacts: [], traceId: 'trace-speech-1',
     ignoredExtensions: [], progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0,
-    transcriptionText: '',
   };
 }
 
@@ -45,6 +44,7 @@ function fakeClient(config: {
   });
   const getScenarioJob = vi.fn<NimiRuntimeScenarioJobClient['getScenarioJob']>(async () => ({
     job: (cancelScenarioJob.mock.calls.length ? config.cancelJob : undefined) ?? config.lookupJob ?? speechJob(ScenarioJobStatus.COMPLETED),
+    result: { oneofKind: undefined },
   }));
   const cancelScenarioJob = vi.fn<NimiRuntimeScenarioJobClient['cancelScenarioJob']>(async () => ({
     ...(config.cancelJob ? { job: config.cancelJob } : {}),

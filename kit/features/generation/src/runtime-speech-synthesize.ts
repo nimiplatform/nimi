@@ -9,6 +9,7 @@ import {
   runNimiRuntimeSpeechSynthesis,
   toNimiRuntimeVoiceReference,
   type NimiError,
+  type NimiMediaInputItem,
   type NimiRuntimeScenarioArtifact,
   type NimiScenarioJobClient,
   type NimiRuntimeSpeechVoiceReference,
@@ -87,6 +88,7 @@ export type RuntimeSpeechSynthesizeInput = {
   readonly volume?: number;
   readonly emotion?: string;
   readonly timingMode?: 'unspecified' | 'none' | 'word' | 'char';
+  readonly inputs?: readonly NimiMediaInputItem[];
   readonly scenarioId: string;
   readonly subjectUserId?: string;
   readonly surfaceId: string;
@@ -125,6 +127,7 @@ export async function runRuntimeSpeechSynthesize(
       ...(input.volume !== undefined ? { volume: input.volume } : {}),
       ...(input.emotion !== undefined ? { emotion: input.emotion } : {}),
       ...(input.timingMode !== undefined ? { timingMode: input.timingMode } : {}),
+      ...(input.inputs !== undefined ? { inputs: input.inputs } : {}),
       requestId: identity.requestId,
       idempotencyKey: identity.idempotencyKey,
       labels: speechSynthesizeLabels(input),

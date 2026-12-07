@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ExecutionMode, ScenarioType, ScenarioJobStatus, type ScenarioJob, type NimiProtectedLocalScenarioJobClient } from '@nimiplatform/kit/core/sdk-contract';
+import { ExecutionMode, MediaInputRole, ScenarioType, ScenarioJobStatus, type ScenarioJob, type NimiProtectedLocalScenarioJobClient } from '@nimiplatform/kit/core/sdk-contract';
 import { runRuntimeVoiceConvert, observeRuntimeVoiceConversion } from '../src/runtime-voice-convert.js';
 
 function setup() {
@@ -15,7 +15,7 @@ function setup() {
   const artifacts = [artifact];
   const submitScenarioJob = vi.fn<NimiProtectedLocalScenarioJobClient['submitScenarioJob']>(async () => ({ job }));
   const client: NimiProtectedLocalScenarioJobClient = { terminalVoiceAssetProjection: 'protected-local', submitScenarioJob,
-    getScenarioJob: vi.fn(async () => ({ job })), cancelScenarioJob: vi.fn(async () => ({})),
+    getScenarioJob: vi.fn(async () => ({ job, result: { oneofKind: undefined } })), cancelScenarioJob: vi.fn(async () => ({})),
     subscribeScenarioJobEvents: vi.fn(() => ({ async *[Symbol.asyncIterator]() {} })),
     getScenarioArtifacts: vi.fn(async () => ({ jobId: job.jobId, artifacts, traceId: 'trace-1' })),
   };
@@ -32,8 +32,10 @@ describe('protected voice conversion runner', () => {
     expect(result.output.conversion).toMatchObject({ vocalArtifactId: 'vocal-1', sourceArtifactId: 'source-1', lengthRelation: 'MODEL_FRAME_ROUNDING', durationDeltaMs: 34 });
     expect(submitScenarioJob.mock.calls[0]?.[0]).toMatchObject({ scenarioType: ScenarioType.AUDIO_VOICE_CONVERT, executionMode: ExecutionMode.ASYNC_JOB,
       spec: { spec: { oneofKind: 'audioVoiceConvert', audioVoiceConvert: { sourceKind: 1, semitoneShift: 3,
-        sourceVocal: { artifactId: 'source-1' },
-        targetVoice: { target: { oneofKind: 'referenceAudio', referenceAudio: { artifactId: 'target-1' } } } } } } });
+        inputs: [
+          { role: MediaInputRole.SOURCE, ref: { source: { oneofKind: 'artifactId', artifactId: 'source-1' } } },
+          { role: MediaInputRole.REFERENCE, ref: { source: { oneofKind: 'artifactId', artifactId: 'target-1' } } },
+        ] } } } });
   });
   it('recovers only the original job and fails closed when the converted vocal is missing', async () => {
     const { client, submitScenarioJob, artifacts } = setup();

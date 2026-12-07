@@ -70,8 +70,7 @@ it('limits the session-bound App editor to Local while preserving a stored Cloud
   const record = { configRef: 'a'.repeat(32), name: 'Earlier settings', isDefault: false, revision: '7' };
   const cloud = createNimiCloudAIConfigCapabilityIntent({
     capabilityContract: 'text.generate', connectorRef: 'old-connector',
-    implementation: { implementationId: 'old-cloud', driverId: 'service', driverDialect: 'service/v1' },
-    providerModelTarget: { provider: 'service', providerModelId: 'old-model', remoteModelCatalogId: 'remote-model' },
+    target: { provider: 'service', modelId: 'old-model', wireDialect: 'service/v1', targetSource: 'catalog' },
   });
   const config = { capabilities: [cloud] };
   const get = vi.fn().mockResolvedValue({ config, revision: '7', record, records: [record], effectiveSelections: [] });
@@ -80,7 +79,7 @@ it('limits the session-bound App editor to Local while preserving a stored Cloud
     return { kind: 'local-loadouts', truncated: false, options: [{
       loadoutRef: 'local-text', label: 'On-device text', capabilityContract: query.capabilityContract,
       implementation: { implementationId: 'machine-text', driverId: 'local', driverDialect: 'local/v1' },
-      implementationSupportedFeatures: [], configuredFeatures: [], textBehaviors: [], state: 'ready', reasons: [],
+      implementationSupportedFeatures: [], configuredFeatures: [], state: 'ready', reasons: [],
     }] };
   });
   const overwrite = vi.fn().mockResolvedValue({ outcome: 'conflict', config, revision: '8', reasonCode: 'AI_CONFIG_REVISION_CONFLICT' });
@@ -135,6 +134,9 @@ async function renderSurface(
   onOpenMachineLoadout = vi.fn(),
   options: {
     readonly listOptions?: ModelConfigListOptions;
+    readonly onRefreshLiveCloudModels?: Parameters<typeof ModelConfigAIConfigSurface>[0]['onRefreshLiveCloudModels'];
+    readonly supportsLiveCloudDiscovery?: Parameters<typeof ModelConfigAIConfigSurface>[0]['supportsLiveCloudDiscovery'];
+    readonly language?: string | null;
     readonly initialCapabilityContract?: string;
     readonly onOpenOwnerConfiguration?: () => void;
     readonly capabilityContracts?: readonly string[];
@@ -176,7 +178,6 @@ async function renderSurface(
               state: 'ready' as const,
               implementationSupportedFeatures: [],
               configuredFeatures: [],
-              textBehaviors: [],
               reasons: [],
             }], truncated: false,
           };
@@ -204,13 +205,16 @@ async function renderSurface(
             kind: query.kind,
             options: [{
               connectorRef: query.connectorRef, label: 'Cloud Model', capabilityContract: query.capabilityContract,
-              implementation: { implementationId: 'cloud-test', driverId: 'nimillm', driverDialect: 'openai' },
-              providerModelTarget: { provider: 'provider-test', providerModelId: 'cloud-model', remoteModelCatalogId: 'rmc-cloud-model' },
+              target: { provider: 'provider-test', modelId: 'cloud-model', wireDialect: 'openai.responses', targetSource: 'catalog' as const },
+              verificationState: 'verified' as const,
               supportedFeatures: [], state: 'ready' as const, reasons: [],
             }],
             truncated: false,
           };
         })}
+        onRefreshLiveCloudModels={options.onRefreshLiveCloudModels}
+        supportsLiveCloudDiscovery={options.supportsLiveCloudDiscovery}
+        language={options.language}
         effectiveSelections={options.effectiveSelections === null ? undefined : options.effectiveSelections || [{
           capabilityContract: 'text.generate',
           state: 'ready',
@@ -223,7 +227,6 @@ async function renderSurface(
               implementation: { implementationId: 'local-text', driverId: 'local', driverDialect: 'test/local/v1' },
               implementationSupportedFeatures: [],
               configuredFeatures: [],
-              textBehaviors: [],
               state: 'ready',
               reasons: [],
             },
@@ -291,10 +294,10 @@ describe('public Model Config contract', () => {
       'negative_prompt', 'n', 'size', 'aspect_ratio', 'quality', 'style', 'seed', 'response_format',
     ]);
     expect(paths('video.generate')).toEqual([
-      'negative_prompt', 'options.resolution', 'options.ratio', 'options.durationSec',
+      'negative_prompt', 'options.resolution', 'options.ratio', 'options.durationSeconds',
       'options.frames', 'options.fps', 'options.seed', 'options.cameraFixed',
       'options.watermark', 'options.generateAudio', 'options.draft', 'options.serviceTier',
-      'options.executionExpiresAfterSec', 'options.returnLastFrame',
+      'options.executionExpiresAfterSeconds', 'options.returnLastFrame',
     ]);
     expect(paths('audio.synthesize')).toEqual([
       'language', 'audio_format', 'sample_rate_hz', 'speed', 'pitch', 'volume', 'emotion',
@@ -339,7 +342,6 @@ describe('public Model Config contract', () => {
           implementation: { implementationId: 'text-local', driverId: 'local', driverDialect: 'test/local/v1' },
           implementationSupportedFeatures: ['json.output'],
           configuredFeatures: ['json.output'],
-          textBehaviors: [],
           state: 'ready',
           reasons: [],
         },
@@ -374,11 +376,11 @@ describe('public Model Config contract', () => {
     const intent = createNimiCloudAIConfigCapabilityIntent({
       capabilityContract: 'text.generate',
       connectorRef: 'connector-test',
-      implementation: { implementationId: 'cloud-test', driverId: 'nimillm', driverDialect: 'openai' },
-      providerModelTarget: {
+      target: {
         provider: 'provider-test',
-        providerModelId: 'cloud-model',
-        remoteModelCatalogId: 'rmc-cloud-model',
+        modelId: 'cloud-model',
+        wireDialect: 'openai.responses',
+        targetSource: 'catalog',
       },
     });
     expect(modelConfigCapabilityPosture(intent, {
@@ -389,19 +391,22 @@ describe('public Model Config contract', () => {
     })).toBe(posture);
   });
 
-  it('fails closed when a reloaded Cloud intent lacks exact catalog identity', () => {
+  it('fails closed when a reloaded Cloud intent lacks exact targetSource or carries retired remoteModelCatalogId', () => {
     const incomplete = createNimiCloudAIConfigCapabilityIntent({
       capabilityContract: 'text.generate',
       connectorRef: 'connector-test',
-      implementation: { implementationId: 'cloud-test', driverId: 'nimillm', driverDialect: 'openai' },
-      providerModelTarget: {
+      target: {
         provider: 'provider-test',
-        providerModelId: 'cloud-model',
-        remoteModelCatalogId: 'rmc-cloud-model',
+        modelId: 'cloud-model',
+        wireDialect: 'openai.responses',
+        targetSource: 'catalog',
       },
     });
     if (incomplete.route.oneofKind !== 'cloud') throw new Error('expected Cloud intent fixture');
-    delete incomplete.route.cloud.providerModelTarget!.fields.remoteModelCatalogId;
+    (incomplete.route.cloud.target as unknown as Record<string, unknown>).targetSource = 0;
+    expect(modelConfigCapabilityPosture(incomplete, null)).toBe('not-configured');
+    (incomplete.route.cloud.target as unknown as Record<string, unknown>).targetSource = 1;
+    (incomplete.route.cloud.target as unknown as Record<string, unknown>).remoteModelCatalogId = 'rmc-retired';
     expect(modelConfigCapabilityPosture(incomplete, null)).toBe('not-configured');
   });
 
@@ -626,8 +631,8 @@ describe('public Model Config contract', () => {
             },
             target: {
               connectorRef: 'connector-test', label: 'Cloud Model', capabilityContract: 'text.generate',
-              implementation: { implementationId: 'cloud-test', driverId: 'nimillm', driverDialect: 'openai' },
-              providerModelTarget: { provider: 'provider-test', providerModelId: 'cloud-model', remoteModelCatalogId: 'rmc-cloud-model' },
+              target: { provider: 'provider-test', modelId: 'cloud-model', wireDialect: 'openai.responses', targetSource: 'catalog' },
+              verificationState: 'verified',
               supportedFeatures: [], state: 'ready', reasons: [],
             },
           },
@@ -735,11 +740,11 @@ describe('public Model Config contract', () => {
       capabilities: [createNimiCloudAIConfigCapabilityIntent({
         capabilityContract: 'text.generate',
         connectorRef: 'connector-test',
-        implementation: { implementationId: 'cloud-test', driverId: 'nimillm', driverDialect: 'openai' },
-        providerModelTarget: {
+        target: {
           provider: 'provider-test',
-          providerModelId: 'cloud-model',
-          remoteModelCatalogId: 'rmc-cloud-model',
+          modelId: 'cloud-model',
+          wireDialect: 'openai.responses',
+          targetSource: 'catalog',
         },
       })],
     });
@@ -875,8 +880,8 @@ describe('public Model Config contract', () => {
 
   it('reads current Local options when switching from a committed Cloud route', async () => {
     const onOverwrite = committedOverwrite();
-    const intent = createNimiCloudAIConfigCapabilityIntent({ capabilityContract:'text.generate', connectorRef:'connector-test', implementation:{implementationId:'cloud-test',driverId:'nimillm',driverDialect:'openai'}, providerModelTarget:{provider:'provider-test',providerModelId:'cloud-model',remoteModelCatalogId:'rmc-cloud-model'} });
-    const node = await renderSurface(onOverwrite, vi.fn(), { initialCapabilityContract:'text.generate', capabilities:[intent], effectiveSelections:[{capabilityContract:'text.generate',state:'ready',resource:{oneofKind:'cloud',cloud:{connector:{connectorRef:'connector-test',label:'Test account',provider:'provider-test',state:'ready',reasons:[]},target:{connectorRef:'connector-test',label:'Cloud Model',capabilityContract:'text.generate',implementation:{implementationId:'cloud-test',driverId:'nimillm',driverDialect:'openai'},providerModelTarget:{provider:'provider-test',providerModelId:'cloud-model',remoteModelCatalogId:'rmc-cloud-model'},supportedFeatures:[],state:'ready',reasons:[]}}},reasons:[]}] });
+    const intent = createNimiCloudAIConfigCapabilityIntent({ capabilityContract:'text.generate', connectorRef:'connector-test', target:{provider:'provider-test',modelId:'cloud-model',wireDialect:'openai.responses',targetSource:'catalog'} });
+    const node = await renderSurface(onOverwrite, vi.fn(), { initialCapabilityContract:'text.generate', capabilities:[intent], effectiveSelections:[{capabilityContract:'text.generate',state:'ready',resource:{oneofKind:'cloud',cloud:{connector:{connectorRef:'connector-test',label:'Test account',provider:'provider-test',state:'ready',reasons:[]},target:{connectorRef:'connector-test',label:'Cloud Model',capabilityContract:'text.generate',target:{provider:'provider-test',modelId:'cloud-model',wireDialect:'openai.responses',targetSource:'catalog'},verificationState:'verified',supportedFeatures:[],state:'ready',reasons:[]}}},reasons:[]}] });
     act(()=>{ (node.querySelector('[data-testid="model-config-model-trigger:text.generate"]') as HTMLButtonElement).click(); });
     await flush();
     const dialog = document.body.querySelector('[data-testid="nimi-model-picker-dialog"]') as HTMLElement;
@@ -900,7 +905,7 @@ describe('public Model Config contract', () => {
 
   it('explains a committed Cloud target blocked by a catalog change without changing it', async () => {
     const onOverwrite = committedOverwrite();
-    const intent = createNimiCloudAIConfigCapabilityIntent({ capabilityContract: 'text.generate', connectorRef: 'connector-test', implementation: { implementationId: 'cloud-test', driverId: 'nimillm', driverDialect: 'openai' }, providerModelTarget: { provider: 'provider-test', providerModelId: 'cloud-model', remoteModelCatalogId: 'rmc-before-catalog-change' } });
+    const intent = createNimiCloudAIConfigCapabilityIntent({ capabilityContract: 'text.generate', connectorRef: 'connector-test', target: { provider: 'provider-test', modelId: 'cloud-model', wireDialect: 'openai.responses', targetSource: 'catalog' } });
     const node = await renderSurface(onOverwrite, vi.fn(), {
       initialCapabilityContract: 'text.generate',
       capabilities: [intent],
@@ -913,7 +918,7 @@ describe('public Model Config contract', () => {
   });
 
   it('keeps other Cloud blocking reasons generic and hides the notice once the target is ready', async () => {
-    const intent = createNimiCloudAIConfigCapabilityIntent({ capabilityContract: 'text.generate', connectorRef: 'connector-test', implementation: { implementationId: 'cloud-test', driverId: 'nimillm', driverDialect: 'openai' }, providerModelTarget: { provider: 'provider-test', providerModelId: 'cloud-model', remoteModelCatalogId: 'rmc-cloud-model' } });
+    const intent = createNimiCloudAIConfigCapabilityIntent({ capabilityContract: 'text.generate', connectorRef: 'connector-test', target: { provider: 'provider-test', modelId: 'cloud-model', wireDialect: 'openai.responses', targetSource: 'catalog' } });
     const disabled = await renderSurface(committedOverwrite(), vi.fn(), {
       initialCapabilityContract: 'text.generate',
       capabilities: [intent],
@@ -928,7 +933,7 @@ describe('public Model Config contract', () => {
     const ready = await renderSurface(committedOverwrite(), vi.fn(), {
       initialCapabilityContract: 'text.generate',
       capabilities: [intent],
-      effectiveSelections: [{capabilityContract:'text.generate',state:'ready',resource:{oneofKind:'cloud',cloud:{connector:{connectorRef:'connector-test',label:'Test account',provider:'provider-test',state:'ready',reasons:[]},target:{connectorRef:'connector-test',label:'Cloud Model',capabilityContract:'text.generate',implementation:{implementationId:'cloud-test',driverId:'nimillm',driverDialect:'openai'},providerModelTarget:{provider:'provider-test',providerModelId:'cloud-model',remoteModelCatalogId:'rmc-cloud-model'},supportedFeatures:[],state:'ready',reasons:[]}}},reasons:[]}],
+      effectiveSelections: [{capabilityContract:'text.generate',state:'ready',resource:{oneofKind:'cloud',cloud:{connector:{connectorRef:'connector-test',label:'Test account',provider:'provider-test',state:'ready',reasons:[]},target:{connectorRef:'connector-test',label:'Cloud Model',capabilityContract:'text.generate',target:{provider:'provider-test',modelId:'cloud-model',wireDialect:'openai.responses',targetSource:'catalog'},verificationState:'verified',supportedFeatures:[],state:'ready',reasons:[]}}},reasons:[]}],
     });
     expect(ready.querySelector('[data-nimi-model-config-cloud]')).toBeTruthy();
     expect(ready.querySelector('[data-nimi-model-config-cloud-blocked]')).toBeNull();
@@ -936,15 +941,14 @@ describe('public Model Config contract', () => {
   });
 
   it('says a ChatGPT plan Connector selection uses the signed-in plan', async () => {
-    const implementation = { implementationId: 'openai_chatgpt_plan.gpt-6-luna.responses', driverId: 'nimillm', driverDialect: 'openai-responses' };
-    const providerModelTarget = { provider: 'openai_chatgpt_plan', providerModelId: 'gpt-6-luna', remoteModelCatalogId: 'rmc-gpt-6-luna' };
-    const intent = createNimiCloudAIConfigCapabilityIntent({ capabilityContract: 'text.generate', connectorRef: 'connector-plan', implementation, providerModelTarget });
+    const target = { provider: 'openai_chatgpt_plan', modelId: 'gpt-6-luna', wireDialect: 'openai.responses', targetSource: 'catalog' as const };
+    const intent = createNimiCloudAIConfigCapabilityIntent({ capabilityContract: 'text.generate', connectorRef: 'connector-plan', target });
     const node = await renderSurface(committedOverwrite(), vi.fn(), {
       initialCapabilityContract: 'text.generate',
       capabilities: [intent],
       effectiveSelections: [{ capabilityContract: 'text.generate', state: 'ready', resource: { oneofKind: 'cloud', cloud: {
         connector: { connectorRef: 'connector-plan', label: 'ChatGPT', provider: 'openai_chatgpt_plan', state: 'ready', reasons: [] },
-        target: { connectorRef: 'connector-plan', label: 'GPT-6 Luna', capabilityContract: 'text.generate', implementation, providerModelTarget, supportedFeatures: [], state: 'ready', reasons: [] },
+        target: { connectorRef: 'connector-plan', label: 'GPT-6 Luna', capabilityContract: 'text.generate', target, verificationState: 'verified', supportedFeatures: [], state: 'ready', reasons: [] },
       } }, reasons: [] }],
     });
     const note = node.querySelector('[data-nimi-model-config-cloud] [data-nimi-model-config-chatgpt-plan="true"]');
@@ -966,14 +970,14 @@ describe('public Model Config contract', () => {
         kind: query.kind,
         options: [{
           connectorRef: query.connectorRef, label: 'Cloud Model', capabilityContract: query.capabilityContract,
-          implementation: { implementationId: 'cloud-test', driverId: 'nimillm', driverDialect: 'openai' },
-          providerModelTarget: { provider: 'provider-test', providerModelId: 'cloud-model', remoteModelCatalogId: 'rmc-cloud-model' },
+          target: { provider: 'provider-test', modelId: 'cloud-model', wireDialect: 'openai.responses', targetSource: 'catalog' as const },
+          verificationState: 'verified' as const,
           supportedFeatures: [], state: 'ready', reasons: [],
         }],
         truncated: false,
       };
     });
-    const retired = createNimiCloudAIConfigCapabilityIntent({ capabilityContract: 'text.generate', connectorRef: 'connector-retired', implementation: { implementationId: 'retired-provider', driverId: 'nimillm', driverDialect: 'retired-provider' }, providerModelTarget: { provider: 'retired-provider', providerModelId: 'retired-model', remoteModelCatalogId: 'rmc-retired-model' } });
+    const retired = createNimiCloudAIConfigCapabilityIntent({ capabilityContract: 'text.generate', connectorRef: 'connector-retired', target: { provider: 'retired-provider', modelId: 'retired-model', wireDialect: 'retired-provider', targetSource: 'catalog' } });
     const node = await renderSurface(committedOverwrite(), vi.fn(), {
       listOptions,
       initialCapabilityContract: 'text.generate',
@@ -1015,8 +1019,8 @@ describe('public Model Config contract', () => {
         kind: query.kind,
         options: [{
           connectorRef: query.connectorRef, label: 'Cloud Model', capabilityContract: query.capabilityContract,
-          implementation: { implementationId: 'cloud-test', driverId: 'nimillm', driverDialect: 'openai' },
-          providerModelTarget: { provider: 'provider-test', providerModelId: 'cloud-model', remoteModelCatalogId: 'rmc-cloud-model' },
+          target: { provider: 'provider-test', modelId: 'cloud-model', wireDialect: 'openai.responses', targetSource: 'catalog' as const },
+          verificationState: 'verified' as const,
           supportedFeatures: [], state: 'ready', reasons: [],
         }],
         truncated: false,
@@ -1048,7 +1052,7 @@ describe('public Model Config contract', () => {
     expect(document.body.querySelector('[data-nimi-model-picker-source="cloud"]')?.textContent).toContain('Cloud Model');
   });
 
-  it('keeps Connector-scoped Cloud targets distinct when they share one remote catalog', async () => {
+  it('keeps Connector-scoped Cloud targets distinct when they share one provider and dialect', async () => {
     const onOverwrite = committedOverwrite();
     const listOptions = vi.fn<ModelConfigListOptions>(async (query) => {
       if (query.kind === 'local-loadouts') return { kind: query.kind, options: [], truncated: false };
@@ -1067,16 +1071,17 @@ describe('public Model Config contract', () => {
         options: [],
         truncated: false,
       } as never;
-      const target = (providerModelId: string) => ({
+      const target = (modelId: string) => ({
         connectorRef: query.connectorRef,
-        label: providerModelId,
+        label: modelId,
         capabilityContract: query.capabilityContract,
-        implementation: { implementationId: 'dashscope', driverId: 'nimillm', driverDialect: 'dashscope' },
-        providerModelTarget: {
+        target: {
           provider: 'dashscope',
-          providerModelId,
-          remoteModelCatalogId: 'remote-model-catalog-dashscope',
+          modelId,
+          wireDialect: 'dashscope.tts',
+          targetSource: 'catalog' as const,
         },
+        verificationState: 'verified' as const,
         supportedFeatures: [],
         state: 'ready' as const,
         reasons: [],
@@ -1124,12 +1129,10 @@ describe('public Model Config contract', () => {
       (intent) => intent.capabilityContract === 'audio.synthesize',
     );
     expect(saved?.route.oneofKind).toBe('cloud');
-    expect(runtimeAIConfigStructToJson(
-      saved?.route.oneofKind === 'cloud' ? saved.route.cloud.providerModelTarget : undefined,
-    )).toMatchObject({
+    expect(saved?.route.oneofKind === 'cloud' ? saved.route.cloud.target : undefined).toMatchObject({
       provider: 'dashscope',
-      providerModelId: 'qwen3-tts-flash-2025-11-27',
-      remoteModelCatalogId: 'remote-model-catalog-dashscope',
+      modelId: 'qwen3-tts-flash-2025-11-27',
+      wireDialect: 'dashscope.tts',
     });
   });
 
@@ -1144,8 +1147,8 @@ describe('public Model Config contract', () => {
       if (query.kind === 'cloud-targets') return {
         kind: query.kind, options: ['model-a', 'model-b', 'model-c'].map((model) => ({
           connectorRef: query.connectorRef, label: model, capabilityContract: query.capabilityContract,
-          implementation: { implementationId: 'cloud-test', driverId: 'nimillm', driverDialect: 'test' },
-          providerModelTarget: { provider: 'test', providerModelId: model, remoteModelCatalogId: 'shared-catalog' },
+          target: { provider: 'test', modelId: model, wireDialect: 'test', targetSource: 'catalog' as const },
+          verificationState: 'verified' as const,
           supportedFeatures: [], state: 'ready' as const, reasons: [],
         })), truncated: false,
       };
@@ -1187,11 +1190,11 @@ describe('public Model Config contract', () => {
       capabilities: [createNimiCloudAIConfigCapabilityIntent({
         capabilityContract: 'text.generate',
         connectorRef: 'connector-test',
-        implementation: { implementationId: 'cloud-test', driverId: 'nimillm', driverDialect: 'openai' },
-        providerModelTarget: {
+        target: {
           provider: 'provider-test',
-          providerModelId: 'cloud-model',
-          remoteModelCatalogId: 'rmc-cloud-model',
+          modelId: 'cloud-model',
+          wireDialect: 'openai.responses',
+          targetSource: 'catalog',
         },
       })],
       effectiveSelections: null,
@@ -1364,7 +1367,6 @@ describe('Model Config capability sections', () => {
       implementation: { implementationId: 'local.text.generate.llama-cpp', driverId: 'nimi.runtime.driver.llama-cpp', driverDialect: 'llama.cpp/text-generate/v3' },
       implementationSupportedFeatures: ['input.image'],
       configuredFeatures: [] as string[],
-      textBehaviors: [],
       state: 'blocked' as const,
       reasons: ['AI_LOCAL_CAPABILITY_MISMATCH'],
     };
@@ -1626,7 +1628,6 @@ describe('Model Config capability sections', () => {
             implementation: { implementationId: 'local-image', driverId: 'local', driverDialect: 'test/local/v1' },
             implementationSupportedFeatures: [],
             configuredFeatures: [],
-            textBehaviors: [],
             state: 'ready' as const,
             reasons: [],
           }],
@@ -1770,5 +1771,440 @@ describe('Model Config capability sections', () => {
       expectedRevision: '1',
       capabilities: [sibling],
     });
+  });
+
+  it('renders 3-source Cloud Picker with zero auto-network, explicit live refresh, official Wire Dialect collapsed by default, and openai_compatible expanded by default', async () => {
+    const onOverwrite = committedOverwrite();
+    const onRefreshLiveCloudModels = vi.fn(async ({ connectorRef, capabilityContract, mode, forceRefresh }) => {
+      expect(mode).toBe('live');
+      expect(forceRefresh).toBe(true);
+      return [{
+        connectorRef,
+        label: 'gpt-5.4-preview',
+        capabilityContract,
+        target: {
+          provider: connectorRef === 'conn-openai' ? 'openai' : 'openai_compatible',
+          modelId: 'gpt-5.4-preview',
+          wireDialect: 'openai.responses',
+          targetSource: 'discovered' as const,
+        },
+        verificationState: 'unverified' as const,
+        supportedFeatures: [],
+        state: 'ready' as const,
+        reasons: [],
+      }];
+    });
+    const listOptions = vi.fn<ModelConfigListOptions>(async (query) => {
+      if (query.kind === 'cloud-connectors') {
+        return {
+          kind: query.kind,
+          options: [
+            {
+              connectorRef: 'conn-openai',
+              label: 'OpenAI Official',
+              provider: 'openai',
+              state: 'ready',
+              reasons: [],
+              selectableDialects: ['openai.responses', 'openai.chat_completions'],
+              supportsLiveDiscovery: true,
+            },
+            {
+              connectorRef: 'conn-compat',
+              label: 'Custom Proxy',
+              provider: 'openai_compatible',
+              state: 'ready',
+              reasons: [],
+              selectableDialects: ['openai.chat_completions', 'openai.responses', 'anthropic.messages', 'gemini.generate_content'],
+              supportsLiveDiscovery: true,
+            },
+          ],
+          truncated: false,
+        };
+      }
+      if (query.kind === 'cloud-targets') {
+        return {
+          kind: query.kind,
+          options: [{
+            connectorRef: query.connectorRef,
+            label: 'gpt-5.4',
+            capabilityContract: query.capabilityContract,
+            target: {
+              provider: query.connectorRef === 'conn-openai' ? 'openai' : 'openai_compatible',
+              modelId: 'gpt-5.4',
+              wireDialect: 'openai.responses',
+              targetSource: 'catalog' as const,
+            },
+            verificationState: 'verified' as const,
+            capabilityProfile: {
+              wireDialect: 'openai.responses',
+              inputRoles: [],
+              silentIgnoreFields: [],
+            },
+            supportedFeatures: [],
+            state: 'ready' as const,
+            reasons: [],
+          }],
+          truncated: false,
+        };
+      }
+      return { kind: query.kind, options: [], truncated: false } as never;
+    });
+
+    const node = await renderSurface(onOverwrite, vi.fn(), {
+      listOptions,
+      onRefreshLiveCloudModels,
+      allowedRoutes: ['cloud'],
+      capabilityContracts: ['text.generate'],
+      initialCapabilityContract: 'text.generate',
+      capabilities: [],
+      effectiveSelections: [],
+    });
+
+    // Open Picker -> zero auto-network live discovery call!
+    act(() => {
+      (node.querySelector('[data-testid="model-config-model-trigger:text.generate"]') as HTMLButtonElement).click();
+    });
+    await flush();
+    expect(onRefreshLiveCloudModels).not.toHaveBeenCalled();
+
+    // Select Official OpenAI Connector -> Wire Dialect advanced options COLLAPSED by default
+    await selectField(document.body, 'Cloud Connector', 'OpenAI Official');
+    expect(onRefreshLiveCloudModels).not.toHaveBeenCalled();
+    const officialToggle = document.body.querySelector('[data-nimi-model-config-wire-dialect-toggle="true"]') as HTMLButtonElement;
+    expect(officialToggle).toBeTruthy();
+    expect(officialToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.body.querySelector('[data-nimi-model-config-wire-dialect-select="true"]')).toBeNull();
+    const catalogRow = document.body.querySelector('[data-nimi-model-picker-source="cloud"]') as HTMLButtonElement;
+    expect(catalogRow?.textContent).toContain('Verified');
+    expect(document.body.textContent).not.toContain('32768');
+    expect(document.body.textContent).not.toContain('32,768');
+
+    // Expandable on demand on official Connector
+    act(() => { officialToggle.click(); });
+    await flush();
+    expect(officialToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(document.body.querySelector('[data-nimi-model-config-wire-dialect-select="true"]')).toBeTruthy();
+
+    // Explicit Refresh live models button calls mode='live', forceRefresh=true and adds Unverified live model
+    const refreshBtn = document.body.querySelector('[data-nimi-model-config-refresh-live-models="true"]') as HTMLButtonElement;
+    expect(refreshBtn).toBeTruthy();
+    await act(async () => { refreshBtn.click(); await Promise.resolve(); });
+    await flush();
+    expect(onRefreshLiveCloudModels).toHaveBeenCalledTimes(1);
+    expect(onRefreshLiveCloudModels).toHaveBeenCalledWith({
+      connectorRef: 'conn-openai',
+      capabilityContract: 'text.generate',
+      mode: 'live',
+      forceRefresh: true,
+    });
+    const cloudRows = Array.from(document.body.querySelectorAll('[data-nimi-model-picker-source="cloud"]'));
+    expect(cloudRows).toHaveLength(2);
+    expect(cloudRows[1]?.textContent).toContain('gpt-5.4-preview');
+    expect(cloudRows[1]?.textContent).toContain('Unverified');
+
+    // Switch to openai_compatible Connector -> Wire Dialect advanced options EXPANDED by default!
+    await selectField(document.body, 'Cloud Connector', 'Custom Proxy');
+    const compatToggle = document.body.querySelector('[data-nimi-model-config-wire-dialect-toggle="true"]') as HTMLButtonElement;
+    expect(compatToggle.getAttribute('aria-expanded')).toBe('true');
+    expect(document.body.querySelector('[data-nimi-model-config-wire-dialect-select="true"]')).toBeTruthy();
+
+    // Inline Custom Model ID (`direct`) entry saves CloudModelTarget with targetSource=DIRECT & Unverified badge
+    const customInput = document.body.querySelector('[data-nimi-model-config-custom-model-id="true"]') as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(customInput, 'deepseek-r2-custom');
+      customInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await selectField(document.body, 'Wire Dialect', 'anthropic.messages');
+    const applyCustomBtn = document.body.querySelector('[data-nimi-model-config-custom-model-apply="true"]') as HTMLButtonElement;
+    act(() => { applyCustomBtn.click(); });
+    await flush();
+
+    expect(node.querySelector('[data-nimi-model-config-verification-state="unverified"]')?.textContent).toBe('Unverified');
+    expect(node.querySelector('[data-nimi-model-config-capability-profile="true"]')?.textContent).toContain('anthropic.messages');
+
+    await act(async () => {
+      (node.querySelector('[data-testid="model-config-save:text.generate"]') as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+    expect(onOverwrite).toHaveBeenCalledTimes(1);
+    const saved = onOverwrite.mock.calls[0]?.[0].capabilities[0];
+    expect(saved?.route.oneofKind).toBe('cloud');
+    if (saved?.route.oneofKind !== 'cloud') throw new Error('expected cloud intent');
+    expect(saved.route.cloud.connectorRef).toBe('conn-compat');
+    expect(saved.route.cloud.target).toMatchObject({
+      provider: 'openai_compatible',
+      modelId: 'deepseek-r2-custom',
+      wireDialect: 'anthropic.messages',
+      targetSource: 3,
+    });
+  });
+
+  it('shows Chinese verification badges (目录已审校 / 未审校) and omits unknown contextWindowTokens', async () => {
+    const intent = createNimiCloudAIConfigCapabilityIntent({
+      capabilityContract: 'text.generate',
+      connectorRef: 'conn-openai',
+      target: {
+        provider: 'openai',
+        modelId: 'gpt-5.4',
+        wireDialect: 'openai.responses',
+        targetSource: 'catalog',
+      },
+    });
+    const node = await renderSurface(committedOverwrite(), vi.fn(), {
+      language: 'zh-CN',
+      initialCapabilityContract: 'text.generate',
+      capabilities: [intent],
+      effectiveSelections: [{
+        capabilityContract: 'text.generate',
+        state: 'ready',
+        verificationState: 'verified',
+        resource: {
+          oneofKind: 'cloud',
+          cloud: {
+            connector: { connectorRef: 'conn-openai', label: 'OpenAI', provider: 'openai', state: 'ready', reasons: [] },
+            target: {
+              connectorRef: 'conn-openai',
+              label: 'gpt-5.4',
+              capabilityContract: 'text.generate',
+              target: { provider: 'openai', modelId: 'gpt-5.4', wireDialect: 'openai.responses', targetSource: 'catalog' },
+              verificationState: 'verified',
+              capabilityProfile: { wireDialect: 'openai.responses', inputRoles: [], silentIgnoreFields: [], hints: {} },
+              supportedFeatures: [],
+              state: 'ready',
+              reasons: [],
+            },
+          },
+        },
+        reasons: [],
+      }],
+    });
+    expect(node.querySelector('[data-nimi-model-config-verification-state="verified"]')?.textContent).toBe('目录已审校');
+    expect(node.textContent).not.toContain('32768');
+    expect(node.textContent).not.toContain('上下文窗口');
+  });
+
+  it('renders CapabilityProfile detail.{video,embed,speech,realtime} and inputRoles in summary', async () => {
+    const intent = createNimiCloudAIConfigCapabilityIntent({
+      capabilityContract: 'video.generate',
+      connectorRef: 'conn-kling',
+      target: {
+        provider: 'kling',
+        modelId: 'kling-v2',
+        wireDialect: 'kling.async',
+        targetSource: 'catalog',
+      },
+    });
+    const node = await renderSurface(committedOverwrite(), vi.fn(), {
+      language: 'en',
+      initialCapabilityContract: 'video.generate',
+      capabilities: [intent],
+      effectiveSelections: [{
+        capabilityContract: 'video.generate',
+        state: 'ready',
+        verificationState: 'verified',
+        resource: {
+          oneofKind: 'cloud',
+          cloud: {
+            connector: { connectorRef: 'conn-kling', label: 'Kling', provider: 'kling', state: 'ready', reasons: [] },
+            target: {
+              connectorRef: 'conn-kling',
+              label: 'kling-v2',
+              capabilityContract: 'video.generate',
+              target: { provider: 'kling', modelId: 'kling-v2', wireDialect: 'kling.async', targetSource: 'catalog' },
+              verificationState: 'verified',
+              capabilityProfile: {
+                wireDialect: 'kling.async',
+                inputRoles: [
+                  { role: 'first_frame', mediaKind: 'image', minItems: 0, maxItems: 1, carrierMode: 'artifact_or_https_url', acceptedMimeTypes: ['image/png'] },
+                ],
+                silentIgnoreFields: [],
+                detail: {
+                  oneofKind: 'video',
+                  video: {
+                    supportedModes: ['t2v', 'i2v-first-frame'],
+                    supportedResolutions: ['1080p'],
+                    supportedAspectRatios: ['16:9'],
+                    supportedDurationSeconds: [5, 10],
+                    supportedScales: [],
+                    supportsGenerateAudio: true,
+                    supportsReturnLastFrame: false,
+                    supportsNegativePrompt: false,
+                    supportsSeed: false,
+                  },
+                },
+              },
+              supportedFeatures: [],
+              state: 'ready',
+              reasons: [],
+            },
+          },
+        },
+        reasons: [],
+      }],
+    });
+    const summary = node.querySelector('[data-nimi-model-config-capability-profile="true"]')?.textContent ?? '';
+    expect(summary).toContain('kling.async');
+    expect(summary).toContain('first_frame:image');
+    expect(summary).toContain('t2v/i2v-first-frame');
+    expect(summary).toContain('1080p');
+    expect(summary).toContain('5/10s');
+    expect(summary).toContain('audio');
+  });
+
+  it('scopes advanced Wire Dialect picker to Runtime selectableDialects without cross-provider defaults and hides Refresh live models when callback is omitted', async () => {
+    const onOverwrite = committedOverwrite();
+    const listOptions = vi.fn<ModelConfigListOptions>(async (query) => {
+      if (query.kind === 'cloud-connectors') {
+        return {
+          kind: query.kind,
+          options: [
+            {
+              connectorRef: 'conn-openai-img',
+              label: 'OpenAI Official',
+              provider: 'openai',
+              state: 'ready',
+              reasons: [],
+              selectableDialects: ['openai.images', 'openai.images_json'],
+            },
+          ],
+          truncated: false,
+        };
+      }
+      if (query.kind === 'cloud-targets') {
+        return { kind: query.kind, options: [], truncated: false };
+      }
+      return { kind: query.kind, options: [], truncated: false } as never;
+    });
+
+    const node = await renderSurface(onOverwrite, vi.fn(), {
+      listOptions,
+      allowedRoutes: ['cloud'],
+      capabilityContracts: ['image.generate'],
+      initialCapabilityContract: 'image.generate',
+      capabilities: [],
+      effectiveSelections: [],
+    });
+
+    act(() => {
+      (node.querySelector('[data-testid="model-config-model-trigger:image.generate"]') as HTMLButtonElement).click();
+    });
+    await flush();
+
+    await selectField(document.body, 'Cloud Connector', 'OpenAI Official');
+
+    // Without onRefreshLiveCloudModels callback, the dead Refresh live models button must NOT render.
+    expect(document.body.querySelector('[data-nimi-model-config-refresh-live-models="true"]')).toBeNull();
+
+    // Expand advanced Wire Dialect dropdown and verify ONLY Runtime selectableDialects are offered.
+    const toggle = document.body.querySelector('[data-nimi-model-config-wire-dialect-toggle="true"]') as HTMLButtonElement;
+    expect(toggle).toBeTruthy();
+    act(() => { toggle.click(); });
+    await flush();
+
+    const trigger = document.body.querySelector('[aria-label="Wire Dialect"]') as HTMLButtonElement;
+    expect(trigger).toBeTruthy();
+    act(() => { trigger.click(); });
+    await flush();
+
+    const listboxId = trigger.getAttribute('aria-controls');
+    const listbox = listboxId ? document.getElementById(listboxId) : null;
+    expect(listbox).toBeTruthy();
+    const optionLabels = Array.from(listbox!.querySelectorAll('[role="option"]'))
+      .map((entry) => entry.textContent?.trim() || '');
+    expect(optionLabels).toEqual([
+      'Capability default',
+      'openai.images',
+      'openai.images_json',
+    ]);
+    expect(optionLabels).not.toContain('gemini.images');
+    expect(optionLabels).not.toContain('dashscope.images');
+  });
+
+  it('gates Refresh live models by supportsLiveCloudDiscovery, expands wire dialect for nimillm, never infers verified from catalog, and labels detail row Verification', async () => {
+    const onRefreshLiveCloudModels = vi.fn(async () => []);
+    const listOptions = vi.fn<ModelConfigListOptions>(async (query) => {
+      if (query.kind === 'cloud-connectors') {
+        return {
+          kind: query.kind,
+          options: [
+            {
+              connectorRef: 'conn-nimillm',
+              label: 'Nimi Gateway',
+              provider: 'nimillm',
+              state: 'ready',
+              reasons: [],
+              selectableDialects: ['openai.chat_completions', 'openai.responses'],
+            },
+            {
+              connectorRef: 'conn-no-live',
+              label: 'Static Provider',
+              provider: 'anthropic',
+              state: 'ready',
+              reasons: [],
+              selectableDialects: ['anthropic.messages'],
+            },
+          ],
+          truncated: false,
+        };
+      }
+      if (query.kind === 'cloud-targets') {
+        return {
+          kind: query.kind,
+          options: [
+            {
+              connectorRef: query.connectorRef,
+              label: 'Catalog Target Missing Verification',
+              capabilityContract: query.capabilityContract,
+              target: {
+                provider: query.connectorRef === 'conn-nimillm' ? 'nimillm' : 'anthropic',
+                modelId: 'catalog-unverified-1',
+                wireDialect: query.connectorRef === 'conn-nimillm' ? 'openai.responses' : 'anthropic.messages',
+                targetSource: 'catalog' as const,
+              },
+              supportedFeatures: [],
+              state: 'ready' as const,
+              reasons: [],
+            },
+          ],
+          truncated: false,
+        };
+      }
+      return { kind: query.kind, options: [], truncated: false } as never;
+    });
+
+    const node = await renderSurface(committedOverwrite(), vi.fn(), {
+      listOptions,
+      onRefreshLiveCloudModels,
+      supportsLiveCloudDiscovery: (connector) => connector.connectorRef === 'conn-nimillm',
+      allowedRoutes: ['cloud'],
+      capabilityContracts: ['text.generate'],
+      initialCapabilityContract: 'text.generate',
+      capabilities: [],
+      effectiveSelections: [],
+    });
+
+    act(() => {
+      (node.querySelector('[data-testid="model-config-model-trigger:text.generate"]') as HTMLButtonElement).click();
+    });
+    await flush();
+
+    // 1. Select nimillm connector: Refresh live models IS shown and Wire Dialect IS expanded by default.
+    await selectField(document.body, 'Cloud Connector', 'Nimi Gateway');
+    expect(document.body.querySelector('[data-nimi-model-config-refresh-live-models="true"]')).toBeTruthy();
+    expect(document.body.querySelector('[aria-label="Wire Dialect"]')).toBeTruthy();
+
+    // 2. Catalog target without verificationState must NOT infer verified; detail row must say Verification, not Verified.
+    const row = document.body.querySelector('[data-nimi-model-picker-source="cloud"]') as HTMLButtonElement;
+    expect(row).toBeTruthy();
+    act(() => { row.click(); });
+    await flush();
+    const dialogText = document.body.querySelector('[data-testid="nimi-model-picker-dialog"]')?.textContent ?? '';
+    expect(dialogText).toContain('Unverified');
+    expect(dialogText).toContain('Verification');
+    expect(dialogText).not.toMatch(/\bVerifiedUnverified\b/);
+
+    // 3. Switch to connector where supportsLiveCloudDiscovery returns false: Refresh live models MUST be hidden.
+    await selectField(document.body, 'Cloud Connector', 'Static Provider');
+    expect(document.body.querySelector('[data-nimi-model-config-refresh-live-models="true"]')).toBeNull();
   });
 });

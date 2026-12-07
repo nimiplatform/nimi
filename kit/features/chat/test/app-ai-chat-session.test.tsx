@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   createNimiError,
+  NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT,
   NIMI_OUTCOME_UNCERTAIN_ACTION_HINT,
   type NimiAiModel,
   type Runtime,
@@ -80,6 +81,7 @@ function Harness({ runtime, model, requestOptions, onReady }: HarnessProps) {
       <div data-testid="can-cancel">{String(session.canCancel)}</div>
       <div data-testid="can-manual-retry">{String(session.canManualRetry)}</div>
       <div data-testid="outcome-uncertain">{String(session.isOutcomeUncertain)}</div>
+      <div data-testid="local-outcome-uncertain">{String(Boolean(session.isLocalOutcomeUncertain))}</div>
       <div data-testid="error">{session.error || ''}</div>
     </div>
   );
@@ -273,6 +275,7 @@ describe('useAppAiChatSession', () => {
     expect(runtimeHarness.streamScenario).toHaveBeenCalledTimes(1);
     expect(container.querySelector('[data-testid="status"]')?.textContent).toBe('error');
     expect(container.querySelector('[data-testid="outcome-uncertain"]')?.textContent).toBe('true');
+    expect(container.querySelector('[data-testid="local-outcome-uncertain"]')?.textContent).toBe('false');
     expect(container.querySelector('[data-testid="can-manual-retry"]')?.textContent).toBe('true');
 
     await act(async () => {
@@ -677,5 +680,109 @@ describe('useAppAiChatSession', () => {
 
       expect(cancels).toEqual([0]);
     });
+  });
+
+  it('marks local uncertain failures with isLocalOutcomeUncertain without cloud billing semantics', async () => {
+    const runtimeHarness = createRuntimeAiTestRuntime({
+      streamScenario: () => (async function* () {
+        throw createNimiError({
+          message: 'local engine stream ended without terminal frame',
+          reasonCode: 'SDK_AI_STREAM_TERMINAL_EVIDENCE_MISSING',
+          actionHint: NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT,
+          retryable: false,
+          source: 'sdk',
+          interruption: {
+            cause: 'unspecified',
+            resubmitDisposition: 'outcome-uncertain',
+          },
+        });
+      })(),
+    });
+    let api: HarnessProps['onReady'] extends (input: infer T) => void ? T : never;
+
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    await act(async () => {
+      root?.render(<Harness runtime={runtimeHarness.runtime} onReady={(value) => { api = value; }} />);
+      await flush();
+    });
+    await act(async () => {
+      container?.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await flush();
+    });
+
+    await act(async () => {
+      await api.sendPrompt('Run locally');
+      await flush();
+    });
+
+    expect(container.querySelector('[data-testid="outcome-uncertain"]')?.textContent).toBe('true');
+    expect(container.querySelector('[data-testid="local-outcome-uncertain"]')?.textContent).toBe('true');
+    expect(container.querySelector('[data-testid="can-manual-retry"]')?.textContent).toBe('true');
+  });
+
+  it('does not classify post-terminal cleanup or deterministic local errors with route=local as outcome-uncertain', async () => {
+    const errors = [
+      createNimiError({
+        message: 'Stream cleanup failed after owner execution completed (stop): transport closed. Do not replay the completed request.',
+        code: 'SDK_AI_STREAM_CLEANUP_FAILED',
+        reasonCode: 'SDK_AI_STREAM_CLEANUP_FAILED',
+        actionHint: 'inspect_stream_cleanup_without_replaying_completed_request',
+        retryable: false,
+        source: 'sdk',
+        details: { phase: 'stream-cleanup', terminalObserved: true, terminalOutcome: 'done', finishReason: 'stop', route: 'local' },
+      }),
+      createNimiError({
+        message: 'Local model is not configured',
+        code: 'AI_LOCAL_CONFIGURATION_NOT_CONFIGURED',
+        reasonCode: 'AI_LOCAL_CONFIGURATION_NOT_CONFIGURED',
+        actionHint: 'configure_local_model',
+        retryable: false,
+        source: 'runtime',
+        details: { route: 'local' },
+      }),
+    ];
+
+    for (const nextError of errors) {
+      let api!: Parameters<HarnessProps['onReady']>[0];
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+
+      await act(async () => {
+        root?.render(
+          <Harness
+            model={{
+              model: { modelId: 'text.generate' },
+              generateText: async () => { throw nextError; },
+              streamText: async () => { throw nextError; },
+            }}
+            onReady={(value) => { api = value; }}
+          />,
+        );
+        await flush();
+      });
+      await act(async () => {
+        container?.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await flush();
+      });
+      await act(async () => {
+        await api.sendPrompt('Run locally');
+        await flush();
+      });
+
+      expect(container.querySelector('[data-testid="outcome-uncertain"]')?.textContent).toBe('false');
+      expect(container.querySelector('[data-testid="local-outcome-uncertain"]')?.textContent).toBe('false');
+      expect(container.querySelector('[data-testid="can-manual-retry"]')?.textContent).toBe('false');
+
+      await act(async () => {
+        root?.unmount();
+      });
+      root = null;
+      container.remove();
+      container = null;
+    }
   });
 });

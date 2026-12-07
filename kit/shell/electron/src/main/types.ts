@@ -476,6 +476,7 @@ export class NimiElectronShellHostError extends Error {
   readonly actionHint: string;
   readonly source: NimiStandardShellErrorSource;
   readonly details?: Readonly<Record<string, unknown>>;
+  readonly diagnostic?: NimiExecutionDiagnostic;
   readonly envelope: NimiStandardShellErrorEnvelope;
 
   constructor(input: {
@@ -485,6 +486,7 @@ export class NimiElectronShellHostError extends Error {
     readonly actionHint: string;
     readonly source?: NimiStandardShellErrorSource;
     readonly details?: Readonly<Record<string, unknown>>;
+    readonly diagnostic?: NimiExecutionDiagnostic;
   }) {
     super(input.message);
     this.name = 'NimiElectronShellHostError';
@@ -493,16 +495,18 @@ export class NimiElectronShellHostError extends Error {
     this.actionHint = input.actionHint;
     this.source = input.source ?? 'electron';
     this.details = input.details;
+    this.diagnostic = input.diagnostic;
     this.envelope = {
       code: input.code,
       reasonCode: input.reasonCode,
       actionHint: input.actionHint,
       source: this.source,
       details: input.details ? { ...input.details } : undefined,
+      ...(input.diagnostic ? { diagnostic: { ...input.diagnostic } } : {}),
     };
   }
 }
-import type { NimiHostLocale } from '@nimiplatform/kit/core/sdk-contract';
+import type { NimiExecutionDiagnostic, NimiHostLocale } from '@nimiplatform/kit/core/sdk-contract';
 import type {
   NimiStandardShellErrorCode,
   NimiStandardShellErrorEnvelope,

@@ -1,5 +1,5 @@
 import type { NimiPortableAppAIConfigIntent } from '@nimiplatform/kit/core/sdk-contract';
-import { runtimeAIConfigStructToJson } from '@nimiplatform/kit/core/sdk-contract';
+import { projectPlainCloudModelTarget } from '@nimiplatform/kit/core/sdk-contract';
 import type {
   ModelConfigCapabilityPosture,
   ModelConfigEffectiveSelectionProjection,
@@ -13,18 +13,23 @@ export function modelConfigHasExactCloudTarget(
   intent: NimiPortableAppAIConfigIntent | null | undefined,
 ): boolean {
   if (intent?.route.oneofKind !== 'cloud') return false;
-  return Boolean(intent.route.cloud.connectorRef?.trim()) && modelConfigJsonHasExactCloudTarget(
-    runtimeAIConfigStructToJson(intent.route.cloud.providerModelTarget),
-  );
+  return Boolean(exactCloudTargetText(intent.route.cloud.connectorRef))
+    && Boolean(intent.route.cloud.target)
+    && modelConfigJsonHasExactCloudTarget(
+      intent.route.cloud.target as unknown as Record<string, unknown>,
+    );
 }
 
 export function modelConfigJsonHasExactCloudTarget(
-  fields: Readonly<Record<string, unknown>>,
+  fields: Readonly<Record<string, unknown>> | null | undefined,
 ): boolean {
-  return !Object.hasOwn(fields, 'model')
-    && Boolean(exactCloudTargetText(fields.provider))
-    && Boolean(exactCloudTargetText(fields.providerModelId))
-    && Boolean(exactCloudTargetText(fields.remoteModelCatalogId));
+  if (!fields || typeof fields !== 'object' || Array.isArray(fields)) return false;
+  try {
+    projectPlainCloudModelTarget(fields);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function modelConfigHasExactExternalTarget(

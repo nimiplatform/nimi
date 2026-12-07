@@ -13,9 +13,13 @@ import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabiliti
 import {
   createNimiLocalAppStandardShellSurface,
   openNimiLocalAppAssetMediaUrl,
+  toShellBridgeNimiError,
 } from '../src/bridge/index.js';
 import { createNimiElectronLocalAppHostForBinding } from '../../electron/src/main/local-app-host.js';
 import { dispatchElectronLocalAppCommand } from '../../electron/src/main/local-app-commands.js';
+import { registerNimiElectronRuntimeBridge } from '../../electron/src/main/index.js';
+import { FakeIpcMain, createInvokeEvent, invokeBridge } from '../../electron/test/electron-shell-test-utils.js';
+import { NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID } from '@nimiplatform/kit/shell/capabilities';
 import { getNimiLocalAppScenarioJob, submitNimiLocalAppScenarioJob, type NimiLocalAppScenarioJobSpec } from '../src/bridge/local-app-ai.js';
 
 afterEach(() => {
@@ -69,7 +73,7 @@ describe('renderer local-app standard-shell surface', () => {
     let emit: ((event: { payload: unknown }) => void) | undefined;
     const calls: unknown[] = [];
     const speakerEmbedding = { vector: [0.123456789012345, -0.5, 0.75], spaceId: 'declared-renderer-space' };
-    const job = { jobId: 'speaker-job', scenarioType: 'audio-speaker-embed', status: 'completed', progressPercent: 100, progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'trace', createdAt: null, updatedAt: null, transcriptionText: '', speakerEmbedding };
+    const job = { jobId: 'speaker-job', scenarioType: 'audio-speaker-embed', status: 'completed', progressPercent: 100, progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'trace', createdAt: null, updatedAt: null, speakerEmbedding };
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
       invoke: async (command: string, input: unknown) => {
         calls.push(input);
@@ -81,9 +85,9 @@ describe('renderer local-app standard-shell surface', () => {
     };
     const shell = createNimiLocalAppStandardShellSurface();
     const client = createNimiClient({ localApp: { standardShell: shell } });
-    const bytes = new Uint8Array([1, 2, 3]);
-    await expect(shell.ai.scenarioJobs.submit({ type: 'audio-speaker-embed', mimeType: 'audio/wav', audioSource: { type: 'bytes', bytes } })).resolves.toMatchObject({ job: { speakerEmbedding } });
-    expect(calls[0]).toMatchObject({ payload: { spec: { type: 'audio-speaker-embed', audioSource: { bytes } } } });
+    const inputs = [{ role: 'source' as const, mediaKind: 'audio' as const, ref: { artifactId: 'owned-speaker-audio' } }];
+    await expect(shell.ai.scenarioJobs.submit({ type: 'audio-speaker-embed', mimeType: 'audio/wav', inputs })).resolves.toMatchObject({ job: { speakerEmbedding } });
+    expect(calls[0]).toMatchObject({ payload: { spec: { type: 'audio-speaker-embed', mimeType: 'audio/wav', inputs } } });
     await expect(client.ai.scenarioJobs.get(job.jobId)).resolves.toMatchObject({ job: { speakerEmbedding } });
     const subscription = await client.ai.scenarioJobs.subscribe(job.jobId);
     const iterator = subscription[Symbol.asyncIterator]();
@@ -96,7 +100,7 @@ describe('renderer local-app standard-shell surface', () => {
   it('rejects speaker result state/field violations and invalid audio before protected dispatch', async () => {
     let invoked = 0;
     let returned: unknown;
-    const base = { jobId: 'speaker-job', scenarioType: 'audio-speaker-embed', status: 'completed', progressPercent: 100, progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: '', reasonDetail: '', artifacts: [], traceId: '', createdAt: null, updatedAt: null, transcriptionText: '' };
+    const base = { jobId: 'speaker-job', scenarioType: 'audio-speaker-embed', status: 'completed', progressPercent: 100, progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: '', reasonDetail: '', artifacts: [], traceId: '', createdAt: null, updatedAt: null };
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = { invoke: async () => { invoked++; return { job: returned, asset: null, voiceReference: null }; } };
     const shell = createNimiLocalAppStandardShellSurface();
     for (const result of [undefined, { vector: [], spaceId: 'space' }, { vector: [0, 0], spaceId: 'space' }, { vector: [1], spaceId: 'space', model: 'private' }]) {
@@ -109,44 +113,83 @@ describe('renderer local-app standard-shell surface', () => {
     await expect(shell.ai.scenarioJobs.get(base.jobId)).rejects.toBeDefined();
     const count = invoked;
     for (const input of [
-      { type: 'audio-speaker-embed', mimeType: 'audio/wav', audioSource: { type: 'bytes', bytes: new Uint8Array() } },
-      { type: 'audio-speaker-embed', mimeType: 'audio/wav', audioSource: { type: 'bytes', bytes: new Uint8Array([1]) }, sourceAudio: { artifactId: 'owned' } },
-      { type: 'audio-speaker-embed', mimeType: 'audio/wav', audioSource: { type: 'uri', uri: 'file:///private.wav' } },
+      { type: 'audio-speaker-embed', mimeType: 'audio/wav', inputs: [] },
+      { type: 'audio-speaker-embed', mimeType: 'audio/wav', audioSource: { type: 'bytes', bytes: new Uint8Array([1]) } },
+      { type: 'audio-speaker-embed', mimeType: 'audio/wav', inputs: [{ role: 'source', mediaKind: 'audio', ref: { httpsUrl: 'file:///private.wav' } }] },
     ]) expect(() => shell.ai.scenarioJobs.submit(input as never)).toThrow();
     expect(invoked).toBe(count);
-    expect(() => shell.ai.scenario.execute({ type: 'audio-speaker-embed', mimeType: 'audio/wav', audioSource: { type: 'bytes', bytes: new Uint8Array([1]) } } as never)).toThrow();
+    expect(() => shell.ai.scenario.execute({ type: 'audio-speaker-embed', mimeType: 'audio/wav', inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'owned' } }] } as never)).toThrow();
   });
 
   it('carries a closed synthesis alignment through Job Get and rejects authority inside it', async () => {
     let alignment: unknown={unit:'word',tokens:[{token:'Hello',startMs:0,endMs:480},{token:' ',startMs:480,endMs:500}]};
-    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__={invoke:async()=>({job:{jobId:'aligned-job',scenarioType:'speech-synthesize',status:'completed',progressPercent:100,progressCurrentStep:1,progressTotalSteps:1,reasonCode:'action-executed',reasonDetail:'',traceId:'trace',createdAt:null,updatedAt:null,transcriptionText:'',artifacts:[{artifactId:'aligned-audio',mimeType:'audio/wav',bytes:new Uint8Array(),sizeBytes:58,sha256:'digest',durationMs:1200,width:0,height:0,sampleRateHz:24000,channels:1,speechAlignment:alignment}]},asset:null,voiceReference:null}),listen:()=>()=>{}};
+    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__={invoke:async()=>({job:{jobId:'aligned-job',scenarioType:'speech-synthesize',status:'completed',progressPercent:100,progressCurrentStep:1,progressTotalSteps:1,reasonCode:'action-executed',reasonDetail:'',traceId:'trace',createdAt:null,updatedAt:null,artifacts:[{artifactId:'aligned-audio',mimeType:'audio/wav',bytes:new Uint8Array(),sizeBytes:58,sha256:'digest',durationMs:1200,width:0,height:0,sampleRateHz:24000,channels:1,speechAlignment:alignment}]},asset:null,voiceReference:null}),listen:()=>()=>{}};
     const surface=createNimiLocalAppStandardShellSurface().ai;
     await expect(surface.scenarioJobs.get('aligned-job')).resolves.toMatchObject({job:{artifacts:[{speechAlignment:alignment}]}});
     for(const invalid of [null,{unit:'word',tokens:[]},{unit:'word',tokens:[{token:'word',startMs:-1,endMs:480}]},{unit:'word',tokens:[{token:'word',startMs:0,endMs:480,accessToken:'forbidden'}]}]){
       alignment=invalid;await expect(surface.scenarioJobs.get('aligned-job')).rejects.toBeDefined();
     }
   });
-  it('preserves voice conversion profiles when the App selects its Local configuration', async () => {
-    const option = { loadoutRef: 'loadout-convert-1', label: 'Voice conversion', capabilityContract: 'audio.voice.convert',
+  it('preserves voice conversion capability profiles when the App selects its Local configuration', async () => {
+    const option = {
+      loadoutRef: 'loadout-convert-1',
+      label: 'Voice conversion',
+      capabilityContract: 'audio.voice.convert',
       implementation: { implementationId: 'convert.impl', driverId: 'convert.driver', driverDialect: 'convert/v1' },
-      implementationSupportedFeatures: [], configuredFeatures: [], textBehaviors: [], state: 'ready', reasons: [],
-      musicInput: { generation: [], voiceConvert: [{ sourceKinds: ['singing'], targetKinds: ['preset', 'voice-asset'], maxSourceSeconds: 600, maxTargetSeconds: 60,
-        supportsRange: true, supportsSemitoneShift: true, minSemitoneShift: -12, maxSemitoneShift: 12, maxSourceBytes: 536870912, maxTargetBytes: 33554432 }] } };
+      implementationSupportedFeatures: [],
+      configuredFeatures: [],
+      state: 'ready',
+      reasons: [],
+      verificationState: 'verified' as const,
+      capabilityProfile: {
+        wireDialect: 'convert/v1',
+        inputRoles: [{
+          role: 'source' as const,
+          mediaKind: 'audio' as const,
+          minItems: 1,
+          maxItems: 1,
+          maxItemBytes: 536870912,
+          acceptedMimeTypes: ['audio/wav'],
+          carrierMode: 'artifact_only' as const,
+        }],
+        silentIgnoreFields: [],
+      },
+    };
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = { invoke: async () => ({ kind: 'local-loadouts', options: [option], truncated: false }) };
     const client = createNimiClient({ localApp: { standardShell: createNimiLocalAppStandardShellSurface() } });
     await expect(client.aiConfig.listOptions({ kind: 'local-loadouts', capabilityContract: 'audio.voice.convert' })).resolves.toEqual({ kind: 'local-loadouts', options: [option], truncated: false });
-    option.musicInput.voiceConvert[0]!.minSemitoneShift = -13;
+    (option.capabilityProfile as Record<string, unknown>).contextWindowTokens = 0;
     await expect(client.aiConfig.listOptions({ kind: 'local-loadouts', capabilityContract: 'audio.voice.convert' })).rejects.toBeDefined();
   });
-  it('preserves transcription-only music profiles when the App selects its Local configuration', async () => {
-    const option = { loadoutRef: 'loadout-transcribe-1', label: 'Music transcription', capabilityContract: 'music.transcribe',
+  it('preserves transcription-only music capability profiles when the App selects its Local configuration', async () => {
+    const option = {
+      loadoutRef: 'loadout-transcribe-1',
+      label: 'Music transcription',
+      capabilityContract: 'music.transcribe',
       implementation: { implementationId: 'transcription.impl', driverId: 'transcription.driver', driverDialect: 'transcription/v1' },
-      implementationSupportedFeatures: [], configuredFeatures: [], textBehaviors: [], state: 'ready', reasons: [],
-      musicInput: { generation: [], transcription: [{ formats: ['abc', 'timeline'], parts: ['lead-sheet'], maxDurationSeconds: 600, maxSourceBytes: 536870912, supportsRange: true }] } };
+      implementationSupportedFeatures: [],
+      configuredFeatures: [],
+      state: 'ready',
+      reasons: [],
+      verificationState: 'verified' as const,
+      capabilityProfile: {
+        wireDialect: 'transcription/v1',
+        inputRoles: [{
+          role: 'source' as const,
+          mediaKind: 'audio' as const,
+          minItems: 1,
+          maxItems: 1,
+          maxItemBytes: 536870912,
+          acceptedMimeTypes: ['audio/wav'],
+          carrierMode: 'artifact_only' as const,
+        }],
+        silentIgnoreFields: [],
+      },
+    };
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = { invoke: async () => ({ kind: 'local-loadouts', options: [option], truncated: false }) };
     const client = createNimiClient({ localApp: { standardShell: createNimiLocalAppStandardShellSurface() } });
     await expect(client.aiConfig.listOptions({ kind: 'local-loadouts', capabilityContract: 'music.transcribe' })).resolves.toEqual({ kind: 'local-loadouts', options: [option], truncated: false });
-    option.musicInput.transcription[0]!.maxSourceBytes++;
+    (option.capabilityProfile.inputRoles[0] as Record<string, unknown>).maxItemBytes = 0;
     await expect(client.aiConfig.listOptions({ kind: 'local-loadouts', capabilityContract: 'music.transcribe' })).rejects.toBeDefined();
   });
   it('preserves the Runtime embedding space through the public App client and rejects invalid projections', async () => {
@@ -183,48 +226,46 @@ describe('renderer local-app standard-shell surface', () => {
     }
   });
 
-  // This case validates real 11/32/40 MiB bounds. Preserve the full payloads
-  // while allowing the same 15s budget on shared Linux runners as on Windows.
-  it('budgets declared audio bytes separately from decimal JSON expansion', async () => {
+  it('enforces single inputs[] rail on speech-transcribe and rejects oversized specs or retired audioSource before transport', async () => {
     let calls = 0;
     const boundary = new Error('reached host transport');
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
-      invoke: async (_command: string, input: { payload: { spec: { audioSource: { bytes: Uint8Array } } } }) => {
+      invoke: async (_command: string, input: { payload: { spec: { inputs: readonly unknown[] } } }) => {
         calls++;
-        expect(input.payload.spec.audioSource.bytes).toBe(bytes);
+        expect(input.payload.spec.inputs).toEqual([{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'owned-audio-1' } }]);
         throw boundary;
       },
     };
-    // The supported bound reaches the host as one byte view.
-    const bytes = new Uint8Array(32 * 1024 * 1024).fill(255);
-    const spec = { type: 'speech-transcribe' as const, mimeType: 'audio/wav', language: 'en',
-      prompt: '', responseFormat: '', audioSource: { type: 'bytes' as const, bytes } };
+    const spec = {
+      type: 'speech-transcribe' as const,
+      mimeType: 'audio/wav',
+      language: 'en',
+      prompt: '',
+      responseFormat: '',
+      inputs: [{ role: 'source' as const, mediaKind: 'audio' as const, ref: { artifactId: 'owned-audio-1' } }],
+    };
     await expect(submitNimiLocalAppScenarioJob(spec)).rejects.toThrow('reached host transport');
     expect(calls).toBe(1);
-    // These inputs must still fail before transport, independently of JSON size.
-    for (const invalid of [[1, 2], new Float64Array(2), new DataView(new ArrayBuffer(2)), new Uint8Array(32 * 1024 * 1024 + 1)]) {
-      expect(() => submitNimiLocalAppScenarioJob({ ...spec, audioSource: { type: 'bytes', bytes: invalid as Uint8Array } })).toThrow('inline audio bytes');
-    }
+    expect(() => submitNimiLocalAppScenarioJob({ ...spec, audioSource: { type: 'bytes', bytes: new Uint8Array([1, 2]) } } as never)).toThrow();
+    expect(() => submitNimiLocalAppScenarioJob(spec, { timeoutMs: 0 } as never)).toThrow();
     expect(() => submitNimiLocalAppScenarioJob({ type: 'text-annotate', language: 'en', texts: ['x'.repeat(40 * 1024 * 1024)] })).toThrow('scenario spec exceeds');
     expect(calls).toBe(1);
   }, 15_000);
 
-  it('preserves multiline and empty transcription content while bounding results and metadata', async () => {
-    const job = { jobId: 'transcript-1', scenarioType: 'speech-transcribe', status: 'completed',
+  it('preserves multiline transcription content on job.transcription while rejecting retired transcriptionText and invalid metadata', async () => {
+    const job: Record<string, unknown> = { jobId: 'transcript-1', scenarioType: 'speech-transcribe', status: 'completed',
       progressPercent: 100, progressCurrentStep: 1, progressTotalSteps: 1, reasonCode: '', reasonDetail: '',
-      artifacts: [], traceId: '', createdAt: null, updatedAt: null, transcriptionText: 'Hello.\r\nWorld.' };
+      artifacts: [], traceId: '', createdAt: null, updatedAt: null,
+      transcription: { status: 'transcribed', text: 'Hello.\r\nWorld.', language: 'en', words: [] } };
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
       invoke: async () => ({ job, asset: null, voiceReference: null }),
     };
-    expect((await getNimiLocalAppScenarioJob(job.jobId)).job.transcriptionText).toBe(job.transcriptionText);
-    job.status = 'submitted'; job.transcriptionText = '';
-    expect((await getNimiLocalAppScenarioJob(job.jobId)).job.transcriptionText).toBe('');
-    for (const text of ['bad\0text', 'x'.repeat((1 << 20) + 1)]) {
-      job.transcriptionText = text;
-      await expect(getNimiLocalAppScenarioJob(job.jobId)).rejects.toThrow('content projection');
-    }
-    job.transcriptionText = 'valid'; job.reasonDetail = 'invalid\nmetadata';
-    await expect(getNimiLocalAppScenarioJob(job.jobId)).rejects.toThrow('text projection');
+    expect((await getNimiLocalAppScenarioJob('transcript-1')).job.transcription?.text).toBe('Hello.\r\nWorld.');
+    job.transcriptionText = 'legacy';
+    await expect(getNimiLocalAppScenarioJob('transcript-1')).rejects.toThrow();
+    delete job.transcriptionText;
+    job.reasonDetail = 'invalid\nmetadata';
+    await expect(getNimiLocalAppScenarioJob('transcript-1')).rejects.toThrow('text projection');
   });
 
   it('round trips tool declarations, ordered output and typed termination through the public App client', async () => {
@@ -505,23 +546,43 @@ describe('renderer local-app standard-shell surface', () => {
   });
 
   it('preserves native plain-JSON Cloud targets in options and committed snapshots', async () => {
+    const capabilityProfile = {
+      contextWindowTokens: 65536,
+      wireDialect: 'openai.chat_completions',
+      inputRoles: [],
+      silentIgnoreFields: [],
+      detail: {
+        oneofKind: 'text' as const,
+        text: {
+          reasoning: {
+            followsModelDefault: true,
+            supportsDisabled: true,
+            supportsRequired: true,
+            supportsAdaptive: false,
+            efforts: ['low', 'xhigh'],
+            supportsBudget: false,
+            presentations: ['hidden', 'summary'],
+          },
+          supportsStreaming: true,
+          acceptedAttachmentMimes: [],
+        },
+      },
+    };
     const target = {
       connectorRef: 'connector-deepseek',
       label: 'deepseek-v4-flash',
       capabilityContract: 'text.generate',
-      implementation: {
-        implementationId: 'deepseek',
-        driverId: 'nimillm',
-        driverDialect: 'deepseek',
-      },
-      providerModelTarget: {
+      target: {
         provider: 'deepseek',
-        providerModelId: 'deepseek-v4-flash',
-        remoteModelCatalogId: 'catalog-deepseek-v4-flash',
+        modelId: 'deepseek-v4-flash',
+        wireDialect: 'openai.chat_completions',
+        targetSource: 'catalog' as const,
       },
       supportedFeatures: [],
       state: 'ready',
       reasons: [],
+      verificationState: 'verified' as const,
+      capabilityProfile,
     };
     const config = {
       owner: { owner: { oneofKind: 'app', app: { appId: 'app.example' } } },
@@ -534,8 +595,8 @@ describe('renderer local-app standard-shell surface', () => {
         capabilityContract: 'text.generate',
         state: 'ready',
         reasons: [],
-        requestCapacityFloorTokens: 8192,
-          reasoningInput:{followsModelDefault:true,supportsDisabled:true,supportsRequired:true,supportsAdaptive:false,efforts:['low','xhigh'],supportsBudget:false,presentations:['hidden','summary']},
+        verificationState: 'verified' as const,
+        capabilityProfile,
         resource: { oneofKind: 'cloud', cloud: {
           connector: { connectorRef: target.connectorRef, label: 'DeepSeek', provider: 'deepseek', state: 'ready', reasons: [] },
           target,
@@ -555,23 +616,68 @@ describe('renderer local-app standard-shell surface', () => {
       connectorRef: 'connector-deepseek',
     });
 
-    expect(result.options[0]?.providerModelTarget).toEqual({
+    expect(result.options[0]?.target).toEqual({
       provider: 'deepseek',
-      providerModelId: 'deepseek-v4-flash',
-      remoteModelCatalogId: 'catalog-deepseek-v4-flash',
+      modelId: 'deepseek-v4-flash',
+      wireDialect: 'openai.chat_completions',
+      targetSource: 'catalog',
     });
+    expect(result.options[0]?.verificationState).toBe('verified');
     await expect(createNimiLocalAppStandardShellSurface().aiConfig.get()).resolves.toEqual(snapshot);
   });
 
-  it('preserves reference input capabilities without model-name inference', async () => {
-    const input = { supportsBytes: false, supportsUri: true, textMode: 'unsupported', mimeTypes: ['audio/wav'] };
-    const target = { connectorRef:'connector',label:'Voice',capabilityContract:'voice.create',implementation:{implementationId:'cloud.voice',driverId:'voice',driverDialect:'media-v1'},providerModelTarget:{providerModelId:'voice'},supportedFeatures:['input.audio'],state:'ready',reasons:[],referenceAudioInput:input };
-    let result: unknown = { kind:'cloud-targets',options:[target],truncated:false };
-    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = { invoke:async()=>structuredClone(result),listen:()=>()=>{} };
-    const query = { kind:'cloud-targets' as const,capabilityContract:'voice.create',connectorRef:'connector' };
+  it('preserves reference input capability profiles without model-name inference', async () => {
+    const capabilityProfile = {
+      wireDialect: 'media-v1',
+      inputRoles: [{
+        role: 'reference' as const,
+        mediaKind: 'audio' as const,
+        minItems: 1,
+        maxItems: 1,
+        acceptedMimeTypes: ['audio/wav'],
+        carrierMode: 'https_url_only' as const,
+      }],
+      silentIgnoreFields: [],
+      detail: {
+        oneofKind: 'speech' as const,
+        speech: {
+          supportedAudioFormats: ['wav'],
+          supportedLanguages: [],
+          supportsNativeStreaming: false,
+          supportsLanguageSelection: false,
+          supportsTimestamps: false,
+          supportsDiarization: false,
+          supportsVoiceCloning: true,
+          supportsLocalOnly: false,
+          supportedVoiceRefKinds: [],
+          supportsSemitoneShift: false,
+          supportsRange: false,
+          referenceTextMode: 'unsupported' as const,
+        },
+      },
+    };
+    const target = {
+      connectorRef: 'connector',
+      label: 'Voice',
+      capabilityContract: 'voice.create',
+      target: {
+        provider: 'voice',
+        modelId: 'voice',
+        wireDialect: 'media-v1',
+        targetSource: 'catalog' as const,
+      },
+      supportedFeatures: ['input.audio'],
+      state: 'ready',
+      reasons: [],
+      verificationState: 'verified' as const,
+      capabilityProfile,
+    };
+    let result: unknown = { kind: 'cloud-targets', options: [target], truncated: false };
+    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = { invoke: async () => structuredClone(result), listen: () => () => {} };
+    const query = { kind: 'cloud-targets' as const, capabilityContract: 'voice.create', connectorRef: 'connector' };
     const client = createNimiLocalAppStandardShellSurface().aiConfig;
     await expect(client.listOptions(query)).resolves.toEqual(result);
-    result = {kind:'cloud-targets',options:[{...target,referenceAudioInput:{...input,textMode:'guess'}}],truncated:false};
+    result = { kind: 'cloud-targets', options: [{ ...target, capabilityProfile: { ...capabilityProfile, inputRoles: [{ role: 'bogus', mediaKind: 'audio', minItems: 1, acceptedMimeTypes: [], carrierMode: 'artifact_only' }] } }], truncated: false };
     await expect(client.listOptions(query)).rejects.toThrow();
   });
 
@@ -682,15 +788,38 @@ describe('renderer local-app standard-shell surface', () => {
     })).toThrow();
   });
 
-  it('carries bounded speech conditions through Local and Cloud AIConfig projections', async () => {
-    const speechInput = { supportsIdentityAudio: true, supportsPerformanceAudio: true,
-      maxReferenceBytes: 33554432, maxReferenceDurationSeconds: 30, maxPerformanceTextBytes: 4096 };
-    const local = { loadoutRef: 'loadout-voice', label: 'Speech', capabilityContract: 'audio.synthesize',
+  it('carries bounded speech capability profiles through Local and Cloud AIConfig projections', async () => {
+    const capabilityProfile = {
+      wireDialect: 'speech/v1',
+      inputRoles: [
+        { role: 'identity' as const, mediaKind: 'audio' as const, minItems: 0, maxItems: 1, maxItemBytes: 33554432, acceptedMimeTypes: ['audio/wav'], carrierMode: 'artifact_only' as const },
+        { role: 'performance' as const, mediaKind: 'audio' as const, minItems: 0, maxItems: 1, maxItemBytes: 33554432, acceptedMimeTypes: ['audio/wav'], carrierMode: 'artifact_only' as const },
+      ],
+      silentIgnoreFields: [],
+    };
+    const local = {
+      loadoutRef: 'loadout-voice',
+      label: 'Speech',
+      capabilityContract: 'audio.synthesize',
       implementation: { implementationId: 'local.speech', driverId: 'speech', driverDialect: 'speech/v1' },
-      implementationSupportedFeatures: [], configuredFeatures: [], textBehaviors: [], state: 'ready', reasons: [], speechInput };
-    const cloud = { connectorRef: 'connector', label: 'Speech', capabilityContract: 'audio.synthesize',
-      implementation: local.implementation, providerModelTarget: { providerModelId: 'speech' },
-      supportedFeatures: [], state: 'ready', reasons: [], speechInput };
+      implementationSupportedFeatures: [],
+      configuredFeatures: [],
+      state: 'ready',
+      reasons: [],
+      verificationState: 'verified' as const,
+      capabilityProfile,
+    };
+    const cloud = {
+      connectorRef: 'connector',
+      label: 'Speech',
+      capabilityContract: 'audio.synthesize',
+      target: { provider: 'speech', modelId: 'speech', wireDialect: 'speech/v1', targetSource: 'catalog' as const },
+      supportedFeatures: [],
+      state: 'ready',
+      reasons: [],
+      verificationState: 'verified' as const,
+      capabilityProfile,
+    };
     let result: unknown;
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
       invoke: async () => structuredClone(result), listen: () => () => {},
@@ -700,21 +829,21 @@ describe('renderer local-app standard-shell surface', () => {
     result = { kind: 'local-loadouts', options: [local], truncated: false };
     await expect(client.listOptions(localQuery)).resolves.toEqual(result);
     result = { config: null, revision: '1', effectiveSelections: [{ capabilityContract: 'audio.synthesize',
-      state: 'ready', reasons: [], resource: { oneofKind: 'local', local } }] };
+      state: 'ready', reasons: [], verificationState: 'verified', capabilityProfile, resource: { oneofKind: 'local', local } }] };
     await expect(client.get()).resolves.toEqual(result);
     result = { kind: 'cloud-targets', options: [cloud], truncated: false };
     await expect(client.listOptions({ kind: 'cloud-targets', capabilityContract: 'audio.synthesize', connectorRef: 'connector' })).resolves.toEqual(result);
     for (const invalid of [
-      { ...local, capabilityContract: 'text.generate' },
-      { ...local, speechInput: { ...speechInput, maxReferenceBytes: 0 } },
-      { ...local, speechInput: { ...speechInput, endpoint: 'private' } },
+      { ...local, speechInput: { supportsIdentityAudio: true } },
+      { ...local, capabilityProfile: { ...capabilityProfile, inputRoles: [{ ...capabilityProfile.inputRoles[0], maxItemBytes: 0 }] } },
+      { ...local, capabilityProfile: { ...capabilityProfile, endpoint: 'private' } },
     ]) {
       result = { kind: 'local-loadouts', options: [invalid], truncated: false };
       await expect(client.listOptions(localQuery)).rejects.toThrow();
     }
   });
 
-  it('accepts canonical Local Loadout behaviors with Tool-Use-only fields omitted', async () => {
+  it('accepts canonical Local Loadout capabilityProfile with text detail omitted or populated', async () => {
     const option = {
       loadoutRef: 'loadout-gemma',
       label: 'Gemma',
@@ -726,13 +855,22 @@ describe('renderer local-app standard-shell surface', () => {
       },
       implementationSupportedFeatures: [],
       configuredFeatures: [],
-      textBehaviors: [
-        { kind: 'tool-use', implementationSupported: false, configurationState: 'unavailable', reasons: ['DRIVER_DIALECT_UNSUPPORTED'], implementationToolUse: null, configuredToolUse: null },
-        { kind: 'reasoning', implementationSupported: false, configurationState: 'unavailable', reasons: ['DRIVER_DIALECT_UNSUPPORTED'], implementationToolUse: null, configuredToolUse: null },
-        { kind: 'structured-output', implementationSupported: false, configurationState: 'unavailable', reasons: ['DRIVER_DIALECT_UNSUPPORTED'], implementationToolUse: null, configuredToolUse: null },
-      ],
       state: 'ready',
       reasons: [],
+      verificationState: 'verified' as const,
+      capabilityProfile: {
+        contextWindowTokens: 131072,
+        wireDialect: 'llama.cpp/text-generate/v1',
+        inputRoles: [],
+        silentIgnoreFields: [],
+        detail: {
+          oneofKind: 'text' as const,
+          text: {
+            supportsStreaming: true,
+            acceptedAttachmentMimes: [],
+          },
+        },
+      },
     };
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
       invoke: async () => ({ kind: 'local-loadouts', options: [option], truncated: false }),
@@ -745,7 +883,7 @@ describe('renderer local-app standard-shell surface', () => {
     })).resolves.toEqual({ kind: 'local-loadouts', options: [option], truncated: false });
   });
 
-  it('accepts canonical Cloud Target textBehaviors on options and effective selections and rejects invalid projections', async () => {
+  it('accepts canonical Cloud Target capabilityProfile text detail on options and effective selections and rejects invalid projections', async () => {
     const toolUse = {
       supportedToolSpecKinds: ['function'],
       supportedToolChoiceModes: ['auto', 'none', 'required', 'tool'],
@@ -758,35 +896,39 @@ describe('renderer local-app standard-shell surface', () => {
       supportsToolResultRoundTrip: true,
       supportsMixedTextAndToolCalls: true,
     };
+    const capabilityProfile = {
+      contextWindowTokens: 128000,
+      wireDialect: 'openai.chat_completions',
+      inputRoles: [],
+      silentIgnoreFields: [],
+      detail: {
+        oneofKind: 'text' as const,
+        text: {
+          toolUse: structuredClone(toolUse),
+          structuredOutput: {
+            jsonObjectSync: true,
+            jsonObjectStream: true,
+            strictJsonSchemaSync: true,
+            strictJsonSchemaStream: false,
+          },
+          supportsStreaming: true,
+          acceptedAttachmentMimes: ['image/png'],
+        },
+      },
+    };
     const target = {
       connectorRef: 'connector-deepseek',
       label: 'deepseek-flash',
       capabilityContract: 'text.generate',
-      implementation: {
-        implementationId: 'deepseek',
-        driverId: 'nimillm',
-        driverDialect: 'deepseek',
+      target: {
+        provider: 'deepseek',
+        modelId: 'deepseek-flash',
+        wireDialect: 'openai.chat_completions',
+        targetSource: 'catalog' as const,
       },
-      providerModelTarget: { provider: 'deepseek', providerModelId: 'deepseek-flash' },
       supportedFeatures: [],
-      textBehaviors: [
-        {
-          kind: 'tool-use',
-          implementationSupported: true,
-          configurationState: 'configured',
-          reasons: [],
-          implementationToolUse: structuredClone(toolUse),
-          configuredToolUse: structuredClone(toolUse),
-        },
-        {
-          kind: 'reasoning',
-          implementationSupported: true,
-          configurationState: 'configured',
-          reasons: [],
-          implementationToolUse: null,
-          configuredToolUse: null,
-        },
-      ],
+      verificationState: 'verified' as const,
+      capabilityProfile,
       state: 'ready',
       reasons: [],
     };
@@ -810,6 +952,8 @@ describe('renderer local-app standard-shell surface', () => {
         capabilityContract: 'text.generate',
         state: 'ready',
         reasons: [],
+        verificationState: 'verified',
+        capabilityProfile,
         resource: {
           oneofKind: 'cloud',
           cloud: {
@@ -832,8 +976,94 @@ describe('renderer local-app standard-shell surface', () => {
       connectorRef: 'connector-deepseek',
     })).rejects.toMatchObject({
       reasonCode: 'renderer-standard-shell-result-invalid',
-      message: expect.stringMatching(/Cloud target.*textBehaviors/u),
     });
+  });
+
+  it('accepts valid Cloud Connector selectableDialects and rejects malformed entries on options and effectiveSelections', async () => {
+    const connector = {
+      connectorRef: 'connector-openai',
+      label: 'OpenAI Official',
+      provider: 'openai',
+      state: 'ready' as const,
+      reasons: [],
+      selectableDialects: ['openai.images', 'openai.images_json'],
+    };
+    const target = {
+      connectorRef: 'connector-openai',
+      label: 'gpt-image-1.5',
+      capabilityContract: 'image.generate',
+      target: {
+        provider: 'openai',
+        modelId: 'gpt-image-1.5',
+        wireDialect: 'openai.images',
+        targetSource: 'catalog' as const,
+      },
+      supportedFeatures: [],
+      verificationState: 'verified' as const,
+      state: 'ready' as const,
+      reasons: [],
+    };
+    let result: unknown = { kind: 'cloud-connectors', options: [connector], truncated: false };
+    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
+      invoke: async () => structuredClone(result),
+      listen: () => () => {},
+    };
+
+    const client = createNimiLocalAppStandardShellSurface().aiConfig;
+    await expect(client.listOptions({
+      kind: 'cloud-connectors',
+      capabilityContract: 'image.generate',
+    })).resolves.toEqual(result);
+
+    result = {
+      config: null,
+      revision: '1',
+      effectiveSelections: [{
+        capabilityContract: 'image.generate',
+        state: 'ready',
+        reasons: [],
+        verificationState: 'verified',
+        resource: {
+          oneofKind: 'cloud',
+          cloud: { connector, target },
+        },
+      }],
+    };
+    await expect(client.get()).resolves.toEqual(result);
+
+    for (const badDialects of [[''], [' openai.images'], ['openai.images '], 'openai.images', null]) {
+      result = {
+        kind: 'cloud-connectors',
+        options: [{ ...connector, selectableDialects: badDialects }],
+        truncated: false,
+      };
+      await expect(client.listOptions({
+        kind: 'cloud-connectors',
+        capabilityContract: 'image.generate',
+      })).rejects.toMatchObject({
+        reasonCode: 'renderer-standard-shell-result-invalid',
+        message: expect.stringMatching(/selectableDialects/u),
+      });
+
+      result = {
+        config: null,
+        revision: '1',
+        effectiveSelections: [{
+          capabilityContract: 'image.generate',
+          state: 'ready',
+          reasons: [],
+          verificationState: 'verified',
+          resource: {
+            oneofKind: 'cloud',
+            cloud: { connector: { ...connector, selectableDialects: badDialects }, target },
+          },
+        }],
+      };
+      await expect(client.get()).rejects.toMatchObject({
+        reasonCode: 'renderer-standard-shell-result-invalid',
+        message: expect.stringMatching(/selectableDialects/u),
+      });
+    }
   });
 
   it('carries App preset voice options without a capability or owner selector', async () => {
@@ -977,10 +1207,18 @@ describe('renderer local-app standard-shell surface', () => {
   it('forwards the typed artifact-owned image reference through scenarioJobs.submit and rejects dead sync image-generate', async () => {
     const invocations: Array<{ command: string; payload: unknown }> = [];
     const job = {
-      jobId: 'job-image-1', scenarioType: 'image-generate', status: 'submitted',
-      progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 1,
-      reasonCode: 'action-executed', reasonDetail: '', artifacts: [], traceId: 'trace-image-1',
-      createdAt: null, updatedAt: null, transcriptionText: '',
+      jobId: 'job-image-1',
+      scenarioType: 'image-generate',
+      status: 'submitted',
+      progressPercent: 0,
+      progressCurrentStep: 0,
+      progressTotalSteps: 1,
+      reasonCode: 'action-executed',
+      reasonDetail: '',
+      artifacts: [],
+      traceId: 'trace-image-1',
+      createdAt: null,
+      updatedAt: null,
     };
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
       invoke: async (command: string, payload: unknown) => {
@@ -990,18 +1228,22 @@ describe('renderer local-app standard-shell surface', () => {
       listen: () => () => {},
     };
     const spec = {
-      type: 'image-generate', prompt: 'edit the portrait', negativePrompt: '',
-      size: '', aspectRatio: '', quality: '', style: '',
-      referenceImages: [], referenceImageArtifactId: 'artifact-image-source-1',
-      mask: '', responseFormat: '',
-    } as const;
+      type: 'image-generate' as const,
+      prompt: 'edit the portrait',
+      negativePrompt: '',
+      size: '',
+      aspectRatio: '',
+      quality: '',
+      style: '',
+      inputs: [{ role: 'reference' as const, mediaKind: 'image' as const, ref: { artifactId: 'artifact-image-source-1' } }],
+    };
 
     const surface = createNimiLocalAppStandardShellSurface().ai;
     expect(() => surface.scenario.execute(spec as never)).toThrow();
     await expect(surface.scenarioJobs.submit(spec)).resolves.toEqual({ job });
     expect(invocations).toEqual([{
       command: 'nimi.shell.localApp.scenarioJobSubmit',
-      payload: { payload: { spec, timeoutMs: 0 } },
+      payload: { payload: { spec } },
     }]);
   });
 
@@ -1050,7 +1292,7 @@ describe('renderer local-app standard-shell surface', () => {
       jobId: 'job-voice-1', scenarioType: 'voice-create', status: 'submitted',
       progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 1,
       reasonCode: '', reasonDetail: '', artifacts: [], traceId: 'trace-voice-1',
-      createdAt: null, updatedAt: null, transcriptionText: '',
+      createdAt: null, updatedAt: null,
     } as const;
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
       invoke: async (command: string, payload: unknown) => {
@@ -1082,7 +1324,7 @@ describe('renderer local-app standard-shell surface', () => {
     expect(invocations).toEqual([
       {
         command: NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'],
-        payload: { payload: { spec, timeoutMs: 0 } },
+        payload: { payload: { spec } },
       },
       {
         command: NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobGet'],
@@ -1152,7 +1394,7 @@ describe('renderer local-app standard-shell surface', () => {
       jobId: 'job-1', scenarioType: 'video-generate', status: 'submitted',
       progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 4,
       reasonCode: 'unspecified', reasonDetail: '', artifacts: [], traceId: 'trace-1',
-      createdAt: null, updatedAt: null, transcriptionText: '',
+      createdAt: null, updatedAt: null,
     };
     const events = [
       { eventType: 'submitted', sequence: '1', traceId: 'trace-1', timestamp: null, job: baseJob },
@@ -1187,7 +1429,7 @@ describe('renderer local-app standard-shell surface', () => {
       jobId: 'job-music-1', scenarioType: 'music-generate', status: 'submitted',
       progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0,
       reasonCode: 'ACTION_EXECUTED', reasonDetail: '', artifacts: [], traceId: 'trace-music-1',
-      createdAt: null, updatedAt: null, transcriptionText: '',
+      createdAt: null, updatedAt: null,
     } as const;
     (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
       invoke: async (command: string) => {
@@ -1988,14 +2230,14 @@ describe('renderer local-app standard-shell surface', () => {
 // Only native binding responses are fixtures; the real Host decoder also runs. No Runtime/provider executes.
 const retainedJobSpecs: readonly NimiLocalAppScenarioJobSpec[] = [
   { type: 'vision-locate', imageArtifactId: 'owned-image', query: 'red ceramic mug', geometry: 'box' },
-  { type: 'image-generate', prompt: 'a mug', negativePrompt: '', size: '', aspectRatio: '', quality: '', style: '', referenceImages: [], referenceImageArtifactId: '', mask: '', responseFormat: '' },
+  { type: 'image-generate', prompt: 'a mug', negativePrompt: '', size: '', aspectRatio: '', quality: '', style: '', inputs: [] },
   { type: 'image-face-swap', referenceImageArtifactId: 'reference', targetImageArtifactId: 'target' },
   { type: 'video-face-swap', referenceImageArtifactId: 'reference', targetVideoArtifactId: 'target', noFacePolicy: 'fail' },
-  { type: 'video-generate', prompt: 'a scene', negativePrompt: '', mode: 't2v', content: [], options: { resolution: '', ratio: '' } },
+  { type: 'video-generate', prompt: 'a scene', negativePrompt: '', mode: 't2v', inputs: [], options: { resolution: '', ratio: '' } },
   { type: 'speech-synthesize', text: 'hello', language: 'en', audioFormat: 'wav', emotion: '', voiceRef: { type: 'preset', id: 'voice' }, timingMode: 'none', voiceRenderHints: null },
-  { type: 'speech-transcribe', mimeType: 'audio/wav', language: 'en', prompt: '', responseFormat: '', audioSource: { type: 'bytes', bytes: Uint8Array.of(1, 2) } },
+  { type: 'speech-transcribe', mimeType: 'audio/wav', language: 'en', prompt: '', responseFormat: '', inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'owned-audio' } }] },
   { type: 'text-annotate', language: 'en', texts: ['hello'] },
-  { type: 'audio-separate', mimeType: 'audio/wav', sourceAudio: { artifactId: 'owned-audio' } },
+  { type: 'audio-separate', mimeType: 'audio/wav', inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'owned-audio' } }] },
   { type: 'voice-create', creationSource: 'text-description', instructionText: 'a clear voice', previewText: 'hello', language: 'en', preferredName: '' },
   { type: 'music-generate', prompt: 'a song', lyrics: '' },
   { type: 'music-transcribe', sourceAudio: { artifactId: 'owned-audio' }, requestedFormats: ['midi'], requestedParts: ['note-events'] },
@@ -2007,7 +2249,7 @@ it.each(retainedJobSpecs)('carries the original bounded action ID through both g
   const calls: unknown[] = [];
   const job = { jobId: 'original-job', scenarioType: spec.type, status: 'submitted', submissionOutcome: 'not-dispatched',
     progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0, reasonCode: 'action-executed', reasonDetail: '',
-    artifacts: [], traceId: 'original-trace', createdAt: null, updatedAt: null, transcriptionText: '' };
+    artifacts: [], traceId: 'original-trace', createdAt: null, updatedAt: null };
   const host = fixtureNativeJobHost((method, input) => { expect(method).toBe('localAppScenarioJobSubmit'); calls.push(input); return { job }; });
   (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
     invoke: (command: string, input: { payload: Record<string, unknown> }) => dispatchElectronLocalAppCommand({ host, command, payload: input.payload }),
@@ -2015,9 +2257,7 @@ it.each(retainedJobSpecs)('carries the original bounded action ID through both g
   const client = createNimiClient({ localApp: { standardShell: createNimiLocalAppStandardShellSurface() } });
   const clientSubmissionId = 'A'.repeat(126) + '_9';
   await expect(client.ai.scenarioJobs.submit(spec, { clientSubmissionId })).resolves.toMatchObject({ job: { jobId: 'original-job' } });
-  const nativeSpec = spec.type === 'speech-transcribe' && spec.audioSource.type === 'bytes'
-    ? { ...spec, audioSource: { type: 'bytes', bytes: Buffer.from(spec.audioSource.bytes).toString('base64') } } : spec;
-  expect(calls).toEqual([{ spec: nativeSpec, timeoutMs: 0, clientSubmissionId }]);
+  expect(calls).toEqual([{ spec, clientSubmissionId }]);
 });
 
 it('keeps illegal identities, non-Job modes and malformed specs outside the protected Host', async () => {
@@ -2057,11 +2297,11 @@ function fixtureNativeJobHost(response: (method: string, input: unknown) => unkn
 function nativeLocateJob(overrides: Record<string, unknown> = {}) {
   return { jobId: 'original-job', scenarioType: 'vision-locate', status: 'running', submissionOutcome: 'accepted',
     progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 1, reasonCode: 'action-executed', reasonDetail: '',
-    artifacts: [], traceId: 'original-trace', createdAt: null, updatedAt: null, transcriptionText: '', ...overrides };
+    artifacts: [], traceId: 'original-trace', createdAt: null, updatedAt: null, ...overrides };
 }
 
 function nativeJobGet(job: ReturnType<typeof nativeLocateJob>, outer: Record<string, unknown> = {}) {
-  return { job, asset: null, voiceReference: null,
+  return { job,
     ...(job.status === 'completed' ? { visionLocate: { imageArtifactId: 'owned-image', width: 20, height: 10, locations: [] } } : {}), ...outer };
 }
 
@@ -2150,7 +2390,7 @@ it('rejects illegal Job facts and observation shapes independently at Host decod
   for (const response of responses) {
     const { surface } = wireNativeResponse(() => response);
     await expect(surface.ai.scenarioJobs.get('original-job')).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
-    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = { invoke: async () => response };
+    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = { invoke: async () => ({ ...response, asset: null, voiceReference: null }) };
     await expect(surface.ai.scenarioJobs.get('original-job')).rejects.toMatchObject({ reasonCode: 'renderer-standard-shell-result-invalid' });
   }
 });
@@ -2161,20 +2401,20 @@ it('preserves owner-reported retained voice-create expiry without adding it to o
   const asset = { voiceAssetId: 'retained-provider-voice', creationSource: 'text-description', status: 'active',
     createdAt: null, updatedAt: null, expiresAt: { seconds: '1791792000', nanos: 0 } };
   const job = { ...nativeLocateJob({ scenarioType: 'voice-create', status: 'completed', submissionOutcome: 'accepted' }), recoveryExpiresAt };
-  let response: unknown = { job, asset, voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId } };
+  let response: unknown = { job, voiceCreate: { asset, voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId } } };
   const { client, surface } = wireNativeResponse(() => response);
   const result = await client.ai.scenarioJobs.get(job.jobId);
   expect(result.job.recoveryExpiresAt).toEqual(recoveryExpiresAt);
   expect(result.asset?.expiresAt).toEqual(asset.expiresAt);
   expect(result.voiceReference?.voiceAssetId).toBe(asset.voiceAssetId);
   const { recoveryExpiresAt: _expiry, ...withoutRetention } = job;
-  response = { job: withoutRetention, asset, voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId } };
+  response = { job: withoutRetention, voiceCreate: { asset, voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId } } };
   expect((await client.ai.scenarioJobs.get(job.jobId)).job.recoveryExpiresAt).toBeUndefined();
   for (const invalid of [
     { ...job, status: 'running' },
     { ...job, recoveryExpiresAt: { seconds: '1791705600', nanos: -1 } },
   ]) {
-    response = { job: invalid, asset, voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId } };
+    response = { job: invalid, voiceCreate: { asset, voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId } } };
     await expect(surface.ai.scenarioJobs.get(job.jobId)).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
   }
 });
@@ -2199,9 +2439,106 @@ it('preserves uncertain restart outcomes through the real Host decoder without t
     const response = nativeJobGet(nativeLocateJob({ status: 'failed', submissionOutcome: 'unknown', reasonCode: 'ai-execution-interrupted', ...invalid }));
     const { surface } = wireNativeResponse(() => response);
     await expect(surface.ai.scenarioJobs.get('original-job')).rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted' });
-    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = { invoke: async () => response };
+    (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = { invoke: async () => ({ ...response, asset: null, voiceReference: null }) };
     await expect(surface.ai.scenarioJobs.get('original-job')).rejects.toMatchObject({ reasonCode: 'renderer-standard-shell-result-invalid' });
   }
+});
+
+it('passes NimiError.diagnostic cleanly through Electron host, IPC bridge, and renderer bridge with secret scrubbing', async () => {
+  const diagnostic = {
+    layer: 'upstream_or_engine' as const,
+    dialect: 'openai.images',
+    field: 'inputs[0]',
+    upstreamStatus: 422,
+    upstreamCode: 'invalid_image_input',
+    upstreamMessage: 'Rejected bearer sk-secret-token-value-1234567890 on input 0',
+    retryable: false,
+  };
+  const binding = new Proxy({}, {
+    get: (_target, method) => {
+      if (method === 'localAppObserveSessionEnd') {
+        return () => ({ wait: () => new Promise<never>(() => {}), close() {} });
+      }
+      return async () => {
+        if (method === 'localAppSessionStatus') {
+          return {
+            status: 'ok',
+            value: {
+              state: 'ready',
+              reasonCode: 'action-executed',
+              retryable: false,
+              currentUser: {
+                state: 'ready',
+                value: { handle: 'tester', displayName: 'Tester', avatarUrl: null },
+                reasonCode: 'action-executed',
+                retryable: false,
+              },
+            },
+          };
+        }
+        return {
+          status: 'error',
+          reasonCode: 'ai-media-spec-invalid',
+          retryable: false,
+          diagnostic,
+        };
+      };
+    },
+  });
+  const localAppHost = createNimiElectronLocalAppHostForBinding(
+    binding as Parameters<typeof createNimiElectronLocalAppHostForBinding>[0],
+  );
+  const ipcMain = new FakeIpcMain();
+  registerNimiElectronRuntimeBridge({
+    appId: 'nimi.thirdparty.fixture',
+    runtimeEndpoint: 'local-app-protected-carrier-only',
+    allowedOrigins: ['http://localhost:1430'],
+    ipcMain,
+    createGrpcClient: () => { throw new Error('ordinary gRPC must not be constructed'); },
+    standardShellHost: {
+      capabilitySetRef: NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID,
+      localAppHost,
+    },
+  });
+
+  (globalThis as { __NIMI_ELECTRON_TEST__?: unknown }).__NIMI_ELECTRON_TEST__ = {
+    invoke: (command: string, payload: unknown) => invokeBridge(ipcMain, createInvokeEvent().event, { command, payload }),
+    listen: () => () => {},
+  };
+
+  const surface = createNimiLocalAppStandardShellSurface();
+  let caught: unknown;
+  try {
+    await surface.ai.scenarioJobs.submit({
+      type: 'image-generate',
+      prompt: 'compose portrait',
+      negativePrompt: '',
+      size: '',
+      aspectRatio: '',
+      quality: '',
+      style: '',
+      inputs: [{ role: 'reference', mediaKind: 'image', ref: { artifactId: 'ref-1' } }],
+    });
+  } catch (error) {
+    caught = error;
+  }
+
+  expect(caught).toBeDefined();
+  const nimiError = toShellBridgeNimiError(caught, {
+    fallbackReasonCode: RuntimeReasonCode.AI_PROVIDER_INTERNAL,
+    fallbackMessage: 'fallback',
+    source: 'runtime',
+  });
+  expect(nimiError.diagnostic).toEqual({
+    layer: 'upstream_or_engine',
+    dialect: 'openai.images',
+    field: 'inputs[0]',
+    upstreamStatus: 422,
+    upstreamCode: 'invalid_image_input',
+    upstreamMessage: 'Rejected Bearer [REDACTED] on input 0',
+    retryable: false,
+  });
+  expect(nimiError.diagnostic?.upstreamMessage).not.toContain('sk-secret-token-value');
 });
 
 it('enforces rerank result count for multimodal imageArtifactIds at the renderer bridge boundary', async () => {

@@ -9,7 +9,7 @@ import { useAgentIntroduction } from '../src/runtime/agent-introduction.js';
 import { CanonicalTranscriptView } from '../src/components/canonical-transcript-view.js';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const intro: NimiLocalAppAgentIntroduction = { worldName: '清代', era: 'qing-dynasty', role: '学者', greeting: '與你談談讀書。', referenceImageUrl: 'https://cdn.example.test/full.png', voiceSampleUrl: null, voicePreviewUrl: null, voiceSampleContentHash: null, voiceSampleMimeType: null, voiceSampleDurationSec: null, questionTopics: [{kind:'role',text:'学者'},{kind:'work',text:'潛研堂集'}] };
+const intro: NimiLocalAppAgentIntroduction = { worldName: '清代', era: 'qing-dynasty', role: '学者', greeting: '與你談談讀書。', referenceImageUrl: 'https://cdn.example.test/full.png', voiceSampleUrl: null, voicePreviewUrl: null, voiceSampleContentHash: null, voiceSampleMimeType: null, voiceSampleDurationSeconds: null, questionTopics: [{kind:'role',text:'学者'},{kind:'work',text:'潛研堂集'}] };
 
 describe('shared Agent introduction', () => {
  it('keeps the empty introduction at the top when a footer arrives', async () => {

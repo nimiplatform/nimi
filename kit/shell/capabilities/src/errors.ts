@@ -45,6 +45,7 @@ export interface NimiStandardShellErrorEnvelope {
   actionHint: string;
   source: NimiStandardShellErrorSource;
   details?: Record<string, unknown>;
+  diagnostic?: Record<string, unknown>;
 }
 
 export class NimiStandardShellCapabilityError extends Error {

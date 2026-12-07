@@ -3,7 +3,9 @@ import {
   ScenarioJobStatus,
   createNimiError,
   getNimiRuntimeScenarioJobTerminalStatusFromError,
+  readNimiExecutionDiagnostic,
   type NimiError,
+  type NimiExecutionDiagnostic,
 } from '@nimiplatform/kit/core/sdk-contract';
 
 export type RuntimeGenerationNonSuccessReason =
@@ -120,7 +122,36 @@ function errorReasonCode(error: unknown): string {
   );
 }
 
+export function executionDiagnosticFromError(
+  error: unknown,
+): NimiExecutionDiagnostic | undefined {
+  for (const record of diagnosticRecords(error)) {
+    const diagnostic = readNimiExecutionDiagnostic(record);
+    if (diagnostic) return diagnostic;
+  }
+  return undefined;
+}
+
+function formatExecutionDiagnosticDetail(diagnostic: NimiExecutionDiagnostic): string {
+  const upstreamMessage = normalizeText(diagnostic.upstreamMessage);
+  const parts: string[] = [];
+  if (diagnostic.layer) parts.push(`layer=${diagnostic.layer}`);
+  if (diagnostic.dialect) parts.push(`dialect=${diagnostic.dialect}`);
+  if (diagnostic.field) parts.push(`field=${diagnostic.field}`);
+  if (diagnostic.upstreamStatus !== undefined) parts.push(`status=${diagnostic.upstreamStatus}`);
+  if (diagnostic.upstreamCode) parts.push(`code=${diagnostic.upstreamCode}`);
+  if (upstreamMessage) {
+    return parts.length > 0 ? `${upstreamMessage} (${parts.join(', ')})` : upstreamMessage;
+  }
+  return parts.join(', ');
+}
+
 function providerDetailFromError(error: unknown): string {
+  const structured = executionDiagnosticFromError(error);
+  if (structured) {
+    const formatted = formatExecutionDiagnosticDetail(structured);
+    if (formatted) return formatted;
+  }
   for (const record of diagnosticRecords(error)) {
     const details = record.details && typeof record.details === 'object' && !Array.isArray(record.details)
       ? record.details as Record<string, unknown>

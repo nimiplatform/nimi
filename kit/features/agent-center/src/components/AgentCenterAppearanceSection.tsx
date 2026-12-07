@@ -6,6 +6,7 @@ import {
   ConfirmDialog,
   InlineAlert,
   SelectField,
+  TextField,
   Toggle,
   type FeedbackTone,
 } from '@nimiplatform/kit/ui';
@@ -312,6 +313,8 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
   const [pendingKind, setPendingKind] = useState<PendingKind>(null);
   const [resourcePackCardBusy, setResourcePackCardBusy] = useState(false);
   const [operation, setOperation] = useState<OperationState>({ state: 'idle', message: '' });
+  const [customPresetVoiceInput, setCustomPresetVoiceInput] = useState('');
+  const [customPresetVoiceError, setCustomPresetVoiceError] = useState('');
   const appearanceOperationRef = useRef<object | null>(null);
   const activeSessionRef = useRef(session);
   activeSessionRef.current = session;
@@ -320,6 +323,8 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
     setPendingKind(null);
     setResourcePackCardBusy(false);
     setOperation({ state: 'idle', message: '' });
+    setCustomPresetVoiceInput('');
+    setCustomPresetVoiceError('');
   }, [session]);
   const copy = useMemo(() => Object.fromEntries(
     Object.entries(AUTOSAVE_COPY_DEFAULTS).map(([key, fallback]) => [
@@ -353,6 +358,11 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
     ),
     voiceKindPreset: translateAgentCenter(i18n, 'AgentCenter.appearance.voiceKindPreset', agentCenterEnCatalog['AgentCenter.appearance.voiceKindPreset']),
     voiceKindAsset: translateAgentCenter(i18n, 'AgentCenter.appearance.voiceKindAsset', agentCenterEnCatalog['AgentCenter.appearance.voiceKindAsset']),
+    customPresetVoiceLabel: translateAgentCenter(i18n, 'AgentCenter.appearance.customPresetVoiceLabel', agentCenterEnCatalog['AgentCenter.appearance.customPresetVoiceLabel']),
+    customPresetVoicePlaceholder: translateAgentCenter(i18n, 'AgentCenter.appearance.customPresetVoicePlaceholder', agentCenterEnCatalog['AgentCenter.appearance.customPresetVoicePlaceholder']),
+    customPresetVoiceApply: translateAgentCenter(i18n, 'AgentCenter.appearance.customPresetVoiceApply', agentCenterEnCatalog['AgentCenter.appearance.customPresetVoiceApply']),
+    customPresetVoiceHint: translateAgentCenter(i18n, 'AgentCenter.appearance.customPresetVoiceHint', agentCenterEnCatalog['AgentCenter.appearance.customPresetVoiceHint']),
+    customPresetVoiceInvalid: translateAgentCenter(i18n, 'AgentCenter.appearance.customPresetVoiceInvalid', agentCenterEnCatalog['AgentCenter.appearance.customPresetVoiceInvalid']),
   }), [i18n]);
   const actionAvailable = availability.state === 'available';
   const appearanceOperationBusy = operation.state === 'saving' || operation.state === 'restoring'
@@ -372,9 +382,10 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
   const voiceOptions = voiceCatalog?.state === 'ready' ? voiceCatalog.options : [];
   const selectedVoiceMissing = hasDefaultVoice
     && !voiceOptions.some((voice) => voice.reference === appearance.defaultVoiceReference);
-  const canSetDefaultVoice = actionAvailable
+  const canWriteDefaultVoice = actionAvailable
     && !appearanceWritesBlocked
-    && Boolean(session.appearance.setDefaultVoice)
+    && Boolean(session.appearance.setDefaultVoice);
+  const canSetDefaultVoice = canWriteDefaultVoice
     && voiceOptions.length > 0;
   const canToggleAutoplay = actionAvailable
     && !appearanceWritesBlocked
@@ -466,21 +477,51 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
     }
   };
   const setDefaultVoice = async (reference: string) => {
-    if (!actionAvailable || !session.appearance.setDefaultVoice) return;
+    if (!actionAvailable || !session.appearance.setDefaultVoice) return false;
     const token = beginAppearanceOperation();
-    if (!token) return;
+    if (!token) return false;
     const operationSession = session;
     setOperation({ state: 'saving', message: copy.saving });
     try {
       await session.appearance.setDefaultVoice(reference);
-      if (activeSessionRef.current !== operationSession) return;
+      if (activeSessionRef.current !== operationSession) return false;
       setOperation({ state: 'saved', message: copy.saved });
+      return true;
     } catch (error) {
-      if (activeSessionRef.current !== operationSession) return;
+      if (activeSessionRef.current !== operationSession) return false;
       const failure = message(error);
       setOperation({ state: 'validation-failed', reasonCode: failure.reasonCode, message: failure.message });
+      return false;
     } finally {
       if (appearanceOperationRef.current === token) appearanceOperationRef.current = null;
+    }
+  };
+  const applyCustomPresetVoice = async () => {
+    if (!canWriteDefaultVoice) return;
+    const raw = customPresetVoiceInput.trim();
+    if (!raw) return;
+    // Never accept voice_asset_id: or provider_voice_ref: through custom preset entry;
+    // voice_asset_id: bindings remain strictly owned via the catalog / creation flow.
+    if (raw.startsWith('voice_asset_id:') || raw.startsWith('provider_voice_ref:')) {
+      setCustomPresetVoiceError(voiceCopy.customPresetVoiceInvalid);
+      return;
+    }
+    const presetId = raw.startsWith('preset_voice_id:')
+      ? raw.slice('preset_voice_id:'.length).trim()
+      : raw;
+    const canonicalRef = `preset_voice_id:${presetId}`;
+    if (
+      !presetId
+      || /[\u0000-\u001f\u007f]/u.test(presetId)
+      || new TextEncoder().encode(canonicalRef).byteLength > 256
+    ) {
+      setCustomPresetVoiceError(voiceCopy.customPresetVoiceInvalid);
+      return;
+    }
+    setCustomPresetVoiceError('');
+    const saved = await setDefaultVoice(canonicalRef);
+    if (saved) {
+      setCustomPresetVoiceInput('');
     }
   };
   const previewNotRunning = appearance.renderState === 'unavailable'
@@ -594,6 +635,54 @@ export function AgentCenterAppearanceSection({ session, snapshot, i18n, placemen
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[length:var(--nimi-type-caption-size)] text-[var(--nimi-status-warning-soft-text)]">{voiceCopy.catalogUnavailable}</span>
                 <Button onClick={() => void session.refresh()} size="sm" tone="secondary">{voiceCopy.retryLabel}</Button>
+              </div>
+            ) : null}
+            {session.appearance.setDefaultVoice ? (
+              <div className="grid min-w-0 gap-1.5" data-agent-center-custom-preset-voice="true">
+                <label
+                  htmlFor="agent-center-custom-preset-voice-input"
+                  className="text-[length:var(--nimi-type-caption-size)] font-medium text-[var(--nimi-text-secondary)]"
+                >
+                  {voiceCopy.customPresetVoiceLabel}
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <TextField
+                      id="agent-center-custom-preset-voice-input"
+                      data-agent-center-custom-preset-voice-input="true"
+                      aria-label={voiceCopy.customPresetVoiceLabel}
+                      disabled={!canWriteDefaultVoice}
+                      placeholder={voiceCopy.customPresetVoicePlaceholder}
+                      value={customPresetVoiceInput}
+                      onChange={(event) => {
+                        setCustomPresetVoiceInput(event.currentTarget.value);
+                        if (customPresetVoiceError) setCustomPresetVoiceError('');
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          void applyCustomPresetVoice();
+                        }
+                      }}
+                    />
+                  </div>
+                  <Button
+                    data-agent-center-custom-preset-voice-apply="true"
+                    disabled={!canWriteDefaultVoice || !customPresetVoiceInput.trim()}
+                    onClick={() => void applyCustomPresetVoice()}
+                    size="sm"
+                    tone="secondary"
+                  >
+                    {voiceCopy.customPresetVoiceApply}
+                  </Button>
+                </div>
+                {customPresetVoiceError ? (
+                  <InlineAlert tone="warning">{customPresetVoiceError}</InlineAlert>
+                ) : (
+                  <p className="m-0 text-[length:var(--nimi-type-overline-size)] text-[var(--nimi-text-muted)]">
+                    {voiceCopy.customPresetVoiceHint}
+                  </p>
+                )}
               </div>
             ) : null}
           </div>

@@ -125,7 +125,6 @@ export function createAppBusinessServices(host: NimiElectronLocalAppHost) {
     scenarioJobs: {
       submit: (spec, options) => request('scenarioJobSubmit', {
         spec,
-        timeoutMs: 0,
         ...(options?.clientSubmissionId !== undefined ? { clientSubmissionId: options.clientSubmissionId } : {}),
         ...(options?.configRef !== undefined ? { configRef: options.configRef } : {}),
       }),

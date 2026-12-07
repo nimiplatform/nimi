@@ -20,6 +20,7 @@ export type AppAiChatPanelProps = {
   cancelLabel?: string;
   retryLabel?: string;
   outcomeUncertainHint?: string;
+  localOutcomeUncertainHint?: string;
   resetLabel?: string;
   /** Confirm before clearing non-empty conversation history. Defaults to `true`. */
   confirmReset?: boolean;
@@ -69,6 +70,7 @@ export function AppAiChatPanel({
   cancelLabel = 'Cancel',
   retryLabel = 'Retry',
   outcomeUncertainHint = 'Previous request outcome is unknown; retrying starts a new request and may incur charges.',
+  localOutcomeUncertainHint = 'Previous local request outcome is unknown; retrying starts a new request.',
   resetLabel = 'Reset',
   confirmReset = true,
   resetConfirmTitle = 'Reset conversation?',
@@ -98,6 +100,7 @@ export function AppAiChatPanel({
     isStreaming,
     canCancel,
     isOutcomeUncertain,
+    isLocalOutcomeUncertain,
     canManualRetry,
     sendPrompt,
     retryLastPrompt,
@@ -169,6 +172,8 @@ export function AppAiChatPanel({
                 && (message.canManualRetry ?? true);
               const showOutcomeUncertainHint = showManualRetry
                 && Boolean(message.isOutcomeUncertain ?? isOutcomeUncertain);
+              const showLocalOutcomeUncertainHint = showOutcomeUncertainHint
+                && Boolean(message.isLocalOutcomeUncertain ?? isLocalOutcomeUncertain);
               return (
                 <div
                   key={message.id || index}
@@ -219,7 +224,7 @@ export function AppAiChatPanel({
                         </Button>
                         {showOutcomeUncertainHint ? (
                           <span className="text-[length:var(--nimi-type-overline-size)] text-[color:var(--nimi-text-muted)]">
-                            {outcomeUncertainHint}
+                            {showLocalOutcomeUncertainHint ? localOutcomeUncertainHint : outcomeUncertainHint}
                           </span>
                         ) : null}
                       </div>

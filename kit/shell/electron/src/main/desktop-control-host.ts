@@ -1,3 +1,4 @@
+import { validateNimiExecutionDiagnostic, type NimiExecutionDiagnostic } from '@nimiplatform/kit/core/sdk-contract';
 import { isIntegrationOwnerReasonMetadata } from './integration-owner-errors.js';
 import { resolveNimiElectronProtectedLocalBindingPackage } from './local-app-host.js';
 import { loadNimiElectronProtectedLocalPackage } from './protected-local-binding-loader.js';
@@ -15,6 +16,7 @@ type NativeBytesOutcome =
       readonly reasonCode: unknown;
       readonly retryable: unknown;
       readonly reasonMetadata?: unknown;
+      readonly diagnostic?: unknown;
     };
 
 type NativeJsonOutcome =
@@ -24,6 +26,7 @@ type NativeJsonOutcome =
       readonly reasonCode: unknown;
       readonly retryable: unknown;
       readonly reasonMetadata?: unknown;
+      readonly diagnostic?: unknown;
     };
 
 type NativeStreamNextOutcome = {
@@ -33,6 +36,7 @@ type NativeStreamNextOutcome = {
   readonly reasonCode?: unknown;
   readonly retryable?: unknown;
   readonly reasonMetadata?: unknown;
+  readonly diagnostic?: unknown;
 };
 
 type NimiElectronDesktopControlUnaryInput = {
@@ -156,17 +160,20 @@ export class NimiElectronDesktopControlHostError extends Error {
   readonly reasonCode: string;
   readonly retryable: boolean;
   readonly reasonMetadata: Readonly<Record<string, string>>;
+  readonly diagnostic?: NimiExecutionDiagnostic;
 
   constructor(
     reasonCode: string,
     retryable: boolean,
     reasonMetadata: Readonly<Record<string, string>> = {},
+    diagnostic?: NimiExecutionDiagnostic,
   ) {
     super(reasonCode);
     this.name = 'NimiElectronDesktopControlHostError';
     this.reasonCode = reasonCode;
     this.retryable = retryable;
     this.reasonMetadata = Object.freeze({ ...reasonMetadata });
+    this.diagnostic = diagnostic;
   }
 }
 
@@ -250,16 +257,7 @@ class ElectronDesktopControlHost implements NimiElectronDesktopControlHost {
       throw untrusted();
     }
     if (outcome?.status === 'error') {
-      if (typeof outcome.reasonCode !== 'string'
-        || !isBoundedReasonCode(outcome.reasonCode)
-        || typeof outcome.retryable !== 'boolean') {
-        throw untrusted();
-      }
-      throw new NimiElectronDesktopControlHostError(
-        outcome.reasonCode,
-        outcome.retryable,
-        boundedReasonMetadata(outcome.reasonMetadata, outcome.reasonCode),
-      );
+      throw nativeError(outcome);
     }
     if (outcome?.status !== 'ok' || !isUint8Array(outcome.value)) {
       throw untrusted();
@@ -532,6 +530,7 @@ function nativeError(value: {
   readonly reasonCode?: unknown;
   readonly retryable?: unknown;
   readonly reasonMetadata?: unknown;
+  readonly diagnostic?: unknown;
 }): NimiElectronDesktopControlHostError {
   if (typeof value.reasonCode !== 'string' || !isBoundedReasonCode(value.reasonCode)
     || typeof value.retryable !== 'boolean') throw untrusted();
@@ -539,7 +538,15 @@ function nativeError(value: {
     value.reasonCode,
     value.retryable,
     boundedReasonMetadata(value.reasonMetadata, value.reasonCode),
+    validateNativeExecutionDiagnostic(value.diagnostic),
   );
+}
+
+function validateNativeExecutionDiagnostic(value: unknown): NimiExecutionDiagnostic | undefined {
+  if (value === undefined) return undefined;
+  return validateNimiExecutionDiagnostic(value, () => {
+    throw untrusted();
+  });
 }
 
 

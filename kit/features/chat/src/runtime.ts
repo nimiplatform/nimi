@@ -44,7 +44,12 @@ export {
   createSdkConversationRuntimeAdapter,
   createSimpleAiConversationProvider,
 } from './runtime/orchestration.js';
-export { planConversationTextReplay, planAppAiChatReplay, type ConversationTextReplayPlan } from './runtime/text-replay.js';
+export {
+  planConversationTextReplay,
+  planAppAiChatReplay,
+  readSelectionTextCapabilities,
+  type ConversationTextReplayPlan,
+} from './runtime/text-replay.js';
 
 const KIT_APP_AI_CHAT_METADATA: AppAiChatMetadataDefaults = {
   callerKind: 'third-party-app',
@@ -86,6 +91,8 @@ export type AppAiChatSessionMessage = {
   error?: string;
   /** True when the failed turn's upstream or local execution outcome is unknown. */
   isOutcomeUncertain?: boolean;
+  /** True when the uncertain failure originated on a Local route (no provider billing consequence). */
+  isLocalOutcomeUncertain?: boolean;
   /** True when explicit user-initiated manual retry is appropriate for this failed turn. */
   canManualRetry?: boolean;
   /**
@@ -147,6 +154,8 @@ export type UseAppAiChatSessionResult = {
   error: string | null;
   /** True when the latest failed turn's outcome is unknown (suppresses auto-retry; discloses retry consequence). */
   isOutcomeUncertain: boolean;
+  /** True when the latest uncertain failure originated on a Local route (no provider billing consequence). */
+  isLocalOutcomeUncertain?: boolean;
   /** True when the latest failed turn allows explicit user-initiated manual retry. */
   canManualRetry: boolean;
   sendPrompt: (input: string | AppAiChatSessionSendInput) => Promise<void>;
@@ -250,6 +259,7 @@ export function useAppAiChatSession({
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isOutcomeUncertain, setIsOutcomeUncertain] = useState(false);
+  const [isLocalOutcomeUncertain, setIsLocalOutcomeUncertain] = useState(false);
   const [canManualRetry, setCanManualRetry] = useState(false);
   const messagesRef = useRef(messages);
   const failedPromptRef = useRef<{
@@ -289,6 +299,7 @@ export function useAppAiChatSession({
     failedPromptRef.current = null;
     setError(null);
     setIsOutcomeUncertain(false);
+    setIsLocalOutcomeUncertain(false);
     setCanManualRetry(false);
   }, []);
 
@@ -301,6 +312,7 @@ export function useAppAiChatSession({
     setIsStreaming(false);
     setError(null);
     setIsOutcomeUncertain(false);
+    setIsLocalOutcomeUncertain(false);
     setCanManualRetry(false);
   }, [commitMessages]);
 
@@ -352,6 +364,7 @@ export function useAppAiChatSession({
     setIsStreaming(true);
     setError(null);
     setIsOutcomeUncertain(false);
+    setIsLocalOutcomeUncertain(false);
     setCanManualRetry(false);
 
     try {
@@ -406,6 +419,7 @@ export function useAppAiChatSession({
             status: 'complete',
             error: undefined,
             isOutcomeUncertain: undefined,
+            isLocalOutcomeUncertain: undefined,
             canManualRetry: undefined,
             ...(outputItems ? { outputItems } : {}),
           }
@@ -423,6 +437,7 @@ export function useAppAiChatSession({
               status: 'canceled',
               error: undefined,
               isOutcomeUncertain: undefined,
+              isLocalOutcomeUncertain: undefined,
               canManualRetry: undefined,
             }
             : message
@@ -441,6 +456,7 @@ export function useAppAiChatSession({
         : null;
       setError(errorMessage);
       setIsOutcomeUncertain(classification.isOutcomeUncertain);
+      setIsLocalOutcomeUncertain(classification.isLocalOutcomeUncertain);
       setCanManualRetry(classification.canManualRetry);
       commitMessages((current) => current.map((message) => (
         message.id === assistantMessageId
@@ -450,6 +466,7 @@ export function useAppAiChatSession({
             status: 'error',
             error: errorMessage,
             isOutcomeUncertain: classification.isOutcomeUncertain,
+            isLocalOutcomeUncertain: classification.isLocalOutcomeUncertain,
             canManualRetry: classification.canManualRetry,
           }
           : message
@@ -484,6 +501,7 @@ export function useAppAiChatSession({
     canCancel: isStreaming,
     error,
     isOutcomeUncertain,
+    isLocalOutcomeUncertain,
     canManualRetry,
     sendPrompt,
     retryLastPrompt,
@@ -750,6 +768,7 @@ const DETERMINISTIC_NON_RETRYABLE_CHAT_ERRORS = new Set<string>([
   'SESSION_EXPIRED',
   'SDK_AI_INPUT_INVALID',
   'SDK_AI_RUNTIME_FEATURE_UNSUPPORTED',
+  'SDK_AI_STREAM_CLEANUP_FAILED',
   'SDK_LOCAL_APP_INPUT_INVALID',
 ]);
 
@@ -761,18 +780,30 @@ function normalizeErrorReasonCode(value: unknown): string {
 
 function classifyAppAiChatError(error: unknown): {
   readonly isOutcomeUncertain: boolean;
+  readonly isLocalOutcomeUncertain: boolean;
   readonly canManualRetry: boolean;
 } {
   const fields = extractNimiErrorFields(error);
-  const outcomeUncertain = isOutcomeUncertainError(error)
-    || isLocalOutcomeUnknownError(error)
-    || fields.interruption?.resubmitDisposition === 'outcome-uncertain'
-    || fields.actionHint === NIMI_OUTCOME_UNCERTAIN_ACTION_HINT
+  const errorDetails = error && typeof error === 'object' && 'details' in error
+    ? (error as { readonly details?: { readonly route?: unknown } }).details
+    : undefined;
+  const localOutcomeUnknown = isLocalOutcomeUnknownError(error)
     || fields.actionHint === NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT;
+  const outcomeUncertain = localOutcomeUnknown
+    || isOutcomeUncertainError(error)
+    || fields.interruption?.resubmitDisposition === 'outcome-uncertain'
+    || fields.actionHint === NIMI_OUTCOME_UNCERTAIN_ACTION_HINT;
   if (outcomeUncertain) {
-    // Wire retryable=false suppresses auto-retry while permitting explicit user
-    // manual retry after disclosing unknown outcome / possible additional charge.
-    return { isOutcomeUncertain: true, canManualRetry: true };
+    // Only consult details.route === 'local' AFTER the error is confirmed
+    // outcome-uncertain so deterministic local errors never masquerade as
+    // outcome-uncertain. Wire retryable=false suppresses auto-retry while
+    // permitting explicit user manual retry with route-accurate disclosure
+    // (no billing warning on Local routes).
+    return {
+      isOutcomeUncertain: true,
+      isLocalOutcomeUncertain: localOutcomeUnknown || errorDetails?.route === 'local',
+      canManualRetry: true,
+    };
   }
   const errorRecord = error && typeof error === 'object'
     ? error as { readonly code?: unknown; readonly name?: unknown }
@@ -781,9 +812,9 @@ function classifyAppAiChatError(error: unknown): {
     || normalizeErrorReasonCode(errorRecord?.code)
     || normalizeErrorReasonCode(errorRecord?.name);
   if (reasonCode && DETERMINISTIC_NON_RETRYABLE_CHAT_ERRORS.has(reasonCode)) {
-    return { isOutcomeUncertain: false, canManualRetry: false };
+    return { isOutcomeUncertain: false, isLocalOutcomeUncertain: false, canManualRetry: false };
   }
-  return { isOutcomeUncertain: false, canManualRetry: true };
+  return { isOutcomeUncertain: false, isLocalOutcomeUncertain: false, canManualRetry: true };
 }
 
 function stripTrailingFailedTurn(

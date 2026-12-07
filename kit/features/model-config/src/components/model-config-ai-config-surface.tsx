@@ -4,6 +4,7 @@ import {
   createNimiExternalAIConfigCapabilityIntent,
   createNimiLocalAIConfigCapabilityIntent,
   nimiProviderUsesChatGPTPlan,
+  projectPlainCloudModelTarget,
   runtimeAIConfigStructToJson,
   type NimiAIConfigCloudConnectorOption,
   type NimiAIConfigCloudTargetOption,
@@ -11,7 +12,11 @@ import {
   type NimiAIConfigExternalExecutorOption,
   type NimiAIConfigExternalLocality,
   type NimiAIConfigExternalTargetOption,
+  type NimiCapabilityProfile,
+  type NimiCloudModelTarget,
+  type NimiCloudModelTargetSource,
   type NimiPortableAppAIConfigIntent,
+  type NimiVerificationState,
 } from '@nimiplatform/kit/core/sdk-contract';
 import {
   CANONICAL_CAPABILITY_CATALOG_BY_ID,
@@ -23,6 +28,7 @@ import {
   LoadingSkeleton,
   SelectField,
   StatusBadge,
+  TextField,
   capabilityIcon,
   cn,
 } from '@nimiplatform/kit/ui';
@@ -111,6 +117,13 @@ export type { ModelConfigCapabilitySection } from '../types.js';
 
 const DEFAULT_ALLOWED_ROUTES: readonly ModelConfigAllowedRoute[] = ['local', 'cloud', 'external'];
 
+export type ModelConfigRefreshLiveCloudModels = (input: {
+  readonly connectorRef: string;
+  readonly capabilityContract: string;
+  readonly mode: 'live';
+  readonly forceRefresh: true;
+}) => Promise<readonly NimiAIConfigCloudTargetOption[] | void>;
+
 export type ModelConfigAIConfigSurfaceProps = {
   readonly context: ModelConfigAIConfigOwnerContext;
   readonly capabilityContracts: readonly string[];
@@ -130,6 +143,15 @@ export type ModelConfigAIConfigSurfaceProps = {
   /** Route-neutral Runtime effective facts; undefined means this host cannot observe them. */
   readonly effectiveSelections?: readonly ModelConfigEffectiveSelectionProjection[];
   readonly listOptions?: ModelConfigListOptions;
+  /** Explicit user-triggered live model discovery on an active Cloud Connector (`mode: 'live', forceRefresh: true`). Never called automatically on open. */
+  readonly onRefreshLiveCloudModels?: ModelConfigRefreshLiveCloudModels;
+  /** Optional connector-level live-discovery gate; when provided and returning false, hides Refresh live models for that Connector. */
+  readonly supportsLiveCloudDiscovery?: (connector: NimiAIConfigCloudConnectorOption) => boolean;
+  /** Optional custom list of selectable wire dialects for inline Custom Model ID (`direct`) entry. */
+  readonly cloudWireDialectOptions?: (input: {
+    readonly provider: string;
+    readonly capabilityContract: string;
+  }) => readonly string[];
   readonly loading?: boolean;
   readonly disabled?: boolean;
   readonly loadError?: string | null;
@@ -217,30 +239,145 @@ function descriptorDescription(
   return copy.capabilityDescription(capabilityContract, fallback);
 }
 
-function targetText(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
+const DEFAULT_WIRE_DIALECT_SENTINEL = '__capability_default__';
+
+function shouldExpandWireDialectByDefault(provider: string | undefined): boolean {
+  const normalized = (provider || '').trim().toLowerCase().replaceAll('-', '_');
+  return normalized === 'openai_compatible' || normalized === 'nimillm';
+}
+
+function resolveCloudVerificationState(
+  target: Pick<NimiAIConfigCloudTargetOption, 'verificationState'>,
+): NimiVerificationState {
+  return target.verificationState === 'verified' ? 'verified' : 'unverified';
+}
+
+function cloudTargetSourceLabel(source: NimiCloudModelTargetSource, copy: ResolvedCopy): string {
+  switch (source) {
+    case 'catalog': return copy.cloudSourceCatalogLabel;
+    case 'discovered': return copy.cloudSourceDiscoveredLabel;
+    case 'direct': return copy.cloudSourceDirectLabel;
+  }
+}
+
+function formatContextWindowTokens(profile: NimiCapabilityProfile | undefined): string | null {
+  const tokens = profile?.contextWindowTokens;
+  if (typeof tokens !== 'number' || !Number.isSafeInteger(tokens) || tokens <= 0) return null;
+  return tokens.toLocaleString('en-US');
+}
+
+function summarizeCapabilityProfileDetails(
+  profile: NimiCapabilityProfile | undefined,
+): readonly { readonly label: string; readonly value: string }[] {
+  if (!profile) return [];
+  const rows: { label: string; value: string }[] = [];
+  if (profile.inputRoles.length > 0) {
+    rows.push({
+      label: 'Inputs',
+      value: profile.inputRoles
+        .map((role) => `${role.role}:${role.mediaKind}${role.maxItems !== undefined && role.maxItems > 1 ? `×${role.maxItems}` : ''}`)
+        .join(', '),
+    });
+  }
+  const detail = profile.detail;
+  if (!detail) return rows;
+  switch (detail.oneofKind) {
+    case 'text': {
+      const features: string[] = [];
+      if (detail.text.supportsStreaming) features.push('stream');
+      if (detail.text.toolUse && detail.text.toolUse.supportedToolSpecKinds.length > 0) features.push('tools');
+      if (detail.text.structuredOutput?.strictJsonSchemaSync || detail.text.structuredOutput?.strictJsonSchemaStream) features.push('json-schema');
+      if (detail.text.reasoning && (detail.text.reasoning.supportsAdaptive || detail.text.reasoning.supportsRequired)) features.push('reasoning');
+      if (detail.text.acceptedAttachmentMimes.length > 0) features.push(`media:${detail.text.acceptedAttachmentMimes.length}`);
+      if (features.length > 0) rows.push({ label: 'Text', value: features.join(', ') });
+      break;
+    }
+    case 'image': {
+      const parts: string[] = [];
+      if (detail.image.supportedOutputFormats.length > 0) parts.push(detail.image.supportedOutputFormats.join('/'));
+      if (detail.image.supportedAspectRatios.length > 0) parts.push(detail.image.supportedAspectRatios.slice(0, 4).join(', '));
+      if (detail.image.supportedControlTypes.length > 0) parts.push('control');
+      if (detail.image.supportsStrength) parts.push('strength');
+      if (parts.length > 0) rows.push({ label: 'Image', value: parts.join(' · ') });
+      break;
+    }
+    case 'video': {
+      const parts: string[] = [];
+      if (detail.video.supportedModes.length > 0) parts.push(detail.video.supportedModes.join('/'));
+      if (detail.video.supportedResolutions.length > 0) parts.push(detail.video.supportedResolutions.join(', '));
+      if (detail.video.supportedDurationSeconds.length > 0) parts.push(`${detail.video.supportedDurationSeconds.join('/')}s`);
+      if (detail.video.supportsGenerateAudio) parts.push('audio');
+      if (parts.length > 0) rows.push({ label: 'Video', value: parts.join(' · ') });
+      break;
+    }
+    case 'embed': {
+      const parts: string[] = [];
+      if (detail.embed.outputDimension !== undefined) parts.push(`${detail.embed.outputDimension}d`);
+      if (detail.embed.supportsCustomDimensions) parts.push('custom-dim');
+      if (detail.embed.maxBatchSize !== undefined) parts.push(`batch≤${detail.embed.maxBatchSize}`);
+      if (parts.length > 0) rows.push({ label: 'Embed', value: parts.join(' · ') });
+      break;
+    }
+    case 'speech': {
+      const parts: string[] = [];
+      if (detail.speech.supportedAudioFormats.length > 0) parts.push(detail.speech.supportedAudioFormats.join('/'));
+      if (detail.speech.supportsTimestamps) parts.push('timestamps');
+      if (detail.speech.supportsDiarization) parts.push('diarization');
+      if (detail.speech.supportsVoiceCloning) parts.push('voice-clone');
+      if (detail.speech.supportsLocalOnly) parts.push('local-only');
+      if (parts.length > 0) rows.push({ label: 'Speech', value: parts.join(' · ') });
+      break;
+    }
+    case 'realtime': {
+      const parts: string[] = [];
+      if (detail.realtime.supportedInteractionModes.length > 0) parts.push(detail.realtime.supportedInteractionModes.join('/'));
+      if (detail.realtime.supportedInputCodecs.length > 0) parts.push(`in:${detail.realtime.supportedInputCodecs.join(',')}`);
+      if (detail.realtime.supportedOutputCodecs.length > 0) parts.push(`out:${detail.realtime.supportedOutputCodecs.join(',')}`);
+      if (detail.realtime.supportedTurnDetections.length > 0) parts.push(detail.realtime.supportedTurnDetections.join('/'));
+      if (parts.length > 0) rows.push({ label: 'Realtime', value: parts.join(' · ') });
+      break;
+    }
+    case 'music': {
+      const parts: string[] = [];
+      if (detail.music.supportedOutputFormats.length > 0) parts.push(detail.music.supportedOutputFormats.join('/'));
+      if (detail.music.lyricsMode) parts.push(`lyrics:${detail.music.lyricsMode}`);
+      if (detail.music.scoreMode) parts.push(`score:${detail.music.scoreMode}`);
+      if (detail.music.maxDurationSeconds !== undefined) parts.push(`max:${detail.music.maxDurationSeconds}s`);
+      if (detail.music.supportsInstrumental) parts.push('instrumental');
+      if (detail.music.supportsGeneratedScore) parts.push('generated-score');
+      if (detail.music.transcriptionParts.length > 0) parts.push(`parts:${detail.music.transcriptionParts.join(',')}`);
+      if (parts.length > 0) rows.push({ label: 'Music', value: parts.join(' · ') });
+      break;
+    }
+  }
+  return rows;
+}
+
+function parseIntentCloudTarget(
+  intent: NimiPortableAppAIConfigIntent | null | undefined,
+): NimiCloudModelTarget | null {
+  if (intent?.route.oneofKind !== 'cloud' || !intent.route.cloud.target) return null;
+  try {
+    return projectPlainCloudModelTarget(intent.route.cloud.target);
+  } catch {
+    return null;
+  }
 }
 
 function cloudChoiceId(input: {
   readonly connectorRef: string;
   readonly capabilityContract: string;
-  readonly implementationId: string;
-  readonly driverId: string;
-  readonly driverDialect: string;
-  readonly provider: string;
-  readonly providerModelId: string;
-  readonly remoteModelCatalogId: string;
+  readonly target: NimiCloudModelTarget;
 }): string {
   return JSON.stringify([
     'cloud',
     input.connectorRef,
     input.capabilityContract,
-    input.implementationId,
-    input.driverId,
-    input.driverDialect,
-    input.provider,
-    input.providerModelId,
-    input.remoteModelCatalogId,
+    input.target.provider,
+    input.target.modelId,
+    input.target.wireDialect,
+    input.target.targetSource,
+    input.target.providerBindingId ?? '',
   ]);
 }
 
@@ -287,21 +424,17 @@ function cloudOptionChoice(
   connector: NimiAIConfigCloudConnectorOption,
   target: NimiAIConfigCloudTargetOption,
 ): Extract<ModelConfigRouteChoice, { readonly route: 'cloud' }> {
-  const provider = targetText(target.providerModelTarget.provider);
+  const provider = target.target.provider;
+  const contextWindow = formatContextWindowTokens(target.capabilityProfile);
   return {
     id: cloudChoiceId({
       connectorRef: connector.connectorRef,
       capabilityContract: target.capabilityContract,
-      implementationId: target.implementation.implementationId,
-      driverId: target.implementation.driverId,
-      driverDialect: target.implementation.driverDialect,
-      provider,
-      providerModelId: targetText(target.providerModelTarget.providerModelId),
-      remoteModelCatalogId: targetText(target.providerModelTarget.remoteModelCatalogId),
+      target: target.target,
     }),
     route: 'cloud',
     label: target.label,
-    description: connector.label,
+    description: contextWindow ? `${connector.label} · ${contextWindow}` : connector.label,
     provider,
     connectorRef: connector.connectorRef,
     connectorLabel: connector.label,
@@ -404,51 +537,44 @@ function currentRouteChoice(
   }
   if (intent?.route.oneofKind !== 'cloud') return null;
   const cloud = intent.route.cloud;
-  const target = runtimeAIConfigStructToJson(cloud.providerModelTarget);
-  const provider = targetText(target.provider);
-  const modelId = targetText(target.providerModelId);
-  const remoteModelCatalogId = targetText(target.remoteModelCatalogId);
+  const parsedTarget = parseIntentCloudTarget(intent);
   const connectorRef = cloud.connectorRef;
   const effectiveCloud = selection?.resource?.oneofKind === 'cloud' ? selection.resource.cloud : null;
   const connectorLabel = effectiveCloud?.connector.label || connectorRef;
-  if (!modelConfigHasExactCloudTarget(intent) || !provider || !modelId || !remoteModelCatalogId || !connectorRef || !cloud.implementation) return null;
-  const targetId = remoteModelCatalogId;
+  if (!modelConfigHasExactCloudTarget(intent) || !parsedTarget || !connectorRef) return null;
+  const verificationState = effectiveCloud?.target.verificationState ?? selection?.verificationState;
+  const capabilityProfile = effectiveCloud?.target.capabilityProfile ?? selection?.capabilityProfile;
   return {
     id: cloudChoiceId({
       connectorRef,
       capabilityContract: intent.capabilityContract,
-      implementationId: cloud.implementation.implementationId,
-      driverId: cloud.implementation.driverId,
-      driverDialect: cloud.implementation.driverDialect,
-      provider,
-      providerModelId: modelId,
-      remoteModelCatalogId: targetId,
+      target: parsedTarget,
     }),
     route: 'cloud',
-    label: modelId,
-    description: `${provider} · ${connectorLabel}`,
-    provider,
+    label: effectiveCloud?.target.label || parsedTarget.modelId,
+    description: `${parsedTarget.provider} · ${connectorLabel}`,
+    provider: parsedTarget.provider,
     connectorRef,
     connectorLabel,
     target: {
       connectorRef,
-      label: modelId,
+      label: effectiveCloud?.target.label || parsedTarget.modelId,
       capabilityContract: intent.capabilityContract,
-      implementation: cloud.implementation,
-      providerModelTarget: target,
+      target: parsedTarget,
       supportedFeatures: [...(effectiveCloud?.target.supportedFeatures || [])],
       state: selection?.state === 'blocked' || selection?.state === 'missing'
         ? 'blocked'
         : selection?.state === 'unavailable' ? 'blocked' : 'ready',
       reasons: [...(selection?.reasons || [])],
+      ...(verificationState ? { verificationState } : {}),
+      ...(capabilityProfile ? { capabilityProfile } : {}),
     },
   };
 }
 
 function cloudModelLabel(intent: NimiPortableAppAIConfigIntent | null): string | null {
   if (!modelConfigHasExactCloudTarget(intent) || intent?.route.oneofKind !== 'cloud') return null;
-  const target = runtimeAIConfigStructToJson(intent.route.cloud.providerModelTarget);
-  return targetText(target.providerModelId) || null;
+  return parseIntentCloudTarget(intent)?.modelId || null;
 }
 
 function capabilitySummary(
@@ -725,6 +851,9 @@ export function ModelConfigAIConfigSurface(props: ModelConfigAIConfigSurfaceProp
             context={props.context}
             revision={props.revision}
             listOptions={props.listOptions}
+            onRefreshLiveCloudModels={props.onRefreshLiveCloudModels}
+            supportsLiveCloudDiscovery={props.supportsLiveCloudDiscovery}
+            cloudWireDialectOptions={props.cloudWireDialectOptions}
             onOverwrite={props.onOverwrite}
             onOpenOwnerConfiguration={props.onOpenOwnerConfiguration}
             onOpenMachineLoadout={props.onOpenMachineLoadout}
@@ -804,6 +933,9 @@ type CapabilityIntentEditorProps = {
   readonly context: ModelConfigAIConfigOwnerContext;
   readonly revision?: string;
   readonly listOptions?: ModelConfigListOptions;
+  readonly onRefreshLiveCloudModels?: ModelConfigRefreshLiveCloudModels;
+  readonly supportsLiveCloudDiscovery?: (connector: NimiAIConfigCloudConnectorOption) => boolean;
+  readonly cloudWireDialectOptions?: ModelConfigAIConfigSurfaceProps['cloudWireDialectOptions'];
   readonly onOverwrite?: ModelConfigOverwrite;
   readonly onOpenOwnerConfiguration?: () => void;
   readonly onOpenMachineLoadout?: (capabilityContract: string) => void;
@@ -880,6 +1012,15 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
   const [saving, setSaving] = useState(false);
   const [mutationKind, setMutationKind] = useState<'save' | 'clear' | null>(null);
   const [cloudError, setCloudError] = useState('');
+  const [liveRefreshError, setLiveRefreshError] = useState('');
+  const [refreshingLiveModels, setRefreshingLiveModels] = useState(false);
+  const [liveRefreshVersion, setLiveRefreshVersion] = useState(0);
+  const liveTargetsByKeyRef = useRef<Map<string, readonly NimiAIConfigCloudTargetOption[]>>(new Map());
+  const [connectorObservedDialects, setConnectorObservedDialects] = useState<readonly string[]>([]);
+  const [customModelId, setCustomModelId] = useState('');
+  const [customWireDialect, setCustomWireDialect] = useState('');
+  const [wireDialectExpanded, setWireDialectExpanded] = useState(false);
+  const lastWireDialectConnectorKeyRef = useRef('');
   const [externalError, setExternalError] = useState('');
   const [saveFailure, setSaveFailure] = useState<ModelConfigFormattedError | null>(null);
   const [conflictCurrent, setConflictCurrent] = useState<{
@@ -969,11 +1110,27 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
             connectorRef: connector.connectorRef,
           });
           if (targetResult.kind !== 'cloud-targets') throw new Error('Cloud target options mismatch');
+          const liveTargets = liveTargetsByKeyRef.current.get(
+            `${connector.connectorRef}::${props.capabilityContract}`,
+          ) || [];
+          const mergedTargets: NimiAIConfigCloudTargetOption[] = [];
+          const seenTargets = new Set<string>();
+          const dialects = new Set<string>();
+          for (const target of [...targetResult.options, ...liveTargets]) {
+            if (target.state !== 'ready') continue;
+            const dedupeKey = `${target.target.provider}::${target.target.modelId}::${target.target.wireDialect}`;
+            if (seenTargets.has(dedupeKey)) continue;
+            seenTargets.add(dedupeKey);
+            mergedTargets.push(target);
+            const dialect = target.capabilityProfile?.wireDialect || target.target.wireDialect;
+            if (dialect) dialects.add(dialect);
+          }
+          setConnectorObservedDialects([...dialects]);
           choices.push(
-            ...targetResult.options
-              .filter((target) => target.state === 'ready')
-              .map((target) => cloudOptionChoice(connector, target)),
+            ...mergedTargets.map((target) => cloudOptionChoice(connector, target)),
           );
+        } else {
+          setConnectorObservedDialects([]);
         }
       } catch {
         setCloudError(props.copy.cloudLoadFailed);
@@ -1005,7 +1162,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
       }
     }
     return choices;
-  }, [pickerConnectorRef, pickerExecutorRef, allowedRoutesKey, props.capabilityContract]);
+  }, [pickerConnectorRef, pickerExecutorRef, allowedRoutesKey, props.capabilityContract, liveRefreshVersion]);
 
   const pickerAdapter = useMemo<ModelPickerCandidateAdapter<ModelConfigRouteChoice>>(() => ({
     listCandidates: listChoices,
@@ -1013,39 +1170,150 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
     getTitle: (choice) => choice.label,
     getDescription: (choice) => choice.description,
     getSource: (choice) => choice.route,
-    getBadges: (choice) => [{
-      label: choice.route === 'cloud'
-        ? choice.provider
-        : choice.route === 'external'
+    getBadges: (choice) => {
+      if (choice.route === 'cloud') {
+        const verification = resolveCloudVerificationState(choice.target);
+        return [
+          {
+            label: verification === 'verified'
+              ? props.copy.verificationVerifiedLabel
+              : props.copy.verificationUnverifiedLabel,
+            tone: verification === 'verified' ? 'success' : 'warning',
+          },
+          {
+            label: choice.target.target.targetSource === 'catalog'
+              ? choice.provider
+              : cloudTargetSourceLabel(choice.target.target.targetSource, props.copy),
+            tone: 'neutral',
+          },
+        ];
+      }
+      return [{
+        label: choice.route === 'external'
           ? externalAdapterLabel(choice.adapterKind, props.copy)
           : props.copy.localLabel,
-      tone: choice.route === 'local'
-        ? (choice.state === 'ready' ? 'success' : 'warning')
-        : 'neutral',
-    }],
+        tone: choice.route === 'local'
+          ? (choice.state === 'ready' ? 'success' : 'warning')
+          : 'neutral',
+      }];
+    },
     getSearchText: (choice) => choice.route === 'cloud'
-      ? JSON.stringify(choice.target.providerModelTarget)
+      ? `${choice.label} ${choice.provider} ${choice.target.target.modelId} ${choice.target.target.wireDialect} ${choice.target.target.targetSource}`
       : choice.route === 'external'
         ? `${choice.label} ${choice.executorLabel} ${choice.targetRef} ${choice.target?.modelName || ''}`
         : `${choice.label} ${choice.description}`,
-    getDetailRows: (choice) => choice.route === 'cloud'
-      ? Object.entries(choice.target.providerModelTarget).map(([label, value]) => ({
-          label,
-          value: typeof value === 'string' ? value : JSON.stringify(value),
-        }))
-      : choice.route === 'external'
-        ? [
-            { label: props.copy.externalExecutorPickerLabel, value: choice.executorLabel },
-            { label: props.copy.externalLabel, value: externalAdapterLabel(choice.adapterKind, props.copy) },
-            ...(choice.locality ? [{ label: props.copy.routeLabel, value: externalLocalityLabel(choice.locality, props.copy) }] : []),
-          ]
-        : [],
+    getDetailRows: (choice) => {
+      if (choice.route === 'cloud') {
+        const verification = resolveCloudVerificationState(choice.target);
+        const wireDialect = choice.target.capabilityProfile?.wireDialect || choice.target.target.wireDialect;
+        const contextWindow = formatContextWindowTokens(choice.target.capabilityProfile);
+        const profileRows = summarizeCapabilityProfileDetails(choice.target.capabilityProfile);
+        return [
+          { label: props.copy.cloudConnectorLabel, value: choice.connectorLabel },
+          { label: props.copy.cloudTargetLabel, value: choice.target.target.modelId },
+          { label: props.copy.routeLabel, value: cloudTargetSourceLabel(choice.target.target.targetSource, props.copy) },
+          {
+            label: props.copy.verificationStatusLabel,
+            value: verification === 'verified'
+              ? props.copy.verificationVerifiedLabel
+              : props.copy.verificationUnverifiedLabel,
+          },
+          ...(wireDialect ? [{ label: props.copy.cloudWireDialectLabel, value: wireDialect }] : []),
+          ...(contextWindow ? [{ label: props.copy.cloudContextWindowLabel, value: contextWindow }] : []),
+          ...profileRows,
+        ];
+      }
+      if (choice.route === 'external') {
+        const extProfile = choice.target?.capabilityProfile;
+        const extContext = formatContextWindowTokens(extProfile);
+        const extProfileRows = summarizeCapabilityProfileDetails(extProfile);
+        return [
+          { label: props.copy.externalExecutorPickerLabel, value: choice.executorLabel },
+          { label: props.copy.externalLabel, value: externalAdapterLabel(choice.adapterKind, props.copy) },
+          ...(choice.locality ? [{ label: props.copy.routeLabel, value: externalLocalityLabel(choice.locality, props.copy) }] : []),
+          ...(extContext ? [{ label: props.copy.cloudContextWindowLabel, value: extContext }] : []),
+          ...extProfileRows,
+        ];
+      }
+      return [];
+    },
   }), [listChoices, props.copy]);
 
   // A committed Connector or ExternalExecutor that is no longer offered reads
   // as unselected so the owner is asked to choose another.
-  const pickerConnectorOffered = connectors.some((entry) => entry.connectorRef === pickerConnectorRef && entry.state === 'ready');
+  const selectedPickerConnector = connectors.find((entry) => entry.connectorRef === pickerConnectorRef && entry.state === 'ready') || null;
+  const pickerConnectorOffered = Boolean(selectedPickerConnector);
   const pickerExecutorOffered = executors.some((entry) => entry.executorRef === pickerExecutorRef && entry.state === 'ready');
+
+  useEffect(() => {
+    const key = `${pickerConnectorRef}::${selectedPickerConnector?.provider || ''}`;
+    if (lastWireDialectConnectorKeyRef.current === key) return;
+    lastWireDialectConnectorKeyRef.current = key;
+    setWireDialectExpanded(shouldExpandWireDialectByDefault(selectedPickerConnector?.provider));
+    setCustomWireDialect('');
+    setCustomModelId('');
+    setLiveRefreshError('');
+  }, [pickerConnectorRef, selectedPickerConnector?.provider]);
+
+  const handleRefreshLiveModels = async (connector: NimiAIConfigCloudConnectorOption) => {
+    const liveHandler = choicesProps.current.onRefreshLiveCloudModels;
+    if (refreshingLiveModels || typeof liveHandler !== 'function') return;
+    setLiveRefreshError('');
+    setRefreshingLiveModels(true);
+    try {
+      const discovered = await liveHandler({
+        connectorRef: connector.connectorRef,
+        capabilityContract: props.capabilityContract,
+        mode: 'live',
+        forceRefresh: true,
+      });
+      if (Array.isArray(discovered)) {
+        const normalized = discovered
+          .filter((item) => item && item.state === 'ready'
+            && modelConfigJsonHasExactCloudTarget(item.target as unknown as Record<string, unknown>))
+          .map((item) => ({
+            ...item,
+            verificationState: item.verificationState ?? ('unverified' as const),
+          }));
+        liveTargetsByKeyRef.current.set(
+          `${connector.connectorRef}::${props.capabilityContract}`,
+          normalized,
+        );
+      }
+      setLiveRefreshVersion((version) => version + 1);
+    } catch {
+      setLiveRefreshError(props.copy.cloudLiveRefreshFailed);
+    } finally {
+      setRefreshingLiveModels(false);
+    }
+  };
+
+  const applyCustomDirectModel = (connector: NimiAIConfigCloudConnectorOption) => {
+    const trimmedId = customModelId.trim();
+    if (!trimmedId || trimmedId.length > 256) return;
+    const wireDialect = customWireDialect.trim();
+    const directTarget: NimiAIConfigCloudTargetOption = {
+      connectorRef: connector.connectorRef,
+      label: trimmedId,
+      capabilityContract: props.capabilityContract,
+      target: {
+        provider: connector.provider,
+        modelId: trimmedId,
+        wireDialect,
+        targetSource: 'direct',
+      },
+      supportedFeatures: [],
+      state: 'ready',
+      reasons: [],
+      verificationState: 'unverified',
+    };
+    const choice = cloudOptionChoice(connector, directTarget);
+    setDraftChoice(choice);
+    setConnectorRef(connector.connectorRef);
+    setExecutorRef('');
+    setSaveFailure(null);
+    setPickerOpen(false);
+  };
   const selectedConnector = draftChoice?.route === 'cloud'
     ? connectors.find((entry) => entry.connectorRef === draftChoice.connectorRef) || {
         connectorRef: draftChoice.connectorRef,
@@ -1066,7 +1334,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
       }
     : null;
   const exactCloudSelection = draftChoice?.route === 'cloud'
-    && modelConfigJsonHasExactCloudTarget(draftChoice.target.providerModelTarget);
+    && modelConfigJsonHasExactCloudTarget(draftChoice.target.target as unknown as Record<string, unknown>);
   const exactExternalSelection = draftChoice?.route === 'external'
     && Boolean(draftChoice.executorRef.trim())
     && Boolean(draftChoice.targetRef.trim());
@@ -1112,8 +1380,7 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
           connectorRef: draftChoice.connectorRef,
           requiredFeatures,
           ...(defaults ? { defaults } : {}),
-          implementation: draftChoice.target.implementation,
-          providerModelTarget: draftChoice.target.providerModelTarget,
+          target: draftChoice.target.target,
         });
       }
       const next = props.allCapabilities
@@ -1392,28 +1659,149 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
                 </Button>
               ) : null;
             }
+            const connectorSelectableDialects = (selectedPickerConnector?.selectableDialects ?? [])
+              .map((entry) => entry.trim())
+              .filter(Boolean);
+            const hostWireDialects = connectorSelectableDialects.length === 0
+              ? (props.cloudWireDialectOptions?.({
+                  provider: selectedPickerConnector?.provider || '',
+                  capabilityContract: props.capabilityContract,
+                }) ?? [])
+                  .map((entry) => entry.trim())
+                  .filter(Boolean)
+              : [];
+            const wireDialectChoices = selectedPickerConnector
+              ? [...new Set(
+                  connectorSelectableDialects.length > 0
+                    ? connectorSelectableDialects
+                    : [
+                        ...hostWireDialects,
+                        ...connectorObservedDialects,
+                      ],
+                )]
+              : [];
+            const canRefreshLiveModels = typeof props.onRefreshLiveCloudModels === 'function'
+              && selectedPickerConnector !== null
+              && (typeof props.supportsLiveCloudDiscovery === 'function'
+                ? props.supportsLiveCloudDiscovery(selectedPickerConnector)
+                : Boolean(selectedPickerConnector.supportsLiveDiscovery));
             return (
-              <label
-                className="grid gap-1.5 text-xs font-semibold text-[var(--nimi-text-primary)]"
-                data-nimi-model-config-cloud-connector-picker="true"
-              >
-                <span>{props.copy.cloudConnectorPickerLabel}</span>
-                <SelectField
-                  aria-label={props.copy.cloudConnectorPickerLabel}
-                  value={pickerConnectorOffered ? pickerConnectorRef : ''}
-                  placeholder={props.copy.cloudConnectorPickerPlaceholder}
-                  contentLayer="dialog"
-                  options={connectors.filter((entry) => entry.state === 'ready').map((entry) => ({
-                    value: entry.connectorRef,
-                    label: `${entry.label} · ${entry.provider}`,
-                  }))}
-                  onValueChange={(value) => {
-                    clearSelection();
-                    setPickerConnectorRef(value);
-                    setCloudError('');
-                  }}
-                />
-              </label>
+              <div className="space-y-2.5">
+                <label
+                  className="grid gap-1.5 text-xs font-semibold text-[var(--nimi-text-primary)]"
+                  data-nimi-model-config-cloud-connector-picker="true"
+                >
+                  <span>{props.copy.cloudConnectorPickerLabel}</span>
+                  <SelectField
+                    aria-label={props.copy.cloudConnectorPickerLabel}
+                    value={pickerConnectorOffered ? pickerConnectorRef : ''}
+                    placeholder={props.copy.cloudConnectorPickerPlaceholder}
+                    contentLayer="dialog"
+                    options={connectors.filter((entry) => entry.state === 'ready').map((entry) => ({
+                      value: entry.connectorRef,
+                      label: `${entry.label} · ${entry.provider}`,
+                    }))}
+                    onValueChange={(value) => {
+                      clearSelection();
+                      setPickerConnectorRef(value);
+                      setCloudError('');
+                    }}
+                  />
+                </label>
+                {selectedPickerConnector ? (
+                  <div className="space-y-2.5">
+                    {canRefreshLiveModels ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Button
+                          size="sm"
+                          tone="secondary"
+                          disabled={refreshingLiveModels || isLoading}
+                          data-nimi-model-config-refresh-live-models="true"
+                          onClick={() => { void handleRefreshLiveModels(selectedPickerConnector); }}
+                        >
+                          {refreshingLiveModels
+                            ? props.copy.cloudRefreshingLiveModelsLabel
+                            : props.copy.cloudRefreshLiveModelsLabel}
+                        </Button>
+                      </div>
+                    ) : null}
+                    {canRefreshLiveModels && liveRefreshError ? <InlineAlert tone="warning">{liveRefreshError}</InlineAlert> : null}
+                    <div
+                      className="space-y-2 rounded-[var(--nimi-radius-sm)] border border-[var(--nimi-border-subtle)] bg-[var(--nimi-surface-panel)] p-2.5"
+                      data-nimi-model-config-custom-model-form="true"
+                    >
+                      <div className="text-xs font-semibold text-[var(--nimi-text-primary)]">
+                        {props.copy.cloudCustomModelSectionLabel}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <TextField
+                          aria-label={props.copy.cloudCustomModelSectionLabel}
+                          value={customModelId}
+                          maxLength={256}
+                          placeholder={props.copy.cloudCustomModelIdPlaceholder}
+                          className="min-w-[180px] flex-1"
+                          data-nimi-model-config-custom-model-id="true"
+                          onChange={(event) => setCustomModelId(event.currentTarget.value)}
+                        />
+                        <Button
+                          size="sm"
+                          tone="secondary"
+                          disabled={!customModelId.trim()}
+                          data-nimi-model-config-custom-model-apply="true"
+                          onClick={() => applyCustomDirectModel(selectedPickerConnector)}
+                        >
+                          {props.copy.cloudCustomModelApplyLabel}
+                        </Button>
+                      </div>
+                      <div data-nimi-model-config-wire-dialect-advanced="true">
+                        <button
+                          type="button"
+                          aria-expanded={wireDialectExpanded}
+                          data-nimi-model-config-wire-dialect-toggle="true"
+                          onClick={() => setWireDialectExpanded((expanded) => !expanded)}
+                          className={cn(
+                            'inline-flex items-center gap-1.5 rounded-[var(--nimi-radius-sm)] text-xs font-medium text-[var(--nimi-text-secondary)] hover:text-[var(--nimi-text-primary)]',
+                            FOCUS_RING_CLASS_NAME,
+                          )}
+                        >
+                          <svg
+                            className={cn('h-3.5 w-3.5 shrink-0 transition-transform', wireDialectExpanded ? 'rotate-90' : '')}
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="m9 5 7 7-7 7" />
+                          </svg>
+                          <span>{props.copy.cloudWireDialectAdvancedLabel}</span>
+                        </button>
+                        {wireDialectExpanded ? (
+                          <div className="mt-2" data-nimi-model-config-wire-dialect-select="true">
+                            <SelectField
+                              aria-label={props.copy.cloudWireDialectLabel}
+                              value={customWireDialect || DEFAULT_WIRE_DIALECT_SENTINEL}
+                              contentLayer="dialog"
+                              options={[
+                                { value: DEFAULT_WIRE_DIALECT_SENTINEL, label: props.copy.cloudWireDialectDefaultLabel },
+                                ...wireDialectChoices.map((dialect) => ({
+                                  value: dialect,
+                                  label: dialect,
+                                })),
+                              ]}
+                              onValueChange={(value) => setCustomWireDialect(
+                                value === DEFAULT_WIRE_DIALECT_SENTINEL ? '' : value,
+                              )}
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             );
           }}
           renderItemActions={(choice) => {
@@ -1480,9 +1868,47 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
           ) : null}
           {cloudError ? <InlineAlert tone="warning">{cloudError}</InlineAlert> : null}
           <InlineAlert tone="info">
-            <div className="font-semibold">
-              {selectedConnector ? `${selectedConnector.label} · ${selectedConnector.provider}` : props.copy.cloudConnectorSelectionRequired}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-semibold">
+                {selectedConnector ? `${selectedConnector.label} · ${selectedConnector.provider}` : props.copy.cloudConnectorSelectionRequired}
+              </div>
+              {(() => {
+                const verification = resolveCloudVerificationState(draftChoice.target);
+                return (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <StatusBadge
+                      tone={verification === 'verified' ? 'success' : 'warning'}
+                      data-nimi-model-config-verification-state={verification}
+                    >
+                      {verification === 'verified'
+                        ? props.copy.verificationVerifiedLabel
+                        : props.copy.verificationUnverifiedLabel}
+                    </StatusBadge>
+                    <StatusBadge tone="neutral" data-nimi-model-config-target-source={draftChoice.target.target.targetSource}>
+                      {cloudTargetSourceLabel(draftChoice.target.target.targetSource, props.copy)}
+                    </StatusBadge>
+                  </div>
+                );
+              })()}
             </div>
+            {(() => {
+              const wireDialect = draftChoice.target.capabilityProfile?.wireDialect || draftChoice.target.target.wireDialect;
+              const contextWindow = formatContextWindowTokens(draftChoice.target.capabilityProfile);
+              const detailRows = summarizeCapabilityProfileDetails(draftChoice.target.capabilityProfile);
+              if (!wireDialect && !contextWindow && detailRows.length === 0) return null;
+              return (
+                <div
+                  className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--nimi-type-overline-size)] text-[var(--nimi-text-secondary)]"
+                  data-nimi-model-config-capability-profile="true"
+                >
+                  {wireDialect ? <span>{`${props.copy.cloudWireDialectLabel}: ${wireDialect}`}</span> : null}
+                  {contextWindow ? <span>{`${props.copy.cloudContextWindowLabel}: ${contextWindow}`}</span> : null}
+                  {detailRows.map((row) => (
+                    <span key={`${row.label}:${row.value}`}>{`${row.label}: ${row.value}`}</span>
+                  ))}
+                </div>
+              );
+            })()}
           </InlineAlert>
           {committedCloudBlockedMessage ? (
             <div className="space-y-2" data-nimi-model-config-cloud-blocked="true">
@@ -1520,6 +1946,26 @@ function EditableCapabilityIntentEditor(props: CapabilityIntentEditorProps) {
                   ].filter(Boolean).join(' · ')
                 : props.copy.externalExecutorSelectionRequired}
             </div>
+            {(() => {
+              const extProfile = draftChoice.target?.capabilityProfile
+                ?? (props.selection?.resource?.oneofKind === 'external'
+                  ? (props.selection.capabilityProfile ?? props.selection.resource.external.target.capabilityProfile)
+                  : undefined);
+              const contextWindow = formatContextWindowTokens(extProfile);
+              const detailRows = summarizeCapabilityProfileDetails(extProfile);
+              if (!contextWindow && detailRows.length === 0) return null;
+              return (
+                <div
+                  className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[length:var(--nimi-type-overline-size)] text-[var(--nimi-text-secondary)]"
+                  data-nimi-model-config-external-capability-profile="true"
+                >
+                  {contextWindow ? <span>{`${props.copy.cloudContextWindowLabel}: ${contextWindow}`}</span> : null}
+                  {detailRows.map((row) => (
+                    <span key={`${row.label}:${row.value}`}>{`${row.label}: ${row.value}`}</span>
+                  ))}
+                </div>
+              );
+            })()}
           </InlineAlert>
           {committedExternalBlocked ? (
             <div className="space-y-2" data-nimi-model-config-external-blocked="true">
@@ -1666,10 +2112,24 @@ function LocalSelectionSummary(props: {
     toneClass = 'text-[var(--nimi-status-success)]';
     message = `${props.copy.localSelectedLabel}: ${local.label || local.loadoutRef || ''}`;
   }
+  const localProfile = selection?.capabilityProfile ?? local?.capabilityProfile;
+  const localContextWindow = formatContextWindowTokens(localProfile);
+  const localDetailRows = summarizeCapabilityProfileDetails(localProfile);
   return (
     <div className="flex min-w-0 items-start justify-between gap-3">
       <div className="min-w-0">
         <p className={cn('m-0 text-[length:var(--nimi-type-overline-size)] leading-relaxed', toneClass)}>{message}</p>
+        {localContextWindow || localDetailRows.length > 0 ? (
+          <div
+            className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[length:var(--nimi-type-overline-size)] text-[var(--nimi-text-secondary)]"
+            data-nimi-model-config-local-capability-profile="true"
+          >
+            {localContextWindow ? <span>{`${props.copy.cloudContextWindowLabel}: ${localContextWindow}`}</span> : null}
+            {localDetailRows.map((row) => (
+              <span key={`${row.label}:${row.value}`}>{`${row.label}: ${row.value}`}</span>
+            ))}
+          </div>
+        ) : null}
         {secondaryMismatchMessage ? (
           <p className="m-0 mt-1 text-[length:var(--nimi-type-overline-size)] leading-relaxed text-[var(--nimi-status-warning)]">
             {secondaryMismatchMessage}

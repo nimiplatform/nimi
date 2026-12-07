@@ -7,6 +7,7 @@ import {
   streamNimiTextResponse,
   textPart,
   type NimiError,
+  type NimiMessagePart,
   type NimiRuntimeAIScenarioClient,
   type NimiRuntimeEmbeddingScenarioClient,
 } from '@nimiplatform/kit/core/sdk-contract';
@@ -84,6 +85,7 @@ export type RuntimeAIConsumeInput = {
   readonly appId: string;
   readonly capabilityId: RuntimeAIConsumeCapabilityId;
   readonly prompt: string;
+  readonly userParts?: readonly NimiMessagePart[];
   readonly inputs?: readonly string[];
   readonly dimensions?: number;
   readonly purpose?: 'retrieval-document' | 'retrieval-query';
@@ -164,12 +166,15 @@ export async function runRuntimeAIConsumeCapability(
       subjectUserId: input.subjectUserId,
       metadata: runtimeConsumeMetadata(input),
     });
+    const userContent = input.userParts && input.userParts.length > 0
+      ? [textPart(input.prompt), ...input.userParts]
+      : [textPart(input.prompt)];
     const request = {
       messages: [
         ...(input.directive?.trim()
           ? [{ role: 'system' as const, content: [textPart(input.directive.trim())] }]
           : []),
-        { role: 'user' as const, content: [textPart(input.prompt)] },
+        { role: 'user' as const, content: userContent },
       ],
       ...(input.parameters !== undefined ? { parameters: input.parameters } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),

@@ -28,25 +28,60 @@ describe('Electron local-app standard-shell operations', () => {
     for(const displayName of ['',undefined])await expect(dispatchElectronLocalAppCommand({host,command:NIMI_STANDARD_SHELL_COMMANDS['local-app.integrationStartConnectionSetup'],payload:{...input,adapter:'feishu',config:{feishu:{setupMode:'create'}},...(displayName===undefined?{}:{displayName})}})).rejects.toMatchObject({reasonCode:'invalid-payload'});
     expect(calls).toHaveLength(4);
   });
-  it('admits speaker bytes, HTTPS and owned frame ranges through the original command without selectors', async () => {
+  it('admits speaker canonical inputs and owned frame ranges while rejecting retired audioSource', async () => {
     const calls: unknown[] = [];
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
+    const stringRangeItem = {
+      role: 'source',
+      mediaKind: 'audio',
+      ref: { artifactId: 'owned-audio' },
+      attributes: { audioRange: { startFrame: '57600001', endFrame: '57616001' } },
+    };
     const sources = [
-      { audioSource: { type: 'bytes', bytes: new Uint8Array([1, 2, 3]) } },
-      { audioSource: { type: 'uri', uri: 'https://assets.example.test/speaker.wav' } },
-      { sourceAudio: { artifactId: 'owned-audio', range: { startFrame: 57600001, endFrame: 57616001 } } },
+      { inputs: [stringRangeItem] },
+      { inputs: [{ role: 'source', mediaKind: 'audio', ref: { httpsUrl: 'https://assets.example.test/speaker.wav' } }] },
+      { inputs: [{ role: 'source', ref: { artifactId: 'owned-audio-default-kind' } }] },
     ];
     for (const source of sources) await dispatchElectronLocalAppCommand({ host: localAppHost(calls), command,
-      payload: { spec: { type: 'audio-speaker-embed', mimeType: 'audio/wav', ...source }, timeoutMs: 0 } });
+      payload: { spec: { type: 'audio-speaker-embed', mimeType: 'audio/wav', ...source } } });
     expect(calls).toHaveLength(3);
+    // String audioRange is normalized to JSON u64 numbers for Rust without mutating caller input.
+    expect(stringRangeItem.attributes.audioRange).toEqual({ startFrame: '57600001', endFrame: '57616001' });
+    expect(calls[0]).toEqual(['scenarioJobSubmit', {
+      spec: {
+        type: 'audio-speaker-embed',
+        mimeType: 'audio/wav',
+        inputs: [{
+          role: 'source',
+          mediaKind: 'audio',
+          ref: { artifactId: 'owned-audio' },
+          attributes: { audioRange: { startFrame: 57600001, endFrame: 57616001 } },
+        }],
+      },
+    }]);
+    // P1-G02: omitted mediaKind is normalized to defaultMediaKind ('audio') and forwarded.
+    expect(calls[2]).toEqual(['scenarioJobSubmit', {
+      spec: {
+        type: 'audio-speaker-embed',
+        mimeType: 'audio/wav',
+        inputs: [{
+          role: 'source',
+          mediaKind: 'audio',
+          ref: { artifactId: 'owned-audio-default-kind' },
+        }],
+      },
+    }]);
     for (const source of [
-      { ...sources[0], sourceAudio: sources[2].sourceAudio },
-      { audioSource: { type: 'bytes', bytes: new Float32Array([1]) } },
-      { audioSource: { type: 'uri', uri: 'file:///C:/speaker.wav' } },
+      { audioSource: { type: 'bytes', bytes: new Uint8Array([1, 2, 3]) } },
+      { sourceAudio: { artifactId: 'owned-audio', range: { startFrame: 57600001, endFrame: 57616001 } } },
+      { ...sources[0], sourceAudio: { artifactId: 'owned-audio' } },
+      { inputs: [{ role: 'source', mediaKind: 'audio', ref: { httpsUrl: 'file:///C:/speaker.wav' } }] },
       { sourceAudio: { artifactId: 'owned-audio', range: { startFrame: 1, endFrame: 1 } } },
       { ...sources[0], model: 'private' },
     ]) await expect(dispatchElectronLocalAppCommand({ host: localAppHost(calls), command,
-      payload: { spec: { type: 'audio-speaker-embed', mimeType: 'audio/wav', ...source }, timeoutMs: 0 } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+      payload: { spec: { type: 'audio-speaker-embed', mimeType: 'audio/wav', ...source } } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+    await expect(dispatchElectronLocalAppCommand({ host: localAppHost(calls), command,
+      payload: { spec: { type: 'audio-speaker-embed', mimeType: 'audio/wav', ...sources[0] }, timeoutMs: 0 } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     await expect(dispatchElectronLocalAppCommand({ host: localAppHost(calls), command: NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioExecute'],
       payload: { spec: { type: 'audio-speaker-embed', mimeType: 'audio/wav', ...sources[0] }, timeoutMs: 0 } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     expect(calls).toHaveLength(3);
@@ -57,36 +92,37 @@ describe('Electron local-app standard-shell operations', () => {
     const submit = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
     const get = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobGet'];
     const spec = { type: 'music-generate', prompt: 'ballad', lyrics: 'sing', durationSeconds: 20 };
-    await dispatchElectronLocalAppCommand({ host, command: submit, payload: { spec, timeoutMs: 0, clientSubmissionId: 'song-action' } });
+    await dispatchElectronLocalAppCommand({ host, command: submit, payload: { spec, clientSubmissionId: 'song-action' } });
     await dispatchElectronLocalAppCommand({ host, command: get, payload: { clientSubmissionId: 'song-action' } });
     expect(calls).toEqual([
-      ['scenarioJobSubmit', { spec, timeoutMs: 0, clientSubmissionId: 'song-action' }],
+      ['scenarioJobSubmit', { spec, clientSubmissionId: 'song-action' }],
       ['scenarioJobGet', { clientSubmissionId: 'song-action' }],
     ]);
     for (const payload of [{ clientSubmissionId: '' }, { clientSubmissionId: 'a/b' }, { jobId: 'job', clientSubmissionId: 'action' }, { clientSubmissionId: 'action', accountId: 'owner' }]) {
       await expect(dispatchElectronLocalAppCommand({ host, command: get, payload })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     }
-    await expect(dispatchElectronLocalAppCommand({ host, command: submit, payload: { spec: { type: 'image-generate', prompt: 'image' }, timeoutMs: 0, clientSubmissionId: 'image-action' } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+    await expect(dispatchElectronLocalAppCommand({ host, command: submit, payload: { spec: { type: 'image-generate', prompt: 'image', referenceImages: [] }, clientSubmissionId: 'image-action' } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     expect(calls).toHaveLength(2);
   });
-  it('carries long annotation and separation through renderer command admission', async () => {
+  it('carries long annotation and canonical separation through renderer command admission', async () => {
     const calls: unknown[] = [];
     const host = localAppHost(calls);
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
     const annotation = { type: 'text-annotate', language: 'en', texts: [' annotation'.repeat(9000), '', ' 😀 '] };
-    const separation = { type: 'audio-separate', mimeType: 'audio/wav', audioSource: { type: 'bytes', bytes: new Uint8Array(100001).fill(1) } };
+    const separation = { type: 'audio-separate', mimeType: 'audio/wav', inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'owned-audio' } }] };
     for (const spec of [annotation, separation]) {
-      await dispatchElectronLocalAppCommand({ host, command, payload: { spec, timeoutMs: 0 } });
+      await dispatchElectronLocalAppCommand({ host, command, payload: { spec } });
     }
     expect(calls).toHaveLength(2);
-    expect(calls[0]).toEqual(['scenarioJobSubmit', { spec: annotation, timeoutMs: 0 }]);
+    expect(calls[0]).toEqual(['scenarioJobSubmit', { spec: annotation }]);
     for (const spec of [
       { ...annotation, texts: ['\ud800'] },
       { ...annotation, texts: ['a'.repeat(512 * 1024 + 1)] },
       { ...annotation, texts: Array(65).fill('') },
       { ...annotation, provider: 'private' },
+      { type: 'audio-separate', mimeType: 'audio/wav', audioSource: { type: 'bytes', bytes: new Uint8Array([1, 2]) } },
     ]) {
-      await expect(dispatchElectronLocalAppCommand({ host, command, payload: { spec, timeoutMs: 0 } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+      await expect(dispatchElectronLocalAppCommand({ host, command, payload: { spec } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     }
     expect(calls).toHaveLength(2);
   });
@@ -328,7 +364,7 @@ describe('Electron local-app standard-shell operations', () => {
 
   it('keeps committed Cloud target reasons with a reselect next step', async () => {
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
-    const payload = { spec: { type: 'music-generate', prompt: 'ballad', lyrics: 'sing', durationSeconds: 20 }, timeoutMs: 0, clientSubmissionId: 'song-action' };
+    const payload = { spec: { type: 'music-generate', prompt: 'ballad', lyrics: 'sing', durationSeconds: 20 }, clientSubmissionId: 'song-action' };
     for (const [reasonCode, actionHint] of [
       ['ai-remote-model-catalog-stale', 'reselect_app_ai_config_target'],
       ['capability-catalog-mismatch', 'reselect_app_ai_config_target'],
@@ -356,7 +392,7 @@ describe('Electron local-app standard-shell operations', () => {
 
   it('keeps transient provider failures with a retry-later next step', async () => {
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
-    const payload = { spec: { type: 'music-generate', prompt: 'ballad', lyrics: 'sing', durationSeconds: 20 }, timeoutMs: 0, clientSubmissionId: 'song-retry' };
+    const payload = { spec: { type: 'music-generate', prompt: 'ballad', lyrics: 'sing', durationSeconds: 20 }, clientSubmissionId: 'song-retry' };
     for (const reasonCode of ['ai-provider-unavailable', 'ai-provider-timeout', 'ai-provider-rate-limited'] as const) {
       await expect(dispatchElectronLocalAppCommand({
         command,
@@ -376,7 +412,7 @@ describe('Electron local-app standard-shell operations', () => {
       'shell/capabilities/test/local-app-action-hint-fixtures.json',
     ), 'utf8')) as Array<{ readonly reasonCode: string; readonly actionHint: string }>;
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
-    const payload = { spec: { type: 'music-generate', prompt: 'ballad', lyrics: 'sing', durationSeconds: 20 }, timeoutMs: 0, clientSubmissionId: 'song-hint' };
+    const payload = { spec: { type: 'music-generate', prompt: 'ballad', lyrics: 'sing', durationSeconds: 20 }, clientSubmissionId: 'song-hint' };
     for (const { reasonCode, actionHint } of [
       ...rows,
       { reasonCode: 'protected-carrier-required', actionHint: 'install_verified_electron_protected_carrier' },
@@ -508,10 +544,10 @@ describe('Electron local-app standard-shell operations', () => {
     const host = localAppHost(calls);
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
     const spec = { type: 'vision-locate', imageArtifactId: 'image-1', query: 'the Refresh button', geometry: 'point' };
-    await dispatchElectronLocalAppCommand({ host, command, payload: { spec, timeoutMs: 0 } });
-    expect(calls).toEqual([['scenarioJobSubmit', { spec, timeoutMs: 0 }]]);
+    await dispatchElectronLocalAppCommand({ host, command, payload: { spec } });
+    expect(calls).toEqual([['scenarioJobSubmit', { spec }]]);
     for (const invalid of [{ ...spec, modelId: 'model-1' }, { ...spec, geometry: 'center' }, { ...spec, imageArtifactId: '' }]) {
-      await expect(dispatchElectronLocalAppCommand({ host, command, payload: { spec: invalid, timeoutMs: 0 } }))
+      await expect(dispatchElectronLocalAppCommand({ host, command, payload: { spec: invalid } }))
         .rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     }
     await expect(dispatchElectronLocalAppCommand({ host, command: NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioExecute'], payload: { spec } }))
@@ -524,10 +560,10 @@ describe('Electron local-app standard-shell operations', () => {
     const host = localAppHost(calls);
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
     const spec = { type: 'image-face-swap', referenceImageArtifactId: 'reference-1', targetImageArtifactId: 'target-1' };
-    await dispatchElectronLocalAppCommand({ host, command, payload: { spec, timeoutMs: 0 } });
-    expect(calls).toEqual([['scenarioJobSubmit', { spec, timeoutMs: 0 }]]);
+    await dispatchElectronLocalAppCommand({ host, command, payload: { spec } });
+    expect(calls).toEqual([['scenarioJobSubmit', { spec }]]);
     for (const invalid of [{ ...spec, provider: 'local' }, { ...spec, referenceImageArtifactId: '' }]) {
-      await expect(dispatchElectronLocalAppCommand({ host, command, payload: { spec: invalid, timeoutMs: 0 } }))
+      await expect(dispatchElectronLocalAppCommand({ host, command, payload: { spec: invalid } }))
         .rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     }
     await expect(dispatchElectronLocalAppCommand({ host, command: NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioExecute'], payload: { spec } }))
@@ -549,14 +585,15 @@ describe('Electron local-app standard-shell operations', () => {
     const imageSpec = {
       type: 'image-generate', prompt: 'portrait', negativePrompt: '', n: 0,
       size: '', aspectRatio: '', quality: '', style: '', seed: 0,
-      referenceImages: ['https://example.com/reference.png'],
-      referenceImageArtifactId: '',
-      mask: 'https://example.com/mask.png', responseFormat: 'b64_json',
+      inputs: [
+        { role: 'reference', mediaKind: 'image', ref: { httpsUrl: 'https://example.com/reference.png' } },
+        { role: 'mask', mediaKind: 'image', ref: { httpsUrl: 'https://example.com/mask.png' } },
+      ],
     };
     await dispatchElectronLocalAppCommand({
       host,
       command: NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'],
-      payload: { spec: imageSpec, timeoutMs: 0 },
+      payload: { spec: imageSpec },
     });
     await expect(dispatchElectronLocalAppCommand({
       host,
@@ -580,19 +617,25 @@ describe('Electron local-app standard-shell operations', () => {
         type: 'speech-synthesize', text: 'hello', language: '', audioFormat: '',
         sampleRateHz: 0, speed: 4, pitch: -24, volume: 4, emotion: '',
         voiceRef: null, timingMode: 'none', voiceRenderHints: null,
-      }, timeoutMs: 0 },
+      } },
     });
     expect(calls[0]).toEqual(['textGenerateCandidate', {
       messages: [{ role: 'user', text: 'hello' }],
       temperature: 0, topP: 0, maxTokens: 0,
     }]);
-    expect(calls[1]).toEqual(['scenarioJobSubmit', { spec: expect.objectContaining({ n: 0, seed: 0 }), timeoutMs: 0 }]);
+    expect(calls[1]).toEqual(['scenarioJobSubmit', { spec: expect.objectContaining({ n: 0, seed: 0 }) }]);
     expect(calls[2]).toEqual(['textTurnSubscribe', {
       messages: [{ role: 'user', text: 'hello' }],
       temperature: 0, topP: 0, maxTokens: 0, topK: 0,
       presencePenalty: -2, frequencyPenalty: 2, stop: ['END'], seed: 0,
     }]);
     expect(calls[3]).toEqual(['scenarioJobSubmit', expect.objectContaining({ spec: expect.objectContaining({ pitch: -24 }) })]);
+
+    await expect(dispatchElectronLocalAppCommand({
+      host,
+      command: NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioExecute'],
+      payload: { spec: { type: 'image-generate', prompt: 'portrait' } },
+    })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
 
     await expect(dispatchElectronLocalAppCommand({
       host,
@@ -606,7 +649,7 @@ describe('Electron local-app standard-shell operations', () => {
       payload: { spec: {
         type: 'speech-synthesize', text: 'hello', language: '', audioFormat: '',
         pitch: -24.1, emotion: '', voiceRef: null, timingMode: 'none', voiceRenderHints: null,
-      }, timeoutMs: 0 },
+      } },
     })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
   });
 
@@ -616,175 +659,258 @@ describe('Electron local-app standard-shell operations', () => {
     const spec = {
       type: 'image-generate', prompt: 'portrait', negativePrompt: '',
       size: '', aspectRatio: '', quality: '', style: '',
-      referenceImages: [], referenceImageArtifactId: '', mask: '', responseFormat: '',
     };
     for (const seed of [-1, 0, 2_147_483_647]) {
       await expect(dispatchElectronLocalAppCommand({
-        host: localAppHost(calls), command, payload: { spec: { ...spec, seed }, timeoutMs: 0 },
+        host: localAppHost(calls), command, payload: { spec: { ...spec, seed } },
       })).resolves.toEqual({ job: null, asset: null });
     }
     expect(calls).toEqual([
-      ['scenarioJobSubmit', { spec: { ...spec, seed: -1 }, timeoutMs: 0 }],
-      ['scenarioJobSubmit', { spec: { ...spec, seed: 0 }, timeoutMs: 0 }],
-      ['scenarioJobSubmit', { spec: { ...spec, seed: 2_147_483_647 }, timeoutMs: 0 }],
+      ['scenarioJobSubmit', { spec: { ...spec, seed: -1 } }],
+      ['scenarioJobSubmit', { spec: { ...spec, seed: 0 } }],
+      ['scenarioJobSubmit', { spec: { ...spec, seed: 2_147_483_647 } }],
     ]);
     for (const seed of [-2, 2_147_483_648, Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER]) {
       await expect(dispatchElectronLocalAppCommand({
-        host: localAppHost(calls), command, payload: { spec: { ...spec, seed }, timeoutMs: 0 },
+        host: localAppHost(calls), command, payload: { spec: { ...spec, seed } },
       })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     }
     expect(calls).toHaveLength(3);
   });
 
-  it('forwards speech-synthesize identityAudio and performanceAudio references and rejects malformed shapes', async () => {
+  it('forwards speech-synthesize identity and performance inputs and rejects retired or malformed shapes', async () => {
     const calls: unknown[] = [];
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
     const spec = {
       type: 'speech-synthesize', text: 'hello', language: 'en', audioFormat: 'wav',
       emotion: '', voiceRef: null, timingMode: 'none', voiceRenderHints: null,
-      identityAudio: { artifactId: 'identity-art-1' },
-      performanceAudio: { artifactId: 'perf-art-1', text: 'Reference speech line.' },
+      inputs: [
+        { role: 'identity', mediaKind: 'audio', ref: { artifactId: 'identity-art-1' } },
+        { role: 'performance', mediaKind: 'audio', ref: { artifactId: 'perf-art-1' }, attributes: { transcriptText: 'Reference speech line.' } },
+      ],
     };
     await expect(dispatchElectronLocalAppCommand({
-      host: localAppHost(calls), command, payload: { spec, timeoutMs: 0 },
+      host: localAppHost(calls), command, payload: { spec },
     })).resolves.toEqual({ job: null, asset: null });
-    expect(calls).toEqual([['scenarioJobSubmit', { spec, timeoutMs: 0 }]]);
+    expect(calls).toEqual([['scenarioJobSubmit', { spec }]]);
     for (const invalid of [
-      { ...spec, identityAudio: { artifactId: '' } },
-      { ...spec, identityAudio: { artifactId: 'identity-art-1', extra: true } },
-      { ...spec, performanceAudio: { artifactId: 'perf-art-1', text: '   ' } },
-      { ...spec, performanceAudio: { artifactId: 'perf-art-1' } },
+      { ...spec, inputs: [{ role: 'identity', mediaKind: 'audio', ref: { artifactId: '' } }] },
+      { ...spec, inputs: [{ role: 'mask', mediaKind: 'audio', ref: { artifactId: 'identity-art-1' } }] },
+      { ...spec, identityAudio: { artifactId: 'identity-art-1' } },
+      { ...spec, performanceAudio: { artifactId: 'perf-art-1', text: 'Reference speech line.' } },
     ]) {
       await expect(dispatchElectronLocalAppCommand({
-        host: localAppHost(calls), command, payload: { spec: invalid, timeoutMs: 0 },
+        host: localAppHost(calls), command, payload: { spec: invalid },
       })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     }
     expect(calls).toHaveLength(1);
   });
 
-  it('forwards image markup, mask custody and animation controls without provider extras', async () => {
+  it('forwards image markup, mask custody and animation controls via canonical MediaInputItem inputs', async () => {
     const calls: unknown[] = [];
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
-    const base = { type: 'image-generate', prompt: 'edit', negativePrompt: '', size: '', aspectRatio: '', quality: 'low', style: '', referenceImages: [], referenceImageArtifactId: 'source', mask: '', responseFormat: '' };
+    const base = { type: 'image-generate', prompt: 'edit', negativePrompt: '', size: '', aspectRatio: '', quality: 'low', style: '' };
     const specs = [
-      { ...base, complexity: 'high', outputFormat: 'webp', markupArtifactId: 'overlay' },
-      { ...base, maskArtifactId: 'mask' },
-      { ...base, referenceImageArtifactId: '', outputFormat: 'gif', frameCount: 16, frameDurationMs: 36 },
+      {
+        ...base,
+        complexity: 'high',
+        outputFormat: 'webp',
+        inputs: [
+          { role: 'source', mediaKind: 'image', ref: { artifactId: 'source' } },
+          { role: 'markup', mediaKind: 'image', ref: { artifactId: 'overlay' } },
+        ],
+      },
+      {
+        ...base,
+        inputs: [
+          { role: 'source', mediaKind: 'image', ref: { artifactId: 'source' } },
+          { role: 'mask', mediaKind: 'image', ref: { artifactId: 'mask' } },
+        ],
+      },
+      { ...base, outputFormat: 'gif', frameCount: 16, frameDurationMs: 36 },
     ];
-    for (const spec of specs) await dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec, timeoutMs: 0 } });
-    expect(calls).toEqual(specs.map(spec => ['scenarioJobSubmit', { spec, timeoutMs: 0 }]));
+    for (const spec of specs) await dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec } });
+    expect(calls).toEqual(specs.map(spec => ['scenarioJobSubmit', { spec }]));
     for (const spec of [
-      { ...specs[0], maskArtifactId: 'mask' }, { ...specs[0], markup: 'https://example.com/overlay.png' },
-      { ...specs[2], frameCount: 17 }, { ...specs[2], frameDurationMs: 19 },
-      { ...specs[2], outputFormat: 'png' }, { ...specs[0], svg: { model: 'hidden-backend' } },
-    ]) await expect(dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec, timeoutMs: 0 } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+      { ...specs[0], maskArtifactId: 'mask' },
+      { ...specs[0], markup: 'https://example.com/overlay.png' },
+      { ...specs[0], markupArtifactId: 'overlay' },
+      { ...specs[2], frameCount: 17 },
+      { ...specs[2], frameDurationMs: 19 },
+      { ...specs[2], outputFormat: 'png' },
+      { ...specs[0], svg: { model: 'hidden-backend' } },
+    ]) await expect(dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     expect(calls).toHaveLength(3);
   });
 
-  it('forwards one typed control map and rejects malformed control metadata', async () => {
+  it('forwards one typed control map via MediaInputItem and rejects malformed or retired control fields', async () => {
     const calls: unknown[] = [];
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
-    const spec = { type: 'image-generate', prompt: 'yellow cup', negativePrompt: '', size: '1024x1024', aspectRatio: '', quality: '', style: '', referenceImages: [], referenceImageArtifactId: '', mask: '', responseFormat: '', controlImage: { imageArtifactId: 'owned-control', type: 4, strength: 0.75 } };
-    await dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec, timeoutMs: 0 } });
-    expect(calls).toEqual([['scenarioJobSubmit', { spec, timeoutMs: 0 }]]);
-    for (const controlImage of [
-      { imageArtifactId: 'owned-control', type: 0 },
-      { imageArtifactId: 'owned-control', type: 9 },
-      { imageArtifactId: 'owned-control', type: 4, strength: 3 },
-      { imageArtifactId: 'owned-control', type: 4, path: 'C:/private.png' },
+    const spec = {
+      type: 'image-generate',
+      prompt: 'yellow cup',
+      negativePrompt: '',
+      size: '1024x1024',
+      aspectRatio: '',
+      quality: '',
+      style: '',
+      inputs: [{
+        role: 'control',
+        mediaKind: 'image',
+        ref: { artifactId: 'owned-control' },
+        attributes: { controlType: 'canny', strength: 0.75 },
+      }],
+    };
+    await dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec } });
+    expect(calls).toEqual([['scenarioJobSubmit', { spec }]]);
+    for (const invalid of [
+      { ...spec, inputs: [{ role: 'control', mediaKind: 'image', ref: { artifactId: 'owned-control' }, attributes: { controlType: 'unknown' } }] },
+      { ...spec, inputs: [{ role: 'control', mediaKind: 'image', ref: { artifactId: 'owned-control' }, attributes: { controlType: 'canny', strength: 3 } }] },
+      { ...spec, inputs: [{ role: 'control', mediaKind: 'image', ref: { artifactId: 'owned-control' }, attributes: { controlType: 'canny', path: 'C:/private.png' } }] },
+      { ...spec, controlImage: { imageArtifactId: 'owned-control', type: 4, strength: 0.75 } },
     ]) {
-      await expect(dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec: { ...spec, controlImage }, timeoutMs: 0 } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+      await expect(dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec: invalid } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     }
     expect(calls).toHaveLength(1);
   });
 
-  it('admits one bounded artifact-owned image reference and rejects mixed carriers', async () => {
+  it('admits one bounded artifact-owned image reference via inputs and rejects malformed or retired carriers', async () => {
     const calls: unknown[] = [];
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
     const spec = {
       type: 'image-generate', prompt: 'edit the portrait', negativePrompt: '',
       size: '', aspectRatio: '', quality: '', style: '',
-      referenceImages: [], referenceImageArtifactId: 'artifact-image-source-1',
-      mask: '', responseFormat: '',
+      inputs: [{ role: 'reference', mediaKind: 'image', ref: { artifactId: 'artifact-image-source-1' } }],
     };
 
     await expect(dispatchElectronLocalAppCommand({
-      host: localAppHost(calls), command, payload: { spec, timeoutMs: 0 },
+      host: localAppHost(calls), command, payload: { spec },
     })).resolves.toEqual({ job: null, asset: null });
-    expect(calls).toEqual([['scenarioJobSubmit', { spec, timeoutMs: 0 }]]);
+    expect(calls).toEqual([['scenarioJobSubmit', { spec }]]);
 
     await expect(dispatchElectronLocalAppCommand({
       host: localAppHost(calls), command, payload: {
         spec: { ...spec, referenceImages: ['https://example.com/reference.png'] },
-        timeoutMs: 0,
       },
     })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     await expect(dispatchElectronLocalAppCommand({
       host: localAppHost(calls), command, payload: {
-        spec: { ...spec, referenceImageArtifactId: ' artifact-image-source-1' },
-        timeoutMs: 0,
+        spec: { ...spec, inputs: [{ role: 'reference', mediaKind: 'image', ref: { artifactId: ' artifact-image-source-1' } }] },
       },
     })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     await expect(dispatchElectronLocalAppCommand({
       host: localAppHost(calls), command, payload: {
-        spec: { ...spec, referenceImageArtifactId: 'artifact\u007fimage-source-1' },
-        timeoutMs: 0,
+        spec: { ...spec, inputs: [{ role: 'reference', mediaKind: 'image', ref: { artifactId: 'artifact\u007fimage-source-1' } }] },
       },
     })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     expect(calls).toHaveLength(1);
   });
 
-  it('forwards ordered image references to the native host and rejects invalid or mixed carriers', async () => {
+  it('admits 3 ordered MediaInputItem references + mask + n=16, speech-transcribe localOnly, and rejects retired media keys including renderOptions and audioSource', async () => {
     const calls: unknown[] = [];
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
-    const spec = { type: 'image-generate', prompt: 'compose', negativePrompt: '', size: '', aspectRatio: '', quality: '', style: '',
-      referenceImages: [], referenceImageArtifactId: '', referenceImageArtifactIds: ['foreground', 'background'], mask: '', responseFormat: '' };
-    await dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec, timeoutMs: 0 } });
-    expect(calls).toEqual([['scenarioJobSubmit', { spec, timeoutMs: 0 }]]);
+    const imageSpec = {
+      type: 'image-generate',
+      prompt: 'compose three references with a mask',
+      negativePrompt: '',
+      n: 16,
+      size: '1024x1024',
+      aspectRatio: '1:1',
+      quality: 'high',
+      style: '',
+      inputs: [
+        { role: 'reference', mediaKind: 'image', ref: { artifactId: 'ref-1' } },
+        { role: 'reference', mediaKind: 'image', ref: { artifactId: 'ref-2' } },
+        { role: 'reference', mediaKind: 'image', ref: { httpsUrl: 'https://assets.example.test/ref-3.png' } },
+        { role: 'mask', mediaKind: 'image', ref: { artifactId: 'mask-1' } },
+      ],
+    };
+    await dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec: imageSpec } });
+    expect(calls[0]).toEqual(['scenarioJobSubmit', { spec: imageSpec }]);
+
+    const transcribeLocalOnly = {
+      type: 'speech-transcribe',
+      mimeType: 'audio/wav',
+      language: 'en',
+      prompt: '',
+      responseFormat: '',
+      localOnly: true,
+      inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'meeting-audio-1' } }],
+    };
+    await dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec: transcribeLocalOnly } });
+    expect(calls[1]).toEqual(['scenarioJobSubmit', { spec: transcribeLocalOnly }]);
+
+    const retiredLocalTranscribe = {
+      type: 'local-speech-transcribe',
+      mimeType: 'audio/wav',
+      language: 'en',
+      prompt: '',
+      responseFormat: '',
+      localOnly: true,
+      inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'meeting-audio-1' } }],
+    };
+
     for (const invalid of [
-      { referenceImageArtifactIds: ['foreground'] }, { referenceImageArtifactIds: ['foreground', ''] },
-      { referenceImageArtifactId: 'other' }, { referenceImages: ['https://example.test/image.png'] },
+      { ...imageSpec, n: 17 },
+      { ...imageSpec, renderOptions: { steps: '28' } },
+      { ...imageSpec, referenceImages: ['https://example.test/image.png'] },
+      { ...imageSpec, referenceImageArtifactId: 'other' },
+      { ...imageSpec, referenceImageArtifactIds: ['foreground', 'background'] },
+      { ...imageSpec, mask: 'https://example.test/mask.png' },
+      { ...imageSpec, maskArtifactId: 'mask-1' },
+      { ...imageSpec, markupArtifactId: 'markup-1' },
+      { ...imageSpec, controlImage: { imageArtifactId: 'c1', type: 4 } },
+      { ...imageSpec, responseFormat: 'b64_json' },
+      { ...transcribeLocalOnly, localOnly: 'yes' },
+      { ...transcribeLocalOnly, audioSource: { type: 'bytes', bytes: new Uint8Array([1, 2, 3]) } },
+      retiredLocalTranscribe,
+      { ...retiredLocalTranscribe, localOnly: false },
     ]) {
-      await expect(dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec: { ...spec, ...invalid }, timeoutMs: 0 } }))
+      await expect(dispatchElectronLocalAppCommand({ host: localAppHost(calls), command, payload: { spec: invalid } }))
         .rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     }
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
   });
 
   it('admits only the canonical video seed range', async () => {
     const calls: unknown[] = [];
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
     const spec = {
-      type: 'video-generate', prompt: 'draw a moon', negativePrompt: '', mode: 't2v', content: [],
+      type: 'video-generate', prompt: 'draw a moon', negativePrompt: '', mode: 't2v', inputs: [],
       options: { resolution: '720p', ratio: '16:9', seed: -1 },
     };
 
     await expect(dispatchElectronLocalAppCommand({
-      host: localAppHost(calls), command, payload: { spec, timeoutMs: 0 },
+      host: localAppHost(calls), command, payload: { spec },
     })).resolves.toEqual({ job: null, asset: null });
-    expect(calls).toEqual([['scenarioJobSubmit', { spec, timeoutMs: 0 }]]);
+    expect(calls).toEqual([['scenarioJobSubmit', { spec }]]);
     await expect(dispatchElectronLocalAppCommand({
       host: localAppHost(calls), command,
-      payload: { spec: { ...spec, options: { ...spec.options, seed: 4_294_967_296 } }, timeoutMs: 0 },
+      payload: { spec: { ...spec, options: { ...spec.options, seed: 4_294_967_296 } } },
+    })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+    await expect(dispatchElectronLocalAppCommand({
+      host: localAppHost(calls), command,
+      payload: { spec: { ...spec, content: [] } },
     })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
   });
 
-  it('carries 51 video parts and automatic duration through the Electron trust boundary', async () => {
+  it('carries 51 canonical video MediaInputItem references and automatic duration through the Electron trust boundary', async () => {
     const calls: unknown[] = [];
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
     const spec = {
       type: 'video-generate', prompt: '', negativePrompt: '', mode: 'i2v-reference',
-      content: Array.from({ length: 51 }, (_, i) => ({ type: 'artifact-ref', role: 'reference-image', artifactId: `owned-${i}` })),
-      options: { resolution: '480p', ratio: 'adaptive', durationSec: -1, generateAudio: false, watermark: false },
+      inputs: Array.from({ length: 51 }, (_, i) => ({ role: 'reference', mediaKind: 'image', ref: { artifactId: `owned-${i}` } })),
+      options: { resolution: '480p', ratio: 'adaptive', durationSeconds: -1, generateAudio: false, watermark: false },
     };
     const host = { ...localAppHost(calls), scenarioJobSubmit: async (input: unknown) => { calls.push(input); throw new NimiElectronLocalAppHostError('upstream-failed', false); } };
-    await expect(dispatchElectronLocalAppCommand({ host, command, payload: { spec, timeoutMs: 0 } })).rejects.toMatchObject({ reasonCode: 'upstream-failed' });
-    expect(calls).toEqual([{ spec, timeoutMs: 0 }]);
+    await expect(dispatchElectronLocalAppCommand({ host, command, payload: { spec } })).rejects.toMatchObject({ reasonCode: 'upstream-failed' });
+    expect(calls).toEqual([{ spec }]);
     for (const invalidSpec of [
-      { ...spec, content: [...spec.content, spec.content[0]] },
-      { ...spec, options: { ...spec.options, durationSec: -2 } },
+      { ...spec, inputs: Array.from({ length: 65 }, (_, i) => ({ role: 'reference', mediaKind: 'image', ref: { artifactId: `owned-${i}` } })) },
+      { ...spec, options: { ...spec.options, durationSeconds: -2 } },
+      { ...spec, content: [] },
     ]) {
-      await expect(dispatchElectronLocalAppCommand({ host, command, payload: { spec: invalidSpec, timeoutMs: 0 } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
+      await expect(dispatchElectronLocalAppCommand({ host, command, payload: { spec: invalidSpec } })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     }
     expect(calls).toHaveLength(1);
   });
@@ -815,7 +941,7 @@ describe('Electron local-app standard-shell operations', () => {
         type: 'speech-synthesize', text: 'hello', language: '', audioFormat: '', emotion: '',
         voiceRef: { type: 'voice-asset', id: 'voice-asset-1' },
         timingMode: 'none', voiceRenderHints: null,
-      }, timeoutMs: 0 } },
+      } } },
     })).rejects.toMatchObject({
       code: 'invalid-payload',
       reasonCode: 'ai-voice-target-model-mismatch',
@@ -823,12 +949,51 @@ describe('Electron local-app standard-shell operations', () => {
     });
   });
 
-  it('admits only canonical voice-create sources and rejects legacy voice identities', async () => {
+  it('forwards structured execution diagnostic through Electron IPC error envelope', async () => {
+    const ipcMain = new FakeIpcMain();
+    const calls: unknown[] = [];
+    const diagnostic = {
+      layer: 'upstream_or_engine' as const,
+      dialect: 'openai.images',
+      field: 'inputs[2]',
+      upstreamStatus: 422,
+      upstreamCode: 'invalid_image_input',
+      upstreamMessage: 'Unsupported reference format',
+      retryable: false,
+    };
+    registerNimiElectronRuntimeBridge({
+      appId: 'nimi.thirdparty.fixture',
+      runtimeEndpoint: 'local-app-protected-carrier-only',
+      allowedOrigins: ['http://localhost:1430'],
+      ipcMain,
+      createGrpcClient: () => { throw new Error('ordinary gRPC must not be constructed'); },
+      standardShellHost: {
+        capabilitySetRef: NIMI_LOCAL_APP_STANDARD_SHELL_CAPABILITY_SET_ID,
+        localAppHost: {
+          ...localAppHost(calls),
+          scenarioJobSubmit: async () => {
+            throw new NimiElectronLocalAppHostError('ai-media-spec-invalid', false, {}, diagnostic);
+          },
+        },
+      },
+    });
+
+    await expect(invokeBridge(ipcMain, createInvokeEvent().event, {
+      command: NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'],
+      payload: { payload: { spec: { type: 'image-generate', prompt: 'draw a tree' } } },
+    })).rejects.toMatchObject({
+      reasonCode: 'ai-media-spec-invalid',
+      diagnostic,
+      details: { retryable: false, diagnostic },
+    });
+  });
+
+  it('admits only canonical voice-create sources via inputs[] and rejects legacy referenceAudio and voice identities', async () => {
     const calls: unknown[] = [];
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
     const referenceAudio = {
       type: 'voice-create', creationSource: 'reference-audio',
-      referenceAudio: { type: 'bytes', bytes: new Uint8Array([1, 2]) }, referenceAudioMime: 'audio/wav',
+      inputs: [{ role: 'reference', mediaKind: 'audio', ref: { artifactId: 'owned-ref-audio' } }],
       languageHints: ['en'], preferredName: 'Reference Voice', text: '',
     };
     const textDescription = {
@@ -839,66 +1004,57 @@ describe('Electron local-app standard-shell operations', () => {
 
     for (const spec of [referenceAudio, textDescription]) {
       await expect(dispatchElectronLocalAppCommand({
-        host: localAppHost(calls), command, payload: { spec, timeoutMs: 0 },
+        host: localAppHost(calls), command, payload: { spec },
       })).resolves.toEqual({ job: null, asset: null });
     }
     expect(calls).toEqual([
-      ['scenarioJobSubmit', { spec: referenceAudio, timeoutMs: 0 }],
-      ['scenarioJobSubmit', { spec: textDescription, timeoutMs: 0 }],
+      ['scenarioJobSubmit', { spec: referenceAudio }],
+      ['scenarioJobSubmit', { spec: textDescription }],
     ]);
 
     for (const spec of [
       { ...referenceAudio, type: 'voice-clone' },
       { ...textDescription, type: 'voice-design' },
       { ...referenceAudio, creationSource: 'text-description' },
+      { type: 'voice-create', creationSource: 'reference-audio', referenceAudio: { type: 'bytes', bytes: new Uint8Array([1, 2]) }, referenceAudioMime: 'audio/wav', languageHints: ['en'], preferredName: 'Legacy', text: '' },
     ]) {
       await expect(dispatchElectronLocalAppCommand({
-        host: localAppHost(calls), command, payload: { spec, timeoutMs: 0 },
+        host: localAppHost(calls), command, payload: { spec },
       })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     }
     expect(calls).toHaveLength(2);
   });
 
-  it('admits the exact typed inline transcription audio cap as one byte view and rejects other shapes', async () => {
+  it('admits canonical inputs[] speech-transcribe and forwards normalized validatedRecord while rejecting retired audioSource', async () => {
     const calls: unknown[] = [];
-    const maximum = 32 * 1024 * 1024;
-    // A view with an offset into a larger buffer: the admitted range is exactly
-    // its own bytes and it reaches the host without a number[] expansion.
-    const backing = new Uint8Array(maximum + 2);
-    const bytes = backing.subarray(1, maximum + 1);
-    bytes[0] = 7;
-    bytes[maximum - 1] = 9;
     const command = NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'];
     const spec = {
       type: 'speech-transcribe',
       mimeType: 'audio/wav',
-      language: '',
-      prompt: '',
-      audioSource: { type: 'bytes', bytes },
-      responseFormat: '',
+      inputs: [{ role: 'source', ref: { artifactId: 'owned-recording-1' } }],
     };
-    const started = Date.now();
     await expect(dispatchElectronLocalAppCommand({
       host: localAppHost(calls),
       command,
-      payload: { spec, timeoutMs: 0 },
+      payload: { spec },
     })).resolves.toEqual({ job: null, asset: null });
-    expect(Date.now() - started).toBeLessThan(5_000);
-    expect(calls).toHaveLength(1);
-    const forwarded = (calls[0] as [string, { spec: typeof spec }])[1].spec.audioSource.bytes;
-    expect(forwarded).toBe(bytes);
-    expect(forwarded.byteLength).toBe(maximum);
+    expect(calls).toEqual([['scenarioJobSubmit', {
+      spec: {
+        type: 'speech-transcribe',
+        mimeType: 'audio/wav',
+        language: '',
+        prompt: '',
+        responseFormat: '',
+        inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'owned-recording-1' } }],
+      },
+    }]]);
 
     for (const invalid of [
-      backing.subarray(0, maximum + 1),
-      Array.from(bytes.subarray(0, 4)),
-      new Float64Array(4),
-      new DataView(new ArrayBuffer(4)),
-      new Uint8ClampedArray(4),
-      new Uint8Array(0),
+      { type: 'speech-transcribe', mimeType: 'audio/wav', language: '', prompt: '', responseFormat: '', audioSource: { type: 'bytes', bytes: new Uint8Array([1, 2, 3]) } },
+      { type: 'speech-transcribe', mimeType: 'audio/wav', language: '', prompt: '', responseFormat: '', inputs: [] },
     ]) {
       await expect(dispatchElectronLocalAppCommand({
-        host: localAppHost(calls), command, payload: { spec: { ...spec, audioSource: { type: 'bytes', bytes: invalid } }, timeoutMs: 0 },
+        host: localAppHost(calls), command, payload: { spec: invalid },
       })).rejects.toMatchObject({
         reasonCode: 'invalid-payload',
       });
@@ -1323,7 +1479,12 @@ describe('Electron local-app standard-shell operations', () => {
           oneofKind: 'cloud',
           cloud: {
             connectorRef: 'conn-1',
-            implementation: { implementationId: 'impl-1', driverId: 'driver-1', driverDialect: 'openai' },
+            target: {
+              provider: 'openai',
+              modelId: 'text-embedding-3-large',
+              wireDialect: 'openai.embeddings',
+              targetSource: 'catalog',
+            },
           },
         },
       },
@@ -1341,6 +1502,7 @@ describe('Electron local-app standard-shell operations', () => {
     const callsAfterValid = calls.length;
 
     const invalidCapabilityLists = [
+      [{ capabilityContract: 'text.embed', requiredFeatures: [], route: { oneofKind: 'cloud', cloud: { connectorRef: 'conn-1', implementation: { implementationId: 'impl-1', driverId: 'driver-1', driverDialect: 'openai' } } } }],
       [{ capabilityContract: 'image.generate', requiredFeatures: [], route: { oneofKind: 'external', external: { executorRef: 'exec-1', targetRef: 'target-1', targetRevision: '1' } } }],
       [{ capabilityContract: 'image.generate', requiredFeatures: [], route: { oneofKind: 'external', external: { executorRef: 'exec-1', targetRef: 'target-1', baseUrl: 'http://127.0.0.1:8188' } } }],
       [{ capabilityContract: 'image.generate', requiredFeatures: [], route: { oneofKind: 'external', external: { executorRef: 'exec-1', targetRef: 'target-1', apiPromptJson: '{}' } } }],
@@ -1644,7 +1806,7 @@ describe('Electron synchronous Scenario call control', () => {
       await expect(dispatchElectronLocalAppCommand({ host, command, payload })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     }
     await expect(dispatchElectronLocalAppCommand({
-      host, command: NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'], payload: { spec: decideSpec, timeoutMs: 0 },
+      host, command: NIMI_STANDARD_SHELL_COMMANDS['local-app.scenarioJobSubmit'], payload: { spec: decideSpec },
     })).rejects.toMatchObject({ reasonCode: 'invalid-payload' });
     expect(seen).toEqual([]);
   });

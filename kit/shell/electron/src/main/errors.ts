@@ -1,4 +1,4 @@
-import { ReasonCode } from '@nimiplatform/kit/core/sdk-contract';
+import { ReasonCode, readNimiExecutionDiagnostic } from '@nimiplatform/kit/core/sdk-contract';
 import { NIMI_STANDARD_SHELL_ERROR_CODES } from '@nimiplatform/kit/shell/capabilities';
 import { NimiElectronShellHostError } from './types.js';
 
@@ -352,6 +352,9 @@ export function createElectronExternalDaemonRequiredError(command: string): Nimi
 export function toElectronRuntimeBridgeError(error: unknown): Record<string, unknown> {
   if (error && typeof error === 'object') {
     const record = error as Record<string, unknown>;
+    const diagnostic = readNimiExecutionDiagnostic(record.diagnostic)
+      ?? readNimiExecutionDiagnostic(asOptionalRecord(record.details)?.diagnostic)
+      ?? readNimiExecutionDiagnostic(asOptionalRecord(record.envelope)?.diagnostic);
     return {
       message: normalizeErrorText(record.message) || 'Runtime stream failed',
       code: standardErrorCodeOrHostInternal(record.code),
@@ -360,6 +363,7 @@ export function toElectronRuntimeBridgeError(error: unknown): Record<string, unk
       source: normalizeErrorText(record.source) || 'electron',
       traceId: normalizeErrorText(record.traceId) || undefined,
       retryable: typeof record.retryable === 'boolean' ? record.retryable : undefined,
+      ...(diagnostic ? { diagnostic } : {}),
     };
   }
   return {
@@ -413,6 +417,8 @@ export function toSerializedElectronShellError(
         originalActionHint: streamError.actionHint,
       }
     : originalDetails;
+  const diagnostic = readNimiExecutionDiagnostic(streamError.diagnostic)
+    ?? readNimiExecutionDiagnostic(originalDetails?.diagnostic);
   return {
     name: error instanceof Error ? error.name : 'NimiElectronShellHostError',
     message,
@@ -423,12 +429,14 @@ export function toSerializedElectronShellError(
     traceId: streamError.traceId,
     retryable,
     details,
+    ...(diagnostic ? { diagnostic } : {}),
     envelope: {
       code: streamError.code,
       reasonCode,
       actionHint,
       source: streamError.source,
       details,
+      ...(diagnostic ? { diagnostic } : {}),
     },
   };
 }

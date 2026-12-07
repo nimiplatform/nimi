@@ -4,7 +4,17 @@ import type { NimiAIConfigSnapshot, NimiAIConfigRecordEdit, NimiAIConfigOptionsQ
 import { Button, Checkbox, SelectField, TextField } from '@nimiplatform/kit/ui';
 import { ModelConfigAIConfigSurface, type ModelConfigAIConfigSurfaceProps } from './model-config-ai-config-surface.js';
 
-type Props = Pick<ModelConfigAIConfigSurfaceProps, 'capabilityContracts' | 'allowedRoutes' | 'language' | 'onOpenOwnerConfiguration' | 'copy'> & {
+type Props = Pick<
+  ModelConfigAIConfigSurfaceProps,
+  | 'capabilityContracts'
+  | 'allowedRoutes'
+  | 'language'
+  | 'onOpenOwnerConfiguration'
+  | 'onRefreshLiveCloudModels'
+  | 'supportsLiveCloudDiscovery'
+  | 'cloudWireDialectOptions'
+  | 'copy'
+> & {
   readonly scope: NimiAppScope;
   readonly appId: string;
   readonly contentLayer?: 'popover' | 'dialog';

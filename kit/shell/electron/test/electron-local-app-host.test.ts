@@ -11,6 +11,26 @@ import {
 import * as protectedLocalBindingLoader from '../src/main/protected-local-binding-loader.js';
 
 describe('Electron protected local-app host', () => {
+  it('retains the artifact MIME rejection for a valid ordered image job', async () => {
+    const submit = vi.fn(async () => ({ status: 'error' as const, reasonCode: 'artifact-mime-mismatch', retryable: false }));
+    const host = createNimiElectronLocalAppHostForBinding({ ...binding([]), localAppScenarioJobSubmit: submit });
+    const spec = {
+      type: 'image-generate',
+      prompt: '根据人像和姿势生成角色。',
+      inputs: [
+        { role: 'reference', mediaKind: 'image', ref: { artifactId: 'artifact_portrait' } },
+        { role: 'reference', mediaKind: 'image', ref: { artifactId: 'artifact_pose' } },
+      ],
+    };
+    const payload = { spec, clientSubmissionId: 'gallery_character-composition_action' };
+    await expect(dispatchElectronLocalAppCommand({ host, command: 'nimi.shell.localApp.scenarioJobSubmit', payload })).rejects.toMatchObject({
+      code: 'invalid-payload', reasonCode: 'artifact-mime-mismatch', actionHint: 'use_artifact_media_type_supported_by_operation',
+    });
+    expect(submit).toHaveBeenCalledWith({
+      spec: { negativePrompt: '', size: '', aspectRatio: '', quality: '', style: '', ...spec },
+      clientSubmissionId: 'gallery_character-composition_action',
+    });
+  });
   it('retires an idle account view before another request and cancels the wait when the Host closes', async () => {
     const calls: Array<{ method: string; input?: unknown }> = [];
     const waiters: Array<{ end(): void; close: ReturnType<typeof vi.fn> }> = [];
@@ -103,8 +123,8 @@ describe('Electron protected local-app host', () => {
   );
   it('admits only closed typed alignment product tokens through native Job Get', async () => {
     let alignment: unknown = {unit:'word',tokens:[{token:'Hello',startMs:0,endMs:480},{token:' ',startMs:480,endMs:500}]};
-    const job=()=>({jobId:'aligned-job',scenarioType:'speech-synthesize',status:'completed',progressPercent:100,progressCurrentStep:1,progressTotalSteps:1,reasonCode:'action-executed',reasonDetail:'',traceId:'trace',createdAt:null,updatedAt:null,transcriptionText:'',artifacts:[{artifactId:'aligned-audio',mimeType:'audio/wav',bytes:'',sizeBytes:58,sha256:'digest',durationMs:1200,width:0,height:0,sampleRateHz:24000,channels:1,speechAlignment:alignment}]});
-    const host=createNimiElectronLocalAppHostForBinding({...binding([]),localAppScenarioJobGet:async()=>({status:'ok' as const,value:{job:job(),asset:null,voiceReference:null}})});
+    const job=()=>({jobId:'aligned-job',scenarioType:'speech-synthesize',status:'completed',progressPercent:100,progressCurrentStep:1,progressTotalSteps:1,reasonCode:'action-executed',reasonDetail:'',traceId:'trace',createdAt:null,updatedAt:null,artifacts:[{artifactId:'aligned-audio',mimeType:'audio/wav',bytes:'',sizeBytes:58,sha256:'digest',durationMs:1200,width:0,height:0,sampleRateHz:24000,channels:1,speechAlignment:alignment}]});
+    const host=createNimiElectronLocalAppHostForBinding({...binding([]),localAppScenarioJobGet:async()=>({status:'ok' as const,value:{job:job()}})});
     await expect(host.scenarioJobGet({jobId:'aligned-job'})).resolves.toMatchObject({job:{artifacts:[{speechAlignment:alignment}]}});
     for (const invalid of [null,{unit:'word',tokens:[]},{unit:'word',tokens:[{token:'word',startMs:-1,endMs:500}]},{unit:'word',tokens:[{token:'word',startMs:0,endMs:500,accessToken:'forbidden'}]}]) {
       alignment=invalid;
@@ -208,13 +228,13 @@ describe('Electron protected local-app host', () => {
       recoveryExpiresAt: { seconds: '1790086467', nanos: 0 } });
     const event = { eventType: 'completed', sequence: '3', traceId: 'trace-convert', timestamp: null, job };
     const candidate = { ...binding([]),
-      localAppScenarioJobGet: async () => ({ status: 'ok' as const, value: { job: nativeJob(job), asset: null, voiceReference: null } }),
+      localAppScenarioJobGet: async () => ({ status: 'ok' as const, value: { job: nativeJob(job) } }),
       localAppScenarioJobStreamNext: async () => ({ status: 'ok' as const, value: { completed: false, event: { ...event, job: nativeJob(job) } } }),
     };
     const host = createNimiElectronLocalAppHostForBinding(candidate);
     await expect(host.scenarioJobGet({ jobId: job.jobId })).resolves.toEqual({ job, asset: null, voiceReference: null });
     await expect(host.scenarioJobStreamNext({ streamId: 'convert-stream' })).resolves.toEqual({ completed: false, event });
-    candidate.localAppScenarioJobGet = async () => ({ status: 'ok', value: { job: nativeJob({ ...job, voiceConversion: { ...voiceConversion, durationDeltaMs: 0 } }), asset: null, voiceReference: null } });
+    candidate.localAppScenarioJobGet = async () => ({ status: 'ok', value: { job: nativeJob({ ...job, voiceConversion: { ...voiceConversion, durationDeltaMs: 0 } }) } });
     await expect(host.scenarioJobGet({ jobId: job.jobId })).rejects.toBeDefined();
   });
   it('preserves music transcription source facts and both output files on Get and events', async () => {
@@ -228,13 +248,13 @@ describe('Electron protected local-app host', () => {
       recoveryExpiresAt: { seconds: '1790086467', nanos: 0 } });
     const event = { eventType: 'completed', sequence: '3', traceId: 'trace-music', timestamp: null, job };
     const candidate = { ...binding([]),
-      localAppScenarioJobGet: async () => ({ status: 'ok' as const, value: { job: nativeJob(job), asset: null, voiceReference: null } }),
+      localAppScenarioJobGet: async () => ({ status: 'ok' as const, value: { job: nativeJob(job) } }),
       localAppScenarioJobStreamNext: async () => ({ status: 'ok' as const, value: { completed: false, event: { ...event, job: nativeJob(job) } } }),
     };
     const host = createNimiElectronLocalAppHostForBinding(candidate);
     await expect(host.scenarioJobGet({ jobId: job.jobId })).resolves.toEqual({ job, asset: null, voiceReference: null });
     await expect(host.scenarioJobStreamNext({ streamId: 'music-stream' })).resolves.toEqual({ completed: false, event });
-    candidate.localAppScenarioJobGet = async () => ({ status: 'ok', value: { job: nativeJob({ ...job, artifacts: artifacts.slice(0, 1) }), asset: null, voiceReference: null } });
+    candidate.localAppScenarioJobGet = async () => ({ status: 'ok', value: { job: nativeJob({ ...job, artifacts: artifacts.slice(0, 1) }) } });
     await expect(host.scenarioJobGet({ jobId: job.jobId })).rejects.toBeDefined();
   });
   it('preserves complete real-format music results through Get and terminal events', async () => {
@@ -247,14 +267,14 @@ describe('Electron protected local-app host', () => {
       recoveryExpiresAt: { seconds: '1790086467', nanos: 838649200 } });
     const event = { eventType: 'completed', sequence: '3', traceId: 'trace-music', timestamp: null, job };
     const candidate = { ...binding([]),
-      localAppScenarioJobGet: async () => ({ status: 'ok' as const, value: { job: nativeJob(job), asset: null, voiceReference: null } }),
+      localAppScenarioJobGet: async () => ({ status: 'ok' as const, value: { job: nativeJob(job) } }),
       localAppScenarioJobStreamNext: async () => ({ status: 'ok' as const, value: { completed: false, event: { ...event, job: nativeJob(job) } } }),
     };
     const host = createNimiElectronLocalAppHostForBinding(candidate);
     await expect(host.scenarioJobGet({ jobId: job.jobId })).resolves.toEqual({ job, asset: null, voiceReference: null });
     await expect(host.scenarioJobStreamNext({ streamId: 'music-stream' })).resolves.toEqual({ completed: false, event });
     const malformed = { ...job, musicGeneration: undefined };
-    candidate.localAppScenarioJobGet = async () => ({ status: 'ok', value: { job: nativeJob(malformed), asset: null, voiceReference: null } });
+    candidate.localAppScenarioJobGet = async () => ({ status: 'ok', value: { job: nativeJob(malformed) } });
     await expect(host.scenarioJobGet({ jobId: job.jobId })).rejects.toBeDefined();
   });
   it('projects submitted and completed image analysis Jobs across the native host boundary', async () => {
@@ -266,13 +286,13 @@ describe('Electron protected local-app host', () => {
     const event = () => ({ eventType: 'completed', sequence: '4', traceId: 'trace-1', timestamp: null, job });
     const host = createNimiElectronLocalAppHostForBinding({ ...binding([]),
       localAppScenarioJobSubmit: async () => ({ status: 'ok', value: { job: nativeJob(job) } }),
-      localAppScenarioJobGet: async () => ({ status: 'ok', value: { job: nativeJob(job), asset: null, voiceReference: null } }),
+      localAppScenarioJobGet: async () => ({ status: 'ok', value: { job: nativeJob(job) } }),
       localAppScenarioJobStreamNext: async () => ({ status: 'ok', value: { completed: false, event: { ...event(), job: nativeJob(job) } } }),
     });
     const get = () => host.scenarioJobGet({ jobId: 'job-1' });
     for (const type of ['vision-hand-landmarks', 'image-normal-map']) {
       job = scenarioJobProjection({ scenarioType: type, status: 'submitted', submissionOutcome: 'not-dispatched' });
-      await expect(host.scenarioJobSubmit({ spec: { type, imageArtifactId: 'input' }, timeoutMs: 0 })).resolves.toEqual({ job });
+      await expect(host.scenarioJobSubmit({ spec: { type, imageArtifactId: 'input' } })).resolves.toEqual({ job });
       job = scenarioJobProjection({ scenarioType: type, status: 'completed', submissionOutcome: 'accepted',
         ...(type === 'vision-hand-landmarks' ? { handLandmarks } : { artifacts: [png] }) });
       await expect(get()).resolves.toEqual({ job, asset: null, voiceReference: null });
@@ -301,11 +321,11 @@ describe('Electron protected local-app host', () => {
     const event = () => ({ eventType: 'completed', sequence: '3', traceId: 'trace', timestamp: null, job });
     const host = createNimiElectronLocalAppHostForBinding({ ...binding([]),
       localAppScenarioJobSubmit: async () => ({ status: 'ok', value: { job: nativeJob(job) } }),
-      localAppScenarioJobGet: async () => ({ status: 'ok', value: { job: nativeJob(job), asset: null, voiceReference: null } }),
+      localAppScenarioJobGet: async () => ({ status: 'ok', value: { job: nativeJob(job) } }),
       localAppScenarioJobStreamNext: async () => ({ status: 'ok', value: { completed: false, event: { ...event(), job: nativeJob(job) } } }),
     });
-    const spec = { type: 'audio-speaker-embed', mimeType: 'audio/wav', audioSource: { type: 'uri', uri: 'https://assets.example.test/speaker.wav' } };
-    await expect(host.scenarioJobSubmit({ spec, timeoutMs: 0 })).resolves.toEqual({ job });
+    const spec = { type: 'audio-speaker-embed', mimeType: 'audio/wav', inputs: [{ role: 'source', mediaKind: 'audio', ref: { httpsUrl: 'https://assets.example.test/speaker.wav' } }] };
+    await expect(host.scenarioJobSubmit({ spec })).resolves.toEqual({ job });
     await expect(host.scenarioJobGet({ jobId: 'job-1' })).resolves.toEqual({ job, asset: null, voiceReference: null });
     await expect(host.scenarioJobStreamNext({ streamId: 'speaker-stream' })).resolves.toEqual({ completed: false, event: event() });
     for (const status of ['submitted', 'queued', 'running', 'failed', 'canceled', 'timeout']) {
@@ -325,16 +345,16 @@ describe('Electron protected local-app host', () => {
 
   it('preserves typed transcription through the native Host boundary', async () => {
     const transcription = { status: 'transcribed', text: 'hello', language: 'en', words: [{ text: 'hello', startSeconds: 0.2, endSeconds: 0.8 }] };
-    const host = createNimiElectronLocalAppHostForBinding({ ...binding([]), localAppScenarioJobGet: async () => ({ status: 'ok', value: { job: scenarioJobProjection({ scenarioType: 'speech-transcribe', status: 'completed', transcriptionText: 'hello', transcription }), asset: null, voiceReference: null } }) });
+    const host = createNimiElectronLocalAppHostForBinding({ ...binding([]), localAppScenarioJobGet: async () => ({ status: 'ok', value: { job: scenarioJobProjection({ scenarioType: 'speech-transcribe', status: 'completed', transcription }) } }) });
     const result = await host.scenarioJobGet({ jobId: 'job-1' });
     expect((result.job as Record<string, unknown>).transcription).toEqual(transcription);
   });
 
   it('preserves real source-local diarization through Host Get/events and rejects leaked padding', async () => {
     let transcription={status:'transcribed',text:'Declared fixture.',language:'',words:[],diarization:{status:'diarized',durationSeconds:8,intervals:[{speakerId:'speaker_1',startSeconds:0.6,endSeconds:6.8},{speakerId:'speaker_2',startSeconds:6.5,endSeconds:8}]}};
-    const job=()=>scenarioJobProjection({scenarioType:'speech-transcribe',status:'completed',transcriptionText:'Declared fixture.',transcription});
+    const job=()=>scenarioJobProjection({scenarioType:'speech-transcribe',status:'completed',transcription});
     const host=createNimiElectronLocalAppHostForBinding({...binding([]),
-      localAppScenarioJobGet:async()=>({status:'ok',value:{job:nativeJob(job()),asset:null,voiceReference:null}}),
+      localAppScenarioJobGet:async()=>({status:'ok',value:{job:nativeJob(job())}}),
       localAppScenarioJobStreamNext:async()=>({status:'ok',value:{completed:false,event:{eventType:'completed',sequence:'1',traceId:'trace',timestamp:null,job:nativeJob(job())}}}),
     });
     expect((await host.scenarioJobGet({jobId:'job-1'})).job).toEqual(job());
@@ -1261,20 +1281,19 @@ describe('Electron protected local-app host', () => {
     expect(read.bytes.buffer.byteLength).toBe(maximum);
   }, 20_000);
 
-  it('sends inline Job audio to the JSON-only native boundary as exact-range base64', async () => {
+  it('forwards canonical inputs[] transcription spec directly to the native boundary', async () => {
     const calls: Array<{ method: string; input?: unknown }> = [];
     const host = createNimiElectronLocalAppHostForBinding(binding(calls));
-    const backing = new Uint8Array([9, 0, 1, 254, 255, 9]);
-    const spec = { type: 'speech-transcribe', mimeType: 'audio/wav', language: '', prompt: '', responseFormat: '',
-      audioSource: { type: 'bytes', bytes: backing.subarray(1, 5) } };
-    await host.scenarioJobSubmit({ spec, timeoutMs: 0 });
-    expect(calls.find(({ method }) => method === 'localAppScenarioJobSubmit')?.input).toEqual({
-      spec: { ...spec, audioSource: { type: 'bytes', bytes: 'AAH+/w==' } }, timeoutMs: 0,
-    });
-    for (const bytes of [[0, 1], new Float64Array(2), new DataView(new ArrayBuffer(2))]) {
-      await expect(host.scenarioJobSubmit({ spec: { ...spec, audioSource: { type: 'bytes', bytes } } as never, timeoutMs: 0 }))
-        .rejects.toMatchObject({ reasonCode: 'invalid-payload' });
-    }
+    const spec = {
+      type: 'speech-transcribe',
+      mimeType: 'audio/wav',
+      language: '',
+      prompt: '',
+      responseFormat: '',
+      inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'owned-audio-1' } }],
+    };
+    await host.scenarioJobSubmit({ spec });
+    expect(calls.find(({ method }) => method === 'localAppScenarioJobSubmit')?.input).toEqual({ spec });
   });
 
   it('strictly validates scenario Job and artifact projections', async () => {
@@ -1325,8 +1344,10 @@ describe('Electron protected local-app host', () => {
         status: 'ok' as const,
         value: {
           job: scenarioJobProjection({ scenarioType: 'voice-create', status: 'completed' }),
-          asset,
-          voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId },
+          voiceCreate: {
+            asset,
+            voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId },
+          },
         },
       }),
       localAppVoiceAssetsList: async () => ({
@@ -1359,6 +1380,80 @@ describe('Electron protected local-app host', () => {
       }),
     };
     await expect(createNimiElectronLocalAppHostForBinding(legacy).scenarioJobSubmit({ spec: {} }))
+      .rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted', retryable: false });
+
+    // Preserve observationIssue independent of voiceCreate and reject retired top-level asset/voiceReference.
+    const observationIssue = { reasonCode: 'ai-provider-unavailable', observedAt: { seconds: '1791705600', nanos: 0 } };
+    const withObservation = createNimiElectronLocalAppHostForBinding({
+      ...binding([]),
+      localAppScenarioJobGet: async () => ({
+        status: 'ok' as const,
+        value: {
+          job: scenarioJobProjection({ scenarioType: 'voice-create', status: 'completed' }),
+          voiceCreate: {
+            asset,
+            voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId },
+          },
+          observationIssue,
+        },
+      }),
+    });
+    await expect(withObservation.scenarioJobGet({ jobId: 'job-1' })).resolves.toEqual({
+      job: scenarioJobProjection({ scenarioType: 'voice-create', status: 'completed' }),
+      asset,
+      voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId },
+      observationIssue,
+    });
+
+    const retiredFlatVoice = createNimiElectronLocalAppHostForBinding({
+      ...binding([]),
+      localAppScenarioJobGet: async () => ({
+        status: 'ok' as const,
+        value: {
+          job: scenarioJobProjection({ scenarioType: 'voice-create', status: 'completed' }),
+          asset,
+          voiceReference: { kind: 'voice_asset_id', voiceAssetId: asset.voiceAssetId },
+        },
+      }),
+    });
+    await expect(retiredFlatVoice.scenarioJobGet({ jobId: 'job-1' }))
+      .rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted', retryable: false });
+
+    // Forward structured execution diagnostic from native errors and fail closed on malformed diagnostic.
+    const diagnostic = {
+      layer: 'dialect_surface' as const,
+      dialect: 'openai.images',
+      field: 'renderOptions.sampler',
+      upstreamStatus: 400,
+      upstreamCode: 'unsupported_parameter',
+      upstreamMessage: 'sampler is unsupported on this dialect',
+      retryable: false,
+    };
+    const withDiagnostic = createNimiElectronLocalAppHostForBinding({
+      ...binding([]),
+      localAppScenarioJobSubmit: async () => ({
+        status: 'error' as const,
+        reasonCode: 'ai-media-option-unsupported',
+        retryable: false,
+        diagnostic,
+      }),
+    });
+    await expect(withDiagnostic.scenarioJobSubmit({ spec: {} })).rejects.toMatchObject({
+      reasonCode: 'ai-media-option-unsupported',
+      retryable: false,
+      diagnostic,
+    });
+
+    const badDiagnostic = createNimiElectronLocalAppHostForBinding({
+      ...binding([]),
+      localAppScenarioJobSubmit: async () => ({
+        status: 'error' as const,
+        reasonCode: 'ai-media-option-unsupported',
+        retryable: false,
+        diagnostic: { layer: 'not-a-layer', dialect: '', field: '', upstreamCode: '', upstreamMessage: '', retryable: false },
+      }),
+    });
+    await expect(badDiagnostic.scenarioJobSubmit({ spec: {} }))
       .rejects.toMatchObject({ reasonCode: 'runtime-service-untrusted', retryable: false });
   });
 
@@ -1605,7 +1700,6 @@ function scenarioJobProjection(overrides: Record<string, unknown> = {}) {
     progressPercent: 20, progressCurrentStep: 1, progressTotalSteps: 5,
     reasonCode: 'unspecified', reasonDetail: '', artifacts: [], traceId: 'trace-1',
     createdAt: null, updatedAt: null,
-    transcriptionText: '',
     ...overrides,
   };
 }
@@ -1654,7 +1748,7 @@ function binding(calls: Array<{ method: string; input?: unknown }>) {
     localAppScenarioExecuteCancel: record('localAppScenarioExecuteCancel', { canceled: true }),
     localAppScenarioExecuteRelease: record('localAppScenarioExecuteRelease', { released: true }),
     localAppScenarioJobSubmit: record('localAppScenarioJobSubmit', { job: scenarioJobProjection() }),
-    localAppScenarioJobGet: record('localAppScenarioJobGet', { job: scenarioJobProjection(), asset: null, voiceReference: null }),
+    localAppScenarioJobGet: record('localAppScenarioJobGet', { job: scenarioJobProjection() }),
     localAppScenarioJobSubscribe: record('localAppScenarioJobSubscribe', { streamId: 'scenario-job-1' }),
     localAppScenarioJobStreamNext: record('localAppScenarioJobStreamNext', { completed: true }),
     localAppScenarioJobStreamClose: record('localAppScenarioJobStreamClose', { closed: true }),
@@ -1688,7 +1782,7 @@ function binding(calls: Array<{ method: string; input?: unknown }>) {
     localAppRealmRealtimeAck: record('localAppRealmRealtimeAck', {}),
     localAppRealmRealtimeSubscriptionClose: record('localAppRealmRealtimeSubscriptionClose', {}),
     localAppRealmRealtimeChannelClose: record('localAppRealmRealtimeChannelClose', {}),
-    localAppAgentIntroductionGet: record('localAppAgentIntroductionGet', {worldName:null,era:null,role:null,greeting:null,referenceImageUrl:null,voiceSampleUrl:null,voicePreviewUrl:null,voiceSampleContentHash:null,voiceSampleMimeType:null,voiceSampleDurationSec:null,questionTopics:[]}),
+    localAppAgentIntroductionGet: record('localAppAgentIntroductionGet', {worldName:null,era:null,role:null,greeting:null,referenceImageUrl:null,voiceSampleUrl:null,voicePreviewUrl:null,voiceSampleContentHash:null,voiceSampleMimeType:null,voiceSampleDurationSeconds:null,questionTopics:[]}),
     localAppCharacterSourceList: record('localAppCharacterSourceList', { items: [], nextCursor: '' }),
     localAppCharacterSourceConnect: record('localAppCharacterSourceConnect', {}),
     localAppAgentReferenceList: record('localAppAgentReferenceList', [{

@@ -1,4 +1,4 @@
-// Wave 3 chunk 3-A - VrmEmoteState tests.
+// VrmEmoteState tests.
 //
 // Covers: setEmote ramp; fixed-dt blend convergence; unknown emote warn;
 // emote swap decay/ramp; lipsync viseme suppression; transient overlay decay;

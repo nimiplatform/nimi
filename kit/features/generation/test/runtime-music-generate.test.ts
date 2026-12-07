@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   ExecutionMode,
+  MediaInputRole,
+  MediaKind,
   ScenarioJobEventType,
   ScenarioJobStatus,
   ScenarioType,
@@ -13,12 +15,12 @@ const generation = { mixArtifactId: 'artifact-music-1', termination: 3, audioInf
 
 function musicJob(status: ScenarioJobStatus): ScenarioJob {
   return { ...(status === ScenarioJobStatus.COMPLETED ? { musicGeneration: generation } : {}), submissionOutcome: 0, stopOutcome: 0,
-    jobId: 'job-music-1', scenarioType: ScenarioType.MUSIC_GENERATE, executionMode: ExecutionMode.ASYNC_JOB, routeDecision: 1, modelResolved: 'MiniMax-Music3', status, providerJobId: '', reasonCode: 0, reasonDetail: '', retryCount: 0, artifacts: [], traceId: 'trace-music-1', ignoredExtensions: [], progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0, transcriptionText: '' };
+    jobId: 'job-music-1', scenarioType: ScenarioType.MUSIC_GENERATE, executionMode: ExecutionMode.ASYNC_JOB, routeDecision: 1, modelResolved: 'MiniMax-Music3', status, providerJobId: '', reasonCode: 0, reasonDetail: '', retryCount: 0, artifacts: [], traceId: 'trace-music-1', ignoredExtensions: [], progressPercent: 0, progressCurrentStep: 0, progressTotalSteps: 0 };
 }
 
 function protectedMusicClient() {
   const submitScenarioJob = vi.fn<NimiProtectedLocalScenarioJobClient['submitScenarioJob']>(async () => ({ job: musicJob(ScenarioJobStatus.SUBMITTED) }));
-  const getScenarioJob = vi.fn<NimiProtectedLocalScenarioJobClient['getScenarioJob']>(async () => ({ job: musicJob(ScenarioJobStatus.COMPLETED) }));
+  const getScenarioJob = vi.fn<NimiProtectedLocalScenarioJobClient['getScenarioJob']>(async () => ({ job: musicJob(ScenarioJobStatus.COMPLETED), result: { oneofKind: undefined } }));
   const cancelScenarioJob = vi.fn<NimiProtectedLocalScenarioJobClient['cancelScenarioJob']>(async () => ({}));
   const subscribeScenarioJobEvents = vi.fn<NimiProtectedLocalScenarioJobClient['subscribeScenarioJobEvents']>(() => ({ async *[Symbol.asyncIterator]() { yield { eventType: ScenarioJobEventType.SCENARIO_JOB_EVENT_COMPLETED, sequence: '1', traceId: 'trace-music-1', job: musicJob(ScenarioJobStatus.COMPLETED) }; } }));
   const artifact = { artifactId: 'artifact-music-1', mimeType: 'audio/wav', bytes: new Uint8Array(), uri: '', sha256: 'abc', sizeBytes: '7680058', durationMs: '20000', frameCount: '960000', fps: 0, width: 0, height: 0, sampleRateHz: 48000, channels: 2 };
@@ -37,7 +39,13 @@ describe('runRuntimeMusicGenerate', () => {
       videoReference, scenarioId: 'video-music', surfaceId: 'lab' });
     const spec = submitScenarioJob.mock.calls[0]?.[0].spec?.spec;
     expect(spec?.oneofKind).toBe('musicGenerate');
-    if (spec?.oneofKind === 'musicGenerate') expect(spec.musicGenerate.videoReference).toEqual(videoReference);
+    if (spec?.oneofKind === 'musicGenerate') {
+      expect(spec.musicGenerate.inputs).toMatchObject([{
+        role: MediaInputRole.REFERENCE,
+        mediaKind: MediaKind.VIDEO,
+        ref: { source: { oneofKind: 'artifactId', artifactId: 'owned-video' } },
+      }]);
+    }
     expect(videoReference).toEqual({ artifactId: 'owned-video' });
     submitScenarioJob.mockClear();
     const invalid = await runRuntimeMusicGenerate({ runtime: { ai: client }, appId: 'app.test', prompt: 'Quiet soundtrack', lyrics: '',
@@ -60,7 +68,7 @@ describe('runRuntimeMusicGenerate', () => {
     expect(request?.scenarioType).toBe(ScenarioType.MUSIC_GENERATE);
     expect(request?.executionMode).toBe(ExecutionMode.ASYNC_JOB);
     expect(request?.extensions).toEqual([]);
-    expect(request?.spec?.spec).toEqual({ oneofKind: 'musicGenerate', musicGenerate: { prompt: 'bright synth-pop', negativePrompt: '', lyrics: '[Verse]\nCity lights are waking.', style: '', title: '', durationSeconds: 120, instrumental: false, scoreConditioning: 0, returnGeneratedScore: false, seed: undefined, score: undefined, audioReference: undefined } });
+    expect(request?.spec?.spec).toEqual({ oneofKind: 'musicGenerate', musicGenerate: { prompt: 'bright synth-pop', negativePrompt: '', lyrics: '[Verse]\nCity lights are waking.', style: '', title: '', durationSeconds: 120, instrumental: false, scoreConditioning: 0, returnGeneratedScore: false, seed: undefined, inputs: [] } });
   });
 
   it('returns typed input-invalid before contacting Runtime for empty music input', async () => {

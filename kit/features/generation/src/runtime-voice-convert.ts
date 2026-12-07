@@ -1,9 +1,12 @@
 import { rejectJobBusinessTimeout } from './runtime-identity.js';
 import type { NimiRuntimeScenarioJobObservation } from '@nimiplatform/kit/core/sdk-contract';
-import { ExecutionMode, ScenarioType, VoiceConversionLengthRelation,
+import {
+  ExecutionMode, ScenarioType, VoiceConversionLengthRelation,
+  toRuntimeMediaInputItem,
   validateNimiLocalAppVoiceConvertSpec, validateNimiLocalAppVoiceConversion, buildNimiRuntimeScenarioJobIdentity, runNimiRuntimeScenarioJob, observeNimiRuntimeScenarioJob,
   asNimiError, ReasonCode, type NimiLocalAppVoiceConvertSpec, type NimiLocalAppVoiceConversion, type NimiProtectedLocalScenarioJobClient,
-  type NimiRuntimeScenarioJobResult, type ScenarioJob, type NimiError } from '@nimiplatform/kit/core/sdk-contract';
+  type NimiRuntimeScenarioJobResult, type ScenarioJob, type NimiError,
+} from '@nimiplatform/kit/core/sdk-contract';
 import { runtimeScenarioJobNonSuccessReasonFromError, type RuntimeScenarioJobNonSuccessReason } from './runtime-diagnostics.js';
 
 export type RuntimeVoiceConvertInput = Omit<NimiLocalAppVoiceConvertSpec, 'type'> & {
@@ -32,17 +35,37 @@ export async function runRuntimeVoiceConvert(input: RuntimeVoiceConvertInput): P
     const spec = validateNimiLocalAppVoiceConvertSpec({ type: 'audio-voice-convert', sourceVocal: input.sourceVocal, sourceKind: input.sourceKind, targetVoice: input.targetVoice,
       ...(input.semitoneShift !== undefined ? { semitoneShift: input.semitoneShift } : {}) });
     const identity = buildNimiRuntimeScenarioJobIdentity({ appId: input.appId, capabilityId: 'audio.voice.convert', scenarioId: input.scenarioId });
+    const makeAudioInput = (role: 'source' | 'reference', source: { readonly artifactId: string; readonly range?: { readonly startFrame: number; readonly endFrame: number } }) =>
+      toRuntimeMediaInputItem({
+        role,
+        mediaKind: 'audio',
+        ref: { artifactId: source.artifactId },
+        ...(source.range
+          ? {
+              attributes: {
+                audioRange: { startFrame: String(source.range.startFrame), endFrame: String(source.range.endFrame) },
+              },
+            }
+          : {}),
+      });
+    const inputs = [
+      makeAudioInput('source', spec.sourceVocal),
+      ...(spec.targetVoice.kind === 'reference-audio'
+        ? [makeAudioInput('reference', spec.targetVoice)]
+        : []),
+    ];
+    const targetVoice = spec.targetVoice.kind === 'preset'
+      ? { target: { oneofKind: 'presetVoiceId' as const, presetVoiceId: spec.targetVoice.presetVoiceId } }
+      : spec.targetVoice.kind === 'voice-asset'
+        ? { target: { oneofKind: 'voiceAssetId' as const, voiceAssetId: spec.targetVoice.voiceAssetId } }
+        : undefined;
     const result = await runNimiRuntimeScenarioJob({ ai: input.runtime.ai, request: {
       head: { appId: input.appId, subjectUserId: '', timeoutMs: 0 }, scenarioType: ScenarioType.AUDIO_VOICE_CONVERT, executionMode: ExecutionMode.ASYNC_JOB,
       spec: { spec: { oneofKind: 'audioVoiceConvert', audioVoiceConvert: {
-        sourceVocal: { artifactId: spec.sourceVocal.artifactId, range: spec.sourceVocal.range ? { startFrame: String(spec.sourceVocal.range.startFrame), endFrame: String(spec.sourceVocal.range.endFrame) } : undefined },
         sourceKind: sourceKind[spec.sourceKind],
-        targetVoice: spec.targetVoice.kind === 'reference-audio'
-          ? { target: { oneofKind: 'referenceAudio', referenceAudio: { artifactId: spec.targetVoice.artifactId, range: spec.targetVoice.range ? { startFrame: String(spec.targetVoice.range.startFrame), endFrame: String(spec.targetVoice.range.endFrame) } : undefined } } }
-          : spec.targetVoice.kind === 'preset'
-            ? { target: { oneofKind: 'presetVoiceId', presetVoiceId: spec.targetVoice.presetVoiceId } }
-            : { target: { oneofKind: 'voiceAssetId', voiceAssetId: spec.targetVoice.voiceAssetId } },
+        targetVoice,
         semitoneShift: spec.semitoneShift,
+        inputs,
       } } }, requestId: identity.requestId, idempotencyKey: identity.idempotencyKey, labels: { scenarioId: input.scenarioId, surfaceId: input.surfaceId }, extensions: [],
     }, signal: input.signal, observationSignal: input.observationSignal, abortReason: input.abortReason, getIntervalMs: input.getIntervalMs, onObservation: input.onObservation, onJobUpdate: input.onJobUpdate });
     return project(result);

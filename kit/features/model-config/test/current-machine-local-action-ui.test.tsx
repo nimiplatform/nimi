@@ -38,7 +38,6 @@ function selectedResult(capabilityContract: string): Extract<NimiAIConfigOptions
       },
       implementationSupportedFeatures: [],
       configuredFeatures: [],
-      textBehaviors: [],
       state: 'ready',
       reasons: [],
     }],

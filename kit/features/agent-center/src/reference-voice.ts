@@ -76,17 +76,31 @@ export function createAgentReferenceVoiceController(client: Client, handle: Hand
     }
     const create = creation.resource.cloud;
     const speech = synthesis.resource.cloud;
-    const audio = create.target.referenceAudioInput;
-    if (!create.target.supportedFeatures.includes('input.audio') || !audio?.supportsUri || audio.textMode === 'required'
-      || (originalMimeType && audio.mimeTypes.length > 0 && !audio.mimeTypes.includes(originalMimeType))) {
+    const createProfile = create.target.capabilityProfile ?? creation.capabilityProfile;
+    const audioRole = createProfile?.inputRoles.find(
+      (role) => (role.role === 'reference' || role.role === 'source') && role.mediaKind === 'audio',
+    );
+    const supportsUri = audioRole?.carrierMode === 'https_url_only' || audioRole?.carrierMode === 'artifact_or_https_url';
+    const textMode = createProfile?.detail?.oneofKind === 'speech'
+      ? createProfile.detail.speech.referenceTextMode
+      : undefined;
+    if (!create.target.supportedFeatures.includes('input.audio') || !supportsUri || textMode === 'required'
+      || (originalMimeType && audioRole.acceptedMimeTypes.length > 0 && !audioRole.acceptedMimeTypes.includes(originalMimeType))) {
       return { presentation, sampleUrl, previewUrl, originalMimeType, reason: 'reference-input-unsupported' as const };
     }
+    const targetIdentity = (target: typeof create.target.target) => ({
+      provider: target.provider,
+      modelId: target.modelId,
+      ...(target.providerBindingId ? { providerBindingId: target.providerBindingId } : {}),
+    });
+    const createTargetId = targetIdentity(create.target.target);
+    const speechTargetId = targetIdentity(speech.target.target);
     if (create.connector.connectorRef !== speech.connector.connectorRef
-      || canonical(create.target.providerModelTarget) !== canonical(speech.target.providerModelTarget)) {
+      || canonical(createTargetId) !== canonical(speechTargetId)) {
       return { presentation, sampleUrl, previewUrl, originalMimeType, reason: 'configuration-incompatible' as const };
     }
-    return { presentation, sampleUrl, previewUrl, originalMimeType, reason: null,
-      identity: canonical({ source: sourceIdentity, connector: create.connector.connectorRef, target: create.target.providerModelTarget }) };
+    return { presentation, sampleUrl, previewUrl, originalMimeType, audioRole: audioRole.role, reason: null,
+      identity: canonical({ source: sourceIdentity, connector: create.connector.connectorRef, target: createTargetId }) };
   };
   // Only the same factory-owned read may supply observations. start() and its
   // final pre-commit prepare() always reread their owners independently.
@@ -131,9 +145,18 @@ export function createAgentReferenceVoiceController(client: Client, handle: Hand
         }
         assertCurrent(version);
         if (!result) {
-          const submitted = await client.ai.scenarioJobs.submit({ type: 'voice-create', creationSource: 'reference-audio',
-            referenceAudio: { type: 'uri', uri: prepared.sampleUrl }, referenceAudioMime: prepared.originalMimeType ?? '', languageHints: [], preferredName: '', text: '' },
-          { clientSubmissionId: id });
+          const submitted = await client.ai.scenarioJobs.submit({
+            type: 'voice-create',
+            creationSource: 'reference-audio',
+            inputs: [{
+              role: prepared.audioRole,
+              mediaKind: 'audio',
+              ref: { httpsUrl: prepared.sampleUrl },
+            }],
+            languageHints: [],
+            preferredName: '',
+            text: '',
+          }, { clientSubmissionId: id });
           jobId = submitted.job.jobId;
           if (disposed || epoch !== version || canceled) {
             await client.ai.scenarioJobs.cancel(jobId, 'Reference voice action canceled.');

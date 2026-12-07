@@ -45,6 +45,7 @@
   { "reasonCode": "ai-input-invalid", "actionHint": "inspect_reason_code_and_retry_with_corrected_request" },
   { "reasonCode": "ai-input-limit-exceeded", "actionHint": "inspect_reason_code_and_retry_with_corrected_request" },
   { "reasonCode": "ai-media-spec-invalid", "actionHint": "inspect_reason_code_and_retry_with_corrected_request" },
+  { "reasonCode": "artifact-mime-mismatch", "actionHint": "use_artifact_media_type_supported_by_operation" },
   { "reasonCode": "ai-text-output-incomplete", "actionHint": "inspect_reason_code_and_retry_with_corrected_request" },
   { "reasonCode": "ai-content-filter-blocked", "actionHint": "inspect_reason_code_and_retry_with_corrected_request" },
   { "reasonCode": "ai-output-invalid", "actionHint": "inspect_reason_code_and_retry_with_corrected_request" },

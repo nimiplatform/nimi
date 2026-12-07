@@ -88,7 +88,6 @@ function localEffectiveSelection(
         },
 		implementationSupportedFeatures: [],
 		configuredFeatures: [],
-		textBehaviors: [],
         state: 'ready',
         reasons: [],
       },

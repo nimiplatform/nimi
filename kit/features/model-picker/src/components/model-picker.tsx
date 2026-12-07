@@ -197,7 +197,7 @@ function RouteModelPicker<TCandidate>(props: {
                   </span>
                   {description ? <span className="mt-0.5 block truncate text-[length:var(--nimi-type-overline-size)] text-[var(--nimi-text-muted)]">{description}</span> : null}
                 </span>
-                {badges.slice(0, 1).map((badge) => (
+                {badges.slice(0, 2).map((badge) => (
                   <StatusBadge key={`${id}-${badge.label}`} tone={modelPickerBadgeTone(badge.tone)} className="shrink-0 text-[length:var(--nimi-type-overline-size)]">{badge.label}</StatusBadge>
                 ))}
                 {selected ? <span className="shrink-0 text-[var(--nimi-action-primary-bg)]">{CHECK_ICON}</span> : null}

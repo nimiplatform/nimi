@@ -3,6 +3,8 @@ import { createNimiLocalAppAgentWorkRuntimeClient, createNimiLocalAppIntegration
 import { nimiLocalAppTextDecideSpecFromShell, validateNimiLocalAppArtifactUploadShellInput } from '@nimiplatform/kit/core/sdk-contract';
 import { exactNimiLocalAppBytes, isNimiLocalAppByteView } from '@nimiplatform/kit/core/sdk-contract';
 import {
+  readNimiExecutionDiagnostic,
+  toRuntimeCloudModelTarget,
   createNimiAgentRealtimeRuntimeClient,
   createNimiAiRealtimeRuntimeClient,
   createNimiLocalAppAIConsumptionRuntimeClient,
@@ -317,9 +319,9 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     async renewTechnicalSession() {
       return renewFormalSession();
     },
-    aiConfigGet: () => aiConfig.get() as Promise<NimiElectronLocalAppRecord>,
-    aiConfigOverwrite: (record) => aiConfig.overwrite(record as never) as Promise<NimiElectronLocalAppRecord>,
-    aiConfigLocalOptions: (record) => aiConfig.listOptions(record as never) as Promise<NimiElectronLocalAppRecord>,
+    aiConfigGet: () => aiConfig.get() as unknown as Promise<NimiElectronLocalAppRecord>,
+    aiConfigOverwrite: (record) => aiConfig.overwrite(formalAIConfigOverwriteInput(record) as never) as unknown as Promise<NimiElectronLocalAppRecord>,
+    aiConfigLocalOptions: (record) => aiConfig.listOptions(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
     async textGenerateCandidate(record) {
       const response = await runtime.generateLocalAppTextCandidate(record as never);
       return {
@@ -351,18 +353,18 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
       }) as Promise<NimiElectronLocalAppRecord>;
     },
     scenarioJobSubmit: (record) => {
-      if (record.timeoutMs !== undefined && record.timeoutMs !== 0) throw new NimiElectronLocalAppHostError('invalid-payload', false);
+      if (Object.hasOwn(record, 'timeoutMs')) throw new NimiElectronLocalAppHostError('invalid-payload', false);
       return ai.scenarioJobs.submit(record.spec as never, {
         ...(record.clientSubmissionId !== undefined ? { clientSubmissionId: requiredText(record.clientSubmissionId) } : {}),
         ...(record.configRef !== undefined ? { configRef: exactFormalText(record.configRef) } : {}),
-      }) as Promise<NimiElectronLocalAppRecord>;
+      }) as unknown as Promise<NimiElectronLocalAppRecord>;
     },
     scenarioJobGet: (record) => {
       if (record.clientSubmissionId !== undefined) {
         if (record.jobId !== undefined) throw new NimiElectronLocalAppHostError('invalid-payload', false);
-        return ai.scenarioJobs.lookupSubmission(requiredText(record.clientSubmissionId)) as Promise<NimiElectronLocalAppRecord>;
+        return ai.scenarioJobs.lookupSubmission(requiredText(record.clientSubmissionId)) as unknown as Promise<NimiElectronLocalAppRecord>;
       }
-      return ai.scenarioJobs.get(requiredText(record.jobId)) as Promise<NimiElectronLocalAppRecord>;
+      return ai.scenarioJobs.get(requiredText(record.jobId)) as unknown as Promise<NimiElectronLocalAppRecord>;
     },
     scenarioJobSubscribe: async (record) => openPullStream(
       await ai.scenarioJobs.subscribe(requiredText(record.jobId)),
@@ -373,7 +375,7 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     scenarioJobCancel: (record) => ai.scenarioJobs.cancel(
       requiredText(record.jobId),
       typeof record.reason === 'string' ? record.reason : '',
-    ) as Promise<NimiElectronLocalAppRecord>,
+    ) as unknown as Promise<NimiElectronLocalAppRecord>,
     artifactRead: async (record) => {
       const result = await ai.artifacts.read(requiredText(record.artifactId));
       return { ...result, bytes: exactNimiLocalAppBytes(result.bytes) };
@@ -826,9 +828,9 @@ export function createNimiElectronFormalAppLocalHostOwner(input: {
     agentRealtimeClose: (record) => agentRealtime.close(record as never) as Promise<NimiElectronLocalAppRecord>,
     realtimeStreamNext: nextPullStream,
     realtimeStreamClose: closePullStream,
-    sharedAgentAIConfigGet: () => configure.sharedAIConfig.get() as Promise<NimiElectronLocalAppRecord>,
-    sharedAgentAIConfigOverwrite: (record) => configure.sharedAIConfig.overwrite(record as never) as Promise<NimiElectronLocalAppRecord>,
-    sharedAgentAIConfigLocalOptions: (record) => configure.sharedAIConfig.listOptions(record as never) as Promise<NimiElectronLocalAppRecord>,
+    sharedAgentAIConfigGet: () => configure.sharedAIConfig.get() as unknown as Promise<NimiElectronLocalAppRecord>,
+    sharedAgentAIConfigOverwrite: (record) => configure.sharedAIConfig.overwrite(formalAIConfigOverwriteInput(record) as never) as unknown as Promise<NimiElectronLocalAppRecord>,
+    sharedAgentAIConfigLocalOptions: (record) => configure.sharedAIConfig.listOptions(record as never) as unknown as Promise<NimiElectronLocalAppRecord>,
     agentManagerSnapshot: (record) => configure.manager.snapshot(record as never) as Promise<NimiElectronLocalAppRecord>,
     // @nimi-authority: rule.nimi.platform.app-ecosystem.utopia-operations
     async agentUtopiaSnapshot() {
@@ -2237,6 +2239,37 @@ function formalRealmReason(reason: ReasonCode, accountReason: AccountReasonCode)
   return 'runtime-service-untrusted';
 }
 
+function formalAIConfigOverwriteInput(record: NimiElectronLocalAppRecord): Record<string, unknown> {
+  if (!Array.isArray(record.capabilities)) return { ...record };
+  return {
+    ...record,
+    capabilities: record.capabilities.map((entry) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry;
+      const intent = entry as Record<string, unknown>;
+      const route = intent.route;
+      if (!route || typeof route !== 'object' || Array.isArray(route)) return entry;
+      const routeRecord = route as Record<string, unknown>;
+      if (routeRecord.oneofKind !== 'cloud') return entry;
+      const cloud = routeRecord.cloud;
+      if (!cloud || typeof cloud !== 'object' || Array.isArray(cloud)) return entry;
+      const cloudRecord = cloud as Record<string, unknown>;
+      if (!cloudRecord.target || typeof cloudRecord.target !== 'object' || Array.isArray(cloudRecord.target)) return entry;
+      return {
+        ...intent,
+        route: {
+          oneofKind: 'cloud',
+          cloud: {
+            ...cloudRecord,
+            target: toRuntimeCloudModelTarget(cloudRecord.target as never, () => {
+              throw new NimiElectronLocalAppHostError('invalid-payload', false);
+            }),
+          },
+        },
+      };
+    }),
+  };
+}
+
 async function formalCall<T>(operation: () => Promise<T>): Promise<T> {
   try {
     return await operation();
@@ -2247,12 +2280,14 @@ async function formalCall<T>(operation: () => Promise<T>): Promise<T> {
         formalLocalAppReasonCode(error.reasonCode),
         error.retryable,
         error.reasonMetadata,
+        error.diagnostic,
       );
     }
     const record = error && typeof error === 'object' ? error as Record<string, unknown> : {};
     const reasonCode = typeof record.reasonCode === 'string' ? record.reasonCode : 'runtime-service-untrusted';
     const retryable = typeof record.retryable === 'boolean' ? record.retryable : false;
     const message = typeof record.message === 'string' ? record.message : '';
+    const diagnostic = readNimiExecutionDiagnostic(record.diagnostic);
     const projectionMatch = reasonCode === 'SDK_LOCAL_APP_PROJECTION_INVALID'
       ? /^Host-injected local-app carrier returned an invalid ([A-Za-z0-9 ._-]{1,120}) projection\.$/u.exec(message)
       : null;
@@ -2260,6 +2295,7 @@ async function formalCall<T>(operation: () => Promise<T>): Promise<T> {
       reasonCode,
       retryable,
       projectionMatch ? { projection: projectionMatch[1] } : {},
+      diagnostic,
     );
   }
 }

@@ -1194,12 +1194,13 @@ describe('AgentCenter UI session contract', () => {
       connectorRef: 'connector-1',
       label: 'gpt-test',
       capabilityContract: 'text.generate',
-      implementation: { implementationId: 'openai', driverId: 'nimillm', driverDialect: 'openai' },
-      providerModelTarget: {
+      target: {
         provider: 'openai',
-        providerModelId: 'gpt-test',
-        remoteModelCatalogId: 'remote-model-catalog-gpt-test',
+        modelId: 'gpt-test',
+        wireDialect: 'openai.responses',
+        targetSource: 'catalog' as const,
       },
+      verificationState: 'verified' as const,
       supportedFeatures: [], state: 'ready' as const, reasons: [],
     };
     const session = await sessionFor({}, null, {
@@ -1246,15 +1247,72 @@ describe('AgentCenter UI session contract', () => {
     expect(intent?.route.oneofKind).toBe('cloud');
     if (intent?.route.oneofKind !== 'cloud') throw new Error('expected Cloud intent');
     expect(intent.route.cloud.connectorRef).toBe('connector-1');
-    expect(intent.route.cloud.implementation).toEqual({
-      implementationId: 'openai',
-      driverId: 'nimillm',
-      driverDialect: 'openai',
-    });
-    expect(runtimeAIConfigStructToJson(intent.route.cloud.providerModelTarget)).toEqual({
+    expect(intent.route.cloud.target).toMatchObject({
       provider: 'openai',
-      providerModelId: 'gpt-test',
-      remoteModelCatalogId: 'remote-model-catalog-gpt-test',
+      modelId: 'gpt-test',
+      wireDialect: 'openai.responses',
     });
+  });
+
+  it('commits custom preset_voice_id via input even when catalog is empty and rejects voice_asset_id smuggling', async () => {
+    const session = await sessionFor({
+      appearance: {
+        status: 'ready',
+        presentationRevision: '7',
+        defaultVoiceReference: null,
+        voiceCatalog: {
+          state: 'ready',
+          sourceLabel: 'Preset + Custom',
+          message: null,
+          truncated: false,
+          options: [
+            { reference: 'voice_asset_id:owned-voice-1', kind: 'voice_asset_id', name: 'Owned voice', supportedLangs: [] },
+          ],
+          sources: {
+            preset: { state: 'ready', reason: null, message: null, truncated: false },
+            custom: { state: 'ready', reason: null, message: null, truncated: false },
+          },
+        },
+      },
+    });
+    const node = render(<AgentCenter activeSection="appearance" session={session} />);
+    await flush();
+
+    const input = node.querySelector('[data-agent-center-custom-preset-voice-input="true"]') as HTMLInputElement;
+    const apply = node.querySelector('[data-agent-center-custom-preset-voice-apply="true"]') as HTMLButtonElement;
+    expect(input).toBeTruthy();
+    expect(apply).toBeTruthy();
+    expect(input.disabled).toBe(false);
+
+    // Reject voice_asset_id: smuggling through the custom preset input.
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      setValue.call(input, 'voice_asset_id:foreign-voice');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { apply.click(); await Promise.resolve(); });
+    await flush();
+    expect(session.getSnapshot().state.appearance.defaultVoiceReference).toBeNull();
+    expect(node.textContent).toContain('Enter a valid preset voice ID');
+
+    // Commit valid custom preset_voice_id:.
+    act(() => {
+      setValue.call(input, 'alloy-day0');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { apply.click(); await Promise.resolve(); });
+    await flush();
+    expect(session.getSnapshot().state.appearance.defaultVoiceReference).toBe('preset_voice_id:alloy-day0');
+
+    // Session rejects unowned voice_asset_id: asynchronously (never throwing synchronously) when custom catalog is complete.
+    const invalidCommitPromise = session.appearance.setDefaultVoice!('voice_asset_id:foreign-voice');
+    await expect(invalidCommitPromise).rejects.toThrow(/owned voice catalog/i);
+
+    // Session accepts owned voice_asset_id:.
+    await act(async () => {
+      await session.appearance.setDefaultVoice?.('voice_asset_id:owned-voice-1');
+    });
+    await flush();
+    expect(session.getSnapshot().state.appearance.defaultVoiceReference).toBe('voice_asset_id:owned-voice-1');
   });
 });

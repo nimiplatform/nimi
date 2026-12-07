@@ -1,6 +1,8 @@
 import { rejectJobBusinessTimeout } from './runtime-identity.js';
 import type { NimiRuntimeScenarioJobObservation } from '@nimiplatform/kit/core/sdk-contract';
-import { ExecutionMode, ScenarioType, MusicTranscriptionFormat, MusicTranscriptionPart, MusicTranscriptionCompleteness, MusicScoreFormat, MusicScoreOrigin,
+import {
+  ExecutionMode, ScenarioType, toRuntimeMediaInputItem,
+  MusicTranscriptionFormat, MusicTranscriptionPart, MusicTranscriptionCompleteness, MusicScoreFormat, MusicScoreOrigin,
   validateNimiLocalAppMusicTranscribeSpec, validateNimiLocalAppMusicTranscription, buildNimiRuntimeScenarioJobIdentity, runNimiRuntimeScenarioJob, observeNimiRuntimeScenarioJob,
   asNimiError, ReasonCode, type NimiLocalAppMusicTranscribeSpec, type NimiLocalAppMusicTranscription, type NimiProtectedLocalScenarioJobClient,
   type NimiRuntimeScenarioJobResult, type ScenarioJob, type NimiError } from '@nimiplatform/kit/core/sdk-contract';
@@ -35,7 +37,21 @@ export async function runRuntimeMusicTranscribe(input: RuntimeMusicTranscribeInp
     const result = await runNimiRuntimeScenarioJob({ ai: input.runtime.ai, request: {
       head: { appId: input.appId, subjectUserId: '', timeoutMs: 0 }, scenarioType: ScenarioType.MUSIC_TRANSCRIBE, executionMode: ExecutionMode.ASYNC_JOB,
       spec: { spec: { oneofKind: 'musicTranscribe', musicTranscribe: {
-        sourceAudio: { artifactId: spec.sourceAudio.artifactId, range: spec.sourceAudio.range ? { startFrame: String(spec.sourceAudio.range.startFrame), endFrame: String(spec.sourceAudio.range.endFrame) } : undefined },
+        inputs: [toRuntimeMediaInputItem({
+          role: 'source',
+          mediaKind: 'audio',
+          ref: { artifactId: spec.sourceAudio.artifactId },
+          ...(spec.sourceAudio.range
+            ? {
+                attributes: {
+                  audioRange: {
+                    startFrame: String(spec.sourceAudio.range.startFrame),
+                    endFrame: String(spec.sourceAudio.range.endFrame),
+                  },
+                },
+              }
+            : {}),
+        })],
         requestedFormats: spec.requestedFormats.map(value => format[value]), requestedParts: spec.requestedParts.map(value => part[value]),
       } } }, requestId: identity.requestId, idempotencyKey: identity.idempotencyKey, labels: { scenarioId: input.scenarioId, surfaceId: input.surfaceId }, extensions: [],
     }, signal: input.signal, observationSignal: input.observationSignal, abortReason: input.abortReason, getIntervalMs: input.getIntervalMs, onObservation: input.onObservation, onJobUpdate: input.onJobUpdate });
