@@ -1,34 +1,62 @@
 use super::*;
-use crate::generated::{AudioFrameRange, MusicAudioInput, AudioVoiceConvertScenarioSpec, VoiceConversion,
-    VoiceConversionLengthRelation, VoiceConvertSourceKind, VoiceConvertTargetVoice};
+use crate::generated::media_input_ref::Source as MediaInputRefSource;
 use crate::generated::voice_convert_target_voice::Target as VoiceConvertTarget;
+use crate::generated::{
+    AudioFrameRange, AudioVoiceConvertScenarioSpec, MediaInputAttributes, MediaInputItem,
+    MediaInputRef, MediaInputRole, MediaKind, VoiceConversion, VoiceConversionLengthRelation,
+    VoiceConvertSourceKind, VoiceConvertTargetVoice,
+};
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.voice-conversion
 pub(super) fn parse(object: &Map<String, JsonValue>) -> Result<AudioVoiceConvertScenarioSpec, LocalAppOperationError> {
     // semitoneShift is optional: absence keeps the source key.
     allowed_keys(object, &["type", "sourceVocal", "sourceKind", "targetVoice", "semitoneShift"], &["type", "sourceVocal", "sourceKind", "targetVoice"])?;
     if string_field(object, "sourceKind")? != "singing" { return Err(invalid_payload()); }
-    let source = parse_music_audio(field(object, "sourceVocal")?)?;
+    let (source_artifact_id, source_range) = parse_audio_artifact_input(field(object, "sourceVocal")?)?;
+    let mut inputs = vec![MediaInputItem {
+        role: MediaInputRole::Source as i32,
+        r#ref: Some(MediaInputRef {
+            source: Some(MediaInputRefSource::ArtifactId(source_artifact_id.clone())),
+            display_name: String::new(),
+        }),
+        attributes: source_range.map(|audio_range| MediaInputAttributes {
+            audio_range: Some(audio_range),
+            ..Default::default()
+        }),
+        media_kind: MediaKind::Audio as i32,
+    }];
     let target = field(object, "targetVoice")?.as_object().ok_or_else(invalid_payload)?;
     let target_voice = match string_field(target, "kind")? {
         "reference-audio" => {
             allowed_keys(target, &["kind", "artifactId", "range"], &["kind", "artifactId"])?;
             let artifact_id = required_text_field(target, "artifactId", MAX_IDENTIFIER_BYTES)?;
             require_identifier(&artifact_id).map_err(|_| invalid_payload())?;
-            if artifact_id == source.artifact_id { return Err(invalid_payload()); }
-            VoiceConvertTargetVoice { target: Some(VoiceConvertTarget::ReferenceAudio(MusicAudioInput { artifact_id, range: parse_range(target)? })) }
+            if artifact_id == source_artifact_id { return Err(invalid_payload()); }
+            inputs.push(MediaInputItem {
+                role: MediaInputRole::Reference as i32,
+                r#ref: Some(MediaInputRef {
+                    source: Some(MediaInputRefSource::ArtifactId(artifact_id)),
+                    display_name: String::new(),
+                }),
+                attributes: parse_range(target)?.map(|audio_range| MediaInputAttributes {
+                    audio_range: Some(audio_range),
+                    ..Default::default()
+                }),
+                media_kind: MediaKind::Audio as i32,
+            });
+            None
         }
         "preset" => {
             allowed_keys(target, &["kind", "presetVoiceId"], &["kind", "presetVoiceId"])?;
             let preset_voice_id = required_text_field(target, "presetVoiceId", MAX_IDENTIFIER_BYTES)?;
             require_identifier(&preset_voice_id).map_err(|_| invalid_payload())?;
-            VoiceConvertTargetVoice { target: Some(VoiceConvertTarget::PresetVoiceId(preset_voice_id)) }
+            Some(VoiceConvertTargetVoice { target: Some(VoiceConvertTarget::PresetVoiceId(preset_voice_id)) })
         }
         "voice-asset" => {
             allowed_keys(target, &["kind", "voiceAssetId"], &["kind", "voiceAssetId"])?;
             let voice_asset_id = required_text_field(target, "voiceAssetId", MAX_IDENTIFIER_BYTES)?;
             require_identifier(&voice_asset_id).map_err(|_| invalid_payload())?;
-            VoiceConvertTargetVoice { target: Some(VoiceConvertTarget::VoiceAssetId(voice_asset_id)) }
+            Some(VoiceConvertTargetVoice { target: Some(VoiceConvertTarget::VoiceAssetId(voice_asset_id)) })
         }
         _ => return Err(invalid_payload()),
     };
@@ -42,8 +70,10 @@ pub(super) fn parse(object: &Map<String, JsonValue>) -> Result<AudioVoiceConvert
         Some(_) => return Err(invalid_payload()),
     };
     Ok(AudioVoiceConvertScenarioSpec {
-        source_vocal: Some(source), source_kind: VoiceConvertSourceKind::Singing as i32,
-        target_voice: Some(target_voice), semitone_shift,
+        source_kind: VoiceConvertSourceKind::Singing as i32,
+        target_voice,
+        semitone_shift,
+        inputs,
     })
 }
 
@@ -98,12 +128,14 @@ fn parse_range(source: &Map<String, JsonValue>) -> Result<Option<AudioFrameRange
     }).transpose()
 }
 
-fn parse_music_audio(value: &JsonValue) -> Result<MusicAudioInput, LocalAppOperationError> {
+fn parse_audio_artifact_input(
+    value: &JsonValue,
+) -> Result<(String, Option<AudioFrameRange>), LocalAppOperationError> {
     let source = value.as_object().ok_or_else(invalid_payload)?;
     allowed_keys(source, &["artifactId", "range"], &["artifactId"])?;
     let artifact_id = required_text_field(source, "artifactId", MAX_IDENTIFIER_BYTES)?;
     require_identifier(&artifact_id).map_err(|_| invalid_payload())?;
-    Ok(MusicAudioInput { artifact_id, range: parse_range(source)? })
+    Ok((artifact_id, parse_range(source)?))
 }
 
 #[cfg(test)]
@@ -125,10 +157,20 @@ mod tests {
         unshifted["targetVoice"]["range"] = json!({"startFrame":88200,"endFrame":264600});
         let parsed = parse(unshifted.as_object().unwrap()).unwrap();
         assert_eq!(parsed.semitone_shift, None);
-        match parsed.target_voice.and_then(|voice| voice.target) {
-            Some(VoiceConvertTarget::ReferenceAudio(reference)) => assert_eq!(reference.range, Some(AudioFrameRange { start_frame: 88200, end_frame: 264600 })),
-            _ => panic!("reference target lost"),
-        }
+        assert!(parsed.target_voice.is_none());
+        assert_eq!(parsed.inputs.len(), 2);
+        assert_eq!(parsed.inputs[0].role, MediaInputRole::Source as i32);
+        assert_eq!(parsed.inputs[1].role, MediaInputRole::Reference as i32);
+        assert_eq!(
+            parsed.inputs[1]
+                .attributes
+                .as_ref()
+                .and_then(|attrs| attrs.audio_range),
+            Some(AudioFrameRange {
+                start_frame: 88200,
+                end_frame: 264600,
+            })
+        );
         let mut missing_target = request; missing_target.as_object_mut().unwrap().remove("targetVoice");
         assert!(parse(missing_target.as_object().unwrap()).is_err());
         let value = VoiceConversion {

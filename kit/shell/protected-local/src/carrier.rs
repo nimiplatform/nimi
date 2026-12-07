@@ -159,6 +159,7 @@ pub enum LocalAppReasonCode {
     InvalidCursor,
     IntegrityFailure,
     ArtifactUnavailable,
+    ArtifactMimeMismatch,
     Canceled,
     /// The call's own deadline elapsed; the protected session stays valid.
     Timeout,
@@ -311,6 +312,7 @@ impl LocalAppReasonCode {
             Self::InvalidCursor => "invalid-cursor",
             Self::IntegrityFailure => "integrity-failure",
             Self::ArtifactUnavailable => "artifact-unavailable",
+            Self::ArtifactMimeMismatch => "artifact-mime-mismatch",
             Self::Canceled => "canceled",
             Self::Timeout => "timeout",
             Self::HostInternalError => "host-internal-error",
@@ -319,10 +321,22 @@ impl LocalAppReasonCode {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExecutionDiagnostic {
+    pub layer: String,
+    pub dialect: String,
+    pub field: String,
+    pub upstream_status: Option<i32>,
+    pub upstream_code: String,
+    pub upstream_message: String,
+    pub retryable: bool,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LocalAppOperationError {
     reason_code: LocalAppReasonCode,
     retryable: bool,
     reason_metadata: BTreeMap<String, String>,
+    diagnostic: Option<ExecutionDiagnostic>,
 }
 
 impl LocalAppOperationError {
@@ -331,11 +345,17 @@ impl LocalAppOperationError {
             reason_code,
             retryable,
             reason_metadata: BTreeMap::new(),
+            diagnostic: None,
         }
     }
 
     pub fn with_reason_metadata(mut self, reason_metadata: BTreeMap<String, String>) -> Self {
         self.reason_metadata = reason_metadata;
+        self
+    }
+
+    pub fn with_diagnostic(mut self, diagnostic: Option<ExecutionDiagnostic>) -> Self {
+        self.diagnostic = diagnostic;
         self
     }
 
@@ -349,6 +369,10 @@ impl LocalAppOperationError {
 
     pub const fn reason_metadata(&self) -> &BTreeMap<String, String> {
         &self.reason_metadata
+    }
+
+    pub const fn diagnostic(&self) -> Option<&ExecutionDiagnostic> {
+        self.diagnostic.as_ref()
     }
 }
 

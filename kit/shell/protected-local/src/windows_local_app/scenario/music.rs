@@ -1,59 +1,149 @@
 use super::*;
-use crate::generated::{AudioFrameRange, MusicAudioInput, MusicGeneration, MusicGenerationTermination,
-    MusicVideoReference, MusicScoreConditioning, MusicScoreFormat, MusicScoreOrigin, MusicScoreReference};
+use crate::generated::media_input_ref::Source as MediaInputRefSource;
+use crate::generated::{
+    AudioFrameRange, MediaInputAttributes, MediaInputItem, MediaInputRef, MediaInputRole,
+    MediaKind, MusicGenerateScenarioSpec, MusicGeneration, MusicGenerationTermination,
+    MusicScoreConditioning, MusicScoreFormat, MusicScoreOrigin,
+};
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.music-generation
-pub(super) fn parse(object: &Map<String, JsonValue>) -> Result<LocalAppMusicGenerateJobSpec, LocalAppOperationError> {
-    allowed_keys(object, &["type", "prompt", "lyrics", "durationSeconds", "instrumental", "seed", "score", "scoreConditioning", "returnGeneratedScore", "audioReference", "videoReference"], &["type", "prompt", "lyrics"])?;
+pub(super) fn parse(
+    object: &Map<String, JsonValue>,
+) -> Result<MusicGenerateScenarioSpec, LocalAppOperationError> {
+    allowed_keys(
+        object,
+        &[
+            "type",
+            "prompt",
+            "lyrics",
+            "durationSeconds",
+            "instrumental",
+            "seed",
+            "score",
+            "scoreConditioning",
+            "returnGeneratedScore",
+            "audioReference",
+            "videoReference",
+        ],
+        &["type", "prompt", "lyrics"],
+    )?;
     let prompt = content(object, "prompt")?;
     let lyrics = content(object, "lyrics")?;
     let instrumental = optional_bool_field(object, "instrumental")?.unwrap_or(false);
-    if prompt.trim().is_empty() || (instrumental && !lyrics.trim().is_empty()) { return Err(invalid_payload()); }
+    if prompt.trim().is_empty() || (instrumental && !lyrics.trim().is_empty()) {
+        return Err(invalid_payload());
+    }
     let duration = optional_integer_field(object, "durationSeconds")?;
-    if duration.is_some_and(|value| !(1..=600).contains(&value)) { return Err(invalid_payload()); }
-    let seed = optional_integer_field(object, "seed")?.map(u32::try_from).transpose().map_err(|_| invalid_payload())?;
-    let score = object.get("score").map(|value| {
+    if duration.is_some_and(|value| !(1..=600).contains(&value)) {
+        return Err(invalid_payload());
+    }
+    let seed = optional_integer_field(object, "seed")?
+        .map(u32::try_from)
+        .transpose()
+        .map_err(|_| invalid_payload())?;
+    let mut inputs = Vec::new();
+    let has_score = if let Some(value) = object.get("score") {
         let value = value.as_object().ok_or_else(invalid_payload)?;
         exact_keys(value, &["artifactId", "format"])?;
         let artifact_id = required_text_field(value, "artifactId", MAX_IDENTIFIER_BYTES)?;
         require_identifier(&artifact_id).map_err(|_| invalid_payload())?;
         let format = match string_field(value, "format")? {
-            "abc" => MusicScoreFormat::Abc, "midi" => MusicScoreFormat::Midi, _ => return Err(invalid_payload()),
+            "abc" => MusicScoreFormat::Abc,
+            "midi" => MusicScoreFormat::Midi,
+            _ => return Err(invalid_payload()),
         };
-        Ok(MusicScoreReference { artifact_id, format: format as i32 })
-    }).transpose()?;
-    let score_conditioning = match (score.is_some(), object.get("scoreConditioning")) {
+        inputs.push(MediaInputItem {
+            role: MediaInputRole::Score as i32,
+            r#ref: Some(MediaInputRef {
+                source: Some(MediaInputRefSource::ArtifactId(artifact_id)),
+                display_name: String::new(),
+            }),
+            attributes: Some(MediaInputAttributes {
+                score_format: format as i32,
+                ..Default::default()
+            }),
+            media_kind: MediaKind::Score as i32,
+        });
+        true
+    } else {
+        false
+    };
+    let score_conditioning = match (has_score, object.get("scoreConditioning")) {
         (false, None) => MusicScoreConditioning::Unspecified,
-        (true, Some(value)) if value.as_str() == Some("melody-only") => MusicScoreConditioning::MelodyOnly,
-        (true, Some(value)) if value.as_str() == Some("melody-and-harmony") => MusicScoreConditioning::MelodyAndHarmony,
+        (true, Some(value)) if value.as_str() == Some("melody-only") => {
+            MusicScoreConditioning::MelodyOnly
+        }
+        (true, Some(value)) if value.as_str() == Some("melody-and-harmony") => {
+            MusicScoreConditioning::MelodyAndHarmony
+        }
         _ => return Err(invalid_payload()),
     };
-    let audio_reference = object.get("audioReference").map(|value| {
+    if let Some(value) = object.get("audioReference") {
         let value = value.as_object().ok_or_else(invalid_payload)?;
         allowed_keys(value, &["artifactId", "range"], &["artifactId"])?;
         let artifact_id = required_text_field(value, "artifactId", MAX_IDENTIFIER_BYTES)?;
         require_identifier(&artifact_id).map_err(|_| invalid_payload())?;
-        let range = value.get("range").map(|range| {
-            let range = range.as_object().ok_or_else(invalid_payload)?;
-            exact_keys(range, &["startFrame", "endFrame"])?;
-            let start_frame = field(range, "startFrame")?.as_u64().ok_or_else(invalid_payload)?;
-            let end_frame = field(range, "endFrame")?.as_u64().ok_or_else(invalid_payload)?;
-            if start_frame >= end_frame || end_frame > 57_600_000 { return Err(invalid_payload()); }
-            Ok(AudioFrameRange { start_frame, end_frame })
-        }).transpose()?;
-        Ok(MusicAudioInput { artifact_id, range })
-    }).transpose()?;
-    let video_reference = object.get("videoReference").map(|value| {
+        let range = value
+            .get("range")
+            .map(|range| {
+                let range = range.as_object().ok_or_else(invalid_payload)?;
+                exact_keys(range, &["startFrame", "endFrame"])?;
+                let start_frame = field(range, "startFrame")?
+                    .as_u64()
+                    .ok_or_else(invalid_payload)?;
+                let end_frame = field(range, "endFrame")?
+                    .as_u64()
+                    .ok_or_else(invalid_payload)?;
+                if start_frame >= end_frame || end_frame > 57_600_000 {
+                    return Err(invalid_payload());
+                }
+                Ok(AudioFrameRange {
+                    start_frame,
+                    end_frame,
+                })
+            })
+            .transpose()?;
+        inputs.push(MediaInputItem {
+            role: MediaInputRole::Reference as i32,
+            r#ref: Some(MediaInputRef {
+                source: Some(MediaInputRefSource::ArtifactId(artifact_id)),
+                display_name: String::new(),
+            }),
+            attributes: range.map(|audio_range| MediaInputAttributes {
+                audio_range: Some(audio_range),
+                ..Default::default()
+            }),
+            media_kind: MediaKind::Audio as i32,
+        });
+    }
+    if let Some(value) = object.get("videoReference") {
         let value = value.as_object().ok_or_else(invalid_payload)?;
         exact_keys(value, &["artifactId"])?;
         let artifact_id = required_text_field(value, "artifactId", MAX_IDENTIFIER_BYTES)?;
         require_identifier(&artifact_id).map_err(|_| invalid_payload())?;
-        Ok(MusicVideoReference { artifact_id })
-    }).transpose()?;
-    Ok(LocalAppMusicGenerateJobSpec {
-        prompt, lyrics, duration_seconds: duration.unwrap_or(0) as u32, instrumental, seed, score,
+        inputs.push(MediaInputItem {
+            role: MediaInputRole::Reference as i32,
+            r#ref: Some(MediaInputRef {
+                source: Some(MediaInputRefSource::ArtifactId(artifact_id)),
+                display_name: String::new(),
+            }),
+            attributes: None,
+            media_kind: MediaKind::Video as i32,
+        });
+    }
+    Ok(MusicGenerateScenarioSpec {
+        prompt,
+        negative_prompt: String::new(),
+        lyrics,
+        style: String::new(),
+        title: String::new(),
+        duration_seconds: duration.unwrap_or(0) as i32,
+        instrumental,
         score_conditioning: score_conditioning as i32,
-        return_generated_score: optional_bool_field(object, "returnGeneratedScore")?.unwrap_or(false), audio_reference, video_reference,
+        seed,
+        return_generated_score: optional_bool_field(object, "returnGeneratedScore")?
+            .unwrap_or(false),
+        inputs,
     })
 }
 

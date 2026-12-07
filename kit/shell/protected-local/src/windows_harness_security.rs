@@ -17,14 +17,14 @@ use windows_sys::Win32::Foundation::{
 use windows_sys::Win32::Globalization::{CompareStringOrdinal, CSTR_EQUAL};
 use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
 use windows_sys::Win32::Storage::FileSystem::{
-    CreateFileW, DeleteFileW, FileDispositionInfo, FileRenameInfoEx, FlushFileBuffers,
-    GetFileInformationByHandle, GetFinalPathNameByHandleW, MoveFileExW, ReadFile, SetEndOfFile,
+    CreateFileW, FileDispositionInfo, FileDispositionInfoEx, FileRenameInfoEx, FlushFileBuffers,
+    GetFileInformationByHandle, GetFinalPathNameByHandleW, ReadFile, SetEndOfFile,
     SetFileInformationByHandle, SetFilePointerEx, WriteFile, BY_HANDLE_FILE_INFORMATION,
     CREATE_NEW, DELETE, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
-    FILE_ATTRIBUTE_REPARSE_POINT, FILE_BEGIN, FILE_DISPOSITION_INFO, FILE_FLAG_BACKUP_SEMANTICS,
-    FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_NAME_NORMALIZED, FILE_RENAME_INFO,
-    FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, MOVEFILE_REPLACE_EXISTING,
-    MOVEFILE_WRITE_THROUGH, OPEN_EXISTING, VOLUME_NAME_DOS,
+    FILE_ATTRIBUTE_REPARSE_POINT, FILE_BEGIN, FILE_DISPOSITION_INFO, FILE_DISPOSITION_INFO_EX,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY,
+    FILE_NAME_NORMALIZED, FILE_RENAME_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    OPEN_EXISTING, VOLUME_NAME_DOS,
 };
 use windows_sys::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
@@ -51,9 +51,11 @@ use crate::harness_security::{
 };
 
 const JOB_EXIT_POLL_TIMEOUT_MS: u64 = 5_000;
-const FILE_RENAME_FLAG_REPLACE_IF_EXISTS: u32 = 0x0000_0001;
 const FILE_RENAME_FLAG_POSIX_SEMANTICS: u32 = 0x0000_0002;
 const FILE_RENAME_FLAG_IGNORE_READONLY_ATTRIBUTE: u32 = 0x0000_0040;
+const FILE_DISPOSITION_FLAG_DELETE: u32 = 0x0000_0001;
+const FILE_DISPOSITION_FLAG_POSIX_SEMANTICS: u32 = 0x0000_0002;
+const FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE: u32 = 0x0000_0010;
 static BREAK_ON_WRITE_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 fn mark_handle_for_delete(raw: HANDLE) {
@@ -68,9 +70,29 @@ fn mark_handle_for_delete(raw: HANDLE) {
     }
 }
 
-fn rename_open_handle_posix_replace(
-    tmp_raw: HANDLE,
+fn mark_handle_for_posix_delete(raw: HANDLE) {
+    let disp_ex = FILE_DISPOSITION_INFO_EX {
+        Flags: FILE_DISPOSITION_FLAG_DELETE
+            | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS
+            | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE,
+    };
+    let ok = unsafe {
+        SetFileInformationByHandle(
+            raw,
+            FileDispositionInfoEx,
+            (&disp_ex as *const FILE_DISPOSITION_INFO_EX).cast(),
+            size_of::<FILE_DISPOSITION_INFO_EX>() as u32,
+        )
+    };
+    if ok == 0 {
+        mark_handle_for_delete(raw);
+    }
+}
+
+fn rename_open_handle_ex(
+    handle: HANDLE,
     target_extended: &Path,
+    flags: u32,
 ) -> Result<(), u32> {
     let name_u16: Vec<u16> = target_extended.as_os_str().encode_wide().collect();
     if name_u16.is_empty() || name_u16.contains(&0) {
@@ -84,9 +106,7 @@ fn rename_open_handle_posix_replace(
     let mut storage = vec![0_u64; total_bytes.div_ceil(size_of::<u64>())];
     let info_ptr = storage.as_mut_ptr().cast::<FILE_RENAME_INFO>();
     unsafe {
-        (*info_ptr).Anonymous.Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS
-            | FILE_RENAME_FLAG_POSIX_SEMANTICS
-            | FILE_RENAME_FLAG_IGNORE_READONLY_ATTRIBUTE;
+        (*info_ptr).Anonymous.Flags = flags;
         (*info_ptr).RootDirectory = std::ptr::null_mut();
         (*info_ptr).FileNameLength = name_bytes;
         let dst_name = std::ptr::addr_of_mut!((*info_ptr).FileName).cast::<u16>();
@@ -95,7 +115,7 @@ fn rename_open_handle_posix_replace(
     }
     let ok = unsafe {
         SetFileInformationByHandle(
-            tmp_raw,
+            handle,
             FileRenameInfoEx,
             storage.as_ptr().cast(),
             total_bytes_u32,
@@ -105,6 +125,122 @@ fn rename_open_handle_posix_replace(
         Ok(())
     } else {
         Err(unsafe { GetLastError() })
+    }
+}
+
+fn break_on_write_replace_with<F>(
+    owned: OwnedHandle,
+    tmp_owned: OwnedHandle,
+    parent_dir: &Path,
+    target_extended: &Path,
+    mut rename_fn: F,
+) -> Result<(), HarnessSecurityError>
+where
+    F: FnMut(HANDLE, &Path, u32) -> Result<(), u32>,
+{
+    let raw: HANDLE = owned.as_raw_handle().cast();
+    let tmp_raw: HANDLE = tmp_owned.as_raw_handle().cast();
+
+    // Stage `owned` away while still holding it without write/delete sharing so
+    // zero concurrent writers or relinkers can touch `target` before this syscall.
+    let mut staged_result: Result<(), u32> = Err(ERROR_ALREADY_EXISTS);
+    for _ in 0..32 {
+        let seq = BREAK_ON_WRITE_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let staged_name = format!(".nimi-bow-old-{}-{seq}.tmp", std::process::id());
+        let staged_extended = win32_extended_path(&parent_dir.join(&staged_name))?;
+        match rename_fn(
+            raw,
+            &staged_extended,
+            FILE_RENAME_FLAG_POSIX_SEMANTICS | FILE_RENAME_FLAG_IGNORE_READONLY_ATTRIBUTE,
+        ) {
+            Ok(()) => {
+                staged_result = Ok(());
+                break;
+            }
+            Err(code) if code == ERROR_ALREADY_EXISTS || code == ERROR_FILE_EXISTS => {
+                continue;
+            }
+            Err(code) => {
+                staged_result = Err(code);
+                break;
+            }
+        }
+    }
+
+    match staged_result {
+        Ok(()) => {
+            // Install `tmp_owned` onto `target` WITHOUT `REPLACE_IF_EXISTS`:
+            // if any concurrent actor plants a file or symlink at `target` in
+            // the narrow window after staging, NTFS fails atomically with
+            // `ERROR_ALREADY_EXISTS` rather than overwriting or following it.
+            match rename_fn(
+                tmp_raw,
+                target_extended,
+                FILE_RENAME_FLAG_POSIX_SEMANTICS,
+            ) {
+                Ok(()) => {
+                    drop(tmp_owned);
+                    mark_handle_for_posix_delete(raw);
+                    drop(owned);
+                    Ok(())
+                }
+                Err(code) => {
+                    mark_handle_for_posix_delete(tmp_raw);
+                    drop(tmp_owned);
+                    if rename_fn(
+                        raw,
+                        target_extended,
+                        FILE_RENAME_FLAG_POSIX_SEMANTICS
+                            | FILE_RENAME_FLAG_IGNORE_READONLY_ATTRIBUTE,
+                    )
+                    .is_err()
+                    {
+                        // `target` was concurrently occupied; unlink our staged
+                        // duplicate link (external hardlink remains untouched).
+                        mark_handle_for_posix_delete(raw);
+                    }
+                    drop(owned);
+                    if code == ERROR_ALREADY_EXISTS || code == ERROR_FILE_EXISTS {
+                        return Err(HarnessSecurityError::new(
+                            "precondition-failed",
+                            "target file was concurrently relinked during break-on-write replace",
+                        ));
+                    }
+                    Err(win32_err(
+                        "write-failed",
+                        "SetFileInformationByHandle(FileRenameInfoEx install)",
+                        code,
+                    ))
+                }
+            }
+        }
+        Err(code)
+            if matches!(
+                code,
+                ERROR_INVALID_FUNCTION | ERROR_INVALID_PARAMETER | ERROR_NOT_SUPPORTED
+            ) =>
+        {
+            // Fail closed when the filesystem does not support atomic FileRenameInfoEx:
+            // clean up the temp handle while keeping `owned` continuously locked and untouched.
+            mark_handle_for_posix_delete(tmp_raw);
+            drop(tmp_owned);
+            drop(owned);
+            Err(win32_err(
+                "cas-unsupported",
+                "SetFileInformationByHandle(FileRenameInfoEx stage: atomic break-on-write CAS unavailable)",
+                code,
+            ))
+        }
+        Err(code) => {
+            mark_handle_for_posix_delete(tmp_raw);
+            drop(tmp_owned);
+            drop(owned);
+            Err(win32_err(
+                "write-failed",
+                "SetFileInformationByHandle(FileRenameInfoEx stage)",
+                code,
+            ))
+        }
     }
 }
 
@@ -1001,12 +1137,18 @@ fn write_all_to_handle(handle: HANDLE, content: &[u8]) -> Result<(), HarnessSecu
     Ok(())
 }
 
-// Hold each validated directory without write/delete sharing until the final file
-// handle is acquired. A pathname mkdir is only issued beneath a pinned parent.
+// Hold each validated directory without delete sharing until the final file
+// handle is acquired. Ancestor directories (and every directory when
+// `share_write_leaf` is false) open with strict `FILE_SHARE_READ`; only the
+// leaf parent directory opens with `FILE_SHARE_READ | FILE_SHARE_WRITE` when
+// `share_write_leaf` is true so break-on-write can rename-replace a sibling
+// temp file onto the target without allowing directory deletion or rename.
+// A pathname mkdir is only issued beneath a pinned parent.
 fn pin_parent_directories(
     root: &str,
     segments: &[String],
     create: bool,
+    share_write_leaf: bool,
 ) -> Result<Vec<OwnedHandle>, HarnessSecurityError> {
     let mut pins = Vec::with_capacity(segments.len() + 1);
     let mut path = PathBuf::from(root);
@@ -1021,12 +1163,17 @@ fn pin_parent_directories(
                 }
             }
         }
+        let share_mode = if share_write_leaf && depth == segments.len() {
+            FILE_SHARE_READ | FILE_SHARE_WRITE
+        } else {
+            FILE_SHARE_READ
+        };
         let wide = wide_extended_path(&path)?;
         let handle = unsafe {
             CreateFileW(
                 wide.as_ptr(),
                 FILE_LIST_DIRECTORY,
-                FILE_SHARE_READ,
+                share_mode,
                 std::ptr::null(),
                 OPEN_EXISTING,
                 FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
@@ -1076,8 +1223,12 @@ fn write_snapshot_file(
         })?;
     let segments = validate_relative_workspace_path(&rel_str, false)?;
     ensure_no_reparse_points_in_chain(&canonical_snap_root, &segments, false)?;
-    let _parents =
-        pin_parent_directories(&canonical_snap_root, &segments[..segments.len() - 1], true)?;
+    let _parents = pin_parent_directories(
+        &canonical_snap_root,
+        &segments[..segments.len() - 1],
+        true,
+        false,
+    )?;
     let mut anchored_path = PathBuf::from(&canonical_snap_root);
     for seg in &segments {
         anchored_path.push(seg);
@@ -1401,7 +1552,7 @@ pub fn list_workspace_directory(
     };
     let segments = validate_relative_workspace_path(relative, true)?;
     let canonical_root = canonicalize_workspace_root(root)?;
-    let pins = pin_parent_directories(&canonical_root, &segments, false)?;
+    let pins = pin_parent_directories(&canonical_root, &segments, false, false)?;
     let directory = pins.last().ok_or_else(|| {
         HarnessSecurityError::new("invalid-workspace-root", "missing root handle")
     })?;
@@ -1453,9 +1604,17 @@ pub fn list_workspace_directory(
                         .chain(std::iter::once(name.as_str()))
                         .collect::<Vec<_>>()
                         .join("/");
-                    // FILE_ID_BOTH_DIR_INFO does not report the number of hard links.
-                    // Inspect the file while every ancestor is still pinned before exposing its metadata.
-                    if directory || verify_workspace_path(root, &entry, false).is_ok() {
+                    // Every ancestor in `segments` is already pinned and verified non-reparse,
+                    // `FileAttributes` already excludes reparse points, and hardlinks are admitted
+                    // for read/listing (mutation uses break-on-write). Validate lexical path rules
+                    // and filter sensitive files in memory without an O(N*depth) re-walk.
+                    let allowed = if directory {
+                        validate_relative_workspace_path(&entry, true).is_ok()
+                    } else {
+                        validate_relative_workspace_path(&entry, false).is_ok()
+                            && !is_sensitive_relative_path(&entry)
+                    };
+                    if allowed {
                         entries.push((
                             name,
                             directory,
@@ -1572,14 +1731,16 @@ pub fn secure_write_file(
     let wide = wide_extended_path(&target)?;
 
     if !request.must_not_exist {
-        // Try opening existing file exclusively against concurrent writers/renamers/deleters.
-        // If access is denied (e.g. read-only hardlinked store file), try GENERIC_READ only
-        // for break-on-write when nNumberOfLinks > 1.
+        // Open the existing target with strict `FILE_SHARE_READ` (denying concurrent
+        // writers, renamers, and deleters) and `DELETE` access so a hardlinked target
+        // (`nNumberOfLinks > 1`) stays continuously pinned from precondition SHA check
+        // through break-on-write staging and non-replacing install.
         let mut opened_read_only = false;
+        let mut opened_without_delete = false;
         let mut existing_handle = unsafe {
             CreateFileW(
                 wide.as_ptr(),
-                GENERIC_READ | GENERIC_WRITE,
+                GENERIC_READ | GENERIC_WRITE | DELETE,
                 FILE_SHARE_READ,
                 std::ptr::null(),
                 OPEN_EXISTING,
@@ -1591,11 +1752,13 @@ pub fn secure_write_file(
         if existing_handle == INVALID_HANDLE_VALUE || existing_handle.is_null() {
             initial_open_code = unsafe { GetLastError() };
             if initial_open_code == ERROR_ACCESS_DENIED {
+                // Read-only hardlinked store file (e.g. pnpm/Cargo): open with `GENERIC_READ | DELETE`
+                // and strict `FILE_SHARE_READ` (no write/delete share) for lock-continuous break-on-write.
                 let ro_handle = unsafe {
                     CreateFileW(
                         wide.as_ptr(),
-                        GENERIC_READ,
-                        FILE_SHARE_READ | FILE_SHARE_DELETE,
+                        GENERIC_READ | DELETE,
+                        FILE_SHARE_READ,
                         std::ptr::null(),
                         OPEN_EXISTING,
                         FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
@@ -1605,6 +1768,23 @@ pub fn secure_write_file(
                 if ro_handle != INVALID_HANDLE_VALUE && !ro_handle.is_null() {
                     existing_handle = ro_handle;
                     opened_read_only = true;
+                } else {
+                    // Single-link writable file whose ACL denies DELETE: fall back to RW-only.
+                    let rw_handle = unsafe {
+                        CreateFileW(
+                            wide.as_ptr(),
+                            GENERIC_READ | GENERIC_WRITE,
+                            FILE_SHARE_READ,
+                            std::ptr::null(),
+                            OPEN_EXISTING,
+                            FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
+                            std::ptr::null_mut(),
+                        )
+                    };
+                    if rw_handle != INVALID_HANDLE_VALUE && !rw_handle.is_null() {
+                        existing_handle = rw_handle;
+                        opened_without_delete = true;
+                    }
                 }
             }
         }
@@ -1617,6 +1797,13 @@ pub fn secure_write_file(
                 return Err(win32_err(
                     "write-failed",
                     "CreateFileW(OPEN_EXISTING)",
+                    initial_open_code,
+                ));
+            }
+            if opened_without_delete && info.nNumberOfLinks > 1 {
+                return Err(win32_err(
+                    "write-failed",
+                    "CreateFileW(OPEN_EXISTING DELETE)",
                     initial_open_code,
                 ));
             }
@@ -1638,23 +1825,23 @@ pub fn secure_write_file(
             }
             if info.nNumberOfLinks > 1 {
                 // Break-on-write: never mutate a shared hardlink target (e.g. pnpm store).
-                // Write to a sibling temp file in the same pinned workspace directory and
-                // atomically replace the workspace directory entry via MoveFileExW.
-                let expected_id = (
-                    info.dwVolumeSerialNumber,
-                    info.nFileIndexHigh,
-                    info.nFileIndexLow,
-                );
+                // Keep `owned` continuously held with strict `FILE_SHARE_READ` (no concurrent
+                // writers, renamers, or deleters) while staging the replacement temp file,
+                // move `owned` itself to a unique sibling name, install `tmp_owned` onto
+                // `target` WITHOUT `REPLACE_IF_EXISTS` (failing closed on any concurrent
+                // race), and POSIX-unlink the staged old hardlink without touching the
+                // external hardlink's content or read-only attribute.
                 let _parents = pin_parent_directories(
                     &canonical_root,
                     &segments[..segments.len() - 1],
                     false,
+                    true,
                 )?;
                 let mut parent_dir = PathBuf::from(&canonical_root);
                 for seg in &segments[..segments.len() - 1] {
                     parent_dir.push(seg);
                 }
-                let mut tmp_path: Option<PathBuf> = None;
+                let mut tmp_created = false;
                 let mut tmp_segments: Vec<String> = Vec::new();
                 let mut tmp_handle: HANDLE = INVALID_HANDLE_VALUE;
                 for _ in 0..32 {
@@ -1675,7 +1862,7 @@ pub fn secure_write_file(
                     };
                     if handle != INVALID_HANDLE_VALUE && !handle.is_null() {
                         tmp_handle = handle;
-                        tmp_path = Some(candidate_path);
+                        tmp_created = true;
                         tmp_segments = segments[..segments.len() - 1].to_vec();
                         tmp_segments.push(tmp_name);
                         break;
@@ -1690,13 +1877,12 @@ pub fn secure_write_file(
                         code,
                     ));
                 }
-                let Some(tmp_path) = tmp_path else {
+                if !tmp_created {
                     return Err(HarnessSecurityError::new(
                         "write-failed",
                         "unable to allocate unique sibling temp file for break-on-write",
                     ));
-                };
-                let tmp_wide = wide_extended_path(&tmp_path)?;
+                }
                 let target_extended = win32_extended_path(&target)?;
                 let tmp_owned = unsafe { OwnedHandle::from_raw_handle(tmp_handle.cast()) };
                 let tmp_raw = tmp_owned.as_raw_handle().cast();
@@ -1712,94 +1898,18 @@ pub fn secure_write_file(
                     Ok(())
                 })();
                 if let Err(err) = write_tmp_res {
-                    mark_handle_for_delete(tmp_raw);
+                    mark_handle_for_posix_delete(tmp_raw);
+                    drop(tmp_owned);
                     return Err(err);
                 }
-                // Release our open handle to the hardlinked target while keeping `tmp_owned`
-                // exclusively open (share 0) so no actor can swap or modify the temp file.
-                drop(owned);
-                // Re-verify target is still the exact same non-reparse regular file before replacing.
-                let probe_handle = unsafe {
-                    CreateFileW(
-                        wide.as_ptr(),
-                        0,
-                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                        std::ptr::null(),
-                        OPEN_EXISTING,
-                        FILE_FLAG_OPEN_REPARSE_POINT,
-                        std::ptr::null_mut(),
-                    )
-                };
-                if probe_handle == INVALID_HANDLE_VALUE || probe_handle.is_null() {
-                    mark_handle_for_delete(tmp_raw);
-                    return Err(HarnessSecurityError::new(
-                        "precondition-failed",
-                        "target file disappeared before break-on-write replace",
-                    ));
-                }
-                let probe_res = {
-                    let probe_owned = unsafe { OwnedHandle::from_raw_handle(probe_handle.cast()) };
-                    file_info_from_handle(probe_owned.as_raw_handle().cast())
-                };
-                let probe_ok = match probe_res {
-                    Ok(probe_info) => {
-                        (probe_info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0
-                            && (probe_info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0
-                            && (
-                                probe_info.dwVolumeSerialNumber,
-                                probe_info.nFileIndexHigh,
-                                probe_info.nFileIndexLow,
-                            ) == expected_id
-                    }
-                    Err(_) => false,
-                };
-                if !probe_ok {
-                    mark_handle_for_delete(tmp_raw);
-                    return Err(HarnessSecurityError::new(
-                        "precondition-failed",
-                        "target file changed before break-on-write replace",
-                    ));
-                }
-                // Atomically rename the open temp handle onto `target` with POSIX semantics and
-                // IGNORE_READONLY_ATTRIBUTE so read-only pnpm/Cargo hardlinked files replace
-                // cleanly without mutating the external hardlink's MFT attributes or content.
-                match rename_open_handle_posix_replace(tmp_raw, &target_extended) {
-                    Ok(()) => {
-                        drop(tmp_owned);
-                    }
-                    Err(code)
-                        if matches!(
-                            code,
-                            ERROR_INVALID_FUNCTION
-                                | ERROR_INVALID_PARAMETER
-                                | ERROR_NOT_SUPPORTED
-                        ) =>
-                    {
-                        drop(tmp_owned);
-                        if unsafe {
-                            MoveFileExW(
-                                tmp_wide.as_ptr(),
-                                wide.as_ptr(),
-                                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
-                            )
-                        } == 0
-                        {
-                            let move_code = unsafe { GetLastError() };
-                            unsafe {
-                                let _ = DeleteFileW(tmp_wide.as_ptr());
-                            }
-                            return Err(win32_err("write-failed", "MoveFileExW", move_code));
-                        }
-                    }
-                    Err(code) => {
-                        mark_handle_for_delete(tmp_raw);
-                        return Err(win32_err(
-                            "write-failed",
-                            "SetFileInformationByHandle(FileRenameInfoEx)",
-                            code,
-                        ));
-                    }
-                }
+
+                break_on_write_replace_with(
+                    owned,
+                    tmp_owned,
+                    &parent_dir,
+                    &target_extended,
+                    rename_open_handle_ex,
+                )?;
                 return Ok(HarnessSecureWriteResult {
                     final_path,
                     sha256: sha256_hex(&request.content),
@@ -1859,7 +1969,8 @@ pub fn secure_write_file(
         }
     }
 
-    let _parents = pin_parent_directories(&canonical_root, &segments[..segments.len() - 1], true)?;
+    let _parents =
+        pin_parent_directories(&canonical_root, &segments[..segments.len() - 1], true, false)?;
 
     let new_handle = unsafe {
         CreateFileW(
@@ -2018,7 +2129,9 @@ mod tests {
         std::fs::write(root.join("original.txt"), b"another file").unwrap();
         std::fs::hard_link(root.join("original.txt"), folder.join("alias.txt")).unwrap();
         let canonical = canonicalize_workspace_root(root.as_path()).unwrap();
-        let pins = pin_parent_directories(&canonical, &["project".to_owned()], false).unwrap();
+        std::fs::write(folder.join(".env"), b"SECRET=1").unwrap();
+        let pins =
+            pin_parent_directories(&canonical, &["project".to_owned()], false, false).unwrap();
         let renamed = root.as_path().join("archive");
         assert!(std::fs::rename(&folder, &renamed).is_err());
         let mut entries = list_workspace_directory(root.as_path(), "project").unwrap();
@@ -2104,10 +2217,289 @@ mod tests {
         let ro_after = secure_read_file(&workspace, "ro-linked.txt", 1024).unwrap();
         assert_eq!(ro_after.content, b"WORKSPACE_WRITABLE_V2");
         assert_eq!(ro_after.n_number_of_links, 1);
+        let ro_outside_info = {
+            let wide_ro = wide_extended_path(&ro_outside).unwrap();
+            let h = unsafe {
+                CreateFileW(
+                    wide_ro.as_ptr(),
+                    0,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    std::ptr::null(),
+                    OPEN_EXISTING,
+                    FILE_FLAG_OPEN_REPARSE_POINT,
+                    std::ptr::null_mut(),
+                )
+            };
+            assert_ne!(h, INVALID_HANDLE_VALUE);
+            let owned = unsafe { OwnedHandle::from_raw_handle(h.cast()) };
+            file_info_from_handle(owned.as_raw_handle().cast()).unwrap()
+        };
+        assert_eq!(
+            ro_outside_info.nNumberOfLinks, 1,
+            "staged old hardlink must be POSIX-unlinked without leaving extra link on read-only store file"
+        );
+        for entry in std::fs::read_dir(&workspace).unwrap() {
+            let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+            assert!(
+                !name.starts_with(".nimi-bow-"),
+                "unexpected break-on-write staging residue: {name}"
+            );
+        }
 
         let mut rw_perms = std::fs::metadata(&ro_outside).unwrap().permissions();
         rw_perms.set_readonly(false);
         let _ = std::fs::set_permissions(&ro_outside, rw_perms);
+
+        // Verify break-on-write works inside nested subdirectories where ancestors are
+        // strictly FILE_SHARE_READ pinned and only the leaf parent shares write access.
+        let nested_dir = workspace.join("sub").join("deep");
+        std::fs::create_dir_all(&nested_dir).unwrap();
+        let nested_outside = outside.join("nested-store.txt");
+        std::fs::write(&nested_outside, b"NESTED_STORE_V1").unwrap();
+        std::fs::hard_link(&nested_outside, nested_dir.join("nested-link.txt")).unwrap();
+        let nested_written = secure_write_file(HarnessSecureWriteRequest {
+            workspace_root: workspace.to_string_lossy().into_owned(),
+            relative_path: "sub/deep/nested-link.txt".to_string(),
+            content: b"NESTED_COPY_V2".to_vec(),
+            precondition_sha256: Some(sha256_hex(b"NESTED_STORE_V1")),
+            allow_create: false,
+            must_not_exist: false,
+            snapshot_path: None,
+            snapshot_root: None,
+        })
+        .unwrap();
+        assert!(!nested_written.created);
+        assert_eq!(std::fs::read(&nested_outside).unwrap(), b"NESTED_STORE_V1");
+        let nested_after = secure_read_file(&workspace, "sub/deep/nested-link.txt", 1024).unwrap();
+        assert_eq!(nested_after.content, b"NESTED_COPY_V2");
+        assert_eq!(nested_after.n_number_of_links, 1);
+
+        // Verify share_write_leaf=true keeps ancestor directories non-write-shared while
+        // preventing rename/delete on both ancestor and leaf directories.
+        let canonical_ws = canonicalize_workspace_root(&workspace).unwrap();
+        let leaf_pins = pin_parent_directories(
+            &canonical_ws,
+            &["sub".to_string(), "deep".to_string()],
+            false,
+            true,
+        )
+        .unwrap();
+        assert!(std::fs::rename(workspace.join("sub"), workspace.join("sub-renamed")).is_err());
+        assert!(std::fs::rename(&nested_dir, workspace.join("sub").join("deep-renamed")).is_err());
+        let ancestor_wide = wide_extended_path(&workspace.join("sub")).unwrap();
+        let ancestor_write = unsafe {
+            CreateFileW(
+                ancestor_wide.as_ptr(),
+                GENERIC_WRITE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+                std::ptr::null_mut(),
+            )
+        };
+        assert_eq!(
+            ancestor_write, INVALID_HANDLE_VALUE,
+            "ancestor directory must remain pinned with strict FILE_SHARE_READ"
+        );
+        drop(leaf_pins);
+
+        let _ = std::fs::remove_dir_all(&workspace);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn break_on_write_closes_cas_mutation_and_relink_window_under_contention() {
+        let workspace = unique_temp_dir("bow-cas-race");
+        let outside = unique_temp_dir("bow-cas-store");
+
+        // Verify concurrent mutation/relink attempts during repeated break-on-write operations
+        // never corrupt the external hardlink, never bypass precondition_sha256, and leave no
+        // `.nimi-bow-*` temp files behind.
+        for round in 0..24u32 {
+            let rel = format!("item-{round}.txt");
+            let ws_file = workspace.join(&rel);
+            let store_file = outside.join(format!("store-{round}.txt"));
+            let initial = format!("STORE_INITIAL_{round}").into_bytes();
+            let expected_sha = sha256_hex(&initial);
+            std::fs::write(&store_file, &initial).unwrap();
+            let mut perms = std::fs::metadata(&store_file).unwrap().permissions();
+            perms.set_readonly(true);
+            std::fs::set_permissions(&store_file, perms).unwrap();
+            std::fs::hard_link(&store_file, &ws_file).unwrap();
+
+            let stop = Arc::new(AtomicBool::new(false));
+            let racer_stop = Arc::clone(&stop);
+            let racer_target = ws_file.clone();
+            let racer_moved = workspace.join(format!("moved-{round}.txt"));
+            let racer_moved_for_thread = racer_moved.clone();
+            let racer_alt = workspace.join(format!("alt-{round}.txt"));
+            std::fs::write(&racer_alt, b"RACER_PLANTED").unwrap();
+            let racer = std::thread::spawn(move || {
+                while !racer_stop.load(Ordering::Relaxed) {
+                    let _ = std::fs::OpenOptions::new().write(true).open(&racer_target);
+                    if std::fs::rename(&racer_target, &racer_moved_for_thread).is_ok() {
+                        let _ = std::fs::hard_link(&racer_alt, &racer_target);
+                    }
+                    std::thread::yield_now();
+                }
+            });
+
+            let replacement = format!("WORKSPACE_REPLACED_{round}").into_bytes();
+            let res = secure_write_file(HarnessSecureWriteRequest {
+                workspace_root: workspace.to_string_lossy().into_owned(),
+                relative_path: rel.clone(),
+                content: replacement.clone(),
+                precondition_sha256: Some(expected_sha),
+                allow_create: false,
+                must_not_exist: false,
+                snapshot_path: None,
+                snapshot_root: None,
+            });
+            stop.store(true, Ordering::Relaxed);
+            racer.join().unwrap();
+
+            // External read-only hardlink MUST remain untouched in all outcomes.
+            assert_eq!(std::fs::read(&store_file).unwrap(), initial);
+            assert!(std::fs::metadata(&store_file)
+                .unwrap()
+                .permissions()
+                .readonly());
+            if let Ok(written) = res {
+                assert!(!written.created);
+                assert_eq!(written.sha256, sha256_hex(&replacement));
+                let ws_bytes = std::fs::read(&ws_file).ok();
+                let moved_bytes = std::fs::read(&racer_moved).ok();
+                assert!(
+                    ws_bytes.as_deref() == Some(replacement.as_slice())
+                        || moved_bytes.as_deref() == Some(replacement.as_slice()),
+                    "successful break-on-write must have materialized replacement bytes"
+                );
+            } else {
+                let err = res.unwrap_err();
+                assert!(
+                    matches!(
+                        err.reason_code(),
+                        "precondition-failed" | "write-failed" | "not-found"
+                    ),
+                    "unexpected error code under contention: {}",
+                    err.reason_code()
+                );
+            }
+
+            let mut rw = std::fs::metadata(&store_file).unwrap().permissions();
+            rw.set_readonly(false);
+            let _ = std::fs::set_permissions(&store_file, rw);
+        }
+
+        for entry in std::fs::read_dir(&workspace).unwrap() {
+            let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+            assert!(
+                !name.starts_with(".nimi-bow-"),
+                "break-on-write left temp file behind: {name}"
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&workspace);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn break_on_write_fails_closed_without_unlocked_path_replace_when_rename_ex_unsupported() {
+        let workspace = unique_temp_dir("bow-cas-unsupported");
+        let outside = unique_temp_dir("bow-cas-unsupported-store");
+
+        for code in [
+            ERROR_INVALID_FUNCTION,
+            ERROR_INVALID_PARAMETER,
+            ERROR_NOT_SUPPORTED,
+        ] {
+            let outside_file = outside.join(format!("store-{code}.txt"));
+            let target_file = workspace.join(format!("target-{code}.txt"));
+            let tmp_file = workspace.join(format!(".nimi-bow-test-{code}.tmp"));
+            std::fs::write(&outside_file, b"ORIGINAL_STORE_CONTENT").unwrap();
+            std::fs::hard_link(&outside_file, &target_file).unwrap();
+
+            let target_wide = wide_extended_path(&target_file).unwrap();
+            let owned_raw = unsafe {
+                CreateFileW(
+                    target_wide.as_ptr(),
+                    GENERIC_READ | GENERIC_WRITE | DELETE,
+                    FILE_SHARE_READ,
+                    std::ptr::null(),
+                    OPEN_EXISTING,
+                    FILE_FLAG_OPEN_REPARSE_POINT,
+                    std::ptr::null_mut(),
+                )
+            };
+            assert_ne!(owned_raw, INVALID_HANDLE_VALUE);
+            let owned = unsafe { OwnedHandle::from_raw_handle(owned_raw.cast()) };
+
+            let tmp_wide = wide_extended_path(&tmp_file).unwrap();
+            let tmp_raw = unsafe {
+                CreateFileW(
+                    tmp_wide.as_ptr(),
+                    GENERIC_READ | GENERIC_WRITE | DELETE,
+                    0,
+                    std::ptr::null(),
+                    CREATE_NEW,
+                    FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
+                    std::ptr::null_mut(),
+                )
+            };
+            assert_ne!(tmp_raw, INVALID_HANDLE_VALUE);
+            let tmp_owned = unsafe { OwnedHandle::from_raw_handle(tmp_raw.cast()) };
+            write_all_to_handle(tmp_owned.as_raw_handle().cast(), b"REPLACEMENT_CONTENT").unwrap();
+
+            let target_extended = win32_extended_path(&target_file).unwrap();
+            let mut rename_calls = 0usize;
+            let err = break_on_write_replace_with(
+                owned,
+                tmp_owned,
+                &workspace,
+                &target_extended,
+                |_, _, _| {
+                    rename_calls += 1;
+                    // While stage fails, target must remain locked against concurrent write/delete.
+                    let probe = unsafe {
+                        CreateFileW(
+                            target_wide.as_ptr(),
+                            GENERIC_WRITE,
+                            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                            std::ptr::null(),
+                            OPEN_EXISTING,
+                            FILE_FLAG_OPEN_REPARSE_POINT,
+                            std::ptr::null_mut(),
+                        )
+                    };
+                    assert_eq!(
+                        probe, INVALID_HANDLE_VALUE,
+                        "owned target handle must remain write-locked on unsupported stage"
+                    );
+                    Err(code)
+                },
+            )
+            .expect_err("unsupported FileRenameInfoEx must fail closed without MoveFileExW fallback");
+
+            assert_eq!(rename_calls, 1);
+            assert_eq!(err.reason_code(), "cas-unsupported");
+            assert!(
+                !tmp_file.exists(),
+                "temp staging file must be cleaned up on fail-closed error"
+            );
+            assert_eq!(
+                std::fs::read(&target_file).unwrap(),
+                b"ORIGINAL_STORE_CONTENT",
+                "target file must remain completely untouched"
+            );
+            assert_eq!(
+                std::fs::read(&outside_file).unwrap(),
+                b"ORIGINAL_STORE_CONTENT",
+                "external hardlink must remain completely untouched"
+            );
+            let after_read = secure_read_file(&workspace, &format!("target-{code}.txt"), 1024).unwrap();
+            assert_eq!(after_read.n_number_of_links, 2);
+        }
 
         let _ = std::fs::remove_dir_all(&workspace);
         let _ = std::fs::remove_dir_all(&outside);

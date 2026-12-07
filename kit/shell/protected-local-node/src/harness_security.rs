@@ -36,6 +36,7 @@ fn security_error_outcome(error: HarnessSecurityError) -> NativeJsonOutcome {
         reason_code: Some(error.reason_code().to_string()),
         retryable: Some(false),
         reason_metadata: Some(json!({ "detail": error.detail() })),
+        diagnostic: None,
     }
 }
 

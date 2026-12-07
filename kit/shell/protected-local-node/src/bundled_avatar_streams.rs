@@ -236,6 +236,7 @@ pub async fn desktop_bundled_app_stream_open(
                 error.reason_code(),
                 error.retryable(),
                 error.reason_metadata(),
+                error.diagnostic(),
             );
         }
     };
@@ -280,6 +281,7 @@ pub async fn desktop_bundled_app_stream_next(
             reason_code: None,
             retryable: None,
             reason_metadata: None,
+            diagnostic: None,
         },
         Some(Err(error)) => {
             streams().remove(stream_id.as_str());
@@ -291,10 +293,11 @@ pub async fn desktop_bundled_app_stream_next(
                 )
                 .await;
             }
-            next_error_with_metadata(
+            next_error_with_details(
                 error.reason_code(),
                 error.retryable(),
                 error.reason_metadata(),
+                error.diagnostic(),
             )
         }
         None => {
@@ -326,6 +329,7 @@ fn next_completed() -> NativeBundledAvatarStreamNextOutcome {
         reason_code: None,
         retryable: None,
         reason_metadata: None,
+        diagnostic: None,
     }
 }
 
@@ -333,13 +337,14 @@ fn next_error(
     reason_code: impl Into<String>,
     retryable: bool,
 ) -> NativeBundledAvatarStreamNextOutcome {
-    next_error_with_metadata(reason_code, retryable, &Default::default())
+    next_error_with_details(reason_code, retryable, &Default::default(), None)
 }
 
-fn next_error_with_metadata(
+fn next_error_with_details(
     reason_code: impl Into<String>,
     retryable: bool,
     reason_metadata: &std::collections::BTreeMap<String, String>,
+    diagnostic: Option<&nimi_shell_protected_local::ExecutionDiagnostic>,
 ) -> NativeBundledAvatarStreamNextOutcome {
     NativeBundledAvatarStreamNextOutcome {
         status: "error".to_string(),
@@ -348,6 +353,7 @@ fn next_error_with_metadata(
         reason_code: Some(reason_code.into()),
         retryable: Some(retryable),
         reason_metadata: (!reason_metadata.is_empty()).then(|| json!(reason_metadata)),
+        diagnostic: crate::projection::project_execution_diagnostic(diagnostic),
     }
 }
 

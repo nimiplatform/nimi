@@ -179,7 +179,7 @@ pub async fn desktop_import_selected_model_file(path: String) -> NativeBytesOutc
         Ok(response) => NativeBytesOutcome::success(response.response_bytes),
         Err(error) => {
             clear_desktop_control_on_transport_reason(&control, error.reason_code(), error.reason_metadata()).await;
-            NativeBytesOutcome::error_with_metadata(error.reason_code(), error.retryable(), error.reason_metadata())
+            NativeBytesOutcome::error_with_details(error.reason_code(), error.retryable(), error.reason_metadata(), error.diagnostic())
         }
     }
 }
@@ -224,10 +224,11 @@ pub async fn desktop_machine_product_unary(
                     error.reason_metadata(),
                 )
                 .await;
-                NativeBytesOutcome::error_with_metadata(
+                NativeBytesOutcome::error_with_details(
                     error.reason_code(),
                     error.retryable(),
                     error.reason_metadata(),
+                    error.diagnostic(),
                 )
             }
         }
@@ -275,10 +276,11 @@ pub async fn desktop_account_product_unary(
                     error.reason_metadata(),
                 )
                 .await;
-                NativeBytesOutcome::error_with_metadata(
+                NativeBytesOutcome::error_with_details(
                     error.reason_code(),
                     error.retryable(),
                     error.reason_metadata(),
+                    error.diagnostic(),
                 )
             }
         }
@@ -773,10 +775,11 @@ pub async fn desktop_bundled_app_unary(input: NativeBundledAppUnaryInput) -> Nat
                     error.reason_metadata(),
                 )
                 .await;
-                NativeBytesOutcome::error_with_metadata(
+                NativeBytesOutcome::error_with_details(
                     error.reason_code(),
                     error.retryable(),
                     error.reason_metadata(),
+                    error.diagnostic(),
                 )
             }
         }

@@ -26,14 +26,14 @@ pub(super) async fn introduction(channel: Channel, request: crate::LocalAppAgent
     if value.voice_sample_url.as_deref().is_some_and(|v| !safe_original_url(v, value.voice_sample_content_hash.as_deref())) { return Err(untrusted()); }
     if value.voice_sample_content_hash.as_deref().is_some_and(|v| v.len() != 64 || !v.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) || value.voice_sample_url.is_none()) { return Err(untrusted()); }
     if value.voice_sample_mime_type.as_deref().is_some_and(|v| !v.starts_with("audio/") || !introduction_text(v,128) || value.voice_sample_url.is_none()) { return Err(untrusted()); }
-    if value.voice_sample_duration_sec.is_some_and(|v| !v.is_finite() || v <= 0.0 || (value.voice_sample_url.is_none() && value.voice_preview_url.is_none())) || value.question_topics.len() > 16 { return Err(untrusted()); }
+    if value.voice_sample_duration_seconds.is_some_and(|v| !v.is_finite() || v <= 0.0 || (value.voice_sample_url.is_none() && value.voice_preview_url.is_none())) || value.question_topics.len() > 16 { return Err(untrusted()); }
     let topics = value.question_topics.into_iter().map(|topic| {
         let kind = match topic.kind { 1 => "role", 2 => "work", 3 => "relationship", 4 => "topic", _ => return Err(untrusted()) };
         if !introduction_text(&topic.text, 256) { return Err(untrusted()); }
         Ok(serde_json::json!({"kind": kind, "text": topic.text}))
     }).collect::<Result<Vec<_>, LocalAppOperationError>>()?;
     Ok(serde_json::json!({"worldName": value.world_name, "era": value.era, "role": value.role, "greeting": value.greeting,
-        "referenceImageUrl": value.reference_image_url, "voiceSampleUrl": value.voice_sample_url, "voicePreviewUrl": value.voice_preview_url, "voiceSampleContentHash": value.voice_sample_content_hash, "voiceSampleMimeType": value.voice_sample_mime_type, "voiceSampleDurationSec": value.voice_sample_duration_sec, "questionTopics": topics}))
+        "referenceImageUrl": value.reference_image_url, "voiceSampleUrl": value.voice_sample_url, "voicePreviewUrl": value.voice_preview_url, "voiceSampleContentHash": value.voice_sample_content_hash, "voiceSampleMimeType": value.voice_sample_mime_type, "voiceSampleDurationSeconds": value.voice_sample_duration_seconds, "questionTopics": topics}))
 }
 
 fn introduction_text(value: &str, limit: usize) -> bool {

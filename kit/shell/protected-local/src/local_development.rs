@@ -44,7 +44,6 @@ pub struct DeveloperModeStatus {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LocalDevelopmentShellKind {
     Electron,
-    Tauri,
     Web,
 }
 
@@ -52,7 +51,6 @@ impl LocalDevelopmentShellKind {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Electron => "electron",
-            Self::Tauri => "tauri",
             Self::Web => "web",
         }
     }
@@ -60,8 +58,7 @@ impl LocalDevelopmentShellKind {
     pub(crate) const fn proto_value(self) -> i32 {
         match self {
             Self::Electron => 1,
-            Self::Tauri => 2,
-            Self::Web => 3,
+            Self::Web => 2,
         }
     }
 }
@@ -262,6 +259,7 @@ pub struct NimiHostError {
     reason_code: NimiHostErrorReasonCode,
     retryable: bool,
     reason_metadata: BTreeMap<String, String>,
+    diagnostic: Option<crate::ExecutionDiagnostic>,
 }
 
 impl NimiHostError {
@@ -270,11 +268,17 @@ impl NimiHostError {
             reason_code,
             retryable,
             reason_metadata: BTreeMap::new(),
+            diagnostic: None,
         }
     }
 
     pub fn with_reason_metadata(mut self, reason_metadata: BTreeMap<String, String>) -> Self {
         self.reason_metadata = reason_metadata;
+        self
+    }
+
+    pub fn with_diagnostic(mut self, diagnostic: Option<crate::ExecutionDiagnostic>) -> Self {
+        self.diagnostic = diagnostic;
         self
     }
 
@@ -286,6 +290,9 @@ impl NimiHostError {
     }
     pub const fn reason_metadata(&self) -> &BTreeMap<String, String> {
         &self.reason_metadata
+    }
+    pub const fn diagnostic(&self) -> Option<&crate::ExecutionDiagnostic> {
+        self.diagnostic.as_ref()
     }
 }
 

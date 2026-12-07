@@ -12,7 +12,6 @@ mod avatar_host_target;
 mod conversation;
 mod embodiment;
 mod integration;
-mod music_input;
 mod proactive_control;
 mod realm_persona_character;
 mod realm_realtime;
@@ -24,7 +23,6 @@ mod scenario;
 #[cfg(all(test, target_os = "macos"))]
 mod session_rebind_tests;
 mod shared_agent_ai_config;
-mod speech_input;
 mod storage;
 mod text_behavior;
 mod text_candidate;
@@ -2214,6 +2212,7 @@ pub(super) fn untrusted() -> LocalAppOperationError {
 // Media bytes cross this JSON-only native boundary as standard padded base64,
 // the same encoding as video frames. The encoded length is bounded before
 // decoding, so an oversized field never allocates its decoded form.
+#[cfg(test)]
 pub(super) fn base64_bytes_input(
     value: &serde_json::Value,
     maximum: usize,

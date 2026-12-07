@@ -1,6 +1,10 @@
 use super::*;
-use crate::generated::{AudioFrameRange, MusicAudioInput, MusicTranscribeScenarioSpec, MusicTranscription,
-    MusicTranscriptionFormat, MusicTranscriptionPart, MusicTranscriptionCompleteness, MusicScoreFormat, MusicScoreOrigin};
+use crate::generated::media_input_ref::Source as MediaInputRefSource;
+use crate::generated::{
+    AudioFrameRange, MediaInputAttributes, MediaInputItem, MediaInputRef, MediaInputRole,
+    MediaKind, MusicScoreFormat, MusicScoreOrigin, MusicTranscribeScenarioSpec, MusicTranscription,
+    MusicTranscriptionCompleteness, MusicTranscriptionFormat, MusicTranscriptionPart,
+};
 use std::collections::{HashMap, HashSet};
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.music-transcription
@@ -29,7 +33,19 @@ pub(super) fn parse(object: &Map<String, JsonValue>) -> Result<MusicTranscribeSc
         Some("full-arrangement") => Ok(MusicTranscriptionPart::FullArrangement as i32), Some("note-events") => Ok(MusicTranscriptionPart::NoteEvents as i32), _ => Err(invalid_payload()),
     }).collect::<Result<Vec<_>, _>>()?;
     if requested_formats.iter().collect::<HashSet<_>>().len() != formats.len() || requested_parts.iter().collect::<HashSet<_>>().len() != parts.len() { return Err(invalid_payload()); }
-    Ok(MusicTranscribeScenarioSpec { source_audio: Some(MusicAudioInput { artifact_id, range }), requested_formats, requested_parts })
+    let inputs = vec![MediaInputItem {
+        role: MediaInputRole::Source as i32,
+        r#ref: Some(MediaInputRef {
+            source: Some(MediaInputRefSource::ArtifactId(artifact_id)),
+            display_name: String::new(),
+        }),
+        attributes: range.map(|audio_range| MediaInputAttributes {
+            audio_range: Some(audio_range),
+            ..Default::default()
+        }),
+        media_kind: MediaKind::Audio as i32,
+    }];
+    Ok(MusicTranscribeScenarioSpec { requested_formats, requested_parts, inputs })
 }
 
 pub(super) fn project(value: &MusicTranscription, artifacts: &[LocalAppScenarioArtifact]) -> Result<JsonValue, LocalAppOperationError> {
@@ -77,7 +93,18 @@ mod tests {
     fn transcription_keeps_source_range_and_rejects_missing_artifacts() {
         let request = json!({"type":"music-transcribe","sourceAudio":{"artifactId":"source-1","range":{"startFrame":48000,"endFrame":144000}},"requestedFormats":["abc","timeline"],"requestedParts":["lead-sheet"]});
         let parsed = parse(request.as_object().unwrap()).unwrap();
-        assert_eq!(parsed.source_audio.unwrap().range.unwrap().start_frame, 48000);
+        assert_eq!(parsed.inputs.len(), 1);
+        assert_eq!(parsed.inputs[0].role, MediaInputRole::Source as i32);
+        assert_eq!(parsed.inputs[0].media_kind, MediaKind::Audio as i32);
+        assert_eq!(
+            parsed.inputs[0]
+                .attributes
+                .as_ref()
+                .and_then(|attrs| attrs.audio_range.as_ref())
+                .unwrap()
+                .start_frame,
+            48000
+        );
         let mut duplicate = request.clone(); duplicate["requestedFormats"] = json!(["abc","abc"]);
         assert!(parse(duplicate.as_object().unwrap()).is_err());
         let mut private = request; private["model"] = json!("sheetsage2");

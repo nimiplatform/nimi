@@ -592,7 +592,8 @@ fn native_scenario_execute_timeout(
 pub async fn local_app_scenario_job_submit(
     input: NativeScenarioJobSubmitInput,
 ) -> NativeJsonOutcome {
-    let timeout_ms = match optional_native_i32(Some(input.timeout_ms)) {
+    let timeout_ms = match optional_native_i32(input.timeout_ms) {
+        Ok(None) => 0,
         Ok(Some(value)) if value >= 0 => value,
         _ => {
             return NativeJsonOutcome::error(LocalAppOperationError::new(
@@ -3981,10 +3982,11 @@ pub async fn local_app_agent_session_unary(
     let session = match current_or_open_session().await {
         Ok(session) => session,
         Err(error) => {
-            return NativeBytesOutcome::error_with_metadata(
+            return NativeBytesOutcome::error_with_details(
                 error.reason_code().as_str(),
                 error.retryable(),
                 error.reason_metadata(),
+                error.diagnostic(),
             );
         }
     };
@@ -3999,10 +4001,11 @@ pub async fn local_app_agent_session_unary(
         Ok(bytes) => NativeBytesOutcome::success(bytes),
         Err(error) => {
             clear_session_on_transport_failure(&session, &error).await;
-            NativeBytesOutcome::error_with_metadata(
+            NativeBytesOutcome::error_with_details(
                 error.reason_code().as_str(),
                 error.retryable(),
                 error.reason_metadata(),
+                error.diagnostic(),
             )
         }
     }
@@ -4133,6 +4136,7 @@ pub async fn local_app_agent_session_stream_next(
             reason_code: Some("not-found".to_string()),
             retryable: Some(false),
             reason_metadata: None,
+            diagnostic: None,
         };
     };
     let mut close_rx = stream.close_tx.subscribe();
@@ -4145,6 +4149,7 @@ pub async fn local_app_agent_session_stream_next(
             reason_code: None,
             retryable: None,
             reason_metadata: None,
+            diagnostic: None,
         };
     }
     let Ok(mut receiver_slot) = stream.receiver.try_lock() else {
@@ -4155,6 +4160,7 @@ pub async fn local_app_agent_session_stream_next(
             reason_code: Some("runtime-service-untrusted".to_string()),
             retryable: Some(false),
             reason_metadata: None,
+            diagnostic: None,
         };
     };
     let Some(receiver) = receiver_slot.as_mut() else {
@@ -4166,6 +4172,7 @@ pub async fn local_app_agent_session_stream_next(
             reason_code: None,
             retryable: None,
             reason_metadata: None,
+            diagnostic: None,
         };
     };
     let next = tokio::select! {
@@ -4182,6 +4189,7 @@ pub async fn local_app_agent_session_stream_next(
             reason_code: None,
             retryable: None,
             reason_metadata: None,
+            diagnostic: None,
         },
         Some(Err(error)) => {
             agent_session_streams().remove(stream_id.as_str());
@@ -4194,6 +4202,7 @@ pub async fn local_app_agent_session_stream_next(
                 retryable: Some(error.retryable()),
                 reason_metadata: (!error.reason_metadata().is_empty())
                     .then(|| json!(error.reason_metadata())),
+                diagnostic: crate::projection::project_execution_diagnostic(error.diagnostic()),
             }
         }
         None => {
@@ -4205,6 +4214,7 @@ pub async fn local_app_agent_session_stream_next(
                 reason_code: None,
                 retryable: None,
                 reason_metadata: None,
+                diagnostic: None,
             }
         }
     }

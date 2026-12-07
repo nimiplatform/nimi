@@ -10,6 +10,7 @@ pub struct BundledAppRuntimeError {
     reason_code: String,
     retryable: bool,
     reason_metadata: BTreeMap<String, String>,
+    diagnostic: Option<crate::ExecutionDiagnostic>,
 }
 
 impl BundledAppRuntimeError {
@@ -18,6 +19,7 @@ impl BundledAppRuntimeError {
             reason_code: reason_code.into(),
             retryable,
             reason_metadata: BTreeMap::new(),
+            diagnostic: None,
         }
     }
 
@@ -26,6 +28,14 @@ impl BundledAppRuntimeError {
         reason_metadata: BTreeMap<String, String>,
     ) -> Self {
         self.reason_metadata = reason_metadata;
+        self
+    }
+
+    pub(crate) fn with_diagnostic(
+        mut self,
+        diagnostic: Option<crate::ExecutionDiagnostic>,
+    ) -> Self {
+        self.diagnostic = diagnostic;
         self
     }
 
@@ -38,6 +48,10 @@ impl BundledAppRuntimeError {
 
     pub const fn reason_metadata(&self) -> &BTreeMap<String, String> {
         &self.reason_metadata
+    }
+
+    pub const fn diagnostic(&self) -> Option<&crate::ExecutionDiagnostic> {
+        self.diagnostic.as_ref()
     }
 }
 
@@ -94,6 +108,7 @@ pub(crate) async fn invoke(
     .map_err(|error| {
         BundledAppRuntimeError::new(error.reason_code(), error.retryable())
             .with_reason_metadata(error.reason_metadata().clone())
+            .with_diagnostic(error.diagnostic().cloned())
     })?;
     Ok(BundledAppRuntimeResponse { response_bytes })
 }

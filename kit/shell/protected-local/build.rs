@@ -46,13 +46,19 @@ fn verify_packaged_runtime_protos(canonical_root: &Path, packaged_root: &Path) {
 fn main() {
     println!("cargo:rerun-if-env-changed=NIMI_WINDOWS_PRODUCT_PUBLIC_KEY");
     println!("cargo:rerun-if-env-changed=NIMI_MACOS_TEAM_ID");
+    println!("cargo:rerun-if-env-changed=MACOSX_DEPLOYMENT_TARGET");
     let target = std::env::var("TARGET").expect("target triple");
     if target.contains("apple-darwin") {
+        let deployment_target = std::env::var("MACOSX_DEPLOYMENT_TARGET")
+            .ok()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .unwrap_or_else(|| "26.0".to_string());
         let mut native = cc::Build::new();
         native
             .file("src/macos_native.m")
             .flag("-fobjc-arc")
-            .flag("-mmacosx-version-min=13.0")
+            .flag(&format!("-mmacosx-version-min={deployment_target}"))
             .warnings_into_errors(true);
         if std::env::var_os("CARGO_FEATURE_MACOS_SOURCE_LOCAL_DEVELOPMENT").is_some() {
             native.define("NIMI_MACOS_SOURCE_LOCAL_DEVELOPMENT", "1");

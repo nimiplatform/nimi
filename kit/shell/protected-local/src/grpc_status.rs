@@ -1,11 +1,22 @@
-use crate::generated::{AccountReasonCode, ReasonCode};
-use crate::{LocalAppOperationError, LocalAppReasonCode, NimiHostError, NimiHostErrorReasonCode};
+use crate::generated::{
+    AccountReasonCode, ExecutionDiagnostic as ProtoExecutionDiagnostic, ReasonCode, RejectionLayer,
+};
+use crate::{
+    ExecutionDiagnostic, LocalAppOperationError, LocalAppReasonCode, NimiHostError,
+    NimiHostErrorReasonCode,
+};
 use prost::Message;
+use serde_json::{Map as JsonMap, Value as JsonValue};
 use std::collections::{BTreeMap, HashMap};
 use tonic::{Code, Status};
 
 const ERROR_INFO_TYPE_URL: &str = "type.googleapis.com/google.rpc.ErrorInfo";
+const EXECUTION_DIAGNOSTIC_TYPE_URL: &str = "type.googleapis.com/nimi.runtime.v1.ExecutionDiagnostic";
 const ERROR_INFO_DOMAIN: &str = "nimi.runtime.v1";
+const MAX_DIAGNOSTIC_DIALECT_BYTES: usize = 128;
+const MAX_DIAGNOSTIC_FIELD_BYTES: usize = 128;
+const MAX_DIAGNOSTIC_UPSTREAM_CODE_BYTES: usize = 64;
+const MAX_DIAGNOSTIC_UPSTREAM_MESSAGE_BYTES: usize = 256;
 pub(crate) const RUNTIME_SERVICE_ERROR_UNCLASSIFIED: &str = "runtime-service-error-unclassified";
 
 #[derive(Clone, PartialEq, Message)]
@@ -117,8 +128,107 @@ fn runtime_error_info(status: &Status) -> Option<GoogleRpcErrorInfo> {
     })
 }
 
+fn rejection_layer_name(layer: i32) -> Option<&'static str> {
+    match RejectionLayer::try_from(layer).ok()? {
+        RejectionLayer::ConfigOrRouting => Some("config_or_routing"),
+        RejectionLayer::CustodyOrInput => Some("custody_or_input"),
+        RejectionLayer::DialectSurface => Some("dialect_surface"),
+        RejectionLayer::UpstreamOrEngine => Some("upstream_or_engine"),
+        RejectionLayer::WireDecode => Some("wire_decode"),
+        RejectionLayer::Transport => Some("transport"),
+        RejectionLayer::Unspecified => None,
+    }
+}
+
+fn validate_diagnostic_text(raw: &str, max_bytes: usize) -> Option<String> {
+    if raw.chars().any(char::is_control) {
+        return None;
+    }
+    let trimmed = raw.trim();
+    if trimmed.len() > max_bytes {
+        return None;
+    }
+    Some(trimmed.to_string())
+}
+
+fn validate_upstream_status(status: Option<i32>) -> Option<Option<i32>> {
+    match status {
+        None => Some(None),
+        Some(code) if (100..=599).contains(&code) => Some(Some(code)),
+        Some(_) => None,
+    }
+}
+
+pub(crate) fn execution_diagnostic_from_proto(
+    value: ProtoExecutionDiagnostic,
+) -> Option<ExecutionDiagnostic> {
+    let layer = rejection_layer_name(value.layer)?;
+    let dialect = validate_diagnostic_text(&value.dialect, MAX_DIAGNOSTIC_DIALECT_BYTES)?;
+    let field = validate_diagnostic_text(&value.field, MAX_DIAGNOSTIC_FIELD_BYTES)?;
+    let upstream_status = validate_upstream_status(value.upstream_status)?;
+    let upstream_code =
+        validate_diagnostic_text(&value.upstream_code, MAX_DIAGNOSTIC_UPSTREAM_CODE_BYTES)?;
+    let upstream_message = validate_diagnostic_text(
+        &value.upstream_message,
+        MAX_DIAGNOSTIC_UPSTREAM_MESSAGE_BYTES,
+    )?;
+    Some(ExecutionDiagnostic {
+        layer: layer.to_string(),
+        dialect,
+        field,
+        upstream_status,
+        upstream_code,
+        upstream_message,
+        retryable: value.retryable,
+    })
+}
+
+pub(crate) fn execution_diagnostic_from_status(status: &Status) -> Option<ExecutionDiagnostic> {
+    let details = GoogleRpcStatus::decode(status.details()).ok()?;
+    let mut found: Option<ExecutionDiagnostic> = None;
+    for detail in &details.details {
+        if detail.type_url == EXECUTION_DIAGNOSTIC_TYPE_URL {
+            if found.is_some() {
+                return None;
+            }
+            let proto_diag = ProtoExecutionDiagnostic::decode(detail.value.as_slice()).ok()?;
+            found = Some(execution_diagnostic_from_proto(proto_diag)?);
+        }
+    }
+    found
+}
+
+pub fn execution_diagnostic_to_json(diag: &ExecutionDiagnostic) -> JsonValue {
+    let mut object = JsonMap::new();
+    object.insert("layer".into(), JsonValue::String(diag.layer.clone()));
+    object.insert("dialect".into(), JsonValue::String(diag.dialect.clone()));
+    object.insert("field".into(), JsonValue::String(diag.field.clone()));
+    if let Some(status) = diag.upstream_status {
+        object.insert("upstreamStatus".into(), JsonValue::from(status));
+    }
+    object.insert(
+        "upstreamCode".into(),
+        JsonValue::String(diag.upstream_code.clone()),
+    );
+    object.insert(
+        "upstreamMessage".into(),
+        JsonValue::String(diag.upstream_message.clone()),
+    );
+    object.insert("retryable".into(), JsonValue::Bool(diag.retryable));
+    JsonValue::Object(object)
+}
+
+pub(crate) fn project_execution_diagnostic_proto(
+    value: ProtoExecutionDiagnostic,
+) -> Result<JsonValue, LocalAppOperationError> {
+    execution_diagnostic_from_proto(value)
+        .map(|diag| execution_diagnostic_to_json(&diag))
+        .ok_or_else(|| LocalAppOperationError::new(LocalAppReasonCode::RuntimeServiceUntrusted, false))
+}
+
 pub(crate) fn host_error_from_status(status: Status) -> NimiHostError {
     let info = runtime_error_info(&status);
+    let diagnostic = execution_diagnostic_from_status(&status);
     let mapped = info
         .as_ref()
         .and_then(|value| host_reason_from_runtime_reason(&value.reason));
@@ -137,11 +247,14 @@ pub(crate) fn host_error_from_status(status: Status) -> NimiHostError {
     if unclassified {
         metadata.extend(unclassified_status_metadata(&status));
     }
-    NimiHostError::new(reason, status_is_retryable(status.code())).with_reason_metadata(metadata)
+    NimiHostError::new(reason, status_is_retryable(status.code()))
+        .with_reason_metadata(metadata)
+        .with_diagnostic(diagnostic)
 }
 
 pub(crate) fn local_app_error_from_status(status: Status) -> LocalAppOperationError {
     let info = runtime_error_info(&status);
+    let diagnostic = execution_diagnostic_from_status(&status);
     let mapped = info
         .as_ref()
         .and_then(|value| local_app_reason_from_runtime_reason(&value.reason));
@@ -164,6 +277,7 @@ pub(crate) fn local_app_error_from_status(status: Status) -> LocalAppOperationEr
     }
     LocalAppOperationError::new(reason, status_is_retryable(status.code()))
         .with_reason_metadata(metadata)
+        .with_diagnostic(diagnostic)
 }
 
 // @nimi-authority: rule.nimi.sdks.feature-clients.scenario-execute-call-control
@@ -367,6 +481,7 @@ fn local_app_reason_from_runtime_reason(value: &str) -> Option<LocalAppReasonCod
         "APP_STORAGE_CURSOR_INVALID" => LocalAppReasonCode::InvalidCursor,
         "APP_STORAGE_INTEGRITY_FAILURE" => LocalAppReasonCode::IntegrityFailure,
         "APP_STORAGE_ARTIFACT_UNAVAILABLE" => LocalAppReasonCode::ArtifactUnavailable,
+        "ARTIFACT_MIME_MISMATCH" => LocalAppReasonCode::ArtifactMimeMismatch,
         "OPERATION_CANCELED" | "CANCELED" => LocalAppReasonCode::Canceled,
         "APP_STORAGE_ENTRY_NOT_FOUND" | "ARTIFACT_NOT_FOUND" => LocalAppReasonCode::NotFound,
         "APP_ACTIVITY_INPUT_INVALID" => LocalAppReasonCode::InvalidPayload,
@@ -1080,6 +1195,7 @@ mod tests {
     #[test]
     fn media_validation_failures_stay_typed_for_local_apps() {
         for (runtime_reason, expected) in [
+            ("ARTIFACT_MIME_MISMATCH", "artifact-mime-mismatch"),
             ("AI_MODALITY_NOT_SUPPORTED", "ai-modality-not-supported"),
             ("AI_MEDIA_SPEC_INVALID", "ai-media-spec-invalid"),
             ("AI_MEDIA_OPTION_UNSUPPORTED", "ai-media-option-unsupported"),
@@ -1361,5 +1477,238 @@ mod tests {
                 assert_eq!(desktop_runtime_reason_metadata(&status), expected);
             }
         }
+    }
+
+    #[test]
+    fn execution_diagnostic_parses_typed_proto_only_and_enforces_strict_validation() {
+        // 1. Flat ErrorInfo.metadata with diagnostic_* keys WITHOUT typed Proto Any produces None
+        //    (no flat metadata fallback; reason_code mapping still works and private keys never cross).
+        let info = GoogleRpcErrorInfo {
+            reason: "ARTIFACT_MIME_MISMATCH".to_string(),
+            domain: ERROR_INFO_DOMAIN.to_string(),
+            metadata: HashMap::from([
+                ("diagnostic_layer".to_string(), "custody_or_input".to_string()),
+                ("diagnostic_dialect".to_string(), "openai.images".to_string()),
+                ("diagnostic_field".to_string(), "inputs[1]".to_string()),
+                ("upstream_status".to_string(), "400".to_string()),
+                ("upstream_code".to_string(), "invalid_image".to_string()),
+                (
+                    "upstream_message".to_string(),
+                    "declared image/png does not match jpeg bytes".to_string(),
+                ),
+                ("retryable".to_string(), "false".to_string()),
+                ("api_key".to_string(), "sk-secret-token".to_string()),
+                ("raw_body".to_string(), "{\"secret\":true}".to_string()),
+            ]),
+        };
+        let flat_details = GoogleRpcStatus {
+            code: Code::InvalidArgument as i32,
+            message: "private raw error".to_string(),
+            details: vec![prost_types::Any {
+                type_url: ERROR_INFO_TYPE_URL.to_string(),
+                value: info.encode_to_vec(),
+            }],
+        };
+        let flat_status = Status::with_details(
+            Code::InvalidArgument,
+            "private raw error",
+            flat_details.encode_to_vec().into(),
+        );
+        let flat_error = local_app_error_from_status(flat_status.clone());
+        assert_eq!(flat_error.reason_code(), LocalAppReasonCode::ArtifactMimeMismatch);
+        assert_eq!(flat_error.reason_code().as_str(), "artifact-mime-mismatch");
+        assert!(flat_error.reason_metadata().is_empty());
+        assert!(
+            flat_error.diagnostic().is_none(),
+            "flat ErrorInfo.metadata without typed Proto Any must NOT reconstruct ExecutionDiagnostic"
+        );
+        assert!(host_error_from_status(flat_status).diagnostic().is_none());
+
+        // 2. Typed protobuf ExecutionDiagnostic Any detail alongside ErrorInfo parses cleanly
+        //    with exact field trimming and valid upstream_status bounds (100..=599).
+        let typed_proto = ProtoExecutionDiagnostic {
+            layer: RejectionLayer::CustodyOrInput as i32,
+            dialect: "  openai.images  ".to_string(),
+            field: " inputs[1] ".to_string(),
+            upstream_status: Some(400),
+            upstream_code: " invalid_image ".to_string(),
+            upstream_message: " declared image/png does not match jpeg bytes ".to_string(),
+            retryable: false,
+        };
+        let typed_details = GoogleRpcStatus {
+            code: Code::InvalidArgument as i32,
+            message: "private raw error".to_string(),
+            details: vec![
+                prost_types::Any {
+                    type_url: ERROR_INFO_TYPE_URL.to_string(),
+                    value: info.encode_to_vec(),
+                },
+                prost_types::Any {
+                    type_url: EXECUTION_DIAGNOSTIC_TYPE_URL.to_string(),
+                    value: typed_proto.encode_to_vec(),
+                },
+            ],
+        };
+        let typed_status = Status::with_details(
+            Code::InvalidArgument,
+            "private raw error",
+            typed_details.encode_to_vec().into(),
+        );
+        let typed_error = local_app_error_from_status(typed_status.clone());
+        assert_eq!(typed_error.reason_code(), LocalAppReasonCode::ArtifactMimeMismatch);
+        assert_eq!(
+            typed_error.diagnostic(),
+            Some(&ExecutionDiagnostic {
+                layer: "custody_or_input".to_string(),
+                dialect: "openai.images".to_string(),
+                field: "inputs[1]".to_string(),
+                upstream_status: Some(400),
+                upstream_code: "invalid_image".to_string(),
+                upstream_message: "declared image/png does not match jpeg bytes".to_string(),
+                retryable: false,
+            })
+        );
+        assert_eq!(
+            host_error_from_status(typed_status).diagnostic(),
+            typed_error.diagnostic()
+        );
+
+        // 3. Typed protobuf ExecutionDiagnostic with omitted upstream_status and boundary codes 100 / 599 parses cleanly.
+        for valid_status in [None, Some(100), Some(599)] {
+            let proto_diag = ProtoExecutionDiagnostic {
+                layer: RejectionLayer::DialectSurface as i32,
+                dialect: "dashscope.image".to_string(),
+                field: "inputs".to_string(),
+                upstream_status: valid_status,
+                upstream_code: "unsupported_mask".to_string(),
+                upstream_message: "dialect does not support mask role".to_string(),
+                retryable: false,
+            };
+            let proto_details = GoogleRpcStatus {
+                code: Code::InvalidArgument as i32,
+                message: String::new(),
+                details: vec![prost_types::Any {
+                    type_url: EXECUTION_DIAGNOSTIC_TYPE_URL.to_string(),
+                    value: proto_diag.encode_to_vec(),
+                }],
+            };
+            let proto_status = Status::with_details(
+                Code::InvalidArgument,
+                "",
+                proto_details.encode_to_vec().into(),
+            );
+            let extracted =
+                execution_diagnostic_from_status(&proto_status).expect("valid proto diagnostic");
+            assert_eq!(extracted.layer, "dialect_surface");
+            assert_eq!(extracted.upstream_status, valid_status);
+            assert_eq!(extracted.upstream_code, "unsupported_mask");
+        }
+
+        // 4. Reject invalid upstream_status (0, -1, 99, 600), invalid layer, control chars,
+        //    oversized fields, and duplicate ExecutionDiagnostic details.
+        for bad_proto in [
+            ProtoExecutionDiagnostic {
+                layer: RejectionLayer::UpstreamOrEngine as i32,
+                upstream_status: Some(99),
+                ..Default::default()
+            },
+            ProtoExecutionDiagnostic {
+                layer: RejectionLayer::UpstreamOrEngine as i32,
+                upstream_status: Some(600),
+                ..Default::default()
+            },
+            ProtoExecutionDiagnostic {
+                layer: RejectionLayer::UpstreamOrEngine as i32,
+                upstream_status: Some(-1),
+                ..Default::default()
+            },
+            ProtoExecutionDiagnostic {
+                layer: RejectionLayer::UpstreamOrEngine as i32,
+                upstream_status: Some(0),
+                ..Default::default()
+            },
+            ProtoExecutionDiagnostic {
+                layer: RejectionLayer::Unspecified as i32,
+                ..Default::default()
+            },
+            ProtoExecutionDiagnostic {
+                layer: 99,
+                ..Default::default()
+            },
+            ProtoExecutionDiagnostic {
+                layer: RejectionLayer::Transport as i32,
+                upstream_message: "line1\nline2".to_string(),
+                ..Default::default()
+            },
+            ProtoExecutionDiagnostic {
+                layer: RejectionLayer::Transport as i32,
+                upstream_message: "x".repeat(257),
+                ..Default::default()
+            },
+            ProtoExecutionDiagnostic {
+                layer: RejectionLayer::Transport as i32,
+                dialect: "d".repeat(129),
+                ..Default::default()
+            },
+            ProtoExecutionDiagnostic {
+                layer: RejectionLayer::Transport as i32,
+                field: "f".repeat(129),
+                ..Default::default()
+            },
+            ProtoExecutionDiagnostic {
+                layer: RejectionLayer::Transport as i32,
+                upstream_code: "c".repeat(65),
+                ..Default::default()
+            },
+        ] {
+            assert!(
+                execution_diagnostic_from_proto(bad_proto.clone()).is_none(),
+                "invalid proto diagnostic must be rejected: {bad_proto:?}"
+            );
+            assert!(
+                project_execution_diagnostic_proto(bad_proto.clone()).is_err(),
+                "project_execution_diagnostic_proto must reject invalid proto: {bad_proto:?}"
+            );
+            let bad_details = GoogleRpcStatus {
+                code: Code::Internal as i32,
+                message: String::new(),
+                details: vec![prost_types::Any {
+                    type_url: EXECUTION_DIAGNOSTIC_TYPE_URL.to_string(),
+                    value: bad_proto.encode_to_vec(),
+                }],
+            };
+            let bad_status = Status::with_details(
+                Code::Internal,
+                "",
+                bad_details.encode_to_vec().into(),
+            );
+            assert!(execution_diagnostic_from_status(&bad_status).is_none());
+        }
+
+        // Duplicate ExecutionDiagnostic Any details fail closed.
+        let valid_proto = ProtoExecutionDiagnostic {
+            layer: RejectionLayer::Transport as i32,
+            ..Default::default()
+        };
+        let dup_details = GoogleRpcStatus {
+            code: Code::Unavailable as i32,
+            message: String::new(),
+            details: vec![
+                prost_types::Any {
+                    type_url: EXECUTION_DIAGNOSTIC_TYPE_URL.to_string(),
+                    value: valid_proto.encode_to_vec(),
+                },
+                prost_types::Any {
+                    type_url: EXECUTION_DIAGNOSTIC_TYPE_URL.to_string(),
+                    value: valid_proto.encode_to_vec(),
+                },
+            ],
+        };
+        let dup_status = Status::with_details(
+            Code::Unavailable,
+            "",
+            dup_details.encode_to_vec().into(),
+        );
+        assert!(execution_diagnostic_from_status(&dup_status).is_none());
     }
 }

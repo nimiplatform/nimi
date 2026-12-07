@@ -36,18 +36,10 @@ methods:
     posture: anonymous_read
   - method_id: /nimi.runtime.v1.RuntimeConnectorService/ListModelCatalogProviders
     posture: mixed
-  - method_id: /nimi.runtime.v1.RuntimeConnectorService/UpsertModelCatalogProvider
-    posture: authenticated_required
-  - method_id: /nimi.runtime.v1.RuntimeConnectorService/DeleteModelCatalogProvider
-    posture: authenticated_required
   - method_id: /nimi.runtime.v1.RuntimeConnectorService/ListCatalogProviderModels
     posture: mixed
   - method_id: /nimi.runtime.v1.RuntimeConnectorService/GetCatalogModelDetail
     posture: mixed
-  - method_id: /nimi.runtime.v1.RuntimeConnectorService/UpsertCatalogModelOverlay
-    posture: authenticated_required
-  - method_id: /nimi.runtime.v1.RuntimeConnectorService/DeleteCatalogModelOverlay
-    posture: authenticated_required
   - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/CreateExternalExecutor
     posture: protected_origin_required
   - method_id: /nimi.runtime.v1.RuntimeExternalExecutorService/UpdateExternalExecutor

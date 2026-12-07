@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use prost_types::{
     value::Kind as ProtoValueKind, ListValue, Struct as ProtoStruct, Value as ProtoValue,
@@ -8,19 +8,24 @@ use tonic::transport::Channel;
 
 use crate::generated::{
     ai_config_capability_intent, ai_config_effective_selection, ai_config_owner,
-    list_app_ai_config_options_request, list_app_ai_config_options_response, AiConfig,
-    AiConfigCapabilityIntent, AiConfigCloudConnectorOptionsQuery, AiConfigCloudConnectorProjection,
-    AiConfigCloudIntent, AiConfigCloudTargetOptionsQuery, AiConfigCloudTargetProjection,
-    AiConfigEffectiveSelection, AiConfigEffectiveState, AiConfigExternalExecutorOptionsQuery,
-    AiConfigExternalExecutorProjection, AiConfigExternalIntent, AiConfigExternalTargetOptionsQuery,
-    AiConfigExternalTargetProjection, AiConfigLocalIntent, AiConfigLocalLoadoutOptionsQuery,
-    AiConfigLocalResourceProjection, AppAiConfigPresetVoiceOption,
-    AppAiConfigPresetVoiceOptionsQuery, CapabilityImplementationIdentity,
-    ExternalExecutorAdapterKind, ExternalExecutorLocality, GetAppAiConfigRequest,
-    ListAppAiConfigOptionsRequest, LocalCapabilityReason, OverwriteAppAiConfigRequest,
-    OverwriteAppAiConfigResponse, ReasonCode, TextBehaviorCapabilityProjection,
-    TextBehaviorConfigurationState, TextBehaviorKind, ToolChoiceMode, ToolSpecKind,
-    ToolUseCapabilityProjection,
+    capability_profile, list_app_ai_config_options_request, list_app_ai_config_options_response,
+    AiConfig, AiConfigCapabilityIntent, AiConfigCloudConnectorOptionsQuery,
+    AiConfigCloudConnectorProjection, AiConfigCloudIntent, AiConfigCloudTargetOptionsQuery,
+    AiConfigCloudTargetProjection, AiConfigEffectiveSelection, AiConfigEffectiveState,
+    AiConfigExternalExecutorOptionsQuery, AiConfigExternalExecutorProjection,
+    AiConfigExternalIntent, AiConfigExternalTargetOptionsQuery, AiConfigExternalTargetProjection,
+    AiConfigLocalIntent, AiConfigLocalLoadoutOptionsQuery, AiConfigLocalResourceProjection,
+    AppAiConfigPresetVoiceOption, AppAiConfigPresetVoiceOptionsQuery, CapabilityFieldMode,
+    CapabilityImplementationIdentity, CapabilityProfile, CloudModelTarget, CloudModelTargetSource,
+    EmbedCapabilityProfile, ExternalExecutorAdapterKind, ExternalExecutorLocality,
+    GetAppAiConfigRequest, ImageCapabilityProfile, ImageControlType,
+    ListAppAiConfigOptionsRequest, MediaCarrierMode, MediaInputRole, MediaKind,
+    MediaRoleCapability, MusicCapabilityProfile, MusicScoreConditioning, MusicScoreFormat,
+    MusicTranscriptionFormat, MusicTranscriptionPart, OverwriteAppAiConfigRequest,
+    OverwriteAppAiConfigResponse, RealtimeCapabilityProfile, ReasonCode,
+    ReasoningInputCapabilities, SpeechCapabilityProfile, StructuredOutputCapabilityProjection,
+    TextCapabilityProfile, TextReplayCompatibility, ToolChoiceMode, ToolSpecKind,
+    ToolUseCapabilityProjection, VerificationState, VideoCapabilityProfile, VoiceReferenceKind,
 };
 use crate::grpc_status::local_app_error_from_status;
 use crate::{
@@ -319,74 +324,14 @@ pub(super) fn project_effective_selection(
         "resource": resource,
         "reasons": selection.reasons,
     });
-    if let Some(rev)=selection.local_loadout_revision {projected["localLoadoutRevision"]=json!(rev);}
-    for (count, key, expected_route) in [
-        (selection.context_window_tokens, "contextWindowTokens", "local"),
-        (selection.request_capacity_floor_tokens, "requestCapacityFloorTokens", "cloud"),
-    ] {
-        if let Some(capacity) = count {
-            if capability_contract != "text.generate" || state != "ready" || capacity == 0 || capacity > 9_007_199_254_740_991
-                || projected["resource"]["oneofKind"] != expected_route { return Err(untrusted()); }
-            projected[key] = json!(capacity);
-        }
+    if let Some(rev) = selection.local_loadout_revision {
+        projected["localLoadoutRevision"] = json!(rev);
     }
-    if let Some(replay) = selection.text_replay {
-        if capability_contract != "text.generate"
-            || state != "ready"
-            || replay.accepted_carriers.len() > 16
-        {
-            return Err(untrusted());
-        }
-        let mut identities = std::collections::BTreeSet::new();
-        let mut formats = Vec::new();
-        for format in replay.accepted_carriers {
-            let kind = required_text_value(&format.kind)?;
-            if kind.len() > 128
-                || format.version == 0
-                || !identities.insert((kind.to_owned(), format.version))
-                || format.execution_modes.is_empty()
-                || format.execution_modes.len() > 2
-            {
-                return Err(untrusted());
-            }
-            let mut modes = Vec::new();
-            for mode in format.execution_modes {
-                let name = match mode {
-                    1 => "sync",
-                    2 => "stream",
-                    _ => return Err(untrusted()),
-                };
-                if modes.contains(&name) {
-                    return Err(untrusted());
-                }
-                modes.push(name);
-            }
-            formats.push(json!({"kind": kind, "version": format.version, "executionModes": modes}));
-        }
-        projected["textReplay"] = json!({"acceptedCarriers": formats});
+    if let Some(verification_state) = project_verification_state(selection.verification_state)? {
+        projected["verificationState"] = json!(verification_state);
     }
-    if let Some(input) = selection.structured_output {
-        if capability_contract != "text.generate" || state != "ready" {
-            return Err(untrusted());
-        }
-        projected["structuredOutput"] = json!({
-            "jsonObjectSync": input.json_object_sync,
-            "jsonObjectStream": input.json_object_stream,
-            "strictJsonSchemaSync": input.strict_json_schema_sync,
-            "strictJsonSchemaStream": input.strict_json_schema_stream,
-        });
-    }
-    if let Some(input) = selection.reasoning_input {
-        if capability_contract != "text.generate" || state != "ready" || !input.follows_model_default
-            || input.efforts.iter().any(|v| !matches!(v.as_str(), "model-default" | "minimal" | "low" | "medium" | "high" | "xhigh" | "maximum"))
-            || input.presentations.iter().any(|v| !matches!(v.as_str(), "hidden" | "summary"))
-            || input.efforts.iter().collect::<std::collections::BTreeSet<_>>().len() != input.efforts.len()
-            || input.presentations.iter().collect::<std::collections::BTreeSet<_>>().len() != input.presentations.len()
-        { return Err(untrusted()); }
-        projected["reasoningInput"] = json!({"followsModelDefault":true,
-            "supportsDisabled":input.supports_disabled, "supportsRequired":input.supports_required,
-            "supportsAdaptive":input.supports_adaptive, "supportsBudget":input.supports_budget,
-            "efforts":input.efforts, "presentations":input.presentations});
+    if let Some(profile) = selection.capability_profile {
+        projected["capabilityProfile"] = project_capability_profile(profile)?;
     }
     Ok(projected)
 }
@@ -394,59 +339,41 @@ pub(super) fn project_effective_selection(
 pub(super) fn project_cloud_connector(
     resource: AiConfigCloudConnectorProjection,
 ) -> Result<JsonValue, LocalAppOperationError> {
+    if resource
+        .selectable_dialects
+        .iter()
+        .any(|dialect| dialect.is_empty() || dialect.trim() != dialect)
+    {
+        return Err(untrusted());
+    }
     Ok(json!({
         "connectorRef": required_text_value(&resource.connector_ref)?,
         "label": required_text_value(&resource.label)?,
         "provider": required_text_value(&resource.provider)?,
         "state": project_effective_state(resource.state)?,
         "reasons": resource.reasons,
+        "selectableDialects": resource.selectable_dialects,
+        "supportsLiveDiscovery": resource.supports_live_discovery,
     }))
 }
 
 pub(super) fn project_cloud_target(
     resource: AiConfigCloudTargetProjection,
 ) -> Result<JsonValue, LocalAppOperationError> {
-    let reference_input = resource
-        .reference_audio_input
-        .map(project_reference_audio_input)
-        .transpose()?;
     let mut projected = json!({
         "connectorRef": required_text_value(&resource.connector_ref)?,
         "label": required_text_value(&resource.label)?,
         "capabilityContract": required_text_value(&resource.capability_contract)?,
-        "implementation": project_implementation(resource.implementation.ok_or_else(untrusted)?)?,
-        "providerModelTarget": project_target_json(resource.provider_model_target.ok_or_else(untrusted)?)?,
+        "target": project_cloud_model_target(resource.target.ok_or_else(untrusted)?)?,
         "supportedFeatures": resource.supported_features,
         "state": project_effective_state(resource.state)?,
         "reasons": resource.reasons,
     });
-    if let Some(input) = resource.music_input {
-        if !matches!(
-            resource.capability_contract.as_str(),
-            "music.generate" | "music.transcribe" | "audio.voice.convert"
-        ) {
-            return Err(untrusted());
-        }
-        projected["musicInput"] = super::music_input::project(input)?;
+    if let Some(verification_state) = project_verification_state(resource.verification_state)? {
+        projected["verificationState"] = json!(verification_state);
     }
-    if let Some(input) = resource.speech_input {
-        if resource.capability_contract != "audio.synthesize" { return Err(untrusted()); }
-        projected["speechInput"] = super::speech_input::project(input)?;
-    }
-    if let Some(input) = reference_input {
-        projected["referenceAudioInput"] = input;
-    }
-    if !resource.text_behaviors.is_empty() {
-        if resource.capability_contract != "text.generate" {
-            return Err(untrusted());
-        }
-        projected["textBehaviors"] = JsonValue::Array(
-            resource
-                .text_behaviors
-                .into_iter()
-                .map(project_text_behavior)
-                .collect::<Result<Vec<_>, _>>()?,
-        );
+    if let Some(profile) = resource.capability_profile {
+        projected["capabilityProfile"] = project_capability_profile(profile)?;
     }
     Ok(projected)
 }
@@ -459,10 +386,6 @@ pub(super) fn project_local_resource(
         .map(project_implementation)
         .transpose()?
         .unwrap_or(JsonValue::Null);
-    let reference_input = resource
-        .reference_audio_input
-        .map(project_reference_audio_input)
-        .transpose()?;
     let mut projected = json!({
         "loadoutRef": required_text_value(&resource.loadout_ref)?,
         "label": required_text_value(&resource.label)?,
@@ -470,25 +393,14 @@ pub(super) fn project_local_resource(
         "implementation": implementation,
         "implementationSupportedFeatures": resource.implementation_supported_features,
         "configuredFeatures": resource.configured_features,
-        "textBehaviors": resource.text_behaviors.into_iter().map(project_text_behavior).collect::<Result<Vec<_>, _>>()?,
         "state": project_effective_state(resource.state)?,
         "reasons": resource.reasons,
     });
-    if let Some(input) = resource.music_input {
-        if !matches!(
-            resource.capability_contract.as_str(),
-            "music.generate" | "music.transcribe" | "audio.voice.convert"
-        ) {
-            return Err(untrusted());
-        }
-        projected["musicInput"] = super::music_input::project(input)?;
+    if let Some(verification_state) = project_verification_state(resource.verification_state)? {
+        projected["verificationState"] = json!(verification_state);
     }
-    if let Some(input) = resource.speech_input {
-        if resource.capability_contract != "audio.synthesize" { return Err(untrusted()); }
-        projected["speechInput"] = super::speech_input::project(input)?;
-    }
-    if let Some(input) = reference_input {
-        projected["referenceAudioInput"] = input;
+    if let Some(profile) = resource.capability_profile {
+        projected["capabilityProfile"] = project_capability_profile(profile)?;
     }
     Ok(projected)
 }
@@ -569,17 +481,11 @@ pub(super) fn project_external_target(
         }
         projected["embeddingDimensions"] = json!(embedding_dimensions);
     }
-    if !resource.text_behaviors.is_empty() {
-        if capability_contract != "text.generate" {
-            return Err(untrusted());
-        }
-        projected["textBehaviors"] = JsonValue::Array(
-            resource
-                .text_behaviors
-                .into_iter()
-                .map(project_text_behavior)
-                .collect::<Result<Vec<_>, _>>()?,
-        );
+    if let Some(verification_state) = project_verification_state(resource.verification_state)? {
+        projected["verificationState"] = json!(verification_state);
+    }
+    if let Some(profile) = resource.capability_profile {
+        projected["capabilityProfile"] = project_capability_profile(profile)?;
     }
     Ok(projected)
 }
@@ -602,45 +508,684 @@ fn project_external_locality(value: i32) -> Result<&'static str, LocalAppOperati
     }
 }
 
-fn project_text_behavior(
-    value: TextBehaviorCapabilityProjection,
-) -> Result<JsonValue, LocalAppOperationError> {
-    let kind = match TextBehaviorKind::try_from(value.kind).map_err(|_| untrusted())? {
-        TextBehaviorKind::ToolUse => "tool-use",
-        TextBehaviorKind::Reasoning => "reasoning",
-        TextBehaviorKind::StructuredOutput => "structured-output",
-        TextBehaviorKind::Unspecified => return Err(untrusted()),
+fn project_verification_state(value: i32) -> Result<Option<&'static str>, LocalAppOperationError> {
+    match VerificationState::try_from(value).map_err(|_| untrusted())? {
+        VerificationState::Verified => Ok(Some("verified")),
+        VerificationState::Unverified => Ok(Some("unverified")),
+        VerificationState::Unspecified => Ok(None),
+    }
+}
+
+fn parse_cloud_model_target(value: &JsonValue) -> Result<CloudModelTarget, LocalAppOperationError> {
+    let object = exact_object(
+        value,
+        &[
+            "provider",
+            "modelId",
+            "wireDialect",
+            "targetSource",
+            "providerBindingId",
+        ],
+        &["provider", "modelId", "targetSource"],
+    )?;
+    let provider = required_bounded_text(object.get("provider"), 128)?;
+    let model_id = required_bounded_text(object.get("modelId"), 256)?;
+    let wire_dialect = optional_bounded_text(object.get("wireDialect"), 128)?;
+    let target_source = match object
+        .get("targetSource")
+        .and_then(JsonValue::as_str)
+        .ok_or_else(invalid_payload)?
+    {
+        "catalog" => CloudModelTargetSource::Catalog,
+        "discovered" => CloudModelTargetSource::Discovered,
+        "direct" => CloudModelTargetSource::Direct,
+        _ => return Err(invalid_payload()),
     };
-    let configuration_state =
-        match TextBehaviorConfigurationState::try_from(value.configuration_state)
-            .map_err(|_| untrusted())?
-        {
-            TextBehaviorConfigurationState::Unavailable => "unavailable",
-            TextBehaviorConfigurationState::Configured => "configured",
-            TextBehaviorConfigurationState::Ambiguous => "ambiguous",
-            TextBehaviorConfigurationState::Unspecified => return Err(untrusted()),
+    let provider_binding_id = optional_bounded_text(object.get("providerBindingId"), 256)?;
+    Ok(CloudModelTarget {
+        provider,
+        model_id,
+        wire_dialect,
+        target_source: target_source as i32,
+        provider_binding_id,
+    })
+}
+
+fn project_cloud_model_target(
+    target: CloudModelTarget,
+) -> Result<JsonValue, LocalAppOperationError> {
+    let provider = runtime_required_text(&target.provider, 128)?;
+    let model_id = runtime_required_text(&target.model_id, 256)?;
+    let wire_dialect = runtime_optional_text(&target.wire_dialect, 128)?;
+    let target_source =
+        match CloudModelTargetSource::try_from(target.target_source).map_err(|_| untrusted())? {
+            CloudModelTargetSource::Catalog => "catalog",
+            CloudModelTargetSource::Discovered => "discovered",
+            CloudModelTargetSource::Direct => "direct",
+            CloudModelTargetSource::Unspecified => return Err(untrusted()),
         };
-    let reasons = value
-        .reasons
+    let provider_binding_id = runtime_optional_text(&target.provider_binding_id, 256)?;
+    let mut projected = json!({
+        "provider": provider,
+        "modelId": model_id,
+        "wireDialect": wire_dialect,
+        "targetSource": target_source,
+    });
+    if !provider_binding_id.is_empty() {
+        projected["providerBindingId"] = JsonValue::String(provider_binding_id);
+    }
+    Ok(projected)
+}
+
+fn project_capability_profile(
+    profile: CapabilityProfile,
+) -> Result<JsonValue, LocalAppOperationError> {
+    let wire_dialect = runtime_optional_text(&profile.wire_dialect, 128)?;
+    if profile.input_roles.len() > 64 || profile.silent_ignore_fields.len() > 64 {
+        return Err(untrusted());
+    }
+    let input_roles = profile
+        .input_roles
         .into_iter()
-        .map(|reason| {
-            let reason = LocalCapabilityReason::try_from(reason).map_err(|_| untrusted())?;
-            if reason == LocalCapabilityReason::Unspecified {
+        .map(project_media_role_capability)
+        .collect::<Result<Vec<_>, _>>()?;
+    let silent_ignore_fields = profile
+        .silent_ignore_fields
+        .into_iter()
+        .map(|field| runtime_required_text(&field, 128))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut projected = json!({
+        "wireDialect": wire_dialect,
+        "inputRoles": input_roles,
+        "silentIgnoreFields": silent_ignore_fields,
+    });
+    if let Some(tokens) = profile.context_window_tokens {
+        if tokens == 0 || tokens > 9_007_199_254_740_991 {
+            return Err(untrusted());
+        }
+        projected["contextWindowTokens"] = json!(tokens);
+    }
+    if let Some(detail) = profile.detail {
+        projected["detail"] = match detail {
+            capability_profile::Detail::Text(text) => json!({
+                "oneofKind": "text",
+                "text": project_text_capability_profile(text)?,
+            }),
+            capability_profile::Detail::Image(image) => json!({
+                "oneofKind": "image",
+                "image": project_image_capability_profile(image)?,
+            }),
+            capability_profile::Detail::Video(video) => json!({
+                "oneofKind": "video",
+                "video": project_video_capability_profile(video)?,
+            }),
+            capability_profile::Detail::Embed(embed) => json!({
+                "oneofKind": "embed",
+                "embed": project_embed_capability_profile(embed)?,
+            }),
+            capability_profile::Detail::Speech(speech) => json!({
+                "oneofKind": "speech",
+                "speech": project_speech_capability_profile(speech)?,
+            }),
+            capability_profile::Detail::Realtime(realtime) => json!({
+                "oneofKind": "realtime",
+                "realtime": project_realtime_capability_profile(realtime)?,
+            }),
+            capability_profile::Detail::Music(music) => json!({
+                "oneofKind": "music",
+                "music": project_music_capability_profile(music)?,
+            }),
+        };
+    }
+    Ok(projected)
+}
+
+fn project_media_role_capability(
+    value: MediaRoleCapability,
+) -> Result<JsonValue, LocalAppOperationError> {
+    let role = match MediaInputRole::try_from(value.role).map_err(|_| untrusted())? {
+        MediaInputRole::Source => "source",
+        MediaInputRole::Reference => "reference",
+        MediaInputRole::Mask => "mask",
+        MediaInputRole::Markup => "markup",
+        MediaInputRole::Control => "control",
+        MediaInputRole::Identity => "identity",
+        MediaInputRole::Performance => "performance",
+        MediaInputRole::FirstFrame => "first_frame",
+        MediaInputRole::LastFrame => "last_frame",
+        MediaInputRole::Score => "score",
+        MediaInputRole::Unspecified => return Err(untrusted()),
+    };
+    let media_kind = match MediaKind::try_from(value.media_kind).map_err(|_| untrusted())? {
+        MediaKind::Image => "image",
+        MediaKind::Video => "video",
+        MediaKind::Audio => "audio",
+        MediaKind::Document => "document",
+        MediaKind::Score => "score",
+        MediaKind::Unspecified => return Err(untrusted()),
+    };
+    let carrier_mode = match MediaCarrierMode::try_from(value.carrier_mode).map_err(|_| untrusted())?
+    {
+        MediaCarrierMode::ArtifactOnly => "artifact_only",
+        MediaCarrierMode::HttpsUrlOnly => "https_url_only",
+        MediaCarrierMode::ArtifactOrHttpsUrl => "artifact_or_https_url",
+        MediaCarrierMode::Unspecified => return Err(untrusted()),
+    };
+    if value.accepted_mime_types.len() > 32 {
+        return Err(untrusted());
+    }
+    let accepted_mime_types = value
+        .accepted_mime_types
+        .into_iter()
+        .map(|mime| runtime_required_text(&mime, 128))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut projected = json!({
+        "role": role,
+        "mediaKind": media_kind,
+        "minItems": value.min_items,
+        "acceptedMimeTypes": accepted_mime_types,
+        "carrierMode": carrier_mode,
+    });
+    if let Some(max_items) = value.max_items {
+        if max_items < value.min_items {
+            return Err(untrusted());
+        }
+        projected["maxItems"] = json!(max_items);
+    }
+    if let Some(max_item_bytes) = value.max_item_bytes {
+        if max_item_bytes == 0 || max_item_bytes > 9_007_199_254_740_991 {
+            return Err(untrusted());
+        }
+        projected["maxItemBytes"] = json!(max_item_bytes);
+    }
+    Ok(projected)
+}
+
+fn project_text_capability_profile(
+    value: TextCapabilityProfile,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if value.accepted_attachment_mimes.len() > 32 {
+        return Err(untrusted());
+    }
+    let accepted_attachment_mimes = value
+        .accepted_attachment_mimes
+        .into_iter()
+        .map(|mime| runtime_required_text(&mime, 128))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut projected = json!({
+        "supportsStreaming": value.supports_streaming,
+        "acceptedAttachmentMimes": accepted_attachment_mimes,
+    });
+    if let Some(tool_use) = value.tool_use {
+        projected["toolUse"] = project_tool_use(tool_use)?;
+    }
+    if let Some(reasoning) = value.reasoning {
+        projected["reasoning"] = project_reasoning_input(reasoning)?;
+    }
+    if let Some(structured_output) = value.structured_output {
+        projected["structuredOutput"] = project_structured_output(structured_output);
+    }
+    if let Some(replay) = value.replay {
+        projected["replay"] = project_text_replay(replay)?;
+    }
+    Ok(projected)
+}
+
+fn project_structured_output(value: StructuredOutputCapabilityProjection) -> JsonValue {
+    json!({
+        "jsonObjectSync": value.json_object_sync,
+        "jsonObjectStream": value.json_object_stream,
+        "strictJsonSchemaSync": value.strict_json_schema_sync,
+        "strictJsonSchemaStream": value.strict_json_schema_stream,
+    })
+}
+
+fn project_reasoning_input(
+    input: ReasoningInputCapabilities,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if input.efforts.iter().any(|v| {
+        !matches!(
+            v.as_str(),
+            "model-default" | "minimal" | "low" | "medium" | "high" | "xhigh" | "maximum"
+        )
+    }) || input
+        .presentations
+        .iter()
+        .any(|v| !matches!(v.as_str(), "hidden" | "summary"))
+        || input.efforts.iter().collect::<BTreeSet<_>>().len() != input.efforts.len()
+        || input.presentations.iter().collect::<BTreeSet<_>>().len() != input.presentations.len()
+    {
+        return Err(untrusted());
+    }
+    Ok(json!({
+        "followsModelDefault": input.follows_model_default,
+        "supportsDisabled": input.supports_disabled,
+        "supportsRequired": input.supports_required,
+        "supportsAdaptive": input.supports_adaptive,
+        "supportsBudget": input.supports_budget,
+        "efforts": input.efforts,
+        "presentations": input.presentations,
+    }))
+}
+
+fn project_text_replay(
+    replay: TextReplayCompatibility,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if replay.accepted_carriers.len() > 16 {
+        return Err(untrusted());
+    }
+    let mut identities = BTreeSet::new();
+    let mut formats = Vec::new();
+    for format in replay.accepted_carriers {
+        let kind = runtime_required_text(&format.kind, 128)?;
+        if format.version == 0
+            || !identities.insert((kind.to_owned(), format.version))
+            || format.execution_modes.is_empty()
+            || format.execution_modes.len() > 2
+        {
+            return Err(untrusted());
+        }
+        let mut modes = Vec::new();
+        for mode in format.execution_modes {
+            let name = match mode {
+                1 => "sync",
+                2 => "stream",
+                _ => return Err(untrusted()),
+            };
+            if modes.contains(&name) {
                 return Err(untrusted());
             }
-            Ok(reason
-                .as_str_name()
-                .trim_start_matches("LOCAL_CAPABILITY_REASON_")
-                .to_string())
+            modes.push(name);
+        }
+        formats.push(json!({
+            "kind": kind,
+            "version": format.version,
+            "executionModes": modes,
+        }));
+    }
+    Ok(json!({ "acceptedCarriers": formats }))
+}
+
+fn project_image_capability_profile(
+    value: ImageCapabilityProfile,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if value.supported_control_types.len() > 16
+        || value.supported_output_formats.len() > 16
+        || value.supported_sizes.len() > 64
+        || value.supported_aspect_ratios.len() > 64
+        || value.supported_scales.len() > 32
+    {
+        return Err(untrusted());
+    }
+    let supported_control_types = value
+        .supported_control_types
+        .into_iter()
+        .map(
+            |kind| match ImageControlType::try_from(kind).map_err(|_| untrusted())? {
+                ImageControlType::Openpose => Ok("openpose"),
+                ImageControlType::Depth => Ok("depth"),
+                ImageControlType::Scribble => Ok("scribble"),
+                ImageControlType::Canny => Ok("canny"),
+                ImageControlType::Normal => Ok("normal"),
+                ImageControlType::Segment => Ok("segment"),
+                ImageControlType::Tile => Ok("tile"),
+                ImageControlType::Repaint => Ok("repaint"),
+                ImageControlType::Unspecified => Err(untrusted()),
+            },
+        )
+        .collect::<Result<Vec<_>, LocalAppOperationError>>()?;
+    let supported_output_formats = value
+        .supported_output_formats
+        .into_iter()
+        .map(|entry| runtime_required_text(&entry, 32))
+        .collect::<Result<Vec<_>, _>>()?;
+    let supported_sizes = value
+        .supported_sizes
+        .into_iter()
+        .map(|entry| runtime_required_text(&entry, 64))
+        .collect::<Result<Vec<_>, _>>()?;
+    let supported_aspect_ratios = value
+        .supported_aspect_ratios
+        .into_iter()
+        .map(|entry| runtime_required_text(&entry, 64))
+        .collect::<Result<Vec<_>, _>>()?;
+    if value.supported_scales.iter().any(|&scale| scale == 0) {
+        return Err(untrusted());
+    }
+    let mut projected = json!({
+        "supportedControlTypes": supported_control_types,
+        "supportedOutputFormats": supported_output_formats,
+        "supportedSizes": supported_sizes,
+        "supportedAspectRatios": supported_aspect_ratios,
+        "supportsNegativePrompt": value.supports_negative_prompt,
+        "supportsSeed": value.supports_seed,
+        "supportsStrength": value.supports_strength,
+        "supportedScales": value.supported_scales,
+    });
+    if let Some(max_n) = value.max_n {
+        if max_n == 0 {
+            return Err(untrusted());
+        }
+        projected["maxN"] = json!(max_n);
+    }
+    if let Some(max_total_input_bytes) = value.max_total_input_bytes {
+        if max_total_input_bytes == 0 || max_total_input_bytes > 9_007_199_254_740_991 {
+            return Err(untrusted());
+        }
+        projected["maxTotalInputBytes"] = json!(max_total_input_bytes);
+    }
+    Ok(projected)
+}
+
+fn project_video_capability_profile(
+    value: VideoCapabilityProfile,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if value.supported_modes.len() > 32
+        || value.supported_resolutions.len() > 64
+        || value.supported_aspect_ratios.len() > 64
+        || value.supported_duration_seconds.len() > 64
+        || value.supported_scales.len() > 32
+    {
+        return Err(untrusted());
+    }
+    let supported_modes = value
+        .supported_modes
+        .into_iter()
+        .map(|entry| runtime_required_text(&entry, 64))
+        .collect::<Result<Vec<_>, _>>()?;
+    let supported_resolutions = value
+        .supported_resolutions
+        .into_iter()
+        .map(|entry| runtime_required_text(&entry, 64))
+        .collect::<Result<Vec<_>, _>>()?;
+    let supported_aspect_ratios = value
+        .supported_aspect_ratios
+        .into_iter()
+        .map(|entry| runtime_required_text(&entry, 64))
+        .collect::<Result<Vec<_>, _>>()?;
+    if value.supported_duration_seconds.iter().any(|&sec| sec == 0)
+        || value.supported_scales.iter().any(|&scale| scale == 0)
+    {
+        return Err(untrusted());
+    }
+    let mut projected = json!({
+        "supportedModes": supported_modes,
+        "supportedResolutions": supported_resolutions,
+        "supportedAspectRatios": supported_aspect_ratios,
+        "supportedDurationSeconds": value.supported_duration_seconds,
+        "supportsGenerateAudio": value.supports_generate_audio,
+        "supportsReturnLastFrame": value.supports_return_last_frame,
+        "supportsNegativePrompt": value.supports_negative_prompt,
+        "supportsSeed": value.supports_seed,
+        "supportedScales": value.supported_scales,
+    });
+    if let Some(max_total_input_bytes) = value.max_total_input_bytes {
+        if max_total_input_bytes == 0 || max_total_input_bytes > 9_007_199_254_740_991 {
+            return Err(untrusted());
+        }
+        projected["maxTotalInputBytes"] = json!(max_total_input_bytes);
+    }
+    Ok(projected)
+}
+
+fn project_embed_capability_profile(
+    value: EmbedCapabilityProfile,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if value.supported_purposes.len() > 64 {
+        return Err(untrusted());
+    }
+    let supported_purposes = value
+        .supported_purposes
+        .into_iter()
+        .map(|entry| runtime_required_text(&entry, 64))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut projected = json!({
+        "supportsCustomDimensions": value.supports_custom_dimensions,
+        "supportedPurposes": supported_purposes,
+    });
+    if let Some(output_dimension) = value.output_dimension {
+        if output_dimension == 0 {
+            return Err(untrusted());
+        }
+        projected["outputDimension"] = json!(output_dimension);
+    }
+    if let Some(max_batch_size) = value.max_batch_size {
+        if max_batch_size == 0 {
+            return Err(untrusted());
+        }
+        projected["maxBatchSize"] = json!(max_batch_size);
+    }
+    Ok(projected)
+}
+
+fn project_capability_field_mode(
+    value: i32,
+) -> Result<Option<&'static str>, LocalAppOperationError> {
+    match CapabilityFieldMode::try_from(value).map_err(|_| untrusted())? {
+        CapabilityFieldMode::Unspecified => Ok(None),
+        CapabilityFieldMode::Unsupported => Ok(Some("unsupported")),
+        CapabilityFieldMode::Optional => Ok(Some("optional")),
+        CapabilityFieldMode::Required => Ok(Some("required")),
+    }
+}
+
+fn project_speech_capability_profile(
+    value: SpeechCapabilityProfile,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if value.supported_audio_formats.len() > 32
+        || value.supported_languages.len() > 256
+        || value.supported_voice_ref_kinds.len() > 32
+    {
+        return Err(untrusted());
+    }
+    let supported_audio_formats = value
+        .supported_audio_formats
+        .into_iter()
+        .map(|entry| runtime_required_text(&entry, 32))
+        .collect::<Result<Vec<_>, _>>()?;
+    let supported_languages = value
+        .supported_languages
+        .into_iter()
+        .map(|entry| runtime_required_text(&entry, 64))
+        .collect::<Result<Vec<_>, _>>()?;
+    let supported_voice_ref_kinds = value
+        .supported_voice_ref_kinds
+        .into_iter()
+        .map(
+            |kind| match VoiceReferenceKind::try_from(kind).map_err(|_| untrusted())? {
+                VoiceReferenceKind::Preset => Ok("preset"),
+                VoiceReferenceKind::VoiceAsset => Ok("voice_asset"),
+                VoiceReferenceKind::ProviderVoiceRef => Ok("provider_voice_ref"),
+                VoiceReferenceKind::Unspecified => Err(untrusted()),
+            },
+        )
+        .collect::<Result<Vec<_>, LocalAppOperationError>>()?;
+    let mut projected = json!({
+        "supportedAudioFormats": supported_audio_formats,
+        "supportedLanguages": supported_languages,
+        "supportsNativeStreaming": value.supports_native_streaming,
+        "supportsLanguageSelection": value.supports_language_selection,
+        "supportsTimestamps": value.supports_timestamps,
+        "supportsDiarization": value.supports_diarization,
+        "supportsVoiceCloning": value.supports_voice_cloning,
+        "supportsLocalOnly": value.supports_local_only,
+        "supportedVoiceRefKinds": supported_voice_ref_kinds,
+        "supportsSemitoneShift": value.supports_semitone_shift,
+        "supportsRange": value.supports_range,
+    });
+    if let Some(max_reference_bytes) = value.max_reference_bytes {
+        if max_reference_bytes == 0 || max_reference_bytes > 9_007_199_254_740_991 {
+            return Err(untrusted());
+        }
+        projected["maxReferenceBytes"] = json!(max_reference_bytes);
+    }
+    if let Some(max_reference_duration_seconds) = value.max_reference_duration_seconds {
+        if max_reference_duration_seconds == 0 {
+            return Err(untrusted());
+        }
+        projected["maxReferenceDurationSeconds"] = json!(max_reference_duration_seconds);
+    }
+    if let Some(mode) = project_capability_field_mode(value.reference_text_mode)? {
+        projected["referenceTextMode"] = json!(mode);
+    }
+    if let (Some(min_shift), Some(max_shift)) = (value.min_semitone_shift, value.max_semitone_shift)
+    {
+        if min_shift > max_shift {
+            return Err(untrusted());
+        }
+    }
+    if let Some(min_semitone_shift) = value.min_semitone_shift {
+        projected["minSemitoneShift"] = json!(min_semitone_shift);
+    }
+    if let Some(max_semitone_shift) = value.max_semitone_shift {
+        projected["maxSemitoneShift"] = json!(max_semitone_shift);
+    }
+    if let Some(max_source_duration_seconds) = value.max_source_duration_seconds {
+        if max_source_duration_seconds == 0 {
+            return Err(untrusted());
+        }
+        projected["maxSourceDurationSeconds"] = json!(max_source_duration_seconds);
+    }
+    Ok(projected)
+}
+
+fn project_music_capability_profile(
+    value: MusicCapabilityProfile,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if value.score_formats.len() > 16
+        || value.score_conditioning.len() > 16
+        || value.transcription_parts.len() > 16
+        || value.transcription_output_formats.len() > 16
+        || value.supported_output_formats.len() > 32
+    {
+        return Err(untrusted());
+    }
+    let lyrics_mode = project_capability_field_mode(value.lyrics_mode)?.unwrap_or("");
+    let score_mode = project_capability_field_mode(value.score_mode)?.unwrap_or("");
+    let score_formats = value
+        .score_formats
+        .into_iter()
+        .map(
+            |format| match MusicScoreFormat::try_from(format).map_err(|_| untrusted())? {
+                MusicScoreFormat::Abc => Ok("abc"),
+                MusicScoreFormat::Midi => Ok("midi"),
+                MusicScoreFormat::Unspecified => Err(untrusted()),
+            },
+        )
+        .collect::<Result<Vec<_>, LocalAppOperationError>>()?;
+    let score_conditioning = value
+        .score_conditioning
+        .into_iter()
+        .map(|conditioning| {
+            match MusicScoreConditioning::try_from(conditioning).map_err(|_| untrusted())? {
+                MusicScoreConditioning::MelodyOnly => Ok("melody-only"),
+                MusicScoreConditioning::MelodyAndHarmony => Ok("melody-and-harmony"),
+                MusicScoreConditioning::Unspecified => Err(untrusted()),
+            }
         })
         .collect::<Result<Vec<_>, LocalAppOperationError>>()?;
+    let transcription_parts = value
+        .transcription_parts
+        .into_iter()
+        .map(|part| {
+            match MusicTranscriptionPart::try_from(part).map_err(|_| untrusted())? {
+                MusicTranscriptionPart::VocalMelody => Ok("vocal-melody"),
+                MusicTranscriptionPart::LeadSheet => Ok("lead-sheet"),
+                MusicTranscriptionPart::FullArrangement => Ok("full-arrangement"),
+                MusicTranscriptionPart::NoteEvents => Ok("note-events"),
+                MusicTranscriptionPart::Unspecified => Err(untrusted()),
+            }
+        })
+        .collect::<Result<Vec<_>, LocalAppOperationError>>()?;
+    let transcription_output_formats = value
+        .transcription_output_formats
+        .into_iter()
+        .map(|format| {
+            match MusicTranscriptionFormat::try_from(format).map_err(|_| untrusted())? {
+                MusicTranscriptionFormat::Abc => Ok("abc"),
+                MusicTranscriptionFormat::Midi => Ok("midi"),
+                MusicTranscriptionFormat::Timeline => Ok("timeline"),
+                MusicTranscriptionFormat::Unspecified => Err(untrusted()),
+            }
+        })
+        .collect::<Result<Vec<_>, LocalAppOperationError>>()?;
+    let supported_output_formats = value
+        .supported_output_formats
+        .into_iter()
+        .map(|entry| runtime_required_text(&entry, 32))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut projected = json!({
+        "lyricsMode": lyrics_mode,
+        "supportsSeed": value.supports_seed,
+        "supportsInstrumental": value.supports_instrumental,
+        "supportsGeneratedScore": value.supports_generated_score,
+        "scoreMode": score_mode,
+        "scoreFormats": score_formats,
+        "scoreConditioning": score_conditioning,
+        "transcriptionParts": transcription_parts,
+        "transcriptionOutputFormats": transcription_output_formats,
+        "supportsRange": value.supports_range,
+        "supportedOutputFormats": supported_output_formats,
+    });
+    if let Some(max_duration_seconds) = value.max_duration_seconds {
+        if max_duration_seconds == 0 {
+            return Err(untrusted());
+        }
+        projected["maxDurationSeconds"] = json!(max_duration_seconds);
+    }
+    if let Some(default_duration_seconds) = value.default_duration_seconds {
+        if default_duration_seconds == 0 {
+            return Err(untrusted());
+        }
+        projected["defaultDurationSeconds"] = json!(default_duration_seconds);
+    }
+    if let Some(max_score_bytes) = value.max_score_bytes {
+        if max_score_bytes == 0 || max_score_bytes > 9_007_199_254_740_991 {
+            return Err(untrusted());
+        }
+        projected["maxScoreBytes"] = json!(max_score_bytes);
+    }
+    Ok(projected)
+}
+
+fn project_realtime_capability_profile(
+    value: RealtimeCapabilityProfile,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if value.supported_input_codecs.len() > 32
+        || value.supported_output_codecs.len() > 32
+        || value.supported_turn_detections.len() > 32
+        || value.supported_interaction_modes.len() > 32
+    {
+        return Err(untrusted());
+    }
+    let supported_input_codecs = value
+        .supported_input_codecs
+        .into_iter()
+        .map(|entry| runtime_required_text(&entry, 64))
+        .collect::<Result<Vec<_>, _>>()?;
+    let supported_output_codecs = value
+        .supported_output_codecs
+        .into_iter()
+        .map(|entry| runtime_required_text(&entry, 64))
+        .collect::<Result<Vec<_>, _>>()?;
+    let supported_turn_detections = value
+        .supported_turn_detections
+        .into_iter()
+        .map(|entry| runtime_required_text(&entry, 64))
+        .collect::<Result<Vec<_>, _>>()?;
+    let supported_interaction_modes = value
+        .supported_interaction_modes
+        .into_iter()
+        .map(|entry| runtime_required_text(&entry, 64))
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(json!({
-        "kind": kind,
-        "implementationSupported": value.implementation_supported,
-        "configurationState": configuration_state,
-        "reasons": reasons,
-        "implementationToolUse": value.implementation_tool_use.map(project_tool_use).transpose()?,
-        "configuredToolUse": value.configured_tool_use.map(project_tool_use).transpose()?,
+        "supportedInputCodecs": supported_input_codecs,
+        "supportedOutputCodecs": supported_output_codecs,
+        "supportedTurnDetections": supported_turn_detections,
+        "supportedInteractionModes": supported_interaction_modes,
+        "supportsAudioOutput": value.supports_audio_output,
+        "supportsTextInput": value.supports_text_input,
+        "supportsOwnerContextInput": value.supports_owner_context_input,
     }))
 }
 
@@ -743,7 +1288,7 @@ fn parse_capability(
         .get("defaults")
         .map(|value| parse_proto_struct(value, budget, 1))
         .transpose()?;
-    let route = parse_route(object.get("route").ok_or_else(invalid_payload)?, budget)?;
+    let route = parse_route(object.get("route").ok_or_else(invalid_payload)?)?;
     Ok(AiConfigCapabilityIntent {
         capability_contract,
         required_features,
@@ -754,7 +1299,6 @@ fn parse_capability(
 
 fn parse_route(
     value: &JsonValue,
-    budget: &mut usize,
 ) -> Result<ai_config_capability_intent::Route, LocalAppOperationError> {
     let object = value.as_object().ok_or_else(invalid_payload)?;
     match object.get("oneofKind").and_then(JsonValue::as_str) {
@@ -769,20 +1313,15 @@ fn parse_route(
             exact_keys(object, &["oneofKind", "cloud"], &["oneofKind", "cloud"])?;
             let cloud = exact_object(
                 object.get("cloud").ok_or_else(invalid_payload)?,
-                &["connectorRef", "implementation", "providerModelTarget"],
-                &["connectorRef", "implementation"],
+                &["connectorRef", "target"],
+                &["connectorRef", "target"],
             )?;
-            let implementation =
-                parse_implementation(cloud.get("implementation").ok_or_else(invalid_payload)?)?;
-            let provider_model_target = cloud
-                .get("providerModelTarget")
-                .map(|value| parse_proto_struct(value, budget, 1))
-                .transpose()?;
+            let target =
+                parse_cloud_model_target(cloud.get("target").ok_or_else(invalid_payload)?)?;
             Ok(ai_config_capability_intent::Route::Cloud(
                 AiConfigCloudIntent {
-                    implementation: Some(implementation),
-                    provider_model_target,
                     connector_ref: required_text(cloud.get("connectorRef"))?,
+                    target: Some(target),
                 },
             ))
         }
@@ -806,21 +1345,6 @@ fn parse_route(
         }
         _ => Err(invalid_payload()),
     }
-}
-
-fn parse_implementation(
-    value: &JsonValue,
-) -> Result<CapabilityImplementationIdentity, LocalAppOperationError> {
-    let object = exact_object(
-        value,
-        &["implementationId", "driverId", "driverDialect"],
-        &["implementationId", "driverId", "driverDialect"],
-    )?;
-    Ok(CapabilityImplementationIdentity {
-        implementation_id: required_text(object.get("implementationId"))?,
-        driver_id: required_text(object.get("driverId"))?,
-        driver_dialect: required_text(object.get("driverDialect"))?,
-    })
 }
 
 fn parse_proto_struct(
@@ -985,31 +1509,11 @@ pub(super) fn project_capability(
             })
         }
         ai_config_capability_intent::Route::Cloud(cloud) => {
-            let implementation = cloud.implementation.ok_or_else(untrusted)?;
-            if implementation.implementation_id.trim().is_empty()
-                || implementation.driver_id.trim().is_empty()
-                || implementation.driver_dialect.trim().is_empty()
-            {
-                return Err(untrusted());
-            }
-            let mut projected = Map::from_iter([(
-                "implementation".to_string(),
-                json!({
-                    "implementationId": implementation.implementation_id,
-                    "driverId": implementation.driver_id,
-                    "driverDialect": implementation.driver_dialect,
-                }),
-            )]);
-            projected.insert(
-                "connectorRef".to_string(),
-                JsonValue::String(required_text_value(&cloud.connector_ref)?),
-            );
-            if let Some(target) = cloud.provider_model_target {
-                projected.insert(
-                    "providerModelTarget".to_string(),
-                    project_proto_struct(target)?,
-                );
-            }
+            let target = cloud.target.ok_or_else(untrusted)?;
+            let projected = json!({
+                "connectorRef": required_text_value(&cloud.connector_ref).map_err(|_| untrusted())?,
+                "target": project_cloud_model_target(target)?,
+            });
             json!({ "oneofKind": "cloud", "cloud": projected })
         }
         ai_config_capability_intent::Route::External(external) => {
@@ -1043,36 +1547,6 @@ pub(super) fn project_capability(
         projected.insert("defaults".to_string(), project_proto_struct(defaults)?);
     }
     Ok(JsonValue::Object(projected))
-}
-
-// Options expose the SDK's plain JSON target. Committed portable intent below
-// retains its generated Struct representation; the two are distinct contracts.
-fn project_target_json(value: ProtoStruct) -> Result<JsonValue, LocalAppOperationError> {
-    Ok(JsonValue::Object(
-        value
-            .fields
-            .into_iter()
-            .map(|(key, value)| Ok((key, project_target_value(value)?)))
-            .collect::<Result<Map<_, _>, LocalAppOperationError>>()?,
-    ))
-}
-
-fn project_target_value(value: ProtoValue) -> Result<JsonValue, LocalAppOperationError> {
-    match value.kind.ok_or_else(untrusted)? {
-        ProtoValueKind::NullValue(0) => Ok(JsonValue::Null),
-        ProtoValueKind::NumberValue(value) if value.is_finite() => Ok(json!(value)),
-        ProtoValueKind::StringValue(value) => Ok(JsonValue::String(value)),
-        ProtoValueKind::BoolValue(value) => Ok(JsonValue::Bool(value)),
-        ProtoValueKind::StructValue(value) => project_target_json(value),
-        ProtoValueKind::ListValue(value) => Ok(JsonValue::Array(
-            value
-                .values
-                .into_iter()
-                .map(project_target_value)
-                .collect::<Result<Vec<_>, _>>()?,
-        )),
-        _ => Err(untrusted()),
-    }
 }
 
 fn project_proto_struct(value: ProtoStruct) -> Result<JsonValue, LocalAppOperationError> {
@@ -1153,6 +1627,67 @@ pub(super) fn required_text_value(value: &str) -> Result<String, LocalAppOperati
     Ok(value.to_string())
 }
 
+fn required_bounded_text(
+    value: Option<&JsonValue>,
+    max_bytes: usize,
+) -> Result<String, LocalAppOperationError> {
+    let text = value
+        .and_then(JsonValue::as_str)
+        .ok_or_else(invalid_payload)?;
+    if text.is_empty()
+        || text.len() > max_bytes
+        || text.trim() != text
+        || text.chars().any(char::is_control)
+    {
+        return Err(invalid_payload());
+    }
+    Ok(text.to_string())
+}
+
+fn optional_bounded_text(
+    value: Option<&JsonValue>,
+    max_bytes: usize,
+) -> Result<String, LocalAppOperationError> {
+    let Some(value) = value else {
+        return Ok(String::new());
+    };
+    let text = value.as_str().ok_or_else(invalid_payload)?;
+    if text.len() > max_bytes
+        || (!text.is_empty() && text.trim() != text)
+        || text.chars().any(char::is_control)
+    {
+        return Err(invalid_payload());
+    }
+    Ok(text.to_string())
+}
+
+fn runtime_required_text(
+    value: &str,
+    max_bytes: usize,
+) -> Result<String, LocalAppOperationError> {
+    if value.is_empty()
+        || value.len() > max_bytes
+        || value.trim() != value
+        || value.chars().any(char::is_control)
+    {
+        return Err(untrusted());
+    }
+    Ok(value.to_string())
+}
+
+fn runtime_optional_text(
+    value: &str,
+    max_bytes: usize,
+) -> Result<String, LocalAppOperationError> {
+    if value.len() > max_bytes
+        || (!value.is_empty() && value.trim() != value)
+        || value.chars().any(char::is_control)
+    {
+        return Err(untrusted());
+    }
+    Ok(value.to_string())
+}
+
 fn count_node(budget: &mut usize, depth: usize) -> Result<(), LocalAppOperationError> {
     *budget = budget.saturating_add(1);
     if depth > MAX_JSON_DEPTH || *budget > MAX_JSON_NODES {
@@ -1172,110 +1707,279 @@ fn untrusted() -> LocalAppOperationError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::generated::{AiConfigAppOwner, AiConfigOwner};
 
     #[test]
-    fn context_window_needs_a_ready_text_selection_and_exact_token_count() {
-        let mut selection = AiConfigEffectiveSelection {
-            capability_contract: "text.generate".into(),
-            state: AiConfigEffectiveState::Ready as i32, ..Default::default()
+    fn capability_profile_preserves_unknown_context_window_as_absent_never_32768() {
+        let unverified_profile = CapabilityProfile {
+            context_window_tokens: None,
+            wire_dialect: "openai.responses".into(),
+            input_roles: vec![MediaRoleCapability {
+                role: MediaInputRole::Reference as i32,
+                media_kind: MediaKind::Image as i32,
+                min_items: 0,
+                max_items: None,
+                max_item_bytes: Some(10 * 1024 * 1024),
+                accepted_mime_types: vec!["image/png".into(), "image/jpeg".into()],
+                carrier_mode: MediaCarrierMode::ArtifactOrHttpsUrl as i32,
+            }],
+            silent_ignore_fields: vec!["seed".into()],
+            detail: Some(capability_profile::Detail::Text(TextCapabilityProfile {
+                tool_use: Some(ToolUseCapabilityProjection {
+                    supported_tool_spec_kinds: vec![ToolSpecKind::Function as i32],
+                    supported_tool_choice_modes: vec![
+                        ToolChoiceMode::Auto as i32,
+                        ToolChoiceMode::Required as i32,
+                    ],
+                    supports_single_call: true,
+                    supports_multiple_calls: true,
+                    supports_parallel_calls: true,
+                    supports_sync: true,
+                    supports_stream: true,
+                    supports_tool_only_response: true,
+                    supports_tool_result_round_trip: true,
+                    supports_mixed_text_and_tool_calls: true,
+                }),
+                reasoning: Some(ReasoningInputCapabilities {
+                    follows_model_default: true,
+                    supports_disabled: true,
+                    supports_required: true,
+                    supports_adaptive: false,
+                    efforts: vec!["low".into(), "high".into()],
+                    supports_budget: true,
+                    presentations: vec!["summary".into()],
+                }),
+                structured_output: Some(StructuredOutputCapabilityProjection {
+                    json_object_sync: true,
+                    json_object_stream: true,
+                    strict_json_schema_sync: true,
+                    strict_json_schema_stream: false,
+                }),
+                replay: Some(TextReplayCompatibility {
+                    accepted_carriers: vec![crate::generated::TextReplayCarrierFormat {
+                        kind: "example.encrypted".into(),
+                        version: 1,
+                        execution_modes: vec![1, 2],
+                    }],
+                }),
+                supports_streaming: true,
+                accepted_attachment_mimes: vec!["image/png".into()],
+            })),
         };
-        assert!(project_effective_selection(selection.clone()).unwrap().get("contextWindowTokens").is_none());
-        selection.context_window_tokens = Some(32768);
-        assert!(project_effective_selection(selection.clone()).is_err());
-        selection.resource = Some(ai_config_effective_selection::Resource::Local(AiConfigLocalResourceProjection {
-            loadout_ref: "test-loadout".into(), label: "Test".into(), capability_contract: "text.generate".into(),
+        let selection = AiConfigEffectiveSelection {
+            capability_contract: "text.generate".into(),
             state: AiConfigEffectiveState::Ready as i32,
-            implementation: Some(CapabilityImplementationIdentity { implementation_id: "test".into(), driver_id: "test".into(), driver_dialect: "test".into() }),
+            verification_state: VerificationState::Unverified as i32,
+            capability_profile: Some(unverified_profile.clone()),
             ..Default::default()
-        }));
-        assert_eq!(project_effective_selection(selection.clone()).unwrap()["contextWindowTokens"], 32768);
-        selection.state = AiConfigEffectiveState::Blocked as i32;
-        assert!(project_effective_selection(selection.clone()).is_err());
-        selection.state = AiConfigEffectiveState::Ready as i32;
-        for capacity in [0, 9_007_199_254_740_992] {
-            selection.context_window_tokens = Some(capacity);
-            assert!(project_effective_selection(selection.clone()).is_err());
+        };
+        let projected = project_effective_selection(selection).expect("unverified selection");
+        assert_eq!(projected["verificationState"], "unverified");
+        // Deleted top-level sibling fields must not exist.
+        for deleted in [
+            "contextWindowTokens",
+            "requestCapacityFloorTokens",
+            "textReplay",
+            "reasoningInput",
+            "structuredOutput",
+        ] {
+            assert!(
+                projected.get(deleted).is_none(),
+                "deleted sibling field {deleted} must not be projected"
+            );
+        }
+        // Unknown context window stays absent (None), NEVER fabricated as 32768.
+        let profile = &projected["capabilityProfile"];
+        assert!(profile.get("contextWindowTokens").is_none());
+        assert_eq!(profile["wireDialect"], "openai.responses");
+        assert_eq!(profile["silentIgnoreFields"], json!(["seed"]));
+        assert!(profile.get("hints").is_none());
+        assert_eq!(profile["inputRoles"][0]["role"], "reference");
+        assert_eq!(profile["inputRoles"][0]["mediaKind"], "image");
+        assert!(profile["inputRoles"][0].get("maxItems").is_none());
+        assert_eq!(
+            profile["inputRoles"][0]["carrierMode"],
+            "artifact_or_https_url"
+        );
+        assert_eq!(profile["detail"]["oneofKind"], "text");
+        assert_eq!(
+            profile["detail"]["text"]["replay"]["acceptedCarriers"][0],
+            json!({"kind": "example.encrypted", "version": 1, "executionModes": ["sync", "stream"]})
+        );
+        assert_eq!(
+            profile["detail"]["text"]["structuredOutput"]["strictJsonSchemaSync"],
+            true
+        );
+
+        // Zero or out-of-JS-safe-range contextWindowTokens fails closed.
+        for bad_tokens in [0_u64, 9_007_199_254_740_992] {
+            let mut bad_profile = unverified_profile.clone();
+            bad_profile.context_window_tokens = Some(bad_tokens);
+            assert!(project_capability_profile(bad_profile).is_err());
+        }
+
+        // Invalid replay version fails closed.
+        let mut bad_replay = unverified_profile;
+        if let Some(capability_profile::Detail::Text(ref mut text)) = bad_replay.detail {
+            text.replay.as_mut().unwrap().accepted_carriers[0].version = 0;
+        }
+        assert!(project_capability_profile(bad_replay).is_err());
+    }
+
+    #[test]
+    fn cloud_target_projects_canonical_target_verification_and_image_capability_profile() {
+        let projected = project_cloud_target(AiConfigCloudTargetProjection {
+            connector_ref: "connector-1".into(),
+            label: "GPT Image 1.5".into(),
+            capability_contract: "image.generate".into(),
+            target: Some(CloudModelTarget {
+                provider: "openai".into(),
+                model_id: "gpt-image-1.5".into(),
+                wire_dialect: "openai.images".into(),
+                target_source: CloudModelTargetSource::Catalog as i32,
+                provider_binding_id: "azure-deploy-1".into(),
+            }),
+            supported_features: vec!["input.image".into()],
+            state: AiConfigEffectiveState::Ready as i32,
+            reasons: vec![],
+            verification_state: VerificationState::Verified as i32,
+            capability_profile: Some(CapabilityProfile {
+                context_window_tokens: None,
+                wire_dialect: "openai.images".into(),
+                input_roles: vec![
+                    MediaRoleCapability {
+                        role: MediaInputRole::Reference as i32,
+                        media_kind: MediaKind::Image as i32,
+                        min_items: 0,
+                        max_items: Some(16),
+                        max_item_bytes: Some(20 * 1024 * 1024),
+                        accepted_mime_types: vec!["image/png".into()],
+                        carrier_mode: MediaCarrierMode::ArtifactOnly as i32,
+                    },
+                    MediaRoleCapability {
+                        role: MediaInputRole::Mask as i32,
+                        media_kind: MediaKind::Image as i32,
+                        min_items: 0,
+                        max_items: Some(1),
+                        max_item_bytes: Some(20 * 1024 * 1024),
+                        accepted_mime_types: vec!["image/png".into()],
+                        carrier_mode: MediaCarrierMode::ArtifactOnly as i32,
+                    },
+                ],
+                silent_ignore_fields: vec!["negativePrompt".into()],
+                detail: Some(capability_profile::Detail::Image(ImageCapabilityProfile {
+                    supported_control_types: vec![
+                        ImageControlType::Canny as i32,
+                        ImageControlType::Depth as i32,
+                    ],
+                    supported_output_formats: vec!["png".into(), "webp".into()],
+                    supported_sizes: vec!["1024x1024".into()],
+                    supported_aspect_ratios: vec!["1:1".into()],
+                    max_n: Some(10),
+                    supports_negative_prompt: false,
+                    supports_seed: false,
+                    supports_strength: true,
+                    max_total_input_bytes: Some(64 * 1024 * 1024),
+                    supported_scales: vec![2, 4],
+                })),
+            }),
+        })
+        .expect("canonical cloud target");
+        assert_eq!(
+            projected["target"],
+            json!({
+                "provider": "openai",
+                "modelId": "gpt-image-1.5",
+                "wireDialect": "openai.images",
+                "targetSource": "catalog",
+                "providerBindingId": "azure-deploy-1",
+            })
+        );
+        assert_eq!(projected["verificationState"], "verified");
+        assert!(projected.get("implementation").is_none());
+        assert!(projected.get("providerModelTarget").is_none());
+        assert!(projected["capabilityProfile"].get("contextWindowTokens").is_none());
+        assert!(projected["capabilityProfile"].get("hints").is_none());
+        assert_eq!(
+            projected["capabilityProfile"]["detail"]["oneofKind"],
+            "image"
+        );
+        assert_eq!(
+            projected["capabilityProfile"]["detail"]["image"]["supportedControlTypes"],
+            json!(["canny", "depth"])
+        );
+        assert_eq!(
+            projected["capabilityProfile"]["detail"]["image"]["supportedScales"],
+            json!([2, 4])
+        );
+        assert_eq!(
+            projected["capabilityProfile"]["detail"]["image"]["maxN"],
+            10
+        );
+        // Zero or >32 supported_scales fail closed on ImageCapabilityProfile.
+        for bad_scales in [vec![2, 0], vec![2; 33]] {
+            assert!(project_image_capability_profile(ImageCapabilityProfile {
+                supported_scales: bad_scales,
+                ..Default::default()
+            })
+            .is_err());
         }
     }
 
     #[test]
-    fn text_replay_projection_is_exact_and_owner_free() {
-        let base = AiConfigEffectiveSelection {
-            capability_contract: "text.generate".into(),
+    fn cloud_connector_projects_selectable_dialects_and_fails_closed_on_invalid_entries() {
+        let projected = project_cloud_connector(AiConfigCloudConnectorProjection {
+            connector_ref: "connector-openai".into(),
+            label: "OpenAI Official".into(),
+            provider: "openai".into(),
             state: AiConfigEffectiveState::Ready as i32,
-            text_replay: Some(crate::generated::TextReplayCompatibility {
-                accepted_carriers: vec![crate::generated::TextReplayCarrierFormat {
-                    kind: "example.encrypted".into(),
-                    version: 1,
-                    execution_modes: vec![1, 2],
-                }],
-            }),
-            ..Default::default()
-        };
-        let value = project_effective_selection(base.clone()).unwrap();
-        assert_eq!(
-            value["textReplay"]["acceptedCarriers"][0],
-            json!({"kind":"example.encrypted", "version":1, "executionModes":["sync","stream"]})
-        );
-        let mut invalid = base.clone();
-        invalid.text_replay.as_mut().unwrap().accepted_carriers[0].version = 0;
-        assert!(project_effective_selection(invalid).is_err());
-        let mut missing = base;
-        missing.text_replay = None;
-        assert!(project_effective_selection(missing)
-            .unwrap()
-            .get("textReplay")
-            .is_none());
-    }
-
-    #[test]
-    fn cloud_options_project_plain_target_json_for_model_selection() {
-        let target = ProtoStruct {
-            fields: BTreeMap::from([
-                (
-                    "provider".into(),
-                    ProtoValue {
-                        kind: Some(ProtoValueKind::StringValue("provider-test".into())),
-                    },
-                ),
-                (
-                    "providerModelId".into(),
-                    ProtoValue {
-                        kind: Some(ProtoValueKind::StringValue("model-1".into())),
-                    },
-                ),
-                (
-                    "remoteModelCatalogId".into(),
-                    ProtoValue {
-                        kind: Some(ProtoValueKind::StringValue("catalog-1".into())),
-                    },
-                ),
-            ]),
-        };
-        let projected = project_cloud_target(AiConfigCloudTargetProjection {
-            connector_ref: "connector-1".into(),
-            label: "model-1".into(),
-            capability_contract: "text.generate".into(),
-            implementation: Some(CapabilityImplementationIdentity {
-                implementation_id: "provider-test".into(),
-                driver_id: "nimillm".into(),
-                driver_dialect: "provider-test".into(),
-            }),
-            provider_model_target: Some(target),
-            state: AiConfigEffectiveState::Ready as i32,
-            ..Default::default()
+            reasons: vec![],
+            selectable_dialects: vec!["openai.images".into(), "openai.images_json".into()],
+            supports_live_discovery: true,
         })
-        .unwrap();
+        .expect("valid cloud connector");
         assert_eq!(
-            projected["providerModelTarget"],
-            json!({"provider":"provider-test", "providerModelId":"model-1", "remoteModelCatalogId":"catalog-1"})
+            projected,
+            json!({
+                "connectorRef": "connector-openai",
+                "label": "OpenAI Official",
+                "provider": "openai",
+                "state": "ready",
+                "reasons": [],
+                "selectableDialects": ["openai.images", "openai.images_json"],
+                "supportsLiveDiscovery": true,
+            })
         );
+        let projected_no_discovery = project_cloud_connector(AiConfigCloudConnectorProjection {
+            connector_ref: "connector-static".into(),
+            label: "Static Provider".into(),
+            provider: "static".into(),
+            state: AiConfigEffectiveState::Ready as i32,
+            reasons: vec![],
+            selectable_dialects: vec![],
+            supports_live_discovery: false,
+        })
+        .expect("connector without live discovery");
+        assert_eq!(projected_no_discovery["supportsLiveDiscovery"], false);
+
+        for invalid in [vec!["".into()], vec![" openai.images".into()]] {
+            let err = project_cloud_connector(AiConfigCloudConnectorProjection {
+                connector_ref: "connector-openai".into(),
+                label: "OpenAI Official".into(),
+                provider: "openai".into(),
+                state: AiConfigEffectiveState::Ready as i32,
+                reasons: vec![],
+                selectable_dialects: invalid,
+                supports_live_discovery: false,
+            })
+            .unwrap_err();
+            assert_eq!(err.reason_code(), LocalAppReasonCode::RuntimeServiceUntrusted);
+        }
     }
-    use crate::generated::{AiConfigAppOwner, AiConfigOwner};
 
     fn overwrite_response() -> OverwriteAppAiConfigResponse {
         OverwriteAppAiConfigResponse {
-            record:None,
+            record: None,
             committed: true,
             config: Some(AiConfig {
                 owner: Some(AiConfigOwner {
@@ -1337,7 +2041,7 @@ mod tests {
     }
 
     #[test]
-    fn capability_round_trip_preserves_local_and_cloud_intent_without_owner_input() {
+    fn capability_round_trip_preserves_local_and_canonical_cloud_target_intent() {
         let source = json!([
             {
                 "capabilityContract": "text.generate",
@@ -1361,18 +2065,12 @@ mod tests {
                     "oneofKind": "cloud",
                     "cloud": {
                         "connectorRef": "connector-dashscope",
-                        "implementation": {
-                            "implementationId": "dashscope.image",
-                            "driverId": "dashscope",
-                            "driverDialect": "v1"
-                        },
-                        "providerModelTarget": {
-                            "fields": {
-                                "provider": { "kind": { "oneofKind": "stringValue", "stringValue": "dashscope" } },
-                                "providerModelId": { "kind": { "oneofKind": "stringValue", "stringValue": "wanx-v1" } },
-                                "remoteModelCatalogId": { "kind": { "oneofKind": "stringValue", "stringValue": "catalog-wanx-v1" } }
-                            }
-                        },
+                        "target": {
+                            "provider": "dashscope",
+                            "modelId": "wan2.6-image",
+                            "wireDialect": "dashscope.image",
+                            "targetSource": "direct"
+                        }
                     }
                 }
             }
@@ -1389,10 +2087,29 @@ mod tests {
         .unwrap();
         assert_eq!(projected["capabilities"], source);
         assert_eq!(projected["owner"]["owner"]["app"]["appId"], "app.example");
+
+        // Retired cloud intent keys are strictly rejected.
+        let retired = json!([{
+            "capabilityContract": "image.generate",
+            "requiredFeatures": [],
+            "route": {
+                "oneofKind": "cloud",
+                "cloud": {
+                    "connectorRef": "connector-dashscope",
+                    "implementation": {
+                        "implementationId": "dashscope.image",
+                        "driverId": "dashscope",
+                        "driverDialect": "v1"
+                    },
+                    "providerModelTarget": { "fields": {} }
+                }
+            }
+        }]);
+        assert!(parse_capabilities(retired).is_err());
     }
 
     #[test]
-    fn local_loadout_option_projects_the_exact_safe_reference() {
+    fn local_loadout_option_projects_verification_state_and_capability_profile() {
         let projected = project_local_resource(AiConfigLocalResourceProjection {
             loadout_ref: "loadout-text".to_string(),
             label: "Gemma 4".to_string(),
@@ -1404,54 +2121,32 @@ mod tests {
             }),
             implementation_supported_features: vec!["input.image".to_string()],
             configured_features: vec!["input.image".to_string()],
-            reference_audio_input: None,
-            music_input: None,
-            speech_input: None,
-            text_behaviors: vec![TextBehaviorCapabilityProjection {
-                kind: TextBehaviorKind::ToolUse as i32,
-                implementation_supported: false,
-                configuration_state: TextBehaviorConfigurationState::Unavailable as i32,
-                reasons: vec![LocalCapabilityReason::TextBehaviorUnavailable as i32],
-                implementation_tool_use: None,
-                configured_tool_use: None,
-            }],
             state: AiConfigEffectiveState::Ready as i32,
             reasons: vec![],
+            verification_state: VerificationState::Verified as i32,
+            capability_profile: Some(CapabilityProfile {
+                context_window_tokens: Some(131072),
+                wire_dialect: "local.mlx".into(),
+                input_roles: vec![],
+                silent_ignore_fields: vec![],
+                detail: None,
+            }),
         })
         .unwrap();
         assert_eq!(projected["loadoutRef"], "loadout-text");
         assert_eq!(projected["label"], "Gemma 4");
         assert_eq!(projected["state"], "ready");
+        assert_eq!(projected["verificationState"], "verified");
+        assert_eq!(
+            projected["capabilityProfile"]["contextWindowTokens"],
+            131072
+        );
         assert_eq!(
             projected["implementationSupportedFeatures"],
             json!(["input.image"])
         );
         assert_eq!(projected["configuredFeatures"], json!(["input.image"]));
-        assert_eq!(projected["textBehaviors"][0]["kind"], "tool-use");
-    }
-
-    #[test]
-    fn voice_reference_input_is_bounded_and_not_inferred() {
-        let input = crate::generated::VoiceReferenceInputCapabilities {
-            supports_bytes: false,
-            supports_uri: true,
-            text_mode: "unsupported".into(),
-            mime_types: vec!["audio/wav".into()],
-        };
-        let output = project_reference_audio_input(input.clone()).unwrap();
-        assert_eq!(
-            output,
-            json!({"supportsBytes":false,"supportsUri":true,"textMode":"unsupported","mimeTypes":["audio/wav"]})
-        );
-        let mut bad = input.clone();
-        bad.text_mode = "auto".into();
-        assert!(project_reference_audio_input(bad).is_err());
-        let mut bad = input.clone();
-        bad.supports_uri = false;
-        assert!(project_reference_audio_input(bad).is_err());
-        let mut bad = input;
-        bad.mime_types = vec!["audio/wav".into(); 17];
-        assert!(project_reference_audio_input(bad).is_err());
+        assert!(projected.get("textBehaviors").is_none());
     }
 
     #[test]
@@ -1565,7 +2260,8 @@ mod tests {
             model_name: "qwen3:8b".into(),
             context_length: Some(32768),
             embedding_dimensions: None,
-            text_behaviors: vec![],
+            verification_state: VerificationState::Unverified as i32,
+            capability_profile: None,
         };
         let projected_executor = project_external_executor(executor.clone()).unwrap();
         assert_eq!(
@@ -1595,6 +2291,7 @@ mod tests {
                 "contentSha256": "sha256:abc123",
                 "modelName": "qwen3:8b",
                 "contextLength": 32768,
+                "verificationState": "unverified",
             })
         );
         assert!(projected_target.get("embeddingDimensions").is_none());
@@ -1628,26 +2325,370 @@ mod tests {
         bad_context.context_length = Some(0);
         assert!(project_external_target(bad_context).is_err());
     }
-}
 
-// @nimi-authority: rule.nimi.runtime.ai-provider.voice-reference-input-projection
-fn project_reference_audio_input(
-    value: crate::generated::VoiceReferenceInputCapabilities,
-) -> Result<JsonValue, LocalAppOperationError> {
-    if (!value.supports_bytes && !value.supports_uri)
-        || !matches!(
-            value.text_mode.as_str(),
-            "unsupported" | "optional" | "required"
-        )
-        || value.mime_types.len() > 16
-        || value
-            .mime_types
-            .iter()
-            .any(|m| m.is_empty() || m.len() > 64 || m.trim() != m)
-    {
-        return Err(untrusted());
+    #[test]
+    fn capability_profile_projects_all_detail_variants() {
+        // Video detail
+        let video_profile = CapabilityProfile {
+            context_window_tokens: None,
+            wire_dialect: "dashscope.video".into(),
+            input_roles: vec![],
+            silent_ignore_fields: vec![],
+            detail: Some(capability_profile::Detail::Video(VideoCapabilityProfile {
+                supported_modes: vec!["t2v".into(), "i2v".into()],
+                supported_resolutions: vec!["720p".into(), "1080p".into()],
+                supported_aspect_ratios: vec!["16:9".into(), "9:16".into()],
+                supported_duration_seconds: vec![5, 10],
+                supports_generate_audio: true,
+                supports_return_last_frame: true,
+                supports_negative_prompt: false,
+                supports_seed: true,
+                max_total_input_bytes: Some(128 * 1024 * 1024),
+                supported_scales: vec![2, 4],
+            })),
+        };
+        let projected_video = project_capability_profile(video_profile.clone()).expect("video");
+        assert_eq!(
+            projected_video["detail"],
+            json!({
+                "oneofKind": "video",
+                "video": {
+                    "supportedModes": ["t2v", "i2v"],
+                    "supportedResolutions": ["720p", "1080p"],
+                    "supportedAspectRatios": ["16:9", "9:16"],
+                    "supportedDurationSeconds": [5, 10],
+                    "supportsGenerateAudio": true,
+                    "supportsReturnLastFrame": true,
+                    "supportsNegativePrompt": false,
+                    "supportsSeed": true,
+                    "maxTotalInputBytes": 128 * 1024 * 1024,
+                    "supportedScales": [2, 4],
+                },
+            })
+        );
+        // Zero duration, zero/overflow scales, or zero/overflow maxTotalInputBytes fail closed.
+        let mut bad_video_dur = video_profile.clone();
+        if let Some(capability_profile::Detail::Video(ref mut v)) = bad_video_dur.detail {
+            v.supported_duration_seconds = vec![5, 0];
+        }
+        assert!(project_capability_profile(bad_video_dur).is_err());
+        for bad_scales in [vec![2, 0], vec![2; 33]] {
+            let mut bad_video_scales = video_profile.clone();
+            if let Some(capability_profile::Detail::Video(ref mut v)) = bad_video_scales.detail {
+                v.supported_scales = bad_scales;
+            }
+            assert!(project_capability_profile(bad_video_scales).is_err());
+        }
+        for bad_bytes in [0_u64, 9_007_199_254_740_992] {
+            let mut bad_video_bytes = video_profile.clone();
+            if let Some(capability_profile::Detail::Video(ref mut v)) = bad_video_bytes.detail {
+                v.max_total_input_bytes = Some(bad_bytes);
+            }
+            assert!(project_capability_profile(bad_video_bytes).is_err());
+        }
+
+        // Embed detail: unknown outputDimension stays omitted; explicit 0 fails closed.
+        let embed_unknown_profile = CapabilityProfile {
+            context_window_tokens: None,
+            wire_dialect: "openai.embeddings".into(),
+            input_roles: vec![],
+            silent_ignore_fields: vec![],
+            detail: Some(capability_profile::Detail::Embed(EmbedCapabilityProfile {
+                output_dimension: None,
+                supports_custom_dimensions: true,
+                supported_purposes: vec!["query".into(), "document".into()],
+                max_batch_size: Some(64),
+            })),
+        };
+        let projected_embed = project_capability_profile(embed_unknown_profile.clone()).expect("embed");
+        assert_eq!(projected_embed["detail"]["oneofKind"], "embed");
+        assert!(projected_embed["detail"]["embed"].get("outputDimension").is_none());
+        assert_eq!(
+            projected_embed["detail"]["embed"],
+            json!({
+                "supportsCustomDimensions": true,
+                "supportedPurposes": ["query", "document"],
+                "maxBatchSize": 64,
+            })
+        );
+        let mut bad_embed_dim = embed_unknown_profile.clone();
+        if let Some(capability_profile::Detail::Embed(ref mut e)) = bad_embed_dim.detail {
+            e.output_dimension = Some(0);
+        }
+        assert!(project_capability_profile(bad_embed_dim).is_err());
+        let mut bad_embed_batch = embed_unknown_profile;
+        if let Some(capability_profile::Detail::Embed(ref mut e)) = bad_embed_batch.detail {
+            e.max_batch_size = Some(0);
+        }
+        assert!(project_capability_profile(bad_embed_batch).is_err());
+
+        // Speech detail
+        let speech_profile = CapabilityProfile {
+            context_window_tokens: None,
+            wire_dialect: "audiocpp.cli".into(),
+            input_roles: vec![],
+            silent_ignore_fields: vec![],
+            detail: Some(capability_profile::Detail::Speech(SpeechCapabilityProfile {
+                supported_audio_formats: vec!["wav".into(), "mp3".into()],
+                supported_languages: vec!["en".into(), "zh".into()],
+                supports_native_streaming: true,
+                supports_language_selection: true,
+                supports_timestamps: true,
+                supports_diarization: false,
+                supports_voice_cloning: true,
+                supports_local_only: true,
+                supported_voice_ref_kinds: vec![
+                    VoiceReferenceKind::Preset as i32,
+                    VoiceReferenceKind::VoiceAsset as i32,
+                    VoiceReferenceKind::ProviderVoiceRef as i32,
+                ],
+                max_reference_bytes: Some(16 * 1024 * 1024),
+                max_reference_duration_seconds: Some(30),
+                reference_text_mode: CapabilityFieldMode::Optional as i32,
+                min_semitone_shift: Some(-12),
+                max_semitone_shift: Some(12),
+                max_source_duration_seconds: Some(600),
+                supports_semitone_shift: true,
+                supports_range: true,
+            })),
+        };
+        let projected_speech = project_capability_profile(speech_profile.clone()).expect("speech");
+        assert_eq!(
+            projected_speech["detail"],
+            json!({
+                "oneofKind": "speech",
+                "speech": {
+                    "supportedAudioFormats": ["wav", "mp3"],
+                    "supportedLanguages": ["en", "zh"],
+                    "supportsNativeStreaming": true,
+                    "supportsLanguageSelection": true,
+                    "supportsTimestamps": true,
+                    "supportsDiarization": false,
+                    "supportsVoiceCloning": true,
+                    "supportsLocalOnly": true,
+                    "supportedVoiceRefKinds": ["preset", "voice_asset", "provider_voice_ref"],
+                    "maxReferenceBytes": 16 * 1024 * 1024,
+                    "maxReferenceDurationSeconds": 30,
+                    "referenceTextMode": "optional",
+                    "minSemitoneShift": -12,
+                    "maxSemitoneShift": 12,
+                    "maxSourceDurationSeconds": 600,
+                    "supportsSemitoneShift": true,
+                    "supportsRange": true,
+                },
+            })
+        );
+        // Unspecified reference_text_mode omits key; plain booleans always emit even when false.
+        let mut speech_minimal = speech_profile.clone();
+        if let Some(capability_profile::Detail::Speech(ref mut s)) = speech_minimal.detail {
+            s.reference_text_mode = CapabilityFieldMode::Unspecified as i32;
+            s.supports_semitone_shift = false;
+            s.supports_range = false;
+        }
+        let projected_speech_minimal =
+            project_capability_profile(speech_minimal).expect("minimal speech");
+        assert!(projected_speech_minimal["detail"]["speech"]
+            .get("referenceTextMode")
+            .is_none());
+        assert_eq!(
+            projected_speech_minimal["detail"]["speech"]["supportsSemitoneShift"],
+            false
+        );
+        assert_eq!(
+            projected_speech_minimal["detail"]["speech"]["supportsRange"],
+            false
+        );
+
+        let mut bad_speech_bytes = speech_profile.clone();
+        if let Some(capability_profile::Detail::Speech(ref mut s)) = bad_speech_bytes.detail {
+            s.max_reference_bytes = Some(0);
+        }
+        assert!(project_capability_profile(bad_speech_bytes).is_err());
+        let mut bad_speech_dur = speech_profile.clone();
+        if let Some(capability_profile::Detail::Speech(ref mut s)) = bad_speech_dur.detail {
+            s.max_reference_duration_seconds = Some(0);
+        }
+        assert!(project_capability_profile(bad_speech_dur).is_err());
+        for bad_voice_kind in [VoiceReferenceKind::Unspecified as i32, 99] {
+            let mut bad_speech_kind = speech_profile.clone();
+            if let Some(capability_profile::Detail::Speech(ref mut s)) = bad_speech_kind.detail {
+                s.supported_voice_ref_kinds = vec![bad_voice_kind];
+            }
+            assert!(project_capability_profile(bad_speech_kind).is_err());
+        }
+        let mut bad_speech_mode = speech_profile.clone();
+        if let Some(capability_profile::Detail::Speech(ref mut s)) = bad_speech_mode.detail {
+            s.reference_text_mode = 99;
+        }
+        assert!(project_capability_profile(bad_speech_mode).is_err());
+        let mut bad_speech_shift = speech_profile.clone();
+        if let Some(capability_profile::Detail::Speech(ref mut s)) = bad_speech_shift.detail {
+            s.min_semitone_shift = Some(6);
+            s.max_semitone_shift = Some(-6);
+        }
+        assert!(project_capability_profile(bad_speech_shift).is_err());
+        let mut bad_speech_source_dur = speech_profile;
+        if let Some(capability_profile::Detail::Speech(ref mut s)) = bad_speech_source_dur.detail {
+            s.max_source_duration_seconds = Some(0);
+        }
+        assert!(project_capability_profile(bad_speech_source_dur).is_err());
+
+        // Music detail
+        let music_profile = CapabilityProfile {
+            context_window_tokens: None,
+            wire_dialect: "audiocpp.cli".into(),
+            input_roles: vec![],
+            silent_ignore_fields: vec![],
+            detail: Some(capability_profile::Detail::Music(MusicCapabilityProfile {
+                lyrics_mode: CapabilityFieldMode::Optional as i32,
+                max_duration_seconds: Some(240),
+                default_duration_seconds: Some(60),
+                supports_seed: true,
+                supports_instrumental: true,
+                supports_generated_score: true,
+                score_mode: CapabilityFieldMode::Required as i32,
+                score_formats: vec![MusicScoreFormat::Abc as i32, MusicScoreFormat::Midi as i32],
+                score_conditioning: vec![
+                    MusicScoreConditioning::MelodyOnly as i32,
+                    MusicScoreConditioning::MelodyAndHarmony as i32,
+                ],
+                max_score_bytes: Some(1_048_576),
+                transcription_parts: vec![
+                    MusicTranscriptionPart::VocalMelody as i32,
+                    MusicTranscriptionPart::LeadSheet as i32,
+                    MusicTranscriptionPart::FullArrangement as i32,
+                    MusicTranscriptionPart::NoteEvents as i32,
+                ],
+                transcription_output_formats: vec![
+                    MusicTranscriptionFormat::Abc as i32,
+                    MusicTranscriptionFormat::Midi as i32,
+                    MusicTranscriptionFormat::Timeline as i32,
+                ],
+                supports_range: true,
+                supported_output_formats: vec!["wav".into(), "mp3".into()],
+            })),
+        };
+        let projected_music = project_capability_profile(music_profile.clone()).expect("music");
+        assert_eq!(
+            projected_music["detail"],
+            json!({
+                "oneofKind": "music",
+                "music": {
+                    "lyricsMode": "optional",
+                    "maxDurationSeconds": 240,
+                    "defaultDurationSeconds": 60,
+                    "supportsSeed": true,
+                    "supportsInstrumental": true,
+                    "supportsGeneratedScore": true,
+                    "scoreMode": "required",
+                    "scoreFormats": ["abc", "midi"],
+                    "scoreConditioning": ["melody-only", "melody-and-harmony"],
+                    "maxScoreBytes": 1_048_576,
+                    "transcriptionParts": ["vocal-melody", "lead-sheet", "full-arrangement", "note-events"],
+                    "transcriptionOutputFormats": ["abc", "midi", "timeline"],
+                    "supportsRange": true,
+                    "supportedOutputFormats": ["wav", "mp3"],
+                },
+            })
+        );
+        // Unspecified lyrics_mode / score_mode project as empty string.
+        let mut music_unspecified_modes = music_profile.clone();
+        if let Some(capability_profile::Detail::Music(ref mut m)) = music_unspecified_modes.detail {
+            m.lyrics_mode = CapabilityFieldMode::Unspecified as i32;
+            m.score_mode = CapabilityFieldMode::Unsupported as i32;
+        }
+        let projected_unspecified =
+            project_capability_profile(music_unspecified_modes).expect("music unspecified");
+        assert_eq!(projected_unspecified["detail"]["music"]["lyricsMode"], "");
+        assert_eq!(
+            projected_unspecified["detail"]["music"]["scoreMode"],
+            "unsupported"
+        );
+
+        let mut bad_music_lyrics = music_profile.clone();
+        if let Some(capability_profile::Detail::Music(ref mut m)) = bad_music_lyrics.detail {
+            m.lyrics_mode = 99;
+        }
+        assert!(project_capability_profile(bad_music_lyrics).is_err());
+        let mut bad_music_score_mode = music_profile.clone();
+        if let Some(capability_profile::Detail::Music(ref mut m)) = bad_music_score_mode.detail {
+            m.score_mode = 99;
+        }
+        assert!(project_capability_profile(bad_music_score_mode).is_err());
+        let mut bad_music_duration = music_profile.clone();
+        if let Some(capability_profile::Detail::Music(ref mut m)) = bad_music_duration.detail {
+            m.max_duration_seconds = Some(0);
+        }
+        assert!(project_capability_profile(bad_music_duration).is_err());
+        let mut bad_music_score_bytes = music_profile.clone();
+        if let Some(capability_profile::Detail::Music(ref mut m)) = bad_music_score_bytes.detail {
+            m.max_score_bytes = Some(0);
+        }
+        assert!(project_capability_profile(bad_music_score_bytes).is_err());
+        for bad_val in [0, 99] {
+            let mut bad_fmt = music_profile.clone();
+            if let Some(capability_profile::Detail::Music(ref mut m)) = bad_fmt.detail {
+                m.score_formats = vec![bad_val];
+            }
+            assert!(project_capability_profile(bad_fmt).is_err());
+
+            let mut bad_cond = music_profile.clone();
+            if let Some(capability_profile::Detail::Music(ref mut m)) = bad_cond.detail {
+                m.score_conditioning = vec![bad_val];
+            }
+            assert!(project_capability_profile(bad_cond).is_err());
+
+            let mut bad_part = music_profile.clone();
+            if let Some(capability_profile::Detail::Music(ref mut m)) = bad_part.detail {
+                m.transcription_parts = vec![bad_val];
+            }
+            assert!(project_capability_profile(bad_part).is_err());
+
+            let mut bad_out = music_profile.clone();
+            if let Some(capability_profile::Detail::Music(ref mut m)) = bad_out.detail {
+                m.transcription_output_formats = vec![bad_val];
+            }
+            assert!(project_capability_profile(bad_out).is_err());
+        }
+
+        // Realtime detail
+        let realtime_profile = CapabilityProfile {
+            context_window_tokens: Some(128_000),
+            wire_dialect: "openai.realtime_ws".into(),
+            input_roles: vec![],
+            silent_ignore_fields: vec![],
+            detail: Some(capability_profile::Detail::Realtime(RealtimeCapabilityProfile {
+                supported_input_codecs: vec!["pcm_s16le".into(), "g711_ulaw".into()],
+                supported_output_codecs: vec!["pcm_s16le".into()],
+                supported_turn_detections: vec!["server_vad".into(), "manual".into()],
+                supported_interaction_modes: vec!["continuous".into(), "push_to_talk".into()],
+                supports_audio_output: true,
+                supports_text_input: true,
+                supports_owner_context_input: true,
+            })),
+        };
+        let projected_realtime =
+            project_capability_profile(realtime_profile.clone()).expect("realtime");
+        assert_eq!(projected_realtime["contextWindowTokens"], 128_000);
+        assert_eq!(
+            projected_realtime["detail"],
+            json!({
+                "oneofKind": "realtime",
+                "realtime": {
+                    "supportedInputCodecs": ["pcm_s16le", "g711_ulaw"],
+                    "supportedOutputCodecs": ["pcm_s16le"],
+                    "supportedTurnDetections": ["server_vad", "manual"],
+                    "supportedInteractionModes": ["continuous", "push_to_talk"],
+                    "supportsAudioOutput": true,
+                    "supportsTextInput": true,
+                    "supportsOwnerContextInput": true,
+                },
+            })
+        );
+        let mut bad_realtime_empty = realtime_profile;
+        if let Some(capability_profile::Detail::Realtime(ref mut r)) = bad_realtime_empty.detail {
+            r.supported_input_codecs = vec!["   ".into()];
+        }
+        assert!(project_capability_profile(bad_realtime_empty).is_err());
     }
-    Ok(
-        json!({"supportsBytes":value.supports_bytes, "supportsUri":value.supports_uri,"textMode":value.text_mode,"mimeTypes":value.mime_types}),
-    )
 }

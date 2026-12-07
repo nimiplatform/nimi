@@ -134,25 +134,31 @@ async fn invoke(
 
 pub(crate) fn map_first_party_status(status: Status) -> DesktopFirstPartyProductError {
     let retryable = retryable(&status);
+    let diagnostic = crate::grpc_status::execution_diagnostic_from_status(&status);
     match crate::grpc_status::runtime_reason(&status) {
-        Some(reason) => DesktopFirstPartyProductError::new(reason, retryable),
-        None => unclassified_first_party(status, retryable),
+        Some(reason) => {
+            DesktopFirstPartyProductError::new(reason, retryable).with_diagnostic(diagnostic)
+        }
+        None => unclassified_first_party(status, retryable).with_diagnostic(diagnostic),
     }
 }
 
 fn map_bundled_avatar_status(status: Status) -> BundledAppRuntimeError {
     let retryable = retryable(&status);
+    let diagnostic = crate::grpc_status::execution_diagnostic_from_status(&status);
     match crate::grpc_status::bundled_avatar_runtime_reason(&status) {
-        Some(reason) => BundledAppRuntimeError::new(reason, retryable),
+        Some(reason) => BundledAppRuntimeError::new(reason, retryable).with_diagnostic(diagnostic),
         None => match status.code() {
             tonic::Code::Unavailable | tonic::Code::DeadlineExceeded | tonic::Code::Cancelled => {
                 BundledAppRuntimeError::new("runtime-service-unavailable", retryable)
+                    .with_diagnostic(diagnostic)
             }
             _ => BundledAppRuntimeError::new(
                 crate::grpc_status::RUNTIME_SERVICE_ERROR_UNCLASSIFIED,
                 retryable,
             )
-            .with_reason_metadata(crate::grpc_status::unclassified_status_metadata(&status)),
+            .with_reason_metadata(crate::grpc_status::unclassified_status_metadata(&status))
+            .with_diagnostic(diagnostic),
         },
     }
 }

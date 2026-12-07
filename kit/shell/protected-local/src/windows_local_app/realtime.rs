@@ -478,7 +478,12 @@ fn project_ai_event(
         }
         AiEvent::SessionUsage(value) => json!({"type":"session-usage","usage":project_session_usage(value)?}),
         AiEvent::Failure(value) => {
-            json!({"type":"failure","requestId":value.request_id,"outputTrackId":value.output_track_id,"reasonCode":reason_name(value.reason_code)?})
+            let mut output = json!({"type":"failure","requestId":value.request_id,"outputTrackId":value.output_track_id,"reasonCode":reason_name(value.reason_code)?});
+            if let Some(diagnostic) = value.diagnostic {
+                output["diagnostic"] =
+                    crate::grpc_status::project_execution_diagnostic_proto(diagnostic)?;
+            }
+            output
         }
     };
     Ok(json!({"control":control,"event":event}))

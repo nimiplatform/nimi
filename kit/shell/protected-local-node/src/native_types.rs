@@ -9,6 +9,7 @@ pub struct NativeJsonOutcome {
     pub reason_code: Option<String>,
     pub retryable: Option<bool>,
     pub reason_metadata: Option<JsonValue>,
+    pub diagnostic: Option<JsonValue>,
 }
 
 #[napi(object)]
@@ -18,6 +19,7 @@ pub struct NativeBytesOutcome {
     pub reason_code: Option<String>,
     pub retryable: Option<bool>,
     pub reason_metadata: Option<JsonValue>,
+    pub diagnostic: Option<JsonValue>,
 }
 
 #[napi(object)]
@@ -90,6 +92,7 @@ pub struct NativeBundledAvatarStreamNextOutcome {
     pub reason_code: Option<String>,
     pub retryable: Option<bool>,
     pub reason_metadata: Option<JsonValue>,
+    pub diagnostic: Option<JsonValue>,
 }
 
 #[napi(object)]
@@ -277,7 +280,7 @@ pub struct NativeScenarioExecuteCallInput {
 #[napi(object)]
 pub struct NativeScenarioJobSubmitInput {
     pub spec: JsonValue,
-    pub timeout_ms: f64,
+    pub timeout_ms: Option<f64>,
     pub client_submission_id: Option<String>,
     pub config_ref: Option<String>,
 }

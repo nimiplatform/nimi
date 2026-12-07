@@ -31,9 +31,11 @@ if (!layoutOnly && !sourceLocalDevelopment) {
 
 const cargoArguments = ['build', '--locked', '--release', '--manifest-path', path.join(crateRoot, 'Cargo.toml')];
 if (sourceLocalDevelopment) cargoArguments.push('--features', 'macos-source-local-development');
+const deploymentTarget = String(process.env.MACOSX_DEPLOYMENT_TARGET || '').trim() || '26.0';
 const cargoEnvironment = {
   ...process.env,
   CARGO_BUILD_JOBS: process.env.CARGO_BUILD_JOBS ?? '1',
+  MACOSX_DEPLOYMENT_TARGET: deploymentTarget,
 };
 if (layoutOnly || sourceLocalDevelopment) {
   delete cargoEnvironment.NIMI_MACOS_TEAM_ID;

@@ -198,7 +198,6 @@ pub(super) fn project_local_development_project(
 pub(super) fn local_development_shell(value: &str) -> Option<LocalDevelopmentShellKind> {
     match value {
         "electron" => Some(LocalDevelopmentShellKind::Electron),
-        "tauri" => Some(LocalDevelopmentShellKind::Tauri),
         "web" => Some(LocalDevelopmentShellKind::Web),
         _ => None,
     }
@@ -247,39 +246,37 @@ impl NativeJsonOutcome {
             reason_code: None,
             retryable: None,
             reason_metadata: None,
+            diagnostic: None,
         }
     }
 
     pub(super) fn error(error: LocalAppOperationError) -> Self {
-        let reason_metadata = project_reason_metadata(error.reason_metadata());
-        Self {
-            status: "error".to_string(),
-            value: None,
-            reason_code: Some(error.reason_code().as_str().to_string()),
-            retryable: Some(error.retryable()),
-            reason_metadata,
-        }
+        Self::host_reason_with_metadata(
+            error.reason_code().as_str(),
+            error.retryable(),
+            error.reason_metadata(),
+            error.diagnostic(),
+        )
     }
 
     pub(super) fn host_error(error: NimiHostError) -> Self {
-        let reason_metadata = project_reason_metadata(error.reason_metadata());
-        Self {
-            status: "error".to_string(),
-            value: None,
-            reason_code: Some(error.reason_code().as_str().to_string()),
-            retryable: Some(error.retryable()),
-            reason_metadata,
-        }
+        Self::host_reason_with_metadata(
+            error.reason_code().as_str(),
+            error.retryable(),
+            error.reason_metadata(),
+            error.diagnostic(),
+        )
     }
 
     pub(super) fn host_reason(reason_code: &str, retryable: bool) -> Self {
-        Self::host_reason_with_metadata(reason_code, retryable, &Default::default())
+        Self::host_reason_with_metadata(reason_code, retryable, &Default::default(), None)
     }
 
     pub(super) fn host_reason_with_metadata(
         reason_code: &str,
         retryable: bool,
         reason_metadata: &std::collections::BTreeMap<String, String>,
+        diagnostic: Option<&nimi_shell_protected_local::ExecutionDiagnostic>,
     ) -> Self {
         Self {
             status: "error".to_string(),
@@ -287,6 +284,7 @@ impl NativeJsonOutcome {
             reason_code: Some(reason_code.to_string()),
             retryable: Some(retryable),
             reason_metadata: project_reason_metadata(reason_metadata),
+            diagnostic: project_execution_diagnostic(diagnostic),
         }
     }
 
@@ -298,6 +296,7 @@ impl NativeJsonOutcome {
             reason_code: Some(error.reason_code().as_str().to_string()),
             retryable: Some(error.retryable()),
             reason_metadata: None,
+            diagnostic: None,
         }
     }
 }
@@ -310,25 +309,28 @@ impl NativeBytesOutcome {
             reason_code: None,
             retryable: None,
             reason_metadata: None,
+            diagnostic: None,
         }
     }
 
     pub(super) fn host_error(error: NimiHostError) -> Self {
-        Self::error_with_metadata(
+        Self::error_with_details(
             error.reason_code().as_str(),
             error.retryable(),
             error.reason_metadata(),
+            error.diagnostic(),
         )
     }
 
     pub(super) fn error(reason_code: &str, retryable: bool) -> Self {
-        Self::error_with_metadata(reason_code, retryable, &Default::default())
+        Self::error_with_details(reason_code, retryable, &Default::default(), None)
     }
 
-    pub(super) fn error_with_metadata(
+    pub(super) fn error_with_details(
         reason_code: &str,
         retryable: bool,
         reason_metadata: &std::collections::BTreeMap<String, String>,
+        diagnostic: Option<&nimi_shell_protected_local::ExecutionDiagnostic>,
     ) -> Self {
         Self {
             status: "error".to_string(),
@@ -336,8 +338,15 @@ impl NativeBytesOutcome {
             reason_code: Some(reason_code.to_string()),
             retryable: Some(retryable),
             reason_metadata: project_reason_metadata(reason_metadata),
+            diagnostic: project_execution_diagnostic(diagnostic),
         }
     }
+}
+
+pub(super) fn project_execution_diagnostic(
+    diagnostic: Option<&nimi_shell_protected_local::ExecutionDiagnostic>,
+) -> Option<JsonValue> {
+    diagnostic.map(nimi_shell_protected_local::execution_diagnostic_to_json)
 }
 
 fn project_reason_metadata(
@@ -457,6 +466,60 @@ mod tests {
             outcome.reason_metadata,
             Some(json!({ "grpc_status_code": "13" }))
         );
+        assert!(outcome.diagnostic.is_none());
+    }
+
+    #[test]
+    pub(super) fn execution_diagnostic_projects_cleanly_on_json_and_bytes_outcomes() {
+        let diagnostic = nimi_shell_protected_local::ExecutionDiagnostic {
+            layer: "upstream_or_engine".to_string(),
+            dialect: "openai.images".to_string(),
+            field: "inputs[0]".to_string(),
+            upstream_status: Some(429),
+            upstream_code: "rate_limit_exceeded".to_string(),
+            upstream_message: "quota exceeded".to_string(),
+            retryable: true,
+        };
+        let expected = json!({
+            "layer": "upstream_or_engine",
+            "dialect": "openai.images",
+            "field": "inputs[0]",
+            "upstreamStatus": 429,
+            "upstreamCode": "rate_limit_exceeded",
+            "upstreamMessage": "quota exceeded",
+            "retryable": true,
+        });
+        let json_outcome = NativeJsonOutcome::error(
+            LocalAppOperationError::new(LocalAppReasonCode::AiProviderRateLimited, true)
+                .with_diagnostic(Some(diagnostic.clone())),
+        );
+        assert_eq!(json_outcome.diagnostic, Some(expected.clone()));
+
+        let host_outcome = NativeJsonOutcome::host_error(
+            NimiHostError::new(
+                nimi_shell_protected_local::NimiHostErrorReasonCode::RuntimeServiceUnavailable,
+                true,
+            )
+            .with_diagnostic(Some(diagnostic.clone())),
+        );
+        assert_eq!(host_outcome.diagnostic, Some(expected.clone()));
+
+        let bytes_outcome = NativeBytesOutcome::error_with_details(
+            "AI_PROVIDER_RATE_LIMITED",
+            true,
+            &std::collections::BTreeMap::new(),
+            Some(&diagnostic),
+        );
+        assert_eq!(bytes_outcome.diagnostic, Some(expected));
+
+        // Omitted upstream_status is omitted from JSON (not null).
+        let no_status = nimi_shell_protected_local::ExecutionDiagnostic {
+            upstream_status: None,
+            ..diagnostic
+        };
+        let projected = project_execution_diagnostic(Some(&no_status)).unwrap();
+        assert!(projected.get("upstreamStatus").is_none());
+        assert_eq!(projected["layer"], "upstream_or_engine");
     }
 
     #[test]

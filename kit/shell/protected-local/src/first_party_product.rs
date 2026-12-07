@@ -11,6 +11,7 @@ pub struct DesktopFirstPartyProductError {
     reason_code: String,
     retryable: bool,
     reason_metadata: BTreeMap<String, String>,
+    diagnostic: Option<crate::ExecutionDiagnostic>,
 }
 
 impl DesktopFirstPartyProductError {
@@ -19,6 +20,7 @@ impl DesktopFirstPartyProductError {
             reason_code: reason_code.into(),
             retryable,
             reason_metadata: BTreeMap::new(),
+            diagnostic: None,
         }
     }
 
@@ -27,6 +29,14 @@ impl DesktopFirstPartyProductError {
         reason_metadata: BTreeMap<String, String>,
     ) -> Self {
         self.reason_metadata = reason_metadata;
+        self
+    }
+
+    pub(crate) fn with_diagnostic(
+        mut self,
+        diagnostic: Option<crate::ExecutionDiagnostic>,
+    ) -> Self {
+        self.diagnostic = diagnostic;
         self
     }
 
@@ -41,12 +51,17 @@ impl DesktopFirstPartyProductError {
     pub const fn reason_metadata(&self) -> &BTreeMap<String, String> {
         &self.reason_metadata
     }
+
+    pub const fn diagnostic(&self) -> Option<&crate::ExecutionDiagnostic> {
+        self.diagnostic.as_ref()
+    }
 }
 
 impl From<crate::desktop_unary::DesktopUnaryError> for DesktopFirstPartyProductError {
     fn from(error: crate::desktop_unary::DesktopUnaryError) -> Self {
         Self::new(error.reason_code(), error.retryable())
             .with_reason_metadata(error.reason_metadata().clone())
+            .with_diagnostic(error.diagnostic().cloned())
     }
 }
 

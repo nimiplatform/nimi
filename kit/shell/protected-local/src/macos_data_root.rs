@@ -21,11 +21,17 @@ const ACL_MODIFY_FILE: i32 = 4;
 const ACL_SHARED_DIRECTORY: i32 = 6;
 #[cfg(not(feature = "macos-source-local-development"))]
 const ACL_SHARED_EXECUTABLE_DIRECTORY: i32 = 7;
+#[cfg(all(test, not(feature = "macos-source-local-development")))]
+const ACL_SHARED_FILE: i32 = 9;
+#[cfg(all(test, not(feature = "macos-source-local-development")))]
+const ACL_SHARED_EXECUTABLE_FILE: i32 = 10;
 const PROFILE_BUFFER_BYTES: usize = 4096;
 
 unsafe extern "C" {
     #[cfg(not(feature = "macos-source-local-development"))]
     fn nimi_macos_prepare_fixed_runtime_path_acl(path: *const libc::c_char, policy: i32) -> i32;
+    #[cfg(not(feature = "macos-source-local-development"))]
+    fn nimi_macos_prepare_fixed_runtime_subtree_acl(path: *const libc::c_char, policy: i32) -> i32;
     #[cfg(all(test, not(feature = "macos-source-local-development")))]
     fn nimi_macos_validate_fixed_runtime_path_acl(path: *const libc::c_char, policy: i32) -> i32;
     fn nimi_macos_copy_current_user_profile(output: *mut libc::c_char, output_size: usize) -> i32;
@@ -156,6 +162,25 @@ fn prepare_native_acl(
 }
 
 #[cfg(not(feature = "macos-source-local-development"))]
+fn prepare_native_subtree_acl(
+    path: &Path,
+    policy: i32,
+    stage: &'static str,
+) -> Result<(), FixedRuntimeDataRootError> {
+    let encoded = path_c_string(path, stage)?;
+    // SAFETY: encoded is a live nul-terminated path and policy is one of the
+    // closed shared directory ACL policies; the FD-pinned native walk skips symlinks.
+    let status = unsafe { nimi_macos_prepare_fixed_runtime_subtree_acl(encoded.as_ptr(), policy) };
+    if status != 0 {
+        return Err(FixedRuntimeDataRootError::new(
+            stage,
+            format!("native subtree ACL preparation failed with status {status}"),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(not(feature = "macos-source-local-development"))]
 fn prepare_runtime_traversal(path: &Path) -> Result<(), FixedRuntimeDataRootError> {
     // SAFETY: geteuid is a read-only process identity query.
     let current_uid = unsafe { libc::geteuid() };
@@ -267,7 +292,17 @@ pub fn prepare_fixed_runtime_data_root(path: &Path) -> Result<(), FixedRuntimeDa
             })?;
             // Another Runtime may own this root. Selection still independently
             // checks access under the actual fixed service identity.
-            if metadata.uid() == unsafe { libc::geteuid() } {
+            // APFS ACL inheritance only applies to newly created items, so
+            // models/, apps/packages/, environments/, and dependencies/
+            // recursively apply their shared directory and regular-file ACEs
+            // to existing user-owned subtrees through an FD-pinned walk that
+            // skips symlinks.
+            if matches!(
+                policy,
+                ACL_SHARED_DIRECTORY | ACL_SHARED_EXECUTABLE_DIRECTORY
+            ) {
+                prepare_native_subtree_acl(&directory, policy, "prepare-shared-directory")?;
+            } else if metadata.uid() == unsafe { libc::geteuid() } {
                 prepare_native_acl(&directory, policy, "prepare-shared-directory")?;
             }
         }
@@ -524,6 +559,35 @@ mod tests {
         fs::set_permissions(&legacy_slot, fs::Permissions::from_mode(0o700))
             .expect("apply private 0700 mode to dev/local");
 
+        let preexisting_pkg_dir = selected.join("apps/packages/preexisting");
+        fs::create_dir_all(&preexisting_pkg_dir).expect("create preexisting app package subtree");
+        let preexisting_pkg_file = preexisting_pkg_dir.join("bundle.js");
+        fs::write(&preexisting_pkg_file, b"export default {};\n")
+            .expect("write preexisting app package file");
+        fs::set_permissions(&preexisting_pkg_file, fs::Permissions::from_mode(0o600))
+            .expect("apply owner-only mode to preexisting app package file");
+        symlink(&outside, selected.join("models/linked-outside.bin"))
+            .expect("link outside file inside models");
+
+        let preexisting_env = selected.join("environments/preexisting/llama/b12823");
+        let preexisting_dep = selected.join("dependencies/preexisting/python/3.12");
+        fs::create_dir_all(&preexisting_env).expect("create preexisting environment subtree");
+        fs::create_dir_all(&preexisting_dep).expect("create preexisting dependency subtree");
+        let preexisting_env_bin = preexisting_env.join("llama-server");
+        fs::write(&preexisting_env_bin, b"#!/bin/sh\n")
+            .expect("write preexisting environment binary");
+        fs::set_permissions(&preexisting_env_bin, fs::Permissions::from_mode(0o700))
+            .expect("apply owner-only executable mode to preexisting environment binary");
+        let preexisting_dep_bin = preexisting_dep.join("python3");
+        fs::write(&preexisting_dep_bin, b"#!/bin/sh\n")
+            .expect("write preexisting dependency binary");
+        fs::set_permissions(&preexisting_dep_bin, fs::Permissions::from_mode(0o700))
+            .expect("apply owner-only executable mode to preexisting dependency binary");
+        let outside_dir = fixture_root.join("outside-env-dir");
+        fs::create_dir_all(&outside_dir).expect("create outside symlink target dir");
+        symlink(&outside_dir, selected.join("environments/linked-dir"))
+            .expect("link outside directory inside environments");
+
         prepare_fixed_runtime_data_root(&selected).expect("prepare preseeded tree");
         prepare_fixed_runtime_data_root(&selected).expect("repeat without duplicate service ACEs");
         assert_eq!(
@@ -545,15 +609,57 @@ mod tests {
         for relative in ["logs", "audit"] {
             validate_native_acl(&selected.join(relative), ACL_DATA_DIRECTORY);
         }
-        for directory in [&selected.join("models"), &selected.join("apps/packages")] {
+        for directory in [
+            &selected.join("models"),
+            &nested,
+            &selected.join("apps/packages"),
+            &preexisting_pkg_dir,
+        ] {
             validate_native_acl(directory, ACL_SHARED_DIRECTORY);
         }
+        for file in [&material, &preexisting_pkg_file] {
+            validate_native_acl(file, ACL_SHARED_FILE);
+            let encoded_file = path_c_string(file, "test-path").unwrap();
+            // SAFETY: the operand is a fixture file with a live C path.
+            assert_ne!(unsafe { libc::access(encoded_file.as_ptr(), libc::X_OK) }, 0);
+        }
+        let encoded_outside_file = path_c_string(&outside, "test-path").unwrap();
+        // SAFETY: encoded_outside_file is a live nul-terminated fixture path.
+        assert_ne!(
+            unsafe {
+                nimi_macos_validate_fixed_runtime_path_acl(
+                    encoded_outside_file.as_ptr(),
+                    ACL_SHARED_FILE,
+                )
+            },
+            0,
+            "symlinked regular file outside models/ must never receive ACL mutations"
+        );
         for directory in [
             &selected.join("environments"),
             &selected.join("dependencies"),
+            &selected.join("environments/preexisting"),
+            &preexisting_env,
+            &selected.join("dependencies/preexisting"),
+            &preexisting_dep,
         ] {
             validate_native_acl(directory, ACL_SHARED_EXECUTABLE_DIRECTORY);
         }
+        for file in [&preexisting_env_bin, &preexisting_dep_bin] {
+            validate_native_acl(file, ACL_SHARED_EXECUTABLE_FILE);
+        }
+        let encoded_outside_dir = path_c_string(&outside_dir, "test-path").unwrap();
+        // SAFETY: encoded_outside_dir is a live nul-terminated fixture path.
+        assert_ne!(
+            unsafe {
+                nimi_macos_validate_fixed_runtime_path_acl(
+                    encoded_outside_dir.as_ptr(),
+                    ACL_SHARED_EXECUTABLE_DIRECTORY,
+                )
+            },
+            0,
+            "symlinked directory outside environments/ must never receive ACL mutations"
+        );
         let env_nested = selected.join("environments/llama/b12823");
         fs::create_dir_all(&env_nested).expect("create engine directory after root preparation");
         validate_native_acl(&env_nested, ACL_SHARED_EXECUTABLE_DIRECTORY);

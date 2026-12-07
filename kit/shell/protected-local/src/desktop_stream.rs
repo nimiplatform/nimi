@@ -123,22 +123,27 @@ fn map_first_party_status(status: tonic::Status) -> crate::DesktopFirstPartyProd
             | tonic::Code::Cancelled
             | tonic::Code::ResourceExhausted
     );
+    let diagnostic = crate::grpc_status::execution_diagnostic_from_status(&status);
     match crate::grpc_status::runtime_reason(&status) {
-        Some(reason) => crate::DesktopFirstPartyProductError::new(reason, retryable),
+        Some(reason) => crate::DesktopFirstPartyProductError::new(reason, retryable)
+            .with_diagnostic(diagnostic),
         None => match status.code() {
             // An individual subscription can be canceled when its App session
             // expires; that does not invalidate the verified Desktop transport.
             tonic::Code::Cancelled => {
                 crate::DesktopFirstPartyProductError::new("runtime-request-canceled", retryable)
+                    .with_diagnostic(diagnostic)
             }
             tonic::Code::Unavailable | tonic::Code::DeadlineExceeded => {
                 crate::DesktopFirstPartyProductError::new("runtime-service-unavailable", retryable)
+                    .with_diagnostic(diagnostic)
             }
             _ => crate::DesktopFirstPartyProductError::new(
                 crate::grpc_status::RUNTIME_SERVICE_ERROR_UNCLASSIFIED,
                 retryable,
             )
-            .with_reason_metadata(crate::grpc_status::unclassified_status_metadata(&status)),
+            .with_reason_metadata(crate::grpc_status::unclassified_status_metadata(&status))
+            .with_diagnostic(diagnostic),
         },
     }
 }
@@ -260,20 +265,24 @@ fn map_status(status: tonic::Status) -> BundledAppRuntimeError {
             | tonic::Code::Cancelled
             | tonic::Code::ResourceExhausted
     );
+    let diagnostic = crate::grpc_status::execution_diagnostic_from_status(&status);
     match crate::grpc_status::runtime_reason(&status) {
-        Some(reason) => BundledAppRuntimeError::new(reason, retryable),
+        Some(reason) => BundledAppRuntimeError::new(reason, retryable).with_diagnostic(diagnostic),
         None => match status.code() {
             tonic::Code::Cancelled => {
                 BundledAppRuntimeError::new("runtime-request-canceled", retryable)
+                    .with_diagnostic(diagnostic)
             }
             tonic::Code::Unavailable | tonic::Code::DeadlineExceeded => {
                 BundledAppRuntimeError::new("runtime-service-unavailable", retryable)
+                    .with_diagnostic(diagnostic)
             }
             _ => BundledAppRuntimeError::new(
                 crate::grpc_status::RUNTIME_SERVICE_ERROR_UNCLASSIFIED,
                 retryable,
             )
-            .with_reason_metadata(crate::grpc_status::unclassified_status_metadata(&status)),
+            .with_reason_metadata(crate::grpc_status::unclassified_status_metadata(&status))
+            .with_diagnostic(diagnostic),
         },
     }
 }

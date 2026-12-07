@@ -151,7 +151,8 @@ pub use bundled_avatar::{
     BundledAppRuntimeResponse, BundledAppRuntimeStreamReceiver,
 };
 pub use carrier::{
-    DesktopControlFuture, LocalAppAIConfigLocalOptionsRequest, LocalAppAIConfigOverwriteRequest,
+    DesktopControlFuture, ExecutionDiagnostic, LocalAppAIConfigLocalOptionsRequest,
+    LocalAppAIConfigOverwriteRequest,
     LocalAppActivityListRequest, LocalAppActivityMarkReadRequest, LocalAppActivityOpenRequest,
     LocalAppActivityOpenRequestCompleteRequest, LocalAppActivityPutRequest,
     LocalAppActivitySubscribeRequest, LocalAppActivityTimestamp,
@@ -242,6 +243,7 @@ pub use grpc_limits::{
     runtime_raw_client, RUNTIME_GRPC_MAX_MESSAGE_BYTES, RUNTIME_GRPC_MESSAGE_HEADROOM_BYTES,
     RUNTIME_MAX_INLINE_PAYLOAD_BYTES,
 };
+pub use grpc_status::execution_diagnostic_to_json;
 pub use local_development::{
     DeveloperModeState, DeveloperModeStatus, LocalDevelopmentEndRunRequest,
     LocalDevelopmentLaunchOutcome, LocalDevelopmentLaunchRequest, LocalDevelopmentProject,

@@ -8,6 +8,7 @@ pub(crate) struct DesktopUnaryError {
     reason_code: String,
     retryable: bool,
     reason_metadata: BTreeMap<String, String>,
+    diagnostic: Option<crate::ExecutionDiagnostic>,
 }
 
 impl DesktopUnaryError {
@@ -16,11 +17,17 @@ impl DesktopUnaryError {
             reason_code: reason_code.into(),
             retryable,
             reason_metadata: BTreeMap::new(),
+            diagnostic: None,
         }
     }
 
     fn with_reason_metadata(mut self, reason_metadata: BTreeMap<String, String>) -> Self {
         self.reason_metadata = reason_metadata;
+        self
+    }
+
+    fn with_diagnostic(mut self, diagnostic: Option<crate::ExecutionDiagnostic>) -> Self {
+        self.diagnostic = diagnostic;
         self
     }
 
@@ -34,6 +41,10 @@ impl DesktopUnaryError {
 
     pub(crate) const fn reason_metadata(&self) -> &BTreeMap<String, String> {
         &self.reason_metadata
+    }
+
+    pub(crate) const fn diagnostic(&self) -> Option<&crate::ExecutionDiagnostic> {
+        self.diagnostic.as_ref()
     }
 }
 
@@ -211,21 +222,26 @@ pub(crate) fn runtime_status_error(
     } else {
         crate::grpc_status::runtime_reason(&status)
     };
+    let diagnostic = crate::grpc_status::execution_diagnostic_from_status(&status);
     match reason {
         Some(reason) => DesktopUnaryError::new(reason, retryable)
-            .with_reason_metadata(crate::grpc_status::desktop_runtime_reason_metadata(&status)),
+            .with_reason_metadata(crate::grpc_status::desktop_runtime_reason_metadata(&status))
+            .with_diagnostic(diagnostic),
         None => match status.code() {
             // Runtime may cancel one admitted request without losing the
             // verified shared channel. Match the stream carrier's scope.
-            tonic::Code::Cancelled => DesktopUnaryError::new("runtime-request-canceled", retryable),
+            tonic::Code::Cancelled => DesktopUnaryError::new("runtime-request-canceled", retryable)
+                .with_diagnostic(diagnostic),
             tonic::Code::Unavailable | tonic::Code::DeadlineExceeded => {
                 DesktopUnaryError::new("runtime-service-unavailable", retryable)
+                    .with_diagnostic(diagnostic)
             }
             _ => DesktopUnaryError::new(
                 crate::grpc_status::RUNTIME_SERVICE_ERROR_UNCLASSIFIED,
                 retryable,
             )
-            .with_reason_metadata(crate::grpc_status::unclassified_status_metadata(&status)),
+            .with_reason_metadata(crate::grpc_status::unclassified_status_metadata(&status))
+            .with_diagnostic(diagnostic),
         },
     }
 }

@@ -92,7 +92,6 @@ fn parse_input_part(value: Value) -> Result<ChatContentPart, LocalAppOperationEr
                 ChatContentPartType::ArtifactRef,
                 chat_content_part::Content::ArtifactRef(ChatContentArtifactRef {
                     artifact_id,
-                    local_artifact_id: String::new(),
                     mime_type: media_type,
                     display_name,
                 }),

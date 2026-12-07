@@ -2,40 +2,42 @@ mod music;
 mod music_transcription;
 mod text_decision;
 mod voice_convert;
+
 use serde_json::{json, Map, Value as JsonValue};
 use tokio::sync::mpsc;
 use tonic::{transport::Channel, Request};
 
 use crate::generated::execute_local_app_scenario_request::Spec as ExecuteSpec;
 use crate::generated::execute_local_app_scenario_response::Output as ExecuteOutput;
-use crate::generated::local_app_voice_create_job_spec::Source as VoiceCreateSource;
-use crate::generated::speech_transcription_audio_source::Source as AudioSource;
+use crate::generated::get_local_app_scenario_job_response::Result as GetJobResult;
+use crate::generated::media_input_ref::Source as MediaInputRefSource;
 use crate::generated::stream_local_app_text_turn_event::Payload as TextTurnPayload;
 use crate::generated::submit_local_app_scenario_job_request::Spec as JobSpec;
+use crate::generated::voice_create_scenario_spec::Source as VoiceCreateSource;
 use crate::generated::voice_reference::Reference as VoiceReferenceValue;
 use crate::generated::{
-    CancelLocalAppScenarioJobRequest as ProtoCancelJobRequest,
+    AudioFrameRange, CancelLocalAppScenarioJobRequest as ProtoCancelJobRequest,
+    DocumentLayoutScenarioSpec, DocumentOcrScenarioSpec, DocumentRegionRole,
     ExecuteLocalAppScenarioRequest as ProtoExecuteRequest, ExecutionInterruption,
-    ExecutionInterruptionCause, ExecutionResubmitDisposition,
-    GetLocalAppScenarioJobRequest as ProtoGetJobRequest,
-    ImageFaceSwapScenarioSpec, ImageControlInput, MediaUpscaleScenarioSpec,
-    VideoFaceSwapScenarioSpec, FaceSwapNoFacePolicy,
-    ListLocalAppVoiceAssetsRequest as ProtoListVoiceAssetsRequest,
-    LocalAppImageGenerateScenarioSpec, LocalAppMusicGenerateJobSpec, LocalAppScenarioArtifact,
-    LocalAppScenarioJob, LocalAppScenarioJobEvent, LocalAppSpeechSynthesizeJobSpec,
-    LocalAppSpeechTranscribeJobSpec, LocalAppTextEmbedScenarioSpec, LocalAppTextEmbedOutput, LocalAppTextTurnFailed,
-    LocalAppVideoGenerateJobSpec, LocalAppVideoGenerationOptions, LocalAppVoiceAsset,
-    LocalAppVoiceCreateJobSpec, SoundEffectGenerateScenarioSpec, LocalAppWorldGenerateJobSpec, WorldGenerateOwnedImageInput, WorldImageProjection, MusicAudioInput,
+    ExecutionInterruptionCause, ExecutionResubmitDisposition, FaceSwapNoFacePolicy,
+    GetLocalAppScenarioJobRequest as ProtoGetJobRequest, GetLocalAppScenarioJobResponse,
+    ImageControlType, ImageFaceSwapScenarioSpec, ImageGenerateScenarioSpec,
+    ListLocalAppVoiceAssetsRequest as ProtoListVoiceAssetsRequest, LocalAppScenarioArtifact,
+    LocalAppScenarioJob, LocalAppScenarioJobEvent, LocalAppTextEmbedOutput,
+    LocalAppTextTurnFailed, LocalAppVoiceAsset, LocalAppVoiceCreateJobResult,
+    MediaInputAttributes, MediaInputItem, MediaInputRef, MediaInputRole, MediaKind,
+    MediaUpscaleScenarioSpec, MusicScoreFormat,
     ReadLocalAppArtifactRequest as ProtoReadArtifactRequest, ScenarioJobEventType,
-    ScenarioJobStatus, ScenarioJobSubmissionOutcome, ScenarioJobStopOutcome, ScenarioType, SpeechTimingMode, SpeechTranscriptionAudioSource,
-    SubmitLocalAppScenarioJobRequest as ProtoSubmitJobRequest,
-    SubscribeLocalAppScenarioJobEventsRequest,
-    UploadLocalAppArtifactRequest as ProtoUploadArtifactRequest, VideoContentArtifactRef,
-    VideoContentAudioUrl, VideoContentImageUrl, VideoContentItem, VideoContentRole,
-    VideoContentType, VideoContentVideoUrl, VideoMode, VisionLocateGeometry, VisionLocateResult,
-    DocumentLayoutScenarioSpec, DocumentOcrScenarioSpec, DocumentRegionRole, VisionLocateBox,
-    VisionLocateScenarioSpec, VoiceAssetStatus, VoiceCreationSource, VoiceReference,
-    VoiceReferenceKind, VoiceRenderHints, VoiceT2vInput, VoiceV2vInput,
+    ScenarioJobStatus, ScenarioJobStopOutcome, ScenarioJobSubmissionOutcome, ScenarioType,
+    SoundEffectGenerateScenarioSpec, SpeechSynthesizeScenarioSpec, SpeechTimingMode,
+    SpeechTranscribeScenarioSpec, SubmitLocalAppScenarioJobRequest as ProtoSubmitJobRequest,
+    SubscribeLocalAppScenarioJobEventsRequest, TextEmbedScenarioSpec,
+    UploadLocalAppArtifactRequest as ProtoUploadArtifactRequest, VideoFaceSwapScenarioSpec,
+    VideoGenerateScenarioSpec, VideoGenerationOptions, VideoMode, VisionLocateBox,
+    VisionLocateGeometry, VisionLocateResult, VisionLocateScenarioSpec, VoiceAssetStatus,
+    VoiceCreateScenarioSpec, VoiceCreationSource, VoiceReference, VoiceReferenceKind,
+    VoiceRenderHints, VoiceT2vInput, VoiceV2vInput, WorldGenerateScenarioSpec,
+    WorldImageProjection,
 };
 use crate::grpc_status::{local_app_error_from_status, local_app_execute_error_from_status};
 use crate::{
@@ -46,7 +48,9 @@ use crate::{
     LocalAppScenarioUploadArtifactRequest, LocalAppArtifactUploadSource, LocalAppTextTurnRequest,
 };
 
-use super::{base64_bytes_input, base64_bytes_output, invalid_payload, text_behavior, untrusted};
+#[cfg(test)]
+use super::base64_bytes_input;
+use super::{base64_bytes_output, invalid_payload, text_behavior, untrusted};
 
 const UNARY_TIMEOUT_SECONDS: u64 = 120;
 const MAX_ARTIFACT_BYTES: usize = crate::RUNTIME_MAX_INLINE_PAYLOAD_BYTES;
@@ -56,9 +60,9 @@ const MAX_TRACE_BYTES: usize = 512;
 const MAX_REASON_DETAIL_BYTES: usize = 1024;
 const MAX_ACTION_HINT_BYTES: usize = 512;
 const MAX_PROMPT_BYTES: usize = 32 * 1024;
-const MAX_VIDEO_TEXT_BYTES: usize = 8 * 1024;
 const MAX_URI_BYTES: usize = 2048;
-const MAX_REFERENCE_AUDIO_BYTES: usize = 20 * 1024 * 1024;
+const MAX_MEDIA_INPUTS: usize = 64;
+const MAX_DISPLAY_NAME_BYTES: usize = 256;
 const MAX_TRANSCRIPTION_TEXT_BYTES: usize = 1024 * 1024;
 
 // @nimi-authority: rule.nimi.sdks.feature-clients.scenario-execute-call-control
@@ -177,12 +181,14 @@ pub(super) async fn submit_job(
             return Err(invalid_payload());
         }
     }
-    // Proto tag 9 remains a rejection slot: Runtime rejects every nonzero
-    // legacy timeout before dispatch. Carry it unchanged, never as a Job deadline.
-    #[allow(deprecated)]
+    if request.timeout_ms != 0 {
+        return Err(LocalAppOperationError::new(
+            LocalAppReasonCode::AiMediaOptionUnsupported,
+            false,
+        ));
+    }
     let mut grpc_request = Request::new(ProtoSubmitJobRequest {
         spec: Some(spec),
-        timeout_ms: request.timeout_ms,
         client_submission_id: request.client_submission_id,
         config_ref: request.config_ref,
     });
@@ -215,69 +221,122 @@ pub(super) async fn get_job(
         .await
         .map_err(local_app_error_from_status)?
         .into_inner();
+    project_get_job_response(response)
+}
+
+fn project_get_job_response(
+    response: GetLocalAppScenarioJobResponse,
+) -> Result<JsonValue, LocalAppOperationError> {
     let job = response.job.ok_or_else(untrusted)?;
-    validate_voice_job_result(
-        &job,
-        response.asset.as_ref(),
-        response.voice_reference.as_ref(),
-    )?;
-    let expects_locate = job.scenario_type == ScenarioType::VisionLocate as i32
-        && job.status == ScenarioJobStatus::Completed as i32;
     let completed = job.status == ScenarioJobStatus::Completed as i32;
-    let layout = completed && job.scenario_type == ScenarioType::DocumentLayout as i32;
-    let ocr = completed && job.scenario_type == ScenarioType::DocumentOcr as i32;
-    if layout != response.document_layout.is_some() || ocr != response.document_ocr.is_some() ||
-        ((layout || ocr) && !job.artifacts.is_empty()) { return Err(untrusted()); }
-    if expects_locate != response.vision_locate.is_some()
-        || (expects_locate && !job.artifacts.is_empty())
-    {
-        return Err(untrusted());
-    }
+    let scenario = job.scenario_type;
     let mut result = json!({
-        "job": project_job(job)?,
-        "asset": response.asset.map(project_voice_asset).transpose()?,
-        "voiceReference": response.voice_reference.map(project_voice_asset_reference).transpose()?,
+        "job": project_job(job.clone())?,
     });
-    if let Some(page) = response.document_layout {
-        require_runtime_identifier(&page.image_artifact_id)?;
-        if page.width == 0 || page.height == 0 || page.regions.len() > 8192 || prost::Message::encoded_len(&page) > 1024 * 1024 { return Err(untrusted()); }
-        let mut regions = Vec::with_capacity(page.regions.len());
-        for region in page.regions {
-            let role = DocumentRegionRole::try_from(region.role).map_err(|_| untrusted())?;
-            let score = region.confidence.ok_or_else(untrusted)?;
-            if role == DocumentRegionRole::Unspecified || !(0.0..=1.0).contains(&score) { return Err(untrusted()); }
-            regions.push(json!({"role":role.as_str_name(), "box":document_box(region.r#box)?, "confidence":score}));
-        }
-        result["documentLayout"] = json!({"imageArtifactId":page.image_artifact_id,"width":page.width,"height":page.height,"regions":regions});
-    }
-    if let Some(page) = response.document_ocr {
-        require_runtime_identifier(&page.image_artifact_id)?;
-        if page.width == 0 || page.height == 0 || page.words.len() > 32768 || prost::Message::encoded_len(&page) > 1024 * 1024 { return Err(untrusted()); }
-        let mut words = Vec::with_capacity(page.words.len());
-        for word in page.words {
-            if word.text.trim().is_empty() || word.text.len() > 8192 { return Err(untrusted()); }
-            let mut value = json!({"text":word.text,"box":document_box(word.r#box)?,"blockIndex":word.block_index,"lineIndex":word.line_index});
-            if let Some(quad) = word.quad {
-                value["quad"] = document_word_quad(quad)?;
+    match response.result {
+        Some(GetJobResult::VoiceCreate(LocalAppVoiceCreateJobResult {
+            asset,
+            voice_reference,
+        })) => {
+            if !completed || scenario != ScenarioType::VoiceCreate as i32 {
+                return Err(untrusted());
             }
-            if let Some(score) = word.confidence {
-                if !(0.0..=1.0).contains(&score) { return Err(untrusted()); }
-                value["confidence"] = json!(score);
-            }
-            words.push(value);
+            validate_voice_job_result(&job, asset.as_ref(), voice_reference.as_ref())?;
+            result["voiceCreate"] = json!({
+                "asset": project_voice_asset(asset.ok_or_else(untrusted)?)?,
+                "voiceReference": project_voice_asset_reference(voice_reference.ok_or_else(untrusted)?)?,
+            });
         }
-        result["documentOcr"] = json!({"imageArtifactId":page.image_artifact_id,"width":page.width,"height":page.height,"words":words});
-    }
-    if let Some(vision) = response.vision_locate {
-        result
-            .as_object_mut()
-            .ok_or_else(untrusted)?
-            .insert("visionLocate".to_string(), project_vision_locate(vision)?);
+        Some(GetJobResult::DocumentLayout(page)) => {
+            if !completed
+                || scenario != ScenarioType::DocumentLayout as i32
+                || !job.artifacts.is_empty()
+            {
+                return Err(untrusted());
+            }
+            require_runtime_identifier(&page.image_artifact_id)?;
+            if page.width == 0
+                || page.height == 0
+                || page.regions.len() > 8192
+                || prost::Message::encoded_len(&page) > 1024 * 1024
+            {
+                return Err(untrusted());
+            }
+            let mut regions = Vec::with_capacity(page.regions.len());
+            for region in page.regions {
+                let role = DocumentRegionRole::try_from(region.role).map_err(|_| untrusted())?;
+                let score = region.confidence.ok_or_else(untrusted)?;
+                if role == DocumentRegionRole::Unspecified || !(0.0..=1.0).contains(&score) {
+                    return Err(untrusted());
+                }
+                regions.push(json!({"role": role.as_str_name(), "box": document_box(region.r#box)?, "confidence": score}));
+            }
+            result["documentLayout"] = json!({"imageArtifactId": page.image_artifact_id, "width": page.width, "height": page.height, "regions": regions});
+        }
+        Some(GetJobResult::DocumentOcr(page)) => {
+            if !completed
+                || scenario != ScenarioType::DocumentOcr as i32
+                || !job.artifacts.is_empty()
+            {
+                return Err(untrusted());
+            }
+            require_runtime_identifier(&page.image_artifact_id)?;
+            if page.width == 0
+                || page.height == 0
+                || page.words.len() > 32768
+                || prost::Message::encoded_len(&page) > 1024 * 1024
+            {
+                return Err(untrusted());
+            }
+            let mut words = Vec::with_capacity(page.words.len());
+            for word in page.words {
+                if word.text.trim().is_empty() || word.text.len() > 8192 {
+                    return Err(untrusted());
+                }
+                let mut value = json!({"text": word.text, "box": document_box(word.r#box)?, "blockIndex": word.block_index, "lineIndex": word.line_index});
+                if let Some(quad) = word.quad {
+                    value["quad"] = document_word_quad(quad)?;
+                }
+                if let Some(score) = word.confidence {
+                    if !(0.0..=1.0).contains(&score) {
+                        return Err(untrusted());
+                    }
+                    value["confidence"] = json!(score);
+                }
+                words.push(value);
+            }
+            result["documentOcr"] = json!({"imageArtifactId": page.image_artifact_id, "width": page.width, "height": page.height, "words": words});
+        }
+        Some(GetJobResult::VisionLocate(vision)) => {
+            if !completed
+                || scenario != ScenarioType::VisionLocate as i32
+                || !job.artifacts.is_empty()
+            {
+                return Err(untrusted());
+            }
+            result["visionLocate"] = project_vision_locate(vision)?;
+        }
+        None => {
+            if completed
+                && (scenario == ScenarioType::VoiceCreate as i32
+                    || scenario == ScenarioType::VisionLocate as i32
+                    || scenario == ScenarioType::DocumentLayout as i32
+                    || scenario == ScenarioType::DocumentOcr as i32)
+            {
+                return Err(untrusted());
+            }
+        }
     }
     if let Some(issue) = response.observation_issue {
-        let reason = crate::generated::ReasonCode::try_from(issue.reason_code).map_err(|_| untrusted())?;
-        if reason == crate::generated::ReasonCode::Unspecified || issue.observed_at.is_none() { return Err(untrusted()); }
-        result["observationIssue"] = json!({"reasonCode": enum_token(reason.as_str_name(), "REASON_CODE_"), "observedAt": project_timestamp(issue.observed_at)?});
+        let reason =
+            crate::generated::ReasonCode::try_from(issue.reason_code).map_err(|_| untrusted())?;
+        if reason == crate::generated::ReasonCode::Unspecified || issue.observed_at.is_none() {
+            return Err(untrusted());
+        }
+        result["observationIssue"] = json!({
+            "reasonCode": enum_token(reason.as_str_name(), "REASON_CODE_"),
+            "observedAt": project_timestamp(issue.observed_at)?
+        });
     }
     Ok(result)
 }
@@ -612,7 +671,7 @@ fn parse_execute_spec(value: JsonValue) -> Result<ExecuteSpec, LocalAppOperation
                 if inputs.is_empty() || inputs.iter().map(String::len).sum::<usize>() > 64 * 1024 { return Err(invalid_payload()); }
                 (inputs, Vec::new())
             };
-            Ok(ExecuteSpec::TextEmbed(LocalAppTextEmbedScenarioSpec {
+            Ok(ExecuteSpec::TextEmbed(TextEmbedScenarioSpec {
                 inputs, image_artifact_ids,
                 purpose: match object.get("purpose").and_then(JsonValue::as_str) {
                     None if !object.contains_key("purpose") => crate::generated::TextEmbedPurpose::Unspecified as i32,
@@ -741,75 +800,57 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
         "speech-synthesize" => Ok(JobSpec::SpeechSynthesize(parse_speech_synthesize_spec(
             &object,
         )?)),
-        "local-speech-transcribe" => Ok(JobSpec::LocalSpeechTranscribe(parse_speech_transcribe_spec(
-            &object,
-        )?)),
         "speech-transcribe" => Ok(JobSpec::SpeechTranscribe(parse_speech_transcribe_spec(
             &object,
         )?)),
         "audio-separate" => {
-            allowed_keys(&object, &["type", "mimeType", "audioSource", "sourceAudio", "includeInstrumentParts"], &["type", "mimeType"])?;
-            if object.contains_key("audioSource") == object.contains_key("sourceAudio") { return Err(invalid_payload()); }
+            allowed_keys(
+                &object,
+                &["type", "mimeType", "inputs", "includeInstrumentParts"],
+                &["type", "mimeType", "inputs"],
+            )?;
             let include_instrument_parts = match object.get("includeInstrumentParts") {
                 None => false,
                 Some(JsonValue::Bool(value)) => *value,
                 Some(_) => return Err(invalid_payload()),
             };
-            let (mime_type, audio_source, source_audio) = if let Some(_) = object.get("sourceAudio") {
-                let source = field(&object, "sourceAudio")?.as_object().ok_or_else(invalid_payload)?;
-                allowed_keys(source, &["artifactId", "range"], &["artifactId"])?;
-                let artifact_id = required_text_field(source, "artifactId", MAX_IDENTIFIER_BYTES)?;
-                require_identifier(&artifact_id).map_err(|_| invalid_payload())?;
-                let range = source.get("range").map(|v| {
-                    let r = v.as_object().ok_or_else(invalid_payload)?; exact_keys(r, &["startFrame", "endFrame"])?;
-                    let start_frame = field(r, "startFrame")?.as_u64().ok_or_else(invalid_payload)?;
-                    let end_frame = field(r, "endFrame")?.as_u64().ok_or_else(invalid_payload)?;
-                    if end_frame <= start_frame || end_frame > 57_600_000 { return Err(invalid_payload()); }
-                    Ok(crate::generated::AudioFrameRange { start_frame, end_frame })
-                }).transpose()?;
-                (bounded_token_field(&object, "mimeType", 128)?, None, Some(MusicAudioInput { artifact_id, range }))
-            } else {
-                let mut audio_input = Map::new();
-                audio_input.insert("type".into(), JsonValue::String("speech-transcribe".into()));
-                audio_input.insert("mimeType".into(), object.get("mimeType").cloned().unwrap_or(JsonValue::Null));
-                audio_input.insert("audioSource".into(), field(&object, "audioSource")?.clone());
-                for key in ["language", "prompt", "responseFormat"] {
-                    audio_input.insert(key.into(), JsonValue::String(String::new()));
-                }
-                let audio = parse_speech_transcribe_spec(&audio_input)?;
-                (audio.mime_type, audio.audio_source, None)
-            };
-            Ok(JobSpec::AudioSeparate(crate::generated::AudioSeparateScenarioSpec {
-                mime_type, audio_source, source_audio, include_instrument_parts,
-            }))
+            let mime_type = bounded_token_field(&object, "mimeType", 128)?;
+            let inputs = parse_media_input_items(
+                field(&object, "inputs")?,
+                &[MediaInputRole::Source],
+                &[MediaKind::Unspecified, MediaKind::Audio],
+                DEFAULT_MAX_AUDIO_END_FRAME,
+            )?;
+            if inputs.is_empty() {
+                return Err(invalid_payload());
+            }
+            Ok(JobSpec::AudioSeparate(
+                crate::generated::AudioSeparateScenarioSpec {
+                    mime_type,
+                    include_instrument_parts,
+                    inputs,
+                },
+            ))
         }
         "audio-speaker-embed" => {
-            allowed_keys(&object, &["type", "mimeType", "audioSource", "sourceAudio"], &["type", "mimeType"])?;
-            if object.contains_key("audioSource") == object.contains_key("sourceAudio") { return Err(invalid_payload()); }
-            let (mime_type, audio_source, source_audio) = if let Some(value) = object.get("sourceAudio") {
-                let source = value.as_object().ok_or_else(invalid_payload)?;
-                allowed_keys(source, &["artifactId", "range"], &["artifactId"])?;
-                let artifact_id = required_text_field(source, "artifactId", MAX_IDENTIFIER_BYTES)?;
-                require_identifier(&artifact_id).map_err(|_| invalid_payload())?;
-                let range = source.get("range").map(|value| {
-                    let range = value.as_object().ok_or_else(invalid_payload)?;
-                    exact_keys(range, &["startFrame", "endFrame"])?;
-                    let start_frame = field(range, "startFrame")?.as_u64().ok_or_else(invalid_payload)?;
-                    let end_frame = field(range, "endFrame")?.as_u64().ok_or_else(invalid_payload)?;
-                    if end_frame <= start_frame || end_frame > 9_007_199_254_740_991 { return Err(invalid_payload()); }
-                    Ok(crate::generated::AudioFrameRange { start_frame, end_frame })
-                }).transpose()?;
-                (bounded_token_field(&object, "mimeType", 128)?, None, Some(MusicAudioInput { artifact_id, range }))
-            } else {
-                let mut input = Map::new();
-                input.insert("type".into(), JsonValue::String("speech-transcribe".into()));
-                input.insert("mimeType".into(), field(&object, "mimeType")?.clone());
-                input.insert("audioSource".into(), field(&object, "audioSource")?.clone());
-                for key in ["language", "prompt", "responseFormat"] { input.insert(key.into(), JsonValue::String(String::new())); }
-                let audio = parse_speech_transcribe_spec(&input)?;
-                (audio.mime_type, audio.audio_source, None)
-            };
-            Ok(JobSpec::AudioSpeakerEmbed(crate::generated::AudioSpeakerEmbedScenarioSpec { mime_type, audio_source, source_audio }))
+            allowed_keys(
+                &object,
+                &["type", "mimeType", "inputs"],
+                &["type", "mimeType", "inputs"],
+            )?;
+            let mime_type = bounded_token_field(&object, "mimeType", 128)?;
+            let inputs = parse_media_input_items(
+                field(&object, "inputs")?,
+                &[MediaInputRole::Source],
+                &[MediaKind::Unspecified, MediaKind::Audio],
+                SPEAKER_EMBED_MAX_AUDIO_END_FRAME,
+            )?;
+            if inputs.is_empty() {
+                return Err(invalid_payload());
+            }
+            Ok(JobSpec::AudioSpeakerEmbed(
+                crate::generated::AudioSpeakerEmbedScenarioSpec { mime_type, inputs },
+            ))
         }
         "voice-create" => Ok(JobSpec::VoiceCreate(parse_voice_create_spec(&object)?)),
         "music-generate" => Ok(JobSpec::MusicGenerate(music::parse(&object)?)),
@@ -830,8 +871,13 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
             }))
         }
         "world-generate" => {
-            allowed_keys(&object, &["type", "prompt", "displayName", "image"], &["type", "displayName"])?;
-            let image = if let Some(value) = object.get("image") {
+            allowed_keys(
+                &object,
+                &["type", "prompt", "displayName", "image"],
+                &["type", "displayName"],
+            )?;
+            let mut inputs = Vec::new();
+            if let Some(value) = object.get("image") {
                 let fields = value.as_object().ok_or_else(invalid_payload)?;
                 exact_keys(fields, &["artifactId", "projection"])?;
                 let artifact_id = required_text_field(fields, "artifactId", MAX_IDENTIFIER_BYTES)?;
@@ -841,24 +887,258 @@ fn parse_job_spec(value: JsonValue) -> Result<JobSpec, LocalAppOperationError> {
                     "equirectangular-360" => WorldImageProjection::Equirectangular360,
                     _ => return Err(invalid_payload()),
                 };
-                Some(WorldGenerateOwnedImageInput { artifact_id, projection: projection as i32 })
-            } else { None };
+                inputs.push(MediaInputItem {
+                    role: MediaInputRole::Source as i32,
+                    r#ref: Some(MediaInputRef {
+                        source: Some(MediaInputRefSource::ArtifactId(artifact_id)),
+                        display_name: String::new(),
+                    }),
+                    attributes: Some(MediaInputAttributes {
+                        world_projection: projection as i32,
+                        ..Default::default()
+                    }),
+                    media_kind: MediaKind::Image as i32,
+                });
+            }
             let prompt = optional_present_text_field(&object, "prompt", MAX_PROMPT_BYTES)?;
-            if image.is_none() && prompt.trim().is_empty() { return Err(invalid_payload()); }
-            Ok(JobSpec::WorldGenerate(LocalAppWorldGenerateJobSpec {
-                prompt, image,
+            if inputs.is_empty() && prompt.trim().is_empty() {
+                return Err(invalid_payload());
+            }
+            Ok(JobSpec::WorldGenerate(WorldGenerateScenarioSpec {
                 display_name: optional_text_field(&object, "displayName", 256)?,
+                text_prompt: prompt,
+                tags: Vec::new(),
+                seed: 0,
+                inputs,
             }))
         }
         _ => Err(invalid_payload()),
     }
 }
 
+const DEFAULT_MAX_AUDIO_END_FRAME: u64 = 57_600_000;
+const SPEAKER_EMBED_MAX_AUDIO_END_FRAME: u64 = 9_007_199_254_740_991;
+
+fn parse_audio_frame_value(value: &JsonValue) -> Result<u64, LocalAppOperationError> {
+    if let Some(frame) = value.as_u64() {
+        return Ok(frame);
+    }
+    if let Some(raw) = value.as_str() {
+        if raw == "0"
+            || (!raw.is_empty()
+                && !raw.starts_with('0')
+                && raw.bytes().all(|byte| byte.is_ascii_digit()))
+        {
+            return raw.parse::<u64>().map_err(|_| invalid_payload());
+        }
+    }
+    Err(invalid_payload())
+}
+
+fn parse_media_input_role(raw: &str) -> Result<MediaInputRole, LocalAppOperationError> {
+    match raw {
+        "source" => Ok(MediaInputRole::Source),
+        "reference" => Ok(MediaInputRole::Reference),
+        "mask" => Ok(MediaInputRole::Mask),
+        "markup" => Ok(MediaInputRole::Markup),
+        "control" => Ok(MediaInputRole::Control),
+        "identity" => Ok(MediaInputRole::Identity),
+        "performance" => Ok(MediaInputRole::Performance),
+        "first_frame" => Ok(MediaInputRole::FirstFrame),
+        "last_frame" => Ok(MediaInputRole::LastFrame),
+        "score" => Ok(MediaInputRole::Score),
+        _ => Err(invalid_payload()),
+    }
+}
+
+fn parse_media_kind(raw: &str) -> Result<MediaKind, LocalAppOperationError> {
+    match raw {
+        "image" => Ok(MediaKind::Image),
+        "video" => Ok(MediaKind::Video),
+        "audio" => Ok(MediaKind::Audio),
+        "document" => Ok(MediaKind::Document),
+        "score" => Ok(MediaKind::Score),
+        _ => Err(invalid_payload()),
+    }
+}
+
+fn parse_image_control_type(value: &JsonValue) -> Result<ImageControlType, LocalAppOperationError> {
+    match value.as_str() {
+        Some("openpose") => Ok(ImageControlType::Openpose),
+        Some("depth") => Ok(ImageControlType::Depth),
+        Some("scribble") => Ok(ImageControlType::Scribble),
+        Some("canny") => Ok(ImageControlType::Canny),
+        Some("normal") => Ok(ImageControlType::Normal),
+        Some("segment") => Ok(ImageControlType::Segment),
+        Some("tile") => Ok(ImageControlType::Tile),
+        Some("repaint") => Ok(ImageControlType::Repaint),
+        _ => Err(invalid_payload()),
+    }
+}
+
+fn parse_media_input_attributes(
+    value: &JsonValue,
+    max_end_frame: u64,
+) -> Result<MediaInputAttributes, LocalAppOperationError> {
+    let object = value.as_object().ok_or_else(invalid_payload)?;
+    allowed_keys(
+        object,
+        &[
+            "controlType",
+            "strength",
+            "audioRange",
+            "transcriptText",
+            "worldProjection",
+            "azimuthDegrees",
+            "scoreFormat",
+        ],
+        &[],
+    )?;
+    let control_type = match object.get("controlType") {
+        None => ImageControlType::Unspecified,
+        Some(v) => parse_image_control_type(v)?,
+    };
+    let strength = optional_float_field(object, "strength", 0.0, 2.0)?;
+    let audio_range = object
+        .get("audioRange")
+        .map(|v| {
+            let r = v.as_object().ok_or_else(invalid_payload)?;
+            exact_keys(r, &["startFrame", "endFrame"])?;
+            let start_frame = parse_audio_frame_value(field(r, "startFrame")?)?;
+            let end_frame = parse_audio_frame_value(field(r, "endFrame")?)?;
+            if end_frame <= start_frame || end_frame > max_end_frame {
+                return Err(invalid_payload());
+            }
+            Ok(AudioFrameRange {
+                start_frame,
+                end_frame,
+            })
+        })
+        .transpose()?;
+    let transcript_text = optional_present_text_field(object, "transcriptText", MAX_PROMPT_BYTES)?;
+    let world_projection = match object.get("worldProjection") {
+        None => WorldImageProjection::Unspecified,
+        Some(v) => match v.as_str() {
+            Some("ordinary") => WorldImageProjection::Ordinary,
+            Some("equirectangular-360") => WorldImageProjection::Equirectangular360,
+            _ => return Err(invalid_payload()),
+        },
+    };
+    let azimuth_degrees = optional_integer_field(object, "azimuthDegrees")?
+        .map(|v| {
+            if !(-360..=360).contains(&v) {
+                return Err(invalid_payload());
+            }
+            Ok(v as i32)
+        })
+        .transpose()?;
+    let score_format = match object.get("scoreFormat") {
+        None => MusicScoreFormat::Unspecified,
+        Some(v) => match v.as_str() {
+            Some("abc") => MusicScoreFormat::Abc,
+            Some("midi") => MusicScoreFormat::Midi,
+            _ => return Err(invalid_payload()),
+        },
+    };
+    Ok(MediaInputAttributes {
+        control_type: control_type as i32,
+        strength,
+        audio_range,
+        transcript_text,
+        world_projection: world_projection as i32,
+        azimuth_degrees,
+        score_format: score_format as i32,
+    })
+}
+
+fn parse_media_input_item(
+    value: &JsonValue,
+    allowed_roles: &[MediaInputRole],
+    allowed_media_kinds: &[MediaKind],
+    max_end_frame: u64,
+) -> Result<MediaInputItem, LocalAppOperationError> {
+    let object = value.as_object().ok_or_else(invalid_payload)?;
+    allowed_keys(
+        object,
+        &["role", "ref", "attributes", "mediaKind"],
+        &["role", "ref"],
+    )?;
+    let role = parse_media_input_role(string_field(object, "role")?)?;
+    if !allowed_roles.contains(&role) {
+        return Err(invalid_payload());
+    }
+    let ref_object = field(object, "ref")?.as_object().ok_or_else(invalid_payload)?;
+    allowed_keys(ref_object, &["artifactId", "httpsUrl", "displayName"], &[])?;
+    let has_artifact = ref_object.contains_key("artifactId");
+    let has_url = ref_object.contains_key("httpsUrl");
+    if has_artifact == has_url {
+        return Err(invalid_payload());
+    }
+    let source = if has_artifact {
+        let artifact_id = required_text_field(ref_object, "artifactId", MAX_IDENTIFIER_BYTES)?;
+        require_identifier(&artifact_id)?;
+        MediaInputRefSource::ArtifactId(artifact_id)
+    } else {
+        MediaInputRefSource::HttpsUrl(https_url_field(ref_object, "httpsUrl")?)
+    };
+    let display_name = optional_present_text_field(ref_object, "displayName", MAX_DISPLAY_NAME_BYTES)?;
+    if display_name.chars().any(char::is_control) {
+        return Err(invalid_payload());
+    }
+    let media_kind = match object.get("mediaKind") {
+        None | Some(JsonValue::Null) => MediaKind::Unspecified,
+        Some(v) => parse_media_kind(v.as_str().ok_or_else(invalid_payload)?)?,
+    };
+    if has_url && media_kind == MediaKind::Unspecified {
+        return Err(invalid_payload());
+    }
+    if !allowed_media_kinds.contains(&media_kind) {
+        return Err(invalid_payload());
+    }
+    let attributes = match object.get("attributes") {
+        None | Some(JsonValue::Null) => None,
+        Some(v) => Some(parse_media_input_attributes(v, max_end_frame)?),
+    };
+    if role == MediaInputRole::Control
+        && attributes
+            .as_ref()
+            .is_none_or(|attrs| attrs.control_type == ImageControlType::Unspecified as i32)
+    {
+        return Err(invalid_payload());
+    }
+    Ok(MediaInputItem {
+        role: role as i32,
+        r#ref: Some(MediaInputRef {
+            source: Some(source),
+            display_name,
+        }),
+        attributes,
+        media_kind: media_kind as i32,
+    })
+}
+
+fn parse_media_input_items(
+    value: &JsonValue,
+    allowed_roles: &[MediaInputRole],
+    allowed_media_kinds: &[MediaKind],
+    max_end_frame: u64,
+) -> Result<Vec<MediaInputItem>, LocalAppOperationError> {
+    let items = value.as_array().ok_or_else(invalid_payload)?;
+    if items.len() > MAX_MEDIA_INPUTS {
+        return Err(invalid_payload());
+    }
+    items
+        .iter()
+        .map(|item| {
+            parse_media_input_item(item, allowed_roles, allowed_media_kinds, max_end_frame)
+        })
+        .collect()
+}
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.r063
 fn parse_image_spec(
     object: &Map<String, JsonValue>,
-) -> Result<LocalAppImageGenerateScenarioSpec, LocalAppOperationError> {
+) -> Result<ImageGenerateScenarioSpec, LocalAppOperationError> {
     allowed_keys(
         object,
         &[
@@ -871,161 +1151,97 @@ fn parse_image_spec(
             "quality",
             "style",
             "seed",
-            "referenceImages",
-            "referenceImageArtifactId",
-            "referenceImageArtifactIds",
-            "mask",
-            "maskArtifactId",
             "strength",
-            "responseFormat",
             "complexity",
             "outputFormat",
-            "markup",
-            "markupArtifactId",
             "frameCount",
             "frameDurationMs",
-            "controlImage",
+            "inputs",
         ],
-        &[
-            "type",
-            "prompt",
-            "negativePrompt",
-            "size",
-            "aspectRatio",
-            "quality",
-            "style",
-            "referenceImages",
-            "referenceImageArtifactId",
-            "mask",
-            "responseFormat",
-        ],
+        &["type", "prompt"],
     )?;
     let prompt = required_text_field(object, "prompt", MAX_PROMPT_BYTES)?;
-    let negative_prompt = optional_text_field(object, "negativePrompt", MAX_PROMPT_BYTES)?;
+    let negative_prompt = optional_present_text_field(object, "negativePrompt", MAX_PROMPT_BYTES)?;
     let n = optional_integer_field(object, "n")?;
     let seed = optional_integer_field(object, "seed")?;
-    if n.is_some_and(|value| !(0..=4).contains(&value)) || seed.is_some_and(|value| !(-1..=i32::MAX as i64).contains(&value)) {
+    if n.is_some_and(|value| !(0..=16).contains(&value))
+        || seed.is_some_and(|value| !(-1..=i32::MAX as i64).contains(&value))
+    {
         return Err(invalid_payload());
     }
-    let reference_images =
-        string_array(field(object, "referenceImages")?, 1, MAX_URI_BYTES, false)?;
-    if reference_images.iter().any(|value| !is_https_url(value)) {
-        return Err(invalid_payload());
-    }
-    let reference_image_artifact_id =
-        optional_text_field(object, "referenceImageArtifactId", MAX_IDENTIFIER_BYTES)?;
-    let reference_image_artifact_ids = if let Some(ids) = object.get("referenceImageArtifactIds") {
-        let ids = string_array(ids, 14, MAX_IDENTIFIER_BYTES, false)?;
-        if ids.len() < 2 || !reference_images.is_empty() || !reference_image_artifact_id.is_empty() {
-            return Err(invalid_payload());
-        }
-        for id in &ids {
-            require_identifier(id)?;
-        }
-        ids
-    } else {
-        Vec::new()
+    let inputs = match object.get("inputs") {
+        None => Vec::new(),
+        Some(value) => parse_media_input_items(
+            value,
+            &[
+                MediaInputRole::Source,
+                MediaInputRole::Reference,
+                MediaInputRole::Mask,
+                MediaInputRole::Markup,
+                MediaInputRole::Control,
+            ],
+            &[MediaKind::Unspecified, MediaKind::Image],
+            DEFAULT_MAX_AUDIO_END_FRAME,
+        )?,
     };
-    if !reference_images.is_empty() && !reference_image_artifact_id.is_empty() {
-        return Err(invalid_payload());
-    }
-    let mask = optional_text_field(object, "mask", MAX_URI_BYTES)?;
-    let mask_artifact_id =
-        optional_present_text_field(object, "maskArtifactId", MAX_IDENTIFIER_BYTES)?;
+    let has_source_or_reference = inputs.iter().any(|item| {
+        item.role == MediaInputRole::Source as i32 || item.role == MediaInputRole::Reference as i32
+    });
     let strength = optional_float_field(object, "strength", f32::MIN, f32::MAX)?;
-    if (!mask.is_empty() && !mask_artifact_id.is_empty())
-        || (!mask_artifact_id.is_empty() && reference_image_artifact_id.is_empty())
-        || (strength.is_some() && reference_image_artifact_id.is_empty())
-    {
-        return Err(invalid_payload());
-    }
-    if (!mask.is_empty() && !is_https_url(&mask))
-        || !matches!(
-            string_field(object, "responseFormat")?,
-            "" | "b64_json" | "url"
-        )
-    {
+    if strength.is_some() && !has_source_or_reference {
         return Err(invalid_payload());
     }
     let complexity = optional_present_text_field(object, "complexity", 16)?;
     let output_format = optional_present_text_field(object, "outputFormat", 16)?;
-    let markup = optional_present_text_field(object, "markup", MAX_URI_BYTES)?;
-    let markup_artifact_id = optional_present_text_field(object, "markupArtifactId", MAX_IDENTIFIER_BYTES)?;
     let frame_count = optional_integer_field(object, "frameCount")?;
     let frame_duration_ms = optional_integer_field(object, "frameDurationMs")?;
     if !matches!(complexity.as_str(), "" | "low" | "medium" | "high")
-        || !matches!(output_format.as_str(), "" | "png" | "jpeg" | "webp" | "gif" | "svg")
-        || (!markup.is_empty() && !is_https_url(&markup))
-        || (!markup.is_empty() && !markup_artifact_id.is_empty())
-        || ((!markup.is_empty() || !markup_artifact_id.is_empty()) && (!mask.is_empty() || !mask_artifact_id.is_empty() || reference_images.is_empty() && reference_image_artifact_id.is_empty()))
+        || !matches!(
+            output_format.as_str(),
+            "" | "png" | "jpeg" | "webp" | "gif" | "svg"
+        )
         || frame_count.is_some_and(|v| !(2..=16).contains(&v))
         || frame_duration_ms.is_some_and(|v| !(20..=2000).contains(&v))
         || ((frame_count.is_some() || frame_duration_ms.is_some()) && output_format != "gif")
-    { return Err(invalid_payload()); }
-    let control_image = if let Some(value) = object.get("controlImage") {
-        let fields = value.as_object().ok_or_else(invalid_payload)?;
-        allowed_keys(
-            fields,
-            &["imageArtifactId", "type", "strength"],
-            &["imageArtifactId", "type"],
-        )?;
-        let image_artifact_id = required_text_field(fields, "imageArtifactId", MAX_IDENTIFIER_BYTES)?;
-        require_identifier(&image_artifact_id)?;
-        let kind = optional_integer_field(fields, "type")?.ok_or_else(invalid_payload)?;
-        if !(1..=8).contains(&kind) {
-            return Err(invalid_payload());
-        }
-        Some(ImageControlInput {
-            image_artifact_id,
-            r#type: kind as i32,
-            strength: optional_float_field(fields, "strength", 0.0, 2.0)?,
-        })
-    } else {
-        None
-    };
-    Ok(LocalAppImageGenerateScenarioSpec {
-        reference_image_artifact_ids,
-        control_image,
-        complexity,
-        output_format,
-        markup,
-        markup_artifact_id,
-        frame_count: frame_count.map(|v| v as i32),
-        frame_duration_ms: frame_duration_ms.map(|v| v as i32),
+    {
+        return Err(invalid_payload());
+    }
+    Ok(ImageGenerateScenarioSpec {
         prompt,
         negative_prompt,
         n: n.map(|value| i32::try_from(value).map_err(|_| invalid_payload()))
             .transpose()?,
-        size: bounded_token_field(object, "size", 128)?,
-        aspect_ratio: bounded_token_field(object, "aspectRatio", 128)?,
-        quality: bounded_token_field(object, "quality", 128)?,
-        style: bounded_token_field(object, "style", 128)?,
+        size: optional_present_text_field(object, "size", 128)?,
+        aspect_ratio: optional_present_text_field(object, "aspectRatio", 128)?,
+        quality: optional_present_text_field(object, "quality", 128)?,
+        style: optional_present_text_field(object, "style", 128)?,
         seed,
-        reference_images,
-        reference_image_artifact_id,
-        mask,
-        mask_artifact_id,
         strength,
-        response_format: string_field(object, "responseFormat")?.to_string(),
+        complexity,
+        output_format,
+        frame_count: frame_count.map(|v| v as i32),
+        frame_duration_ms: frame_duration_ms.map(|v| v as i32),
+        inputs,
     })
 }
 
 fn parse_video_spec(
     object: &Map<String, JsonValue>,
-) -> Result<LocalAppVideoGenerateJobSpec, LocalAppOperationError> {
-    exact_keys(
+) -> Result<VideoGenerateScenarioSpec, LocalAppOperationError> {
+    allowed_keys(
         object,
         &[
             "type",
             "prompt",
             "negativePrompt",
             "mode",
-            "content",
+            "inputs",
             "options",
         ],
+        &["type", "mode", "options"],
     )?;
-    let prompt = optional_text_field(object, "prompt", MAX_PROMPT_BYTES)?;
-    let negative_prompt = optional_text_field(object, "negativePrompt", MAX_PROMPT_BYTES)?;
+    let prompt = optional_present_text_field(object, "prompt", MAX_PROMPT_BYTES)?;
+    let negative_prompt = optional_present_text_field(object, "negativePrompt", MAX_PROMPT_BYTES)?;
     let mode = match string_field(object, "mode")? {
         "t2v" => VideoMode::T2v,
         "i2v-first-frame" => VideoMode::I2vFirstFrame,
@@ -1033,17 +1249,28 @@ fn parse_video_spec(
         "i2v-reference" => VideoMode::I2vReference,
         _ => return Err(invalid_payload()),
     } as i32;
-    let content_values = field(object, "content")?
-        .as_array()
-        .ok_or_else(invalid_payload)?;
-    if content_values.len() > 51 || (prompt.is_empty() && content_values.is_empty()) {
+    let inputs = match object.get("inputs") {
+        None => Vec::new(),
+        Some(value) => parse_media_input_items(
+            value,
+            &[
+                MediaInputRole::Source,
+                MediaInputRole::Reference,
+                MediaInputRole::FirstFrame,
+                MediaInputRole::LastFrame,
+            ],
+            &[
+                MediaKind::Unspecified,
+                MediaKind::Image,
+                MediaKind::Video,
+                MediaKind::Audio,
+            ],
+            DEFAULT_MAX_AUDIO_END_FRAME,
+        )?,
+    };
+    if prompt.is_empty() && inputs.is_empty() {
         return Err(invalid_payload());
     }
-    let content = content_values
-        .iter()
-        .cloned()
-        .map(parse_video_content)
-        .collect::<Result<Vec<_>, _>>()?;
     let options_object = field(object, "options")?
         .as_object()
         .ok_or_else(invalid_payload)?;
@@ -1052,7 +1279,7 @@ fn parse_video_spec(
         &[
             "resolution",
             "ratio",
-            "durationSec",
+            "durationSeconds",
             "frames",
             "fps",
             "seed",
@@ -1064,26 +1291,25 @@ fn parse_video_spec(
         ],
         &["resolution", "ratio"],
     )?;
-    let duration_sec = optional_integer_field(options_object, "durationSec")?;
+    let duration_seconds = optional_integer_field(options_object, "durationSeconds")?;
     let frames = optional_integer_field(options_object, "frames")?;
     let fps = optional_integer_field(options_object, "fps")?;
     let seed = optional_integer_field(options_object, "seed")?;
-    if duration_sec.is_some_and(|value| !(-1..=600).contains(&value))
+    if duration_seconds.is_some_and(|value| !(-1..=600).contains(&value))
         || frames.is_some_and(|value| !(0..=100_000).contains(&value))
         || fps.is_some_and(|value| !(0..=120).contains(&value))
         || seed.is_some_and(|value| !(-1..=4_294_967_295).contains(&value))
     {
         return Err(invalid_payload());
     }
-    Ok(LocalAppVideoGenerateJobSpec {
+    Ok(VideoGenerateScenarioSpec {
         prompt,
         negative_prompt,
         mode,
-        content,
-        options: Some(LocalAppVideoGenerationOptions {
+        options: Some(VideoGenerationOptions {
             resolution: bounded_token_field(options_object, "resolution", 64)?,
             ratio: bounded_token_field(options_object, "ratio", 64)?,
-            duration_sec: optional_i32(duration_sec)?,
+            duration_seconds: optional_i32(duration_seconds)?,
             frames: optional_i32(frames)?,
             fps: optional_i32(fps)?,
             seed,
@@ -1091,65 +1317,17 @@ fn parse_video_spec(
             watermark: optional_bool_field(options_object, "watermark")?,
             generate_audio: optional_bool_field(options_object, "generateAudio")?,
             draft: optional_bool_field(options_object, "draft")?,
+            service_tier: String::new(),
+            execution_expires_after_seconds: 0,
             return_last_frame: optional_bool_field(options_object, "returnLastFrame")?,
         }),
+        inputs,
     })
-}
-
-fn parse_video_content(value: JsonValue) -> Result<VideoContentItem, LocalAppOperationError> {
-    let object = exact_object(value)?;
-    let role = match string_field(&object, "role")? {
-        "prompt" => VideoContentRole::Prompt,
-        "first-frame" => VideoContentRole::FirstFrame,
-        "last-frame" => VideoContentRole::LastFrame,
-        "reference-image" => VideoContentRole::ReferenceImage,
-        "reference-video" => VideoContentRole::ReferenceVideo,
-        "reference-audio" => VideoContentRole::ReferenceAudio,
-        _ => return Err(invalid_payload()),
-    } as i32;
-    let mut item = VideoContentItem {
-        role,
-        ..Default::default()
-    };
-    match string_field(&object, "type")? {
-        "text" => {
-            exact_keys(&object, &["type", "role", "text"])?;
-            item.r#type = VideoContentType::Text as i32;
-            item.text = required_text_field(&object, "text", MAX_VIDEO_TEXT_BYTES)?;
-        }
-        "image-url" | "video-url" | "audio-url" => {
-            exact_keys(&object, &["type", "role", "url"])?;
-            let url = https_url_field(&object, "url")?;
-            match string_field(&object, "type")? {
-                "image-url" => {
-                    item.r#type = VideoContentType::ImageUrl as i32;
-                    item.image_url = Some(VideoContentImageUrl { url });
-                }
-                "video-url" => {
-                    item.r#type = VideoContentType::VideoUrl as i32;
-                    item.video_url = Some(VideoContentVideoUrl { url });
-                }
-                _ => {
-                    item.r#type = VideoContentType::AudioUrl as i32;
-                    item.audio_url = Some(VideoContentAudioUrl { url });
-                }
-            }
-        }
-        "artifact-ref" => {
-            exact_keys(&object, &["type", "role", "artifactId"])?;
-            let artifact_id = required_text_field(&object, "artifactId", MAX_IDENTIFIER_BYTES)?;
-            require_identifier(&artifact_id)?;
-            item.r#type = VideoContentType::ArtifactRef as i32;
-            item.artifact_ref = Some(VideoContentArtifactRef { artifact_id });
-        }
-        _ => return Err(invalid_payload()),
-    }
-    Ok(item)
 }
 
 fn parse_speech_synthesize_spec(
     object: &Map<String, JsonValue>,
-) -> Result<LocalAppSpeechSynthesizeJobSpec, LocalAppOperationError> {
+) -> Result<SpeechSynthesizeScenarioSpec, LocalAppOperationError> {
     allowed_keys(
         object,
         &[
@@ -1165,8 +1343,7 @@ fn parse_speech_synthesize_spec(
             "voiceRef",
             "timingMode",
             "voiceRenderHints",
-            "identityAudio",
-            "performanceAudio",
+            "inputs",
         ],
         &[
             "type",
@@ -1192,7 +1369,20 @@ fn parse_speech_synthesize_spec(
         "char" => SpeechTimingMode::Char,
         _ => return Err(invalid_payload()),
     } as i32;
-    Ok(LocalAppSpeechSynthesizeJobSpec {
+    let inputs = match object.get("inputs") {
+        None => Vec::new(),
+        Some(value) => parse_media_input_items(
+            value,
+            &[
+                MediaInputRole::Identity,
+                MediaInputRole::Performance,
+                MediaInputRole::Reference,
+            ],
+            &[MediaKind::Unspecified, MediaKind::Audio],
+            DEFAULT_MAX_AUDIO_END_FRAME,
+        )?,
+    };
+    Ok(SpeechSynthesizeScenarioSpec {
         text: required_text_field(object, "text", MAX_PROMPT_BYTES)?,
         language: bounded_token_field(object, "language", 64)?,
         audio_format: bounded_token_field(object, "audioFormat", 64)?,
@@ -1204,27 +1394,8 @@ fn parse_speech_synthesize_spec(
         voice_ref: parse_voice_ref(field(object, "voiceRef")?)?,
         timing_mode,
         voice_render_hints: parse_voice_hints(field(object, "voiceRenderHints")?)?,
-        identity_audio: parse_identity_audio(object.get("identityAudio"))?,
-        performance_audio: parse_performance_audio(object.get("performanceAudio"))?,
+        inputs,
     })
-}
-
-fn parse_identity_audio(value: Option<&JsonValue>) -> Result<Option<crate::generated::SpeechAudioReference>, LocalAppOperationError> {
-    let Some(value) = value else { return Ok(None); };
-    let object = value.as_object().ok_or_else(invalid_payload)?;
-    exact_keys(object, &["artifactId"])?;
-    let artifact_id = required_text_field(object,"artifactId",MAX_IDENTIFIER_BYTES)?;
-    require_identifier(&artifact_id).map_err(|_| invalid_payload())?;
-    Ok(Some(crate::generated::SpeechAudioReference { artifact_id }))
-}
-fn parse_performance_audio(value: Option<&JsonValue>) -> Result<Option<crate::generated::SpeechPerformanceReference>, LocalAppOperationError> {
-    let Some(value) = value else { return Ok(None); };
-    let object = value.as_object().ok_or_else(invalid_payload)?;
-    exact_keys(object, &["artifactId","text"])?;
-    let artifact_id = required_text_field(object,"artifactId",MAX_IDENTIFIER_BYTES)?;
-    require_identifier(&artifact_id).map_err(|_| invalid_payload())?;
-    let text=required_text_field(object,"text",MAX_PROMPT_BYTES)?;
-    Ok(Some(crate::generated::SpeechPerformanceReference { artifact_id, text }))
 }
 
 fn parse_voice_ref(value: &JsonValue) -> Result<Option<VoiceReference>, LocalAppOperationError> {
@@ -1279,7 +1450,7 @@ fn parse_voice_hints(
 
 fn parse_speech_transcribe_spec(
     object: &Map<String, JsonValue>,
-) -> Result<LocalAppSpeechTranscribeJobSpec, LocalAppOperationError> {
+) -> Result<SpeechTranscribeScenarioSpec, LocalAppOperationError> {
     allowed_keys(
         object,
         &[
@@ -1290,124 +1461,91 @@ fn parse_speech_transcribe_spec(
             "diarization",
             "speakerCount",
             "prompt",
-            "audioSource",
+            "inputs",
             "responseFormat",
+            "localOnly",
         ],
-        &[
-            "type",
-            "mimeType",
-            "language",
-            "prompt",
-            "audioSource",
-            "responseFormat",
-        ],
+        &["type", "mimeType", "inputs"],
     )?;
+    let local_only = optional_bool_field(object, "localOnly")?.unwrap_or(false);
     let speaker_count = optional_integer_field(object, "speakerCount")?;
     if speaker_count.is_some_and(|value| !(0..=32).contains(&value)) {
         return Err(invalid_payload());
     }
-    let audio_object = field(object, "audioSource")?
-        .as_object()
-        .ok_or_else(invalid_payload)?;
-    let (source, bytes_source) = match string_field(audio_object, "type")? {
-        "bytes" => {
-            exact_keys(audio_object, &["type", "bytes"])?;
-            (
-                AudioSource::AudioBytes(base64_bytes_input(
-                    field(audio_object, "bytes")?,
-                    MAX_ARTIFACT_BYTES,
-                )?),
-                true,
-            )
-        }
-        "uri" => {
-            exact_keys(audio_object, &["type", "uri"])?;
-            (
-                AudioSource::AudioUri(https_url_field(audio_object, "uri")?),
-                false,
-            )
-        }
-        _ => return Err(invalid_payload()),
-    };
     let mime_type = bounded_token_field(object, "mimeType", 128)?;
-    if bytes_source && mime_type.is_empty() {
+    let inputs = parse_media_input_items(
+        field(object, "inputs")?,
+        &[MediaInputRole::Source],
+        &[MediaKind::Unspecified, MediaKind::Audio],
+        DEFAULT_MAX_AUDIO_END_FRAME,
+    )?;
+    if inputs.is_empty() {
         return Err(invalid_payload());
     }
-    Ok(LocalAppSpeechTranscribeJobSpec {
+    Ok(SpeechTranscribeScenarioSpec {
         mime_type,
-        language: bounded_token_field(object, "language", 64)?,
+        language: optional_present_text_field(object, "language", 64)?,
         timestamps: optional_bool_field(object, "timestamps")?,
         diarization: optional_bool_field(object, "diarization")?,
         speaker_count: optional_i32(speaker_count)?,
-        prompt: optional_text_field(object, "prompt", 4 * 1024)?,
-        audio_source: Some(SpeechTranscriptionAudioSource {
-            source: Some(source),
-        }),
-        response_format: bounded_token_field(object, "responseFormat", 64)?,
+        prompt: optional_present_text_field(object, "prompt", 4 * 1024)?,
+        response_format: optional_present_text_field(object, "responseFormat", 64)?,
+        local_only,
+        inputs,
     })
 }
 
 fn parse_voice_create_spec(
     object: &Map<String, JsonValue>,
-) -> Result<LocalAppVoiceCreateJobSpec, LocalAppOperationError> {
-    let source = match string_field(object, "creationSource")? {
+) -> Result<VoiceCreateScenarioSpec, LocalAppOperationError> {
+    let (source, inputs) = match string_field(object, "creationSource")? {
         "reference-audio" => {
-            VoiceCreateSource::ReferenceAudio(parse_voice_reference_audio_source(object)?)
+            let (reference, items) = parse_voice_reference_audio_source(object)?;
+            (VoiceCreateSource::ReferenceAudio(reference), items)
         }
-        "text-description" => {
-            VoiceCreateSource::TextDescription(parse_voice_text_description_source(object)?)
-        }
+        "text-description" => (
+            VoiceCreateSource::TextDescription(parse_voice_text_description_source(object)?),
+            Vec::new(),
+        ),
         _ => return Err(invalid_payload()),
     };
-    Ok(LocalAppVoiceCreateJobSpec {
+    Ok(VoiceCreateScenarioSpec {
         source: Some(source),
+        inputs,
     })
 }
 
 fn parse_voice_reference_audio_source(
     object: &Map<String, JsonValue>,
-) -> Result<VoiceV2vInput, LocalAppOperationError> {
+) -> Result<(VoiceV2vInput, Vec<MediaInputItem>), LocalAppOperationError> {
     exact_keys(
         object,
         &[
             "type",
             "creationSource",
-            "referenceAudio",
-            "referenceAudioMime",
+            "inputs",
             "languageHints",
             "preferredName",
             "text",
         ],
     )?;
-    let reference = field(object, "referenceAudio")?
-        .as_object()
-        .ok_or_else(invalid_payload)?;
-    let (reference_audio_bytes, reference_audio_uri) = match string_field(reference, "type")? {
-        "bytes" => {
-            exact_keys(reference, &["type", "bytes"])?;
-            (
-                base64_bytes_input(field(reference, "bytes")?, MAX_REFERENCE_AUDIO_BYTES)?,
-                String::new(),
-            )
-        }
-        "uri" => {
-            exact_keys(reference, &["type", "uri"])?;
-            (Vec::new(), https_url_field(reference, "uri")?)
-        }
-        _ => return Err(invalid_payload()),
-    };
-    let reference_audio_mime = bounded_token_field(object, "referenceAudioMime", 128)?;
-    if !reference_audio_bytes.is_empty() && reference_audio_mime.is_empty() {
+    let inputs = parse_media_input_items(
+        field(object, "inputs")?,
+        &[MediaInputRole::Reference, MediaInputRole::Source],
+        &[MediaKind::Unspecified, MediaKind::Audio],
+        DEFAULT_MAX_AUDIO_END_FRAME,
+    )?;
+    if inputs.is_empty() || inputs.len() > 4 {
         return Err(invalid_payload());
     }
-    Ok(VoiceV2vInput {
-        reference_audio_bytes,
-        reference_audio_uri,
-        reference_audio_mime,
-        language_hints: string_array(field(object, "languageHints")?, 8, 64, false)?,
-        preferred_name: bounded_token_field(object, "preferredName", 256)?,
-        text: optional_text_field(object, "text", MAX_PROMPT_BYTES)?,
-    })
+    Ok((
+        VoiceV2vInput {
+            language_hints: string_array(field(object, "languageHints")?, 8, 64, false)?,
+            preferred_name: bounded_token_field(object, "preferredName", 256)?,
+            text: optional_text_field(object, "text", MAX_PROMPT_BYTES)?,
+        },
+        inputs,
+    ))
 }
 
 fn parse_voice_text_description_source(
@@ -1516,8 +1654,6 @@ fn project_job(job: LocalAppScenarioJob) -> Result<JsonValue, LocalAppOperationE
         || job.progress_current_step > job.progress_total_steps
         || job.reason_detail.len() > MAX_REASON_DETAIL_BYTES
         || (!job.reason_detail.is_empty() && job.reason_detail.trim() != job.reason_detail)
-        || job.transcription_text.len() > MAX_TRANSCRIPTION_TEXT_BYTES
-        || (scenario_type != "speech-transcribe" && !job.transcription_text.is_empty())
     {
         return Err(untrusted());
     }
@@ -1535,10 +1671,7 @@ fn project_job(job: LocalAppScenarioJob) -> Result<JsonValue, LocalAppOperationE
         return Err(untrusted());
     }
     let transcription = if let Some(value) = &job.transcription {
-        if scenario_type != "speech-transcribe"
-            || status != "completed"
-            || value.text != job.transcription_text
-        {
+        if scenario_type != "speech-transcribe" || status != "completed" {
             return Err(untrusted());
         }
         Some(project_transcription(value)?)
@@ -1588,7 +1721,6 @@ fn project_job(job: LocalAppScenarioJob) -> Result<JsonValue, LocalAppOperationE
         "traceId": job.trace_id,
         "createdAt": project_timestamp(job.created_at)?,
         "updatedAt": project_timestamp(job.updated_at)?,
-        "transcriptionText": job.transcription_text,
     });
     if let Some(value) = submission_outcome { projected["submissionOutcome"] = json!(value); }
     if let Some(value) = stop_outcome { projected["stopOutcome"] = json!(value); }
@@ -1646,6 +1778,15 @@ fn project_job(job: LocalAppScenarioJob) -> Result<JsonValue, LocalAppOperationE
             .as_object_mut()
             .ok_or_else(untrusted)?
             .insert("interruption".to_string(), interruption);
+    }
+    if let Some(diagnostic) = job.diagnostic {
+        projected
+            .as_object_mut()
+            .ok_or_else(untrusted)?
+            .insert(
+                "diagnostic".to_string(),
+                crate::grpc_status::project_execution_diagnostic_proto(diagnostic)?,
+            );
     }
     Ok(projected)
 }
@@ -1960,6 +2101,7 @@ fn project_text_turn_event(
             reason_code,
             action_hint,
             interruption,
+            diagnostic,
         }) => {
             let reason =
                 crate::generated::ReasonCode::try_from(reason_code).map_err(|_| untrusted())?;
@@ -1968,11 +2110,19 @@ fn project_text_turn_event(
             }
             valid_optional_runtime_text(&action_hint, MAX_ACTION_HINT_BYTES)?;
             let interruption = project_text_turn_interruption(reason, interruption)?;
-            Ok(
-                json!({"type": "failed", "sequence": event.sequence.to_string(), "traceId": event.trace_id,
-                "reasonCode": enum_token(reason.as_str_name(), "REASON_CODE_"), "actionHint": action_hint,
-                "interruption": interruption}),
-            )
+            let mut result = json!({
+                "type": "failed",
+                "sequence": event.sequence.to_string(),
+                "traceId": event.trace_id,
+                "reasonCode": enum_token(reason.as_str_name(), "REASON_CODE_"),
+                "actionHint": action_hint,
+                "interruption": interruption,
+            });
+            if let Some(diagnostic) = diagnostic {
+                result["diagnostic"] =
+                    crate::grpc_status::project_execution_diagnostic_proto(diagnostic)?;
+            }
+            Ok(result)
         }
     }
 }
@@ -2212,9 +2362,12 @@ fn https_url_field(
 }
 
 fn is_https_url(value: &str) -> bool {
-    url::Url::parse(value)
-        .ok()
-        .is_some_and(|parsed| parsed.scheme() == "https" && parsed.host_str().is_some())
+    url::Url::parse(value).ok().is_some_and(|parsed| {
+        parsed.scheme() == "https"
+            && parsed.host_str().is_some()
+            && parsed.username().is_empty()
+            && parsed.password().is_none()
+    })
 }
 
 fn require_identifier(value: &str) -> Result<(), LocalAppOperationError> {
@@ -2380,34 +2533,61 @@ mod tests {
     }
 
     #[test]
-    fn video_fifty_one_parts_and_automatic_duration_are_bounded() {
-        let mut input = json!({"type":"video-generate", "mode":"i2v-reference", "prompt":"", "negativePrompt":"",
-            "content": (0..51).map(|i| json!({"type":"artifact-ref", "role":"reference-image", "artifactId":format!("owned-{i}")})).collect::<Vec<_>>(),
-            "options":{"resolution":"480p", "ratio":"adaptive", "durationSec":-1, "watermark":false, "generateAudio":false}});
-        let JobSpec::VideoGenerate(spec) = parse_job_spec(input.clone()).unwrap() else { panic!("video spec") };
-        assert_eq!(spec.content.len(),51);
-        assert_eq!(spec.options.as_ref().unwrap().duration_sec,Some(-1));
-        assert_eq!(spec.options.as_ref().unwrap().generate_audio,Some(false));
-        input["content"].as_array_mut().unwrap().push(json!({"type":"artifact-ref", "role":"reference-image", "artifactId":"too-many"}));
+    fn video_inputs_and_automatic_duration_are_bounded() {
+        let mut input = json!({
+            "type": "video-generate",
+            "mode": "i2v-reference",
+            "prompt": "",
+            "negativePrompt": "",
+            "inputs": (0..64)
+                .map(|i| json!({"role": "reference", "ref": {"artifactId": format!("owned-{i}")}, "mediaKind": "image"}))
+                .collect::<Vec<_>>(),
+            "options": {"resolution": "480p", "ratio": "adaptive", "durationSeconds": -1, "watermark": false, "generateAudio": false}
+        });
+        let JobSpec::VideoGenerate(spec) = parse_job_spec(input.clone()).unwrap() else {
+            panic!("video spec")
+        };
+        assert_eq!(spec.inputs.len(), 64);
+        assert_eq!(spec.options.as_ref().unwrap().duration_seconds, Some(-1));
+        assert_eq!(spec.options.as_ref().unwrap().generate_audio, Some(false));
+        assert_eq!(spec.options.as_ref().unwrap().service_tier, "");
+        assert_eq!(spec.options.as_ref().unwrap().execution_expires_after_seconds, 0);
+        input["inputs"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"role": "reference", "ref": {"artifactId": "too-many"}, "mediaKind": "image"}));
         assert!(parse_job_spec(input.clone()).is_err());
-        input["content"].as_array_mut().unwrap().pop();
-        input["options"]["durationSec"] = json!(-2);
+        input["inputs"].as_array_mut().unwrap().pop();
+        input["options"]["durationSeconds"] = json!(-2);
+        assert!(parse_job_spec(input.clone()).is_err());
+        input["options"]["durationSeconds"] = json!(-1);
+        input["options"]["serviceTier"] = json!("flex");
         assert!(parse_job_spec(input).is_err());
     }
 
     #[test]
-    fn t2v_reference_audio_preserves_the_existing_carrier() {
+    fn t2v_reference_audio_uses_canonical_media_input_item() {
         let JobSpec::VideoGenerate(spec) = parse_job_spec(json!({
             "type": "video-generate", "mode": "t2v", "prompt": "A harbor.", "negativePrompt": "",
-            "content": [{ "type": "audio-url", "role": "reference-audio", "url": "https://media.example.test/reference.mp3" }],
-            "options": { "resolution": "720p", "ratio": "16:9", "durationSec": 4 }
+            "inputs": [{
+                "role": "reference",
+                "ref": { "httpsUrl": "https://media.example.test/reference.mp3" },
+                "mediaKind": "audio"
+            }],
+            "options": { "resolution": "720p", "ratio": "16:9", "durationSeconds": 4 }
         })).expect("T2V reference audio") else {
-            panic!("expected the existing video Job spec");
+            panic!("expected video Job spec");
         };
         assert_eq!(spec.mode, VideoMode::T2v as i32);
-        assert_eq!(spec.content.len(), 1);
-        assert_eq!(spec.content[0].role, VideoContentRole::ReferenceAudio as i32);
-        assert_eq!(spec.content[0].audio_url.as_ref().unwrap().url, "https://media.example.test/reference.mp3");
+        assert_eq!(spec.inputs.len(), 1);
+        assert_eq!(spec.inputs[0].role, MediaInputRole::Reference as i32);
+        assert_eq!(spec.inputs[0].media_kind, MediaKind::Audio as i32);
+        assert_eq!(
+            spec.inputs[0].r#ref.as_ref().and_then(|r| r.source.as_ref()),
+            Some(&MediaInputRefSource::HttpsUrl(
+                "https://media.example.test/reference.mp3".to_string()
+            ))
+        );
     }
 
     #[test]
@@ -2576,34 +2756,49 @@ mod tests {
     #[test]
     fn job_spec_rejects_route_selection_and_oversized_inline_audio() {
         let image = json!({
-            "type": "image-generate", "prompt": "portrait", "negativePrompt": "", "n": 1,
-            "size": "1024x1024", "aspectRatio": "1:1", "quality": "", "style": "", "seed": 0,
-            "referenceImages": ["https://example.com/reference.png"],
-            "referenceImageArtifactId": "",
-            "mask": "https://example.com/mask.png", "responseFormat": "b64_json"
+            "type": "image-generate",
+            "prompt": "portrait",
+            "negativePrompt": "",
+            "n": 1,
+            "size": "1024x1024",
+            "aspectRatio": "1:1",
+            "quality": "",
+            "style": "",
+            "seed": 0,
+            "inputs": [
+                {
+                    "role": "reference",
+                    "ref": { "httpsUrl": "https://example.com/reference.png" },
+                    "mediaKind": "image"
+                },
+                {
+                    "role": "mask",
+                    "ref": { "httpsUrl": "https://example.com/mask.png" },
+                    "mediaKind": "image"
+                }
+            ]
         });
         assert!(parse_job_spec(image.clone()).is_ok());
         let artifact_image = json!({
-            "type": "image-generate", "prompt": "edit portrait", "negativePrompt": "",
-            "size": "1024x1024", "aspectRatio": "", "quality": "", "style": "",
-            "referenceImages": [], "referenceImageArtifactId": "artifact-image-source-1",
-            "mask": "", "responseFormat": ""
+            "type": "image-generate",
+            "prompt": "edit portrait",
+            "size": "1024x1024",
+            "inputs": [
+                { "role": "source", "ref": { "artifactId": "artifact-image-source-1" } }
+            ]
         });
         assert!(parse_job_spec(artifact_image).is_ok());
         let inpaint_contract = json!({
-            "type": "image-generate", "prompt": "inpaint portrait", "negativePrompt": "",
-            "size": "1024x1024", "aspectRatio": "", "quality": "", "style": "",
-            "referenceImages": [], "referenceImageArtifactId": "artifact-image-source-1",
-            "mask": "", "maskArtifactId": "artifact-image-mask-1", "strength": 0.6,
-            "responseFormat": ""
+            "type": "image-generate",
+            "prompt": "inpaint portrait",
+            "size": "1024x1024",
+            "strength": 0.6,
+            "inputs": [
+                { "role": "source", "ref": { "artifactId": "artifact-image-source-1" } },
+                { "role": "mask", "ref": { "artifactId": "artifact-image-mask-1" } }
+            ]
         });
         assert!(parse_job_spec(inpaint_contract).is_ok());
-        let mut conflicting = image.as_object().unwrap().clone();
-        conflicting.insert(
-            "referenceImageArtifactId".to_string(),
-            json!("artifact-image-source-1"),
-        );
-        assert!(parse_job_spec(JsonValue::Object(conflicting)).is_err());
         let mut injected = image.as_object().unwrap().clone();
         injected.insert("provider".to_string(), json!("private"));
         assert!(parse_job_spec(JsonValue::Object(injected)).is_err());
@@ -2612,104 +2807,201 @@ mod tests {
     }
 
     #[test]
-    fn ordered_image_references_reach_the_wire_in_order() {
-        let mut spec = json!({
-            "type": "image-generate", "prompt": "compose", "negativePrompt": "",
-            "size": "", "aspectRatio": "", "quality": "", "style": "", "mask": "", "responseFormat": "",
-            "referenceImages": [], "referenceImageArtifactId": "", "referenceImageArtifactIds": ["foreground", "background"]
+    fn image_generate_accepts_three_ordered_references_plus_mask_and_aligned_n_bounds() {
+        let spec = json!({
+            "type": "image-generate",
+            "prompt": "compose character pose in studio",
+            "n": 16,
+            "strength": 0.75,
+            "inputs": [
+                {
+                    "role": "reference",
+                    "ref": { "artifactId": "ref-pose-1", "displayName": "pose.png" },
+                    "mediaKind": "image"
+                },
+                {
+                    "role": "reference",
+                    "ref": { "artifactId": "ref-character-2" }
+                },
+                {
+                    "role": "reference",
+                    "ref": { "httpsUrl": "https://cdn.example.test/style-3.png", "displayName": "style.png" },
+                    "mediaKind": "image"
+                },
+                {
+                    "role": "mask",
+                    "ref": { "artifactId": "mask-alpha-4" },
+                    "mediaKind": "image"
+                }
+            ]
         });
-        let JobSpec::ImageGenerate(wire) = parse_job_spec(spec.clone()).unwrap() else { panic!("expected image job"); };
-        assert_eq!(wire.reference_image_artifact_ids, ["foreground", "background"]);
-        spec["referenceImageArtifactId"] = json!("single");
-        assert!(parse_job_spec(spec.clone()).is_err());
-        spec["referenceImageArtifactId"] = json!("");
-        for ids in [json!([]), json!(["one"]), json!(["a", ""]), json!(vec!["ref"; 15])] {
-            spec["referenceImageArtifactIds"] = ids;
-            assert!(parse_job_spec(spec.clone()).is_err());
+        let JobSpec::ImageGenerate(wire) = parse_job_spec(spec.clone()).expect("canonical image spec") else {
+            panic!("expected image job");
+        };
+        assert_eq!(wire.n, Some(16));
+        assert_eq!(wire.strength, Some(0.75));
+        assert_eq!(wire.inputs.len(), 4);
+        assert_eq!(wire.inputs[0].role, MediaInputRole::Reference as i32);
+        assert_eq!(wire.inputs[0].media_kind, MediaKind::Image as i32);
+        assert_eq!(
+            wire.inputs[0].r#ref.as_ref().unwrap().source,
+            Some(MediaInputRefSource::ArtifactId("ref-pose-1".into()))
+        );
+        assert_eq!(wire.inputs[0].r#ref.as_ref().unwrap().display_name, "pose.png");
+        assert_eq!(wire.inputs[1].role, MediaInputRole::Reference as i32);
+        assert_eq!(wire.inputs[1].media_kind, MediaKind::Unspecified as i32);
+        assert_eq!(
+            wire.inputs[1].r#ref.as_ref().unwrap().source,
+            Some(MediaInputRefSource::ArtifactId("ref-character-2".into()))
+        );
+        assert_eq!(wire.inputs[2].role, MediaInputRole::Reference as i32);
+        assert_eq!(
+            wire.inputs[2].r#ref.as_ref().unwrap().source,
+            Some(MediaInputRefSource::HttpsUrl("https://cdn.example.test/style-3.png".into()))
+        );
+        assert_eq!(wire.inputs[3].role, MediaInputRole::Mask as i32);
+        assert_eq!(
+            wire.inputs[3].r#ref.as_ref().unwrap().source,
+            Some(MediaInputRefSource::ArtifactId("mask-alpha-4".into()))
+        );
+
+        // Old 2..=14 reference clamp is gone: 1 or 20 references are accepted; >64 rejected.
+        let single_ref = json!({
+            "type": "image-generate",
+            "prompt": "single ref",
+            "inputs": [{ "role": "reference", "ref": { "artifactId": "ref-only" } }]
+        });
+        assert!(parse_job_spec(single_ref).is_ok());
+        let twenty_refs = json!({
+            "type": "image-generate",
+            "prompt": "twenty refs",
+            "inputs": (0..20)
+                .map(|i| json!({ "role": "reference", "ref": { "artifactId": format!("ref-{i}") } }))
+                .collect::<Vec<_>>()
+        });
+        assert!(parse_job_spec(twenty_refs).is_ok());
+        let sixty_five_refs = json!({
+            "type": "image-generate",
+            "prompt": "too many refs",
+            "inputs": (0..65)
+                .map(|i| json!({ "role": "reference", "ref": { "artifactId": format!("ref-{i}") } }))
+                .collect::<Vec<_>>()
+        });
+        assert!(parse_job_spec(sixty_five_refs).is_err());
+
+        // n > 16 fails closed; httpsUrl without mediaKind fails closed; strength without source/reference fails closed.
+        let mut too_many_n = spec.clone();
+        too_many_n["n"] = json!(17);
+        assert!(parse_job_spec(too_many_n).is_err());
+
+        let missing_media_kind = json!({
+            "type": "image-generate",
+            "prompt": "missing kind",
+            "inputs": [{ "role": "reference", "ref": { "httpsUrl": "https://cdn.example.test/a.png" } }]
+        });
+        assert!(parse_job_spec(missing_media_kind).is_err());
+
+        let orphan_strength = json!({
+            "type": "image-generate",
+            "prompt": "orphan strength",
+            "strength": 0.5,
+            "inputs": [{ "role": "mask", "ref": { "artifactId": "mask-1" } }]
+        });
+        assert!(parse_job_spec(orphan_strength).is_err());
+
+        // Retired legacy fields are strictly rejected.
+        for (legacy_key, legacy_val) in [
+            ("referenceImages", json!(["https://example.com/a.png"])),
+            ("referenceImageArtifactId", json!("ref-1")),
+            ("referenceImageArtifactIds", json!(["ref-1", "ref-2"])),
+            ("mask", json!("https://example.com/m.png")),
+            ("maskArtifactId", json!("mask-1")),
+            ("markup", json!("https://example.com/u.png")),
+            ("markupArtifactId", json!("markup-1")),
+            ("controlImage", json!({"imageArtifactId": "ctrl-1", "type": 4})),
+            ("responseFormat", json!("b64_json")),
+            ("renderOptions", json!({"prompt_extend": "true"})),
+        ] {
+            let mut legacy = json!({ "type": "image-generate", "prompt": "legacy" });
+            legacy[legacy_key] = legacy_val;
+            assert!(
+                parse_job_spec(legacy).is_err(),
+                "retired field {legacy_key} must be rejected"
+            );
         }
     }
 
     #[test]
-    fn image_render_controls_preserve_types_and_reject_conflicting_carriers() {
+    fn image_render_controls_and_control_input_attributes_are_strictly_validated() {
         let input = json!({
-            "type":"image-generate", "prompt":"edit", "negativePrompt":"", "size":"", "aspectRatio":"", "quality":"low", "style":"",
-            "referenceImages":[], "referenceImageArtifactId":"source", "mask":"", "responseFormat":"",
-            "complexity":"high", "outputFormat":"webp", "markupArtifactId":"overlay"
+            "type": "image-generate",
+            "prompt": "edit",
+            "quality": "low",
+            "complexity": "high",
+            "outputFormat": "webp",
+            "inputs": [
+                { "role": "source", "ref": { "artifactId": "source" } },
+                { "role": "markup", "ref": { "artifactId": "overlay" } },
+                {
+                    "role": "control",
+                    "ref": { "artifactId": "owned-map" },
+                    "attributes": { "controlType": "canny", "strength": 0.75 }
+                }
+            ]
         });
-        let JobSpec::ImageGenerate(parsed) = parse_job_spec(input.clone()).unwrap() else { panic!("expected image"); };
-        assert_eq!(parsed.complexity, "high");
-        assert_eq!(parsed.output_format, "webp");
-        assert_eq!(parsed.markup_artifact_id, "overlay");
-        assert_eq!(parsed.frame_count, None);
-        for (key,value) in [("maskArtifactId",json!("mask")),("markup",json!("https://example.com/x.png")),("referenceImageArtifactId",json!("")),("frameCount",json!(3)),("complexity",json!("max"))] {
-            let mut invalid=input.clone();invalid[key]=value;assert!(parse_job_spec(invalid).is_err());
-        }
-        let mut gif=input.clone();gif.as_object_mut().unwrap().remove("markupArtifactId");gif["referenceImageArtifactId"]=json!("");gif["outputFormat"]=json!("gif");gif["frameCount"]=json!(16);gif["frameDurationMs"]=json!(36);
-        let JobSpec::ImageGenerate(parsed) = parse_job_spec(gif.clone()).unwrap() else { panic!("expected animation"); };
-        assert_eq!(parsed.frame_count,Some(16));assert_eq!(parsed.frame_duration_ms,Some(36));
-        gif["frameCount"]=json!(17);assert!(parse_job_spec(gif).is_err());
-    }
-
-    #[test]
-    fn image_control_map_preserves_type_strength_and_rejects_unknown_fields() {
-        let input = json!({
-            "type":"image-generate", "prompt":"yellow cup", "negativePrompt":"", "size":"1024x1024", "aspectRatio":"", "quality":"", "style":"",
-            "referenceImages":[], "referenceImageArtifactId":"", "mask":"", "responseFormat":"",
-            "controlImage":{"imageArtifactId":"owned-map","type":4,"strength":0.75}
-        });
-        let JobSpec::ImageGenerate(parsed) = parse_job_spec(input.clone()).unwrap() else { panic!("expected image"); };
-        let control = parsed.control_image.unwrap();
-        assert_eq!(control.image_artifact_id, "owned-map");
-        assert_eq!(control.r#type, 4);
-        assert_eq!(control.strength, Some(0.75));
-        for kind in [0, 9] {
-            let mut invalid = input.clone();
-            invalid["controlImage"]["type"] = json!(kind);
-            assert!(parse_job_spec(invalid).is_err());
-        }
-        let mut invalid = input;
-        invalid["controlImage"]["path"] = json!("C:/private.png");
-        assert!(parse_job_spec(invalid).is_err());
-    }
-
-    #[test]
-    fn image_control_map_preserves_optional_strength_presence() {
-        let input = json!({
-            "type": "image-generate", "prompt": "yellow cup", "negativePrompt": "",
-            "size": "1024x1024", "aspectRatio": "", "quality": "", "style": "",
-            "referenceImages": [], "referenceImageArtifactId": "", "mask": "", "responseFormat": "",
-            "controlImage": {"imageArtifactId": "owned-map", "type": 7}
-        });
-        let JobSpec::ImageGenerate(parsed) = parse_job_spec(input.clone()).expect("omitted control strength") else {
+        let JobSpec::ImageGenerate(parsed) = parse_job_spec(input.clone()).unwrap() else {
             panic!("expected image");
         };
-        let control = parsed.control_image.expect("control image");
-        assert_eq!(control.image_artifact_id, "owned-map");
-        assert_eq!(control.r#type, 7);
-        assert_eq!(control.strength, None);
+        assert_eq!(parsed.complexity, "high");
+        assert_eq!(parsed.output_format, "webp");
+        assert_eq!(parsed.frame_count, None);
+        assert_eq!(parsed.inputs[1].role, MediaInputRole::Markup as i32);
+        assert_eq!(parsed.inputs[2].role, MediaInputRole::Control as i32);
+        let control_attrs = parsed.inputs[2].attributes.as_ref().unwrap();
+        assert_eq!(control_attrs.control_type, ImageControlType::Canny as i32);
+        assert_eq!(control_attrs.strength, Some(0.75));
 
-        for strength in [0.0, 1.0, 2.0] {
-            let mut explicit = input.clone();
-            explicit["controlImage"]["strength"] = json!(strength);
-            let JobSpec::ImageGenerate(parsed) = parse_job_spec(explicit).expect("explicit control strength") else {
-                panic!("expected image");
-            };
-            assert_eq!(parsed.control_image.unwrap().strength, Some(strength as f32));
-        }
+        // Control without controlType fails closed; control with unknown attribute fails closed.
+        let missing_ctrl_type = json!({
+            "type": "image-generate",
+            "prompt": "yellow cup",
+            "inputs": [{ "role": "control", "ref": { "artifactId": "owned-map" } }]
+        });
+        assert!(parse_job_spec(missing_ctrl_type).is_err());
 
-        for missing in ["imageArtifactId", "type"] {
-            let mut invalid = input.clone();
-            invalid["controlImage"].as_object_mut().unwrap().remove(missing);
-            assert!(parse_job_spec(invalid).is_err(), "missing {missing} was accepted");
-        }
+        let unknown_attr = json!({
+            "type": "image-generate",
+            "prompt": "yellow cup",
+            "inputs": [{
+                "role": "control",
+                "ref": { "artifactId": "owned-map" },
+                "attributes": { "controlType": "tile", "path": "C:/private.png" }
+            }]
+        });
+        assert!(parse_job_spec(unknown_attr).is_err());
+
+        let gif = json!({
+            "type": "image-generate",
+            "prompt": "animate",
+            "outputFormat": "gif",
+            "frameCount": 16,
+            "frameDurationMs": 36
+        });
+        let JobSpec::ImageGenerate(parsed_gif) = parse_job_spec(gif.clone()).unwrap() else {
+            panic!("expected animation");
+        };
+        assert_eq!(parsed_gif.frame_count, Some(16));
+        assert_eq!(parsed_gif.frame_duration_ms, Some(36));
+        let mut bad_gif = gif;
+        bad_gif["frameCount"] = json!(17);
+        assert!(parse_job_spec(bad_gif).is_err());
     }
 
     #[test]
     fn optional_scalar_presence_and_owner_clamps_are_preserved() {
         let image = parse_job_spec(json!({
             "type": "image-generate", "prompt": "portrait", "negativePrompt": "",
-            "n": 0, "size": "", "aspectRatio": "", "quality": "", "style": "", "seed": 0,
-            "referenceImages": [], "referenceImageArtifactId": "", "mask": "", "responseFormat": ""
+            "n": 0, "size": "", "aspectRatio": "", "quality": "", "style": "", "seed": 0
         }))
         .expect("explicit zero image options");
         let JobSpec::ImageGenerate(image) = image else {
@@ -2719,9 +3011,7 @@ mod tests {
         assert_eq!(image.seed, Some(0));
 
         let omitted = parse_job_spec(json!({
-            "type": "image-generate", "prompt": "portrait", "negativePrompt": "",
-            "size": "", "aspectRatio": "", "quality": "", "style": "",
-            "referenceImages": [], "referenceImageArtifactId": "", "mask": "", "responseFormat": ""
+            "type": "image-generate", "prompt": "portrait"
         }))
         .expect("omitted image options");
         let JobSpec::ImageGenerate(omitted) = omitted else {
@@ -2748,9 +3038,7 @@ mod tests {
     fn image_job_seed_preserves_random_sentinel_and_existing_fixed_inputs() {
         let image = |seed| {
             let mut value = json!({
-                "type": "image-generate", "prompt": "portrait", "negativePrompt": "",
-                "size": "512x512", "aspectRatio": "", "quality": "", "style": "",
-                "referenceImages": [], "referenceImageArtifactId": "", "mask": "", "responseFormat": ""
+                "type": "image-generate", "prompt": "portrait", "size": "512x512"
             });
             if let Some(seed) = seed {
                 value["seed"] = json!(seed);
@@ -2773,7 +3061,7 @@ mod tests {
         let video = |seed| {
             json!({
                 "type": "video-generate", "prompt": "draw a moon", "negativePrompt": "",
-                "mode": "t2v", "content": [],
+                "mode": "t2v", "inputs": [],
                 "options": { "resolution": "720p", "ratio": "16:9", "seed": seed }
             })
         };
@@ -2904,7 +3192,7 @@ mod tests {
                 "image": {"artifactId": "owned-image", "projection": projection}
             }))
             .expect("image-conditioned world-generate allows omitted prompt");
-            assert!(matches!(omitted_prompt, JobSpec::WorldGenerate(spec) if spec.prompt.is_empty() && spec.image.is_some()));
+            assert!(matches!(omitted_prompt, JobSpec::WorldGenerate(spec) if spec.text_prompt.is_empty() && !spec.inputs.is_empty()));
         }
         assert!(parse_job_spec(json!({"type": "world-generate", "displayName": "No Input"})).is_err());
         for image in [json!({"artifactId":"owned-image"}), json!({"artifactId":"owned-image","projection":"auto"}), json!({"artifactId":"owned-image","projection":"ordinary","uri":"https://example.invalid/input.png"}), json!({"mediaAssetId":"provider-id","projection":"ordinary"})] {
@@ -3184,7 +3472,8 @@ fn project_transcription(
         crate::generated::SpeechTranscriptStatus::NoSpeech => "no-speech",
         _ => return Err(untrusted()),
     };
-    if value.text.trim() != value.text
+    if value.text.len() > MAX_TRANSCRIPTION_TEXT_BYTES
+        || value.text.trim() != value.text
         || value.language.trim() != value.language
         || value.language.len() > 64
         || value.words.len() > 16384
@@ -3255,15 +3544,69 @@ mod transcription_tests {
     use super::*;
 
     #[test]
-    fn local_transcription_uses_the_fail_closed_wire_variant() {
-        let spec = json!({"type": "local-speech-transcribe", "mimeType": "audio/wav",
-            "language": "zh", "prompt": "", "responseFormat": "", "timestamps": true,
-            "audioSource": {"type": "bytes", "bytes": base64_bytes_output(&[1, 2, 3])}});
-        let JobSpec::LocalSpeechTranscribe(value) = parse_job_spec(spec).unwrap() else {
-            panic!("local transcription lost its execution requirement");
+    fn local_transcription_uses_canonical_speech_transcribe_and_rejects_retired_type() {
+        let retired_spec = json!({
+            "type": "local-speech-transcribe",
+            "mimeType": "audio/wav",
+            "language": "zh",
+            "prompt": "",
+            "responseFormat": "",
+            "timestamps": true,
+            "inputs": [{ "role": "source", "ref": { "artifactId": "audio-local-1" }, "mediaKind": "audio" }]
+        });
+        assert!(parse_job_spec(retired_spec).is_err());
+
+        let explicit_local = json!({
+            "type": "speech-transcribe",
+            "mimeType": "audio/wav",
+            "language": "zh",
+            "timestamps": true,
+            "localOnly": true,
+            "inputs": [{ "role": "source", "ref": { "artifactId": "audio-local-1" }, "mediaKind": "audio" }]
+        });
+        let JobSpec::SpeechTranscribe(explicit) = parse_job_spec(explicit_local).unwrap() else {
+            panic!("speech-transcribe with localOnly=true");
         };
-        assert_eq!(value.timestamps, Some(true));
-        assert_eq!(value.language, "zh");
+        assert!(explicit.local_only);
+        assert_eq!(explicit.timestamps, Some(true));
+        assert_eq!(explicit.language, "zh");
+        assert_eq!(explicit.inputs.len(), 1);
+
+        let default_cloud = json!({
+            "type": "speech-transcribe",
+            "mimeType": "audio/wav",
+            "inputs": [{ "role": "source", "ref": { "httpsUrl": "https://cdn.example.test/clip.wav" }, "mediaKind": "audio" }]
+        });
+        let JobSpec::SpeechTranscribe(default_spec) = parse_job_spec(default_cloud).unwrap() else {
+            panic!("speech-transcribe default");
+        };
+        assert!(!default_spec.local_only);
+        assert_eq!(default_spec.inputs.len(), 1);
+
+        // Retired audioSource and missing/empty inputs fail closed.
+        for invalid in [
+            json!({
+                "type": "speech-transcribe",
+                "mimeType": "audio/wav",
+                "audioSource": {"type": "bytes", "bytes": base64_bytes_output(&[1, 2, 3])}
+            }),
+            json!({
+                "type": "speech-transcribe",
+                "mimeType": "audio/wav",
+                "audioSource": {"type": "uri", "uri": "https://cdn.example.test/clip.wav"}
+            }),
+            json!({
+                "type": "speech-transcribe",
+                "mimeType": "audio/wav",
+                "inputs": []
+            }),
+            json!({
+                "type": "speech-transcribe",
+                "mimeType": "audio/wav"
+            }),
+        ] {
+            assert!(parse_job_spec(invalid).is_err());
+        }
     }
 
     #[test]
@@ -3271,24 +3614,13 @@ mod transcription_tests {
         // The supported upper bound decodes byte-for-byte; one more byte and
         // any other shape (array, object, non-canonical base64) is rejected.
         let audio: Vec<u8> = (0..MAX_ARTIFACT_BYTES).map(|index| (index % 251) as u8).collect();
-        let spec = json!({"type": "speech-transcribe", "mimeType": "audio/wav", "language": "", "prompt": "",
-            "audioSource": {"type": "bytes", "bytes": base64_bytes_output(&audio)}, "responseFormat": ""});
-        match parse_job_spec(spec).unwrap() {
-            JobSpec::SpeechTranscribe(value) => match value.audio_source.unwrap().source.unwrap() {
-                AudioSource::AudioBytes(bytes) => assert!(bytes == audio),
-                _ => panic!("inline audio lost its bytes source"),
-            },
-            _ => panic!("speech-transcribe spec changed type"),
-        }
+        let encoded = base64_bytes_output(&audio);
+        assert_eq!(base64_bytes_input(&encoded, MAX_ARTIFACT_BYTES).unwrap(), audio);
         let over = vec![1u8; MAX_ARTIFACT_BYTES + 1];
         assert!(base64_bytes_input(&base64_bytes_output(&over), MAX_ARTIFACT_BYTES).is_err());
         for invalid in [json!(""), json!("AQID="), json!("AQ!D"), json!([1, 2, 3]), json!({"0": 1})] {
             assert!(base64_bytes_input(&invalid, MAX_ARTIFACT_BYTES).is_err(), "{invalid}");
         }
-        let reference = json!({"type": "voice-create", "creationSource": "reference-audio",
-            "referenceAudio": {"type": "bytes", "bytes": base64_bytes_output(&vec![1u8; MAX_REFERENCE_AUDIO_BYTES + 1])},
-            "referenceAudioMime": "audio/wav", "languageHints": [], "preferredName": "", "text": ""});
-        assert!(parse_job_spec(reference).is_err());
     }
 
     #[test]
@@ -3306,14 +3638,45 @@ mod transcription_tests {
     }
     #[test]
     fn separation_input_and_pair_keep_only_their_admitted_shape() {
-        let input = json!({"type": "audio-separate", "mimeType": "audio/wav", "audioSource": {"type": "bytes", "bytes": "AQID"}});
-        assert!(matches!(parse_job_spec(input.clone()).unwrap(), JobSpec::AudioSeparate(_)));
+        let input = json!({
+            "type": "audio-separate",
+            "mimeType": "audio/wav",
+            "inputs": [{"role": "source", "ref": {"artifactId": "source-audio-1"}, "mediaKind": "audio"}]
+        });
+        let JobSpec::AudioSeparate(parsed) = parse_job_spec(input.clone()).unwrap() else {
+            panic!("expected audio separate spec");
+        };
+        assert_eq!(parsed.inputs.len(), 1);
+        assert_eq!(parsed.inputs[0].role, MediaInputRole::Source as i32);
         assert!(matches!(
-            parse_job_spec(json!({"type": "audio-separate", "mimeType": "", "sourceAudio": {"artifactId": "owned-audio"}})).unwrap(),
-            JobSpec::AudioSeparate(spec) if spec.mime_type.is_empty() && spec.source_audio.is_some()
+            parse_job_spec(json!({
+                "type": "audio-separate",
+                "mimeType": "",
+                "inputs": [{"role": "source", "ref": {"artifactId": "owned-audio"}, "mediaKind": "audio"}]
+            })).unwrap(),
+            JobSpec::AudioSeparate(spec) if spec.mime_type.is_empty() && !spec.inputs.is_empty()
         ));
-        assert!(parse_job_spec(json!({"type": "audio-separate", "mimeType": " audio/wav ", "sourceAudio": {"artifactId": "owned-audio"}})).is_err());
+        assert!(parse_job_spec(json!({
+            "type": "audio-separate",
+            "mimeType": " audio/wav ",
+            "inputs": [{"role": "source", "ref": {"artifactId": "owned-audio"}, "mediaKind": "audio"}]
+        })).is_err());
+        // Retired sourceAudio shim and inline audioSource are rejected.
+        assert!(parse_job_spec(json!({"type": "audio-separate", "mimeType": "audio/wav", "sourceAudio": {"artifactId": "source-audio-1"}})).is_err());
+        let inline_bytes = json!({"type": "audio-separate", "mimeType": "audio/wav", "audioSource": {"type": "bytes", "bytes": "AQID"}});
+        assert!(parse_job_spec(inline_bytes).is_err());
         assert!(parse_job_spec(json!({"type": "audio-separate", "mimeType": "", "audioSource": {"type": "bytes", "bytes": "AQID"}})).is_err());
+        // audio-separate rejects audioRange exceeding 57_600_000 frames.
+        assert!(parse_job_spec(json!({
+            "type": "audio-separate",
+            "mimeType": "audio/wav",
+            "inputs": [{
+                "role": "source",
+                "ref": {"artifactId": "owned-audio"},
+                "mediaKind": "audio",
+                "attributes": {"audioRange": {"startFrame": "57600001", "endFrame": "57616001"}}
+            }]
+        })).is_err());
         let mut invalid_input = input;
         invalid_input["provider"] = json!("private-provider");
         assert!(parse_job_spec(invalid_input).is_err());
@@ -3329,13 +3692,64 @@ mod transcription_tests {
 
     #[test]
     fn speaker_representation_preserves_space_and_rejects_nonterminal_or_invalid_output() {
-        let input = json!({"type":"audio-speaker-embed", "mimeType":"audio/wav", "audioSource":{"type":"bytes", "bytes":"AQID"}});
-        assert!(matches!(parse_job_spec(input.clone()).unwrap(), JobSpec::AudioSpeakerEmbed(_)));
+        let input = json!({
+            "type": "audio-speaker-embed",
+            "mimeType": "audio/wav",
+            "inputs": [{"role": "source", "ref": {"artifactId": "speaker-audio-1"}, "mediaKind": "audio"}]
+        });
+        let JobSpec::AudioSpeakerEmbed(parsed) = parse_job_spec(input.clone()).unwrap() else {
+            panic!("expected audio speaker embed spec");
+        };
+        assert_eq!(parsed.inputs.len(), 1);
         assert!(matches!(
-            parse_job_spec(json!({"type": "audio-speaker-embed", "mimeType": "", "sourceAudio": {"artifactId": "owned-audio"}})).unwrap(),
-            JobSpec::AudioSpeakerEmbed(spec) if spec.mime_type.is_empty() && spec.source_audio.is_some()
+            parse_job_spec(json!({
+                "type": "audio-speaker-embed",
+                "mimeType": "",
+                "inputs": [{"role": "source", "ref": {"artifactId": "owned-audio"}, "mediaKind": "audio"}]
+            })).unwrap(),
+            JobSpec::AudioSpeakerEmbed(spec) if spec.mime_type.is_empty() && !spec.inputs.is_empty()
         ));
-        assert!(parse_job_spec(json!({"type": "audio-speaker-embed", "mimeType": " audio/wav ", "sourceAudio": {"artifactId": "owned-audio"}})).is_err());
+        // P1-W02: speaker-embed admits ranges beyond 57_600_000 up to MAX_SAFE_INTEGER (numeric or canonical decimal string).
+        let long_range = json!({
+            "type": "audio-speaker-embed",
+            "mimeType": "audio/wav",
+            "inputs": [{
+                "role": "source",
+                "ref": {"artifactId": "speaker-audio-long"},
+                "mediaKind": "audio",
+                "attributes": {"audioRange": {"startFrame": "57600001", "endFrame": "9007199254740991"}}
+            }]
+        });
+        let JobSpec::AudioSpeakerEmbed(long_parsed) = parse_job_spec(long_range).unwrap() else {
+            panic!("expected long-range speaker embed spec");
+        };
+        assert_eq!(
+            long_parsed.inputs[0]
+                .attributes
+                .as_ref()
+                .and_then(|a| a.audio_range),
+            Some(AudioFrameRange {
+                start_frame: 57_600_001,
+                end_frame: 9_007_199_254_740_991,
+            })
+        );
+        assert!(parse_job_spec(json!({
+            "type": "audio-speaker-embed",
+            "mimeType": "audio/wav",
+            "inputs": [{
+                "role": "source",
+                "ref": {"artifactId": "speaker-audio-overflow"},
+                "mediaKind": "audio",
+                "attributes": {"audioRange": {"startFrame": 1, "endFrame": 9_007_199_254_740_992_u64}}
+            }]
+        })).is_err());
+        // Retired sourceAudio shim is rejected.
+        assert!(parse_job_spec(json!({"type":"audio-speaker-embed", "mimeType":"audio/wav", "sourceAudio":{"artifactId":"speaker-audio-1"}})).is_err());
+        assert!(parse_job_spec(json!({
+            "type": "audio-speaker-embed",
+            "mimeType": " audio/wav ",
+            "inputs": [{"role": "source", "ref": {"artifactId": "owned-audio"}, "mediaKind": "audio"}]
+        })).is_err());
         assert!(parse_job_spec(json!({"type": "audio-speaker-embed", "mimeType": "", "audioSource": {"type": "bytes", "bytes": "AQID"}})).is_err());
         let mut forbidden = input; forbidden["model"] = json!("private");
         assert!(parse_job_spec(forbidden).is_err());
@@ -3368,6 +3782,23 @@ mod transcription_tests {
         };
         let result = project_transcription(&value).expect("typed transcript");
         assert_eq!(result["words"][0]["startSeconds"], 0.2);
+
+        // LocalAppScenarioJob projects canonical transcription.text without legacy transcriptionText.
+        let completed_job = LocalAppScenarioJob {
+            job_id: "job-transcribe-1".into(),
+            scenario_type: ScenarioType::SpeechTranscribe as i32,
+            status: ScenarioJobStatus::Completed as i32,
+            reason_code: crate::generated::ReasonCode::ActionExecuted as i32,
+            transcription: Some(value.clone()),
+            ..Default::default()
+        };
+        let projected_job = project_job(completed_job.clone()).expect("completed transcription job");
+        assert_eq!(projected_job["transcription"]["text"], "hello");
+        assert!(projected_job.get("transcriptionText").is_none());
+        let mut non_completed_job = completed_job;
+        non_completed_job.status = ScenarioJobStatus::Running as i32;
+        assert!(project_job(non_completed_job).is_err());
+
         value.words[0].end_seconds = 0.1;
         assert!(project_transcription(&value).is_err());
         value = crate::generated::SpeechTranscript {
@@ -3390,5 +3821,321 @@ mod transcription_tests {
         value.diarization.as_mut().unwrap().intervals[1].end_seconds=8.0;
         value.diarization.as_mut().unwrap().status=0;
         assert!(project_transcription(&value).is_err());
+    }
+
+    #[test]
+    fn get_job_response_projects_oneof_result_variants_with_independent_observation_issue() {
+        use crate::generated::{
+            DocumentLayoutRegion, DocumentLayoutResult, DocumentOcrResult, DocumentOcrWord,
+            ScenarioJobObservationIssue, VisionLocatePoint, VisionLocation,
+        };
+        let ts = prost_types::Timestamp {
+            seconds: 1_800_000_100,
+            nanos: 0,
+        };
+        let issue = ScenarioJobObservationIssue {
+            reason_code: crate::generated::ReasonCode::AiProviderUnavailable as i32,
+            observed_at: Some(ts),
+        };
+        let base_job = |scenario_type: ScenarioType| LocalAppScenarioJob {
+            job_id: "job-oneof-1".into(),
+            scenario_type: scenario_type as i32,
+            status: ScenarioJobStatus::Completed as i32,
+            reason_code: crate::generated::ReasonCode::ActionExecuted as i32,
+            trace_id: "trace-oneof-1".into(),
+            created_at: Some(ts),
+            updated_at: Some(ts),
+            ..Default::default()
+        };
+
+        // 1. voice_create + independent observation_issue
+        let voice_response = GetLocalAppScenarioJobResponse {
+            job: Some(base_job(ScenarioType::VoiceCreate)),
+            observation_issue: Some(issue.clone()),
+            result: Some(GetJobResult::VoiceCreate(LocalAppVoiceCreateJobResult {
+                asset: Some(LocalAppVoiceAsset {
+                    voice_asset_id: "voice-asset-1".into(),
+                    status: VoiceAssetStatus::Active as i32,
+                    creation_source: VoiceCreationSource::ReferenceAudio as i32,
+                    created_at: Some(ts),
+                    updated_at: Some(ts),
+                    expires_at: None,
+                }),
+                voice_reference: Some(VoiceReference {
+                    kind: VoiceReferenceKind::VoiceAsset as i32,
+                    reference: Some(VoiceReferenceValue::VoiceAssetId("voice-asset-1".into())),
+                }),
+            })),
+        };
+        let projected = project_get_job_response(voice_response).expect("voice_create response");
+        assert_eq!(
+            projected["voiceCreate"]["asset"]["voiceAssetId"],
+            "voice-asset-1"
+        );
+        assert_eq!(
+            projected["voiceCreate"]["voiceReference"]["voiceAssetId"],
+            "voice-asset-1"
+        );
+        assert!(projected.get("asset").is_none());
+        assert!(projected.get("voiceReference").is_none());
+        assert_eq!(
+            projected["observationIssue"]["reasonCode"],
+            "ai-provider-unavailable"
+        );
+
+        // 2. vision_locate + independent observation_issue
+        let locate_response = GetLocalAppScenarioJobResponse {
+            job: Some(base_job(ScenarioType::VisionLocate)),
+            observation_issue: Some(issue.clone()),
+            result: Some(GetJobResult::VisionLocate(VisionLocateResult {
+                image_artifact_id: "img-1".into(),
+                width: 800,
+                height: 600,
+                locations: vec![VisionLocation {
+                    label: Some("cat".into()),
+                    geometry: Some(crate::generated::vision_location::Geometry::Point(
+                        VisionLocatePoint { x: 0.5, y: 0.25 },
+                    )),
+                }],
+            })),
+        };
+        let projected = project_get_job_response(locate_response).expect("vision_locate response");
+        assert_eq!(projected["visionLocate"]["imageArtifactId"], "img-1");
+        assert_eq!(projected["visionLocate"]["locations"][0]["label"], "cat");
+        assert_eq!(
+            projected["observationIssue"]["reasonCode"],
+            "ai-provider-unavailable"
+        );
+
+        // 3. document_layout + independent observation_issue
+        let layout_response = GetLocalAppScenarioJobResponse {
+            job: Some(base_job(ScenarioType::DocumentLayout)),
+            observation_issue: Some(issue.clone()),
+            result: Some(GetJobResult::DocumentLayout(DocumentLayoutResult {
+                image_artifact_id: "page-1".into(),
+                width: 1200,
+                height: 1600,
+                regions: vec![DocumentLayoutRegion {
+                    role: DocumentRegionRole::Title as i32,
+                    r#box: Some(VisionLocateBox {
+                        x1: 0.1,
+                        y1: 0.1,
+                        x2: 0.8,
+                        y2: 0.2,
+                    }),
+                    confidence: Some(0.95),
+                }],
+            })),
+        };
+        let projected =
+            project_get_job_response(layout_response).expect("document_layout response");
+        assert_eq!(projected["documentLayout"]["imageArtifactId"], "page-1");
+        assert_eq!(
+            projected["observationIssue"]["reasonCode"],
+            "ai-provider-unavailable"
+        );
+
+        // 4. document_ocr + independent observation_issue
+        let ocr_response = GetLocalAppScenarioJobResponse {
+            job: Some(base_job(ScenarioType::DocumentOcr)),
+            observation_issue: Some(issue),
+            result: Some(GetJobResult::DocumentOcr(DocumentOcrResult {
+                image_artifact_id: "page-2".into(),
+                width: 1200,
+                height: 1600,
+                words: vec![DocumentOcrWord {
+                    text: "Nimi".into(),
+                    r#box: Some(VisionLocateBox {
+                        x1: 0.1,
+                        y1: 0.1,
+                        x2: 0.3,
+                        y2: 0.2,
+                    }),
+                    quad: None,
+                    block_index: 0,
+                    line_index: 0,
+                    confidence: Some(0.99),
+                }],
+            })),
+        };
+        let projected = project_get_job_response(ocr_response).expect("document_ocr response");
+        assert_eq!(projected["documentOcr"]["words"][0]["text"], "Nimi");
+        assert_eq!(
+            projected["observationIssue"]["reasonCode"],
+            "ai-provider-unavailable"
+        );
+
+        // Fail-closed: completed voice_create missing oneof result is rejected.
+        let missing_voice = GetLocalAppScenarioJobResponse {
+            job: Some(base_job(ScenarioType::VoiceCreate)),
+            observation_issue: None,
+            result: None,
+        };
+        assert!(project_get_job_response(missing_voice).is_err());
+
+        // Fail-closed: mismatched result variant vs job scenario_type is rejected.
+        let mismatched = GetLocalAppScenarioJobResponse {
+            job: Some(base_job(ScenarioType::ImageGenerate)),
+            observation_issue: None,
+            result: Some(GetJobResult::VisionLocate(VisionLocateResult {
+                image_artifact_id: "img-1".into(),
+                width: 100,
+                height: 100,
+                locations: vec![],
+            })),
+        };
+        assert!(project_get_job_response(mismatched).is_err());
+    }
+
+    #[test]
+    fn scenario_job_and_text_turn_failed_project_execution_diagnostic_safely() {
+        use crate::generated::{
+            ExecutionDiagnostic as ProtoExecutionDiagnostic, RejectionLayer,
+            StreamLocalAppTextTurnEvent,
+        };
+        let job = LocalAppScenarioJob {
+            job_id: "job-diag-1".into(),
+            scenario_type: ScenarioType::ImageGenerate as i32,
+            status: ScenarioJobStatus::Failed as i32,
+            reason_code: crate::generated::ReasonCode::AiProviderRateLimited as i32,
+            diagnostic: Some(ProtoExecutionDiagnostic {
+                layer: RejectionLayer::UpstreamOrEngine as i32,
+                dialect: "openai.images".into(),
+                field: "inputs[2]".into(),
+                upstream_status: Some(429),
+                upstream_code: "rate_limit_exceeded".into(),
+                upstream_message: "requests per minute exceeded".into(),
+                retryable: true,
+            }),
+            ..Default::default()
+        };
+        let projected_job = project_job(job.clone()).expect("failed job with diagnostic");
+        assert_eq!(
+            projected_job["diagnostic"],
+            json!({
+                "layer": "upstream_or_engine",
+                "dialect": "openai.images",
+                "field": "inputs[2]",
+                "upstreamStatus": 429,
+                "upstreamCode": "rate_limit_exceeded",
+                "upstreamMessage": "requests per minute exceeded",
+                "retryable": true,
+            })
+        );
+        assert!(projected_job.get("inputCleanup").is_none());
+
+        let mut bad_job = job;
+        bad_job.diagnostic.as_mut().unwrap().layer = RejectionLayer::Unspecified as i32;
+        assert!(project_job(bad_job).is_err());
+
+        let failed_turn = project_text_turn_event(
+            StreamLocalAppTextTurnEvent {
+                sequence: 1,
+                trace_id: "trace-turn-diag".into(),
+                payload: Some(TextTurnPayload::Failed(LocalAppTextTurnFailed {
+                    reason_code: crate::generated::ReasonCode::AiProviderInternal as i32,
+                    action_hint: "retry later".into(),
+                    interruption: None,
+                    diagnostic: Some(ProtoExecutionDiagnostic {
+                        layer: RejectionLayer::WireDecode as i32,
+                        dialect: "openai.responses".into(),
+                        field: "output[0]".into(),
+                        upstream_status: None,
+                        upstream_code: "".into(),
+                        upstream_message: "unexpected event payload".into(),
+                        retryable: false,
+                    }),
+                })),
+            },
+            1,
+            &mut 0,
+        )
+        .expect("failed text turn with diagnostic");
+        assert_eq!(
+            failed_turn["diagnostic"],
+            json!({
+                "layer": "wire_decode",
+                "dialect": "openai.responses",
+                "field": "output[0]",
+                "upstreamCode": "",
+                "upstreamMessage": "unexpected event payload",
+                "retryable": false,
+            })
+        );
+        assert!(failed_turn["diagnostic"].get("upstreamStatus").is_none());
+    }
+
+    #[test]
+    fn voice_create_accepts_unified_artifact_id_media_inputs() {
+        let spec = parse_voice_create_spec(
+            json!({
+                "type": "voice-create",
+                "creationSource": "reference-audio",
+                "inputs": [{
+                    "role": "reference",
+                    "mediaKind": "audio",
+                    "ref": { "artifactId": "art-voice-ref-1" }
+                }],
+                "languageHints": ["en"],
+                "preferredName": "StudioVoice",
+                "text": "Reference transcript"
+            })
+            .as_object()
+            .expect("object"),
+        )
+        .expect("voice-create with artifact inputs");
+        assert_eq!(spec.inputs.len(), 1);
+        assert_eq!(spec.inputs[0].role, MediaInputRole::Reference as i32);
+        assert_eq!(spec.inputs[0].media_kind, MediaKind::Audio as i32);
+        match spec.source {
+            Some(VoiceCreateSource::ReferenceAudio(ref reference)) => {
+                assert_eq!(reference.language_hints, vec!["en"]);
+                assert_eq!(reference.preferred_name, "StudioVoice");
+                assert_eq!(reference.text, "Reference transcript");
+            }
+            _ => panic!("expected reference audio source"),
+        }
+
+        // Retired referenceAudio / referenceAudioMime and missing/empty inputs fail closed.
+        for invalid in [
+            json!({
+                "type": "voice-create",
+                "creationSource": "reference-audio",
+                "referenceAudio": { "type": "uri", "uri": "https://cdn.example.test/ref.wav" },
+                "languageHints": ["en"],
+                "preferredName": "StudioVoice",
+                "text": "Reference transcript"
+            }),
+            json!({
+                "type": "voice-create",
+                "creationSource": "reference-audio",
+                "inputs": [{
+                    "role": "reference",
+                    "mediaKind": "audio",
+                    "ref": { "artifactId": "art-voice-ref-1" }
+                }],
+                "referenceAudioMime": "audio/wav",
+                "languageHints": ["en"],
+                "preferredName": "StudioVoice",
+                "text": "Reference transcript"
+            }),
+            json!({
+                "type": "voice-create",
+                "creationSource": "reference-audio",
+                "inputs": [],
+                "languageHints": ["en"],
+                "preferredName": "StudioVoice",
+                "text": "Reference transcript"
+            }),
+            json!({
+                "type": "voice-create",
+                "creationSource": "reference-audio",
+                "languageHints": ["en"],
+                "preferredName": "StudioVoice",
+                "text": "Reference transcript"
+            }),
+        ] {
+            assert!(parse_job_spec(invalid).is_err());
+        }
     }
 }

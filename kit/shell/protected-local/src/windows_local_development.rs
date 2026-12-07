@@ -714,8 +714,7 @@ fn project_projection(
 fn shell_kind(value: i32) -> Result<LocalDevelopmentShellKind, NimiHostError> {
     match value {
         1 => Ok(LocalDevelopmentShellKind::Electron),
-        2 => Ok(LocalDevelopmentShellKind::Tauri),
-        3 => Ok(LocalDevelopmentShellKind::Web),
+        2 => Ok(LocalDevelopmentShellKind::Web),
         _ => Err(untrusted()),
     }
 }
@@ -1061,16 +1060,6 @@ mod tests {
             format!("--user-data-dir={}", profile.user_data().display())
         );
         assert_eq!(&arguments[1..], caller.as_slice());
-        assert_eq!(
-            development_host_arguments(
-                LocalDevelopmentShellKind::Tauri,
-                &profile,
-                &caller,
-                "http://127.0.0.1:5173",
-            )
-            .expect("tauri arguments"),
-            caller
-        );
         for forged in ["--user-data-dir=C:\\elsewhere", "--user-data-dir"] {
             let mut forged_arguments = caller.clone();
             forged_arguments.insert(0, forged.to_string());
@@ -1114,9 +1103,10 @@ mod tests {
 
     #[test]
     fn web_shell_kind_and_peer_validators_accept_loopback_origins_and_large_sdp() {
-        assert_eq!(shell_kind(3), Ok(LocalDevelopmentShellKind::Web));
+        assert_eq!(shell_kind(2), Ok(LocalDevelopmentShellKind::Web));
         assert_eq!(LocalDevelopmentShellKind::Web.as_str(), "web");
-        assert_eq!(LocalDevelopmentShellKind::Web.proto_value(), 3);
+        assert_eq!(LocalDevelopmentShellKind::Web.proto_value(), 2);
+        assert!(shell_kind(3).is_err());
 
         for ok_origin in [
             "http://127.0.0.1:4401",

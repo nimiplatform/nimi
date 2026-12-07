@@ -46,10 +46,11 @@ pub async fn desktop_account_product_client_stream(
                 error.reason_metadata(),
             )
             .await;
-            NativeBytesOutcome::error_with_metadata(
+            NativeBytesOutcome::error_with_details(
                 error.reason_code(),
                 error.retryable(),
                 error.reason_metadata(),
+                error.diagnostic(),
             )
         }
     }
@@ -93,10 +94,11 @@ pub async fn desktop_bundled_app_client_stream(
                 error.reason_metadata(),
             )
             .await;
-            NativeBytesOutcome::error_with_metadata(
+            NativeBytesOutcome::error_with_details(
                 error.reason_code(),
                 error.retryable(),
                 error.reason_metadata(),
+                error.diagnostic(),
             )
         }
     }
