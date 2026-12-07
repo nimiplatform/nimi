@@ -7,6 +7,7 @@
 
 #include "macos_profile.h"
 
+#include <Availability.h>
 #include <bsm/libbsm.h>
 #include <dirent.h>
 #include <errno.h>
@@ -1336,7 +1337,13 @@ static int nimi_macos_spawn_authorized(const char *executable, char *const argv[
     if ((result = posix_spawnattr_setflags(&attributes, flags)) == 0) {
         result = posix_spawnattr_setpgroup(&attributes, 0);
     }
-    if (result == 0) result = posix_spawn_file_actions_addchdir_np(&actions, working_directory);
+    if (result == 0) {
+#if defined(__MAC_26_0) && __MAC_OS_X_VERSION_MIN_REQUIRED >= __MAC_26_0
+        result = posix_spawn_file_actions_addchdir(&actions, working_directory);
+#else
+        result = posix_spawn_file_actions_addchdir_np(&actions, working_directory);
+#endif
+    }
     pid_t pid = 0;
     if (result == 0) result = posix_spawn(&pid, executable, &actions, &attributes, argv, envp);
     posix_spawn_file_actions_destroy(&actions);
