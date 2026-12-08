@@ -64,7 +64,7 @@ test('Lab Web shell omits redundant top header, avoids inert, links /apps/lab?fr
   const webAppSrc = readFileSync(path.join(root, 'src/web/app.tsx'), 'utf8');
   assert.doesNotMatch(webAppSrc, /lab-web-connection-bar/);
   assert.doesNotMatch(webAppSrc, /\binert=/);
-  assert.match(webAppSrc, /retainWebView/);
+  assert.match(webAppSrc, /nimi-shell/);
   assert.match(webAppSrc, /introductionUrl:\s*'\/apps\/lab\?from=lab'/);
 
   const webMainSrc = readFileSync(path.join(root, 'src/web/main.tsx'), 'utf8');
@@ -88,6 +88,8 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
     window: dom.window,
     document: dom.window.document,
     navigator: dom.window.navigator,
+    customElements: dom.window.customElements,
+    CSSStyleSheet: dom.window.CSSStyleSheet,
     HTMLElement: dom.window.HTMLElement,
     HTMLInputElement: dom.window.HTMLInputElement,
     HTMLTextAreaElement: dom.window.HTMLTextAreaElement,
@@ -182,7 +184,7 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
       capabilities: [],
       localization: { locale: 'en-US', language: 'en', direction: 'ltr' },
       targets: { renderer: rootEl, overlay: overlayEl },
-      theme: createNimiRendererThemeController({ scheme: 'light', accentPack: 'nimi-accent', density: 'regular' }),
+      theme: createNimiRendererThemeController({ scheme: 'light', density: 'regular' }),
       operations: { invoke: async () => ({ ok: false, error: { disposition: 'unsupported' } }) },
       overlays: { target: overlayEl, acquire: async () => ({ ok: false, error: { disposition: 'unsupported' } }) },
       surfaceLifecycle: { reportReadyCandidate: () => undefined },
@@ -224,12 +226,14 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
               React.createElement(mod.LabWebApp, { connection, rendererHost, configurationErrors: [] })))),
       );
     });
-    // Signed out: zero .lab-web-connection-bar, zero <header>, introduction link present.
+    // Signed out: zero .lab-web-connection-bar, zero <header>, <nimi-shell> Shadow DOM gate card links /apps/lab?from=lab.
     assert.equal(dom.window.document.querySelector('.lab-web-connection-bar'), null);
     assert.equal(dom.window.document.querySelector('header'), null, 'no redundant header when signed out');
-    assert.ok([...dom.window.document.querySelectorAll('a')].some(a => a.href === 'https://nimi.ai/apps/lab?from=lab'));
+    const shellEl = dom.window.document.querySelector('nimi-shell');
+    assert.ok(shellEl?.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), '<nimi-shell> renders signed-out gate card');
+    assert.ok([...(shellEl.shadowRoot?.querySelectorAll('a') ?? [])].some(a => a.href === 'https://nimi.ai/apps/lab?from=lab'));
 
-    // Connected under StrictMode: exactly 1 live (non-disposed) instance, default NimiConnectionDock, no inert.
+    // Connected under StrictMode: exactly 1 live (non-disposed) instance, <nimi-shell> floating dock, no inert.
     const scope1 = { viewKey: 'conn-1', client: {}, signal: new AbortController().signal };
     await transition({
       ...snapshot,
@@ -239,7 +243,7 @@ test('LabWebApp renders clean signed-out gate and LabWebFrame disposes instances
     });
     assert.equal(createdInstances - disposedInstances, 1, 'StrictMode double-invoke leaks zero canonical instances');
     assert.equal(dom.window.document.querySelector('[inert]'), null, 'workbench must not set inert');
-    assert.ok(dom.window.document.querySelector('[data-connection-status="connected"]'), 'default NimiConnectionDock renders');
+    assert.ok(shellEl.shadowRoot?.querySelector('[data-shell-part="floating-dock"]'), '<nimi-shell> floating dock renders');
     assert.equal(dom.window.document.querySelector('[data-testid="lab-stub-surface"]')?.getAttribute('data-connected'), 'true');
 
     // Transient disconnect: keeps same instance alive (no dispose, no inert), updates connected=false.

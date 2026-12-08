@@ -1,6 +1,6 @@
 import type { StudioManagedArtifact } from '../../ai-studio-core/runtime-types.js';
 import { runNimiRuntimeScenarioJob, observeNimiRuntimeScenarioJob, type NimiRuntimeScenarioJobResult } from '@nimiplatform/sdk/runtime';
-import { ExecutionMode, ScenarioType, VisionLocateGeometry, type VisionLocateResult } from '@nimiplatform/sdk/runtime/generated';
+import { ExecutionMode, RoutePolicyConstraint, ScenarioType, VisionLocateGeometry, type VisionLocateResult } from '@nimiplatform/sdk/runtime/generated';
 import type { NimiLocalAppVisionLocateResult } from '@nimiplatform/sdk/app';
 import { createStudioScenarioJobClient, recoverStudioJobAction, adoptStudioJobArtifact, managedStudioAssetPath, type StudioCapabilityRuntimeContext } from '../../ai-studio-core/runtime.js';
 
@@ -56,7 +56,7 @@ export async function runVisionLocate(context: StudioCapabilityRuntimeContext) {
     result = await runNimiRuntimeScenarioJob({
       ai: createStudioScenarioJobClient(context, { sourceImage }),
       request: {
-        head: { appId: context.host.appId, subjectUserId: '', timeoutMs: 0 }, scenarioType: ScenarioType.VISION_LOCATE, executionMode: ExecutionMode.ASYNC_JOB,
+        head: { appId: context.host.appId, subjectUserId: '', timeoutMs: 0, routePolicy: RoutePolicyConstraint.UNSPECIFIED }, scenarioType: ScenarioType.VISION_LOCATE, executionMode: ExecutionMode.ASYNC_JOB,
         spec: { spec: { oneofKind: 'visionLocate', visionLocate: { imageArtifactId: upload.artifactId, query: context.prompt, geometry: context.input.parameters?.geometry === 'point' ? VisionLocateGeometry.POINT : VisionLocateGeometry.BOX } } },
         requestId: '', idempotencyKey: '', labels: {}, extensions: [],
       },

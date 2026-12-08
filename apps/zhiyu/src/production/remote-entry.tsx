@@ -2,8 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { NimiThemeProvider, TooltipProvider } from '@nimiplatform/kit/ui';
 import { NimiMotionProvider } from '@nimiplatform/kit/ui/motion';
-import type { NimiAppSession } from '@nimiplatform/kit/core/app-session';
-import { NimiAppSessionProvider } from '@nimiplatform/kit/auth/app';
+import type { NimiAppSession } from '@nimiplatform/app-shell';
 import { createNimiRendererHostBinding, createNimiRendererThemeController, NimiRendererHostProvider, type NimiRendererHostMethodMap } from '@nimiplatform/kit/shell/renderer/host';
 import { setZhiyuRemoteRuntime } from '../shell/auth/runtime-platform.js';
 import { ZhiyuRemoteShell } from './remote-shell.js';
@@ -29,7 +28,6 @@ export function mountZhiyuRemote(session: NimiAppSession, title: string, web = f
 
   const themeController = createNimiRendererThemeController({
     scheme: resolveSystemScheme(),
-    accentPack: 'nimi-accent',
     density: 'regular',
   });
   const rendererHost = createNimiRendererHostBinding<NimiRendererHostMethodMap>({
@@ -48,12 +46,16 @@ export function mountZhiyuRemote(session: NimiAppSession, title: string, web = f
     const scheme = useSystemScheme(themeController);
     return (
       <NimiRendererHostProvider binding={rendererHost}>
-        <NimiThemeProvider accentPack="nimi-accent" scheme={scheme}>
+        <NimiThemeProvider scheme={scheme}>
           <NimiMotionProvider>
             <TooltipProvider>
-              <NimiAppSessionProvider session={session}>
-                <ZhiyuRemoteShell host={rendererHost.facade} title={title} web={web} />
-              </NimiAppSessionProvider>
+              <ZhiyuRemoteShell
+                session={session}
+                host={rendererHost.facade}
+                title={title}
+                web={web}
+                surfaceTone={scheme}
+              />
             </TooltipProvider>
           </NimiMotionProvider>
         </NimiThemeProvider>

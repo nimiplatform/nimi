@@ -1,6 +1,6 @@
 import { ReasonCode } from '@nimiplatform/sdk/types';
 import type { NimiAppAuthProjection, NimiAppLocalSessionProjection } from '@nimiplatform/sdk/app';
-import type { NimiAppIdentity } from '@nimiplatform/kit/core/app-session';
+import type { NimiAppIdentity } from '@nimiplatform/app-shell';
 import { getLabLocalAppClient, getLabRemoteRuntime, isLabRemoteRuntime } from '../local-app-runtime-platform.js';
 import { t } from '../i18n/index.js';
 

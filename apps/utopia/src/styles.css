@@ -1,6 +1,5 @@
 @import "@nimiplatform/kit/ui/styles.css";
 @import "@nimiplatform/kit/ui/themes/light.css";
-@import "@nimiplatform/kit/ui/themes/nimi-accent.css";
 @import "tailwindcss";
 
 @source "../node_modules/@nimiplatform/kit/dist/**/*.{js,mjs}";
@@ -32,6 +31,7 @@ body,
   overflow: hidden;
   background: var(--utopia-chrome-bg);
   color: var(--utopia-ink-strong);
+  font-family: var(--nimi-font-sans);
   font-optical-sizing: auto;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }

@@ -1,5 +1,5 @@
 import type { CapacitorConfig } from '@capacitor/cli';
-import type { NimiRemoteAppConfig } from '@nimiplatform/kit/core/app-session';
+import type { NimiRemoteAppConfig } from '@nimiplatform/app-shell';
 import { resolveDevelopmentRealm } from '@nimiplatform/app-tools/development';
 
 // @nimi-authority: rule.nimi.platform.remote-clients.development-source

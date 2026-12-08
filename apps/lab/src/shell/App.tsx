@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { NimiAppWebView } from '@nimiplatform/kit/core/app-session';
+import type { NimiAppWebView } from '@nimiplatform/app-shell';
 import { NimiRendererHostProvider, type NimiRendererHostBindingV1, type NimiRendererHostMethodMap } from '@nimiplatform/kit/shell/renderer/host';
 import { NimiMotionProvider, NimiToaster, TooltipProvider } from '@nimiplatform/kit/ui';
 import { NimiAppChrome } from '@nimiplatform/kit/ui/app-chrome';

@@ -1,17 +1,29 @@
+schema_version: 2
 app_id: nimi.utopia
-version: 0.1.0
-display_name: NimiUtopia
-metadata:
-  icon: assets/app-icon.png
 profile: standalone
 manifest_role: submitted-input
-capability_contract_refs:
-  - text.generate
+carriers:
+  - native
+locales:
+  en:
+    display_name: NimiUtopia
+    summary: A living scroll where your autonomous Nimi companions spend their days.
+surface_tone: light
+ai_slots:
+  - slot_id: main
+    capability_contract: text.generate
+    label: Environment Tuner
+    description: Natural-language weather and scenery tuning for the active habitat.
+    required: false
+storage_policy:
+  kind: nimi-mediated-default
 app_access:
   - agent.utopia.read
   - agent.utopia.manage
   - agent.local
   - runtime.consume
+metadata:
+  icon: assets/app-icon.png
 local_development:
   electron:
     renderer_origin: http://127.0.0.1:1455

@@ -312,15 +312,15 @@ void app.whenReady().then(async () => {
     }
     await callEngine('setWorkspace', [id, dir]);
   });
-  ipcMain.handle('harness:create', async (event, configRef: unknown, workspaceDir?: unknown) => {
+  ipcMain.handle('harness:create', async (event, slotId: unknown, workspaceDir?: unknown) => {
     assertHarnessSender(event);
-    if (configRef !== undefined && (typeof configRef !== 'string' || !/^(main|[0-9a-f]{32})$/.test(configRef))) {
-      throw new Error('Invalid configuration reference.');
+    if (slotId !== undefined && (typeof slotId !== 'string' || !/^[a-z][a-z0-9_-]{0,31}$/.test(slotId))) {
+      throw new Error('Invalid AI slot identifier.');
     }
     if (workspaceDir !== undefined && (typeof workspaceDir !== 'string' || !path.isAbsolute(workspaceDir) || /[\x00-\x1f]/u.test(workspaceDir))) {
       throw new Error('Invalid workspace directory.');
     }
-    await callEngine('create', [configRef, workspaceDir]);
+    await callEngine('create', [slotId, workspaceDir]);
   });
   ipcMain.handle('harness:select', async (event, id: unknown) => {
     assertHarnessSender(event);
@@ -419,13 +419,13 @@ void app.whenReady().then(async () => {
     }
     return callEngine('restoreSnapshot', [sessionId, snapshotId]);
   });
-  ipcMain.handle('harness:review-model', async (event, sessionId: unknown, confirmation: unknown, configRef: unknown) => {
+  ipcMain.handle('harness:review-model', async (event, sessionId: unknown, confirmation: unknown, slotId: unknown) => {
     assertHarnessSender(event);
     if (typeof sessionId !== 'string' || (confirmation !== undefined && (typeof confirmation !== 'string' || !/^[a-f0-9]{64}$/.test(confirmation)))) {
       throw new Error('Invalid session model selection.');
     }
-    if (configRef !== undefined && (typeof configRef !== 'string' || !/^(main|[0-9a-f]{32})$/.test(configRef))) throw new Error('Invalid configuration reference.');
-    return callEngine('reviewModel', [sessionId, confirmation, configRef]);
+    if (slotId !== undefined && (typeof slotId !== 'string' || !/^[a-z][a-z0-9_-]{0,31}$/.test(slotId))) throw new Error('Invalid AI slot identifier.');
+    return callEngine('reviewModel', [sessionId, confirmation, slotId]);
   });
   ipcMain.handle('harness:stop', async (event, sessionId: unknown) => {
     assertHarnessSender(event);

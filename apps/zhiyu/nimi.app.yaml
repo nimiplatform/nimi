@@ -1,11 +1,32 @@
-schema_version: 1
+schema_version: 2
 app_id: nimi.zhiyu
-display_name: 织羽
+profile: standalone
+manifest_role: submitted-input
+carriers:
+  - native
+  - web
+  - mobile
+locales:
+  en:
+    display_name: Zhiyu
+    summary: Open Zhiyu from Nimi Home to discover characters, visit their worlds and become companions. Come back to the same conversation the next time you meet.
+  zh:
+    display_name: 织羽
+    summary: 从 Nimi Home 打开织羽，发现角色、了解他们的世界，再把喜欢的角色加为伙伴。下次见面，从同一个对话接着聊。
+surface_tone: auto
+storage_policy:
+  kind: nimi-mediated-default
+app_access:
+  - agent.local
+  - agent.companion
+  - agent.acquire
+  - agent.configure
+  - app.activity
 metadata:
   icon: src/shell/assets/app-icon.png
   storefront:
     schema_version: 2
-    default_locale: zh
+    default_locale: en
     primary_genre: companions-chat
     secondary_genres: []
     tag_ids: [companions, conversation, voice]
@@ -13,24 +34,8 @@ metadata:
       accent_color: '#285D50'
       surface_tone: dark
     locales:
-      zh:
-        display_name: 织羽
-        tagline: 遇见来自不同世界的角色，把一次相遇聊成日常。
-        summary: 从 Nimi Home 打开织羽，发现角色、了解他们的世界，再把喜欢的角色加为伙伴。下次见面，从同一个对话接着聊。
-        highlights:
-          - id: explore-world
-            title: 她的摊位在哪个世界？
-            description: 读一读角色的来历，从介绍直接打开她所在的世界。
-            showcase_id: night-market
-          - id: write-together
-            title: 第一句由你来写
-            description: 选择成为伙伴后会打开对话。写下想问的事，准备好再发送。
-            showcase_id: first-message
       en:
-        display_name: Zhiyu
         tagline: Meet characters from other worlds and get to know them, one conversation at a time.
-        summary: Open Zhiyu from Nimi Home to discover characters, visit their worlds and become companions. Come back to the same conversation the next time you meet.
-        introduction_file: NIMI_APP.en.md
         highlights:
           - id: explore-world
             title: Where does she set up shop?
@@ -39,6 +44,17 @@ metadata:
           - id: write-together
             title: Choose your first words
             description: Becoming companions opens a conversation. Write a question and send it when you are ready.
+            showcase_id: first-message
+      zh:
+        tagline: 遇见来自不同世界的角色，把一次相遇聊成日常。
+        highlights:
+          - id: explore-world
+            title: 她的摊位在哪个世界？
+            description: 读一读角色的来历，从介绍直接打开她所在的世界。
+            showcase_id: night-market
+          - id: write-together
+            title: 第一句由你来写
+            description: 选择成为伙伴后会打开对话。写下想问的事，准备好再发送。
             showcase_id: first-message
     media:
       capsule_wide:
@@ -52,8 +68,8 @@ metadata:
         alt: { zh: 暮色里相聚的伙伴和窗边茶桌, en: Companions at a tea table beside a window at dusk }
         focal_point: { x: 0.66, y: 0.51 }
       logo_mark:
-        default: assets/storefront/wordmark-zh.png
-        locales: { en: assets/storefront/wordmark-en.png }
+        default: assets/storefront/wordmark-en.png
+        locales: { zh: assets/storefront/wordmark-zh.png }
         alt: { zh: 织羽羽形标志和中文字标, en: The Zhiyu feather symbol and wordmark }
       showcase:
         - id: night-market
@@ -65,8 +81,8 @@ metadata:
             zh: 在织羽发现摊主叶小满，从角色介绍打开「鲤灯夜游」。插画取材于她的摊位，地名摘自预装版的角色介绍。
             en: Discover Xiaoman in Zhiyu and open her floating night market in Home. The stall is illustrated. The place name is taken from her profile in the bundled app.
           alt: { zh: 鲤鱼灯下的夜市摊位插画，旁边是叶小满介绍中的世界名称, en: A carp lantern lights an illustrated food stall beside the world name from Xiaoman’s profile }
-          default: assets/storefront/showcase/night-market-zh.webp
-          locales: { en: assets/storefront/showcase/night-market-en.webp }
+          default: assets/storefront/showcase/night-market-en.webp
+          locales: { zh: assets/storefront/showcase/night-market-zh.webp }
         - id: first-message
           kind: poster
           target_carrier: bundled
@@ -76,14 +92,8 @@ metadata:
             zh: 问叶小满「今晚，河边哪盏鲤鱼灯最亮？」。在预装版这次对话中，她聊起摊前那盏「拱桥守岁灯」。画中是发送前的示例草稿。
             en: Ask Xiaoman which carp lantern shines brightest. In this conversation in the bundled app, she described the lantern standing watch over the arched bridge. The image shows the draft before sending.
           alt: { zh: 手把纸羽放在河边窗台上，画面中保留了在织羽输入的示例草稿, en: A hand rests a paper feather by the river above an example question typed in Zhiyu }
-          default: assets/storefront/showcase/first-message-zh.webp
-          locales: { en: assets/storefront/showcase/first-message-en.webp }
-app_access:
-  - agent.local
-  - agent.companion
-  - agent.acquire
-  - agent.configure
-  - app.activity
+          default: assets/storefront/showcase/first-message-en.webp
+          locales: { zh: assets/storefront/showcase/first-message-zh.webp }
 local_development:
   electron:
     renderer_origin: http://127.0.0.1:1472

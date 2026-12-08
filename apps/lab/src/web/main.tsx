@@ -10,7 +10,7 @@ import { installDocumentLangSync } from '../shell/i18n/document-lang.js';
 import { LabThemeProvider, resolveLabInitialThemeSnapshot } from '../shell/theme.js';
 import { setLabRemoteRuntime } from '../shell/local-app-runtime-platform.js';
 import { clearRuntimePlatformProjection } from '../shell/auth/runtime-platform.js';
-import { createWebNimiAppSession } from '@nimiplatform/kit/auth/app/web';
+import { createWebNimiAppSession } from '@nimiplatform/app-shell/runtime';
 import { appId } from '../shell/auth/app-identity.js';
 import { LabWebApp } from './app.js';
 
@@ -28,8 +28,8 @@ const errors = [
 if (window.location.protocol !== 'https:') errors.push('HTTPS');
 const disposeLanguage = installDocumentLangSync();
 const root = document.getElementById('root')!;
-root.classList.add('nimi-workbench-host', 'nimi-ui-module--lab'); document.body.classList.add('nimi-ui-module--lab');
-const overlays = document.createElement('div'); overlays.classList.add('nimi-ui-module--lab'); document.body.append(overlays);
+root.classList.add('nimi-workbench-host');
+const overlays = document.createElement('div'); document.body.append(overlays);
 const themeController = createNimiRendererThemeController(resolveLabInitialThemeSnapshot());
 const rendererHost = createNimiRendererHostBinding<NimiRendererHostMethodMap>({
   opaqueScopePrefix: 'lab-web-renderer', declaredMethods: [], capabilities: [],

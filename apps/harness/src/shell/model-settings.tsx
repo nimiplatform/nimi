@@ -1,14 +1,14 @@
 import { useState } from 'react';
-import { NimiAccountControl, useNimiAppSession } from '@nimiplatform/kit/auth/app';
 import { Button } from '@nimiplatform/kit/ui';
 import { openDesktopIntent } from '@nimiplatform/kit/shell/renderer/bridge';
 import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react';
 import { useI18n } from '../i18n.js';
 import { appId } from './auth/app-identity.js';
+import { useTargetAppSession } from './workbench-target-adapter.js';
 
 export function ModelSettings({ onBack }: { onBack?: () => void }) {
   const { t, locale } = useI18n();
-  const { session, snapshot: access } = useNimiAppSession();
+  const { session, snapshot: access } = useTargetAppSession();
   const [error, setError] = useState('');
   const scope = access.runtime.status === 'connected' ? access.runtime.scope : undefined;
 
@@ -38,7 +38,7 @@ export function ModelSettings({ onBack }: { onBack?: () => void }) {
       </header>
 
       <div className="harness-settings__body">
-        <NimiAccountControl language={locale} />
+        <nimi-status-pill variant="pill" align="start" />
         <div className="harness-access">
           <span className="harness-access__status" role="status">
             <span className={`harness-runtime-dot harness-runtime-dot--${access.runtime.status}`} />

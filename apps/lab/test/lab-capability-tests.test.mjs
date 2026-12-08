@@ -160,7 +160,6 @@ function fakeClient(overrides = {}) {
   const client = {
     ai: {
       text: {
-        generateCandidate: missing('generateCandidate'),
         streamTurn: overrides.streamTurn ? async (input) => {
           calls.streamTurn.push(structuredClone(input));
           const events = overrides.streamTurn(input, calls.streamTurn.length);

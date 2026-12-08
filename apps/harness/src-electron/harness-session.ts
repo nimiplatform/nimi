@@ -83,7 +83,7 @@ export type OpenSessionOptions = {
   workSessionRef?: string;
   services: NimiElectronAppBusinessServices;
   signal: AbortSignal;
-  configRef?: string;
+  slotId?: string;
   workspaceDir?: string;
   agentBinding?: string;
   agentHandle?: string;
@@ -103,7 +103,7 @@ export type OpenSessionOptions = {
 };
 
 export async function openSession(opts: OpenSessionOptions) {
-  const { folder, sessionId, services, signal, configRef, onProgress, onStatus, createSubmissionError } = opts;
+  const { folder, sessionId, services, signal, slotId, onProgress, onStatus, createSubmissionError } = opts;
   let effectiveWorkSessionRef = opts.workSessionRef?.trim() || undefined;
   let effectiveAgentBinding = opts.agentBinding?.trim() || undefined;
   // Once bound, use the selector issued with this work session. App handles are connection-scoped.
@@ -114,7 +114,7 @@ export async function openSession(opts: OpenSessionOptions) {
   let explicitDevWorkspace = Boolean(opts.workspaceDir);
   let currentPermissionMode: PermissionMode = opts.permissionMode;
   let currentReasoningEffort: string | undefined = opts.reasoningEffort;
-  let selectedRef: string | undefined = configRef;
+  let selectedSlotId: string | undefined = slotId;
   let effectiveContextBudgetTokens: number | undefined;
   const sessionAllowlist = new Set<string>();
   const activeTool = new AsyncLocalStorage<string>();
@@ -303,7 +303,7 @@ export async function openSession(opts: OpenSessionOptions) {
     (ref, bytes) => secureEnv.createImportedFile(ref, bytes),
     (ref, limit) => secureEnv.readWorkspaceFileSecure(ref, limit),
   ));
-  registry.install(transcriptionTools(services.ai, () => currentWorkspace, sessionId, signal, () => selectedRef));
+  registry.install(transcriptionTools(services.ai, () => currentWorkspace, sessionId, signal, () => selectedSlotId));
   registry.install(integrationTools(services.integration, signal, (callId, args) => {
     if (!opts.requireSymbiosis && !activeSymbiosis) return;
     const grant = authorizedGrants.get(callId);
@@ -357,7 +357,7 @@ export async function openSession(opts: OpenSessionOptions) {
     signal.throwIfAborted();
     const saved = await harness.snapshot(SessionModel, ROOT_CONVERSATION_ID, context);
     let reviewedConflict = saved?.reviewedConflict;
-    selectedRef = saved?.configRef ?? configRef;
+    selectedSlotId = saved?.slotId ?? slotId;
     const conversation = await harness.root(context, {
       agent: {
         cwd: currentWorkspace,
@@ -414,7 +414,7 @@ export async function openSession(opts: OpenSessionOptions) {
             compaction: compactionSettings(budgetTokens),
           });
           Object.assign(await tx.doc(SessionModel, conversation.id), {
-            configRef: selectedRef ?? 'main',
+            slotId: selectedSlotId ?? 'main',
             confirmation,
           });
         }, context);
@@ -439,7 +439,7 @@ export async function openSession(opts: OpenSessionOptions) {
         modelId: logicalId,
         provider: symbiosisProvider,
         confirmation,
-        configRef: selectedRef ?? 'main',
+        slotId: selectedSlotId ?? 'main',
         revision: 'symbiosis',
         localLoadoutRef: undefined,
         localLoadoutRevision: undefined,
@@ -452,13 +452,13 @@ export async function openSession(opts: OpenSessionOptions) {
       // using stable logical model ID local-agent:<agentBinding>.
       await applySymbiosisProvider(activeSymbiosis);
     } else if (!opts.requireSymbiosis) {
-      const current = await readSessionModel(services, signal, selectedRef, () => currentReasoningEffort, opts.agentBinding);
+      const current = await readSessionModel(services, signal, selectedSlotId, () => currentReasoningEffort, opts.agentBinding);
       const capture = watch.value.entries.flatMap((entry) => entry.model ?? []).flatMap((message) => (
         message.role === 'assistant' ? message.diagnostics?.filter((item) => item.type === 'nimi.config-captured') ?? [] : []
       )).at(-1)?.details;
       const samePreviousSelection = saved?.confirmation
         ? saved.confirmation === current?.confirmation
-        : !capture || (capture.configRef === current?.configRef && capture.revision === current?.revision
+        : !capture || (capture.slotId === current?.slotId && capture.revision === current?.revision
           && capture.localLoadoutRef === current?.localLoadoutRef && capture.localLoadoutRevision === current?.localLoadoutRevision);
       bound = current && samePreviousSelection && (!storedAgent?.model || storedAgent.model.modelId === current.modelId) ? current : null;
       if (bound) {
@@ -469,10 +469,10 @@ export async function openSession(opts: OpenSessionOptions) {
               model: { provider: 'nimi', modelId: initial.modelId },
               compaction: compactionSettings(selectionContextWindowTokens(initial.selection)),
             });
-            Object.assign(await tx.doc(SessionModel, conversation.id), { configRef: initial.configRef, confirmation: initial.confirmation });
+            Object.assign(await tx.doc(SessionModel, conversation.id), { slotId: initial.slotId, confirmation: initial.confirmation });
           }, context);
         }
-        selectedRef = initial.configRef;
+        selectedSlotId = initial.slotId;
         models.setProvider(initial.provider);
       }
     }
@@ -648,13 +648,13 @@ export async function openSession(opts: OpenSessionOptions) {
         harness.resume();
         return 'recorded' as const;
       },
-      async reviewModel(confirmation?: string, requestedRef?: string) {
+      async reviewModel(confirmation?: string, requestedSlotId?: string) {
         if (opts.requireSymbiosis) {
           throw new Error('Model routing is managed by Nimi Home and Runtime in Brain-Body Symbiosis mode; switch the active Partner model in Nimi Home.');
         }
-        const next = await readSessionModel(services, signal, requestedRef ?? selectedRef, () => currentReasoningEffort);
+        const next = await readSessionModel(services, signal, requestedSlotId ?? selectedSlotId, () => currentReasoningEffort);
         if (!next) throw new Error('Choose a configuration with an available text model.');
-        const preview = { label: next.label, confirmation: next.confirmation, configRef: next.configRef };
+        const preview = { label: next.label, confirmation: next.confirmation, slotId: next.slotId };
         if (confirmation === undefined) return preview;
         if (next.confirmation !== confirmation) throw new Error('The model settings changed again. Review the latest selection.');
         const acknowledged = await harness.commit(async (tx) => {
@@ -666,14 +666,14 @@ export async function openSession(opts: OpenSessionOptions) {
             compaction: compactionSettings(selectionContextWindowTokens(next.selection)),
           });
           const selection = await tx.doc(SessionModel, conversation.id);
-          Object.assign(selection, { configRef: next.configRef, confirmation: next.confirmation });
+          Object.assign(selection, { slotId: next.slotId, confirmation: next.confirmation });
           if (live.runFailure && isModelConflict(live.runFailure)) selection.reviewedConflict = live.runFailure.taskId;
           return selection.reviewedConflict;
         }, context);
         reviewedConflict = acknowledged;
         models.setProvider(next.provider);
         bound = next;
-        selectedRef = next.configRef;
+        selectedSlotId = next.slotId;
         return preview;
       },
       async setInstructions(text: string) {
@@ -803,7 +803,7 @@ export async function openSession(opts: OpenSessionOptions) {
           instructions: instructions === defaultInstructions ? '' : instructions,
           needsResume: Boolean(live?.run) && needsResume,
           stopped: !live?.run && live?.runFailure?.reason === 'aborted',
-          configRef: selectedRef,
+          slotId: selectedSlotId,
           model: reviewNeeded ? undefined : bound?.label,
           reasoningChoices,
           reasoningEffort: effectiveEffort,

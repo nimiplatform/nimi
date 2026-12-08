@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Button, nimiToast } from '@nimiplatform/kit/ui';
-import type { NimiAppScope } from '@nimiplatform/kit/auth/app';
+import type { NimiAppScope } from '@nimiplatform/app-shell';
 import { BookmarkPlus, Check, Play, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n.js';
 import {

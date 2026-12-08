@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { NimiShellBootstrap, NimiShellElement } from '@nimiplatform/app-shell';
+import {
+  createDesktopNimiAppSession,
+  ensureNimiShellMounted,
+  registerNimiShellElements,
+} from '@nimiplatform/app-shell/runtime';
 import { openNimiAppAssetMediaUrl } from '@nimiplatform/kit/core/app-asset-media';
 import {
   createNimiLocalAppStandardShellSurface,
@@ -70,8 +76,6 @@ import { AmbientAudioController, readSavedAudioVolume } from './stage/AmbientAud
 import { UtopiaStageViewport } from './stage/UtopiaStageViewport.js';
 import './styles.css';
 
-const UTOPIA_MODEL_CONFIG_DRAWER_EVENT = 'utopia:model-config-drawer-change';
-
 const LazyDeterministicTunerPanel = React.lazy(() =>
   import('./panels/DeterministicTunerPanel.js').then((m) => ({ default: m.DeterministicTunerPanel })),
 );
@@ -80,6 +84,51 @@ const LazyRelocationAndPackDrawer = React.lazy(() =>
 );
 
 installNimiShellRuntimeBridge();
+
+export function ensureUtopiaShellMounted(doc: Document = document): NimiShellElement | null {
+  registerNimiShellElements();
+  if (!doc || !doc.body) return null;
+  if (!doc.getElementById('nimi-shell-bootstrap')) {
+    const bootstrap: NimiShellBootstrap = {
+      appId: 'nimi.utopia',
+      displayName: 'NimiUtopia',
+      description: 'A living scroll where your autonomous Nimi companions spend their days.',
+      surfaceTone: 'light',
+      accessMode: 'auth-required',
+      aiSlots: [
+        {
+          slotId: 'main',
+          capabilityContract: 'text.generate',
+          label: 'Environment Tuner',
+          description: 'Natural-language weather and scenery tuning for the active habitat.',
+          required: false,
+        },
+      ],
+    };
+    const script = doc.createElement('script');
+    script.id = 'nimi-shell-bootstrap';
+    script.type = 'application/json';
+    script.textContent = JSON.stringify(bootstrap);
+    (doc.head ?? doc.documentElement).appendChild(script);
+  }
+  const shell = ensureNimiShellMounted(doc);
+  if (shell) {
+    shell.setAttribute('app-id', 'nimi.utopia');
+    shell.setAttribute('surface-tone', 'light');
+    if (!shell.session) {
+      try {
+        shell.attachSession(createDesktopNimiAppSession(), { autoStart: true });
+      } catch {
+        // Non-Electron test DOM: keep <nimi-shell> mounted without a live desktop host.
+      }
+    }
+  }
+  return shell;
+}
+
+if (typeof document !== 'undefined' && document.body) {
+  ensureUtopiaShellMounted(document);
+}
 
 const client = createNimiClient({
   localApp: { standardShell: createNimiLocalAppStandardShellSurface() },
@@ -121,7 +170,6 @@ function UtopiaApp() {
   const [hudHidden, setHudHidden] = useState(false);
 
   const [packDrawerOpen, setPackDrawerOpen] = useState(false);
-  const [configDrawerOpen, setConfigDrawerOpen] = useState(false);
   const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
   const [draftState, setDraftState] = useState<LocalChatDraftState | null>(null);
   const [audioMuted, setAudioMuted] = useState(true);
@@ -148,15 +196,6 @@ function UtopiaApp() {
     });
   }, []);
 
-  useEffect(() => {
-    const onConfigDrawerOpenChange = (event: Event) => {
-      const detail = (event as CustomEvent<unknown>).detail;
-      setConfigDrawerOpen(Boolean(detail));
-    };
-    window.addEventListener(UTOPIA_MODEL_CONFIG_DRAWER_EVENT, onConfigDrawerOpenChange);
-    return () => window.removeEventListener(UTOPIA_MODEL_CONFIG_DRAWER_EVENT, onConfigDrawerOpenChange);
-  }, []);
-
   // Escape exits pure-canvas mode, closes place note card, or closes floating drawer
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -164,7 +203,6 @@ function UtopiaApp() {
         e.key !== 'Escape'
         || e.defaultPrevented
         || packDrawerOpen
-        || configDrawerOpen
         || Boolean(
           document.querySelector(
             '[role="dialog"][aria-modal="true"]:not([aria-hidden="true"]), [role="alertdialog"][aria-modal="true"]:not([aria-hidden="true"])',
@@ -183,7 +221,7 @@ function UtopiaApp() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [hudHidden, selectedPlaceId, activeDrawerTab, packDrawerOpen, configDrawerOpen]);
+  }, [hudHidden, selectedPlaceId, activeDrawerTab, packDrawerOpen]);
 
   const storagePort = useMemo<UtopiaStoragePort>(() => ({
     json: client.storage,
@@ -835,7 +873,7 @@ export const mountedUtopiaRoot = rootElement ? createRoot(rootElement) : null;
 if (mountedUtopiaRoot) {
   mountedUtopiaRoot.render(
     <React.StrictMode>
-      <NimiThemeProvider accentPack="nimi-accent">
+      <NimiThemeProvider>
         <NimiMotionProvider>
           <TooltipProvider>
             <UtopiaApp />

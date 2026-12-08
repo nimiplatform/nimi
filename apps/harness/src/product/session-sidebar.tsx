@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNimiAppSession } from '@nimiplatform/kit/auth/app';
+import { useTargetAppSession } from '../shell/workbench-target-adapter.js';
 import { ConfirmDialog, Popover, PopoverContent, PopoverTrigger } from '@nimiplatform/kit/ui';
 import {
   ChevronDown,
@@ -67,7 +67,7 @@ export function SessionSidebar({
 }) {
   const { t, locale, toggleLocale } = useI18n();
   const { preference, cyclePreference } = useAppTheme();
-  const { session: appSession, snapshot: access } = useNimiAppSession();
+  const { session: appSession, snapshot: access } = useTargetAppSession();
   const [query, setQuery] = useState('');
   const [partnerFilter, setPartnerFilter] = useState<string>('all');
   const [menuOpen, setMenuOpen] = useState(false);

@@ -320,7 +320,7 @@ export async function openHarness(
           allowInsecureTestFallback: options?.allowInsecureTestFallback,
           services,
           signal,
-          configRef: item.configRef,
+          slotId: item.slotId,
           workspaceDir: item.workspaceDir,
           permissionMode: item.permissionMode ?? 'strict',
           reasoningEffort: item.reasoningEffort,
@@ -458,18 +458,18 @@ export async function openHarness(
     });
   };
 
-  async function addSession(configRef?: string, creationKey?: string, workspaceDir?: string) {
+  async function addSession(slotId?: string, creationKey?: string, workspaceDir?: string) {
     const resolvedWorkspace = workspaceDir ? await validateWorkspaceDir(workspaceDir, forbiddenWorkspaceRoots) : undefined;
-    let resolvedConfigRef: string | undefined;
+    let resolvedSlotId: string | undefined;
     if (!options?.requireSymbiosis) {
-      const config = await services.aiConfig.get(configRef ? { configRef } : { includeRecords: true });
+      const config = await services.aiConfig.get(slotId ? { slotId } : { includeRecords: true });
       if (!config.record) throw new Error('Choose an available configuration before creating a session.');
-      resolvedConfigRef = config.record.configRef;
+      resolvedSlotId = config.record.slotId;
     }
     const item: SessionRecord = {
       id: randomUUID(),
       title: DEFAULT_NEW_SESSION_TITLE,
-      ...(resolvedConfigRef ? { configRef: resolvedConfigRef } : {}),
+      ...(resolvedSlotId ? { slotId: resolvedSlotId } : {}),
       ...(creationKey ? { creationKey } : {}),
       ...(resolvedWorkspace ? { workspaceDir: resolvedWorkspace } : {}),
       updatedAt: Date.now(),
@@ -692,7 +692,7 @@ export async function openHarness(
             ...(item.agentBinding ? { agentBinding: item.agentBinding } : {}),
             ...(item.workspaceDir ? { workspaceDir: item.workspaceDir, workspaceLabel: workspaceLabelOf(item.workspaceDir) } : {}),
             ...(item.updatedAt !== undefined ? { updatedAt: item.updatedAt } : {}),
-            ...(item.configRef ? { configRef: item.configRef } : {}),
+            ...(item.slotId ? { slotId: item.slotId } : {}),
             ...(item.permissionMode ? { permissionMode: item.permissionMode } : {}),
           };
         }),
@@ -798,7 +798,7 @@ export async function openHarness(
     listIntegrations: () => listGrantedIntegrations(services.integration, signal),
     async setInstructions(id: string, text: string) { return (await session(id)).setInstructions(text); },
     async withdraw(id: string, input: number) { return (await session(id)).withdraw(input); },
-    create: (configRef?: string, workspaceDir?: string) => mutate(() => addSession(configRef, undefined, workspaceDir)),
+    create: (slotId?: string, workspaceDir?: string) => mutate(() => addSession(slotId, undefined, workspaceDir)),
     importHome: (source: unknown) => mutate(async () => {
       if (options?.requireSymbiosis) {
         throw new Error('Legacy Home JSON import is retired in Brain-Body Symbiosis mode; continue conversations directly through Runtime.');
@@ -816,13 +816,13 @@ export async function openHarness(
       const id = [digest.slice(0, 8), digest.slice(8, 12), '8' + digest.slice(13, 16),
         'a' + digest.slice(17, 20), digest.slice(20, 32)].join('-');
       const config = await services.aiConfig.get({ includeRecords: true });
-      const configRef = config.record?.configRef;
+      const slotId = config.record?.slotId;
       const staged = await openSession({
         folder,
         sessionId: id,
         services,
         signal,
-        configRef,
+        slotId,
         permissionMode: 'strict',
         createSubmissionError,
         onProgress: () => {},
@@ -836,13 +836,13 @@ export async function openHarness(
       });
       await save({
         selected: id,
-        sessions: [...catalog.sessions, { id, title: copy.title, ...(configRef ? { configRef } : {}), creationKey: digest, updatedAt: Date.now() }],
+        sessions: [...catalog.sessions, { id, title: copy.title, ...(slotId ? { slotId } : {}), creationKey: digest, updatedAt: Date.now() }],
       });
     }),
-    createRemote: (consumerRef: string, requestId: string, configRef?: string) => mutate(async () => {
+    createRemote: (consumerRef: string, requestId: string, slotId?: string) => mutate(async () => {
       const creationKey = createHash('sha256').update(JSON.stringify([consumerRef, requestId])).digest('hex');
       const existing = catalog.sessions.find((item) => item.creationKey === creationKey);
-      return existing ? { id: existing.id, title: existing.title } : addSession(configRef, creationKey);
+      return existing ? { id: existing.id, title: existing.title } : addSession(slotId, creationKey);
     }),
     async submit(id: string, text: string, requestId: string, queue = false) {
       const currentRecord = recordOf(id);
@@ -945,8 +945,8 @@ export async function openHarness(
         });
       });
     },
-    async reviewModel(id: string, confirmation?: string, configRef?: string) {
-      return (await session(id)).reviewModel(confirmation, configRef);
+    async reviewModel(id: string, confirmation?: string, slotId?: string) {
+      return (await session(id)).reviewModel(confirmation, slotId);
     },
     async decide(id: string, taskId: number, allow: boolean, feedback?: string, allowForSession = false, revision?: string) {
       return (await session(id)).decide(taskId, allow, feedback, allowForSession, revision);

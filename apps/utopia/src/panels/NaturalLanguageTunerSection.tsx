@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ModelConfigAIConfigSurface } from '@nimiplatform/kit/features/model-config';
 import { openDesktopIntent } from '@nimiplatform/kit/shell/renderer/bridge';
-import { Button, InlineAlert, OverlayShell, StatusBadge, TextareaField } from '@nimiplatform/kit/ui';
+import { Button, InlineAlert, StatusBadge, TextareaField } from '@nimiplatform/kit/ui';
 import type { NimiLocalAppClient } from '@nimiplatform/sdk';
-import type { NimiAIConfigSnapshot, NimiPortableAppAIConfigIntent } from '@nimiplatform/sdk/ai';
+import type { NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
 import type { NimiUtopiaSnapshot, NimiUtopiaUpdateIntent } from '@nimiplatform/sdk/app';
 import { SparkleStarIcon } from '../components/UtopiaIcons.js';
 import {
@@ -13,27 +12,12 @@ import {
   tuningPreviewMatches,
   type BoundTuningDraft,
 } from '../domain/nl-tuner-compiler.js';
+import { getNimiShell } from '@nimiplatform/app-shell';
 import { SCENERY_KIND_LABELS } from '../domain/visit-journal.js';
 
 export const UTOPIA_APP_ID = 'nimi.utopia';
-export const UTOPIA_MODEL_CONFIG_DRAWER_EVENT = 'utopia:model-config-drawer-change';
-const UTOPIA_CAPABILITY_CONTRACTS = ['text.generate'] as const;
-
-function cloneCapabilitiesForSurface(
-  capabilities: readonly NimiPortableAppAIConfigIntent[] | undefined,
-): NimiPortableAppAIConfigIntent[] | null {
-  if (!capabilities) return null;
-  return capabilities.map((intent) => ({
-    capabilityContract: intent.capabilityContract,
-    requiredFeatures: [...intent.requiredFeatures],
-    ...(intent.defaults ? { defaults: intent.defaults } : {}),
-    route: intent.route.oneofKind === 'local'
-      ? { oneofKind: 'local', local: {} }
-      : intent.route.oneofKind === 'cloud'
-        ? { oneofKind: 'cloud', cloud: { ...intent.route.cloud } }
-        : { oneofKind: undefined },
-  }));
-}
+export const UTOPIA_MAIN_AI_SLOT_ID = 'main';
+export { getNimiShell };
 
 function isTextGenerateConfigured(aiSnapshot: NimiAIConfigSnapshot | null): boolean {
   if (!aiSnapshot?.config) return false;
@@ -94,9 +78,6 @@ export function NaturalLanguageTunerSection(props: {
   const { client, snapshot, busy, onCommitTuning, onOpenOwnerConfiguration } = props;
 
   const [aiSnapshot, setAiSnapshot] = useState<NimiAIConfigSnapshot | null>(null);
-  const [aiLoading, setAiLoading] = useState(true);
-  const [aiLoadError, setAiLoadError] = useState<string | null>(null);
-  const [configDrawerOpen, setConfigDrawerOpen] = useState(false);
   const [ownerOpenError, setOwnerOpenError] = useState<string | null>(null);
 
   const [prompt, setPrompt] = useState('');
@@ -109,18 +90,13 @@ export function NaturalLanguageTunerSection(props: {
 
   const refreshAiConfig = useCallback(async () => {
     if (!client || typeof client.aiConfig?.get !== 'function') {
-      setAiLoading(false);
       return;
     }
-    setAiLoading(true);
-    setAiLoadError(null);
     try {
       const next = await client.aiConfig.get();
       setAiSnapshot(next);
-    } catch (err) {
-      setAiLoadError(err instanceof Error ? err.message : '无法读取应用模型配置');
-    } finally {
-      setAiLoading(false);
+    } catch {
+      // Keep last known read-only readiness snapshot; platform shell owns configuration UI.
     }
   }, [client]);
 
@@ -128,16 +104,21 @@ export function NaturalLanguageTunerSection(props: {
     void refreshAiConfig();
   }, [refreshAiConfig]);
 
-  // Keep the app-level window Escape handler aware of the model config modal.
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    window.dispatchEvent(new CustomEvent(UTOPIA_MODEL_CONFIG_DRAWER_EVENT, { detail: configDrawerOpen }));
-  }, [configDrawerOpen]);
-
-  useEffect(() => () => {
-    if (typeof window === 'undefined') return;
-    window.dispatchEvent(new CustomEvent(UTOPIA_MODEL_CONFIG_DRAWER_EVENT, { detail: false }));
-  }, []);
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const onRefresh = () => {
+      void refreshAiConfig();
+    };
+    const shell = getNimiShell();
+    shell?.addEventListener('nimi:slot-change', onRefresh);
+    document.addEventListener('nimi:slot-change', onRefresh);
+    window.addEventListener('focus', onRefresh);
+    return () => {
+      shell?.removeEventListener('nimi:slot-change', onRefresh);
+      document.removeEventListener('nimi:slot-change', onRefresh);
+      window.removeEventListener('focus', onRefresh);
+    };
+  }, [refreshAiConfig]);
 
   const handleOpenOwnerConfiguration = useCallback(async () => {
     setOwnerOpenError(null);
@@ -160,6 +141,16 @@ export function NaturalLanguageTunerSection(props: {
       setOwnerOpenError('暂时无法自动打开 Nimi Home，请手动前往「应用 → NimiUtopia → AI 模型」配置文本生成模型。');
     }
   }, [onOpenOwnerConfiguration]);
+
+  const handleConfigureModelRoute = useCallback(() => {
+    setOwnerOpenError(null);
+    const shell = getNimiShell();
+    if (typeof shell?.openModelDrawer === 'function') {
+      shell.openModelDrawer(UTOPIA_MAIN_AI_SLOT_ID);
+      return;
+    }
+    void handleOpenOwnerConfiguration();
+  }, [handleOpenOwnerConfiguration]);
 
   // Settings changes invalidate both displayed previews and in-flight generation.
   useEffect(() => {
@@ -230,17 +221,26 @@ export function NaturalLanguageTunerSection(props: {
             {modelReady ? '模型已就绪' : '待配置模型'}
           </StatusBadge>
         </div>
-        <Button tone="ghost" size="sm" onClick={() => setConfigDrawerOpen(true)}>
-          模型路由
-        </Button>
+        <div className="utopia-section-title-pair">
+          <nimi-model-pill slot-id={UTOPIA_MAIN_AI_SLOT_ID} />
+          <Button tone="ghost" size="sm" onClick={handleConfigureModelRoute}>
+            模型路由
+          </Button>
+        </div>
       </div>
+
+      {ownerOpenError && (
+        <InlineAlert tone="warning">
+          {ownerOpenError}
+        </InlineAlert>
+      )}
 
       {!modelReady ? (
         <div className="utopia-nl-degraded-card">
           <p className="utopia-causal-note">
             配置本应用文本生成模型后，可用一句话组合调拨当前洞天的天气参数与即时风物景象（上方手动参数与预设风物签无需配置模型即可直接使用）。
           </p>
-          <Button tone="secondary" size="sm" onClick={() => setConfigDrawerOpen(true)}>
+          <Button tone="secondary" size="sm" onClick={handleConfigureModelRoute}>
             配置模型路由
           </Button>
         </div>
@@ -379,59 +379,6 @@ export function NaturalLanguageTunerSection(props: {
           </div>
         </div>
       )}
-
-      <OverlayShell
-        open={configDrawerOpen}
-        onClose={() => {
-          setOwnerOpenError(null);
-          setConfigDrawerOpen(false);
-        }}
-        kind="dialog"
-        size="lg"
-        closeLabel="关闭"
-        className="bg-[var(--nimi-scrim-modal)]"
-        panelClassName="bg-[var(--nimi-surface-card)]"
-        panelStyle={{ backgroundColor: 'var(--nimi-surface-card, #ffffff)' }}
-        data-testid="utopia-model-config-modal"
-        title="配置 NimiUtopia 生成模型"
-        description="供「一句话营造风物」将自然语言编译为受控洞天参数与风物草案。"
-      >
-        <div className="py-2">
-          {ownerOpenError && (
-            <div className="mb-3">
-              <InlineAlert tone="warning">{ownerOpenError}</InlineAlert>
-            </div>
-          )}
-          <ModelConfigAIConfigSurface
-            context={{ owner: 'app-ai-config', appId: UTOPIA_APP_ID }}
-            capabilityContracts={UTOPIA_CAPABILITY_CONTRACTS}
-            initialCapabilityContract="text.generate"
-            capabilities={
-              aiSnapshot?.config
-                ? cloneCapabilitiesForSurface(aiSnapshot.config.capabilities)
-                : aiSnapshot
-                  ? null
-                  : undefined
-            }
-            revision={aiSnapshot?.revision}
-            effectiveSelections={aiSnapshot?.effectiveSelections}
-            listOptions={(query) => client.aiConfig.listOptions(query)}
-            loading={aiLoading && !aiSnapshot}
-            loadError={aiLoadError}
-            onRetry={() => { void refreshAiConfig(); }}
-            onOverwrite={async (input) => {
-              const res = await client.aiConfig.overwrite(input);
-              await refreshAiConfig();
-              return res;
-            }}
-            onOpenOwnerConfiguration={() => {
-              void handleOpenOwnerConfiguration();
-            }}
-            language="zh"
-            showTitle={false}
-          />
-        </div>
-      </OverlayShell>
     </section>
   );
 }

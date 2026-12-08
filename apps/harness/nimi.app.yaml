@@ -1,16 +1,20 @@
-schema_version: 1
+schema_version: 2
 app_id: nimi.harness
-version: 0.3.0
-display_name: Nimi Harness
 profile: standalone
 manifest_role: submitted-input
-metadata:
-  icon: assets/app-icon.png
-  summary: Review work from your Nimi partners, approve actions, and restore edited workspace files.
-  release_notes: RELEASE_NOTES.md
-capability_contract_refs:
-  - text.generate
-required_standardized_feature_refs: []
+carriers:
+  - native
+locales:
+  en:
+    display_name: Nimi Harness
+    summary: Review work from your Nimi partners, approve actions, and restore edited workspace files.
+surface_tone: auto
+ai_slots:
+  - slot_id: main
+    capability_contract: text.generate
+    label: Partner Task Model
+    description: Text generation model used for multi-step partner tasks and session compaction.
+    required: true
 storage_policy:
   kind: app-owned-os-storage
   os_storage_disclosure:
@@ -29,6 +33,19 @@ app_access:
   - integration.provide
   - integration.consume
   - app.activity
+build:
+  test_command: pnpm run test:app
+  build_command: pnpm run build:electron:production
+  targets:
+    macos-aarch64:
+      payload_path: dist-electron-package/nimiplatform-harness-shell-darwin-arm64
+      runtime_entry: payload/nimiplatform-harness-shell.app/Contents/MacOS/nimiplatform-harness-shell
+    windows-x86_64:
+      payload_path: dist-electron-package/nimiplatform-harness-shell-win32-x64
+      runtime_entry: payload/nimiplatform-harness-shell.exe
+metadata:
+  icon: assets/app-icon.png
+  release_notes: RELEASE_NOTES.md
 local_development:
   electron:
     renderer_origin: http://127.0.0.1:1509

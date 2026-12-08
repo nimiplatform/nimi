@@ -39,7 +39,7 @@ test('a partial handoff retries without a duplicate, a model call or an overwrit
   let calls = 0;
   const services = {
     storage,
-    aiConfig: { async get() { return { record: { configRef: 'main', revision: '1' }, effectiveSelections: [] }; } },
+    aiConfig: { async get() { return { record: { slotId: 'main', revision: '1' }, effectiveSelections: [] }; } },
     ai: { text: { streamTurn() { calls++; throw new Error('unexpected inference'); } } },
   };
   const harness = await openHarness(services, signal);

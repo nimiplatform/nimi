@@ -340,10 +340,10 @@ export function nimiProvider(
   reasoning: boolean,
   imageInput = false,
   contextWindow?: number,
-  configuration?: NimiLocalAppTextTurnInput['configuration'],
+  selection?: NimiLocalAppTextTurnInput['selection'],
   getReasoningOptions?: ReasoningOptions | (() => ReasoningOptions | undefined),
 ) {
-  const aiModel = createNimiLocalAppTextModel(ai, {configuration});
+  const aiModel = createNimiLocalAppTextModel(ai, { selection });
   const model: Model<'nimi-text'> = {
     api: 'nimi-text', provider: 'nimi', id: modelId, name: label, baseUrl: '',
     input: imageInput ? ['text', 'image'] : ['text'], reasoning, contextWindow: contextWindow ?? 0, maxTokens: 0,

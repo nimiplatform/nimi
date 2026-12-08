@@ -162,7 +162,10 @@ test('lab-only capability tests join the existing section-based navigation witho
   assert.equal(groupOf('vision.hand_landmarks'), 'image-video');
   assert.equal(groupOf('image.normal_map'), 'image-video');
   assert.equal(groupOf('realtime.interact'), 'voice-music');
-  const scaffold = readFileSync(path.join(root, '../../app-tools/lib/app-scaffold-capabilities.mjs'), 'utf8');
+  const scaffold = [
+    readFileSync(path.join(root, '../../app-tools/lib/app-scaffold.mjs'), 'utf8'),
+    readFileSync(path.join(root, '../../app-tools/lib/app-scaffold-profiles.mjs'), 'utf8'),
+  ].join('\n');
   for (const id of ['app.assets', 'text.annotate', 'text.tools', 'text.decide', 'text.conversation', 'text.chat-session', 'image.face_swap', 'video.face_swap', 'image.upscale', 'video.upscale', 'vision.hand_landmarks', 'image.normal_map', 'realtime.interact']) {
     assert.equal(scaffold.includes(`'${id}'`), false, `${id} stays out of public scaffold admission`);
   }

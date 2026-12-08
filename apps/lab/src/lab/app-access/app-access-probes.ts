@@ -373,7 +373,8 @@ function createLabPersonaMarker(): { readonly ulid: string; readonly handle: str
 
 export async function runTextGenerationProbe(client: AppAccessClientPort): Promise<AppAccessProbeOutcome> {
   try {
-    const result = await client.ai.text.generateCandidate({
+    const response = await client.ai.scenario.execute({
+      type: 'text-generate',
       messages: [{ role: 'user', text: 'Return one short sentence confirming the current App AI configuration.' }],
       temperature: 0,
       topP: 1,
@@ -381,9 +382,12 @@ export async function runTextGenerationProbe(client: AppAccessClientPort): Promi
       // probe bounded while leaving enough room for one visible sentence.
       maxTokens: 256,
     });
+    if (response.output.type !== 'text-generate') {
+      throw new Error('Unexpected scenario response for text generation probe.');
+    }
     return pass('Configured text generation completed', [
       'owner-managed App AI configuration',
-      `finish ${result.finishReason} · trace ${truncateOpaque(result.traceId)}`,
+      `finish ${response.output.finishReason} · trace ${truncateOpaque(response.traceId)}`,
     ]);
   } catch (error) {
     return fail(error);

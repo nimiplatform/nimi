@@ -1,4 +1,4 @@
-@scope (.nimi-ui-module--lab) {
+@scope (.nimi-workbench-host) {
   .runtime-login-screen {
     min-height: 100cqh;
     position: relative;

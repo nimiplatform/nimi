@@ -26,7 +26,7 @@ const App = lazy(async () => {
 function ThemedRoot() {
   const { scheme } = useAppTheme();
   return (
-    <NimiThemeProvider scheme={scheme} accentPack="nimi-accent">
+    <NimiThemeProvider scheme={scheme}>
       <NimiMotionProvider>
         <TooltipProvider>
           <Suspense fallback={null}>
@@ -39,9 +39,7 @@ function ThemedRoot() {
 }
 
 const rendererRoot = document.getElementById('root') as HTMLElement;
-/* Admitted workbench styles use this module scope, including body-portaled controls. */
-document.body.classList.add('nimi-ui-module--lab');
-rendererRoot.classList.add('nimi-workbench-host', 'nimi-ui-module--lab');
+rendererRoot.classList.add('nimi-workbench-host');
 const reactRoot = createRoot(rendererRoot);
 reactRoot.render(
   <React.StrictMode>

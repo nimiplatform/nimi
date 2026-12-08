@@ -44,7 +44,7 @@ export const PLAN_BLOCKED_MUTATING_TOOLS = new Set([
 
 // The managed catalogue supplies the session's initial choice. An explicit
 // switch is committed beside the durable model identity in one transaction.
-export const SessionModel = defineDoc<{ configRef?: string; confirmation?: string; reviewedConflict?: number }>({
+export const SessionModel = defineDoc<{ slotId?: string; confirmation?: string; reviewedConflict?: number }>({
   kind: 'nimi.session-model',
   version: 1,
   scope: 'conversation',

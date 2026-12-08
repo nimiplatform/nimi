@@ -56,7 +56,7 @@ test('Zhiyu keeps original input and scopes its shared conversation controls', a
       opaqueScopePrefix: 'zhiyu-confirmation-regression', declaredMethods: [], capabilities: [],
       localization: { locale: 'zh-CN', language: 'zh', direction: 'ltr' },
       targets: { renderer: document.createElement('div'), overlay },
-      theme: createNimiRendererThemeController({ scheme: 'light', accentPack: 'nimi-accent', density: 'regular' }),
+      theme: createNimiRendererThemeController({ scheme: 'light', density: 'regular' }),
       operations: { invoke: async () => { throw new Error('Source confirmation must not invoke a native shell capability'); } },
       overlays: { target: overlay, acquire: async () => ({ ok: false, error: { disposition: 'unsupported' } }) },
       surfaceLifecycle: { reportReadyCandidate() {} },

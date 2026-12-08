@@ -1,9 +1,16 @@
+schema_version: 2
 app_id: nimi.lab
-display_name: Nimi Lab
-metadata:
-  icon: assets/app-icon-256.png
 profile: standalone
 manifest_role: submitted-input
+carriers:
+  - native
+locales:
+  en:
+    display_name: Nimi Lab
+    summary: Developer capability workbench for exercising Nimi Runtime AI capabilities, agents, and SDK flows.
+surface_tone: auto
+storage_policy:
+  kind: nimi-mediated-default
 app_access:
   - realm.data
   - runtime.consume
@@ -12,6 +19,8 @@ app_access:
   - agent.utopia.read
   - app.activity
   - integration.consume
+metadata:
+  icon: assets/app-icon-256.png
 local_development:
   electron:
     renderer_origin: http://127.0.0.1:1468

@@ -1,5 +1,5 @@
-import { createDesktopNimiAppSession } from '@nimiplatform/kit/auth/app/desktop';
-import { NimiAppSessionProvider, NimiAppAccessGate, useNimiAppSession } from '@nimiplatform/kit/auth/app';
+import { createDesktopNimiAppSession } from '@nimiplatform/app-shell/runtime';
+import type { NimiAppSession, NimiAppSessionSnapshot } from '@nimiplatform/app-shell';
 import type { NimiAppCommand } from '@nimiplatform/kit/core/app-commands';
 import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 import React, { useMemo } from 'react';
@@ -18,6 +18,7 @@ import './styles.css';
 import './renderer/styles.css';
 import { ZhiyuNavigationOwner } from './shell/app/navigation.js';
 import { resolveSystemScheme, useSystemScheme } from './production/system-scheme.js';
+import { NimiShellContainer, useNimiAppSessionSnapshot } from './production/app-shell-host.js';
 
 installNimiShellRuntimeBridge();
 const appSession = createDesktopNimiAppSession();
@@ -35,7 +36,6 @@ document.body.append(overlayRoot);
 
 const themeController = createNimiRendererThemeController({
   scheme: resolveSystemScheme(),
-  accentPack: 'nimi-accent',
   density: 'regular',
 });
 
@@ -57,8 +57,15 @@ const rendererHost = createNimiRendererHostBinding<NimiRendererHostMethodMap>({
 });
 
 // @nimi-authority: rule.nimi.platform.ui-design-system.p-kit-app-chrome
-function DesktopZhiyuFrame({ client }: { client: NimiAppRuntimeClient }) {
-  const { session, snapshot } = useNimiAppSession();
+function DesktopZhiyuFrame({
+  client,
+  session,
+  snapshot,
+}: {
+  client: NimiAppRuntimeClient;
+  session: NimiAppSession;
+  snapshot: NimiAppSessionSnapshot;
+}) {
   const account = session.account;
   const name = snapshot.identity.status === 'signed-in' ? snapshot.identity.user?.displayName : null;
   const commands = useMemo<readonly NimiAppCommand[]>(() => account.kind === 'home-managed' ? [{
@@ -72,18 +79,33 @@ function DesktopZhiyuFrame({ client }: { client: NimiAppRuntimeClient }) {
 
 function DesktopZhiyuRoot() {
   const scheme = useSystemScheme(themeController);
+  const snapshot = useNimiAppSessionSnapshot(appSession);
+  const connectedScope = snapshot.identity.status === 'signed-in' && snapshot.runtime.status === 'connected'
+    ? snapshot.runtime.scope
+    : null;
   return (
     <NimiRendererHostProvider binding={rendererHost}>
-      <NimiThemeProvider accentPack="nimi-accent" scheme={scheme}>
+      <NimiThemeProvider scheme={scheme}>
         <NimiMotionProvider>
           <TooltipProvider>
-            <NimiAppSessionProvider session={appSession}>
-              <NimiAppAccessGate title="织羽">{scope => (
-                <ZhiyuNavigationOwner>
-                  <DesktopZhiyuFrame client={scope.client} />
-                </ZhiyuNavigationOwner>
-              )}</NimiAppAccessGate>
-            </NimiAppSessionProvider>
+            <NimiShellContainer
+              session={appSession}
+              appId="nimi.zhiyu"
+              displayName="织羽"
+              surfaceTone={scheme}
+            >
+              {connectedScope ? (
+                <div className="min-h-0 flex-1 overflow-hidden">
+                  <ZhiyuNavigationOwner key={connectedScope.viewKey}>
+                    <DesktopZhiyuFrame
+                      client={connectedScope.client}
+                      session={appSession}
+                      snapshot={snapshot}
+                    />
+                  </ZhiyuNavigationOwner>
+                </div>
+              ) : null}
+            </NimiShellContainer>
           </TooltipProvider>
         </NimiMotionProvider>
       </NimiThemeProvider>

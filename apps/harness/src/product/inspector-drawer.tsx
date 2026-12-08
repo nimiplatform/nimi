@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Button, motion, nimiOverlayPanelMotion, useNimiReducedMotion } from '@nimiplatform/kit/ui';
-import type { NimiAppScope } from '@nimiplatform/kit/auth/app';
+import type { NimiAppScope } from '@nimiplatform/app-shell';
 import { FolderTree, Plug, SlidersHorizontal, X } from 'lucide-react';
 import { useI18n } from '../i18n.js';
 import type { SessionDrafts } from './session-drafts.js';

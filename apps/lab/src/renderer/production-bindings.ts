@@ -100,7 +100,7 @@ async function requireLabRealm(): Promise<Realm> {
 
 export function createLabProductionBindings(
   kit: NimiRendererHostFacadeV1<NimiRendererHostMethodMap>,
-  webScope?: import('@nimiplatform/kit/core/app-session').NimiAppScope,
+  webScope?: import('@nimiplatform/app-shell').NimiAppScope,
 ): LabCanonicalRendererBindings {
   const labLocalAppClient = webScope?.client ?? getLabLocalAppClient();
   const promptDrafts = createStudioPromptDraftRepository(labLocalAppClient.storage);

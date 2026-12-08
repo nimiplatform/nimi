@@ -1,9 +1,18 @@
-schema_version: 1
+schema_version: 2
 app_id: nimi.avatar
-display_name: Nimi Avatar
+profile: standalone
+manifest_role: submitted-input
+carriers:
+  - native
+locales:
+  en:
+    display_name: Nimi Avatar
+    summary: Companion Live2D and VRM desktop embodiment for your Nimi partners with synchronized motion and voice.
+surface_tone: auto
+storage_policy:
+  kind: nimi-mediated-default
 app_access:
   - realm.data
   - runtime.consume
   - agent.local
   - agent.configure
-disposition: bundled_first_party_formal_app

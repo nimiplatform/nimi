@@ -23,6 +23,7 @@
     "dev:android": "pnpm sync:android && cap run android --no-sync"
   },
   "dependencies": {
+    "@nimiplatform/app-shell": "workspace:*",
     "@nimiplatform/kit": "workspace:*",
     "@nimiplatform/sdk": "workspace:*",
     "fflate": "0.8.3",

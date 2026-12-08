@@ -22,7 +22,7 @@ test('reopening and running another session preserves a parked write', async () 
         return { value };
       },
     },
-    aiConfig: { async get() { return { record: {configRef:'main',name:'Default',revision:'1',isDefault:true}, effectiveSelections: [{
+    aiConfig: { async get() { return { record: { slotId: 'main', revision: '1' }, effectiveSelections: [{
       capabilityContract: 'text.generate', state: 'ready',
       verificationState: 'verified',
       capabilityProfile: {

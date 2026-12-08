@@ -63,7 +63,6 @@ export function useSystemScheme(themeController?: ZhiyuThemeController): NimiThe
     if (current.scheme !== scheme) {
       themeController.setSnapshot({
         scheme,
-        accentPack: current.accentPack,
         density: current.density,
       });
     }

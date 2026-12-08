@@ -15,7 +15,7 @@ registerHooks({
 });
 
 import type { NimiLocalAppClient } from '@nimiplatform/sdk';
-import type { NimiAIConfigOptionsQuery, NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
+import type { NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
 import type { NimiUtopiaSnapshot, NimiUtopiaTime } from '@nimiplatform/sdk/app';
 
 const { JSDOM } = createRequire(new URL('../../../kit/package.json', import.meta.url))('jsdom');
@@ -27,6 +27,8 @@ const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></
 for (const name of [
   'window',
   'document',
+  'customElements',
+  'CSSStyleSheet',
   'HTMLElement',
   'HTMLInputElement',
   'HTMLButtonElement',
@@ -80,7 +82,7 @@ const { validateUtopiaBundleParts } = await import('../src/domain/bundle-validat
 const {
   NaturalLanguageTunerSection,
   UTOPIA_APP_ID,
-  UTOPIA_MODEL_CONFIG_DRAWER_EVENT,
+  UTOPIA_MAIN_AI_SLOT_ID,
 } = await import('../src/panels/NaturalLanguageTunerSection.js');
 const { RelocationAndPackDrawer } = await import('../src/panels/RelocationAndPackDrawer.js');
 
@@ -145,32 +147,32 @@ function createZeroModelSnapshot(pack: Awaited<ReturnType<typeof loadBuiltinPack
   };
 }
 
-function createUnconfiguredClient(): NimiLocalAppClient {
-  const emptySnapshot: NimiAIConfigSnapshot = {
+function createReadOnlyAiConfigClient(initialSnapshot?: NimiAIConfigSnapshot): {
+  readonly client: NimiLocalAppClient;
+  setSnapshot: (next: NimiAIConfigSnapshot) => void;
+} {
+  let current: NimiAIConfigSnapshot = initialSnapshot ?? {
     revision: 'rev-ai-0',
     config: null,
     effectiveSelections: [],
   };
-  return {
+  const client = {
     aiConfig: {
-      get: async () => emptySnapshot,
-      listOptions: async (query: NimiAIConfigOptionsQuery) => {
-        if (query.kind === 'local-loadouts') {
-          return { kind: 'local-loadouts', options: [], truncated: false };
-        }
-        if (query.kind === 'cloud-connectors') {
-          return { kind: 'cloud-connectors', options: [], truncated: false };
-        }
-        return { kind: 'cloud-targets', options: [], truncated: false };
+      get: async () => current,
+      listOptions: async () => {
+        throw new Error('Utopia must not call client.aiConfig.listOptions directly');
       },
-      overwrite: async () => ({
-        outcome: 'saved',
-        revision: 'rev-ai-1',
-        config: null,
-        effectiveSelections: [],
-      }),
+      overwrite: async () => {
+        throw new Error('Utopia must not call client.aiConfig.overwrite directly');
+      },
     },
   } as unknown as NimiLocalAppClient;
+  return {
+    client,
+    setSnapshot(next) {
+      current = next;
+    },
+  };
 }
 
 async function flushMicrotasks(rounds = 4): Promise<void> {
@@ -204,10 +206,16 @@ function dispatchEscape(target: EventTarget = document.activeElement ?? document
   return event;
 }
 
-test('OBS-026: NaturalLanguageTunerSection modal renders zh copy, close button, clickable Home CTA, nested picker & Escape guard', async () => {
+test('NaturalLanguageTunerSection delegates model selection 100% to platform shell (<nimi-model-pill> + openModelDrawer) with zero direct AI config writes', async () => {
+  const sectionSource = await fs.readFile(path.join(UTOPIA_ROOT, 'src/panels/NaturalLanguageTunerSection.tsx'), 'utf8');
+  assert.doesNotMatch(sectionSource, /ModelConfigAIConfigSurface/u);
+  assert.doesNotMatch(sectionSource, /cloneCapabilitiesForSurface/u);
+  assert.doesNotMatch(sectionSource, /\.aiConfig\.overwrite/u);
+  assert.doesNotMatch(sectionSource, /\.aiConfig\.listOptions/u);
+
   const pack = await loadBuiltinPack('seaside-island');
   const snapshot = createZeroModelSnapshot(pack);
-  const client = createUnconfiguredClient();
+  const { client, setSnapshot } = createReadOnlyAiConfigClient();
 
   const shellInvocations: { command: string; payload: unknown }[] = [];
   const prevElectronTest = (globalThis as Record<string, unknown>).__NIMI_ELECTRON_TEST__;
@@ -235,44 +243,23 @@ test('OBS-026: NaturalLanguageTunerSection modal renders zh copy, close button, 
     },
   });
 
-  const drawerEvents: boolean[] = [];
-  const onDrawerEvent = (event: Event) => {
-    drawerEvents.push(Boolean((event as CustomEvent<boolean>).detail));
-  };
-  window.addEventListener(UTOPIA_MODEL_CONFIG_DRAWER_EVENT, onDrawerEvent);
-
-  // Mirror main.tsx's window Escape guard to verify drawer stays open while modal handles Escape
-  let floatingDrawerOpen = true;
-  let configDrawerOpen = false;
-  const onTrackConfig = (event: Event) => {
-    configDrawerOpen = Boolean((event as CustomEvent<boolean>).detail);
-  };
-  const onWindowEscape = (e: KeyboardEvent) => {
-    if (
-      e.key !== 'Escape'
-      || e.defaultPrevented
-      || configDrawerOpen
-      || Boolean(
-        document.querySelector(
-          '[role="dialog"][aria-modal="true"]:not([aria-hidden="true"]), [role="alertdialog"][aria-modal="true"]:not([aria-hidden="true"])',
-        ),
-      )
-    ) {
-      return;
-    }
-    floatingDrawerOpen = false;
-  };
-  window.addEventListener(UTOPIA_MODEL_CONFIG_DRAWER_EVENT, onTrackConfig);
-  window.addEventListener('keydown', onWindowEscape);
-
   const container = document.getElementById('root')!;
   container.innerHTML = '';
   const root = createRoot(container);
 
+  const drawerOpenedSlots: Array<string | undefined> = [];
+  const fakeShell = document.createElement('nimi-shell') as HTMLElement & {
+    openModelDrawer: (slotId?: string) => void;
+  };
+  fakeShell.openModelDrawer = (slotId?: string) => {
+    drawerOpenedSlots.push(slotId);
+  };
+  document.body.appendChild(fakeShell);
+
   try {
     await act(async () => {
       root.render(
-        <NimiThemeProvider accentPack="nimi-accent">
+        <NimiThemeProvider>
           <NimiMotionProvider>
             <TooltipProvider>
               <NaturalLanguageTunerSection
@@ -288,84 +275,66 @@ test('OBS-026: NaturalLanguageTunerSection modal renders zh copy, close button, 
     });
     await flushMicrotasks();
 
-    // Click "配置模型路由" to open the model configuration dialog
-    const openBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+    // Renders <nimi-model-pill slot-id="main"> and never mounts a local AI config writer modal.
+    const pill = container.querySelector('nimi-model-pill');
+    assert.ok(pill, 'expected <nimi-model-pill> element');
+    assert.equal(pill.getAttribute('slot-id'), UTOPIA_MAIN_AI_SLOT_ID);
+    assert.equal(document.querySelector('[data-testid="utopia-model-config-modal"]'), null);
+
+    // Clicking "配置模型路由" delegates directly to getNimiShell().openModelDrawer('main').
+    const configureBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('配置模型路由'),
     );
-    assert.ok(openBtn, 'expected 配置模型路由 button');
+    assert.ok(configureBtn, 'expected 配置模型路由 button');
     await act(async () => {
-      openBtn.click();
+      configureBtn.click();
     });
     await flushMicrotasks();
+    assert.deepEqual(drawerOpenedSlots, ['main']);
+    assert.equal(shellInvocations.length, 0);
+    assert.equal(document.querySelector('[data-testid="utopia-model-config-modal"]'), null);
 
-    assert.equal(configDrawerOpen, true, 'NaturalLanguageTunerSection must notify configDrawerOpen=true');
-    assert.equal(drawerEvents.at(-1), true);
+    // When platform shell emits nimi:slot-change after configuring text.generate, Utopia updates to 模型已就绪.
+    setSnapshot({
+      revision: 'rev-ai-1',
+      config: {
+        capabilities: [
+          {
+            capabilityContract: 'text.generate',
+            requiredFeatures: [],
+            route: { oneofKind: 'local', local: {} },
+          },
+        ],
+      },
+      effectiveSelections: [
+        {
+          capabilityContract: 'text.generate',
+          state: 'ready',
+          source: 'local',
+        },
+      ],
+    } as unknown as NimiAIConfigSnapshot);
+    await act(async () => {
+      fakeShell.dispatchEvent(new CustomEvent('nimi:slot-change', { detail: { slotId: 'main' }, bubbles: true }));
+    });
+    await waitForCondition(() => Boolean(container.textContent?.includes('模型已就绪')));
 
-    const modal = document.querySelector('[data-testid="utopia-model-config-modal"]') as HTMLElement | null;
-    assert.ok(modal, 'expected model config modal to mount');
-    assert.match(modal.className, /bg-\[var\(--nimi-surface-card\)\]/);
-    assert.equal(modal.style.backgroundColor, 'var(--nimi-surface-card, #ffffff)');
-
-    const backdrop = document.querySelector('.nimi-overlay-backdrop') as HTMLElement | null;
-    assert.ok(backdrop, 'expected modal backdrop');
-    assert.match(backdrop.className, /bg-\[var\(--nimi-scrim-modal\)\]/);
-
-    // Visible × close button with localized aria-label="关闭"
-    const closeBtn = modal.querySelector('[data-testid="nimi-overlay-close"]') as HTMLButtonElement | null;
-    assert.ok(closeBtn, 'expected visible × close button inside model config modal');
-    assert.equal(closeBtn.getAttribute('aria-label'), '关闭');
-
-    // Localized Chinese UI copy, zero raw English / internal slug jargon
-    const modalText = modal.textContent ?? '';
-    assert.match(modalText, /配置 NimiUtopia 生成模型/);
-    assert.match(modalText, /文本生成设置/);
-    assert.match(modalText, /当前模型/);
-    assert.match(modalText, /保存设置/);
-    assert.doesNotMatch(modalText, /Text Generate settings/);
-    assert.doesNotMatch(modalText, /Save settings/);
-    assert.doesNotMatch(modalText, /local-or-cloud-by-selected-route/);
-
-    // Click "返回" to check capability list row also renders plain Chinese copy with zero raw slug
-    const backBtn = Array.from(modal.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('返回'),
+    // Header "模型路由" button also delegates to openModelDrawer('main').
+    const headerRouteBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.trim() === '模型路由',
     );
-    assert.ok(backBtn, 'expected Chinese 返回 button');
+    assert.ok(headerRouteBtn, 'expected 模型路由 button');
     await act(async () => {
-      backBtn.click();
+      headerRouteBtn.click();
+    });
+    assert.deepEqual(drawerOpenedSlots, ['main', 'main']);
+
+    // Without <nimi-shell> mounted, falls back cleanly to Nimi Home openDesktopIntent (still zero local writes).
+    fakeShell.remove();
+    await act(async () => {
+      headerRouteBtn.click();
     });
     await flushMicrotasks();
-
-    const listText = modal.textContent ?? '';
-    assert.match(listText, /文本生成/);
-    assert.match(listText, /选择用于文本生成的本机或云端模型/);
-    assert.doesNotMatch(listText, /local-or-cloud-by-selected-route/);
-
-    // Re-enter text.generate detail view
-    const textGenRow = modal.querySelector('[data-nimi-model-config-capability="text.generate"]') as HTMLButtonElement | null;
-    assert.ok(textGenRow, 'expected text.generate capability row');
-    await act(async () => {
-      textGenRow.click();
-    });
-    await flushMicrotasks();
-
-    // Click "一键应用" on 0 models -> must reveal clickable Home CTA wired to openDesktopIntent
-    const oneClickBtn = modal.querySelector('[data-testid="model-config-current-machine-local-action"]') as HTMLButtonElement | null;
-    assert.ok(oneClickBtn, 'expected 一键应用 button');
-    await act(async () => {
-      oneClickBtn.click();
-    });
-    await flushMicrotasks(6);
-
-    assert.match(modal.textContent ?? '', /本机尚未为这些能力选择模型/);
-    const homeCtaBtn = modal.querySelector('[data-testid="model-config-current-machine-open-owner"]') as HTMLButtonElement | null;
-    assert.ok(homeCtaBtn, 'expected clickable Home CTA after 一键应用 on 0 models');
-    assert.match(homeCtaBtn.textContent ?? '', /前往 Nimi Home 配置模型/);
-
-    await act(async () => {
-      homeCtaBtn.click();
-    });
-    await flushMicrotasks();
-
     assert.equal(shellInvocations.length, 1);
     assert.equal(shellInvocations[0]!.command, 'nimi.shell.desktopOpen.openIntent');
     assert.deepEqual(shellInvocations[0]!.payload, {
@@ -378,84 +347,18 @@ test('OBS-026: NaturalLanguageTunerSection modal renders zh copy, close button, 
       },
     });
 
-    // Rejected Home intent surfaces friendly Chinese inline warning instead of throwing unhandled rejection
+    // Rejected Home handoff surfaces friendly Chinese inline warning.
     nextOpenIntentStatus = 'rejected';
     await act(async () => {
-      homeCtaBtn.click();
+      headerRouteBtn.click();
     });
     await flushMicrotasks();
-    assert.match(modal.textContent ?? '', /请先启动 Nimi Home/);
-
-    // Open nested ModelPickerDialog via "未配置" trigger, then verify layered Escape dismissal
-    const modelTrigger = modal.querySelector('[data-testid="model-config-model-trigger:text.generate"]') as HTMLButtonElement | null;
-    assert.ok(modelTrigger, 'expected model selector trigger');
-    await act(async () => {
-      modelTrigger.click();
-    });
-    await flushMicrotasks(6);
-
-    const pickerDialog = document.querySelector('[data-testid="nimi-model-picker-dialog"]') as HTMLElement | null;
-    assert.ok(pickerDialog, 'nested ModelPickerDialog should open above parent OverlayShell');
-    assert.match(pickerDialog.className, /z-\[calc\(var\(--nimi-z-dialog\)\+1\)\]/);
-    assert.match(pickerDialog.textContent ?? '', /选择模型/);
-    assert.match(pickerDialog.textContent ?? '', /前往 Nimi Home 配置模型/);
-
-    // 1st Escape closes nested ModelPickerDialog only; parent modal & floating drawer remain open
-    await act(async () => {
-      dispatchEscape(pickerDialog);
-    });
-    await flushMicrotasks();
-    assert.equal(configDrawerOpen, true, 'parent model config modal must stay open after closing nested picker');
-    assert.equal(floatingDrawerOpen, true, 'floating drawer must remain open after closing nested picker');
-    assert.equal(pickerDialog.getAttribute('aria-modal'), null, 'nested picker must begin exiting after 1st Escape');
-    await waitForCondition(() => document.querySelector('[data-testid="nimi-model-picker-dialog"]') === null);
-    assert.ok(
-      document.querySelector('[data-testid="utopia-model-config-modal"]'),
-      'parent model config modal remains mounted after nested picker exits',
-    );
-
-    // 2nd Escape closes parent model config modal; underlying floating drawer must remain open
-    await act(async () => {
-      dispatchEscape(document);
-    });
-    await flushMicrotasks();
-    assert.equal(configDrawerOpen, false, 'Escape must dismiss model config modal');
-    assert.equal(floatingDrawerOpen, true, 'Escape closing model config modal must NOT collapse underlying drawer');
-    assert.equal(
-      document.querySelectorAll('[role="dialog"][aria-modal="true"]:not([aria-hidden="true"])').length,
-      0,
-    );
-    await waitForCondition(() => document.querySelector('[data-testid="utopia-model-config-modal"]') === null);
-
-    // 3rd Escape (with no modal open) now collapses the underlying floating drawer
-    await act(async () => {
-      dispatchEscape(document.body);
-    });
-    await flushMicrotasks();
-    assert.equal(floatingDrawerOpen, false, 'Escape with no open modal collapses underlying drawer');
-
-    // Re-open and close via the visible × close button
-    await act(async () => {
-      openBtn.click();
-    });
-    await flushMicrotasks();
-    assert.equal(configDrawerOpen, true);
-    const reopenedCloseBtn = document.querySelector(
-      '[data-testid="utopia-model-config-modal"] [data-testid="nimi-overlay-close"]',
-    ) as HTMLButtonElement | null;
-    assert.ok(reopenedCloseBtn);
-    await act(async () => {
-      reopenedCloseBtn.click();
-    });
-    await flushMicrotasks();
-    assert.equal(configDrawerOpen, false, 'clicking × must close model config modal');
+    assert.match(container.textContent ?? '', /请先启动 Nimi Home/);
   } finally {
+    fakeShell.remove();
     await act(async () => {
       root.unmount();
     });
-    window.removeEventListener(UTOPIA_MODEL_CONFIG_DRAWER_EVENT, onDrawerEvent);
-    window.removeEventListener(UTOPIA_MODEL_CONFIG_DRAWER_EVENT, onTrackConfig);
-    window.removeEventListener('keydown', onWindowEscape);
     Object.defineProperty(globalThis, '__NIMI_ELECTRON_TEST__', {
       configurable: true,
       value: prevElectronTest,
@@ -490,7 +393,7 @@ test('OBS-028(d): RelocationAndPackDrawer renders visible close button, opaque s
   const renderDrawer = async (open: boolean) => {
     await act(async () => {
       root.render(
-        <NimiThemeProvider accentPack="nimi-accent">
+        <NimiThemeProvider>
           <NimiMotionProvider>
             <TooltipProvider>
               <RelocationAndPackDrawer
@@ -712,33 +615,34 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
       'Escape closing Pack Library modal must return focus to its trigger button',
     );
 
-    // 4. Open real Model Config modal (configDrawerOpen via utopia:model-config-drawer-change) -> Escape closes modal, keeps drawer open, returns focus
-    const configTrigger = Array.from(container.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('配置模型路由'),
-    ) as HTMLButtonElement | undefined;
-    assert.ok(configTrigger, 'expected 配置模型路由 button inside lazy tuner panel');
-    await act(async () => {
-      configTrigger.focus();
-      configTrigger.click();
-    });
-    await waitForCondition(() => Boolean(document.querySelector('[data-testid="utopia-model-config-modal"]')), 2000);
-
-    const configModal = document.querySelector('[data-testid="utopia-model-config-modal"]') as HTMLElement;
-    await act(async () => {
-      dispatchEscape(configModal);
-    });
-    await waitForCondition(() => document.querySelector('[data-testid="utopia-model-config-modal"]') === null, 2000);
-    await flushMicrotasks();
-
-    assert.ok(
-      container.querySelector('aside.utopia-floating-drawer'),
-      'Escape closing Model Config modal must NOT collapse the underlying Utopia floating drawer',
-    );
-    assert.equal(
-      document.activeElement,
-      configTrigger,
-      'Escape closing Model Config modal must return focus to the 配置模型路由 trigger',
-    );
+    // 4. Tuner panel delegates model selection via <nimi-model-pill slot-id="main"> + real mounted <nimi-shell> without a second AI config modal
+    assert.ok(container.querySelector('nimi-model-pill[slot-id="main"]'), 'expected <nimi-model-pill slot-id="main"> inside tuner panel');
+    assert.ok(document.getElementById('nimi-shell-bootstrap'), 'expected src/main.tsx to inject #nimi-shell-bootstrap');
+    const mountedShell = document.querySelector('nimi-shell') as (HTMLElement & {
+      openModelDrawer?: (slotId?: string) => void;
+    }) | null;
+    assert.ok(mountedShell, 'expected src/main.tsx to mount real <nimi-shell>');
+    assert.equal(typeof mountedShell.openModelDrawer, 'function', 'expected <nimi-shell> custom element to be upgraded');
+    const drawerCalls: Array<string | undefined> = [];
+    const origOpenDrawer = mountedShell.openModelDrawer!.bind(mountedShell);
+    mountedShell.openModelDrawer = (slotId?: string) => {
+      drawerCalls.push(slotId);
+      origOpenDrawer(slotId);
+    };
+    try {
+      const configTrigger = Array.from(container.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('配置模型路由'),
+      ) as HTMLButtonElement | undefined;
+      assert.ok(configTrigger, 'expected 配置模型路由 button inside lazy tuner panel');
+      await act(async () => {
+        configTrigger.click();
+      });
+      await flushMicrotasks();
+      assert.deepEqual(drawerCalls, ['main']);
+      assert.equal(document.querySelector('[data-testid="utopia-model-config-modal"]'), null);
+    } finally {
+      mountedShell.openModelDrawer = origOpenDrawer;
+    }
 
     // 5. Escape with no modal open now dismisses the real floating drawer
     await act(async () => {

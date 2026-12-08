@@ -34,6 +34,8 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
 
   const globals = {
     window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
+    customElements: dom.window.customElements,
+    CSSStyleSheet: dom.window.CSSStyleSheet,
     HTMLElement: dom.window.HTMLElement, HTMLButtonElement: dom.window.HTMLButtonElement,
     Element: dom.window.Element, Node: dom.window.Node, NodeFilter: dom.window.NodeFilter,
     DocumentFragment: dom.window.DocumentFragment, MutationObserver: dom.window.MutationObserver,
@@ -48,9 +50,10 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
   for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
 
   const { createRoot } = await import('react-dom/client');
+  const { registerNimiShellElements } = await import('@nimiplatform/app-shell/runtime');
+  registerNimiShellElements();
   const { NimiThemeProvider, TooltipProvider } = await import('@nimiplatform/kit/ui');
   const { NimiMotionProvider } = await import('@nimiplatform/kit/ui/motion');
-  const { NimiAppSessionProvider } = await import('@nimiplatform/kit/auth/app');
   const { createNimiRendererHostBinding, createNimiRendererThemeController, NimiRendererHostProvider } = await import('@nimiplatform/kit/shell/renderer/host');
   const { resolveSystemScheme, useSystemScheme } = await import('../src/production/system-scheme.ts');
   const { ZhiyuRemoteShell } = await import('../src/production/remote-shell.tsx');
@@ -65,7 +68,6 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
     await t.test('system scheme tracks OS prefers-color-scheme live across NimiThemeProvider and renderer host theme controller', async () => {
       const themeController = createNimiRendererThemeController({
         scheme: resolveSystemScheme(),
-        accentPack: 'nimi-accent',
         density: 'regular',
       });
       const rendererHost = createNimiRendererHostBinding({
@@ -87,7 +89,7 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
           { binding: rendererHost },
           React.createElement(
             NimiThemeProvider,
-            { accentPack: 'nimi-accent', scheme },
+            { scheme },
             React.createElement('div', { 'data-testid': 'scheme-readout' }, scheme),
           ),
         );
@@ -135,7 +137,7 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
         capabilities: [],
         localization: { locale: 'zh-CN', language: 'zh', direction: 'ltr' },
         targets: { renderer: rootEl, overlay: overlayEl },
-        theme: createNimiRendererThemeController({ scheme: 'light', accentPack: 'nimi-accent', density: 'regular' }),
+        theme: createNimiRendererThemeController({ scheme: 'light', density: 'regular' }),
         operations: { invoke: async () => ({ ok: false, error: { disposition: 'unsupported' } }) },
         overlays: { target: overlayEl, acquire: async () => ({ ok: false, error: { disposition: 'unsupported' } }) },
         surfaceLifecycle: { reportReadyCandidate: () => undefined },
@@ -172,22 +174,19 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
             React.createElement(
               TooltipProvider,
               null,
-              React.createElement(
-                NimiAppSessionProvider,
-                { session },
-                React.createElement(ZhiyuRemoteShell, {
-                  host: rendererHost.facade,
-                  title: '织羽网页版',
-                  renderSurface: React.createElement('div', { 'data-testid': 'stub-zhiyu-surface' }, 'Surface'),
-                }),
-              ),
+              React.createElement(ZhiyuRemoteShell, {
+                session,
+                host: rendererHost.facade,
+                title: '织羽网页版',
+                renderSurface: React.createElement('div', { 'data-testid': 'stub-zhiyu-surface' }, 'Surface'),
+              }),
             ),
           ),
         );
       });
 
-      assert.equal(document.querySelectorAll('header').length, 1, 'disconnected gate renders exactly one top header');
-      assert.ok(document.querySelector('.zhiyu-remote-gate-header'), 'pre-connect gate header is shown before connection');
+      const shellEl = document.querySelector('nimi-shell');
+      assert.ok(shellEl?.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), 'disconnected state renders <nimi-shell> Shadow DOM gate card');
       assert.equal(document.querySelector('[data-zhiyu-unified-chrome="true"]'), null);
 
       await act(async () => {
@@ -201,10 +200,12 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
         for (const listener of [...sessionListeners]) listener();
       });
 
-      assert.equal(document.querySelector('.zhiyu-remote-gate-header'), null, 'duplicate gate header is removed once connected');
+      assert.equal(shellEl.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), null, 'gate card clears once connected');
       assert.ok(document.querySelector('[data-zhiyu-unified-chrome="true"]'), 'connected view renders unified top chrome');
       assert.equal(document.querySelectorAll('header').length, 1, 'connected remote view never stacks duplicate <header> bars');
-      assert.ok(document.querySelector('.zhiyu-top-chrome__trailing')?.textContent?.includes('Tester'), 'account control lives inside unified chrome trailing slot');
+      const trailingPill = document.querySelector('.zhiyu-top-chrome__trailing nimi-status-pill');
+      assert.ok(trailingPill, '<nimi-status-pill> lives inside unified chrome trailing slot');
+      assert.equal(trailingPill.shadowRoot?.querySelector('button')?.getAttribute('data-status'), 'connected');
 
       const { useZhiyuTransportConnected } = await import('../src/production/transport-context.ts');
       const { useZhiyuNavigationOwner } = await import('../src/shell/app/navigation.tsx');
@@ -224,16 +225,34 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
       const webSession = { ...session, officialWebBaseUrl: 'https://nimi.ai' };
       const scope = snapshot.runtime.scope;
       const transition = next => act(async () => { snapshot = next; for (const notify of [...sessionListeners]) notify(); });
-      // Signed-in before first webView: shows NimiConnectionDock pre-view fallback and introductionUrl link.
-      snapshot = { ...snapshot, runtime: { status: 'disconnected' }, webView: null };
+      // Signed-out Web gate shows <nimi-shell> Shadow DOM gate card with /apps/zhiyu?from=zhiyu introduction link.
+      snapshot = {
+        identity: { status: 'signed-out', user: null, viewKey: 'out' },
+        runtime: { status: 'disconnected' },
+        webView: null,
+        busy: 'none',
+        pendingRevocation: false,
+        issue: null,
+      };
       await act(async () => {
         reactRoot.render(React.createElement(NimiMotionProvider, { reducedMotion: 'always' },
-          React.createElement(TooltipProvider, null, React.createElement(NimiAppSessionProvider, { session: webSession },
-            React.createElement(ZhiyuRemoteShell, { host: rendererHost.facade, title: '织羽网页版', web: true,
-              renderSurface: React.createElement(CurrentSurface) })))));
+          React.createElement(TooltipProvider, null,
+            React.createElement(ZhiyuRemoteShell, { session: webSession, host: rendererHost.facade, title: '织羽网页版', web: true,
+              renderSurface: React.createElement(CurrentSurface) }))));
       });
-      assert.ok(document.querySelector('[data-connection-status="disconnected"]'), 'pre-view signed-in Web gate renders NimiConnectionDock trigger');
-      assert.ok([...document.querySelectorAll('a')].some(a => a.href === 'https://nimi.ai/apps/zhiyu?from=zhiyu'), 'Web gate links to /apps/zhiyu?from=zhiyu');
+      const webShellEl = document.querySelector('nimi-shell');
+      assert.ok(webShellEl?.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), 'signed-out Web gate renders <nimi-shell> gate card');
+      assert.ok([...(webShellEl.shadowRoot?.querySelectorAll('a') ?? [])].some(a => a.href === 'https://nimi.ai/apps/zhiyu?from=zhiyu'), 'Web gate links to /apps/zhiyu?from=zhiyu');
+      // Signed-in before first webView still blocks behind <nimi-shell> gate card.
+      await transition({
+        identity: { status: 'signed-in', user: { displayName: 'Tester' }, viewKey: 'in-1' },
+        runtime: { status: 'disconnected' },
+        webView: null,
+        busy: 'none',
+        pendingRevocation: false,
+        issue: null,
+      });
+      assert.ok(webShellEl.shadowRoot?.querySelector('[data-shell-part="gate-card"]'), 'pre-view signed-in Web gate stays in <nimi-shell> gate card');
 
       // Connected webView consumes #sourceRef= and clears it from window.location.hash.
       await transition({ ...snapshot, runtime: { status: 'connected', scope }, webView: { viewKey: 'verified-context', scope } });
@@ -354,13 +373,12 @@ test('Zhiyu dark-mode system scheme sync, unified remote chrome, and floating Ri
     await t.test('system scheme re-syncs on window focus if media query changed while hidden', async () => {
       const themeController = createNimiRendererThemeController({
         scheme: 'light',
-        accentPack: 'nimi-accent',
         density: 'regular',
       });
       matchesDark = false;
       function FocusSyncHarness() {
         const scheme = useSystemScheme(themeController);
-        return React.createElement(NimiThemeProvider, { accentPack: 'nimi-accent', scheme }, React.createElement('span', null, scheme));
+        return React.createElement(NimiThemeProvider, { scheme }, React.createElement('span', null, scheme));
       }
       await act(async () => {
         reactRoot.render(React.createElement(FocusSyncHarness));

@@ -38,7 +38,7 @@ contextBridge.exposeInMainWorld('nimiHarness', {
     ipcRenderer.on('harness:focus-session', listener);
     return () => { ipcRenderer.removeListener('harness:focus-session', listener); };
   },
-  create: (configRef?: string, workspaceDir?: string) => ipcRenderer.invoke('harness:create', configRef, workspaceDir),
+  create: (slotId?: string, workspaceDir?: string) => ipcRenderer.invoke('harness:create', slotId, workspaceDir),
   select: (id: string) => ipcRenderer.invoke('harness:select', id),
   rename: (id: string, title: string) => ipcRenderer.invoke('harness:rename', id, title),
   deleteSession: (id: string) => ipcRenderer.invoke('harness:delete-session', id),
@@ -54,7 +54,7 @@ contextBridge.exposeInMainWorld('nimiHarness', {
     ipcRenderer.invoke('harness:decide', session, id, allow, feedback, allowForSession, revision),
   listSnapshots: (session: string) => ipcRenderer.invoke('harness:list-snapshots', session),
   restoreSnapshot: (session: string, snapshotId: string) => ipcRenderer.invoke('harness:restore-snapshot', session, snapshotId),
-  reviewModel: (id: string, confirmation?: string, configRef?: string) => ipcRenderer.invoke('harness:review-model', id, confirmation, configRef),
+  reviewModel: (id: string, confirmation?: string, slotId?: string) => ipcRenderer.invoke('harness:review-model', id, confirmation, slotId),
   stop: (session: string) => ipcRenderer.invoke('harness:stop', session),
   resume: (session: string) => ipcRenderer.invoke('harness:resume', session),
 });

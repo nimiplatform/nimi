@@ -1,4 +1,4 @@
-@scope (.nimi-ui-module--lab) {
+@scope (.nimi-workbench-host) {
 .lab-agent-route, .lab-workspace-route{ box-sizing: border-box; height: 100%; min-width: 0; overflow-y: auto; padding: clamp(12px, 3cqw, 32px); }
 .lab-agent-route > *{ max-width: 76rem; margin-inline: auto; }
 .lab-workspace-heading{ display: flex; align-items: flex-start; gap: 16px; padding-block: 8px; }

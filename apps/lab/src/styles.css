@@ -1,9 +1,7 @@
 @import "@nimiplatform/kit/ui/styles.css";
 @import "@nimiplatform/kit/ui/themes/light.css";
 @import "@nimiplatform/kit/ui/themes/dark.css";
-@import "@nimiplatform/kit/ui/themes/nimi-accent.css";
 @import "@nimiplatform/kit/ui/themes/nimi-density-compact.css";
-@import "@nimiplatform/kit/auth/styles.css";
 @import "tailwindcss" source(none);
 
 /* Keep Tailwind scanning bounded while including the app composition; Kit
@@ -21,9 +19,11 @@
 }
 
 html,
-body {
+body,
+#root {
   margin: 0;
   min-width: 320px;
+  font-family: var(--nimi-font-sans);
   font-optical-sizing: auto;
 }
 
@@ -32,31 +32,31 @@ body {
   color: var(--nimi-text-primary);
 }
 
-.nimi-ui-module--lab summary:focus-visible {
+.nimi-workbench-host summary:focus-visible {
   outline: var(--nimi-focus-ring-width) solid var(--nimi-focus-ring-color);
   outline-offset: var(--nimi-focus-ring-offset);
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .nimi-ui-module--lab .kit-doc__copy-action {
+  .nimi-workbench-host .kit-doc__copy-action {
     background: var(--nimi-surface-card);
     border-color: var(--nimi-border-subtle);
   }
 }
 
 @media (prefers-contrast: more) {
-  .nimi-ui-module--lab {
+  .nimi-workbench-host {
     --nimi-border-subtle: var(--nimi-border-strong);
   }
 
-  .nimi-ui-module--lab .kit-doc__copy-action,
-  .nimi-ui-module--lab .kit-recipe-preview,
-  .nimi-ui-module--lab .kit-tax__symbol,
-  .nimi-ui-module--lab .kit-tax__count {
+  .nimi-workbench-host .kit-doc__copy-action,
+  .nimi-workbench-host .kit-recipe-preview,
+  .nimi-workbench-host .kit-tax__symbol,
+  .nimi-workbench-host .kit-tax__count {
     border-color: var(--nimi-border-strong);
   }
 
-  .nimi-ui-module--lab .kit-doc__copy-action {
+  .nimi-workbench-host .kit-doc__copy-action {
     background: var(--nimi-surface-card);
   }
 }

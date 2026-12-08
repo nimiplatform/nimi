@@ -129,7 +129,6 @@ test('Lab defaults to system appearance (with live matchMedia listener) and comp
     const snapshots = [];
     assert.deepEqual(mod.resolveLabInitialThemeSnapshot(), {
       scheme: 'dark',
-      accentPack: 'nimi-accent',
       density: 'compact',
     });
 
@@ -147,7 +146,7 @@ test('Lab defaults to system appearance (with live matchMedia listener) and comp
     assert.equal(document.documentElement.classList.contains('dark'), true);
     assert.equal(document.documentElement.dataset.nimiDensity, 'compact');
     assert.equal(document.documentElement.style.colorScheme, 'dark');
-    assert.deepEqual(snapshots.at(-1), { scheme: 'dark', accentPack: 'nimi-accent', density: 'compact' });
+    assert.deepEqual(snapshots.at(-1), { scheme: 'dark', density: 'compact' });
 
     await act(async () => {
       setSystemDark(false);
@@ -155,7 +154,7 @@ test('Lab defaults to system appearance (with live matchMedia listener) and comp
     assert.equal(document.documentElement.dataset.nimiScheme, 'light');
     assert.equal(document.documentElement.classList.contains('dark'), false);
     assert.equal(document.documentElement.style.colorScheme, 'light');
-    assert.deepEqual(snapshots.at(-1), { scheme: 'light', accentPack: 'nimi-accent', density: 'compact' });
+    assert.deepEqual(snapshots.at(-1), { scheme: 'light', density: 'compact' });
   });
 });
 

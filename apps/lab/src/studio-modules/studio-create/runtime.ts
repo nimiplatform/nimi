@@ -226,22 +226,33 @@ async function runTextGenerate(context: StudioCapabilityRuntimeContext) {
       trace: response.traceId ? { traceId: response.traceId } : undefined,
     };
   }
-  const result = await context.host.client.ai.text.generateCandidate({
+  const response = await context.host.client.ai.scenario.execute({
+    type: 'text-generate',
     messages: [{ role: 'user', text: context.prompt }],
     ...textCandidateParameters(parameters),
-  });
+  }, { signal: studioRequestSignal(context) });
+  if (studioRequestSignal(context)?.aborted) {
+    return context.host.nonSuccess(context.capability, 'operation-aborted', context.host.translate('Studio.profiles.textGenerate.imageStopped'));
+  }
+  if (response.output.type !== 'text-generate') {
+    return context.host.nonSuccess(context.capability, 'runtime-call-failed', context.host.translate('Studio.profiles.textGenerate.imageOutputInvalid'));
+  }
+  const answer = response.output.items
+    .filter((item): item is Extract<typeof item, { readonly type: 'text' }> => item.type === 'text')
+    .map((item) => item.text)
+    .join('');
   return {
     ok: true as const,
     capabilityId: context.capability.id,
     capabilityLabel: context.capability.label,
-    message: 'Runtime completed the protected foreground text candidate request.',
+    message: 'Runtime completed the protected foreground text generation request.',
     output: {
       kind: 'text' as const,
-      text: result.text,
-      finishReason: result.finishReason,
+      text: answer,
+      finishReason: response.output.finishReason,
       streamed: false,
     },
-    trace: result.traceId ? { traceId: result.traceId } : undefined,
+    trace: response.traceId ? { traceId: response.traceId } : undefined,
   };
 }
 

@@ -1,4 +1,4 @@
-import type { NimiAppScope } from '@nimiplatform/kit/auth/app';
+import type { NimiAppScope } from '@nimiplatform/app-shell';
 import { extractNimiErrorFields, isJsonObject } from '@nimiplatform/sdk/types';
 
 export type Material = { name: string; ref: string };

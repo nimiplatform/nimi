@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNimiAppSession } from '@nimiplatform/kit/auth/app';
+import { useTargetAppSession } from '../shell/workbench-target-adapter.js';
 import { openDesktopIntent } from '@nimiplatform/kit/shell/renderer/bridge';
 import { AnimatePresence, Button, Popover, PopoverContent, PopoverTrigger } from '@nimiplatform/kit/ui';
 import {
@@ -66,7 +66,7 @@ export function Conversations({
   const threadPanelRef = useRef<HTMLDivElement>(null);
   const mattersTabRef = useRef<HTMLButtonElement>(null);
   const workspaceTabRef = useRef<HTMLButtonElement>(null);
-  const { snapshot: access } = useNimiAppSession();
+  const { snapshot: access } = useTargetAppSession();
   const modelScope = access.runtime.status === 'connected' ? access.runtime.scope : undefined;
   const bridge = window.nimiHarness;
 

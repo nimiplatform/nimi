@@ -25,7 +25,6 @@ export type KitRecipesCopyText = (value: string) => void | Promise<unknown>;
 
 const foundationCode = `@import "@nimiplatform/kit/ui/styles.css";
 @import "@nimiplatform/kit/ui/themes/light.css";
-@import "@nimiplatform/kit/ui/themes/nimi-accent.css";
 
 .surface {
   color: var(--nimi-text-primary);

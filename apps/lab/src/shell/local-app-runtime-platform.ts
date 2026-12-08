@@ -1,6 +1,6 @@
 import { createNimiClient } from '@nimiplatform/sdk';
 import type { NimiLocalAppClient } from '@nimiplatform/sdk/app';
-import type { NimiAppScope, NimiAppIdentity } from '@nimiplatform/kit/core/app-session';
+import type { NimiAppScope, NimiAppIdentity } from '@nimiplatform/app-shell';
 import { createNimiLocalAppStandardShellSurface } from '@nimiplatform/kit/shell/renderer/bridge';
 import { observeLabLocalAppSessionLoss } from './auth/session-loss.js';
 import { t } from './i18n/index.js';

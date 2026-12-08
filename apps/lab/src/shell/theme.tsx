@@ -23,7 +23,6 @@ export type LabDensityPreference = Extract<NimiDensity, 'compact' | 'regular'>;
 
 export type LabThemeSnapshot = {
   readonly scheme: NimiThemeScheme;
-  readonly accentPack: 'nimi-accent';
   readonly density: LabDensityPreference;
 };
 
@@ -76,7 +75,6 @@ export function resolveLabInitialThemeSnapshot(
   const density = readLabDensityPreference(storage);
   return {
     scheme: resolveLabThemeScheme(preference, readSystemColorScheme()),
-    accentPack: 'nimi-accent',
     density,
   };
 }
@@ -136,7 +134,6 @@ export function LabThemeProvider({
   useEffect(() => {
     onThemeSnapshotChange?.({
       scheme,
-      accentPack: 'nimi-accent',
       density,
     });
   }, [density, onThemeSnapshotChange, scheme]);
@@ -148,7 +145,7 @@ export function LabThemeProvider({
 
   return (
     <LabThemeContext.Provider value={value}>
-      <NimiThemeProvider scheme={scheme} accentPack="nimi-accent" density={density}>
+      <NimiThemeProvider scheme={scheme} density={density}>
         {children}
       </NimiThemeProvider>
     </LabThemeContext.Provider>

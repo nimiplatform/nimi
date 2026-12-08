@@ -66,7 +66,7 @@ export type SessionRecord = {
   workSessionRef?: string;
   agentBinding?: string;
   agentHandle?: string;
-  configRef?: string;
+  slotId?: string;
   creationKey?: string;
   workspaceDir?: string;
   pinned?: boolean;
@@ -145,8 +145,8 @@ export async function loadSessionCatalog(
       if (!isJsonObject(item) || typeof item.id !== 'string'
         || !/^(?:main|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/.test(item.id)
         || typeof item.title !== 'string' || !item.title.trim()) throw new Error('Invalid Harness session catalog.');
-      if (item.configRef !== undefined && (typeof item.configRef !== 'string' || !/^(main|[0-9a-f]{32})$/.test(item.configRef))) {
-        throw new Error('Invalid stored configuration reference.');
+      if (item.slotId !== undefined && (typeof item.slotId !== 'string' || !/^[a-z][a-z0-9_-]{0,31}$/.test(item.slotId))) {
+        throw new Error('Invalid stored AI slot identifier.');
       }
       const creationKey = item.creationKey;
       if (creationKey !== undefined && (typeof creationKey !== 'string' || !/^[0-9a-f]{64}$/.test(creationKey))) {
@@ -173,7 +173,7 @@ export async function loadSessionCatalog(
         ...(typeof item.workSessionRef === 'string' && item.workSessionRef.trim() ? { workSessionRef: item.workSessionRef.trim() } : {}),
         ...(typeof item.agentBinding === 'string' && item.agentBinding.trim() ? { agentBinding: item.agentBinding.trim() } : {}),
         ...(typeof item.agentHandle === 'string' && item.agentHandle.trim() ? { agentHandle: item.agentHandle.trim() } : {}),
-        ...(item.configRef ? { configRef: item.configRef as string } : {}),
+        ...(item.slotId ? { slotId: item.slotId as string } : {}),
         ...(typeof creationKey === 'string' ? { creationKey } : {}),
         ...(typeof item.workspaceDir === 'string' ? { workspaceDir: item.workspaceDir } : {}),
         ...(typeof item.pinned === 'boolean' ? { pinned: item.pinned } : {}),
@@ -199,13 +199,13 @@ export async function loadSessionCatalog(
 export async function readSessionModel(
   services: NimiElectronAppBusinessServices,
   signal: AbortSignal,
-  configRef: string | undefined,
+  slotId: string | undefined,
   getReasoningEffort: () => string | undefined,
   agentBinding?: string,
 ) {
   let config;
   try {
-    config = await services.aiConfig.get(configRef ? { configRef } : { includeRecords: true });
+    config = await services.aiConfig.get(slotId ? { slotId } : { includeRecords: true });
   } catch (cause) {
     signal.throwIfAborted();
     const code = extractNimiErrorFields(cause).reasonCode;
@@ -236,9 +236,9 @@ export async function readSessionModel(
   }
   // v2.1 invariant: stable logical model ID prevents failNoModel when switching
   // a LocalAgent's underlying model in Nimi Home while preserving guard confirmation.
-  const modelId = logicalAgentModelId(agentBinding ?? config.record.configRef);
+  const modelId = logicalAgentModelId(agentBinding ?? config.record.slotId);
   const guard = {
-    configRef: config.record.configRef,
+    slotId: config.record.slotId,
     expectedRevision: config.record.revision,
     ...(resource.oneofKind === 'local' && selection.localLoadoutRevision ? {
       expectedLocalLoadoutRef: resource.local.loadoutRef,
@@ -267,7 +267,7 @@ export async function readSessionModel(
     modelId,
     provider,
     confirmation,
-    configRef: config.record.configRef,
+    slotId: config.record.slotId,
     revision: config.record.revision,
     localLoadoutRef: guard.expectedLocalLoadoutRef,
     localLoadoutRevision: guard.expectedLocalLoadoutRevision,

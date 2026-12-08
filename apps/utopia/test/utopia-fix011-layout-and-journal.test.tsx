@@ -325,9 +325,14 @@ test('OBS-025 & OBS-028(e): UtopiaStageViewport publishes live presence dock hei
   }
 });
 
-test('OBS-027(c): apps/utopia/nimi.app.yaml declares text.generate capability_contract_refs', async () => {
+test('OBS-027(c): apps/utopia/nimi.app.yaml v2 declares text.generate ai_slots and required app_access', async () => {
   const manifestText = await fs.readFile(path.join(UTOPIA_ROOT, 'nimi.app.yaml'), 'utf8');
-  assert.match(manifestText, /^capability_contract_refs:\s*\n\s*-\s*text\.generate$/m);
+  assert.match(manifestText, /^schema_version:\s*2$/m);
+  assert.match(manifestText, /^carriers:\s*\n(?:\s*-\s*\S+\s*\n)*\s*-\s*native$/m);
+  assert.match(manifestText, /^ai_slots:\s*\n[\s\S]*?^\s*capability_contract:\s*text\.generate$/m);
+  assert.doesNotMatch(manifestText, /^capability_contract_refs:/m);
+  assert.doesNotMatch(manifestText, /^version:/m);
+  assert.doesNotMatch(manifestText, /^display_name:/m);
   assert.match(manifestText, /^\s*-\s*agent\.utopia\.read$/m);
   assert.match(manifestText, /^\s*-\s*agent\.utopia\.manage$/m);
   assert.match(manifestText, /^\s*-\s*runtime\.consume$/m);

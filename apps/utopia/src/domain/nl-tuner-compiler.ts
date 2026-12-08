@@ -11,7 +11,6 @@ import type {
 import { previewParameterPlaceDiff, SCENERY_KIND_LABELS } from './visit-journal.js';
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.utopia-operations
-// @nimi-authority: rule.nimi.sdks.feature-clients.r101
 
 export const MAX_NL_TUNER_INPUT_CHARS = 120;
 

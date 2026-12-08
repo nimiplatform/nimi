@@ -4,7 +4,7 @@ import type { FilePreview, WorkspaceItem } from './workspace-files.js';
 export type PermissionMode = 'strict' | 'workspace-edit' | 'plan-readonly';
 export type SessionStatus = 'idle' | 'running' | 'waiting' | 'error';
 
-export type ModelReview = { label: string; confirmation: string; configRef: string };
+export type ModelReview = { label: string; confirmation: string; slotId: string };
 export type ReasoningChoice = { value: string; label: string };
 
 export type HarnessSessionSummary = {
@@ -18,7 +18,7 @@ export type HarnessSessionSummary = {
   workspaceDir?: string;
   workspaceLabel?: string;
   updatedAt?: number;
-  configRef?: string;
+  slotId?: string;
   permissionMode?: PermissionMode;
 };
 
@@ -112,7 +112,7 @@ export type HarnessView = {
   snapshots?: HarnessPreWriteSnapshot[];
   recentAiEditedFiles?: HarnessRecentAiEdit[];
   model?: string;
-  configRef?: string;
+  slotId?: string;
   reasoningChoices: ReasoningChoice[];
   reasoningEffort: string;
   permissionMode: PermissionMode;
@@ -149,8 +149,8 @@ declare global {
       revealWorkspace(id: string): Promise<void>;
       chooseWorkspace(): Promise<string | null>;
       setWorkspace(id: string, dir: string | null): Promise<void>;
-      create(configRef?: string, workspaceDir?: string): Promise<void>;
-      reviewModel(id: string, confirmation?: string, configRef?: string): Promise<ModelReview>;
+      create(slotId?: string, workspaceDir?: string): Promise<void>;
+      reviewModel(id: string, confirmation?: string, slotId?: string): Promise<ModelReview>;
       select(id: string): Promise<void>;
       rename(session: string, title: string): Promise<void>;
       deleteSession(session: string): Promise<void>;

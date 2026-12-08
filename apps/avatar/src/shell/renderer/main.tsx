@@ -33,7 +33,7 @@ function AvatarThemeRoot() {
     return () => media.removeEventListener('change', sync);
   }, []);
   return (
-    <NimiThemeProvider accentPack="nimi-accent" scheme={scheme}>
+    <NimiThemeProvider scheme={scheme}>
       <NimiMotionProvider>
         <App />
       </NimiMotionProvider>

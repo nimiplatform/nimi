@@ -273,7 +273,7 @@ test('Lab reports typed owner unavailability after protected ingress', async () 
     assert.match(result.message, /owner is unavailable/u);
     assert.equal(calls.length, 2);
     assert.deepEqual(calls[0], { command: 'nimi.shell.localApp.sessionStatus', payload: {} });
-    assert.equal(calls[1]?.command, 'nimi.shell.localApp.textGenerateCandidate');
+    assert.equal(calls[1]?.command, 'nimi.shell.localApp.scenarioExecute');
   } finally {
     if (previousElectronTest === undefined) delete globalThis.__NIMI_ELECTRON_TEST__;
     else globalThis.__NIMI_ELECTRON_TEST__ = previousElectronTest;
@@ -321,7 +321,6 @@ function fakeLocalAppClient(overrides = {}) {
     seedRecoveryEntry,
     ai: {
       text: {
-        generateCandidate: overrides.generateCandidate ?? unavailable('text.generateCandidate'),
         streamTurn: overrides.streamTurn ?? unavailable('text.streamTurn'),
       },
       scenario: {
@@ -926,17 +925,17 @@ test('Lab reports non-success when adoption fails and never falls back to artifa
   assert.equal(readCalls, 0);
 });
 
-test('Lab text.generate projects the protected Local App candidate happy path without sampling fallbacks', async () => {
+test('Lab text.generate projects the protected Local App scenario happy path without sampling fallbacks', async () => {
   const { runLabCapability } = await importLabRuntime();
   const calls = [];
   const client = fakeLocalAppClient({
-    async generateCandidate(input) {
+    async executeScenario(input) {
       calls.push(input);
-      return { text: 'generated text', finishReason: 'stop', traceId: 'trace-text' };
+      return { traceId: 'trace-text', output: { type: 'text-generate', finishReason: 'stop', items: [{ type: 'text', text: 'generated text' }] } };
     },
   });
   const result = await runLabCapability({ capabilityId: 'text.generate', prompt: 'hello' }, readyRuntimeDependencies(client));
-  assert.deepEqual(calls, [{ messages: [{ role: 'user', text: 'hello' }] }]);
+  assert.deepEqual(calls, [{ type: 'text-generate', messages: [{ role: 'user', text: 'hello' }] }]);
   assert.deepEqual(result.output, { kind: 'text', text: 'generated text', finishReason: 'stop', streamed: false });
   assert.equal(result.trace.traceId, 'trace-text');
 });
@@ -962,7 +961,6 @@ test('Lab text.generate uploads one image and sends ordered text plus owned arti
       calls.push(['write', input]);
       return { relativePath: input.relativePath, sizeBytes: bytes.byteLength, sha256: `sha256:${'a'.repeat(64)}` };
     },
-    async generateCandidate() { throw new Error('image request used the text-only candidate'); },
   });
   const result = await runLabCapability({
     capabilityId: 'text.generate',
@@ -1115,7 +1113,6 @@ test('Lab text.generate uploads owned audio and saves its original input beside 
     async uploadArtifact(input){calls.push(['upload',input]);return {artifactId:'owned-audio'};},
     async executeScenario(input){calls.push(['execute',input]);return {output:{type:'text-generate',finishReason:'stop',items:[{type:'text',text:'The model answer.'}]}};},
     async writeAsset(input){calls.push(['write',input]);return {relativePath:input.relativePath,sizeBytes:wave.length,sha256:`sha256:${'a'.repeat(64)}`};},
-    async generateCandidate(){throw Error('media used text-only candidate');},
   });
   const result=await runLabCapability({capabilityId:'text.generate',prompt:'Describe this recording.',attachments:[{id:'audio',kind:'audio',name:'speech.wav',mimeType:'audio/wav',dataUrl:`data:audio/wav;base64,${wave.toString('base64')}`}]},readyRuntimeDependencies(client));
   assert.equal(result.ok,true);
@@ -1130,9 +1127,9 @@ test('Lab text.generate preserves only the exact foreground parameter set includ
   const { runLabCapability } = await importLabRuntime();
   const calls = [];
   const client = fakeLocalAppClient({
-    async generateCandidate(input) {
+    async executeScenario(input) {
       calls.push(input);
-      return { text: 'generated text', finishReason: 'stop' };
+      return { output: { type: 'text-generate', finishReason: 'stop', items: [{ type: 'text', text: 'generated text' }] } };
     },
   });
   await runLabCapability({
@@ -1141,6 +1138,7 @@ test('Lab text.generate preserves only the exact foreground parameter set includ
     parameters: { temperature: 0, topP: 0, maxTokens: 0, topK: 0, presencePenalty: 0, frequencyPenalty: 0, stop: ['END'], seed: 0 },
   }, readyRuntimeDependencies(client));
   assert.deepEqual(calls[0], {
+    type: 'text-generate',
     messages: [{ role: 'user', text: 'hello' }],
     temperature: 0, topP: 0, maxTokens: 0,
   });
@@ -1598,7 +1596,7 @@ const TYPED_FAILURE_CASES = [
     prompt: 'hello',
     expectedReason: 'runtime-call-failed',
     client: () => fakeLocalAppClient({
-      async generateCandidate() { throw Object.assign(new Error('text failed'), { reasonCode: 'TEXT_FAILED' }); },
+      async executeScenario() { throw Object.assign(new Error('text failed'), { reasonCode: 'TEXT_FAILED' }); },
     }),
   },
   {
@@ -2866,7 +2864,7 @@ test('Lab studio-voice FLAC transcription and reference-voice creation pass real
   const unavailable = () => async () => { throw new Error('unexpected shell call'); };
 
   const realAi = createNimiLocalAppAIConsumptionClient({
-    text: { generateCandidate: unavailable(), streamTurn: unavailable() },
+    text: { streamTurn: unavailable() },
     scenario: { execute: unavailable() },
     scenarioJobs: {
       async submit(spec) {

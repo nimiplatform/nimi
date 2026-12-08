@@ -1,4 +1,3 @@
-@scope (.nimi-ui-module--lab) {
 @scope (.nimi-workbench-host) {
   :scope {
     display: block;
@@ -504,6 +503,4 @@
       height: 40px;
     }
   }
-}
-
 }

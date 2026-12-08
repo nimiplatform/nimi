@@ -33,11 +33,9 @@ const App = lazy(async () => {
 });
 
 const rendererRoot = document.getElementById('root') as HTMLElement;
-document.body.classList.add('nimi-ui-module--lab');
-rendererRoot.classList.add('nimi-workbench-host', 'nimi-ui-module--lab');
+rendererRoot.classList.add('nimi-workbench-host');
 const overlayRoot = document.createElement('div');
 overlayRoot.id = 'lab-production-overlays';
-overlayRoot.classList.add('nimi-ui-module--lab');
 document.body.append(overlayRoot);
 const themeController = createNimiRendererThemeController(resolveLabInitialThemeSnapshot());
 const rendererHost = createNimiRendererHostBinding<NimiRendererHostMethodMap>({
@@ -72,7 +70,6 @@ if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     reactRoot.unmount();
     overlayRoot.remove();
-    document.body.classList.remove('nimi-ui-module--lab');
     disposeDocumentLangSync();
   });
 }

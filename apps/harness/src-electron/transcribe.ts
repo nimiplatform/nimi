@@ -15,7 +15,7 @@ export function transcriptionTools(
   workspace: string | (() => string),
   sessionId: string,
   account: AbortSignal,
-  getConfigRef?: () => string | undefined,
+  getSlotId?: () => string | undefined,
 ) {
   const resolveWorkspace = () => (typeof workspace === 'function' ? workspace() : workspace);
   return defineExtension({ name: 'nimi-harness.recordings', tools: [defineTool({
@@ -37,7 +37,7 @@ export function transcriptionTools(
         if (bytes.byteLength !== size) throw new Error('The recording changed while reading. Choose it again.');
       } finally { await reader.close(context); }
       signal.throwIfAborted();
-      void getConfigRef;
+      void getSlotId;
       const uploaded = await ai.artifacts.upload(
         mimeType === 'audio/flac'
           ? { bytes, mimeType, audioPreparation: { profile: 'canonical-pcm-v1' } }

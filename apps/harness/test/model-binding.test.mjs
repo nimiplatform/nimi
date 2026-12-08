@@ -22,24 +22,24 @@ test('a missing or changed binding preserves history and requires a confirmed re
       async writeJson(key, value) { documents.set(key, structuredClone(value)); return { value }; },
     },
     aiConfig: { async get(query) {
-      const ref = query?.configRef ?? 'main';
-      if (!records.has(ref)) throw new NimiElectronLocalAppHostError('ai-config-not-found', false);
-      return { record: { configRef: ref, name: ref, revision: records.get(ref), isDefault: ref === 'main' }, effectiveSelections: [{
+      const slot = query?.slotId ?? 'main';
+      if (!records.has(slot)) throw new NimiElectronLocalAppHostError('ai-config-not-found', false);
+      return { record: { slotId: slot, revision: records.get(slot) }, effectiveSelections: [{
         capabilityContract: 'text.generate', state: 'ready',
-        resource: ref === alternate
+        resource: slot === alternate
           ? { oneofKind: 'external', external: { target: { displayName: 'External text model', supportedFeatures: ['input.image'] } } }
-          : { oneofKind: 'local', local: { label: ref, loadoutRef: 'loadout', implementation: { implementationId: 'text' }, configuredFeatures: [] } },
+          : { oneofKind: 'local', local: { label: slot, loadoutRef: 'loadout', implementation: { implementationId: 'text' }, configuredFeatures: [] } },
       }] };
     } },
     ai: { text: { async streamTurn(input) {
-      if (input.configuration.expectedRevision !== records.get(input.configuration.configRef)) {
+      if (input.selection.expectedRevision !== records.get(input.selection.slotId)) {
         throw new NimiElectronLocalAppHostError('ai-config-revision-conflict', false);
       }
-      dispatched.push(input.configuration);
+      dispatched.push(input.selection);
       return {
         async *[Symbol.asyncIterator]() {
           yield { type: 'delta', itemIndex: 0, text: 'A stored answer.' };
-          yield { type: 'completed', finishReason: 'stop', configuration: { configRef: input.configuration.configRef, revision: input.configuration.expectedRevision } };
+          yield { type: 'completed', finishReason: 'stop', configuration: { slotId: input.selection.slotId, revision: input.selection.expectedRevision } };
         },
         async cancel() {},
       };
@@ -84,15 +84,15 @@ test('a missing or changed binding preserves history and requires a confirmed re
     await assert.rejects(harness.reviewModel('main', obsolete.confirmation, alternate), /changed again/);
     assert.equal(dispatched.length, 1);
     const next = await harness.reviewModel('main', undefined, alternate);
-    await harness.reviewModel('main', next.confirmation, next.configRef);
+    await harness.reviewModel('main', next.confirmation, next.slotId);
     assert.equal((await harness.snapshot()).failure, undefined);
     await harness.close();
     harness = await open();
-    assert.equal((await harness.snapshot()).configRef, alternate);
+    assert.equal((await harness.snapshot()).slotId, alternate);
     assert.equal((await harness.snapshot()).model, 'External text model');
     assert.equal((await harness.snapshot()).failure, undefined);
     await send('Second input');
-    assert.deepEqual(dispatched.map(guard => [guard.configRef, guard.expectedRevision]), [['main','1'],[alternate,'2']]);
+    assert.deepEqual(dispatched.map(guard => [guard.slotId, guard.expectedRevision]), [['main','1'],[alternate,'2']]);
   } finally {
     await harness.close();
     await rm(join(homedir(), '.nimi-harness', namespace), { recursive: true, force: true });

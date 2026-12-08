@@ -5,7 +5,7 @@ type Sessions = Awaited<ReturnType<typeof openHarness>>;
 
 const nonNegativeInt = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
 const key = { type: 'string', pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' };
-const configRefPattern = { type: 'string', pattern: '^(main|[0-9a-f]{32})$' };
+const slotIdPattern = { type: 'string', pattern: '^[a-z][a-z0-9_-]{0,31}$' };
 const identity = { sessionId: { type: 'string', minLength: 1, maxLength: 36 }, requestId: key };
 
 const listInputSchema = {
@@ -73,7 +73,7 @@ const historyOutputSchema = {
 
 const createInputSchema = {
   type: 'object',
-  properties: { requestId: key, configRef: configRefPattern },
+  properties: { requestId: key, slotId: slotIdPattern },
   required: ['requestId'],
   additionalProperties: false,
 };
@@ -299,7 +299,7 @@ export async function serveSessions(
           },
           {
             name: 'session.create', displayName: 'Create a PC session',
-            description: 'Create an empty session using the PC app default or optional configRef. Retrying the same request from the same source reopens it.',
+            description: 'Create an empty session using the PC app default or optional slotId. Retrying the same request from the same source reopens it.',
             inputSchemaJson: JSON.stringify(createInputSchema), outputSchemaJson: JSON.stringify(createOutputSchema), effect: 'write', supportsCancel: false, retryPolicy: 'none',
           },
           {
@@ -471,7 +471,7 @@ export async function serveSessions(
                 resultJson = JSON.stringify({ requestId: input.requestId, status: await sessions.inputStatus(input.sessionId, input.requestId) });
                 break;
               case 'session.create':
-                resultJson = JSON.stringify(await sessions.createRemote(call.consumerRef, input.requestId, input.configRef));
+                resultJson = JSON.stringify(await sessions.createRemote(call.consumerRef, input.requestId, input.slotId));
                 break;
               case 'session.readAnswer':
                 resultJson = JSON.stringify({ requestId: input.requestId, ...await sessions.readAnswer(input.sessionId, input.requestId) });

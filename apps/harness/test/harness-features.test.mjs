@@ -62,7 +62,7 @@ function createMockEnv(namespace, streamTurnImpl) {
     aiConfig: {
       async get() {
         return {
-          record: { configRef: 'main', name: 'Default', revision: '1', isDefault: true },
+          record: { slotId: 'main', revision: '1' },
           effectiveSelections: [{
             capabilityContract: 'text.generate',
             state: 'ready',

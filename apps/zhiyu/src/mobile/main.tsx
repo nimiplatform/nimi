@@ -1,6 +1,5 @@
-import { createMobileNimiAppSession } from '@nimiplatform/kit/auth/app/mobile';
+import { createMobileNimiAppSession, type NimiRemoteAppConfig } from '@nimiplatform/app-shell/mobile';
 import { mountZhiyuRemote } from '../production/remote-entry.js';
-import type { NimiRemoteAppConfig } from '@nimiplatform/kit/core/app-session';
 
 declare const __NIMI_APP_MOBILE_CONFIG__: Omit<NimiRemoteAppConfig, 'fetch'>;
 

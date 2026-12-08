@@ -1,4 +1,4 @@
-import type { NimiAppScope } from '@nimiplatform/kit/auth/app';
+import type { NimiAppScope } from '@nimiplatform/app-shell';
 import { nimiToast } from '@nimiplatform/kit/ui';
 import { extractNimiErrorFields, isJsonObject } from '@nimiplatform/sdk/types';
 

@@ -1,4 +1,4 @@
-import type { NimiAppScope, NimiAppIdentity } from '@nimiplatform/kit/core/app-session';
+import type { NimiAppScope, NimiAppIdentity } from '@nimiplatform/app-shell';
 import { hasElectronRuntime } from '@nimiplatform/kit/shell/renderer/bridge';
 import { createNimiClient } from '@nimiplatform/sdk';
 import type { NimiLocalAppClient } from '@nimiplatform/sdk/app';
