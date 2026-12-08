@@ -492,3 +492,25 @@ test('workspace-private storefront-ui and home-shell-ui changes select Desktop, 
     assert.deepEqual(docsOnly.workspace_filters, [], docFile);
   }
 });
+
+test('packages/app-shell changes select workspace, core, desktop, remote clients, and all consumers', () => {
+  const scope = selectCiScope(['packages/app-shell/src/elements/nimi-shell.ts']);
+  assert.equal(scope.workspace_changed, true);
+  assert.equal(scope.core_changed, true);
+  assert.equal(scope.desktop_changed, true);
+  assert.equal(scope.remote_clients_changed, true);
+  assert.equal(scope.docs_changed, true);
+  assert.deepEqual(scope.workspace_filters, [
+    '...@nimiplatform/app-shell',
+    '@nimiplatform/app-tools',
+    './apps/hosted-web',
+    './apps/desktop',
+  ]);
+
+  const docsOnly = selectCiScope(['packages/app-shell/README.md']);
+  assert.equal(docsOnly.docs_changed, true);
+  assert.equal(docsOnly.workspace_changed, false);
+  assert.equal(docsOnly.desktop_changed, false);
+  assert.equal(docsOnly.remote_clients_changed, false);
+  assert.deepEqual(docsOnly.workspace_filters, []);
+});

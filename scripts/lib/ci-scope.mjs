@@ -73,7 +73,8 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   const protectedLocalCore = shared || proto || touches(/^kit\/shell\/protected-local\//u);
   const storefrontUi = touches(/^packages\/storefront-ui\//u);
   const homeShellUi = touches(/^packages\/home-shell-ui\//u);
-  const desktop = protectedLocalCore || storefrontUi || homeShellUi || touches(/^apps\/desktop\/(?!AGENTS\.md$)/u);
+  const appShell = touches(/^packages\/app-shell\//u);
+  const desktop = protectedLocalCore || storefrontUi || homeShellUi || appShell || touches(/^apps\/desktop\/(?!AGENTS\.md$)/u);
   const macosUpdater = shared || touches(/^(?:apps\/desktop\/macos\/product-updater\/|apps\/desktop\/scripts\/(?:build-macos-(?:product-updater|electron-release)|lib\/(?:macos-release-process|release-source-maps))\.mjs$|config\/product-update-policy\.mjs$)/u);
   // Keep shared Go inputs conservative. Provider catalog data is exercised by
   // runtime-quality and by the Web landing-data generator on Ubuntu.
@@ -96,7 +97,12 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
     if (storefrontUi) filters.add('...@nimiplatform/storefront-ui');
     if (homeShellUi) filters.add('...@nimiplatform/home-shell-ui');
   }
-  if (sdk || kit) filters.add('@nimiplatform/app-tools');
+  if (!sdk && appShell) filters.add('...@nimiplatform/app-shell');
+  if (sdk || kit || appShell) filters.add('@nimiplatform/app-tools');
+  if (appShell) {
+    filters.add('./apps/hosted-web');
+    if (!sdk && !kit) filters.add('./apps/desktop');
+  }
   if (touches(/^app-tools\/lib\/(?:web-coordination|app-pack)\.mjs$/u)) filters.add('./apps/hosted-web');
   if (!shared && touches(/^runtime\/catalog\/(?:cloud|local)\//u)) filters.add('./apps/web');
   for (const file of paths) {
@@ -113,7 +119,7 @@ export function selectCiScope(files, { full = false, docsReviewTargets = [] } = 
   if (sdkTestsChanged && !sdk && !filters.has('*')) filters.add('@nimiplatform/sdk');
 
   const remoteGuide = /^docs\/(?:zh\/)?(?:sdk\/|start\/(?:connect-|install\.|troubleshooting\.|use-nimi-lab\.)|runtime\/(?:account-and-session|multimodal)|platform\/(?:kit\/|architecture\/))/u;
-  const remoteClients = full || sdk || kit || touches(/^app-tools\//u)
+  const remoteClients = full || sdk || kit || appShell || touches(/^app-tools\//u)
     || touches(/^scripts\/prepare-docs-mobile-reference\.mjs$/u)
     || paths.some(file => /^examples\/remote-runtime-/u.test(file))
     || docsReviewTargets.some(file => remoteGuide.test(file));
