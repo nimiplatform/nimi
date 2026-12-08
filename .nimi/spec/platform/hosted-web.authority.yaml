@@ -36,6 +36,16 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.platform.remote-clients.registration
+  - id: rule.nimi.platform.app-ecosystem.hosted-web-preview-sandbox
+    kind: rule
+    title: Hosted Web isolated preview sandbox origin
+    modality: must
+    statement: "Hosted Web reserves the dedicated cookie-free, credential-free isolated preview sandbox origin https://sandbox.nimi.xyz and reserves the product slug sandbox against product registration. The origin serves only GET and HEAD requests to /frame with an empty query string, zero database, object-storage, session, or coordination access, and zero cookies. Responses emit strict HTTP isolation headers: Content-Security-Policy: sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: data:; style-src 'unsafe-inline' https: blob: data:; img-src https: data: blob:; font-src https: data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors https://*.nimi.xyz, Cross-Origin-Resource-Policy: cross-origin, Referrer-Policy: no-referrer, X-Content-Type-Options: nosniff, and Strict-Transport-Security: max-age=31536000. The frame renders App-supplied untrusted HTML received via parent postMessage (nimi:sandbox-ready then nimi:sandbox-render) inside an opaque-origin sandboxed nested iframe with sandbox=\"allow-scripts\" and allow=\"fullscreen\" so parent App origins at https://<slug>.nimi.xyz never relax their script-src 'self' 'wasm-unsafe-eval' Content-Security-Policy."
+    condition: When a hosted Web App renders untrusted HTML previews or a client requests the preview sandbox origin.
+    failure: Reject product registration using the reserved sandbox slug, return 405 for methods other than GET or HEAD on https://sandbox.nimi.xyz, return 404 for paths other than /frame or non-empty query strings, never relax parent App origin CSP, and never access cookies, D1, R2, or coordination state on the sandbox origin.
+    relations:
+      - type: applies_to
+        target: definition.nimi.platform.remote-clients.registration
   - id: rule.nimi.platform.app-ecosystem.hosted-web-coordination
     kind: rule
     title: Same-origin hosted App session, two-tier consent, and connection coordination

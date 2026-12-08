@@ -1,5 +1,6 @@
 // @nimi-authority: rule.nimi.platform.app-ecosystem.scaffold-web-carrier
 // @nimi-authority: rule.nimi.platform.app-ecosystem.hosted-web-publication
+// @nimi-authority: rule.nimi.platform.app-ecosystem.hosted-web-preview-sandbox
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -13,6 +14,11 @@ import {
   hostedWebViteConfig,
   packHostedWeb,
 } from './hosted-web-release.mjs';
+import {
+  DEV_PREVIEW_SANDBOX_PATH,
+  buildPreviewSandboxHeaders,
+  buildPreviewSandboxHtml,
+} from './hosted-web-sandbox.mjs';
 import { validateWebCredentialMode } from './web-coordination.mjs';
 import { readLocalWebDevelopment } from './web-server.mjs';
 
@@ -166,6 +172,33 @@ export function createDevShellAssetMiddleware(root, explicitDir) {
       res.end();
       return;
     }
+    if (pathname === DEV_PREVIEW_SANDBOX_PATH) {
+      const queryIndex = rawUrl.indexOf('?');
+      if (queryIndex !== -1 && queryIndex < rawUrl.length - 1) {
+        res.writeHead(404, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+        });
+        res.end('Not found.');
+        return;
+      }
+      const bytes = Buffer.from(buildPreviewSandboxHtml(), 'utf8');
+      res.writeHead(200, {
+        ...buildPreviewSandboxHeaders({
+          frameAncestors: "'self'",
+          includeHsts: false,
+          cacheControl: 'no-store',
+        }),
+        'Content-Length': String(bytes.byteLength),
+      });
+      if (req.method === 'HEAD') {
+        res.end();
+      } else {
+        res.end(bytes);
+      }
+      return;
+    }
     let targetFile = null;
     if (pathname === DEV_SHELL_JS_PATH) {
       targetFile = 'shell.js';
@@ -251,6 +284,68 @@ export function nimiAppVitePlugin(options = {}) {
     standaloneWebBuild = false;
   }
 
+  function resolveDevCarrier() {
+    if (activeEnv.NIMI_APP_CARRIER === 'web' || localWebState || realmDevState) {
+      return 'hosted-web';
+    }
+    if (parsedManifest.isManagedWebOnly) {
+      return 'managed-web';
+    }
+    return parsedManifest.hasNative ? 'native' : 'hosted-web';
+  }
+
+  function buildServeShellBootstrap() {
+    const devCarrier = resolveDevCarrier();
+    const isLocalWebServe = devCarrier === 'hosted-web' || (parsedManifest.hasWeb && devCarrier !== 'native');
+    const previewSandboxExtra = isLocalWebServe ? { previewSandboxUrl: DEV_PREVIEW_SANDBOX_PATH } : {};
+    const extras = localWebState
+      ? {
+          clientId: localWebState.config.clientId,
+          officialWebBaseUrl: localWebState.config.officialWebBaseUrl,
+          realmEnvironmentId: localWebState.config.realmEnvironmentId,
+          realmBaseUrl: localWebState.config.realmBaseUrl,
+          redirectUri: localWebState.config.redirectUri,
+          credentialMode: localWebState.config.credentialMode,
+          localDev: true,
+          carrier: 'hosted-web',
+          shellVersion: 'dev',
+          ...previewSandboxExtra,
+        }
+      : realmDevState
+        ? {
+            clientId: realmDevState.config.clientId,
+            officialWebBaseUrl: realmDevState.config.officialWebBaseUrl,
+            realmEnvironmentId: realmDevState.config.realmEnvironmentId,
+            realmBaseUrl: realmDevState.config.realmBaseUrl,
+            redirectUri: realmDevState.config.redirectUri,
+            credentialMode: realmDevState.config.credentialMode,
+            carrier: 'hosted-web',
+            shellVersion: 'dev',
+            ...previewSandboxExtra,
+          }
+        : {
+            carrier: devCarrier,
+            shellVersion: 'dev',
+            ...previewSandboxExtra,
+          };
+    return {
+      devCarrier,
+      bootstrap: projectShellBootstrapFromManifest(parsedManifest, extras),
+    };
+  }
+
+  function buildStandaloneShellBootstrap() {
+    return projectShellBootstrapFromManifest(parsedManifest, {
+      ...(activeEnv.NIMI_WEB_CLIENT_ID ? { clientId: activeEnv.NIMI_WEB_CLIENT_ID } : {}),
+      ...(activeEnv.NIMI_WEB_OFFICIAL_WEB_URL ? { officialWebBaseUrl: activeEnv.NIMI_WEB_OFFICIAL_WEB_URL } : {}),
+      ...(activeEnv.NIMI_WEB_REALM_ENVIRONMENT_ID ? { realmEnvironmentId: activeEnv.NIMI_WEB_REALM_ENVIRONMENT_ID } : {}),
+      ...(activeEnv.NIMI_WEB_ORIGIN ? { realmBaseUrl: activeEnv.NIMI_WEB_ORIGIN } : {}),
+      ...(activeEnv.NIMI_WEB_REDIRECT_URI ? { redirectUri: activeEnv.NIMI_WEB_REDIRECT_URI } : {}),
+      ...(credentialMode ? { credentialMode } : {}),
+      carrier: 'hosted-web',
+    });
+  }
+
   return {
     name: 'nimi-app',
     enforce: 'pre',
@@ -260,7 +355,10 @@ export function nimiAppVitePlugin(options = {}) {
       const isRelease = options.release === true || envInfo.mode === 'web-release';
       const isWebCarrierTarget = activeEnv.NIMI_APP_CARRIER === 'web';
       blockAppShellRuntime = isRelease || isWebCarrierTarget || !parsedManifest.hasNative;
-      const defaultOutDir = parsedManifest.build?.output_dir ?? DEFAULT_BUILD_OUTPUT_DIR;
+      const webTargetPayloadPath = isWebCarrierTarget
+        ? parsedManifest.build?.targets?.web?.payload_path
+        : undefined;
+      const defaultOutDir = webTargetPayloadPath ?? parsedManifest.build?.output_dir ?? DEFAULT_BUILD_OUTPUT_DIR;
       const resolvedOutDir = userConfig?.build?.outDir ?? defaultOutDir;
       standaloneWebBuild = envInfo.command === 'build'
         && parsedManifest.hasWeb
@@ -292,6 +390,9 @@ export function nimiAppVitePlugin(options = {}) {
         }
         return {
           base: userConfig?.base ?? './',
+          define: {
+            __NIMI_APP_SHELL_BOOTSTRAP__: JSON.stringify(buildStandaloneShellBootstrap()),
+          },
           build: {
             outDir: resolvedOutDir,
             emptyOutDir: userConfig?.build?.emptyOutDir ?? true,
@@ -304,8 +405,12 @@ export function nimiAppVitePlugin(options = {}) {
           throw new Error('Local Web development mode (NIMI_WEB_LOCAL_DEV=1) requires Vite serve mode.');
         }
         localWebState = readLocalWebDevelopment(parsedManifest, { root: resolvedRoot, env: activeEnv });
+        const { bootstrap } = buildServeShellBootstrap();
         return {
-          define: { __NIMI_APP_WEB_CONFIG__: JSON.stringify(localWebState.config) },
+          define: {
+            __NIMI_APP_WEB_CONFIG__: JSON.stringify(localWebState.config),
+            __NIMI_APP_SHELL_BOOTSTRAP__: JSON.stringify(bootstrap),
+          },
           server: {
             host: '127.0.0.1',
             port: localWebState.port,
@@ -326,8 +431,12 @@ export function nimiAppVitePlugin(options = {}) {
         const { site, realm, config: source } = readWebDevelopment(parsedManifest, { env: activeEnv });
         const tlsFiles = [activeEnv.NIMI_WEB_TLS_KEY, activeEnv.NIMI_WEB_TLS_CERT].map((file) => path.resolve(resolvedRoot, file));
         realmDevState = { site, realm, config: { ...source, credentialMode }, tlsFiles };
+        const { bootstrap } = buildServeShellBootstrap();
         return {
-          define: { __NIMI_APP_WEB_CONFIG__: JSON.stringify(realmDevState.config) },
+          define: {
+            __NIMI_APP_WEB_CONFIG__: JSON.stringify(realmDevState.config),
+            __NIMI_APP_SHELL_BOOTSTRAP__: JSON.stringify(bootstrap),
+          },
           server: {
             host: activeEnv.NIMI_WEB_BIND_HOST || '127.0.0.1',
             port: Number(site.port || 443),
@@ -339,11 +448,28 @@ export function nimiAppVitePlugin(options = {}) {
         };
       }
 
+      const defaultBootstrap = envInfo.command === 'serve'
+        ? buildServeShellBootstrap().bootstrap
+        : standaloneWebBuild
+          ? buildStandaloneShellBootstrap()
+          : projectShellBootstrapFromManifest(parsedManifest, {
+              carrier: isWebCarrierTarget
+                ? 'hosted-web'
+                : parsedManifest.isManagedWebOnly
+                  ? 'managed-web'
+                  : parsedManifest.hasNative
+                    ? 'native'
+                    : 'hosted-web',
+            });
+
       return {
         base: userConfig?.base ?? './',
         cacheDir: userConfig?.cacheDir ?? '.vite',
+        define: {
+          __NIMI_APP_SHELL_BOOTSTRAP__: JSON.stringify(defaultBootstrap),
+        },
         build: {
-          outDir: userConfig?.build?.outDir ?? defaultOutDir,
+          outDir: resolvedOutDir,
           emptyOutDir: true,
         },
         server: {
@@ -419,58 +545,14 @@ export function nimiAppVitePlugin(options = {}) {
         if (!standaloneWebBuild) {
           return html;
         }
-        const bootstrap = projectShellBootstrapFromManifest(parsedManifest, {
-          ...(activeEnv.NIMI_WEB_CLIENT_ID ? { clientId: activeEnv.NIMI_WEB_CLIENT_ID } : {}),
-          ...(activeEnv.NIMI_WEB_OFFICIAL_WEB_URL ? { officialWebBaseUrl: activeEnv.NIMI_WEB_OFFICIAL_WEB_URL } : {}),
-          ...(activeEnv.NIMI_WEB_REALM_ENVIRONMENT_ID ? { realmEnvironmentId: activeEnv.NIMI_WEB_REALM_ENVIRONMENT_ID } : {}),
-          ...(activeEnv.NIMI_WEB_ORIGIN ? { realmBaseUrl: activeEnv.NIMI_WEB_ORIGIN } : {}),
-          ...(activeEnv.NIMI_WEB_REDIRECT_URI ? { redirectUri: activeEnv.NIMI_WEB_REDIRECT_URI } : {}),
-          ...(credentialMode ? { credentialMode } : {}),
-          carrier: 'hosted-web',
-        });
+        const bootstrap = buildStandaloneShellBootstrap();
         const headHtml = buildStandaloneInjectedHeadHtml(bootstrap, resolvedBase);
         return injectHeadTagsIntoHtml(html, headHtml);
       }
       if (resolvedCommand !== 'serve') {
         return html;
       }
-      const devCarrier = activeEnv.NIMI_APP_CARRIER === 'web' || localWebState || realmDevState
-        ? 'hosted-web'
-        : parsedManifest.isManagedWebOnly
-          ? 'managed-web'
-          : parsedManifest.hasNative
-            ? 'native'
-            : 'hosted-web';
-
-      const extras = localWebState
-        ? {
-            clientId: localWebState.config.clientId,
-            officialWebBaseUrl: localWebState.config.officialWebBaseUrl,
-            realmEnvironmentId: localWebState.config.realmEnvironmentId,
-            realmBaseUrl: localWebState.config.realmBaseUrl,
-            redirectUri: localWebState.config.redirectUri,
-            credentialMode: localWebState.config.credentialMode,
-            localDev: true,
-            carrier: 'hosted-web',
-            shellVersion: 'dev',
-          }
-        : realmDevState
-          ? {
-              clientId: realmDevState.config.clientId,
-              officialWebBaseUrl: realmDevState.config.officialWebBaseUrl,
-              realmEnvironmentId: realmDevState.config.realmEnvironmentId,
-              realmBaseUrl: realmDevState.config.realmBaseUrl,
-              redirectUri: realmDevState.config.redirectUri,
-              credentialMode: realmDevState.config.credentialMode,
-              carrier: 'hosted-web',
-              shellVersion: 'dev',
-            }
-          : {
-              carrier: devCarrier,
-              shellVersion: 'dev',
-            };
-
-      const bootstrap = projectShellBootstrapFromManifest(parsedManifest, extras);
+      const { devCarrier, bootstrap } = buildServeShellBootstrap();
       const includeShellModule = devCarrier !== 'native';
       const headHtml = buildDevInjectedHeadHtml(bootstrap, { includeShellModule });
       return injectHeadTagsIntoHtml(html, headHtml);
@@ -517,6 +599,9 @@ export {
   DEV_SHELL_PREFIX,
   DEV_SHELL_JS_PATH,
   DEV_SHELL_PRELOAD_PATH,
+  DEV_PREVIEW_SANDBOX_PATH,
   STANDALONE_SHELL_JS_FILE,
   STANDALONE_SHELL_PRELOAD_FILE,
+  parseAppManifestV2,
+  projectShellBootstrapFromManifest,
 };

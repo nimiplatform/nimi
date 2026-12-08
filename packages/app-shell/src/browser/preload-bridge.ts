@@ -71,6 +71,16 @@ function createFailClosed503Response(reason?: NimiShellPreloadUnavailableState |
   );
 }
 
+const ALLOWED_PREVIEW_SANDBOX_URLS = new Set<string>([
+  'https://sandbox.nimi.xyz/frame',
+  '/__nimi/sandbox/frame',
+]);
+
+export function sanitizePreviewSandboxUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  return ALLOWED_PREVIEW_SANDBOX_URLS.has(value) ? value : undefined;
+}
+
 export function readBootstrapFromDocument(doc?: Document | null): NimiShellBootstrap | null {
   if (!doc) return null;
   const script = doc.getElementById('nimi-shell-bootstrap');
@@ -78,7 +88,16 @@ export function readBootstrapFromDocument(doc?: Document | null): NimiShellBoots
   try {
     const parsed = JSON.parse(script.textContent);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as NimiShellBootstrap;
+      const record: Record<string, unknown> = { ...(parsed as Record<string, unknown>) };
+      if (Object.hasOwn(record, 'previewSandboxUrl')) {
+        const validSandboxUrl = sanitizePreviewSandboxUrl(record.previewSandboxUrl);
+        if (validSandboxUrl) {
+          record.previewSandboxUrl = validSandboxUrl;
+        } else {
+          delete record.previewSandboxUrl;
+        }
+      }
+      return record as NimiShellBootstrap;
     }
   } catch {
     // Ignore malformed bootstrap JSON and fail closed.

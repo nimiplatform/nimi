@@ -660,7 +660,8 @@ test('SPA routing_mode performs 1 R2 lookup with zero speculative probes, valida
   );
   assert.equal(cold.status, 200);
   const [coldText] = await Promise.all([cold.text(), ...pending.splice(0)]);
-  assert.ok(coldText.includes('<!doctype html><main>SPA</main>'));
+  assert.ok(coldText.startsWith('<!doctype html>'), 'injected scripts must appear AFTER <!doctype html>');
+  assert.ok(coldText.includes('<main>SPA</main>'));
   assert.ok(coldText.includes('id="nimi-shell-bootstrap"'));
   assert.ok(coldText.includes('/__nimi/shell/1.0.0/shell.js'));
   assert.equal(cold.headers.get('Cache-Control'), 'no-cache');

@@ -62,6 +62,7 @@ export interface NimiShellBootstrap {
   readonly surfaceTone?: NimiShellSurfaceTone;
   readonly aiSlots?: readonly NimiDeclaredAiSlot[];
   readonly remoteAccess?: NimiShellRemoteAccessConfig;
+  readonly previewSandboxUrl?: string;
   readonly shellVersion?: string;
   readonly carrier?: NimiShellCarrier;
 }

@@ -7,15 +7,19 @@ import { build as viteBuild } from 'vite';
 import YAML from 'yaml';
 import { normalizeReleaseShellBootstrap } from '../../apps/hosted-web/shell-bootstrap.mjs';
 import {
+  DEV_PREVIEW_SANDBOX_PATH,
   DEV_SHELL_JS_PATH,
   DEV_SHELL_PRELOAD_PATH,
   STANDALONE_SHELL_JS_FILE,
   STANDALONE_SHELL_PRELOAD_FILE,
   buildDevInjectedHeadHtml,
   nimiAppVitePlugin,
+  parseAppManifestV2,
+  projectShellBootstrapFromManifest,
   resolveAppShellBrowserDir,
   serializeSafeJsonForScript,
 } from '../lib/vite-plugin.mjs';
+import { hostedWebIdentity } from '../lib/app-identifiers.mjs';
 
 const PUBLISHED_LOCK_YAML = YAML.stringify({
   lockfileVersion: '9.0',
@@ -596,11 +600,118 @@ test('multi-carrier --platform web (NIMI_APP_CARRIER=web) enables realmDevState,
       },
     });
     const desktopCfg = await desktopPlugin.config({}, { command: 'serve', mode: 'development' });
-    assert.equal(desktopCfg.define, undefined);
+    assert.equal(desktopCfg.define?.__NIMI_APP_WEB_CONFIG__, undefined);
+    assert.equal(JSON.parse(desktopCfg.define.__NIMI_APP_SHELL_BOOTSTRAP__).appId, 'acme.viewer');
+    assert.equal(JSON.parse(desktopCfg.define.__NIMI_APP_SHELL_BOOTSTRAP__).previewSandboxUrl, undefined);
     assert.equal(desktopPlugin.resolveId('@nimiplatform/app-shell/runtime'), null);
     const desktopHtml = desktopPlugin.transformIndexHtml('<!doctype html><html><head></head><body></body></html>');
     assert.equal(desktopHtml.includes(DEV_SHELL_JS_PATH), false);
   } finally {
     rmSync(hybridRoot, { recursive: true, force: true });
+  }
+});
+
+test('local web dev serves isolated preview sandbox at /__nimi/sandbox/frame and projects __NIMI_APP_SHELL_BOOTSTRAP__ across all modes', async () => {
+  const webRoot = writeV2Project(
+    {
+      carriers: ['web'],
+      public_slug: 'acme-preview',
+    },
+    {
+      'pnpm-lock.yaml': PUBLISHED_LOCK_YAML,
+    },
+  );
+  const nativeRoot = writeV2Project({ carriers: ['native'] });
+  try {
+    // 1. Reserved slug `sandbox` is rejected by hostedWebIdentity and manifest v2 parser.
+    assert.throws(() => hostedWebIdentity('acme.sandbox', 'sandbox'), /Reserved hosted Web slug: sandbox/u);
+    assert.throws(
+      () => parseAppManifestV2({
+        schema_version: 2,
+        app_id: 'acme.sandbox',
+        profile: 'standalone',
+        manifest_role: 'submitted-input',
+        carriers: ['web'],
+        public_slug: 'sandbox',
+        locales: { en: { display_name: 'Sandbox', summary: '' } },
+        app_access: ['runtime.consume'],
+        storage_policy: { kind: 'nimi-mediated-default' },
+      }),
+      /Reserved hosted Web slug: sandbox/u,
+    );
+
+    // 2. Local web serve exposes /__nimi/sandbox/frame middleware with strict sandbox CSP and injects previewSandboxUrl.
+    const servePlugin = nimiAppVitePlugin({ root: webRoot });
+    const serveCfg = await servePlugin.config({}, { command: 'serve', mode: 'development' });
+    const serveBootstrap = JSON.parse(serveCfg.define.__NIMI_APP_SHELL_BOOTSTRAP__);
+    assert.equal(serveBootstrap.appId, 'acme.viewer');
+    assert.equal(serveBootstrap.displayName, 'Acme </script> & Viewer');
+    assert.equal(serveBootstrap.description, 'Test viewer');
+    assert.equal(serveBootstrap.surfaceTone, 'dark');
+    assert.equal(serveBootstrap.accessMode, 'guest-preview');
+    assert.equal(serveBootstrap.previewSandboxUrl, DEV_PREVIEW_SANDBOX_PATH);
+
+    const serveHtml = servePlugin.transformIndexHtml('<!doctype html><html><head></head><body></body></html>');
+    const htmlBootstrap = JSON.parse(/<script type="application\/json" id="nimi-shell-bootstrap">([\s\S]*?)<\/script>/u.exec(serveHtml)[1]);
+    assert.equal(htmlBootstrap.previewSandboxUrl, '/__nimi/sandbox/frame');
+
+    const middlewares = [];
+    const fakeServer = {
+      config: { publicDir: path.join(webRoot, 'public') },
+      middlewares: { use(fn) { middlewares.push(fn); } },
+    };
+    await servePlugin.configureServer(fakeServer);
+
+    const sandboxGet = await runMiddlewareChain(middlewares, 'GET', DEV_PREVIEW_SANDBOX_PATH);
+    assert.equal(sandboxGet.status, 200);
+    assert.equal(sandboxGet.headers['content-type'], 'text/html; charset=utf-8');
+    assert.equal(
+      sandboxGet.headers['content-security-policy'],
+      "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: data:; style-src 'unsafe-inline' https: blob: data:; img-src https: data: blob:; font-src https: data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'",
+    );
+    assert.equal(sandboxGet.headers['cross-origin-resource-policy'], 'cross-origin');
+    assert.equal(sandboxGet.headers['referrer-policy'], 'no-referrer');
+    assert.equal(sandboxGet.headers['x-content-type-options'], 'nosniff');
+    assert.ok(sandboxGet.body.includes('<iframe id="stage" sandbox="allow-scripts" allow="fullscreen" allowfullscreen'));
+    assert.ok(sandboxGet.body.includes('nimi:sandbox-ready'));
+    assert.ok(sandboxGet.body.includes('nimi:sandbox-render'));
+
+    const sandboxHead = await runMiddlewareChain(middlewares, 'HEAD', DEV_PREVIEW_SANDBOX_PATH);
+    assert.equal(sandboxHead.status, 200);
+    assert.equal(sandboxHead.body, '');
+
+    const sandboxPost = await runMiddlewareChain(middlewares, 'POST', DEV_PREVIEW_SANDBOX_PATH);
+    assert.equal(sandboxPost.status, 405);
+    assert.equal(sandboxPost.headers.allow, 'GET, HEAD');
+
+    const sandboxQuery = await runMiddlewareChain(middlewares, 'GET', `${DEV_PREVIEW_SANDBOX_PATH}?x=1`);
+    assert.equal(sandboxQuery.status, 404);
+
+    const sandboxOther = await runMiddlewareChain(middlewares, 'GET', '/__nimi/sandbox/other');
+    assert.equal(sandboxOther.status, 404);
+
+    // 3. web-release and native desktop build both project __NIMI_APP_SHELL_BOOTSTRAP__ in define (without dev sandbox URL).
+    const releasePlugin = nimiAppVitePlugin({ root: webRoot, release: true, env: { NIMI_WEB_VERSION: '1.0.0' } });
+    const releaseCfg = await releasePlugin.config({}, { command: 'build', mode: 'web-release' });
+    const releaseBootstrap = JSON.parse(releaseCfg.define.__NIMI_APP_SHELL_BOOTSTRAP__);
+    assert.equal(releaseBootstrap.appId, 'acme.viewer');
+    assert.equal(releaseBootstrap.slug, 'acme-preview');
+    assert.equal(releaseBootstrap.previewSandboxUrl, undefined);
+
+    const nativeBuildPlugin = nimiAppVitePlugin({ root: nativeRoot });
+    const nativeBuildCfg = await nativeBuildPlugin.config({}, { command: 'build', mode: 'production' });
+    const nativeBootstrap = JSON.parse(nativeBuildCfg.define.__NIMI_APP_SHELL_BOOTSTRAP__);
+    assert.equal(nativeBootstrap.appId, 'acme.viewer');
+    assert.equal(nativeBootstrap.carrier, 'native');
+    assert.equal(nativeBootstrap.previewSandboxUrl, undefined);
+
+    // 4. Direct projectShellBootstrapFromManifest export matches manifest.
+    const parsedManifest = parseAppManifestV2(readFileSync(path.join(nativeRoot, 'nimi.app.yaml'), 'utf8'));
+    const directProjected = projectShellBootstrapFromManifest(parsedManifest);
+    assert.equal(directProjected.appId, 'acme.viewer');
+    assert.equal(directProjected.description, 'Test viewer');
+  } finally {
+    rmSync(webRoot, { recursive: true, force: true });
+    rmSync(nativeRoot, { recursive: true, force: true });
   }
 });

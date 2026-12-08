@@ -1,3 +1,8 @@
+import {
+  HOSTED_WEB_PREVIEW_SANDBOX_URL,
+  RESERVED_HOSTED_WEB_SLUGS,
+} from '../../app-tools/lib/hosted-web-sandbox.mjs';
+
 const SHELL_VERSION_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
@@ -32,7 +37,7 @@ export function isValidShellVersion(value) {
 }
 
 export function isValidSlug(value) {
-  return typeof value === 'string' && SLUG_PATTERN.test(value);
+  return typeof value === 'string' && SLUG_PATTERN.test(value) && !RESERVED_HOSTED_WEB_SLUGS.has(value);
 }
 
 export function isValidSha256(value) {
@@ -110,7 +115,7 @@ function normalizeTunnelRoute(raw, index) {
     if (!seg || seg === '.' || seg === '..' || seg.includes('*')) {
       throw new Error(`Invalid hosted Web ${prefix}.path`);
     }
-    if (seg.includes(':') && !TUNNEL_PARAM_SEGMENT_PATTERN.test(seg)) {
+    if (seg.startsWith(':') && !TUNNEL_PARAM_SEGMENT_PATTERN.test(seg)) {
       throw new Error(`Invalid hosted Web ${prefix}.path`);
     }
   }
@@ -402,6 +407,7 @@ export function buildRuntimeShellBootstrap(productRow, releaseRow, shellVersion,
     surfaceTone,
     aiSlots,
     remoteAccess,
+    previewSandboxUrl: HOSTED_WEB_PREVIEW_SANDBOX_URL,
     ...(shellVersion ? { shellVersion } : {}),
   };
 }

@@ -777,3 +777,38 @@ test('AST model-pill scanner strips HTML comments, handles quoted > and slot= in
     rmSync(ancestorPillSetAttrDir, { recursive: true, force: true });
   }
 });
+
+test('Vue @event and #slot shorthand attributes do not bypass <nimi-model-pill> AST validation', () => {
+  const undeclaredVueDir = makeProject({
+    'src/App.vue': '<template><nimi-model-pill slot-id="undeclared" @click="open()" /></template>\n',
+  });
+  try {
+    const res = runAppAstChecks(undeclaredVueDir, baseManifest());
+    assert.equal(res.ok, false, 'undeclared slot-id with @click must be rejected');
+    assert.ok(res.errors.some((err) => err.includes('undeclared ai_slots entry "undeclared"')));
+  } finally {
+    rmSync(undeclaredVueDir, { recursive: true, force: true });
+  }
+
+  const undeclaredSlotModifierDir = makeProject({
+    'src/App.vue': '<template><nimi-model-pill #default @click.prevent="open()" slot-id="undeclared" /></template>\n',
+  });
+  try {
+    const res = runAppAstChecks(undeclaredSlotModifierDir, baseManifest());
+    assert.equal(res.ok, false, 'undeclared slot-id with #default and @click.prevent must be rejected');
+    assert.ok(res.errors.some((err) => err.includes('undeclared ai_slots entry "undeclared"')));
+  } finally {
+    rmSync(undeclaredSlotModifierDir, { recursive: true, force: true });
+  }
+
+  const validVueDir = makeProject({
+    'src/App.vue': '<template><nimi-model-pill slot-id="main" @click="open()" #default /></template>\n',
+  });
+  try {
+    const res = runAppAstChecks(validVueDir, baseManifest());
+    assert.equal(res.ok, true, `valid Vue <nimi-model-pill> should pass: ${res.errors.join('; ')}`);
+    assert.equal(res.warnings.length, 0);
+  } finally {
+    rmSync(validVueDir, { recursive: true, force: true });
+  }
+});

@@ -1,4 +1,7 @@
 import { createHash } from 'node:crypto';
+import { RESERVED_HOSTED_WEB_SLUGS } from './hosted-web-sandbox.mjs';
+
+export { RESERVED_HOSTED_WEB_SLUGS };
 
 const segment = '[a-z0-9](?:[a-z0-9-]*[a-z0-9])?';
 const productId = new RegExp('^' + segment + '(?:\\.' + segment + ')+$');
@@ -17,6 +20,8 @@ export function hostedWebIdentity(appId, slug, registeredClient) {
   if (!isAppId(appId)) throw new Error('Invalid hosted Web product ID.');
   if (typeof slug !== 'string' || slug.length > 63 || !publicSlug.test(slug))
     throw new Error('Invalid hosted Web slug.');
+  if (RESERVED_HOSTED_WEB_SLUGS.has(slug))
+    throw new Error(`Reserved hosted Web slug: ${slug}.`);
   const preferred = appId + '.web';
   const id =
     registeredClient ??

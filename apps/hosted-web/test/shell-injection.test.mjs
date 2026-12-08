@@ -17,7 +17,8 @@ import {
   reconcilePolicies,
   rollbackPlatformShell,
 } from '../publish.mjs';
-import { serveHostedWeb } from '../worker.mjs';
+import { isValidSlug, normalizeReleaseShellBootstrap } from '../shell-bootstrap.mjs';
+import { injectHtmlStringFallback, serveHostedWeb } from '../worker.mjs';
 
 const here = fileURLToPath(new URL('../', import.meta.url));
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
@@ -321,6 +322,7 @@ test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe,
       surfaceTone: 'dark',
       aiSlots: [{ slotId: 'chat', label: 'Primary Chat', capabilityContract: 'text.generate', allowedRoutes: ['local', 'cloud'] }],
       remoteAccess: { mode: 'direct' },
+      previewSandboxUrl: 'https://sandbox.nimi.xyz/frame',
       shellVersion: '1.0.0',
     });
   }
@@ -344,6 +346,7 @@ test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe,
     surfaceTone: 'auto',
     aiSlots: [],
     remoteAccess: { mode: 'direct' },
+    previewSandboxUrl: 'https://sandbox.nimi.xyz/frame',
     shellVersion: '1.0.0',
   });
 
@@ -1223,4 +1226,158 @@ test('headless HTML without <head> or <body> prepends shell bootstrap and shell-
   const nodeShellIdx = nodeHtml.indexOf('<script type="module" src="/__nimi/shell/1.5.0/shell.js"></script>');
   const nodeAppIdx = nodeHtml.indexOf('<script type="module" src="/_releases/1.0.0/assets/app.js"></script>');
   assert.ok(nodePreloadIdx !== -1 && nodeShellIdx > nodePreloadIdx && nodeShellIdx < nodeAppIdx, `Node fallback must prepend shell tags before app script:\n${nodeHtml}`);
+});
+
+test('https://sandbox.nimi.xyz/frame serves isolated preview sandbox with strict CSP, zero DB/R2/cookies, and rejects other methods/paths/queries', async (t) => {
+  const expectedCsp =
+    "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: data:; style-src 'unsafe-inline' https: blob: data:; img-src https: data: blob:; font-src https: data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors https://*.nimi.xyz";
+
+  // 1. Direct serveHostedWeb call proving ZERO D1 or R2 calls on sandbox origin.
+  const forbiddenEnv = {
+    DB: {
+      prepare() {
+        throw new Error('DB must never be touched by sandbox.nimi.xyz');
+      },
+    },
+    ASSETS_BUCKET: {
+      async get() {
+        throw new Error('R2 get must never be touched by sandbox.nimi.xyz');
+      },
+      async head() {
+        throw new Error('R2 head must never be touched by sandbox.nimi.xyz');
+      },
+    },
+  };
+  const frameRes = await serveHostedWeb(new Request('https://sandbox.nimi.xyz/frame'), forbiddenEnv, { waitUntil() {} });
+  assert.equal(frameRes.status, 200);
+  assert.equal(frameRes.headers.get('Content-Type'), 'text/html; charset=utf-8');
+  assert.equal(frameRes.headers.get('Content-Security-Policy'), expectedCsp);
+  assert.equal(frameRes.headers.get('Cross-Origin-Resource-Policy'), 'cross-origin');
+  assert.equal(frameRes.headers.get('Referrer-Policy'), 'no-referrer');
+  assert.equal(frameRes.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.equal(frameRes.headers.get('Strict-Transport-Security'), 'max-age=31536000');
+  assert.equal(frameRes.headers.get('Set-Cookie'), null);
+  const frameHtml = await frameRes.text();
+  assert.ok(frameHtml.includes('<iframe id="stage" sandbox="allow-scripts" allow="fullscreen" allowfullscreen'));
+  assert.ok(frameHtml.includes('nimi:sandbox-ready'));
+  assert.ok(frameHtml.includes('nimi:sandbox-render'));
+  assert.ok(frameHtml.includes('nimi:sandbox-rendered'));
+  assert.ok(frameHtml.includes('event.source !== window.parent'));
+
+  const headRes = await serveHostedWeb(
+    new Request('https://sandbox.nimi.xyz/frame', { method: 'HEAD' }),
+    forbiddenEnv,
+    { waitUntil() {} },
+  );
+  assert.equal(headRes.status, 200);
+  assert.equal(headRes.headers.get('Content-Security-Policy'), expectedCsp);
+  assert.equal(await headRes.text(), '');
+
+  const otherPath = await serveHostedWeb(new Request('https://sandbox.nimi.xyz/other'), forbiddenEnv, { waitUntil() {} });
+  assert.equal(otherPath.status, 404);
+  assert.equal(otherPath.headers.get('Set-Cookie'), null);
+
+  const queryPath = await serveHostedWeb(new Request('https://sandbox.nimi.xyz/frame?x=1'), forbiddenEnv, { waitUntil() {} });
+  assert.equal(queryPath.status, 404);
+
+  const postMethod = await serveHostedWeb(
+    new Request('https://sandbox.nimi.xyz/frame', { method: 'POST' }),
+    forbiddenEnv,
+    { waitUntil() {} },
+  );
+  assert.equal(postMethod.status, 405);
+  assert.equal(postMethod.headers.get('Allow'), 'GET, HEAD');
+
+  // 2. End-to-end Miniflare verification alongside an active app origin.
+  const env = await setupMiniflareHostedWeb(t);
+  const v1 = await createShellBundleDir(env.root, '1.0.0');
+  await publishPlatformShell(v1.dir, '1.0.0', env.store);
+  await env.stageProduct('previewer', '1.0.0', { displayName: 'Previewer App' });
+  await env.commitAndReconcile('stage previewer');
+  await env.publishSlug('previewer');
+
+  const mfSandbox = await env.get('https://sandbox.nimi.xyz/frame');
+  assert.equal(mfSandbox.status, 200);
+  assert.equal(mfSandbox.headers.get('Content-Security-Policy'), expectedCsp);
+  assert.equal(mfSandbox.headers.get('Set-Cookie'), null);
+  assert.ok((await mfSandbox.text()).includes('id="stage"'));
+
+  const appRes = await env.get('https://previewer.nimi.xyz/');
+  assert.equal(appRes.status, 200);
+  assert.equal(
+    appRes.headers.get('Content-Security-Policy'),
+    "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+  );
+  const appBootstrap = JSON.parse(extractBootstrapScriptContent(await appRes.text()));
+  assert.equal(appBootstrap.previewSandboxUrl, 'https://sandbox.nimi.xyz/frame');
+
+  // Reserved slug `sandbox` is rejected by slug validation and policy reconciliation.
+  assert.equal(isValidSlug('sandbox'), false);
+});
+
+test('injectHtmlStringFallback preserves <!DOCTYPE>, BOM, leading comments, and <html> when <head> and <body> are absent', () => {
+  const injected = '<script type="module" src="/__nimi/shell/1.0.0/shell.js"></script>';
+
+  const simpleDoctype = injectHtmlStringFallback('<!doctype html><main>SPA</main>', injected);
+  assert.equal(simpleDoctype, `<!doctype html>${injected}<main>SPA</main>`);
+
+  const bomCommentsAndHtml = injectHtmlStringFallback(
+    '\uFEFF  <!-- lead -->\n<!DOCTYPE html>\n<!-- after -->\n<html lang="en" data-x="a>b"><main>Hi</main></html>',
+    injected,
+  );
+  assert.equal(
+    bomCommentsAndHtml,
+    `\uFEFF  <!-- lead -->\n<!DOCTYPE html>\n<!-- after -->\n<html lang="en" data-x="a>b">${injected}<main>Hi</main></html>`,
+  );
+
+  const htmlOnly = injectHtmlStringFallback('<html lang="en"><main>No doctype</main></html>', injected);
+  assert.equal(htmlOnly, `<html lang="en">${injected}<main>No doctype</main></html>`);
+
+  const customElement = injectHtmlStringFallback('<html-widget>Hello</html-widget>', injected);
+  assert.equal(customElement, `${injected}<html-widget>Hello</html-widget>`);
+
+  const bodyOnly = injectHtmlStringFallback('<!doctype html><body><main>Body</main></body>', injected);
+  assert.equal(bodyOnly, `<!doctype html><head>${injected}</head><body><main>Body</main></body>`);
+});
+
+test('normalizeReleaseShellBootstrap accepts mid-segment colons like /api/items:batchGet while rejecting malformed :param segments', () => {
+  const baseArgs = {
+    product: { app_id: 'test.rpc', slug: 'rpc', display_name: 'RPC App' },
+    web: { client_id: 'test.rpc.web', source_revision: 1 },
+    officialRealm: { webOrigin: 'https://nimi.ai', environmentId: 'production' },
+  };
+  const makeBundle = (routes) => ({
+    shell_bootstrap: {
+      appId: 'test.rpc',
+      slug: 'rpc',
+      clientId: 'test.rpc.web',
+      displayName: 'RPC App',
+      accessMode: 'auth-required',
+      surfaceTone: 'auto',
+      aiSlots: [],
+      remoteAccess: { mode: 'pc-app-tunnel', routes },
+    },
+  });
+
+  const accepted = JSON.parse(
+    normalizeReleaseShellBootstrap(
+      makeBundle([
+        { path: '/api/items:batchGet', methods: ['POST'] },
+        { path: '/api/v2/items/:id/state:sync', methods: ['POST'] },
+      ]),
+      baseArgs,
+    ),
+  );
+  assert.deepEqual(accepted.remoteAccess.routes, [
+    { path: '/api/items:batchGet', methods: ['POST'] },
+    { path: '/api/v2/items/:id/state:sync', methods: ['POST'] },
+  ]);
+
+  for (const invalidPath of ['/api/:bad*param', '/api/:', '/api/:bad:param', '/api/:bad.param']) {
+    assert.throws(
+      () => normalizeReleaseShellBootstrap(makeBundle([{ path: invalidPath, methods: ['GET'] }]), baseArgs),
+      /Invalid hosted Web shell_bootstrap\.remoteAccess\.routes\[0\]\.path/u,
+      `expected rejection for ${invalidPath}`,
+    );
+  }
 });

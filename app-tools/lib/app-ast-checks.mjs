@@ -1018,7 +1018,7 @@ function parseHtmlTagAttributes(attrsText) {
     while (i < len && !/[\s=/>"'`]/u.test(attrsText[i])) i += 1;
     if (i === nameStart) return null;
     const name = attrsText.slice(nameStart, i);
-    if (!/^:?[A-Za-z_][A-Za-z0-9_.:-]*$/u.test(name)) return null;
+    if (!/^[:@#]?[A-Za-z_][A-Za-z0-9_.:-]*$/u.test(name)) return null;
     while (i < len && /\s/u.test(attrsText[i])) i += 1;
     let value = null;
     if (i < len && attrsText[i] === '=') {

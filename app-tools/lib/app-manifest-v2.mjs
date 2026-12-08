@@ -825,10 +825,13 @@ export function projectShellBootstrapRemoteAccess(remoteAccess) {
 }
 
 export function projectShellBootstrapFromManifest(manifest, extras = {}) {
+  const description = extras.description
+    ?? (typeof manifest.summary === 'string' && manifest.summary.trim() ? manifest.summary : undefined);
   return {
     appId: manifest.app_id,
     ...(extras.slug ?? manifest.public_slug ? { slug: extras.slug ?? manifest.public_slug } : {}),
     displayName: manifest.display_name,
+    ...(description ? { description } : {}),
     ...(extras.clientId ? { clientId: extras.clientId } : {}),
     ...(extras.sourceRevision !== undefined ? { sourceRevision: extras.sourceRevision } : {}),
     ...(extras.officialWebBaseUrl ? { officialWebBaseUrl: extras.officialWebBaseUrl } : {}),
@@ -841,6 +844,7 @@ export function projectShellBootstrapFromManifest(manifest, extras = {}) {
     surfaceTone: manifest.surface_tone,
     aiSlots: projectShellBootstrapAiSlots(manifest.ai_slots),
     remoteAccess: projectShellBootstrapRemoteAccess(manifest.remote_access),
+    ...(extras.previewSandboxUrl ? { previewSandboxUrl: extras.previewSandboxUrl } : {}),
     ...(extras.carrier ? { carrier: extras.carrier } : {}),
     ...(extras.shellVersion ? { shellVersion: extras.shellVersion } : {}),
   };

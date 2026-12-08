@@ -145,6 +145,10 @@ export interface NimiModelPillIntrinsicProps {
 }
 
 declare global {
+  // Build-time manifest bootstrap projected by @nimiplatform/app-tools/vite.
+  // eslint-disable-next-line no-var
+  var __NIMI_APP_SHELL_BOOTSTRAP__: NimiShellBootstrap | undefined;
+
   interface HTMLElementTagNameMap {
     'nimi-shell': NimiShellElement;
     'nimi-status-pill': NimiStatusPillElement;

@@ -88,33 +88,25 @@ installNimiShellRuntimeBridge();
 export function ensureUtopiaShellMounted(doc: Document = document): NimiShellElement | null {
   registerNimiShellElements();
   if (!doc || !doc.body) return null;
-  if (!doc.getElementById('nimi-shell-bootstrap')) {
-    const bootstrap: NimiShellBootstrap = {
-      appId: 'nimi.utopia',
-      displayName: 'NimiUtopia',
-      description: 'A living scroll where your autonomous Nimi companions spend their days.',
-      surfaceTone: 'light',
-      accessMode: 'auth-required',
-      aiSlots: [
-        {
-          slotId: 'main',
-          capabilityContract: 'text.generate',
-          label: 'Environment Tuner',
-          description: 'Natural-language weather and scenery tuning for the active habitat.',
-          required: false,
-        },
-      ],
-    };
+  const projectedBootstrap: NimiShellBootstrap | undefined =
+    typeof __NIMI_APP_SHELL_BOOTSTRAP__ !== 'undefined'
+      ? __NIMI_APP_SHELL_BOOTSTRAP__
+      : undefined;
+  if (!doc.getElementById('nimi-shell-bootstrap') && projectedBootstrap) {
     const script = doc.createElement('script');
     script.id = 'nimi-shell-bootstrap';
     script.type = 'application/json';
-    script.textContent = JSON.stringify(bootstrap);
+    script.textContent = JSON.stringify(projectedBootstrap);
     (doc.head ?? doc.documentElement).appendChild(script);
   }
   const shell = ensureNimiShellMounted(doc);
   if (shell) {
-    shell.setAttribute('app-id', 'nimi.utopia');
-    shell.setAttribute('surface-tone', 'light');
+    if (projectedBootstrap?.appId) {
+      shell.setAttribute('app-id', projectedBootstrap.appId);
+    }
+    if (projectedBootstrap?.surfaceTone) {
+      shell.setAttribute('surface-tone', projectedBootstrap.surfaceTone);
+    }
     if (!shell.session) {
       try {
         shell.attachSession(createDesktopNimiAppSession(), { autoStart: true });

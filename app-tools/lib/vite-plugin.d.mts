@@ -12,6 +12,9 @@ export interface NimiAppVitePluginOptions {
 export declare const DEV_SHELL_PREFIX: string;
 export declare const DEV_SHELL_JS_PATH: string;
 export declare const DEV_SHELL_PRELOAD_PATH: string;
+export declare const DEV_PREVIEW_SANDBOX_PATH: string;
+export declare const STANDALONE_SHELL_JS_FILE: string;
+export declare const STANDALONE_SHELL_PRELOAD_FILE: string;
 
 export function serializeSafeJsonForScript(value: unknown): string;
 export function buildDevInjectedHeadHtml(
@@ -19,4 +22,12 @@ export function buildDevInjectedHeadHtml(
   options?: { readonly includeShellModule?: boolean },
 ): string;
 export function resolveAppShellBrowserDir(root?: string, explicitDir?: string): string | null;
+export function parseAppManifestV2(
+  source: string | Record<string, unknown>,
+  options?: { readonly requireSummary?: boolean },
+): Readonly<Record<string, unknown>>;
+export function projectShellBootstrapFromManifest(
+  manifest: Readonly<Record<string, unknown>>,
+  extras?: Readonly<Record<string, unknown>>,
+): Record<string, unknown>;
 export function nimiAppVitePlugin(options?: NimiAppVitePluginOptions): Plugin;

@@ -235,24 +235,26 @@ test('createApp supports web, native, and multi-carrier combinations cleanly', (
     assert.match(nativeWebDesktopMain, /import '\.\/main';/u);
     const nativeWebVite = readFileSync(path.join(nativeWebDir, 'vite.config.ts'), 'utf8');
     assert.match(nativeWebVite, /\/src\/main\.desktop\.ts/u);
-    assert.match(nativeWebVite, /outDir: isWebRelease \? 'dist-web' : 'dist\/renderer'/u);
+    assert.match(nativeWebVite, /const isWebTarget = mode === 'web-release' \|\| process\.env\.NIMI_APP_CARRIER === 'web';/u);
+    assert.match(nativeWebVite, /outDir: isWebTarget \? 'dist-web' : 'dist\/renderer'/u);
     const nativeWebPkg = JSON.parse(readFileSync(path.join(nativeWebDir, 'package.json'), 'utf8'));
     assert.match(nativeWebPkg.scripts['dev:renderer'], /--mode desktop/u);
     assert.equal(nativeWebPkg.scripts['build:desktop'], 'tsc --noEmit && vite build --mode desktop-release');
     assert.match(nativeWebPkg.scripts['build:electron:production'], /pnpm run build:desktop/u);
+    assert.equal(nativeWebPkg.scripts['build:web'], 'tsc --noEmit && vite build');
     assert.equal(nativeWebPkg.scripts['build:web:release'], 'tsc --noEmit && vite build --mode web-release');
     const nativeWebManifestRaw = YAML.parse(readFileSync(path.join(nativeWebDir, 'nimi.app.yaml'), 'utf8'));
     assert.deepEqual(nativeWebManifestRaw.carriers, ['native', 'web']);
     assert.equal(nativeWebManifestRaw.build.build_command, undefined);
     assert.equal(nativeWebManifestRaw.build.targets['windows-x86_64'].build_command, 'pnpm run build:electron:production');
     assert.equal(nativeWebManifestRaw.build.targets['macos-aarch64'].build_command, 'pnpm run build:electron:production');
-    assert.equal(nativeWebManifestRaw.build.targets.web.build_command, 'pnpm run build:web:release');
+    assert.equal(nativeWebManifestRaw.build.targets.web.build_command, 'pnpm run build:web');
     assert.equal(nativeWebManifestRaw.build.targets.web.payload_path, 'dist-web');
     const nativeWebParsed = parseAppManifestV2(readFileSync(path.join(nativeWebDir, 'nimi.app.yaml'), 'utf8'));
     const nativeWebResolvedTargets = resolveBuildTargetsFromManifest(nativeWebParsed, nativeWebPkg);
     assert.equal(nativeWebResolvedTargets['windows-x86_64'].build_command, 'pnpm run build:electron:production');
     assert.equal(nativeWebResolvedTargets['macos-aarch64'].build_command, 'pnpm run build:electron:production');
-    assert.equal(nativeWebResolvedTargets.web.build_command, 'pnpm run build:web:release');
+    assert.equal(nativeWebResolvedTargets.web.build_command, 'pnpm run build:web');
     assert.equal(nativeWebResolvedTargets.web.payload_path, 'dist-web');
     const nativeWebAst = runAppAstChecks(nativeWebDir, nativeWebParsed);
     assert.equal(nativeWebAst.ok, true, `unexpected AST errors on native,web scaffold: ${nativeWebAst.errors.join('; ')}`);
@@ -713,5 +715,80 @@ test('generated tsconfig.json compiles starter TypeScript options with DOM and s
     );
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test('freshly scaffolded native,web app builds web target to dist-web/index.html via build:web without release-only dependency preflight', async () => {
+  const { buildAppProject } = await import('../lib/app-project-lifecycle.mjs');
+  const { nimiAppVitePlugin } = await import('../lib/vite-plugin.mjs');
+  const { build: viteBuild } = await import('vite');
+
+  const tempRoot = makeTempDir('nimi-native-web-build-');
+  const shellDir = makeTempDir('nimi-native-web-shell-');
+  try {
+    writeFileSync(path.join(shellDir, 'shell.js'), 'export const nimiShell = true;\n', 'utf8');
+    const targetDir = path.join(tempRoot, 'hybrid-app');
+    createApp(tempRoot, {
+      dir: targetDir,
+      appId: 'acme.hybrid-build',
+      name: 'Acme Hybrid Build',
+      carrier: 'native,web',
+      silent: true,
+    });
+    // Add a local .tgz override (which MUST fail web-release preflight, but MUST succeed in ordinary `nimi-app build --target web`!).
+    writeFileSync(
+      path.join(targetDir, 'pnpm-workspace.yaml'),
+      YAML.stringify({ overrides: { '@nimiplatform/app-shell': 'file:./vendor/local.tgz' } }),
+      'utf8',
+    );
+    // Stub @nimiplatform/app-shell module so viteBuild bundles src/main.ts in tempDir.
+    mkdirSync(path.join(targetDir, 'node_modules/@nimiplatform/app-shell'), { recursive: true });
+    writeFileSync(
+      path.join(targetDir, 'node_modules/@nimiplatform/app-shell/package.json'),
+      JSON.stringify({ name: '@nimiplatform/app-shell', type: 'module', main: 'index.js' }),
+      'utf8',
+    );
+    writeFileSync(
+      path.join(targetDir, 'node_modules/@nimiplatform/app-shell/index.js'),
+      'export async function waitForNimiShell() { return null; }\n',
+      'utf8',
+    );
+
+    const observed = [];
+    const buildResult = await buildAppProject(
+      tempRoot,
+      { dir: targetDir, target: 'web', silent: true },
+      {
+        async runAppCommand(dir, command, opts) {
+          observed.push({ dir, command, env: opts?.env });
+          assert.equal(command, 'pnpm run build:web');
+          assert.equal(opts?.env?.NIMI_APP_CARRIER, 'web');
+          await viteBuild({
+            root: dir,
+            base: './',
+            configFile: false,
+            logLevel: 'silent',
+            plugins: [
+              nimiAppVitePlugin({
+                root: dir,
+                shellDistDir: shellDir,
+                env: { NIMI_APP_CARRIER: opts?.env?.NIMI_APP_CARRIER },
+              }),
+            ],
+          });
+          return { status: 0, stdout: '', stderr: '' };
+        },
+      },
+    );
+    assert.equal(buildResult.ok, true);
+    assert.equal(buildResult.target, 'web');
+    assert.equal(buildResult.ownerCommand, 'pnpm run build:web');
+    assert.equal(observed.length, 1);
+    assert.ok(existsSync(path.join(targetDir, 'dist-web', 'index.html')), 'expected dist-web/index.html');
+    const html = readFileSync(path.join(targetDir, 'dist-web', 'index.html'), 'utf8');
+    assert.ok(html.includes('id="nimi-shell-bootstrap"'));
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+    rmSync(shellDir, { recursive: true, force: true });
   }
 });

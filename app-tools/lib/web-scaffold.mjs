@@ -19,7 +19,7 @@ export function renderStarterViteConfig(identity = null) {
   const isHybridNative = Boolean(identity?.hasNative && (identity?.hasWeb || identity?.hasManagedWeb));
   if (isHybridNative) {
     const outDirLine = identity?.hasWeb
-      ? "      outDir: isWebRelease ? 'dist-web' : 'dist/renderer',"
+      ? "      outDir: isWebTarget ? 'dist-web' : 'dist/renderer',"
       : "      outDir: 'dist/renderer',";
     return [
       "import { defineConfig } from 'vite';",
@@ -27,7 +27,7 @@ export function renderStarterViteConfig(identity = null) {
       '',
       'export default defineConfig(({ mode }) => {',
       "  const isDesktopNative = mode === 'desktop' || mode === 'desktop-release';",
-      ...(identity?.hasWeb ? ["  const isWebRelease = mode === 'web-release';"] : []),
+      ...(identity?.hasWeb ? ["  const isWebTarget = mode === 'web-release' || process.env.NIMI_APP_CARRIER === 'web';"] : []),
       '  return {',
       "    base: './',",
       "    cacheDir: '.vite',",

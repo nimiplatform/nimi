@@ -162,7 +162,7 @@ export function cloudflareStore(env) {
 async function checkoutProduct(root, appId) {
   const stem = 'products/' + appId;
   const p = await readJson(root, stem + '/product.json');
-  if (p.app_id !== appId || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(p.slug))
+  if (p.app_id !== appId || !isValidSlug(p.slug))
     throw new Error('Unexpected Registry product');
   const sources = await Promise.all(
     (await dir(root, stem + '/sources')).map((f) => readJson(root, stem + '/sources/' + f)),

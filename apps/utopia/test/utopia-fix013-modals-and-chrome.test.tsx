@@ -14,6 +14,8 @@ registerHooks({
   },
 });
 
+import type { NimiShellBootstrap } from '@nimiplatform/app-shell';
+import { parseAppManifestV2, projectShellBootstrapFromManifest } from '@nimiplatform/app-tools/vite';
 import type { NimiLocalAppClient } from '@nimiplatform/sdk';
 import type { NimiAIConfigSnapshot } from '@nimiplatform/sdk/ai';
 import type { NimiUtopiaSnapshot, NimiUtopiaTime } from '@nimiplatform/sdk/app';
@@ -555,6 +557,12 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
   const container = document.getElementById('root')!;
   container.innerHTML = '';
   let mountedRoot: { unmount(): void } | null = null;
+  const prevProjectedBootstrap = globalThis.__NIMI_APP_SHELL_BOOTSTRAP__;
+  const utopiaManifestYaml = await fs.readFile(path.join(UTOPIA_ROOT, 'nimi.app.yaml'), 'utf8');
+  const expectedBootstrap = projectShellBootstrapFromManifest(
+    parseAppManifestV2(utopiaManifestYaml),
+  ) as NimiShellBootstrap;
+  globalThis.__NIMI_APP_SHELL_BOOTSTRAP__ = expectedBootstrap;
 
   try {
     await act(async () => {
@@ -566,6 +574,13 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
         && Boolean(container.querySelector('.utopia-world-canvas-main')),
       2000,
     );
+
+    // 0. Verify src/main.tsx projects #nimi-shell-bootstrap from nimi.app.yaml with zero hand-written manifest copy
+    const mainSource = await fs.readFile(path.join(UTOPIA_ROOT, 'src/main.tsx'), 'utf8');
+    assert.doesNotMatch(mainSource, /Environment Tuner/u, 'src/main.tsx must not hardcode aiSlots from nimi.app.yaml');
+    const bootstrapScript = document.getElementById('nimi-shell-bootstrap');
+    assert.ok(bootstrapScript?.textContent, 'expected src/main.tsx to inject #nimi-shell-bootstrap');
+    assert.deepEqual(JSON.parse(bootstrapScript.textContent), expectedBootstrap);
 
     // 1. Real top-level main.tsx renders persistent NimiAppChrome without sidebar toggle button/tooltip
     const chromeHeader = container.querySelector('header.nimi-app-chrome') as HTMLElement | null;
@@ -764,6 +779,7 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
       configurable: true,
       value: prevElectronTest,
     });
+    globalThis.__NIMI_APP_SHELL_BOOTSTRAP__ = prevProjectedBootstrap;
   }
   assert.equal(container.querySelector('header.nimi-app-chrome'), null);
   assert.equal(container.querySelector('.utopia-world-canvas-main'), null);

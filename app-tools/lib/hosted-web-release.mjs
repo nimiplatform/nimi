@@ -235,7 +235,10 @@ export function hostedWebViteConfig(manifestInput, env = {}, credentialMode, opt
   const resolvedOutDir = options.outDir ?? manifest.build?.output_dir ?? DEFAULT_BUILD_OUTPUT_DIR;
   return {
     base: '/',
-    define: { __NIMI_APP_WEB_CONFIG__: JSON.stringify(config) },
+    define: {
+      __NIMI_APP_WEB_CONFIG__: JSON.stringify(config),
+      __NIMI_APP_SHELL_BOOTSTRAP__: JSON.stringify(shellBootstrap),
+    },
     build: {
       outDir: resolvedOutDir,
       assetsDir: '_releases/' + version + '/assets',

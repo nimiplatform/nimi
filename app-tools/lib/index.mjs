@@ -25,9 +25,14 @@ import { checkStorefront, packStorefront } from './storefront-pack.mjs';
 import { readWebDevelopment } from './web-development.mjs';
 
 export { runDevShell };
-export { nimiAppVitePlugin, buildDevInjectedHeadHtml, resolveAppShellBrowserDir } from './vite-plugin.mjs';
+export {
+  nimiAppVitePlugin,
+  buildDevInjectedHeadHtml,
+  resolveAppShellBrowserDir,
+  DEV_PREVIEW_SANDBOX_PATH,
+} from './vite-plugin.mjs';
 export { runAppAstChecks } from './app-ast-checks.mjs';
-export { parseAppManifestV2 } from './app-manifest-v2.mjs';
+export { parseAppManifestV2, projectShellBootstrapFromManifest } from './app-manifest-v2.mjs';
 
 const APP_TOOLS_PACKAGE_MANIFEST = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),

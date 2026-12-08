@@ -3,6 +3,12 @@ import {
   isWebCoordinationCleanup,
   isWebCoordinationPath,
 } from '../../app-tools/lib/web-coordination.mjs';
+import {
+  HOSTED_WEB_PREVIEW_SANDBOX_ORIGIN,
+  HOSTED_WEB_PREVIEW_SANDBOX_PATH,
+  buildPreviewSandboxHeaders,
+  buildPreviewSandboxHtml,
+} from '../../app-tools/lib/hosted-web-sandbox.mjs';
 import { REALM_PROFILES } from '../../app-tools/lib/realm-environments.generated.mjs';
 import {
   buildInjectedHeadHtml,
@@ -120,7 +126,7 @@ async function resolveShellForSlug(slug, env) {
   return { version: null, shellDigest: null, preloadDigest: null };
 }
 
-function injectHtmlStringFallback(html, injectedHtml) {
+export function injectHtmlStringFallback(html, injectedHtml) {
   const tokenPattern = /<!--[\s\S]*?-->|<head(?:\s[^>]*)?>|<body(?:\s[^>]*)?>/giu;
   let bodyStart = -1;
   let match;
@@ -138,7 +144,34 @@ function injectHtmlStringFallback(html, injectedHtml) {
   if (bodyStart !== -1) {
     return html.slice(0, bodyStart) + `<head>${injectedHtml}</head>` + html.slice(bodyStart);
   }
-  return injectedHtml + html;
+  let pos = html.startsWith('\uFEFF') ? 1 : 0;
+  const skipTrivia = () => {
+    while (pos < html.length) {
+      const rest = html.slice(pos);
+      const ws = /^\s+/u.exec(rest);
+      if (ws) {
+        pos += ws[0].length;
+        continue;
+      }
+      const comment = /^<!--[\s\S]*?-->/u.exec(rest);
+      if (comment) {
+        pos += comment[0].length;
+        continue;
+      }
+      break;
+    }
+  };
+  skipTrivia();
+  const doctype = /^<!doctype\b[^>]*>/iu.exec(html.slice(pos));
+  if (doctype) {
+    pos += doctype[0].length;
+    skipTrivia();
+  }
+  const htmlOpen = /^<html(?:\s+(?:"[^"]*"|'[^']*'|[^>"'])*)?\s*>/iu.exec(html.slice(pos));
+  if (htmlOpen) {
+    pos += htmlOpen[0].length;
+  }
+  return html.slice(0, pos) + injectedHtml + html.slice(pos);
 }
 
 function injectShellIntoHtmlResponse(response, bootstrapJson, shellVersion, remoteAccess) {
@@ -374,8 +407,35 @@ function resourcePath(pathname) {
 }
 
 // @nimi-authority: rule.nimi.platform.app-ecosystem.hosted-web-publication
+// @nimi-authority: rule.nimi.platform.app-ecosystem.hosted-web-preview-sandbox
 export async function serveHostedWeb(request, env, context) {
   const url = new URL(request.url);
+  if (url.origin === HOSTED_WEB_PREVIEW_SANDBOX_ORIGIN) {
+    const sandboxHeaders = buildPreviewSandboxHeaders({
+      frameAncestors: 'https://*.nimi.xyz',
+      includeHsts: true,
+      cacheControl: 'no-cache',
+    });
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      const response = error(405, 'method_not_allowed', request.method);
+      response.headers.set('Allow', 'GET, HEAD');
+      for (const [key, value] of Object.entries(sandboxHeaders)) {
+        if (key !== 'Content-Type' && key !== 'Cache-Control') response.headers.set(key, value);
+      }
+      return response;
+    }
+    if (url.pathname !== HOSTED_WEB_PREVIEW_SANDBOX_PATH || url.search) {
+      const response = error(404, 'not_found', request.method);
+      for (const [key, value] of Object.entries(sandboxHeaders)) {
+        if (key !== 'Content-Type' && key !== 'Cache-Control') response.headers.set(key, value);
+      }
+      return response;
+    }
+    return new Response(request.method === 'HEAD' ? null : buildPreviewSandboxHtml(), {
+      status: 200,
+      headers: sandboxHeaders,
+    });
+  }
   if (url.origin === 'https://media.nimi.ai') {
     let response;
     if (request.method !== 'GET' && request.method !== 'HEAD') {

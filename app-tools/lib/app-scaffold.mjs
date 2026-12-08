@@ -657,7 +657,10 @@ function buildPackageJson(versions, identity) {
         build: 'tsc --noEmit && vite build',
         ...(identity.hasWeb ? {
           'build:release': 'tsc --noEmit && vite build --mode web-release',
-          ...(identity.hasNative ? { 'build:web:release': 'tsc --noEmit && vite build --mode web-release' } : {}),
+          ...(identity.hasNative ? {
+            'build:web': 'tsc --noEmit && vite build',
+            'build:web:release': 'tsc --noEmit && vite build --mode web-release',
+          } : {}),
         } : {}),
         ...(identity.hasNative ? {
           ...(identity.isHybridNative ? { 'build:desktop': 'tsc --noEmit && vite build --mode desktop-release' } : {}),
@@ -753,7 +756,7 @@ export function buildNimiAppManifest(identity) {
             web: {
               payload_path: 'dist-web',
               runtime_entry: 'payload/index.html',
-              build_command: 'pnpm run build:web:release',
+              build_command: 'pnpm run build:web',
             },
           } : {}),
         },

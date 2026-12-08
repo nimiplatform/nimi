@@ -983,4 +983,38 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
       document.removeEventListener('keydown', hostDocKeydown);
     }
   });
+
+  it('preserves validated previewSandboxUrl values and strips untrusted previewSandboxUrl values from #nimi-shell-bootstrap', () => {
+    for (const allowedUrl of ['https://sandbox.nimi.xyz/frame', '/__nimi/sandbox/frame']) {
+      document.head.replaceChildren();
+      document.body.replaceChildren();
+      mountBootstrap({
+        appId: 'acme.preview',
+        displayName: 'Preview App',
+        previewSandboxUrl: allowedUrl,
+      });
+      const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+      document.body.appendChild(shell);
+      expect(shell.bootstrap.previewSandboxUrl).toBe(allowedUrl);
+    }
+
+    for (const invalidUrl of [
+      'https://evil.example/frame',
+      'https://sandbox.nimi.xyz/frame?x=1',
+      'https://sandbox.nimi.xyz/other',
+      'javascript:alert(1)',
+      '/__nimi/sandbox/other',
+    ]) {
+      document.head.replaceChildren();
+      document.body.replaceChildren();
+      mountBootstrap({
+        appId: 'acme.preview',
+        displayName: 'Preview App',
+        previewSandboxUrl: invalidUrl,
+      });
+      const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+      document.body.appendChild(shell);
+      expect(shell.bootstrap.previewSandboxUrl).toBeUndefined();
+    }
+  });
 });
