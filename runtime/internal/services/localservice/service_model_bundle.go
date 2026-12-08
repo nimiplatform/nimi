@@ -159,8 +159,9 @@ func (s *Service) restoreVerifiedModelAssetGeneration(asset *runtimev1.ModelAsse
 		return
 	}
 	type verifiedFile struct {
-		path  string
-		state entryHashCacheState
+		path        string
+		state       entryHashCacheState
+		displayOnly bool
 	}
 	verified := make([]verifiedFile, 0, len(asset.GetFiles()))
 	for _, file := range asset.GetFiles() {
@@ -192,7 +193,8 @@ func (s *Service) restoreVerifiedModelAssetGeneration(asset *runtimev1.ModelAsse
 			return
 		}
 		verified = append(verified, verifiedFile{
-			path: path,
+			path:        path,
+			displayOnly: persisted.displayOnly,
 			state: entryHashCacheState{
 				identity:         identity,
 				size:             info.Size(),
@@ -212,6 +214,9 @@ func (s *Service) restoreVerifiedModelAssetGeneration(asset *runtimev1.ModelAsse
 	}
 	for _, file := range verified {
 		s.entryHashCache[file.path] = file.state
+		if file.displayOnly {
+			continue
+		}
 		s.admissionPayloadProofs[file.path] = admissionPayloadProof{
 			identity:        file.state.identity,
 			size:            file.state.size,
@@ -234,7 +239,7 @@ func (s *Service) restoreVerifiedModelAssetGeneration(asset *runtimev1.ModelAsse
 	s.seedEngineVerifiedFileProofs(engineProofs...)
 }
 
-func (s *Service) cachedFileSHA256(ctx context.Context, path string, info os.FileInfo, generationDigest string) (string, error) {
+func (s *Service) cachedFileSHA256(ctx context.Context, path, generationDigest, assetID string, pass *modelProbeReadPass) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -246,7 +251,6 @@ func (s *Service) cachedFileSHA256(ctx context.Context, path string, info os.Fil
 	if !statInfo.Mode().IsRegular() || statInfo.Mode()&os.ModeSymlink != 0 {
 		return "", fmt.Errorf("file is not a direct regular file: %s", cacheKey)
 	}
-	_ = info
 	generation := strings.TrimSpace(generationDigest)
 	modTimeUnixNano := statInfo.ModTime().UnixNano()
 	size := statInfo.Size()
@@ -257,24 +261,27 @@ func (s *Service) cachedFileSHA256(ctx context.Context, path string, info os.Fil
 		cached.generationDigest == generation && strings.TrimSpace(cached.sha256) != "" {
 		return cached.sha256, nil
 	}
-	return s.freshFileSHA256Context(ctx, cacheKey, statInfo, generation)
+	state, err := s.hashFileGeneration(ctx, cacheKey, statInfo, generation)
+	if err != nil {
+		return "", err
+	}
+	if pass != nil && strings.HasSuffix(generation, "/"+state.sha256) {
+		pass.displayDigests[cacheKey] = persistedVerifiedFileProof{
+			Volume: state.identity.Volume, Index: state.identity.Index, Size: state.size,
+			ModTimeUnixNano: state.modTimeUnixNano, SHA256: state.sha256, Generation: generation,
+			ModelAssetID: assetID, displayOnly: true,
+		}
+	}
+	return state.sha256, nil
 }
 
-// freshFileSHA256 deliberately bypasses entryHashCache: it rereads the payload
-// even when file identity, size, and mtime match a previously verified
-// generation.
-func (s *Service) freshFileSHA256(path string, info os.FileInfo, generationDigest string) (string, error) {
-	return s.freshFileSHA256Context(context.Background(), path, info, generationDigest)
-}
-
-// freshFileSHA256Context computes a fresh strong SHA-256 digest and updates
-// entryHashCache only after confirming the file identity, size, mode, and mtime
-// stayed stable across the read.
-func (s *Service) freshFileSHA256Context(ctx context.Context, path string, info os.FileInfo, generationDigest string) (string, error) {
+// hashFileGeneration reads the payload and binds its digest to the physical
+// file only after checking that its identity and metadata stayed stable.
+func (s *Service) hashFileGeneration(ctx context.Context, path string, info os.FileInfo, generationDigest string) (entryHashCacheState, error) {
 	cacheKey := filepath.Clean(strings.TrimSpace(path))
 	identity, statInfo, err := modelFileIdentityOf(cacheKey)
 	if err != nil {
-		return "", err
+		return entryHashCacheState{}, err
 	}
 	if info == nil {
 		info = statInfo
@@ -292,26 +299,27 @@ func (s *Service) freshFileSHA256Context(ctx context.Context, path string, info 
 		sum, err = computeFileSHA256Context(ctx, cacheKey)
 	}
 	if err != nil {
-		return "", err
+		return entryHashCacheState{}, err
 	}
 	verifiedIdentity, verifiedInfo, err := modelFileIdentityOf(cacheKey)
 	if err != nil {
-		return "", err
+		return entryHashCacheState{}, err
 	}
 	if verifiedIdentity != identity || verifiedInfo.Size() != size || verifiedInfo.ModTime().UnixNano() != modTimeUnixNano || verifiedInfo.Mode() != info.Mode() {
-		return "", fmt.Errorf("file changed during sha256 verification: %s", cacheKey)
+		return entryHashCacheState{}, fmt.Errorf("file changed during sha256 verification: %s", cacheKey)
 	}
-	s.mu.Lock()
-	if s.entryHashCache == nil {
-		s.entryHashCache = make(map[string]entryHashCacheState)
-	}
-	s.entryHashCache[cacheKey] = entryHashCacheState{
+	state := entryHashCacheState{
 		identity:         verifiedIdentity,
 		size:             size,
 		modTimeUnixNano:  modTimeUnixNano,
 		generationDigest: generation,
 		sha256:           sum,
 	}
+	s.mu.Lock()
+	if s.entryHashCache == nil {
+		s.entryHashCache = make(map[string]entryHashCacheState)
+	}
+	s.entryHashCache[cacheKey] = state
 	s.mu.Unlock()
-	return sum, nil
+	return state, nil
 }

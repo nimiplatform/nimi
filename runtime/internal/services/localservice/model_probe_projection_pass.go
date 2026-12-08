@@ -33,10 +33,15 @@ type modelProbePassEntry struct {
 type modelProbeReadPass struct {
 	entries map[modelProbePassKey]modelProbePassEntry
 	bytes   int
+	// Batches completed display reads into one write to the environment's digest cache.
+	displayDigests map[string]persistedVerifiedFileProof
 }
 
 func newModelProbeReadPass() *modelProbeReadPass {
-	return &modelProbeReadPass{entries: make(map[modelProbePassKey]modelProbePassEntry)}
+	return &modelProbeReadPass{
+		entries:        make(map[modelProbePassKey]modelProbePassEntry),
+		displayDigests: make(map[string]persistedVerifiedFileProof),
+	}
 }
 
 func sameModelProbeFile(left, right os.FileInfo) bool {

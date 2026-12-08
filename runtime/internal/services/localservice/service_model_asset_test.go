@@ -1215,7 +1215,7 @@ func TestRuntimeReadsModelPublishedByAnotherEnvironmentWithoutReconciliation(t *
 		return computeFileSHA256Context(t.Context(), path)
 	}
 	for range 2 {
-		sum, err := consumer.cachedFileSHA256(t.Context(), view, nil, modelAssetFileVerificationGeneration(asset, file))
+		sum, err := consumer.cachedFileSHA256(t.Context(), view, modelAssetFileVerificationGeneration(asset, file), asset.GetModelAssetId(), nil)
 		if err != nil || sum != file.GetSha256() {
 			t.Fatalf("verify published payload: %s, %v", sum, err)
 		}

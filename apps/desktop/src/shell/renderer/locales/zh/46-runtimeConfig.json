@@ -3097,6 +3097,7 @@
   },
   "localModels": {
     "title": "本机模型与资源",
+    "checkingConfigurations": "正在检查已保存的配置使用了哪些模型…",
     "companionResource": "配套资源",
     "refreshStatus": "刷新状态",
     "configurationId": "配置编号 {{id}}",

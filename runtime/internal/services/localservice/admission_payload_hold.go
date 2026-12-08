@@ -86,7 +86,7 @@ func (s *Service) verifyAdmissionPayload(ctx context.Context, path string, _ os.
 	if reused, ok := s.reuseAdmissionProof(key, identity, size, modTimeUnixNano, generation); ok {
 		return reused, nil
 	}
-	sum, err := s.freshFileSHA256Context(ctx, key, currentInfo, generation)
+	verified, err := s.hashFileGeneration(ctx, key, currentInfo, generation)
 	if err != nil {
 		return admittedPayload{}, err
 	}
@@ -103,7 +103,7 @@ func (s *Service) verifyAdmissionPayload(ctx context.Context, path string, _ os.
 		size:            size,
 		modTimeUnixNano: modTimeUnixNano,
 		generation:      generation,
-		sha256:          sum,
+		sha256:          verified.sha256,
 	}, nil
 }
 

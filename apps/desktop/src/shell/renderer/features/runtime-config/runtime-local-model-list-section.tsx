@@ -70,18 +70,18 @@ export function RuntimeLocalModelListSection(props: {
   const queryClient = useQueryClient();
   const entries = useMemo(
     () =>
-      props.library.data && props.inventory
+      props.library.data
         ? buildLocalModelList({
             assets: props.library.data.assets,
             catalog: props.library.data.catalog,
-            recipes: props.inventory.recipes,
-            loadouts: props.inventory.aggregate.loadouts,
-            selections: props.inventory.aggregate.selections,
+            recipes: props.inventory?.recipes ?? [],
+            loadouts: props.inventory?.aggregate.loadouts ?? [],
+            selections: props.inventory?.aggregate.selections ?? [],
           })
         : [],
     [props.library.data, props.inventory],
   );
-  const pending = props.library.isPending || props.inventoryPending;
+  const pending = props.library.isPending;
   const failed = props.library.isError || props.inventoryError;
   return (
     <section className="space-y-3" data-testid="local-model-list" aria-labelledby="local-model-list-title">
@@ -136,6 +136,9 @@ export function RuntimeLocalModelListSection(props: {
         </div>
       ) : (
         <div className="space-y-3">
+          {props.inventoryPending ? <p role="status" className="text-sm text-[var(--nimi-text-secondary)]">
+            {t('runtimeConfig.localModels.checkingConfigurations')}
+          </p> : null}
           {entries.map((entry) => (
             <div key={entry.modelKey} className="space-y-3" data-testid={`local-model:${entry.modelKey}`}>
               {entry.variants.map((variant) => (
@@ -144,7 +147,7 @@ export function RuntimeLocalModelListSection(props: {
                   variant={variant}
                   brandName={entry.brandName}
                   familyTitle={entry.title}
-                  inventory={props.inventory!}
+                  inventory={props.inventory}
                   tasks={props.tasks}
                   onOpenCapability={props.onOpenCapability}
                   onOpenConfiguration={props.onOpenConfiguration}
@@ -167,7 +170,7 @@ function VariantCard(props: {
   readonly brandName: string;
   /** Model family title; used for the fallback monogram. */
   readonly familyTitle: string;
-  readonly inventory: CapabilityInventory;
+  readonly inventory: CapabilityInventory | undefined;
   readonly tasks: readonly RuntimeSetupTask[];
   readonly onOpenCapability: (capability: string) => void;
   readonly onOpenConfiguration: (configuration: LocalModelConfiguration) => void;
@@ -177,7 +180,7 @@ function VariantCard(props: {
 }) {
   const { t } = useTranslation();
   const i18n = useDesktopI18nResource();
-  const { variant } = props;
+  const { variant, inventory } = props;
   const [expanded, setExpanded] = useState(false);
   const label = (id: string) => displayRuntimeConfigCapabilityLabel(id, t);
   const configurable = configurableCapabilities(variant);
@@ -202,15 +205,15 @@ function VariantCard(props: {
             <span className="truncate text-sm font-semibold text-[var(--nimi-text-primary)]">{variant.title}</span>
             {variant.quantLabel ? <Chip>{variant.quantLabel}</Chip> : null}
             {variant.format ? <Chip>{variant.format}</Chip> : null}
-            {companionOnly ? <StatusBadge tone="neutral">{t('runtimeConfig.localModels.companionResource')}</StatusBadge> : null}
+            {inventory && companionOnly ? <StatusBadge tone="neutral">{t('runtimeConfig.localModels.companionResource')}</StatusBadge> : null}
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--nimi-text-secondary)]">
+          {inventory && <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--nimi-text-secondary)]">
             {capabilitySummaries.map((summary) =>
               summary.defaultItem ? (
                 <ConfigurationBadge
                   key={summary.capability}
                   configuration={summary.defaultItem}
-                  inventory={props.inventory}
+                  inventory={inventory}
                   tasks={props.tasks}
                   expanded={false}
                   prefix={summary.defaultItem.role === 'companion'
@@ -251,7 +254,7 @@ function VariantCard(props: {
                         : t('runtimeConfig.localModels.configurableUnsupported', { capability: label(item.capability) })}
                 </span>
               ))}
-          </div>
+          </div>}
           {companionOnly && variant.configurations.length > 0 ? (
             <p className="text-xs text-[var(--nimi-text-secondary)]">
               {t('runtimeConfig.localModels.usedBy', {
@@ -304,7 +307,7 @@ function VariantCard(props: {
                 {t('runtimeConfig.localModels.configure', { capability: label(capability) })}
               </Button>
             ))}
-          {props.onUseAssetForNewConfig && variant.assetIds[0] && (variant.useNotIdentified || configurable.length === 0) ? (
+          {inventory && props.onUseAssetForNewConfig && variant.assetIds[0] && (variant.useNotIdentified || configurable.length === 0) ? (
             <Button
               tone={hasConfigurations ? 'ghost' : 'secondary'}
               size="sm"
@@ -314,7 +317,7 @@ function VariantCard(props: {
               {t('runtimeConfig.localModels.useForNewConfig')}
             </Button>
           ) : null}
-          {variant.useNotIdentified && props.onOpenModelFiles ? (
+          {inventory && variant.useNotIdentified && props.onOpenModelFiles ? (
             <Button tone="ghost" size="sm" onClick={props.onOpenModelFiles}>
               {t('runtimeConfig.localModels.openLibrary')}
             </Button>
@@ -347,10 +350,10 @@ function VariantCard(props: {
               <span>·</span>
               <span>{formatBytes(variant.sizeBytes)}</span>
             </p>
-            {variant.useNotIdentified ? (
+            {inventory && variant.useNotIdentified ? (
               <p className="text-[var(--nimi-text-secondary)]">{t('runtimeConfig.localModels.useNotIdentifiedHelp')}</p>
             ) : null}
-            {variant.configurations.length > 0 ? (
+            {inventory && variant.configurations.length > 0 ? (
               <div className="space-y-2">
                 <p className="font-semibold text-[var(--nimi-text-secondary)]">{t('runtimeConfig.localModels.configurations')}</p>
                 {variant.configurations.map((configuration) => (
@@ -359,7 +362,7 @@ function VariantCard(props: {
                     configuration={configuration}
                     shortId={configurationShortId(configuration, variant.configurations)}
                     sameName={variant.configurations.filter((item) => item.displayName === configuration.displayName).length > 1}
-                    inventory={props.inventory}
+                    inventory={inventory}
                     tasks={props.tasks}
                     onOpenConfiguration={props.onOpenConfiguration}
                     onOpenTask={props.onOpenTask}

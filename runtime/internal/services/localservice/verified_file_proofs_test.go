@@ -116,9 +116,24 @@ func TestPersistedFileIdentityColdStartZeroHashTamperLegacyAndInvalidation(t *te
 			if err := os.Remove(sidecarPath); err != nil {
 				t.Fatalf("remove sidecar for legacy test: %v", err)
 			}
+			// Browsing a model published before this environment had a digest
+			// should read its weights once, even across process restarts.
+			viewer := openSvc()
+			viewHashes := 0
+			viewer.entryFileSHA256 = func(path string) (string, error) {
+				viewHashes++
+				return computeFileSHA256(path)
+			}
+			if _, err := viewer.GetMachineLoadouts(t.Context(), &runtimev1.GetMachineLoadoutsRequest{}); err != nil {
+				t.Fatal(err)
+			}
+			if viewHashes != len(asset.GetFiles()) {
+				t.Fatalf("first overview hashed %d files, want %d", viewHashes, len(asset.GetFiles()))
+			}
+			viewer.Close()
 			legacyRestarted := openSvc()
 			if retainedProofsForTest(legacyRestarted) != 0 {
-				t.Fatalf("legacy restart without sidecar hydrated %d proofs, want 0", retainedProofsForTest(legacyRestarted))
+				t.Fatal("overview digests granted execution verification on restart")
 			}
 			legacyHashes := 0
 			legacyRestarted.mu.Lock()
@@ -127,6 +142,12 @@ func TestPersistedFileIdentityColdStartZeroHashTamperLegacyAndInvalidation(t *te
 				return computeFileSHA256(path)
 			}
 			legacyRestarted.mu.Unlock()
+			if _, err := legacyRestarted.GetMachineLoadouts(t.Context(), &runtimev1.GetMachineLoadoutsRequest{}); err != nil {
+				t.Fatal(err)
+			}
+			if legacyHashes != 0 {
+				t.Fatalf("second overview hashed %d unchanged files, want 0", legacyHashes)
+			}
 			captured, err = legacyRestarted.CaptureLocalExecution(context.Background(), capabilitydriver.TextEmbedCapabilityContract, committed.GetLoadoutId())
 			if err != nil || captured == nil {
 				t.Fatalf("legacy first CaptureLocalExecution: err=%v", err)

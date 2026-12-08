@@ -3097,6 +3097,7 @@
   },
   "localModels": {
     "title": "Models & resources on this device",
+    "checkingConfigurations": "Checking which models your saved configurations use…",
     "companionResource": "Companion resource",
     "refreshStatus": "Refresh status",
     "configurationId": "Configuration {{id}}",

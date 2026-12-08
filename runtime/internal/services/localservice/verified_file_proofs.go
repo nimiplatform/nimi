@@ -27,11 +27,14 @@ type persistedVerifiedFileProof struct {
 	SHA256          string `json:"sha256"`
 	Generation      string `json:"generation"`
 	ModelAssetID    string `json:"modelAssetId,omitempty"`
+	displayOnly     bool
 }
 
 type verifiedFileProofStoreDocument struct {
 	SchemaVersion int                                   `json:"schemaVersion"`
 	Files         map[string]persistedVerifiedFileProof `json:"files"`
+	// Older readers only hydrate Files for execution. Display reads never enter that map.
+	DisplayFiles map[string]persistedVerifiedFileProof `json:"displayFiles,omitempty"`
 }
 
 type verifiedFileProofEngineStore interface {
@@ -85,16 +88,21 @@ func loadVerifiedFileProofStore(path string) map[string]persistedVerifiedFilePro
 	if err := json.Unmarshal(payload, &doc); err != nil || doc.SchemaVersion != verifiedFileProofStoreSchemaVersion {
 		return result
 	}
-	for rawPath, proof := range doc.Files {
-		cleanPath := filepath.Clean(strings.TrimSpace(rawPath))
-		proof.SHA256 = strings.ToLower(strings.TrimSpace(proof.SHA256))
-		proof.Generation = strings.TrimSpace(proof.Generation)
-		proof.ModelAssetID = strings.TrimSpace(proof.ModelAssetID)
-		if !isValidPersistedVerifiedFileProof(cleanPath, proof) {
-			continue
+	read := func(records map[string]persistedVerifiedFileProof, displayOnly bool) {
+		for rawPath, proof := range records {
+			cleanPath := filepath.Clean(strings.TrimSpace(rawPath))
+			proof.SHA256 = strings.ToLower(strings.TrimSpace(proof.SHA256))
+			proof.Generation = strings.TrimSpace(proof.Generation)
+			proof.ModelAssetID = strings.TrimSpace(proof.ModelAssetID)
+			if !isValidPersistedVerifiedFileProof(cleanPath, proof) {
+				continue
+			}
+			proof.displayOnly = displayOnly
+			result[cleanPath] = proof
 		}
-		result[cleanPath] = proof
 	}
+	read(doc.DisplayFiles, true)
+	read(doc.Files, false)
 	return result
 }
 
@@ -107,13 +115,19 @@ func (s *Service) flushPersistedFileProofs() {
 	defer s.verifiedFileProofWriteMu.Unlock()
 	s.mu.RLock()
 	files := make(map[string]persistedVerifiedFileProof, len(s.persistedFileProofs))
+	displayFiles := make(map[string]persistedVerifiedFileProof)
 	for key, value := range s.persistedFileProofs {
-		files[key] = value
+		if value.displayOnly {
+			displayFiles[key] = value
+		} else {
+			files[key] = value
+		}
 	}
 	s.mu.RUnlock()
 	doc := verifiedFileProofStoreDocument{
 		SchemaVersion: verifiedFileProofStoreSchemaVersion,
 		Files:         files,
+		DisplayFiles:  displayFiles,
 	}
 	payload, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
@@ -139,10 +153,16 @@ func (s *Service) recordPersistedFileProofs(entries map[string]persistedVerified
 		if !isValidPersistedVerifiedFileProof(cleanPath, proof) {
 			continue
 		}
-		if existing, ok := s.persistedFileProofs[cleanPath]; !ok || existing != proof {
-			s.persistedFileProofs[cleanPath] = proof
-			changed = true
+		if existing, ok := s.persistedFileProofs[cleanPath]; ok {
+			if proof.displayOnly {
+				existing.displayOnly = true
+			}
+			if existing == proof {
+				continue
+			}
 		}
+		s.persistedFileProofs[cleanPath] = proof
+		changed = true
 	}
 	s.mu.Unlock()
 	if changed {

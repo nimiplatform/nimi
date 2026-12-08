@@ -61,9 +61,9 @@ const recipe = {
   }],
 };
 
-function createFakeSdk(incompleteExamples = false, multipleVersions = false, savedProfile = false, onlyImageSaved = false) {
+function createFakeSdk(incompleteExamples = false, multipleVersions = false, savedProfile = false, onlyImageSaved = false, initialInventory = Promise.resolve()) {
   const calls: { loadoutWrites: string[]; rpc: string[]; environmentPlans: string[]; profileDeletes: string[]; inventorySignals: AbortSignal[] } = { loadoutWrites: [], rpc: [], environmentPlans: [], profileDeletes: [], inventorySignals: [] };
-  let inventoryGate: Promise<void> = Promise.resolve();
+  let inventoryGate = initialInventory;
   const failedChecks = new Set(['L-failing']);
   const dependencyStates = new Map([['L-custom', 'needs_confirmation']]);
   const imageLoadout = {
@@ -191,6 +191,7 @@ async function withHome(run: (ui: {
   multipleVersions?: boolean;
   savedProfile?: boolean;
   onlyImageSaved?: boolean;
+  initialInventory?: Promise<void>;
 } = {}) {
   const { incompleteExamples = false, diagnosticsInitiallyOpen = false, profileOwnerAppId } = options;
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost', pretendToBeVisual: true });
@@ -247,7 +248,7 @@ async function withHome(run: (ui: {
   store.navigation.reset(homeRuntimeDestination(diagnosticsInitiallyOpen ? 'advancedDiagnostics' : 'aiSettings', {
     ...(setupTask ? { setupTaskId: setupTask.taskId } : {}),
   }));
-  const { sdk, calls, failedChecks, dependencyStates, holdInventoryReads } = createFakeSdk(incompleteExamples, options.multipleVersions, options.savedProfile, options.onlyImageSaved);
+  const { sdk, calls, failedChecks, dependencyStates, holdInventoryReads } = createFakeSdk(incompleteExamples, options.multipleVersions, options.savedProfile, options.onlyImageSaved, options.initialInventory);
   const bindings = { app: { commands: {} }, sdk } as unknown as DesktopCanonicalRendererBindings;
   const root = createRoot(dom.window.document.getElementById('root')!);
   const noop = () => undefined;
@@ -348,6 +349,18 @@ async function withHome(run: (ui: {
     }
   }
 }
+
+test('installed resources appear before saved configurations finish checking', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  await withHome(async ui => {
+    const row = await ui.waitFor('[data-testid="local-model-variant:c1"]');
+    assert.equal(row.querySelector('[data-testid="local-model-not-configured"]'), null);
+    assert.equal(row.querySelector('[data-testid="local-model-use-not-identified"]'), null);
+    assert.equal(row.querySelector('[data-testid^="local-model-configure:"]'), null);
+    await act(async () => resolve());
+    await ui.waitFor('[data-testid="local-model-configuration-badge:L-default"]');
+  }, { initialInventory: promise });
+});
 
 test('the retained AI workspace stops inventory reads on Cloud and Apps while diagnostics keeps its visible capability rail', async () => {
   await withHome(async ui => {

@@ -116,6 +116,7 @@ func (s *Service) GetMachineLoadouts(ctx context.Context, _ *runtimev1.GetMachin
 	// Capture format facts once for this serial read, never in an incoming
 	// context or Service cache that a mutation/admission could later consume.
 	probePass := newModelProbeReadPass()
+	defer s.recordPersistedFileProofs(probePass.displayDigests)
 	s.mu.RLock()
 	stored := make([]*runtimev1.Loadout, 0, len(s.loadouts))
 	for _, loadout := range s.loadouts {
@@ -844,8 +845,8 @@ func deriveConfiguredLoadoutFeatures(implementationFeatures []string, requiremen
 }
 
 func (s *Service) resolveLoadoutModelAxis(ctx context.Context, loadout *runtimev1.Loadout, driver capabilitydriver.Driver, requirement *capabilitydriver.LocalCapabilityRequirement, axis *runtimev1.LoadoutModelAxis, probePass *modelProbeReadPass) (resolvedLoadoutAxis, runtimev1.ReasonCode, error) {
-	return s.resolveLoadoutModelAxisWithHasher(ctx, loadout, driver, requirement, axis, probePass, false, func(path string, info os.FileInfo, generation string) (string, error) {
-		return s.cachedFileSHA256(ctx, path, info, generation)
+	return s.resolveLoadoutModelAxisWithHasher(ctx, loadout, driver, requirement, axis, probePass, false, func(path string, _ os.FileInfo, generation string) (string, error) {
+		return s.cachedFileSHA256(ctx, path, generation, axis.GetModelAssetId(), probePass)
 	})
 }
 
