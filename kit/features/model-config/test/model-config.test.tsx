@@ -9,8 +9,6 @@ import {
   type NimiAIConfigEffectiveSelection,
   type NimiCapabilityAIConfigIntent,
 } from '@nimiplatform/kit/core/sdk-contract';
-import { AIConfigRecordControls, AppModelConfigSurface } from '@nimiplatform/kit/features/model-config/ui';
-import type { NimiAppScope } from '@nimiplatform/kit/core/app-session';
 import { CAPABILITY_DEFAULT_FIELDS } from '../src/capability-defaults.js';
 import { ModelConfigAIConfigSurface } from '../src/components/model-config-ai-config-surface.js';
 import type {
@@ -49,85 +47,6 @@ async function flush(): Promise<void> {
     await Promise.resolve();
   });
 }
-
-it('keeps the newest App configuration when an earlier focus refresh settles late', async () => {
-  let rejectFirst!: (cause: Error) => void;
-  const first = new Promise((_resolve, reject) => { rejectFirst = reject; });
-  const get = vi.fn().mockReturnValueOnce(first).mockResolvedValue({ config: null, revision: 'latest', effectiveSelections: [] });
-  const scope = { viewKey: 'A', signal: new AbortController().signal, client: { aiConfig: { get } } } as unknown as NimiAppScope;
-  container = document.createElement('div');
-  document.body.appendChild(container);
-  root = createRoot(container);
-  await act(async () => root?.render(<AppModelConfigSurface appId="test.app" scope={scope} capabilityContracts={['text.generate']} />));
-  await act(async () => { window.dispatchEvent(new Event('focus')); });
-  await act(async () => rejectFirst(new Error('stale configuration')));
-  expect(get).toHaveBeenCalledTimes(2);
-  expect(container.textContent).toContain('Text Generate');
-  expect(container.textContent).not.toContain('stale configuration');
-});
-
-it('limits the session-bound App editor to Local while preserving a stored Cloud record until explicit CAS', async () => {
-  const record = { configRef: 'a'.repeat(32), name: 'Earlier settings', isDefault: false, revision: '7' };
-  const cloud = createNimiCloudAIConfigCapabilityIntent({
-    capabilityContract: 'text.generate', connectorRef: 'old-connector',
-    target: { provider: 'service', modelId: 'old-model', wireDialect: 'service/v1', targetSource: 'catalog' },
-  });
-  const config = { capabilities: [cloud] };
-  const get = vi.fn().mockResolvedValue({ config, revision: '7', record, records: [record], effectiveSelections: [] });
-  const listOptions = vi.fn<ModelConfigListOptions>(async (query) => {
-    if (query.kind !== 'local-loadouts') throw new Error('Unexpected route lookup');
-    return { kind: 'local-loadouts', truncated: false, options: [{
-      loadoutRef: 'local-text', label: 'On-device text', capabilityContract: query.capabilityContract,
-      implementation: { implementationId: 'machine-text', driverId: 'local', driverDialect: 'local/v1' },
-      implementationSupportedFeatures: [], configuredFeatures: [], state: 'ready', reasons: [],
-    }] };
-  });
-  const overwrite = vi.fn().mockResolvedValue({ outcome: 'conflict', config, revision: '8', reasonCode: 'AI_CONFIG_REVISION_CONFLICT' });
-  const scope = { viewKey: 'local-editor', signal: new AbortController().signal, client: { aiConfig: { get, listOptions, overwrite } } } as unknown as NimiAppScope;
-  const node = document.createElement('div');
-  container = node;
-  document.body.appendChild(node);
-  root = createRoot(node);
-  await act(async () => root?.render(<AppModelConfigSurface appId="test.app" scope={scope}
-    allowedRoutes={['local']} capabilityContracts={['text.generate']} />));
-  const button = (label: string) => Array.from(node.querySelectorAll('button')).find((item) => item.textContent === label)!;
-  expect(button('Make default').disabled).toBe(true);
-  await act(async () => button('New configuration').click());
-  const copy = node.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-  expect(copy.disabled).toBe(true);
-  expect(copy.checked).toBe(false);
-  expect(overwrite).not.toHaveBeenCalled();
-  const name = node.querySelector<HTMLInputElement>('label input:not([type="checkbox"])')!;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(name, 'On device');
-    name.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await act(async () => button('Save name').click());
-  expect(overwrite.mock.calls[0]?.[0]).toEqual({
-    record: { action: 'create', name: 'On device' }, expectedRevision: '0', capabilities: [],
-  });
-  await act(async () => button('Cancel').click());
-  await act(async () => node.querySelector<HTMLButtonElement>('[data-testid="model-config-current-machine-local-action"]')!.click());
-  expect(overwrite).toHaveBeenCalledTimes(2);
-  expect(overwrite.mock.calls[1]?.[0]).toEqual({
-    record: { action: 'save', configRef: record.configRef },
-    expectedRevision: '7', capabilities: [{ ...cloud, route: { oneofKind: 'local', local: {} } }],
-  });
-  expect(node.textContent).toContain('Configuration changed elsewhere');
-  expect(config.capabilities[0]?.route.oneofKind).toBe('cloud');
-
-  await act(async () => node.querySelector<HTMLButtonElement>('button[data-nimi-model-config-capability="text.generate"]')!.click());
-  const save = node.querySelector<HTMLButtonElement>('[data-testid="model-config-save:text.generate"]')!;
-  expect(save.disabled).toBe(true);
-  expect(node.querySelector('[data-nimi-model-config-cloud]')).toBeTruthy();
-  expect(node.querySelector('[data-testid="model-config-model-trigger:text.generate"]')?.textContent).toContain('old-model');
-  expect(node.querySelector<HTMLButtonElement>('[data-testid="model-config-clear:text.generate"]')?.disabled).toBe(false);
-  await act(async () => node.querySelector<HTMLButtonElement>('[data-testid="model-config-model-trigger:text.generate"]')!.click());
-  expect(document.querySelector('[data-nimi-model-picker-source="local"]')).toBeTruthy();
-  expect(document.querySelector('[data-nimi-model-picker-source="cloud"]')).toBeNull();
-  expect(listOptions.mock.calls.every(([query]) => query.kind === 'local-loadouts')).toBe(true);
-  expect(overwrite).toHaveBeenCalledTimes(2);
-});
 
 async function renderSurface(
   onOverwrite: ModelConfigOverwrite,
@@ -1412,67 +1331,6 @@ describe('Model Config capability sections', () => {
     expect(node.textContent).toContain('The selected on-device model does not support: input.image');
     expect(node.textContent).not.toContain('The selected on-device model is unavailable.');
     expect(node.textContent).not.toContain('Required features');
-  });
-
-  it('renders AIConfigRecordControls with Kit SelectField, aria-label, disabled busy state, and stable mount on switch', async () => {
-    const onSelect = vi.fn();
-    const onEdit = vi.fn(async () => true);
-    container = document.createElement('div');
-    document.body.appendChild(container);
-    root = createRoot(container);
-    const snapshot = {
-      config: null,
-      revision: 'rev-1',
-      effectiveSelections: [],
-      record: { configRef: 'cfg-default', name: 'Default', isDefault: true },
-      records: [
-        { configRef: 'cfg-default', name: 'Default', isDefault: true },
-        { configRef: 'cfg-alt', name: 'Alt', isDefault: false },
-      ],
-    } as never;
-
-    await act(async () => {
-      root?.render(
-        <AIConfigRecordControls
-          snapshot={snapshot}
-          busy={false}
-          language="en"
-          contentLayer="dialog"
-          onSelect={onSelect}
-          onEdit={onEdit}
-        />,
-      );
-    });
-    expect(container.querySelector('select')).toBeNull();
-    const trigger = container.querySelector('button[aria-label="Configuration"]') as HTMLButtonElement;
-    expect(trigger).toBeTruthy();
-    expect(trigger.disabled).toBe(false);
-    act(() => { trigger.click(); });
-    await flush();
-    const altOption = Array.from(document.body.querySelectorAll('[role="option"]')).find(
-      (item) => item.textContent?.includes('Alt'),
-    ) as HTMLElement;
-    expect(altOption).toBeTruthy();
-    act(() => { altOption.click(); });
-    await flush();
-    expect(onSelect).toHaveBeenCalledWith('cfg-alt');
-
-    await act(async () => {
-      root?.render(
-        <AIConfigRecordControls
-          snapshot={snapshot}
-          selectedRef="cfg-alt"
-          busy={true}
-          language="en"
-          contentLayer="dialog"
-          onSelect={onSelect}
-          onEdit={onEdit}
-        />,
-      );
-    });
-    const busyTrigger = container.querySelector('button[aria-label="Configuration"]') as HTMLButtonElement;
-    expect(busyTrigger).toBeTruthy();
-    expect(busyTrigger.disabled).toBe(true);
   });
 
   it.each([

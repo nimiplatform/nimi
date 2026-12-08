@@ -82,6 +82,9 @@
       "@nimiplatform/kit/core/runtime-capabilities": [
         "./core/src/runtime-capabilities/index.ts"
       ],
+      "@nimiplatform/kit/core/openai-compat": [
+        "./core/src/openai-compat/index.ts"
+      ],
       "@nimiplatform/kit/features/media": [
         "./features/media/src/index.ts"
       ],

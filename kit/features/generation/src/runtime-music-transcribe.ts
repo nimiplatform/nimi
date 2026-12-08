@@ -1,7 +1,7 @@
 import { rejectJobBusinessTimeout } from './runtime-identity.js';
 import type { NimiRuntimeScenarioJobObservation } from '@nimiplatform/kit/core/sdk-contract';
 import {
-  ExecutionMode, ScenarioType, toRuntimeMediaInputItem,
+  ExecutionMode, RoutePolicyConstraint, ScenarioType, toRuntimeMediaInputItem,
   MusicTranscriptionFormat, MusicTranscriptionPart, MusicTranscriptionCompleteness, MusicScoreFormat, MusicScoreOrigin,
   validateNimiLocalAppMusicTranscribeSpec, validateNimiLocalAppMusicTranscription, buildNimiRuntimeScenarioJobIdentity, runNimiRuntimeScenarioJob, observeNimiRuntimeScenarioJob,
   asNimiError, ReasonCode, type NimiLocalAppMusicTranscribeSpec, type NimiLocalAppMusicTranscription, type NimiProtectedLocalScenarioJobClient,
@@ -35,7 +35,7 @@ export async function runRuntimeMusicTranscribe(input: RuntimeMusicTranscribeInp
     const spec = validateNimiLocalAppMusicTranscribeSpec({ type: 'music-transcribe', sourceAudio: input.sourceAudio, requestedFormats: input.requestedFormats, requestedParts: input.requestedParts });
     const identity = buildNimiRuntimeScenarioJobIdentity({ appId: input.appId, capabilityId: 'music.transcribe', scenarioId: input.scenarioId });
     const result = await runNimiRuntimeScenarioJob({ ai: input.runtime.ai, request: {
-      head: { appId: input.appId, subjectUserId: '', timeoutMs: 0 }, scenarioType: ScenarioType.MUSIC_TRANSCRIBE, executionMode: ExecutionMode.ASYNC_JOB,
+      head: { appId: input.appId, subjectUserId: '', timeoutMs: 0, routePolicy: RoutePolicyConstraint.UNSPECIFIED }, scenarioType: ScenarioType.MUSIC_TRANSCRIBE, executionMode: ExecutionMode.ASYNC_JOB,
       spec: { spec: { oneofKind: 'musicTranscribe', musicTranscribe: {
         inputs: [toRuntimeMediaInputItem({
           role: 'source',

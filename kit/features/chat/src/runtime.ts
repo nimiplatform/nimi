@@ -5,16 +5,16 @@ import {
   useState,
 } from 'react';
 import {
+  collectNimiTextStream,
   createNimiRuntimeAIModel,
   extractNimiErrorFields,
   isLocalOutcomeUnknownError,
   isOutcomeUncertainError,
   NIMI_LOCAL_OUTCOME_UNCERTAIN_ACTION_HINT,
   NIMI_OUTCOME_UNCERTAIN_ACTION_HINT,
-  runNimiTextGenerate,
-  streamNimiTextResponse,
   textPart,
   type NimiAiModel,
+  type NimiFinishReason,
   type NimiGenerateTextRequest,
   type NimiGenerateTextResult,
   type NimiJsonObject,
@@ -23,9 +23,7 @@ import {
   type NimiRunEvent,
   type NimiRuntimeAIModelOptions,
   type NimiRuntimeAIReasoningOptions,
-  type NimiTextError,
-  type NimiTextStreamResponseResult,
-  type NimiTextTurnEvent,
+  type NimiUsage,
   type NimiError,
 } from '@nimiplatform/kit/core/sdk-contract';
 import type { ChatComposerAdapter, ChatComposerSubmitInput } from './types.js';
@@ -80,7 +78,13 @@ export type AppAiChatRequest = {
   readonly signal?: AbortSignal;
 };
 export type AppAiChatStreamRequest = AppAiChatRequest;
-export type AppAiChatStreamResult = NimiTextStreamResponseResult;
+export type AppAiChatStreamResult = {
+  readonly text: string;
+  readonly reasoningText?: string;
+  readonly finishReason: NimiFinishReason;
+  readonly usage?: NimiUsage;
+  readonly traceId?: string;
+};
 export type AppAiChatError = NimiError | Error;
 export type AppAiChatSessionMessage = {
   id: string;
@@ -205,18 +209,12 @@ export function createAppAiChatComposerAdapter<TAttachment = never>(
       const textRequest = toNimiGenerateTextRequest(request);
 
       if (options.mode === 'stream') {
-        const result = await streamNimiTextResponse(
+        const result = await streamModelResponse(
+          model,
+          textRequest,
           {
-            runtime: { model },
-            request: textRequest,
-            signal: request.signal,
-          },
-          {
-            onDelta: (
-              _text: string,
-              event: Extract<NimiTextTurnEvent, { readonly type: 'text-delta' }>,
-            ) => {
-              options.onChunk?.(event.runEvent, input);
+            onDelta: (_text, event) => {
+              options.onChunk?.(event, input);
             },
           },
         );
@@ -229,14 +227,7 @@ export function createAppAiChatComposerAdapter<TAttachment = never>(
         return;
       }
 
-      const generated = await runNimiTextGenerate({
-        runtime: { model },
-        request: textRequest,
-      });
-      if (!generated.ok) {
-        throw toError(generated.error);
-      }
-      const result = generated.result;
+      const result = await model.generateText(textRequest);
       await options.onResponse?.({
         mode: 'generate',
         text: result.text,
@@ -383,14 +374,11 @@ export function useAppAiChatSession({
       );
       const textRequest = toNimiGenerateTextRequest(requestWithSignal, { metadata: !boundModel });
 
-      const result = await streamNimiTextResponse(
+      const result = await streamModelResponse(
+        model,
+        textRequest,
         {
-          runtime: { model },
-          request: textRequest,
-          signal: requestWithSignal.signal,
-        },
-        {
-          onDelta: (text: string) => {
+          onDelta: (text) => {
             if (!owns()) {
               return;
             }
@@ -698,10 +686,42 @@ function normalizeNullableText(value: unknown): string | null {
   return normalized || null;
 }
 
-function toError(error: NimiTextError): Error {
-  const next = new Error(error.message);
-  next.name = error.code;
-  return next;
+async function streamModelResponse(
+  model: NimiAiModel,
+  request: NimiGenerateTextRequest,
+  handlers: {
+    readonly onDelta?: (text: string, event: Extract<NimiRunEvent, { readonly type: 'text-delta' }>) => void;
+  } = {},
+): Promise<AppAiChatStreamResult> {
+  if (!model.streamText) {
+    const generated = await model.generateText(request);
+    return {
+      text: generated.text,
+      ...(generated.reasoningSummary ? { reasoningText: generated.reasoningSummary } : {}),
+      finishReason: generated.finishReason,
+      ...(generated.usage ? { usage: generated.usage } : {}),
+    };
+  }
+  const events = await model.streamText(request);
+  let traceId: string | undefined;
+  async function* observed(): AsyncIterable<NimiRunEvent> {
+    for await (const event of events) {
+      if (event.type === 'start') {
+        if (event.traceId) traceId = event.traceId;
+      } else if (event.type === 'text-delta' && event.text) {
+        handlers.onDelta?.(event.text, event);
+      }
+      yield event;
+    }
+  }
+  const collected = await collectNimiTextStream(observed());
+  return {
+    text: collected.text,
+    ...(collected.reasoningSummary ? { reasoningText: collected.reasoningSummary } : {}),
+    finishReason: collected.finishReason,
+    ...(collected.usage ? { usage: collected.usage } : {}),
+    ...(traceId ? { traceId } : {}),
+  };
 }
 
 function toAppAiChatError(error: NimiError | Error | string): AppAiChatError {

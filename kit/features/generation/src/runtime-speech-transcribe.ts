@@ -10,6 +10,7 @@ import {
   runNimiRuntimeSpeechTranscription,
   type NimiError,
   type NimiMediaInputItem,
+  type NimiRoutePolicyConstraint,
   type NimiScenarioJobClient,
   type RuntimeTypedCallOptions,
   type ScenarioJob,
@@ -65,7 +66,7 @@ export type RuntimeSpeechTranscribeInput = {
   readonly runtime: RuntimeSpeechTranscribeRuntime;
   readonly appId: string;
   readonly inputs: readonly NimiMediaInputItem[];
-  readonly localOnly?: boolean;
+  readonly routePolicy?: NimiRoutePolicyConstraint;
   readonly mimeType?: string;
   readonly language?: string;
   readonly timestamps?: boolean;
@@ -109,9 +110,9 @@ export async function runRuntimeSpeechTranscribe(
       head: {
         appId: input.appId,
         ...(input.subjectUserId ? { subjectUserId: input.subjectUserId } : {}),
+        ...(input.routePolicy ? { routePolicy: input.routePolicy } : {}),
       },
       inputs: input.inputs,
-      ...(input.localOnly !== undefined ? { localOnly: input.localOnly } : {}),
       mimeType: normalizeText(input.mimeType),
       ...(input.language !== undefined ? { language: input.language } : {}),
       ...(input.timestamps !== undefined ? { timestamps: input.timestamps } : {}),

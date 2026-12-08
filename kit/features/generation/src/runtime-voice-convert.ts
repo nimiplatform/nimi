@@ -1,7 +1,7 @@
 import { rejectJobBusinessTimeout } from './runtime-identity.js';
 import type { NimiRuntimeScenarioJobObservation } from '@nimiplatform/kit/core/sdk-contract';
 import {
-  ExecutionMode, ScenarioType, VoiceConversionLengthRelation,
+  ExecutionMode, RoutePolicyConstraint, ScenarioType, VoiceConversionLengthRelation,
   toRuntimeMediaInputItem,
   validateNimiLocalAppVoiceConvertSpec, validateNimiLocalAppVoiceConversion, buildNimiRuntimeScenarioJobIdentity, runNimiRuntimeScenarioJob, observeNimiRuntimeScenarioJob,
   asNimiError, ReasonCode, type NimiLocalAppVoiceConvertSpec, type NimiLocalAppVoiceConversion, type NimiProtectedLocalScenarioJobClient,
@@ -60,7 +60,7 @@ export async function runRuntimeVoiceConvert(input: RuntimeVoiceConvertInput): P
         ? { target: { oneofKind: 'voiceAssetId' as const, voiceAssetId: spec.targetVoice.voiceAssetId } }
         : undefined;
     const result = await runNimiRuntimeScenarioJob({ ai: input.runtime.ai, request: {
-      head: { appId: input.appId, subjectUserId: '', timeoutMs: 0 }, scenarioType: ScenarioType.AUDIO_VOICE_CONVERT, executionMode: ExecutionMode.ASYNC_JOB,
+      head: { appId: input.appId, subjectUserId: '', timeoutMs: 0, routePolicy: RoutePolicyConstraint.UNSPECIFIED }, scenarioType: ScenarioType.AUDIO_VOICE_CONVERT, executionMode: ExecutionMode.ASYNC_JOB,
       spec: { spec: { oneofKind: 'audioVoiceConvert', audioVoiceConvert: {
         sourceKind: sourceKind[spec.sourceKind],
         targetVoice,

@@ -1,7 +1,6 @@
 @import "../../ui/src/styles.css";
 @import "../../ui/src/generated/themes/light.css";
 @import "../../ui/src/generated/themes/dark.css";
-@import "../../ui/src/generated/themes/nimi-accent.css";
 @import "../../ui/src/generated/themes/nimi-density-compact.css";
 @import "tailwindcss";
 

@@ -324,7 +324,6 @@ function summarizeCapabilityProfileDetails(
       if (detail.speech.supportsTimestamps) parts.push('timestamps');
       if (detail.speech.supportsDiarization) parts.push('diarization');
       if (detail.speech.supportsVoiceCloning) parts.push('voice-clone');
-      if (detail.speech.supportsLocalOnly) parts.push('local-only');
       if (parts.length > 0) rows.push({ label: 'Speech', value: parts.join(' · ') });
       break;
     }

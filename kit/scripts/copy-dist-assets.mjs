@@ -1,6 +1,5 @@
 import {
   copyFileSync,
-  cpSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -91,11 +90,3 @@ for (const relativePath of [
   mkdirSync(path.dirname(target), { recursive: true });
   copyDistAsset(source, target, normalizedRelativePath);
 }
-
-// Native plugin source is built by the consuming Android project. Preserve its
-// Gradle src/main layout instead of applying the TypeScript flattening rule.
-const androidAuth = path.join(kitRoot, 'auth/android');
-cpSync(androidAuth, path.join(distRoot, 'auth/android'), {
-  recursive: true,
-  filter: source => path.relative(androidAuth, source) !== path.join('src', 'test'),
-});

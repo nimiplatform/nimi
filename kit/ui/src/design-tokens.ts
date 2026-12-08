@@ -1,5 +1,4 @@
 import {
-  ACCENT_PACK_IDS,
   DESIGN_PACK_IDS,
   FOUNDATION_SCHEME_IDS,
   TYPOGRAPHY_ROLE_IDS,
@@ -17,9 +16,7 @@ export type { SurfaceMaterial, SurfaceMaterialTransparency } from './glass/mater
 // @nimi-authority: rule.nimi.platform.ui-design-system.p-design-024a
 export type NimiDesignPackId = (typeof DESIGN_PACK_IDS)[number];
 export type NimiThemeSchemeId = (typeof FOUNDATION_SCHEME_IDS)[number];
-export type NimiAccentPackId = (typeof ACCENT_PACK_IDS)[number];
 export type NimiThemeScheme = 'light' | 'dark';
-export type NimiAccentPack = NimiAccentPackId;
 export type SurfaceTone = 'canvas' | 'panel' | 'card' | 'hero' | 'overlay';
 export type SurfaceElevation = 'base' | 'raised' | 'floating' | 'modal';
 export type AmbientVariant = 'mesh' | 'minimal' | 'none';
@@ -51,5 +48,4 @@ export type FeedbackTone = StatusTone;
 export const NIMI_DESIGN_PACK_IDS = DESIGN_PACK_IDS;
 export const NIMI_THEME_SCHEME_PACK_IDS = FOUNDATION_SCHEME_IDS;
 export const NIMI_THEME_SCHEMES = ['light', 'dark'] as const;
-export const NIMI_ACCENT_PACKS = ACCENT_PACK_IDS;
 export const NIMI_TYPOGRAPHY_ROLE_IDS = TYPOGRAPHY_ROLE_IDS;

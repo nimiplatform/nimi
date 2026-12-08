@@ -164,7 +164,9 @@ describe('chat orchestration primitives', () => {
       // Consume the lazy Runtime stream.
     }
     expect(runtimeHarness.streamScenario).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(runtimeHarness.streamScenario.mock.calls[0]?.[0])).not.toMatch(/model|route|connector|target/iu);
+    const dispatched = runtimeHarness.streamScenario.mock.calls[0]?.[0];
+    expect(dispatched?.head?.routePolicy).toBe(0);
+    expect(JSON.stringify({ ...dispatched, head: { ...dispatched?.head, routePolicy: undefined } })).not.toMatch(/model|route|connector|target/iu);
   });
 });
 

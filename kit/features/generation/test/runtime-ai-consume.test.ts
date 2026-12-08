@@ -90,7 +90,7 @@ describe('runtime AI consume contract', () => {
     expect(executeScenario).toHaveBeenCalledTimes(1);
     const runtimeRequest = executeScenario.mock.calls[0]?.[0];
     if (!runtimeRequest) throw new Error('expected execute request');
-    expect(runtimeRequest.head).toEqual({ appId: 'app.test', subjectUserId: 'user.test', timeoutMs: 0 });
+    expect(runtimeRequest.head).toEqual({ appId: 'app.test', subjectUserId: 'user.test', timeoutMs: 0, routePolicy: 0 });
     const spec = runtimeRequest.spec?.spec;
     if (spec?.oneofKind !== 'textGenerate') throw new Error('expected textGenerate spec');
     expect(spec.textGenerate).toMatchObject({
@@ -103,7 +103,7 @@ describe('runtime AI consume contract', () => {
       stop: ['DONE'],
       seed: '42',
     });
-    expect(JSON.stringify(runtimeRequest)).not.toMatch(/connectorId|implementation|providerModelTarget|targetRef|routePolicy/u);
+    expect(JSON.stringify(runtimeRequest)).not.toMatch(/connectorId|implementation|providerModelTarget|targetRef/u);
     expect(Object.keys(request)).not.toEqual(expect.arrayContaining(['config', 'binding', 'model', 'route', 'targetRef']));
   });
 

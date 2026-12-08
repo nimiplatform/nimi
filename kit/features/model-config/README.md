@@ -30,15 +30,13 @@ The AIConfig presentation provides the standard AI Model hub, capability detail,
 
 If a reloaded intent has a missing or inconsistent exact target identity, it remains unconfigured and is never repaired by provider-name inference. The retired `core/model-config` scoped configuration ontology is not restored.
 
-`AppModelConfigSurface` binds the editor to the connected Kit App session supplied by its host. It reads the current App AIConfig on entry and focus, lists options on that same scope, submits the revision-checked edit and refreshes the effective selection. The App owns navigation, account controls and the optional Home handoff.
-
-Pass `allowedRoutes={['local']}` to offer only models on this device. Opening the editor preserves saved records. If a record contains a source outside the allowed routes, the user can change its routes or create an empty record. Copying the record’s settings or making it the default requires compatible routes. The App’s inference requests must also enforce its routing policy.
+Pass `allowedRoutes={['local']}` to offer only models on this device. The App's inference requests must also enforce its `routePolicy` constraint (`'local-only'`).
 
 ### Current-Machine Local Action
 
 The React surface provides this action when the owner supports Local and its configuration has been read. Other renderers can import `runModelConfigCurrentMachineLocalAction` and `resolveModelConfigCurrentMachineLocalActionCopy` from `@nimiplatform/kit/features/model-config/headless`. The copy resolver supplies the same English and Chinese action labels and outcome messages.
 
-For an App with `runtime.consume`, use the connected App session’s own AIConfig manager. Pass the complete snapshot returned by `get` for the record the user is editing, together with the App’s explicit capability contracts. In this example, `currentSnapshot` is the snapshot currently displayed by the editor.
+For an App with `runtime.consume`, use the connected App session's own AIConfig manager. Pass the complete snapshot returned by `get` for the slot the user is editing, together with the App's explicit capability contracts. In this example, `currentSnapshot` is the snapshot currently displayed by the editor.
 
 ```ts
 const snapshot = currentSnapshot;
@@ -48,9 +46,7 @@ const result = await runModelConfigCurrentMachineLocalAction({
   capabilities: snapshot.config?.capabilities ?? [],
   revision: snapshot.revision,
   listOptions: (query) => manager.listOptions(query),
-  onOverwrite: (input) => manager.overwrite(snapshot.record
-    ? { ...input, record: { action: 'save', configRef: snapshot.record.configRef } }
-    : input),
+  onOverwrite: (input) => manager.overwrite(slotId ? { ...input, slotId } : input),
   isCurrent: () => !scope.signal.aborted && currentSnapshot === snapshot,
 });
 ```

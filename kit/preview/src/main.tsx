@@ -8,7 +8,7 @@ const params = parsePreviewParams(new URLSearchParams(window.location.search));
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <NimiThemeProvider accentPack="nimi-accent" scheme={params.scheme} density={params.density}>
+    <NimiThemeProvider scheme={params.scheme} density={params.density}>
       <NimiMotionProvider>
         <TooltipProvider>
           <PreviewApp params={params} />

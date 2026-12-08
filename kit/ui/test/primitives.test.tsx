@@ -926,14 +926,14 @@ test('confirm dialog loading state renders spinner, aria-busy, and disabled', as
   expect(cancelButton?.disabled).toBe(true);
 });
 
-test('theme provider applies semantic accent pack and scheme without app truth', async () => {
+test('theme provider applies semantic scheme without accent attributes or app truth', async () => {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
 
   await act(async () => {
     root?.render(
-      <NimiThemeProvider accentPack="nimi-accent" defaultScheme="dark">
+      <NimiThemeProvider defaultScheme="dark">
         <Surface tone="panel">theme</Surface>
       </NimiThemeProvider>,
     );
@@ -941,13 +941,15 @@ test('theme provider applies semantic accent pack and scheme without app truth',
   });
 
   expect(document.documentElement.dataset.nimiScheme).toBe('dark');
-  expect(document.documentElement.dataset.nimiAccent).toBe('nimi-accent');
+  expect(document.documentElement.dataset.nimiAccent).toBeUndefined();
   expect(document.documentElement.classList.contains('dark')).toBe(true);
-  expect(document.documentElement.classList.contains('nimi-theme-accent--nimi-accent')).toBe(true);
+  expect(
+    Array.from(document.documentElement.classList).some((className) => className.startsWith('nimi-theme-accent--')),
+  ).toBe(false);
 
   await act(async () => {
     root?.render(
-      <NimiThemeProvider accentPack="nimi-accent" scheme="light">
+      <NimiThemeProvider scheme="light">
         <Surface tone="panel">theme</Surface>
       </NimiThemeProvider>,
     );
@@ -955,9 +957,11 @@ test('theme provider applies semantic accent pack and scheme without app truth',
   });
 
   expect(document.documentElement.dataset.nimiScheme).toBe('light');
-  expect(document.documentElement.dataset.nimiAccent).toBe('nimi-accent');
+  expect(document.documentElement.dataset.nimiAccent).toBeUndefined();
   expect(document.documentElement.classList.contains('dark')).toBe(false);
-  expect(document.documentElement.classList.contains('nimi-theme-accent--nimi-accent')).toBe(true);
+  expect(
+    Array.from(document.documentElement.classList).some((className) => className.startsWith('nimi-theme-accent--')),
+  ).toBe(false);
 });
 
 test('cn utility merges classes correctly', () => {

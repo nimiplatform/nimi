@@ -25,7 +25,6 @@ modules: &avatar_nimi_kit_adoption_entries
       - light
       - dark
     default_scheme: light
-    accent_pack: nimi-accent
   - id: avatar.shell.embodiment_stage
     app: avatar
     module: apps/avatar/src/shell/renderer/embodiment-stage/embodiment-stage.tsx
@@ -38,7 +37,6 @@ modules: &avatar_nimi_kit_adoption_entries
       - light
       - dark
     default_scheme: light
-    accent_pack: nimi-accent
   - id: avatar.shell.companion_surface
     app: avatar
     module: apps/avatar/src/shell/renderer/companion-surface/companion-surface.tsx
@@ -55,7 +53,6 @@ modules: &avatar_nimi_kit_adoption_entries
       - light
       - dark
     default_scheme: light
-    accent_pack: nimi-accent
   - id: avatar.shell.degraded_surface
     app: avatar
     module: apps/avatar/src/shell/renderer/degraded-surface/degraded-surface.tsx
@@ -70,7 +67,6 @@ modules: &avatar_nimi_kit_adoption_entries
       - light
       - dark
     default_scheme: light
-    accent_pack: nimi-accent
 forbidden_patterns:
   - id: avatar.no_local_root_design_tokens
     scope: apps/avatar/src/shell/renderer/app-shell/tokens.css

@@ -388,7 +388,8 @@
           "themeLayer": "accent",
           "sourceRule": "P-DESIGN-003",
           "values": {
-            "nimi-accent": "rgba(20,118,212,0.10)"
+            "nimi-dark": "rgba(20,118,212,0.10)",
+            "nimi-light": "rgba(20,118,212,0.10)"
           }
         },
         "action.primary_bg": {
@@ -397,7 +398,8 @@
           "themeLayer": "accent",
           "sourceRule": "P-DESIGN-003",
           "values": {
-            "nimi-accent": "#1476D4"
+            "nimi-dark": "#1476D4",
+            "nimi-light": "#1476D4"
           }
         },
         "action.primary_bg_hover": {
@@ -406,7 +408,8 @@
           "themeLayer": "accent",
           "sourceRule": "P-DESIGN-003",
           "values": {
-            "nimi-accent": "#1166B8"
+            "nimi-dark": "#1166B8",
+            "nimi-light": "#1166B8"
           }
         },
         "action.primary_text": {
@@ -415,7 +418,8 @@
           "themeLayer": "accent",
           "sourceRule": "P-DESIGN-003",
           "values": {
-            "nimi-accent": "#FFFFFF"
+            "nimi-dark": "#FFFFFF",
+            "nimi-light": "#FFFFFF"
           }
         },
         "action.secondary_bg": {
@@ -664,7 +668,8 @@
           "themeLayer": "accent",
           "sourceRule": "P-DESIGN-003",
           "values": {
-            "nimi-accent": "color-mix(in srgb, var(--nimi-action-primary-bg) 52%, var(--nimi-border-strong))"
+            "nimi-dark": "color-mix(in srgb, var(--nimi-action-primary-bg) 52%, var(--nimi-border-strong))",
+            "nimi-light": "color-mix(in srgb, var(--nimi-action-primary-bg) 52%, var(--nimi-border-strong))"
           }
         },
         "field.placeholder": {
@@ -695,7 +700,8 @@
           "themeLayer": "accent",
           "sourceRule": "P-DESIGN-018",
           "values": {
-            "nimi-accent": "#1476D4"
+            "nimi-dark": "#1476D4",
+            "nimi-light": "#1476D4"
           }
         },
         "focus.ring_offset": {
@@ -1168,7 +1174,8 @@
           "themeLayer": "accent",
           "sourceRule": "P-DESIGN-003",
           "values": {
-            "nimi-accent": "rgba(20,118,212,0.16)"
+            "nimi-dark": "rgba(20,118,212,0.16)",
+            "nimi-light": "rgba(20,118,212,0.16)"
           }
         },
         "sidebar.item_default": {
@@ -1187,7 +1194,8 @@
           "themeLayer": "accent",
           "sourceRule": "P-DESIGN-003",
           "values": {
-            "nimi-accent": "rgba(20,118,212,0.08)"
+            "nimi-dark": "rgba(20,118,212,0.08)",
+            "nimi-light": "rgba(20,118,212,0.08)"
           }
         },
         "sidebar.resize_handle": {
@@ -1733,7 +1741,8 @@
           "themeLayer": "accent",
           "sourceRule": "P-DESIGN-003",
           "values": {
-            "nimi-accent": "rgba(20,118,212,0.16)"
+            "nimi-dark": "rgba(20,118,212,0.16)",
+            "nimi-light": "rgba(20,118,212,0.16)"
           }
         },
         "surface.app_background": {

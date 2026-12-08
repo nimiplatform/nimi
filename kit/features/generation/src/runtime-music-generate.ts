@@ -2,6 +2,7 @@ import { rejectJobBusinessTimeout } from './runtime-identity.js';
 import type { NimiRuntimeScenarioJobObservation } from '@nimiplatform/kit/core/sdk-contract';
 import {
   ExecutionMode,
+  RoutePolicyConstraint,
   MusicScoreFormat, MusicScoreConditioning, MusicGenerationTermination, MusicScoreOrigin,
   toRuntimeMediaInputItem,
   validateNimiLocalAppMusicGenerateSpec, validateNimiLocalAppMusicGeneration,
@@ -123,7 +124,7 @@ export async function runRuntimeMusicGenerate(input: RuntimeMusicGenerateInput):
         : []),
     ];
     const request: SubmitScenarioJobRequest = {
-      head: { appId: requireMusicText(input.appId, 'appId'), subjectUserId: normalizeText(input.subjectUserId), timeoutMs: 0 },
+      head: { appId: requireMusicText(input.appId, 'appId'), subjectUserId: normalizeText(input.subjectUserId), timeoutMs: 0, routePolicy: RoutePolicyConstraint.UNSPECIFIED },
       scenarioType: ScenarioType.MUSIC_GENERATE,
       executionMode: ExecutionMode.ASYNC_JOB,
       spec: { spec: { oneofKind: 'musicGenerate', musicGenerate: {

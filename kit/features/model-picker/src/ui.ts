@@ -6,3 +6,5 @@ export { ModelPickerDialog } from './components/model-picker-dialog.js';
 export type { ModelPickerDialogProps } from './components/model-picker-dialog.js';
 export { ModelSelectorTrigger } from './components/model-selector-trigger.js';
 export type { ModelSelectorTriggerProps } from './components/model-selector-trigger.js';
+export { useModelPicker } from './hooks/use-model-picker.js';
+export type { UseModelPickerOptions, UseModelPickerResult } from './hooks/use-model-picker.js';

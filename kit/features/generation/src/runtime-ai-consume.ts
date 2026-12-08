@@ -1,13 +1,14 @@
 import {
   ReasonCode,
   asNimiError,
+  collectNimiTextStream,
   createNimiError,
   createNimiRuntimeAIModel,
   createNimiRuntimeEmbeddingClient,
-  streamNimiTextResponse,
   textPart,
   type NimiError,
   type NimiMessagePart,
+  type NimiRunEvent,
   type NimiRuntimeAIScenarioClient,
   type NimiRuntimeEmbeddingScenarioClient,
 } from '@nimiplatform/kit/core/sdk-contract';
@@ -180,20 +181,36 @@ export async function runRuntimeAIConsumeCapability(
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     };
     if (input.capabilityId === 'chat.stream') {
+      if (!model.streamText) {
+        throw createNimiError({
+          message: 'Runtime text capability does not support streaming.',
+          code: ReasonCode.SDK_AI_RUNTIME_FEATURE_UNSUPPORTED,
+          reasonCode: ReasonCode.SDK_AI_RUNTIME_FEATURE_UNSUPPORTED,
+          actionHint: 'use_streaming_capable_model',
+          source: 'sdk',
+        });
+      }
       let accumulatedText = '';
-      const result = await streamNimiTextResponse({
-        runtime: { model },
-        request,
-        turnId: input.scenarioId,
-        signal: input.signal,
-      }, {
-        onDelta: async (textDelta) => {
-          accumulatedText += textDelta;
-          await input.onDelta?.(textDelta, accumulatedText);
-          await input.onPartial?.(accumulatedText);
-        },
-      });
-      const trace = runtimeConsumeTrace(result);
+      let traceId: string | undefined;
+      let modelResolved: string | undefined;
+      let routeDecision: string | undefined;
+      const stream = await model.streamText(request);
+      async function* observed(): AsyncIterable<NimiRunEvent> {
+        for await (const event of stream) {
+          if (event.type === 'start') {
+            if (event.traceId) traceId = event.traceId;
+            if (event.model?.modelId) modelResolved = event.model.modelId;
+            if (event.routeDecision) routeDecision = event.routeDecision;
+          } else if (event.type === 'text-delta' && event.text) {
+            accumulatedText += event.text;
+            await input.onDelta?.(event.text, accumulatedText);
+            await input.onPartial?.(accumulatedText);
+          }
+          yield event;
+        }
+      }
+      const result = await collectNimiTextStream(observed());
+      const trace = runtimeConsumeTrace({ traceId, modelResolved, routeDecision });
       return {
         ok: true,
         capabilityId: input.capabilityId,

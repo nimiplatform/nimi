@@ -20,19 +20,26 @@ packs:
       surface.card: "#ffffff"
       surface.hero: linear-gradient(160deg, rgba(255,255,255,0.96), rgba(229,244,250,0.9))
       surface.overlay: rgba(255,255,255,0.98)
+      surface.active: rgba(20,118,212,0.16)
       text.primary: "#0f172a"
       text.secondary: "#475569"
       text.muted: "#5b6678"
       text.inverse: "#ffffff"
+      action.primary_bg: "#1476D4"
+      action.primary_bg_hover: "#1166B8"
+      action.primary_text: "#FFFFFF"
       action.secondary_bg: "#ffffff"
       action.secondary_border: rgba(226,232,240,0.9)
       action.secondary_text: "#0f172a"
+      action.ghost_hover: rgba(20,118,212,0.10)
       overlay.backdrop: rgba(15,23,42,0.18)
       overlay.scrim_modal: rgba(15,23,42,0.40)
       sidebar.canvas: "#fafcfe"
       sidebar.border: "#edf1f5"
       sidebar.header_height: 56px
       sidebar.item_default: "#475569"
+      sidebar.item_active: rgba(20,118,212,0.16)
+      sidebar.item_hover: rgba(20,118,212,0.08)
       sidebar.section_label: "#5b6678"
       sidebar.search: rgba(255,255,255,0.98)
       sidebar.resize_handle: rgba(148,163,184,0.22)
@@ -40,6 +47,7 @@ packs:
       field.border: rgba(226,232,240,0.9)
       field.text: "#0f172a"
       field.placeholder: "#5b6678"
+      field.focus: color-mix(in srgb, var(--nimi-action-primary-bg) 52%, var(--nimi-border-strong))
       status.neutral: "#475569"
       status.success: "#16a34a"
       status.warning: "#d97706"
@@ -170,6 +178,7 @@ packs:
       opacity.backdrop: "0.36"
       opacity.subtle_fill: "0.14"
       focus.ring_width: 2px
+      focus.ring_color: "#1476D4"
       focus.ring_offset: 1px
       scrollbar.thumb: rgba(209,213,219,0.4)
       scrollbar.thumb_hover: rgba(156,163,175,0.55)
@@ -216,19 +225,26 @@ packs:
       surface.card: "#111827"
       surface.hero: linear-gradient(160deg, rgba(17,24,39,0.96), rgba(15,23,42,0.9))
       surface.overlay: rgba(15,23,42,0.96)
+      surface.active: rgba(20,118,212,0.16)
       text.primary: "#f8fafc"
       text.secondary: "#cbd5e1"
       text.muted: "#94a3b8"
       text.inverse: "#020617"
+      action.primary_bg: "#1476D4"
+      action.primary_bg_hover: "#1166B8"
+      action.primary_text: "#FFFFFF"
       action.secondary_bg: rgba(15,23,42,0.64)
       action.secondary_border: rgba(148,163,184,0.24)
       action.secondary_text: "#e2e8f0"
+      action.ghost_hover: rgba(20,118,212,0.10)
       overlay.backdrop: rgba(2,6,23,0.64)
       overlay.scrim_modal: rgba(0,0,0,0.60)
       sidebar.canvas: "#0e1626"
       sidebar.border: rgba(148,163,184,0.16)
       sidebar.header_height: 56px
       sidebar.item_default: "#cbd5e1"
+      sidebar.item_active: rgba(20,118,212,0.16)
+      sidebar.item_hover: rgba(20,118,212,0.08)
       sidebar.section_label: "#94a3b8"
       sidebar.search: rgba(15,23,42,0.72)
       sidebar.resize_handle: rgba(148,163,184,0.28)
@@ -236,6 +252,7 @@ packs:
       field.border: rgba(148,163,184,0.2)
       field.text: "#f8fafc"
       field.placeholder: "#94a3b8"
+      field.focus: color-mix(in srgb, var(--nimi-action-primary-bg) 52%, var(--nimi-border-strong))
       status.neutral: "#cbd5e1"
       status.success: "#4ade80"
       status.warning: "#fbbf24"
@@ -366,6 +383,7 @@ packs:
       opacity.backdrop: "0.64"
       opacity.subtle_fill: "0.16"
       focus.ring_width: 2px
+      focus.ring_color: "#1476D4"
       focus.ring_offset: 1px
       scrollbar.thumb: rgba(148,163,184,0.18)
       scrollbar.thumb_hover: rgba(148,163,184,0.35)
@@ -402,19 +420,6 @@ packs:
       typography.label.cjk_line_height: "1.4"
       typography.page_title.cjk_letter_spacing: -0.01em
       typography.section_title.cjk_line_height: "1.35"
-  - theme_id: nimi-accent
-    pack_kind: accent
-    source_rule: P-DESIGN-002
-    values:
-      surface.active: rgba(20,118,212,0.16)
-      action.primary_bg: "#1476D4"
-      action.primary_bg_hover: "#1166B8"
-      action.primary_text: "#FFFFFF"
-      action.ghost_hover: rgba(20,118,212,0.10)
-      sidebar.item_active: rgba(20,118,212,0.16)
-      sidebar.item_hover: rgba(20,118,212,0.08)
-      field.focus: color-mix(in srgb, var(--nimi-action-primary-bg) 52%, var(--nimi-border-strong))
-      focus.ring_color: "#1476D4"
   - theme_id: nimi-density-compact
     pack_kind: density
     source_rule: P-DESIGN-028

@@ -1,7 +1,7 @@
 import { rejectJobBusinessTimeout } from './runtime-identity.js';
 import type { NimiRuntimeScenarioJobObservation } from '@nimiplatform/kit/core/sdk-contract';
 import {
-  ExecutionMode, ScenarioType, AudioInstrumentPartKind,
+  ExecutionMode, RoutePolicyConstraint, ScenarioType, AudioInstrumentPartKind,
   validateNimiLocalAppAudioSeparation, buildNimiRuntimeScenarioJobIdentity, runNimiRuntimeScenarioJob, observeNimiRuntimeScenarioJob,
   asNimiError, createNimiError, ReasonCode,
   validateMediaInputItem, toRuntimeMediaInputItem,
@@ -77,7 +77,7 @@ export async function runRuntimeAudioSeparation(input: RuntimeAudioSeparationInp
     });
     const identity = buildNimiRuntimeScenarioJobIdentity({ appId: input.appId, capabilityId: 'audio.separate', scenarioId: input.scenarioId });
     const result = await runNimiRuntimeScenarioJob({ ai: input.runtime.ai, request: {
-      head: { appId: input.appId, subjectUserId: '', timeoutMs: 0 }, scenarioType: ScenarioType.AUDIO_SEPARATE, executionMode: ExecutionMode.ASYNC_JOB,
+      head: { appId: input.appId, subjectUserId: '', timeoutMs: 0, routePolicy: RoutePolicyConstraint.UNSPECIFIED }, scenarioType: ScenarioType.AUDIO_SEPARATE, executionMode: ExecutionMode.ASYNC_JOB,
       spec: { spec: { oneofKind: 'audioSeparate', audioSeparate: {
         mimeType: spec.mimeType,
         inputs: spec.inputs.map((entry) => toRuntimeMediaInputItem(entry, { defaultMediaKind: 'audio', fail: inputError })),

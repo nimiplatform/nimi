@@ -82,7 +82,6 @@ export type {
 
 // --- Root facade ------------------------------------------------------------
 export {
-  NimiClient,
   createNimiClient,
   createNimiLocalAppRuntimeScenarioJobClient,
 } from '@nimiplatform/sdk';
@@ -95,9 +94,16 @@ export type {
   NimiLocalAppVisionLocation,
   NimiLocalAppTextTurnEvent,
   NimiLocalAppTextTurnInput,
+  NimiLocalAppTextTurnSpecInput,
   NimiLocalAppTextOutputItem,
 } from '@nimiplatform/sdk';
-export { validateNimiAppTextConfigCapture, validateNimiLocalAppTextInput, validateNimiLocalAppTextOutputItems, validateNimiLocalAppReasoningContinuityCarrier } from '@nimiplatform/sdk/app';
+export {
+  validateNimiAppTextConfigCapture,
+  validateNimiLocalAppTextInput,
+  validateNimiLocalAppTextSpecInput,
+  validateNimiLocalAppTextOutputItems,
+  validateNimiLocalAppReasoningContinuityCarrier,
+} from '@nimiplatform/sdk/app';
 export {
   createNimiLocalAppAIConsumptionClient,
   createNimiLocalAppAIConfigClient,
@@ -140,7 +146,15 @@ export type {
   NimiAIConfigOptionsResult,
   NimiAIConfigOverwriteInput,
   NimiAIConfigOverwriteResult,
-  NimiAIConfigQuery, NimiAIConfigRecord, NimiAIConfigRecordEdit,
+  NimiAIConfigQuery,
+  NimiAIConfigRecord,
+  NimiAIConfigSeedSlotSpec,
+  NimiAIConfigSeedInput,
+  NimiAIConfigSeedResult,
+  NimiAIConfigDeleteSlotInput,
+  NimiAIConfigDeleteSlotResult,
+  NimiAppAIConfigSelection,
+  NimiRoutePolicyConstraint,
   NimiAIConfigSnapshot,
   NimiSharedLocalAgentCapabilityParticipation,
   NimiSharedLocalAgentAIConfigSnapshot,
@@ -276,11 +290,12 @@ export { AppActivityOpenLaunchSourceClass } from '@nimiplatform/sdk/runtime/wire
 export {
   FORBIDDEN_PORTABLE_APP_AI_CONFIG_KEYS,
   coerceNimiAITextGenerationParams,
+  collectNimiTextStream,
   createNimiRuntimeAIModel,
   createNimiRuntimeEmbeddingClient,
-  runNimiTextGenerate,
-  runNimiTextTurn,
-  streamNimiTextResponse,
+  validateAIConfigSlotId,
+  validateAppAIConfigSelection,
+  validateRoutePolicyConstraint,
 } from '@nimiplatform/sdk/ai';
 export type {
   NimiAITextGenerationParameterSet,
@@ -291,14 +306,6 @@ export type {
   NimiRuntimeEmbeddingScenarioClient,
   NimiRuntimeAIModelOptions,
   NimiRuntimeAIReasoningOptions,
-  NimiTextError,
-  NimiTextGenerateInput,
-  NimiTextGenerateResult,
-  NimiTextRuntime,
-  NimiTextStreamHandlers,
-  NimiTextStreamResponseResult,
-  NimiTextTurnEvent,
-  NimiTextTurnInput,
 } from '@nimiplatform/sdk/ai';
 export {
   extractNimiRuntimeSpeechTranscriptionOutput,
@@ -313,6 +320,7 @@ export type {
   NimiRuntimeVideoGenerationOptions,
 } from '@nimiplatform/sdk/features/generation';
 export type {
+  NimiFinishReason,
   NimiJsonObject,
   NimiJsonValue,
   NimiMessage,
@@ -322,6 +330,7 @@ export type {
   NimiRunEvent,
   NimiTextOutputItem,
   NimiTextTurnItem,
+  NimiUsage,
 } from '@nimiplatform/sdk/contracts';
 export {
   dataPart,
@@ -352,6 +361,7 @@ export {
   AccountSessionState,
   ReasonCode as RuntimeReasonCode,
   RoutePolicy,
+  RoutePolicyConstraint,
   VoiceAssetStatus,
   VoiceCreationSource,
   VoiceReferenceKind,
@@ -558,7 +568,7 @@ export type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
 export { createNimiAppCharacterDiscoveryRuntimeClient, validateNimiAppCharacterQuery, validateNimiAppCharacterConnect } from '@nimiplatform/sdk/app';
 export type { NimiAppCharacterDiscoveryShell } from '@nimiplatform/sdk/app';
 
-export { validateAIConfigEdit, validateAIConfigRecord } from '@nimiplatform/sdk/ai';
+export { validateAIConfigRecord } from '@nimiplatform/sdk/ai';
 export {
   createNimiLocalAppAgentSessionClient,
   type NimiLocalAppAgentSessionClient,
@@ -596,13 +606,15 @@ export {
   projectNimiLocalAppVoiceAssetsListResult,
   projectNimiLocalAppScenarioJobEvent,
   projectNimiLocalAppTextTurnEvent,
-  validateNimiLocalAppTextCandidateInput,
-  projectNimiLocalAppTextCandidateResult,
   validateNimiLocalAppAIConfigCapabilities,
   validateNimiLocalAppAIConfigOptionsQuery,
+  validateNimiLocalAppAIConfigSeedInput,
+  validateNimiLocalAppAIConfigDeleteSlotInput,
   projectNimiLocalAppAIConfigSnapshot,
   projectNimiLocalAppAIConfigOverwrite,
   projectNimiLocalAppAIConfigOptions,
+  projectNimiLocalAppAIConfigSeed,
+  projectNimiLocalAppAIConfigDeleteSlot,
   projectNimiLocalAppSharedAgentAIConfigSnapshot,
   projectNimiLocalAppSharedAgentAIConfigOverwrite,
   projectNimiLocalAppSharedAgentAIConfigOptions,
@@ -616,9 +628,6 @@ export {
 } from '@nimiplatform/sdk/app';
 export type {
   NimiLocalAppAIConfigIntentInput,
-  NimiLocalAppTextCandidateMessage,
-  NimiLocalAppTextCandidateInput,
-  NimiLocalAppTextCandidateResult,
   NimiLocalAppVoiceAssetsListInput,
   NimiLocalAppVoiceAssetsListResult,
   NimiLocalAppVideoFaceSwapSummary,

@@ -19,8 +19,7 @@ import { useNimiReducedMotion } from '../motion/index.js';
  * - `none`    — no ambient decoration; transparent passthrough.
  *
  * Color slots resolve through `--nimi-ambient-mesh-*` tokens declared in
- * `nimi-ui-tokens.yaml` and themed in `nimi-ui-themes.yaml`. Accent packs
- * may override any slot without changing the composition.
+ * `nimi-ui-tokens.yaml` and themed in `nimi-ui-themes.yaml`.
  *
  * Gradient values are applied via React inline `style`, not via CSS rule
  * bodies in `kit/ui/src/styles.css`. Primitive class names declared in

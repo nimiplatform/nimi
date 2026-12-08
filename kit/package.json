@@ -29,8 +29,7 @@
   ],
   "type": "module",
   "sideEffects": [
-    "**/*.css",
-    "./dist/auth/app/mobile.js"
+    "**/*.css"
   ],
   "imports": {
     "#nimi-shell-account-projection": {
@@ -87,7 +86,6 @@
     "./ui/styles.css": "./dist/ui/styles.css",
     "./ui/themes/light.css": "./dist/ui/themes/light.css",
     "./ui/themes/dark.css": "./dist/ui/themes/dark.css",
-    "./ui/themes/nimi-accent.css": "./dist/ui/themes/nimi-accent.css",
     "./auth": {
       "types": "./dist/auth/index.d.ts",
       "import": "./dist/auth/index.js",
@@ -391,26 +389,6 @@
       "import": "./dist/features/media/headless.js",
       "default": "./dist/features/media/headless.js"
     },
-    "./auth/app": {
-      "types": "./dist/auth/app/index.d.ts",
-      "import": "./dist/auth/app/index.js",
-      "default": "./dist/auth/app/index.js"
-    },
-    "./auth/app/web": {
-      "types": "./dist/auth/app/web.d.ts",
-      "import": "./dist/auth/app/web.js",
-      "default": "./dist/auth/app/web.js"
-    },
-    "./auth/app/desktop": {
-      "types": "./dist/auth/app/desktop.d.ts",
-      "import": "./dist/auth/app/desktop.js",
-      "default": "./dist/auth/app/desktop.js"
-    },
-    "./core/app-session": {
-      "types": "./dist/core/app-session.d.ts",
-      "import": "./dist/core/app-session.js",
-      "default": "./dist/core/app-session.js"
-    },
     "./core/app-record-storage": {
       "types": "./dist/core/app-record-storage.d.ts",
       "import": "./dist/core/app-record-storage.js",
@@ -421,10 +399,10 @@
       "import": "./dist/core/app-asset-media.js",
       "default": "./dist/core/app-asset-media.js"
     },
-    "./auth/app/mobile": {
-      "types": "./dist/auth/app/mobile.d.ts",
-      "import": "./dist/auth/app/mobile.js",
-      "default": "./dist/auth/app/mobile.js"
+    "./core/openai-compat": {
+      "types": "./dist/core/openai-compat/index.d.ts",
+      "import": "./dist/core/openai-compat/index.js",
+      "default": "./dist/core/openai-compat/index.js"
     }
   },
   "scripts": {
@@ -468,10 +446,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-i18next": "^17.0.0",
-    "sharp": "0.35.5",
-    "@capacitor/core": "^8.0.0",
-    "@capacitor/app": "^8.0.0",
-    "@capacitor/browser": "^8.0.0"
+    "sharp": "0.35.5"
   },
   "peerDependenciesMeta": {
     "react": {
@@ -487,15 +462,6 @@
       "optional": true
     },
     "sharp": {
-      "optional": true
-    },
-    "@capacitor/core": {
-      "optional": true
-    },
-    "@capacitor/app": {
-      "optional": true
-    },
-    "@capacitor/browser": {
       "optional": true
     }
   },
@@ -514,14 +480,6 @@
     "tsx": "4.23.15",
     "typescript": "6.0.3",
     "vite": "8.3.8",
-    "vitest": "5.1.0",
-    "@capacitor/core": "8.6.2",
-    "@capacitor/app": "8.1.2",
-    "@capacitor/browser": "8.0.5"
-  },
-  "capacitor": {
-    "android": {
-      "src": "dist/auth/android"
-    }
+    "vitest": "5.1.0"
   }
 }

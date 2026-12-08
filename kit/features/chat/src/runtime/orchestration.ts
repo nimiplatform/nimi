@@ -4,10 +4,10 @@ import type {
   NimiJsonObject,
   NimiMessage,
   NimiMessagePart,
-  NimiModelRef,
+  NimiRunEvent,
   NimiRuntimeAIModelOptions,
   NimiRuntimeAIReasoningOptions,
-  NimiTextTurnEvent,
+  NimiUsage,
 } from '@nimiplatform/kit/core/sdk-contract';
 import type {
   ConversationOrchestrationProvider,
@@ -30,10 +30,6 @@ import {
   createAssistantOutputCollector,
   toAssistantTurnItems,
 } from './assistant-output.js';
-
-const RUNTIME_TEXT_GENERATION_MODEL: NimiModelRef = Object.freeze({
-  modelId: 'text.generate',
-});
 
 const SIMPLE_AI_PROVIDER_CAPABILITIES = {
   reasoning: true,
@@ -143,40 +139,156 @@ export function createSimpleAiConversationProvider(
         signal: input.signal,
         ...runtimeRequest,
       });
-      const textRequest = toNimiGenerateTextRequest(request);
-      const { runNimiTextTurn } = await loadSdkContract();
+      // Validate stored assistant outputItems and continuity carriers before dispatch.
+      toNimiGenerateTextRequest(request);
       const output = createAssistantOutputCollector();
+      let outputText = '';
+      let reasoningText = '';
+      let traceInfo: { traceId?: string; modelResolved?: string; routeDecision?: string } | undefined;
+      let usage: NimiUsage | undefined;
+      let finishReason: string | undefined;
 
-      for await (const event of runNimiTextTurn({
-        runtime: { model: createAdapterTextModel(options.runtimeAdapter, request) },
-        request: textRequest,
+      yield {
+        type: 'turn-started',
+        modeId: 'simple-ai',
         threadId: input.threadId,
         turnId: input.turnId,
-        signal: input.signal,
-      })) {
-        let conversationEvent: ConversationTurnEvent | null;
-        try {
-          if (event.type === 'text-delta') {
-            output.text(event.textDelta, event.runEvent.itemIndex);
+      };
+
+      if (input.signal?.aborted) {
+        yield {
+          type: 'turn-canceled',
+          turnId: input.turnId,
+          scope: 'turn',
+        };
+        return;
+      }
+
+      try {
+        const events = await options.runtimeAdapter.streamText(request);
+        let terminated = false;
+        for await (const event of events) {
+          if (input.signal?.aborted) {
+            yield toTurnCanceled(input.turnId, outputText, reasoningText, finishReason, usage, traceInfo);
+            return;
+          }
+          if (event.type === 'start') {
+            traceInfo = {
+              ...(event.traceId ? { traceId: event.traceId } : traceInfo?.traceId ? { traceId: traceInfo.traceId } : {}),
+              ...(event.model?.modelId ? { modelResolved: event.model.modelId } : traceInfo?.modelResolved ? { modelResolved: traceInfo.modelResolved } : {}),
+              ...(event.routeDecision ? { routeDecision: event.routeDecision } : traceInfo?.routeDecision ? { routeDecision: traceInfo.routeDecision } : {}),
+            };
+          } else if (event.type === 'reasoning-delta' || event.type === 'reasoning-summary-delta') {
+            reasoningText += event.text;
+            if (event.type === 'reasoning-summary-delta') {
+              try {
+                output.summary(event.text, event.itemIndex);
+              } catch (error) {
+                yield invalidSimpleAIOutput(input.turnId, error, outputText);
+                return;
+              }
+            }
+            yield {
+              type: 'reasoning-delta',
+              turnId: input.turnId,
+              textDelta: event.text,
+            };
+          } else if (event.type === 'text-delta') {
+            outputText += event.text;
+            try {
+              output.text(event.text, event.itemIndex);
+            } catch (error) {
+              yield invalidSimpleAIOutput(input.turnId, error, outputText);
+              return;
+            }
+            yield {
+              type: 'text-delta',
+              turnId: input.turnId,
+              textDelta: event.text,
+            };
           } else if (event.type === 'reasoning-continuity') {
-            output.continuity(event.runEvent.carrier, event.runEvent.itemIndex);
-          } else if (event.type === 'reasoning-delta' && event.runEvent.type === 'reasoning-summary-delta') {
-            output.summary(event.textDelta, event.runEvent.itemIndex);
-          }
-          conversationEvent = toConversationTurnEvent(event, input);
-          if (conversationEvent?.type === 'turn-completed') {
-            const outputItems = output.complete();
-            conversationEvent = outputItems ? { ...conversationEvent, outputItems } : conversationEvent;
-          }
-        } catch (error) {
-          conversationEvent = invalidSimpleAIOutput(input.turnId, error, 'snapshot' in event ? event.snapshot.text : '');
-        }
-        if (conversationEvent) {
-          yield conversationEvent;
-          if (conversationEvent.type === 'turn-failed') {
+            try {
+              output.continuity(event.carrier, event.itemIndex);
+            } catch (error) {
+              yield invalidSimpleAIOutput(input.turnId, error, outputText);
+              return;
+            }
+          } else if (event.type === 'tool-call') {
+            yield unsupportedSimpleAITextBehavior(input.turnId, 'tool-call');
+            return;
+          } else if (event.type === 'error') {
+            terminated = true;
+            const trace = toConversationRuntimeTrace(traceInfo, event.cause);
+            yield {
+              type: 'turn-failed',
+              turnId: input.turnId,
+              error: toConversationTurnError(event),
+              ...(outputText ? { outputText } : {}),
+              ...(reasoningText ? { reasoningText } : {}),
+              ...(finishReason ? { finishReason } : {}),
+              ...(usage ? { usage: toConversationRuntimeUsage(usage) } : {}),
+              ...(trace ? { trace } : {}),
+            };
+            return;
+          } else if (event.type === 'done') {
+            terminated = true;
+            finishReason = event.finishReason;
+            usage = event.usage;
+            let outputItems: ReturnType<typeof output.complete>;
+            try {
+              outputItems = output.complete();
+            } catch (error) {
+              yield invalidSimpleAIOutput(input.turnId, error, outputText);
+              return;
+            }
+            yield {
+              type: 'turn-completed',
+              turnId: input.turnId,
+              outputText,
+              reasoningText: reasoningText || undefined,
+              finishReason,
+              usage: toConversationRuntimeUsage(usage),
+              trace: toConversationRuntimeTrace(traceInfo),
+              ...(outputItems ? { outputItems } : {}),
+            };
             return;
           }
         }
+        if (!terminated) {
+          if (input.signal?.aborted) {
+            yield toTurnCanceled(input.turnId, outputText, reasoningText, finishReason, usage, traceInfo);
+          } else {
+            const trace = toConversationRuntimeTrace(traceInfo);
+            yield {
+              type: 'turn-failed',
+              turnId: input.turnId,
+              error: {
+                code: 'SDK_AI_STREAM_TERMINAL_EVIDENCE_MISSING',
+                message: 'conversation runtime stream ended without terminal evidence',
+              },
+              ...(outputText ? { outputText } : {}),
+              ...(reasoningText ? { reasoningText } : {}),
+              ...(usage ? { usage: toConversationRuntimeUsage(usage) } : {}),
+              ...(trace ? { trace } : {}),
+            };
+          }
+        }
+      } catch (error) {
+        if (input.signal?.aborted || isAbortLikeError(error)) {
+          yield toTurnCanceled(input.turnId, outputText, reasoningText, finishReason, usage, traceInfo);
+          return;
+        }
+        const trace = toConversationRuntimeTrace(traceInfo, error);
+        yield {
+          type: 'turn-failed',
+          turnId: input.turnId,
+          error: toConversationTurnError(error),
+          ...(outputText ? { outputText } : {}),
+          ...(reasoningText ? { reasoningText } : {}),
+          ...(finishReason ? { finishReason } : {}),
+          ...(usage ? { usage: toConversationRuntimeUsage(usage) } : {}),
+          ...(trace ? { trace } : {}),
+        };
       }
     },
   };
@@ -239,75 +351,35 @@ export function createModelConversationRuntimeAdapter(
   };
 }
 
-function toConversationTurnEvent(
-  event: NimiTextTurnEvent,
-  input: ConversationTurnInput,
-): ConversationTurnEvent | null {
-  switch (event.type) {
-    case 'turn-started':
-      return {
-        type: 'turn-started',
-        modeId: 'simple-ai',
-        threadId: input.threadId,
-        turnId: input.turnId,
-      };
-    case 'reasoning-delta':
-      return {
-        type: 'reasoning-delta',
-        turnId: input.turnId,
-        textDelta: event.textDelta,
-      };
-    case 'text-delta':
-      return {
-        type: 'text-delta',
-        turnId: input.turnId,
-        textDelta: event.textDelta,
-      };
-    case 'tool-call':
-      return unsupportedSimpleAITextBehavior(input.turnId, 'tool-call');
-    case 'reasoning-continuity':
-      // Kept for the assistant transcript by the turn's output collector; never displayed.
-      return null;
-    case 'structured-output-parsed':
-    case 'structured-output-repair-required':
-    case 'warning':
-    case 'artifact':
-    case 'trace':
-      return null;
-    case 'turn-completed':
-      return {
-        type: 'turn-completed',
-        turnId: input.turnId,
-        outputText: event.snapshot.text,
-        reasoningText: event.snapshot.reasoningText || undefined,
-        finishReason: event.snapshot.finishReason,
-        usage: toConversationRuntimeUsage(event.snapshot.usage),
-        trace: toConversationRuntimeTrace(event.snapshot.traceId),
-      };
-    case 'turn-failed':
-      return {
-        type: 'turn-failed',
-        turnId: input.turnId,
-        error: toConversationTurnError(event.error),
-        outputText: event.snapshot.text || undefined,
-        reasoningText: event.snapshot.reasoningText || undefined,
-        finishReason: event.snapshot.finishReason,
-        usage: toConversationRuntimeUsage(event.snapshot.usage),
-        trace: toConversationRuntimeTrace(event.snapshot.traceId, event.error.cause),
-      };
-    case 'turn-canceled':
-      return {
-        type: 'turn-canceled',
-        turnId: input.turnId,
-        scope: 'turn',
-        outputText: event.snapshot.text || undefined,
-        reasoningText: event.snapshot.reasoningText || undefined,
-        finishReason: event.snapshot.finishReason,
-        usage: toConversationRuntimeUsage(event.snapshot.usage),
-        trace: toConversationRuntimeTrace(event.snapshot.traceId),
-      };
+function toTurnCanceled(
+  turnId: string,
+  outputText: string,
+  reasoningText: string,
+  finishReason: string | undefined,
+  usage: NimiUsage | undefined,
+  traceInfo: { traceId?: string; modelResolved?: string; routeDecision?: string } | undefined,
+): ConversationTurnEvent {
+  const trace = toConversationRuntimeTrace(traceInfo);
+  return {
+    type: 'turn-canceled',
+    turnId,
+    scope: 'turn',
+    ...(outputText ? { outputText } : {}),
+    ...(reasoningText ? { reasoningText } : {}),
+    ...(finishReason ? { finishReason } : {}),
+    ...(usage ? { usage: toConversationRuntimeUsage(usage) } : {}),
+    ...(trace ? { trace } : {}),
+  };
+}
+
+function isAbortLikeError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false;
   }
-  return null;
+  const record = error as { readonly name?: unknown; readonly code?: unknown; readonly reasonCode?: unknown };
+  return record.name === 'AbortError'
+    || record.code === 'OPERATION_ABORTED'
+    || record.reasonCode === 'OPERATION_ABORTED';
 }
 
 function unsupportedSimpleAITextBehavior(
@@ -451,19 +523,6 @@ function toConversationTurnError(error: unknown): ConversationTurnError {
   return {
     code: 'RUNTIME_CALL_FAILED',
     message: String(error || 'conversation runtime stream failed'),
-  };
-}
-
-function createAdapterTextModel(
-  adapter: ConversationRuntimeAdapter,
-  request: ConversationRuntimeTextRequest,
-): NimiAiModel {
-  return {
-    model: RUNTIME_TEXT_GENERATION_MODEL,
-    async generateText() {
-      throw new Error('conversation runtime adapter does not support non-streaming generateText');
-    },
-    streamText: () => adapter.streamText(request),
   };
 }
 
