@@ -145,9 +145,6 @@ func TestRegistryRealThreeBranchSchemaCompilesAndValidatesBothCarriers(t *testin
 	if err != nil {
 		t.Fatalf("Go jsonschema/v6 failed to compile real 3-branch Registry schemas: %v", err)
 	}
-	if strings.Contains(string(commonRaw), `"required_standardized_feature_refs"`) {
-		t.Skipf("sibling nimi-app-registry schema at %s still requires retired required_standardized_feature_refs; update nimi-app-registry/schema/common.schema.json to schema v2", schemaDir)
-	}
 
 	nativeDoc := validDescriptorDocument()
 	if err := validateSchemaDocument(schemas.descriptor, mustJSON(t, nativeDoc)); err != nil {
