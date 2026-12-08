@@ -22,6 +22,21 @@ import (
 	"github.com/nimiplatform/nimi/runtime/internal/textbehavior"
 )
 
+func TestCloudSpeechWithoutAlignmentDoesNotRequireTimingSupport(t *testing.T) {
+	surface := nimillm.WireSurface{}
+	spec := &runtimev1.SpeechSynthesizeScenarioSpec{TimingMode: runtimev1.SpeechTimingMode_SPEECH_TIMING_MODE_NONE}
+	if err := validateCloudSpeechSpecAgainstSurface("", surface, spec, nil); err != nil {
+		t.Fatalf("speech without alignment was rejected: %v", err)
+	}
+	for _, timing := range []runtimev1.SpeechTimingMode{runtimev1.SpeechTimingMode_SPEECH_TIMING_MODE_WORD, runtimev1.SpeechTimingMode_SPEECH_TIMING_MODE_CHAR} {
+		spec.TimingMode = timing
+		err := validateCloudSpeechSpecAgainstSurface("", surface, spec, nil)
+		if reason, ok := grpcerr.ExtractReasonCode(err); !ok || reason != runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED {
+			t.Fatalf("unsupported alignment %v: got %v", timing, err)
+		}
+	}
+}
+
 func TestCapturedSetCloseDeletesBorrowedFiles(t *testing.T) {
 	store := runtimeartifact.NewMemoryStore()
 	owner := &runtimeartifact.ArtifactOwner{AppID: "app-1", SubjectUserID: "user-1"}

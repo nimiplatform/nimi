@@ -1261,7 +1261,8 @@ func validateCloudSpeechSpecAgainstSurface(wireDialect string, surface nimillm.W
 	if strings.TrimSpace(spec.GetEmotion()) != "" && !surface.SupportsField("emotion") {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
-	if spec.GetTimingMode() != runtimev1.SpeechTimingMode_SPEECH_TIMING_MODE_UNSPECIFIED && !surface.SupportsField("timing_mode") {
+	timing := spec.GetTimingMode()
+	if timing != runtimev1.SpeechTimingMode_SPEECH_TIMING_MODE_UNSPECIFIED && timing != runtimev1.SpeechTimingMode_SPEECH_TIMING_MODE_NONE && !surface.SupportsField("timing_mode") {
 		return grpcerr.WithReasonCode(codes.InvalidArgument, runtimev1.ReasonCode_AI_MEDIA_OPTION_UNSUPPORTED)
 	}
 	for _, ext := range extensions {
