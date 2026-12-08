@@ -1,0 +1,1088 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+import { build } from 'esbuild';
+import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import { writeNimiAppArchive } from '../../../app-tools/lib/app-pack.mjs';
+import {
+  clearCanaryPlatformShell,
+  promoteCanaryPlatformShell,
+  publishPlatformShell,
+  publishProduct,
+  reconcilePolicies,
+  rollbackPlatformShell,
+} from '../publish.mjs';
+import { serveHostedWeb } from '../worker.mjs';
+
+const here = fileURLToPath(new URL('../', import.meta.url));
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+
+async function createWorkerBundle() {
+  const bundle = await build({
+    entryPoints: [path.join(here, 'worker.mjs')],
+    bundle: true,
+    format: 'esm',
+    write: false,
+  });
+  return bundle.outputFiles[0].text;
+}
+
+async function createShellBundleDir(root, version, { shellSource, preloadSource, corruptManifest = false } = {}) {
+  const dir = path.join(root, 'shell-dist-' + version);
+  await mkdir(dir, { recursive: true });
+  const shellCode = shellSource ?? `console.log("nimi-shell:${version}");\n`;
+  const preloadCode = preloadSource ?? `window.__NIMI_PRELOAD__="${version}";\n`;
+  await writeFile(path.join(dir, 'shell.js'), shellCode, 'utf8');
+  await writeFile(path.join(dir, 'shell-preload.js'), preloadCode, 'utf8');
+  await writeFile(
+    path.join(dir, 'manifest.json'),
+    JSON.stringify({
+      version,
+      files: {
+        'shell.js': { sha256: corruptManifest ? '0'.repeat(64) : sha256(shellCode) },
+        'shell-preload.js': { sha256: sha256(preloadCode) },
+      },
+    }),
+    'utf8',
+  );
+  return { dir, shellCode, preloadCode, shellDigest: sha256(shellCode), preloadDigest: sha256(preloadCode) };
+}
+
+async function setupMiniflareHostedWeb(t, { isolatedApps = '', extraBindings = {} } = {}) {
+  const root = await mkdtemp(path.join(tmpdir(), 'nimi-hosted-shell-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const script = await createWorkerBundle();
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      workers: [
+        {
+          name: 'hosted-web',
+          modules: true,
+          script,
+          compatibilityDate: '2026-08-01',
+          d1Databases: ['DB'],
+          r2Buckets: ['ASSETS_BUCKET'],
+          bindings: {
+            NIMI_REALM_URL: 'https://realm.example',
+            ...(isolatedApps ? { NIMI_ISOLATED_WEB_APPS: isolatedApps } : {}),
+            ...extraBindings,
+          },
+          outboundService() {
+            return Response.json({ test: 'realm' });
+          },
+        },
+      ],
+    }),
+  );
+  t.after(() => mf.dispose());
+  const db = await mf.getD1Database('DB');
+  const bucket = await mf.getR2Bucket('ASSETS_BUCKET');
+  for (const stmt of (await readFile(path.join(here, 'schema.sql'), 'utf8')).split(/\n(?=CREATE )/u)) {
+    await db.prepare(stmt).run();
+  }
+  const store = {
+    query: (sql, ...params) => db.prepare(sql).bind(...params).all(),
+    put: (key, bytes) => bucket.put(key, bytes),
+    get: async (key) => {
+      const obj = await bucket.get(key);
+      return obj ? Buffer.from(await obj.arrayBuffer()) : null;
+    },
+  };
+  const registryRoot = path.join(root, 'registry');
+  await mkdir(registryRoot, { recursive: true });
+  const git = (...args) =>
+    execFileSync('git', ['-C', registryRoot, ...args], { encoding: 'utf8', windowsHide: true }).trim();
+  const writeReg = async (name, data) => {
+    const file = path.join(registryRoot, name);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(data));
+  };
+  git('init', '-qb', 'main');
+  git('config', 'user.name', 'Fixture');
+  git('config', 'user.email', 'fixture@example.invalid');
+  await writeReg('index.json', { apps: {} });
+
+  const archives = new Map();
+  let head = '';
+
+  async function stageProduct(
+    slug,
+    version,
+    {
+      displayName = slug,
+      paused = false,
+      blocked = false,
+      files = null,
+      shellBootstrap = undefined,
+      omitShellBootstrap = false,
+      routingMode = 'spa',
+    } = {},
+  ) {
+    const appId = 'test.' + slug;
+    const stem = 'products/' + appId;
+    const effectiveBootstrap = omitShellBootstrap
+      ? undefined
+      : shellBootstrap !== undefined
+        ? shellBootstrap
+        : {
+            appId,
+            slug,
+            clientId: appId + '.web',
+            displayName,
+            accessMode: 'auth-required',
+            surfaceTone: 'auto',
+            aiSlots: [],
+            remoteAccess: { mode: 'direct' },
+          };
+    const info = {
+      app_id: appId,
+      client_id: appId + '.web',
+      version,
+      routing_mode: routingMode,
+      ...(effectiveBootstrap !== undefined ? { shell_bootstrap: effectiveBootstrap } : {}),
+    };
+    const archiveFiles = files ?? [
+      {
+        name: 'index.html',
+        bytes: `<!doctype html><html><head><title>${slug}-${version}</title><script type="module" src="/_releases/${version}/assets/app.js"></script></head><body><main>${slug}-${version}</main></body></html>`,
+      },
+      { name: `_releases/${version}/assets/app.js`, bytes: `export const app="${slug}-${version}";` },
+    ];
+    const zip = writeNimiAppArchive([
+      ...archiveFiles,
+      { name: 'nimi-web-bundle.json', bytes: JSON.stringify(info) },
+    ]);
+    const digest = sha256(zip);
+    archives.set(`${slug}/${version}`, zip);
+    await writeReg(stem + '/product.json', {
+      app_id: appId,
+      slug,
+      display_name: displayName,
+      publisher: 'test',
+      repository: 'https://github.com/test/' + slug,
+      license: 'MIT',
+      summary: { en: slug, zh: slug },
+      visibility: 'public',
+      kill_switch: { active: blocked },
+    });
+    await writeReg(stem + '/sources/' + appId + '.web.json', {
+      client_id: appId + '.web',
+      kind: 'hosted-web',
+      source_revision: 1,
+      status: paused ? 'paused' : 'active',
+      stable_version: version,
+    });
+    await writeReg(stem + '/web/releases/' + version + '.json', {
+      app_id: appId,
+      client_id: appId + '.web',
+      version,
+      source_revision: 1,
+      sha256: digest,
+      size: zip.length,
+    });
+    return { appId, digest, zip };
+  }
+
+  async function commitAndReconcile(message = 'update') {
+    git('add', '.');
+    git('commit', '-qm', message);
+    head = git('rev-parse', 'HEAD');
+    await reconcilePolicies(registryRoot, head, store, async () => head);
+    return head;
+  }
+
+  const get = (url, opts) => mf.dispatchFetch(url, opts);
+  const row = async (slug) => (await store.query('SELECT * FROM products WHERE slug=?', slug)).results[0];
+  const io = {
+    head: async () => head,
+    download: async (url) => {
+      const parts = new URL(url).pathname.split('/');
+      return archives.get(parts[2] + '/' + parts[5].slice(5));
+    },
+    probe: async (url, opts) => {
+      if (url.startsWith('https://realm.nimi.ai/')) {
+        const clientId = url.split('/').at(-1);
+        const appId = clientId.slice(0, -4);
+        const origin = 'https://' + appId.slice(5) + '.nimi.xyz';
+        return Response.json({
+          appId,
+          clientId,
+          role: 'app',
+          sourceRevision: 1,
+          origin,
+          redirectUri: origin + '/',
+        });
+      }
+      return get(url, opts);
+    },
+  };
+
+  async function publishSlug(slug) {
+    await publishProduct(registryRoot, head, store, await row(slug), io);
+  }
+
+  return { root, registryRoot, mf, db, bucket, store, stageProduct, commitAndReconcile, publishSlug, get, row, io };
+}
+
+function extractBootstrapScriptContent(html) {
+  const match = /<script type="application\/json" id="nimi-shell-bootstrap">([\s\S]*?)<\/script>/u.exec(html);
+  assert.ok(match, 'Expected #nimi-shell-bootstrap JSON script tag in HTML');
+  return match[1];
+}
+
+test('shell upgrade (v1 -> v2), canary routing, rollback (v2 -> v1), HEAD probe, COEP CORP, and direct immutable /__nimi/shell/* serving', async (t) => {
+  const env = await setupMiniflareHostedWeb(t, { isolatedApps: 'test.alpha' });
+  const v1 = await createShellBundleDir(env.root, '1.0.0');
+  const v2 = await createShellBundleDir(env.root, '2.0.0');
+
+  // Manifest digest mismatch fails closed before any upload.
+  const corrupt = await createShellBundleDir(env.root, '9.9.9', { corruptManifest: true });
+  await assert.rejects(
+    publishPlatformShell(corrupt.dir, '9.9.9', env.store),
+    /digest mismatch against manifest\.json/,
+  );
+
+  // Publish active shell v1 before apps are published.
+  await publishPlatformShell(v1.dir, '1.0.0', env.store);
+
+  await env.stageProduct('alpha', '1.0.0', {
+    displayName: 'Alpha Studio',
+    routingMode: 'static-pages',
+    files: [
+      {
+        name: 'index.html',
+        bytes: '<!doctype html><html><head><title>Alpha</title><script type="module" src="/_releases/1.0.0/assets/app.js"></script></head><body><main>alpha</main></body></html>',
+      },
+      {
+        name: 'reader.html',
+        bytes: '<!doctype html><html><head><title>Reader</title></head><body><main>reader</main></body></html>',
+      },
+      { name: '_releases/1.0.0/assets/app.js', bytes: 'console.log("alpha-app");' },
+    ],
+    shellBootstrap: {
+      appId: 'test.alpha',
+      slug: 'alpha',
+      clientId: 'test.alpha.web',
+      displayName: 'Alpha Studio',
+      accessMode: 'guest-preview',
+      surfaceTone: 'dark',
+      aiSlots: [{ slotId: 'chat', label: 'Primary Chat', capabilityContract: 'text.generate', allowedRoutes: ['local', 'cloud'] }],
+      remoteAccess: { mode: 'direct' },
+    },
+  });
+  // Beta carries explicit canonical shell_bootstrap with default auth-required / direct posture.
+  await env.stageProduct('beta', '1.0.0', { displayName: 'Beta App' });
+  await env.commitAndReconcile('stage alpha and beta');
+  await env.publishSlug('alpha');
+  await env.publishSlug('beta');
+
+  // 1. Verify HTML injection on BOTH `/` AND explicit `/index.html` AND `/reader.html`!
+  for (const pathname of ['/', '/index.html', '/reader.html']) {
+    const res = await env.get('https://alpha.nimi.xyz' + pathname);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('Cache-Control'), 'no-cache');
+    assert.equal(res.headers.get('Content-Length'), null);
+    assert.equal(res.headers.get('X-Nimi-Shell-Version'), '1.0.0');
+    assert.equal(res.headers.get('X-Nimi-Web-Version'), '1.0.0');
+    assert.equal(res.headers.get('Cross-Origin-Opener-Policy'), 'same-origin');
+    assert.equal(res.headers.get('Cross-Origin-Embedder-Policy'), 'require-corp');
+    assert.equal(res.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
+    const expectedFrameAncestors = pathname === '/reader.html' ? "'self'" : "'none'";
+    assert.equal(
+      res.headers.get('Content-Security-Policy'),
+      `script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors ${expectedFrameAncestors}`,
+    );
+    const html = await res.text();
+    const bootstrapIdx = html.indexOf('<script type="application/json" id="nimi-shell-bootstrap">');
+    const shellScriptIdx = html.indexOf('<script type="module" src="/__nimi/shell/1.0.0/shell.js"></script>');
+    const headIdx = html.indexOf('<head>');
+    const titleIdx = html.indexOf('<title>');
+    assert.ok(headIdx !== -1 && bootstrapIdx > headIdx, `bootstrap prepended inside <head> for ${pathname}`);
+    assert.ok(shellScriptIdx > bootstrapIdx && shellScriptIdx < titleIdx, `shell.js ordered after bootstrap and before app <head> tags for ${pathname}`);
+    assert.equal(html.includes('shell-preload.js'), false, 'direct mode must not inject shell-preload.js');
+    assert.equal(html.includes('tunnel-sw.js'), false, 'locked 1A forbids tunnel-sw.js');
+    assert.equal(html.includes('shell-v1.js'), false, 'v7 §1 #1 forbids 2-level shell-v1.js loader');
+
+    const bootstrap = JSON.parse(extractBootstrapScriptContent(html));
+    assert.deepEqual(bootstrap, {
+      appId: 'test.alpha',
+      slug: 'alpha',
+      displayName: 'Alpha Studio',
+      clientId: 'test.alpha.web',
+      sourceRevision: 1,
+      officialWebBaseUrl: 'https://nimi.ai',
+      realmEnvironmentId: 'production',
+      accessMode: 'guest-preview',
+      surfaceTone: 'dark',
+      aiSlots: [{ slotId: 'chat', label: 'Primary Chat', capabilityContract: 'text.generate', allowedRoutes: ['local', 'cloud'] }],
+      remoteAccess: { mode: 'direct' },
+      shellVersion: '1.0.0',
+    });
+  }
+
+  // Verify canonical bootstrap for beta and non-isolated headers.
+  const betaV1Res = await env.get('https://beta.nimi.xyz/');
+  assert.equal(betaV1Res.status, 200);
+  assert.equal(betaV1Res.headers.get('Cross-Origin-Opener-Policy'), null);
+  assert.equal(betaV1Res.headers.get('Cross-Origin-Embedder-Policy'), null);
+  assert.equal(betaV1Res.headers.get('X-Nimi-Shell-Version'), '1.0.0');
+  const betaBootstrap = JSON.parse(extractBootstrapScriptContent(await betaV1Res.text()));
+  assert.deepEqual(betaBootstrap, {
+    appId: 'test.beta',
+    slug: 'beta',
+    displayName: 'Beta App',
+    clientId: 'test.beta.web',
+    sourceRevision: 1,
+    officialWebBaseUrl: 'https://nimi.ai',
+    realmEnvironmentId: 'production',
+    accessMode: 'auth-required',
+    surfaceTone: 'auto',
+    aiSlots: [],
+    remoteAccess: { mode: 'direct' },
+    shellVersion: '1.0.0',
+  });
+
+  // 2. HEAD / probe matches GET / synthetic weak ETag and headers without crashing.
+  const alphaGetV1 = await env.get('https://alpha.nimi.xyz/');
+  const v1Etag = alphaGetV1.headers.get('ETag');
+  assert.match(v1Etag, /^W\/"[0-9a-f]{16}-[0-9a-f]{16}-[^"]+"$/u);
+  await alphaGetV1.text();
+
+  const alphaHeadV1 = await env.get('https://alpha.nimi.xyz/', { method: 'HEAD' });
+  assert.equal(alphaHeadV1.status, 200);
+  assert.equal(await alphaHeadV1.text(), '');
+  assert.equal(alphaHeadV1.headers.get('ETag'), v1Etag);
+  assert.equal(alphaHeadV1.headers.get('X-Nimi-Web-Version'), alphaGetV1.headers.get('X-Nimi-Web-Version'));
+  assert.equal(alphaHeadV1.headers.get('X-Nimi-Web-Digest'), alphaGetV1.headers.get('X-Nimi-Web-Digest'));
+  assert.equal(alphaHeadV1.headers.get('X-Nimi-Shell-Version'), '1.0.0');
+
+  const alpha304V1 = await env.get('https://alpha.nimi.xyz/', { headers: { 'If-None-Match': v1Etag } });
+  assert.equal(alpha304V1.status, 304);
+  assert.equal(alpha304V1.headers.get('ETag'), v1Etag);
+  assert.equal(alpha304V1.headers.get('X-Nimi-Shell-Version'), '1.0.0');
+  assert.equal(alpha304V1.headers.get('Cache-Control'), 'no-cache');
+
+  // 3. Direct immutable /__nimi/shell/<version>/shell.js serving & forbidden paths fail closed.
+  const shellAssetRes = await env.get('https://alpha.nimi.xyz/__nimi/shell/1.0.0/shell.js');
+  assert.equal(shellAssetRes.status, 200);
+  assert.equal(await shellAssetRes.text(), v1.shellCode);
+  assert.equal(shellAssetRes.headers.get('Content-Type'), 'application/javascript; charset=utf-8');
+  assert.equal(shellAssetRes.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
+  assert.equal(shellAssetRes.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
+  assert.equal(shellAssetRes.headers.get('X-Content-Type-Options'), 'nosniff');
+  assert.equal(shellAssetRes.headers.get('X-Nimi-Shell-Version'), '1.0.0');
+  assert.equal(shellAssetRes.headers.get('Strict-Transport-Security'), 'max-age=31536000');
+
+  for (const forbiddenPath of [
+    '/__nimi/shell-v1.js',
+    '/__nimi/tunnel-sw.js',
+    '/__nimi/evil.js',
+    '/__nimi/shell/unknown/shell.js',
+    '/__nimi/shell/../1.0.0/shell.js',
+    '/__nimi/shell/..%2F1.0.0/shell.js',
+    '/__nimi/shell/1.0..0/shell.js',
+    '/__nimi/shell/1.0.0/other.js',
+  ]) {
+    assert.equal((await env.get('https://alpha.nimi.xyz' + forbiddenPath)).status, 404, `expected 404 for ${forbiddenPath}`);
+  }
+
+  // 4. Canary routing (`canary_slugs_json`): beta gets v2, alpha stays on v1 and cannot fetch v2.
+  await publishPlatformShell(v2.dir, '2.0.0', env.store, { canary: true, canarySlugs: ['beta'] });
+
+  const betaCanary = await env.get('https://beta.nimi.xyz/');
+  assert.equal(betaCanary.status, 200);
+  assert.equal(betaCanary.headers.get('X-Nimi-Shell-Version'), '2.0.0');
+  const betaCanaryHtml = await betaCanary.text();
+  assert.ok(betaCanaryHtml.includes('/__nimi/shell/2.0.0/shell.js'));
+  assert.equal(JSON.parse(extractBootstrapScriptContent(betaCanaryHtml)).shellVersion, '2.0.0');
+  assert.equal((await env.get('https://beta.nimi.xyz/__nimi/shell/2.0.0/shell.js')).status, 200);
+
+  const alphaStillV1 = await env.get('https://alpha.nimi.xyz/');
+  assert.equal(alphaStillV1.headers.get('X-Nimi-Shell-Version'), '1.0.0');
+  assert.equal(alphaStillV1.headers.get('ETag'), v1Etag);
+  assert.equal((await env.get('https://alpha.nimi.xyz/__nimi/shell/2.0.0/shell.js')).status, 404);
+
+  // 5. Promote canary v2 -> active_version: unchanged immutable App ZIP32 immediately loads v2 with new weak ETag!
+  await promoteCanaryPlatformShell(env.store, { expectedVersion: '2.0.0' });
+
+  const alphaUpgraded = await env.get('https://alpha.nimi.xyz/', { headers: { 'If-None-Match': v1Etag } });
+  assert.equal(alphaUpgraded.status, 200, 'old v1 ETag must miss cache and return 200 for upgraded v2');
+  const v2Etag = alphaUpgraded.headers.get('ETag');
+  assert.notEqual(v2Etag, v1Etag);
+  assert.equal(alphaUpgraded.headers.get('X-Nimi-Shell-Version'), '2.0.0');
+  const alphaV2Html = await alphaUpgraded.text();
+  assert.ok(alphaV2Html.includes('<script type="module" src="/__nimi/shell/2.0.0/shell.js"></script>'));
+  assert.equal(JSON.parse(extractBootstrapScriptContent(alphaV2Html)).shellVersion, '2.0.0');
+
+  const alphaV2Shell = await env.get('https://alpha.nimi.xyz/__nimi/shell/2.0.0/shell.js');
+  assert.equal(alphaV2Shell.status, 200);
+  assert.equal(await alphaV2Shell.text(), v2.shellCode);
+
+  // 6. Rollback active_version v2 -> v1 restores v1 immediately using retained R2 bytes and original v1 ETag!
+  await rollbackPlatformShell('1.0.0', env.store, { expectedActiveVersion: '2.0.0' });
+
+  const alphaRolledBack = await env.get('https://alpha.nimi.xyz/', { headers: { 'If-None-Match': v2Etag } });
+  assert.equal(alphaRolledBack.status, 200, 'old v2 ETag must not hit stale v2 cache after rollback');
+  assert.equal(alphaRolledBack.headers.get('ETag'), v1Etag);
+  assert.equal(alphaRolledBack.headers.get('X-Nimi-Shell-Version'), '1.0.0');
+  const alphaRolledBackHtml = await alphaRolledBack.text();
+  assert.ok(alphaRolledBackHtml.includes('<script type="module" src="/__nimi/shell/1.0.0/shell.js"></script>'));
+  assert.equal((await env.get('https://alpha.nimi.xyz/__nimi/shell/2.0.0/shell.js')).status, 404);
+
+  // Verify clearCanaryPlatformShell clears staged canary cleanly.
+  await publishPlatformShell(v2.dir, '2.0.0', env.store, { canary: true, canarySlugs: ['beta'] });
+  await clearCanaryPlatformShell(env.store);
+  assert.equal((await env.get('https://beta.nimi.xyz/')).headers.get('X-Nimi-Shell-Version'), '1.0.0');
+});
+
+test('pc-app-tunnel release injects blocking shell-preload.js + module shell.js (NO tunnel-sw.js); direct release injects only shell.js', async (t) => {
+  const env = await setupMiniflareHostedWeb(t);
+  const v1 = await createShellBundleDir(env.root, '1.2.0');
+  await publishPlatformShell(v1.dir, '1.2.0', env.store);
+
+  await env.stageProduct('tunnelapp', '1.0.0', {
+    displayName: 'Tunnel App',
+    shellBootstrap: {
+      appId: 'test.tunnelapp',
+      slug: 'tunnelapp',
+      clientId: 'test.tunnelapp.web',
+      displayName: 'Tunnel App',
+      accessMode: 'auth-required',
+      surfaceTone: 'auto',
+      aiSlots: [],
+      remoteAccess: {
+        mode: 'pc-app-tunnel',
+        routes: [{ path: '/api/workspace/:slug/chats', methods: ['GET', 'POST'] }],
+      },
+    },
+  });
+  await env.stageProduct('directapp', '1.0.0', {
+    displayName: 'Direct App',
+    shellBootstrap: {
+      appId: 'test.directapp',
+      slug: 'directapp',
+      clientId: 'test.directapp.web',
+      displayName: 'Direct App',
+      accessMode: 'auth-required',
+      surfaceTone: 'auto',
+      aiSlots: [],
+      remoteAccess: { mode: 'direct' },
+    },
+  });
+  await env.commitAndReconcile('stage tunnel and direct');
+  await env.publishSlug('tunnelapp');
+  await env.publishSlug('directapp');
+
+  const tunnelRes = await env.get('https://tunnelapp.nimi.xyz/');
+  assert.equal(tunnelRes.status, 200);
+  const tunnelHtml = await tunnelRes.text();
+  const bootstrapIdx = tunnelHtml.indexOf('<script type="application/json" id="nimi-shell-bootstrap">');
+  const preloadTag = '<script src="/__nimi/shell/1.2.0/shell-preload.js"></script>';
+  const shellTag = '<script type="module" src="/__nimi/shell/1.2.0/shell.js"></script>';
+  const preloadIdx = tunnelHtml.indexOf(preloadTag);
+  const shellIdx = tunnelHtml.indexOf(shellTag);
+  const appScriptIdx = tunnelHtml.indexOf('/_releases/1.0.0/assets/app.js');
+  assert.ok(bootstrapIdx !== -1 && preloadIdx > bootstrapIdx && shellIdx > preloadIdx && appScriptIdx > shellIdx);
+  assert.equal(tunnelHtml.includes('tunnel-sw.js'), false);
+
+  const preloadAsset = await env.get('https://tunnelapp.nimi.xyz/__nimi/shell/1.2.0/shell-preload.js');
+  assert.equal(preloadAsset.status, 200);
+  assert.equal(await preloadAsset.text(), v1.preloadCode);
+  assert.equal(preloadAsset.headers.get('Content-Type'), 'application/javascript; charset=utf-8');
+  assert.equal(preloadAsset.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
+  assert.equal(preloadAsset.headers.get('Cross-Origin-Resource-Policy'), 'same-origin');
+  assert.equal((await env.get('https://tunnelapp.nimi.xyz/__nimi/tunnel-sw.js')).status, 404);
+
+  const directHtml = await (await env.get('https://directapp.nimi.xyz/')).text();
+  assert.ok(directHtml.includes(shellTag));
+  assert.equal(directHtml.includes('shell-preload.js'), false);
+  assert.equal(directHtml.includes('tunnel-sw.js'), false);
+});
+
+test('XSS-safe JSON serialization escapes </script>, <, >, &, U+2028, and U+2029 inside displayName and aiSlots labels', async (t) => {
+  const env = await setupMiniflareHostedWeb(t);
+  const v1 = await createShellBundleDir(env.root, '1.0.0');
+  await publishPlatformShell(v1.dir, '1.0.0', env.store);
+
+  const xssPayload = '</script><script>alert(1)</script>&\u2028\u2029';
+  await env.stageProduct('xssapp', '1.0.0', {
+    displayName: xssPayload,
+    shellBootstrap: {
+      appId: 'test.xssapp',
+      slug: 'xssapp',
+      clientId: 'test.xssapp.web',
+      displayName: xssPayload,
+      accessMode: 'auth-required',
+      surfaceTone: 'auto',
+      aiSlots: [{ slotId: 'chat', label: xssPayload, capabilityContract: 'text.generate' }],
+      remoteAccess: { mode: 'direct' },
+    },
+  });
+  await env.commitAndReconcile('stage xss payload test');
+  await env.publishSlug('xssapp');
+
+  const res = await env.get('https://xssapp.nimi.xyz/');
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.equal(html.includes('</script><script>alert(1)</script>'), false);
+
+  const rawJson = extractBootstrapScriptContent(html);
+  assert.equal(/[<>&\u2028\u2029]/u.test(rawJson), false, 'raw script JSON must contain zero unescaped <, >, &, U+2028, U+2029');
+  assert.ok(rawJson.includes('\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e\\u0026\\u2028\\u2029'));
+
+  const parsed = JSON.parse(rawJson);
+  assert.equal(parsed.displayName, xssPayload);
+  assert.equal(parsed.aiSlots[0].label, xssPayload);
+});
+
+test('cold 304 NEVER poisons caches.default with unrewritten HTML, and warm cache serves rewritten HTML', async (t) => {
+  const env = await setupMiniflareHostedWeb(t);
+  const v1 = await createShellBundleDir(env.root, '1.0.0');
+  await publishPlatformShell(v1.dir, '1.0.0', env.store);
+
+  const staged = await env.stageProduct('cacheapp', '1.0.0', { displayName: 'Cache App' });
+  await env.commitAndReconcile('stage cacheapp');
+  await env.publishSlug('cacheapp');
+
+  // Obtain exact synthetic weak ETag via HEAD (which does not warm cache).
+  const headRes = await env.get('https://cacheapp.nimi.xyz/', { method: 'HEAD' });
+  assert.equal(headRes.status, 200);
+  const etag = headRes.headers.get('ETag');
+  assert.match(etag, /^W\/"/u);
+
+  // Send cold GET with matching If-None-Match -> returns 304 and MUST NOT cache raw unrewritten R2 HTML!
+  const cold304 = await env.get('https://cacheapp.nimi.xyz/', { headers: { 'If-None-Match': etag } });
+  assert.equal(cold304.status, 304);
+  assert.equal(await cold304.text(), '');
+
+  // Next GET must return REWRITTEN HTML (with injected bootstrap & shell.js), NOT raw unrewritten HTML!
+  const firstGet = await env.get('https://cacheapp.nimi.xyz/');
+  assert.equal(firstGet.status, 200);
+  const firstHtml = await firstGet.text();
+  assert.ok(firstHtml.includes('id="nimi-shell-bootstrap"'));
+  assert.ok(firstHtml.includes('/__nimi/shell/1.0.0/shell.js'));
+
+  // Delete R2 object so the next GET proves caches.default holds the REWRITTEN HTML!
+  await env.bucket.delete(`test.cacheapp/${staged.digest}/index.html`);
+  const warmGet = await env.get('https://cacheapp.nimi.xyz/');
+  assert.equal(warmGet.status, 200);
+  const warmHtml = await warmGet.text();
+  assert.equal(warmHtml, firstHtml);
+});
+
+test('suspended or disabled product returns 403 on /__nimi/shell/* BEFORE caches.default or R2 reads', async (t) => {
+  // 1. Instrumented direct serveHostedWeb check proving zero caches.default / R2 calls.
+  const originalCaches = globalThis.caches;
+  t.after(() => {
+    if (originalCaches === undefined) delete globalThis.caches;
+    else globalThis.caches = originalCaches;
+  });
+
+  let cacheMatchCalls = 0;
+  let bucketCalls = 0;
+  globalThis.caches = {
+    default: {
+      async match() {
+        cacheMatchCalls += 1;
+        return new Response('cached-shell', {
+          status: 200,
+          headers: { 'Content-Type': 'application/javascript; charset=utf-8' },
+        });
+      },
+      async put() {},
+    },
+  };
+
+  let currentRow = {
+    slug: 'alpha',
+    app_id: 'test.alpha',
+    client_id: 'test.alpha.web',
+    source_revision: 1,
+    active_version: '1.0.0',
+    ready: 1,
+    visible: 1,
+    blocked: 0,
+    source_active: 1,
+  };
+  const shellRow = {
+    active_version: '1.0.0',
+    active_shell_digest: 'a'.repeat(64),
+    active_preload_digest: 'b'.repeat(64),
+    canary_version: null,
+    canary_shell_digest: null,
+    canary_preload_digest: null,
+    canary_slugs_json: '[]',
+  };
+  const mockEnv = {
+    NIMI_REALM_URL: 'https://realm.example',
+    DB: {
+      prepare(sql) {
+        return {
+          bind() {
+            return {
+              async first() {
+                if (sql.includes('FROM platform_shell_state')) return shellRow;
+                if (sql.includes('FROM releases')) return { digest: 'deadbeef', routing_mode: 'spa', shell_bootstrap_json: null };
+                return currentRow;
+              },
+            };
+          },
+        };
+      },
+    },
+    ASSETS_BUCKET: {
+      async get() {
+        bucketCalls += 1;
+        throw new Error('R2 must not be queried on cache hit or pre-cache 403');
+      },
+      async head() {
+        bucketCalls += 1;
+        throw new Error('R2 must not be queried on cache hit or pre-cache 403');
+      },
+    },
+  };
+  const ctx = { waitUntil() {} };
+
+  // Active product hits caches.default on /__nimi/shell/1.0.0/shell.js.
+  const activeShell = await serveHostedWeb(
+    new Request('https://alpha.nimi.xyz/__nimi/shell/1.0.0/shell.js'),
+    mockEnv,
+    ctx,
+  );
+  assert.equal(activeShell.status, 200);
+  assert.equal(await activeShell.text(), 'cached-shell');
+  assert.equal(cacheMatchCalls, 1);
+  assert.equal(bucketCalls, 0);
+
+  // Suspended product returns 403 BEFORE cache.match and R2.
+  cacheMatchCalls = 0;
+  currentRow = { ...currentRow, blocked: 1, source_active: 1 };
+  for (const url of [
+    'https://alpha.nimi.xyz/__nimi/shell/1.0.0/shell.js',
+    'https://alpha.nimi.xyz/__nimi/shell/1.0.0/shell-preload.js',
+  ]) {
+    const res = await serveHostedWeb(new Request(url), mockEnv, ctx);
+    assert.equal(res.status, 403);
+    assert.equal(res.headers.get('Cache-Control'), 'no-store');
+    assert.deepEqual(await res.json(), { error: 'hosted_source_unavailable' });
+  }
+  assert.equal(cacheMatchCalls, 0);
+  assert.equal(bucketCalls, 0);
+
+  // Disabled Web source returns 403 BEFORE cache.match and R2.
+  currentRow = { ...currentRow, blocked: 0, source_active: 0 };
+  const disabledRes = await serveHostedWeb(
+    new Request('https://alpha.nimi.xyz/__nimi/shell/1.0.0/shell.js'),
+    mockEnv,
+    ctx,
+  );
+  assert.equal(disabledRes.status, 403);
+  assert.equal(cacheMatchCalls, 0);
+  assert.equal(bucketCalls, 0);
+
+  // 2. End-to-end Miniflare check with warmed caches.default + kill_switch.
+  const mfEnv = await setupMiniflareHostedWeb(t);
+  const v1 = await createShellBundleDir(mfEnv.root, '1.0.0');
+  await publishPlatformShell(v1.dir, '1.0.0', mfEnv.store);
+  await mfEnv.stageProduct('gamma', '1.0.0');
+  await mfEnv.commitAndReconcile('stage gamma');
+  await mfEnv.publishSlug('gamma');
+
+  // Warm caches.default for shell.js and delete from R2.
+  assert.equal((await mfEnv.get('https://gamma.nimi.xyz/__nimi/shell/1.0.0/shell.js')).status, 200);
+  await mfEnv.bucket.delete('platform-shell/1.0.0/shell.js');
+  assert.equal((await mfEnv.get('https://gamma.nimi.xyz/__nimi/shell/1.0.0/shell.js')).status, 200);
+
+  // Suspend gamma -> immediately returns 403 even though shell.js is cached!
+  await mfEnv.stageProduct('gamma', '1.0.0', { blocked: true });
+  await mfEnv.commitAndReconcile('suspend gamma');
+  const blockedShell = await mfEnv.get('https://gamma.nimi.xyz/__nimi/shell/1.0.0/shell.js');
+  assert.equal(blockedShell.status, 403);
+  assert.deepEqual(await blockedShell.json(), { error: 'hosted_source_unavailable' });
+});
+
+test('publish.mjs rejects ZIP32 containing __nimi/* or _releases/**/*.html with zero R2 uploads, and worker.mjs fails closed on defense-in-depth R2 objects', async (t) => {
+  const env = await setupMiniflareHostedWeb(t);
+  const v1 = await createShellBundleDir(env.root, '1.0.0');
+  await publishPlatformShell(v1.dir, '1.0.0', env.store);
+
+  const uploadedKeys = [];
+  const trackingStore = {
+    query: env.store.query,
+    put: async (key, bytes) => {
+      uploadedKeys.push(key);
+      return env.store.put(key, bytes);
+    },
+  };
+
+  // Reject __nimi/evil.js
+  await env.stageProduct('evilnimi', '1.0.0', {
+    files: [
+      { name: 'index.html', bytes: '<!doctype html><head></head><body>ok</body>' },
+      { name: '__nimi/evil.js', bytes: 'alert("pwn")' },
+    ],
+  });
+  await env.commitAndReconcile('stage evilnimi');
+  await assert.rejects(
+    publishProduct(env.registryRoot, await env.io.head(), trackingStore, await env.row('evilnimi'), env.io),
+    /reserved __nimi\//,
+  );
+  assert.deepEqual(uploadedKeys, [], 'zero R2 uploads allowed when ZIP32 contains __nimi/');
+
+  // Reject _releases/1.0.0/index.html
+  await env.stageProduct('evilrel', '1.0.0', {
+    files: [
+      { name: 'index.html', bytes: '<!doctype html><head></head><body>ok</body>' },
+      { name: '_releases/1.0.0/index.html', bytes: '<!doctype html><head></head><body>bypass</body>' },
+    ],
+  });
+  await env.commitAndReconcile('stage evilrel');
+  await assert.rejects(
+    publishProduct(env.registryRoot, await env.io.head(), trackingStore, await env.row('evilrel'), env.io),
+    /HTML files under _releases\//,
+  );
+  assert.deepEqual(uploadedKeys, [], 'zero R2 uploads allowed when ZIP32 contains _releases/**/*.html');
+
+  // Reject missing or null shell_bootstrap on publish (hard-cut pre-v1 compat) with zero R2 uploads.
+  await env.stageProduct('noboot', '1.0.0', { omitShellBootstrap: true });
+  await env.commitAndReconcile('stage noboot');
+  await assert.rejects(
+    publishProduct(env.registryRoot, await env.io.head(), trackingStore, await env.row('noboot'), env.io),
+    /Missing or invalid hosted Web shell_bootstrap/,
+  );
+  assert.deepEqual(uploadedKeys, [], 'zero R2 uploads allowed when shell_bootstrap is omitted');
+
+  await env.stageProduct('nullboot', '1.0.0', { shellBootstrap: null });
+  await env.commitAndReconcile('stage nullboot');
+  await assert.rejects(
+    publishProduct(env.registryRoot, await env.io.head(), trackingStore, await env.row('nullboot'), env.io),
+    /Missing or invalid hosted Web shell_bootstrap/,
+  );
+  assert.deepEqual(uploadedKeys, [], 'zero R2 uploads allowed when shell_bootstrap is null');
+
+  // Reject mismatched shell_bootstrap identity
+  await env.stageProduct('badboot', '1.0.0', {
+    shellBootstrap: { appId: 'test.other' },
+  });
+  await env.commitAndReconcile('stage badboot');
+  await assert.rejects(
+    publishProduct(env.registryRoot, await env.io.head(), trackingStore, await env.row('badboot'), env.io),
+    /shell_bootstrap\.appId mismatch/,
+  );
+
+  // Defense-in-depth: even if R2 somehow held __nimi/evil.js or _releases/1.0.0/index.html for an active app, worker returns 404.
+  const good = await env.stageProduct('goodapp', '1.0.0');
+  await env.commitAndReconcile('stage goodapp');
+  await env.publishSlug('goodapp');
+  await env.bucket.put(`test.goodapp/${good.digest}/__nimi/evil.js`, 'alert(1)');
+  await env.bucket.put(`test.goodapp/${good.digest}/_releases/1.0.0/index.html`, '<html>bypass</html>');
+  assert.equal((await env.get('https://goodapp.nimi.xyz/__nimi/evil.js')).status, 404);
+  assert.equal((await env.get('https://goodapp.nimi.xyz/_releases/1.0.0/index.html')).status, 404);
+
+  // Reject retained release activation when stored releases.shell_bootstrap_json is missing/empty!
+  await env.stageProduct('goodapp', '1.0.1');
+  await env.commitAndReconcile('advance goodapp to 1.0.1');
+  await env.publishSlug('goodapp');
+  // Corrupt retained 1.0.0 row in D1 to have NULL shell_bootstrap_json, then attempt rollback to 1.0.0.
+  await env.db.prepare('UPDATE releases SET shell_bootstrap_json = NULL WHERE app_id = ? AND version = ?').bind('test.goodapp', '1.0.0').run();
+  await env.stageProduct('goodapp', '1.0.0');
+  await env.commitAndReconcile('rollback goodapp to corrupted retained 1.0.0');
+  await assert.rejects(
+    publishProduct(env.registryRoot, await env.io.head(), env.store, await env.row('goodapp'), {
+      ...env.io,
+      download: async () => {
+        throw new Error('retained branch must fail before download');
+      },
+    }),
+    /Retained release missing shell_bootstrap_json/,
+  );
+
+  // Worker fails closed with HTTP 503 (never silent zero-slot degradation!) if active release row has NULL or corrupt shell_bootstrap_json.
+  for (const corruptedBootstrap of [null, '', '{not-json', JSON.stringify({ accessMode: 'required' })]) {
+    await env.db
+      .prepare('UPDATE releases SET shell_bootstrap_json = ? WHERE app_id = ? AND version = ?')
+      .bind(corruptedBootstrap, 'test.goodapp', '1.0.1')
+      .run();
+    const corruptedGet = await env.get('https://goodapp.nimi.xyz/');
+    assert.equal(corruptedGet.status, 503, `GET must fail closed 503 for corrupted bootstrap=${String(corruptedBootstrap)}`);
+    assert.equal(corruptedGet.headers.get('Cache-Control'), 'no-store');
+    assert.equal((await corruptedGet.json()).error, 'platform_shell_unavailable');
+
+    const corruptedHead = await env.get('https://goodapp.nimi.xyz/', { method: 'HEAD' });
+    assert.equal(corruptedHead.status, 503, `HEAD must fail closed 503 for corrupted bootstrap=${String(corruptedBootstrap)}`);
+    assert.equal(await corruptedHead.text(), '');
+  }
+});
+
+test('Worker ignores env NIMI_SHELL_VERSION when D1 platform_shell_state is empty (503 fail-closed), configure.mjs omits NIMI_SHELL_VERSION, and CSP allows same-origin sub-HTML framing only', async (t) => {
+  const env = await setupMiniflareHostedWeb(t, { extraBindings: { NIMI_SHELL_VERSION: 'dev-1.0.0' } });
+  const v1 = await createShellBundleDir(env.root, '1.0.0');
+  await publishPlatformShell(v1.dir, '1.0.0', env.store);
+  await env.bucket.put('platform-shell/dev-1.0.0/shell.js', 'console.log("dev-shell");');
+  await env.stageProduct('devapp', '1.0.0', {
+    routingMode: 'static-pages',
+    files: [
+      { name: 'index.html', bytes: '<!doctype html><html><head><title>Dev</title></head><body>root</body></html>' },
+      { name: 'drawio/index.html', bytes: '<!doctype html><html><head><title>DrawIO</title></head><body>drawio</body></html>' },
+    ],
+  });
+  await env.commitAndReconcile('stage devapp');
+  await env.publishSlug('devapp');
+
+  // Top-level / keeps frame-ancestors 'none', while same-origin sub-page /drawio/index.html gets frame-ancestors 'self'.
+  const rootPage = await env.get('https://devapp.nimi.xyz/');
+  assert.equal(rootPage.status, 200);
+  assert.ok(rootPage.headers.get('Content-Security-Policy')?.includes("frame-ancestors 'none'"));
+  const subFrame = await env.get('https://devapp.nimi.xyz/drawio/index.html');
+  assert.equal(subFrame.status, 200);
+  assert.ok(subFrame.headers.get('Content-Security-Policy')?.includes("frame-ancestors 'self'"));
+
+  // Delete D1 platform_shell_state: even with NIMI_SHELL_VERSION env bound, Worker fails closed with 503.
+  await env.db.prepare('DELETE FROM platform_shell_state').run();
+  const page = await env.get('https://devapp.nimi.xyz/');
+  assert.equal(page.status, 503);
+  assert.equal(page.headers.get('Cache-Control'), 'no-store');
+
+  const asset = await env.get('https://devapp.nimi.xyz/__nimi/shell/dev-1.0.0/shell.js');
+  assert.equal(asset.status, 404);
+
+  // configure.mjs does not emit NIMI_SHELL_VERSION.
+  const outFile = path.join(env.root, 'wrangler.json');
+  const baseEnv = {
+    ...process.env,
+    CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
+    CLOUDFLARE_HOSTED_WEB_DATABASE_ID: '11111111-2222-3333-4444-555555555555',
+    CLOUDFLARE_HOSTED_WEB_BUCKET: 'nimi-hosted-web-assets',
+    NIMI_ISOLATED_WEB_APPS: 'test.alpha',
+    NIMI_SHELL_VERSION: 'dev-1.0.0',
+  };
+  execFileSync(process.execPath, [path.join(here, 'configure.mjs'), outFile], { env: baseEnv, windowsHide: true });
+  const generated = JSON.parse(await readFile(outFile, 'utf8'));
+  assert.equal(Object.hasOwn(generated.vars, 'NIMI_SHELL_VERSION'), false);
+});
+
+test('missing shellVersion fails closed with HTTP 503 Service Unavailable (Cache-Control: no-store) on HTML while serving non-HTML assets', async (t) => {
+  const env = await setupMiniflareHostedWeb(t);
+  const v1 = await createShellBundleDir(env.root, '1.0.0');
+  await publishPlatformShell(v1.dir, '1.0.0', env.store);
+  await env.stageProduct('noshell', '1.0.0', { displayName: 'No Shell App' });
+  await env.commitAndReconcile('stage noshell');
+  await env.publishSlug('noshell');
+
+  // Remove platform_shell_state (and no NIMI_SHELL_VERSION env binding exists).
+  await env.db.prepare('DELETE FROM platform_shell_state').run();
+
+  for (const pathname of ['/', '/index.html', '/deep/route']) {
+    const res = await env.get('https://noshell.nimi.xyz' + pathname, {
+      headers: { Accept: 'text/html' },
+    });
+    assert.equal(res.status, 503, `HTML ${pathname} must fail closed with 503 when shellVersion is missing`);
+    assert.equal(res.headers.get('Cache-Control'), 'no-store');
+    const body = await res.json();
+    assert.equal(body.error, 'platform_shell_unavailable');
+    assert.ok(typeof body.message === 'string' && body.message.length > 0);
+  }
+
+  const headRes = await env.get('https://noshell.nimi.xyz/', { method: 'HEAD' });
+  assert.equal(headRes.status, 503);
+  assert.equal(headRes.headers.get('Cache-Control'), 'no-store');
+  assert.equal(await headRes.text(), '');
+
+  // Non-HTML immutable release assets remain unaffected.
+  const assetRes = await env.get('https://noshell.nimi.xyz/_releases/1.0.0/assets/app.js');
+  assert.equal(assetRes.status, 200);
+  assert.ok((await assetRes.text()).includes('noshell-1.0.0'));
+});
+
+test('publishPlatformShell enforces immutable versions: identical digests are idempotent without R2 overwrite, while digest or half-populated mismatch throws', async (t) => {
+  const env = await setupMiniflareHostedWeb(t);
+  const v1a = await createShellBundleDir(env.root, '1.0.0-a', {
+    shellSource: 'console.log("shell-v1");\n',
+    preloadSource: 'window.__PRELOAD__="v1";\n',
+  });
+  const v1Same = await createShellBundleDir(env.root, '1.0.0-same', {
+    shellSource: 'console.log("shell-v1");\n',
+    preloadSource: 'window.__PRELOAD__="v1";\n',
+  });
+  const v1DifferentShell = await createShellBundleDir(env.root, '1.0.0-diff-shell', {
+    shellSource: 'console.log("shell-v1-TAMPERED");\n',
+    preloadSource: 'window.__PRELOAD__="v1";\n',
+  });
+  const v1DifferentPreload = await createShellBundleDir(env.root, '1.0.0-diff-preload', {
+    shellSource: 'console.log("shell-v1");\n',
+    preloadSource: 'window.__PRELOAD__="v1-TAMPERED";\n',
+  });
+
+  const putKeys = [];
+  const trackingStore = {
+    query: env.store.query,
+    get: env.store.get,
+    put: async (key, bytes) => {
+      putKeys.push(key);
+      return env.store.put(key, bytes);
+    },
+  };
+
+  // First publish writes both R2 keys.
+  const first = await publishPlatformShell(v1a.dir, '1.0.0', trackingStore);
+  assert.equal(first.version, '1.0.0');
+  assert.deepEqual(putKeys, ['platform-shell/1.0.0/shell.js', 'platform-shell/1.0.0/shell-preload.js']);
+
+  // Idempotent republish with identical bytes performs ZERO R2 overwrites.
+  putKeys.length = 0;
+  const second = await publishPlatformShell(v1Same.dir, '1.0.0', trackingStore);
+  assert.equal(second.version, '1.0.0');
+  assert.equal(second.shellDigest, first.shellDigest);
+  assert.deepEqual(putKeys, [], 'identical immutable shell version must not overwrite R2');
+
+  // Re-publishing same version with modified shell.js or shell-preload.js throws with zero writes.
+  await assert.rejects(
+    publishPlatformShell(v1DifferentShell.dir, '1.0.0', trackingStore),
+    /Refusing to overwrite immutable platform shell version 1\.0\.0/,
+  );
+  await assert.rejects(
+    publishPlatformShell(v1DifferentPreload.dir, '1.0.0', trackingStore),
+    /Refusing to overwrite immutable platform shell version 1\.0\.0/,
+  );
+  assert.deepEqual(putKeys, []);
+
+  // Half-populated R2 state (only shell.js present):
+  // - identical bytes idempotently complete only the missing preload file;
+  // - modified shell bytes are rejected with zero writes.
+  await env.bucket.put('platform-shell/3.0.0/shell.js', v1a.shellCode);
+  await assert.rejects(
+    publishPlatformShell(v1DifferentShell.dir, '3.0.0', trackingStore),
+    /Refusing to overwrite immutable platform shell version 3\.0\.0/,
+  );
+  assert.deepEqual(putKeys, []);
+  const recovered = await publishPlatformShell(v1a.dir, '3.0.0', trackingStore);
+  assert.equal(recovered.version, '3.0.0');
+  assert.deepEqual(putKeys, ['platform-shell/3.0.0/shell-preload.js']);
+
+  // Concurrent first-publish conflict (412 preconditionFailed with different bytes) throws.
+  const raceStore = {
+    query: env.store.query,
+    get: async (key) => (key === 'platform-shell/4.0.0/shell.js' && putKeys.includes('race-written')
+      ? Buffer.from('console.log("other-winner");\n')
+      : null),
+    put: async (key, _bytes, opts) => {
+      assert.equal(opts?.ifNoneMatch, '*');
+      putKeys.push('race-written');
+      return { preconditionFailed: true };
+    },
+  };
+  await assert.rejects(
+    publishPlatformShell(v1a.dir, '4.0.0', raceStore),
+    /concurrent R2 digest mismatch/,
+  );
+});
+
+test('normalizeReleaseShellBootstrap strictly validates aiSlots, remoteAccess routes, and single-track accessMode', async () => {
+  const { normalizeReleaseShellBootstrap } = await import('../shell-bootstrap.mjs');
+  const ctx = {
+    product: { app_id: 'test.strict', slug: 'strict', display_name: 'Strict App' },
+    web: { client_id: 'test.strict.web', source_revision: 1 },
+    officialRealm: { webOrigin: 'https://nimi.ai', environmentId: 'production' },
+  };
+
+  const validBase = {
+    appId: 'test.strict',
+    slug: 'strict',
+    clientId: 'test.strict.web',
+    displayName: 'Strict App',
+    accessMode: 'auth-required',
+    surfaceTone: 'auto',
+    aiSlots: [],
+    remoteAccess: { mode: 'direct' },
+  };
+
+  // Valid canonical bootstrap passes and normalizes cleanly.
+  const validJson = normalizeReleaseShellBootstrap(
+    {
+      shell_bootstrap: {
+        ...validBase,
+        aiSlots: [
+          { slotId: 'chat', capabilityContract: 'text.generate', label: 'Primary Chat', allowedRoutes: ['local', 'cloud'] },
+          { slotId: 'tts', capabilityContract: 'audio.synthesize', label: 'Local TTS', localOnly: true, allowedRoutes: ['local'] },
+        ],
+        remoteAccess: {
+          mode: 'pc-app-tunnel',
+          routes: [
+            { path: '/api/workspaces', methods: ['GET', 'POST'], kind: 'http' },
+            { path: '/api/workspace/:slug/stream', methods: ['POST'], websocket: true },
+            { path: '/api/agent/:id', kind: 'websocket' },
+          ],
+        },
+      },
+    },
+    ctx,
+  );
+  const parsed = JSON.parse(validJson);
+  assert.equal(parsed.accessMode, 'auth-required');
+  assert.equal(parsed.aiSlots.length, 2);
+  assert.equal(parsed.remoteAccess.routes.length, 3);
+
+  const withoutField = (field) => {
+    const copy = { ...validBase };
+    delete copy[field];
+    return copy;
+  };
+
+  const invalidCases = [
+    // Hard-cut `{}` and missing canonical fields (zero default synthesis!)
+    [{}, /shell_bootstrap\.appId/],
+    [withoutField('appId'), /shell_bootstrap\.appId/],
+    [withoutField('slug'), /shell_bootstrap\.slug/],
+    [withoutField('clientId'), /shell_bootstrap\.clientId/],
+    [withoutField('displayName'), /shell_bootstrap\.displayName/],
+    [withoutField('accessMode'), /shell_bootstrap\.accessMode/],
+    [withoutField('surfaceTone'), /shell_bootstrap\.surfaceTone/],
+    [withoutField('aiSlots'), /shell_bootstrap\.aiSlots/],
+    [withoutField('remoteAccess'), /shell_bootstrap\.remoteAccess/],
+    [{ ...validBase, remoteAccess: {} }, /shell_bootstrap\.remoteAccess\.mode/],
+    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel' } }, /shell_bootstrap\.remoteAccess\.routes/],
+    // Legacy accessMode 'required' rejected
+    [{ ...validBase, accessMode: 'required' }, /accessMode/],
+    // aiSlots validation
+    [{ ...validBase, aiSlots: [{ slotId: 'BadSlot', capabilityContract: 'text.generate', label: 'Chat' }] }, /aiSlots\[0\]\.slotId/],
+    [{ ...validBase, aiSlots: [{ slotId: 'chat', capabilityContract: 'invalid', label: 'Chat' }] }, /aiSlots\[0\]\.capabilityContract/],
+    [{ ...validBase, aiSlots: [{ slotId: 'chat', capabilityContract: 'text.generate', label: '' }] }, /aiSlots\[0\]\.label/],
+    [{ ...validBase, aiSlots: [{ slotId: 'chat', capabilityContract: 'text.generate', label: '   ' }] }, /aiSlots\[0\]\.label/],
+    [{ ...validBase, aiSlots: [{ slotId: 'chat', capabilityContracts: ['text.generate'] }] }, /unsupported field capabilityContracts/],
+    [{ ...validBase, aiSlots: [{ slotId: 'chat', capabilityContract: 'text.generate', allowedRoutes: ['invalid'] }] }, /allowedRoutes/],
+    [{ ...validBase, aiSlots: [{ slotId: 'chat', capabilityContract: 'text.generate', localOnly: true, allowedRoutes: ['cloud'] }] }, /localOnly conflicts/],
+    [{ ...validBase, aiSlots: [{ slotId: 'dup', capabilityContract: 'text.generate' }, { slotId: 'dup', capabilityContract: 'text.embed' }] }, /aiSlots\[1\]\.slotId/],
+    // remoteAccess validation: NO wildcards, exact/:param only, non-empty HTTP methods, no reserved prefixes
+    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/workspace/*', methods: ['GET'] }] } }, /routes\[0\]\.path/],
+    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/**', methods: ['GET'] }] } }, /routes\[0\]\.path/],
+    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/*', methods: ['GET'] }] } }, /routes\[0\]\.path/],
+    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/:/bad', methods: ['GET'] }] } }, /routes\[0\]\.path/],
+    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/__nimi/shell', methods: ['GET'] }] } }, /reserved platform prefix/],
+    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/runtime-access/token', methods: ['POST'] }] } }, /reserved platform prefix/],
+    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/workspaces' }] } }, /non-empty methods/],
+    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/workspaces', methods: [] }] } }, /routes\[0\]\.methods/],
+    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/agent/:id', kind: 'websocket', methods: ['GET'] }] } }, /not allowed for websocket/],
+  ];
+
+  for (const [shellBootstrap, pattern] of invalidCases) {
+    assert.throws(
+      () => normalizeReleaseShellBootstrap({ shell_bootstrap: shellBootstrap }, ctx),
+      pattern,
+      `Expected rejection for ${JSON.stringify(shellBootstrap)}`,
+    );
+  }
+
+  // Missing, null, or non-object shell_bootstrap MUST fail closed (no pre-v1 fallback synthesis).
+  for (const missingBundle of [{}, { shell_bootstrap: undefined }, { shell_bootstrap: null }, { shell_bootstrap: [] }, { shell_bootstrap: 'bad' }]) {
+    assert.throws(
+      () => normalizeReleaseShellBootstrap(missingBundle, ctx),
+      /Missing or invalid hosted Web shell_bootstrap/,
+      `Expected rejection for bundle ${JSON.stringify(missingBundle)}`,
+    );
+  }
+});

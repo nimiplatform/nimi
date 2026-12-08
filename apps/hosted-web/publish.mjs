@@ -5,7 +5,15 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AwsClient } from 'aws4fetch';
 import { readNimiAppArchive } from '../../app-tools/lib/app-pack.mjs';
+import { REALM_PROFILES } from '../../app-tools/lib/realm-environments.generated.mjs';
 import { compareSemverDesc } from './semver.mjs';
+import {
+  isForbiddenBundleEntry,
+  isValidSha256,
+  isValidShellVersion,
+  isValidSlug,
+  normalizeReleaseShellBootstrap,
+} from './shell-bootstrap.mjs';
 import { migratePublicStorefrontTables, syncPublicStorefronts } from './storefront-publish-v2.mjs';
 
 export { compareSemverDesc };
@@ -78,6 +86,19 @@ export function cloudflareStore(env) {
       throw new Error('Cloudflare rejected the operation: ' + JSON.stringify(envelope.errors));
     return envelope.result;
   }
+  async function ensureR2Signer() {
+    if (!r2Signer) {
+      const identity = await request(base + '/tokens/verify', { method: 'GET' });
+      if (!identity?.id || identity.status !== 'active') throw new Error('Inactive R2 publisher token');
+      r2Signer = new AwsClient({
+        accessKeyId: identity.id,
+        secretAccessKey: createHash('sha256').update(token).digest('hex'),
+        region: 'auto',
+        service: 's3',
+      });
+    }
+    return r2Signer;
+  }
   return {
     async query(statement, ...values) {
       // The D1 HTTP API takes string parameters; represent null as SQL NULL in our own fixed statements.
@@ -98,24 +119,42 @@ export function cloudflareStore(env) {
       if (!result[0]?.success) throw new Error('D1 statement failed');
       return result[0];
     },
-    async put(key, bytes) {
-      if (!r2Signer) {
-        const identity = await request(base + '/tokens/verify', { method: 'GET' });
-        if (!identity?.id || identity.status !== 'active') throw new Error('Inactive R2 publisher token');
-        r2Signer = new AwsClient({
-          accessKeyId: identity.id,
-          secretAccessKey: createHash('sha256').update(token).digest('hex'),
-          region: 'auto',
-          service: 's3',
-        });
-      }
+    async put(key, bytes, putOptions = {}) {
+      const signer = await ensureR2Signer();
       const objectPath = [bucket, ...key.split('/')].map(encodeURIComponent).join('/');
-      const signed = await r2Signer.sign('https://' + account + '.r2.cloudflarestorage.com/' + objectPath, {
-        method: 'PUT', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes,
+      const headers = {
+        'Content-Type': 'application/octet-stream',
+        ...(putOptions?.ifNoneMatch ? { 'If-None-Match': putOptions.ifNoneMatch } : {}),
+      };
+      const signed = await signer.sign('https://' + account + '.r2.cloudflarestorage.com/' + objectPath, {
+        method: 'PUT',
+        headers,
+        body: bytes,
       });
       const response = await fetch(signed, { redirect: 'error' });
       await response.body?.cancel();
+      if (putOptions?.ifNoneMatch && response.status === 412) {
+        return { preconditionFailed: true };
+      }
       if (!response.ok) throw new Error('R2 S3 upload failed: HTTP ' + response.status);
+      return { preconditionFailed: false };
+    },
+    async get(key) {
+      const signer = await ensureR2Signer();
+      const objectPath = [bucket, ...key.split('/')].map(encodeURIComponent).join('/');
+      const signed = await signer.sign('https://' + account + '.r2.cloudflarestorage.com/' + objectPath, {
+        method: 'GET',
+      });
+      const response = await fetch(signed, { redirect: 'error' });
+      if (response.status === 404) {
+        await response.body?.cancel();
+        return null;
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new Error('R2 S3 download failed: HTTP ' + response.status);
+      }
+      return Buffer.from(await response.arrayBuffer());
     },
   };
 }
@@ -279,7 +318,7 @@ export async function reconcilePolicies(root, sha, store, confirmHead = liveHead
       update +
       // A same-revision migration may run while the asset publisher completes a pending upload.
       ', pending=CASE WHEN products.policy_commit=excluded.policy_commit THEN products.pending ELSE excluded.pending END' +
-      ', ready=CASE WHEN ? THEN 0 ELSE products.ready END, active_version=CASE WHEN ? THEN NULL ELSE products.active_version END, active_digest=CASE WHEN ? THEN NULL ELSE products.active_digest END, active_routing_mode=CASE WHEN ? THEN \'static-pages\' ELSE products.active_routing_mode END WHERE products.policy_commit=?';
+      ', ready=CASE WHEN ? THEN 0 ELSE products.ready END, active_version=CASE WHEN ? THEN NULL ELSE products.active_version END, active_digest=CASE WHEN ? THEN NULL ELSE products.active_digest END, active_routing_mode=CASE WHEN ? THEN \'static-pages\' ELSE products.active_routing_mode END, active_shell_bootstrap_json=CASE WHEN ? THEN NULL ELSE products.active_shell_bootstrap_json END WHERE products.policy_commit=?';
     const pending = Number(
       Boolean(
         web?.stable_version &&
@@ -295,6 +334,7 @@ export async function reconcilePolicies(root, sha, store, confirmHead = liveHead
       stmt,
       ...values,
       pending,
+      Number(Boolean(newSource)),
       Number(Boolean(newSource)),
       Number(Boolean(newSource)),
       Number(Boolean(newSource)),
@@ -358,11 +398,25 @@ export async function publishProduct(
   if (history && (history.digest !== release.sha256 || history.source_revision !== release.source_revision))
     throw new Error('Retained release differs from approved descriptor');
   let routingMode;
+  let shellBootstrapJson;
   if (history) {
     routingMode = history.routing_mode;
     if (routingMode !== 'spa' && routingMode !== 'static-pages') {
       throw new Error('Retained release has invalid routing_mode');
     }
+    if (typeof history.shell_bootstrap_json !== 'string' || !history.shell_bootstrap_json.trim()) {
+      throw new Error('Retained release missing shell_bootstrap_json');
+    }
+    let parsedBootstrap;
+    try {
+      parsedBootstrap = JSON.parse(history.shell_bootstrap_json);
+    } catch {
+      throw new Error('Retained release has invalid shell_bootstrap_json');
+    }
+    if (!parsedBootstrap || typeof parsedBootstrap !== 'object' || Array.isArray(parsedBootstrap)) {
+      throw new Error('Retained release has invalid shell_bootstrap_json');
+    }
+    shellBootstrapJson = history.shell_bootstrap_json;
   } else {
     if (!Number.isSafeInteger(release.size) || release.size <= 0 || release.size > HOSTED_WEB_MAX_ARCHIVE_BYTES) {
       throw new Error('Web release archive size exceeds budget');
@@ -375,6 +429,11 @@ export async function publishProduct(
       maxArchiveBytes: HOSTED_WEB_MAX_ARCHIVE_BYTES,
       maxTotalUncompressedBytes: HOSTED_WEB_MAX_UNCOMPRESSED_BYTES,
     });
+    for (const [name, entry] of entries) {
+      const forbiddenReason = isForbiddenBundleEntry(name);
+      if (forbiddenReason) throw new Error(forbiddenReason);
+      if (entry.mode !== 0o644) throw new Error('Web asset must be a regular file');
+    }
     const info = JSON.parse(entries.get('nimi-web-bundle.json')?.bytes.toString('utf8') ?? 'null');
     if (
       info?.app_id !== row.app_id ||
@@ -397,17 +456,22 @@ export async function publishProduct(
       throw new Error('Hosted Web bundle declares spa routing_mode but contains exported HTML pages');
     }
     routingMode = info.routing_mode ?? (hasExportedPages ? 'static-pages' : 'spa');
+    shellBootstrapJson = normalizeReleaseShellBootstrap(info, {
+      product: p,
+      web,
+      officialRealm: REALM_PROFILES.official,
+    });
     for (const [name, entry] of entries) {
-      if (entry.mode !== 0o644) throw new Error('Web asset must be a regular file');
       await store.put(row.app_id + '/' + release.sha256 + '/' + name, entry.bytes);
     }
   }
   if ((await io.head()) !== sha) throw new Error('Superseded Web publication');
   const change = await store.query(
-    'UPDATE products SET active_version=?,active_digest=?,active_routing_mode=? WHERE app_id=? AND policy_commit=? AND source_revision=? AND source_active=1 AND blocked=0 AND active_version IS ? AND pending=1 AND (SELECT revision FROM registry_state WHERE singleton=1)=?',
+    'UPDATE products SET active_version=?,active_digest=?,active_routing_mode=?,active_shell_bootstrap_json=? WHERE app_id=? AND policy_commit=? AND source_revision=? AND source_active=1 AND blocked=0 AND active_version IS ? AND pending=1 AND (SELECT revision FROM registry_state WHERE singleton=1)=?',
     v,
     release.sha256,
     routingMode,
+    shellBootstrapJson,
     row.app_id,
     row.policy_commit,
     web.source_revision,
@@ -469,27 +533,326 @@ export async function migrateStorefrontSchema(root, sha, store, confirmHead = li
   if (!existingCols.has('active_routing_mode')) {
     await store.query("ALTER TABLE products ADD COLUMN active_routing_mode TEXT NOT NULL DEFAULT 'static-pages'");
   }
+  if (!existingCols.has('active_shell_bootstrap_json')) {
+    await store.query('ALTER TABLE products ADD COLUMN active_shell_bootstrap_json TEXT');
+  }
   await store.query(
-    "CREATE TABLE IF NOT EXISTS releases (app_id TEXT NOT NULL, version TEXT NOT NULL, source_revision INTEGER NOT NULL, digest TEXT NOT NULL, routing_mode TEXT NOT NULL DEFAULT 'static-pages', PRIMARY KEY (app_id, version))",
+    "CREATE TABLE IF NOT EXISTS releases (app_id TEXT NOT NULL, version TEXT NOT NULL, source_revision INTEGER NOT NULL, digest TEXT NOT NULL, routing_mode TEXT NOT NULL DEFAULT 'static-pages', shell_bootstrap_json TEXT, PRIMARY KEY (app_id, version))",
   );
   const { results: relCols } = await store.query('PRAGMA table_info(releases)');
   const existingRelCols = new Set((relCols || []).map((col) => col.name));
   if (!existingRelCols.has('routing_mode')) {
     await store.query("ALTER TABLE releases ADD COLUMN routing_mode TEXT NOT NULL DEFAULT 'static-pages'");
   }
+  if (!existingRelCols.has('shell_bootstrap_json')) {
+    await store.query('ALTER TABLE releases ADD COLUMN shell_bootstrap_json TEXT');
+  }
   await store.query('DROP TRIGGER IF EXISTS activate_release');
   await store.query(
-    "CREATE TRIGGER activate_release AFTER UPDATE OF active_version, active_digest, active_routing_mode ON products WHEN NEW.active_version IS NOT NULL AND (OLD.active_version IS NOT NEW.active_version OR OLD.active_digest IS NOT NEW.active_digest OR OLD.active_routing_mode IS NOT NEW.active_routing_mode) BEGIN SELECT RAISE(ABORT,'Conflicting immutable Web release') WHERE EXISTS (SELECT 1 FROM releases WHERE app_id=NEW.app_id AND version=NEW.active_version AND (digest<>NEW.active_digest OR source_revision<>NEW.source_revision OR routing_mode<>NEW.active_routing_mode)); INSERT INTO releases(app_id,version,source_revision,digest,routing_mode) SELECT NEW.app_id,NEW.active_version,NEW.source_revision,NEW.active_digest,NEW.active_routing_mode WHERE NOT EXISTS (SELECT 1 FROM releases WHERE app_id=NEW.app_id AND version=NEW.active_version); END",
+    "CREATE TRIGGER activate_release AFTER UPDATE OF active_version, active_digest, active_routing_mode, active_shell_bootstrap_json ON products WHEN NEW.active_version IS NOT NULL AND (OLD.active_version IS NOT NEW.active_version OR OLD.active_digest IS NOT NEW.active_digest OR OLD.active_routing_mode IS NOT NEW.active_routing_mode OR OLD.active_shell_bootstrap_json IS NOT NEW.active_shell_bootstrap_json) BEGIN SELECT RAISE(ABORT,'Conflicting immutable Web release') WHERE EXISTS (SELECT 1 FROM releases WHERE app_id=NEW.app_id AND version=NEW.active_version AND (digest<>NEW.active_digest OR source_revision<>NEW.source_revision OR routing_mode<>NEW.active_routing_mode OR shell_bootstrap_json IS NOT NEW.active_shell_bootstrap_json)); INSERT INTO releases(app_id,version,source_revision,digest,routing_mode,shell_bootstrap_json) SELECT NEW.app_id,NEW.active_version,NEW.source_revision,NEW.active_digest,NEW.active_routing_mode,NEW.active_shell_bootstrap_json WHERE NOT EXISTS (SELECT 1 FROM releases WHERE app_id=NEW.app_id AND version=NEW.active_version); END",
+  );
+  await store.query(
+    "CREATE TABLE IF NOT EXISTS platform_shell_state (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), active_version TEXT NOT NULL, active_shell_digest TEXT NOT NULL, active_preload_digest TEXT NOT NULL, canary_version TEXT, canary_shell_digest TEXT, canary_preload_digest TEXT, canary_slugs_json TEXT NOT NULL DEFAULT '[]', updated_at TEXT NOT NULL)",
   );
   await migratePublicStorefrontTables(store);
   await reconcilePolicies(root, sha, store, confirmHead, { refreshAll: true });
 }
 
+function sha256Buffer(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+async function readShellBundleFiles(bundleDir) {
+  const dirPath = path.resolve(bundleDir);
+  const [shellBytes, preloadBytes] = await Promise.all([
+    readFile(path.join(dirPath, 'shell.js')),
+    readFile(path.join(dirPath, 'shell-preload.js')),
+  ]);
+  if (shellBytes.length === 0 || preloadBytes.length === 0) {
+    throw new Error('Platform shell bundle files must be non-empty');
+  }
+  const shellDigest = sha256Buffer(shellBytes);
+  const preloadDigest = sha256Buffer(preloadBytes);
+  let manifest = null;
+  try {
+    manifest = JSON.parse(await readFile(path.join(dirPath, 'manifest.json'), 'utf8'));
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+  if (manifest && typeof manifest === 'object') {
+    const manifestShellDigest =
+      manifest.files?.['shell.js']?.sha256 ??
+      manifest.files?.['shell.js'] ??
+      manifest.shell?.sha256 ??
+      manifest.shellDigest;
+    const manifestPreloadDigest =
+      manifest.files?.['shell-preload.js']?.sha256 ??
+      manifest.files?.['shell-preload.js'] ??
+      manifest.preload?.sha256 ??
+      manifest.preloadDigest;
+    if (typeof manifestShellDigest === 'string' && manifestShellDigest !== shellDigest) {
+      throw new Error('Platform shell.js digest mismatch against manifest.json');
+    }
+    if (typeof manifestPreloadDigest === 'string' && manifestPreloadDigest !== preloadDigest) {
+      throw new Error('Platform shell-preload.js digest mismatch against manifest.json');
+    }
+  }
+  return { shellBytes, preloadBytes, shellDigest, preloadDigest };
+}
+
+function normalizeCanarySlugs(slugs) {
+  if (!Array.isArray(slugs)) throw new Error('canarySlugs must be an array of valid slugs');
+  const unique = new Set();
+  for (const raw of slugs) {
+    const slug = typeof raw === 'string' ? raw.trim() : '';
+    if (!isValidSlug(slug)) throw new Error('Invalid canary slug: ' + String(raw));
+    unique.add(slug);
+  }
+  return [...unique].sort();
+}
+
+export async function publishPlatformShell(bundleDir, version, store, options = {}) {
+  if (!isValidShellVersion(version)) {
+    throw new Error('Invalid platform shell version: ' + String(version));
+  }
+  if (typeof store?.get !== 'function') {
+    throw new Error('Platform shell publish requires store.get to enforce version immutability');
+  }
+  const isCanary = Boolean(options.canary || (options.canarySlugs !== undefined && options.promote === false));
+  const canarySlugs = isCanary ? normalizeCanarySlugs(options.canarySlugs ?? []) : [];
+  const { shellBytes, preloadBytes, shellDigest, preloadDigest } = await readShellBundleFiles(bundleDir);
+  const shellKey = `platform-shell/${version}/shell.js`;
+  const preloadKey = `platform-shell/${version}/shell-preload.js`;
+  const ensureImmutableAsset = async (assetKey, bytes, expectedDigest) => {
+    const existing = await store.get(assetKey);
+    if (existing) {
+      if (sha256Buffer(existing) !== expectedDigest) {
+        throw new Error(
+          'Refusing to overwrite immutable platform shell version ' + version + ': existing R2 digest mismatch',
+        );
+      }
+      return;
+    }
+    const putResult = await store.put(assetKey, bytes, { ifNoneMatch: '*' });
+    if (putResult?.preconditionFailed) {
+      const raced = await store.get(assetKey);
+      if (!raced || sha256Buffer(raced) !== expectedDigest) {
+        throw new Error(
+          'Refusing to overwrite immutable platform shell version ' + version + ': concurrent R2 digest mismatch',
+        );
+      }
+    }
+  };
+  await ensureImmutableAsset(shellKey, shellBytes, shellDigest);
+  await ensureImmutableAsset(preloadKey, preloadBytes, preloadDigest);
+  const updatedAt = options.now ?? new Date().toISOString();
+
+  if (isCanary) {
+    const result = await store.query(
+      'UPDATE platform_shell_state SET canary_version=?,canary_shell_digest=?,canary_preload_digest=?,canary_slugs_json=?,updated_at=? WHERE singleton=1',
+      version,
+      shellDigest,
+      preloadDigest,
+      JSON.stringify(canarySlugs),
+      updatedAt,
+    );
+    if (!result.meta?.changes) {
+      throw new Error('Cannot stage canary platform shell before active platform_shell_state exists');
+    }
+    return { version, mode: 'canary', shellDigest, preloadDigest, canarySlugs, updatedAt };
+  }
+
+  const clearCanary = Number(options.clearCanary !== false);
+  await store.query(
+    "INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,canary_version,canary_shell_digest,canary_preload_digest,canary_slugs_json,updated_at) VALUES(1,?,?,?,NULL,NULL,NULL,'[]',?) ON CONFLICT(singleton) DO UPDATE SET active_version=excluded.active_version,active_shell_digest=excluded.active_shell_digest,active_preload_digest=excluded.active_preload_digest,canary_version=CASE WHEN ? THEN NULL ELSE platform_shell_state.canary_version END,canary_shell_digest=CASE WHEN ? THEN NULL ELSE platform_shell_state.canary_shell_digest END,canary_preload_digest=CASE WHEN ? THEN NULL ELSE platform_shell_state.canary_preload_digest END,canary_slugs_json=CASE WHEN ? THEN '[]' ELSE platform_shell_state.canary_slugs_json END,updated_at=excluded.updated_at",
+    version,
+    shellDigest,
+    preloadDigest,
+    updatedAt,
+    clearCanary,
+    clearCanary,
+    clearCanary,
+    clearCanary,
+  );
+  return { version, mode: 'active', shellDigest, preloadDigest, canarySlugs: [], updatedAt };
+}
+
+export async function promoteCanaryPlatformShell(store, { expectedVersion = null, now = new Date().toISOString() } = {}) {
+  if (expectedVersion !== null && !isValidShellVersion(expectedVersion)) {
+    throw new Error('Invalid expected canary platform shell version: ' + String(expectedVersion));
+  }
+  const result = expectedVersion
+    ? await store.query(
+        "UPDATE platform_shell_state SET active_version=canary_version,active_shell_digest=canary_shell_digest,active_preload_digest=canary_preload_digest,canary_version=NULL,canary_shell_digest=NULL,canary_preload_digest=NULL,canary_slugs_json='[]',updated_at=? WHERE singleton=1 AND canary_version=? AND canary_shell_digest IS NOT NULL AND canary_preload_digest IS NOT NULL",
+        now,
+        expectedVersion,
+      )
+    : await store.query(
+        "UPDATE platform_shell_state SET active_version=canary_version,active_shell_digest=canary_shell_digest,active_preload_digest=canary_preload_digest,canary_version=NULL,canary_shell_digest=NULL,canary_preload_digest=NULL,canary_slugs_json='[]',updated_at=? WHERE singleton=1 AND canary_version IS NOT NULL AND canary_shell_digest IS NOT NULL AND canary_preload_digest IS NOT NULL",
+        now,
+      );
+  if (!result.meta?.changes) {
+    throw new Error('No matching canary platform shell to promote');
+  }
+  return (await store.query('SELECT * FROM platform_shell_state WHERE singleton=1')).results[0];
+}
+
+export async function rollbackPlatformShell(
+  targetVersion,
+  store,
+  {
+    bundleDir = null,
+    shellDigest = null,
+    preloadDigest = null,
+    expectedActiveVersion = null,
+    clearCanary = true,
+    verifyR2 = true,
+    now = new Date().toISOString(),
+  } = {},
+) {
+  if (!isValidShellVersion(targetVersion)) {
+    throw new Error('Invalid rollback platform shell version: ' + String(targetVersion));
+  }
+  if (expectedActiveVersion !== null && !isValidShellVersion(expectedActiveVersion)) {
+    throw new Error('Invalid expected active platform shell version: ' + String(expectedActiveVersion));
+  }
+
+  let resolvedShellDigest = shellDigest;
+  let resolvedPreloadDigest = preloadDigest;
+
+  if (bundleDir) {
+    const files = await readShellBundleFiles(bundleDir);
+    if (resolvedShellDigest && resolvedShellDigest !== files.shellDigest) {
+      throw new Error('Rollback shellDigest does not match bundleDir shell.js');
+    }
+    if (resolvedPreloadDigest && resolvedPreloadDigest !== files.preloadDigest) {
+      throw new Error('Rollback preloadDigest does not match bundleDir shell-preload.js');
+    }
+    resolvedShellDigest = files.shellDigest;
+    resolvedPreloadDigest = files.preloadDigest;
+  }
+
+  if (verifyR2 && typeof store.get === 'function') {
+    const [shellBytes, preloadBytes] = await Promise.all([
+      store.get(`platform-shell/${targetVersion}/shell.js`),
+      store.get(`platform-shell/${targetVersion}/shell-preload.js`),
+    ]);
+    if (!shellBytes || !preloadBytes) {
+      throw new Error('Retained platform shell assets are missing in R2 for version ' + targetVersion);
+    }
+    const r2ShellDigest = sha256Buffer(shellBytes);
+    const r2PreloadDigest = sha256Buffer(preloadBytes);
+    if (resolvedShellDigest && resolvedShellDigest !== r2ShellDigest) {
+      throw new Error('Rollback shellDigest does not match retained R2 shell.js');
+    }
+    if (resolvedPreloadDigest && resolvedPreloadDigest !== r2PreloadDigest) {
+      throw new Error('Rollback preloadDigest does not match retained R2 shell-preload.js');
+    }
+    resolvedShellDigest = r2ShellDigest;
+    resolvedPreloadDigest = r2PreloadDigest;
+  }
+
+  if (!isValidSha256(resolvedShellDigest) || !isValidSha256(resolvedPreloadDigest)) {
+    throw new Error('Rollback requires valid shell and preload SHA-256 digests');
+  }
+
+  const clearFlag = Number(Boolean(clearCanary));
+  const result = expectedActiveVersion
+    ? await store.query(
+        "UPDATE platform_shell_state SET active_version=?,active_shell_digest=?,active_preload_digest=?,canary_version=CASE WHEN ? THEN NULL ELSE canary_version END,canary_shell_digest=CASE WHEN ? THEN NULL ELSE canary_shell_digest END,canary_preload_digest=CASE WHEN ? THEN NULL ELSE canary_preload_digest END,canary_slugs_json=CASE WHEN ? THEN '[]' ELSE canary_slugs_json END,updated_at=? WHERE singleton=1 AND active_version=?",
+        targetVersion,
+        resolvedShellDigest,
+        resolvedPreloadDigest,
+        clearFlag,
+        clearFlag,
+        clearFlag,
+        clearFlag,
+        now,
+        expectedActiveVersion,
+      )
+    : await store.query(
+        "UPDATE platform_shell_state SET active_version=?,active_shell_digest=?,active_preload_digest=?,canary_version=CASE WHEN ? THEN NULL ELSE canary_version END,canary_shell_digest=CASE WHEN ? THEN NULL ELSE canary_shell_digest END,canary_preload_digest=CASE WHEN ? THEN NULL ELSE canary_preload_digest END,canary_slugs_json=CASE WHEN ? THEN '[]' ELSE canary_slugs_json END,updated_at=? WHERE singleton=1",
+        targetVersion,
+        resolvedShellDigest,
+        resolvedPreloadDigest,
+        clearFlag,
+        clearFlag,
+        clearFlag,
+        clearFlag,
+        now,
+      );
+  if (!result.meta?.changes) {
+    throw new Error('Platform shell rollback failed: active state did not match');
+  }
+  return {
+    activeVersion: targetVersion,
+    shellDigest: resolvedShellDigest,
+    preloadDigest: resolvedPreloadDigest,
+    updatedAt: now,
+  };
+}
+
+export async function clearCanaryPlatformShell(store, { now = new Date().toISOString() } = {}) {
+  const result = await store.query(
+    "UPDATE platform_shell_state SET canary_version=NULL,canary_shell_digest=NULL,canary_preload_digest=NULL,canary_slugs_json='[]',updated_at=? WHERE singleton=1",
+    now,
+  );
+  if (!result.meta?.changes) {
+    throw new Error('No platform_shell_state row exists to clear canary');
+  }
+  return { updatedAt: now };
+}
+
 async function main() {
-  const [mode, target] = process.argv.slice(2);
-  if (!['migrate', 'policy', 'publish', 'storefront'].includes(mode))
-    throw new Error('Expected migrate|policy|publish|storefront and a trusted Registry checkout');
+  const [mode, ...rest] = process.argv.slice(2);
+  if (
+    ![
+      'migrate',
+      'policy',
+      'publish',
+      'storefront',
+      'shell-publish',
+      'shell-promote',
+      'shell-rollback',
+      'shell-clear-canary',
+    ].includes(mode)
+  ) {
+    throw new Error(
+      'Expected migrate|policy|publish|storefront|shell-publish|shell-promote|shell-rollback|shell-clear-canary',
+    );
+  }
   const store = cloudflareStore(process.env);
+  if (mode === 'shell-publish') {
+    const [version, bundleDir, flag, slugsArg] = rest;
+    if (!version || !bundleDir) {
+      throw new Error('Expected: shell-publish <version> <browser-dist-dir> [--canary slug1,slug2]');
+    }
+    const canary = flag === '--canary';
+    if (flag && !canary) throw new Error('Unknown shell-publish flag: ' + flag);
+    const canarySlugs = canary
+      ? (slugsArg ?? '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
+    await publishPlatformShell(bundleDir, version, store, { canary, canarySlugs });
+    return;
+  }
+  if (mode === 'shell-promote') {
+    await promoteCanaryPlatformShell(store, { expectedVersion: rest[0] ?? null });
+    return;
+  }
+  if (mode === 'shell-rollback') {
+    const [version, bundleDir] = rest;
+    if (!version) throw new Error('Expected: shell-rollback <version> [browser-dist-dir]');
+    await rollbackPlatformShell(version, store, { bundleDir: bundleDir ?? null });
+    return;
+  }
+  if (mode === 'shell-clear-canary') {
+    await clearCanaryPlatformShell(store);
+    return;
+  }
+  const [target] = rest;
   if (!target) throw new Error('Expected a trusted Registry checkout');
   const root = path.resolve(target),
     sha = git(root, 'rev-parse', 'HEAD');

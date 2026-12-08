@@ -31,3 +31,13 @@ The policy job runs separately from uploads. On a successful first deployment or
 A bad upload leaves the prior pointer in place. A failed post-switch probe reports a CI failure. A maintainer can select a compatible previously approved version in the source record, then let the same workflow switch conditionally using the already retained R2 bytes. Do not delete retained objects needed by old open tabs or rollback. No per-tenant DNS or script provisioning is involved.
 
 Run the focused gateway and release tests with `pnpm --filter @nimiplatform/hosted-web test`. These use local workerd, D1 and R2. Production DNS, source admission, personal account confirmation and a real primary Runtime are separate acceptance prerequisites.
+
+## Platform shell delivery
+
+The Worker injects `<script type="application/json" id="nimi-shell-bootstrap">`, optional blocking `/__nimi/shell/<version>/shell-preload.js` (for `pc-app-tunnel` releases), and `/__nimi/shell/<version>/shell.js` directly into the `<head>` of every served HTML document via `HTMLRewriter`, keyed by D1 `platform_shell_state` (`active_version` / `canary_version` / `canary_slugs_json`) while keeping published App ZIP32 archives immutable. App archives cannot contain `__nimi/**` or `_releases/**/*.html`.
+
+Manage platform shell rollouts and instant rollbacks without rebuilding Apps:
+- `node apps/hosted-web/publish.mjs shell-publish <version> <browser-dist-dir> [--canary slug1,slug2]`
+- `node apps/hosted-web/publish.mjs shell-promote [expected-canary-version]`
+- `node apps/hosted-web/publish.mjs shell-rollback <version> [browser-dist-dir]`
+- `node apps/hosted-web/publish.mjs shell-clear-canary`

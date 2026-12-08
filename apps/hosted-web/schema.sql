@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS products (
   active_version TEXT,
   active_digest TEXT,
   active_routing_mode TEXT NOT NULL DEFAULT 'static-pages',
+  active_shell_bootstrap_json TEXT,
   pending INTEGER NOT NULL DEFAULT 0,
   ready INTEGER NOT NULL DEFAULT 0
 );
@@ -37,16 +38,28 @@ CREATE TABLE IF NOT EXISTS releases (
   source_revision INTEGER NOT NULL,
   digest TEXT NOT NULL,
   routing_mode TEXT NOT NULL DEFAULT 'static-pages',
+  shell_bootstrap_json TEXT,
   PRIMARY KEY (app_id, version)
 );
-CREATE TRIGGER IF NOT EXISTS activate_release AFTER UPDATE OF active_version, active_digest, active_routing_mode ON products
-WHEN NEW.active_version IS NOT NULL AND (OLD.active_version IS NOT NEW.active_version OR OLD.active_digest IS NOT NEW.active_digest OR OLD.active_routing_mode IS NOT NEW.active_routing_mode) BEGIN
+CREATE TRIGGER IF NOT EXISTS activate_release AFTER UPDATE OF active_version, active_digest, active_routing_mode, active_shell_bootstrap_json ON products
+WHEN NEW.active_version IS NOT NULL AND (OLD.active_version IS NOT NEW.active_version OR OLD.active_digest IS NOT NEW.active_digest OR OLD.active_routing_mode IS NOT NEW.active_routing_mode OR OLD.active_shell_bootstrap_json IS NOT NEW.active_shell_bootstrap_json) BEGIN
   SELECT RAISE(ABORT,'Conflicting immutable Web release') WHERE EXISTS (
-    SELECT 1 FROM releases WHERE app_id=NEW.app_id AND version=NEW.active_version AND (digest<>NEW.active_digest OR source_revision<>NEW.source_revision OR routing_mode<>NEW.active_routing_mode));
-  INSERT INTO releases(app_id,version,source_revision,digest,routing_mode)
-    SELECT NEW.app_id,NEW.active_version,NEW.source_revision,NEW.active_digest,NEW.active_routing_mode
+    SELECT 1 FROM releases WHERE app_id=NEW.app_id AND version=NEW.active_version AND (digest<>NEW.active_digest OR source_revision<>NEW.source_revision OR routing_mode<>NEW.active_routing_mode OR shell_bootstrap_json IS NOT NEW.active_shell_bootstrap_json));
+  INSERT INTO releases(app_id,version,source_revision,digest,routing_mode,shell_bootstrap_json)
+    SELECT NEW.app_id,NEW.active_version,NEW.source_revision,NEW.active_digest,NEW.active_routing_mode,NEW.active_shell_bootstrap_json
     WHERE NOT EXISTS (SELECT 1 FROM releases WHERE app_id=NEW.app_id AND version=NEW.active_version);
 END;
+CREATE TABLE IF NOT EXISTS platform_shell_state (
+  singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+  active_version TEXT NOT NULL,
+  active_shell_digest TEXT NOT NULL,
+  active_preload_digest TEXT NOT NULL,
+  canary_version TEXT,
+  canary_shell_digest TEXT,
+  canary_preload_digest TEXT,
+  canary_slugs_json TEXT NOT NULL DEFAULT '[]',
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS storefront_active_catalog (
   singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
   revision TEXT NOT NULL,

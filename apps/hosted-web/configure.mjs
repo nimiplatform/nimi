@@ -32,7 +32,10 @@ writeFileSync(
         { pattern: 'https://*.nimi.xyz/*', zone_name: 'nimi.xyz' },
         { pattern: 'media.nimi.ai', custom_domain: true },
       ],
-      vars: { NIMI_REALM_URL: 'https://realm.nimi.ai', NIMI_ISOLATED_WEB_APPS: isolatedApps.join(',') },
+      vars: {
+        NIMI_REALM_URL: 'https://realm.nimi.ai',
+        NIMI_ISOLATED_WEB_APPS: isolatedApps.join(','),
+      },
       d1_databases: [{ binding: 'DB', database_name: 'nimi-hosted-web', database_id: db }],
       r2_buckets: [{ binding: 'ASSETS_BUCKET', bucket_name: bucket }],
     },

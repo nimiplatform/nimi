@@ -4,6 +4,14 @@ import {
   isWebCoordinationPath,
 } from '../../app-tools/lib/web-coordination.mjs';
 import { REALM_PROFILES } from '../../app-tools/lib/realm-environments.generated.mjs';
+import {
+  buildInjectedHeadHtml,
+  buildRuntimeShellBootstrap,
+  formatSyntheticHtmlEtag,
+  isValidShellVersion,
+  parseCanarySlugs,
+  serializeSafeJsonForScript,
+} from './shell-bootstrap.mjs';
 import { publicStorefrontResponse } from './storefront-api-v2.mjs';
 
 const json = (data, status = 200, method = 'GET') =>
@@ -16,6 +24,24 @@ const json = (data, status = 200, method = 'GET') =>
     },
   });
 const error = (status, reason, method = 'GET') => json({ error: reason }, status, method);
+const shellUnavailable = (method = 'GET', message = 'Platform shell version is unavailable; refusing to serve uninjected HTML.') =>
+  new Response(
+    method === 'HEAD'
+      ? null
+      : JSON.stringify({
+          error: 'platform_shell_unavailable',
+          message,
+        }),
+    {
+      status: 503,
+      statusText: 'Service Unavailable',
+      headers: {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    },
+  );
 const types = {
   html: 'text/html; charset=utf-8',
   js: 'text/javascript; charset=utf-8',
@@ -40,12 +66,217 @@ const types = {
 };
 const readProduct =
   'SELECT p.* FROM products p CROSS JOIN registry_state s WHERE s.singleton = 1 AND p.slug = ?';
+const readPlatformShellStateSql =
+  'SELECT active_version, active_shell_digest, active_preload_digest, canary_version, canary_shell_digest, canary_preload_digest, canary_slugs_json FROM platform_shell_state WHERE singleton = ?';
 
 const appIdPattern = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/u;
 const publicMediaFilenamePattern = /^[0-9a-f]{64}(?:\.(?:png|webp)|\.w(?:480|960)\.webp)$/u;
+const platformShellPathPattern = /^__nimi\/shell\/([A-Za-z0-9][A-Za-z0-9._-]{0,127})\/(shell\.js|shell-preload\.js)$/u;
 
 function webSourceAvailable(row) {
   return Boolean(!row.blocked && row.source_active);
+}
+
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function readPlatformShellState(env) {
+  if (!env.DB) return null;
+  const row = await env.DB.prepare(readPlatformShellStateSql).bind(1).first();
+  if (
+    !row ||
+    typeof row.active_version !== 'string' ||
+    typeof row.active_shell_digest !== 'string' ||
+    typeof row.active_preload_digest !== 'string'
+  ) {
+    return null;
+  }
+  return row;
+}
+
+async function resolveShellForSlug(slug, env) {
+  const state = await readPlatformShellState(env);
+  if (state) {
+    const canarySlugs = parseCanarySlugs(state.canary_slugs_json);
+    const isCanarySlug = canarySlugs.includes(slug);
+    if (isCanarySlug && isValidShellVersion(state.canary_version)) {
+      return {
+        version: state.canary_version,
+        shellDigest: typeof state.canary_shell_digest === 'string' ? state.canary_shell_digest : null,
+        preloadDigest: typeof state.canary_preload_digest === 'string' ? state.canary_preload_digest : null,
+      };
+    }
+    if (isValidShellVersion(state.active_version)) {
+      return {
+        version: state.active_version,
+        shellDigest: state.active_shell_digest,
+        preloadDigest: state.active_preload_digest,
+      };
+    }
+    return { version: null, shellDigest: null, preloadDigest: null };
+  }
+  return { version: null, shellDigest: null, preloadDigest: null };
+}
+
+function injectHtmlStringFallback(html, injectedHtml) {
+  const tokenPattern = /<!--[\s\S]*?-->|<head(?:\s[^>]*)?>|<body(?:\s[^>]*)?>/giu;
+  let bodyStart = -1;
+  let match;
+  while ((match = tokenPattern.exec(html)) !== null) {
+    const token = match[0];
+    if (token.startsWith('<!--')) continue;
+    if (/^<head\b/iu.test(token)) {
+      const insertAt = match.index + token.length;
+      return html.slice(0, insertAt) + injectedHtml + html.slice(insertAt);
+    }
+    if (bodyStart === -1 && /^<body\b/iu.test(token)) {
+      bodyStart = match.index;
+    }
+  }
+  if (bodyStart !== -1) {
+    return html.slice(0, bodyStart) + `<head>${injectedHtml}</head>` + html.slice(bodyStart);
+  }
+  return html + injectedHtml;
+}
+
+function injectShellIntoHtmlResponse(response, bootstrapJson, shellVersion, remoteAccess) {
+  const injectedHtml = buildInjectedHeadHtml(bootstrapJson, shellVersion, remoteAccess);
+  if (typeof globalThis.HTMLRewriter === 'function') {
+    let injected = false;
+    const transformed = new globalThis.HTMLRewriter()
+      .on('head', {
+        element(el) {
+          if (injected) return;
+          injected = true;
+          el.prepend(injectedHtml, { html: true });
+        },
+      })
+      .on('body', {
+        element(el) {
+          if (injected) return;
+          injected = true;
+          el.before(`<head>${injectedHtml}</head>`, { html: true });
+        },
+      })
+      .onDocument({
+        end(end) {
+          if (injected) return;
+          injected = true;
+          end.append(injectedHtml, { html: true });
+        },
+      })
+      .transform(response);
+    const headers = new Headers(transformed.headers);
+    headers.delete('Content-Length');
+    return new Response(transformed.body, { status: transformed.status, headers });
+  }
+  const headers = new Headers(response.headers);
+  headers.delete('Content-Length');
+  const stream = new ReadableStream({
+    async start(controller) {
+      try {
+        const html = await response.text();
+        controller.enqueue(new TextEncoder().encode(injectHtmlStringFallback(html, injectedHtml)));
+        controller.close();
+      } catch (err) {
+        controller.error(err);
+      }
+    },
+  });
+  return new Response(stream, { status: response.status, headers });
+}
+
+async function servePlatformShellAsset(file, row, url, request, env, context) {
+  const match = platformShellPathPattern.exec(file);
+  if (!match || !isValidShellVersion(match[1])) {
+    return error(404, 'not_found', request.method);
+  }
+  const [, requestedVersion, assetName] = match;
+  const state = await readPlatformShellState(env);
+  let admitted = false;
+  let expectedDigest = null;
+  if (state) {
+    const canarySlugs = parseCanarySlugs(state.canary_slugs_json);
+    const isCanarySlug = canarySlugs.includes(row.slug);
+    if (requestedVersion === state.active_version && isValidShellVersion(state.active_version)) {
+      admitted = true;
+      expectedDigest = assetName === 'shell.js' ? state.active_shell_digest : state.active_preload_digest;
+    } else if (
+      isCanarySlug &&
+      state.canary_version &&
+      requestedVersion === state.canary_version &&
+      isValidShellVersion(state.canary_version)
+    ) {
+      admitted = true;
+      expectedDigest = assetName === 'shell.js' ? state.canary_shell_digest : state.canary_preload_digest;
+    }
+  }
+  if (!admitted) {
+    return error(404, 'not_found', request.method);
+  }
+
+  const ifNoneMatch = request.headers.get('If-None-Match');
+  const cache = globalThis.caches?.default ?? null;
+  const cacheKey = cache
+    ? new Request(
+        url.origin +
+          '/_cache-shell/' +
+          encodeURIComponent(requestedVersion) +
+          '/' +
+          (expectedDigest ? encodeURIComponent(expectedDigest) + '/' : '') +
+          assetName,
+      )
+    : null;
+  if (cache && cacheKey) {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const headers = new Headers(hit.headers);
+      if (ifNoneMatch && etagMatches(ifNoneMatch, headers.get('ETag'))) {
+        await hit.body?.cancel();
+        return new Response(null, { status: 304, headers });
+      }
+      if (request.method === 'HEAD') {
+        await hit.body?.cancel();
+        return new Response(null, { status: 200, headers });
+      }
+      return new Response(hit.body, { status: 200, headers });
+    }
+  }
+
+  const r2Key = `platform-shell/${requestedVersion}/${assetName}`;
+  const object =
+    request.method === 'HEAD'
+      ? await env.ASSETS_BUCKET.head(r2Key)
+      : await env.ASSETS_BUCKET.get(r2Key);
+  if (!object) return error(404, 'not_found', request.method);
+  const etag = expectedDigest ? `"${expectedDigest}"` : object.httpEtag ?? undefined;
+  const headers = new Headers({
+    'Content-Type': 'application/javascript; charset=utf-8',
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Nimi-Shell-Version': requestedVersion,
+    'Strict-Transport-Security': 'max-age=31536000',
+    'Referrer-Policy': 'no-referrer',
+    ...(etag ? { ETag: etag } : {}),
+  });
+  if (ifNoneMatch && etagMatches(ifNoneMatch, etag)) {
+    await object.body?.cancel();
+    return new Response(null, { status: 304, headers });
+  }
+  const response = new Response(request.method === 'HEAD' ? null : object.body, {
+    status: 200,
+    headers,
+  });
+  if (cache && cacheKey && request.method === 'GET' && context?.waitUntil) {
+    const clone = response.clone();
+    context.waitUntil(
+      cache.put(cacheKey, new Response(clone.body, { status: 200, headers: new Headers(headers) })),
+    );
+  }
+  return response;
 }
 
 function etagMatches(ifNoneMatch, httpEtag) {
@@ -201,12 +432,20 @@ export async function serveHostedWeb(request, env, context) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return error(405, 'method_not_allowed');
   if (!row.active_version) return error(404, 'not_published', request.method);
   let file = resourcePath(url.pathname);
-  if (file === null || /^(?:api|\.well-known)(?:\/|$)/u.test(file) || file === 'nimi-web-bundle.json')
+  if (file === null) return error(404, 'not_found', request.method);
+  if (/^__nimi(?:\/|$)/iu.test(file)) {
+    return servePlatformShellAsset(file, row, url, request, env, context);
+  }
+  if (/^(?:api|\.well-known|__nimi)(?:\/|$)/iu.test(file) || file === 'nimi-web-bundle.json')
     return error(404, 'not_found', request.method);
   const versioned = file.startsWith('_releases/');
+  if (versioned && /\.html$/iu.test(file)) {
+    return error(404, 'not_found', request.method);
+  }
   const version = versioned ? file.split('/')[1] : row.active_version;
+  if (!version) return error(404, 'not_found', request.method);
   const release = await env.DB.prepare(
-    'SELECT digest, routing_mode FROM releases WHERE app_id=? AND version=? AND source_revision=?',
+    'SELECT digest, routing_mode, shell_bootstrap_json FROM releases WHERE app_id=? AND version=? AND source_revision=?',
   )
     .bind(row.app_id, version, row.source_revision)
     .first();
@@ -230,11 +469,35 @@ export async function serveHostedWeb(request, env, context) {
   } else if (!file) {
     file = 'index.html';
   }
+  const isHtml = /\.html$/iu.test(file);
   const isolated = Boolean(
     env.NIMI_ISOLATED_WEB_APPS?.split(',').map((id) => id.trim()).includes(row.app_id),
   );
   const ifNoneMatch = request.headers.get('If-None-Match');
-  const clientCacheControl = versioned ? 'public, max-age=31536000, immutable' : 'no-cache';
+  const clientCacheControl = versioned && !isHtml ? 'public, max-age=31536000, immutable' : 'no-cache';
+
+  let shellVersion = null;
+  let bootstrap = null;
+  let bootstrapJson = null;
+  let htmlVariantHash = null;
+  if (isHtml) {
+    const shellSelection = await resolveShellForSlug(row.slug, env);
+    shellVersion = shellSelection.version;
+    if (!shellVersion) {
+      return shellUnavailable(request.method);
+    }
+    try {
+      bootstrap = buildRuntimeShellBootstrap(row, release, shellVersion, REALM_PROFILES.official);
+    } catch {
+      return shellUnavailable(
+        request.method,
+        'Release shell bootstrap metadata is missing or invalid; refusing to serve degraded HTML.',
+      );
+    }
+    bootstrapJson = serializeSafeJsonForScript(bootstrap);
+    htmlVariantHash = (await sha256Hex(bootstrapJson + '\n' + shellVersion)).slice(0, 16);
+  }
+
   const cache = globalThis.caches?.default ?? null;
   const makeCacheKey = (name) =>
     new Request(
@@ -242,6 +505,7 @@ export async function serveHostedWeb(request, env, context) {
         (isolated ? '/_cache-isolated/' : '/_cache/') +
         release.digest +
         '/' +
+        (isHtml ? 'html-' + htmlVariantHash + '/' : '') +
         name.split('/').map(encodeURIComponent).join('/'),
     );
   const matchCached = async (name) => {
@@ -283,23 +547,34 @@ export async function serveHostedWeb(request, env, context) {
     object = await read(file);
   }
   if (!object) return error(404, 'not_found', request.method);
+  const responseEtag = isHtml
+    ? formatSyntheticHtmlEtag(release.digest, htmlVariantHash, object.httpEtag)
+    : object.httpEtag ?? null;
+  const ext = file.split('.').at(-1)?.toLowerCase();
+  const frameAncestors = isHtml && file !== 'index.html' ? "'self'" : "'none'";
   const clientHeaders = new Headers({
-    'Content-Type': types[file.split('.').at(-1)] ?? 'application/octet-stream',
+    'Content-Type': types[ext] ?? 'application/octet-stream',
     'Cache-Control': clientCacheControl,
-    ...(object.httpEtag ? { ETag: object.httpEtag } : {}),
+    ...(responseEtag ? { ETag: responseEtag } : {}),
     ...(isolated
-      ? { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' }
+      ? {
+          'Cross-Origin-Opener-Policy': 'same-origin',
+          'Cross-Origin-Embedder-Policy': 'require-corp',
+          'Cross-Origin-Resource-Policy': 'same-origin',
+        }
       : {}),
     'X-Nimi-Web-Version': version,
     'X-Nimi-Web-Digest': release.digest,
+    ...(isHtml && shellVersion ? { 'X-Nimi-Shell-Version': shellVersion } : {}),
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
     'Content-Security-Policy':
-      "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+      "script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors " +
+      frameAncestors,
     'Strict-Transport-Security': 'max-age=31536000',
   });
-  if (ifNoneMatch && etagMatches(ifNoneMatch, object.httpEtag)) {
-    if (cache && request.method === 'GET' && object.body) {
+  if (ifNoneMatch && etagMatches(ifNoneMatch, responseEtag)) {
+    if (!isHtml && cache && request.method === 'GET' && object.body) {
       const cacheHeaders = new Headers(clientHeaders);
       cacheHeaders.set('Cache-Control', 'public, max-age=86400');
       const putPromise = cache.put(
@@ -313,14 +588,22 @@ export async function serveHostedWeb(request, env, context) {
     }
     return new Response(null, { status: 304, headers: clientHeaders });
   }
-  const response = new Response(request.method === 'HEAD' ? null : object.body, {
+  if (isHtml && !shellVersion) {
+    await object.body?.cancel();
+    return shellUnavailable(request.method);
+  }
+  let response = new Response(request.method === 'HEAD' ? null : object.body, {
     status: 200,
     headers: clientHeaders,
   });
+  if (isHtml && request.method === 'GET') {
+    response = injectShellIntoHtmlResponse(response, bootstrapJson, shellVersion, bootstrap.remoteAccess);
+  }
   if (cache && request.method === 'GET' && context?.waitUntil) {
     const clone = response.clone();
-    const cacheHeaders = new Headers(clientHeaders);
+    const cacheHeaders = new Headers(response.headers);
     cacheHeaders.set('Cache-Control', 'public, max-age=86400');
+    if (isHtml) cacheHeaders.delete('Content-Length');
     context.waitUntil(
       cache.put(makeCacheKey(file), new Response(clone.body, { status: 200, headers: cacheHeaders })),
     );

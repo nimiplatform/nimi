@@ -141,6 +141,12 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     bucket = await mf.getR2Bucket('ASSETS_BUCKET');
   for (const stmt of (await readFile(path.join(here, 'schema.sql'), 'utf8')).split(/\n(?=CREATE )/u))
     await db.prepare(stmt).run();
+  await db
+    .prepare(
+      "INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,canary_version,canary_shell_digest,canary_preload_digest,canary_slugs_json,updated_at) VALUES(1,'1.0.0',?,?,NULL,NULL,NULL,'[]','2026-01-01T00:00:00Z')",
+    )
+    .bind('a'.repeat(64), 'b'.repeat(64))
+    .run();
   const store = {
     query: (sql, ...params) =>
       db
@@ -160,7 +166,21 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   async function product(slug, version, paused = false, blocked = false, { spaOnly = false } = {}) {
     const id = 'test.' + slug,
       stem = 'products/' + id;
-    const info = { app_id: id, client_id: id + '.web', version };
+    const info = {
+      app_id: id,
+      client_id: id + '.web',
+      version,
+      shell_bootstrap: {
+        appId: id,
+        slug,
+        clientId: id + '.web',
+        displayName: slug,
+        accessMode: 'auth-required',
+        surfaceTone: 'auto',
+        aiSlots: [],
+        remoteAccess: { mode: 'direct' },
+      },
+    };
     const files = [
       { name: 'index.html', bytes: 'entry-' + slug + '-' + version },
       ...(!spaOnly
@@ -258,12 +278,15 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     (await (await get('https://catalog.internal/.well-known/nimi-apps/alpha')).json()).web.version,
     '1.0.0',
   );
-  assert.equal(
-    await (await get('https://alpha.nimi.xyz/deep/link', { headers: { Accept: 'text/html' } })).text(),
-    'entry-alpha-1.0.0',
+  assert.ok(
+    (await (await get('https://alpha.nimi.xyz/deep/link', { headers: { Accept: 'text/html' } })).text()).includes(
+      'entry-alpha-1.0.0',
+    ),
   );
   const reader = await get('https://alpha.nimi.xyz/reader?book=1', { headers: { Accept: 'text/html' } });
-  assert.equal(await reader.text(), 'reader-alpha-1.0.0');
+  const readerHtml = await reader.text();
+  assert.ok(readerHtml.includes('reader-alpha-1.0.0'));
+  assert.ok(readerHtml.includes('id="nimi-shell-bootstrap"'));
   assert.equal(reader.headers.get('Cache-Control'), 'no-cache');
   assert.equal(reader.headers.get('Cross-Origin-Opener-Policy'), 'same-origin');
   assert.equal(reader.headers.get('Cross-Origin-Embedder-Policy'), 'require-corp');
@@ -285,7 +308,7 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
     assert.equal(redirect.headers.get('Cache-Control'), 'no-store');
     const location = redirect.headers.get('Location');
     assert.equal(location, 'https://alpha.nimi.xyz' + canonical + '?book=1');
-    assert.equal(await (await get(location, { headers })).text(), content);
+    assert.ok((await (await get(location, { headers })).text()).includes(content));
   }
   const legacy = await get('https://beta.nimi.xyz/reader', { headers: { Accept: 'text/html' } });
   assert.equal(legacy.headers.get('Cross-Origin-Opener-Policy'), null);
@@ -376,7 +399,7 @@ test('one gateway stages immutable assets, switches and rolls back versions, and
   });
   assert.equal((await row('alpha')).active_routing_mode, 'static-pages');
   assert.equal((await get('https://alpha.nimi.xyz/')).headers.get('X-Nimi-Web-Version'), '1.0.0');
-  assert.equal(await (await get('https://alpha.nimi.xyz/reader', { headers: { Accept: 'text/html' } })).text(), 'reader-alpha-1.0.0');
+  assert.ok((await (await get('https://alpha.nimi.xyz/reader', { headers: { Accept: 'text/html' } })).text()).includes('reader-alpha-1.0.0'));
 
   await product('alpha', '1.0.2');
   await apply();
@@ -464,7 +487,22 @@ test('SPA routing_mode performs 1 R2 lookup with zero speculative probes, valida
   const stageBundle = async (slug, version, files, routingMode) => {
     const id = 'test.' + slug;
     const stem = 'products/' + id;
-    const info = { app_id: id, client_id: id + '.web', version, ...(routingMode !== undefined ? { routing_mode: routingMode } : {}) };
+    const info = {
+      app_id: id,
+      client_id: id + '.web',
+      version,
+      ...(routingMode !== undefined ? { routing_mode: routingMode } : {}),
+      shell_bootstrap: {
+        appId: id,
+        slug,
+        clientId: id + '.web',
+        displayName: slug,
+        accessMode: 'auth-required',
+        surfaceTone: 'auto',
+        aiSlots: [],
+        remoteAccess: { mode: 'direct' },
+      },
+    };
     const zip = writeNimiAppArchive([...files, { name: 'nimi-web-bundle.json', bytes: JSON.stringify(info) }]);
     const digest = createHash('sha256').update(zip).digest('hex');
     await write(stem + '/product.json', {
@@ -557,7 +595,36 @@ test('SPA routing_mode performs 1 R2 lookup with zero speculative probes, valida
           bind() {
             return {
               async first() {
-                if (sql.includes('FROM releases')) return { digest: 'cafebabe', routing_mode: 'spa' };
+                if (sql.includes('FROM releases')) {
+                  return {
+                    digest: 'cafebabe',
+                    routing_mode: 'spa',
+                    shell_bootstrap_json: JSON.stringify({
+                      appId: 'test.spa',
+                      slug: 'spa',
+                      displayName: 'spa',
+                      clientId: 'test.spa.web',
+                      sourceRevision: 1,
+                      officialWebBaseUrl: 'https://nimi.ai',
+                      realmEnvironmentId: 'production',
+                      accessMode: 'auth-required',
+                      surfaceTone: 'auto',
+                      aiSlots: [],
+                      remoteAccess: { mode: 'direct' },
+                    }),
+                  };
+                }
+                if (sql.includes('FROM platform_shell_state')) {
+                  return {
+                    active_version: '1.0.0',
+                    active_shell_digest: 'a'.repeat(64),
+                    active_preload_digest: 'b'.repeat(64),
+                    canary_version: null,
+                    canary_shell_digest: null,
+                    canary_preload_digest: null,
+                    canary_slugs_json: '[]',
+                  };
+                }
                 return currentRow;
               },
             };
@@ -593,9 +660,12 @@ test('SPA routing_mode performs 1 R2 lookup with zero speculative probes, valida
   );
   assert.equal(cold.status, 200);
   const [coldText] = await Promise.all([cold.text(), ...pending.splice(0)]);
-  assert.equal(coldText, '<!doctype html><main>SPA</main>');
+  assert.ok(coldText.includes('<!doctype html><main>SPA</main>'));
+  assert.ok(coldText.includes('id="nimi-shell-bootstrap"'));
+  assert.ok(coldText.includes('/__nimi/shell/1.0.0/shell.js'));
   assert.equal(cold.headers.get('Cache-Control'), 'no-cache');
-  assert.equal(cold.headers.get('ETag'), '"spa-etag-1"');
+  const spaEtag = cold.headers.get('ETag');
+  assert.match(spaEtag, /^W\/"cafebabe-[0-9a-f]{16}-spa-etag-1"$/u);
   assert.deepEqual(r2Calls, ['get:test.spa/cafebabe/index.html']);
   assert.equal(cachePutCalls, 1);
   // Stored internal cache copy uses public, max-age=86400 for Cloudflare Cache API compatibility.
@@ -610,13 +680,13 @@ test('SPA routing_mode performs 1 R2 lookup with zero speculative probes, valida
   );
   assert.equal(warm.status, 200);
   assert.equal(warm.headers.get('Cache-Control'), 'no-cache');
-  assert.equal(await warm.text(), '<!doctype html><main>SPA</main>');
+  assert.equal(await warm.text(), coldText);
   assert.deepEqual(r2Calls, []);
 
   // 3. Matching If-None-Match on warm cache returns 304 Not Modified with 0 R2 lookups.
   const warm304 = await serveHostedWeb(
     new Request('https://spa.nimi.xyz/other/page', {
-      headers: { Accept: 'text/html', 'If-None-Match': '"spa-etag-1"' },
+      headers: { Accept: 'text/html', 'If-None-Match': spaEtag },
     }),
     mockEnv,
     ctx,
@@ -626,11 +696,11 @@ test('SPA routing_mode performs 1 R2 lookup with zero speculative probes, valida
   assert.equal(warm304.body, null);
   assert.deepEqual(r2Calls, []);
 
-  // 4. Cold R2 read with matching If-None-Match also returns 304 Not Modified and warms cache.
+  // 4. Cold R2 read with matching If-None-Match returns 304 Not Modified and NEVER poisons cache with raw unrewritten HTML.
   cacheStore.clear();
   const cold304 = await serveHostedWeb(
     new Request('https://spa.nimi.xyz/fresh/link', {
-      headers: { Accept: 'text/html', 'If-None-Match': '"spa-etag-1"' },
+      headers: { Accept: 'text/html', 'If-None-Match': spaEtag },
     }),
     mockEnv,
     ctx,
@@ -639,7 +709,7 @@ test('SPA routing_mode performs 1 R2 lookup with zero speculative probes, valida
   assert.equal(cold304.status, 304);
   assert.equal(cold304.body, null);
   assert.deepEqual(r2Calls, ['get:test.spa/cafebabe/index.html']);
-  assert.equal(cacheStore.size, 1);
+  assert.equal(cacheStore.size, 0);
 
   // 5. Suspending product rejects BEFORE cache lookup even when If-None-Match matches!
   cacheMatchCalls = 0;
@@ -647,7 +717,7 @@ test('SPA routing_mode performs 1 R2 lookup with zero speculative probes, valida
   currentRow = { ...currentRow, blocked: 1 };
   const suspended = await serveHostedWeb(
     new Request('https://spa.nimi.xyz/other/page', {
-      headers: { Accept: 'text/html', 'If-None-Match': '"spa-etag-1"' },
+      headers: { Accept: 'text/html', 'If-None-Match': spaEtag },
     }),
     mockEnv,
     ctx,
@@ -686,6 +756,12 @@ test('media.nimi.ai enforces D1 visibility/suspension gate before caches.default
   for (const stmt of (await readFile(path.join(here, 'schema.sql'), 'utf8')).split(/\n(?=CREATE )/u)) {
     await db.prepare(stmt).run();
   }
+  await db
+    .prepare(
+      "INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,canary_version,canary_shell_digest,canary_preload_digest,canary_slugs_json,updated_at) VALUES(1,'1.0.0',?,?,NULL,NULL,NULL,'[]','2026-01-01T00:00:00Z')",
+    )
+    .bind('a'.repeat(64), 'b'.repeat(64))
+    .run();
   await db
     .prepare(
       "INSERT INTO products(slug,app_id,display_name,publisher,repository,license,summary_en,summary_zh,pc_targets,capabilities,visible,blocked,origin,source_active,policy_commit) VALUES('shijing','nimi.shijing','时镜','nimiplatform','https://github.com/nimiplatform/shijing','MIT','','','[]','[]',1,0,'nimi-official',0,'commit1')",
@@ -808,10 +884,14 @@ test('reconcilePolicies requires migrateStorefrontSchema on pre-migration D1 tab
   assert.equal(row.origin, 'nimi-official');
   assert.equal(row.active_routing_mode, 'static-pages');
   assert.deepEqual(JSON.parse(row.pc_target_versions_json), { 'windows-x86_64': '1.0.0' });
-  // Trigger persists active_routing_mode into releases.routing_mode.
-  await db.prepare("UPDATE products SET source_revision=1, active_version='1.0.0', active_digest='abc', active_routing_mode='spa' WHERE app_id=?").bind('nimi.one').run();
-  const rel = await db.prepare('SELECT digest, routing_mode FROM releases WHERE app_id=? AND version=?').bind('nimi.one', '1.0.0').first();
-  assert.deepEqual(rel, { digest: 'abc', routing_mode: 'spa' });
+  // Trigger persists active_routing_mode and active_shell_bootstrap_json into releases.
+  await db.prepare("UPDATE products SET source_revision=1, active_version='1.0.0', active_digest='abc', active_routing_mode='spa', active_shell_bootstrap_json='{\"appId\":\"nimi.one\"}' WHERE app_id=?").bind('nimi.one').run();
+  const rel = await db.prepare('SELECT digest, routing_mode, shell_bootstrap_json FROM releases WHERE app_id=? AND version=?').bind('nimi.one', '1.0.0').first();
+  assert.deepEqual(rel, { digest: 'abc', routing_mode: 'spa', shell_bootstrap_json: '{"appId":"nimi.one"}' });
+  const shellStateTable = await db
+    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='platform_shell_state'")
+    .first();
+  assert.equal(shellStateTable?.name, 'platform_shell_state');
 });
 
 test('compareSemverDesc orders release and numeric prerelease identifiers per SemVer 2.0', () => {
@@ -860,6 +940,12 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
   for (const stmt of (await readFile(path.join(here, 'schema.sql'), 'utf8')).split(/\n(?=CREATE )/u)) {
     await db.prepare(stmt).run();
   }
+  await db
+    .prepare(
+      "INSERT INTO platform_shell_state(singleton,active_version,active_shell_digest,active_preload_digest,canary_version,canary_shell_digest,canary_preload_digest,canary_slugs_json,updated_at) VALUES(1,'1.0.0',?,?,NULL,NULL,NULL,'[]','2026-01-01T00:00:00Z')",
+    )
+    .bind('a'.repeat(64), 'b'.repeat(64))
+    .run();
   const store = {
     query: (sql, ...params) => db.prepare(sql).bind(...params).all(),
     put: (key, bytes) => bucket.put(key, bytes),
@@ -876,7 +962,21 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
   async function writeProduct(slug, version, { paused = false, blocked = false, visibility = 'public' } = {}) {
     const id = 'test.' + slug;
     const stem = 'products/' + id;
-    const info = { app_id: id, client_id: id + '.web', version };
+    const info = {
+      app_id: id,
+      client_id: id + '.web',
+      version,
+      shell_bootstrap: {
+        appId: id,
+        slug,
+        clientId: id + '.web',
+        displayName: slug,
+        accessMode: 'auth-required',
+        surfaceTone: 'auto',
+        aiSlots: [],
+        remoteAccess: { mode: 'direct' },
+      },
+    };
     const zip = writeNimiAppArchive([
       { name: 'index.html', bytes: 'entry-' + slug + '-' + version },
       { name: 'nimi-web-bundle.json', bytes: JSON.stringify(info) },
@@ -985,7 +1085,7 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
 
     const pageRes = await get('https://alpha.nimi.xyz/deep/link', { headers: { Accept: 'text/html' } });
     assert.equal(pageRes.status, 200);
-    assert.equal(await pageRes.text(), 'entry-alpha-1.0.0');
+    assert.ok((await pageRes.text()).includes('entry-alpha-1.0.0'));
 
     const scriptRes = await get('https://alpha.nimi.xyz' + lazy);
     assert.equal(scriptRes.status, 200);
@@ -1003,9 +1103,11 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
   const alphaPageWarm = await get('https://alpha.nimi.xyz/');
   const alphaPageEtag = alphaPageWarm.headers.get('ETag');
   assert.equal(alphaPageWarm.headers.get('Cache-Control'), 'no-cache');
-  assert.equal(await alphaPageWarm.text(), 'entry-alpha-1.0.0');
+  const alphaWarmHtml = await alphaPageWarm.text();
+  assert.ok(alphaWarmHtml.includes('entry-alpha-1.0.0'));
   assert.equal(await (await get('https://alpha.nimi.xyz' + lazy)).text(), 'alpha-1.0.0');
-  assert.equal(await (await get('https://beta.nimi.xyz/')).text(), 'entry-beta-1.0.0');
+  const betaWarmHtml = await (await get('https://beta.nimi.xyz/')).text();
+  assert.ok(betaWarmHtml.includes('entry-beta-1.0.0'));
   assert.equal(await (await get('https://beta.nimi.xyz' + lazy)).text(), 'beta-1.0.0');
   await bucket.delete(`test.alpha/${digests.get('alpha/1.0.0')}/index.html`);
   await bucket.delete(`test.alpha/${digests.get('alpha/1.0.0')}${lazy}`);
@@ -1014,10 +1116,10 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
   // Serving from caches.default while still active proves both HTML and versioned scripts actually exist in workerd cache.
   const alphaPageHit = await get('https://alpha.nimi.xyz/');
   assert.equal(alphaPageHit.headers.get('Cache-Control'), 'no-cache');
-  assert.equal(await alphaPageHit.text(), 'entry-alpha-1.0.0');
+  assert.equal(await alphaPageHit.text(), alphaWarmHtml);
   assert.equal((await get('https://alpha.nimi.xyz/', { headers: { 'If-None-Match': alphaPageEtag } })).status, 304);
   assert.equal(await (await get('https://alpha.nimi.xyz' + lazy)).text(), 'alpha-1.0.0');
-  assert.equal(await (await get('https://beta.nimi.xyz/')).text(), 'entry-beta-1.0.0');
+  assert.equal(await (await get('https://beta.nimi.xyz/')).text(), betaWarmHtml);
   assert.equal(await (await get('https://beta.nimi.xyz' + lazy)).text(), 'beta-1.0.0');
 
   // Explicitly suspend alpha (kill_switch) and disable beta's Web source (paused).
@@ -1083,7 +1185,7 @@ test('explicit publish/suspend delivery continues past 24h checked_at, rejects s
   assert.equal(listAfterHide.products.some((p) => p.slug === 'gamma'), false);
   assert.equal((await portal.fetch('https://nimi.ai/.well-known/nimi-apps/gamma')).status, 404);
 
-  assert.equal(await (await get('https://gamma.nimi.xyz/')).text(), 'entry-gamma-1.0.0');
+  assert.ok((await (await get('https://gamma.nimi.xyz/')).text()).includes('entry-gamma-1.0.0'));
   assert.equal(await (await get('https://gamma.nimi.xyz' + lazy)).text(), 'gamma-1.0.0');
   assert.equal((await get('https://gamma.nimi.xyz/api/runtime-access/token', { method: 'POST' })).status, 200);
 });
