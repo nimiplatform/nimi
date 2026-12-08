@@ -75,9 +75,9 @@ func TestInspectLocalRejectsDevelopmentAndContradictoryDeclarations(t *testing.T
 				manifest.ExecutionProfile = nil
 				entries[1].bytes = mustJSON(t, manifest)
 			} else if condition == "version" {
-				entries[2].bytes = []byte("app_id: publisher.example-app\nversion: 9.9.9\napp_access: [runtime.consume]\n")
+				entries[2].bytes = []byte("schema_version: 2\napp_id: publisher.example-app\nversion: 9.9.9\napp_access: [runtime.consume]\n")
 			} else {
-				entries[2].bytes = []byte("app_id: publisher.example-app\nversion: 1.2.3\napp_access: [runtime.consume, runtime.consume]\n")
+				entries[2].bytes = []byte("schema_version: 2\napp_id: publisher.example-app\nversion: 1.2.3\napp_access: [runtime.consume, runtime.consume]\n")
 			}
 			archive, _ := writeArchiveFixture(t, entries)
 			if _, err := InspectLocal(context.Background(), archive, "windows", "x86_64"); err == nil {

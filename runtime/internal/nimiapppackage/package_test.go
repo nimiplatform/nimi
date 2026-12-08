@@ -309,7 +309,10 @@ func TestInspectRejectsUnsafeOrNoncanonicalArchiveBeforeStaging(t *testing.T) {
 			entries[1].bytes = deleteNestedJSONField(t, mustJSON(t, validManifest()), "execution_profile", "ui_access")
 		}},
 		{name: "declaration App Access drift", mutate: func(_ *testing.T, entries []archiveFixtureEntry) {
-			entries[2].bytes = []byte("app_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncapability_contract_refs: []\nrequired_standardized_feature_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access: []\n")
+			entries[2].bytes = []byte("schema_version: 2\napp_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncarriers: [native]\nsurface_tone: dark\naccess_mode: auth-required\ncapability_contract_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access: []\n")
+		}},
+		{name: "missing schema_version", mutate: func(_ *testing.T, entries []archiveFixtureEntry) {
+			entries[2].bytes = []byte("app_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncapability_contract_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\n")
 		}},
 	}
 	for _, test := range tests {
@@ -424,7 +427,7 @@ func validArchiveEntries(t *testing.T) []archiveFixtureEntry {
 	return []archiveFixtureEntry{
 		canonicalFixtureEntry("LICENSE", []byte("MIT\n"), 0o644),
 		canonicalFixtureEntry("manifest.json", mustJSON(t, validManifest()), 0o644),
-		canonicalFixtureEntry("nimi.app.yaml", []byte("app_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncapability_contract_refs: []\nrequired_standardized_feature_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\n"), 0o644),
+		canonicalFixtureEntry("nimi.app.yaml", []byte("schema_version: 2\napp_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncarriers: [native]\nsurface_tone: dark\naccess_mode: auth-required\ncapability_contract_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\n"), 0o644),
 		canonicalFixtureEntry("payload/example-app.exe", []byte("MZ-runtime"), 0o755),
 		canonicalFixtureEntry("payload/resources/index.html", []byte("<html>ok</html>"), 0o644),
 		canonicalFixtureEntry("payload/resources/app.js", []byte("console.log('ok')\n"), 0o644),
@@ -549,5 +552,5 @@ func testAppInfo(t *testing.T) AppInfo {
 	if err := png.Encode(&bytes, icon); err != nil {
 		t.Fatal(err)
 	}
-	return AppInfo{Format: "nimi.app-info/v1", AppID: "publisher.example-app", Version: "1.2.3", TargetID: "windows-x86_64", DisplayName: "Example App", Summary: "Example package test application.", Icon: AppInfoIcon{MediaType: "image/png", DataBase64: base64.StdEncoding.EncodeToString(bytes.Bytes())}, ReadmeMarkdown: "Use the example app.", ReleaseNotesMarkdown: "Initial release.", License: AppInfoLicense{Identifier: "MIT", Text: "MIT\n"}, AppAccess: []string{"runtime.consume"}, CapabilityContractRefs: []string{}, RequiredStandardizedFeatureRefs: []string{}, StoragePolicy: AppInfoStoragePolicy{Kind: "nimi-mediated-default"}}
+	return AppInfo{Format: "nimi.app-info/v1", AppID: "publisher.example-app", Version: "1.2.3", TargetID: "windows-x86_64", DisplayName: "Example App", Summary: "Example package test application.", Icon: AppInfoIcon{MediaType: "image/png", DataBase64: base64.StdEncoding.EncodeToString(bytes.Bytes())}, ReadmeMarkdown: "Use the example app.", ReleaseNotesMarkdown: "Initial release.", License: AppInfoLicense{Identifier: "MIT", Text: "MIT\n"}, Carriers: []string{"native"}, SurfaceTone: "dark", AccessMode: "auth-required", AppAccess: []string{"runtime.consume"}, AISlots: []DeclaredAISlot{}, CapabilityContractRefs: []string{}, StoragePolicy: AppInfoStoragePolicy{Kind: "nimi-mediated-default"}}
 }

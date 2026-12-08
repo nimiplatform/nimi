@@ -28,7 +28,7 @@ func TestApprovedAppCatalogProjectionCarriesDeclarationOrStaysUndeclared(t *test
 		AppID: "publisher.example", DisplayName: "Example App", Version: "1.2.3", Visibility: "public",
 		Publisher: publicappregistry.Publisher{GitHubNamespace: "publisher"},
 		Source:    publicappregistry.Source{Repository: "https://github.com/publisher/example", License: publicappregistry.SourceLicense{SPDXExpression: "MIT"}},
-		AppAccess: []string{}, CapabilityContractRefs: []string{}, RequiredStandardizedFeatureRefs: []string{},
+		AppAccess: []string{}, CapabilityContractRefs: []string{},
 		StoragePolicy: publicappregistry.StoragePolicy{Kind: "nimi-mediated-default"},
 		Target:        publicappregistry.Target{TargetID: "windows-x86_64", OS: "windows", Arch: "x86_64", NativeTrust: publicappregistry.NativeTrust{WindowsCodeSigning: "unsigned", MacOSNotarization: "not-applicable"}},
 	}

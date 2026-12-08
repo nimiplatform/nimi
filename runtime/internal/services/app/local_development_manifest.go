@@ -1,24 +1,16 @@
 package app
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/nimiplatform/nimi/runtime/internal/appaccess"
-	"gopkg.in/yaml.v3"
+	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
 )
 
-type localAppManifest struct {
-	AppID            string    `json:"app_id" yaml:"app_id"`
-	AppIDCamel       string    `json:"appId" yaml:"appId"`
-	DisplayName      string    `json:"display_name" yaml:"display_name"`
-	DisplayNameCamel string    `json:"displayName" yaml:"displayName"`
-	AppAccess        *[]string `json:"app_access" yaml:"app_access"`
-}
+type localAppManifest = nimiapppackage.ParsedDeclaration
 
 func loadLocalAppManifest(rootPath string) (string, string, localAppManifest, error) {
 	root := strings.TrimSpace(rootPath)
@@ -38,55 +30,39 @@ func loadLocalAppManifest(rootPath string) (string, string, localAppManifest, er
 		return "", "", localAppManifest{}, fmt.Errorf("canonicalize local app rootPath: %w", err)
 	}
 	absRoot = filepath.Clean(canonicalRoot)
-	for _, name := range []string{"nimi.app.yaml", "nimi.app.json"} {
-		path := filepath.Join(absRoot, name)
-		raw, readErr := os.ReadFile(path)
-		if readErr != nil {
-			if errors.Is(readErr, os.ErrNotExist) {
-				continue
-			}
-			return "", "", localAppManifest{}, fmt.Errorf("%s is not readable: %w", name, readErr)
+	path := filepath.Join(absRoot, "nimi.app.yaml")
+	raw, readErr := os.ReadFile(path)
+	if readErr != nil {
+		if errors.Is(readErr, os.ErrNotExist) {
+			return "", "", localAppManifest{}, errors.New("local app rootPath must contain nimi.app.yaml")
 		}
-		var rawShape map[string]any
-		var manifest localAppManifest
-		if strings.HasSuffix(name, ".json") {
-			err = json.Unmarshal(raw, &rawShape)
-			if err == nil {
-				err = json.Unmarshal(raw, &manifest)
-			}
-		} else {
-			err = yaml.Unmarshal(raw, &rawShape)
-			if err == nil {
-				err = yaml.Unmarshal(raw, &manifest)
-			}
-		}
-		if err != nil {
-			return "", "", localAppManifest{}, fmt.Errorf("%s is invalid: %w", name, err)
-		}
-		if _, legacy := rawShape["permissions"]; legacy {
-			return "", "", localAppManifest{}, errors.New("legacy permissions are not admitted")
-		}
-		if local, ok := rawShape["local_development"].(map[string]any); ok {
-			if _, legacy := local["runtime_scoped_binding_requests"]; legacy {
-				return "", "", localAppManifest{}, errors.New("legacy runtime scoped bindings are not admitted")
-			}
-		}
-		if manifest.AppAccess == nil {
-			return "", "", localAppManifest{}, errors.New("local app manifest requires app_access")
-		}
-		if _, _, err := appaccess.ResolveDeclaration(*manifest.AppAccess); err != nil {
-			return "", "", localAppManifest{}, err
-		}
-		return absRoot, path, manifest, nil
+		return "", "", localAppManifest{}, fmt.Errorf("nimi.app.yaml is not readable: %w", readErr)
 	}
-	return "", "", localAppManifest{}, errors.New("local app rootPath must contain nimi.app.yaml or nimi.app.json")
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if normalized := strings.TrimSpace(value); normalized != "" {
-			return normalized
+	manifest, docRoot, err := nimiapppackage.ParseDeclarationDocument(raw)
+	if err != nil {
+		return "", "", localAppManifest{}, fmt.Errorf("nimi.app.yaml is invalid: %w", err)
+	}
+	if docRoot != nil {
+		for index := 0; index+1 < len(docRoot.Content); index += 2 {
+			switch docRoot.Content[index].Value {
+			case "version":
+				return "", "", localAppManifest{}, errors.New("nimi.app.yaml is invalid: version is retired in v2 source manifests; package.json is the sole version source")
+			case "display_name":
+				return "", "", localAppManifest{}, errors.New("nimi.app.yaml is invalid: top-level display_name is retired in v2 source manifests; use locales.en.display_name")
+			case "capability_contract_refs":
+				return "", "", localAppManifest{}, errors.New("nimi.app.yaml is invalid: capability_contract_refs is superseded by ai_slots in v2 source manifests")
+			case "ai_config_ui":
+				return "", "", localAppManifest{}, errors.New("nimi.app.yaml is invalid: ai_config_ui is retired in v2 source manifests; declare allowed_routes on ai_slots entries instead")
+			case "summary":
+				return "", "", localAppManifest{}, errors.New("nimi.app.yaml is invalid: top-level summary is retired in v2 source manifests; use locales.en.summary")
+			}
 		}
 	}
-	return ""
+	if len(manifest.Carriers) == 0 {
+		return "", "", localAppManifest{}, errors.New("nimi.app.yaml is invalid: carriers is required in v2 source manifests")
+	}
+	if strings.TrimSpace(manifest.Locales["en"].DisplayName) == "" {
+		return "", "", localAppManifest{}, errors.New("nimi.app.yaml is invalid: locales.en.display_name is required in v2 source manifests")
+	}
+	return absRoot, path, manifest, nil
 }

@@ -120,7 +120,7 @@ func validateCandidateFacts(candidate approvedCandidate) error {
 		(candidate.Package.RuntimeKind != "native" && candidate.Package.RuntimeKind != "managed-web") ||
 		candidate.Package.RegistrationMode != "app-managed" ||
 		candidate.Targets == nil || len(candidate.Targets) == 0 || candidate.Source.License.Files == nil ||
-		candidate.AppAccess == nil || candidate.CapabilityContractRefs == nil || candidate.RequiredStandardizedFeatureRefs == nil {
+		candidate.AppAccess == nil || candidate.CapabilityContractRefs == nil {
 		return fmt.Errorf("validate approved App candidate: %w", ErrInvalidRegistrySnapshot)
 	}
 	if candidate.Package.RuntimeKind == "managed-web" {

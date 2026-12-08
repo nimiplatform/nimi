@@ -685,7 +685,7 @@ func validDescriptorDocument() approvedDescriptorDocument {
 			Release:   Release{Tag: tag, TagProtectionRef: "https://api.github.com/repos/publisher/example-app/rulesets/100", CommitSHA: testRevisionB, ReleaseID: 21, ReleaseURL: repository + "/releases/tag/" + tag, ReleaseNotesURL: repository + "/releases/tag/" + tag, Immutable: true, Prerelease: false},
 			Aggregate: aggregateAsset{AssetID: 100, AssetName: appID + "-" + version + ".candidate.json", AssetURL: repository + "/releases/download/" + tag + "/" + appID + "-" + version + ".candidate.json", Size: 1000, SHA256: strings.Repeat("c", 64)},
 			Package:   Package{Kind: "nimiapp", RuntimeKind: "native", RegistrationMode: "app-managed", SandboxRef: "windows-current-user-v1"},
-			AppAccess: []string{"runtime.consume"}, CapabilityContractRefs: []string{}, RequiredStandardizedFeatureRefs: []string{},
+			AppAccess: []string{"runtime.consume"}, CapabilityContractRefs: []string{},
 			StoragePolicy: StoragePolicy{Kind: "nimi-mediated-default", OSStorageDisclosure: nil},
 			UpdateChannel: "stable", RollbackMarker: "none",
 			Support: Support{DiagnosticsBundleFields: []string{}, RedactionRules: []string{}, IssueCategories: []string{}, EscalationURL: repository + "/issues", KillSwitchVisibility: "visible", RecoveryInstructions: "Reinstall the approved release."},

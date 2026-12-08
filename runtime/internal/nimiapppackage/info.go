@@ -36,20 +36,22 @@ type AppInfo struct {
 	Icon                            AppInfoIcon          `json:"icon"`
 	ReadmeMarkdown                  string               `json:"readme_markdown"`
 	ReleaseNotesMarkdown            string               `json:"release_notes_markdown"`
-	License                         AppInfoLicense       `json:"license"`
-	AppAccess                       []string             `json:"app_access"`
-	CapabilityContractRefs          []string             `json:"capability_contract_refs"`
-	RequiredStandardizedFeatureRefs []string             `json:"required_standardized_feature_refs"`
-	StoragePolicy                   AppInfoStoragePolicy `json:"storage_policy"`
-	Author                          string               `json:"author"`
-	HomepageURL                     string               `json:"homepage_url"`
-	SupportURL                      string               `json:"support_url"`
+	License                AppInfoLicense        `json:"license"`
+	Carriers               []string              `json:"carriers"`
+	SurfaceTone            string                `json:"surface_tone"`
+	AccessMode             string                `json:"access_mode"`
+	AppAccess              []string              `json:"app_access"`
+	AISlots                []DeclaredAISlot      `json:"ai_slots"`
+	CapabilityContractRefs []string              `json:"capability_contract_refs"`
+	RemoteAccess           *DeclaredRemoteAccess `json:"remote_access,omitempty"`
+	StoragePolicy          AppInfoStoragePolicy  `json:"storage_policy"`
+	Author                 string               `json:"author"`
+	HomepageURL            string               `json:"homepage_url"`
+	SupportURL             string               `json:"support_url"`
 	// Optional publisher safety declaration; nil means undeclared. The same v1
 	// parser reads documents with and without it.
-	SafetyProfile *appsafety.Profile `json:"safety_profile,omitempty"`
-	// Optional structured Storefront metadata and static image-digest manifest.
-	Storefront   *AppInfoStorefront   `json:"storefront,omitempty"`
-	Localization *AppInfoLocalization `json:"localization,omitempty"`
+	SafetyProfile *appsafety.Profile   `json:"safety_profile,omitempty"`
+	Localization  *AppInfoLocalization `json:"localization,omitempty"`
 }
 
 type AppInfoLocalization struct {
@@ -61,52 +63,6 @@ type AppInfoLocaleText struct {
 	DisplayName          string `json:"display_name"`
 	Summary              string `json:"summary"`
 	IntroductionMarkdown string `json:"introduction_markdown,omitempty"`
-}
-
-type AppInfoStorefrontHighlight struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
-}
-
-type AppInfoStorefrontLocale struct {
-	DisplayName          string                       `json:"display_name,omitempty"`
-	Summary              string                       `json:"summary,omitempty"`
-	Tags                 []string                     `json:"tags,omitempty"`
-	Highlights           []AppInfoStorefrontHighlight `json:"highlights,omitempty"`
-	IntroductionMarkdown string                       `json:"introduction_markdown,omitempty"`
-}
-
-type AppInfoStorefrontImageRef struct {
-	MediaType string `json:"media_type"`
-	Width     uint32 `json:"width"`
-	Height    uint32 `json:"height"`
-	Size      uint64 `json:"size"`
-	SHA256    string `json:"sha256"`
-}
-
-type AppInfoStorefrontCover struct {
-	Default AppInfoStorefrontImageRef            `json:"default"`
-	Locales map[string]AppInfoStorefrontImageRef `json:"locales,omitempty"`
-}
-
-type AppInfoStorefrontGalleryItem struct {
-	ID      string                               `json:"id"`
-	Kind    string                               `json:"kind"`
-	Default AppInfoStorefrontImageRef            `json:"default"`
-	Locales map[string]AppInfoStorefrontImageRef `json:"locales,omitempty"`
-	Caption map[string]string                    `json:"caption,omitempty"`
-}
-
-type AppInfoStorefrontMedia struct {
-	Cover   *AppInfoStorefrontCover        `json:"cover,omitempty"`
-	Gallery []AppInfoStorefrontGalleryItem `json:"gallery,omitempty"`
-}
-
-type AppInfoStorefront struct {
-	Category      string                             `json:"category"`
-	DefaultLocale string                             `json:"default_locale"`
-	Locales       map[string]AppInfoStorefrontLocale `json:"locales,omitempty"`
-	Media         *AppInfoStorefrontMedia            `json:"media,omitempty"`
 }
 
 type AppInfoIcon struct {
@@ -127,13 +83,12 @@ type AppInfoStoragePolicy struct {
 	OSStorageDisclosure []AppInfoStorageDisclosure `json:"os_storage_disclosure" yaml:"os_storage_disclosure"`
 }
 type AppInfoExpectation struct {
-	SHA256                          string
-	DisplayName                     string
-	LicenseIdentifier               string
-	CapabilityContractRefs          []string
-	RequiredStandardizedFeatureRefs []string
-	StoragePolicy                   AppInfoStoragePolicy
-	SafetyProfile                   *appsafety.Profile
+	SHA256                 string
+	DisplayName            string
+	LicenseIdentifier      string
+	CapabilityContractRefs []string
+	StoragePolicy          AppInfoStoragePolicy
+	SafetyProfile          *appsafety.Profile
 }
 
 func ParseAppInfo(raw []byte) (AppInfo, error) {
@@ -163,11 +118,42 @@ func ParseAppInfo(raw []byte) (AppInfo, error) {
 	if !infoDocument(info.ReadmeMarkdown, 96*1024) || (info.ReleaseNotesMarkdown != "" && !infoDocument(info.ReleaseNotesMarkdown, 32*1024)) || !infoDocument(info.License.Text, 128*1024) || !infoText(info.License.Identifier, 200) {
 		return invalid("documentation or license")
 	}
-	if !infoRefs(info.AppAccess) || !infoRefs(info.CapabilityContractRefs) || !infoRefs(info.RequiredStandardizedFeatureRefs) {
+	if !infoRefs(info.AppAccess) || !infoRefs(info.CapabilityContractRefs) {
 		return invalid("requirements declaration")
 	}
 	if _, _, err := appaccess.ResolveDeclaration(info.AppAccess); err != nil {
 		return invalid("App Access declaration")
+	}
+	if len(info.Carriers) == 0 || validateDeclaredCarriers(info.Carriers) != nil {
+		return invalid("carriers")
+	}
+	if _, ok := admittedSurfaceTones[info.SurfaceTone]; !ok {
+		return invalid("surface_tone")
+	}
+	if _, ok := admittedAccessModes[info.AccessMode]; !ok {
+		return invalid("access_mode")
+	}
+	if info.AISlots == nil {
+		return invalid("ai_slots")
+	}
+	if err := validateDeclaredAISlots(info.AISlots); err != nil {
+		return invalid("ai_slots")
+	}
+	for _, slot := range info.AISlots {
+		if !infoText(slot.CapabilityContract, 200) {
+			return invalid("ai_slots capability_contract")
+		}
+	}
+	if !equalStrings(deriveCapabilityContractRefs(info.AISlots), info.CapabilityContractRefs) {
+		return invalid("capability_contract_refs derived from ai_slots")
+	}
+	if info.RemoteAccess != nil {
+		if info.RemoteAccess.Mode == "" {
+			return invalid("remote_access mode")
+		}
+		if err := validateDeclaredRemoteAccess(info.RemoteAccess, info.AppAccess); err != nil {
+			return invalid("remote_access")
+		}
 	}
 	switch info.StoragePolicy.Kind {
 	case "nimi-mediated-default":
@@ -192,11 +178,8 @@ func ParseAppInfo(raw []byte) (AppInfo, error) {
 	if err := appsafety.Validate(info.SafetyProfile); err != nil {
 		return invalid(err.Error())
 	}
-	if err := validateAppInfoStorefront(info.Storefront); err != nil {
-		return invalid(err.Error())
-	}
 	if loc := info.Localization; loc != nil {
-		if !validStorefrontLocale(loc.DefaultLocale) || len(loc.Locales) == 0 || len(loc.Locales) > 16 {
+		if !validAppInfoLocale(loc.DefaultLocale) || len(loc.Locales) == 0 || len(loc.Locales) > 16 {
 			return invalid("localization language declaration")
 		}
 		if _, ok := loc.Locales[loc.DefaultLocale]; !ok {
@@ -207,7 +190,7 @@ func ParseAppInfo(raw []byte) (AppInfo, error) {
 			if key == loc.DefaultLocale || entry.IntroductionMarkdown != "" {
 				introOK = infoDocument(entry.IntroductionMarkdown, 96*1024)
 			}
-			if !validStorefrontLocale(key) || !infoText(entry.DisplayName, 120) ||
+			if !validAppInfoLocale(key) || !infoText(entry.DisplayName, 120) ||
 				!infoText(entry.Summary, 280) || !introOK {
 				return invalid("localization text for " + key)
 			}
@@ -216,151 +199,10 @@ func ParseAppInfo(raw []byte) (AppInfo, error) {
 	return info, nil
 }
 
-var (
-	storefrontLocalePattern    = regexp.MustCompile(`^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$`)
-	storefrontGalleryIDPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$`)
-	storefrontSHA256Pattern    = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	storefrontCategories       = map[string]struct{}{
-		"companions-worlds":       {},
-		"lifestyle":               {},
-		"writing-notes":           {},
-		"design-diagrams":         {},
-		"audio-music":             {},
-		"video-media":             {},
-		"research-learning":       {},
-		"productivity-automation": {},
-		"developer-tools":         {},
-	}
-)
+var appInfoLocalePattern = regexp.MustCompile(`^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$`)
 
-func validStorefrontLocale(value string) bool {
-	return len(value) <= 16 && storefrontLocalePattern.MatchString(value)
-}
-
-func validateStorefrontImageRef(ref AppInfoStorefrontImageRef, minW, maxW, minH, maxH uint32) error {
-	if ref.MediaType != "image/webp" && ref.MediaType != "image/png" {
-		return fmt.Errorf("storefront image media type")
-	}
-	if ref.Width < minW || ref.Width > maxW || ref.Height < minH || ref.Height > maxH {
-		return fmt.Errorf("storefront image dimensions")
-	}
-	if ref.Size == 0 || ref.Size > 512*1024 || !storefrontSHA256Pattern.MatchString(ref.SHA256) {
-		return fmt.Errorf("storefront image size or sha256")
-	}
-	return nil
-}
-
-func validateAppInfoStorefront(sf *AppInfoStorefront) error {
-	if sf == nil {
-		return nil
-	}
-	if _, ok := storefrontCategories[sf.Category]; !ok {
-		return fmt.Errorf("storefront category")
-	}
-	if !validStorefrontLocale(sf.DefaultLocale) {
-		return fmt.Errorf("storefront default_locale")
-	}
-	if len(sf.Locales) > 16 {
-		return fmt.Errorf("storefront locales count")
-	}
-	for locale, entry := range sf.Locales {
-		if !validStorefrontLocale(locale) {
-			return fmt.Errorf("storefront locale key")
-		}
-		if locale == sf.DefaultLocale {
-			if entry.DisplayName != "" || entry.Summary != "" || entry.IntroductionMarkdown != "" {
-				return fmt.Errorf("storefront default locale duplicates top-level fields")
-			}
-		} else {
-			if entry.DisplayName != "" && !infoText(entry.DisplayName, 120) {
-				return fmt.Errorf("storefront localized display_name")
-			}
-			if entry.Summary != "" && !infoText(entry.Summary, 280) {
-				return fmt.Errorf("storefront localized summary")
-			}
-			if entry.IntroductionMarkdown != "" && !infoDocument(entry.IntroductionMarkdown, 96*1024) {
-				return fmt.Errorf("storefront localized introduction_markdown")
-			}
-		}
-		if len(entry.Tags) > 5 {
-			return fmt.Errorf("storefront tags count")
-		}
-		seenTags := make(map[string]struct{}, len(entry.Tags))
-		for _, tag := range entry.Tags {
-			if !infoText(tag, 32) {
-				return fmt.Errorf("storefront tag")
-			}
-			if _, dup := seenTags[tag]; dup {
-				return fmt.Errorf("storefront duplicate tag")
-			}
-			seenTags[tag] = struct{}{}
-		}
-		if len(entry.Highlights) > 4 {
-			return fmt.Errorf("storefront highlights count")
-		}
-		for _, h := range entry.Highlights {
-			if !infoText(h.Title, 60) || !infoText(h.Description, 200) {
-				return fmt.Errorf("storefront highlight")
-			}
-		}
-	}
-	if sf.Media != nil {
-		if sf.Media.Cover == nil && len(sf.Media.Gallery) == 0 {
-			return fmt.Errorf("storefront media empty")
-		}
-		if sf.Media.Cover != nil {
-			if err := validateStorefrontImageRef(sf.Media.Cover.Default, 800, 2560, 450, 1600); err != nil {
-				return err
-			}
-			if len(sf.Media.Cover.Locales) > 15 {
-				return fmt.Errorf("storefront cover locales count")
-			}
-			for locale, ref := range sf.Media.Cover.Locales {
-				if !validStorefrontLocale(locale) || locale == sf.DefaultLocale {
-					return fmt.Errorf("storefront cover locale")
-				}
-				if err := validateStorefrontImageRef(ref, 800, 2560, 450, 1600); err != nil {
-					return err
-				}
-			}
-		}
-		if len(sf.Media.Gallery) > 6 {
-			return fmt.Errorf("storefront gallery count")
-		}
-		seenIDs := make(map[string]struct{}, len(sf.Media.Gallery))
-		for _, item := range sf.Media.Gallery {
-			if !storefrontGalleryIDPattern.MatchString(item.ID) || item.Kind != "image" {
-				return fmt.Errorf("storefront gallery item")
-			}
-			if _, dup := seenIDs[item.ID]; dup {
-				return fmt.Errorf("storefront duplicate gallery id")
-			}
-			seenIDs[item.ID] = struct{}{}
-			if err := validateStorefrontImageRef(item.Default, 640, 2560, 360, 1600); err != nil {
-				return err
-			}
-			if len(item.Locales) > 15 {
-				return fmt.Errorf("storefront gallery locales count")
-			}
-			for locale, ref := range item.Locales {
-				if !validStorefrontLocale(locale) || locale == sf.DefaultLocale {
-					return fmt.Errorf("storefront gallery locale")
-				}
-				if err := validateStorefrontImageRef(ref, 640, 2560, 360, 1600); err != nil {
-					return err
-				}
-			}
-			if len(item.Caption) > 16 {
-				return fmt.Errorf("storefront gallery caption count")
-			}
-			for locale, text := range item.Caption {
-				if !validStorefrontLocale(locale) || !infoText(text, 200) {
-					return fmt.Errorf("storefront gallery caption")
-				}
-			}
-		}
-	}
-	return nil
+func validAppInfoLocale(value string) bool {
+	return len(value) <= 16 && appInfoLocalePattern.MatchString(value)
 }
 
 func infoText(value string, max int) bool {
@@ -439,7 +281,7 @@ func ValidateAppInfoSelection(info AppInfo, raw []byte, expected Expected) error
 	}
 	if approved := expected.AppInfo; approved != nil {
 		digest := sha256.Sum256(raw)
-		if hex.EncodeToString(digest[:]) != approved.SHA256 || info.DisplayName != approved.DisplayName || info.License.Identifier != approved.LicenseIdentifier || !equalStrings(info.CapabilityContractRefs, approved.CapabilityContractRefs) || !equalStrings(info.RequiredStandardizedFeatureRefs, approved.RequiredStandardizedFeatureRefs) || !reflect.DeepEqual(info.StoragePolicy, approved.StoragePolicy) || !appsafety.Equal(info.SafetyProfile, approved.SafetyProfile) {
+		if hex.EncodeToString(digest[:]) != approved.SHA256 || info.DisplayName != approved.DisplayName || info.License.Identifier != approved.LicenseIdentifier || !equalStrings(info.CapabilityContractRefs, approved.CapabilityContractRefs) || !reflect.DeepEqual(info.StoragePolicy, approved.StoragePolicy) || !appsafety.Equal(info.SafetyProfile, approved.SafetyProfile) {
 			return fmt.Errorf("App info differs from reviewed target: %w", ErrPackageIntegrity)
 		}
 	}
@@ -448,14 +290,128 @@ func ValidateAppInfoSelection(info AppInfo, raw []byte, expected Expected) error
 
 func validateAppInfoDeclaration(info AppInfo, declarationRaw, licenseRaw []byte) error {
 	var declaration struct {
-		DisplayName                     string               `yaml:"display_name"`
-		CapabilityContractRefs          []string             `yaml:"capability_contract_refs"`
-		RequiredStandardizedFeatureRefs []string             `yaml:"required_standardized_feature_refs"`
-		StoragePolicy                   AppInfoStoragePolicy `yaml:"storage_policy"`
-		SafetyProfile                   *appsafety.Profile   `yaml:"safety_profile"`
+		DisplayName string `yaml:"display_name"`
+		Locales     map[string]struct {
+			DisplayName string `yaml:"display_name"`
+		} `yaml:"locales"`
+		Carriers               []string              `yaml:"carriers"`
+		SurfaceTone            string                `yaml:"surface_tone"`
+		AccessMode             string                `yaml:"access_mode"`
+		AISlots                []DeclaredAISlot      `yaml:"ai_slots"`
+		CapabilityContractRefs []string              `yaml:"capability_contract_refs"`
+		RemoteAccess           *DeclaredRemoteAccess `yaml:"remote_access"`
+		StoragePolicy          AppInfoStoragePolicy  `yaml:"storage_policy"`
+		SafetyProfile          *appsafety.Profile    `yaml:"safety_profile"`
 	}
-	if yaml.Unmarshal(declarationRaw, &declaration) != nil || declaration.CapabilityContractRefs == nil || declaration.RequiredStandardizedFeatureRefs == nil || declaration.DisplayName != info.DisplayName || !equalStrings(declaration.CapabilityContractRefs, info.CapabilityContractRefs) || !equalStrings(declaration.RequiredStandardizedFeatureRefs, info.RequiredStandardizedFeatureRefs) || !reflect.DeepEqual(declaration.StoragePolicy, info.StoragePolicy) || !appsafety.Equal(declaration.SafetyProfile, info.SafetyProfile) || string(licenseRaw) != info.License.Text {
+	if yaml.Unmarshal(declarationRaw, &declaration) != nil {
 		return fmt.Errorf("App info differs from packaged declaration or LICENSE: %w", ErrInvalidPackage)
 	}
+	declDisplayName := declaration.DisplayName
+	if declDisplayName == "" {
+		declDisplayName = declaration.Locales["en"].DisplayName
+	}
+	declCaps := declaration.CapabilityContractRefs
+	if declCaps == nil {
+		declCaps = deriveCapabilityContractRefs(declaration.AISlots)
+	}
+	if declDisplayName != info.DisplayName ||
+		!equalStrings(declCaps, info.CapabilityContractRefs) ||
+		!reflect.DeepEqual(declaration.StoragePolicy, info.StoragePolicy) ||
+		!appsafety.Equal(declaration.SafetyProfile, info.SafetyProfile) ||
+		string(licenseRaw) != info.License.Text {
+		return fmt.Errorf("App info differs from packaged declaration or LICENSE: %w", ErrInvalidPackage)
+	}
+	if len(declaration.Carriers) > 0 || len(info.Carriers) > 0 {
+		if !equalStrings(declaration.Carriers, info.Carriers) {
+			return fmt.Errorf("App info carriers differ from packaged declaration: %w", ErrInvalidPackage)
+		}
+	}
+	if declaration.SurfaceTone != "" || info.SurfaceTone != "" {
+		declTone := declaration.SurfaceTone
+		if declTone == "" {
+			declTone = "auto"
+		}
+		if info.SurfaceTone != declTone {
+			return fmt.Errorf("App info surface_tone differs from packaged declaration: %w", ErrInvalidPackage)
+		}
+	}
+	if declaration.AccessMode != "" || info.AccessMode != "" {
+		declMode := declaration.AccessMode
+		if declMode == "" {
+			declMode = "auth-required"
+		}
+		if info.AccessMode != declMode {
+			return fmt.Errorf("App info access_mode differs from packaged declaration: %w", ErrInvalidPackage)
+		}
+	}
+	if len(declaration.AISlots) > 0 || len(info.AISlots) > 0 {
+		if !equalDeclaredAISlots(declaration.AISlots, info.AISlots) {
+			return fmt.Errorf("App info ai_slots differ from packaged declaration: %w", ErrInvalidPackage)
+		}
+	}
+	if declaration.RemoteAccess != nil || info.RemoteAccess != nil {
+		if !equalDeclaredRemoteAccess(declaration.RemoteAccess, info.RemoteAccess) {
+			return fmt.Errorf("App info remote_access differs from packaged declaration: %w", ErrInvalidPackage)
+		}
+	}
 	return nil
+}
+
+func equalDeclaredAISlots(left, right []DeclaredAISlot) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range left {
+		a, b := left[i], right[i]
+		if a.SlotID != b.SlotID ||
+			a.CapabilityContract != b.CapabilityContract ||
+			a.Label != b.Label ||
+			a.Description != b.Description ||
+			a.LocalOnly != b.LocalOnly ||
+			!equalStrings(a.AllowedRoutes, b.AllowedRoutes) {
+			return false
+		}
+		if (a.Required == nil) != (b.Required == nil) {
+			return false
+		}
+		if a.Required != nil && *a.Required != *b.Required {
+			return false
+		}
+	}
+	return true
+}
+
+func equalDeclaredRemoteAccess(left, right *DeclaredRemoteAccess) bool {
+	if left == nil && right == nil {
+		return true
+	}
+	if left == nil || right == nil {
+		return false
+	}
+	leftMode := left.Mode
+	if leftMode == "" {
+		leftMode = "direct"
+	}
+	rightMode := right.Mode
+	if rightMode == "" {
+		rightMode = "direct"
+	}
+	if leftMode != rightMode || len(left.Routes) != len(right.Routes) {
+		return false
+	}
+	for i := range left.Routes {
+		a, b := left.Routes[i], right.Routes[i]
+		aKind := a.Kind
+		if aKind == "" {
+			aKind = "http"
+		}
+		bKind := b.Kind
+		if bKind == "" {
+			bKind = "http"
+		}
+		if a.Path != b.Path || aKind != bKind || !equalStrings(a.Methods, b.Methods) {
+			return false
+		}
+	}
+	return true
 }

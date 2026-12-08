@@ -10,7 +10,7 @@ import (
 	runtimev1 "github.com/nimiplatform/nimi/runtime/gen/runtime/v1"
 )
 
-const runInputManifest = "app_id: nimi.test.session\ndisplay_name: Session Test\napp_access: []\n"
+const runInputManifest = "schema_version: 2\napp_id: nimi.test.session\ncarriers:\n  - native\nlocales:\n  en:\n    display_name: Session Test\napp_access: []\n"
 
 func writeRunInputProject(t *testing.T, root string, manifest string) {
 	t.Helper()
@@ -46,7 +46,7 @@ func TestSourceRunAccessReadsDiskDeclarationBeforeReusingScope(t *testing.T) {
 		t.Fatalf("comment invalidated scope: %v %v", unchanged, err)
 	}
 	// Do not pre-update the database: this is the missing real filesystem edge.
-	changed := "app_id: nimi.test.session\ndisplay_name: Session Test\napp_access: [future.i1.inert]\n"
+	changed := "schema_version: 2\napp_id: nimi.test.session\ncarriers:\n  - native\nlocales:\n  en:\n    display_name: Session Test\napp_access: [future.i1.inert]\n"
 	if err := os.WriteFile(f.registration.ManifestPath, []byte(changed), 0600); err != nil {
 		t.Fatal(err)
 	}

@@ -173,8 +173,11 @@ func localMetadata(manifestRaw, declarationRaw []byte, targetOS, targetArch stri
 		return LocalMetadata{}, err
 	}
 	var declaration struct {
-		DisplayName string   `yaml:"display_name"`
-		AppAccess   []string `yaml:"app_access"`
+		DisplayName string `yaml:"display_name"`
+		Locales     map[string]struct {
+			DisplayName string `yaml:"display_name"`
+		} `yaml:"locales"`
+		AppAccess []string `yaml:"app_access"`
 	}
 	if err := yaml.Unmarshal(declarationRaw, &declaration); err != nil {
 		return LocalMetadata{}, ErrInvalidPackage
@@ -228,6 +231,9 @@ func localMetadata(manifestRaw, declarationRaw []byte, targetOS, targetArch stri
 		return LocalMetadata{}, err
 	}
 	name := declaration.DisplayName
+	if name == "" {
+		name = declaration.Locales["en"].DisplayName
+	}
 	if !infoText(name, 120) {
 		return LocalMetadata{}, ErrInvalidPackage
 	}

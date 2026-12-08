@@ -1007,7 +1007,7 @@ func installRegistryDocuments(packageBytes []byte, packageSHA, assetName, assetU
 			"release":    map[string]any{"tag": tag, "tag_protection_ref": "https://api.github.com/repos/publisher/example-app/rulesets/1", "commit_sha": installTestSourceCommit, "release_id": 21, "release_url": repository + "/releases/tag/" + tag, "release_notes_url": repository + "/releases/tag/" + tag, "immutable": true, "prerelease": false},
 			"aggregate":  map[string]any{"asset_id": 100, "asset_name": "candidate.json", "asset_url": repository + "/releases/download/" + tag + "/candidate.json", "size": 10, "sha256": strings.Repeat("2", 64)},
 			"package":    map[string]any{"kind": "nimiapp", "runtime_kind": "native", "registration_mode": "app-managed", "sandbox_ref": "windows-current-user-v1"},
-			"app_access": []string{"runtime.consume"}, "capability_contract_refs": []string{}, "required_standardized_feature_refs": []string{},
+			"app_access": []string{"runtime.consume"}, "capability_contract_refs": []string{},
 			"storage_policy": map[string]any{"kind": "nimi-mediated-default", "os_storage_disclosure": nil},
 			"update_channel": "stable", "rollback_marker": "none",
 			"support": map[string]any{"diagnostics_bundle_fields": []string{}, "redaction_rules": []string{}, "issue_categories": []string{}, "escalation_url": repository + "/issues", "kill_switch_visibility": "visible", "recovery_instructions": "Reinstall the approved release."},
@@ -1067,7 +1067,7 @@ func buildInstallTestPackage(t *testing.T, versions ...string) []byte {
 		{name: "app-info.json", bytes: installTestInfoJSON(version), mode: 0o644},
 		{name: "LICENSE", bytes: []byte("MIT\n"), mode: 0o644},
 		{name: "manifest.json", bytes: manifest, mode: 0o644},
-		{name: "nimi.app.yaml", bytes: []byte("app_id: " + installTestAppID + "\nversion: " + version + "\ndisplay_name: Example App\ncapability_contract_refs: []\nrequired_standardized_feature_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\n"), mode: 0o644},
+		{name: "nimi.app.yaml", bytes: []byte("schema_version: 2\napp_id: " + installTestAppID + "\nversion: " + version + "\ndisplay_name: Example App\ncarriers: [native]\nsurface_tone: dark\naccess_mode: auth-required\ncapability_contract_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\n"), mode: 0o644},
 		{name: "payload/example-app.exe", bytes: executable, mode: 0o755},
 		{name: "payload/resources/index.html", bytes: []byte("<html>fixture</html>"), mode: 0o644},
 	}
@@ -1191,7 +1191,7 @@ func installTestInfoJSON(version string) []byte {
 	if err := png.Encode(&buffer, icon); err != nil {
 		panic(err)
 	}
-	return mustFixtureJSON(nimiapppackage.AppInfo{Format: "nimi.app-info/v1", AppID: installTestAppID, Version: version, TargetID: installTestTargetID, DisplayName: "Example App", Summary: "Installation test App.", Icon: nimiapppackage.AppInfoIcon{MediaType: "image/png", DataBase64: base64.StdEncoding.EncodeToString(buffer.Bytes())}, ReadmeMarkdown: "Use the test App.", ReleaseNotesMarkdown: "Release " + version, License: nimiapppackage.AppInfoLicense{Identifier: "MIT", Text: "MIT\n"}, AppAccess: []string{"runtime.consume"}, CapabilityContractRefs: []string{}, RequiredStandardizedFeatureRefs: []string{}, StoragePolicy: nimiapppackage.AppInfoStoragePolicy{Kind: "nimi-mediated-default"}})
+	return mustFixtureJSON(nimiapppackage.AppInfo{Format: "nimi.app-info/v1", AppID: installTestAppID, Version: version, TargetID: installTestTargetID, DisplayName: "Example App", Summary: "Installation test App.", Icon: nimiapppackage.AppInfoIcon{MediaType: "image/png", DataBase64: base64.StdEncoding.EncodeToString(buffer.Bytes())}, ReadmeMarkdown: "Use the test App.", ReleaseNotesMarkdown: "Release " + version, License: nimiapppackage.AppInfoLicense{Identifier: "MIT", Text: "MIT\n"}, Carriers: []string{"native"}, SurfaceTone: "dark", AccessMode: "auth-required", AppAccess: []string{"runtime.consume"}, AISlots: []nimiapppackage.DeclaredAISlot{}, CapabilityContractRefs: []string{}, StoragePolicy: nimiapppackage.AppInfoStoragePolicy{Kind: "nimi-mediated-default"}})
 }
 func installTestInfoAsset(repository, version string) map[string]any {
 	raw := installTestInfoJSON(version)

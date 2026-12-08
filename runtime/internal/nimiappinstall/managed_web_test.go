@@ -68,20 +68,26 @@ func buildManagedWebTestArchive(t *testing.T, version string) string {
 		"readme_markdown":                    "Use managed demo.",
 		"release_notes_markdown":             "Release " + version,
 		"license":                            map[string]any{"identifier": "MIT", "text": "MIT\n"},
-		"app_access":                         []string{"runtime.consume"},
-		"capability_contract_refs":           []string{},
-		"required_standardized_feature_refs": []string{},
-		"storage_policy":                     map[string]any{"kind": "nimi-mediated-default"},
+		"carriers":                           []string{"managed-web"},
+		"surface_tone":                       "dark",
+		"access_mode":                        "auth-required",
+		"app_access":               []string{"runtime.consume"},
+		"ai_slots":                 []any{},
+		"capability_contract_refs": []string{},
+		"storage_policy":           map[string]any{"kind": "nimi-mediated-default"},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	declaration := []byte(
-		"app_id: publisher.managed-demo\n" +
+		"schema_version: 2\n" +
+			"app_id: publisher.managed-demo\n" +
 			"version: " + version + "\n" +
 			"display_name: Managed Demo\n" +
+			"carriers: [managed-web]\n" +
+			"surface_tone: dark\n" +
+			"access_mode: auth-required\n" +
 			"capability_contract_refs: []\n" +
-			"required_standardized_feature_refs: []\n" +
 			"storage_policy: { kind: nimi-mediated-default }\n" +
 			"app_access:\n  - runtime.consume\n" +
 			"desktop:\n  window:\n    width: 1320\n    height: 900\n    min_width: 390\n    min_height: 620\n    title_bar_style: hidden\n",

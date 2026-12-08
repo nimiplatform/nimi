@@ -175,8 +175,8 @@ func TestManifestFormalAppReleaseResolverUsesManifestDeclarationAndPayload(t *te
 		directory string
 		manifest  string
 	}{
-		{directory: "desktop", manifest: "app_id: nimi.desktop\ndisplay_name: Nimi Desktop\napp_access:\n  - runtime.consume\n  - agent.local\n"},
-		{directory: "avatar", manifest: "app_id: nimi.avatar\ndisplay_name: Nimi Avatar\napp_access:\n  - agent.local\n  - agent.configure\n"},
+		{directory: "desktop", manifest: "schema_version: 2\napp_id: nimi.desktop\ndisplay_name: Nimi Desktop\napp_access:\n  - runtime.consume\n  - agent.local\n"},
+		{directory: "avatar", manifest: "schema_version: 2\napp_id: nimi.avatar\ndisplay_name: Nimi Avatar\napp_access:\n  - agent.local\n  - agent.configure\n"},
 	} {
 		releaseRoot := filepath.Join(root, fixture.directory)
 		if err := os.MkdirAll(releaseRoot, 0o700); err != nil {
@@ -262,11 +262,14 @@ func TestManifestFormalAppReleaseResolverRejectsDuplicateOrLegacyDeclaration(t *
 		manifests []string
 	}{
 		{name: "duplicate", manifests: []string{
-			"app_id: nimi.avatar\ndisplay_name: Nimi Avatar\napp_access: [agent.local]\n",
-			"app_id: nimi.avatar\ndisplay_name: Duplicate Avatar\napp_access: [agent.configure]\n",
+			"schema_version: 2\napp_id: nimi.avatar\ndisplay_name: Nimi Avatar\napp_access: [agent.local]\n",
+			"schema_version: 2\napp_id: nimi.avatar\ndisplay_name: Duplicate Avatar\napp_access: [agent.configure]\n",
 		}},
 		{name: "legacy", manifests: []string{
-			"app_id: nimi.avatar\ndisplay_name: Nimi Avatar\npermissions: [agent.local]\napp_access: [agent.local]\n",
+			"schema_version: 2\napp_id: nimi.avatar\ndisplay_name: Nimi Avatar\npermissions: [agent.local]\napp_access: [agent.local]\n",
+		}},
+		{name: "missing_schema_version", manifests: []string{
+			"app_id: nimi.avatar\ndisplay_name: Nimi Avatar\napp_access: [agent.local]\n",
 		}},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {

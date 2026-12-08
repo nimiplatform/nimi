@@ -16,7 +16,7 @@ import (
 
 func sourcePlatformManifest(t *testing.T, path, access string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte("app_id: nimi.desktop\ndisplay_name: Nimi Desktop\napp_access: ["+access+"]\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("schema_version: 2\napp_id: nimi.desktop\ndisplay_name: Nimi Desktop\napp_access: ["+access+"]\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -66,7 +66,7 @@ func TestSourceDevelopmentAppResolverUsesOnlyCurrentManifest(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(changed.Declaration, []string{"runtime.consume"}) {
 		t.Fatalf("current declaration was not re-read: %+v err=%v", changed, err)
 	}
-	if err := os.WriteFile(manifest, []byte("app_id: nimi.other\ndisplay_name: Other\napp_access: []\n"), 0o600); err != nil {
+	if err := os.WriteFile(manifest, []byte("schema_version: 2\napp_id: nimi.other\ndisplay_name: Other\napp_access: []\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := resolver.ResolveFormalAppRelease(ctx, "nimi.desktop"); err == nil {

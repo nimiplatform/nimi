@@ -268,10 +268,13 @@ func buildPolicyManagedWebAppInfoJSON(tb testing.TB, appID, version string) []by
 		ReadmeMarkdown:                  "Installed launch policy test.",
 		ReleaseNotesMarkdown:            "Release " + version,
 		License:                         nimiapppackage.AppInfoLicense{Identifier: "MIT", Text: "MIT\n"},
-		AppAccess:                       []string{"runtime.consume"},
-		CapabilityContractRefs:          []string{},
-		RequiredStandardizedFeatureRefs: []string{},
-		StoragePolicy:                   nimiapppackage.AppInfoStoragePolicy{Kind: "nimi-mediated-default"},
+		Carriers:                        []string{"managed-web"},
+		SurfaceTone:                     "dark",
+		AccessMode:                      "auth-required",
+		AppAccess:              []string{"runtime.consume"},
+		AISlots:                []nimiapppackage.DeclaredAISlot{},
+		CapabilityContractRefs: []string{},
+		StoragePolicy:          nimiapppackage.AppInfoStoragePolicy{Kind: "nimi-mediated-default"},
 	})
 	if err != nil {
 		tb.Fatal(err)
@@ -309,7 +312,7 @@ func buildPolicyManagedWebPackage(tb testing.TB, appID, version string) []byte {
 		{"LICENSE", []byte("MIT\n")},
 		{"app-info.json", appInfoBytes},
 		{"manifest.json", manifestBytes},
-		{"nimi.app.yaml", []byte("app_id: " + appID + "\nversion: " + version + "\ndisplay_name: Policy App\ncapability_contract_refs: []\nrequired_standardized_feature_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\n")},
+		{"nimi.app.yaml", []byte("schema_version: 2\napp_id: " + appID + "\nversion: " + version + "\ndisplay_name: Policy App\ncarriers: [managed-web]\nsurface_tone: dark\naccess_mode: auth-required\ncapability_contract_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\n")},
 		{"payload/assets/app.js", []byte("console.log('policy-test');\n")},
 		{nimiapppackage.ManagedWebRuntimeEntry, []byte("<!doctype html><html><body>policy-test</body></html>")},
 	}
@@ -374,7 +377,7 @@ func buildPolicyManagedWebRegistryDocs(tb testing.TB, appID, version string, pkg
 			"release":    map[string]any{"tag": tag, "tag_protection_ref": "https://api.github.com/repos/publisher/policy-app/rulesets/1", "commit_sha": sourceCommit, "release_id": 21, "release_url": repo + "/releases/tag/" + tag, "release_notes_url": repo + "/releases/tag/" + tag, "immutable": true, "prerelease": false},
 			"aggregate":  map[string]any{"asset_id": 100, "asset_name": "candidate.json", "asset_url": repo + "/releases/download/" + tag + "/candidate.json", "size": 10, "sha256": strings.Repeat("2", 64)},
 			"package":    map[string]any{"kind": "nimiapp", "runtime_kind": "managed-web", "registration_mode": "app-managed", "sandbox_ref": publicappregistry.ManagedWebExecutionProfileRef},
-			"app_access": []string{"runtime.consume"}, "capability_contract_refs": []string{}, "required_standardized_feature_refs": []string{},
+			"app_access": []string{"runtime.consume"}, "capability_contract_refs": []string{},
 			"storage_policy": map[string]any{"kind": "nimi-mediated-default", "os_storage_disclosure": nil},
 			"update_channel": "stable", "rollback_marker": "none",
 			"support": map[string]any{"diagnostics_bundle_fields": []string{}, "redaction_rules": []string{}, "issue_categories": []string{}, "escalation_url": repo + "/issues", "kill_switch_visibility": "visible", "recovery_instructions": "Reinstall."},

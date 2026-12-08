@@ -108,9 +108,13 @@ type Inspection struct {
 }
 
 type Declaration struct {
-	AppID     string
-	Version   string
-	AppAccess []string
+	AppID         string
+	Version       string
+	AppAccess     []string
+	Carriers      []string
+	AISlots       []DeclaredAISlot
+	RemoteAccess  *DeclaredRemoteAccess
+	StoragePolicy *AppInfoStoragePolicy
 }
 
 type Materialized struct {
@@ -924,45 +928,29 @@ func validateManifest(manifest Manifest, expected Expected) error {
 }
 
 func validateDeclaration(raw []byte, expected Expected) (Declaration, error) {
-	var document yaml.Node
-	if err := yaml.Unmarshal(raw, &document); err != nil || len(document.Content) != 1 || document.Content[0].Kind != yaml.MappingNode {
-		return Declaration{}, fmt.Errorf("decode nimiapp declaration: %w", errors.Join(ErrInvalidPackage, err))
-	}
-	root := document.Content[0]
-	keys := make(map[string]struct{}, len(root.Content)/2)
-	for index := 0; index < len(root.Content); index += 2 {
-		key := root.Content[index]
-		if key.Kind != yaml.ScalarNode || key.Tag != "!!str" || key.Value == "" {
-			return Declaration{}, fmt.Errorf("decode nimiapp declaration keys: %w", ErrInvalidPackage)
-		}
-		if _, duplicate := keys[key.Value]; duplicate {
-			return Declaration{}, fmt.Errorf("decode duplicate nimiapp declaration key %s: %w", key.Value, ErrInvalidPackage)
-		}
-		keys[key.Value] = struct{}{}
-		if key.Value == "permissions" {
-			return Declaration{}, fmt.Errorf("decode legacy nimiapp permissions: %w", ErrInvalidPackage)
-		}
-		if key.Value == "local_development" && mappingContainsKey(root.Content[index+1], "runtime_scoped_binding_requests") {
-			return Declaration{}, fmt.Errorf("decode legacy nimiapp Runtime bindings: %w", ErrInvalidPackage)
-		}
+	parsed, root, err := ParseDeclarationDocument(raw)
+	if err != nil {
+		return Declaration{}, err
 	}
 	if err := validateDeclarationDesktopWindow(root); err != nil {
 		return Declaration{}, err
 	}
-	type declarationDocument struct {
-		AppID     *string   `yaml:"app_id"`
-		Version   *string   `yaml:"version"`
-		AppAccess *[]string `yaml:"app_access"`
-	}
-	var parsed declarationDocument
-	if err := yaml.Unmarshal(raw, &parsed); err != nil || parsed.AppID == nil || parsed.Version == nil || parsed.AppAccess == nil {
-		return Declaration{}, fmt.Errorf("decode nimiapp declaration fields: %w", errors.Join(ErrInvalidPackage, err))
+	if parsed.AppID == "" || parsed.Version == "" || parsed.AppAccess == nil {
+		return Declaration{}, fmt.Errorf("decode nimiapp declaration fields: %w", ErrInvalidPackage)
 	}
 	appAccess, _, err := appaccess.ResolveDeclaration(*parsed.AppAccess)
-	if err != nil || *parsed.AppID != expected.AppID || *parsed.Version != expected.Version || !equalStrings(appAccess, expected.AppAccess) {
+	if err != nil || parsed.AppID != expected.AppID || parsed.Version != expected.Version || !equalStrings(appAccess, expected.AppAccess) {
 		return Declaration{}, fmt.Errorf("validate nimiapp declaration: %w", errors.Join(ErrPackageIntegrity, err))
 	}
-	return Declaration{AppID: *parsed.AppID, Version: *parsed.Version, AppAccess: appAccess}, nil
+	return Declaration{
+		AppID:         parsed.AppID,
+		Version:       parsed.Version,
+		AppAccess:     appAccess,
+		Carriers:      append([]string(nil), parsed.Carriers...),
+		AISlots:       append([]DeclaredAISlot(nil), parsed.AISlots...),
+		RemoteAccess:  parsed.RemoteAccess,
+		StoragePolicy: parsed.StoragePolicy,
+	}, nil
 }
 
 func mappingContainsKey(node *yaml.Node, target string) bool {

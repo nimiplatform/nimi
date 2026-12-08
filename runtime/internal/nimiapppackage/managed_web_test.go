@@ -37,12 +37,16 @@ func managedWebArchiveEntries(t *testing.T, extraEntries ...archiveFixtureEntry)
 	t.Helper()
 	info := testAppInfo(t)
 	info.TargetID = ManagedWebTargetID
+	info.Carriers = []string{"managed-web"}
 	declaration := []byte(
-		"app_id: publisher.example-app\n" +
+		"schema_version: 2\n" +
+			"app_id: publisher.example-app\n" +
 			"version: 1.2.3\n" +
 			"display_name: Example App\n" +
+			"carriers: [managed-web]\n" +
+			"surface_tone: dark\n" +
+			"access_mode: auth-required\n" +
 			"capability_contract_refs: []\n" +
-			"required_standardized_feature_refs: []\n" +
 			"storage_policy: { kind: nimi-mediated-default }\n" +
 			"app_access:\n  - runtime.consume\n" +
 			"desktop:\n  window:\n    width: 1320\n    height: 900\n    min_width: 390\n    min_height: 620\n    title_bar_style: hidden\n",
@@ -140,8 +144,8 @@ func TestManagedWebDigestUsesUTF8ByteOrderForNonBMPAndBMPFilenames(t *testing.T)
 	entries := []archiveFixtureEntry{
 		canonicalFixtureEntry("LICENSE", []byte("MIT\n"), 0o644),
 		canonicalFixtureEntry("manifest.json", mustJSON(t, managedWebManifest()), 0o644),
-		canonicalFixtureEntry("nimi.app.yaml", []byte("app_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncapability_contract_refs: []\nrequired_standardized_feature_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\n"), 0o644),
-		canonicalFixtureEntry("app-info.json", mustJSON(t, func() AppInfo { i := testAppInfo(t); i.TargetID = ManagedWebTargetID; return i }()), 0o644),
+		canonicalFixtureEntry("nimi.app.yaml", []byte("schema_version: 2\napp_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncarriers: [managed-web]\nsurface_tone: dark\naccess_mode: auth-required\ncapability_contract_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\n"), 0o644),
+		canonicalFixtureEntry("app-info.json", mustJSON(t, func() AppInfo { i := testAppInfo(t); i.TargetID = ManagedWebTargetID; i.Carriers = []string{"managed-web"}; return i }()), 0o644),
 		canonicalFixtureEntry(ManagedWebRuntimeEntry, []byte("<html>ok</html>"), 0o644),
 		canonicalFixtureEntry(nonBMPName, []byte("non-bmp"), 0o644),
 		canonicalFixtureEntry(bmpName, []byte("bmp"), 0o644),
@@ -260,11 +264,11 @@ func TestManagedWebRejectsInvalidEntriesWindowStorageAndPermissions(t *testing.T
 
 	t.Run("desktop-window-bounds-and-unknown-key", func(t *testing.T) {
 		badDeclarations := []string{
-			"app_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncapability_contract_refs: []\nrequired_standardized_feature_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\ndesktop:\n  window:\n    width: 300\n",
-			"app_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncapability_contract_refs: []\nrequired_standardized_feature_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\ndesktop:\n  window:\n    width: 500\n    min_width: 600\n",
-			"app_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncapability_contract_refs: []\nrequired_standardized_feature_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\ndesktop:\n  window:\n    title_bar_style: frameless\n",
-			"app_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncapability_contract_refs: []\nrequired_standardized_feature_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\ndesktop:\n  window:\n    fullscreen: true\n",
-			"app_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncapability_contract_refs: []\nrequired_standardized_feature_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\ndesktop:\n  extra: {}\n",
+			"schema_version: 2\napp_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncapability_contract_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\ndesktop:\n  window:\n    width: 300\n",
+			"schema_version: 2\napp_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncapability_contract_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\ndesktop:\n  window:\n    width: 500\n    min_width: 600\n",
+			"schema_version: 2\napp_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncapability_contract_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\ndesktop:\n  window:\n    title_bar_style: frameless\n",
+			"schema_version: 2\napp_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncapability_contract_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\ndesktop:\n  window:\n    fullscreen: true\n",
+			"schema_version: 2\napp_id: publisher.example-app\nversion: 1.2.3\ndisplay_name: Example App\ncapability_contract_refs: []\nstorage_policy: { kind: nimi-mediated-default }\napp_access:\n  - runtime.consume\ndesktop:\n  extra: {}\n",
 		}
 		for idx, decl := range badDeclarations {
 			entries := managedWebArchiveEntries(t)

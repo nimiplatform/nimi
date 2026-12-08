@@ -838,7 +838,12 @@ func appOperationCapability(admission localappop.Admission) (string, bool) {
 		capability = "runtime.consume"
 	case localappop.OperationAppAIConfigGet,
 		localappop.OperationAppAIConfigOverwrite,
-		localappop.OperationAppAIConfigOptionsList:
+		localappop.OperationAppAIConfigOptionsList,
+		localappop.OperationAppAIConfigSeedFromAccountDefault,
+		localappop.OperationAppAIConfigSlotDelete,
+		localappop.OperationRemoteAppTunnelServe,
+		localappop.OperationRemoteAppTunnelStatusGet,
+		localappop.OperationRemoteAppWakeRequest:
 		capability = string(admission.Domain)
 	case localappop.OperationRealmWorldCoreList:
 		capability = "realm.world-core.list"
@@ -880,8 +885,6 @@ func appOperationCapability(admission localappop.Admission) (string, bool) {
 		capability = localappop.AppOperationIDRealmRealtimeSubscriptionClose
 	case localappop.OperationRealmRealtimeChannelClose:
 		capability = localappop.AppOperationIDRealmRealtimeChannelClose
-	case localappop.OperationTextCandidateGenerate:
-		capability = localappop.AppOperationIDTextCandidateGenerate
 	case localappop.OperationTextTurnStream:
 		capability = localappop.AppOperationIDTextTurnStream
 	case localappop.OperationScenarioExecute:

@@ -35,10 +35,9 @@ type BrowseTarget struct {
 	PublisherGitHubNamespace        string             `json:"publisher_github_namespace"`
 	SourceRepository                string             `json:"source_repository"`
 	SourceLicenseSPDXExpression     string             `json:"source_license_spdx_expression"`
-	AppAccess                       []string           `json:"app_access"`
-	CapabilityContractRefs          []string           `json:"capability_contract_refs"`
-	RequiredStandardizedFeatureRefs []string           `json:"required_standardized_feature_refs"`
-	StoragePolicy                   StoragePolicy      `json:"storage_policy"`
+	AppAccess                   []string           `json:"app_access"`
+	CapabilityContractRefs      []string           `json:"capability_contract_refs"`
+	StoragePolicy               StoragePolicy      `json:"storage_policy"`
 	TargetID                        string             `json:"target_id"`
 	OS                              string             `json:"os"`
 	Arch                            string             `json:"arch"`
@@ -85,10 +84,9 @@ func EncodeBrowseProjection(targets []ResolvedApprovedTarget, expectedOS, expect
 			PublisherGitHubNamespace:        target.Publisher.GitHubNamespace,
 			SourceRepository:                target.Source.Repository,
 			SourceLicenseSPDXExpression:     target.Source.License.SPDXExpression,
-			AppAccess:                       nonNilStrings(target.AppAccess),
-			CapabilityContractRefs:          nonNilStrings(target.CapabilityContractRefs),
-			RequiredStandardizedFeatureRefs: nonNilStrings(target.RequiredStandardizedFeatureRefs),
-			StoragePolicy:                   cloneStoragePolicyNonNil(target.StoragePolicy),
+			AppAccess:                   nonNilStrings(target.AppAccess),
+			CapabilityContractRefs:      nonNilStrings(target.CapabilityContractRefs),
+			StoragePolicy:               cloneStoragePolicyNonNil(target.StoragePolicy),
 			TargetID:                        target.Target.TargetID,
 			OS:                              target.Target.OS,
 			Arch:                            target.Target.Arch,
@@ -180,7 +178,7 @@ func (item BrowseTarget) validate(expectedOS, expectedArch string) error {
 	if err := appsafety.Validate(item.SafetyProfile); err != nil {
 		return fmt.Errorf("%v: %w", err, ErrInvalidRegistrySnapshot)
 	}
-	if item.AppAccess == nil || item.CapabilityContractRefs == nil || item.RequiredStandardizedFeatureRefs == nil {
+	if item.AppAccess == nil || item.CapabilityContractRefs == nil {
 		return ErrInvalidRegistrySnapshot
 	}
 	return nil

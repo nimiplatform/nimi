@@ -2,7 +2,6 @@ package app
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -12,9 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/nimiplatform/nimi/runtime/internal/appaccess"
 	"github.com/nimiplatform/nimi/runtime/internal/appidentity"
-	"gopkg.in/yaml.v3"
+	"github.com/nimiplatform/nimi/runtime/internal/nimiapppackage"
 )
 
 const formalAppManifestMaxBytes = 1 << 20
@@ -170,26 +168,14 @@ func readFormalAppManifest(releaseRoot string, manifestPath string) (FormalAppRe
 	if err != nil || len(raw) == 0 || len(raw) > formalAppManifestMaxBytes {
 		return FormalAppRelease{}, nil, errFormalAppReleaseUnavailable
 	}
-	var manifest localAppManifest
-	var shape map[string]any
-	if err := yaml.Unmarshal(raw, &shape); err != nil {
-		return FormalAppRelease{}, nil, fmt.Errorf("decode formal App manifest: %w", err)
-	}
-	if err := yaml.Unmarshal(raw, &manifest); err != nil {
-		return FormalAppRelease{}, nil, fmt.Errorf("decode formal App release input: %w", err)
-	}
-	if _, legacy := shape["permissions"]; legacy || manifest.AppAccess == nil {
+	parsed, _, err := nimiapppackage.ParseDeclarationDocument(raw)
+	if err != nil {
 		return FormalAppRelease{}, nil, errFormalAppReleaseUnavailable
 	}
-	appID := cmp.Or(manifest.AppID, manifest.AppIDCamel)
-	displayName := firstNonEmpty(manifest.DisplayName, manifest.DisplayNameCamel)
-	if !appidentity.Valid(appID) || displayName == "" || displayName != strings.TrimSpace(displayName) ||
-		(manifest.AppID != "" && manifest.AppIDCamel != "" && manifest.AppID != manifest.AppIDCamel) ||
-		(manifest.DisplayName != "" && manifest.DisplayNameCamel != "" && manifest.DisplayName != manifest.DisplayNameCamel) {
+	appID := parsed.AppID
+	displayName := parsed.EffectiveDisplayName()
+	if !appidentity.Valid(appID) || displayName == "" || displayName != strings.TrimSpace(displayName) {
 		return FormalAppRelease{}, nil, errFormalAppReleaseUnavailable
-	}
-	if _, _, err := appaccess.ResolveDeclaration(*manifest.AppAccess); err != nil {
-		return FormalAppRelease{}, nil, fmt.Errorf("resolve formal App declaration: %w", err)
 	}
 	return FormalAppRelease{
 		AppID:       appID,
@@ -197,6 +183,6 @@ func readFormalAppManifest(releaseRoot string, manifestPath string) (FormalAppRe
 		SourceRef:   "platform-app:" + appID,
 		InstallRoot: canonicalRoot,
 		ManifestRef: canonicalManifest,
-		Declaration: append([]string(nil), (*manifest.AppAccess)...),
+		Declaration: append([]string(nil), (*parsed.AppAccess)...),
 	}, raw, nil
 }

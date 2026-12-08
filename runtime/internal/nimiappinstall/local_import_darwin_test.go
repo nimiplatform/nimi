@@ -223,7 +223,7 @@ func realLocalDarwinPackage(t *testing.T, version string) string {
 	info := nimiapppackage.AppInfo{Format: "nimi.app-info/v1", AppID: "test.imported", Version: version, TargetID: "macos-aarch64", DisplayName: "Local example", Summary: "Local import fixture",
 		ReadmeMarkdown: "# Local example\n\nA local import fixture.\n",
 		Icon:           nimiapppackage.AppInfoIcon{MediaType: "image/png", DataBase64: base64.StdEncoding.EncodeToString(icon.Bytes())}, License: nimiapppackage.AppInfoLicense{Identifier: "MIT", Text: "MIT\n"},
-		AppAccess: []string{}, CapabilityContractRefs: []string{}, RequiredStandardizedFeatureRefs: []string{}, StoragePolicy: nimiapppackage.AppInfoStoragePolicy{Kind: "nimi-mediated-default"}}
+		Carriers: []string{"native"}, SurfaceTone: "dark", AccessMode: "auth-required", AppAccess: []string{}, AISlots: []nimiapppackage.DeclaredAISlot{}, CapabilityContractRefs: []string{}, StoragePolicy: nimiapppackage.AppInfoStoragePolicy{Kind: "nimi-mediated-default"}}
 	marshal := func(value any) []byte {
 		t.Helper()
 		raw, err := json.Marshal(value)
@@ -239,7 +239,7 @@ func realLocalDarwinPackage(t *testing.T, version string) string {
 	}
 	entries := []entry{
 		{"LICENSE", []byte("MIT\n"), 0o644}, {"app-info.json", marshal(info), 0o644},
-		{"nimi.app.yaml", []byte("app_id: test.imported\nversion: " + version + "\ndisplay_name: Local example\napp_access: []\ncapability_contract_refs: []\nrequired_standardized_feature_refs: []\nstorage_policy: {kind: nimi-mediated-default}\n"), 0o644},
+		{"nimi.app.yaml", []byte("schema_version: 2\napp_id: test.imported\nversion: " + version + "\ndisplay_name: Local example\ncarriers: [native]\nsurface_tone: dark\naccess_mode: auth-required\napp_access: []\ncapability_contract_refs: []\nstorage_policy: {kind: nimi-mediated-default}\n"), 0o644},
 		{"manifest.json", marshal(map[string]any{"format": "nimi.app-package/v2", "app_id": info.AppID, "version": version, "target_id": info.TargetID, "os": "macos", "arch": "arm64", "runtime_entry": "payload/Example.app/Contents/MacOS/example",
 			"native_trust": map[string]any{"posture": "production-unsigned", "macos_developer_id": "absent", "macos_notarization": "absent", "certificate_subject": nil}, "execution_profile": map[string]any{"launch_mode": "current-user"}}), 0o644},
 	}

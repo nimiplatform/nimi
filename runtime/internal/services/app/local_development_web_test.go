@@ -158,13 +158,10 @@ func newLocalDevWebTestHarness(t *testing.T) (context.Context, *Service, *remote
 	desktopCtx := protectedlocal.ContextWithDesktopConnection(ctx, desktopConn)
 
 	projectRoot := filepath.Join(t.TempDir(), "shijing")
-	if err := os.MkdirAll(filepath.Join(projectRoot, ".nimi", "config"), 0o700); err != nil {
+	if err := os.MkdirAll(projectRoot, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(projectRoot, ".nimi", "config", "build-profile.yaml"), []byte("build_profile_ref: managed-web-pnpm-vite\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	manifest := "app_id: nimi.shijing\ndisplay_name: Shijing\napp_access:\n  - runtime.consume\n  - agent.body.pc\n  - integration.consume\n"
+	manifest := "schema_version: 2\napp_id: nimi.shijing\ncarriers:\n  - managed-web\n  - web\nlocales:\n  en:\n    display_name: Shijing\napp_access:\n  - runtime.consume\n  - agent.body.pc\n  - integration.consume\n"
 	if err := os.WriteFile(filepath.Join(projectRoot, "nimi.app.yaml"), []byte(manifest), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -262,8 +259,23 @@ func TestRegisterLocalDevelopmentWebProjectReusesRegistrationAndManifestDigest(t
 		t.Fatal("unchanged nimi.app.yaml unexpectedly bumped generations")
 	}
 
-	// Editing nimi.app.yaml keeps the same handle/subject while advancing source & declaration generations.
-	updatedManifest := "app_id: nimi.shijing\ndisplay_name: Shijing\napp_access:\n  - runtime.consume\n  - integration.consume\n  - app.activity\n"
+	// Legacy manifests omitting schema_version: 2 must be rejected fail-closed.
+	legacyManifest := "app_id: nimi.shijing\ndisplay_name: Shijing\napp_access:\n  - runtime.consume\n"
+	if err := os.WriteFile(filepath.Join(projectRoot, "nimi.app.yaml"), []byte(legacyManifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runLegacy := localAppSessionTestIdentifier(0x1f)
+	if _, err := service.RegisterLocalDevelopmentProject(desktopCtx, &runtimev1.RegisterLocalDevelopmentProjectRequest{
+		ExpectedAppId:   "nimi.shijing",
+		ProjectRoot:     projectRoot,
+		ShellKind:       runtimev1.LocalDevelopmentShellKind_LOCAL_DEVELOPMENT_SHELL_KIND_WEB,
+		SupervisorRunId: runLegacy[:],
+	}); err == nil {
+		t.Fatal("RegisterLocalDevelopmentProject unexpectedly accepted manifest without schema_version: 2")
+	}
+
+	// Editing nimi.app.yaml (valid schema_version: 2) keeps the same handle/subject while advancing source & declaration generations.
+	updatedManifest := "schema_version: 2\napp_id: nimi.shijing\ncarriers:\n  - managed-web\n  - web\nlocales:\n  en:\n    display_name: Shijing\napp_access:\n  - runtime.consume\n  - integration.consume\n  - app.activity\n"
 	if err := os.WriteFile(filepath.Join(projectRoot, "nimi.app.yaml"), []byte(updatedManifest), 0o600); err != nil {
 		t.Fatal(err)
 	}

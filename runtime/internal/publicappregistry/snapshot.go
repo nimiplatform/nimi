@@ -470,10 +470,9 @@ type ResolvedApprovedTarget struct {
 	Release                         Release
 	Package                         Package
 	Admission                       Admission
-	AppAccess                       []string
-	CapabilityContractRefs          []string
-	RequiredStandardizedFeatureRefs []string
-	StoragePolicy                   StoragePolicy
+	AppAccess              []string
+	CapabilityContractRefs []string
+	StoragePolicy          StoragePolicy
 	UpdateChannel                   string
 	RollbackMarker                  string
 	Support                         Support
@@ -526,10 +525,9 @@ type approvedCandidate struct {
 	Aggregate                       aggregateAsset  `json:"aggregate"`
 	StorefrontMedia                 *aggregateAsset `json:"storefront_media,omitempty"`
 	Package                         Package         `json:"package"`
-	AppAccess                       []string        `json:"app_access"`
-	CapabilityContractRefs          []string        `json:"capability_contract_refs"`
-	RequiredStandardizedFeatureRefs []string        `json:"required_standardized_feature_refs"`
-	StoragePolicy                   StoragePolicy   `json:"storage_policy"`
+	AppAccess              []string        `json:"app_access"`
+	CapabilityContractRefs []string        `json:"capability_contract_refs"`
+	StoragePolicy          StoragePolicy   `json:"storage_policy"`
 	UpdateChannel                   string          `json:"update_channel"`
 	RollbackMarker                  string          `json:"rollback_marker"`
 	Support                         Support         `json:"support"`
@@ -804,10 +802,9 @@ func resolvedApprovedTarget(selector ApprovedTargetSelector, descriptor approved
 		KillSwitch: cloneKillSwitch(row.KillSwitch),
 		Publisher:  candidate.Publisher, Source: cloneSource(candidate.Source), Release: candidate.Release,
 		Package: candidate.Package, Admission: descriptor.Admission,
-		AppAccess:                       append([]string(nil), candidate.AppAccess...),
-		CapabilityContractRefs:          append([]string(nil), candidate.CapabilityContractRefs...),
-		RequiredStandardizedFeatureRefs: append([]string(nil), candidate.RequiredStandardizedFeatureRefs...),
-		StoragePolicy:                   cloneStoragePolicy(candidate.StoragePolicy), UpdateChannel: candidate.UpdateChannel,
+		AppAccess:              append([]string(nil), candidate.AppAccess...),
+		CapabilityContractRefs: append([]string(nil), candidate.CapabilityContractRefs...),
+		StoragePolicy:          cloneStoragePolicy(candidate.StoragePolicy), UpdateChannel: candidate.UpdateChannel,
 		RollbackMarker: candidate.RollbackMarker, Support: cloneSupport(candidate.Support), Target: cloneTarget(target),
 		SafetyProfile: appsafety.Clone(candidate.SafetyProfile),
 	}
