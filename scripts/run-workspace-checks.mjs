@@ -35,7 +35,7 @@ if (names.length === 1 && names[0] === '@nimiplatform/sdk' && process.env.SCRIPT
   run('pnpm', ['--recursive', ...filterArgs, '--if-present', 'test']);
   run('pnpm', [
     '--recursive', ...filterArgs,
-    '--filter=!@nimiplatform/sdk', '--filter=!@nimiplatform/kit',
+    '--filter=!@nimiplatform/sdk', '--filter=!@nimiplatform/app-shell', '--filter=!@nimiplatform/kit',
     '--if-present', 'build',
   ]);
   for (const pkg of packages) {

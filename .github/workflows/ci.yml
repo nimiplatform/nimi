@@ -120,14 +120,20 @@ jobs:
       - name: Compile and test examples
         run: pnpm --filter @nimiplatform/examples run test
 
+      - name: Build SDK and App Shell for remote client checks
+        if: needs.changes.outputs.remote_clients_changed == 'true'
+        run: |
+          pnpm --filter @nimiplatform/sdk build
+          pnpm --filter @nimiplatform/app-shell build
+
       - name: Check remote website reference
         if: needs.changes.outputs.remote_clients_changed == 'true'
         run: pnpm check:examples:remote
 
-      - name: Check Android session contracts and consumer types
+      - name: Check App Shell session contracts and consumer types
         if: needs.changes.outputs.remote_clients_changed == 'true'
         run: |
-          pnpm --filter @nimiplatform/kit exec vitest run --config ui/vitest.config.ts core/test/app-session.test.ts auth/test/mobile-app-session.test.ts
+          pnpm --filter @nimiplatform/app-shell test
           pnpm --filter @nimiplatform/zhiyu typecheck
 
       - name: Prepare isolated React Native peer reference

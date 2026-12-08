@@ -366,6 +366,9 @@ importers:
       '@earendil-works/pi-schema':
         specifier: 1.6.0
         version: 1.6.0
+      '@nimiplatform/app-shell':
+        specifier: workspace:*
+        version: link:../../packages/app-shell
       '@nimiplatform/kit':
         specifier: workspace:*
         version: link:../../kit
@@ -451,6 +454,9 @@ importers:
       '@dimforge/rapier3d-compat':
         specifier: 0.21.0
         version: 0.21.0
+      '@nimiplatform/app-shell':
+        specifier: workspace:*
+        version: link:../../packages/app-shell
       '@nimiplatform/kit':
         specifier: workspace:*
         version: link:../../kit
@@ -533,6 +539,9 @@ importers:
 
   apps/utopia:
     dependencies:
+      '@nimiplatform/app-shell':
+        specifier: workspace:*
+        version: link:../../packages/app-shell
       '@nimiplatform/kit':
         specifier: workspace:*
         version: link:../../kit
@@ -667,6 +676,9 @@ importers:
       '@capacitor/core':
         specifier: 8.6.2
         version: 8.6.2
+      '@nimiplatform/app-shell':
+        specifier: workspace:*
+        version: link:../../packages/app-shell
       '@nimiplatform/kit':
         specifier: workspace:*
         version: link:../../kit
@@ -762,6 +774,9 @@ importers:
 
   examples/remote-runtime-web:
     dependencies:
+      '@nimiplatform/app-shell':
+        specifier: workspace:*
+        version: link:../../packages/app-shell
       '@nimiplatform/sdk':
         specifier: workspace:*
         version: link:../../sdks/typescript
@@ -776,7 +791,11 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
-  gateways/openai-compatible: {}
+  gateways/openai-compatible:
+    dependencies:
+      '@nimiplatform/kit':
+        specifier: workspace:*
+        version: link:../../kit
 
   kit:
     dependencies:
@@ -850,15 +869,6 @@ importers:
         specifier: ^1.3.1
         version: 1.3.1
     devDependencies:
-      '@capacitor/app':
-        specifier: 8.1.2
-        version: 8.1.2(@capacitor/core@8.6.2)
-      '@capacitor/browser':
-        specifier: 8.0.5
-        version: 8.0.5(@capacitor/core@8.6.2)
-      '@capacitor/core':
-        specifier: 8.6.2
-        version: 8.6.2
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -917,6 +927,37 @@ importers:
   kit/shell/protected-local-node/npm/win32-x64: {}
 
   nimi-cognition: {}
+
+  packages/app-shell:
+    dependencies:
+      '@nimiplatform/sdk':
+        specifier: workspace:*
+        version: link:../../sdks/typescript
+    devDependencies:
+      '@capacitor/app':
+        specifier: 8.1.2
+        version: 8.1.2(@capacitor/core@8.6.2)
+      '@capacitor/browser':
+        specifier: 8.0.5
+        version: 8.0.5(@capacitor/core@8.6.2)
+      '@capacitor/core':
+        specifier: 8.6.2
+        version: 8.6.2
+      '@types/node':
+        specifier: 24.19.2
+        version: 24.19.2
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      jsdom:
+        specifier: 30.1.3
+        version: 30.1.3
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: 5.1.0
+        version: 5.1.0(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(jsdom@30.1.3)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/home-shell-ui:
     devDependencies:

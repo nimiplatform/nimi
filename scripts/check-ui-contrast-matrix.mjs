@@ -207,36 +207,48 @@ for (const themeId of THEMES) {
   }
 }
 
-const primaryActionText = resolvePackToken('nimi-accent', 'action.primary_text');
-const primaryActionStates = [
-  ['default', resolvePackToken('nimi-accent', 'action.primary_bg')],
-  ['hover', resolvePackToken('nimi-accent', 'action.primary_bg_hover')],
-];
+for (const themeId of THEMES) {
+  const primaryActionText = resolvePackToken(themeId, 'action.primary_text');
+  const primaryActionStates = [
+    ['default', resolvePackToken(themeId, 'action.primary_bg')],
+    ['hover', resolvePackToken(themeId, 'action.primary_bg_hover')],
+  ];
 
-for (const [state, background] of primaryActionStates) {
-  if (!primaryActionText || !background) continue;
-  const ratio = contrast(primaryActionText, background);
-  actionRows.push({ token: 'action.primary', state, ratio });
-  if (ratio < TARGET_ACTION_TEXT) {
-    actionFailures.push({ token: 'action.primary', state, ratio, target: TARGET_ACTION_TEXT });
+  for (const [state, background] of primaryActionStates) {
+    if (!primaryActionText || !background) {
+      actionFailures.push({
+        themeId,
+        token: 'action.primary',
+        state,
+        ratio: 0,
+        target: TARGET_ACTION_TEXT,
+        note: 'missing primary action token',
+      });
+      continue;
+    }
+    const ratio = contrast(primaryActionText, background);
+    actionRows.push({ themeId, token: 'action.primary', state, ratio });
+    if (ratio < TARGET_ACTION_TEXT) {
+      actionFailures.push({ themeId, token: 'action.primary', state, ratio, target: TARGET_ACTION_TEXT });
+    }
   }
 }
 
-// Focus ring: the accent pack's ring over every opaque surface of each theme.
+// Focus ring: each foundation theme's focus.ring_color over every opaque surface of that theme.
 const focusFailures = [];
 const focusRows = [];
-const focusRing = resolvePackToken('nimi-accent', 'focus.ring_color');
-if (!focusRing || focusRing.a !== 1) {
-  focusFailures.push({ themeId: 'nimi-accent', tone: 'focus.ring_color', ratio: 0, target: TARGET_FOCUS_RING, note: 'must be an opaque color' });
-} else {
-  for (const themeId of THEMES) {
-    for (const tone of TONES) {
-      const toneBg = resolveToneBg(themeId, tone);
-      if (!toneBg || toneBg.a !== 1) continue;
-      const ratio = contrast(focusRing, toneBg);
-      focusRows.push({ themeId, tone, ratio });
-      if (ratio < TARGET_FOCUS_RING) focusFailures.push({ themeId, tone, ratio, target: TARGET_FOCUS_RING });
-    }
+for (const themeId of THEMES) {
+  const focusRing = resolvePackToken(themeId, 'focus.ring_color');
+  if (!focusRing || focusRing.a !== 1) {
+    focusFailures.push({ themeId, tone: 'focus.ring_color', ratio: 0, target: TARGET_FOCUS_RING, note: 'must be an opaque color' });
+    continue;
+  }
+  for (const tone of TONES) {
+    const toneBg = resolveToneBg(themeId, tone);
+    if (!toneBg || toneBg.a !== 1) continue;
+    const ratio = contrast(focusRing, toneBg);
+    focusRows.push({ themeId, tone, ratio });
+    if (ratio < TARGET_FOCUS_RING) focusFailures.push({ themeId, tone, ratio, target: TARGET_FOCUS_RING });
   }
 }
 
@@ -286,10 +298,10 @@ for (const row of rows) {
 }
 console.log('');
 console.log(`Action text targets: primary action text >= ${TARGET_ACTION_TEXT}:1`);
-console.log('token'.padEnd(18) + 'state'.padEnd(10) + 'ratio');
+console.log('theme'.padEnd(12) + 'token'.padEnd(18) + 'state'.padEnd(10) + 'ratio');
 for (const row of actionRows) {
   const mark = row.ratio >= TARGET_ACTION_TEXT ? ' ' : '!';
-  console.log(row.token.padEnd(18) + row.state.padEnd(10) + `${fmt(row.ratio)}:1${mark}`);
+  console.log(row.themeId.padEnd(12) + row.token.padEnd(18) + row.state.padEnd(10) + `${fmt(row.ratio)}:1${mark}`);
 }
 console.log('');
 
@@ -322,7 +334,7 @@ for (const f of failures) {
 }
 for (const f of actionFailures) {
   console.error(
-    `  nimi-accent × ${f.token} × state=${f.state} × text: ${fmt(f.ratio)}:1 (target ≥ ${f.target}:1)`,
+    `  ${f.themeId} × ${f.token} × state=${f.state} × text: ${fmt(f.ratio)}:1 (target ≥ ${f.target}:1)${f.note ? ` — ${f.note}` : ''}`,
   );
 }
 for (const f of focusFailures) {

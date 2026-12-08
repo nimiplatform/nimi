@@ -22,9 +22,10 @@ export async function buildSupervisedAppElectronProduction({ repoRoot, consumer 
   const appDeclaration = parseYaml(await readFile(path.join(appRoot, 'nimi.app.yaml'), 'utf8'));
   const executableName = `nimiplatform-${consumer}-shell`;
   const bundleId = `ai.nimi.apps.${appDeclaration.app_id}`;
-  if (appManifest.name !== `@nimiplatform/${consumer}` || appManifest.version !== appDeclaration.version) {
-    throw new Error('App package and declaration must identify the same workspace consumer and version.');
+  if (appManifest.name !== `@nimiplatform/${consumer}` || typeof appManifest.version !== 'string' || !appManifest.version.trim() || appDeclaration.schema_version !== 2) {
+    throw new Error('App package and v2 declaration must identify the same workspace consumer and version.');
   }
+  const displayName = appDeclaration.locales?.en?.display_name || executableName;
   const requireFromApp = createRequire(path.join(appRoot, 'package.json'));
   const { build } = await import(requireFromApp.resolve('esbuild'));
   const electronPackage = await readJson(requireFromApp.resolve('electron/package.json'));
@@ -144,8 +145,8 @@ export async function buildSupervisedAppElectronProduction({ repoRoot, consumer 
         },
       } : {
         win32metadata: {
-          ProductName: appDeclaration.display_name || executableName,
-          FileDescription: appDeclaration.display_name || executableName,
+          ProductName: displayName,
+          FileDescription: displayName,
           InternalName: executableName,
           OriginalFilename: `${executableName}.exe`,
           'requested-execution-level': 'asInvoker',

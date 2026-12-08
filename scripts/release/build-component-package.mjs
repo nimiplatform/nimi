@@ -22,7 +22,7 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, '..', '..');
 const outputRoot = path.join(repoRoot, 'dist', 'component-release');
 const candidate = process.env.GITHUB_EVENT_NAME === 'pull_request' || process.env.NIMI_NPM_RELEASE_RC === 'true' || (!process.env.GITHUB_ACTIONS && process.argv.includes('--candidate'));
-const COMPONENTS = new Set(['sdk', 'kit', 'app-tools', 'sdk-adapter-vercel-ai']);
+const COMPONENTS = new Set(['sdk', 'kit', 'app-shell', 'app-tools', 'sdk-adapter-vercel-ai']);
 
 function run(command, args, { cwd = repoRoot, stdio = 'inherit' } = {}) {
   const result = spawnSyncCommand(command, args, { cwd, stdio, encoding: 'utf8' });
@@ -172,7 +172,7 @@ function smokeAppTools(tarball) {
     const appToolsVersion = packed.version;
     const expected = {
       '@nimiplatform/sdk': scaffoldVersions.sdkVersion,
-      '@nimiplatform/kit': scaffoldVersions.kitVersion,
+      '@nimiplatform/app-shell': scaffoldVersions.appShellVersion,
       '@nimiplatform/app-tools': `^${appToolsVersion}`,
     };
     for (const [name, version] of Object.entries(expected)) {
@@ -182,6 +182,69 @@ function smokeAppTools(tarball) {
   } finally {
     rmSync(smokeRoot, { recursive: true, force: true });
   }
+}
+
+function verifyAppShellTarball(tarball, expectedVersion, expectedSdkRange) {
+  const relative = path.relative(repoRoot, tarball);
+  const tarballArg = (
+    relative && !relative.startsWith('..') && !path.isAbsolute(relative)
+      ? relative
+      : tarball
+  ).replaceAll('\\', '/');
+  const listing = capture('tar', ['-tf', tarballArg]);
+  const entries = new Set(
+    listing
+      .split(/\r?\n/u)
+      .map((line) => line.trim().replaceAll('\\', '/'))
+      .filter(Boolean),
+  );
+  const requiredEntries = [
+    'package/package.json',
+    'package/dist/index.js',
+    'package/dist/index.d.ts',
+    'package/dist/runtime.js',
+    'package/dist/runtime.d.ts',
+    'package/dist/mobile.js',
+    'package/dist/mobile.d.ts',
+    'package/dist/browser/shell.js',
+    'package/dist/browser/shell-preload.js',
+    'package/dist/browser/manifest.json',
+    'package/android/build.gradle',
+  ];
+  for (const requiredEntry of requiredEntries) {
+    if (!entries.has(requiredEntry)) {
+      throw new Error(`app-shell tarball is missing ${requiredEntry}`);
+    }
+  }
+  for (const entry of entries) {
+    if (entry.startsWith('package/src/') || entry.startsWith('package/test/') || entry.endsWith('/tunnel-sw.js')) {
+      throw new Error(`app-shell tarball contains forbidden entry: ${entry}`);
+    }
+  }
+  const packedJson = capture('tar', ['-xOf', tarballArg, 'package/package.json']);
+  const packed = JSON.parse(packedJson);
+  if (packed.version !== expectedVersion) {
+    throw new Error(`app-shell tarball version=${String(packed.version)}; expected ${expectedVersion}`);
+  }
+  if (packed.dependencies?.['@nimiplatform/sdk'] !== expectedSdkRange) {
+    throw new Error(
+      `app-shell tarball @nimiplatform/sdk=${String(packed.dependencies?.['@nimiplatform/sdk'])}; expected ${expectedSdkRange}`,
+    );
+  }
+}
+
+function buildAppShell(outputDir) {
+  const version = packageVersion('packages/app-shell/package.json');
+  const sdkVersion = packageVersion('sdks/typescript/package.json');
+  const sdkRange = `^${sdkVersion}`;
+  run('pnpm', ['--filter', '@nimiplatform/sdk', 'build']);
+  run('pnpm', ['--filter', '@nimiplatform/app-shell', 'build']);
+  const tarball = stageAndPack(path.join(repoRoot, 'packages', 'app-shell'), outputDir, (manifest) => {
+    manifest.version = version;
+    manifest.dependencies['@nimiplatform/sdk'] = sdkRange;
+  });
+  verifyAppShellTarball(tarball, version, sdkRange);
+  return { version, tarball };
 }
 
 function buildAppTools(outputDir) {
@@ -220,9 +283,11 @@ function main(argv) {
     ? buildSdk(outputDir)
     : component === 'kit'
       ? buildKit(outputDir)
-      : component === 'sdk-adapter-vercel-ai'
-        ? buildVercelAdapter(outputDir)
-        : buildAppTools(outputDir);
+      : component === 'app-shell'
+        ? buildAppShell(outputDir)
+        : component === 'sdk-adapter-vercel-ai'
+          ? buildVercelAdapter(outputDir)
+          : buildAppTools(outputDir);
 
   const statusAfter = capture('git', ['status', '--porcelain', '--untracked-files=all']);
   if (statusAfter !== statusBefore) {

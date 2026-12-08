@@ -26,7 +26,7 @@ jobs:
           COMPONENT: ${{ inputs.component }}
         run: |
           case "$COMPONENT" in
-            sdk|kit|app-tools|sdk-adapter-vercel-ai|protected-local|macos-production) ;;
+            sdk|kit|app-shell|app-tools|sdk-adapter-vercel-ai|protected-local|macos-production) ;;
             *) echo "Unsupported release component" >&2; exit 1 ;;
           esac
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

@@ -11,6 +11,7 @@ on:
       - apps/lab/**
       - kit/package.json
       - package.json
+      - packages/app-shell/package.json
       - pnpm-lock.yaml
       - scripts/lib/command-runner.mjs
       - scripts/release/build-component-package.mjs
@@ -117,20 +118,25 @@ jobs:
           package_json="$(tar -xOf "${tarballs[0]}" package/package.json)"
           sdk_range="$(printf '%s' "${package_json}" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.parse(s).nimiScaffoldVersions.sdkVersion || ''))")"
           kit_range="$(printf '%s' "${package_json}" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.parse(s).nimiScaffoldVersions.kitVersion || ''))")"
+          app_shell_range="$(printf '%s' "${package_json}" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.parse(s).nimiScaffoldVersions.appShellVersion || ''))")"
           sdk_floor="$(node scripts/release/component-version.mjs --dependency-floor "${INPUT_OWNER_VERSION}" "${sdk_range}")"
           kit_floor="$(node scripts/release/component-version.mjs --dependency-floor "${INPUT_OWNER_VERSION}" "${kit_range}")"
+          app_shell_floor="$(node scripts/release/component-version.mjs --dependency-floor "${INPUT_OWNER_VERSION}" "${app_shell_range}")"
           echo "sdk=$sdk_floor" >> "$GITHUB_OUTPUT"
           echo "kit=$kit_floor" >> "$GITHUB_OUTPUT"
-          echo "Scaffold requires SDK $sdk_floor and Kit $kit_floor"
+          echo "app_shell=$app_shell_floor" >> "$GITHUB_OUTPUT"
+          echo "Scaffold requires SDK $sdk_floor, Kit $kit_floor, and App Shell $app_shell_floor"
       - name: Verify exact public npm dependencies for tag publication
         if: steps.release.outputs.production == 'true'
         env:
           SDK_FLOOR: ${{ steps.floors.outputs.sdk }}
           KIT_FLOOR: ${{ steps.floors.outputs.kit }}
+          APP_SHELL_FLOOR: ${{ steps.floors.outputs.app_shell }}
         run: |
           set -euo pipefail
           test "$(npm view "@nimiplatform/sdk@$SDK_FLOOR" version --registry=https://registry.npmjs.org)" = "$SDK_FLOOR"
           test "$(npm view "@nimiplatform/kit@$KIT_FLOOR" version --registry=https://registry.npmjs.org)" = "$KIT_FLOOR"
+          test "$(npm view "@nimiplatform/app-shell@$APP_SHELL_FLOOR" version --registry=https://registry.npmjs.org)" = "$APP_SHELL_FLOOR"
       - name: Upload exact App Tools package for tag publication
         if: steps.release.outputs.production == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

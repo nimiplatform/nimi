@@ -98,6 +98,8 @@ packs:
     pack_kind: foundation
     values:
       surface.card: '#ffffff'
+      action.primary_bg: '#45B8D6'
+      status.info: '#3B82F6'
       typography.font_sans: '"Inter", "Noto Sans SC", system-ui, sans-serif'
       typography.body.size: 0.875rem
       radius.sm: 8px
@@ -106,14 +108,11 @@ packs:
     pack_kind: foundation
     values:
       surface.card: '#162033'
+      action.primary_bg: '#45B8D6'
+      status.info: '#3B82F6'
       typography.body.size: 0.875rem
       radius.sm: 8px
       motion.fast: 160ms
-  - theme_id: nimi-accent
-    pack_kind: accent
-    values:
-      action.primary_bg: '#45B8D6'
-      status.info: '#3B82F6'
 `);
   write(root, 'config/platform-nimi-ui-primitives.yaml', `version: 2
 surfaces:

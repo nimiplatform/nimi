@@ -209,19 +209,6 @@ for (const row of rows) {
   }
 }
 
-const labRow = rows.find((row) => row?.source_root === 'apps/lab');
-if (labRow) {
-  const labAppId = String(labRow.canonical_app_id || '').trim();
-  const labNativeBundle = expectedNativeBundleIdentifier(labAppId);
-  const syncSource = readText('app-tools/scripts/sync-app-source.mjs');
-  if (!syncSource.includes(`appId: '${labAppId}'`)) {
-    fail('app-tools/scripts/sync-app-source.mjs: SOURCE_IDENTITY.appId must match apps/lab canonical_app_id');
-  }
-  if (!syncSource.includes(`nativeBundleIdentifier: '${labNativeBundle}'`)) {
-    fail('app-tools/scripts/sync-app-source.mjs: SOURCE_IDENTITY.nativeBundleIdentifier must match derived Lab native bundle identifier');
-  }
-}
-
 const scaffoldSource = readText('app-tools/lib/app-scaffold.mjs');
 if (!scaffoldSource.includes('return `ai.nimi.apps.${suffix || DEFAULT_APP_ID}`;')) {
   fail('app-tools/lib/app-scaffold.mjs: nativeBundleIdentifierFromAppId must derive ai.nimi.apps.<app_id> losslessly');

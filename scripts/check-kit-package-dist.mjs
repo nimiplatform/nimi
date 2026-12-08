@@ -125,7 +125,7 @@ const noReact = registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 } });
 try {
-  for (const entry of ['auth/app/desktop', 'auth/app/web', 'core/app-session', 'shell/renderer/bridge', 'shell/electron/main', 'features/model-config/headless']) {
+  for (const entry of ['core/openai-compat', 'shell/renderer/bridge', 'shell/electron/main', 'features/model-config/headless', 'features/model-picker/headless']) {
     try { await import(pathToFileURL(path.join(kitRoot, pkg.exports[`./${entry}`].import)).href); }
     catch (error) { fail(`${entry}: cannot import without React: ${error.message}`); }
   }

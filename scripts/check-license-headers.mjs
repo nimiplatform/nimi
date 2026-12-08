@@ -51,7 +51,6 @@ const LICENSE_MAP = [
       'kit/shell/protected-local-node/npm/darwin-arm64',
       'kit/shell/protected-local-node/npm/win32-x64',
       'app-tools/templates/default-starter',
-      'app-tools/templates/app-source',
     ],
     license: 'MIT',
     canonicalFile: 'licenses/MIT.txt',

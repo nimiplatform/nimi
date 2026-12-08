@@ -11,7 +11,6 @@ const checks = [
     pattern: 'fields\\.(text|vectors)|asRecord\\(output\\)|asRecord\\(record\\.output\\)|asRecord\\(outputValue\\.(textGenerate|textEmbed)\\)',
     paths: [
       'sdks/typescript/core/ai/runtime-model.ts',
-      'sdks/typescript/core/ai/text-runner.ts',
       'sdks/typescript/core/ai/embeddings.ts',
       'apps/desktop/src/shell/renderer/bridge/runtime-bridge',
     ],
@@ -46,7 +45,6 @@ const checks = [
     pattern: 'asRecord\\(event\\.payload\\)|asRecord\\(deltaPayload\\)|as unknown as Record<string, unknown>',
     paths: [
       'sdks/typescript/core/ai/runtime-model.ts',
-      'sdks/typescript/core/ai/text-runner.ts',
       'sdks/typescript/adapters/vercel-ai',
     ],
   },

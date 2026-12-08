@@ -46,7 +46,7 @@ function toKebab(role) {
 }
 
 // ---------------------------------------------------------------------------
-// tokens.ts — simplified: pack/scheme/accent IDs + types only
+// tokens.ts — simplified: pack/scheme/density IDs + types only
 // ---------------------------------------------------------------------------
 
 function renderTokensFile(tokensDoc, themesDoc) {
@@ -62,7 +62,6 @@ function renderTokensFile(tokensDoc, themesDoc) {
   }
 
   const foundationSchemeIds = packs.filter((p) => String(p?.pack_kind) === 'foundation').map((p) => String(p.theme_id));
-  const accentPackIds = packs.filter((p) => String(p?.pack_kind) === 'accent').map((p) => String(p.theme_id));
   const densityPackIds = packs.filter((p) => String(p?.pack_kind) === 'density').map((p) => String(p.theme_id));
   const packIds = packs.map((p) => String(p.theme_id));
 
@@ -72,13 +71,11 @@ function renderTokensFile(tokensDoc, themesDoc) {
     '',
     `export const DESIGN_PACK_IDS = ${toJs(packIds)} as const;`,
     `export const FOUNDATION_SCHEME_IDS = ${toJs(foundationSchemeIds)} as const;`,
-    `export const ACCENT_PACK_IDS = ${toJs(accentPackIds)} as const;`,
     `export const DENSITY_PACK_IDS = ${toJs(densityPackIds)} as const;`,
     `export const TYPOGRAPHY_ROLE_IDS = ${toJs(typographyRoles)} as const;`,
     '',
     'export type GeneratedNimiDesignPackId = (typeof DESIGN_PACK_IDS)[number];',
     'export type GeneratedNimiFoundationSchemeId = (typeof FOUNDATION_SCHEME_IDS)[number];',
-    'export type GeneratedNimiAccentPackId = (typeof ACCENT_PACK_IDS)[number];',
     'export type GeneratedNimiDensityPackId = (typeof DENSITY_PACK_IDS)[number];',
     'export type GeneratedNimiTypographyRoleId = (typeof TYPOGRAPHY_ROLE_IDS)[number];',
     '',
@@ -86,18 +83,21 @@ function renderTokensFile(tokensDoc, themesDoc) {
 }
 
 // ---------------------------------------------------------------------------
-// theme-base.css — @theme registration + @utility typography classes
+// theme-base.css — @theme registration + :root accent vars + @utility typography classes
 // ---------------------------------------------------------------------------
 
-function renderThemeBase(tokensDoc) {
+function renderThemeBase(tokensDoc, themesDoc) {
   const tokens = tokenRows(tokensDoc);
+  const lightPack = normalizePacks(themesDoc).find((item) => String(item?.theme_id) === 'nimi-light');
+  if (!lightPack) throw new Error('missing pack nimi-light');
+  const lightValues = packValueMap(lightPack);
   const blocks = [cssHeader('nimi-ui-tokens.yaml')];
 
-  blocks.push('@layer nimi-theme.foundation, nimi-theme.accent;');
+  blocks.push('@layer nimi-theme.foundation;');
   blocks.push('');
 
   // Register all CSS vars with Tailwind 4 @theme so they become valid theme tokens.
-  // Using `initial` as the value — actual values come from foundation/accent theme CSS.
+  // Using `initial` as the value — actual values come from foundation theme CSS.
   blocks.push('@theme {');
   for (const token of tokens) {
     const cssVar = String(token.css_var);
@@ -105,6 +105,28 @@ function renderThemeBase(tokensDoc) {
   }
   blocks.push('}');
   blocks.push('');
+
+  // Single-accent Nimi brand tokens live directly on :root in the foundation
+  // cascade layer so they are always available without an accent selector.
+  const accentLines = [];
+  for (const token of tokens) {
+    if (String(token?.theme_layer || 'foundation') !== 'accent') continue;
+    const id = String(token.id);
+    const cssVar = String(token.css_var);
+    const value = lightValues.get(id);
+    if (!value) {
+      throw new Error(`missing accent token value for ${id} in nimi-light`);
+    }
+    accentLines.push(`  ${cssVar}: ${value};`);
+  }
+  if (accentLines.length > 0) {
+    blocks.push('@layer nimi-theme.foundation {');
+    blocks.push(':root {');
+    blocks.push(...accentLines);
+    blocks.push('}');
+    blocks.push('}');
+    blocks.push('');
+  }
 
   // Typography utility classes via @utility
   const roleSet = new Set();
@@ -173,17 +195,6 @@ function renderFoundationTheme(tokensDoc, themesDoc, themeId, selector) {
 }
 
 // ---------------------------------------------------------------------------
-// Accent theme CSS
-// ---------------------------------------------------------------------------
-
-function renderAccentTheme(tokensDoc, themesDoc, themeId) {
-  const pack = normalizePacks(themesDoc).find((item) => String(item?.theme_id) === themeId);
-  if (!pack) throw new Error(`missing pack ${themeId}`);
-  const selector = `:root[data-nimi-accent="${themeId}"], [data-nimi-accent="${themeId}"]`;
-  return renderPackSelector(tokensDoc, pack, selector, 'accent', 'nimi-theme.accent');
-}
-
-// ---------------------------------------------------------------------------
 // Density theme CSS (compact etc.)
 // ---------------------------------------------------------------------------
 
@@ -198,7 +209,7 @@ function renderDensityTheme(tokensDoc, themesDoc, themeId) {
   const selector = `:root[data-nimi-density="${densityName}"], [data-nimi-density="${densityName}"]`;
   // Density packs are value-driven overrides (sizing/typography only per
   // P-DESIGN-028); they live in the foundation cascade layer so import order
-  // (foundation scheme -> density -> accent) resolves the override.
+  // (foundation scheme -> density) resolves the override.
   const blocks = [renderPackSelector(tokensDoc, pack, selector, null, 'nimi-theme.foundation')];
 
   // Expressive escape hatch: an expressive boundary nested inside a compact
@@ -236,22 +247,15 @@ async function main() {
   const checkMode = process.argv.includes('--check');
   const tokensDoc = await readYaml('nimi-ui-tokens.yaml');
   const themesDoc = await readYaml('nimi-ui-themes.yaml');
-  const accentPackIds = normalizePacks(themesDoc)
-    .filter((pack) => String(pack?.pack_kind) === 'accent')
-    .map((pack) => String(pack.theme_id));
   const densityPackIds = normalizePacks(themesDoc)
     .filter((pack) => String(pack?.pack_kind) === 'density')
     .map((pack) => String(pack.theme_id));
 
   const renderedEntries = [
     [path.join(outDir, 'tokens.ts'), renderTokensFile(tokensDoc, themesDoc)],
-    [path.join(outDir, 'theme-base.css'), renderThemeBase(tokensDoc)],
+    [path.join(outDir, 'theme-base.css'), renderThemeBase(tokensDoc, themesDoc)],
     [path.join(themesDir, 'light.css'), renderFoundationTheme(tokensDoc, themesDoc, 'nimi-light', ':root:not([data-nimi-scheme]), :root[data-nimi-scheme="light"], [data-nimi-scheme="light"]')],
     [path.join(themesDir, 'dark.css'), renderFoundationTheme(tokensDoc, themesDoc, 'nimi-dark', '.dark, :root[data-nimi-scheme="dark"], [data-nimi-scheme="dark"]')],
-    ...accentPackIds.map((themeId) => [
-      path.join(themesDir, `${themeId}.css`),
-      renderAccentTheme(tokensDoc, themesDoc, themeId),
-    ]),
     ...densityPackIds.map((themeId) => [
       path.join(themesDir, `${themeId}.css`),
       renderDensityTheme(tokensDoc, themesDoc, themeId),
