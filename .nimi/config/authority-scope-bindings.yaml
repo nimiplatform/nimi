@@ -377,15 +377,7 @@ scopes:
       - kind: path_glob
         value: "config/desktop-shell-ui-*.yaml"
       - kind: path_glob
-        value: "kit/core/src/app-session.ts"
-      - kind: path_glob
-        value: "kit/core/test/app-session.test.ts"
-      - kind: path_glob
-        value: "kit/auth/src/app/**/*"
-      - kind: path_glob
-        value: "kit/auth/test/*app-session*.test.ts"
-      - kind: path_glob
-        value: "kit/auth/android/**/*"
+        value: "packages/app-shell/**/*"
   - scope: platform.app-ecosystem
     bindings:
       - kind: path_glob
@@ -414,6 +406,8 @@ scopes:
         value: "app-tools/bin/**/*.mjs"
       - kind: path_glob
         value: "app-tools/test/**/*.mjs"
+      - kind: path_glob
+        value: "apps/hosted-web/**/*"
   - scope: platform.product-lifecycle
     bindings:
       - kind: path_glob

@@ -33,7 +33,7 @@ units:
   - id: definition.nimi.runtime.app-surface.auth-service-plane
     kind: definition
     title: Runtime auth service plane
-    meaning: The Runtime auth service plane owns only the technical session lifecycles for protected Desktop, process-bound protected Local App, and separately admitted external principals; it derives the current account context and Effective App Access Snapshot from the verified Host, registered subject, source generation, and declaration generation, validates each external principal independently, and never accepts caller-supplied identity, snapshot, operation, domain, or classification truth.
+    meaning: The Runtime auth service plane owns only the technical session lifecycles for protected Desktop and process-bound protected Local App connections; it derives the current account context and Effective App Access Snapshot from the verified Host, registered subject, source generation, and declaration generation, and never accepts caller-supplied identity, snapshot, operation, domain, or classification truth.
   - id: definition.nimi.runtime.app-surface.app-activity-plane
     kind: definition
     title: Runtime App activity plane
@@ -432,7 +432,7 @@ units:
     kind: rule
     title: RuntimeAuthService responsibility is fixed
     modality: must
-    statement: RuntimeAuthService owns only the technical session lifecycles for protected Desktop, process-bound protected Local App, and separately admitted external principals, while protected App operation admission remains Runtime-private and requires the verified exact Host origin, current session-derived App subject, fresh Runtime-private snapshot, exact AppOperationId classification, and the classified Base invariants or AppAccess-domain coverage before dispatch; after successful admission, the operation owner separately applies current resource and business policy and returns an owner-specific typed result, and admission success never implies owner success.
+    statement: RuntimeAuthService owns only the technical session lifecycles for protected Desktop and process-bound protected Local App connections, while protected App operation admission remains Runtime-private and requires the verified exact Host origin, current session-derived App subject, fresh Runtime-private snapshot, exact AppOperationId classification, and the classified Base invariants or AppAccess-domain coverage before dispatch; after successful admission, the operation owner separately applies current resource and business policy and returns an owner-specific typed result, and admission success never implies owner success.
     condition: Whenever RuntimeAuthService responsibility is interpreted.
     failure: Reject permission or grant-family revival, deny before dispatch when any required Runtime admission input is missing or stale, and preserve owner rejection as an owner-specific typed failure rather than access success.
     relations:
@@ -450,10 +450,10 @@ units:
         target: definition.nimi.runtime.app-surface.auth-service-plane
   - id: rule.nimi.runtime.app-surface.r080
     kind: rule
-    title: Protected and external session families preserve owner boundaries
+    title: Protected session families preserve owner boundaries
     modality: must
-    statement: Protected Desktop, protected Local App, and separately admitted external-principal session families retain their owners and cannot confer origin or authority on one another; a protected Local App session exists only on the current exact Host connection after current launch correlation, process binding, Registered App Subject, and record validation; a session-scoped Agent handle never crosses or resolves another session, and the bounded AgentCenter Resource Pack placement may use only a Host-private non-authorizing one-use correlation after the source handle is consumed under source-session admission and only after the destination current account, exact Zhiyu Host, registered subject, session, declaration, access snapshot, freshly resolved Agent target, and owner lifecycle are independently resolved or revalidated, while concrete service, method, transport, payload, and correlation mechanism remain implementation detail.
-    condition: Whenever protected Desktop, protected Local App, or external-principal session responsibilities are defined or consumed.
+    statement: Protected Desktop and protected Local App session families retain their owners and cannot confer origin or authority on one another; a protected Local App session exists only on the current exact Host connection after current launch correlation, process binding, Registered App Subject, and record validation; a session-scoped Agent handle never crosses or resolves another session, and the bounded AgentCenter Resource Pack placement may use only a Host-private non-authorizing one-use correlation after the source handle is consumed under source-session admission and only after the destination current account, exact Zhiyu Host, registered subject, session, declaration, access snapshot, freshly resolved Agent target, and owner lifecycle are independently resolved or revalidated, while concrete service, method, transport, payload, and correlation mechanism remain implementation detail.
+    condition: Whenever protected Desktop or protected Local App session responsibilities are defined or consumed.
     failure: Reject cross-family or cross-session authority, source handle transfer or reuse, an exposed, durable, or authority-bearing placement correlation, protected Local App session creation outside the verified bound connection, target-ready success before complete destination revalidation, and transport membership used as product authority.
     relations:
       - type: applies_to
@@ -462,11 +462,11 @@ units:
         target: definition.nimi.runtime.app-surface.auth-service-plane
   - id: rule.nimi.runtime.app-surface.r081
     kind: rule
-    title: Protected session requests carry no caller authority
+    title: Protected session requests and ServeLocalAppTunnel carry no caller authority
     modality: must
-    statement: A protected Desktop or Local App session request accepts no app id, caller class, source host, subject, trust, launch correlation, process, account, snapshot, domain, operation, classification, or portable proof override and returns no portable authorization bearer. OpenLocalAppSession consumes only a legal unbound bootstrap. WaitLocalAppSessionEnd is a request-empty Host-private observation of the already bound scope on the same verified connection. It returns an empty notification when that scope ends, including while the App is idle. Observing never opens, extends or replaces a session. The Host retires its old account views and work on loss of that scope. RenewLocalAppSession extends only the current live unexpired scope after complete revalidation, preserving its session identity, fence and owned resources. Request-empty Host-private RebindLocalAppSession may derive a fresh session and Effective App Access Snapshot only on the same still-verified previously bound exact Host connection after current supervision, process, registration, account, declaration and launch facts pass their owners; it returns an already live current scope unchanged and never rotates again for a duplicate request. Old resources are invalidated before fresh admission, and old App reads, writes and callbacks never queue or replay into the new scope; a new session-ready event may initiate new reads. These mechanics do not repeat launch, establish durable consent, restore business work or add an AppOperationId or domain.
-    condition: Whenever a protected session is opened, observed, renewed or explicitly rebound.
-    failure: Reject caller authority fields, portable bearers, stale renewal, rebind after connection loss or failed current owner validation, and any session mechanic used to bypass a required new verified launch.
+    statement: A protected Desktop or Local App session request accepts no app id, caller class, source host, subject, trust, launch correlation, process, account, snapshot, domain, operation, classification, or portable proof override and returns no portable authorization bearer. OpenLocalAppSession consumes only a legal unbound bootstrap. WaitLocalAppSessionEnd is a request-empty Host-private observation of the already bound scope on the same verified connection. It returns an empty notification when that scope ends, including while the App is idle. Observing never opens, extends or replaces a session. The Host retires its old account views and work on loss of that scope. RenewLocalAppSession extends only the current live unexpired scope after complete revalidation, preserving its session identity, fence and owned resources. Request-empty Host-private RebindLocalAppSession may derive a fresh session and Effective App Access Snapshot only on the same still-verified previously bound exact Host connection after current supervision, process, registration, account, declaration and launch facts pass their owners; it returns an already live current scope unchanged and never rotates again for a duplicate request. ServeLocalAppTunnel runs exclusively as a reverse bidirectional stream on the verified protected Local App connection bound to that exact connection's RegistrationHandle, accepts no caller-asserted port, URL, app_id, target selector, map header, reserved caller-authority field, or portable credential, terminates immediately on session invalidation or Host disconnect without leaking across account switches, and keeps any Host loopback OpenAI-compatible bridge strictly in-process inside the verified Host using an ephemeral per-process nonce that never crosses into Runtime or untrusted child processes. Old resources are invalidated before fresh admission, and old App reads, writes and callbacks never queue or replay into the new scope; a new session-ready event may initiate new reads. These mechanics do not repeat launch, establish durable consent, restore business work or add an AppOperationId or domain.
+    condition: Whenever a protected session is opened, observed, renewed, explicitly rebound, or serves a reverse tunnel stream through ServeLocalAppTunnel.
+    failure: Reject caller authority fields, caller-asserted ports or URLs, map headers or reserved field names on tunnel frames, portable bearers, stale renewal, rebind after connection loss or failed current owner validation, and any session or tunnel mechanic used to bypass a required new verified launch.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.app-surface.auth-service-plane
@@ -492,43 +492,13 @@ units:
     relations:
       - type: applies_to
         target: definition.nimi.runtime.app-surface.auth-service-plane
-  - id: rule.nimi.runtime.app-surface.r084
-    kind: rule
-    title: External-principal revocation is idempotent and silent
-    modality: must
-    statement: RevokeExternalPrincipalSession is idempotent, and repeated revocation returns OK without leaking whether the external-principal session ever existed.
-    condition: Whenever an external-principal session revocation repeats.
-    failure: Reject non-idempotent revocation and existence leakage.
-    relations:
-      - type: applies_to
-        target: definition.nimi.runtime.app-surface.auth-service-plane
-  - id: rule.nimi.runtime.app-surface.r085
-    kind: rule
-    title: External principal proof maps to typed errors
-    modality: must
-    statement: RegisterExternalPrincipal validates the consistency of proof_type and signature_key_id, and OpenExternalPrincipalSession proof validation failures map uniformly to UNAUTHENTICATED with AUTH_TOKEN_INVALID.
-    condition: Whenever an external principal registers or opens a session.
-    failure: Return UNAUTHENTICATED with AUTH_TOKEN_INVALID on proof failure.
-    relations:
-      - type: applies_to
-        target: definition.nimi.runtime.app-surface.auth-service-plane
   - id: rule.nimi.runtime.app-surface.r086
     kind: rule
     title: All auth methods write audit
     modality: must
-    statement: Every RuntimeAuthService method writes audit for success and failure following the minimal audit field authority and retaining app_id, session_id, and external_principal_id where applicable.
+    statement: Every RuntimeAuthService method writes audit for success and failure following the minimal audit field authority and retaining app_id and session_id where applicable.
     condition: Whenever a RuntimeAuthService method completes.
     failure: Reject unaudited completions.
-    relations:
-      - type: applies_to
-        target: definition.nimi.runtime.app-surface.auth-service-plane
-  - id: rule.nimi.runtime.app-surface.r087
-    kind: rule
-    title: Issued tokens satisfy AuthN verifiability
-    modality: must
-    statement: Tokens generated or renewed by RuntimeAuthService satisfy the AuthN required-claims validation constraints and the AuthN algorithm and header constraints for verifiability.
-    condition: Whenever RuntimeAuthService generates or renews a token.
-    failure: Reject tokens failing AuthN verifiability constraints.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.app-surface.auth-service-plane
@@ -554,22 +524,12 @@ units:
         target: definition.nimi.platform.core-protocol.effective-app-access-snapshot
       - type: applies_to
         target: definition.nimi.runtime.app-surface.auth-service-plane
-  - id: rule.nimi.runtime.app-surface.r092
-    kind: rule
-    title: External-principal session expiry remains server bounded
-    modality: must
-    statement: A separately admitted external-principal session may request a duration only within the owning server policy, uses the owner-defined duration when no request is supplied, and never upgrades its origin or becomes portable protected privilege; exact numeric bounds and configuration carriers remain owner implementation and configuration rather than App-access product authority.
-    condition: Whenever an external-principal session expiry is resolved.
-    failure: Reject a duration outside current server policy and any expiry rule that upgrades origin.
-    relations:
-      - type: applies_to
-        target: definition.nimi.runtime.app-surface.auth-service-plane
   - id: rule.nimi.runtime.app-surface.r093
     kind: rule
-    title: Stale protected and external sessions cannot restore authority
+    title: Stale protected sessions cannot restore authority
     modality: must
-    statement: Reconnect or protected Local App renewal cannot restore a prior Effective App Access Snapshot by itself, separately admitted external principals never become the local account or verified Host origin, and all protected Desktop, protected Local App, and external-principal sessions become invalid after Runtime restart so clients must establish a fresh corresponding session and its current snapshot or authorization state.
-    condition: Whenever protected Desktop, protected Local App, or external-principal sessions are stored or restored.
+    statement: Reconnect or protected Local App renewal cannot restore a prior Effective App Access Snapshot by itself, and all protected Desktop and protected Local App sessions become invalid after Runtime restart so clients must establish a fresh corresponding session and its current snapshot or authorization state.
+    condition: Whenever protected Desktop or protected Local App sessions are stored or restored.
     failure: Reject privilege restoration and cross-restart session revival.
     relations:
       - type: applies_to
@@ -578,39 +538,19 @@ units:
     kind: rule
     title: Account custody split stays with the account service
     modality: must
-    statement: RuntimeAccountService owns local-machine account sessions, per-user custody, and restart recovery, with callers, Desktop, and Apps never receiving durable account token custody; the physical custody path and platform mechanism remain implementation, recovery yields only current Account-owner truth without claiming resistance to same-user memory or file attacks, and protected Desktop, protected Local App, or external-principal sessions never create local-machine account truth from caller-supplied identity.
+    statement: RuntimeAccountService owns local-machine account sessions, per-user custody, and restart recovery, with callers, Desktop, and Apps never receiving durable account token custody; the physical custody path and platform mechanism remain implementation, recovery yields only current Account-owner truth without claiming resistance to same-user memory or file attacks, and protected Desktop or protected Local App sessions never create local-machine account truth from caller-supplied identity.
     condition: Whenever local-machine account-session custody or restart recovery runs.
-    failure: Reject caller custody, portable custody fallback, non-owner recovery truth, and account truth entry through protected Desktop, protected Local App, or external-principal sessions.
+    failure: Reject caller custody, portable custody fallback, non-owner recovery truth, and account truth entry through protected Desktop or protected Local App sessions.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.app-surface.auth-service-plane
   - id: rule.nimi.runtime.app-surface.r095
     kind: rule
-    title: Restart recovery differs per consumer
+    title: Restart recovery rebuilds protected sessions fresh
     modality: must
-    statement: Runtime restart invalidates Desktop, Local App, and external-principal technical sessions, Effective App Access Snapshots, Agent handles, and streams but preserves current registered App subjects and records; Desktop and Local Apps rebuild the connection and bind fresh sessions against current launch, account, source-generation, and declaration-generation facts, while separately admitted external consumers re-open their own sessions without gaining local account or protected Host origin.
+    statement: Runtime restart invalidates Desktop and Local App technical sessions, Effective App Access Snapshots, Agent handles, and streams but preserves current registered App subjects and records; Desktop and Local Apps rebuild the connection and bind fresh sessions against current launch, account, source-generation, and declaration-generation facts.
     condition: Whenever consumers recover from daemon restart.
     failure: Reject recovery flows that reuse stale carriers or bypass fresh connection, exact Host binding, session open, and current snapshot derivation.
-    relations:
-      - type: applies_to
-        target: definition.nimi.runtime.app-surface.auth-service-plane
-  - id: rule.nimi.runtime.app-surface.r096
-    kind: rule
-    title: External proof is JWT-only with a reserved slot
-    modality: must
-    statement: The proof_type supported by RegisterExternalPrincipal and OpenExternalPrincipalSession is JWT in Phase 1 verified through JWT signature verification, exp expiry checking, and iss issuer matching, and the proto enum freeze admits only EXTERNAL_PROOF_TYPE_JWT as the usable ExternalProofType value while the historical value slot 2 must stay reserved and is never reused.
-    condition: Whenever an external proof type is declared or the proto enum evolves.
-    failure: Reject non-JWT proof types and reuse of the reserved slot 2.
-    relations:
-      - type: applies_to
-        target: definition.nimi.runtime.app-surface.auth-service-plane
-  - id: rule.nimi.runtime.app-surface.r097
-    kind: rule
-    title: JWT proof validation constraints are exact
-    modality: must
-    statement: signature_key_id must point to a public key registered through the RegisterExternalPrincipal signature_key_id association, the signature algorithm accepts only the RS256 currently declared by the generated Realm JWKS contract consistent with the AuthN algorithm constraints, the proof JWT must contain iat participating in temporal validation, nbf when present participates in validation with the AuthN ±60s skew, the maximum proof JWT lifetime is fixed at 24h so exp minus iat is at most 24h with overruns failing closed, expired tokens map uniformly to UNAUTHENTICATED with AUTH_TOKEN_EXPIRED, issuer mismatches map uniformly to UNAUTHENTICATED with AUTH_TOKEN_INVALID, and unsupported proof types return INVALID_ARGUMENT with AUTH_UNSUPPORTED_PROOF_TYPE.
-    condition: Whenever an external principal JWT proof is validated.
-    failure: Fail closed with the mapped typed statuses.
     relations:
       - type: applies_to
         target: definition.nimi.runtime.app-surface.auth-service-plane
