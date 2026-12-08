@@ -18,6 +18,7 @@ surfaces:
   - registerPrimaryRuntimeControl
   - heartbeatPrimaryRuntimeControl
   - syncPrimaryRuntimeConnections
+  - updatePrimaryRuntimeConnectionStatus
   - answerPrimaryRuntimeConnection
 owner: .nimi/spec/sdks
 source_rule: S-REALMAPI-002
@@ -99,6 +100,12 @@ operations:
     family: primary_runtime
     method: POST
     path: /api/auth/primary-runtime/connections/sync
+    runtime_projection: generated_carrier
+    public_sdk_disposition: retained
+  - operation_id: updatePrimaryRuntimeConnectionStatus
+    family: primary_runtime
+    method: POST
+    path: /api/auth/primary-runtime/connections/status
     runtime_projection: generated_carrier
     public_sdk_disposition: retained
   - operation_id: answerPrimaryRuntimeConnection

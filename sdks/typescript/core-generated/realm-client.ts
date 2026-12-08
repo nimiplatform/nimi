@@ -43,6 +43,12 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "path": "/api/auth/runtime-clients/authorize"
   },
   {
+    "operationId": "authorizeRuntimeClientOwner",
+    "service": "Runtime access",
+    "method": "POST",
+    "path": "/api/auth/runtime-clients/authorize/owner"
+  },
+  {
     "operationId": "bindEmail",
     "service": "Auth",
     "method": "POST",
@@ -611,6 +617,12 @@ export const REALM_OPERATIONS: readonly RealmOperationDescriptor[] = [
     "service": "Auth",
     "method": "PUT",
     "path": "/api/auth/me/password"
+  },
+  {
+    "operationId": "updatePrimaryRuntimeConnectionStatus",
+    "service": "Runtime access",
+    "method": "POST",
+    "path": "/api/auth/primary-runtime/connections/status"
   },
   {
     "operationId": "updateResource",

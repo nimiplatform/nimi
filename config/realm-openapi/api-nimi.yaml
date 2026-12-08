@@ -4795,6 +4795,9 @@ components:
           type: string
         expectedAccountId:
           type: string
+        expectedBindingId:
+          format: uuid
+          type: string
         prompt:
           enum:
             - none
@@ -4830,6 +4833,10 @@ components:
         expiresAt:
           format: date-time
           type: string
+        ownerApprovedBindingId:
+          format: uuid
+          nullable: true
+          type: string
         primary:
           allOf:
             - $ref: '#/components/schemas/RuntimeClientPrimaryDto'
@@ -4855,6 +4862,7 @@ components:
         - stunUrls
         - source
         - primary
+        - ownerApprovedBindingId
       type: object
     RuntimeClientDisclosureDto:
       properties:
@@ -4913,6 +4921,44 @@ components:
         - redirectUri
         - authorizationCode
         - codeVerifier
+      type: object
+    RuntimeClientOwnerAuthorizationDto:
+      properties:
+        clientId:
+          type: string
+        codeChallenge:
+          type: string
+        codeChallengeMethod:
+          enum:
+            - S256
+          type: string
+        expectedAccountId:
+          type: string
+        redirectUri:
+          type: string
+        state:
+          type: string
+      required:
+        - expectedAccountId
+        - clientId
+        - redirectUri
+        - codeChallenge
+        - codeChallengeMethod
+        - state
+      type: object
+    RuntimeClientOwnerAuthorizationResultDto:
+      properties:
+        code:
+          type: string
+        expiresAt:
+          format: date-time
+          type: string
+        state:
+          type: string
+      required:
+        - code
+        - state
+        - expiresAt
       type: object
     RuntimeClientPrimaryDto:
       properties:
@@ -5087,8 +5133,14 @@ components:
           type: string
         offerSdp:
           type: string
+        status:
+          enum:
+            - pending
+            - awaiting_pc_approval
+          type: string
       required:
         - connectionId
+        - status
         - offerSdp
         - context
         - expiresAt
@@ -5113,6 +5165,7 @@ components:
         status:
           enum:
             - pending
+            - awaiting_pc_approval
             - answered
             - rejected
           type: string
@@ -5123,6 +5176,40 @@ components:
         - answerSdp
         - rejectionReason
         - expiresAt
+      type: object
+    RuntimeConnectionStatusDto:
+      properties:
+        bindingId:
+          format: uuid
+          type: string
+        connectionId:
+          format: uuid
+          type: string
+        controlSessionId:
+          format: uuid
+          type: string
+        expectedAccountId:
+          type: string
+        runtimeId:
+          format: uuid
+          type: string
+        signature:
+          type: string
+        signedAt:
+          type: number
+        status:
+          enum:
+            - awaiting_pc_approval
+          type: string
+      required:
+        - expectedAccountId
+        - runtimeId
+        - bindingId
+        - signedAt
+        - signature
+        - controlSessionId
+        - connectionId
+        - status
       type: object
     RuntimeConnectionSyncDto:
       properties:
@@ -9948,6 +10035,28 @@ paths:
       summary: Register the current primary host for coordination
       tags:
         - Runtime access
+  /api/auth/primary-runtime/connections/status:
+    post:
+      operationId: updatePrimaryRuntimeConnectionStatus
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuntimeConnectionStatusDto'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeConnectionStateDto'
+          description: ''
+      security:
+        - bearer: []
+      summary: Report a non-terminal status for a pending direct connection
+      tags:
+        - Runtime access
   /api/auth/primary-runtime/connections/sync:
     post:
       operationId: syncPrimaryRuntimeConnections
@@ -10140,6 +10249,28 @@ paths:
         '303':
           description: Navigate to the registered callback or official sign-in
       summary: Confirm my identity for a registered Runtime client
+      tags:
+        - Runtime access
+  /api/auth/runtime-clients/authorize/owner:
+    post:
+      operationId: authorizeRuntimeClientOwner
+      parameters: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuntimeClientOwnerAuthorizationDto'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuntimeClientOwnerAuthorizationResultDto'
+          description: ''
+      summary: >-
+        Confirm my identity inline for an official Runtime manager on its
+        verified origin
       tags:
         - Runtime access
   /api/auth/runtime-clients/{clientId}:

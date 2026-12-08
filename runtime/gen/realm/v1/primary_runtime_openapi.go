@@ -2,24 +2,27 @@
 package realmv1
 
 const (
-	GetMyPrimaryRuntimeOperationID            = "getMyPrimaryRuntime"
-	GetMyPrimaryRuntimeMethod                 = "GET"
-	GetMyPrimaryRuntimePath                   = "/api/auth/primary-runtime"
-	PrepareMyPrimaryRuntimeOperationID        = "prepareMyPrimaryRuntime"
-	PrepareMyPrimaryRuntimeMethod             = "POST"
-	PrepareMyPrimaryRuntimePath               = "/api/auth/primary-runtime/prepare"
-	RegisterPrimaryRuntimeControlOperationID  = "registerPrimaryRuntimeControl"
-	RegisterPrimaryRuntimeControlMethod       = "POST"
-	RegisterPrimaryRuntimeControlPath         = "/api/auth/primary-runtime/connections/register"
-	HeartbeatPrimaryRuntimeControlOperationID = "heartbeatPrimaryRuntimeControl"
-	HeartbeatPrimaryRuntimeControlMethod      = "POST"
-	HeartbeatPrimaryRuntimeControlPath        = "/api/auth/primary-runtime/connections/heartbeat"
-	SyncPrimaryRuntimeConnectionsOperationID  = "syncPrimaryRuntimeConnections"
-	SyncPrimaryRuntimeConnectionsMethod       = "POST"
-	SyncPrimaryRuntimeConnectionsPath         = "/api/auth/primary-runtime/connections/sync"
-	AnswerPrimaryRuntimeConnectionOperationID = "answerPrimaryRuntimeConnection"
-	AnswerPrimaryRuntimeConnectionMethod      = "POST"
-	AnswerPrimaryRuntimeConnectionPath        = "/api/auth/primary-runtime/connections/answer"
+	GetMyPrimaryRuntimeOperationID                  = "getMyPrimaryRuntime"
+	GetMyPrimaryRuntimeMethod                       = "GET"
+	GetMyPrimaryRuntimePath                         = "/api/auth/primary-runtime"
+	PrepareMyPrimaryRuntimeOperationID              = "prepareMyPrimaryRuntime"
+	PrepareMyPrimaryRuntimeMethod                   = "POST"
+	PrepareMyPrimaryRuntimePath                     = "/api/auth/primary-runtime/prepare"
+	RegisterPrimaryRuntimeControlOperationID        = "registerPrimaryRuntimeControl"
+	RegisterPrimaryRuntimeControlMethod             = "POST"
+	RegisterPrimaryRuntimeControlPath               = "/api/auth/primary-runtime/connections/register"
+	HeartbeatPrimaryRuntimeControlOperationID       = "heartbeatPrimaryRuntimeControl"
+	HeartbeatPrimaryRuntimeControlMethod            = "POST"
+	HeartbeatPrimaryRuntimeControlPath              = "/api/auth/primary-runtime/connections/heartbeat"
+	SyncPrimaryRuntimeConnectionsOperationID        = "syncPrimaryRuntimeConnections"
+	SyncPrimaryRuntimeConnectionsMethod             = "POST"
+	SyncPrimaryRuntimeConnectionsPath               = "/api/auth/primary-runtime/connections/sync"
+	UpdatePrimaryRuntimeConnectionStatusOperationID = "updatePrimaryRuntimeConnectionStatus"
+	UpdatePrimaryRuntimeConnectionStatusMethod      = "POST"
+	UpdatePrimaryRuntimeConnectionStatusPath        = "/api/auth/primary-runtime/connections/status"
+	AnswerPrimaryRuntimeConnectionOperationID       = "answerPrimaryRuntimeConnection"
+	AnswerPrimaryRuntimeConnectionMethod            = "POST"
+	AnswerPrimaryRuntimeConnectionPath              = "/api/auth/primary-runtime/connections/answer"
 )
 
 var GetMyPrimaryRuntimeOperation = OperationDescriptor{
@@ -58,6 +61,14 @@ var SyncPrimaryRuntimeConnectionsOperation = OperationDescriptor{
 	operationID:        SyncPrimaryRuntimeConnectionsOperationID,
 	method:             SyncPrimaryRuntimeConnectionsMethod,
 	path:               SyncPrimaryRuntimeConnectionsPath,
+	requestContentType: "application/json",
+	successStatus:      201,
+}
+
+var UpdatePrimaryRuntimeConnectionStatusOperation = OperationDescriptor{
+	operationID:        UpdatePrimaryRuntimeConnectionStatusOperationID,
+	method:             UpdatePrimaryRuntimeConnectionStatusMethod,
+	path:               UpdatePrimaryRuntimeConnectionStatusPath,
 	requestContentType: "application/json",
 	successStatus:      201,
 }
@@ -115,16 +126,17 @@ type PrimaryRuntimeSnapshotDto struct {
 }
 
 type RuntimeClientContextDto struct {
-	AccountId          string                   `json:"accountId"`
-	AppId              string                   `json:"appId"`
-	ClientId           string                   `json:"clientId"`
-	ContextId          string                   `json:"contextId"`
-	DisplayName        string                   `json:"displayName"`
-	ExpiresAt          string                   `json:"expiresAt"`
-	Primary            *RuntimeClientPrimaryDto `json:"primary"`
-	RealmEnvironmentId string                   `json:"realmEnvironmentId"`
-	Source             *RuntimeClientSourceDto  `json:"source"`
-	StunUrls           []string                 `json:"stunUrls"`
+	AccountId              string                   `json:"accountId"`
+	AppId                  string                   `json:"appId"`
+	ClientId               string                   `json:"clientId"`
+	ContextId              string                   `json:"contextId"`
+	DisplayName            string                   `json:"displayName"`
+	ExpiresAt              string                   `json:"expiresAt"`
+	OwnerApprovedBindingId string                   `json:"ownerApprovedBindingId"`
+	Primary                *RuntimeClientPrimaryDto `json:"primary"`
+	RealmEnvironmentId     string                   `json:"realmEnvironmentId"`
+	Source                 *RuntimeClientSourceDto  `json:"source"`
+	StunUrls               []string                 `json:"stunUrls"`
 }
 
 type RuntimeClientPrimaryDto struct {
@@ -168,6 +180,7 @@ type RuntimeConnectionOfferDto struct {
 	Context      *RuntimeClientContextDto `json:"context"`
 	ExpiresAt    string                   `json:"expiresAt"`
 	OfferSdp     string                   `json:"offerSdp"`
+	Status       string                   `json:"status"`
 }
 
 type RuntimeConnectionStateDto struct {
@@ -177,6 +190,17 @@ type RuntimeConnectionStateDto struct {
 	ExpiresAt       string `json:"expiresAt"`
 	RejectionReason string `json:"rejectionReason"`
 	Status          string `json:"status"`
+}
+
+type RuntimeConnectionStatusDto struct {
+	BindingId         string  `json:"bindingId"`
+	ConnectionId      string  `json:"connectionId"`
+	ControlSessionId  string  `json:"controlSessionId"`
+	ExpectedAccountId string  `json:"expectedAccountId"`
+	RuntimeId         string  `json:"runtimeId"`
+	Signature         string  `json:"signature"`
+	SignedAt          float64 `json:"signedAt"`
+	Status            string  `json:"status"`
 }
 
 type RuntimeConnectionSyncDto struct {
