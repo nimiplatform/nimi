@@ -1046,11 +1046,11 @@ function normalizeOpenAIResponseFormat(value: unknown): OpenAIChatLocalAppRespon
 function normalizeStopSequences(value: unknown): string[] | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value === 'string') {
-    return value.trim() ? [value] : undefined;
+    return value.length > 0 ? [value] : undefined;
   }
   if (Array.isArray(value)) {
     const out = value
-      .filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+      .filter((item): item is string => typeof item === 'string' && item.length > 0);
     return out.length > 0 ? out : undefined;
   }
   throw new OpenAICompatibleGatewayError(

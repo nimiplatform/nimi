@@ -729,3 +729,29 @@ test('createBrowserRuntimePeer forwards icecandidate events to onIceCandidate', 
     }
   }
 });
+
+test('official_manager management.appAIConfig narrows away seedFromAccountDefault while preserving supported manager operations', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const run = negotiation(10_000, async () => {});
+  await flush();
+  t.mock.timers.tick(300);
+  const connected = await run.result;
+  try {
+    assert.equal(connected.role, 'official_manager');
+    if (connected.role !== 'official_manager') throw new Error('expected official_manager');
+    const aiConfig = connected.management.appAIConfig('acme.widget');
+    assert.equal(aiConfig.appId, 'acme.widget');
+    assert.equal(typeof aiConfig.get, 'function');
+    assert.equal(typeof aiConfig.overwrite, 'function');
+    assert.equal(typeof aiConfig.listOptions, 'function');
+    assert.equal(typeof aiConfig.deleteSlot, 'function');
+    assert.equal('seedFromAccountDefault' in aiConfig, false);
+    assert.deepEqual(Object.keys(aiConfig).sort(), ['appId', 'deleteSlot', 'get', 'listOptions', 'overwrite', 'owner']);
+    // Compile-time check that seedFromAccountDefault is absent from the narrowed client type:
+    type HasSeed = 'seedFromAccountDefault' extends keyof typeof aiConfig ? true : false;
+    const hasSeed: HasSeed = false;
+    assert.equal(hasSeed, false);
+  } finally {
+    connected.close();
+  }
+});

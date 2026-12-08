@@ -329,6 +329,7 @@ export function createNimiElectronLocalAiBridge(
           outgoing,
           body,
           services,
+          extraSlotIds,
           routePolicy,
           createdUnixSeconds,
           signal: controller.signal,
@@ -343,6 +344,7 @@ export function createNimiElectronLocalAiBridge(
           incoming,
           body,
           services,
+          extraSlotIds,
           routePolicy,
           signal: controller.signal,
         });
@@ -357,6 +359,7 @@ export function createNimiElectronLocalAiBridge(
           incoming,
           body,
           services,
+          extraSlotIds,
           routePolicy,
           createdUnixSeconds,
           signal: controller.signal,
@@ -372,6 +375,7 @@ export function createNimiElectronLocalAiBridge(
           incoming,
           rawBody,
           services,
+          extraSlotIds,
           routePolicy,
           createdUnixSeconds,
           signal: controller.signal,
@@ -387,6 +391,7 @@ export function createNimiElectronLocalAiBridge(
           incoming,
           body,
           services,
+          extraSlotIds,
           routePolicy,
           signal: controller.signal,
         });
@@ -407,6 +412,7 @@ export function createNimiElectronLocalAiBridge(
           incoming,
           rawBody,
           services,
+          extraSlotIds,
           routePolicy,
           signal: controller.signal,
         });
@@ -427,6 +433,7 @@ export function createNimiElectronLocalAiBridge(
           incoming,
           body,
           services,
+          extraSlotIds,
           routePolicy,
           signal: controller.signal,
         });
@@ -595,12 +602,19 @@ async function handleChatCompletions(input: {
   readonly outgoing: ServerResponse;
   readonly body: unknown;
   readonly services: NimiElectronLocalAiBridgeServices;
+  readonly extraSlotIds: readonly string[];
   readonly routePolicy?: NimiRoutePolicyConstraint;
   readonly createdUnixSeconds: () => number;
   readonly signal: AbortSignal;
 }): Promise<void> {
   const normalized = normalizeOpenAIChatToLocalAppSpec(input.body);
-  const selection = resolveSlotSelection(input.incoming, normalized.model);
+  const selection = await resolveSlotSelection({
+    incoming: input.incoming,
+    bodyModel: normalized.model,
+    services: input.services,
+    extraSlotIds: input.extraSlotIds,
+    signal: input.signal,
+  });
   const responseModel = normalized.model || selection?.slotId || 'main';
   const requestId = `chatcmpl-${randomUUID()}`;
 
@@ -779,6 +793,7 @@ async function handleEmbeddings(input: {
   readonly incoming: IncomingMessage;
   readonly body: unknown;
   readonly services: NimiElectronLocalAiBridgeServices;
+  readonly extraSlotIds: readonly string[];
   readonly routePolicy?: NimiRoutePolicyConstraint;
   readonly signal: AbortSignal;
 }): Promise<{ readonly body: unknown; readonly headers: Readonly<Record<string, string>> }> {
@@ -805,7 +820,13 @@ async function handleEmbeddings(input: {
   const purposeHeader = singleHeader(input.incoming.headers['x-nimi-embedding-purpose']);
   const purpose = normalizeEmbeddingPurpose(purposeHeader ?? input.body.purpose);
   const modelId = normalizeOptionalText(input.body.model);
-  const selection = resolveSlotSelection(input.incoming, modelId);
+  const selection = await resolveSlotSelection({
+    incoming: input.incoming,
+    bodyModel: modelId,
+    services: input.services,
+    extraSlotIds: input.extraSlotIds,
+    signal: input.signal,
+  });
   const responseModel = modelId || selection?.slotId || 'main';
 
   const allVectors: (readonly number[])[] = [];
@@ -888,12 +909,19 @@ async function handleImageGeneration(input: {
   readonly incoming: IncomingMessage;
   readonly body: unknown;
   readonly services: NimiElectronLocalAiBridgeServices;
+  readonly extraSlotIds: readonly string[];
   readonly routePolicy?: NimiRoutePolicyConstraint;
   readonly createdUnixSeconds: () => number;
   readonly signal: AbortSignal;
 }): Promise<unknown> {
   const normalized = normalizeLocalAppImageGenerationInput(input.body);
-  const selection = resolveSlotSelection(input.incoming, normalized.model);
+  const selection = await resolveSlotSelection({
+    incoming: input.incoming,
+    bodyModel: normalized.model,
+    services: input.services,
+    extraSlotIds: input.extraSlotIds,
+    signal: input.signal,
+  });
   const spec: NimiLocalAppImageGenerateSpec = {
     type: 'image-generate',
     prompt: normalized.prompt,
@@ -922,6 +950,7 @@ async function handleImageEdit(input: {
   readonly incoming: IncomingMessage;
   readonly rawBody: Buffer;
   readonly services: NimiElectronLocalAiBridgeServices;
+  readonly extraSlotIds: readonly string[];
   readonly routePolicy?: NimiRoutePolicyConstraint;
   readonly createdUnixSeconds: () => number;
   readonly signal: AbortSignal;
@@ -1071,7 +1100,13 @@ async function handleImageEdit(input: {
     });
   }
 
-  const selection = resolveSlotSelection(input.incoming, model);
+  const selection = await resolveSlotSelection({
+    incoming: input.incoming,
+    bodyModel: model,
+    services: input.services,
+    extraSlotIds: input.extraSlotIds,
+    signal: input.signal,
+  });
   const spec: NimiLocalAppImageGenerateSpec = {
     type: 'image-generate',
     prompt,
@@ -1101,11 +1136,18 @@ async function handleAudioSpeech(input: {
   readonly incoming: IncomingMessage;
   readonly body: unknown;
   readonly services: NimiElectronLocalAiBridgeServices;
+  readonly extraSlotIds: readonly string[];
   readonly routePolicy?: NimiRoutePolicyConstraint;
   readonly signal: AbortSignal;
 }): Promise<{ readonly bytes: Uint8Array; readonly mimeType: string }> {
   const normalized = normalizeLocalAppSpeechInput(input.body);
-  const selection = resolveSlotSelection(input.incoming, normalized.model);
+  const selection = await resolveSlotSelection({
+    incoming: input.incoming,
+    bodyModel: normalized.model,
+    services: input.services,
+    extraSlotIds: input.extraSlotIds,
+    signal: input.signal,
+  });
 
   let voiceRef: { readonly type: 'preset' | 'voice-asset'; readonly id: string } | null = null;
   if (normalized.voice) {
@@ -1168,6 +1210,7 @@ async function handleAudioTranscriptions(input: {
   readonly incoming: IncomingMessage;
   readonly rawBody: Buffer;
   readonly services: NimiElectronLocalAiBridgeServices;
+  readonly extraSlotIds: readonly string[];
   readonly routePolicy?: NimiRoutePolicyConstraint;
   readonly signal: AbortSignal;
 }): Promise<{ readonly contentType: string; readonly body: string }> {
@@ -1234,7 +1277,13 @@ async function handleAudioTranscriptions(input: {
       : { bytes: audioBytes, mimeType: uploadMime },
   );
 
-  const selection = resolveSlotSelection(input.incoming, model);
+  const selection = await resolveSlotSelection({
+    incoming: input.incoming,
+    bodyModel: model,
+    services: input.services,
+    extraSlotIds: input.extraSlotIds,
+    signal: input.signal,
+  });
   const completed = await runScenarioJobToCompletion({
     services: input.services,
     spec: {
@@ -1273,11 +1322,18 @@ async function handleRerank(input: {
   readonly incoming: IncomingMessage;
   readonly body: unknown;
   readonly services: NimiElectronLocalAiBridgeServices;
+  readonly extraSlotIds: readonly string[];
   readonly routePolicy?: NimiRoutePolicyConstraint;
   readonly signal: AbortSignal;
 }): Promise<unknown> {
   const normalized = normalizeRerankInput(input.body);
-  const selection = resolveSlotSelection(input.incoming, normalized.model);
+  const selection = await resolveSlotSelection({
+    incoming: input.incoming,
+    bodyModel: normalized.model,
+    services: input.services,
+    extraSlotIds: input.extraSlotIds,
+    signal: input.signal,
+  });
   const responseModel = normalized.model || selection?.slotId || 'main';
 
   const result = await input.services.ai.scenario.execute(
@@ -1447,11 +1503,41 @@ async function readSingleArtifactBytes(
   );
 }
 
-function resolveSlotSelection(
-  incoming: IncomingMessage,
-  bodyModel?: string,
-): NimiAppAIConfigSelection | undefined {
-  const headerSlot = singleHeader(incoming.headers['x-nimi-slot-id'])?.trim();
+async function readKnownSlotIds(
+  services: NimiElectronLocalAiBridgeServices,
+  extraSlotIds: readonly string[],
+  signal: AbortSignal,
+): Promise<ReadonlySet<string>> {
+  signal.throwIfAborted();
+  const known = new Set<string>(extraSlotIds);
+  try {
+    const rootSnapshot = await services.aiConfig.get({ includeRecords: true });
+    signal.throwIfAborted();
+    if (rootSnapshot.record?.slotId) {
+      known.add(rootSnapshot.record.slotId);
+    }
+    for (const record of rootSnapshot.records ?? []) {
+      if (record.slotId) {
+        known.add(record.slotId);
+      }
+    }
+  } catch (error) {
+    if (signal.aborted) {
+      throw error;
+    }
+    // Fall back to explicitly declared slotIds when directory lookup fails.
+  }
+  return known;
+}
+
+async function resolveSlotSelection(input: {
+  readonly incoming: IncomingMessage;
+  readonly bodyModel?: string;
+  readonly services: NimiElectronLocalAiBridgeServices;
+  readonly extraSlotIds: readonly string[];
+  readonly signal: AbortSignal;
+}): Promise<NimiAppAIConfigSelection | undefined> {
+  const headerSlot = singleHeader(input.incoming.headers['x-nimi-slot-id'])?.trim();
   if (headerSlot) {
     if (!SLOT_ID_PATTERN.test(headerSlot)) {
       throw new OpenAICompatibleGatewayError(
@@ -1463,8 +1549,8 @@ function resolveSlotSelection(
     return { slotId: headerSlot };
   }
 
-  const model = normalizeOptionalText(bodyModel);
-  if (!model || model.toLowerCase() === 'default') {
+  const model = normalizeOptionalText(input.bodyModel);
+  if (!model) {
     return undefined;
   }
   if (model.startsWith('slot:')) {
@@ -1478,7 +1564,14 @@ function resolveSlotSelection(
     }
     return { slotId: candidate };
   }
-  if (SLOT_ID_PATTERN.test(model)) {
+  if (!SLOT_ID_PATTERN.test(model)) {
+    return undefined;
+  }
+  if (input.extraSlotIds.includes(model)) {
+    return { slotId: model };
+  }
+  const knownSlotIds = await readKnownSlotIds(input.services, input.extraSlotIds, input.signal);
+  if (knownSlotIds.has(model)) {
     return { slotId: model };
   }
   return undefined;

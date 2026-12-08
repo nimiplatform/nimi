@@ -1198,4 +1198,136 @@ describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct 
     expect(shell.getSlotState('chat')?.source).toBe('cloud');
     expect(shell.shadowRoot!.querySelector('[role="status"]')).not.toBeNull();
   });
+
+  it('does not fabricate a fake main slot for zero-slot Apps (empty aiSlots: [] or omitted aiSlots)', async () => {
+    const script = document.createElement('script');
+    script.type = 'application/json';
+    script.id = 'nimi-shell-bootstrap';
+    script.textContent = JSON.stringify({
+      appId: 'app.demo.zero-slot',
+      displayName: 'Zero Slot App',
+      aiSlots: [],
+    });
+    document.head.appendChild(script);
+
+    const ai = createRealValidatedAiConfigHost({});
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    shell.attachSession(createConnectedSession(ai.client), { autoStart: false });
+    document.body.appendChild(shell);
+
+    await shell.refreshSlots();
+    expect(shell.listSlotStates()).toEqual([]);
+    expect(shell.getSlotState('main')).toBeNull();
+    expect(ai.getQueries).toHaveLength(0);
+
+    // openModelDrawer() on a zero-slot App is a safe no-op (never throws or renders broken drawer)
+    shell.openModelDrawer();
+    expect(shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')).toBeNull();
+
+    // Floating dock popover omits "Manage models" button when 0 slots are declared
+    const dockTrigger = shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"] button') as HTMLButtonElement;
+    dockTrigger.click();
+    expect(shell.shadowRoot!.querySelector('.popover-panel')?.textContent ?? '').not.toContain('Manage models');
+
+    // Also verify omitted aiSlots (undefined) with no snapshots does not fabricate 'main'
+    shell.remove();
+    document.head.replaceChildren();
+    const scriptOmitted = document.createElement('script');
+    scriptOmitted.type = 'application/json';
+    scriptOmitted.id = 'nimi-shell-bootstrap';
+    scriptOmitted.textContent = JSON.stringify({
+      appId: 'app.demo.omitted-slot',
+      displayName: 'Omitted Slot App',
+    });
+    document.head.appendChild(scriptOmitted);
+
+    const shell2 = document.createElement('nimi-shell') as NimiShellCustomElement;
+    shell2.attachSession(createConnectedSession(ai.client), { autoStart: false });
+    document.body.appendChild(shell2);
+    await shell2.refreshSlots();
+    expect(shell2.listSlotStates()).toEqual([]);
+    expect(shell2.getSlotState('main')).toBeNull();
+    expect(ai.getQueries).toHaveLength(0);
+  });
+
+  it('closes model drawer on Escape from Shadow DOM or Light DOM without leaking to host listeners and restores focus to trigger', async () => {
+    const script = document.createElement('script');
+    script.type = 'application/json';
+    script.id = 'nimi-shell-bootstrap';
+    script.textContent = JSON.stringify({
+      appId: 'app.demo.drawer-escape',
+      displayName: 'Drawer Escape Studio',
+      aiSlots: [{ slotId: 'chat', capabilityContract: 'text.generate', label: 'Chat' }],
+    });
+    document.head.appendChild(script);
+
+    const ai = createRealValidatedAiConfigHost({});
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    shell.attachSession(createConnectedSession(ai.client), { autoStart: false });
+    document.body.appendChild(shell);
+
+    const hostTrigger = document.createElement('button');
+    hostTrigger.type = 'button';
+    hostTrigger.textContent = 'Host Open Models';
+    document.body.appendChild(hostTrigger);
+
+    const pill = document.createElement('nimi-model-pill') as NimiModelPillCustomElement;
+    pill.setAttribute('slot-id', 'chat');
+    document.body.appendChild(pill);
+
+    const hostWindowEsc = vi.fn();
+    const hostDocEsc = vi.fn();
+    window.addEventListener('keydown', hostWindowEsc);
+    document.addEventListener('keydown', hostDocEsc);
+
+    try {
+      // 1) Open from Light DOM trigger -> focus moves into Shadow DOM search input -> Escape closes drawer, prevents leak, restores Light DOM focus
+      hostTrigger.focus();
+      expect(document.activeElement).toBe(hostTrigger);
+      shell.openModelDrawer('chat');
+      await new Promise((r) => setTimeout(r, 20));
+      const searchInput = shell.shadowRoot!.querySelector('input.search-input') as HTMLInputElement;
+      expect(searchInput).not.toBeNull();
+      searchInput.focus();
+
+      const escFromShadow = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+      const stopSpy = vi.spyOn(escFromShadow, 'stopPropagation');
+      searchInput.dispatchEvent(escFromShadow);
+
+      expect(escFromShadow.defaultPrevented).toBe(true);
+      expect(stopSpy).toHaveBeenCalled();
+      expect(hostDocEsc).not.toHaveBeenCalled();
+      expect(hostWindowEsc).not.toHaveBeenCalled();
+      expect(shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')).toBeNull();
+      expect(document.activeElement).toBe(hostTrigger);
+
+      // 2) Open via <nimi-model-pill> -> Escape from Light DOM closes drawer without leaking and restores focus to <nimi-model-pill> trigger
+      const pillBtn = pill.shadowRoot!.querySelector('button.pill-trigger') as HTMLButtonElement;
+      pillBtn.focus();
+      pillBtn.click();
+      await new Promise((r) => setTimeout(r, 20));
+      expect(shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')).not.toBeNull();
+
+      const escFromLight = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+      document.body.dispatchEvent(escFromLight);
+
+      expect(escFromLight.defaultPrevented).toBe(true);
+      expect(hostDocEsc).not.toHaveBeenCalled();
+      expect(hostWindowEsc).not.toHaveBeenCalled();
+      expect(shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')).toBeNull();
+      const currentPillBtn = pill.shadowRoot!.querySelector('button.pill-trigger') as HTMLButtonElement;
+      expect(document.activeElement).toBe(pill);
+      expect(pill.shadowRoot!.activeElement).toBe(currentPillBtn);
+
+      // 3) Once drawer is closed, Escape reaches host app listeners normally
+      const passThrough = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+      document.body.dispatchEvent(passThrough);
+      expect(hostDocEsc).toHaveBeenCalledTimes(1);
+      expect(hostWindowEsc).toHaveBeenCalledTimes(1);
+      expect(passThrough.defaultPrevented).toBe(false);
+    } finally {
+      window.removeEventListener('keydown', hostWindowEsc);
+      document.removeEventListener('keydown', hostDocEsc);
+    }
+  });
 });

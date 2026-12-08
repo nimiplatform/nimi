@@ -142,9 +142,9 @@ export type CreateNimiElectronLocalAppTunnelProxyOptions = Readonly<{
   /** Verified `remote_access.routes` allowlist proposed on `LocalAppTunnelRegister`. */
   routes: readonly RemoteTunnelRouteRule[];
   /**
-   * Controls `3xx` `Location` response header sanitization:
-   * - `'strip'` (default, fail-closed): strips `Location` on all `3xx` redirects.
-   * - `'rewrite-loopback-only'`: strips cross-origin redirects and strips `http://127.0.0.1:<port>` prefix into path+query only.
+   * Controls `Location` response header sanitization on all responses:
+   * - `'strip'` (default, fail-closed): strips `Location` on all responses.
+   * - `'rewrite-loopback-only'`: strips cross-origin and mismatched-port redirects and rewrites same-port loopback URLs into path+query+hash only.
    */
   locationPolicy?: NimiLocalAppTunnelLocationPolicy;
   /** Byte low-watermark before returning `CREDIT` to peer (default 64 KiB). */
@@ -182,6 +182,8 @@ const STRIPPED_REQUEST_HEADERS = new Set([
   'trailer',
   'transfer-encoding',
   'upgrade',
+  'content-length',
+  'accept-encoding',
   'cookie',
   // Strictly per AD-04 / 3A: zero tunnel Authorization exception.
   'authorization',
@@ -531,31 +533,54 @@ function sanitizeWebSocketSubprotocolHeaderValue(rawValue: string): string | nul
   return tokens.join(', ');
 }
 
+function collectConnectionHopByHopHeaders(
+  headers: readonly RemoteTunnelHeader[],
+): Set<string> {
+  const nominated = new Set<string>();
+  for (const entry of headers) {
+    if (!entry || typeof entry.name !== 'string' || typeof entry.value !== 'string') continue;
+    if (entry.name.toLowerCase() !== 'connection') continue;
+    for (const part of entry.value.split(',')) {
+      const token = part.trim().toLowerCase();
+      if (token && HEADER_TOKEN_PATTERN.test(token)) {
+        nominated.add(token);
+      }
+    }
+  }
+  return nominated;
+}
+
 export function sanitizeTunnelRequestHeaders(
   headers: readonly RemoteTunnelHeader[] | undefined,
   streamKind: RemoteTunnelStreamKind = REMOTE_TUNNEL_STREAM_KIND.HTTP,
 ): Record<string, string | string[]> {
   const out: Record<string, string | string[]> = {};
   if (!headers) return out;
+  const validated: Array<{ readonly name: string; readonly value: string }> = [];
   for (const entry of headers) {
     if (!entry || typeof entry.name !== 'string' || typeof entry.value !== 'string') {
       throw new Error('Invalid tunnel request header entry');
     }
-    const name = entry.name.trim().toLowerCase();
-    if (!name || !HEADER_TOKEN_PATTERN.test(name)) {
+    if (!entry.name || !HEADER_TOKEN_PATTERN.test(entry.name)) {
       throw new Error(`Invalid tunnel request header name "${entry.name}"`);
     }
+    const name = entry.name.toLowerCase();
     if (INVALID_HEADER_VALUE_CHAR_PATTERN.test(entry.value)) {
       throw new Error(`Invalid tunnel request header value for "${name}"`);
     }
-    if (STRIPPED_REQUEST_HEADERS.has(name) || name.startsWith('x-nimi-')) {
+    validated.push({ name, value: entry.value });
+  }
+  const connectionNominated = collectConnectionHopByHopHeaders(validated);
+  for (const entry of validated) {
+    const { name, value } = entry;
+    if (STRIPPED_REQUEST_HEADERS.has(name) || connectionNominated.has(name) || name.startsWith('x-nimi-')) {
       continue;
     }
     if (name.startsWith('sec-')) {
       if (streamKind !== REMOTE_TUNNEL_STREAM_KIND.WEBSOCKET || name !== 'sec-websocket-protocol') {
         continue;
       }
-      const normalized = sanitizeWebSocketSubprotocolHeaderValue(entry.value);
+      const normalized = sanitizeWebSocketSubprotocolHeaderValue(value);
       if (normalized === null) {
         throw new Error(`Invalid tunnel request header value for "${name}"`);
       }
@@ -567,11 +592,11 @@ export function sanitizeTunnelRequestHeaders(
     }
     const existing = out[name];
     if (existing === undefined) {
-      out[name] = entry.value;
+      out[name] = value;
     } else if (Array.isArray(existing)) {
-      existing.push(entry.value);
+      existing.push(value);
     } else {
-      out[name] = [existing, entry.value];
+      out[name] = [existing, value];
     }
   }
   return out;
@@ -579,8 +604,9 @@ export function sanitizeTunnelRequestHeaders(
 
 export function sanitizeTunnelResponseHeaders(
   rawHeaders: IncomingHttpHeaders | readonly RemoteTunnelHeader[],
-  statusCode: number,
+  _statusCode: number,
   locationPolicy: NimiLocalAppTunnelLocationPolicy = 'strip',
+  expectedBackendPort?: number | string,
 ): readonly RemoteTunnelHeader[] {
   const pairs: RemoteTunnelHeader[] = [];
   if (Array.isArray(rawHeaders)) {
@@ -602,16 +628,16 @@ export function sanitizeTunnelResponseHeaders(
     }
   }
 
-  const isRedirect = statusCode >= 300 && statusCode < 400;
+  const connectionNominated = collectConnectionHopByHopHeaders(pairs);
   const filtered: RemoteTunnelHeader[] = [];
   for (const pair of pairs) {
-    const name = pair.name.trim().toLowerCase();
-    if (!name || !HEADER_TOKEN_PATTERN.test(name)) continue;
+    if (!pair.name || !HEADER_TOKEN_PATTERN.test(pair.name)) continue;
+    const name = pair.name.toLowerCase();
     if (INVALID_HEADER_VALUE_CHAR_PATTERN.test(pair.value)) continue;
-    if (STRIPPED_RESPONSE_HEADERS.has(name)) continue;
+    if (STRIPPED_RESPONSE_HEADERS.has(name) || connectionNominated.has(name)) continue;
 
     if (name === 'location') {
-      const sanitized = sanitizeLocationHeaderValue(pair.value, isRedirect, locationPolicy);
+      const sanitized = sanitizeLocationHeaderValue(pair.value, locationPolicy, expectedBackendPort);
       if (sanitized !== null) {
         filtered.push(Object.freeze({ name, value: sanitized }));
       }
@@ -624,19 +650,31 @@ export function sanitizeTunnelResponseHeaders(
 
 function sanitizeLocationHeaderValue(
   rawValue: string,
-  isRedirect: boolean,
   locationPolicy: NimiLocalAppTunnelLocationPolicy,
+  expectedBackendPort?: number | string,
 ): string | null {
-  if (isRedirect && locationPolicy === 'strip') {
-    // Fail-closed: strip Location on 3xx redirects completely (prevents loopback port leak and cross-origin redirects).
+  if (locationPolicy === 'strip') {
+    // Fail-closed: strip Location on all responses (prevents loopback port leak and cross-origin redirects).
     return null;
   }
   const trimmed = rawValue.trim();
-  if (!trimmed) return null;
-  // Reject scheme-relative URLs like //evil.example/path
-  if (trimmed.startsWith('//')) return null;
+  if (!trimmed || trimmed.includes('\\')) return null;
+  // Reject scheme-relative URLs like //evil.example/path and validate relative URLs via WHATWG URL resolution.
   if (trimmed.startsWith('/')) {
-    return trimmed;
+    if (trimmed.startsWith('//')) return null;
+    let resolved: URL;
+    try {
+      resolved = new URL(trimmed, 'http://loopback.invalid');
+    } catch {
+      return null;
+    }
+    if (resolved.origin !== 'http://loopback.invalid') {
+      return null;
+    }
+    const safeRelative = `${resolved.pathname}${resolved.search}${resolved.hash}`;
+    return safeRelative.startsWith('/') && !safeRelative.startsWith('//') && !safeRelative.includes('\\')
+      ? safeRelative
+      : null;
   }
   let parsed: URL;
   try {
@@ -644,16 +682,25 @@ function sanitizeLocationHeaderValue(
   } catch {
     return null;
   }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+  if (parsed.protocol !== 'http:' || parsed.username || parsed.password) {
     return null;
   }
   const host = parsed.hostname.replace(/^\[|\]$/gu, '').toLowerCase();
-  if (host === '127.0.0.1' || host === 'localhost' || host === '::1') {
-    const rewritten = `${parsed.pathname || '/'}${parsed.search}${parsed.hash}`;
-    return rewritten.startsWith('//') ? null : rewritten;
+  if (host !== '127.0.0.1' && host !== 'localhost' && host !== '::1') {
+    return null;
   }
-  // Cross-origin Location is strictly rejected/stripped.
-  return null;
+  const expectedPort = expectedBackendPort !== undefined ? String(expectedBackendPort).trim() : '';
+  if (!expectedPort) {
+    return null;
+  }
+  const actualPort = parsed.port || '80';
+  if (actualPort !== expectedPort) {
+    return null;
+  }
+  const rewritten = `${parsed.pathname || '/'}${parsed.search}${parsed.hash}`;
+  return rewritten.startsWith('/') && !rewritten.startsWith('//') && !rewritten.includes('\\')
+    ? rewritten
+    : null;
 }
 
 type ActiveProxiedStream = {
@@ -735,6 +782,10 @@ export function createNimiElectronLocalAppTunnelProxy(
     const pathAndQuery = frame.pathAndQuery ?? '';
     if (!matchTunnelRoute(effectiveRoutes, streamKind, method, pathAndQuery)) {
       sendReset(streamId, REMOTE_TUNNEL_RESET_CODE.ROUTE_FORBIDDEN, 'route is not allowed');
+      return;
+    }
+    if (frame.payload && frame.payload.byteLength > windowCapBytes) {
+      sendReset(streamId, REMOTE_TUNNEL_RESET_CODE.FLOW_CONTROL_VIOLATION, 'OPEN payload exceeds receive window');
       return;
     }
 
@@ -942,6 +993,9 @@ function startHttpStream(input: {
   const cleanup = () => {
     if (finished) return;
     finished = true;
+    if (!requestEnded) {
+      localReq?.destroy();
+    }
     input.onDone();
   };
 
@@ -1027,14 +1081,16 @@ function startHttpStream(input: {
     input.frame.headers,
     REMOTE_TUNNEL_STREAM_KIND.HTTP,
   );
+  const backendPort = Number(input.backendUrl.port || 80);
   try {
     localReq = http.request(
       {
         hostname: input.backendUrl.hostname.replace(/^\[|\]$/gu, ''),
-        port: Number(input.backendUrl.port || 80),
+        port: backendPort,
         method: input.method,
         path: input.pathAndQuery,
         headers: sanitizedHeaders,
+        agent: false,
       },
       (res) => {
         if (finished) {
@@ -1047,6 +1103,7 @@ function startHttpStream(input: {
           res.headers,
           statusCode,
           input.locationPolicy,
+          backendPort,
         );
         void input.sendFrame({
           kind: REMOTE_TUNNEL_FRAME_KIND.RESPONSE_HEAD,
@@ -1193,6 +1250,7 @@ function startWebSocketStream(input: {
   const cleanup = () => {
     if (finished) return;
     finished = true;
+    pendingInboundFrames.length = 0;
     input.onDone();
   };
 
@@ -1279,8 +1337,7 @@ function startWebSocketStream(input: {
     }
   };
 
-  const writePeerFrameToSocket = (dataFrame: RemoteTunnelFrame) => {
-    if (finished || !socket || socket.destroyed) return;
+  const acceptPeerInboundFrame = (dataFrame: RemoteTunnelFrame): boolean => {
     const payload = dataFrame.payload ?? new Uint8Array(0);
     const wsOpcode = dataFrame.wsOpcode || REMOTE_TUNNEL_WS_OPCODE.BINARY;
     const isControl = wsOpcode === REMOTE_TUNNEL_WS_OPCODE.PING
@@ -1289,15 +1346,33 @@ function startWebSocketStream(input: {
     if (isControl) {
       if (payload.byteLength > WS_CONTROL_FRAME_MAX_PAYLOAD_BYTES) {
         failStream(REMOTE_TUNNEL_RESET_CODE.PROTOCOL_ERROR, 'WebSocket control frame payload exceeds 125 bytes');
-        return;
+        return false;
       }
-    } else {
-      if (payload.byteLength > peerRecvBudget) {
-        failStream(REMOTE_TUNNEL_RESET_CODE.FLOW_CONTROL_VIOLATION, 'WebSocket DATA exceeds receive window');
-        return;
+      if (!upgraded && pendingInboundFrames.length >= 128) {
+        failStream(REMOTE_TUNNEL_RESET_CODE.FLOW_CONTROL_VIOLATION, 'WebSocket pre-upgrade frame queue limit exceeded');
+        return false;
       }
-      peerRecvBudget -= payload.byteLength;
+      return true;
     }
+    if (payload.byteLength > peerRecvBudget) {
+      failStream(REMOTE_TUNNEL_RESET_CODE.FLOW_CONTROL_VIOLATION, 'WebSocket DATA exceeds receive window');
+      return false;
+    }
+    if (!upgraded && pendingInboundFrames.length >= 128) {
+      failStream(REMOTE_TUNNEL_RESET_CODE.FLOW_CONTROL_VIOLATION, 'WebSocket pre-upgrade frame queue limit exceeded');
+      return false;
+    }
+    peerRecvBudget -= payload.byteLength;
+    return true;
+  };
+
+  const writePeerFrameToSocket = (dataFrame: RemoteTunnelFrame) => {
+    if (finished || !socket || socket.destroyed) return;
+    const payload = dataFrame.payload ?? new Uint8Array(0);
+    const wsOpcode = dataFrame.wsOpcode || REMOTE_TUNNEL_WS_OPCODE.BINARY;
+    const isControl = wsOpcode === REMOTE_TUNNEL_WS_OPCODE.PING
+      || wsOpcode === REMOTE_TUNNEL_WS_OPCODE.PONG
+      || wsOpcode === REMOTE_TUNNEL_WS_OPCODE.CLOSE;
 
     const fin = isControl ? true : dataFrame.wsFin === true;
     let rfcOpcode: number;
@@ -1426,12 +1501,14 @@ function startWebSocketStream(input: {
     REMOTE_TUNNEL_STREAM_KIND.WEBSOCKET,
   );
 
+  const backendPort = Number(input.backendUrl.port || 80);
   try {
     upgradeReq = http.request({
       hostname: input.backendUrl.hostname.replace(/^\[|\]$/gu, ''),
-      port: Number(input.backendUrl.port || 80),
+      port: backendPort,
       method: 'GET',
       path: input.pathAndQuery,
+      agent: false,
       headers: {
         ...sanitizedHeaders,
         upgrade: 'websocket',
@@ -1475,6 +1552,7 @@ function startWebSocketStream(input: {
         res.headers,
         101,
         input.locationPolicy,
+        backendPort,
       );
       void input.sendFrame({
         kind: REMOTE_TUNNEL_FRAME_KIND.RESPONSE_HEAD,
@@ -1524,6 +1602,7 @@ function startWebSocketStream(input: {
     streamId,
     onData(dataFrame) {
       if (finished) return;
+      if (!acceptPeerInboundFrame(dataFrame)) return;
       if (!upgraded) {
         pendingInboundFrames.push(dataFrame);
         return;

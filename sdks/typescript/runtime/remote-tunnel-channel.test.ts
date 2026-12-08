@@ -1202,3 +1202,53 @@ test('RuntimeTunnelChannelTransport: local WebSocket close() emits RESET and rep
   assert.equal(transport.activeStreamCount, 0);
   transport.close();
 });
+
+test('RuntimeTunnelChannelTransport: fetch replaces input Request headers when init.headers is defined and inherits when undefined', async () => {
+  const dc2 = new MockTunnelChannel('open');
+  const transport = new RuntimeTunnelChannelTransport(dc2, { baseUrl: 'https://anything.nimi.app/' });
+
+  dc2.onSend = (frame) => {
+    if (frame.kind === RemoteTunnelFrameKind.OPEN) {
+      dc2.receive({
+        kind: RemoteTunnelFrameKind.RESPONSE_HEAD,
+        streamId: frame.streamId,
+        statusCode: 200,
+        endOfStream: true,
+      });
+    }
+  };
+
+  // 1) init.headers omitted (undefined) -> inherits input Request headers
+  const req1 = new Request('https://anything.nimi.app/api/headers-inherit', {
+    headers: { 'X-From-Request': 'keep-me', 'X-Shared': 'req-value' },
+  });
+  await transport.fetch(req1);
+  const open1 = dc2.sent.find((f) => f.kind === RemoteTunnelFrameKind.OPEN && f.pathAndQuery === '/api/headers-inherit')!;
+  assert.deepEqual(
+    open1.headers.map((h) => [h.name, h.value]),
+    [
+      ['x-from-request', 'keep-me'],
+      ['x-shared', 'req-value'],
+    ],
+  );
+
+  // 2) init.headers explicitly provided -> REPLACES input Request headers per WHATWG Fetch Standard
+  const req2 = new Request('https://anything.nimi.app/api/headers-replace', {
+    headers: { 'X-From-Request': 'must-be-replaced', 'X-Shared': 'old-value' },
+  });
+  await transport.fetch(req2, {
+    headers: { 'X-From-Init': 'only-this' },
+  });
+  const open2 = dc2.sent.find((f) => f.kind === RemoteTunnelFrameKind.OPEN && f.pathAndQuery === '/api/headers-replace')!;
+  assert.deepEqual(open2.headers.map((h) => [h.name, h.value]), [['x-from-init', 'only-this']]);
+
+  // 3) init.headers explicitly empty object -> clears input Request headers
+  const req3 = new Request('https://anything.nimi.app/api/headers-empty', {
+    headers: { 'X-From-Request': 'must-be-cleared' },
+  });
+  await transport.fetch(req3, { headers: {} });
+  const open3 = dc2.sent.find((f) => f.kind === RemoteTunnelFrameKind.OPEN && f.pathAndQuery === '/api/headers-empty')!;
+  assert.deepEqual(open3.headers, []);
+
+  transport.close();
+});

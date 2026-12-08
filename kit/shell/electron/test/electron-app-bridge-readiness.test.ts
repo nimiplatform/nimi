@@ -6,10 +6,13 @@ import type { NimiElectronLocalAppHost } from '../src/main/local-app-host.js';
 import { dispatchElectronLocalAppCommand } from '../src/main/local-app-commands.js';
 import { NIMI_STANDARD_SHELL_COMMANDS } from '@nimiplatform/kit/shell/capabilities';
 
+import type { NimiLocalAppTunnelTransport } from '../src/main/local-app-tunnel-proxy.js';
+
 const lifecycle = vi.hoisted(() => ({
   invalidate: () => {}, ready: () => {},
   status: async (): Promise<Record<string, unknown>> => ({ state: 'ready' }),
   host: undefined as NimiElectronLocalAppHost | undefined,
+  tunnelTransportFactory: undefined as (() => NimiLocalAppTunnelTransport | undefined) | undefined,
 }));
 vi.mock('../src/main/local-app-host.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/main/local-app-host.js')>();
@@ -22,6 +25,7 @@ vi.mock('../src/main/local-app-host.js', async (importOriginal) => {
       } as NimiElectronLocalAppHost;
       return lifecycle.host;
     },
+    createNimiElectronLocalAppHostTunnelTransport: () => lifecycle.tunnelTransportFactory?.(),
     startNimiElectronLocalAppHostMaintenance: () => ({ ready: Promise.resolve(), close: () => {} }),
   };
 });
@@ -132,4 +136,106 @@ it('supplies services once per ready scope and permanently retires objects captu
     await expect(captured.storage.readJson('record.json')).rejects.toMatchObject({ reasonCode: 'session-invalid' });
     await expect(bridge.services.storage.readJson('record.json')).resolves.toEqual({ value: { current: true }, sizeBytes: 16 });
   } finally { bridge.unregister(); }
+});
+
+it('guards startLocalAppTunnel against invalidate, unregister, and concurrent superseding starts via monotonic tunnelGeneration', async () => {
+  type SessionControl = {
+    readonly id: number;
+    readonly resolveOpen: () => void;
+    closed: boolean;
+  };
+  const sessions: SessionControl[] = [];
+  let nextId = 0;
+
+  lifecycle.tunnelTransportFactory = () => ({
+    open: ({ routes }) => new Promise((resolve) => {
+      const id = ++nextId;
+      let finishNext!: () => void;
+      const nextGate = new Promise<void>((r) => { finishNext = r; });
+      const ctrl: SessionControl = {
+        id,
+        closed: false,
+        resolveOpen: () => {
+          resolve({
+            activeRoutes: routes,
+            send: async () => undefined,
+            next: async () => {
+              await nextGate;
+              return { completed: true as const };
+            },
+            close: async () => {
+              ctrl.closed = true;
+              finishNext();
+            },
+          });
+        },
+      };
+      sessions.push(ctrl);
+    }),
+  });
+
+  const bridge = registerNimiElectronAppBridge({
+    appId: 'fixture.tunnel-generation',
+    allowedRendererUrls: ['app://fixture/index.html'],
+    ipcMain: new FakeIpcMain(),
+    assetMediaPlatform: {
+      protocol: { handle: () => undefined, unhandle: () => undefined },
+      webRequest: { onBeforeRequest: () => undefined },
+      webContents: { fromId: () => undefined },
+    },
+  });
+
+  try {
+    lifecycle.ready();
+
+    // 1) invalidate() + ready() while proxy.start() is in flight -> first proxy is closed and rejects!
+    const start1 = bridge.startLocalAppTunnel({
+      baseUrl: 'http://127.0.0.1:4101',
+      routes: [{ path: '/api/ping', methods: ['GET'], websocket: false }],
+    });
+    await vi.waitFor(() => expect(sessions).toHaveLength(1));
+    lifecycle.invalidate();
+    lifecycle.ready();
+    sessions[0]!.resolveOpen();
+    await expect(start1).rejects.toMatchObject({ reasonCode: 'tunnel-superseded' });
+    expect(sessions[0]!.closed).toBe(true);
+
+    // 2) Concurrent second startLocalAppTunnel supersedes first call while first start() is in flight
+    const start2 = bridge.startLocalAppTunnel({
+      baseUrl: 'http://127.0.0.1:4102',
+      routes: [{ path: '/api/ping', methods: ['GET'], websocket: false }],
+    });
+    await vi.waitFor(() => expect(sessions).toHaveLength(2));
+
+    const start3 = bridge.startLocalAppTunnel({
+      baseUrl: 'http://127.0.0.1:4103',
+      routes: [{ path: '/api/ping', methods: ['GET'], websocket: false }],
+    });
+    await vi.waitFor(() => expect(sessions).toHaveLength(3));
+
+    sessions[1]!.resolveOpen();
+    await expect(start2).rejects.toThrow();
+    expect(sessions[1]!.closed).toBe(true);
+
+    sessions[2]!.resolveOpen();
+    const activeProxy = await start3;
+    expect(activeProxy.closed).toBe(false);
+    expect(sessions[2]!.closed).toBe(false);
+
+    // 3) unregister() while a new start() is awaiting open closes both previous and newly opened proxy
+    const start4 = bridge.startLocalAppTunnel({
+      baseUrl: 'http://127.0.0.1:4104',
+      routes: [{ path: '/api/ping', methods: ['GET'], websocket: false }],
+    });
+    await vi.waitFor(() => expect(sessions).toHaveLength(4));
+    expect(sessions[2]!.closed).toBe(true);
+
+    bridge.unregister();
+    sessions[3]!.resolveOpen();
+    await expect(start4).rejects.toThrow();
+    expect(sessions[3]!.closed).toBe(true);
+  } finally {
+    lifecycle.tunnelTransportFactory = undefined;
+    bridge.unregister();
+  }
 });

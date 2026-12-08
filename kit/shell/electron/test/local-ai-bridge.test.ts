@@ -1110,4 +1110,120 @@ describe('Electron in-process loopback OpenAI bridge', () => {
     expect((await badRes.json()).error.code).toBe('NIMI_GATEWAY_UNSUPPORTED_FEATURE');
     expect(submittedSpecs.length).toBe(countBeforeInvalid);
   });
+
+  it('routes declared/recorded slots including a legitimate "default" slot while falling back unknown OpenAI model names like gpt-4o and whisper-1 to main', async () => {
+    const executedSelections: Array<{ type: string; slotId: string | undefined }> = [];
+    const jobSelections: Array<{ type: string; slotId: string | undefined }> = [];
+    const recordsList = [
+      { slotId: 'main', revision: '1' },
+      { slotId: 'default', revision: '2' },
+    ];
+    const services = createFakeServices({
+      aiConfigGet: async () => ({
+        record: { slotId: 'main', revision: '1' },
+        records: recordsList,
+        revision: '1',
+        config: { capabilities: [{ capabilityContract: 'text.generate' }] },
+        effectiveSelections: [],
+      }),
+      execute: async (spec, options) => {
+        const s = spec as { type: string };
+        const o = options as { selection?: { slotId?: string } } | undefined;
+        executedSelections.push({ type: s.type, slotId: o?.selection?.slotId });
+        return {
+          traceId: 'trace-slot-test',
+          output: {
+            type: 'text-generate',
+            items: [{ type: 'text', text: 'ok' }],
+            finishReason: 'stop',
+            usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+          },
+        };
+      },
+      jobSubmit: async (spec, options) => {
+        const s = spec as { type: string };
+        const o = options as { selection?: { slotId?: string } } | undefined;
+        jobSelections.push({ type: s.type, slotId: o?.selection?.slotId });
+        return {
+          job: {
+            jobId: 'job-stt-slot',
+            scenarioType: s.type,
+            status: 'completed',
+            progressPercent: 100,
+            progressCurrentStep: 1,
+            progressTotalSteps: 1,
+            reasonCode: '',
+            reasonDetail: '',
+            traceId: 'trace-stt-slot',
+            createdAt: null,
+            updatedAt: null,
+            artifacts: [],
+            transcription: { status: 'transcribed', text: 'ok', language: 'en', words: [] },
+          },
+        };
+      },
+    });
+
+    const bridge = createNimiElectronLocalAiBridge({
+      getServices: () => services,
+      options: { slotIds: ['fast_chat'] },
+    });
+    bridgesToClose.push(bridge);
+    const env = await bridge.ready;
+
+    // 1) Legitimately recorded slot named "default" MUST select { slotId: 'default' }
+    const defaultSlotRes = await fetch(`${env.NIMI_AI_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'default', messages: [{ role: 'user', content: 'hi' }] }),
+    });
+    expect(defaultSlotRes.status).toBe(200);
+
+    // 2) Explicitly declared slotId in bridge options ("fast_chat") selects { slotId: 'fast_chat' }
+    const declaredSlotRes = await fetch(`${env.NIMI_AI_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'fast_chat', messages: [{ role: 'user', content: 'hi' }] }),
+    });
+    expect(declaredSlotRes.status).toBe(200);
+
+    // 3) Unknown OpenAI model name "gpt-4o" falls back to undefined (default main slot)
+    const openAiModelRes = await fetch(`${env.NIMI_AI_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'gpt-4o', messages: [{ role: 'user', content: 'hi' }] }),
+    });
+    expect(openAiModelRes.status).toBe(200);
+    expect((await openAiModelRes.json()).model).toBe('gpt-4o');
+
+    // 4) Unknown OpenAI transcription model "whisper-1" falls back to undefined (main)
+    const sttForm = new FormData();
+    sttForm.append('file', new File([Uint8Array.from([82, 73, 70, 70])], 'clip.wav', { type: 'audio/wav' }));
+    sttForm.append('model', 'whisper-1');
+    const sttRes = await fetch(`${env.NIMI_AI_BASE_URL}/audio/transcriptions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}` },
+      body: sttForm,
+    });
+    expect(sttRes.status).toBe(200);
+
+    // 5) When "default" is NOT in records/options, model: "default" falls back to undefined (main)
+    recordsList.splice(1, 1);
+    const undeclaredDefaultRes = await fetch(`${env.NIMI_AI_BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${env.NIMI_AI_API_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'default', messages: [{ role: 'user', content: 'hi' }] }),
+    });
+    expect(undeclaredDefaultRes.status).toBe(200);
+
+    expect(executedSelections).toEqual([
+      { type: 'text-generate', slotId: 'default' },
+      { type: 'text-generate', slotId: 'fast_chat' },
+      { type: 'text-generate', slotId: undefined },
+      { type: 'text-generate', slotId: undefined },
+    ]);
+    expect(jobSelections).toEqual([
+      { type: 'speech-transcribe', slotId: undefined },
+    ]);
+  });
 });

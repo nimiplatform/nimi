@@ -387,9 +387,15 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     { inert: boolean; ariaHidden: string | null }
   >();
   private _siblingsInert = false;
+  private _siblingObserver: MutationObserver | null = null;
+  private _observedSiblingParent: HTMLElement | null = null;
   private _htmlObserver: MutationObserver | null = null;
   private _mediaQuery: MediaQueryList | null = null;
   private _onMediaChange: (() => void) | null = null;
+  private _keyDownTarget: EventTarget | null = null;
+  private _onKeyDown: ((event: Event) => void) | null = null;
+  private _drawerReturnFocus: { readonly deep: HTMLElement | null; readonly host: HTMLElement | null } | null = null;
+  private _guestModalReturnFocus: { readonly deep: HTMLElement | null; readonly host: HTMLElement | null } | null = null;
 
   /** Optional test hook invoked on account switch instead of `window.location.reload()`. */
   onAccountSwitchReload: (() => void) | null = null;
@@ -629,7 +635,11 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
   openModelDrawer(slotId?: string): void {
     const declared = this.getDeclaredSlots();
-    const targetSlot = slotId || this._activeDrawerSlotId || declared[0]?.slotId || 'main';
+    if (declared.length === 0) return;
+    const targetSlot = slotId || this._activeDrawerSlotId || declared[0]!.slotId;
+    if (!this._drawerOpen) {
+      this._drawerReturnFocus = this.captureFocusTarget();
+    }
     this._activeDrawerSlotId = targetSlot;
     this._drawerOpen = true;
     this._dockPopoverOpen = false;
@@ -641,10 +651,99 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
 
   closeModelDrawer(): void {
     if (!this._drawerOpen) return;
+    const returnFocus = this._drawerReturnFocus;
+    this._drawerReturnFocus = null;
     this._drawerOpen = false;
     this._drawerError = null;
     this._drawerNotice = null;
     this.render();
+    this.restoreFocusTarget(returnFocus);
+  }
+
+  private openGuestModal(): void {
+    if (this._guestModalOpen) return;
+    this._guestModalReturnFocus = this.captureFocusTarget();
+    this._guestModalOpen = true;
+    this.render();
+  }
+
+  private closeGuestModal(): void {
+    if (!this._guestModalOpen) return;
+    const returnFocus = this._guestModalReturnFocus;
+    this._guestModalReturnFocus = null;
+    this._guestModalOpen = false;
+    this.render();
+    this.restoreFocusTarget(returnFocus);
+  }
+
+  private isGuestModalActive(): boolean {
+    const { identity, issue, pendingRevocation } = this._snapshot;
+    return (
+      this._guestModalOpen
+      && this.getAccessMode() === 'guest-preview'
+      && identity.status !== 'signed-in'
+      && !pendingRevocation
+      && !REVOCATION_REASON_CODES.has(issue?.reasonCode ?? '')
+    );
+  }
+
+  private captureFocusTarget(): { readonly deep: HTMLElement | null; readonly host: HTMLElement | null } {
+    const hostActive = this.ownerDocument.activeElement;
+    const host = hostActive instanceof HTMLElement ? hostActive : null;
+    let deep: Element | null = hostActive;
+    while (deep && deep.shadowRoot && deep.shadowRoot.activeElement) {
+      deep = deep.shadowRoot.activeElement;
+    }
+    return {
+      deep: deep instanceof HTMLElement ? deep : null,
+      host,
+    };
+  }
+
+  private restoreFocusTarget(
+    saved: { readonly deep: HTMLElement | null; readonly host: HTMLElement | null } | null,
+  ): void {
+    if (!saved) return;
+    const body = this.ownerDocument.body;
+    if (saved.deep && saved.deep.isConnected && saved.deep !== body) {
+      saved.deep.focus();
+      return;
+    }
+    if (saved.host && saved.host.isConnected && saved.host !== body) {
+      if (saved.host === this) {
+        const dockTrigger = this.root.querySelector<HTMLElement>('[data-shell-part="floating-dock"] button');
+        if (dockTrigger) {
+          dockTrigger.focus();
+          return;
+        }
+      } else if (saved.host.shadowRoot) {
+        const shadowTrigger = saved.host.shadowRoot.querySelector<HTMLElement>(
+          'button.pill-trigger, button, [tabindex]',
+        );
+        if (shadowTrigger) {
+          shadowTrigger.focus();
+          return;
+        }
+      }
+      saved.host.focus();
+    }
+  }
+
+  private handleGlobalKeyDown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || event.isComposing) return;
+    if (this._drawerOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      this.closeModelDrawer();
+      return;
+    }
+    if (this.isGuestModalActive()) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      this.closeGuestModal();
+    }
   }
 
   private clearPrivateSlotCaches(): void {
@@ -654,6 +753,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     this._slotCandidates.clear();
     this._slotPresetVoices.clear();
     this._drawerOpen = false;
+    this._drawerReturnFocus = null;
     this._activeDrawerSlotId = null;
     this._drawerSearch = '';
     this._drawerLoading = false;
@@ -1246,6 +1346,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     if (next.runtime.status === 'connected') {
       this._hadPrivateSession = true;
       this._guestModalOpen = false;
+      this._guestModalReturnFocus = null;
     }
     this.syncAutoTunnelTransport(next);
 
@@ -1369,8 +1470,47 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     return true;
   }
 
+  private markSiblingInert(child: Element): void {
+    if (child === this || SIBLING_SKIP_TAGS.has(child.tagName)) return;
+    const el = child as HTMLElement;
+    if (!this._savedSiblingState.has(el)) {
+      this._savedSiblingState.set(el, {
+        inert: Boolean((el as HTMLElement & { inert?: boolean }).inert),
+        ariaHidden: el.getAttribute('aria-hidden'),
+      });
+    }
+    (el as HTMLElement & { inert: boolean }).inert = true;
+    el.setAttribute('inert', '');
+    el.setAttribute('aria-hidden', 'true');
+  }
+
+  private ensureSiblingObserver(parent: HTMLElement): void {
+    if (typeof MutationObserver !== 'function') return;
+    if (this._siblingObserver && this._observedSiblingParent === parent) return;
+    this.stopSiblingObserver();
+    this._observedSiblingParent = parent;
+    this._siblingObserver = new MutationObserver((records) => {
+      if (!this._siblingsInert) return;
+      for (const record of records) {
+        for (const node of Array.from(record.addedNodes)) {
+          if (node.nodeType === Node.ELEMENT_NODE) {
+            this.markSiblingInert(node as Element);
+          }
+        }
+      }
+    });
+    this._siblingObserver.observe(parent, { childList: true });
+  }
+
+  private stopSiblingObserver(): void {
+    this._siblingObserver?.disconnect();
+    this._siblingObserver = null;
+    this._observedSiblingParent = null;
+  }
+
   private applySiblingLightDomInert(shouldBeInert: boolean): void {
     if (!shouldBeInert) {
+      this.stopSiblingObserver();
       if (this._siblingsInert || this._savedSiblingState.size > 0) {
         this.restoreSiblingLightDom();
       }
@@ -1379,22 +1519,14 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const parent = this.parentElement;
     if (!parent) return;
     for (const child of Array.from(parent.children)) {
-      if (child === this || SIBLING_SKIP_TAGS.has(child.tagName)) continue;
-      const el = child as HTMLElement;
-      if (!this._savedSiblingState.has(el)) {
-        this._savedSiblingState.set(el, {
-          inert: Boolean((el as HTMLElement & { inert?: boolean }).inert),
-          ariaHidden: el.getAttribute('aria-hidden'),
-        });
-      }
-      (el as HTMLElement & { inert: boolean }).inert = true;
-      el.setAttribute('inert', '');
-      el.setAttribute('aria-hidden', 'true');
+      this.markSiblingInert(child);
     }
     this._siblingsInert = true;
+    this.ensureSiblingObserver(parent);
   }
 
   private restoreSiblingLightDom(): void {
+    this.stopSiblingObserver();
     for (const [el, saved] of this._savedSiblingState) {
       (el as HTMLElement & { inert: boolean }).inert = saved.inert;
       if (!saved.inert) el.removeAttribute('inert');
@@ -1484,9 +1616,18 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         // Ignore matchMedia listener errors.
       }
     }
+
+    const keyTarget: EventTarget = win ?? doc;
+    this._keyDownTarget = keyTarget;
+    this._onKeyDown = (event: Event) => {
+      this.handleGlobalKeyDown(event as KeyboardEvent);
+    };
+    keyTarget.addEventListener('keydown', this._onKeyDown, true);
+    this.root.addEventListener('keydown', this._onKeyDown, true);
   }
 
   private uninstallObservers(): void {
+    this.stopSiblingObserver();
     this._htmlObserver?.disconnect();
     this._htmlObserver = null;
     if (this._mediaQuery && this._onMediaChange) {
@@ -1494,10 +1635,18 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     }
     this._mediaQuery = null;
     this._onMediaChange = null;
+    if (this._keyDownTarget && this._onKeyDown) {
+      this._keyDownTarget.removeEventListener('keydown', this._onKeyDown, true);
+    }
+    if (this._onKeyDown) {
+      this.root.removeEventListener('keydown', this._onKeyDown, true);
+    }
+    this._keyDownTarget = null;
+    this._onKeyDown = null;
   }
 
   private getDeclaredSlots(): readonly NimiDeclaredAiSlot[] {
-    if (this._bootstrap.aiSlots && this._bootstrap.aiSlots.length > 0) {
+    if (Array.isArray(this._bootstrap.aiSlots)) {
       return this._bootstrap.aiSlots;
     }
     if (this._slotSnapshots.size > 0) {
@@ -1506,9 +1655,9 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
         const firstCap = snap.config?.capabilities?.[0]?.capabilityContract ?? 'text.generate';
         derived.push({ slotId, capabilityContract: firstCap });
       }
-      if (derived.length > 0) return derived;
+      return derived;
     }
-    return [{ slotId: 'main', capabilityContract: 'text.generate' }];
+    return [];
   }
 
   private syncDeclaredSlotDefaults(): void {
@@ -1746,7 +1895,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     }
 
     // 3. Model Drawer overlay (when open)
-    if (this._drawerOpen) {
+    if (this._drawerOpen && this.getDeclaredSlots().length > 0) {
       this.container.appendChild(this.renderModelDrawer());
     }
   }
@@ -1820,8 +1969,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       const closeBtn = createEl(doc, 'button', 'btn btn-ghost btn-sm', copy.close);
       closeBtn.type = 'button';
       closeBtn.addEventListener('click', () => {
-        this._guestModalOpen = false;
-        this.render();
+        this.closeGuestModal();
       });
       header.appendChild(closeBtn);
     }
@@ -2179,8 +2327,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
       const pill = createEl(doc, 'button', 'dock-pill dock-pill-primary', copy.guestPreviewPill);
       pill.type = 'button';
       pill.addEventListener('click', () => {
-        this._guestModalOpen = true;
-        this.render();
+        this.openGuestModal();
       });
       dock.appendChild(pill);
       return dock;
@@ -2265,10 +2412,12 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     statusLine.appendChild(createEl(doc, 'span', undefined, statusLabel));
     pcSec.appendChild(statusLine);
 
-    const modelsBtn = createEl(doc, 'button', 'btn btn-secondary btn-sm btn-full', copy.manageModels);
-    modelsBtn.type = 'button';
-    modelsBtn.addEventListener('click', () => this.openModelDrawer());
-    pcSec.appendChild(modelsBtn);
+    if (this.getDeclaredSlots().length > 0) {
+      const modelsBtn = createEl(doc, 'button', 'btn btn-secondary btn-sm btn-full', copy.manageModels);
+      modelsBtn.type = 'button';
+      modelsBtn.addEventListener('click', () => this.openModelDrawer());
+      pcSec.appendChild(modelsBtn);
+    }
 
     const deviceUrl = this.getOfficialUrl('/account/runtime');
     if (deviceUrl && this._session?.account.kind === 'app-session') {
@@ -2320,8 +2469,7 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     const copy = getShellCopy(this._locale);
     const declaredSlots = this.getDeclaredSlots();
     const activeSlot =
-      declaredSlots.find((s) => s.slotId === this._activeDrawerSlotId) ?? declaredSlots[0]!;
-    const activeState = this._slotStates.get(activeSlot.slotId);
+      declaredSlots.find((s) => s.slotId === this._activeDrawerSlotId) ?? declaredSlots[0];
 
     const backdrop = createEl(doc, 'div', 'drawer-backdrop');
     backdrop.setAttribute('role', 'dialog');
@@ -2331,6 +2479,10 @@ export class NimiShellCustomElement extends HTMLElement implements NimiShellInte
     backdrop.addEventListener('click', (event) => {
       if (event.target === backdrop) this.closeModelDrawer();
     });
+    if (!activeSlot) {
+      return backdrop;
+    }
+    const activeState = this._slotStates.get(activeSlot.slotId);
 
     const drawer = createEl(doc, 'aside', 'drawer');
     const header = createEl(doc, 'div', 'drawer-header');

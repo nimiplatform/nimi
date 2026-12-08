@@ -439,4 +439,27 @@ describe('@nimiplatform/kit/core/openai-compat pure codecs', () => {
       }),
     });
   });
+
+  it('preserves whitespace stop sequences such as newline and double-newline while omitting empty strings', () => {
+    const singleNewline = normalizeOpenAIChatToLocalAppSpec({
+      model: 'main',
+      stop: '\n',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(singleNewline.spec.stop).toEqual(['\n']);
+
+    const arrayStops = normalizeOpenAIChatToLocalAppSpec({
+      model: 'main',
+      stop: ['\n\n', '   ', '\t', 'END', ''],
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(arrayStops.spec.stop).toEqual(['\n\n', '   ', '\t', 'END']);
+
+    const emptyStop = normalizeOpenAIChatToLocalAppSpec({
+      model: 'main',
+      stop: '',
+      messages: [{ role: 'user', content: 'hi' }],
+    });
+    expect(emptyStop.spec.stop).toBeUndefined();
+  });
 });

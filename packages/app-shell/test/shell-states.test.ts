@@ -854,4 +854,133 @@ describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolati
       vi.resetModules();
     }
   });
+
+  it('observes dynamically appended sibling portals while blocked and restores them when unblocked or disconnected', async () => {
+    mountBootstrap({
+      appId: 'app.demo.dynamic-inert',
+      displayName: 'Dynamic Inert App',
+      accessMode: 'auth-required',
+    });
+
+    const appMain = document.createElement('main');
+    document.body.appendChild(appMain);
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const mock = createMockSession({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    expect(appMain.hasAttribute('inert')).toBe(true);
+    expect(appMain.getAttribute('aria-hidden')).toBe('true');
+
+    // Dynamically mount a late portal and toast while gate is blocking
+    const portal = document.createElement('div');
+    portal.id = 'react-portal';
+    const toast = document.createElement('aside');
+    toast.setAttribute('aria-hidden', 'false');
+    document.body.appendChild(portal);
+    document.body.appendChild(toast);
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(portal.hasAttribute('inert')).toBe(true);
+    expect(portal.getAttribute('aria-hidden')).toBe('true');
+    expect(toast.hasAttribute('inert')).toBe(true);
+    expect(toast.getAttribute('aria-hidden')).toBe('true');
+
+    // Unblock via sign-in + connect -> both original and dynamically appended siblings are cleanly restored!
+    const identitySignal = new AbortController().signal;
+    const scope = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-1' };
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connected', scope, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope },
+    });
+
+    expect(portal.hasAttribute('inert')).toBe(false);
+    expect(portal.getAttribute('aria-hidden')).toBeNull();
+    expect(toast.hasAttribute('inert')).toBe(false);
+    expect(toast.getAttribute('aria-hidden')).toBe('false');
+
+    // Siblings appended AFTER unblocking must NOT be marked inert
+    const afterPortal = document.createElement('div');
+    document.body.appendChild(afterPortal);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(afterPortal.hasAttribute('inert')).toBe(false);
+    expect(afterPortal.getAttribute('aria-hidden')).toBeNull();
+  });
+
+  it('closes guest modal on Escape without leaking to host keydown listeners and restores focus to trigger', () => {
+    mountBootstrap({
+      appId: 'app.demo.guest-escape',
+      displayName: 'Guest Escape App',
+      accessMode: 'guest-preview',
+    });
+
+    const appMain = document.createElement('main');
+    document.body.appendChild(appMain);
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const mock = createMockSession({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    const hostWindowKeydown = vi.fn();
+    const hostDocKeydown = vi.fn();
+    window.addEventListener('keydown', hostWindowKeydown);
+    document.addEventListener('keydown', hostDocKeydown);
+
+    try {
+      // 1) When guest modal is closed, Escape passes through to host app untouched
+      const passThroughEvent = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+      document.body.dispatchEvent(passThroughEvent);
+      expect(hostDocKeydown).toHaveBeenCalledTimes(1);
+      expect(hostWindowKeydown).toHaveBeenCalledTimes(1);
+      expect(passThroughEvent.defaultPrevented).toBe(false);
+
+      // 2) Click guest-preview pill to open modal
+      const guestPill = shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"] button') as HTMLButtonElement;
+      guestPill.focus();
+      guestPill.click();
+      expect(shell.shadowRoot!.querySelector('[data-shell-part="gate-backdrop"]')).not.toBeNull();
+      expect(appMain.hasAttribute('inert')).toBe(true);
+
+      // 3) Dispatch Escape from inside Shadow DOM -> closes modal, stops propagation, does NOT leak to host listeners!
+      const closeBtn = shell.shadowRoot!.querySelector('[data-shell-part="gate-card"] button') as HTMLButtonElement;
+      closeBtn.focus();
+      const modalEsc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true });
+      const stopSpy = vi.spyOn(modalEsc, 'stopPropagation');
+      closeBtn.dispatchEvent(modalEsc);
+
+      expect(modalEsc.defaultPrevented).toBe(true);
+      expect(stopSpy).toHaveBeenCalled();
+      expect(hostDocKeydown).toHaveBeenCalledTimes(1);
+      expect(hostWindowKeydown).toHaveBeenCalledTimes(1);
+      expect(shell.shadowRoot!.querySelector('[data-shell-part="gate-backdrop"]')).toBeNull();
+      expect(appMain.hasAttribute('inert')).toBe(false);
+      // Focus restored to re-rendered guest pill inside Shadow DOM
+      const restoredPill = shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"] button') as HTMLButtonElement;
+      expect(shell.shadowRoot!.activeElement).toBe(restoredPill);
+    } finally {
+      window.removeEventListener('keydown', hostWindowKeydown);
+      document.removeEventListener('keydown', hostDocKeydown);
+    }
+  });
 });

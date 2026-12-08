@@ -383,17 +383,19 @@ describe('Electron Host local-app-tunnel-proxy', () => {
     expect(head5.headers?.some((h) => h.name === 'location' || h.name === 'set-cookie')).toBe(false);
     expect(head6.headers?.some((h) => h.name === 'location' || h.name === 'set-cookie')).toBe(false);
 
-    // Also verify optional rewrite-loopback-only policy strips cross-origin while rewriting loopback to path-only.
+    // Also verify optional rewrite-loopback-only policy strips cross-origin while rewriting same-port loopback to path-only.
     const rewrittenLoopback = sanitizeTunnelResponseHeaders(
       [{ name: 'Location', value: 'http://127.0.0.1:4321/next?ok=1' }],
       302,
       'rewrite-loopback-only',
+      4321,
     );
     expect(rewrittenLoopback).toEqual([{ name: 'location', value: '/next?ok=1' }]);
     const strippedCrossOrigin = sanitizeTunnelResponseHeaders(
       [{ name: 'Location', value: 'https://evil.example/steal' }],
       302,
       'rewrite-loopback-only',
+      4321,
     );
     expect(strippedCrossOrigin).toEqual([]);
   });
@@ -1522,5 +1524,283 @@ describe('Electron Host local-app-tunnel-proxy', () => {
     expect(closeFrame.endOfStream).toBe(true);
     expect(transport.sentByHost.some((f) => f.streamId === 1 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESET)).toBe(false);
     expect(proxy.activeStreamCount).toBe(0);
+  });
+
+  it('strips Content-Length, Accept-Encoding, and Connection-nominated hop-by-hop headers, and rejects CR/LF/NUL header names and values', () => {
+    const sanitized = sanitizeTunnelRequestHeaders([
+      { name: 'X-Custom-Hop', value: 'should-strip-before-connection' },
+      { name: 'Connection', value: 'keep-alive, X-Custom-Hop, x-other-hop' },
+      { name: 'X-Other-Hop', value: 'should-strip-after-connection' },
+      { name: 'Content-Length', value: '9999' },
+      { name: 'Accept-Encoding', value: 'gzip, br' },
+      { name: 'X-Keep', value: 'preserved' },
+    ]);
+    expect(sanitized).toEqual({ 'x-keep': 'preserved' });
+
+    // CR/LF/NUL in header names (including trailing \r\n that .trim() would hide) and values MUST fail closed.
+    for (const badHeader of [
+      { name: 'x-bad\r\n', value: '1' },
+      { name: '\nx-bad', value: '1' },
+      { name: 'x-bad\x00', value: '1' },
+      { name: ' x-bad ', value: '1' },
+      { name: 'x-ok', value: 'foo\r\nbar' },
+      { name: 'x-ok', value: 'foo\nbar' },
+      { name: 'x-ok', value: 'foo\x00bar' },
+    ]) {
+      expect(() => sanitizeTunnelRequestHeaders([badHeader])).toThrow();
+    }
+  });
+
+  it('uses fresh non-keep-alive sockets (agent: false), rejects oversized OPEN payload before dialing backend, and destroys unfinished upload sockets on early 413', async () => {
+    const observedRemotePorts: number[] = [];
+    const observedConnectionHeaders: Array<string | undefined> = [];
+    let backendRequestCount = 0;
+    let earlyRejectSocketClosed = false;
+    let resolveEarlyRejectClosed!: () => void;
+    const earlyRejectClosedPromise = new Promise<void>((resolve) => {
+      resolveEarlyRejectClosed = resolve;
+    });
+
+    const server = http.createServer((req, res) => {
+      backendRequestCount += 1;
+      observedRemotePorts.push(req.socket.remotePort ?? 0);
+      observedConnectionHeaders.push(req.headers.connection);
+
+      if (req.url === '/api/early-413') {
+        req.socket.once('close', () => {
+          if (!req.complete) {
+            earlyRejectSocketClosed = true;
+            resolveEarlyRejectClosed();
+          }
+        });
+        res.writeHead(413, { 'content-type': 'text/plain' });
+        res.end('too large');
+        return;
+      }
+
+      if (req.url === '/api/created') {
+        res.writeHead(201, {
+          location: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/items/1`,
+          'content-type': 'application/json',
+        });
+        res.end('{"id":1}');
+        return;
+      }
+
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      res.end('ok');
+    });
+    serversToClose.push(server);
+    const port = await listenServer(server);
+
+    const transport = new InMemoryTunnelTransport();
+    const proxy = createNimiElectronLocalAppTunnelProxy({
+      transport: transport.asTransport(),
+      baseUrl: `http://127.0.0.1:${port}`,
+      routes: [
+        { path: '/api/ping', methods: ['GET'], websocket: false },
+        { path: '/api/early-413', methods: ['POST'], websocket: false },
+        { path: '/api/created', methods: ['POST'], websocket: false },
+      ],
+      creditWindowCapBytes: 1024,
+      creditLowWatermarkBytes: 512,
+    });
+    proxiesToClose.push(proxy);
+    await proxy.start();
+
+    // 1) Oversized OPEN payload (> windowCapBytes) -> immediate RESET(FLOW_CONTROL_VIOLATION), ZERO backend dial, ZERO activeStreams leak!
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.OPEN,
+      streamId: 1,
+      streamKind: REMOTE_TUNNEL_STREAM_KIND.HTTP,
+      method: 'POST',
+      pathAndQuery: '/api/early-413',
+      payload: new Uint8Array(2048),
+      endOfStream: true,
+    });
+    await transport.waitForSent((frames) => frames.some((f) => f.streamId === 1 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESET));
+    expect(transport.sentByHost.find((f) => f.streamId === 1 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESET)?.resetCode)
+      .toBe(REMOTE_TUNNEL_RESET_CODE.FLOW_CONTROL_VIOLATION);
+    expect(proxy.activeStreamCount).toBe(0);
+    expect(backendRequestCount).toBe(0);
+
+    // 2) Two sequential HTTP requests MUST NOT reuse a pooled keep-alive socket (agent: false)
+    for (const id of [2, 3]) {
+      transport.pushToHost({
+        kind: REMOTE_TUNNEL_FRAME_KIND.OPEN,
+        streamId: id,
+        streamKind: REMOTE_TUNNEL_STREAM_KIND.HTTP,
+        method: 'GET',
+        pathAndQuery: '/api/ping',
+        endOfStream: true,
+      });
+      await transport.waitForSent((frames) => frames.some((f) => f.streamId === id && f.kind === REMOTE_TUNNEL_FRAME_KIND.DATA && f.endOfStream));
+    }
+    expect(observedConnectionHeaders.slice(0, 2)).toEqual(['close', 'close']);
+    expect(observedRemotePorts[0]).not.toBe(observedRemotePorts[1]);
+
+    // 3) 201 Created Location is stripped when locationPolicy === 'strip' (applies to ALL status codes, not just 3xx)
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.OPEN,
+      streamId: 4,
+      streamKind: REMOTE_TUNNEL_STREAM_KIND.HTTP,
+      method: 'POST',
+      pathAndQuery: '/api/created',
+      endOfStream: true,
+    });
+    await transport.waitForSent((frames) => frames.some((f) => f.streamId === 4 && f.kind === REMOTE_TUNNEL_FRAME_KIND.DATA && f.endOfStream));
+    const head4 = transport.sentByHost.find((f) => f.streamId === 4 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESPONSE_HEAD)!;
+    expect(head4.statusCode).toBe(201);
+    expect(head4.headers?.some((h) => h.name === 'location')).toBe(false);
+
+    // 4) Early 413 response while upload body is unfinished (endOfStream: false) immediately destroys localReq socket!
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.OPEN,
+      streamId: 5,
+      streamKind: REMOTE_TUNNEL_STREAM_KIND.HTTP,
+      method: 'POST',
+      pathAndQuery: '/api/early-413',
+      payload: Buffer.from('partial-body'),
+      endOfStream: false,
+    });
+    await Promise.all([
+      transport.waitForSent((frames) => frames.some((f) => f.streamId === 5 && f.kind === REMOTE_TUNNEL_FRAME_KIND.DATA && f.endOfStream)),
+      earlyRejectClosedPromise,
+    ]);
+    expect(earlyRejectSocketClosed).toBe(true);
+    expect(proxy.activeStreamCount).toBe(0);
+  });
+
+  it('enforces WebSocket peerRecvBudget and control frame bounds BEFORE queuing pre-upgrade pendingInboundFrames', async () => {
+    const server = http.createServer((_req, res) => {
+      res.writeHead(404);
+      res.end();
+    });
+    // Hold upgrade sockets open WITHOUT sending 101 so frames hit the pre-upgrade queue!
+    server.on('upgrade', (_req, socket: Duplex) => {
+      socketsToDestroy.push(socket);
+      socket.on('error', () => undefined);
+    });
+    serversToClose.push(server);
+    const port = await listenServer(server);
+
+    const transport = new InMemoryTunnelTransport();
+    const proxy = createNimiElectronLocalAppTunnelProxy({
+      transport: transport.asTransport(),
+      baseUrl: `http://127.0.0.1:${port}`,
+      routes: [{ path: '/api/ws-slow', methods: [], websocket: true }],
+      creditWindowCapBytes: 1024,
+      creditLowWatermarkBytes: 512,
+    });
+    proxiesToClose.push(proxy);
+    await proxy.start();
+
+    // 1) Pre-upgrade DATA exceeding peerRecvBudget -> immediate RESET(FLOW_CONTROL_VIOLATION) before 101!
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.OPEN,
+      streamId: 1,
+      streamKind: REMOTE_TUNNEL_STREAM_KIND.WEBSOCKET,
+      pathAndQuery: '/api/ws-slow',
+    });
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.DATA,
+      streamId: 1,
+      wsOpcode: REMOTE_TUNNEL_WS_OPCODE.BINARY,
+      wsFin: true,
+      payload: new Uint8Array(600),
+    });
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.DATA,
+      streamId: 1,
+      wsOpcode: REMOTE_TUNNEL_WS_OPCODE.BINARY,
+      wsFin: true,
+      payload: new Uint8Array(600), // 1200 > 1024 window cap!
+    });
+    await transport.waitForSent((frames) => frames.some((f) => f.streamId === 1 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESET));
+    expect(transport.sentByHost.find((f) => f.streamId === 1 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESET)?.resetCode)
+      .toBe(REMOTE_TUNNEL_RESET_CODE.FLOW_CONTROL_VIOLATION);
+    expect(proxy.activeStreamCount).toBe(0);
+
+    // 2) Pre-upgrade oversized control frame (>125 bytes) -> immediate RESET(PROTOCOL_ERROR) before 101!
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.OPEN,
+      streamId: 2,
+      streamKind: REMOTE_TUNNEL_STREAM_KIND.WEBSOCKET,
+      pathAndQuery: '/api/ws-slow',
+    });
+    transport.pushToHost({
+      kind: REMOTE_TUNNEL_FRAME_KIND.DATA,
+      streamId: 2,
+      wsOpcode: REMOTE_TUNNEL_WS_OPCODE.PING,
+      wsFin: true,
+      payload: new Uint8Array(126),
+    });
+    await transport.waitForSent((frames) => frames.some((f) => f.streamId === 2 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESET));
+    expect(transport.sentByHost.find((f) => f.streamId === 2 && f.kind === REMOTE_TUNNEL_FRAME_KIND.RESET)?.resetCode)
+      .toBe(REMOTE_TUNNEL_RESET_CODE.PROTOCOL_ERROR);
+    expect(proxy.activeStreamCount).toBe(0);
+  });
+
+  it('hardens Location sanitization across all status codes, backslash tricks, and exact backend port matching', () => {
+    // 1) strip policy strips Location on 201 Created and 200 OK as well as 3xx
+    expect(sanitizeTunnelResponseHeaders(
+      [{ name: 'Location', value: '/items/42' }],
+      201,
+      'strip',
+      4321,
+    )).toEqual([]);
+    expect(sanitizeTunnelResponseHeaders(
+      [{ name: 'Location', value: 'http://127.0.0.1:4321/items/42' }],
+      200,
+      'strip',
+      4321,
+    )).toEqual([]);
+
+    // 2) rewrite-loopback-only rejects backslash tricks, scheme-relative URLs, tab-bypass URLs, and mismatched/missing ports
+    for (const malicious of [
+      '/\\evil.example/path',
+      '\\\\evil.example/path',
+      '/foo\\bar',
+      '/\t/evil.example',
+      '//evil.example/path',
+      'http://127.0.0.1:9999/other-port',
+      'http://localhost:9999/other-port',
+      'http://[::1]:9999/other-port',
+      'http://127.0.0.1/default-port-80',
+      'https://127.0.0.1:4321/wrong-scheme',
+      'http://user@127.0.0.1:4321/userinfo',
+      'http://127.0.0.2:4321/not-exact-loopback',
+    ]) {
+      expect(
+        sanitizeTunnelResponseHeaders([{ name: 'Location', value: malicious }], 302, 'rewrite-loopback-only', 4321),
+        `expected Location ${JSON.stringify(malicious)} to be stripped`,
+      ).toEqual([]);
+    }
+    // Omitted expectedBackendPort fails closed for absolute loopback URLs
+    expect(sanitizeTunnelResponseHeaders(
+      [{ name: 'Location', value: 'http://127.0.0.1:4321/next' }],
+      302,
+      'rewrite-loopback-only',
+    )).toEqual([]);
+
+    // 3) rewrite-loopback-only allows safe relative paths and exact matching loopback host + port
+    expect(sanitizeTunnelResponseHeaders(
+      [{ name: 'Location', value: '/safe/path?a=1#h' }],
+      201,
+      'rewrite-loopback-only',
+      4321,
+    )).toEqual([{ name: 'location', value: '/safe/path?a=1#h' }]);
+    expect(sanitizeTunnelResponseHeaders(
+      [{ name: 'Location', value: 'http://localhost:4321/next?ok=1' }],
+      302,
+      'rewrite-loopback-only',
+      4321,
+    )).toEqual([{ name: 'location', value: '/next?ok=1' }]);
+    expect(sanitizeTunnelResponseHeaders(
+      [{ name: 'Location', value: 'http://[::1]:4321/ipv6' }],
+      302,
+      'rewrite-loopback-only',
+      4321,
+    )).toEqual([{ name: 'location', value: '/ipv6' }]);
   });
 });

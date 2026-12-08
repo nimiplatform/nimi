@@ -125,6 +125,7 @@ export function registerNimiElectronAppBridge(
   let localAppAssetMediaHost: ReturnType<typeof createNimiElectronLocalAppAssetMediaHost> | undefined;
   let localAiBridge: NimiElectronLocalAiBridge | undefined;
   let activeTunnelProxy: NimiElectronLocalAppTunnelProxy | undefined;
+  let tunnelGeneration = 0;
   let business: ReturnType<typeof createAppBusinessServices> | undefined;
   let closed = false;
   let businessInvalidated = false;
@@ -140,6 +141,7 @@ export function registerNimiElectronAppBridge(
     if (closed || businessInvalidated) return;
     businessInvalidated = true;
     readyDelivered = false;
+    tunnelGeneration += 1;
     // Synchronously zero session nonce, abort in-flight AI streams, and close all loopback sockets.
     localAiBridge?.invalidate();
     if (activeTunnelProxy) {
@@ -212,6 +214,7 @@ export function registerNimiElectronAppBridge(
   const closeBridge = () => {
     if (closed) return;
     closed = true;
+    tunnelGeneration += 1;
     lifetime.abort();
     void localAiBridge?.close().catch(() => undefined);
     if (activeTunnelProxy) {
@@ -243,6 +246,7 @@ export function registerNimiElectronAppBridge(
       if (closed || businessInvalidated) {
         throw new NimiElectronLocalAppHostError('session-invalid', false);
       }
+      const myGen = ++tunnelGeneration;
       const transport = createNimiElectronLocalAppHostTunnelTransport(localAppHost);
       if (!transport) {
         throw new NimiElectronLocalAppHostError('tunnel-transport-unavailable', false);
@@ -251,6 +255,12 @@ export function registerNimiElectronAppBridge(
         const previous = activeTunnelProxy;
         activeTunnelProxy = undefined;
         await previous.close().catch(() => undefined);
+      }
+      if (closed || businessInvalidated || myGen !== tunnelGeneration) {
+        throw new NimiElectronLocalAppHostError(
+          closed || businessInvalidated ? 'session-invalid' : 'tunnel-superseded',
+          false,
+        );
       }
       const proxy = createNimiElectronLocalAppTunnelProxy({
         ...options,
@@ -266,7 +276,21 @@ export function registerNimiElectronAppBridge(
       } catch (error) {
         if (activeTunnelProxy === proxy) activeTunnelProxy = undefined;
         await proxy.close().catch(() => undefined);
+        if (closed || businessInvalidated || myGen !== tunnelGeneration) {
+          throw new NimiElectronLocalAppHostError(
+            closed || businessInvalidated ? 'session-invalid' : 'tunnel-superseded',
+            false,
+          );
+        }
         throw error;
+      }
+      if (closed || businessInvalidated || myGen !== tunnelGeneration) {
+        if (activeTunnelProxy === proxy) activeTunnelProxy = undefined;
+        await proxy.close().catch(() => undefined);
+        throw new NimiElectronLocalAppHostError(
+          closed || businessInvalidated ? 'session-invalid' : 'tunnel-superseded',
+          false,
+        );
       }
       return proxy;
     },

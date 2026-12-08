@@ -1690,12 +1690,9 @@ async function extractHttpRequestParts(
   init: RequestInit | undefined,
   method: string,
 ): Promise<{ readonly headers: RemoteTunnelHeader[]; readonly bodySource: HttpUploadSource | null }> {
-  const mergedHeaders = new Headers(isRequestLike(input) ? input.headers : undefined);
-  if (init?.headers) {
-    new Headers(init.headers).forEach((value, name) => {
-      mergedHeaders.set(name, value);
-    });
-  }
+  const mergedHeaders = init?.headers !== undefined
+    ? new Headers(init.headers)
+    : new Headers(isRequestLike(input) ? input.headers : undefined);
 
   let bodySource: HttpUploadSource | null = null;
   const hasExplicitBody = init !== undefined && 'body' in init;

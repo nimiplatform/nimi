@@ -3,7 +3,7 @@ import { RuntimeTypedClient, type RuntimeTypedCallOptions } from '../core-genera
 import type { RuntimeClientSession } from '../realm/runtime-client.js';
 import { createNimiError, isNimiError } from '../types/index.js';
 import type { RuntimeConnectionStateDto } from '../core-generated/realm-typed-client.js';
-import { createNimiAppAIConfigClient } from '../core/ai/capability-configuration.js';
+import { createNimiAppAIConfigClient, type NimiAppAIConfigClient } from '../core/ai/capability-configuration.js';
 import { RuntimeDataChannelTransport, type RuntimeDataChannel } from './remote-data-channel.js';
 import {
   REMOTE_TUNNEL_BUFFER_LOW_THRESHOLD,
@@ -238,7 +238,7 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
         state: () => runtime.getRuntimeServiceState({}),
         access: () => runtime.getRemoteAccessState({}),
         pauseSource: (clientId: string, paused: boolean) => runtime.setRemoteSourcePaused({ clientId, paused, expectedBindingId: current.primary!.bindingId }),
-        appAIConfig: (appId: string) => createNimiAppAIConfigClient({ appId, runtime }),
+        appAIConfig: (appId: string): RemoteManagerAppAIConfigClient => createRemoteManagerAppAIConfigClient(appId, runtime),
         stop: () => runtime.requestRuntimeStop({}),
       }) });
     }
@@ -319,8 +319,24 @@ async function waitForConnectionAnswer(
   }
 }
 
+export type RemoteManagerAppAIConfigClient = Omit<NimiAppAIConfigClient, 'seedFromAccountDefault'>;
 export type RemoteRuntimeConnection = Awaited<ReturnType<typeof connectRemoteRuntime>>;
 export type RemoteRuntimeAppConnection = Extract<RemoteRuntimeConnection, { role: 'app' }>;
+
+function createRemoteManagerAppAIConfigClient(
+  appId: string,
+  runtime: RuntimeTypedClient,
+): RemoteManagerAppAIConfigClient {
+  const client = createNimiAppAIConfigClient({ appId, runtime });
+  return Object.freeze({
+    appId: client.appId,
+    owner: client.owner,
+    get: client.get,
+    overwrite: client.overwrite,
+    listOptions: client.listOptions,
+    deleteSlot: client.deleteSlot,
+  });
+}
 
 /** Browser adapter. Native clients supply the same small peer/channel carrier
  * through peerFactory; neither adapter starts a local Runtime. */
