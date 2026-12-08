@@ -1,0 +1,857 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
+import {
+  FORBIDDEN_PRIMARY_UI_JARGON,
+  NimiShellCustomElement,
+  NimiStatusPillCustomElement,
+  registerNimiShellElements,
+  type NimiAppSession,
+  type NimiAppSessionSnapshot,
+  type NimiShellBootstrap,
+  type NimiShellTunnelStatus,
+  type NimiShellTunnelTransport,
+} from '../src/runtime.js';
+import { getNimiShell, waitForNimiShell } from '../src/index.js';
+
+interface MockSessionController {
+  readonly session: NimiAppSession;
+  readonly signIn: ReturnType<typeof vi.fn>;
+  readonly signOut: ReturnType<typeof vi.fn>;
+  readonly connectRuntime: ReturnType<typeof vi.fn>;
+  readonly disconnectRuntime: ReturnType<typeof vi.fn>;
+  readonly recheck: ReturnType<typeof vi.fn>;
+  setSnapshot(next: NimiAppSessionSnapshot): void;
+}
+
+function createMockSession(initial: NimiAppSessionSnapshot): MockSessionController {
+  let snapshot = initial;
+  const listeners = new Set<() => void>();
+  const signIn = vi.fn(async () => {});
+  const signOut = vi.fn(async () => {
+    setSnapshot({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+  });
+  const connectRuntime = vi.fn(async () => {});
+  const disconnectRuntime = vi.fn(() => {
+    setSnapshot({
+      ...snapshot,
+      runtime: { status: 'disconnected', displayName: snapshot.runtime.displayName },
+      webView: null,
+      issue: null,
+    });
+  });
+  const recheck = vi.fn(async () => {});
+
+  function setSnapshot(next: NimiAppSessionSnapshot) {
+    snapshot = Object.freeze(next);
+    for (const listener of listeners) listener();
+  }
+
+  const session: NimiAppSession = Object.freeze({
+    officialWebBaseUrl: 'https://nimi.ai',
+    getSnapshot: () => snapshot,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    start: async () => {},
+    acceptCallback: async () => false,
+    recheck,
+    connectRuntime,
+    cancelSignIn: () => {},
+    disconnectRuntime,
+    suspendRuntime: () => {},
+    account: { kind: 'app-session' as const, signIn, signOut },
+    dispose: () => {
+      listeners.clear();
+    },
+  });
+
+  return { session, signIn, signOut, connectRuntime, disconnectRuntime, recheck, setSnapshot };
+}
+
+function mountBootstrap(bootstrap: NimiShellBootstrap): void {
+  const script = document.createElement('script');
+  script.type = 'application/json';
+  script.id = 'nimi-shell-bootstrap';
+  script.textContent = JSON.stringify(bootstrap);
+  document.head.appendChild(script);
+}
+
+/** Collects all primary visible text inside a ShadowRoot, excluding `<details data-shell-part="technical-details">`. */
+function getPrimaryVisibleText(shadowRoot: ShadowRoot): string {
+  const chunks: string[] = [];
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE) {
+      for (const child of Array.from(node.childNodes)) walk(child);
+      return;
+    }
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      const el = node as Element;
+      if (el.tagName === 'DETAILS' && el.getAttribute('data-shell-part') === 'technical-details') {
+        // Summary title itself ("Technical details" / "技术详情") IS visible; exclude the folded body!
+        const summary = el.querySelector('summary');
+        if (summary?.textContent) chunks.push(summary.textContent);
+        return;
+      }
+      if (el.classList.contains('hidden')) return;
+      for (const child of Array.from(el.childNodes)) walk(child);
+      return;
+    }
+    if (node.nodeType === Node.TEXT_NODE && node.textContent) {
+      chunks.push(node.textContent);
+    }
+  };
+  walk(shadowRoot);
+  return chunks.join(' ');
+}
+
+function assertNoForbiddenJargon(shadowRoot: ShadowRoot, context: string): void {
+  const primaryText = getPrimaryVisibleText(shadowRoot);
+  for (const term of FORBIDDEN_PRIMARY_UI_JARGON) {
+    const regex = new RegExp(`\\b${term.replace(/\s+/gu, '\\s+')}\\b`, 'i');
+    expect(primaryText, `Forbidden jargon "${term}" leaked in primary UI (${context}): "${primaryText}"`).not.toMatch(regex);
+  }
+}
+
+function assertNoInlineStylesOrStyleTags(shadowRoot: ShadowRoot): void {
+  expect(shadowRoot.querySelectorAll('style').length).toBe(0);
+  expect(shadowRoot.querySelectorAll('[style]').length).toBe(0);
+  expect(shadowRoot.adoptedStyleSheets.length).toBeGreaterThanOrEqual(2);
+}
+
+const dummyClient = {} as unknown as NimiAppRuntimeClient;
+
+describe('<nimi-shell> & <nimi-status-pill> lifecycle, states, i18n, and isolation', () => {
+  beforeEach(() => {
+    registerNimiShellElements();
+    document.head.replaceChildren();
+    document.body.replaceChildren();
+    document.documentElement.setAttribute('lang', 'en');
+    document.documentElement.style.removeProperty('--nimi-shell-tone');
+    document.documentElement.style.removeProperty('--nimi-shell-accent');
+  });
+
+  afterEach(() => {
+    document.head.replaceChildren();
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  it('State 1 (signed-out & guest-preview): renders 3-step onboarding card, blocks Light DOM when auth-required, stays non-blocking in guest-preview', async () => {
+    mountBootstrap({
+      appId: 'app.demo.notes',
+      displayName: 'Studio Notes',
+      accessMode: 'auth-required',
+      surfaceTone: 'light',
+    });
+
+    const appMain = document.createElement('main');
+    appMain.id = 'app-root';
+    appMain.innerHTML = '<textarea id="draft">Hello</textarea>';
+    document.body.appendChild(appMain);
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const mock = createMockSession({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    expect(getNimiShell()).toBe(shell);
+    await expect(waitForNimiShell()).resolves.toBe(shell);
+
+    const shadow = shell.shadowRoot!;
+    assertNoInlineStylesOrStyleTags(shadow);
+    assertNoForbiddenJargon(shadow, 'signed-out EN');
+
+    const text = getPrimaryVisibleText(shadow);
+    expect(text).toContain('Studio Notes');
+    expect(text).toContain('1. Sign in with Nimi');
+    expect(text).toContain('2. Connect your Nimi PC');
+    expect(text).toContain('3. Use Studio Notes');
+    expect(text).toContain('Sign in with Nimi');
+
+    // Sibling Light DOM is inert while required sign-in gate is active
+    expect(appMain.hasAttribute('inert')).toBe(true);
+    expect(appMain.getAttribute('aria-hidden')).toBe('true');
+
+    // Clicking primary CTA triggers signIn
+    const primaryBtn = shadow.querySelector('button.btn-primary') as HTMLButtonElement;
+    primaryBtn.click();
+    expect(mock.signIn).toHaveBeenCalledTimes(1);
+
+    // Switch to guest-preview: Light DOM unlocks and floating non-blocking pill appears
+    shell.setAttribute('access-mode', 'guest-preview');
+    expect(appMain.hasAttribute('inert')).toBe(false);
+    expect(appMain.getAttribute('aria-hidden')).toBeNull();
+    const guestPill = shadow.querySelector('[data-shell-part="floating-dock"] button') as HTMLButtonElement;
+    expect(guestPill?.textContent).toContain('Sign in with Nimi');
+  });
+
+  it('State 2 (pre-connection): renders distinct cards for unbound PC, awaiting-pc-approval, offline PC, and PC app not running (wake on/off/no-Home)', () => {
+    mountBootstrap({
+      appId: 'app.demo.anything',
+      displayName: 'AnythingLLM',
+      officialWebBaseUrl: 'https://nimi.ai',
+    });
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const identitySignal = new AbortController().signal;
+    const mock = createMockSession({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'unavailable' },
+      busy: 'none',
+      issue: {
+        area: 'runtime',
+        message: 'Bind your primary Runtime in PC Home first.',
+        reasonCode: 'PRIMARY_RUNTIME_NOT_BOUND',
+      },
+      pendingRevocation: false,
+      webView: null,
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+    const shadow = shell.shadowRoot!;
+
+    // 2a. Unbound PC
+    assertNoForbiddenJargon(shadow, 'unbound PC');
+    expect(getPrimaryVisibleText(shadow)).toContain('Connect your Nimi PC first');
+    const setupLink = shadow.querySelector('a.btn-primary') as HTMLAnchorElement;
+    expect(setupLink.href).toBe('https://nimi.ai/account/runtime');
+    // Technical details folds raw Runtime error cleanly
+    const diagPre = shadow.querySelector('[data-shell-part="technical-details"] pre');
+    expect(diagPre?.textContent).toContain('PRIMARY_RUNTIME_NOT_BOUND');
+
+    // 2b. Tier-1 waiting-for-pc vs Tier-2 awaiting-pc-approval copy separation!
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connecting', stage: 'waiting-for-pc', displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    assertNoForbiddenJargon(shadow, 'waiting-for-pc Tier-1');
+    const waitingText = getPrimaryVisibleText(shadow);
+    expect(waitingText).toContain('Connecting to Studio PC');
+    expect(waitingText).not.toContain('Confirm on Studio PC in Nimi Home');
+
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connecting', stage: 'awaiting-pc-approval', displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    assertNoForbiddenJargon(shadow, 'awaiting-pc-approval');
+    expect(getPrimaryVisibleText(shadow)).toContain('Confirm on Studio PC in Nimi Home');
+
+    // 2c. PC offline / asleep (aligned with manual Check again control)
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'unavailable', displayName: 'Studio PC' },
+      busy: 'none',
+      issue: {
+        area: 'runtime',
+        message: 'The primary PC has not contacted Realm recently.',
+        reasonCode: 'PRIMARY_RUNTIME_OFFLINE',
+      },
+      pendingRevocation: false,
+      webView: null,
+    });
+    assertNoForbiddenJargon(shadow, 'PC offline');
+    const offlineText = getPrimaryVisibleText(shadow);
+    expect(offlineText).toContain('Studio PC is offline or asleep');
+    expect(offlineText).toContain('select Check again');
+    expect(offlineText).not.toContain('will connect as soon as it is ready');
+
+    // 2d. PC app not running (GetRemoteAppTunnelStatus)
+    const scopeCtrl = new AbortController();
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connected', scope: { client: dummyClient, signal: scopeCtrl.signal, viewKey: 'conn-1' }, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope: { client: dummyClient, signal: scopeCtrl.signal, viewKey: 'conn-1' } },
+    });
+
+    const requestWake = vi.fn(async (): Promise<NimiShellTunnelStatus> => ({ state: 'ready', pcDisplayName: 'Studio PC' }));
+    const transport: NimiShellTunnelTransport = {
+      fetch: async () => new Response('ok'),
+      requestWake,
+    };
+    shell.attachTunnelTransport(transport);
+
+    // Wake policy enabled -> explicit Start button
+    shell.setTunnelStatus({
+      state: 'app-not-running',
+      wakeEnabled: true,
+      desktopHomeAvailable: true,
+      pcDisplayName: 'Studio PC',
+    });
+    assertNoForbiddenJargon(shadow, 'app-not-running wake enabled');
+    const wakeBtn = shadow.querySelector('button.btn-primary') as HTMLButtonElement;
+    expect(wakeBtn.textContent).toBe('Start AnythingLLM on my PC');
+    wakeBtn.click();
+    expect(requestWake).toHaveBeenCalledTimes(1);
+
+    // Wake policy disabled -> clear notice, no wake button
+    shell.setTunnelStatus({
+      state: 'app-not-running',
+      wakeEnabled: false,
+      desktopHomeAvailable: true,
+      pcDisplayName: 'Studio PC',
+    });
+    assertNoForbiddenJargon(shadow, 'app-not-running wake disabled');
+    expect(getPrimaryVisibleText(shadow)).toContain('Remote start is turned off');
+    expect(shadow.querySelector('button.btn-primary')).toBeNull();
+
+    // Desktop Home unavailable -> clear notice
+    shell.setTunnelStatus({
+      state: 'app-not-running',
+      wakeEnabled: true,
+      desktopHomeAvailable: false,
+      pcDisplayName: 'Studio PC',
+    });
+    assertNoForbiddenJargon(shadow, 'app-not-running home unavailable');
+    expect(getPrimaryVisibleText(shadow)).toContain('Nimi Home is not currently open');
+  });
+
+  it('State 3 & 4 (connected light/dark, always-on draft retention, revocation inert, account switch reload)', () => {
+    mountBootstrap({
+      appId: 'app.demo.chat',
+      displayName: 'Nimi Chat',
+      surfaceTone: 'light',
+    });
+
+    const appMain = document.createElement('main');
+    const textarea = document.createElement('textarea');
+    textarea.value = 'Unsent important draft message';
+    appMain.appendChild(textarea);
+    document.body.appendChild(appMain);
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const reloadSpy = vi.fn();
+    shell.onAccountSwitchReload = reloadSpy;
+    const identitySignal = new AbortController().signal;
+    const firstScopeCtrl = new AbortController();
+    const firstScope = { client: dummyClient, signal: firstScopeCtrl.signal, viewKey: 'conn-1' };
+
+    const mock = createMockSession({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connected', scope: firstScope, displayName: 'Workstation' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope: firstScope },
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    const shadow = shell.shadowRoot!;
+    expect(shell.resolvedTone).toBe('light');
+    expect(appMain.hasAttribute('inert')).toBe(false);
+    assertNoInlineStylesOrStyleTags(shadow);
+
+    // Switch to dark tone dynamically via attribute -> constructable stylesheet updates without <style> tag
+    shell.setAttribute('surface-tone', 'dark');
+    expect(shell.resolvedTone).toBe('dark');
+    assertNoInlineStylesOrStyleTags(shadow);
+
+    // Transient WebRTC drop -> recovering with retained webView!
+    firstScopeCtrl.abort();
+    const scopeEvents: Array<{ scope: unknown; viewKey: string | null }> = [];
+    shell.addEventListener('nimi:scope-change', (ev) => scopeEvents.push(ev.detail));
+
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'recovering', displayName: 'Workstation' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope: null },
+    });
+
+    // Draft textarea MUST remain mounted, intact, and NOT inert!
+    expect(document.body.contains(textarea)).toBe(true);
+    expect(textarea.value).toBe('Unsent important draft message');
+    expect(appMain.hasAttribute('inert')).toBe(false);
+    const bar = shadow.querySelector('[data-shell-part="recovery-bar"]');
+    expect(bar?.textContent).toContain('Reconnecting to Workstation… Your draft is safe; sending is paused.');
+    assertNoForbiddenJargon(shadow, 'recovering banner');
+    expect(scopeEvents.at(-1)?.scope).toBeNull();
+
+    // Reconnect binds fresh scope cleanly
+    const secondScope = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-2' };
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connected', scope: secondScope, displayName: 'Workstation' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope: secondScope },
+    });
+    expect(shell.scope).toBe(secondScope);
+    expect(textarea.value).toBe('Unsent important draft message');
+    expect(shadow.querySelector('[data-shell-part="recovery-bar"]')).toBeNull();
+
+    // State 4a: Revocation / Pause -> immediately marks sibling Light DOM inert + aria-hidden
+    const revokedSpy = vi.fn();
+    shell.addEventListener('nimi:revoked', revokedSpy);
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'unavailable', displayName: 'Workstation' },
+      busy: 'none',
+      issue: { area: 'runtime', message: 'Source paused by owner', reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED' },
+      pendingRevocation: false,
+      webView: null,
+    });
+    expect(revokedSpy).toHaveBeenCalledTimes(1);
+    expect(appMain.hasAttribute('inert')).toBe(true);
+    expect(appMain.getAttribute('aria-hidden')).toBe('true');
+    assertNoForbiddenJargon(shadow, 'paused revocation');
+
+    // State 4b: Account switch -> triggers full page reload
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connected', scope: secondScope, displayName: 'Workstation' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope: secondScope },
+    });
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Bob', accountId: 'acc-2' }, viewKey: 'id-2', signal: identitySignal },
+      runtime: { status: 'connected', scope: secondScope, displayName: 'Bob PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-2', scope: secondScope },
+    });
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('reacts live to <html lang> changes between EN and ZH with zero forbidden jargon', async () => {
+    mountBootstrap({ appId: 'app.demo.i18n', displayName: 'Canvas' });
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const mock = createMockSession({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    const shadow = shell.shadowRoot!;
+    expect(shell.locale).toBe('en');
+    expect(getPrimaryVisibleText(shadow)).toContain('Sign in with Nimi');
+    assertNoForbiddenJargon(shadow, 'i18n EN');
+
+    document.documentElement.setAttribute('lang', 'zh-CN');
+    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(shell.locale).toBe('zh');
+    expect(getPrimaryVisibleText(shadow)).toContain('使用 Nimi 账号登录');
+    expect(getPrimaryVisibleText(shadow)).toContain('1. 登录 Nimi 账号');
+    assertNoForbiddenJargon(shadow, 'i18n ZH');
+
+    document.documentElement.setAttribute('lang', 'en-US');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(shell.locale).toBe('en');
+    expect(getPrimaryVisibleText(shadow)).toContain('Sign in with Nimi');
+  });
+
+  it('<nimi-status-pill> suppresses default floating corner dock and opens unified account + PC popover', () => {
+    mountBootstrap({ appId: 'app.demo.dock', displayName: 'Studio' });
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const scope = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-1' };
+    const mock = createMockSession({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: new AbortController().signal },
+      runtime: { status: 'connected', scope, displayName: 'Alice Mac' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope },
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    // Before pill mounts, default floating dock is visible
+    expect(shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"]')).not.toBeNull();
+
+    // Mount <nimi-status-pill variant="pill" align="end"> -> floating dock automatically suppressed!
+    const pill = document.createElement('nimi-status-pill') as NimiStatusPillCustomElement;
+    pill.setAttribute('variant', 'pill');
+    pill.setAttribute('align', 'end');
+    document.body.appendChild(pill);
+
+    expect(shell.hasExternalStatusPill).toBe(true);
+    expect(shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"]')).toBeNull();
+    assertNoInlineStylesOrStyleTags(pill.shadowRoot!);
+
+    // Open popover
+    const trigger = pill.shadowRoot!.querySelector('button.pill-trigger') as HTMLButtonElement;
+    expect(trigger.textContent).toContain('PC Connected · Alice Mac');
+    trigger.click();
+    expect(pill.popoverOpen).toBe(true);
+    const popoverText = pill.shadowRoot!.querySelector('.popover')?.textContent ?? '';
+    expect(popoverText).toContain('Alice');
+    expect(popoverText).toContain('My Nimi PC');
+    expect(popoverText).toContain('Manage models');
+    expect(popoverText).toContain('Disconnect');
+    expect(popoverText).toContain('Sign out');
+    assertNoForbiddenJargon(pill.shadowRoot!, 'status-pill popover');
+
+    // Disconnecting pill restores floating dock
+    pill.remove();
+    expect(shell.hasExternalStatusPill).toBe(false);
+    expect(shell.shadowRoot!.querySelector('[data-shell-part="floating-dock"]')).not.toBeNull();
+  });
+
+  it('keeps _admittedAccountId monotonic across revocation/sign-out so cross-tab account switch always reloads, and unifies revocation across guest-preview', () => {
+    mountBootstrap({
+      appId: 'app.demo.isolation',
+      displayName: 'Isolation App',
+      accessMode: 'guest-preview',
+    });
+
+    const appMain = document.createElement('main');
+    document.body.appendChild(appMain);
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const reloadSpy = vi.fn();
+    shell.onAccountSwitchReload = reloadSpy;
+    const identitySignal = new AbortController().signal;
+    const scope = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-1' };
+    const mock = createMockSession({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-A' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connected', scope, displayName: 'Alice PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope },
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+    expect(appMain.hasAttribute('inert')).toBe(false);
+
+    // Revocation with RUNTIME_CLIENT_CONTEXT_INVALID in guest-preview MUST still block Light DOM!
+    const revokedSpy = vi.fn();
+    shell.addEventListener('nimi:revoked', revokedSpy);
+    mock.setSnapshot({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: {
+        area: 'identity',
+        message: 'Context invalidated in another tab.',
+        reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID',
+      },
+      pendingRevocation: false,
+      webView: null,
+    });
+    expect(revokedSpy).toHaveBeenCalledTimes(1);
+    expect(appMain.hasAttribute('inert')).toBe(true);
+    expect(getPrimaryVisibleText(shell.shadowRoot!)).toContain('Session ended');
+
+    // Now Account B signs in after revocation + sign-out -> MUST STILL reload!
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Bob', accountId: 'acc-B' }, viewKey: 'id-2', signal: identitySignal },
+      runtime: { status: 'connected', scope, displayName: 'Bob PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-2', scope },
+    });
+    expect(reloadSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('derives runtime setup URL from officialWebBaseUrl and never falls back to hardcoded nimi.ai when invalid', () => {
+    mountBootstrap({
+      appId: 'app.demo.staging',
+      displayName: 'Staging App',
+      officialWebBaseUrl: 'https://staging.nimi.ai',
+    });
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const mock = createMockSession({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: new AbortController().signal },
+      runtime: { status: 'unavailable' },
+      busy: 'none',
+      issue: { area: 'runtime', message: 'Not bound', reasonCode: 'PRIMARY_RUNTIME_NOT_BOUND' },
+      pendingRevocation: false,
+      webView: null,
+    });
+    // Override session without officialWebBaseUrl so bootstrap's staging URL is used
+    const stagingSession: NimiAppSession = Object.freeze({ ...mock.session, officialWebBaseUrl: undefined });
+    shell.attachSession(stagingSession, { autoStart: false });
+    document.body.appendChild(shell);
+
+    const setupLink = shell.shadowRoot!.querySelector('a.btn-primary') as HTMLAnchorElement;
+    expect(setupLink?.href).toBe('https://staging.nimi.ai/account/runtime');
+
+    // Unsafe officialWebBaseUrl must omit link instead of falling back to hardcoded https://nimi.ai/account/runtime
+    shell.remove();
+    const unsafeShell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const unsafeSession: NimiAppSession = Object.freeze({ ...mock.session, officialWebBaseUrl: 'http://evil.example' });
+    unsafeShell.attachSession(unsafeSession, { autoStart: false });
+    document.body.appendChild(unsafeShell);
+    expect(unsafeShell.shadowRoot!.querySelector('a.btn-primary')).toBeNull();
+  });
+
+  it('marks preload bridge unavailable fail-fast whenever runtime is not connected (signed-out, connect failed, sign-out, disconnect, non-ready tunnelStatus)', async () => {
+    const { installNimiShellPreload } = await import('../src/browser/preload-bridge.js');
+    const origFetch = window.fetch;
+    const bridge = installNimiShellPreload(window as unknown as Parameters<typeof installNimiShellPreload>[0], {
+      routes: [{ path: '/api/workspaces', methods: ['GET'], kind: 'http' }],
+    });
+    try {
+      mountBootstrap({
+        appId: 'app.demo.tunnel',
+        displayName: 'Tunnel Failfast',
+        remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/workspaces', methods: ['GET'], kind: 'http' }] },
+      });
+      const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+      const mock = createMockSession({
+        identity: { status: 'signed-out' },
+        runtime: { status: 'disconnected' },
+        busy: 'none',
+        issue: null,
+        pendingRevocation: false,
+        webView: null,
+      });
+      shell.attachSession(mock.session, { autoStart: false });
+      document.body.appendChild(shell);
+
+      // 1. Initial signed-out -> fail-fast 503 (never hangs!)
+      expect(bridge.getUnavailable()).not.toBeNull();
+      const signedOutRes = await window.fetch('/api/workspaces');
+      expect(signedOutRes.status).toBe(503);
+
+      // 2. Connect failed (`unavailable`) -> fail-fast 503
+      const idSig = new AbortController().signal;
+      mock.setSnapshot({
+        identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+        runtime: { status: 'unavailable' },
+        busy: 'none',
+        issue: { area: 'runtime', message: 'Offline', reasonCode: 'PRIMARY_RUNTIME_OFFLINE' },
+        pendingRevocation: false,
+        webView: null,
+      });
+      expect(bridge.getUnavailable()?.reasonCode).toBe('PRIMARY_RUNTIME_OFFLINE');
+      expect((await window.fetch('/api/workspaces')).status).toBe(503);
+
+      // 3. Connected + transport attached -> clears unavailable and succeeds!
+      const scope = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-1' };
+      shell.attachTunnelTransport({ fetch: async () => new Response('live-ok', { status: 200 }) });
+      mock.setSnapshot({
+        identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: idSig },
+        runtime: { status: 'connected', scope, displayName: 'PC' },
+        busy: 'none',
+        issue: null,
+        pendingRevocation: false,
+        webView: { viewKey: 'web-1', scope },
+      });
+      expect(bridge.getUnavailable()).toBeNull();
+      expect(await (await window.fetch('/api/workspaces')).text()).toBe('live-ok');
+
+      // 4. setTunnelStatus non-ready sets unavailable; ready clears it!
+      shell.setTunnelStatus({ state: 'app-not-running', reasonCode: 'APP_STOPPED' });
+      expect(bridge.getUnavailable()?.reasonCode).toBe('APP_STOPPED');
+      shell.setTunnelStatus({ state: 'ready' });
+      expect(bridge.getUnavailable()).toBeNull();
+
+      // 5. triggerDisconnect detaches transport + sets unavailable fail-fast!
+      shell.triggerDisconnect();
+      expect(bridge.getTransport()).toBeNull();
+      expect(bridge.getUnavailable()?.reasonCode).toBe('TUNNEL_DISCONNECTED');
+      expect((await window.fetch('/api/workspaces')).status).toBe(503);
+
+      // 6. triggerSignOut sets unavailable fail-fast!
+      shell.attachTunnelTransport({ fetch: async () => new Response('ok') });
+      shell.triggerSignOut();
+      expect(bridge.getTransport()).toBeNull();
+      expect(bridge.getUnavailable()?.reasonCode).toBe('TUNNEL_SIGNED_OUT');
+      expect((await window.fetch('/api/workspaces')).status).toBe(503);
+    } finally {
+      bridge.uninstall();
+      window.fetch = origFetch;
+    }
+  });
+
+  it('restores sibling Light DOM inert and aria-hidden attributes even after <nimi-shell> is removed from parent', () => {
+    mountBootstrap({
+      appId: 'app.demo.disconnect',
+      displayName: 'Disconnect Restore',
+      accessMode: 'auth-required',
+    });
+
+    const appMain = document.createElement('main');
+    appMain.id = 'business-main';
+    document.body.appendChild(appMain);
+
+    const aside = document.createElement('aside');
+    aside.setAttribute('aria-hidden', 'false');
+    document.body.appendChild(aside);
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const mock = createMockSession({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    // Blocking gate marked siblings inert + aria-hidden="true"
+    expect(appMain.hasAttribute('inert')).toBe(true);
+    expect(appMain.getAttribute('aria-hidden')).toBe('true');
+    expect(aside.hasAttribute('inert')).toBe(true);
+    expect(aside.getAttribute('aria-hidden')).toBe('true');
+
+    // Removing <nimi-shell> triggers disconnectedCallback() with parentElement === null;
+    // tracked siblings must still be restored cleanly!
+    shell.remove();
+    expect(shell.parentElement).toBeNull();
+    expect(appMain.hasAttribute('inert')).toBe(false);
+    expect((appMain as HTMLElement & { inert?: boolean }).inert).toBe(false);
+    expect(appMain.getAttribute('aria-hidden')).toBeNull();
+    expect(aside.hasAttribute('inert')).toBe(false);
+    expect(aside.getAttribute('aria-hidden')).toBe('false');
+  });
+
+  it('re-inserting an externally attached <nimi-shell> restores subscription, syncs snapshot changes, and clears inert', () => {
+    mountBootstrap({
+      appId: 'app.demo.reattach',
+      displayName: 'Reattach App',
+      accessMode: 'auth-required',
+    });
+
+    const appMain = document.createElement('main');
+    appMain.id = 'reattach-main';
+    document.body.appendChild(appMain);
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const mock = createMockSession({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    shell.attachSession(mock.session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    // Initially signed-out -> sibling Light DOM is inert
+    expect(appMain.hasAttribute('inert')).toBe(true);
+    expect(shell.snapshot.identity.status).toBe('signed-out');
+
+    // Remove <nimi-shell> from DOM -> unsubscribes and restores sibling inert
+    shell.remove();
+    expect(appMain.hasAttribute('inert')).toBe(false);
+
+    // While detached, external session transitions to signed-in + connected
+    const identitySignal = new AbortController().signal;
+    const scope = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-reattach-1' };
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connected', scope, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope },
+    });
+
+    // Re-insert the same <nimi-shell> element -> must sync current snapshot, clear inert, and re-subscribe!
+    document.body.appendChild(shell);
+    expect(shell.snapshot.runtime.status).toBe('connected');
+    expect(shell.scope).toBe(scope);
+    expect(appMain.hasAttribute('inert')).toBe(false);
+    expect(appMain.getAttribute('aria-hidden')).toBeNull();
+
+    // Subsequent external session snapshot updates must still reach the re-attached shell!
+    mock.setSnapshot({
+      identity: { status: 'signed-out' },
+      runtime: { status: 'disconnected' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: null,
+    });
+    expect(shell.snapshot.identity.status).toBe('signed-out');
+    expect(appMain.hasAttribute('inert')).toBe(true);
+    expect(appMain.getAttribute('aria-hidden')).toBe('true');
+
+    // Transition back to connected -> clears inert again!
+    const scope2 = { client: dummyClient, signal: new AbortController().signal, viewKey: 'conn-reattach-2' };
+    mock.setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connected', scope: scope2, displayName: 'Studio PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-2', scope: scope2 },
+    });
+    expect(shell.snapshot.runtime.status).toBe('connected');
+    expect(appMain.hasAttribute('inert')).toBe(false);
+    expect(appMain.getAttribute('aria-hidden')).toBeNull();
+  });
+
+  it('shell-entry.ts top-frame guard skips custom element registration and mounting inside iframes', async () => {
+    const originalTopDescriptor = Object.getOwnPropertyDescriptor(window, 'top');
+    const defineSpy = vi.spyOn(customElements, 'define');
+    const errorSpy = vi.spyOn(console, 'error');
+    try {
+      // 1. Same-origin iframe: window.self !== window.top -> must NOT register or mount <nimi-shell>
+      Object.defineProperty(window, 'top', {
+        configurable: true,
+        get: () => ({}) as Window,
+      });
+      vi.resetModules();
+      await import('../src/browser/shell-entry.js');
+      expect(document.querySelector('nimi-shell')).toBeNull();
+      expect(defineSpy).not.toHaveBeenCalled();
+      expect(errorSpy).not.toHaveBeenCalled();
+
+      // 2. Cross-origin iframe where accessing window.top throws -> must NOT register or mount <nimi-shell>
+      Object.defineProperty(window, 'top', {
+        configurable: true,
+        get: () => {
+          throw new DOMException('Blocked a frame from accessing a cross-origin frame.', 'SecurityError');
+        },
+      });
+      vi.resetModules();
+      await import('../src/browser/shell-entry.js');
+      expect(document.querySelector('nimi-shell')).toBeNull();
+      expect(defineSpy).not.toHaveBeenCalled();
+      expect(errorSpy).not.toHaveBeenCalled();
+    } finally {
+      if (originalTopDescriptor) {
+        Object.defineProperty(window, 'top', originalTopDescriptor);
+      }
+      vi.resetModules();
+    }
+  });
+});

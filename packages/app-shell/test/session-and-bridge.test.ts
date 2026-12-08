@@ -1,0 +1,261 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  createDesktopNimiAppSession,
+  createNimiAppSession,
+  hasElectronRuntime,
+  NIMI_PRELOAD_BRIDGE_KEY,
+  openDesktopIntent,
+  type NimiShellPreloadBridgeHandle,
+} from '../src/runtime.js';
+
+describe('zero-Kit desktop session, Electron renderer bridge, core app-session, and compiled preload script', () => {
+  afterEach(() => {
+    delete (globalThis as Record<string, unknown>).__NIMI_ELECTRON_RUNTIME__;
+    delete (globalThis as Record<string, unknown>).__NIMI_ELECTRON_TEST__;
+    vi.restoreAllMocks();
+  });
+
+  it('connects createDesktopNimiAppSession via window.__NIMI_ELECTRON_RUNTIME__ using createNimiLocalAppClient', async () => {
+    const invoked: Array<{ command: string; payload: unknown }> = [];
+    (globalThis as Record<string, unknown>).__NIMI_ELECTRON_RUNTIME__ = {
+      invoke: async (command: string, payload: unknown) => {
+        invoked.push({ command, payload });
+        if (command === 'nimi.shell.localApp.sessionStatus') {
+          return {
+            state: 'ready',
+            reasonCode: 'action-executed',
+            retryable: false,
+            currentUser: {
+              state: 'ready',
+              value: {
+                handle: 'alice',
+                displayName: 'Alice Desktop',
+                avatarUrl: null,
+              },
+              reasonCode: 'action-executed',
+              retryable: false,
+            },
+          };
+        }
+        if (command === 'nimi.shell.desktopOpen.openIntent') {
+          return {
+            status: 'accepted',
+            confirmation: 'desktop-accepted',
+            bridgeId: 'desktop-open-bridge-0001',
+            requestId: 'desktop-open-req-0001',
+            appliedTarget: 'open-settings',
+          };
+        }
+        throw new Error(`Unexpected command: ${command}`);
+      },
+    };
+
+    expect(hasElectronRuntime()).toBe(true);
+    const session = createDesktopNimiAppSession();
+    await session.start();
+
+    const snap = session.getSnapshot();
+    expect(snap.identity.status).toBe('signed-in');
+    if (snap.identity.status === 'signed-in') {
+      expect(snap.identity.user?.displayName).toBe('Alice Desktop');
+    }
+    expect(snap.runtime.status).toBe('connected');
+    expect(invoked.some((entry) => entry.command === 'nimi.shell.localApp.sessionStatus')).toBe(true);
+
+    const openResult = await openDesktopIntent({
+      intent: { kind: 'open-settings', section: 'profile' },
+    });
+    expect(openResult.status).toBe('accepted');
+
+    session.dispose();
+  });
+
+  it('propagates awaiting-pc-approval stage and retains webView across transient disconnect without auto-reconnecting after manual disconnect', async () => {
+    let triggerStage: ((stage: string) => void) | undefined;
+    let resolveConnect: ((conn: unknown) => void) | undefined;
+    let disconnectedFlag = false;
+    const closeSpy = vi.fn();
+
+    const session = createNimiAppSession({
+      kind: 'remote',
+      sourceKind: 'web',
+      config: {
+        appId: 'app.demo.web',
+        clientId: 'client-1',
+        realmBaseUrl: 'https://app.nimi.app',
+        officialWebBaseUrl: 'https://nimi.ai',
+        realmEnvironmentId: 'prod',
+        redirectUri: 'https://app.nimi.app/',
+        credentialMode: 'same-origin-cookie',
+      },
+      storage: window.sessionStorage,
+      callbackUrl: () => 'https://app.nimi.app/',
+      navigate: () => {},
+      clearCallback: () => {},
+      web: {
+        restore: async () => ({
+          identity: {
+            realmEnvironmentId: 'prod',
+            accountId: 'acc-1',
+            displayName: 'Alice',
+            appId: 'app.demo.web',
+            clientId: 'client-1',
+            contextId: 'ctx-1',
+            expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+          },
+          initialContext: {
+            contextId: 'ctx-1',
+            accountId: 'acc-1',
+            displayName: 'Alice',
+            appId: 'app.demo.web',
+            clientId: 'client-1',
+            realmEnvironmentId: 'prod',
+            expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+            source: {
+              kind: 'web',
+              role: 'app',
+              appId: 'app.demo.web',
+              clientId: 'client-1',
+              origin: 'https://app.nimi.app',
+              redirectUri: 'https://app.nimi.app/',
+              sourceRevision: 1,
+            },
+            primary: {
+              bindingId: 'bind-1',
+              displayName: 'Studio PC',
+              presence: 'online',
+            },
+            stunUrls: ['stun:stun.l.google.com:19302'],
+          } as never,
+          closed: false,
+          active: true,
+          signal: new AbortController().signal,
+          read: async () => ({}) as never,
+          createConnection: async () => ({}) as never,
+          readConnection: async () => ({}) as never,
+          detach: () => {},
+          end: async () => {},
+        }),
+        exclusive: async (work) => work(),
+        rememberAttempt: () => {},
+        isCurrentAttempt: () => true,
+        forgetAttempt: () => {},
+        isRevocationPending: () => false,
+        confirmRevocation: () => {},
+        returnPath: () => '/',
+        notify: () => {},
+        subscribe: () => () => {},
+        isDisconnected: () => disconnectedFlag,
+        setDisconnected: (_id, value) => {
+          disconnectedFlag = value;
+        },
+      },
+      prepare: vi.fn() as never,
+      complete: vi.fn() as never,
+      connect: vi.fn((_verified, opts) => {
+        triggerStage = opts?.onState as ((stage: string) => void) | undefined;
+        return new Promise((resolve) => {
+          resolveConnect = resolve;
+        }) as never;
+      }),
+    });
+
+    const startPromise = session.start();
+    await new Promise((r) => setTimeout(r, 10));
+
+    triggerStage?.('awaiting-pc-approval');
+    expect(session.getSnapshot().runtime).toMatchObject({
+      status: 'connecting',
+      stage: 'awaiting-pc-approval',
+      displayName: 'Studio PC',
+    });
+
+    resolveConnect?.({
+      role: 'app',
+      closed: false,
+      sourceRevision: 1,
+      primary: { bindingId: 'bind-1', displayName: 'Studio PC' },
+      close: closeSpy,
+    });
+    await startPromise;
+
+    const connectedSnap = session.getSnapshot();
+    expect(connectedSnap.runtime.status).toBe('connected');
+    expect(connectedSnap.webView).not.toBeNull();
+    const initialSignal = connectedSnap.runtime.status === 'connected' ? connectedSnap.runtime.scope.signal : null;
+    expect(initialSignal?.aborted).toBe(false);
+
+    // Transient peer drop -> old AbortSignal aborts, webView retained, status enters recovering
+    triggerStage?.('closed');
+    expect(initialSignal?.aborted).toBe(true);
+    expect(session.getSnapshot().runtime.status).toBe('recovering');
+    expect(session.getSnapshot().webView).not.toBeNull();
+    expect(session.getSnapshot().webView?.scope).toBeNull();
+
+    // Manual disconnect -> clears webView, sets disconnected flag, never auto-reconnects
+    session.disconnectRuntime();
+    expect(session.getSnapshot().runtime.status).toBe('disconnected');
+    expect(session.getSnapshot().webView).toBeNull();
+    expect(disconnectedFlag).toBe(true);
+
+    session.dispose();
+  });
+
+  it('executes compiled dist/browser/shell-preload.js against #nimi-shell-bootstrap and intercepts declared routes', async () => {
+    const preloadPath = path.resolve(import.meta.dirname, '../dist/browser/shell-preload.js');
+    const code = fs.readFileSync(preloadPath, 'utf8');
+
+    const bootstrapEl = {
+      textContent: JSON.stringify({
+        remoteAccess: {
+          mode: 'pc-app-tunnel',
+          routes: [{ path: '/api/workspaces', methods: ['GET'], kind: 'http' }],
+        },
+      }),
+    };
+    const nativeFetch = vi.fn(async () => new Response('from-native', { status: 200 }));
+    const sandboxWindow: Record<string, unknown> = {
+      location: { href: 'https://demo.nimi.app/', origin: 'https://demo.nimi.app' },
+      document: {
+        getElementById: (id: string) => (id === 'nimi-shell-bootstrap' ? bootstrapEl : null),
+      },
+      fetch: nativeFetch,
+      URL,
+      Request,
+      Response,
+      EventTarget,
+      Event,
+      MessageEvent,
+      AbortController,
+      DOMException,
+      TextDecoder,
+      Uint8Array,
+      ArrayBuffer,
+      Blob,
+    };
+    sandboxWindow.window = sandboxWindow;
+    sandboxWindow.globalThis = sandboxWindow;
+
+    vm.runInNewContext(code, sandboxWindow);
+
+    const bridge = sandboxWindow[NIMI_PRELOAD_BRIDGE_KEY] as NimiShellPreloadBridgeHandle;
+    expect(bridge?.installed).toBe(true);
+    expect(bridge.routes).toEqual([{ path: '/api/workspaces', methods: ['GET'], kind: 'http' }]);
+
+    const fetchFn = sandboxWindow.fetch as typeof fetch;
+    // Unmatched goes to native
+    const unmatched = await fetchFn('/assets/logo.png');
+    expect(await unmatched.text()).toBe('from-native');
+
+    // Matched queues until DC2 attaches
+    const dc2Fetch = vi.fn(async () => new Response('from-dc2', { status: 200 }));
+    const pending = fetchFn('/api/workspaces');
+    bridge.attachTransport({ fetch: dc2Fetch });
+    const matched = await pending;
+    expect(await matched.text()).toBe('from-dc2');
+    bridge.uninstall();
+  });
+});

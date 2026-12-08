@@ -1,0 +1,1201 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createNimiLocalAppAIConfigClient,
+  validateNimiLocalAppAIConfigCapabilities,
+} from '@nimiplatform/sdk/app';
+import type {
+  NimiAIConfigOptionsQuery,
+  NimiAIConfigOptionsResult,
+  NimiAIConfigOverwriteInput,
+  NimiAIConfigQuery,
+  NimiAIConfigSeedInput,
+  NimiAIConfigSnapshot,
+} from '@nimiplatform/sdk/ai';
+import type { NimiAppRuntimeClient } from '@nimiplatform/sdk/app';
+import {
+  FORBIDDEN_PRIMARY_UI_JARGON,
+  NimiModelPillCustomElement,
+  NimiShellCustomElement,
+  filterModelPickerCandidates,
+  groupModelPickerCandidates,
+  modelConfigCapabilityPosture,
+  modelConfigMissingRequiredFeatures,
+  registerNimiShellElements,
+  type NimiAppSession,
+  type NimiAppSessionSnapshot,
+} from '../src/runtime.js';
+
+interface SlotRecordState {
+  revision: string;
+  capabilities: NimiAIConfigOverwriteInput['capabilities'];
+  effectiveSelections: NimiAIConfigSnapshot['effectiveSelections'];
+}
+
+function makeLocalSelection(capabilityContract: string, label: string, verificationState: 'verified' | 'unverified' = 'verified') {
+  return {
+    capabilityContract,
+    state: 'ready' as const,
+    reasons: [],
+    verificationState,
+    resource: {
+      oneofKind: 'local' as const,
+      local: {
+        loadoutRef: `local-${capabilityContract}`,
+        label,
+        capabilityContract,
+        implementation: { implementationId: 'llama', driverId: 'llama', driverDialect: 'openai' },
+        implementationSupportedFeatures: [],
+        configuredFeatures: [],
+        state: 'ready' as const,
+        reasons: [],
+        verificationState,
+      },
+    },
+  };
+}
+
+function makeCloudSelection(capabilityContract: string, modelId: string, label: string, verificationState: 'verified' | 'unverified' = 'verified') {
+  return {
+    capabilityContract,
+    state: 'ready' as const,
+    reasons: [],
+    verificationState,
+    resource: {
+      oneofKind: 'cloud' as const,
+      cloud: {
+        connector: {
+          connectorRef: 'conn-openai',
+          label: 'OpenAI',
+          provider: 'openai',
+          state: 'ready' as const,
+          reasons: [],
+        },
+        target: {
+          connectorRef: 'conn-openai',
+          label,
+          capabilityContract,
+          target: { provider: 'openai', modelId, wireDialect: 'openai_chat', targetSource: 'catalog' as const },
+          supportedFeatures: [],
+          state: 'ready' as const,
+          reasons: [],
+          verificationState,
+        },
+      },
+    },
+  };
+}
+
+function makeExternalSelection(capabilityContract: string) {
+  return {
+    capabilityContract,
+    state: 'ready' as const,
+    reasons: [],
+    verificationState: 'unverified' as const,
+    resource: {
+      oneofKind: 'external' as const,
+      external: {
+        executor: {
+          executorRef: 'ollama-1',
+          displayName: 'Ollama',
+          adapterKind: 'ollama' as const,
+          locality: 'same_host' as const,
+          state: 'ready' as const,
+          reasons: [],
+        },
+        target: {
+          executorRef: 'ollama-1',
+          targetRef: 'llama3.2',
+          displayName: 'Llama 3.2',
+          capabilityContract,
+          adapterKind: 'ollama' as const,
+          locality: 'same_host' as const,
+          supportedFeatures: [],
+          state: 'ready' as const,
+          reasons: [],
+          verificationState: 'unverified' as const,
+        },
+      },
+    },
+  };
+}
+
+/**
+ * Anti-mock host backed by the REAL SDK `createNimiLocalAppAIConfigClient`
+ * (which enforces strict `validateCapabilityIntents(..., { requireRuntimeStruct: true })`,
+ * exact keys, slotId regex, revision validation, and seed input validation).
+ */
+function createRealValidatedAiConfigHost(initialSlots: Record<string, SlotRecordState>) {
+  const slotStore = new Map<string, SlotRecordState>(Object.entries(initialSlots));
+  const getQueries: Array<NimiAIConfigQuery | undefined> = [];
+  const overwriteCalls: NimiAIConfigOverwriteInput[] = [];
+  const listOptionQueries: NimiAIConfigOptionsQuery[] = [];
+  const seedCalls: NimiAIConfigSeedInput[] = [];
+  const nextConflictSlots = new Set<string>();
+
+  const aiConfig = createNimiLocalAppAIConfigClient({
+    get: async (query?: NimiAIConfigQuery) => {
+      getQueries.push(query);
+      const slotId = query?.slotId ?? 'main';
+      const entry = slotStore.get(slotId);
+      if (!entry) {
+        return {
+          config: null,
+          revision: '0',
+          effectiveSelections: [],
+        };
+      }
+      return {
+        record: { slotId, revision: entry.revision },
+        config: {
+          owner: { owner: { oneofKind: 'app', app: { appId: 'app.demo.models' } } },
+          capabilities: entry.capabilities,
+        },
+        revision: entry.revision,
+        effectiveSelections: entry.effectiveSelections,
+      };
+    },
+    overwrite: async (input: NimiAIConfigOverwriteInput) => {
+      // Double-check against the exported SDK validator with requireRuntimeStruct: true
+      validateNimiLocalAppAIConfigCapabilities(input.capabilities, { requireRuntimeStruct: true });
+      overwriteCalls.push(input);
+      const slotId = input.slotId ?? 'main';
+      const existing = slotStore.get(slotId);
+      const currentRev = existing?.revision ?? '0';
+
+      if (nextConflictSlots.has(slotId) || input.expectedRevision !== currentRev) {
+        nextConflictSlots.delete(slotId);
+        const bumpedRev = String(Number(currentRev) + 1);
+        const updated: SlotRecordState = existing
+          ? { ...existing, revision: bumpedRev }
+          : {
+              revision: bumpedRev,
+              capabilities: [],
+              effectiveSelections: [],
+            };
+        slotStore.set(slotId, updated);
+        return {
+          outcome: 'conflict' as const,
+          record: { slotId, revision: bumpedRev },
+          config: {
+            owner: { owner: { oneofKind: 'app', app: { appId: 'app.demo.models' } } },
+            capabilities: updated.capabilities,
+          },
+          revision: bumpedRev,
+          reasonCode: 'AI_CONFIG_REVISION_CONFLICT' as const,
+        };
+      }
+
+      const nextRev = String(Number(currentRev) + 1);
+      const nextSelections = input.capabilities.map((cap) => {
+        if (cap.route.oneofKind === 'local') {
+          return makeLocalSelection(
+            cap.capabilityContract,
+            cap.capabilityContract === 'audio.synthesize' ? 'Kokoro 82M' : 'Qwen3-8B Local',
+          );
+        }
+        if (cap.route.oneofKind === 'external') {
+          return makeExternalSelection(cap.capabilityContract);
+        }
+        const modelId =
+          cap.route.oneofKind === 'cloud'
+            ? ((cap.route.cloud.target as { modelId?: string }).modelId || 'gpt-4.1')
+            : 'gpt-4.1';
+        return makeCloudSelection(
+          cap.capabilityContract,
+          modelId,
+          modelId === 'gpt-4.1-mini' ? 'GPT-4.1 Mini' : 'GPT-4.1',
+        );
+      });
+
+      const nextState: SlotRecordState = {
+        revision: nextRev,
+        capabilities: [...input.capabilities],
+        effectiveSelections: nextSelections,
+      };
+      slotStore.set(slotId, nextState);
+      return {
+        outcome: 'committed' as const,
+        record: { slotId, revision: nextRev },
+        config: {
+          owner: { owner: { oneofKind: 'app', app: { appId: 'app.demo.models' } } },
+          capabilities: nextState.capabilities,
+        },
+        revision: nextRev,
+      };
+    },
+    listOptions: async (query: NimiAIConfigOptionsQuery): Promise<NimiAIConfigOptionsResult> => {
+      listOptionQueries.push(query);
+      switch (query.kind) {
+        case 'local-loadouts':
+          return {
+            kind: 'local-loadouts',
+            truncated: false,
+            options: [
+              {
+                loadoutRef: 'local-qwen',
+                label: query.capabilityContract === 'audio.synthesize' ? 'Kokoro 82M' : 'Qwen3-8B Local',
+                capabilityContract: query.capabilityContract,
+                implementation: { implementationId: 'llama', driverId: 'llama', driverDialect: 'openai' },
+                implementationSupportedFeatures: [],
+                configuredFeatures: [],
+                state: 'ready',
+                reasons: [],
+                verificationState: 'verified',
+              },
+            ],
+          };
+        case 'external-executors':
+          return {
+            kind: 'external-executors',
+            truncated: false,
+            options: [
+              {
+                executorRef: 'ollama-1',
+                displayName: 'Ollama',
+                adapterKind: 'ollama',
+                locality: 'same_host',
+                state: 'ready',
+                reasons: [],
+              },
+            ],
+          };
+        case 'external-targets':
+          return {
+            kind: 'external-targets',
+            truncated: false,
+            options: [
+              {
+                executorRef: 'ollama-1',
+                targetRef: 'llama3.2',
+                displayName: 'Llama 3.2',
+                capabilityContract: query.capabilityContract,
+                adapterKind: 'ollama',
+                locality: 'same_host',
+                supportedFeatures: [],
+                state: 'ready',
+                reasons: [],
+                verificationState: 'unverified',
+              },
+            ],
+          };
+        case 'cloud-connectors':
+          return {
+            kind: 'cloud-connectors',
+            truncated: false,
+            options: [
+              {
+                connectorRef: 'conn-openai',
+                label: 'OpenAI',
+                provider: 'openai',
+                state: 'ready',
+                reasons: [],
+              },
+            ],
+          };
+        case 'cloud-targets':
+          return {
+            kind: 'cloud-targets',
+            truncated: false,
+            options: [
+              {
+                connectorRef: 'conn-openai',
+                label: 'GPT-4.1',
+                capabilityContract: query.capabilityContract,
+                target: { provider: 'openai', modelId: 'gpt-4.1', wireDialect: 'openai_chat', targetSource: 'catalog' },
+                supportedFeatures: [],
+                state: 'ready',
+                reasons: [],
+                verificationState: 'verified',
+              },
+              {
+                connectorRef: 'conn-openai',
+                label: 'GPT-4.1 Mini',
+                capabilityContract: query.capabilityContract,
+                target: { provider: 'openai', modelId: 'gpt-4.1-mini', wireDialect: 'openai_chat', targetSource: 'catalog' },
+                supportedFeatures: [],
+                state: 'ready',
+                reasons: [],
+                verificationState: 'verified',
+              },
+            ],
+          };
+        case 'preset-voices':
+          return {
+            kind: 'preset-voices',
+            truncated: false,
+            options: [
+              { voiceId: 'voice-aria', name: 'Aria', supportedLangs: ['en'] },
+              { voiceId: 'voice-xiaoxiao', name: 'Xiaoxiao', supportedLangs: ['zh'] },
+            ],
+          };
+      }
+    },
+    seedFromAccountDefault: async (input: NimiAIConfigSeedInput) => {
+      seedCalls.push(input);
+      const seededSlots: string[] = [];
+      const missingSlots: string[] = [];
+      for (const spec of input.slots) {
+        // Non-overwriting empty-slot semantics (P-MODEL-CONFIG-001)
+        if (slotStore.has(spec.slotId)) {
+          continue;
+        }
+        const contract = spec.capabilityContracts[0]!;
+        if (spec.routePolicy === 'local-only') {
+          slotStore.set(spec.slotId, {
+            revision: '1',
+            capabilities: [
+              {
+                capabilityContract: contract,
+                requiredFeatures: [],
+                route: { oneofKind: 'local', local: {} },
+              },
+            ],
+            effectiveSelections: [makeLocalSelection(contract, 'Qwen3-8B Local')],
+          });
+        } else {
+          slotStore.set(spec.slotId, {
+            revision: '1',
+            capabilities: [
+              {
+                capabilityContract: contract,
+                requiredFeatures: [],
+                route: {
+                  oneofKind: 'cloud',
+                  cloud: {
+                    connectorRef: 'conn-openai',
+                    target: {
+                      provider: 'openai',
+                      modelId: 'gpt-4.1-mini',
+                      wireDialect: 'openai_chat',
+                      targetSource: 'catalog',
+                    } as never,
+                  },
+                },
+              },
+            ],
+            effectiveSelections: [makeCloudSelection(contract, 'gpt-4.1-mini', 'GPT-4.1 Mini')],
+          });
+        }
+        seededSlots.push(spec.slotId);
+      }
+      return { seededSlots, missingSlots };
+    },
+  });
+
+  const client = { aiConfig } as unknown as NimiAppRuntimeClient;
+  return {
+    client,
+    slotStore,
+    getQueries,
+    overwriteCalls,
+    listOptionQueries,
+    seedCalls,
+    forceNextConflict(slotId: string) {
+      nextConflictSlots.add(slotId);
+    },
+  };
+}
+
+function createConnectedSession(client: NimiAppRuntimeClient): NimiAppSession {
+  const scope = { client, signal: new AbortController().signal, viewKey: 'conn-1' };
+  const snapshot: NimiAppSessionSnapshot = {
+    identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: new AbortController().signal },
+    runtime: { status: 'connected', scope, displayName: 'Studio PC' },
+    busy: 'none',
+    issue: null,
+    pendingRevocation: false,
+    webView: { viewKey: 'web-1', scope },
+  };
+  return Object.freeze({
+    getSnapshot: () => snapshot,
+    subscribe: () => () => {},
+    start: async () => {},
+    acceptCallback: async () => false,
+    recheck: async () => {},
+    connectRuntime: async () => {},
+    cancelSignIn: () => {},
+    disconnectRuntime: () => {},
+    suspendRuntime: () => {},
+    account: { kind: 'app-session' as const, signIn: async () => {}, signOut: async () => {} },
+    dispose: () => {},
+  });
+}
+
+describe('<nimi-model-pill slot-id="...">, multi-slot real-SDK aiConfig, Struct defaults, and drawer UX', () => {
+  beforeEach(() => {
+    registerNimiShellElements();
+    document.head.replaceChildren();
+    document.body.replaceChildren();
+    document.documentElement.setAttribute('lang', 'en');
+  });
+
+  afterEach(() => {
+    document.head.replaceChildren();
+    document.body.replaceChildren();
+  });
+
+  it('tracks independent per-slot snapshots/revisions, validates Struct overwrite payloads through real SDK client, preserves all default types, and handles conflict + allowedRoutes + seedFromAccountDefault', async () => {
+    const script = document.createElement('script');
+    script.type = 'application/json';
+    script.id = 'nimi-shell-bootstrap';
+    script.textContent = JSON.stringify({
+      appId: 'app.demo.models',
+      displayName: 'Studio',
+      aiSlots: [
+        { slotId: 'chat', capabilityContract: 'text.generate', label: 'Chat', allowedRoutes: ['local', 'cloud'] },
+        { slotId: 'summarizer', capabilityContract: 'text.generate', label: 'Summarizer', allowedRoutes: ['cloud'] },
+        { slotId: 'tts', capabilityContract: 'audio.synthesize', label: 'Voice', localOnly: true },
+        { slotId: 'empty_slot', capabilityContract: 'text.generate', label: 'Empty Slot' },
+      ],
+    });
+    document.head.appendChild(script);
+
+    const ai = createRealValidatedAiConfigHost({
+      chat: {
+        revision: '3',
+        capabilities: [
+          {
+            capabilityContract: 'text.generate',
+            requiredFeatures: [],
+            defaults: {
+              fields: {
+                temperature: { kind: { oneofKind: 'numberValue', numberValue: 0.7 } },
+                streaming: { kind: { oneofKind: 'boolValue', boolValue: true } },
+                tags: {
+                  kind: {
+                    oneofKind: 'listValue',
+                    listValue: { values: [{ kind: { oneofKind: 'stringValue', stringValue: 'concise' } }] },
+                  },
+                },
+              },
+            },
+            route: {
+              oneofKind: 'cloud',
+              cloud: {
+                connectorRef: 'conn-openai',
+                target: {
+                  provider: 'openai',
+                  modelId: 'gpt-4.1',
+                  wireDialect: 'openai_chat',
+                  targetSource: 'catalog',
+                } as never,
+              },
+            },
+          },
+        ],
+        effectiveSelections: [makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1', 'verified')],
+      },
+      summarizer: {
+        revision: '7',
+        capabilities: [
+          {
+            capabilityContract: 'text.generate',
+            requiredFeatures: [],
+            route: {
+              oneofKind: 'cloud',
+              cloud: {
+                connectorRef: 'conn-openai',
+                target: {
+                  provider: 'openai',
+                  modelId: 'gpt-4.1-mini',
+                  wireDialect: 'openai_chat',
+                  targetSource: 'catalog',
+                } as never,
+              },
+            },
+          },
+        ],
+        effectiveSelections: [makeCloudSelection('text.generate', 'gpt-4.1-mini', 'GPT-4.1 Mini', 'verified')],
+      },
+      tts: {
+        revision: '2',
+        capabilities: [
+          {
+            capabilityContract: 'audio.synthesize',
+            requiredFeatures: [],
+            defaults: {
+              fields: {
+                speed: { kind: { oneofKind: 'numberValue', numberValue: 1.25 } },
+                expressive: { kind: { oneofKind: 'boolValue', boolValue: true } },
+                tags: {
+                  kind: {
+                    oneofKind: 'listValue',
+                    listValue: { values: [{ kind: { oneofKind: 'stringValue', stringValue: 'warm' } }] },
+                  },
+                },
+                tuning: {
+                  kind: {
+                    oneofKind: 'structValue',
+                    structValue: {
+                      fields: { pitch: { kind: { oneofKind: 'numberValue', numberValue: 0.5 } } },
+                    },
+                  },
+                },
+              },
+            },
+            route: { oneofKind: 'local', local: {} },
+          },
+        ],
+        effectiveSelections: [makeLocalSelection('audio.synthesize', 'Kokoro 82M', 'unverified')],
+      },
+    });
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    shell.attachSession(createConnectedSession(ai.client), { autoStart: false });
+    document.body.appendChild(shell);
+
+    const chatPill = document.createElement('nimi-model-pill') as NimiModelPillCustomElement;
+    chatPill.setAttribute('slot', 'toolbar-right');
+    chatPill.setAttribute('slot-id', 'chat');
+    document.body.appendChild(chatPill);
+
+    const summarizerPill = document.createElement('nimi-model-pill') as NimiModelPillCustomElement;
+    summarizerPill.setAttribute('slot-id', 'summarizer');
+    document.body.appendChild(summarizerPill);
+
+    await shell.refreshSlots();
+
+    // Verify per-slot get({ slotId }) queried ALL 4 declared slots independently!
+    const queriedSlotIds = new Set(ai.getQueries.map((q) => q?.slotId));
+    expect(queriedSlotIds).toEqual(new Set(['chat', 'summarizer', 'tts', 'empty_slot']));
+
+    // Verify `preset-voices` passed `slotId: 'tts'`!
+    expect(ai.listOptionQueries).toContainEqual({ kind: 'preset-voices', slotId: 'tts' });
+
+    // Same capabilityContract (`text.generate`) slots stay 100% independent!
+    expect(chatPill.getAttribute('slot')).toBe('toolbar-right');
+    expect(chatPill.slotId).toBe('chat');
+    expect(shell.getSlotState('chat')?.modelName).toBe('GPT-4.1');
+    expect(shell.getSlotState('summarizer')?.modelName).toBe('GPT-4.1 Mini');
+    expect(shell.getSlotState('empty_slot')?.source).toBe('unset');
+
+    const trigger = chatPill.shadowRoot!.querySelector('button.pill-trigger') as HTMLButtonElement;
+    expect(trigger.textContent).toContain('GPT-4.1');
+    expect(trigger.textContent).toContain('Cloud');
+    expect(trigger.textContent).toContain('VERIFIED');
+    expect(chatPill.shadowRoot!.querySelectorAll('style').length).toBe(0);
+    expect(chatPill.shadowRoot!.querySelectorAll('[style]').length).toBe(0);
+
+    // Clicking opens drawer on `chat` (`allowedRoutes: ['local', 'cloud']` -> NO external candidates!)
+    trigger.click();
+    await new Promise((r) => setTimeout(r, 25));
+
+    const drawer = shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')!;
+    expect(drawer).not.toBeNull();
+    const drawerText = drawer.textContent ?? '';
+    expect(drawerText).toContain('Qwen3-8B Local');
+    expect(drawerText).toContain('GPT-4.1');
+    expect(drawerText).toContain('Apply account default models');
+    expect(drawer.querySelector('[data-candidate-id^="external:"]')).toBeNull();
+    for (const term of FORBIDDEN_PRIMARY_UI_JARGON) {
+      expect(drawerText).not.toMatch(new RegExp(`\\b${term}\\b`, 'i'));
+    }
+
+    // Search input preserves exact DOM node, focus, and Chinese IME composition!
+    const searchInput = drawer.querySelector('input.search-input') as HTMLInputElement;
+    searchInput.focus();
+    searchInput.value = 'Mini';
+    searchInput.dispatchEvent(new Event('input'));
+    expect(shell.shadowRoot!.querySelector('input.search-input')).toBe(searchInput);
+    expect(shell.shadowRoot!.activeElement).toBe(searchInput);
+    expect(drawer.querySelectorAll('.option-card').length).toBe(1);
+    expect(drawer.querySelector('.option-card')?.textContent).toContain('GPT-4.1 Mini');
+
+    // During IME composition (`compositionstart` -> `input`), list doesn't thrash until `compositionend`
+    searchInput.dispatchEvent(new Event('compositionstart'));
+    searchInput.value = 'qwen';
+    searchInput.dispatchEvent(new Event('input'));
+    expect(drawer.querySelector('.option-card')?.textContent).toContain('GPT-4.1 Mini');
+    searchInput.dispatchEvent(new Event('compositionend'));
+    expect(shell.shadowRoot!.querySelector('input.search-input')).toBe(searchInput);
+    expect(drawer.querySelector('.option-card')?.textContent).toContain('Qwen3-8B Local');
+
+    // Clear search
+    searchInput.value = '';
+    searchInput.dispatchEvent(new Event('input'));
+
+    // Conflict handling on selectSlotCandidate: refreshes slot & surfaces error without firing nimi:slot-change
+    ai.forceNextConflict('chat');
+    const slotChanges: Array<{ slotId: string; source: string }> = [];
+    shell.addEventListener('nimi:slot-change', (ev) => {
+      slotChanges.push({ slotId: ev.detail.slotId, source: ev.detail.slot.source });
+    });
+
+    const localCard = drawer.querySelector('[data-candidate-id="local:text.generate"]') as HTMLButtonElement;
+    localCard.click();
+    await new Promise((r) => setTimeout(r, 25));
+
+    expect(ai.overwriteCalls[0]?.slotId).toBe('chat');
+    expect(ai.overwriteCalls[0]?.expectedRevision).toBe('3');
+    expect(slotChanges.length).toBe(0);
+    expect(shell.shadowRoot!.querySelector('[role="alert"]')?.textContent).toContain('Refreshed to latest');
+
+    // Retrying now uses the refreshed revision `'4'` and preserves ALL existing Struct defaults!
+    const retryLocalCard = shell.shadowRoot!.querySelector('[data-candidate-id="local:text.generate"]') as HTMLButtonElement;
+    retryLocalCard.click();
+    await new Promise((r) => setTimeout(r, 25));
+
+    const committedChatWrite = ai.overwriteCalls.at(-1)!;
+    expect(committedChatWrite.slotId).toBe('chat');
+    expect(committedChatWrite.expectedRevision).toBe('4');
+    const writtenChatCap = committedChatWrite.capabilities[0]!;
+    expect(writtenChatCap.route.oneofKind).toBe('local');
+    // Defaults MUST be canonical Protobuf Struct `{ fields: ... }` with preserved number/bool/list!
+    expect(writtenChatCap.defaults).toMatchObject({
+      fields: {
+        temperature: { kind: { oneofKind: 'numberValue', numberValue: 0.7 } },
+        streaming: { kind: { oneofKind: 'boolValue', boolValue: true } },
+        tags: {
+          kind: {
+            oneofKind: 'listValue',
+            listValue: { values: [{ kind: { oneofKind: 'stringValue', stringValue: 'concise' } }] },
+          },
+        },
+      },
+    });
+    expect(slotChanges).toEqual([{ slotId: 'chat', source: 'local' }]);
+    // Summarizer slot MUST remain untouched!
+    expect(shell.getSlotState('summarizer')?.modelName).toBe('GPT-4.1 Mini');
+
+    // Switch drawer to `summarizer` (`allowedRoutes: ['cloud']` -> ONLY cloud candidates, NO local/external!)
+    const sumTab = shell.shadowRoot!.querySelector('[data-slot-id="summarizer"]') as HTMLButtonElement;
+    sumTab.click();
+    await new Promise((r) => setTimeout(r, 25));
+    expect(shell.shadowRoot!.querySelector('[data-candidate-id^="local:"]')).toBeNull();
+    expect(shell.shadowRoot!.querySelector('[data-candidate-id^="external:"]')).toBeNull();
+    expect(shell.shadowRoot!.querySelector('[data-candidate-id^="cloud:"]')).not.toBeNull();
+
+    // Switch to ZH -> source badge becomes 本地, VERIFIED becomes 已验证, button becomes 应用账号默认模型
+    document.documentElement.setAttribute('lang', 'zh');
+    await new Promise((r) => setTimeout(r, 15));
+    expect(chatPill.shadowRoot!.querySelector('button.pill-trigger')?.textContent).toContain('本地');
+    expect(chatPill.shadowRoot!.querySelector('button.pill-trigger')?.textContent).toContain('已验证');
+    expect(
+      shell.shadowRoot!.querySelector('[data-shell-action="seed-account-default"]')?.textContent,
+    ).toBe('应用账号默认模型');
+
+    // Click "Apply account default models" -> seeds ONLY empty_slot (non-overwriting) and refreshes all slots!
+    const seedBtn = shell.shadowRoot!.querySelector('[data-shell-action="seed-account-default"]') as HTMLButtonElement;
+    seedBtn.click();
+    await new Promise((r) => setTimeout(r, 25));
+
+    expect(ai.seedCalls.length).toBe(1);
+    expect(ai.seedCalls[0]!.slots).toContainEqual({
+      slotId: 'tts',
+      capabilityContracts: ['audio.synthesize'],
+      routePolicy: 'local-only',
+    });
+    expect(shell.getSlotState('empty_slot')?.modelName).toBe('GPT-4.1 Mini');
+    expect(shell.getSlotState('chat')?.source).toBe('local'); // Existing slot preserved!
+
+    // Switch drawer to `tts` (`audio.synthesize` + `localOnly: true`), test voice selection conflict + real Protobuf Struct!
+    const ttsTab = shell.shadowRoot!.querySelector('[data-slot-id="tts"]') as HTMLButtonElement;
+    ttsTab.click();
+    await new Promise((r) => setTimeout(r, 25));
+
+    const ttsDrawer = shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')!;
+    expect(ttsDrawer.querySelector('[data-candidate-id^="cloud:"]')).toBeNull();
+    expect(ttsDrawer.querySelector('[data-candidate-id^="external:"]')).toBeNull();
+    expect(ttsDrawer.textContent).not.toContain('UNVERIFIED');
+
+    // Force conflict on voice overwrite first -> refreshes tts revision from '2' to '3'
+    ai.forceNextConflict('tts');
+    const voiceSelect = ttsDrawer.querySelector('select.select-input') as HTMLSelectElement;
+    voiceSelect.value = 'voice-xiaoxiao';
+    voiceSelect.dispatchEvent(new Event('change'));
+    await new Promise((r) => setTimeout(r, 25));
+    expect(ai.overwriteCalls.at(-1)?.slotId).toBe('tts');
+    expect(ai.overwriteCalls.at(-1)?.expectedRevision).toBe('2');
+    expect(shell.shadowRoot!.querySelector('[role="alert"]')).not.toBeNull();
+
+    // Retry voice selection -> succeeds with revision '3' and canonical Protobuf Struct preserving speed/expressive/tags/tuning!
+    const retryVoiceSelect = shell.shadowRoot!.querySelector('select.select-input') as HTMLSelectElement;
+    retryVoiceSelect.value = 'voice-xiaoxiao';
+    retryVoiceSelect.dispatchEvent(new Event('change'));
+    await new Promise((r) => setTimeout(r, 25));
+
+    const voiceWrite = ai.overwriteCalls.at(-1)!;
+    expect(voiceWrite.slotId).toBe('tts');
+    expect(voiceWrite.expectedRevision).toBe('3');
+    const ttsCap = voiceWrite.capabilities[0]!;
+    expect(ttsCap.defaults).toEqual({
+      fields: {
+        speed: { kind: { oneofKind: 'numberValue', numberValue: 1.25 } },
+        expressive: { kind: { oneofKind: 'boolValue', boolValue: true } },
+        tags: {
+          kind: {
+            oneofKind: 'listValue',
+            listValue: { values: [{ kind: { oneofKind: 'stringValue', stringValue: 'warm' } }] },
+          },
+        },
+        tuning: {
+          kind: {
+            oneofKind: 'structValue',
+            structValue: {
+              fields: { pitch: { kind: { oneofKind: 'numberValue', numberValue: 0.5 } } },
+            },
+          },
+        },
+        voiceId: { kind: { oneofKind: 'stringValue', stringValue: 'voice-xiaoxiao' } },
+      },
+    });
+    expect(shell.getSlotState('tts')?.voiceId).toBe('voice-xiaoxiao');
+    expect(shell.getSlotState('tts')?.voiceName).toBe('Xiaoxiao');
+  });
+
+  it('pure zero-React model-picker & model-config projection helpers work cleanly', () => {
+    const items = [
+      { id: 'local-1', title: 'Qwen3', source: 'local', caps: ['text.generate'] },
+      { id: 'cloud-1', title: 'GPT-4.1', source: 'cloud', caps: ['text.generate', 'vision'] },
+    ];
+    const adapter = {
+      getId: (x: (typeof items)[number]) => x.id,
+      getTitle: (x: (typeof items)[number]) => x.title,
+      getSource: (x: (typeof items)[number]) => x.source,
+      getCapabilities: (x: (typeof items)[number]) => x.caps,
+      getGroupKey: (x: (typeof items)[number]) => x.source,
+    };
+
+    const filtered = filterModelPickerCandidates({
+      candidates: items,
+      adapter,
+      searchQuery: 'qwen',
+      sourceFilter: 'local',
+    });
+    expect(filtered.map((x) => x.id)).toEqual(['local-1']);
+
+    const grouped = groupModelPickerCandidates(items, adapter);
+    expect(grouped.map((g) => g.key)).toEqual(['local', 'cloud']);
+
+    const localIntent = {
+      capabilityContract: 'text.generate',
+      requiredFeatures: ['tools', 'vision'],
+      route: { oneofKind: 'local' as const, local: {} },
+    };
+    const selection = {
+      capabilityContract: 'text.generate',
+      state: 'ready' as const,
+      reasons: [],
+      resource: {
+        oneofKind: 'local' as const,
+        local: {
+          loadoutRef: 'm1',
+          label: 'Local',
+          capabilityContract: 'text.generate',
+          implementation: { implementationId: 'i', driverId: 'd', driverDialect: 'o' },
+          implementationSupportedFeatures: ['tools'],
+          configuredFeatures: ['tools'],
+          state: 'ready' as const,
+          reasons: [],
+        },
+      },
+    };
+    expect(modelConfigMissingRequiredFeatures(localIntent, selection)).toEqual(['vision']);
+    expect(modelConfigCapabilityPosture(localIntent, selection)).toBe('local-feature-mismatch');
+  });
+
+  it('clears slot/drawer caches on sign-out & revocation in guest-preview, fences stale async fetches, keeps _admittedAccountId monotonic, and preserves transient disconnect', async () => {
+    const script = document.createElement('script');
+    script.type = 'application/json';
+    script.id = 'nimi-shell-bootstrap';
+    script.textContent = JSON.stringify({
+      appId: 'app.demo.guest',
+      displayName: 'Guest Preview Studio',
+      accessMode: 'guest-preview',
+      aiSlots: [
+        { slotId: 'chat', capabilityContract: 'text.generate', label: 'Primary Chat' },
+      ],
+    });
+    document.head.appendChild(script);
+
+    const deferredResolvers: Array<(snap: NimiAIConfigSnapshot) => void> = [];
+    let blockNextGet = false;
+    const baseHost = createRealValidatedAiConfigHost({
+      chat: {
+        revision: '5',
+        capabilities: [
+          {
+            capabilityContract: 'text.generate',
+            requiredFeatures: [],
+            route: {
+              oneofKind: 'cloud',
+              cloud: {
+                connectorRef: 'conn-openai',
+                target: {
+                  provider: 'openai',
+                  modelId: 'gpt-4.1',
+                  wireDialect: 'openai_chat',
+                  targetSource: 'catalog',
+                } as never,
+              },
+            },
+          },
+        ],
+        effectiveSelections: [makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1', 'verified')],
+      },
+    });
+    const gatedClient = {
+      aiConfig: {
+        ...baseHost.client.aiConfig,
+        get: async (query?: NimiAIConfigQuery) => {
+          if (blockNextGet) {
+            blockNextGet = false;
+            return new Promise<NimiAIConfigSnapshot>((resolve) => {
+              deferredResolvers.push(resolve);
+            });
+          }
+          return baseHost.client.aiConfig.get(query);
+        },
+      },
+    } as unknown as NimiAppRuntimeClient;
+
+    const identitySignal = new AbortController().signal;
+    const scope = { client: gatedClient, signal: new AbortController().signal, viewKey: 'conn-1' };
+    let currentSnapshot: NimiAppSessionSnapshot = {
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-A' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connected', scope, displayName: 'Alice PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope },
+    };
+    const listeners = new Set<() => void>();
+    const setSnapshot = (next: NimiAppSessionSnapshot) => {
+      currentSnapshot = Object.freeze(next);
+      for (const listener of listeners) listener();
+    };
+    const session: NimiAppSession = Object.freeze({
+      getSnapshot: () => currentSnapshot,
+      subscribe(listener: () => void) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      start: async () => {},
+      acceptCallback: async () => false,
+      recheck: async () => {},
+      connectRuntime: async () => {},
+      cancelSignIn: () => {},
+      disconnectRuntime: () => {},
+      suspendRuntime: () => {},
+      account: {
+        kind: 'app-session' as const,
+        signIn: async () => {},
+        signOut: async () => {
+          setSnapshot({
+            identity: { status: 'signed-out' },
+            runtime: { status: 'disconnected' },
+            busy: 'none',
+            issue: null,
+            pendingRevocation: false,
+            webView: null,
+          });
+        },
+      },
+      dispose: () => listeners.clear(),
+    });
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    let accountSwitchReloads = 0;
+    shell.onAccountSwitchReload = () => {
+      accountSwitchReloads += 1;
+    };
+    shell.attachSession(session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    const pill = document.createElement('nimi-model-pill') as NimiModelPillCustomElement;
+    pill.setAttribute('slot-id', 'chat');
+    document.body.appendChild(pill);
+
+    await shell.refreshSlots();
+    expect(shell.getSlotState('chat')?.modelName).toBe('GPT-4.1');
+    expect(shell.getSlotState('chat')?.source).toBe('cloud');
+    expect(pill.shadowRoot!.querySelector('button.pill-trigger')?.textContent).toContain('GPT-4.1');
+
+    // Open drawer so drawer state is active
+    shell.openModelDrawer('chat');
+    await new Promise((r) => setTimeout(r, 20));
+    expect(shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')).not.toBeNull();
+
+    // Transient disconnect with retained webView MUST preserve slot state (not wipe!)
+    setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-A' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'recovering', displayName: 'Alice PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope: null },
+    });
+    expect(shell.getSlotState('chat')?.modelName).toBe('GPT-4.1');
+
+    // Reconnect and start an in-flight slow refreshSlots() BEFORE sign-out
+    setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-A' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connected', scope, displayName: 'Alice PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope },
+    });
+    await shell.refreshSlots();
+    blockNextGet = true;
+    const staleRefreshPromise = shell.refreshSlots();
+
+    // Sign out -> immediately clears slots, closes drawer, reverts pill to clean default (no prior model leak!)
+    shell.triggerSignOut();
+    expect(shell.shadowRoot!.querySelector('[data-shell-part="model-drawer"]')).toBeNull();
+    expect(shell.getSlotState('chat')?.source).toBe('unset');
+    expect(shell.getSlotState('chat')?.modelName).toBe('');
+    expect(pill.shadowRoot!.querySelector('button.pill-trigger')?.textContent).not.toContain('GPT-4.1');
+
+    // Resolve the stale in-flight get() from prior scope -> MUST be dropped and NOT repopulate cache!
+    const staleSnap = await baseHost.client.aiConfig.get({ slotId: 'chat' });
+    for (const resolve of deferredResolvers.splice(0)) {
+      resolve(staleSnap);
+    }
+    await staleRefreshPromise;
+    expect(shell.getSlotState('chat')?.source).toBe('unset');
+    expect(shell.getSlotState('chat')?.modelName).toBe('');
+
+    // Re-authenticate same Account A -> populate slot again -> trigger revocation -> slot clears cleanly too!
+    setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-A' }, viewKey: 'id-2', signal: identitySignal },
+      runtime: { status: 'connected', scope, displayName: 'Alice PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-2', scope },
+    });
+    await shell.refreshSlots();
+    expect(shell.getSlotState('chat')?.modelName).toBe('GPT-4.1');
+
+    setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-A' }, viewKey: 'id-2', signal: identitySignal },
+      runtime: { status: 'unavailable', displayName: 'Alice PC' },
+      busy: 'none',
+      issue: { area: 'runtime', message: 'Source paused', reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED' },
+      pendingRevocation: false,
+      webView: null,
+    });
+    expect(shell.getSlotState('chat')?.source).toBe('unset');
+    expect(shell.getSlotState('chat')?.modelName).toBe('');
+
+    // _admittedAccountId remained monotonic across sign-out & revocation -> distinct Account B MUST reload!
+    setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Bob', accountId: 'acc-B' }, viewKey: 'id-3', signal: identitySignal },
+      runtime: { status: 'connected', scope, displayName: 'Bob PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-3', scope },
+    });
+    expect(accountSwitchReloads).toBe(1);
+  });
+
+  it('refreshSlots() and refreshSlot() dispatch nimi:slot-change only for slots whose projected state changed', async () => {
+    const script = document.createElement('script');
+    script.type = 'application/json';
+    script.id = 'nimi-shell-bootstrap';
+    script.textContent = JSON.stringify({
+      appId: 'app.demo.events',
+      displayName: 'Events Studio',
+      aiSlots: [
+        { slotId: 'chat', capabilityContract: 'text.generate', label: 'Chat' },
+        { slotId: 'empty_slot', capabilityContract: 'text.generate', label: 'Empty' },
+      ],
+    });
+    document.head.appendChild(script);
+
+    const ai = createRealValidatedAiConfigHost({
+      chat: {
+        revision: '1',
+        capabilities: [
+          {
+            capabilityContract: 'text.generate',
+            requiredFeatures: [],
+            route: {
+              oneofKind: 'cloud',
+              cloud: {
+                connectorRef: 'conn-openai',
+                target: {
+                  provider: 'openai',
+                  modelId: 'gpt-4.1',
+                  wireDialect: 'openai_chat',
+                  targetSource: 'catalog',
+                } as never,
+              },
+            },
+          },
+        ],
+        effectiveSelections: [makeCloudSelection('text.generate', 'gpt-4.1', 'GPT-4.1', 'verified')],
+      },
+    });
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    const events: Array<{ slotId: string; source: string; modelName: string }> = [];
+    shell.addEventListener('nimi:slot-change', (ev) => {
+      events.push({
+        slotId: ev.detail.slotId,
+        source: ev.detail.slot.source,
+        modelName: ev.detail.slot.modelName,
+      });
+    });
+
+    document.body.appendChild(shell);
+    shell.attachSession(createConnectedSession(ai.client), { autoStart: false });
+    await shell.refreshSlots();
+
+    // Only `chat` changed from initial `unset` -> fires ONCE; `empty_slot` stayed `unset` -> 0 events!
+    expect(events).toEqual([{ slotId: 'chat', source: 'cloud', modelName: 'GPT-4.1' }]);
+
+    // Re-running refreshSlots() with unchanged backend emits ZERO duplicate events.
+    await shell.refreshSlots();
+    expect(events).toHaveLength(1);
+
+    // External update on `chat` picked up by refreshSlot('chat') dispatches nimi:slot-change once.
+    ai.slotStore.set('chat', {
+      revision: '2',
+      capabilities: [
+        {
+          capabilityContract: 'text.generate',
+          requiredFeatures: [],
+          route: { oneofKind: 'local', local: {} },
+        },
+      ],
+      effectiveSelections: [makeLocalSelection('text.generate', 'Qwen3-8B Local', 'verified')],
+    });
+    await shell.refreshSlot('chat');
+    expect(events).toEqual([
+      { slotId: 'chat', source: 'cloud', modelName: 'GPT-4.1' },
+      { slotId: 'chat', source: 'local', modelName: 'Qwen3-8B Local' },
+    ]);
+  });
+
+  it('re-enables model drawer buttons when seedSlotsFromAccountDefault is interrupted by transient disconnect and reconnect with the same viewKey', async () => {
+    const script = document.createElement('script');
+    script.type = 'application/json';
+    script.id = 'nimi-shell-bootstrap';
+    script.textContent = JSON.stringify({
+      appId: 'app.demo.drawer-reconnect',
+      displayName: 'Drawer Reconnect Studio',
+      aiSlots: [
+        { slotId: 'chat', capabilityContract: 'text.generate', label: 'Primary Chat' },
+      ],
+    });
+    document.head.appendChild(script);
+
+    const baseHost = createRealValidatedAiConfigHost({});
+    let resolveStaleSeed!: (result: { seededSlots: string[]; missingSlots: string[] }) => void;
+    let interceptNextSeed = true;
+    const gatedClient = {
+      aiConfig: {
+        ...baseHost.client.aiConfig,
+        seedFromAccountDefault: async (input: NimiAIConfigSeedInput) => {
+          if (interceptNextSeed) {
+            interceptNextSeed = false;
+            return new Promise<{ seededSlots: string[]; missingSlots: string[] }>((resolve) => {
+              resolveStaleSeed = resolve;
+            });
+          }
+          return baseHost.client.aiConfig.seedFromAccountDefault!(input);
+        },
+      },
+    } as unknown as NimiAppRuntimeClient;
+
+    const identitySignal = new AbortController().signal;
+    const scope1Ctrl = new AbortController();
+    const scope1 = { client: gatedClient, signal: scope1Ctrl.signal, viewKey: 'conn-1' };
+    let currentSnapshot: NimiAppSessionSnapshot = {
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connected', scope: scope1, displayName: 'Alice PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope: scope1 },
+    };
+    const listeners = new Set<() => void>();
+    const setSnapshot = (next: NimiAppSessionSnapshot) => {
+      currentSnapshot = Object.freeze(next);
+      for (const listener of listeners) listener();
+    };
+    const session: NimiAppSession = Object.freeze({
+      getSnapshot: () => currentSnapshot,
+      subscribe(listener: () => void) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      start: async () => {},
+      acceptCallback: async () => false,
+      recheck: async () => {},
+      connectRuntime: async () => {},
+      cancelSignIn: () => {},
+      disconnectRuntime: () => {},
+      suspendRuntime: () => {},
+      account: { kind: 'app-session' as const, signIn: async () => {}, signOut: async () => {} },
+      dispose: () => listeners.clear(),
+    });
+
+    const shell = document.createElement('nimi-shell') as NimiShellCustomElement;
+    shell.attachSession(session, { autoStart: false });
+    document.body.appendChild(shell);
+
+    shell.openModelDrawer('chat');
+    await new Promise((r) => setTimeout(r, 20));
+
+    const seedBtnBefore = shell.shadowRoot!.querySelector(
+      'button[data-shell-action="seed-account-default"]',
+    ) as HTMLButtonElement;
+    expect(seedBtnBefore).not.toBeNull();
+    expect(seedBtnBefore.disabled).toBe(false);
+
+    // Start seedFromAccountDefault while connected on scope1 -> drawer buttons become disabled
+    const staleSeedPromise = shell.seedSlotsFromAccountDefault();
+    const seedBtnBusy = shell.shadowRoot!.querySelector(
+      'button[data-shell-action="seed-account-default"]',
+    ) as HTMLButtonElement;
+    expect(seedBtnBusy.disabled).toBe(true);
+    const optionBtnBusy = shell.shadowRoot!.querySelector('button.option-card') as HTMLButtonElement;
+    expect(optionBtnBusy.disabled).toBe(true);
+
+    // Transient disconnect keeping the same webView.viewKey ('web-1') with scope: null
+    scope1Ctrl.abort();
+    setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'recovering', displayName: 'Alice PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope: null },
+    });
+
+    // Reconnect with a fresh scope2 while preserving the same webView.viewKey ('web-1')
+    const scope2 = { client: gatedClient, signal: new AbortController().signal, viewKey: 'conn-2' };
+    setSnapshot({
+      identity: { status: 'signed-in', user: { displayName: 'Alice', accountId: 'acc-1' }, viewKey: 'id-1', signal: identitySignal },
+      runtime: { status: 'connected', scope: scope2, displayName: 'Alice PC' },
+      busy: 'none',
+      issue: null,
+      pendingRevocation: false,
+      webView: { viewKey: 'web-1', scope: scope2 },
+    });
+
+    // Buttons must be immediately re-enabled and usable after reconnect!
+    const seedBtnRecovered = shell.shadowRoot!.querySelector(
+      'button[data-shell-action="seed-account-default"]',
+    ) as HTMLButtonElement;
+    expect(seedBtnRecovered.disabled).toBe(false);
+    const optionBtnRecovered = shell.shadowRoot!.querySelector('button.option-card') as HTMLButtonElement;
+    expect(optionBtnRecovered.disabled).toBe(false);
+
+    // Late resolution of the stale scope1 seedFromAccountDefault must NOT write a stale notice
+    resolveStaleSeed({ seededSlots: ['chat'], missingSlots: [] });
+    await staleSeedPromise;
+    expect(shell.shadowRoot!.querySelector('[role="status"]')).toBeNull();
+    expect(shell.getSlotState('chat')?.source).toBe('unset');
+
+    // Clicking seed on the recovered connection works cleanly end-to-end
+    await shell.seedSlotsFromAccountDefault();
+    expect(baseHost.seedCalls).toHaveLength(1);
+    expect(shell.getSlotState('chat')?.source).toBe('cloud');
+    expect(shell.shadowRoot!.querySelector('[role="status"]')).not.toBeNull();
+  });
+});

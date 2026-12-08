@@ -1,0 +1,86 @@
+{
+  "name": "@nimiplatform/app-shell",
+  "version": "0.24.0-rc.32",
+  "description": "Zero-framework precompiled Shadow DOM platform shell, session runtime, tunnel preload bridge, and Android Capacitor plugin for Nimi apps.",
+  "license": "MIT",
+  "private": false,
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nimiplatform/nimi",
+    "directory": "packages/app-shell"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
+  "files": [
+    "LICENSE",
+    "README.md",
+    "android/build.gradle",
+    "android/src/main/**",
+    "dist/**"
+  ],
+  "sideEffects": [
+    "./dist/mobile.js",
+    "./dist/runtime.js"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./runtime": {
+      "types": "./dist/runtime.d.ts",
+      "import": "./dist/runtime.js",
+      "default": "./dist/runtime.js"
+    },
+    "./mobile": {
+      "types": "./dist/mobile.d.ts",
+      "import": "./dist/mobile.js",
+      "default": "./dist/mobile.js"
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "prepack": "pnpm run build",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "pnpm run typecheck",
+    "test": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@nimiplatform/sdk": "workspace:*"
+  },
+  "peerDependencies": {
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/browser": "^8.0.0",
+    "@capacitor/core": "^8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@capacitor/app": {
+      "optional": true
+    },
+    "@capacitor/browser": {
+      "optional": true
+    },
+    "@capacitor/core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@capacitor/app": "8.1.2",
+    "@capacitor/browser": "8.0.5",
+    "@capacitor/core": "8.6.2",
+    "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
+    "jsdom": "30.1.3",
+    "typescript": "6.0.3",
+    "vitest": "5.1.0"
+  },
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  }
+}
