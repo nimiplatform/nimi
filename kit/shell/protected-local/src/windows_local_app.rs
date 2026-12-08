@@ -22,17 +22,17 @@ mod character_discovery;
 mod scenario;
 #[cfg(all(test, target_os = "macos"))]
 mod session_rebind_tests;
+#[cfg(test)]
+mod tunnel_tests;
 mod shared_agent_ai_config;
 mod storage;
 mod text_behavior;
-mod text_candidate;
 mod video_session;
 
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(target_os = "windows")]
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use tokio::sync::{Mutex, RwLock};
@@ -55,7 +55,8 @@ use crate::windows_service_control::open_verified_runtime_channel;
 #[cfg(all(target_os = "windows", feature = "windows-source-local-development"))]
 use crate::windows_service_control::{open_verified_runtime_channel, SOURCE_LOCAL_APP_PIPE_REF};
 use crate::{
-    LocalAppAIConfigLocalOptionsRequest, LocalAppAIConfigOverwriteRequest,
+    LocalAppAIConfigDeleteSlotRequest, LocalAppAIConfigLocalOptionsRequest,
+    LocalAppAIConfigOverwriteRequest, LocalAppAIConfigSeedRequest,
     LocalAppActivityListRequest, LocalAppActivityMarkReadRequest, LocalAppActivityOpenRequest,
     LocalAppActivityOpenRequestCompleteRequest, LocalAppActivityPutRequest,
     LocalAppActivitySubscribeRequest, LocalAppAgentCommitPresentationRequest,
@@ -101,8 +102,9 @@ use crate::{
     LocalAppScenarioUploadArtifactRequest, LocalAppSessionState, LocalAppSessionStatus,
     LocalAppSharedAgentAIConfigLocalOptionsRequest, LocalAppSharedAgentAIConfigOverwriteRequest,
     LocalAppStorageDocument, LocalAppStorageReadRequest, LocalAppStorageRemoveRequest,
-    LocalAppStorageRemoveResult, LocalAppStorageWriteRequest, LocalAppTextCandidateRequest,
-    LocalAppTextCandidateResult, LocalAppTextTurnRequest, LocalAppWorldCharacterCreateRequest,
+    LocalAppStorageRemoveResult, LocalAppStorageWriteRequest, LocalAppTextTurnRequest,
+    LocalAppTunnelOpenRequest, LocalAppTunnelOpenResult,
+    LocalAppWorldCharacterCreateRequest,
     LocalAppWorldCharacterGetRequest, LocalAppWorldCharacterListRequest,
     LocalAppWorldCharacterReplaceRequest, LocalAppWorldCoreCreateRequest,
     LocalAppWorldCoreGetRequest, LocalAppWorldCoreListRequest, LocalAppWorldCoreReplaceRequest,
@@ -132,7 +134,33 @@ pub struct WindowsLocalAppCarrier;
 pub struct MacOsLocalAppCarrier;
 
 #[cfg(target_os = "windows")]
-type PlatformRuntimePeer = Arc<VerifiedRuntimePeer>;
+enum PlatformRuntimePeer {
+    Verified(Arc<VerifiedRuntimePeer>),
+    #[cfg(test)]
+    TestAlwaysRunning,
+}
+
+#[cfg(target_os = "windows")]
+impl Clone for PlatformRuntimePeer {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Verified(peer) => Self::Verified(Arc::clone(peer)),
+            #[cfg(test)]
+            Self::TestAlwaysRunning => Self::TestAlwaysRunning,
+        }
+    }
+}
+
+#[cfg(target_os = "windows")]
+impl PlatformRuntimePeer {
+    fn running(&self) -> bool {
+        match self {
+            Self::Verified(peer) => peer.running(),
+            #[cfg(test)]
+            Self::TestAlwaysRunning => true,
+        }
+    }
+}
 
 struct PlatformLocalAppSession {
     channel: Channel,
@@ -144,6 +172,13 @@ struct PlatformLocalAppSession {
     account_required: AtomicBool,
     retired: AtomicBool,
     current_user: RwLock<LocalAppCurrentUserStatus>,
+    active_tunnel: Arc<StdMutex<crate::local_app_tunnel::ActiveTunnelSlot>>,
+}
+
+impl Drop for PlatformLocalAppSession {
+    fn drop(&mut self) {
+        crate::local_app_tunnel::close_slot_and_abort(&self.active_tunnel, true);
+    }
 }
 
 impl PlatformLocalAppSession {
@@ -185,6 +220,7 @@ impl PlatformLocalAppSession {
             // Binding is monotonic on this transport. Invalidating a bound
             // scope never turns its channel back into a bootstrap channel.
             self.account_required.store(true, Ordering::Release);
+            crate::local_app_tunnel::close_slot_and_abort(&self.active_tunnel, true);
         }
     }
 
@@ -245,6 +281,9 @@ impl PlatformLocalAppSession {
         // No old Arc or deferred future may acquire authority again. The new
         // view below shares only the verified transport, never this gate.
         self.retired.store(true, Ordering::Release);
+        // Synchronously abort any active or handshaking tunnel before waiting on
+        // session_maintenance / operation_gate.write() so rebind never deadlocks.
+        crate::local_app_tunnel::close_slot_and_abort(&self.active_tunnel, true);
         let _maintenance = self.session_maintenance.lock().await;
         // Drain old unary requests (including tonic readiness queues) before
         // Runtime can interpret any new request as belonging to the new scope.
@@ -274,6 +313,9 @@ impl PlatformLocalAppSession {
             account_required: AtomicBool::new(false),
             retired: AtomicBool::new(false),
             current_user: RwLock::new(status.current_user.clone()),
+            active_tunnel: Arc::new(StdMutex::new(
+                crate::local_app_tunnel::ActiveTunnelSlot::default(),
+            )),
         };
         Ok(crate::LocalAppSessionRebind {
             status,
@@ -335,22 +377,6 @@ impl NimiLocalAppSession for PlatformLocalAppSession {
         >,
     > {
         Box::pin(self.rebind_session())
-    }
-
-    fn generate_text_candidate(
-        &self,
-        request: LocalAppTextCandidateRequest,
-    ) -> Pin<
-        Box<
-            dyn Future<Output = Result<LocalAppTextCandidateResult, LocalAppOperationError>>
-                + Send
-                + '_,
-        >,
-    > {
-        Box::pin(async move {
-            let _operation = self.operation_gate.read().await;
-            text_candidate::generate(self.checked_channel()?, request).await
-        })
     }
 
     fn stream_text_turn(
@@ -502,6 +528,28 @@ impl NimiLocalAppSession for PlatformLocalAppSession {
         Box::pin(async move {
             let _operation = self.operation_gate.read().await;
             app_ai_config::list_local_options(self.checked_channel()?, request).await
+        })
+    }
+
+    fn seed_ai_config_from_account_default(
+        &self,
+        request: LocalAppAIConfigSeedRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>>
+    {
+        Box::pin(async move {
+            let _operation = self.operation_gate.read().await;
+            app_ai_config::seed_from_account_default(self.checked_channel()?, request).await
+        })
+    }
+
+    fn delete_ai_config_slot(
+        &self,
+        request: LocalAppAIConfigDeleteSlotRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>>
+    {
+        Box::pin(async move {
+            let _operation = self.operation_gate.read().await;
+            app_ai_config::delete_slot(self.checked_channel()?, request).await
         })
     }
 
@@ -1384,7 +1432,7 @@ impl NimiLocalAppSession for PlatformLocalAppSession {
     ) -> Pin<Box<dyn Future<Output = Result<serde_json::Value, LocalAppOperationError>> + Send + '_>>
     {
         Box::pin(async move {
-            let _operation = self.operation_gate.write().await;
+            let _operation = self.operation_gate.read().await;
             embodiment::snapshot(self.checked_channel()?, request).await
         })
     }
@@ -1960,6 +2008,67 @@ impl NimiLocalAppSession for PlatformLocalAppSession {
             agent_session::open_stream(self.checked_channel()?, request).await
         })
     }
+
+    fn tunnel_open(
+        &self,
+        request: LocalAppTunnelOpenRequest,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<LocalAppTunnelOpenResult, LocalAppOperationError>>
+                + Send
+                + '_,
+        >,
+    > {
+        Box::pin(async move {
+            // Fail closed on malformed route inputs before acquiring any lock or
+            // touching transport.
+            crate::local_app_tunnel::validate_local_app_tunnel_routes(&request.routes)?;
+            // Snapshot channel under a brief operation_gate read lock, then release
+            // operation_gate BEFORE opening the long-lived ServeLocalAppTunnel bidi
+            // stream so rebind/close/operation_gate.write() can never deadlock.
+            let channel = {
+                let _operation = self.operation_gate.read().await;
+                self.checked_channel()?
+            };
+            let outcome = crate::local_app_tunnel::open_tunnel(
+                channel,
+                request,
+                &self.active_tunnel,
+                &self.retired,
+                &self.account_required,
+            )
+            .await;
+            if let Err(error) = &outcome {
+                self.record_session_error(error);
+            }
+            outcome
+        })
+    }
+
+    fn tunnel_send(
+        &self,
+        frame_bytes: Vec<u8>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), LocalAppOperationError>> + Send + '_>> {
+        Box::pin(async move {
+            let sender = crate::local_app_tunnel::active_sender(
+                &self.active_tunnel,
+                &self.retired,
+                &self.account_required,
+            )?;
+            sender.send_frame(frame_bytes).await
+        })
+    }
+
+    fn tunnel_close(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = Result<bool, LocalAppOperationError>> + Send + '_>> {
+        Box::pin(async move {
+            Ok(crate::local_app_tunnel::close_slot_and_abort(
+                &self.active_tunnel,
+                false,
+            ))
+        })
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -1999,13 +2108,16 @@ async fn open_local_app_session() -> Result<Box<dyn NimiLocalAppSession>, LocalA
         .map_err(local_app_error_from_protected)?;
     let session = PlatformLocalAppSession {
         channel,
-        runtime_peer: Arc::new(runtime_peer),
+        runtime_peer: PlatformRuntimePeer::Verified(Arc::new(runtime_peer)),
         operation_gate: RwLock::new(()),
         session_maintenance: Mutex::new(()),
         session_bound: AtomicBool::new(false),
         account_required: AtomicBool::new(false),
         retired: AtomicBool::new(false),
         current_user: RwLock::new(unavailable_current_user()),
+        active_tunnel: Arc::new(StdMutex::new(
+            crate::local_app_tunnel::ActiveTunnelSlot::default(),
+        )),
     };
     if let Err(error) = session.open_session().await {
         if !retain_channel_for_account_required(&error) {
@@ -2028,6 +2140,9 @@ async fn open_local_app_session() -> Result<Box<dyn NimiLocalAppSession>, LocalA
         account_required: AtomicBool::new(false),
         retired: AtomicBool::new(false),
         current_user: RwLock::new(unavailable_current_user()),
+        active_tunnel: Arc::new(StdMutex::new(
+            crate::local_app_tunnel::ActiveTunnelSlot::default(),
+        )),
     };
     if let Err(error) = session.open_session().await {
         if !retain_channel_for_account_required(&error) {
@@ -2268,6 +2383,9 @@ mod tests {
             account_required: AtomicBool::new(false),
             retired: AtomicBool::new(false),
             current_user: RwLock::new(unavailable_current_user()),
+            active_tunnel: Arc::new(StdMutex::new(
+                crate::local_app_tunnel::ActiveTunnelSlot::default(),
+            )),
         };
         // A streaming upload retains its operation guard while waiting for body chunks.
         let _active_stream = session.operation_gate.read().await;
@@ -2306,6 +2424,9 @@ mod tests {
             account_required: AtomicBool::new(false),
             retired: AtomicBool::new(false),
             current_user: RwLock::new(unavailable_current_user()),
+            active_tunnel: Arc::new(StdMutex::new(
+                crate::local_app_tunnel::ActiveTunnelSlot::default(),
+            )),
         };
         assert!(session.can_retry_initial_bootstrap());
         session

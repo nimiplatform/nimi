@@ -97,6 +97,7 @@ fn main() {
     let agent_work_proto = proto_root.join("runtime/v1/agent_work.proto");
     let agent_session_proto = proto_root.join("runtime/v1/agent_session.proto");
     let app_activity_proto = proto_root.join("runtime/v1/app_activity.proto");
+    let remote_access_proto = proto_root.join("runtime/v1/remote_access.proto");
     let protoc = protoc_bin_vendored::protoc_bin_path().expect("vendored protoc");
     std::env::set_var("PROTOC", protoc);
     tonic_prost_build::configure()
@@ -121,6 +122,7 @@ fn main() {
                 integration_proto,
                 agent_work_proto,
                 agent_session_proto,
+                remote_access_proto,
             ],
             &[proto_root.clone()],
         )

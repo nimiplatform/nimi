@@ -25,7 +25,7 @@ use crate::{
     LocalAppAiRealtimeSessionRequest, LocalAppOperationError, LocalAppRealtimeSubscriptionReceiver,
 };
 
-use super::{invalid_payload, untrusted};
+use super::{app_ai_config, invalid_payload, untrusted};
 
 const MAX_SELECTOR_BYTES: usize = 256;
 const MAX_TEXT_BYTES: usize = 64 * 1024;
@@ -40,6 +40,8 @@ pub(super) async fn ai_open(
     let interaction_mode = match request.interaction_mode.as_str() { "owner-controlled" => 1, "continuous" => 2, _ => return Err(invalid_payload()) };
     let turn_detection = if interaction_mode == 2 { if !request.turn_detection.is_empty() { return Err(invalid_payload()); } 0 } else { parse_turn_detection(&request.turn_detection)? };
     require_text(&request.initial_instruction, MAX_INSTRUCTION_BYTES, true)?;
+    let selection = app_ai_config::parse_ai_config_selection(request.selection)?;
+    let route_policy = app_ai_config::parse_route_policy(request.route_policy.as_deref())?;
     let response = crate::grpc_limits::runtime_ai_realtime_client(channel)
         .open_realtime_session(OpenRealtimeSessionRequest {
             input_audio: Some(input_audio),
@@ -47,6 +49,8 @@ pub(super) async fn ai_open(
             audio_output_enabled: request.audio_output_enabled,
             turn_detection,
             initial_instruction: request.initial_instruction,
+            selection,
+            route_policy,
         })
         .await
         .map_err(local_app_error_from_status)?

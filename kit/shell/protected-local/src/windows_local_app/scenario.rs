@@ -50,7 +50,7 @@ use crate::{
 
 #[cfg(test)]
 use super::base64_bytes_input;
-use super::{base64_bytes_output, invalid_payload, text_behavior, untrusted};
+use super::{app_ai_config, base64_bytes_output, invalid_payload, text_behavior, untrusted};
 
 const UNARY_TIMEOUT_SECONDS: u64 = 120;
 const MAX_ARTIFACT_BYTES: usize = crate::RUNTIME_MAX_INLINE_PAYLOAD_BYTES;
@@ -72,6 +72,8 @@ pub(super) async fn execute(
 ) -> Result<JsonValue, LocalAppOperationError> {
     let deadline = execute_deadline(request.timeout);
     let spec = parse_execute_spec(request.spec)?;
+    let selection = app_ai_config::parse_ai_config_selection(request.selection)?;
+    let route_policy = app_ai_config::parse_route_policy(request.route_policy.as_deref())?;
     let decide = match &spec {
         ExecuteSpec::TextDecide(value) => Some(value.clone()),
         _ => None,
@@ -83,6 +85,8 @@ pub(super) async fn execute(
     let grpc_request = Request::new(ProtoExecuteRequest {
         spec: Some(spec),
         timeout_ms: execute_deadline_millis(deadline),
+        selection,
+        route_policy,
     });
     let mut client = crate::grpc_limits::runtime_ai_client(channel);
     let started = std::time::Instant::now();
@@ -174,13 +178,8 @@ pub(super) async fn submit_job(
     if !request.client_submission_id.is_empty() {
         require_submission_id(&request.client_submission_id)?;
     }
-    if !request.config_ref.is_empty() && request.config_ref != "main" {
-        if request.config_ref.len() != 32
-            || !request.config_ref.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-        {
-            return Err(invalid_payload());
-        }
-    }
+    let selection = app_ai_config::parse_ai_config_selection(request.selection)?;
+    let route_policy = app_ai_config::parse_route_policy(request.route_policy.as_deref())?;
     if request.timeout_ms != 0 {
         return Err(LocalAppOperationError::new(
             LocalAppReasonCode::AiMediaOptionUnsupported,
@@ -190,7 +189,8 @@ pub(super) async fn submit_job(
     let mut grpc_request = Request::new(ProtoSubmitJobRequest {
         spec: Some(spec),
         client_submission_id: request.client_submission_id,
-        config_ref: request.config_ref,
+        selection,
+        route_policy,
     });
     grpc_request.set_timeout(std::time::Duration::from_secs(UNARY_TIMEOUT_SECONDS));
     let response = crate::grpc_limits::runtime_ai_client(channel)
@@ -640,8 +640,12 @@ fn parse_execute_spec(value: JsonValue) -> Result<ExecuteSpec, LocalAppOperation
     match kind.as_str() {
         "text-generate" => {
             object.remove("type");
-            let input: LocalAppTextTurnRequest = serde_json::from_value(JsonValue::Object(object)).map_err(|_| invalid_payload())?;
-            Ok(ExecuteSpec::TextGenerate(text_behavior::request(input)?))
+            if object.contains_key("selection") || object.contains_key("routePolicy") {
+                return Err(invalid_payload());
+            }
+            let input: LocalAppTextTurnRequest =
+                serde_json::from_value(JsonValue::Object(object)).map_err(|_| invalid_payload())?;
+            Ok(ExecuteSpec::TextGenerate(text_behavior::spec(input)?))
         }
         "text-rerank" => {
             let images = object.contains_key("imageArtifactIds");
@@ -1463,11 +1467,9 @@ fn parse_speech_transcribe_spec(
             "prompt",
             "inputs",
             "responseFormat",
-            "localOnly",
         ],
         &["type", "mimeType", "inputs"],
     )?;
-    let local_only = optional_bool_field(object, "localOnly")?.unwrap_or(false);
     let speaker_count = optional_integer_field(object, "speakerCount")?;
     if speaker_count.is_some_and(|value| !(0..=32).contains(&value)) {
         return Err(invalid_payload());
@@ -1490,7 +1492,6 @@ fn parse_speech_transcribe_spec(
         speaker_count: optional_i32(speaker_count)?,
         prompt: optional_present_text_field(object, "prompt", 4 * 1024)?,
         response_format: optional_present_text_field(object, "responseFormat", 64)?,
-        local_only,
         inputs,
     })
 }
@@ -2086,11 +2087,20 @@ fn project_text_turn_event(
         TextTurnPayload::Completed(value) => {
             let finish_reason = text_behavior::finish_reason(value.finish_reason)?;
             let mut result = json!({"type": "completed", "sequence": event.sequence.to_string(), "traceId": event.trace_id, "finishReason": finish_reason});
-            if let Some(config)=value.configuration {
-                let mut fact=json!({"configRef":config.config_ref,"revision":config.revision});
-                if let Some(id)=config.local_loadout_ref{fact["localLoadoutRef"]=json!(id);}
-                if let Some(rev)=config.local_loadout_revision{fact["localLoadoutRevision"]=json!(rev);}
-                result["configuration"]=fact;
+            if let Some(config) = value.configuration {
+                if !app_ai_config::is_valid_slot_id(&config.slot_id)
+                    || config.revision.trim().is_empty()
+                {
+                    return Err(untrusted());
+                }
+                let mut fact = json!({"slotId": config.slot_id, "revision": config.revision});
+                if let Some(id) = config.local_loadout_ref {
+                    fact["localLoadoutRef"] = json!(id);
+                }
+                if let Some(rev) = config.local_loadout_revision {
+                    fact["localLoadoutRevision"] = json!(rev);
+                }
+                result["configuration"] = fact;
             }
             if let Some(usage) = value.usage {
                 result["usage"] = text_behavior::project_token_usage(usage)?;
@@ -3556,7 +3566,7 @@ mod transcription_tests {
         });
         assert!(parse_job_spec(retired_spec).is_err());
 
-        let explicit_local = json!({
+        let retired_local_only = json!({
             "type": "speech-transcribe",
             "mimeType": "audio/wav",
             "language": "zh",
@@ -3564,10 +3574,18 @@ mod transcription_tests {
             "localOnly": true,
             "inputs": [{ "role": "source", "ref": { "artifactId": "audio-local-1" }, "mediaKind": "audio" }]
         });
-        let JobSpec::SpeechTranscribe(explicit) = parse_job_spec(explicit_local).unwrap() else {
-            panic!("speech-transcribe with localOnly=true");
+        assert!(parse_job_spec(retired_local_only).is_err());
+
+        let canonical_local = json!({
+            "type": "speech-transcribe",
+            "mimeType": "audio/wav",
+            "language": "zh",
+            "timestamps": true,
+            "inputs": [{ "role": "source", "ref": { "artifactId": "audio-local-1" }, "mediaKind": "audio" }]
+        });
+        let JobSpec::SpeechTranscribe(explicit) = parse_job_spec(canonical_local).unwrap() else {
+            panic!("canonical speech-transcribe");
         };
-        assert!(explicit.local_only);
         assert_eq!(explicit.timestamps, Some(true));
         assert_eq!(explicit.language, "zh");
         assert_eq!(explicit.inputs.len(), 1);
@@ -3580,8 +3598,80 @@ mod transcription_tests {
         let JobSpec::SpeechTranscribe(default_spec) = parse_job_spec(default_cloud).unwrap() else {
             panic!("speech-transcribe default");
         };
-        assert!(!default_spec.local_only);
         assert_eq!(default_spec.inputs.len(), 1);
+
+        // Execute text-generate uses pure LocalAppTextTurnSpec (no nested selection/routePolicy).
+        assert!(parse_execute_spec(json!({
+            "type": "text-generate",
+            "messages": [{"role": "user", "text": "hello"}],
+        }))
+        .is_ok());
+        assert!(parse_execute_spec(json!({
+            "type": "text-generate",
+            "selection": {"slotId": "main"},
+            "messages": [{"role": "user", "text": "hello"}],
+        }))
+        .is_err());
+        assert!(parse_execute_spec(json!({
+            "type": "text-generate",
+            "routePolicy": "local-only",
+            "messages": [{"role": "user", "text": "hello"}],
+        }))
+        .is_err());
+
+        // AppTextConfigCapture projects slotId (never configRef).
+        let mut delta_bytes = 0usize;
+        let completed = project_text_turn_event(
+            crate::generated::StreamLocalAppTextTurnEvent {
+                sequence: 1,
+                trace_id: "trace-slot-1".into(),
+                payload: Some(TextTurnPayload::Completed(
+                    crate::generated::LocalAppTextTurnCompleted {
+                        configuration: Some(crate::generated::AppTextConfigCapture {
+                            slot_id: "chat_fast".into(),
+                            revision: "7".into(),
+                            local_loadout_ref: Some("loadout-1".into()),
+                            local_loadout_revision: Some("rev-3".into()),
+                        }),
+                        finish_reason: 1,
+                        usage: None,
+                    },
+                )),
+            },
+            1,
+            &mut delta_bytes,
+        )
+        .unwrap();
+        assert_eq!(
+            completed["configuration"],
+            json!({
+                "slotId": "chat_fast",
+                "revision": "7",
+                "localLoadoutRef": "loadout-1",
+                "localLoadoutRevision": "rev-3",
+            })
+        );
+        assert!(project_text_turn_event(
+            crate::generated::StreamLocalAppTextTurnEvent {
+                sequence: 1,
+                trace_id: "trace-slot-bad".into(),
+                payload: Some(TextTurnPayload::Completed(
+                    crate::generated::LocalAppTextTurnCompleted {
+                        configuration: Some(crate::generated::AppTextConfigCapture {
+                            slot_id: "INVALID".into(),
+                            revision: "7".into(),
+                            local_loadout_ref: None,
+                            local_loadout_revision: None,
+                        }),
+                        finish_reason: 1,
+                        usage: None,
+                    },
+                )),
+            },
+            1,
+            &mut delta_bytes,
+        )
+        .is_err());
 
         // Retired audioSource and missing/empty inputs fail closed.
         for invalid in [

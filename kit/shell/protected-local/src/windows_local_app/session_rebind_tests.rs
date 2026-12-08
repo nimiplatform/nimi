@@ -111,6 +111,9 @@ fn view(channel: Channel) -> PlatformLocalAppSession {
         account_required: AtomicBool::new(false),
         retired: AtomicBool::new(false),
         current_user: RwLock::new(unavailable_current_user()),
+        active_tunnel: Arc::new(StdMutex::new(
+            crate::local_app_tunnel::ActiveTunnelSlot::default(),
+        )),
     }
 }
 fn write(name: &str) -> LocalAppStorageWriteRequest {

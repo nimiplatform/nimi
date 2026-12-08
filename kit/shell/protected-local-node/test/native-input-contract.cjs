@@ -216,6 +216,7 @@ async function main() {
     'localAppArtifactReadBytes',
     'localAppSharedAgentAIProfilePreview',
     'localAppSharedAgentAIProfileApply',
+    'localAppTextGenerateCandidate',
   ]) {
     assert.equal(addon[retired], undefined, `${retired} must remain hard-cut`);
   }
@@ -241,6 +242,8 @@ async function main() {
     'localAppAssetReveal',
     'localAppAIConfigOverwrite',
     'localAppAIConfigLocalOptions',
+    'localAppAiConfigSeedFromAccountDefault',
+    'localAppAiConfigDeleteSlot',
     'localAppSharedAgentAIConfigGet',
     'localAppSharedAgentAIConfigOverwrite',
     'localAppSharedAgentAIConfigLocalOptions',
@@ -306,12 +309,68 @@ async function main() {
     assert.equal(outcome?.reasonCode, 'invalid-payload', `${name} must reject before transport`);
   }
   assert.equal(typeof addon.localAppAIConfigGet, 'function', 'localAppAIConfigGet export is missing');
-  const aiConfigGet = addon.localAppAIConfigGet();
+  const aiConfigGet = addon.localAppAIConfigGet({ slotId: 'main', includeRecords: true });
   assert.equal(typeof aiConfigGet?.then, 'function', 'localAppAIConfigGet must return a Promise');
+  assert.throws(
+    () => addon.localAppAiConfigSeedFromAccountDefault({}),
+    /Missing field `slots`/u,
+    'localAppAiConfigSeedFromAccountDefault must require slots',
+  );
+  assert.throws(
+    () => addon.localAppAiConfigDeleteSlot({ slotId: 'draft_slot' }),
+    /Missing field `expectedRevision`/u,
+    'localAppAiConfigDeleteSlot must require expectedRevision',
+  );
+  for (const [name, input] of [
+    ['localAppSharedAgentAIConfigOverwrite', { slotId: 'main', expectedRevision: '0', capabilities: [] }],
+    ['localAppSharedAgentAIConfigLocalOptions', { kind: 'preset-voices', capabilityContract: '', slotId: 'main' }],
+  ]) {
+    const outcome = await addon[name](input);
+    assert.equal(outcome?.status, 'error', `${name} must reject slotId`);
+    assert.equal(outcome?.reasonCode, 'invalid-payload', `${name} must fail closed before transport`);
+  }
   const aiConfigOutcomes = [
-    addon.localAppAIConfigOverwrite({ expectedRevision: '0', capabilities: [] }),
+    addon.localAppAIConfigOverwrite({ slotId: 'main', expectedRevision: '0', capabilities: [] }),
     addon.localAppAIConfigLocalOptions({
       kind: 'local-loadouts', capabilityContract: 'text.generate', search: '',
+    }),
+    addon.localAppAIConfigLocalOptions({
+      kind: 'preset-voices', capabilityContract: '', slotId: 'main',
+    }),
+    addon.localAppAiConfigSeedFromAccountDefault({
+      slots: [{ slotId: 'main', capabilityContracts: ['text.generate'], routePolicy: 'local-only' }],
+    }),
+    addon.localAppAiConfigDeleteSlot({ slotId: 'draft_slot', expectedRevision: '1' }),
+    addon.localAppScenarioExecute({
+      spec: { type: 'text-embed', inputs: ['x'] },
+      requestId: 'contract-execute-selection',
+      selection: { slotId: 'main', expectedRevision: '1' },
+      routePolicy: 'local-only',
+    }),
+    addon.localAppScenarioJobSubmit({
+      spec: { type: 'speech-transcribe', mimeType: 'audio/wav', inputs: [{ role: 'source', ref: { artifactId: 'audio-1' }, mediaKind: 'audio' }] },
+      selection: { slotId: 'main' },
+      routePolicy: 'local-only',
+    }),
+    addon.localAppTextTurnSubscribe({
+      messages: [{ role: 'user', text: 'hello' }],
+      selection: { slotId: 'main', expectedRevision: '1' },
+      routePolicy: 'local-only',
+    }),
+    addon.localAppAiRealtimeOpen({
+      inputAudio: { codec: 'pcm_s16le', sampleRateHz: 16000, channels: 1 },
+      audioOutputEnabled: true,
+      initialInstruction: '',
+      selection: { slotId: 'main' },
+      routePolicy: 'local-only',
+    }),
+    addon.localAppVideoSessionOpen({
+      referenceImageArtifactId: 'img-1',
+      width: 1280,
+      height: 720,
+      pixelFormat: 'rgb8',
+      selection: { slotId: 'main' },
+      routePolicy: 'local-only',
     }),
     addon.localAppSharedAgentAIConfigGet(),
     addon.localAppSharedAgentAIConfigOverwrite({ expectedRevision: '0', capabilities: [] }),
@@ -380,6 +439,10 @@ async function main() {
     'localAppAgentSessionStreamOpen',
     'localAppAgentSessionStreamNext',
     'localAppAgentSessionStreamClose',
+    'localAppTunnelOpen',
+    'localAppTunnelSend',
+    'localAppTunnelNext',
+    'localAppTunnelClose',
     'harnessRunJobProcess',
     'harnessSpawnJobProcess',
     'harnessWaitJobProcess',
@@ -406,6 +469,91 @@ async function main() {
   const badAgentSessionClose = await addon.localAppAgentSessionStreamClose({ streamId: 'nonexistent-stream' });
   assert.equal(badAgentSessionClose?.status, 'ok');
   assert.equal(badAgentSessionClose?.value?.closed, false);
+
+  assert.throws(
+    () => addon.localAppTunnelOpen({}),
+    /Missing field `routes`/u,
+    'localAppTunnelOpen must require routes',
+  );
+  assert.throws(
+    () => addon.localAppTunnelSend({ tunnelId: 'local-app-tunnel-1' }),
+    /Missing field `frameBytes`/u,
+    'localAppTunnelSend must require frameBytes',
+  );
+  assert.throws(
+    () => addon.localAppTunnelNext({}),
+    /Missing field `tunnelId`/u,
+    'localAppTunnelNext must require tunnelId',
+  );
+  assert.throws(
+    () => addon.localAppTunnelClose({}),
+    /Missing field `tunnelId`/u,
+    'localAppTunnelClose must require tunnelId',
+  );
+  for (const badRoutes of [
+    [{ path: 'no-slash', methods: ['GET'] }],
+    [{ path: '/api/*', methods: ['GET'] }],
+    [{ path: '/api/../escape', methods: ['GET'] }],
+    [{ path: '/api/reports/..', methods: ['GET'] }],
+    [{ path: '/api/reports/.', methods: ['GET'] }],
+    [{ path: '/api/empty' }],
+    [{ path: '/api/bad-method', methods: ['TRACE'] }],
+    [{ path: '/api/events', methods: ['GET'] }, { path: '/api/events' }],
+  ]) {
+    const res = await addon.localAppTunnelOpen({ routes: badRoutes });
+    assert.equal(res?.status, 'error', 'localAppTunnelOpen must reject malformed routes');
+    assert.equal(res?.reasonCode, 'invalid-payload', 'malformed tunnel routes must fail before transport');
+  }
+  const tunnelOpenUnavailable = await addon.localAppTunnelOpen({
+    routes: [
+      { path: '/api/workspaces', methods: ['GET', 'POST'] },
+      { path: '/api/reports/v1..v2.pdf', methods: ['GET'] },
+      { path: '/api/ws/agent', websocket: true },
+      { path: '/api/events', methods: ['GET'] },
+      { path: '/api/events', websocket: true },
+    ],
+  });
+  assert.equal(tunnelOpenUnavailable?.status, 'error', 'localAppTunnelOpen without runtime must fail closed');
+  assert.equal(typeof tunnelOpenUnavailable?.reasonCode, 'string');
+  assert.ok(tunnelOpenUnavailable.reasonCode.length > 0);
+  assert.notEqual(tunnelOpenUnavailable.reasonCode, 'invalid-payload');
+
+  // Minimal valid protobuf RemoteTunnelFrame: field 1 (kind) = 6 (GOAWAY) => 0x08 0x06.
+  const validGoawayFrame = Buffer.from([0x08, 0x06]);
+  // Invalid RemoteTunnelFrame: field 1 (kind) = 0 (UNSPECIFIED), field 2 (stream_id) = 1 => 0x10 0x01.
+  const unspecifiedKindFrame = Buffer.from([0x10, 0x01]);
+  for (const input of [
+    { tunnelId: '', frameBytes: validGoawayFrame },
+    { tunnelId: 'has space', frameBytes: validGoawayFrame },
+    { tunnelId: 'local-app-tunnel-1', frameBytes: Buffer.alloc(0) },
+    { tunnelId: 'local-app-tunnel-1', frameBytes: Buffer.alloc(1024 * 1024 + 1) },
+    { tunnelId: 'local-app-tunnel-1', frameBytes: Buffer.from([0xff, 0xff, 0xff]) },
+    { tunnelId: 'local-app-tunnel-1', frameBytes: unspecifiedKindFrame },
+  ]) {
+    const res = await addon.localAppTunnelSend(input);
+    assert.equal(res?.status, 'error');
+    assert.equal(res?.reasonCode, 'invalid-payload', 'invalid tunnel send input must fail before lookup');
+  }
+  const missingTunnelSend = await addon.localAppTunnelSend({
+    tunnelId: 'nonexistent-tunnel',
+    frameBytes: validGoawayFrame,
+  });
+  assert.equal(missingTunnelSend?.status, 'error');
+  assert.equal(missingTunnelSend?.reasonCode, 'not-found');
+
+  const badTunnelNext = await addon.localAppTunnelNext({ tunnelId: '' });
+  assert.equal(badTunnelNext?.status, 'error');
+  assert.equal(badTunnelNext?.reasonCode, 'invalid-payload');
+  const missingTunnelNext = await addon.localAppTunnelNext({ tunnelId: 'nonexistent-tunnel' });
+  assert.equal(missingTunnelNext?.status, 'error');
+  assert.equal(missingTunnelNext?.reasonCode, 'not-found');
+
+  const badTunnelClose = await addon.localAppTunnelClose({ tunnelId: '' });
+  assert.equal(badTunnelClose?.status, 'error');
+  assert.equal(badTunnelClose?.reasonCode, 'invalid-payload');
+  const missingTunnelClose = await addon.localAppTunnelClose({ tunnelId: 'nonexistent-tunnel' });
+  assert.equal(missingTunnelClose?.status, 'ok');
+  assert.equal(missingTunnelClose?.value?.closed, false);
 
   for (const badPath of ['@src/index.ts', 'file:///C:/Windows/win.ini', 'foo.txt:Zone.Identifier', '../escape.env', 'trailing.']) {
     const res = await addon.harnessVerifyWorkspacePath({

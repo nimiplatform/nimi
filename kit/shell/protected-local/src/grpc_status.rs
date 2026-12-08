@@ -353,7 +353,7 @@ fn local_app_reason_from_runtime_reason(value: &str) -> Option<LocalAppReasonCod
         "LOCAL_APP_SESSION_REVOKED" => LocalAppReasonCode::Revoked,
         "LOCAL_APP_OPERATION_UNAVAILABLE" => LocalAppReasonCode::OperationUnavailable,
         "LOCAL_APP_SNAPSHOT_UNAVAILABLE" => LocalAppReasonCode::SnapshotUnavailable,
-        "LOCAL_APP_ACCESS_DENIED" => LocalAppReasonCode::AccessDenied,
+        "LOCAL_APP_ACCESS_DENIED" | "APP_SCOPE_FORBIDDEN" => LocalAppReasonCode::AccessDenied,
         "LOCAL_APP_OPERATION_UNSUPPORTED" => LocalAppReasonCode::OperationUnsupported,
         "LOCAL_APP_OWNER_UNAVAILABLE" => LocalAppReasonCode::OwnerUnavailable,
         "CURRENT_USER_DISPLAY_UNAVAILABLE" => LocalAppReasonCode::CurrentUserDisplayUnavailable,

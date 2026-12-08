@@ -65,6 +65,8 @@ pub async fn local_app_video_session_open(input: NativeVideoSessionOpenInput) ->
                 width: input.width,
                 height: input.height,
                 pixel_format: input.pixel_format,
+                selection: input.selection,
+                route_policy: input.route_policy,
             })
             .await
     })
@@ -288,6 +290,7 @@ pub async fn local_app_session_rebind() -> NativeJsonOutcome {
     let _rebinding = LocalAppRebindGuard;
     let mut cache = LOCAL_APP_SESSION.lock().await;
     close_all_agent_session_streams().await;
+    close_all_local_app_tunnels().await;
     let transport_lost = cache.invalidated.as_ref().is_some_and(|error| {
         matches!(
             error.reason_code(),
@@ -309,6 +312,7 @@ pub async fn local_app_session_rebind() -> NativeJsonOutcome {
                 drop(stream.sender);
             }
             close_all_agent_session_streams().await;
+            close_all_local_app_tunnels().await;
             let status = if session.can_retry_initial_bootstrap() {
                 session
                     .renew_technical_session()
@@ -373,7 +377,7 @@ pub async fn local_app_ai_config_overwrite(
     invoke_agent(|session| async move {
         session
             .app_ai_config_overwrite(LocalAppAIConfigOverwriteRequest {
-                record: input.record,
+                slot_id: input.slot_id,
                 expected_revision: input.expected_revision,
                 capabilities: input.capabilities,
             })
@@ -394,31 +398,36 @@ pub async fn local_app_ai_config_local_options(
                 connector_ref: input.connector_ref.unwrap_or_default(),
                 executor_ref: input.executor_ref.unwrap_or_default(),
                 search: input.search.unwrap_or_default(),
+                slot_id: input.slot_id,
             })
             .await
     })
     .await
 }
 
-#[napi(js_name = "localAppTextGenerateCandidate")]
-pub async fn local_app_text_generate_candidate(
-    input: NativeTextCandidateInput,
+#[napi(js_name = "localAppAiConfigSeedFromAccountDefault")]
+pub async fn local_app_ai_config_seed_from_account_default(
+    input: NativeAppAIConfigSeedInput,
 ) -> NativeJsonOutcome {
-    let request = match native_text_candidate_request(input) {
-        Ok(request) => request,
-        Err(error) => return NativeJsonOutcome::error(error),
-    };
     invoke_agent(|session| async move {
         session
-            .generate_text_candidate(request)
+            .seed_ai_config_from_account_default(LocalAppAIConfigSeedRequest { slots: input.slots })
             .await
-            .map(|result| {
-                json!({
-                    "text": result.text,
-                    "finishReason": result.finish_reason,
-                    "traceId": result.trace_id,
-                })
+    })
+    .await
+}
+
+#[napi(js_name = "localAppAiConfigDeleteSlot")]
+pub async fn local_app_ai_config_delete_slot(
+    input: NativeAppAIConfigDeleteSlotInput,
+) -> NativeJsonOutcome {
+    invoke_agent(|session| async move {
+        session
+            .delete_ai_config_slot(LocalAppAIConfigDeleteSlotRequest {
+                slot_id: input.slot_id,
+                expected_revision: input.expected_revision,
             })
+            .await
     })
     .await
 }
@@ -452,11 +461,18 @@ pub async fn local_app_scenario_execute(input: NativeScenarioExecuteInput) -> Na
         Err(error) => return NativeJsonOutcome::error(error),
     };
     let spec = input.spec;
+    let selection = input.selection;
+    let route_policy = input.route_policy;
     run_scenario_execute(
         request_id,
         invoke_agent(|session| async move {
             session
-                .execute_scenario(LocalAppScenarioExecuteRequest { spec, timeout })
+                .execute_scenario(LocalAppScenarioExecuteRequest {
+                    spec,
+                    timeout,
+                    selection,
+                    route_policy,
+                })
                 .await
         }),
     )
@@ -608,7 +624,8 @@ pub async fn local_app_scenario_job_submit(
                 spec: input.spec,
                 timeout_ms,
                 client_submission_id: input.client_submission_id.unwrap_or_default(),
-                config_ref: input.config_ref.unwrap_or_default(),
+                selection: input.selection,
+                route_policy: input.route_policy,
             })
             .await
     })
@@ -1158,29 +1175,12 @@ pub async fn local_app_scenario_job_stream_close(
     scenario_stream_close(scenario_job_streams(), input.stream_id).await
 }
 
-fn native_text_candidate_request(
-    input: NativeTextCandidateInput,
-) -> Result<LocalAppTextCandidateRequest, LocalAppOperationError> {
-    Ok(LocalAppTextCandidateRequest {
-        messages: input
-            .messages
-            .into_iter()
-            .map(|message| LocalAppTextCandidateMessage {
-                role: message.role,
-                text: message.text,
-            })
-            .collect(),
-        temperature: input.temperature.map(|value| value as f32),
-        top_p: input.top_p.map(|value| value as f32),
-        max_tokens: optional_native_i32(input.max_tokens)?,
-    })
-}
-
 fn native_text_turn_request(
     input: NativeTextTurnInput,
 ) -> Result<LocalAppTextTurnRequest, LocalAppOperationError> {
     Ok(LocalAppTextTurnRequest {
-        configuration: input.configuration,
+        selection: input.selection,
+        route_policy: input.route_policy,
         reasoning: input.reasoning,
         messages: input
             .messages
@@ -1490,6 +1490,9 @@ pub async fn local_app_shared_agent_ai_config_get() -> NativeJsonOutcome {
 pub async fn local_app_shared_agent_ai_config_overwrite(
     input: NativeAppAIConfigOverwriteInput,
 ) -> NativeJsonOutcome {
+    if input.slot_id.is_some() {
+        return NativeJsonOutcome::error(native_invalid_payload());
+    }
     invoke_agent(|session| async move {
         session
             .shared_agent_ai_config_overwrite(LocalAppSharedAgentAIConfigOverwriteRequest {
@@ -1505,6 +1508,9 @@ pub async fn local_app_shared_agent_ai_config_overwrite(
 pub async fn local_app_shared_agent_ai_config_local_options(
     input: NativeAIConfigLocalOptionsInput,
 ) -> NativeJsonOutcome {
+    if input.slot_id.is_some() {
+        return NativeJsonOutcome::error(native_invalid_payload());
+    }
     invoke_agent(|session| async move {
         session
             .shared_agent_ai_config_local_options(LocalAppSharedAgentAIConfigLocalOptionsRequest {
@@ -2536,6 +2542,8 @@ pub async fn local_app_ai_realtime_open(input: NativeAiRealtimeOpenInput) -> Nat
                 audio_output_enabled: input.audio_output_enabled,
                 turn_detection: input.turn_detection.unwrap_or_default(),
                 initial_instruction: input.initial_instruction,
+                selection: input.selection,
+                route_policy: input.route_policy,
             })
             .await
     })
@@ -3145,7 +3153,7 @@ async fn clear_session_on_transport_failure(
     {
         return;
     }
-    let drained = {
+    let (drained, tunnel_entry) = {
         let mut current = LOCAL_APP_SESSION.lock().await;
         if !current
             .session
@@ -3155,8 +3163,18 @@ async fn clear_session_on_transport_failure(
             return;
         }
         current.invalidated = Some(error.clone());
-        std::mem::take(&mut *agent_session_streams())
+        let drained = std::mem::take(&mut *agent_session_streams());
+        let tunnel_entry = {
+            let mut slot = local_app_tunnel_slot();
+            slot.generation = slot.generation.wrapping_add(1);
+            slot.active.take()
+        };
+        (drained, tunnel_entry)
     };
+    let _ = session.tunnel_close().await;
+    if let Some(entry) = tunnel_entry {
+        close_local_app_tunnel_entry(entry).await;
+    }
     close_drained_agent_session_streams(drained).await;
 }
 
@@ -3315,6 +3333,8 @@ mod scenario_execute_cancellation_tests {
                 spec: json!({}),
                 request_id: request_id.to_owned(),
                 timeout_ms: None,
+                selection: None,
+                route_policy: None,
             })
             .await;
             assert_eq!(
@@ -3334,6 +3354,8 @@ mod scenario_execute_cancellation_tests {
                 spec: json!({}),
                 request_id: "local-app-scenario-execute-timeout".to_owned(),
                 timeout_ms: Some(timeout),
+                selection: None,
+                route_policy: None,
             })
             .await;
             assert_eq!(
@@ -3398,26 +3420,10 @@ mod session_rebind_tests {
     }
 
     #[test]
-    fn native_text_candidate_conversion_preserves_absent_and_explicit_zero() {
-        let request = native_text_candidate_request(NativeTextCandidateInput {
-            messages: vec![NativeTextCandidateMessage {
-                role: "user".to_string(),
-                text: "hello".to_string(),
-            }],
-            temperature: Some(0.0),
-            top_p: None,
-            max_tokens: Some(0.0),
-        })
-        .expect("native optional parameters");
-        assert_eq!(request.temperature, Some(0.0));
-        assert_eq!(request.top_p, None);
-        assert_eq!(request.max_tokens, Some(0));
-    }
-
-    #[test]
     fn native_text_turn_conversion_preserves_extended_sampling() {
         let request = native_text_turn_request(NativeTextTurnInput {
-            configuration: None,
+            selection: Some(serde_json::json!({"slotId": "chat_1", "expectedRevision": "2"})),
+            route_policy: Some("local-only".to_string()),
             reasoning: Some(serde_json::json!({"activation":"required","effort":"xhigh","presentation":"summary"})),
             messages: vec![NativeTextTurnMessage {
                 role: "user".to_string(),
@@ -3438,6 +3444,11 @@ mod session_rebind_tests {
             response_format: None,
         })
         .expect("native optional parameters");
+        assert_eq!(
+            request.selection,
+            Some(serde_json::json!({"slotId": "chat_1", "expectedRevision": "2"}))
+        );
+        assert_eq!(request.route_policy.as_deref(), Some("local-only"));
         assert_eq!(request.top_k, Some(0));
         assert_eq!(request.seed, Some(0));
         assert_eq!(request.reasoning.unwrap()["effort"], "xhigh");
@@ -4231,4 +4242,372 @@ pub async fn local_app_agent_session_stream_close(
         stream.receiver.lock().await.take();
     }
     NativeJsonOutcome::success(json!({ "closed": closed }))
+}
+
+#[derive(Default)]
+struct LocalAppTunnelSlot {
+    generation: u64,
+    active: Option<Arc<LocalAppTunnelEntry>>,
+}
+
+struct LocalAppTunnelEntry {
+    tunnel_id: String,
+    session: Arc<CachedLocalAppSession>,
+    sender: LocalAppTunnelSender,
+    receiver: Mutex<Option<LocalAppTunnelFrameReceiver>>,
+    close_tx: watch::Sender<bool>,
+}
+
+static LOCAL_APP_TUNNEL: OnceLock<std::sync::Mutex<LocalAppTunnelSlot>> = OnceLock::new();
+static LOCAL_APP_TUNNEL_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+fn local_app_tunnel_slot() -> std::sync::MutexGuard<'static, LocalAppTunnelSlot> {
+    LOCAL_APP_TUNNEL
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+async fn close_local_app_tunnel_entry(entry: Arc<LocalAppTunnelEntry>) {
+    entry.close_tx.send_replace(true);
+    entry.sender.close();
+    entry.receiver.lock().await.take();
+}
+
+async fn close_all_local_app_tunnels() {
+    let entry = {
+        let mut slot = local_app_tunnel_slot();
+        slot.generation = slot.generation.wrapping_add(1);
+        slot.active.take()
+    };
+    if let Some(entry) = entry {
+        close_local_app_tunnel_entry(entry).await;
+    }
+}
+
+fn clear_tunnel_if_matching(tunnel_id: &str) {
+    let mut slot = local_app_tunnel_slot();
+    if slot
+        .active
+        .as_ref()
+        .is_some_and(|entry| entry.tunnel_id == tunnel_id)
+    {
+        slot.active = None;
+    }
+}
+
+fn admitted_tunnel_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value.bytes().enumerate().all(|(index, byte)| {
+            byte.is_ascii_alphanumeric() || (index > 0 && matches!(byte, b'.' | b'_' | b':' | b'-'))
+        })
+}
+
+fn project_tunnel_routes(routes: Vec<LocalAppTunnelRouteRule>) -> Vec<JsonValue> {
+    routes
+        .into_iter()
+        .map(|rule| {
+            json!({
+                "path": rule.path,
+                "methods": rule.methods,
+                "websocket": rule.websocket,
+            })
+        })
+        .collect()
+}
+
+fn tunnel_next_error(
+    reason_code: &str,
+    retryable: bool,
+    reason_metadata: Option<JsonValue>,
+    diagnostic: Option<JsonValue>,
+) -> NativeLocalAppTunnelNextOutcome {
+    NativeLocalAppTunnelNextOutcome {
+        status: "error".to_string(),
+        value: None,
+        completed: None,
+        reason_code: Some(reason_code.to_string()),
+        retryable: Some(retryable),
+        reason_metadata,
+        diagnostic,
+    }
+}
+
+fn tunnel_next_completed() -> NativeLocalAppTunnelNextOutcome {
+    NativeLocalAppTunnelNextOutcome {
+        status: "ok".to_string(),
+        value: None,
+        completed: Some(true),
+        reason_code: None,
+        retryable: None,
+        reason_metadata: None,
+        diagnostic: None,
+    }
+}
+
+#[napi(js_name = "localAppTunnelOpen")]
+pub async fn local_app_tunnel_open(input: NativeLocalAppTunnelOpenInput) -> NativeJsonOutcome {
+    let routes = input
+        .routes
+        .into_iter()
+        .map(|rule| LocalAppTunnelRouteRule {
+            path: rule.path,
+            methods: rule.methods.unwrap_or_default(),
+            websocket: rule.websocket.unwrap_or(false),
+        })
+        .collect::<Vec<_>>();
+    let routes = match nimi_shell_protected_local::validate_local_app_tunnel_routes(&routes) {
+        Ok(routes) => routes,
+        Err(error) => return NativeJsonOutcome::error(error),
+    };
+    let session = match current_or_open_session().await {
+        Ok(session) => session,
+        Err(error) => return NativeJsonOutcome::error(error),
+    };
+    let (my_gen, prev) = {
+        let cache = LOCAL_APP_SESSION.lock().await;
+        if cache.invalidated.is_some()
+            || !cache
+                .session
+                .as_ref()
+                .is_some_and(|candidate| Arc::ptr_eq(candidate, &session))
+        {
+            return NativeJsonOutcome::error(LocalAppOperationError::new(
+                LocalAppReasonCode::SessionInvalid,
+                true,
+            ));
+        }
+        let mut slot = local_app_tunnel_slot();
+        slot.generation = slot.generation.wrapping_add(1);
+        (slot.generation, slot.active.take())
+    };
+    if let Some(prev) = prev {
+        close_local_app_tunnel_entry(prev).await;
+    }
+    let opened = match session
+        .tunnel_open(LocalAppTunnelOpenRequest { routes })
+        .await
+    {
+        Ok(opened) => opened,
+        Err(error) => {
+            clear_session_on_transport_failure(&session, &error).await;
+            return NativeJsonOutcome::error(error);
+        }
+    };
+    let tunnel_id = format!(
+        "local-app-tunnel-{}",
+        LOCAL_APP_TUNNEL_COUNTER.fetch_add(1, Ordering::Relaxed)
+    );
+    let (close_tx, _) = watch::channel(false);
+    let entry = Arc::new(LocalAppTunnelEntry {
+        tunnel_id: tunnel_id.clone(),
+        session: Arc::clone(&session),
+        sender: opened.sender.clone(),
+        receiver: Mutex::new(Some(opened.receiver)),
+        close_tx,
+    });
+    {
+        let cache = LOCAL_APP_SESSION.lock().await;
+        let still_current = cache.invalidated.is_none()
+            && cache
+                .session
+                .as_ref()
+                .is_some_and(|candidate| Arc::ptr_eq(candidate, &session));
+        let mut slot = local_app_tunnel_slot();
+        if !still_current || slot.generation != my_gen {
+            drop(slot);
+            drop(cache);
+            opened.sender.close();
+            return NativeJsonOutcome::error(LocalAppOperationError::new(
+                LocalAppReasonCode::SessionInvalid,
+                true,
+            ));
+        }
+        slot.active = Some(entry);
+    }
+    NativeJsonOutcome::success(json!({
+        "tunnelId": tunnel_id,
+        "activeRoutes": project_tunnel_routes(opened.active_routes),
+    }))
+}
+
+#[napi(js_name = "localAppTunnelSend")]
+pub async fn local_app_tunnel_send(input: NativeLocalAppTunnelSendInput) -> NativeJsonOutcome {
+    if !admitted_tunnel_id(&input.tunnel_id) {
+        return NativeJsonOutcome::error(native_invalid_payload());
+    }
+    let frame_bytes = input.frame_bytes.to_vec();
+    if let Err(error) =
+        nimi_shell_protected_local::validate_local_app_tunnel_frame_bytes(&frame_bytes)
+    {
+        return NativeJsonOutcome::error(error);
+    }
+    let entry = {
+        let slot = local_app_tunnel_slot();
+        slot.active
+            .as_ref()
+            .filter(|candidate| candidate.tunnel_id == input.tunnel_id)
+            .cloned()
+    };
+    let Some(entry) = entry else {
+        return NativeJsonOutcome::error(LocalAppOperationError::new(
+            LocalAppReasonCode::NotFound,
+            false,
+        ));
+    };
+    match entry.sender.send_frame(frame_bytes).await {
+        Ok(()) => NativeJsonOutcome::success(json!({ "sent": true })),
+        Err(error) => NativeJsonOutcome::error(error),
+    }
+}
+
+#[napi(js_name = "localAppTunnelNext")]
+pub async fn local_app_tunnel_next(
+    input: NativeLocalAppTunnelStreamInput,
+) -> NativeLocalAppTunnelNextOutcome {
+    if !admitted_tunnel_id(&input.tunnel_id) {
+        return tunnel_next_error("invalid-payload", false, None, None);
+    }
+    let tunnel_id = input.tunnel_id;
+    let entry = {
+        let slot = local_app_tunnel_slot();
+        slot.active
+            .as_ref()
+            .filter(|candidate| candidate.tunnel_id == tunnel_id)
+            .cloned()
+    };
+    let Some(entry) = entry else {
+        return tunnel_next_error("not-found", false, None, None);
+    };
+    let mut close_rx = entry.close_tx.subscribe();
+    if *close_rx.borrow() {
+        clear_tunnel_if_matching(tunnel_id.as_str());
+        return tunnel_next_completed();
+    }
+    let Ok(mut receiver_slot) = entry.receiver.try_lock() else {
+        return tunnel_next_error("runtime-service-untrusted", false, None, None);
+    };
+    let Some(receiver) = receiver_slot.as_mut() else {
+        clear_tunnel_if_matching(tunnel_id.as_str());
+        return tunnel_next_completed();
+    };
+    let next = tokio::select! {
+        biased;
+        changed = close_rx.changed() => { let _ = changed; None }
+        item = receiver.recv() => item,
+    };
+    drop(receiver_slot);
+    match next {
+        Some(Ok(bytes)) => NativeLocalAppTunnelNextOutcome {
+            status: "ok".to_string(),
+            value: Some(napi::bindgen_prelude::Buffer::from(bytes)),
+            completed: Some(false),
+            reason_code: None,
+            retryable: None,
+            reason_metadata: None,
+            diagnostic: None,
+        },
+        Some(Err(error)) => {
+            clear_tunnel_if_matching(tunnel_id.as_str());
+            entry.sender.close();
+            clear_session_on_transport_failure(&entry.session, &error).await;
+            tunnel_next_error(
+                error.reason_code().as_str(),
+                error.retryable(),
+                (!error.reason_metadata().is_empty()).then(|| json!(error.reason_metadata())),
+                crate::projection::project_execution_diagnostic(error.diagnostic()),
+            )
+        }
+        None => {
+            clear_tunnel_if_matching(tunnel_id.as_str());
+            entry.sender.close();
+            tunnel_next_completed()
+        }
+    }
+}
+
+#[napi(js_name = "localAppTunnelClose")]
+pub async fn local_app_tunnel_close(input: NativeLocalAppTunnelStreamInput) -> NativeJsonOutcome {
+    if !admitted_tunnel_id(&input.tunnel_id) {
+        return NativeJsonOutcome::error(native_invalid_payload());
+    }
+    let entry = {
+        let mut slot = local_app_tunnel_slot();
+        if slot
+            .active
+            .as_ref()
+            .is_some_and(|candidate| candidate.tunnel_id == input.tunnel_id)
+        {
+            slot.active.take()
+        } else {
+            None
+        }
+    };
+    let closed = entry.is_some();
+    if let Some(entry) = entry {
+        close_local_app_tunnel_entry(entry).await;
+    }
+    NativeJsonOutcome::success(json!({ "closed": closed }))
+}
+
+#[cfg(test)]
+mod tunnel_napi_contract_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn tunnel_napi_validation_fails_closed_before_transport() {
+        let bad_route = local_app_tunnel_open(NativeLocalAppTunnelOpenInput {
+            routes: vec![NativeLocalAppTunnelRouteRule {
+                path: "/api/*".into(),
+                methods: Some(vec!["GET".into()]),
+                websocket: Some(false),
+            }],
+        })
+        .await;
+        assert_eq!(bad_route.status, "error");
+        assert_eq!(bad_route.reason_code.as_deref(), Some("invalid-payload"));
+
+        let empty_methods = local_app_tunnel_open(NativeLocalAppTunnelOpenInput {
+            routes: vec![NativeLocalAppTunnelRouteRule {
+                path: "/api/workspaces".into(),
+                methods: None,
+                websocket: None,
+            }],
+        })
+        .await;
+        assert_eq!(empty_methods.status, "error");
+        assert_eq!(
+            empty_methods.reason_code.as_deref(),
+            Some("invalid-payload")
+        );
+
+        let bad_close = local_app_tunnel_close(NativeLocalAppTunnelStreamInput {
+            tunnel_id: " has space".into(),
+        })
+        .await;
+        assert_eq!(bad_close.status, "error");
+        assert_eq!(bad_close.reason_code.as_deref(), Some("invalid-payload"));
+
+        let missing_close = local_app_tunnel_close(NativeLocalAppTunnelStreamInput {
+            tunnel_id: "nonexistent-tunnel".into(),
+        })
+        .await;
+        assert_eq!(missing_close.status, "ok");
+        assert_eq!(missing_close.value, Some(json!({ "closed": false })));
+
+        let bad_next = local_app_tunnel_next(NativeLocalAppTunnelStreamInput {
+            tunnel_id: "".into(),
+        })
+        .await;
+        assert_eq!(bad_next.status, "error");
+        assert_eq!(bad_next.reason_code.as_deref(), Some("invalid-payload"));
+
+        let missing_next = local_app_tunnel_next(NativeLocalAppTunnelStreamInput {
+            tunnel_id: "nonexistent-tunnel".into(),
+        })
+        .await;
+        assert_eq!(missing_next.status, "error");
+        assert_eq!(missing_next.reason_code.as_deref(), Some("not-found"));
+    }
 }

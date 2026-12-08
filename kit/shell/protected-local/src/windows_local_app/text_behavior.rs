@@ -5,17 +5,17 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::generated::{
-    chat_content_part, text_output_item, text_turn_item, ChatContentArtifactRef,
+    chat_content_part, reasoning_config, text_output_item, text_turn_item, ChatContentArtifactRef,
     ChatContentImageUrl, ChatContentPart, ChatContentPartType, LocalAppTextCandidateMessage,
-    LocalAppTextGenerateOutput, ReasoningContinuityCarrier, ResponseFormat, ResponseFormatKind,
-    StreamLocalAppTextTurnRequest, TextOutputItem, TextOutputText, TextTurnItem, ToolCall,
-    ToolChoiceMode, ToolResult, ToolSpec, ToolSpecKind,
-    reasoning_config, ReasoningConfig, ReasoningActivation, ReasoningEffort,
-    ReasoningPresentation, ReasoningSummary,
+    LocalAppTextGenerateOutput, LocalAppTextTurnSpec, ReasoningActivation,
+    ReasoningConfig, ReasoningContinuityCarrier, ReasoningEffort, ReasoningPresentation,
+    ReasoningSummary, ResponseFormat, ResponseFormatKind, StreamLocalAppTextTurnRequest,
+    TextOutputItem, TextOutputText, TextTurnItem, ToolCall, ToolChoiceMode, ToolResult, ToolSpec,
+    ToolSpecKind,
 };
 use crate::{LocalAppOperationError, LocalAppTextTurnRequest};
 
-use super::{invalid_payload, untrusted};
+use super::{app_ai_config, invalid_payload, untrusted};
 
 const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 const MAX_OUTPUT_BYTES: usize = 256 * 1024;
@@ -54,7 +54,7 @@ fn parse_input_part(value: Value) -> Result<ChatContentPart, LocalAppOperationEr
         InputPart::ImageUrl { url } => {
             let parsed = url::Url::parse(&url).map_err(|_| invalid_payload())?;
             if url.trim() != url
-                || !matches!(parsed.scheme(), "http" | "https")
+                || parsed.scheme() != "https"
                 || parsed.host_str().is_none()
                 || !parsed.username().is_empty()
                 || parsed.password().is_some()
@@ -239,9 +239,40 @@ fn parse_reasoning(value: Value) -> Result<Option<ReasoningConfig>, LocalAppOper
 }
 
 // @nimi-authority: rule.nimi.runtime.ai-provider.local-app-text-behaviors
-pub(super) fn request(
+pub(super) fn spec(
     input: LocalAppTextTurnRequest,
+) -> Result<LocalAppTextTurnSpec, LocalAppOperationError> {
+    if input.selection.is_some() || input.route_policy.is_some() {
+        return Err(invalid_payload());
+    }
+    build_spec(input)
+}
+
+// @nimi-authority: rule.nimi.runtime.ai-provider.local-app-text-behaviors
+pub(super) fn request(
+    mut input: LocalAppTextTurnRequest,
 ) -> Result<StreamLocalAppTextTurnRequest, LocalAppOperationError> {
+    if serde_json::to_vec(&input)
+        .map_err(|_| invalid_payload())?
+        .len()
+        > MAX_REQUEST_BYTES
+    {
+        return Err(invalid_payload());
+    }
+    let selection = app_ai_config::parse_ai_config_selection(input.selection.take())?;
+    let route_policy = app_ai_config::parse_route_policy(input.route_policy.as_deref())?;
+    input.route_policy = None;
+    let spec = build_spec(input)?;
+    Ok(StreamLocalAppTextTurnRequest {
+        spec: Some(spec),
+        selection,
+        route_policy,
+    })
+}
+
+fn build_spec(
+    input: LocalAppTextTurnRequest,
+) -> Result<LocalAppTextTurnSpec, LocalAppOperationError> {
     if serde_json::to_vec(&input)
         .map_err(|_| invalid_payload())?
         .len()
@@ -404,17 +435,7 @@ pub(super) fn request(
             })
         })
         .transpose()?;
-    #[derive(serde::Deserialize)]
-    #[serde(rename_all="camelCase", deny_unknown_fields)]
-    struct Selection { config_ref:String, #[serde(default)] expected_revision:String,
-        #[serde(default)] expected_local_loadout_ref:String, #[serde(default)] expected_local_loadout_revision:String }
-    let configuration=input.configuration.map(|v| {
-        let q: Selection=serde_json::from_value(v).map_err(|_|invalid_payload())?;
-        Ok::<_,LocalAppOperationError>(crate::generated::AppTextConfigSelection{config_ref:q.config_ref, expected_revision:q.expected_revision,
-            expected_local_loadout_ref:q.expected_local_loadout_ref,expected_local_loadout_revision:q.expected_local_loadout_revision})
-    }).transpose()?;
-    Ok(StreamLocalAppTextTurnRequest {
-        configuration,
+    Ok(LocalAppTextTurnSpec {
         reasoning: input.reasoning.map(parse_reasoning).transpose()?.flatten(),
         messages,
         tools,
@@ -657,8 +678,9 @@ mod tests {
             let out =
                 request(serde_json::from_value(json!({"messages":messages.clone()})).unwrap())
                     .unwrap();
-            assert_eq!(out.messages.len(), messages.as_array().unwrap().len());
-            for (actual, expected) in out.messages.iter().zip(messages.as_array().unwrap()) {
+            let spec = out.spec.unwrap();
+            assert_eq!(spec.messages.len(), messages.as_array().unwrap().len());
+            for (actual, expected) in spec.messages.iter().zip(messages.as_array().unwrap()) {
                 assert_eq!(actual.role, expected["role"].as_str().unwrap());
                 assert_eq!(actual.text, expected["text"].as_str().unwrap());
             }
@@ -684,9 +706,10 @@ mod tests {
                 .unwrap(),
             )
             .unwrap();
-            assert_eq!(output.messages[0].parts.len(), 2);
+            let spec = output.spec.unwrap();
+            assert_eq!(spec.messages[0].parts.len(), 2);
             let chat_content_part::Content::ArtifactRef(reference) =
-                output.messages[0].parts[1].content.as_ref().unwrap()
+                spec.messages[0].parts[1].content.as_ref().unwrap()
             else {
                 panic!("media changed plane")
             };
@@ -714,7 +737,8 @@ mod tests {
         ]);
         let out =
             request(serde_json::from_value(json!({"messages":messages.clone()})).unwrap()).unwrap();
-        for (actual, expected) in out.messages.iter().zip(messages.as_array().unwrap()) {
+        let spec = out.spec.unwrap();
+        for (actual, expected) in spec.messages.iter().zip(messages.as_array().unwrap()) {
             assert_eq!(actual.role, expected["role"].as_str().unwrap());
             assert_eq!(actual.text, expected["text"].as_str().unwrap());
         }
@@ -744,13 +768,14 @@ mod tests {
         ]});
         let out = request(serde_json::from_value(json!({"messages":[message.clone()]})).unwrap())
             .unwrap();
-        assert_eq!(out.messages[0].parts.len(), 3);
+        let spec = out.spec.unwrap();
+        assert_eq!(spec.messages[0].parts.len(), 3);
         assert_eq!(
-            out.messages[0].parts[1].r#type,
+            spec.messages[0].parts[1].r#type,
             ChatContentPartType::ImageUrl as i32
         );
         assert_eq!(
-            out.messages[0].parts[2].r#type,
+            spec.messages[0].parts[2].r#type,
             ChatContentPartType::ArtifactRef as i32
         );
         for changes in [json!({"role":"assistant"}), json!({"text":"duplicate"})] {
@@ -763,6 +788,10 @@ mod tests {
                 request(serde_json::from_value(json!({"messages":[invalid]})).unwrap()).is_err()
             );
         }
+        assert!(
+            parse_input_part(json!({"type":"image-url", "url":"http://example.com/diagram.png"}))
+                .is_err()
+        );
         assert!(
             parse_input_part(json!({"type":"image-url", "url":"data:image/png;base64,AAAA"}))
                 .is_err()
@@ -864,10 +893,60 @@ mod tests {
             "responseFormat": {"type": "json-schema", "schema": {"type": "object"}, "strict": true}
         })).unwrap();
         let out = request(input).unwrap();
-        assert_eq!(out.messages[1].turn_items.len(), 2);
-        assert_eq!(out.tools[0].kind, ToolSpecKind::Function as i32);
-        assert_eq!(out.tool_choice, ToolChoiceMode::None as i32);
-        assert!(out.response_format.unwrap().strict);
+        let spec = out.spec.unwrap();
+        assert_eq!(spec.messages[1].turn_items.len(), 2);
+        assert_eq!(spec.tools[0].kind, ToolSpecKind::Function as i32);
+        assert_eq!(spec.tool_choice, ToolChoiceMode::None as i32);
+        assert!(spec.response_format.unwrap().strict);
+    }
+
+    #[test]
+    fn selection_and_route_policy_live_only_on_outer_stream_request() {
+        let input: LocalAppTextTurnRequest = serde_json::from_value(json!({
+            "selection": {
+                "slotId": "chat_fast",
+                "expectedRevision": "2",
+                "expectedLocalLoadoutRef": "loadout-1",
+                "expectedLocalLoadoutRevision": "rev-1",
+            },
+            "routePolicy": "local-only",
+            "messages": [{"role": "user", "text": "hi"}],
+        }))
+        .unwrap();
+        assert!(spec(input.clone()).is_err());
+        let stream = request(input).unwrap();
+        assert_eq!(
+            stream.route_policy,
+            crate::generated::RoutePolicyConstraint::LocalOnly as i32
+        );
+        let selection = stream.selection.unwrap();
+        assert_eq!(selection.slot_id, "chat_fast");
+        assert_eq!(selection.expected_revision, "2");
+        assert_eq!(selection.expected_local_loadout_ref, "loadout-1");
+        assert_eq!(selection.expected_local_loadout_revision, "rev-1");
+        assert!(stream.spec.is_some());
+
+        assert!(serde_json::from_value::<LocalAppTextTurnRequest>(json!({
+            "configuration": {"configRef": "main"},
+            "messages": [{"role": "user", "text": "hi"}],
+        }))
+        .is_err());
+        assert!(request(
+            serde_json::from_value(json!({
+                "selection": {"slotId": "INVALID"},
+                "messages": [{"role": "user", "text": "hi"}],
+            }))
+            .unwrap()
+        )
+        .is_err());
+        assert!(request(
+            serde_json::from_value(json!({
+                "routePolicy": "cloud",
+                "messages": [{"role": "user", "text": "hi"}],
+            }))
+            .unwrap()
+        )
+        .is_err());
     }
 
     #[test]

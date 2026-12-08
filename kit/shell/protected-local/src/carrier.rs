@@ -10,7 +10,8 @@ use crate::{
     DesktopAccountSessionStatusRequest, DesktopFirstPartyProductError,
     DesktopFirstPartyProductStreamReceiver, DesktopFirstPartyProductUnaryResponse,
     DesktopMachineProductStreamRequest, DesktopMachineProductUnaryRequest, DeveloperModeStatus,
-    FixedRuntimeServiceControl, LocalDevelopmentEndRunRequest, LocalDevelopmentLaunchOutcome,
+    FixedRuntimeServiceControl, LocalAppTunnelOpenRequest, LocalAppTunnelOpenResult,
+    LocalDevelopmentEndRunRequest, LocalDevelopmentLaunchOutcome,
     LocalDevelopmentLaunchRequest, LocalDevelopmentRegistration,
     LocalDevelopmentRegistrationRequest, NimiHostError, ProtectedCarrierError,
     RuntimeServiceActionOutcome,
@@ -426,20 +427,6 @@ pub struct LocalAppSessionRebind {
     pub session: Box<dyn NimiLocalAppSession>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LocalAppTextCandidateMessage {
-    pub role: String,
-    pub text: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct LocalAppTextCandidateRequest {
-    pub messages: Vec<LocalAppTextCandidateMessage>,
-    pub temperature: Option<f32>,
-    pub top_p: Option<f32>,
-    pub max_tokens: Option<i32>,
-}
-
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LocalAppTextMessage {
@@ -455,7 +442,8 @@ pub struct LocalAppTextMessage {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LocalAppTextTurnRequest {
-    pub configuration: Option<JsonValue>,
+    pub selection: Option<JsonValue>,
+    pub route_policy: Option<String>,
     pub messages: Vec<LocalAppTextMessage>,
     pub temperature: Option<f32>,
     pub top_p: Option<f32>,
@@ -473,18 +461,13 @@ pub struct LocalAppTextTurnRequest {
     pub reasoning: Option<JsonValue>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LocalAppTextCandidateResult {
-    pub text: String,
-    pub finish_reason: String,
-    pub trace_id: String,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub struct LocalAppScenarioExecuteRequest {
     pub spec: JsonValue,
     /// Caller deadline for this call; absent keeps the carrier's bounded default.
     pub timeout: Option<std::time::Duration>,
+    pub selection: Option<JsonValue>,
+    pub route_policy: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -492,7 +475,8 @@ pub struct LocalAppScenarioSubmitRequest {
     pub spec: JsonValue,
     pub timeout_ms: i32,
     pub client_submission_id: String,
-    pub config_ref: String,
+    pub selection: Option<JsonValue>,
+    pub route_policy: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1089,7 +1073,7 @@ pub struct LocalAppSharedAgentAIConfigLocalOptionsRequest {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct LocalAppAIConfigOverwriteRequest {
-    pub record: Option<JsonValue>,
+    pub slot_id: Option<String>,
     pub expected_revision: String,
     pub capabilities: JsonValue,
 }
@@ -1101,6 +1085,18 @@ pub struct LocalAppAIConfigLocalOptionsRequest {
     pub connector_ref: String,
     pub executor_ref: String,
     pub search: String,
+    pub slot_id: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LocalAppAIConfigSeedRequest {
+    pub slots: JsonValue,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocalAppAIConfigDeleteSlotRequest {
+    pub slot_id: String,
+    pub expected_revision: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1299,6 +1295,8 @@ pub struct LocalAppAiRealtimeOpenRequest {
     pub audio_output_enabled: bool,
     pub turn_detection: String,
     pub initial_instruction: String,
+    pub selection: Option<JsonValue>,
+    pub route_policy: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1307,6 +1305,8 @@ pub struct LocalAppVideoSessionOpenRequest {
     pub width: u32,
     pub height: u32,
     pub pixel_format: String,
+    pub selection: Option<JsonValue>,
+    pub route_policy: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1863,17 +1863,6 @@ pub trait NimiLocalAppSession: Send + Sync {
         })
     }
 
-    fn generate_text_candidate(
-        &self,
-        request: LocalAppTextCandidateRequest,
-    ) -> Pin<
-        Box<
-            dyn Future<Output = Result<LocalAppTextCandidateResult, LocalAppOperationError>>
-                + Send
-                + '_,
-        >,
-    >;
-
     fn stream_text_turn(
         &self,
         request: LocalAppTextTurnRequest,
@@ -1948,6 +1937,16 @@ pub trait NimiLocalAppSession: Send + Sync {
     fn app_ai_config_local_options(
         &self,
         request: LocalAppAIConfigLocalOptionsRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
+
+    fn seed_ai_config_from_account_default(
+        &self,
+        request: LocalAppAIConfigSeedRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
+
+    fn delete_ai_config_slot(
+        &self,
+        request: LocalAppAIConfigDeleteSlotRequest,
     ) -> Pin<Box<dyn Future<Output = Result<JsonValue, LocalAppOperationError>> + Send + '_>>;
 
     fn realm_world_core_list(
@@ -2722,6 +2721,32 @@ pub trait NimiLocalAppSession: Send + Sync {
                 + '_,
         >,
     >;
+
+    /// Opens the single active reverse bidi `ServeLocalAppTunnel` stream on this
+    /// session. Never holds `operation_gate` across the long-lived stream; any
+    /// previous active tunnel on this session is aborted on replacement open.
+    fn tunnel_open(
+        &self,
+        request: LocalAppTunnelOpenRequest,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<LocalAppTunnelOpenResult, LocalAppOperationError>>
+                + Send
+                + '_,
+        >,
+    >;
+
+    /// Sends one protobuf-encoded `RemoteTunnelFrame` on the session's active
+    /// `ServeLocalAppTunnel` stream without acquiring `operation_gate`.
+    fn tunnel_send(
+        &self,
+        frame_bytes: Vec<u8>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), LocalAppOperationError>> + Send + '_>>;
+
+    /// Synchronously aborts and closes the session's active tunnel, if any.
+    fn tunnel_close(
+        &self,
+    ) -> Pin<Box<dyn Future<Output = Result<bool, LocalAppOperationError>> + Send + '_>>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -15,6 +15,7 @@ use crate::generated::runtime_app_service_client::RuntimeAppServiceClient;
 use crate::generated::runtime_auth_service_client::RuntimeAuthServiceClient;
 use crate::generated::runtime_development_service_client::RuntimeDevelopmentServiceClient;
 use crate::generated::runtime_realm_realtime_service_client::RuntimeRealmRealtimeServiceClient;
+use crate::generated::runtime_remote_access_service_client::RuntimeRemoteAccessServiceClient;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use crate::generated::runtime_service_control_service_client::RuntimeServiceControlServiceClient;
 
@@ -65,6 +66,10 @@ limited_runtime_client!(runtime_development_client, RuntimeDevelopmentServiceCli
 limited_runtime_client!(
     runtime_realm_realtime_client,
     RuntimeRealmRealtimeServiceClient
+);
+limited_runtime_client!(
+    runtime_remote_access_client,
+    RuntimeRemoteAccessServiceClient
 );
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 limited_runtime_client!(

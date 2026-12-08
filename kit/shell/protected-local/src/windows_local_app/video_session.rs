@@ -5,7 +5,7 @@ use crate::generated::{AiVideoPixelFormat, AiVideoSessionFormat, AiVideoFrameDis
 use crate::generated::ai_video_session_result::Result as VideoResult;
 use crate::{LocalAppVideoSessionOpenRequest, LocalAppVideoSessionFrameRequest, LocalAppVideoSessionScopeRequest, LocalAppOperationError};
 use crate::grpc_status::local_app_error_from_status;
-use super::{invalid_payload, untrusted};
+use super::{app_ai_config, invalid_payload, untrusted};
 
 const FRAME_BYTES: usize = 1280 * 720 * 3;
 
@@ -15,9 +15,13 @@ fn scope(id: &str, generation: u64) -> Result<(), LocalAppOperationError> { if !
 // @nimi-authority: rule.nimi.sdks.feature-clients.face-swap-video-session
 pub(super) async fn open(channel: Channel, input: LocalAppVideoSessionOpenRequest) -> Result<Value, LocalAppOperationError> {
     if !identifier(&input.reference_image_artifact_id) || input.width != 1280 || input.height != 720 || input.pixel_format != "rgb8" { return Err(invalid_payload()); }
+    let selection = app_ai_config::parse_ai_config_selection(input.selection)?;
+    let route_policy = app_ai_config::parse_route_policy(input.route_policy.as_deref())?;
     let response = crate::grpc_limits::runtime_ai_video_session_client(channel).open_video_session(OpenVideoSessionRequest {
         reference_image_artifact_id: input.reference_image_artifact_id,
         format: Some(AiVideoSessionFormat { width: input.width, height: input.height, pixel_format: AiVideoPixelFormat::Rgb8 as i32 }),
+        selection,
+        route_policy,
     }).await.map_err(local_app_error_from_status)?.into_inner();
     let format = response.format.ok_or_else(untrusted)?;
     if !identifier(&response.video_session_id) || response.generation == 0 || format.width != 1280 || format.height != 720 || format.pixel_format != AiVideoPixelFormat::Rgb8 as i32 || response.maximum_in_flight_submissions != 2 { return Err(untrusted()); }

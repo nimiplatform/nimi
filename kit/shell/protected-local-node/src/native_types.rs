@@ -209,7 +209,7 @@ pub struct NativeLocalDevelopmentWebPeersDisconnectInput {
 
 #[napi(object)]
 pub struct NativeAppAIConfigOverwriteInput {
-    pub record: Option<JsonValue>,
+    pub slot_id: Option<String>,
     pub expected_revision: String,
     pub capabilities: JsonValue,
 }
@@ -221,20 +221,18 @@ pub struct NativeAIConfigLocalOptionsInput {
     pub connector_ref: Option<String>,
     pub executor_ref: Option<String>,
     pub search: Option<String>,
+    pub slot_id: Option<String>,
 }
 
 #[napi(object)]
-pub struct NativeTextCandidateMessage {
-    pub role: String,
-    pub text: String,
+pub struct NativeAppAIConfigSeedInput {
+    pub slots: JsonValue,
 }
 
 #[napi(object)]
-pub struct NativeTextCandidateInput {
-    pub messages: Vec<NativeTextCandidateMessage>,
-    pub temperature: Option<f64>,
-    pub top_p: Option<f64>,
-    pub max_tokens: Option<f64>,
+pub struct NativeAppAIConfigDeleteSlotInput {
+    pub slot_id: String,
+    pub expected_revision: String,
 }
 
 #[napi(object)]
@@ -247,7 +245,8 @@ pub struct NativeTextTurnMessage {
 
 #[napi(object)]
 pub struct NativeTextTurnInput {
-    pub configuration: Option<JsonValue>,
+    pub selection: Option<JsonValue>,
+    pub route_policy: Option<String>,
     pub reasoning: Option<JsonValue>,
     pub messages: Vec<NativeTextTurnMessage>,
     pub temperature: Option<f64>,
@@ -270,6 +269,8 @@ pub struct NativeScenarioExecuteInput {
     pub request_id: String,
     /// Caller deadline in milliseconds, an integer from 1 to 120000.
     pub timeout_ms: Option<f64>,
+    pub selection: Option<JsonValue>,
+    pub route_policy: Option<String>,
 }
 
 #[napi(object)]
@@ -282,7 +283,8 @@ pub struct NativeScenarioJobSubmitInput {
     pub spec: JsonValue,
     pub timeout_ms: Option<f64>,
     pub client_submission_id: Option<String>,
-    pub config_ref: Option<String>,
+    pub selection: Option<JsonValue>,
+    pub route_policy: Option<String>,
 }
 
 #[napi(object)]
@@ -576,6 +578,8 @@ pub struct NativeAiRealtimeOpenInput {
     pub audio_output_enabled: bool,
     pub turn_detection: Option<String>,
     pub initial_instruction: String,
+    pub selection: Option<JsonValue>,
+    pub route_policy: Option<String>,
 }
 
 #[napi(object)]
@@ -584,6 +588,8 @@ pub struct NativeVideoSessionOpenInput {
     pub width: u32,
     pub height: u32,
     pub pixel_format: String,
+    pub selection: Option<JsonValue>,
+    pub route_policy: Option<String>,
 }
 #[napi(object)]
 pub struct NativeVideoSessionScopeInput {
@@ -872,6 +878,40 @@ pub struct NativeLocalAppAgentSessionInput {
 #[napi(object)]
 pub struct NativeLocalAppAgentSessionStreamInput {
     pub stream_id: String,
+}
+
+#[napi(object)]
+pub struct NativeLocalAppTunnelRouteRule {
+    pub path: String,
+    pub methods: Option<Vec<String>>,
+    pub websocket: Option<bool>,
+}
+
+#[napi(object)]
+pub struct NativeLocalAppTunnelOpenInput {
+    pub routes: Vec<NativeLocalAppTunnelRouteRule>,
+}
+
+#[napi(object)]
+pub struct NativeLocalAppTunnelSendInput {
+    pub tunnel_id: String,
+    pub frame_bytes: Buffer,
+}
+
+#[napi(object)]
+pub struct NativeLocalAppTunnelStreamInput {
+    pub tunnel_id: String,
+}
+
+#[napi(object)]
+pub struct NativeLocalAppTunnelNextOutcome {
+    pub status: String,
+    pub value: Option<Buffer>,
+    pub completed: Option<bool>,
+    pub reason_code: Option<String>,
+    pub retryable: Option<bool>,
+    pub reason_metadata: Option<JsonValue>,
+    pub diagnostic: Option<JsonValue>,
 }
 
 #[napi(object)]

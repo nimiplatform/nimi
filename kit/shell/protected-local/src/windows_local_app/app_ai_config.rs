@@ -15,55 +15,137 @@ use crate::generated::{
     AiConfigExternalExecutorOptionsQuery, AiConfigExternalExecutorProjection,
     AiConfigExternalIntent, AiConfigExternalTargetOptionsQuery, AiConfigExternalTargetProjection,
     AiConfigLocalIntent, AiConfigLocalLoadoutOptionsQuery, AiConfigLocalResourceProjection,
-    AppAiConfigPresetVoiceOption, AppAiConfigPresetVoiceOptionsQuery, CapabilityFieldMode,
-    CapabilityImplementationIdentity, CapabilityProfile, CloudModelTarget, CloudModelTargetSource,
+    AppAiConfigPresetVoiceOption, AppAiConfigPresetVoiceOptionsQuery, AppAiConfigSelection,
+    CapabilityFieldMode, CapabilityImplementationIdentity, CapabilityProfile, CloudModelTarget,
+    CloudModelTargetSource, DeleteAppAiConfigSlotRequest, DeleteAppAiConfigSlotResponse,
     EmbedCapabilityProfile, ExternalExecutorAdapterKind, ExternalExecutorLocality,
     GetAppAiConfigRequest, ImageCapabilityProfile, ImageControlType,
     ListAppAiConfigOptionsRequest, MediaCarrierMode, MediaInputRole, MediaKind,
     MediaRoleCapability, MusicCapabilityProfile, MusicScoreConditioning, MusicScoreFormat,
     MusicTranscriptionFormat, MusicTranscriptionPart, OverwriteAppAiConfigRequest,
     OverwriteAppAiConfigResponse, RealtimeCapabilityProfile, ReasonCode,
-    ReasoningInputCapabilities, SpeechCapabilityProfile, StructuredOutputCapabilityProjection,
-    TextCapabilityProfile, TextReplayCompatibility, ToolChoiceMode, ToolSpecKind,
-    ToolUseCapabilityProjection, VerificationState, VideoCapabilityProfile, VoiceReferenceKind,
+    ReasoningInputCapabilities, RoutePolicyConstraint, SeedAppAiConfigFromAccountDefaultRequest,
+    SeedAppAiConfigFromAccountDefaultResponse, SeedSlotSpec, SpeechCapabilityProfile,
+    StructuredOutputCapabilityProjection, TextCapabilityProfile, TextReplayCompatibility,
+    ToolChoiceMode, ToolSpecKind, ToolUseCapabilityProjection, VerificationState,
+    VideoCapabilityProfile, VoiceReferenceKind,
 };
 use crate::grpc_status::local_app_error_from_status;
 use crate::{
-    LocalAppAIConfigLocalOptionsRequest, LocalAppAIConfigOverwriteRequest, LocalAppOperationError,
+    LocalAppAIConfigDeleteSlotRequest, LocalAppAIConfigLocalOptionsRequest,
+    LocalAppAIConfigOverwriteRequest, LocalAppAIConfigSeedRequest, LocalAppOperationError,
     LocalAppReasonCode,
 };
 
 const MAX_JSON_DEPTH: usize = 32;
 const MAX_JSON_NODES: usize = 100_000;
 
-#[derive(serde::Deserialize,Default)]
-#[serde(rename_all="camelCase",deny_unknown_fields)]
-struct ConfigQuery { config_ref:Option<String>,include_records:Option<bool> }
+pub(super) fn is_valid_slot_id(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.is_empty() || bytes.len() > 32 {
+        return false;
+    }
+    bytes[0].is_ascii_lowercase()
+        && bytes[1..]
+            .iter()
+            .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'))
+}
+
+pub(super) fn parse_route_policy(value: Option<&str>) -> Result<i32, LocalAppOperationError> {
+    match value {
+        None | Some("unspecified") => Ok(RoutePolicyConstraint::Unspecified as i32),
+        Some("local-only") => Ok(RoutePolicyConstraint::LocalOnly as i32),
+        Some(_) => Err(invalid_payload()),
+    }
+}
 
 #[derive(serde::Deserialize)]
-#[serde(tag="action",rename_all="kebab-case",rename_all_fields="camelCase",deny_unknown_fields)]
-enum RecordEdit {
-    Save{config_ref:String}, Create{name:String}, Rename{config_ref:String,name:String},
-    MakeDefault{config_ref:String}, Delete{config_ref:String},
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AppAiConfigSelectionInput {
+    #[serde(default)]
+    slot_id: String,
+    #[serde(default)]
+    expected_revision: String,
+    #[serde(default)]
+    expected_local_loadout_ref: String,
+    #[serde(default)]
+    expected_local_loadout_revision: String,
 }
-fn record_edit(value:JsonValue)->Result<crate::generated::AppAiConfigRecordEdit,LocalAppOperationError>{
-    use crate::generated::{AppAiConfigRecordEdit, app_ai_config_record_edit::Change};
-    let (config_ref,change)=match serde_json::from_value(value).map_err(|_|invalid_payload())? {
-        RecordEdit::Save{config_ref}=>(config_ref,None),
-        RecordEdit::Create{name}=>(String::new(),Some(Change::CreateName(name))),
-        RecordEdit::Rename{config_ref,name}=>(config_ref,Some(Change::RenameTo(name))),
-        RecordEdit::MakeDefault{config_ref}=>(config_ref,Some(Change::MakeDefault(true))),
-        RecordEdit::Delete{config_ref}=>(config_ref,Some(Change::DeleteRecord(true))),
-    };
-    Ok(AppAiConfigRecordEdit{config_ref,change})
+
+pub(super) fn parse_ai_config_selection(
+    value: Option<JsonValue>,
+) -> Result<Option<AppAiConfigSelection>, LocalAppOperationError> {
+    value
+        .map(|entry| {
+            let input: AppAiConfigSelectionInput =
+                serde_json::from_value(entry).map_err(|_| invalid_payload())?;
+            if !input.slot_id.is_empty() && !is_valid_slot_id(&input.slot_id) {
+                return Err(invalid_payload());
+            }
+            Ok(AppAiConfigSelection {
+                slot_id: input.slot_id,
+                expected_revision: input.expected_revision,
+                expected_local_loadout_ref: input.expected_local_loadout_ref,
+                expected_local_loadout_revision: input.expected_local_loadout_revision,
+            })
+        })
+        .transpose()
 }
-fn record_projection(record:crate::generated::AppAiConfigRecord)->JsonValue {
-    json!({"configRef":record.config_ref,"name":record.name,"revision":record.revision,"isDefault":record.is_default})
+
+fn validate_optional_slot_id(slot_id: Option<&str>) -> Result<(), LocalAppOperationError> {
+    if let Some(slot_id) = slot_id {
+        if !is_valid_slot_id(slot_id) {
+            return Err(invalid_payload());
+        }
+    }
+    Ok(())
 }
-pub async fn get(channel: Channel, query:Option<JsonValue>) -> Result<JsonValue, LocalAppOperationError> {
-    let query:ConfigQuery=query.map(serde_json::from_value).transpose().map_err(|_|invalid_payload())?.unwrap_or_default();
+
+fn is_valid_numeric_revision(value: &str) -> bool {
+    value == "0"
+        || (!value.is_empty()
+            && value.as_bytes()[0] != b'0'
+            && value.bytes().all(|byte| byte.is_ascii_digit())
+            && value.parse::<u64>().is_ok())
+}
+
+#[derive(serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ConfigQuery {
+    slot_id: Option<String>,
+    include_records: Option<bool>,
+}
+
+fn parse_config_query(query: Option<JsonValue>) -> Result<ConfigQuery, LocalAppOperationError> {
+    let query: ConfigQuery = query
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(|_| invalid_payload())?
+        .unwrap_or_default();
+    validate_optional_slot_id(query.slot_id.as_deref())?;
+    Ok(query)
+}
+
+fn record_projection(
+    record: crate::generated::AppAiConfigRecord,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if !is_valid_slot_id(&record.slot_id) || record.revision.trim().is_empty() {
+        return Err(untrusted());
+    }
+    Ok(json!({ "slotId": record.slot_id, "revision": record.revision }))
+}
+
+pub async fn get(
+    channel: Channel,
+    query: Option<JsonValue>,
+) -> Result<JsonValue, LocalAppOperationError> {
+    let query = parse_config_query(query)?;
     let response = crate::grpc_limits::runtime_ai_client(channel)
-        .get_app_ai_config(GetAppAiConfigRequest { owner: None, config_ref:query.config_ref,include_records:query.include_records })
+        .get_app_ai_config(GetAppAiConfigRequest {
+            owner: None,
+            slot_id: query.slot_id,
+            include_records: query.include_records,
+        })
         .await
         .map_err(local_app_error_from_status)?
         .into_inner();
@@ -76,9 +158,19 @@ pub async fn get(channel: Channel, query:Option<JsonValue>) -> Result<JsonValue,
         .into_iter()
         .map(project_effective_selection)
         .collect::<Result<Vec<_>, _>>()?;
-    let mut snapshot=json!({"config":config,"revision":response.revision,"effectiveSelections":effective});
-    if let Some(record)=response.record {snapshot["record"]=record_projection(record);}
-    if let Some(directory)=response.directory {snapshot["records"]=json!(directory.records.into_iter().map(record_projection).collect::<Vec<_>>());}
+    let mut snapshot =
+        json!({"config": config, "revision": response.revision, "effectiveSelections": effective});
+    if let Some(record) = response.record {
+        snapshot["record"] = record_projection(record)?;
+    }
+    if let Some(directory) = response.directory {
+        let records = directory
+            .records
+            .into_iter()
+            .map(record_projection)
+            .collect::<Result<Vec<_>, _>>()?;
+        snapshot["records"] = json!(records);
+    }
     Ok(snapshot)
 }
 
@@ -86,24 +178,151 @@ pub async fn overwrite(
     channel: Channel,
     request: LocalAppAIConfigOverwriteRequest,
 ) -> Result<JsonValue, LocalAppOperationError> {
+    validate_optional_slot_id(request.slot_id.as_deref())?;
     let expected_revision = required_text_value(&request.expected_revision)?;
     let capabilities = parse_capabilities(request.capabilities)?;
     let response = crate::grpc_limits::runtime_ai_client(channel)
         .overwrite_app_ai_config(OverwriteAppAiConfigRequest {
-            record:request.record.map(record_edit).transpose()?,
             config: Some(AiConfig {
                 owner: None,
                 capabilities,
             }),
             expected_revision,
+            slot_id: request.slot_id,
         })
         .await
         .map_err(local_app_error_from_status)?
         .into_inner();
-    let record=response.record.clone().map(record_projection);
-    let mut result=project_overwrite_response(response)?;
-    if let Some(record)=record{result["record"]=record;}
+    let record = response.record.clone().map(record_projection).transpose()?;
+    let mut result = project_overwrite_response(response)?;
+    if let Some(record) = record {
+        result["record"] = record;
+    }
     Ok(result)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SeedSlotInput {
+    slot_id: String,
+    capability_contracts: Vec<String>,
+    #[serde(default)]
+    route_policy: Option<String>,
+}
+
+fn parse_seed_slots(value: JsonValue) -> Result<Vec<SeedSlotSpec>, LocalAppOperationError> {
+    let entries: Vec<SeedSlotInput> =
+        serde_json::from_value(value).map_err(|_| invalid_payload())?;
+    if entries.is_empty() || entries.len() > 64 {
+        return Err(invalid_payload());
+    }
+    let mut slots = Vec::with_capacity(entries.len());
+    for entry in entries {
+        if !is_valid_slot_id(&entry.slot_id) || entry.capability_contracts.is_empty() {
+            return Err(invalid_payload());
+        }
+        let capability_contracts = entry
+            .capability_contracts
+            .iter()
+            .map(|contract| required_text_value(contract))
+            .collect::<Result<Vec<_>, _>>()?;
+        let route_policy = parse_route_policy(entry.route_policy.as_deref())?;
+        slots.push(SeedSlotSpec {
+            slot_id: entry.slot_id,
+            capability_contracts,
+            route_policy,
+        });
+    }
+    Ok(slots)
+}
+
+fn project_seed_response(
+    response: SeedAppAiConfigFromAccountDefaultResponse,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if response
+        .seeded_slots
+        .iter()
+        .any(|slot_id| !is_valid_slot_id(slot_id))
+        || response
+            .missing_slots
+            .iter()
+            .any(|slot_id| !is_valid_slot_id(slot_id))
+    {
+        return Err(untrusted());
+    }
+    Ok(json!({
+        "seededSlots": response.seeded_slots,
+        "missingSlots": response.missing_slots,
+    }))
+}
+
+pub async fn seed_from_account_default(
+    channel: Channel,
+    request: LocalAppAIConfigSeedRequest,
+) -> Result<JsonValue, LocalAppOperationError> {
+    let slots = parse_seed_slots(request.slots)?;
+    let response = crate::grpc_limits::runtime_ai_client(channel)
+        .seed_app_ai_config_from_account_default(SeedAppAiConfigFromAccountDefaultRequest {
+            slots,
+            owner: None,
+        })
+        .await
+        .map_err(local_app_error_from_status)?
+        .into_inner();
+    project_seed_response(response)
+}
+
+fn validate_delete_slot_request(
+    request: &LocalAppAIConfigDeleteSlotRequest,
+) -> Result<(), LocalAppOperationError> {
+    if !is_valid_slot_id(&request.slot_id) || !is_valid_numeric_revision(&request.expected_revision)
+    {
+        return Err(invalid_payload());
+    }
+    Ok(())
+}
+
+fn project_delete_slot_response(
+    response: DeleteAppAiConfigSlotResponse,
+) -> Result<JsonValue, LocalAppOperationError> {
+    if response.revision.trim().is_empty() {
+        return Err(untrusted());
+    }
+    let reason = ReasonCode::try_from(response.reason_code).map_err(|_| untrusted())?;
+    if response.deleted {
+        if reason != ReasonCode::Unspecified {
+            return Err(untrusted());
+        }
+        return Ok(json!({
+            "outcome": "deleted",
+            "revision": response.revision,
+        }));
+    }
+    if reason != ReasonCode::AiConfigRevisionConflict {
+        return Err(untrusted());
+    }
+    Ok(json!({
+        "outcome": "conflict",
+        "revision": response.revision,
+        "reasonCode": reason.as_str_name(),
+    }))
+}
+
+pub async fn delete_slot(
+    channel: Channel,
+    request: LocalAppAIConfigDeleteSlotRequest,
+) -> Result<JsonValue, LocalAppOperationError> {
+    validate_delete_slot_request(&request)?;
+    let response = crate::grpc_limits::runtime_ai_client(channel)
+        .delete_app_ai_config_slot(DeleteAppAiConfigSlotRequest {
+            owner: None,
+            slot_id: request.slot_id,
+            expected_revision: request.expected_revision,
+        })
+        .await
+        .map_err(local_app_error_from_status)?
+        .into_inner();
+    project_delete_slot_response(response)
 }
 
 // @nimi-authority: rule.nimi.sdks.feature-clients.r014
@@ -136,48 +355,50 @@ fn project_overwrite_response(
     }))
 }
 
-pub async fn list_local_options(
-    channel: Channel,
-    request: LocalAppAIConfigLocalOptionsRequest,
-) -> Result<JsonValue, LocalAppOperationError> {
-    let query = match request.kind.as_str() {
-        "local-loadouts" => list_app_ai_config_options_request::Query::LocalLoadouts(
+fn build_local_options_query(
+    request: &LocalAppAIConfigLocalOptionsRequest,
+) -> Result<list_app_ai_config_options_request::Query, LocalAppOperationError> {
+    if request.kind != "preset-voices" && request.slot_id.is_some() {
+        return Err(invalid_payload());
+    }
+    match request.kind.as_str() {
+        "local-loadouts" => Ok(list_app_ai_config_options_request::Query::LocalLoadouts(
             AiConfigLocalLoadoutOptionsQuery {
                 capability_contract: required_text_value(&request.capability_contract)?,
-                search: request.search,
+                search: request.search.clone(),
             },
-        ),
-        "cloud-connectors" => list_app_ai_config_options_request::Query::CloudConnectors(
+        )),
+        "cloud-connectors" => Ok(list_app_ai_config_options_request::Query::CloudConnectors(
             AiConfigCloudConnectorOptionsQuery {
                 capability_contract: required_text_value(&request.capability_contract)?,
-                search: request.search,
+                search: request.search.clone(),
             },
-        ),
-        "cloud-targets" => list_app_ai_config_options_request::Query::CloudTargets(
+        )),
+        "cloud-targets" => Ok(list_app_ai_config_options_request::Query::CloudTargets(
             AiConfigCloudTargetOptionsQuery {
                 capability_contract: required_text_value(&request.capability_contract)?,
                 connector_ref: required_text_value(&request.connector_ref)?,
-                search: request.search,
+                search: request.search.clone(),
             },
-        ),
+        )),
         "external-executors"
             if request.connector_ref.is_empty() && request.executor_ref.is_empty() =>
         {
-            list_app_ai_config_options_request::Query::ExternalExecutors(
+            Ok(list_app_ai_config_options_request::Query::ExternalExecutors(
                 AiConfigExternalExecutorOptionsQuery {
                     capability_contract: required_text_value(&request.capability_contract)?,
-                    search: request.search,
+                    search: request.search.clone(),
                 },
-            )
+            ))
         }
         "external-targets" if request.connector_ref.is_empty() => {
-            list_app_ai_config_options_request::Query::ExternalTargets(
+            Ok(list_app_ai_config_options_request::Query::ExternalTargets(
                 AiConfigExternalTargetOptionsQuery {
                     capability_contract: required_text_value(&request.capability_contract)?,
                     executor_ref: required_text_value(&request.executor_ref)?,
-                    search: request.search,
+                    search: request.search.clone(),
                 },
-            )
+            ))
         }
         "preset-voices"
             if request.capability_contract.is_empty()
@@ -185,12 +406,22 @@ pub async fn list_local_options(
                 && request.executor_ref.is_empty()
                 && request.search.is_empty() =>
         {
-            list_app_ai_config_options_request::Query::PresetVoices(
-                AppAiConfigPresetVoiceOptionsQuery {},
-            )
+            validate_optional_slot_id(request.slot_id.as_deref())?;
+            Ok(list_app_ai_config_options_request::Query::PresetVoices(
+                AppAiConfigPresetVoiceOptionsQuery {
+                    slot_id: request.slot_id.clone(),
+                },
+            ))
         }
-        _ => return Err(invalid_payload()),
-    };
+        _ => Err(invalid_payload()),
+    }
+}
+
+pub async fn list_local_options(
+    channel: Channel,
+    request: LocalAppAIConfigLocalOptionsRequest,
+) -> Result<JsonValue, LocalAppOperationError> {
+    let query = build_local_options_query(&request)?;
     let response = crate::grpc_limits::runtime_ai_client(channel)
         .list_app_ai_config_options(ListAppAiConfigOptionsRequest {
             query: Some(query),
@@ -1008,7 +1239,6 @@ fn project_speech_capability_profile(
         "supportsTimestamps": value.supports_timestamps,
         "supportsDiarization": value.supports_diarization,
         "supportsVoiceCloning": value.supports_voice_cloning,
-        "supportsLocalOnly": value.supports_local_only,
         "supportedVoiceRefKinds": supported_voice_ref_kinds,
         "supportsSemitoneShift": value.supports_semitone_shift,
         "supportsRange": value.supports_range,
@@ -2041,6 +2271,255 @@ mod tests {
     }
 
     #[test]
+    fn slot_id_route_policy_and_selection_enforce_wave_d1_contracts() {
+        for valid in ["a", "main", "chat_1-fast", &"a".repeat(32)] {
+            assert!(is_valid_slot_id(valid), "expected valid slot_id: {valid}");
+        }
+        for invalid in [
+            "",
+            "Main",
+            "1slot",
+            "_slot",
+            "-slot",
+            "has space",
+            "slot.dot",
+            &"a".repeat(33),
+            "0_invalid_slot_id_starts_numeric",
+        ] {
+            assert!(!is_valid_slot_id(invalid), "expected invalid slot_id: {invalid}");
+        }
+
+        assert_eq!(
+            parse_route_policy(None).unwrap(),
+            RoutePolicyConstraint::Unspecified as i32
+        );
+        assert_eq!(
+            parse_route_policy(Some("unspecified")).unwrap(),
+            RoutePolicyConstraint::Unspecified as i32
+        );
+        assert_eq!(
+            parse_route_policy(Some("local-only")).unwrap(),
+            RoutePolicyConstraint::LocalOnly as i32
+        );
+        for invalid in ["", "cloud", "LOCAL_ONLY", "local_only"] {
+            assert!(parse_route_policy(Some(invalid)).is_err(), "{invalid}");
+        }
+
+        assert!(parse_ai_config_selection(None).unwrap().is_none());
+        let empty = parse_ai_config_selection(Some(json!({}))).unwrap().unwrap();
+        assert_eq!(empty.slot_id, "");
+        assert_eq!(empty.expected_revision, "");
+        let full = parse_ai_config_selection(Some(json!({
+            "slotId": "chat_1",
+            "expectedRevision": "3",
+            "expectedLocalLoadoutRef": "loadout-1",
+            "expectedLocalLoadoutRevision": "rev-9",
+        })))
+        .unwrap()
+        .unwrap();
+        assert_eq!(full.slot_id, "chat_1");
+        assert_eq!(full.expected_revision, "3");
+        assert_eq!(full.expected_local_loadout_ref, "loadout-1");
+        assert_eq!(full.expected_local_loadout_revision, "rev-9");
+        for invalid in [
+            json!({"slotId": "INVALID"}),
+            json!({"configRef": "main"}),
+            json!(null),
+        ] {
+            assert!(parse_ai_config_selection(Some(invalid)).is_err());
+        }
+
+        assert_eq!(parse_config_query(None).unwrap().slot_id, None);
+        assert_eq!(
+            parse_config_query(Some(json!({"slotId": "voice_slot", "includeRecords": true})))
+                .unwrap()
+                .slot_id
+                .as_deref(),
+            Some("voice_slot")
+        );
+        for invalid in [
+            json!({"slotId": ""}),
+            json!({"slotId": "BadSlot"}),
+            json!({"configRef": "main"}),
+        ] {
+            assert!(parse_config_query(Some(invalid)).is_err());
+        }
+
+        assert_eq!(
+            record_projection(crate::generated::AppAiConfigRecord {
+                slot_id: "main".into(),
+                revision: "4".into(),
+            })
+            .unwrap(),
+            json!({"slotId": "main", "revision": "4"})
+        );
+        assert!(record_projection(crate::generated::AppAiConfigRecord {
+            slot_id: "BAD".into(),
+            revision: "4".into(),
+        })
+        .is_err());
+        assert!(record_projection(crate::generated::AppAiConfigRecord {
+            slot_id: "main".into(),
+            revision: " ".into(),
+        })
+        .is_err());
+
+        let preset_query = build_local_options_query(&LocalAppAIConfigLocalOptionsRequest {
+            kind: "preset-voices".into(),
+            capability_contract: String::new(),
+            connector_ref: String::new(),
+            executor_ref: String::new(),
+            search: String::new(),
+            slot_id: Some("narrator".into()),
+        })
+        .unwrap();
+        let list_app_ai_config_options_request::Query::PresetVoices(preset) = preset_query else {
+            panic!("expected preset voices query");
+        };
+        assert_eq!(preset.slot_id.as_deref(), Some("narrator"));
+        assert!(build_local_options_query(&LocalAppAIConfigLocalOptionsRequest {
+            kind: "preset-voices".into(),
+            capability_contract: String::new(),
+            connector_ref: String::new(),
+            executor_ref: String::new(),
+            search: String::new(),
+            slot_id: Some("INVALID".into()),
+        })
+        .is_err());
+        assert!(build_local_options_query(&LocalAppAIConfigLocalOptionsRequest {
+            kind: "local-loadouts".into(),
+            capability_contract: "text.generate".into(),
+            connector_ref: String::new(),
+            executor_ref: String::new(),
+            search: String::new(),
+            slot_id: Some("main".into()),
+        })
+        .is_err());
+    }
+
+    #[test]
+    fn seed_and_delete_slot_contracts_validate_inputs_and_project_results() {
+        let slots = parse_seed_slots(json!([
+            {
+                "slotId": "main",
+                "capabilityContracts": ["text.generate", "audio.synthesize"],
+                "routePolicy": "local-only",
+            },
+            {
+                "slotId": "draft_slot",
+                "capabilityContracts": ["text.generate"],
+            },
+        ]))
+        .unwrap();
+        assert_eq!(slots.len(), 2);
+        assert_eq!(slots[0].slot_id, "main");
+        assert_eq!(slots[0].route_policy, RoutePolicyConstraint::LocalOnly as i32);
+        assert_eq!(slots[1].route_policy, RoutePolicyConstraint::Unspecified as i32);
+
+        for invalid in [
+            json!({}),
+            json!([]),
+            json!([{"slotId": "", "capabilityContracts": ["text.generate"]}]),
+            json!([{"slotId": "Bad", "capabilityContracts": ["text.generate"]}]),
+            json!([{"slotId": "main", "capabilityContracts": []}]),
+            json!([{"slotId": "main", "capabilityContracts": [""]}]),
+            json!([{"slotId": "main", "capabilityContracts": ["text.generate"], "routePolicy": "cloud"}]),
+            json!([{"slotId": "main", "capabilityContracts": ["text.generate"], "extra": true}]),
+        ] {
+            assert!(parse_seed_slots(invalid).is_err());
+        }
+
+        assert_eq!(
+            project_seed_response(SeedAppAiConfigFromAccountDefaultResponse {
+                seeded_slots: vec!["main".into()],
+                missing_slots: vec!["draft_slot".into()],
+            })
+            .unwrap(),
+            json!({"seededSlots": ["main"], "missingSlots": ["draft_slot"]})
+        );
+        assert!(project_seed_response(SeedAppAiConfigFromAccountDefaultResponse {
+            seeded_slots: vec!["INVALID".into()],
+            missing_slots: vec![],
+        })
+        .is_err());
+        assert!(project_seed_response(SeedAppAiConfigFromAccountDefaultResponse {
+            seeded_slots: vec![],
+            missing_slots: vec!["".into()],
+        })
+        .is_err());
+
+        assert!(validate_delete_slot_request(&LocalAppAIConfigDeleteSlotRequest {
+            slot_id: "draft_slot".into(),
+            expected_revision: "12".into(),
+        })
+        .is_ok());
+        assert!(validate_delete_slot_request(&LocalAppAIConfigDeleteSlotRequest {
+            slot_id: "draft_slot".into(),
+            expected_revision: "0".into(),
+        })
+        .is_ok());
+        for (slot_id, expected_revision) in [
+            ("", "1"),
+            ("INVALID", "1"),
+            ("draft_slot", ""),
+            ("draft_slot", "01"),
+            ("draft_slot", "-1"),
+            ("draft_slot", "r2"),
+        ] {
+            assert!(
+                validate_delete_slot_request(&LocalAppAIConfigDeleteSlotRequest {
+                    slot_id: slot_id.into(),
+                    expected_revision: expected_revision.into(),
+                })
+                .is_err(),
+                "{slot_id}:{expected_revision}"
+            );
+        }
+
+        assert_eq!(
+            project_delete_slot_response(DeleteAppAiConfigSlotResponse {
+                deleted: true,
+                revision: "5".into(),
+                reason_code: ReasonCode::Unspecified as i32,
+            })
+            .unwrap(),
+            json!({"outcome": "deleted", "revision": "5"})
+        );
+        assert_eq!(
+            project_delete_slot_response(DeleteAppAiConfigSlotResponse {
+                deleted: false,
+                revision: "6".into(),
+                reason_code: ReasonCode::AiConfigRevisionConflict as i32,
+            })
+            .unwrap(),
+            json!({
+                "outcome": "conflict",
+                "revision": "6",
+                "reasonCode": "AI_CONFIG_REVISION_CONFLICT",
+            })
+        );
+        for invalid in [
+            DeleteAppAiConfigSlotResponse {
+                deleted: true,
+                revision: "5".into(),
+                reason_code: ReasonCode::AiConfigRevisionConflict as i32,
+            },
+            DeleteAppAiConfigSlotResponse {
+                deleted: false,
+                revision: "5".into(),
+                reason_code: ReasonCode::Unspecified as i32,
+            },
+            DeleteAppAiConfigSlotResponse {
+                deleted: true,
+                revision: " ".into(),
+                reason_code: ReasonCode::Unspecified as i32,
+            },
+        ] {
+            assert!(project_delete_slot_response(invalid).is_err());
+        }
+    }
+
+    #[test]
     fn capability_round_trip_preserves_local_and_canonical_cloud_target_intent() {
         let source = json!([
             {
@@ -2436,7 +2915,6 @@ mod tests {
                 supports_timestamps: true,
                 supports_diarization: false,
                 supports_voice_cloning: true,
-                supports_local_only: true,
                 supported_voice_ref_kinds: vec![
                     VoiceReferenceKind::Preset as i32,
                     VoiceReferenceKind::VoiceAsset as i32,
@@ -2465,7 +2943,6 @@ mod tests {
                     "supportsTimestamps": true,
                     "supportsDiarization": false,
                     "supportsVoiceCloning": true,
-                    "supportsLocalOnly": true,
                     "supportedVoiceRefKinds": ["preset", "voice_asset", "provider_voice_ref"],
                     "maxReferenceBytes": 16 * 1024 * 1024,
                     "maxReferenceDurationSeconds": 30,

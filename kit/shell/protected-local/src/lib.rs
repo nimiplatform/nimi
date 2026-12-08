@@ -7,6 +7,14 @@ pub use agent_utopia_contract::{
     parse_agent_utopia_update_input, validate_agent_utopia_update_input,
     ParsedAgentUtopiaUpdateInput,
 };
+#[path = "windows_local_app/tunnel.rs"]
+mod local_app_tunnel;
+pub use local_app_tunnel::{
+    validate_local_app_tunnel_frame_bytes, validate_local_app_tunnel_routes,
+    LocalAppTunnelFrameReceiver, LocalAppTunnelOpenRequest, LocalAppTunnelOpenResult,
+    LocalAppTunnelRouteRule, LocalAppTunnelSender, MAX_LOCAL_APP_TUNNEL_FRAME_BYTES,
+    MAX_LOCAL_APP_TUNNEL_ROUTES,
+};
 mod asset_reveal;
 mod bundled_app_profiles_generated;
 mod bundled_avatar;
@@ -151,8 +159,9 @@ pub use bundled_avatar::{
     BundledAppRuntimeResponse, BundledAppRuntimeStreamReceiver,
 };
 pub use carrier::{
-    DesktopControlFuture, ExecutionDiagnostic, LocalAppAIConfigLocalOptionsRequest,
-    LocalAppAIConfigOverwriteRequest,
+    DesktopControlFuture, ExecutionDiagnostic, LocalAppAIConfigDeleteSlotRequest,
+    LocalAppAIConfigLocalOptionsRequest, LocalAppAIConfigOverwriteRequest,
+    LocalAppAIConfigSeedRequest,
     LocalAppActivityListRequest, LocalAppActivityMarkReadRequest, LocalAppActivityOpenRequest,
     LocalAppActivityOpenRequestCompleteRequest, LocalAppActivityPutRequest,
     LocalAppActivitySubscribeRequest, LocalAppActivityTimestamp,
@@ -205,8 +214,7 @@ pub use carrier::{
     LocalAppSessionState, LocalAppSessionStatus, LocalAppSharedAgentAIConfigLocalOptionsRequest,
     LocalAppSharedAgentAIConfigOverwriteRequest, LocalAppStorageDocument,
     LocalAppStorageReadRequest, LocalAppStorageRemoveRequest, LocalAppStorageRemoveResult,
-    LocalAppStorageWriteRequest, LocalAppTextCandidateMessage, LocalAppTextCandidateRequest,
-    LocalAppTextCandidateResult, LocalAppTextMessage, LocalAppTextTurnRequest,
+    LocalAppStorageWriteRequest, LocalAppTextMessage, LocalAppTextTurnRequest,
     LocalAppVideoSessionFrameRequest, LocalAppVideoSessionOpenRequest,
     LocalAppVideoSessionScopeRequest, LocalAppWorldCharacterCreateRequest,
     LocalAppWorldCharacterGetRequest, LocalAppWorldCharacterListRequest,
