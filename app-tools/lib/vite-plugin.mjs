@@ -19,6 +19,8 @@ import { readLocalWebDevelopment } from './web-server.mjs';
 const DEV_SHELL_PREFIX = '/__nimi/shell/dev/';
 const DEV_SHELL_JS_PATH = '/__nimi/shell/dev/shell.js';
 const DEV_SHELL_PRELOAD_PATH = '/__nimi/shell/dev/shell-preload.js';
+const STANDALONE_SHELL_JS_FILE = '__nimi/shell/standalone/shell.js';
+const STANDALONE_SHELL_PRELOAD_FILE = '__nimi/shell/standalone/shell-preload.js';
 const PRIVATE_WATCH_PATTERNS = Object.freeze([
   '**/.nimi/local',
   '**/.nimi/local/**',
@@ -56,6 +58,54 @@ export function buildDevInjectedHeadHtml(bootstrap, { includeShellModule = true 
     parts.push(`<script type="module" src="${DEV_SHELL_JS_PATH}"></script>`);
   }
   return parts.join('\n    ');
+}
+
+export function resolveStandaloneShellAssetUrl(base, assetFileName) {
+  const normalizedBase = typeof base === 'string' && base.length > 0 ? base : '/';
+  if (normalizedBase === './' || normalizedBase === '.') {
+    return `./${assetFileName}`;
+  }
+  const prefix = normalizedBase.endsWith('/') ? normalizedBase : `${normalizedBase}/`;
+  return `${prefix}${assetFileName}`;
+}
+
+export function buildStandaloneInjectedHeadHtml(bootstrap, base = './') {
+  const safeJson = serializeSafeJsonForScript(bootstrap);
+  const parts = [
+    `<script type="application/json" id="nimi-shell-bootstrap">${safeJson}</script>`,
+  ];
+  if (bootstrap?.remoteAccess?.mode === 'pc-app-tunnel') {
+    parts.push(`<script src="${resolveStandaloneShellAssetUrl(base, STANDALONE_SHELL_PRELOAD_FILE)}"></script>`);
+  }
+  parts.push(`<script type="module" src="${resolveStandaloneShellAssetUrl(base, STANDALONE_SHELL_JS_FILE)}"></script>`);
+  return parts.join('\n    ');
+}
+
+export function emitStandaloneShellAssets(pluginContext, { root, shellDistDir, includePreload = false }) {
+  const shellDir = resolveAppShellBrowserDir(root, shellDistDir);
+  if (!shellDir) {
+    throw new Error(
+      'Standalone Web build requires @nimiplatform/app-shell browser bundle (shell.js not found).',
+    );
+  }
+  pluginContext.emitFile({
+    type: 'asset',
+    fileName: STANDALONE_SHELL_JS_FILE,
+    source: readFileSync(path.join(shellDir, 'shell.js')),
+  });
+  if (includePreload) {
+    const preloadPath = path.join(shellDir, 'shell-preload.js');
+    if (!existsSync(preloadPath)) {
+      throw new Error(
+        'Standalone Web build with remote_access.mode=pc-app-tunnel requires @nimiplatform/app-shell shell-preload.js.',
+      );
+    }
+    pluginContext.emitFile({
+      type: 'asset',
+      fileName: STANDALONE_SHELL_PRELOAD_FILE,
+      source: readFileSync(preloadPath),
+    });
+  }
 }
 
 export function resolveAppShellBrowserDir(root, explicitDir) {
@@ -177,11 +227,13 @@ export function nimiAppVitePlugin(options = {}) {
   let resolvedRoot = options.root ? path.resolve(options.root) : process.cwd();
   let resolvedCommand = 'serve';
   let resolvedMode = 'development';
+  let resolvedBase = './';
   let parsedManifest = null;
   let activeEnv = {};
   let localWebState = null;
   let hostedReleaseConfig = null;
   let realmDevState = null;
+  let standaloneWebBuild = false;
   let blockAppShellRuntime = false;
 
   function loadContext(userConfig, envInfo) {
@@ -190,11 +242,13 @@ export function nimiAppVitePlugin(options = {}) {
       : (userConfig?.root ? path.resolve(userConfig.root) : process.cwd());
     resolvedCommand = envInfo.command;
     resolvedMode = envInfo.mode;
+    resolvedBase = typeof userConfig?.base === 'string' && userConfig.base.length > 0 ? userConfig.base : './';
     activeEnv = { ...process.env, ...(options.env || {}) };
     parsedManifest = readManifestForRoot(resolvedRoot);
     localWebState = null;
     hostedReleaseConfig = null;
     realmDevState = null;
+    standaloneWebBuild = false;
   }
 
   return {
@@ -204,9 +258,14 @@ export function nimiAppVitePlugin(options = {}) {
     async config(userConfig, envInfo) {
       loadContext(userConfig, envInfo);
       const isRelease = options.release === true || envInfo.mode === 'web-release';
-      blockAppShellRuntime = isRelease || !parsedManifest.hasNative;
+      const isWebCarrierTarget = activeEnv.NIMI_APP_CARRIER === 'web';
+      blockAppShellRuntime = isRelease || isWebCarrierTarget || !parsedManifest.hasNative;
       const defaultOutDir = parsedManifest.build?.output_dir ?? DEFAULT_BUILD_OUTPUT_DIR;
       const resolvedOutDir = userConfig?.build?.outDir ?? defaultOutDir;
+      standaloneWebBuild = envInfo.command === 'build'
+        && parsedManifest.hasWeb
+        && !parsedManifest.public_slug
+        && (isRelease || isWebCarrierTarget || !parsedManifest.hasDesktopCarrier);
 
       if (isRelease) {
         if (activeEnv.NIMI_WEB_LOCAL_DEV === '1') {
@@ -258,8 +317,11 @@ export function nimiAppVitePlugin(options = {}) {
         };
       }
 
-      if (envInfo.command === 'serve' && parsedManifest.hasWeb && !parsedManifest.hasDesktopCarrier
-        && activeEnv.NIMI_WEB_TLS_KEY && activeEnv.NIMI_WEB_TLS_CERT) {
+      if (envInfo.command === 'serve'
+        && parsedManifest.hasWeb
+        && (isWebCarrierTarget || !parsedManifest.hasDesktopCarrier)
+        && activeEnv.NIMI_WEB_TLS_KEY
+        && activeEnv.NIMI_WEB_TLS_CERT) {
         const { readWebDevelopment } = await import('./web-development.mjs');
         const { site, realm, config: source } = readWebDevelopment(parsedManifest, { env: activeEnv });
         const tlsFiles = [activeEnv.NIMI_WEB_TLS_KEY, activeEnv.NIMI_WEB_TLS_CERT].map((file) => path.resolve(resolvedRoot, file));
@@ -288,6 +350,12 @@ export function nimiAppVitePlugin(options = {}) {
           watch: { ignored: [...PRIVATE_WATCH_PATTERNS] },
         },
       };
+    },
+
+    configResolved(resolvedConfig) {
+      if (typeof resolvedConfig?.base === 'string' && resolvedConfig.base.length > 0) {
+        resolvedBase = resolvedConfig.base;
+      }
     },
 
     async configureServer(server) {
@@ -341,13 +409,32 @@ export function nimiAppVitePlugin(options = {}) {
     },
 
     transformIndexHtml(html) {
-      if (resolvedCommand !== 'serve' || options.injectShell === false) {
+      if (options.injectShell === false) {
         return html;
       }
       if (!parsedManifest) {
         parsedManifest = readManifestForRoot(resolvedRoot);
       }
-      const devCarrier = localWebState || realmDevState
+      if (resolvedCommand === 'build') {
+        if (!standaloneWebBuild) {
+          return html;
+        }
+        const bootstrap = projectShellBootstrapFromManifest(parsedManifest, {
+          ...(activeEnv.NIMI_WEB_CLIENT_ID ? { clientId: activeEnv.NIMI_WEB_CLIENT_ID } : {}),
+          ...(activeEnv.NIMI_WEB_OFFICIAL_WEB_URL ? { officialWebBaseUrl: activeEnv.NIMI_WEB_OFFICIAL_WEB_URL } : {}),
+          ...(activeEnv.NIMI_WEB_REALM_ENVIRONMENT_ID ? { realmEnvironmentId: activeEnv.NIMI_WEB_REALM_ENVIRONMENT_ID } : {}),
+          ...(activeEnv.NIMI_WEB_ORIGIN ? { realmBaseUrl: activeEnv.NIMI_WEB_ORIGIN } : {}),
+          ...(activeEnv.NIMI_WEB_REDIRECT_URI ? { redirectUri: activeEnv.NIMI_WEB_REDIRECT_URI } : {}),
+          ...(credentialMode ? { credentialMode } : {}),
+          carrier: 'hosted-web',
+        });
+        const headHtml = buildStandaloneInjectedHeadHtml(bootstrap, resolvedBase);
+        return injectHeadTagsIntoHtml(html, headHtml);
+      }
+      if (resolvedCommand !== 'serve') {
+        return html;
+      }
+      const devCarrier = activeEnv.NIMI_APP_CARRIER === 'web' || localWebState || realmDevState
         ? 'hosted-web'
         : parsedManifest.isManagedWebOnly
           ? 'managed-web'
@@ -404,6 +491,14 @@ export function nimiAppVitePlugin(options = {}) {
     generateBundle() {
       if (hostedReleaseConfig?.plugins?.[0]?.generateBundle) {
         hostedReleaseConfig.plugins[0].generateBundle.call(this);
+        return;
+      }
+      if (standaloneWebBuild && options.injectShell !== false) {
+        emitStandaloneShellAssets(this, {
+          root: resolvedRoot,
+          shellDistDir: options.shellDistDir,
+          includePreload: parsedManifest?.remote_access?.mode === 'pc-app-tunnel',
+        });
       }
     },
 
@@ -418,4 +513,10 @@ export function nimiAppVitePlugin(options = {}) {
   };
 }
 
-export { DEV_SHELL_PREFIX, DEV_SHELL_JS_PATH, DEV_SHELL_PRELOAD_PATH };
+export {
+  DEV_SHELL_PREFIX,
+  DEV_SHELL_JS_PATH,
+  DEV_SHELL_PRELOAD_PATH,
+  STANDALONE_SHELL_JS_FILE,
+  STANDALONE_SHELL_PRELOAD_FILE,
+};

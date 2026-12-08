@@ -612,11 +612,13 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
   const noticeToken = randomBytes(32).toString('base64url');
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const manifest = {
+    schema_version: 2,
     app_id: 'nimi.shijing',
     public_slug: 'shijing',
-    display_name: 'ShiJing',
+    carriers: ['web'],
+    locales: { en: { display_name: 'ShiJing', summary: 'ShiJing' } },
     app_access: ['runtime.consume'],
-    capability_contract_refs: ['text.generate'],
+    ai_slots: [{ slot_id: 'main', capability_contract: 'text.generate' }],
     local_development: { web: { command: 'pnpm run dev:web-renderer' } },
   };
   writeFileSync(path.join(root, 'nimi.app.yaml'), stringifyYaml(manifest));
@@ -968,6 +970,8 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
   assert.equal(ctxDto.appId, 'nimi.shijing');
   assert.equal(ctxDto.clientId, localWeb.config.clientId);
   assert.equal(ctxDto.realmEnvironmentId, 'local-dev');
+  assert.equal(Object.hasOwn(ctxDto, 'ownerApprovedBindingId'), true);
+  assert.equal(ctxDto.ownerApprovedBindingId, null);
   assert.deepEqual(ctxDto.stunUrls, []);
   assert.equal(ctxDto.primary.bindingId, 'local-dev');
   assert.equal(ctxDto.primary.presence, 'recently_online');
@@ -1057,6 +1061,8 @@ test('local Web dev Vite middleware handles PKCE confirm/cancel/prompt=none, coo
   });
   assert.equal(restored.status, 200);
   assert.equal(restored.json().contextId, ctxDto.contextId);
+  assert.equal(Object.hasOwn(restored.json(), 'ownerApprovedBindingId'), true);
+  assert.equal(restored.json().ownerApprovedBindingId, null);
   const discovered = await httpRequest({ port, path: contextPath, headers: { ...discoveryHeaders, Cookie: devCookie } });
   assert.equal(discovered.status, 200);
   assert.deepEqual(discovered.json(), restored.json());

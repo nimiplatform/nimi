@@ -1016,6 +1016,8 @@ test('normalizeReleaseShellBootstrap strictly validates aiSlots, remoteAccess ro
             { path: '/api/workspaces', methods: ['GET', 'POST'], kind: 'http' },
             { path: '/api/workspace/:slug/stream', methods: ['POST'], websocket: true },
             { path: '/api/agent/:id', kind: 'websocket' },
+            { path: '/api/previews/project..png', methods: ['GET'], kind: 'http' },
+            { path: '/report/v1..v2', methods: ['GET'], kind: 'http' },
           ],
         },
       },
@@ -1025,7 +1027,7 @@ test('normalizeReleaseShellBootstrap strictly validates aiSlots, remoteAccess ro
   const parsed = JSON.parse(validJson);
   assert.equal(parsed.accessMode, 'auth-required');
   assert.equal(parsed.aiSlots.length, 2);
-  assert.equal(parsed.remoteAccess.routes.length, 3);
+  assert.equal(parsed.remoteAccess.routes.length, 5);
 
   const withoutField = (field) => {
     const copy = { ...validBase };
@@ -1062,6 +1064,16 @@ test('normalizeReleaseShellBootstrap strictly validates aiSlots, remoteAccess ro
     [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/**', methods: ['GET'] }] } }, /routes\[0\]\.path/],
     [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/*', methods: ['GET'] }] } }, /routes\[0\]\.path/],
     [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/:/bad', methods: ['GET'] }] } }, /routes\[0\]\.path/],
+    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/../secret', methods: ['GET'] }] } }, /routes\[0\]\.path/],
+    [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/./secret', methods: ['GET'] }] } }, /routes\[0\]\.path/],
+    // Dead snake_case aliases are rejected (canonical camelCase single truth)
+    [{ ...withoutField('appId'), app_id: 'test.strict' }, /shell_bootstrap\.appId/],
+    [{ ...withoutField('clientId'), client_id: 'test.strict.web' }, /shell_bootstrap\.clientId/],
+    [{ ...withoutField('displayName'), display_name: 'Strict App' }, /shell_bootstrap\.displayName/],
+    [{ ...withoutField('accessMode'), access_mode: 'auth-required' }, /shell_bootstrap\.accessMode/],
+    [{ ...withoutField('surfaceTone'), surface_tone: 'auto' }, /shell_bootstrap\.surfaceTone/],
+    [{ ...withoutField('aiSlots'), ai_slots: [] }, /shell_bootstrap\.aiSlots/],
+    [{ ...withoutField('remoteAccess'), remote_access: { mode: 'direct' } }, /shell_bootstrap\.remoteAccess/],
     [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/__nimi/shell', methods: ['GET'] }] } }, /reserved platform prefix/],
     [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/runtime-access/token', methods: ['POST'] }] } }, /reserved platform prefix/],
     [{ ...validBase, remoteAccess: { mode: 'pc-app-tunnel', routes: [{ path: '/api/workspaces' }] } }, /non-empty methods/],
@@ -1085,4 +1097,130 @@ test('normalizeReleaseShellBootstrap strictly validates aiSlots, remoteAccess ro
       `Expected rejection for bundle ${JSON.stringify(missingBundle)}`,
     );
   }
+});
+
+test('headless HTML without <head> or <body> prepends shell bootstrap and shell-preload.js BEFORE the first app <script> in both HTMLRewriter and Node fallback', async (t) => {
+  const headlessHtml = '<script type="module" src="/_releases/1.0.0/assets/app.js"></script><div id="root"></div>';
+
+  // 1. Cloudflare Workers HTMLRewriter path (Miniflare)
+  const env = await setupMiniflareHostedWeb(t);
+  const v1 = await createShellBundleDir(env.root, '1.5.0');
+  await publishPlatformShell(v1.dir, '1.5.0', env.store);
+
+  await env.stageProduct('headless', '1.0.0', {
+    displayName: 'Headless App',
+    files: [
+      { name: 'index.html', bytes: headlessHtml },
+      { name: '_releases/1.0.0/assets/app.js', bytes: 'console.log("app");' },
+    ],
+    shellBootstrap: {
+      appId: 'test.headless',
+      slug: 'headless',
+      clientId: 'test.headless.web',
+      displayName: 'Headless App',
+      accessMode: 'auth-required',
+      surfaceTone: 'auto',
+      aiSlots: [],
+      remoteAccess: {
+        mode: 'pc-app-tunnel',
+        routes: [{ path: '/api/items', methods: ['GET'] }],
+      },
+    },
+  });
+  await env.commitAndReconcile('stage headless html app');
+  await env.publishSlug('headless');
+
+  const mfRes = await env.get('https://headless.nimi.xyz/');
+  assert.equal(mfRes.status, 200);
+  const mfHtml = await mfRes.text();
+  const mfBootstrapIdx = mfHtml.indexOf('<script type="application/json" id="nimi-shell-bootstrap">');
+  const mfPreloadIdx = mfHtml.indexOf('<script src="/__nimi/shell/1.5.0/shell-preload.js"></script>');
+  const mfShellIdx = mfHtml.indexOf('<script type="module" src="/__nimi/shell/1.5.0/shell.js"></script>');
+  const mfAppScriptIdx = mfHtml.indexOf('<script type="module" src="/_releases/1.0.0/assets/app.js"></script>');
+  assert.ok(mfBootstrapIdx !== -1 && mfPreloadIdx > mfBootstrapIdx && mfShellIdx > mfPreloadIdx, 'expected bootstrap -> preload -> shell order');
+  assert.ok(mfShellIdx < mfAppScriptIdx, `HTMLRewriter must inject shell tags BEFORE app script:\n${mfHtml}`);
+
+  // 2. Node fallback path (serveHostedWeb without globalThis.HTMLRewriter)
+  const mockEnv = {
+    NIMI_REALM_URL: 'https://realm.example',
+    DB: {
+      prepare(sql) {
+        return {
+          bind() {
+            return {
+              async first() {
+                if (sql.includes('FROM platform_shell_state')) {
+                  return {
+                    active_version: '1.5.0',
+                    active_shell_digest: v1.shellDigest,
+                    active_preload_digest: v1.preloadDigest,
+                    canary_version: null,
+                    canary_shell_digest: null,
+                    canary_preload_digest: null,
+                    canary_slugs_json: '[]',
+                  };
+                }
+                if (sql.includes('FROM releases')) {
+                  return {
+                    digest: 'a'.repeat(64),
+                    routing_mode: 'spa',
+                    shell_bootstrap_json: JSON.stringify({
+                      appId: 'test.headless',
+                      slug: 'headless',
+                      displayName: 'Headless App',
+                      clientId: 'test.headless.web',
+                      sourceRevision: 1,
+                      officialWebBaseUrl: 'https://nimi.ai',
+                      realmEnvironmentId: 'production',
+                      accessMode: 'auth-required',
+                      surfaceTone: 'auto',
+                      aiSlots: [],
+                      remoteAccess: {
+                        mode: 'pc-app-tunnel',
+                        routes: [{ path: '/api/items', methods: ['GET'] }],
+                      },
+                    }),
+                  };
+                }
+                return {
+                  slug: 'headless',
+                  app_id: 'test.headless',
+                  client_id: 'test.headless.web',
+                  source_revision: 1,
+                  active_version: '1.0.0',
+                  ready: 1,
+                  visible: 1,
+                  blocked: 0,
+                  source_active: 1,
+                };
+              },
+            };
+          },
+        };
+      },
+    },
+    ASSETS_BUCKET: {
+      async get() {
+        return {
+          httpEtag: '"obj-etag"',
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode(headlessHtml));
+              controller.close();
+            },
+          }),
+        };
+      },
+      async head() {
+        return { httpEtag: '"obj-etag"' };
+      },
+    },
+  };
+  const nodeRes = await serveHostedWeb(new Request('https://headless.nimi.xyz/'), mockEnv, { waitUntil() {} });
+  assert.equal(nodeRes.status, 200);
+  const nodeHtml = await nodeRes.text();
+  const nodePreloadIdx = nodeHtml.indexOf('<script src="/__nimi/shell/1.5.0/shell-preload.js"></script>');
+  const nodeShellIdx = nodeHtml.indexOf('<script type="module" src="/__nimi/shell/1.5.0/shell.js"></script>');
+  const nodeAppIdx = nodeHtml.indexOf('<script type="module" src="/_releases/1.0.0/assets/app.js"></script>');
+  assert.ok(nodePreloadIdx !== -1 && nodeShellIdx > nodePreloadIdx && nodeShellIdx < nodeAppIdx, `Node fallback must prepend shell tags before app script:\n${nodeHtml}`);
 });

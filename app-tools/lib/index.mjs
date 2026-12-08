@@ -273,7 +273,7 @@ export async function runAppDevelopment(cwd, options = {}) {
     throw new Error('--port applies only to local WebRTC Web development (without --realm).');
   }
   const selectedRealm = resolveDevelopmentRealm(options.realm);
-  const environment = { ...process.env, ...developmentRealmEnvironment(selectedRealm) };
+  const environment = { ...process.env, ...developmentRealmEnvironment(selectedRealm), NIMI_APP_CARRIER: 'web' };
   delete environment.NIMI_WEB_LOCAL_DEV;
   delete environment.NIMI_WEB_LOCAL_DEV_PORT;
   delete environment.NIMI_WEB_LOCAL_DEV_RUN_ID;

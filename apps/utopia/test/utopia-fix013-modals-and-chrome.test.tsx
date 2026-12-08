@@ -506,6 +506,12 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
     origClearInterval(id);
   }) as typeof window.clearInterval;
 
+  let currentAiConfig: Record<string, unknown> = {
+    revision: '0',
+    config: null,
+    effectiveSelections: [],
+  };
+
   Object.defineProperty(globalThis, '__NIMI_ELECTRON_TEST__', {
     configurable: true,
     value: {
@@ -514,11 +520,7 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
           return snapshot;
         }
         if (command === 'nimi.shell.localApp.aiConfigGet') {
-          return {
-            revision: 'rev-ai-0',
-            config: null,
-            effectiveSelections: [],
-          };
+          return currentAiConfig;
         }
         if (command === 'nimi.shell.localApp.aiConfigLocalOptions') {
           const kind = typeof payload?.kind === 'string' ? payload.kind : 'local-loadouts';
@@ -620,6 +622,7 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
     assert.ok(document.getElementById('nimi-shell-bootstrap'), 'expected src/main.tsx to inject #nimi-shell-bootstrap');
     const mountedShell = document.querySelector('nimi-shell') as (HTMLElement & {
       openModelDrawer?: (slotId?: string) => void;
+      closeModelDrawer?: () => void;
     }) | null;
     assert.ok(mountedShell, 'expected src/main.tsx to mount real <nimi-shell>');
     assert.equal(typeof mountedShell.openModelDrawer, 'function', 'expected <nimi-shell> custom element to be upgraded');
@@ -643,6 +646,100 @@ test('OBS-028(b-tooltip) & W0-06 Option A + real UtopiaApp top-level chrome, Esc
     } finally {
       mountedShell.openModelDrawer = origOpenDrawer;
     }
+
+    // 4b. Populate an in-progress draft in the floating drawer and verify Escape does NOT collapse the drawer
+    //     or discard draft state when consumed (defaultPrevented, e.g. by <nimi-shell>) or when an aria-modal dialog is open.
+    currentAiConfig = {
+      revision: '1',
+      config: {
+        owner: { owner: { oneofKind: 'app', app: { appId: UTOPIA_APP_ID } } },
+        capabilities: [
+          {
+            capabilityContract: 'text.generate',
+            requiredFeatures: [],
+            route: { oneofKind: 'local', local: {} },
+          },
+        ],
+      },
+      effectiveSelections: [
+        {
+          capabilityContract: 'text.generate',
+          state: 'ready',
+          resource: null,
+          reasons: [],
+        },
+      ],
+    };
+    await act(async () => {
+      mountedShell.dispatchEvent(new CustomEvent('nimi:slot-change', { detail: { slotId: 'main' }, bubbles: true }));
+    });
+    await waitForCondition(
+      () => Boolean(container.querySelector('textarea[aria-label="自然语言洞天风物描述"]')),
+      2000,
+    );
+    const chipBtn = container.querySelector('.utopia-icebreaker-chip') as HTMLButtonElement | null;
+    assert.ok(chipBtn, 'expected inspiration chip button in ready tuner panel');
+    await act(async () => {
+      chipBtn.click();
+    });
+    await flushMicrotasks();
+    const tunerTextarea = container.querySelector('textarea[aria-label="自然语言洞天风物描述"]') as HTMLTextAreaElement;
+    const savedDraft = tunerTextarea.value;
+    assert.ok(savedDraft.trim().length > 0, 'expected non-empty draft in tuner textarea');
+
+    // (a) defaultPrevented Escape (as consumed by <nimi-shell> model drawer) must keep drawer open and preserve draft
+    const consumeEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener('keydown', consumeEscape, true);
+    try {
+      await act(async () => {
+        dispatchEscape(document.body);
+      });
+      await flushMicrotasks();
+    } finally {
+      window.removeEventListener('keydown', consumeEscape, true);
+    }
+    assert.ok(
+      container.querySelector('aside.utopia-floating-drawer'),
+      'defaultPrevented Escape must NOT collapse Utopia floating drawer',
+    );
+    assert.equal(
+      (container.querySelector('textarea[aria-label="自然语言洞天风物描述"]') as HTMLTextAreaElement | null)?.value,
+      savedDraft,
+      'defaultPrevented Escape must NOT discard in-progress draft text',
+    );
+
+    // (b) Escape while an active aria-modal="true" dialog is mounted must keep drawer open and preserve draft
+    const externalModal = document.createElement('div');
+    externalModal.setAttribute('role', 'dialog');
+    externalModal.setAttribute('aria-modal', 'true');
+    document.body.appendChild(externalModal);
+    try {
+      await act(async () => {
+        dispatchEscape(externalModal);
+      });
+      await flushMicrotasks();
+      assert.ok(
+        container.querySelector('aside.utopia-floating-drawer'),
+        'Escape with active aria-modal dialog must NOT collapse Utopia floating drawer',
+      );
+      assert.equal(
+        (container.querySelector('textarea[aria-label="自然语言洞天风物描述"]') as HTMLTextAreaElement | null)?.value,
+        savedDraft,
+        'Escape with active aria-modal dialog must NOT discard in-progress draft text',
+      );
+    } finally {
+      externalModal.remove();
+    }
+
+    // Ensure <nimi-shell> model drawer is closed before testing unguarded Escape dismissal
+    await act(async () => {
+      mountedShell.closeModelDrawer?.();
+    });
+    await flushMicrotasks();
 
     // 5. Escape with no modal open now dismisses the real floating drawer
     await act(async () => {

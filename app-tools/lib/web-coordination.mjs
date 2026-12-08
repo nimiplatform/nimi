@@ -109,8 +109,31 @@ async function readContext(realm, headers, site, env) {
     || source.redirectUri !== env.NIMI_WEB_REDIRECT_URI || context.realmEnvironmentId !== env.NIMI_WEB_REALM_ENVIRONMENT_ID
     || !context.accountId || !/^[A-Za-z0-9_-]+$/u.test(context.contextId ?? '')
     || !(Date.parse(context.expiresAt) > Date.now())) return invalidContext();
-  const { accountId, appId, clientId, contextId, displayName, expiresAt, primary, realmEnvironmentId, stunUrls } = context;
-  return { accountId, appId, clientId, contextId, displayName, expiresAt, primary, realmEnvironmentId, source, stunUrls };
+  const {
+    accountId,
+    appId,
+    clientId,
+    contextId,
+    displayName,
+    expiresAt,
+    ownerApprovedBindingId = null,
+    primary,
+    realmEnvironmentId,
+    stunUrls,
+  } = context;
+  return {
+    accountId,
+    appId,
+    clientId,
+    contextId,
+    displayName,
+    expiresAt,
+    ownerApprovedBindingId,
+    primary,
+    realmEnvironmentId,
+    source,
+    stunUrls,
+  };
 }
 
 async function browserCoordination(request, path, site, realm, env) {

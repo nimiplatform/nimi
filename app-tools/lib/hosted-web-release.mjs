@@ -60,13 +60,11 @@ function validateHostedWebShellBootstrap(bundleInfo) {
   if (bundleInfo.slug !== undefined && bootstrap.slug !== bundleInfo.slug) {
     throw new Error('Hosted Web shell_bootstrap.slug must match bundle slug.');
   }
-  if (bootstrap.clientId !== undefined) {
-    if (typeof bootstrap.clientId !== 'string' || !bootstrap.clientId.trim()) {
-      throw new Error('Invalid hosted Web shell_bootstrap.clientId.');
-    }
-    if (bundleInfo.client_id !== undefined && bootstrap.clientId !== bundleInfo.client_id) {
-      throw new Error('Hosted Web shell_bootstrap.clientId must match bundle client_id.');
-    }
+  if (typeof bootstrap.clientId !== 'string' || !bootstrap.clientId.trim()) {
+    throw new Error('Missing or invalid hosted Web shell_bootstrap.clientId.');
+  }
+  if (typeof bundleInfo.client_id !== 'string' || !bundleInfo.client_id.trim() || bootstrap.clientId !== bundleInfo.client_id) {
+    throw new Error('Hosted Web shell_bootstrap.clientId must match bundle client_id.');
   }
   if (typeof bootstrap.displayName !== 'string' || !bootstrap.displayName.trim()) {
     throw new Error('Missing or invalid hosted Web shell_bootstrap.displayName.');

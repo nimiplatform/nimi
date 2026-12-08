@@ -471,6 +471,7 @@ export async function runLocalWebDevelopment({ root, manifest, pkg, options = {}
   const noticeToken = randomBytes(32).toString('base64url');
   const childEnv = {
     ...(options.env ?? process.env),
+    NIMI_APP_CARRIER: 'web',
     NIMI_WEB_LOCAL_DEV: '1',
     NIMI_WEB_LOCAL_DEV_ORIGIN: localWeb.site.origin,
     NIMI_WEB_LOCAL_DEV_PORT: String(localWeb.port),
@@ -859,11 +860,9 @@ function parseInitialAppMeta(env, manifest) {
     : '';
   const displayName = displayNameFromLocales
     || (typeof manifest?.display_name === 'string' && manifest.display_name.trim() ? manifest.display_name.trim() : manifest.app_id);
-  const derivedCaps = Array.isArray(manifest?.capability_contract_refs)
-    ? manifest.capability_contract_refs.filter(x => typeof x === 'string')
-    : Array.isArray(manifest?.ai_slots)
-      ? [...new Set(manifest.ai_slots.map((slot) => slot?.capability_contract).filter((x) => typeof x === 'string' && x.trim()))]
-      : [];
+  const derivedCaps = Array.isArray(manifest?.ai_slots)
+    ? [...new Set(manifest.ai_slots.map((slot) => slot?.capability_contract).filter((x) => typeof x === 'string' && x.trim()))]
+    : [];
   const fallback = {
     app: {
       appId: manifest.app_id,
@@ -997,6 +996,7 @@ export function createLocalWebDevMiddleware({
       contextId: session.contextId,
       displayName: session.displayName,
       expiresAt: session.expiresAt,
+      ownerApprovedBindingId: null,
       primary: {
         bindingId: LOCAL_DEV_BINDING_ID,
         displayName: 'Local Nimi Runtime',

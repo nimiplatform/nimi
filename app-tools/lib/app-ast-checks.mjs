@@ -846,11 +846,12 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
         if (dynamicSpecifier) {
           checkModuleSpecifier(dynamicSpecifier);
         }
-        // Check openModelDrawer('slotId') calls as valid slot references
+        // Check openModelDrawer('slotId') calls on Nimi shell handles as valid slot references
         if (
           ts.isPropertyAccessExpression(node.expression)
           && node.expression.name.text === 'openModelDrawer'
           && node.arguments.length >= 1
+          && /shell/iu.test(node.expression.expression.getText(sourceFile))
         ) {
           const slotArg = stringLiteralText(node.arguments[0]);
           if (slotArg && slotArg.trim()) {
@@ -863,7 +864,7 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
           && node.expression.name.text === 'setAttribute'
           && node.arguments.length >= 2
           && stringLiteralText(node.arguments[0]) === 'slot'
-          && /nimi-model-pill/u.test(node.expression.expression.getText(sourceFile))
+          && isModelPillSetAttributeReceiver(node.expression.expression, sourceFile)
         ) {
           errors.push(`${relativePath}: setting "slot" attribute on <nimi-model-pill> is forbidden; use "slot-id"`);
         }
@@ -920,12 +921,12 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
         inspectJsxModelPill(node);
       } else if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
         if (node.text.includes('<nimi-model-pill')) {
-          inspectHtmlFragmentModelPills(relativePath, node.text, { errors, referencedSlotIds });
+          inspectHtmlFragmentModelPills(relativePath, node.text, { errors, referencedSlotIds, fromStringLiteral: true });
         }
       } else if (ts.isTemplateExpression(node)) {
         const reconstructed = templateExpressionText(node);
         if (reconstructed.includes('<nimi-model-pill')) {
-          inspectHtmlFragmentModelPills(relativePath, reconstructed, { errors, referencedSlotIds });
+          inspectHtmlFragmentModelPills(relativePath, reconstructed, { errors, referencedSlotIds, fromStringLiteral: true });
         }
       }
 
@@ -936,22 +937,135 @@ function inspectScriptAst(relativePath, text, { carriers, errors, referencedSlot
   }
 }
 
-function inspectHtmlFragmentModelPills(relativePath, text, { errors, referencedSlotIds }) {
-  const tagPattern = /<nimi-model-pill\b([^>]*)>/giu;
-  for (const match of text.matchAll(tagPattern)) {
-    const attrs = match[1] || '';
-    if (/(?:^|\s)slot\s*=/iu.test(attrs)) {
+function selectorTargetsModelPill(selector) {
+  for (const part of selector.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const withoutAttrs = trimmed.replace(/\[[^\]]*\]/gu, '');
+    const compoundParts = withoutAttrs.split(/[\s>+~]+/u).filter(Boolean);
+    const subject = compoundParts.at(-1) || '';
+    if (/(?:^|\|)nimi-model-pill(?:$|[.#:\[])/iu.test(subject)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isModelPillSetAttributeReceiver(expr, sourceFile) {
+  const unwrapped = unwrapExpr(expr);
+  if (!unwrapped) return false;
+  const callNode = ts.isElementAccessExpression(unwrapped)
+    ? unwrapExpr(unwrapped.expression)
+    : unwrapped;
+  if (callNode && ts.isCallExpression(callNode) && callNode.arguments.length >= 1) {
+    const firstArg = stringLiteralText(callNode.arguments[0]);
+    if (firstArg !== null) {
+      return selectorTargetsModelPill(firstArg);
+    }
+  }
+  const text = unwrapped.getText(sourceFile);
+  return /nimi-model-pill(?![\s>+~-])/iu.test(text);
+}
+
+function scanModelPillTags(text) {
+  const clean = text.replace(/<!--[\s\S]*?-->/gu, '');
+  const tags = [];
+  const openPattern = /<nimi-model-pill(?=[\s/>])/giu;
+  let match;
+  while ((match = openPattern.exec(clean)) !== null) {
+    let i = match.index + match[0].length;
+    let quote = null;
+    let closed = false;
+    while (i < clean.length) {
+      const ch = clean[i];
+      if (quote) {
+        if (ch === quote) quote = null;
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === '<') {
+        break;
+      } else if (ch === '>') {
+        closed = true;
+        break;
+      }
+      i += 1;
+    }
+    if (!closed) continue;
+    const rawInside = clean.slice(match.index + match[0].length, i);
+    const selfClosing = /\/\s*$/u.test(rawInside);
+    const attrsText = rawInside.replace(/\/\s*$/u, '');
+    tags.push({ attrsText, selfClosing, afterIndex: i + 1 });
+    openPattern.lastIndex = i + 1;
+  }
+  return { clean, tags };
+}
+
+function parseHtmlTagAttributes(attrsText) {
+  const attrs = [];
+  let i = 0;
+  const len = attrsText.length;
+  while (i < len) {
+    while (i < len && /\s/u.test(attrsText[i])) i += 1;
+    if (i >= len) break;
+    if (attrsText[i] === '$' && attrsText[i + 1] === '{') {
+      const closeBrace = attrsText.indexOf('}', i + 2);
+      if (closeBrace === -1) return null;
+      attrs.push({ name: '${expr}', value: '', dynamic: true });
+      i = closeBrace + 1;
+      continue;
+    }
+    const nameStart = i;
+    while (i < len && !/[\s=/>"'`]/u.test(attrsText[i])) i += 1;
+    if (i === nameStart) return null;
+    const name = attrsText.slice(nameStart, i);
+    if (!/^:?[A-Za-z_][A-Za-z0-9_.:-]*$/u.test(name)) return null;
+    while (i < len && /\s/u.test(attrsText[i])) i += 1;
+    let value = null;
+    if (i < len && attrsText[i] === '=') {
+      i += 1;
+      while (i < len && /\s/u.test(attrsText[i])) i += 1;
+      if (i < len && (attrsText[i] === '"' || attrsText[i] === "'")) {
+        const q = attrsText[i++];
+        const valStart = i;
+        while (i < len && attrsText[i] !== q) i += 1;
+        if (i >= len) return null;
+        value = attrsText.slice(valStart, i);
+        i += 1;
+      } else {
+        const valStart = i;
+        while (i < len && !/[\s"'=<>`]/u.test(attrsText[i])) i += 1;
+        value = attrsText.slice(valStart, i);
+      }
+    }
+    attrs.push({ name, value, dynamic: false });
+  }
+  return attrs;
+}
+
+function inspectHtmlFragmentModelPills(relativePath, text, { errors, referencedSlotIds, fromStringLiteral = false }) {
+  const { clean, tags } = scanModelPillTags(text);
+  const hasClosingTag = /<\/nimi-model-pill\s*>/iu.test(clean);
+  for (const tag of tags) {
+    const attrs = parseHtmlTagAttributes(tag.attrsText);
+    if (attrs === null) continue;
+    if (fromStringLiteral && attrs.length === 0 && !tag.selfClosing && !hasClosingTag) {
+      continue;
+    }
+    const hasForbiddenSlotAttr = attrs.some((attr) => !attr.dynamic && attr.name.toLowerCase() === 'slot' && attr.value !== null);
+    if (hasForbiddenSlotAttr) {
       errors.push(`${relativePath}: <nimi-model-pill slot=...> is forbidden; use <nimi-model-pill slot-id="...">`);
       continue;
     }
-    const slotIdMatch = /(?:^|\s):?slot-id\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/iu.exec(attrs);
-    if (!slotIdMatch) {
-      if (attrs.includes('${')) continue;
+    const slotIdAttr = attrs.find(
+      (attr) => !attr.dynamic && (attr.name.toLowerCase() === 'slot-id' || attr.name.toLowerCase() === ':slot-id' || attr.name.toLowerCase() === 'v-bind:slot-id') && attr.value !== null,
+    );
+    if (!slotIdAttr) {
+      if (attrs.some((attr) => attr.dynamic)) continue;
       errors.push(`${relativePath}: <nimi-model-pill> requires a slot-id attribute matching a declared ai_slots entry`);
       continue;
     }
-    const rawValue = (slotIdMatch[1] ?? slotIdMatch[2] ?? slotIdMatch[3] ?? '').trim();
-    const isDynamicVueExpr = /(?:^|\s):slot-id\s*=/iu.test(attrs) || rawValue.includes('${');
+    const rawValue = slotIdAttr.value.trim();
+    const isDynamicVueExpr = slotIdAttr.name.startsWith(':') || slotIdAttr.name.toLowerCase() === 'v-bind:slot-id' || rawValue.includes('${');
     if (isDynamicVueExpr) continue;
     if (!rawValue) {
       errors.push(`${relativePath}: <nimi-model-pill slot-id=""> must reference a non-empty declared ai_slots slot_id`);

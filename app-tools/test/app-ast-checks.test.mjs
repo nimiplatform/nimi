@@ -709,3 +709,71 @@ test('hybrid apps allow explicit *.desktop.* / *Desktop.* entries under apps/web
     /clean absolute path/,
   );
 });
+
+test('AST model-pill scanner strips HTML comments, handles quoted > and slot= inside values, ignores prose, scopes openModelDrawer to shell receivers, and ignores child selectors in setAttribute', () => {
+  const cleanDir = makeProject({
+    'index.html': [
+      '<!doctype html><html><body>',
+      '<!-- <nimi-model-pill slot="main"></nimi-model-pill> -->',
+      '<nimi-model-pill title="Width > Height" data-note="avoid slot=bad" slot-id="main"></nimi-model-pill>',
+      '</body></html>',
+    ].join('\n'),
+    'src/app.ts': [
+      "export const docHelp = 'Render a <nimi-model-pill> component or <nimi-model-pill ...> in HTML';",
+      "export function wire(cadViewport: { openModelDrawer(id: string): void }) {",
+      "  cadViewport.openModelDrawer('mesh-01');",
+      "  document.querySelector('nimi-model-pill > span')?.setAttribute('slot', 'icon');",
+      "  document.querySelector('nimi-model-pill span')?.setAttribute('slot', 'badge');",
+      "  document.querySelector('nimi-model-pill + div')?.setAttribute('slot', 'after');",
+      "  document.querySelector('nimi-model-pill ~ button')?.setAttribute('slot', 'action');",
+      '}',
+    ].join('\n'),
+  });
+  try {
+    const res = runAppAstChecks(cleanDir, baseManifest());
+    assert.equal(res.ok, true, `unexpected false positives: ${res.errors.join('; ')}`);
+    assert.equal(res.warnings.length, 0, 'slot-id="main" after quoted > must count as used');
+  } finally {
+    rmSync(cleanDir, { recursive: true, force: true });
+  }
+
+  // Shell-like receivers on openModelDrawer still count valid slots and catch undeclared slots
+  const shellDrawerValidDir = makeProject({
+    'src/drawer.ts': [
+      'export function open(shellRef: { current: { openModelDrawer(id: string): void } | null }) {',
+      "  shellRef.current?.openModelDrawer('main');",
+      '}',
+    ].join('\n'),
+  });
+  try {
+    const res = runAppAstChecks(shellDrawerValidDir, baseManifest());
+    assert.equal(res.ok, true, res.errors.join('; '));
+    assert.equal(res.warnings.length, 0);
+  } finally {
+    rmSync(shellDrawerValidDir, { recursive: true, force: true });
+  }
+
+  const shellDrawerUndeclaredDir = makeProject({
+    'src/drawer.ts': "export function open(getNimiShell: () => any) { getNimiShell()?.openModelDrawer('vision'); }\n",
+  });
+  try {
+    const res = runAppAstChecks(shellDrawerUndeclaredDir, baseManifest());
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((err) => err.includes('undeclared ai_slots entry "vision"')));
+  } finally {
+    rmSync(shellDrawerUndeclaredDir, { recursive: true, force: true });
+  }
+
+  // Ancestor selector targeting nimi-model-pill itself on setAttribute('slot', ...) still fails
+  const ancestorPillSetAttrDir = makeProject({
+    'index.html': '<nimi-model-pill slot-id="main"></nimi-model-pill>',
+    'src/dom.ts': "document.querySelector('.toolbar > nimi-model-pill')?.setAttribute('slot', 'main');\n",
+  });
+  try {
+    const res = runAppAstChecks(ancestorPillSetAttrDir, baseManifest());
+    assert.equal(res.ok, false);
+    assert.ok(res.errors.some((err) => err.includes('slot-id')));
+  } finally {
+    rmSync(ancestorPillSetAttrDir, { recursive: true, force: true });
+  }
+});

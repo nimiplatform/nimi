@@ -580,16 +580,8 @@ async function readShellBundleFiles(bundleDir) {
     if (err.code !== 'ENOENT') throw err;
   }
   if (manifest && typeof manifest === 'object') {
-    const manifestShellDigest =
-      manifest.files?.['shell.js']?.sha256 ??
-      manifest.files?.['shell.js'] ??
-      manifest.shell?.sha256 ??
-      manifest.shellDigest;
-    const manifestPreloadDigest =
-      manifest.files?.['shell-preload.js']?.sha256 ??
-      manifest.files?.['shell-preload.js'] ??
-      manifest.preload?.sha256 ??
-      manifest.preloadDigest;
+    const manifestShellDigest = manifest.files?.['shell.js']?.sha256;
+    const manifestPreloadDigest = manifest.files?.['shell-preload.js']?.sha256;
     if (typeof manifestShellDigest === 'string' && manifestShellDigest !== shellDigest) {
       throw new Error('Platform shell.js digest mismatch against manifest.json');
     }

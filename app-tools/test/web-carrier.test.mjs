@@ -201,6 +201,7 @@ test('Web cookie exchange returns verified context, clears cookie on end/401, an
     expiresAt: new Date(Date.now() + 86400000).toISOString(),
     realmEnvironmentId: 'local',
   };
+  let ownerApprovedBindingId;
   let paused = false;
   let invalidContextReply = false;
   let pollLimited = false;
@@ -231,7 +232,14 @@ test('Web cookie exchange returns verified context, clears cookie on end/401, an
       if (invalidContextReply) return Response.json({ reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' }, { status: 401 });
       return paused
         ? Response.json({ reasonCode: 'RUNTIME_CLIENT_SOURCE_PAUSED' }, { status: 403 })
-        : Response.json({ ...identity, source, primary: null, stunUrls: [], contextToken: credential });
+        : Response.json({
+            ...identity,
+            ...(ownerApprovedBindingId !== undefined ? { ownerApprovedBindingId } : {}),
+            source,
+            primary: null,
+            stunUrls: [],
+            contextToken: credential,
+          });
     }
     if (invalidContextReply && url.pathname.includes('/connections')) {
       return Response.json({ reasonCode: 'RUNTIME_CLIENT_CONTEXT_INVALID' }, { status: 401 });
@@ -262,7 +270,7 @@ test('Web cookie exchange returns verified context, clears cookie on end/401, an
   assert.equal(anon.headers.get('set-cookie'), null);
 
   const issued = await exchange();
-  assert.deepEqual(await issued.json(), { ...identity, source, primary: null, stunUrls: [] });
+  assert.deepEqual(await issued.json(), { ...identity, ownerApprovedBindingId: null, source, primary: null, stunUrls: [] });
   const setCookie = issued.headers.get('set-cookie');
   assert.deepEqual(setCookie.split('; ').slice(1), ['Path=/', 'Secure', 'HttpOnly', 'SameSite=Strict', `Expires=${new Date(identity.expiresAt).toUTCString()}`]);
   const cookie = setCookie.split(';')[0];
@@ -272,7 +280,23 @@ test('Web cookie exchange returns verified context, clears cookie on end/401, an
 
   const restored = await broker('context', 'GET', session);
   assert.equal(restored.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(await restored.json(), { ...identity, source, primary: null, stunUrls: [] });
+  assert.deepEqual(await restored.json(), { ...identity, ownerApprovedBindingId: null, source, primary: null, stunUrls: [] });
+
+  // Preserves explicit ownerApprovedBindingId from Realm coordination context on both restore and exchange.
+  ownerApprovedBindingId = 'binding-owner-1';
+  const restoredApproved = await broker('context', 'GET', session);
+  assert.equal(restoredApproved.status, 200);
+  assert.deepEqual(await restoredApproved.json(), {
+    ...identity,
+    ownerApprovedBindingId: 'binding-owner-1',
+    source,
+    primary: null,
+    stunUrls: [],
+  });
+  const issuedApproved = await exchange();
+  assert.equal(issuedApproved.status, 200);
+  assert.equal((await issuedApproved.json()).ownerApprovedBindingId, 'binding-owner-1');
+  ownerApprovedBindingId = undefined;
   const dup = await broker('context', 'GET', { Cookie: `${cookie}; ${cookie}` });
   assert.equal(dup.status, 401);
   assert.match(dup.headers.get('set-cookie'), /^__Host-nimi_rc=; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=0;/);
@@ -473,10 +497,11 @@ test('Web lifecycle validates its real command and delegates build to dist/rende
     validateAppProjectInputs(root, manifest, pkg, true);
     let calls = 0;
     const result = await buildAppProject(root, { json: true }, {
-      runAppCommand(target, command) {
+      runAppCommand(target, command, runOpts) {
         calls += 1;
         assert.equal(target, root);
         assert.equal(command, 'pnpm run build');
+        assert.equal(runOpts?.env?.NIMI_APP_CARRIER, 'web');
         mkdirSync(path.join(root, 'dist', 'renderer'), { recursive: true });
         writeFileSync(path.join(root, 'dist', 'renderer', 'index.html'), '<html>unit fixture</html>');
         return { status: 0 };

@@ -5,9 +5,12 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { stringify as stringifyYaml } from 'yaml';
+
 import {
   computeManagedWebPayloadRootDigest,
   createManagedWebProtocolHandler,
+  injectManagedWebShellIntoHtml,
   isAllowedManagedWebNavigationUrl,
   loadBundledManagedWebPlatformShell,
   loadDevManagedWebProjectMetadata,
@@ -63,20 +66,33 @@ function createValidManagedWebReleaseDir(declarationOverride?: string): {
       target_id: 'desktop-universal',
       display_name: '时镜',
       summary: 'Test',
+      capability_contract_refs: ['text.generate'],
       storage_policy: { kind: 'nimi-mediated-default' },
     }), 'utf8')],
     ['nimi.app.yaml', Buffer.from(
       declarationOverride ?? [
         'schema_version: 2',
         'app_id: nimi.shijing',
+        'version: 0.1.12',
         'carriers:',
         '  - managed-web',
         'locales:',
         '  en:',
         '    display_name: ShiJing',
         '    summary: Test',
+        '  zh:',
+        '    display_name: 时镜',
+        '    summary: 测试',
+        'display_name: 时镜',
+        'surface_tone: auto',
+        'access_mode: auth-required',
         'app_access:',
         '  - runtime.consume',
+        'ai_slots:',
+        '  - slot_id: main',
+        '    capability_contract: text.generate',
+        'capability_contract_refs:',
+        '  - text.generate',
         'desktop:',
         '  window:',
         '    width: 1320',
@@ -202,9 +218,12 @@ test('managed-web snapshot fails closed when platformShell is missing, rejects r
   const retiredAccess = createValidManagedWebReleaseDir([
     'schema_version: 2',
     'app_id: nimi.shijing',
+    'version: 0.1.12',
     'carriers: [managed-web]',
     'locales:',
     '  en: { display_name: ShiJing, summary: Test }',
+    'display_name: 时镜',
+    'capability_contract_refs: [text.generate]',
     'access_mode: required',
   ].join('\n'));
   try {
@@ -218,24 +237,58 @@ test('managed-web snapshot fails closed when platformShell is missing, rejects r
     rmSync(retiredAccess.dir, { recursive: true, force: true });
   }
 
-  // Legacy v1 declarations without schema_version: 2 or with top-level display_name MUST fail closed.
-  const v1Release = createValidManagedWebReleaseDir([
-    'app_id: nimi.shijing',
-    'display_name: ShiJing',
-    'app_access: [runtime.consume]',
-  ].join('\n'));
-  try {
-    assert.throws(
-      () => loadVerifiedManagedWebSnapshot(v1Release.dir, v1Release.digest, undefined, {
-        platformShell: TEST_PLATFORM_SHELL,
-      }),
-      /managed-web-declaration-contract-invalid/u,
-    );
-  } finally {
-    rmSync(v1Release.dir, { recursive: true, force: true });
+  // Legacy v1 declarations without schema_version: 2 or with retired v1 keys MUST fail closed.
+  // Packaged declarations with mismatched version, display_name, or capability_contract_refs MUST also fail closed.
+  for (const invalidPackagedDeclaration of [
+    [
+      'app_id: nimi.shijing',
+      'display_name: 时镜',
+      'app_access: [runtime.consume]',
+    ].join('\n'),
+    [
+      'schema_version: 2',
+      'app_id: nimi.shijing',
+      'version: 9.9.9',
+      'display_name: 时镜',
+      'capability_contract_refs: [text.generate]',
+    ].join('\n'),
+    [
+      'schema_version: 2',
+      'app_id: nimi.shijing',
+      'version: 0.1.12',
+      'display_name: Wrong Name',
+      'capability_contract_refs: [text.generate]',
+    ].join('\n'),
+    [
+      'schema_version: 2',
+      'app_id: nimi.shijing',
+      'version: 0.1.12',
+      'display_name: 时镜',
+      'capability_contract_refs: [audio.synthesize]',
+    ].join('\n'),
+    [
+      'schema_version: 2',
+      'app_id: nimi.shijing',
+      'version: 0.1.12',
+      'display_name: 时镜',
+      'platform: desktop',
+    ].join('\n'),
+  ]) {
+    const invalidRelease = createValidManagedWebReleaseDir(invalidPackagedDeclaration);
+    try {
+      assert.throws(
+        () => loadVerifiedManagedWebSnapshot(invalidRelease.dir, invalidRelease.digest, undefined, {
+          platformShell: TEST_PLATFORM_SHELL,
+        }),
+        /managed-web-declaration-contract-invalid/u,
+      );
+    } finally {
+      rmSync(invalidRelease.dir, { recursive: true, force: true });
+    }
   }
 
-  // Dev metadata accepts only schema_version: 2 with locales.en.display_name and managed-web carrier.
+  // Dev metadata accepts only schema_version: 2 with locales.en.display_name and managed-web carrier,
+  // and rejects author-source version, display_name, and capability_contract_refs.
   const devDir = mkdtempSync(path.join(os.tmpdir(), 'nimi-managed-web-dev-meta-'));
   try {
     writeFileSync(path.join(devDir, 'nimi.app.yaml'), [
@@ -257,6 +310,8 @@ test('managed-web snapshot fails closed when platformShell is missing, rejects r
       'schema_version: 2\nappId: nimi.shijing\ncarriers: [managed-web]\nlocales:\n  en: { display_name: X, summary: Y }\n',
       'schema_version: 2\napp_id: nimi.shijing\ncarriers: [native]\nlocales:\n  en: { display_name: X, summary: Y }\n',
       'schema_version: 2\napp_id: nimi.shijing\ncarriers: [managed-web]\ndisplay_name: TopLevel\nlocales:\n  en: { display_name: X, summary: Y }\n',
+      'schema_version: 2\napp_id: nimi.shijing\ncarriers: [managed-web]\nversion: 0.1.0\nlocales:\n  en: { display_name: X, summary: Y }\n',
+      'schema_version: 2\napp_id: nimi.shijing\ncarriers: [managed-web]\ncapability_contract_refs: [text.generate]\nlocales:\n  en: { display_name: X, summary: Y }\n',
     ]) {
       writeFileSync(path.join(devDir, 'nimi.app.yaml'), invalidManifest, 'utf8');
       assert.throws(() => loadDevManagedWebProjectMetadata(devDir), /managed-web-dev-manifest-invalid/u);
@@ -324,21 +379,29 @@ test('managed-web snapshot injects XSS-safe #nimi-shell-bootstrap + /__nimi/shel
         target_id: 'desktop-universal',
         display_name: xssName,
         summary: 'Summary & <test>',
+        capability_contract_refs: ['text.generate'],
         storage_policy: { kind: 'nimi-mediated-default' },
       }), 'utf8')],
-      ['nimi.app.yaml', Buffer.from([
-        'schema_version: 2',
-        'app_id: nimi.shijing',
-        'carriers: [managed-web]',
-        'locales:',
-        '  en: { display_name: ShiJing, summary: Summary }',
-        'access_mode: guest-preview',
-        'surface_tone: dark',
-        'ai_slots:',
-        '  - slot_id: main',
-        '    capability_contract: text.generate',
-        '    local_only: true',
-      ].join('\n'), 'utf8')],
+      ['nimi.app.yaml', Buffer.from(stringifyYaml({
+        schema_version: 2,
+        app_id: 'nimi.shijing',
+        version: '0.2.0',
+        carriers: ['managed-web'],
+        locales: {
+          en: { display_name: 'ShiJing', summary: 'Summary' },
+        },
+        display_name: xssName,
+        access_mode: 'guest-preview',
+        surface_tone: 'dark',
+        ai_slots: [
+          {
+            slot_id: 'main',
+            capability_contract: 'text.generate',
+            local_only: true,
+          },
+        ],
+        capability_contract_refs: ['text.generate'],
+      }), 'utf8')],
       ['payload/index.html', Buffer.from('<!doctype html><html><!-- <head> fake --><head><title>App</title></head><body>ok</body></html>', 'utf8')],
     ]);
     for (const [relative, content] of files.entries()) {
@@ -401,6 +464,11 @@ test('managed-web snapshot injects XSS-safe #nimi-shell-bootstrap + /__nimi/shel
     assert.equal(handler(new Request('nimi-app://nimi.shijing/__nimi/shell/9.9.9/shell.js')).status, 404);
     assert.equal(handler(new Request('nimi-app://nimi.shijing/__nimi/shell-v1.js')).status, 404);
     assert.equal(serializeSafeJsonForScript({ a: '</script>&\u2028\u2029' }), '{"a":"\\u003c/script\\u003e\\u0026\\u2028\\u2029"}');
+    assert.equal(
+      injectManagedWebShellIntoHtml('<script type="module" src="/app.js"></script><div id="root"></div>', '<script id="nimi-shell-bootstrap">{}</script>'),
+      '<script id="nimi-shell-bootstrap">{}</script><script type="module" src="/app.js"></script><div id="root"></div>',
+      'headless HTML without <head>/<body> must prepend injected shell tags before app scripts',
+    );
 
     // Payload containing reserved payload/__nimi/** MUST fail closed!
     mkdirSync(path.join(dir, 'payload', '__nimi', 'shell', '1.2.3'), { recursive: true });

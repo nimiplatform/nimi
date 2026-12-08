@@ -2,7 +2,7 @@
 import { isAppId, isClientId } from './app-identifiers.mjs';
 import { parseAppManifestV2, projectShellBootstrapFromManifest } from './app-manifest-v2.mjs';
 import { assertPublishedNimiDependencies, hostedWebViteConfig } from './hosted-web-release.mjs';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   handleNimiWebCoordination,
@@ -13,10 +13,10 @@ import { resolveDevelopmentRealm } from './development-environment.mjs';
 import { readLocalWebDevelopment } from './web-server.mjs';
 import {
   buildDevInjectedHeadHtml,
+  buildStandaloneInjectedHeadHtml,
   createDevShellAssetMiddleware,
+  emitStandaloneShellAssets,
   injectHeadTagsIntoHtml,
-  resolveAppShellBrowserDir,
-  serializeSafeJsonForScript,
 } from './vite-plugin.mjs';
 export {
   DEV_SHELL_JS_PATH,
@@ -35,29 +35,6 @@ export {
 
 const privateDirectories = ['**/.nimi/local', '**/.local', '**/.tmp'];
 const privateWatchPaths = privateDirectories.flatMap(pattern => [pattern, pattern + '/**']);
-const STANDALONE_SHELL_JS_FILE = '__nimi/shell/standalone/shell.js';
-const STANDALONE_SHELL_PRELOAD_FILE = '__nimi/shell/standalone/shell-preload.js';
-
-function resolveStandaloneShellAssetUrl(base, assetFileName) {
-  const normalizedBase = typeof base === 'string' && base.length > 0 ? base : '/';
-  if (normalizedBase === './' || normalizedBase === '.') {
-    return `./${assetFileName}`;
-  }
-  const prefix = normalizedBase.endsWith('/') ? normalizedBase : `${normalizedBase}/`;
-  return `${prefix}${assetFileName}`;
-}
-
-function buildStandaloneInjectedHeadHtml(bootstrap, base) {
-  const safeJson = serializeSafeJsonForScript(bootstrap);
-  const parts = [
-    `<script type="application/json" id="nimi-shell-bootstrap">${safeJson}</script>`,
-  ];
-  if (bootstrap?.remoteAccess?.mode === 'pc-app-tunnel') {
-    parts.push(`<script src="${resolveStandaloneShellAssetUrl(base, STANDALONE_SHELL_PRELOAD_FILE)}"></script>`);
-  }
-  parts.push(`<script type="module" src="${resolveStandaloneShellAssetUrl(base, STANDALONE_SHELL_JS_FILE)}"></script>`);
-  return parts.join('\n    ');
-}
 
 function createNimiWebShellPlugin({ root, manifest, config, serve, localDev = false }) {
   let resolvedBase = '/';
@@ -82,30 +59,10 @@ function createNimiWebShellPlugin({ root, manifest, config, serve, localDev = fa
         }
       : {
           generateBundle() {
-            const shellDir = resolveAppShellBrowserDir(root);
-            if (!shellDir) {
-              throw new Error(
-                'Standalone Web build requires @nimiplatform/app-shell browser bundle (shell.js not found).',
-              );
-            }
-            this.emitFile({
-              type: 'asset',
-              fileName: STANDALONE_SHELL_JS_FILE,
-              source: readFileSync(path.join(shellDir, 'shell.js')),
+            emitStandaloneShellAssets(this, {
+              root,
+              includePreload: bootstrap.remoteAccess?.mode === 'pc-app-tunnel',
             });
-            if (bootstrap.remoteAccess?.mode === 'pc-app-tunnel') {
-              const preloadPath = path.join(shellDir, 'shell-preload.js');
-              if (!existsSync(preloadPath)) {
-                throw new Error(
-                  'Standalone Web build with remote_access.mode=pc-app-tunnel requires @nimiplatform/app-shell shell-preload.js.',
-                );
-              }
-              this.emitFile({
-                type: 'asset',
-                fileName: STANDALONE_SHELL_PRELOAD_FILE,
-                source: readFileSync(preloadPath),
-              });
-            }
           },
         }),
     resolveId(source) {

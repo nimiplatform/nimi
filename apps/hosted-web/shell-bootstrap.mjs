@@ -96,7 +96,6 @@ function normalizeTunnelRoute(raw, index) {
     || routePath !== routePath.trim()
     || routePath.length > 256
     || routePath.includes('*')
-    || routePath.includes('..')
     || routePath.includes('//')
     || routePath.toLowerCase().includes('%5c')
     || /[\s\u0000-\u001f\u007f\\?#]/u.test(routePath)
@@ -294,7 +293,7 @@ export function normalizeReleaseShellBootstrap(bundleInfo, { product, web, offic
     throw new Error('Missing or invalid hosted Web shell_bootstrap');
   }
 
-  const declaredAppId = source.appId ?? source.app_id;
+  const declaredAppId = source.appId;
   if (typeof declaredAppId !== 'string' || !declaredAppId.trim()) {
     throw new Error('Missing or invalid hosted Web shell_bootstrap.appId');
   }
@@ -308,35 +307,35 @@ export function normalizeReleaseShellBootstrap(bundleInfo, { product, web, offic
   if (declaredSlug !== product.slug) {
     throw new Error('Hosted Web shell_bootstrap.slug mismatch');
   }
-  const declaredClientId = source.clientId ?? source.client_id;
+  const declaredClientId = source.clientId;
   if (typeof declaredClientId !== 'string' || !declaredClientId.trim()) {
     throw new Error('Missing or invalid hosted Web shell_bootstrap.clientId');
   }
   if (declaredClientId !== web.client_id) {
     throw new Error('Hosted Web shell_bootstrap.clientId mismatch');
   }
-  const declaredSourceRevision = source.sourceRevision ?? source.source_revision;
+  const declaredSourceRevision = source.sourceRevision;
   if (declaredSourceRevision !== undefined && declaredSourceRevision !== web.source_revision) {
     throw new Error('Hosted Web shell_bootstrap.sourceRevision mismatch');
   }
 
-  const displayName = source.displayName ?? source.display_name;
+  const displayName = source.displayName;
   if (typeof displayName !== 'string' || !displayName.trim()) {
     throw new Error('Invalid hosted Web shell_bootstrap.displayName');
   }
 
-  const accessMode = source.accessMode ?? source.access_mode;
+  const accessMode = source.accessMode;
   if (typeof accessMode !== 'string' || !ACCESS_MODES.has(accessMode)) {
     throw new Error('Invalid hosted Web shell_bootstrap.accessMode');
   }
 
-  const surfaceTone = source.surfaceTone ?? source.surface_tone;
+  const surfaceTone = source.surfaceTone;
   if (typeof surfaceTone !== 'string' || !SURFACE_TONES.has(surfaceTone)) {
     throw new Error('Invalid hosted Web shell_bootstrap.surfaceTone');
   }
 
-  const aiSlots = normalizeAiSlots(source.aiSlots ?? source.ai_slots);
-  const remoteAccess = normalizeRemoteAccess(source.remoteAccess ?? source.remote_access);
+  const aiSlots = normalizeAiSlots(source.aiSlots);
+  const remoteAccess = normalizeRemoteAccess(source.remoteAccess);
 
   const normalized = {
     appId: product.app_id,

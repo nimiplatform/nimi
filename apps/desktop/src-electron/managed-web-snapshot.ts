@@ -43,18 +43,21 @@ const FORBIDDEN_RELEASES_HTML_PATTERN = /^_releases\/.*\.html$/iu;
 const MAX_DEV_ICON_BYTES = 512 * 1024;
 const MAX_SHELL_BOOTSTRAP_BYTES = 64 * 1024;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const RETIRED_V1_DECLARATION_KEYS = new Set([
-  'display_name',
+const RETIRED_PACKAGED_V1_DECLARATION_KEYS = new Set([
   'appId',
   'displayName',
   'ai_config_ui',
-  'capability_contract_refs',
   'platform',
-  'version',
   'summary',
   'permissions',
   'storage',
   'required_standardized_feature_refs',
+]);
+const RETIRED_AUTHOR_V1_DECLARATION_KEYS = new Set([
+  ...RETIRED_PACKAGED_V1_DECLARATION_KEYS,
+  'display_name',
+  'capability_contract_refs',
+  'version',
 ]);
 const ALLOWED_SLOT_ROUTES = new Set(['local', 'cloud', 'external']);
 
@@ -295,21 +298,34 @@ export function injectManagedWebShellIntoHtml(html: string, injectedHtml: string
   if (bodyStart !== -1) {
     return html.slice(0, bodyStart) + `<head>${injectedHtml}</head>` + html.slice(bodyStart);
   }
-  return html + injectedHtml;
+  return injectedHtml + html;
 }
 
 function assertV2ManagedWebDeclaration(
   declaration: Record<string, unknown>,
+  retiredKeys: ReadonlySet<string>,
   errorCode: string,
 ): void {
   if (declaration.schema_version !== 2) {
     throw new Error(errorCode);
   }
   for (const key of Object.keys(declaration)) {
-    if (RETIRED_V1_DECLARATION_KEYS.has(key)) {
+    if (retiredKeys.has(key)) {
       throw new Error(errorCode);
     }
   }
+}
+
+function equalStringArrays(left: unknown, right: unknown): boolean {
+  if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
+    return false;
+  }
+  for (let index = 0; index < left.length; index += 1) {
+    if (typeof left[index] !== 'string' || typeof right[index] !== 'string' || left[index] !== right[index]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function loadBundledManagedWebPlatformShell(
@@ -625,7 +641,20 @@ export function loadVerifiedManagedWebSnapshot(
   if (!declaration || typeof declaration !== 'object' || Array.isArray(declaration) || declaration.app_id !== appId) {
     throw new Error('managed-web-declaration-contract-invalid');
   }
-  assertV2ManagedWebDeclaration(declaration, 'managed-web-declaration-contract-invalid');
+  assertV2ManagedWebDeclaration(
+    declaration,
+    RETIRED_PACKAGED_V1_DECLARATION_KEYS,
+    'managed-web-declaration-contract-invalid',
+  );
+  if (declaration.version !== version || declaration.display_name !== displayName) {
+    throw new Error('managed-web-declaration-contract-invalid');
+  }
+  if (
+    declaration.capability_contract_refs !== undefined
+    && !equalStringArrays(declaration.capability_contract_refs, appInfo.capability_contract_refs)
+  ) {
+    throw new Error('managed-web-declaration-contract-invalid');
+  }
   const windowConfig = parseDesktopWindowConfig(declaration);
 
   const rawPlatformShell = options?.platformShell;
@@ -706,7 +735,11 @@ export function loadDevManagedWebProjectMetadata(
   if (!declaration || typeof declaration !== 'object' || Array.isArray(declaration)) {
     throw new Error('managed-web-dev-manifest-invalid');
   }
-  assertV2ManagedWebDeclaration(declaration, 'managed-web-dev-manifest-invalid');
+  assertV2ManagedWebDeclaration(
+    declaration,
+    RETIRED_AUTHOR_V1_DECLARATION_KEYS,
+    'managed-web-dev-manifest-invalid',
+  );
   if (!Array.isArray(declaration.carriers) || !declaration.carriers.includes('managed-web')) {
     throw new Error('managed-web-dev-manifest-invalid');
   }

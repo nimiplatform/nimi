@@ -872,9 +872,13 @@ function assertBuiltRuntimeEntry(targetDir, selected) {
   }
 }
 
-async function runOwnerCommand(targetDir, kind, command, options, runners) {
+async function runOwnerCommand(targetDir, kind, command, options, runners, extraEnv = null) {
   if (typeof runners?.runAppCommand !== 'function') throw new Error('Missing App command runner');
-  const result = await runners.runAppCommand(targetDir, command, { capture: options.json === true });
+  const runOptions = {
+    capture: options.json === true,
+    ...(extraEnv ? { env: { ...(options.env ?? process.env), ...extraEnv } } : {}),
+  };
+  const result = await runners.runAppCommand(targetDir, command, runOptions);
   if (!result || result.status !== 0) {
     const detail = [result?.stdout, result?.stderr].filter(Boolean).join('\n').trim();
     throw new Error(`${kind} command failed (exit ${result?.status ?? 'unknown'})${detail ? `: ${detail}` : ''}`);
@@ -1265,7 +1269,8 @@ export async function buildAppProject(cwd, options = {}, runners = {}) {
     assertPublishedNimiDependencies(targetDir);
     readAppInfo(targetDir, selected.target);
   }
-  const result = await runOwnerCommand(targetDir, 'build', selected.command, options, runners);
+  const buildEnv = selected.target === 'web' ? { NIMI_APP_CARRIER: 'web' } : null;
+  const result = await runOwnerCommand(targetDir, 'build', selected.command, options, runners, buildEnv);
   assertBuiltRuntimeEntry(targetDir, selected);
   return emitResult({
     ok: true,

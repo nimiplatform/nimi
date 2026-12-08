@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { build as viteBuild } from 'vite';
 import YAML from 'yaml';
 import { normalizeReleaseShellBootstrap } from '../../apps/hosted-web/shell-bootstrap.mjs';
 import {
   DEV_SHELL_JS_PATH,
   DEV_SHELL_PRELOAD_PATH,
+  STANDALONE_SHELL_JS_FILE,
+  STANDALONE_SHELL_PRELOAD_FILE,
   buildDevInjectedHeadHtml,
   nimiAppVitePlugin,
   resolveAppShellBrowserDir,
@@ -424,4 +426,181 @@ test('renderStarterViteConfig emits pre-order transformIndexHtml for hybrid nati
   const rendered = renderStarterViteConfig({ hasNative: true, hasWeb: true, hasManagedWeb: false });
   assert.ok(rendered.includes("order: 'pre' as const"), 'hybrid desktop HTML hook must declare order: pre');
   assert.ok(rendered.includes("handler(html: string)"), 'hybrid desktop HTML hook must use object handler syntax');
+});
+
+test('standalone Web build (web carrier without public_slug) emits shell assets and injects #nimi-shell-bootstrap while managed-web desktop build does not', async () => {
+  const shellDir = createFakeShellDist();
+  const webRoot = writeV2Project(
+    { carriers: ['web'] },
+    {
+      'index.html': '<!doctype html><html><head><title>Standalone Web</title></head><body><div id="app"></div><script type="module" src="/src/main.js"></script></body></html>',
+      'src/main.js': 'console.log("standalone");\n',
+    },
+  );
+  const tunnelWebRoot = writeV2Project(
+    {
+      carriers: ['web'],
+      app_access: ['runtime.consume', 'remote.tunnel'],
+      remote_access: { mode: 'pc-app-tunnel', routes: [{ path: '/api/items', methods: ['GET'] }] },
+    },
+    {
+      'index.html': '<!doctype html><html><head><title>Tunnel Web</title></head><body><script type="module" src="/src/main.js"></script></body></html>',
+      'src/main.js': 'console.log("tunnel");\n',
+    },
+  );
+  const managedWebRoot = writeV2Project(
+    { carriers: ['managed-web', 'web'] },
+    {
+      'index.html': '<!doctype html><html><head><title>Managed</title></head><body><script type="module" src="/src/main.js"></script></body></html>',
+      'src/main.js': 'console.log("managed");\n',
+    },
+  );
+  try {
+    // 1. Plain standalone `vite build` for carriers: ['web'] injects bootstrap + ./__nimi/shell/standalone/shell.js
+    await viteBuild({
+      root: webRoot,
+      base: './',
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [nimiAppVitePlugin({ root: webRoot, shellDistDir: shellDir })],
+      build: { outDir: 'dist/renderer', emptyOutDir: true },
+    });
+    const outHtml = readFileSync(path.join(webRoot, 'dist', 'renderer', 'index.html'), 'utf8');
+    assert.ok(outHtml.includes('id="nimi-shell-bootstrap"'));
+    assert.ok(outHtml.includes(`<script type="module" src="./${STANDALONE_SHELL_JS_FILE}"></script>`));
+    assert.equal(outHtml.includes(STANDALONE_SHELL_PRELOAD_FILE), false);
+    assert.ok(existsSync(path.join(webRoot, 'dist', 'renderer', ...STANDALONE_SHELL_JS_FILE.split('/'))));
+    assert.ok(
+      readFileSync(path.join(webRoot, 'dist', 'renderer', ...STANDALONE_SHELL_JS_FILE.split('/')), 'utf8').includes('nimiShellDev'),
+    );
+    const match = /<script type="application\/json" id="nimi-shell-bootstrap">([\s\S]*?)<\/script>/u.exec(outHtml);
+    assert.ok(match);
+    assert.equal(JSON.parse(match[1]).carrier, 'hosted-web');
+
+    // 2. Standalone pc-app-tunnel Web build emits both shell.js and shell-preload.js
+    await viteBuild({
+      root: tunnelWebRoot,
+      base: '/',
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [nimiAppVitePlugin({ root: tunnelWebRoot, shellDistDir: shellDir })],
+      build: { outDir: 'dist/renderer', emptyOutDir: true },
+    });
+    const tunnelOutHtml = readFileSync(path.join(tunnelWebRoot, 'dist', 'renderer', 'index.html'), 'utf8');
+    assert.ok(tunnelOutHtml.includes(`<script src="/${STANDALONE_SHELL_PRELOAD_FILE}"></script>`));
+    assert.ok(tunnelOutHtml.includes(`<script type="module" src="/${STANDALONE_SHELL_JS_FILE}"></script>`));
+    assert.ok(existsSync(path.join(tunnelWebRoot, 'dist', 'renderer', ...STANDALONE_SHELL_PRELOAD_FILE.split('/'))));
+
+    // 3. Multi-carrier managed-web + web ordinary desktop build (without NIMI_APP_CARRIER=web) must NOT emit __nimi/
+    await viteBuild({
+      root: managedWebRoot,
+      base: './',
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [nimiAppVitePlugin({ root: managedWebRoot, shellDistDir: shellDir, env: { NIMI_APP_CARRIER: '' } })],
+      build: { outDir: 'dist/renderer', emptyOutDir: true },
+    });
+    const managedHtml = readFileSync(path.join(managedWebRoot, 'dist', 'renderer', 'index.html'), 'utf8');
+    assert.equal(managedHtml.includes('id="nimi-shell-bootstrap"'), false);
+    assert.equal(existsSync(path.join(managedWebRoot, 'dist', 'renderer', '__nimi')), false);
+
+    // 4. Same multi-carrier app built with NIMI_APP_CARRIER=web emits standalone shell assets
+    await viteBuild({
+      root: managedWebRoot,
+      base: './',
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [nimiAppVitePlugin({ root: managedWebRoot, shellDistDir: shellDir, env: { NIMI_APP_CARRIER: 'web' } })],
+      build: { outDir: 'dist-web', emptyOutDir: true },
+    });
+    const multiWebHtml = readFileSync(path.join(managedWebRoot, 'dist-web', 'index.html'), 'utf8');
+    assert.ok(multiWebHtml.includes('id="nimi-shell-bootstrap"'));
+    assert.ok(multiWebHtml.includes(`<script type="module" src="./${STANDALONE_SHELL_JS_FILE}"></script>`));
+    assert.ok(existsSync(path.join(managedWebRoot, 'dist-web', ...STANDALONE_SHELL_JS_FILE.split('/'))));
+  } finally {
+    rmSync(shellDir, { recursive: true, force: true });
+    rmSync(webRoot, { recursive: true, force: true });
+    rmSync(tunnelWebRoot, { recursive: true, force: true });
+    rmSync(managedWebRoot, { recursive: true, force: true });
+  }
+});
+
+test('multi-carrier --platform web (NIMI_APP_CARRIER=web) enables realmDevState, injects web shell in serve, and blocks /runtime', async () => {
+  const hybridRoot = writeV2Project(
+    {
+      carriers: ['native', 'web'],
+      local_development: {
+        electron: { renderer_origin: 'http://127.0.0.1:1420' },
+        web: {
+          command: 'pnpm run dev:web-renderer',
+          local: {
+            origin: 'https://127.0.0.1:4488',
+            redirect_uri: 'https://127.0.0.1:4488/',
+            client_id: 'acme.viewer.web.dev',
+            realm_environment_id: 'dev',
+            realm_url: 'http://127.0.0.1:3002',
+            official_web_url: 'http://localhost:3000',
+          },
+        },
+      },
+    },
+    {
+      'dev.key': 'dummy-key',
+      'dev.crt': 'dummy-cert',
+    },
+  );
+  try {
+    // With NIMI_APP_CARRIER=web + TLS files, realmDevState activates even on native+web multi-carrier apps
+    const realmPlugin = nimiAppVitePlugin({
+      root: hybridRoot,
+      env: {
+        NIMI_APP_CARRIER: 'web',
+        NIMI_DEV_REALM: 'local',
+        NIMI_WEB_TLS_KEY: 'dev.key',
+        NIMI_WEB_TLS_CERT: 'dev.crt',
+      },
+    });
+    const realmCfg = await realmPlugin.config({}, { command: 'serve', mode: 'development' });
+    assert.ok(realmCfg.define?.__NIMI_APP_WEB_CONFIG__, 'expected realmDevState to define __NIMI_APP_WEB_CONFIG__');
+    assert.equal(JSON.parse(realmCfg.define.__NIMI_APP_WEB_CONFIG__).clientId, 'acme.viewer.web.dev');
+    assert.equal(realmCfg.server.port, 4488);
+    assert.throws(
+      () => realmPlugin.resolveId('@nimiplatform/app-shell/runtime'),
+      /forbidden in Web/iu,
+    );
+    const realmHtml = realmPlugin.transformIndexHtml('<!doctype html><html><head></head><body></body></html>');
+    assert.ok(realmHtml.includes(`<script type="module" src="${DEV_SHELL_JS_PATH}"></script>`));
+    const realmBootstrap = JSON.parse(/<script type="application\/json" id="nimi-shell-bootstrap">([\s\S]*?)<\/script>/u.exec(realmHtml)[1]);
+    assert.equal(realmBootstrap.carrier, 'hosted-web');
+    assert.equal(realmBootstrap.clientId, 'acme.viewer.web.dev');
+
+    // Even without TLS, NIMI_APP_CARRIER=web selects web carrier (injects dev shell.js instead of native)
+    const plainWebDevPlugin = nimiAppVitePlugin({
+      root: hybridRoot,
+      env: { NIMI_APP_CARRIER: 'web' },
+    });
+    await plainWebDevPlugin.config({}, { command: 'serve', mode: 'development' });
+    const plainHtml = plainWebDevPlugin.transformIndexHtml('<!doctype html><html><head></head><body></body></html>');
+    assert.ok(plainHtml.includes(`<script type="module" src="${DEV_SHELL_JS_PATH}"></script>`));
+    const plainBootstrap = JSON.parse(/<script type="application\/json" id="nimi-shell-bootstrap">([\s\S]*?)<\/script>/u.exec(plainHtml)[1]);
+    assert.equal(plainBootstrap.carrier, 'hosted-web');
+
+    // Without NIMI_APP_CARRIER=web, native+web serve stays native and skips realmDevState
+    const desktopPlugin = nimiAppVitePlugin({
+      root: hybridRoot,
+      env: {
+        NIMI_APP_CARRIER: '',
+        NIMI_DEV_REALM: 'local',
+        NIMI_WEB_TLS_KEY: 'dev.key',
+        NIMI_WEB_TLS_CERT: 'dev.crt',
+      },
+    });
+    const desktopCfg = await desktopPlugin.config({}, { command: 'serve', mode: 'development' });
+    assert.equal(desktopCfg.define, undefined);
+    assert.equal(desktopPlugin.resolveId('@nimiplatform/app-shell/runtime'), null);
+    const desktopHtml = desktopPlugin.transformIndexHtml('<!doctype html><html><head></head><body></body></html>');
+    assert.equal(desktopHtml.includes(DEV_SHELL_JS_PATH), false);
+  } finally {
+    rmSync(hybridRoot, { recursive: true, force: true });
+  }
 });

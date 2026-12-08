@@ -334,6 +334,8 @@ test('hosted Web release validates optional routing_mode in bundle metadata and 
     ['empty-object', {}, /shell_bootstrap\.appId/u],
     ['mismatched-appId', { ...spaInfo.shell_bootstrap, appId: 'other.app' }, /shell_bootstrap\.appId must match/u],
     ['missing-slug', omitField('slug'), /shell_bootstrap\.slug/u],
+    ['missing-clientId', omitField('clientId'), /shell_bootstrap\.clientId/u],
+    ['mismatched-clientId', { ...spaInfo.shell_bootstrap, clientId: 'other.app.web' }, /shell_bootstrap\.clientId must match/u],
     ['missing-displayName', omitField('displayName'), /shell_bootstrap\.displayName/u],
     ['missing-accessMode', omitField('accessMode'), /shell_bootstrap\.accessMode/u],
     ['invalid-accessMode', { ...spaInfo.shell_bootstrap, accessMode: 'required' }, /shell_bootstrap\.accessMode/u],

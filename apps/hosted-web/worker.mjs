@@ -138,7 +138,7 @@ function injectHtmlStringFallback(html, injectedHtml) {
   if (bodyStart !== -1) {
     return html.slice(0, bodyStart) + `<head>${injectedHtml}</head>` + html.slice(bodyStart);
   }
-  return html + injectedHtml;
+  return injectedHtml + html;
 }
 
 function injectShellIntoHtmlResponse(response, bootstrapJson, shellVersion, remoteAccess) {
@@ -158,6 +158,13 @@ function injectShellIntoHtmlResponse(response, bootstrapJson, shellVersion, remo
           if (injected) return;
           injected = true;
           el.before(`<head>${injectedHtml}</head>`, { html: true });
+        },
+      })
+      .on('*', {
+        element(el) {
+          if (injected || el.tagName === 'html' || el.tagName === 'head' || el.tagName === 'body') return;
+          injected = true;
+          el.before(injectedHtml, { html: true });
         },
       })
       .onDocument({
