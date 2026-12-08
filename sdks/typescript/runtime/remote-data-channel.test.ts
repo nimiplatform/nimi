@@ -8,7 +8,7 @@ import { CoreClient } from '../core-client/index.js';
 import { RuntimeTypedClient } from '../core-generated/runtime-typed-client.js';
 import { createNimiLocalAppAIConfigRuntimeClient, createNimiAppAIConfigOwner } from '../core/ai/capability-configuration.js';
 import { LocalAppScenarioJobEvent } from '../core-generated/runtime-protobuf/runtime/v1/ai.js';
-import { ErrorInfo, ReasonCode } from '../core-generated/runtime-protobuf/runtime/v1/common.js';
+import { ErrorInfo, ExecutionDiagnostic, ReasonCode, RejectionLayer } from '../core-generated/runtime-protobuf/runtime/v1/common.js';
 import { createRemoteRuntimeAppClients } from './remote-app.js';
 import { WriteLocalAppAssetRequest, WriteLocalAppAssetResponse, WriteLocalAppStorageJsonRequest, WriteLocalAppStorageJsonResponse, ReadLocalAppAssetResponse } from '../core-generated/runtime-protobuf/runtime/v1/app.js';
 import { ListLocalAppAgentReferencesResponse } from '../core-generated/runtime-protobuf/runtime/v1/agent_service.js';
@@ -612,4 +612,75 @@ test('remote immediate AI execution projects OUTCOME_UNCERTAIN on disconnect, ca
     return true;
   });
   assert.equal(channel.sent.filter(frame => frame.kind === Kind.REQUEST).length, 1);
+});
+
+test('remote data channel projects frame.diagnostic on ERROR frames and rejects it on non-ERROR frames', async () => {
+  const channel = new Channel();
+  const transport = new RuntimeDataChannelTransport(channel, () => true);
+
+  const pending = transport.unary({ methodId: readMethod, body: {} });
+  const id = await sent(channel);
+  channel.receive({
+    kind: Kind.ERROR,
+    requestId: id,
+    chunkEnd: true,
+    grpcCode: 13,
+    message: 'Upstream returned 429',
+    errorInfo: ErrorInfo.create({
+      reasonCode: ReasonCode.AI_PROVIDER_RATE_LIMITED,
+      actionHint: 'retry_later',
+      message: 'Upstream returned 429',
+    }),
+    diagnostic: ExecutionDiagnostic.create({
+      layer: RejectionLayer.UPSTREAM_OR_ENGINE,
+      dialect: 'openai.responses',
+      field: 'messages[0]',
+      upstreamStatus: 429,
+      upstreamCode: 'rate_limit_exceeded',
+      upstreamMessage: 'Too many requests',
+      retryable: true,
+    }),
+  });
+  await assert.rejects(pending, (error: unknown) => {
+    const shaped = error as {
+      reasonCode?: string;
+      diagnostic?: {
+        layer?: string;
+        dialect?: string;
+        field?: string;
+        upstreamStatus?: number;
+        upstreamCode?: string;
+        upstreamMessage?: string;
+        retryable?: boolean;
+      };
+    };
+    assert.equal(shaped.reasonCode, 'AI_PROVIDER_RATE_LIMITED');
+    assert.deepEqual(shaped.diagnostic, {
+      layer: 'upstream_or_engine',
+      dialect: 'openai.responses',
+      field: 'messages[0]',
+      upstreamStatus: 429,
+      upstreamCode: 'rate_limit_exceeded',
+      upstreamMessage: 'Too many requests',
+      retryable: true,
+    });
+    return true;
+  });
+
+  // Non-ERROR frame carrying diagnostic must fail closed as a protocol violation.
+  channel.sent.length = 0;
+  const illegal = transport.unary({ methodId: readMethod, body: {} });
+  const illegalId = await sent(channel);
+  channel.receive({
+    kind: Kind.RESPONSE,
+    requestId: illegalId,
+    chunkEnd: true,
+    payload: GetAppAIConfigResponse.toBinary(GetAppAIConfigResponse.create({ revision: '1' })),
+    diagnostic: ExecutionDiagnostic.create({
+      layer: RejectionLayer.RUNTIME_ADMISSION,
+      dialect: 'openai.responses',
+    }),
+  });
+  await assert.rejects(illegal, { reasonCode: 'SDK_RUNTIME_REMOTE_PROTOCOL_INVALID' });
+  assert.equal(transport.closed, true);
 });

@@ -327,7 +327,8 @@ class CurrentRuntimeClientSession implements RuntimeClientSession {
     this.#assertCurrent();
     const result = await this.#request(() => this.#api.createRuntimeConnection({ path: {}, body: { offerSdp, bindingId: expectedBindingId } }, { signal: this.#abort.signal }));
     this.#assertCurrent();
-    if (result.bindingId !== expectedBindingId || result.status !== 'pending') throw invalidLogin();
+    const status = result.status as string;
+    if (result.bindingId !== expectedBindingId || (status !== 'pending' && status !== 'awaiting_pc_approval')) throw invalidLogin();
     return result;
   }
 

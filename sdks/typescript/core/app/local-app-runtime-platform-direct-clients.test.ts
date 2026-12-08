@@ -110,39 +110,42 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
     assert.fail('Missing completed event');
   }
   for (const capture of [
-    { configRef: 'a'.repeat(32), revision: '7' },
-    { configRef: 'main', revision: '2', localLoadoutRef: 'loadout-text', localLoadoutRevision: 'opaque-revision' },
+    { slotId: 'fast', revision: '7' },
+    { slotId: 'main', revision: '2', localLoadoutRef: 'loadout-text', localLoadoutRevision: 'opaque-revision' },
   ]) {
     assert.deepEqual(await readTerminal(capture), capture);
   }
   for (const malformed of [
-    { configRef: 'main', revision: '0' },
-    { configRef: 'main', revision: '2', localLoadoutRef: 'loadout-text' },
-    { configRef: 'invalid', revision: '2' },
+    { slotId: 'main', revision: '0' },
+    { slotId: 'main', revision: '2', localLoadoutRef: 'loadout-text' },
+    { slotId: 'INVALID_SLOT', revision: '2' },
   ]) {
     await assert.rejects(readTerminal(malformed), { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
   }
   assert.deepEqual(textRequest, {
-    messages: [{ role: 'user', text: 'hello', turnItems: [], parts: [] }],
-    tools: [],
-    toolChoice: ToolChoiceMode.UNSPECIFIED,
-    toolChoiceName: '',
-    responseFormat: undefined,
-    stop: [],
+    spec: {
+      messages: [{ role: 'user', text: 'hello', turnItems: [], parts: [] }],
+      tools: [],
+      toolChoice: ToolChoiceMode.UNSPECIFIED,
+      toolChoiceName: '',
+      responseFormat: undefined,
+      stop: [],
+    },
+    routePolicy: 0,
   });
 
   const collectConfiguredTurn = async () => {
     const stream = await client.text.streamTurn({
       messages: [{ role: 'user', text: 'hello' }],
-      configuration: { configRef: 'main', expectedRevision: '1' },
+      selection: { slotId: 'main', expectedRevision: '1' },
     });
     const events = [];
     for await (const event of stream) events.push(event);
     return events;
   };
   for (const configuration of [
-    { configRef: 'main', revision: '1' },
-    { configRef: 'main', revision: '1', localLoadoutRef: 'loadout:text', localLoadoutRevision: '3' },
+    { slotId: 'main', revision: '1' },
+    { slotId: 'main', revision: '1', localLoadoutRef: 'loadout:text', localLoadoutRevision: '3' },
   ]) {
     completionCapture = configuration;
     assert.deepEqual(await collectConfiguredTurn(), [
@@ -151,9 +154,9 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
     ]);
   }
   for (const configuration of [
-    { configRef: 'main', revision: '1', localLoadoutRef: 'loadout:text' },
-    { configRef: 'main', revision: '1', localLoadoutRevision: '3' },
-    { configRef: 'main', revision: '' },
+    { slotId: 'main', revision: '1', localLoadoutRef: 'loadout:text' },
+    { slotId: 'main', revision: '1', localLoadoutRevision: '3' },
+    { slotId: 'main', revision: '' },
   ]) {
     completionCapture = configuration;
     await assert.rejects(collectConfiguredTurn, { reasonCode: 'SDK_LOCAL_APP_PROJECTION_INVALID' });
@@ -167,11 +170,14 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
   const hand = (await client.scenarioJobs.get('hand-job')).job.handLandmarks;
   assert.deepEqual(hand?.hands[0]?.joints, Array.from({ length: 21 }, (_, i) => ({ x: i + 0.5, y: 90 - i })));
   assert.deepEqual(textRequest, {
-    messages: [{ role: 'user', text: '', turnItems: [], parts: [
-      { type: ChatContentPartType.TEXT, content: { oneofKind: 'text', text: 'Inspect.' } },
-      { type: ChatContentPartType.ARTIFACT_REF, content: { oneofKind: 'artifactRef', artifactRef: { artifactId: 'uploaded-image', mimeType: 'image/png', displayName: '' } } },
-    ] }],
-    tools: [], toolChoice: ToolChoiceMode.UNSPECIFIED, toolChoiceName: '', responseFormat: undefined, stop: [],
+    spec: {
+      messages: [{ role: 'user', text: '', turnItems: [], parts: [
+        { type: ChatContentPartType.TEXT, content: { oneofKind: 'text', text: 'Inspect.' } },
+        { type: ChatContentPartType.ARTIFACT_REF, content: { oneofKind: 'artifactRef', artifactRef: { artifactId: 'uploaded-image', mimeType: 'image/png', displayName: '' } } },
+      ] }],
+      tools: [], toolChoice: ToolChoiceMode.UNSPECIFIED, toolChoiceName: '', responseFormat: undefined, stop: [],
+    },
+    routePolicy: 0,
   });
 
   assert.deepEqual(await client.scenario.execute({ type: 'text-embed', inputs: ['hello'] }), {
@@ -182,11 +188,13 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
     spec: { oneofKind: 'textEmbed', textEmbed: { inputs: ['hello'], imageArtifactIds: [], purpose: 0 } },
     // No caller deadline: Runtime keeps its capability-owned default.
     timeoutMs: 0,
+    routePolicy: 0,
   });
   await client.scenario.execute({ type: 'text-embed', imageArtifactIds: ['image-a'], purpose: 'retrieval-query' });
   assert.deepEqual(executeRequest, {
     spec: { oneofKind: 'textEmbed', textEmbed: { inputs: [], imageArtifactIds: ['image-a'], purpose: 2 } },
     timeoutMs: 0,
+    routePolicy: 0,
   });
   const ranking = await client.scenario.execute({ type: 'text-rerank', query: 'diagram', imageArtifactIds: ['b', 'a'] });
   assert.deepEqual(ranking.output, { type: 'text-rerank', results: [
@@ -195,6 +203,7 @@ test('formal AI consumption runtime adapter keeps the canonical Local App operat
   assert.deepEqual(executeRequest, {
     spec: { oneofKind: 'textRerank', textRerank: { query: 'diagram', documents: [], imageArtifactIds: ['b', 'a'] } },
     timeoutMs: 0,
+    routePolicy: 0,
   });
   embeddingSpaceId = '';
   await assert.rejects(client.scenario.execute({ type: 'text-embed', inputs: ['hello'] }), {
@@ -250,6 +259,7 @@ test('formal AI Realtime runtime adapter preserves typed owner input and safe pr
     audioOutputEnabled: false,
     turnDetection: AiRealtimeTurnDetectionMode.MANUAL,
     initialInstruction: '',
+    routePolicy: 0,
   });
   await client.appendInput({
     realtimeSessionId: 'realtime-1', generation: '1',

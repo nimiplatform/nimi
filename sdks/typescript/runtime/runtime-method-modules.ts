@@ -92,6 +92,8 @@ export const RUNTIME_AI_METHODS = [
   'getAppAIConfig',
   'overwriteAppAIConfig',
   'listAppAIConfigOptions',
+  'seedAppAIConfigFromAccountDefault',
+  'deleteAppAIConfigSlot',
   'executeScenario',
   'streamScenario',
   'submitScenarioJob',
@@ -99,7 +101,6 @@ export const RUNTIME_AI_METHODS = [
   'cancelScenarioJob',
   'subscribeScenarioJobEvents',
   'getScenarioArtifacts',
-  'listScenarioProfiles',
   'getVoiceAsset',
   'listVoiceAssets',
   'deleteVoiceAsset',
@@ -140,12 +141,6 @@ export const RUNTIME_CONNECTOR_METHODS = [
   'listModelCatalogProviders',
   'listCatalogProviderModels',
   'getCatalogModelDetail',
-] as const satisfies readonly RuntimeTypedMethodName[];
-
-export const RUNTIME_AUTH_METHODS = [
-  'registerExternalPrincipal',
-  'openExternalPrincipalSession',
-  'revokeExternalPrincipalSession',
 ] as const satisfies readonly RuntimeTypedMethodName[];
 
 export const RUNTIME_EXTERNAL_AGENT_METHODS = [
@@ -240,7 +235,6 @@ export type RuntimeSchedulingModule = RuntimeMethodModule<typeof RUNTIME_SCHEDUL
 export type RuntimeAiRealtimeModule = RuntimeMethodModule<typeof RUNTIME_AI_REALTIME_METHODS>;
 export type RuntimeRealmRealtimeModule = RuntimeMethodModule<typeof RUNTIME_REALM_REALTIME_METHODS>;
 export type RuntimeConnectorModule = RuntimeMethodModule<typeof RUNTIME_CONNECTOR_METHODS>;
-export type RuntimeAuthModule = RuntimeMethodModule<typeof RUNTIME_AUTH_METHODS>;
 export type RuntimeExternalAgentModule = RuntimeMethodModule<typeof RUNTIME_EXTERNAL_AGENT_METHODS>;
 export type RuntimeAuditModule = RuntimeMethodModule<typeof RUNTIME_AUDIT_METHODS>;
 export type RuntimeLocalModule = RuntimeMethodModule<typeof RUNTIME_LOCAL_METHODS>;

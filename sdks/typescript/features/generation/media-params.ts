@@ -51,7 +51,6 @@ export interface NimiSpeechTranscriptionCoercedParams {
   readonly prompt?: string;
   readonly timestamps?: boolean;
   readonly diarization?: boolean;
-  readonly localOnly?: boolean;
   readonly inputs?: readonly NimiMediaInputItem[];
 }
 
@@ -334,7 +333,6 @@ export function coerceNimiSpeechTranscriptionParams(
     prompt: optionalText(params.prompt) || undefined,
     timestamps: booleanParam(params.timestamps),
     diarization: booleanParam(params.diarization),
-    localOnly: booleanParam(params.localOnly ?? params.local_only),
     ...(inputs !== undefined ? { inputs } : {}),
   };
 }

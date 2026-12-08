@@ -19,7 +19,10 @@ export async function prepareLocalAppAttachments(request: NimiGenerateTextReques
         content.push(part);
         continue;
       }
-      if (/^https?:\/\//i.test(part.data)) {
+      if (/^http:\/\//i.test(part.data)) {
+        invalid('Plaintext http:// URLs are rejected; use https:// or upload file bytes.');
+      }
+      if (/^https:\/\//i.test(part.data)) {
         if (part.mediaType === 'application/pdf') invalid('PDF input requires original document bytes.');
         content.push(part);
         continue;

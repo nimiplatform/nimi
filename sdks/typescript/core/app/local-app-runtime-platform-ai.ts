@@ -17,12 +17,23 @@ import { withTextStreamCleanupFailure } from '../text-stream-cleanup.js';
 import { projectImmediateExecutionFailure } from '../../runtime/immediate-execution-outcome.js';
 import { projectRuntimeExecutionDiagnostic, toRuntimeExecutionDiagnostic } from '../../runtime/execution-diagnostic.js';
 import {
+  mergeSlotSelection,
+  NIMI_AI_CONFIG_SLOT_ID_PATTERN,
+  toRuntimeAppAIConfigSelection,
+  toRuntimeRoutePolicyConstraint,
+  validateAppAIConfigSelection,
+  validateRoutePolicyConstraint,
+  type NimiAppAIConfigSelection,
+  type NimiRoutePolicyConstraint,
+} from '../ai/capability-configuration.js';
+import {
   fromRuntimeMediaInputItem,
   toRuntimeMediaInputItem,
   validateMediaInputItem,
   type NimiMediaInputItem,
 } from '../ai/capability-profile.js';
-import { NormalMapConvention, TextEmbedPurpose } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
+import { NormalMapConvention, TextEmbedPurpose, type LocalAppTextTurnSpec } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
+import { RoutePolicyConstraint } from '../../core-generated/runtime-protobuf/runtime/v1/common.js';
 import type { NimiUsage } from '../contracts/index.js';
 import { copyNimiLocalAppBytes, exactNimiLocalAppBytes, isNimiLocalAppByteView } from './local-app-bytes.js';
 import {
@@ -91,10 +102,10 @@ import type { Timestamp } from '../../core-generated/runtime-protobuf/google/pro
 import { toRuntimeMessages, toRuntimeTools, toRuntimeStruct, toNimiToolCall, toNimiTextOutputItems } from '../ai/runtime-model-text-projection.js';
 import { toRuntimeReasoningConfig } from '../ai/reasoning.js';
 import {
-  validateLocalAppTextInput, projectLocalAppToolCall, projectLocalAppTextItems, projectLocalAppContinuity,
+  validateLocalAppTextInput, validateLocalAppTextSpecInput, projectLocalAppToolCall, projectLocalAppTextItems, projectLocalAppContinuity,
   modelTextOutputToLocalApp, localAppTextOutputToModel,
   type NimiLocalAppTextOutputItem, type NimiLocalAppToolCall, type NimiLocalAppReasoningContinuityCarrier,
-  type NimiLocalAppTextPart,
+  type NimiLocalAppTextPart, type NimiLocalAppTextTurnSpecInput,
 } from './local-app-text.js';
 import { validateNimiLocalAppTextDecideShellSpec } from './local-app-text-decision.js';
 import type {
@@ -122,7 +133,6 @@ import {
 } from './local-app-runtime-platform-vision.js';
 export type { NimiLocalAppExecutionInterruption, NimiLocalAppVisionLocateResult, NimiLocalAppVisionLocation } from './local-app-runtime-platform-vision.js';
 import type {
-  NimiLocalAppTextCandidateInput,
   NimiLocalAppTextTurnInput,
 } from './local-app-runtime-platform.js';
 
@@ -145,7 +155,7 @@ export type NimiLocalAppImageGenerateSpec = {
 };
 
 export type NimiLocalAppScenarioExecuteSpec =
-  | (NimiLocalAppTextTurnInput & { readonly type: 'text-generate' })
+  | (NimiLocalAppTextTurnSpecInput & { readonly type: 'text-generate' })
   | NimiAppRerankSpec
   | ({
       readonly type: 'text-embed';
@@ -170,6 +180,8 @@ export type NimiLocalAppScenarioExecuteOptions = {
   readonly signal?: AbortSignal;
   /** Caller deadline in milliseconds, an integer from 1 to 120000. */
   readonly timeoutMs?: number;
+  readonly selection?: NimiAppAIConfigSelection;
+  readonly routePolicy?: NimiRoutePolicyConstraint;
 };
 
 export type NimiLocalAppScenarioJobSpec =
@@ -227,7 +239,6 @@ export type NimiLocalAppScenarioJobSpec =
     }
   | {
       readonly type: 'speech-transcribe';
-      readonly localOnly?: boolean;
       readonly mimeType: string;
       readonly language: string;
       readonly timestamps?: boolean;
@@ -274,7 +285,8 @@ export type NimiLocalAppScenarioJobSpec =
 // @nimi-authority: rule.nimi.sdks.feature-clients.r102
 export type NimiLocalAppScenarioJobSubmitOptions = {
   readonly clientSubmissionId?: string;
-  readonly configRef?: string;
+  readonly selection?: NimiAppAIConfigSelection;
+  readonly routePolicy?: NimiRoutePolicyConstraint;
 };
 
 export type NimiLocalAppScenarioTimestamp = {
@@ -413,7 +425,7 @@ export type NimiLocalAppTextTurnEvent =
   | { readonly type: 'reasoning-continuity'; readonly sequence: string; readonly traceId: string; readonly itemIndex: number; readonly carrier: NimiLocalAppReasoningContinuityCarrier }
   | { readonly type: 'delta'; readonly sequence: string; readonly traceId: string; readonly text: string; readonly itemIndex: number }
   | { readonly type: 'tool-call'; readonly sequence: string; readonly traceId: string; readonly itemIndex: number; readonly toolCall: NimiLocalAppToolCall }
-  | { readonly type: 'completed'; readonly configuration?: { readonly configRef:string; readonly revision:string; readonly localLoadoutRef?:string; readonly localLoadoutRevision?:string }; readonly sequence: string; readonly traceId: string; readonly finishReason: 'stop' | 'length' | 'tool-calls' | 'content-filter'; readonly usage?: NimiUsage }
+  | { readonly type: 'completed'; readonly configuration?: { readonly slotId: string; readonly revision: string; readonly localLoadoutRef?: string; readonly localLoadoutRevision?: string }; readonly sequence: string; readonly traceId: string; readonly finishReason: 'stop' | 'length' | 'tool-calls' | 'content-filter'; readonly usage?: NimiUsage }
   | { readonly type: 'failed'; readonly sequence: string; readonly traceId: string; readonly reasonCode: string; readonly actionHint: string; readonly interruption?: NimiLocalAppExecutionInterruption; readonly diagnostic?: NimiExecutionDiagnostic };
 
 export type NimiLocalAppScenarioJobEvent = {
@@ -554,7 +566,6 @@ export type NimiLocalAppAIConsumptionRuntime = {
 const MAX_ARTIFACT_BYTES = 32 * 1024 * 1024;
 const MAX_IDENTIFIER_BYTES = 128;
 
-// @nimi-authority: rule.nimi.sdks.feature-clients.r101
 // @nimi-authority: rule.nimi.sdks.feature-clients.r102
 export function createNimiLocalAppAIConsumptionClient(
   shell: NimiLocalAppAIConsumptionShell,
@@ -698,7 +709,6 @@ export function createNimiLocalAppAIConsumptionClient(
 // Host composition uses this adapter to project the exact Local App Runtime
 // operation family through the same public client as every standard shell.
 // It does not admit Runtime-private Scenario fields or caller-selected routes.
-// @nimi-authority: rule.nimi.sdks.feature-clients.r101
 export function createNimiLocalAppAIConsumptionRuntimeClient(
   runtime: NimiLocalAppAIConsumptionRuntime,
 ): NimiLocalAppAIConsumptionClient {
@@ -723,8 +733,8 @@ export function createNimiLocalAppAIConsumptionRuntimeClient(
         // The deadline travels in the request so Runtime owns it; the transport
         // only bounds the call a little beyond it, so Runtime records an elapsed
         // deadline as a timeout and an abort, which cancels at once, as a cancel.
-        const request = runtimeExecuteRequest(spec, options?.timeoutMs ?? 0);
-        const response = options
+        const request = runtimeExecuteRequest(spec, options);
+        const response = options && (options.signal || options.timeoutMs !== undefined)
           ? await runtime.executeLocalAppScenario(request, {
               ...(options.signal ? { signal: options.signal } : {}),
               ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs + RUNTIME_DEADLINE_GRACE_MS } : {}),
@@ -735,10 +745,13 @@ export function createNimiLocalAppAIConsumptionRuntimeClient(
     },
     scenarioJobs: {
       async submit(spec, options = {}) {
+        const selection = toRuntimeAppAIConfigSelection(options.selection);
+        const routePolicy = toRuntimeRoutePolicyConstraint(options.routePolicy);
         const response = await runtime.submitLocalAppScenarioJob({
           spec: runtimeLocalJobSpec(spec),
           clientSubmissionId: options.clientSubmissionId ?? '',
-          configRef: options.configRef ?? '',
+          ...(selection ? { selection } : {}),
+          routePolicy,
         });
         return { job: projectRuntimeLocalJob(requiredRuntimeValue(response.job, 'scenario Job')) };
       },
@@ -873,9 +886,14 @@ function validateVoiceAssetsListInput(
 
 export function createNimiLocalAppRuntimeScenarioJobClient(
   ai: Pick<NimiLocalAppAIConsumptionClient, 'scenarioJobs' | 'artifacts'>,
-  options?: { readonly configRef?: string },
+  options?: {
+    readonly slotId?: string;
+    readonly selection?: NimiAppAIConfigSelection;
+    readonly routePolicy?: NimiRoutePolicyConstraint;
+  },
 ): NimiProtectedLocalScenarioJobClient {
-  const boundConfigRef = options?.configRef !== undefined ? validateScenarioJobConfigRef(options.configRef) : undefined;
+  const boundSelection = mergeSlotSelection(options?.slotId, options?.selection);
+  const boundRoutePolicy = options?.routePolicy !== undefined ? validateRoutePolicyConstraint(options.routePolicy) : undefined;
   const client: NimiProtectedLocalScenarioJobClient = {
     terminalVoiceAssetProjection: 'protected-local',
     async submitScenarioJob(request) {
@@ -883,9 +901,23 @@ export function createNimiLocalAppRuntimeScenarioJobClient(
         invalidAIInput('Scenario Job business timeout is no longer supported');
       }
       const spec = localJobSpecFromRuntimeRequest(request);
+      const headSelection = request.head?.selection
+        ? validateAppAIConfigSelection({
+            ...(request.head.selection.slotId ? { slotId: request.head.selection.slotId } : {}),
+            ...(request.head.selection.expectedRevision ? { expectedRevision: request.head.selection.expectedRevision } : {}),
+            ...(request.head.selection.expectedLocalLoadoutRef ? { expectedLocalLoadoutRef: request.head.selection.expectedLocalLoadoutRef } : {}),
+            ...(request.head.selection.expectedLocalLoadoutRevision ? { expectedLocalLoadoutRevision: request.head.selection.expectedLocalLoadoutRevision } : {}),
+          })
+        : undefined;
+      const effectiveSelection = headSelection ?? boundSelection;
+      const headRoutePolicy: NimiRoutePolicyConstraint | undefined = request.head?.routePolicy === RoutePolicyConstraint.LOCAL_ONLY
+        ? 'local-only'
+        : undefined;
+      const effectiveRoutePolicy = headRoutePolicy ?? boundRoutePolicy;
       const submitOptions: NimiLocalAppScenarioJobSubmitOptions = {
         ...(request.idempotencyKey ? { clientSubmissionId: validateClientSubmissionId(request.idempotencyKey) } : {}),
-        ...(boundConfigRef !== undefined ? { configRef: boundConfigRef } : {}),
+        ...(effectiveSelection ? { selection: effectiveSelection } : {}),
+        ...(effectiveRoutePolicy && effectiveRoutePolicy !== 'unspecified' ? { routePolicy: effectiveRoutePolicy } : {}),
       };
       const result = await ai.scenarioJobs.submit(spec, submitOptions);
       return {
@@ -969,7 +1001,7 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
   if (record.type === 'text-generate') {
     if (!execute) invalidAIInput('text-generate is a single synchronous model step');
     const { type: _type, ...input } = record;
-    return Object.freeze({ type: 'text-generate', ...validateLocalAppTextInput(input as NimiLocalAppTextTurnInput) }) as T;
+    return Object.freeze({ type: 'text-generate', ...validateLocalAppTextSpecInput(input) }) as T;
   }
   if (record.type === 'text-decide') {
     // App JSON state is product content: its keys are never read as authority
@@ -1151,20 +1183,16 @@ function validateScenarioSpec<T extends NimiLocalAppScenarioExecuteSpec | NimiLo
   return spec;
 }
 
-function validateScenarioJobConfigRef(value: unknown): string {
-  if (typeof value !== 'string' || !/^(main|[0-9a-f]{32})$/.test(value)) {
-    invalidAIInput('configRef is invalid');
-  }
-  return value;
-}
-
 function validateScenarioJobSubmitOptions(
   options: NimiLocalAppScenarioJobSubmitOptions,
 ): NimiLocalAppScenarioJobSubmitOptions {
-  assertExactKeys(options, ['clientSubmissionId', 'configRef'], 'Scenario Job submit options');
+  assertExactKeys(options, ['clientSubmissionId', 'selection', 'routePolicy'], 'Scenario Job submit options');
+  const selection = options.selection !== undefined ? validateAppAIConfigSelection(options.selection) : undefined;
+  const routePolicy = options.routePolicy !== undefined ? validateRoutePolicyConstraint(options.routePolicy) : undefined;
   return Object.freeze({
     ...(options.clientSubmissionId !== undefined ? { clientSubmissionId: validateClientSubmissionId(options.clientSubmissionId) } : {}),
-    ...(options.configRef !== undefined ? { configRef: validateScenarioJobConfigRef(options.configRef) } : {}),
+    ...(selection !== undefined ? { selection } : {}),
+    ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
   });
 }
 
@@ -1176,19 +1204,25 @@ const RUNTIME_DEADLINE_GRACE_MS = 2_000;
 type ScenarioExecuteCall = {
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
+  readonly selection?: NimiAppAIConfigSelection;
+  readonly routePolicy?: NimiRoutePolicyConstraint;
 };
 
 function validateScenarioExecuteOptions(options: unknown): ScenarioExecuteCall {
   if (options === undefined) return {};
-  assertExactKeys(options, ['signal', 'timeoutMs'], 'scenario execute options');
+  assertExactKeys(options, ['signal', 'timeoutMs', 'selection', 'routePolicy'], 'scenario execute options');
   const signal = options.signal;
   if (signal !== undefined && !isAbortSignal(signal)) invalidAIInput('scenario execute signal must be an AbortSignal');
   const timeoutMs = options.timeoutMs === undefined
     ? undefined
     : boundedInteger(options.timeoutMs, 'scenario execute timeoutMs', 1, MAX_SCENARIO_EXECUTE_TIMEOUT_MS);
+  const selection = options.selection !== undefined ? validateAppAIConfigSelection(options.selection) : undefined;
+  const routePolicy = options.routePolicy !== undefined ? validateRoutePolicyConstraint(options.routePolicy) : undefined;
   return Object.freeze({
     ...(signal !== undefined ? { signal } : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    ...(selection !== undefined ? { selection } : {}),
+    ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
   });
 }
 
@@ -1222,7 +1256,13 @@ function runScenarioExecuteCall<T>(
   project: (value: unknown) => T,
 ): Promise<T> {
   if (!call.signal && call.timeoutMs === undefined) {
-    return invoke(undefined).then(project);
+    const passThrough = call.selection !== undefined || call.routePolicy !== undefined
+      ? Object.freeze({
+          ...(call.selection !== undefined ? { selection: call.selection } : {}),
+          ...(call.routePolicy !== undefined ? { routePolicy: call.routePolicy } : {}),
+        })
+      : undefined;
+    return invoke(passThrough).then(project);
   }
   const controller = new AbortController();
   const callerSignal = call.signal;
@@ -1260,6 +1300,8 @@ function runScenarioExecuteCall<T>(
       pending = invoke({
         signal: controller.signal,
         ...(call.timeoutMs !== undefined ? { timeoutMs: call.timeoutMs } : {}),
+        ...(call.selection !== undefined ? { selection: call.selection } : {}),
+        ...(call.routePolicy !== undefined ? { routePolicy: call.routePolicy } : {}),
       });
     } catch (error) {
       settle(() => reject(error));
@@ -1393,8 +1435,7 @@ function validateSpeechSynthesizeSpec(record: Record<string, unknown>): Record<s
 }
 
 function validateSpeechTranscribeSpec(record: Record<string, unknown>): Record<string, unknown> {
-  assertExactKeys(record, ['type', 'localOnly', 'mimeType', 'language', 'timestamps', 'diarization', 'speakerCount', 'prompt', 'responseFormat', 'inputs'], 'speech transcribe spec');
-  if (record.localOnly !== undefined && typeof record.localOnly !== 'boolean') invalidAIInput('transcription localOnly is invalid');
+  assertExactKeys(record, ['type', 'mimeType', 'language', 'timestamps', 'diarization', 'speakerCount', 'prompt', 'responseFormat', 'inputs'], 'speech transcribe spec');
   boundedToken(record.mimeType, 'transcription mimeType', 128);
   boundedToken(record.language, 'transcription language', 64);
   optionalBoundedInteger(record.speakerCount, 'transcription speakerCount', 0, 32);
@@ -1449,12 +1490,15 @@ function projectSubscription<T>(
 }
 
 export function projectCapture(value: unknown) {
-  const r=asRecord(value);
-  if (!r || typeof r.configRef!=='string' || !/^(main|[a-f0-9]{32})$/.test(r.configRef) ||
-    typeof r.revision!=='string' || !/^[1-9][0-9]*$/.test(r.revision) || (r.localLoadoutRef===undefined)!==(r.localLoadoutRevision===undefined) ||
-    (r.localLoadoutRef!==undefined && (typeof r.localLoadoutRef!=='string'||typeof r.localLoadoutRevision!=='string'))) return localAppProjectionError('invalid configuration capture');
-  assertExactProjectionKeys(r,['configRef','revision',...(r.localLoadoutRef===undefined?[]:['localLoadoutRef','localLoadoutRevision'])],'configuration capture');
-  return {configRef:r.configRef,revision:r.revision,...(typeof r.localLoadoutRef==='string'?{localLoadoutRef:r.localLoadoutRef,localLoadoutRevision:r.localLoadoutRevision as string}:{})};
+  const r = asRecord(value);
+  if (!r || typeof r.slotId !== 'string' || !NIMI_AI_CONFIG_SLOT_ID_PATTERN.test(r.slotId)
+    || typeof r.revision !== 'string' || !/^[1-9][0-9]*$/u.test(r.revision)
+    || (r.localLoadoutRef === undefined) !== (r.localLoadoutRevision === undefined)
+    || (r.localLoadoutRef !== undefined && (typeof r.localLoadoutRef !== 'string' || typeof r.localLoadoutRevision !== 'string'))) {
+    return localAppProjectionError('invalid configuration capture');
+  }
+  assertExactProjectionKeys(r, ['slotId', 'revision', ...(r.localLoadoutRef === undefined ? [] : ['localLoadoutRef', 'localLoadoutRevision'])], 'configuration capture');
+  return { slotId: r.slotId, revision: r.revision, ...(typeof r.localLoadoutRef === 'string' ? { localLoadoutRef: r.localLoadoutRef, localLoadoutRevision: r.localLoadoutRevision as string } : {}) };
 }
 
 function projectLocalExecutionDiagnostic(value: unknown): NimiExecutionDiagnostic {
@@ -1957,7 +2001,7 @@ function runtimeLocalTextPart(part: NimiLocalAppTextPart): ChatContentPart {
   };
 }
 
-function runtimeTextTurnRequest(input: NimiLocalAppTextTurnInput): StreamLocalAppTextTurnRequest {
+function runtimeTextTurnSpec(input: NimiLocalAppTextTurnSpecInput): LocalAppTextTurnSpec {
   const messages = input.messages.map((message) => {
     if (message.parts?.length) return { role: message.role, text: '', turnItems: [], parts: message.parts.map(runtimeLocalTextPart) };
     const [projected] = toRuntimeMessages([{
@@ -1973,8 +2017,6 @@ function runtimeTextTurnRequest(input: NimiLocalAppTextTurnInput): StreamLocalAp
   const format = input.responseFormat;
   return {
     messages,
-    ...(input.configuration ? {configuration:{configRef:input.configuration.configRef,expectedRevision:input.configuration.expectedRevision ?? '',
-      expectedLocalLoadoutRef:input.configuration.expectedLocalLoadoutRef ?? '', expectedLocalLoadoutRevision:input.configuration.expectedLocalLoadoutRevision ?? ''}} : {}),
     tools: toRuntimeTools(input.tools),
     ...(input.reasoning === undefined ? {} : { reasoning: toRuntimeReasoningConfig(input.reasoning, (detail) => localAppError(detail, 'SDK_LOCAL_APP_INPUT_INVALID', 'provide_admitted_local_app_text_input')) }),
     toolChoice: choice === 'none' ? ToolChoiceMode.NONE : choice === 'auto' ? ToolChoiceMode.AUTO
@@ -1996,6 +2038,16 @@ function runtimeTextTurnRequest(input: NimiLocalAppTextTurnInput): StreamLocalAp
   };
 }
 
+function runtimeTextTurnRequest(input: NimiLocalAppTextTurnInput): StreamLocalAppTextTurnRequest {
+  const selection = toRuntimeAppAIConfigSelection(input.selection);
+  const routePolicy = toRuntimeRoutePolicyConstraint(input.routePolicy);
+  return {
+    spec: runtimeTextTurnSpec(input),
+    ...(selection ? { selection } : {}),
+    routePolicy,
+  };
+}
+
 function runtimeTokenUsage(usage: { readonly inputTokens: string; readonly outputTokens: string }): NimiUsage {
   return {
     promptTokens: Number(usage.inputTokens), completionTokens: Number(usage.outputTokens),
@@ -2013,15 +2065,28 @@ function projectTokenUsage(value: unknown): NimiUsage {
   return Object.freeze({ promptTokens, completionTokens, totalTokens });
 }
 
-function runtimeExecuteRequest(spec: NimiLocalAppScenarioExecuteShellSpec, timeoutMs: number): ExecuteLocalAppScenarioRequest {
-  if (spec.type === 'text-generate') return { spec: { oneofKind: 'textGenerate', textGenerate: runtimeTextTurnRequest(spec) }, timeoutMs };
+function runtimeExecuteRequest(
+  spec: NimiLocalAppScenarioExecuteShellSpec,
+  options?: NimiLocalAppScenarioExecuteOptions,
+): ExecuteLocalAppScenarioRequest {
+  const timeoutMs = options?.timeoutMs ?? 0;
+  const selection = toRuntimeAppAIConfigSelection(options?.selection);
+  const routePolicy = toRuntimeRoutePolicyConstraint(options?.routePolicy);
+  const envelope = {
+    timeoutMs,
+    ...(selection ? { selection } : {}),
+    routePolicy,
+  };
+  if (spec.type === 'text-generate') {
+    return { spec: { oneofKind: 'textGenerate', textGenerate: runtimeTextTurnSpec(spec) }, ...envelope };
+  }
   if (spec.type === 'text-rerank') {
     const textRerank = {
       query: spec.query,
       documents: [...(spec.documents ?? [])],
       imageArtifactIds: [...(spec.imageArtifactIds ?? [])],
     };
-    return { spec: { oneofKind: 'textRerank', textRerank }, timeoutMs };
+    return { spec: { oneofKind: 'textRerank', textRerank }, ...envelope };
   }
   if (spec.type === 'text-embed') {
     const textEmbed = {
@@ -2031,10 +2096,10 @@ function runtimeExecuteRequest(spec: NimiLocalAppScenarioExecuteShellSpec, timeo
         : spec.purpose === 'retrieval-query' ? TextEmbedPurpose.RETRIEVAL_QUERY : TextEmbedPurpose.UNSPECIFIED,
       ...(spec.dimensions !== undefined ? { dimensions: spec.dimensions } : {}),
     };
-    return { spec: { oneofKind: 'textEmbed', textEmbed }, timeoutMs };
+    return { spec: { oneofKind: 'textEmbed', textEmbed }, ...envelope };
   }
   if (spec.type === 'text-decide') {
-    return { spec: { oneofKind: 'textDecide', textDecide: runtimeTextDecideSpec(spec) }, timeoutMs };
+    return { spec: { oneofKind: 'textDecide', textDecide: runtimeTextDecideSpec(spec) }, ...envelope };
   }
   return invalidAIInput('unsupported synchronous Scenario spec');
 }
@@ -2136,7 +2201,6 @@ function runtimeLocalJobSpec(
           ...(spec.speakerCount === undefined ? {} : { speakerCount: spec.speakerCount }),
           prompt: spec.prompt,
           responseFormat: spec.responseFormat,
-          localOnly: Boolean(spec.localOnly),
           inputs: spec.inputs.map((entry) => toRuntimeMediaInputItem(entry, { defaultMediaKind: 'audio', fail: invalidAIInput })),
         },
       };
@@ -2285,7 +2349,7 @@ function projectRuntimeTextTurnEvent(event: StreamLocalAppTextTurnEvent): unknow
         // through the same plain-record capture validator as the native carrier.
         ...(configuration && {
           configuration: {
-            configRef: configuration.configRef,
+            slotId: configuration.slotId,
             revision: configuration.revision,
             ...(configuration.localLoadoutRef !== undefined && { localLoadoutRef: configuration.localLoadoutRef }),
             ...(configuration.localLoadoutRevision !== undefined && { localLoadoutRevision: configuration.localLoadoutRevision }),
@@ -2735,7 +2799,6 @@ function runtimeSpeechTranscribeSpec(spec: Extract<ScenarioSpec['spec'], { oneof
   }
   return {
     type: 'speech-transcribe',
-    ...(spec.localOnly ? { localOnly: true } : {}),
     mimeType: spec.mimeType,
     language: spec.language,
     ...(spec.timestamps !== undefined ? { timestamps: spec.timestamps } : {}),

@@ -1,9 +1,8 @@
 import { createNimiAiRealtimeRuntimeClient } from '../core/app/local-app-runtime-platform-direct-ai-realtime.js';
-import { FinishReason, type RuntimeTypedClient } from '../core-generated/runtime-typed-client.js';
+import type { RuntimeTypedClient } from '../core-generated/runtime-typed-client.js';
 import { createNimiAppCharacterDiscoveryRuntimeClient } from '../core/app/local-app-character-discovery.js';
 import type { LocalAppAssetRecord, WriteLocalAppAssetRequest } from '../core-generated/runtime-protobuf/runtime/v1/app.js';
 import { createNimiError } from '../types/index.js';
-import { createTextCandidateClient } from '../core/app/local-app-text-candidate.js';
 import { createNimiLocalAppAIConsumptionRuntimeClient } from '../core/app/local-app-runtime-platform-ai.js';
 import { createNimiLocalAppAIConfigRuntimeClient } from '../core/ai/capability-configuration.js';
 import { createNimiAppRuntimeStorageClient } from '../core/app/local-app-runtime-platform-protected-operations.js';
@@ -24,15 +23,8 @@ import { createNimiIntegrationConsumerRuntimeClient } from '../core/app/local-ap
 // supplies the verified peer; no Native Host, process or session proof is made up.
 export function createRemoteRuntimeAppClients(runtime: RuntimeTypedClient, appId: string) {
   const ai = createNimiLocalAppAIConsumptionRuntimeClient(runtime);
-  const candidate = createTextCandidateClient({ generateCandidate: async input => {
-    const result = await runtime.generateLocalAppTextCandidate({ ...input, messages: input.messages.map(message => ({ ...message, parts: [], turnItems: [] })) });
-    return { text: result.text, traceId: result.traceId,
-      finishReason: result.finishReason === FinishReason.STOP ? 'stop'
-        : result.finishReason === FinishReason.LENGTH ? 'length'
-          : result.finishReason === FinishReason.CONTENT_FILTER ? 'content-filter' : 'invalid' };
-  } });
   return Object.freeze({
-    ai: Object.freeze({ ...ai, realtime: createNimiAiRealtimeRuntimeClient(runtime), text: Object.freeze({ ...ai.text, ...candidate }) }),
+    ai: Object.freeze({ ...ai, realtime: createNimiAiRealtimeRuntimeClient(runtime) }),
     aiConfig: createNimiLocalAppAIConfigRuntimeClient({ appId, runtime }),
     storage: createRemoteRuntimeStorage(runtime),
     agentWork: createNimiLocalAppAgentWorkRuntimeClient(runtime),

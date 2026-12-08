@@ -1,6 +1,12 @@
 import { FinishReason } from '../../core-generated/runtime-protobuf/runtime/v1/ai.js';
 import type { Ack, UsageStats } from '../../core-generated/runtime-protobuf/runtime/v1/common.js';
 import {
+  toRuntimeAppAIConfigSelection,
+  toRuntimeRoutePolicyConstraint,
+  validateAppAIConfigSelection,
+  validateRoutePolicyConstraint,
+} from '../ai/capability-configuration.js';
+import {
   AiRealtimeAudioCodec,
   AiRealtimeOutputTrackLifecycle,
   AiRealtimeOwnerContextKind,
@@ -58,12 +64,16 @@ export function createNimiAiRealtimeRuntimeClient(
   const shell: NimiAiRealtimeShell = {
     open: async (input) => {
       const source = record(input, 'AI Realtime open input');
+      const selection = source.selection !== undefined ? toRuntimeAppAIConfigSelection(validateAppAIConfigSelection(source.selection)) : undefined;
+      const routePolicy = toRuntimeRoutePolicyConstraint(source.routePolicy !== undefined ? validateRoutePolicyConstraint(source.routePolicy) : undefined);
       const response = await runtime.openRealtimeSession({
         interactionMode: source.interactionMode === 'continuous' ? AiRealtimeInteractionMode.CONTINUOUS : AiRealtimeInteractionMode.OWNER_CONTROLLED,
         inputAudio: inputAudioFormat(source.inputAudio),
         audioOutputEnabled: boolean(source.audioOutputEnabled),
         turnDetection: turnDetection(source.turnDetection),
         initialInstruction: text(source.initialInstruction, true),
+        ...(selection ? { selection } : {}),
+        routePolicy,
       });
       return {
         realtimeSessionId: response.realtimeSessionId,

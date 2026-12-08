@@ -1,12 +1,54 @@
 import { CoreClient } from '../core-client/index.js';
-import { RuntimeTypedClient } from '../core-generated/runtime-typed-client.js';
+import { RuntimeTypedClient, type RuntimeTypedCallOptions } from '../core-generated/runtime-typed-client.js';
 import type { RuntimeClientSession } from '../realm/runtime-client.js';
 import { createNimiError, isNimiError } from '../types/index.js';
 import type { RuntimeConnectionStateDto } from '../core-generated/realm-typed-client.js';
 import { createNimiAppAIConfigClient } from '../core/ai/capability-configuration.js';
 import { RuntimeDataChannelTransport, type RuntimeDataChannel } from './remote-data-channel.js';
+import {
+  REMOTE_TUNNEL_BUFFER_LOW_THRESHOLD,
+  REMOTE_TUNNEL_CHANNEL_LABEL,
+  REMOTE_TUNNEL_CHANNEL_PROTOCOL,
+  createRemoteTunnelClient,
+  getRemoteAppTunnelStatus,
+  requestRemoteAppWake,
+  type RemoteTunnelClient,
+} from './remote-tunnel-channel.js';
 
 export type { RuntimeDataChannel } from './remote-data-channel.js';
+export {
+  REMOTE_TUNNEL_BUFFER_LOW_THRESHOLD,
+  REMOTE_TUNNEL_CHANNEL_LABEL,
+  REMOTE_TUNNEL_CHANNEL_PROTOCOL,
+  REMOTE_TUNNEL_CHUNK_BYTES,
+  REMOTE_TUNNEL_CREDIT_LOW_WATERMARK,
+  REMOTE_TUNNEL_INITIAL_WINDOW_BYTES,
+  REMOTE_TUNNEL_MAX_ACTIVE_STREAMS,
+  REMOTE_TUNNEL_MAX_BUFFERED_BYTES,
+  REMOTE_TUNNEL_MAX_FRAME_BYTES,
+  RemoteAppWakeStatus,
+  RemoteTunnelFrame,
+  RemoteTunnelFrameKind,
+  RemoteTunnelResetCode,
+  RemoteTunnelStreamKind,
+  RemoteTunnelWebSocketOpcode,
+  RuntimeTunnelChannelTransport,
+  createRemoteTunnelClient,
+  decodeRemoteTunnelFrame,
+  encodeRemoteTunnelFrame,
+  getRemoteAppTunnelStatus,
+  requestRemoteAppWake,
+  tunnelResetReasonCode,
+  type CreateRemoteTunnelClientOptions,
+  type RemoteAppTunnelStatus,
+  type RemoteAppWakeResult,
+  type RemoteAppWakeStatusName,
+  type RemoteTunnelClient,
+  type RemoteTunnelHeader,
+  type RemoteTunnelWebSocketChannel,
+  type RemoteTunnelWebSocketOpenOptions,
+  type RuntimeTunnelChannelTransportOptions,
+} from './remote-tunnel-channel.js';
 
 export type RuntimePeerDescription = { type: 'offer' | 'answer'; sdp: string };
 export interface RuntimePeerConnection {
@@ -14,23 +56,32 @@ export interface RuntimePeerConnection {
   readonly iceGatheringState: string;
   readonly connectionState: string;
   createDataChannel(): RuntimeDataChannel;
+  createTunnelChannel?(): RuntimeDataChannel;
   createOffer(): Promise<RuntimePeerDescription>;
   setLocalDescription(description: RuntimePeerDescription): Promise<void>;
   setRemoteDescription(description: RuntimePeerDescription): Promise<void>;
   onGatheringChange(listener: () => void): () => void;
+  onIceCandidate?(listener: (candidate: string | null) => void): () => void;
   onConnectionChange(listener: () => void): () => void;
   close(): void;
 }
-const DEFAULT_DISCONNECT_GRACE_MS = 4500;
+const DEFAULT_DISCONNECT_GRACE_MS = 15_000;
+const OFFER_GATHER_TIMEOUT_MS = 15_000;
+const OFFER_GATHER_CANDIDATE_GRACE_MS = 2_500;
+const ANSWER_FAST_POLL_INTERVAL_MS = 300;
+const ANSWER_FAST_POLL_WINDOW_MS = 3_000;
+const ANSWER_POLL_INTERVAL_MS = 1_500;
 
 export type RuntimePeerFactory = (stunUrls: readonly string[]) => RuntimePeerConnection;
+export type RemoteRuntimeConnectState = 'gathering' | 'waiting-for-pc' | 'awaiting-pc-approval' | 'connecting' | 'connected' | 'closed';
 export type RemoteRuntimeConnectOptions = {
   readonly peerFactory?: RuntimePeerFactory;
   readonly expectedBindingId?: string;
   readonly expectedSourceRevision?: number;
   readonly disconnectGraceMs?: number;
+  readonly enableTunnel?: boolean;
   readonly signal?: AbortSignal;
-  readonly onState?: (state: 'gathering' | 'waiting-for-pc' | 'connecting' | 'connected' | 'closed') => void;
+  readonly onState?: (state: RemoteRuntimeConnectState) => void;
 };
 
 // @nimi-authority: rule.nimi.sdks.client-core.remote-runtime-carrier
@@ -55,8 +106,29 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
   const appClients = current.source.role === 'official_manager' ? null : (await import('./remote-app.js')).createRemoteRuntimeAppClients;
   if (!session.active || options.signal?.aborted) throw unavailable();
   assertStunUrls(current.stunUrls);
+  const sourceHasTunnel = current.source.role === 'app'
+    && Array.isArray(current.source.appAccess)
+    && current.source.appAccess.includes('remote.tunnel');
+  const wantsTunnel = current.source.role === 'app'
+    && (options.enableTunnel === true || (options.enableTunnel !== false && sourceHasTunnel));
   const peer = (options.peerFactory ?? createBrowserRuntimePeer)(current.stunUrls);
   const channel = peer.createDataChannel();
+  let tunnelChannel: RuntimeDataChannel | undefined;
+  if (wantsTunnel) {
+    if (typeof peer.createTunnelChannel === 'function') {
+      // Open DC2 alongside DC1 on the same RTCPeerConnection.
+      // Closing DC2 NEVER closes DC1.
+      tunnelChannel = peer.createTunnelChannel();
+    } else if (options.enableTunnel === true) {
+      channel.close();
+      peer.close();
+      throw createNimiError({
+        message: 'This platform needs a WebRTC tunnel data channel adapter.',
+        reasonCode: 'SDK_RUNTIME_REMOTE_ADAPTER_REQUIRED',
+        source: 'sdk',
+      });
+    }
+  }
   const controller = new AbortController();
   const disconnectGraceMs = typeof options.disconnectGraceMs === 'number'
     && Number.isFinite(options.disconnectGraceMs) && options.disconnectGraceMs >= 0
@@ -70,13 +142,19 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
     }
   };
   let transport: RuntimeDataChannelTransport | undefined;
+  let tunnelClient: RemoteTunnelClient | undefined;
   let closed = false;
   const dispose: Array<() => void> = [];
   const close = () => {
     if (closed) return;
     closed = true;
     clearDisconnectTimer();
-    controller.abort(); transport?.close(); channel.close(); peer.close();
+    controller.abort();
+    tunnelClient?.close();
+    tunnelChannel?.close();
+    transport?.close();
+    channel.close();
+    peer.close();
     for (const off of dispose) off();
     session.signal.removeEventListener('abort', close); options.signal?.removeEventListener('abort', close);
     options.onState?.('closed');
@@ -110,13 +188,38 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
   try {
     options.onState?.('gathering');
     const offer = await peer.createOffer();
-    await peer.setLocalDescription(offer);
-    await waitFor(() => peer.iceGatheringState === 'complete', listener => peer.onGatheringChange(listener), controller.signal, 15000);
+    let candidateSeen = false;
+    let notifyCandidate: (() => void) | null = null;
+    const offPreCandidate = typeof peer.onIceCandidate === 'function'
+      ? peer.onIceCandidate(candidate => {
+        if (candidate) {
+          candidateSeen = true;
+          notifyCandidate?.();
+        }
+      })
+      : () => {};
+    try {
+      await peer.setLocalDescription(offer);
+      await waitForOfferGathering(
+        peer,
+        () => candidateSeen || hasIceCandidate(peer.localDescription?.sdp),
+        listener => {
+          notifyCandidate = listener;
+          return () => { notifyCandidate = null; };
+        },
+        controller.signal,
+        OFFER_GATHER_TIMEOUT_MS,
+        OFFER_GATHER_CANDIDATE_GRACE_MS,
+      );
+    } finally {
+      offPreCandidate();
+    }
     const sdp = peer.localDescription?.sdp;
     if (!sdp || hasRelayCandidate(sdp)) throw unavailable();
     const proposed = await session.createConnection(sdp, current.primary.bindingId);
-    options.onState?.('waiting-for-pc');
-    const answer = await waitForConnectionAnswer(session, proposed, controller.signal);
+    const initialAwaitingApproval = (proposed.status as string) === 'awaiting_pc_approval';
+    options.onState?.(initialAwaitingApproval ? 'awaiting-pc-approval' : 'waiting-for-pc');
+    const answer = await waitForConnectionAnswer(session, proposed, controller.signal, options.onState, initialAwaitingApproval);
     if (answer.status === 'rejected') throw createNimiError({
       message: answer.rejectionReason === 'SOURCE_NOT_ALLOWED' ? 'This source is not allowed. Check its access in PC Home.' : 'A direct connection could not be established.',
       reasonCode: answer.rejectionReason || 'DIRECT_CONNECTION_UNAVAILABLE', source: 'runtime' });
@@ -139,35 +242,74 @@ export async function connectRemoteRuntime(session: RuntimeClientSession, option
         stop: () => runtime.requestRuntimeStop({}),
       }) });
     }
-    return Object.freeze({ ...base, get closed() { return closed; }, role: 'app' as const, ...appClients!(runtime, current.appId) });
+    if (tunnelChannel) {
+      tunnelClient = createRemoteTunnelClient({
+        channel: tunnelChannel,
+        ...(typeof peer.createTunnelChannel === 'function' ? { createChannel: () => peer.createTunnelChannel!() } : {}),
+        isPeerOpen: () => !closed && session.active && !transport?.closed,
+        runtime,
+      });
+    }
+    return Object.freeze({
+      ...base,
+      get closed() { return closed; },
+      role: 'app' as const,
+      ...appClients!(runtime, current.appId),
+      getRemoteAppTunnelStatus: (callOptions?: RuntimeTypedCallOptions) => getRemoteAppTunnelStatus(runtime, callOptions),
+      requestRemoteAppWake: (callOptions?: RuntimeTypedCallOptions) => requestRemoteAppWake(runtime, callOptions),
+      ...(tunnelClient ? { tunnel: tunnelClient } : {}),
+    });
   } catch (reason) { close(); throw reason; }
 }
 
-async function waitForConnectionAnswer(session: RuntimeClientSession, proposed: RuntimeConnectionStateDto, connection: AbortSignal) {
-  const pollInterval = 1500;
-  const deadline = Math.min(Date.parse(proposed.expiresAt), Date.now() + 90_000);
-  const remaining = deadline - Date.now();
+async function waitForConnectionAnswer(
+  session: RuntimeClientSession,
+  proposed: RuntimeConnectionStateDto,
+  connection: AbortSignal,
+  onState?: RemoteRuntimeConnectOptions['onState'],
+  notifiedAwaitingApproval = false,
+) {
+  const startedAt = Date.now();
+  const deadline = Math.min(Date.parse(proposed.expiresAt), startedAt + 90_000);
+  const remaining = deadline - startedAt;
   if (!(remaining > 0)) throw unavailable();
+  let rateLimited = false;
+  const nextPollInterval = () => (
+    !rateLimited && Date.now() - startedAt < ANSWER_FAST_POLL_WINDOW_MS
+      ? ANSWER_FAST_POLL_INTERVAL_MS
+      : ANSWER_POLL_INTERVAL_MS
+  );
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), remaining);
   const signal = AbortSignal.any([connection, timeout.signal]);
   try {
-    let wait = pollInterval;
+    let wait = nextPollInterval();
+    let awaitingApproval = notifiedAwaitingApproval;
     while (session.active && !signal.aborted && Date.now() < deadline) {
       await delay(wait, signal);
       if (signal.aborted || !session.active || Date.now() >= deadline) throw unavailable();
       try {
         const result = await session.readConnection(proposed.connectionId, proposed.bindingId, signal);
         if (signal.aborted || !session.active || Date.now() >= deadline) throw unavailable();
-        if (result.status !== 'pending') return result;
-        wait = pollInterval;
+        const status = result.status as string;
+        if (status === 'awaiting_pc_approval') {
+          if (!awaitingApproval) {
+            awaitingApproval = true;
+            onState?.('awaiting-pc-approval');
+          }
+          wait = nextPollInterval();
+          continue;
+        }
+        if (status !== 'pending') return result;
+        wait = nextPollInterval();
       } catch (error) {
         if (timeout.signal.aborted) throw unavailable();
         if (!isNimiError(error) || error.source !== 'realm' || error.details?.status !== 429) throw error;
         if (connection.aborted) throw unavailable();
         const retryAfter = error.details.retryAfterMs;
         if (typeof retryAfter !== 'number') throw error;
-        wait = Math.max(pollInterval, retryAfter);
+        rateLimited = true;
+        wait = Math.max(ANSWER_POLL_INTERVAL_MS, retryAfter);
         if (Date.now() + wait >= deadline) throw error;
       }
     }
@@ -189,14 +331,27 @@ export function createBrowserRuntimePeer(stunUrls: readonly string[]): RuntimePe
   const watch = (name: string, listener: () => void) => { peer.addEventListener(name, listener); return () => peer.removeEventListener(name, listener); };
   return {
     get localDescription() { return peer.localDescription; }, get iceGatheringState() { return peer.iceGatheringState; }, get connectionState() { return peer.connectionState; },
-    createDataChannel: () => adaptBrowserChannel(peer.createDataChannel('nimi-runtime-v1', { ordered: true, protocol: 'nimi-runtime-protobuf-v1' })),
+    createDataChannel: () => adaptBrowserChannel(peer.createDataChannel('nimi-runtime-v1', { ordered: true, protocol: 'nimi-runtime-protobuf-v1' }), 256 * 1024),
+    createTunnelChannel: () => adaptBrowserChannel(
+      peer.createDataChannel(REMOTE_TUNNEL_CHANNEL_LABEL, { ordered: true, protocol: REMOTE_TUNNEL_CHANNEL_PROTOCOL }),
+      REMOTE_TUNNEL_BUFFER_LOW_THRESHOLD,
+    ),
     createOffer: async () => { const result = await peer.createOffer(); if (!result.sdp) throw unavailable(); return { type: 'offer', sdp: result.sdp }; },
     setLocalDescription: description => peer.setLocalDescription(description), setRemoteDescription: description => peer.setRemoteDescription(description),
-    onGatheringChange: listener => watch('icegatheringstatechange', listener), onConnectionChange: listener => watch('connectionstatechange', listener), close: () => peer.close(),
+    onGatheringChange: listener => watch('icegatheringstatechange', listener),
+    onIceCandidate: listener => {
+      const receive = (event: RTCPeerConnectionIceEvent) => {
+        const candidate = event.candidate?.candidate;
+        listener(candidate && candidate.length > 0 ? candidate : null);
+      };
+      peer.addEventListener('icecandidate', receive);
+      return () => peer.removeEventListener('icecandidate', receive);
+    },
+    onConnectionChange: listener => watch('connectionstatechange', listener), close: () => peer.close(),
   };
 }
-function adaptBrowserChannel(channel: RTCDataChannel): RuntimeDataChannel {
-  channel.binaryType = 'arraybuffer'; channel.bufferedAmountLowThreshold = 256 * 1024;
+function adaptBrowserChannel(channel: RTCDataChannel, bufferLowThreshold = 256 * 1024): RuntimeDataChannel {
+  channel.binaryType = 'arraybuffer'; channel.bufferedAmountLowThreshold = bufferLowThreshold;
   const watch = (name: string, listener: () => void) => { channel.addEventListener(name, listener); return () => channel.removeEventListener(name, listener); };
   return {
     get readyState() { return channel.readyState; }, get bufferedAmount() { return channel.bufferedAmount; },
@@ -215,7 +370,59 @@ function assertStunUrls(values: readonly string[]): void {
     if (!parsed.hostname || parsed.username || parsed.password || parsed.port === '0') throw unavailable();
   }
 }
+function hasIceCandidate(sdp?: string): boolean { return typeof sdp === 'string' && sdp.split(/\r?\n/).some(line => line.startsWith('a=candidate:')); }
 function hasRelayCandidate(sdp: string): boolean { return sdp.split(/\r?\n/).some(line => line.startsWith('a=candidate:') && /\btyp relay(?:\s|$)/.test(line)); }
+function waitForOfferGathering(
+  peer: RuntimePeerConnection,
+  hasCandidate: () => boolean,
+  subscribeCandidate: (listener: () => void) => () => void,
+  signal: AbortSignal,
+  timeoutMs: number,
+  candidateGraceMs: number,
+): Promise<void> {
+  if (signal.aborted) return Promise.reject(unavailable());
+  if (peer.iceGatheringState === 'complete') return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    let graceTimer: ReturnType<typeof setTimeout> | null = null;
+    const cleanup = () => {
+      offGathering();
+      offCandidate();
+      clearTimeout(hardTimer);
+      if (graceTimer !== null) {
+        clearTimeout(graceTimer);
+        graceTimer = null;
+      }
+      signal.removeEventListener('abort', abort);
+    };
+    const finish = () => { cleanup(); resolve(); };
+    const abort = () => { cleanup(); reject(unavailable()); };
+    const armGrace = () => {
+      if (graceTimer !== null || !hasCandidate()) return;
+      graceTimer = setTimeout(() => {
+        graceTimer = null;
+        finish();
+      }, candidateGraceMs);
+    };
+    const check = () => {
+      if (peer.iceGatheringState === 'complete') {
+        finish();
+        return;
+      }
+      armGrace();
+    };
+    const offGathering = peer.onGatheringChange(check);
+    const offCandidate = subscribeCandidate(check);
+    const hardTimer = setTimeout(() => {
+      if (peer.iceGatheringState === 'complete' || hasCandidate()) {
+        finish();
+        return;
+      }
+      abort();
+    }, timeoutMs);
+    signal.addEventListener('abort', abort, { once: true });
+    check();
+  });
+}
 function waitFor(ready: () => boolean, subscribe: (listener: () => void) => () => void, signal: AbortSignal, milliseconds: number): Promise<void> {
   if (signal.aborted) return Promise.reject(unavailable());
   if (ready()) return Promise.resolve();

@@ -4,7 +4,6 @@ import test from 'node:test';
 import type { LanguageModelV4 } from '@ai-sdk/provider';
 import { generateText } from 'ai';
 
-import type { NimiClient, NimiClientRuntimeModelOptions } from '@nimiplatform/sdk';
 import { isNimiError } from '@nimiplatform/sdk';
 import type { NimiAiModel, NimiGenerateTextRequest, NimiGenerateTextResult } from '@nimiplatform/sdk/ai';
 import type {
@@ -15,10 +14,9 @@ import type {
   NimiToolCall,
   NimiToolResult,
 } from '@nimiplatform/sdk/contracts';
+import * as vercelAiExports from './index';
 import {
   createNimiVercelLanguageModel,
-  createNimiVercelProvider,
-  type NimiVercelProviderOptions,
 } from './index';
 import { NIMI_VERCEL_AI_ADAPTER_MANIFEST } from './manifest';
 
@@ -182,22 +180,31 @@ test('vercel-ai adapter fails closed when a Nimi stream ends without terminal ev
   );
 });
 
-test('vercel-ai runtime-backed provider requires explicit external subject mode', () => {
-  const client = {
-    ai: {
-      createRuntimeModel(_options: NimiClientRuntimeModelOptions) {
-        return createModel([]);
+test('vercel-ai adapter hard-cuts createNimiVercelProvider and rejects plaintext http:// URLs without client-side download fallback', async () => {
+  assert.equal('createNimiVercelProvider' in vercelAiExports, false);
+  const calls: NimiGenerateTextRequest[] = [];
+  let downloadCalls = 0;
+  const model = createNimiVercelLanguageModel({ model: createModel(calls) });
+  await assert.rejects(
+    generateText({
+      model,
+      maxRetries: 0,
+      messages: [{
+        role: 'user',
+        content: [{ type: 'file', data: new URL('http://example.invalid/pic.png'), mediaType: 'image/png' }],
+      }],
+      experimental_download: async (files) => {
+        downloadCalls += 1;
+        return files.map((file) => {
+          assert.equal(file.isUrlSupportedByModel, true, 'framework must NOT download plaintext http:// URLs client-side');
+          return null;
+        });
       },
-    },
-  } as unknown as NimiClient;
-
-  assert.throws(
-    () => createNimiVercelProvider({
-      client,
-      subjectUserId: 'user-1',
-    }).languageModel('model-1'),
-    { feature: 'provider.subjectUserId' },
+    }),
+    /plaintext http:\/\/ URLs are rejected/u,
   );
+  assert.equal(calls.length, 0);
+  assert.ok(downloadCalls <= 1);
 });
 
 test('vercel-ai adapter streams returned tool-call events as partial run-event mapping', async () => {
@@ -357,69 +364,6 @@ test('vercel-ai adapter fails closed when streaming is unsupported by the Nimi m
     }),
     { feature: 'languageModel.doStream' },
   );
-});
-
-test('vercel-ai provider fails closed on invalid configuration', () => {
-  assert.throws(
-    () => createNimiVercelProvider({} as never),
-    { feature: 'provider.configuration' },
-  );
-  assert.throws(
-    () => createNimiVercelProvider({
-      model: createModel([]),
-      client: {} as NimiClient,
-    } as unknown as NimiVercelProviderOptions),
-    { feature: 'provider.configuration' },
-  );
-});
-
-test('vercel-ai provider exposes only the text capability facade', () => {
-  const provider = createNimiVercelProvider({ model: createModel([]) });
-
-  assert.equal(provider.languageModel('text.generate').modelId, 'text.generate');
-  assert.throws(() => provider.languageModel('other'));
-});
-
-test('vercel-ai provider exposes the Runtime text capability without forwarding a model target', () => {
-  const createdOptions: NimiClientRuntimeModelOptions[] = [];
-  const provider = createNimiVercelProvider({
-    client: {
-      ai: {
-        createRuntimeModel(options: NimiClientRuntimeModelOptions) {
-          createdOptions.push(options);
-          return createModel([]);
-        },
-      },
-    } as unknown as NimiClient,
-    subjectUserId: 'user-1',
-    subjectMode: 'external-principal',
-  });
-
-  assert.equal(provider.languageModel('text.generate').modelId, 'text.generate');
-  assert.throws(() => provider.languageModel('gemini/default'));
-  assert.equal('model' in createdOptions[0]!, false);
-});
-
-test('vercel-ai provider forwards identity context without a model target', () => {
-  let captured: NimiClientRuntimeModelOptions | null = null;
-  const client = {
-    ai: {
-      createRuntimeModel(options: NimiClientRuntimeModelOptions) {
-        captured = options;
-        return createModel([]);
-      },
-    },
-  } as unknown as NimiClient;
-
-  createNimiVercelProvider({
-    client,
-    subjectUserId: 'user-1',
-    subjectMode: 'external-principal',
-  }).languageModel('text.generate');
-
-  const capturedOptions = captured as NimiClientRuntimeModelOptions | null;
-  assert.equal(capturedOptions && 'model' in capturedOptions, false);
-  assert.equal(capturedOptions?.subjectUserId, 'user-1');
 });
 
 test('vercel-ai manifest represents supported, partial, and not-applicable capability classes', () => {

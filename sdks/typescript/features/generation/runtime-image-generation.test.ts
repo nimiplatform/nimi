@@ -104,6 +104,7 @@ test('runNimiRuntimeImageGeneration submits an image scenario job and returns im
     appId: 'nimi.local-gateway.openai-compatible',
     subjectUserId: 'local-user',
     timeoutMs: 0,
+    routePolicy: 0,
   });
   assert.equal(submitted[0].request.spec.spec.oneofKind, 'imageGenerate');
   assert.equal(submitted[0].request.spec.spec.imageGenerate.prompt, 'Song dynasty scholar portrait');
@@ -279,6 +280,7 @@ test('runNimiRuntimeVideoGeneration submits a video scenario job and returns vid
     appId: 'nimi.local-gateway.openai-compatible',
     subjectUserId: 'local-user',
     timeoutMs: 0,
+    routePolicy: 0,
   });
   assert.equal(submitted[0].request.spec.spec.oneofKind, 'videoGenerate');
   assert.equal(submitted[0].request.spec.spec.videoGenerate.prompt, 'Generate a moving product shot');

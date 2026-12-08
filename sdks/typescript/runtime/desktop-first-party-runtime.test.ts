@@ -4,6 +4,7 @@ import test from 'node:test';
 import type { CoreTransport } from '../core-client';
 import type { AIConfigCapabilityIntent } from '../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
 import { AppPackageJobPhase } from '../core-generated/runtime-protobuf/runtime/v1/app';
+import { RemoteAppWakeOutcome } from '../core-generated/runtime-protobuf/runtime/v1/remote_access';
 import type { CoreStreamRequest, CoreUnaryRequest } from '../types';
 import { createNimiDesktopFirstPartyRuntimeClients } from './desktop-first-party-runtime';
 import { createNimiSharedLocalAgentAISurface } from './shared-local-agent-ai-config';
@@ -528,4 +529,94 @@ test('the Home account product exposes all 9 ExternalExecutor management RPCs', 
     statusFilter: 0,
   });
   assert.deepEqual(calls, ['/nimi.runtime.v1.RuntimeExternalExecutorService/ListExternalExecutors']);
+});
+
+test('the Home account product exposes remote wake policy, wake subscription, and wake result RPCs', async () => {
+  const unaryCalls: CoreUnaryRequest[] = [];
+  const streamCalls: CoreStreamRequest[] = [];
+  const launchSelector = new TextEncoder().encode('installed-handle-1');
+  const clients = createNimiDesktopFirstPartyRuntimeClients({
+    appId: 'nimi.desktop',
+    transport: {
+      async unary<Response>(req: CoreUnaryRequest): Promise<Response> {
+        unaryCalls.push(req);
+        if (req.methodId === '/nimi.runtime.v1.RuntimeRemoteAccessService/SetInstalledAppRemoteWakePolicy') {
+          return {
+            state: {
+              enabled: true,
+              bindingId: 'binding-1',
+              connectionState: 3,
+              sources: [],
+              connectedPeers: 0,
+              reasonCode: '',
+              connections: [],
+              wakePolicies: [{ launchSelector, appId: 'acme.remote-app', allowRemoteWake: true }],
+            },
+          } as Response;
+        }
+        if (req.methodId === '/nimi.runtime.v1.RuntimeRemoteAccessService/ReportRemoteAppWakeResult') {
+          return { accepted: true } as Response;
+        }
+        throw new Error(`unexpected Runtime method: ${req.methodId}`);
+      },
+      async *serverStream<Response>(req: CoreStreamRequest): AsyncIterable<Response> {
+        streamCalls.push(req);
+        if (req.methodId === '/nimi.runtime.v1.RuntimeRemoteAccessService/SubscribeRemoteAppWakeRequests') {
+          yield {
+            wakeId: 'wake_1234',
+            launchSelector,
+            deadlineUnixMs: '1800000000000',
+          } as Response;
+          return;
+        }
+        throw new Error(`unexpected Runtime stream: ${req.methodId}`);
+      },
+    },
+  });
+
+  assert.deepEqual(Object.keys(clients.accountProduct.remoteAccess).sort(), [
+    'confirmRemoteSource',
+    'disconnectRemoteConnection',
+    'getRemoteAccessState',
+    'rejectRemoteSource',
+    'reportRemoteAppWakeResult',
+    'setInstalledAppRemoteWakePolicy',
+    'setRemoteAccessEnabled',
+    'setRemoteSourcePaused',
+    'subscribeRemoteAppWakeRequests',
+  ]);
+
+  const policyResp = await clients.accountProduct.remoteAccess.setInstalledAppRemoteWakePolicy({
+    launchSelector,
+    allowRemoteWake: true,
+    expectedBindingId: 'binding-1',
+  });
+  assert.equal(policyResp.state?.wakePolicies[0]?.allowRemoteWake, true);
+
+  const received: Array<{ wakeId: string; launchSelector: Uint8Array; deadlineUnixMs: string }> = [];
+  for await (const wakeReq of clients.accountProduct.remoteAccess.subscribeRemoteAppWakeRequests({})) {
+    received.push(wakeReq);
+  }
+  assert.equal(received.length, 1);
+  assert.equal(received[0]?.wakeId, 'wake_1234');
+  assert.deepEqual(received[0]?.launchSelector, launchSelector);
+  assert.equal(received[0]?.deadlineUnixMs, '1800000000000');
+
+  const reportResp = await clients.accountProduct.remoteAccess.reportRemoteAppWakeResult({
+    wakeId: 'wake_1234',
+    outcome: RemoteAppWakeOutcome.LAUNCHED,
+    errorMessage: '',
+  });
+  assert.equal(reportResp.accepted, true);
+
+  assert.deepEqual(unaryCalls.map((call) => call.methodId), [
+    '/nimi.runtime.v1.RuntimeRemoteAccessService/SetInstalledAppRemoteWakePolicy',
+    '/nimi.runtime.v1.RuntimeRemoteAccessService/ReportRemoteAppWakeResult',
+  ]);
+  assert.deepEqual(streamCalls.map((call) => call.methodId), [
+    '/nimi.runtime.v1.RuntimeRemoteAccessService/SubscribeRemoteAppWakeRequests',
+  ]);
+  for (const call of [...unaryCalls, ...streamCalls]) {
+    assert.equal(call.metadata?.appId, undefined, 'protected host owns caller identity');
+  }
 });

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { convertToModelMessages, generateText, readUIMessageStream, isStepCount, streamText, tool } from 'ai';
 import { z } from 'zod/v4';
-import { createNimiLocalAppAIConsumptionClient, type NimiLocalAppTextTurnInput } from '@nimiplatform/sdk/app';
-import { createNimiLocalAppVercelLanguageModel } from './index';
+import { createNimiLocalAppAIConsumptionClient, type NimiLocalAppScenarioExecuteOptions, type NimiLocalAppTextTurnInput, type NimiLocalAppTextTurnSpecInput } from '@nimiplatform/sdk/app';
+import { createNimiLocalAppVercelLanguageModel, type NimiLocalAppVercelLanguageModelOptions } from './index';
 
 const schema = z.object({ query: z.string() });
 const carrier = { kind: 'test.continuity', version: 1, payload: [0, 127, 255] };
@@ -14,7 +14,10 @@ function deferred() {
   return { promise, resolve };
 }
 
-function fixture(events: (step: number) => AsyncIterable<unknown>, configuration?: NimiLocalAppTextTurnInput['configuration']) {
+function fixture(
+  events: (step: number) => AsyncIterable<unknown>,
+  modelOptions?: Omit<NimiLocalAppVercelLanguageModelOptions, 'ai'>,
+) {
   const inputs: NimiLocalAppTextTurnInput[] = [];
   const uploads: unknown[] = [];
   const unused = async (): Promise<never> => { throw new Error('unused operation'); };
@@ -32,7 +35,7 @@ function fixture(events: (step: number) => AsyncIterable<unknown>, configuration
     },
     voiceAssets: { list: unused, delete: unused },
   });
-  return { model: createNimiLocalAppVercelLanguageModel({ ai, configuration }), inputs, uploads };
+  return { model: createNimiLocalAppVercelLanguageModel({ ai, ...modelOptions }), inputs, uploads };
 }
 
 async function* toolThenText(step: number) {
@@ -46,27 +49,30 @@ async function* toolThenText(step: number) {
   }
 }
 
-test('real Vercel generateText tool loop preserves Local App continuity and result association', async () => {
-  const configuration = { configRef: 'a'.repeat(32), expectedRevision: '2' };
-  const f = fixture(toolThenText, configuration);
+test('real Vercel generateText tool loop preserves Local App continuity, slotId selection, and result association', async () => {
+  const selection = { slotId: 'fast', expectedRevision: '2' };
+  const f = fixture(toolThenText, { selection, routePolicy: 'local-only' });
   const result = await generateText({ model: f.model, prompt: 'Draw.', tools: { lookup: tool({ inputSchema: schema, execute: async () => 'shape documentation' }) }, stopWhen: isStepCount(2) });
   assert.equal(result.text, 'Done.');
-  assert.deepEqual(f.inputs.map(input => input.configuration), [configuration, configuration]);
+  assert.deepEqual(f.inputs.map(input => input.selection), [selection, selection]);
+  assert.deepEqual(f.inputs.map(input => input.routePolicy), ['local-only', 'local-only']);
   assert.deepEqual(f.inputs[1].messages[1].turnItems?.[0], { type: 'output', output: { type: 'reasoning-continuity', carrier } });
   assert.equal(f.inputs[1].messages[2].turnItems?.[0].type, 'tool-result');
 });
 
-test('explicit SYNC Vercel tool steps wait for complete Scenario output and replay its continuity', async () => {
+test('explicit SYNC Vercel tool steps wait for complete Scenario output and forward slotId', async () => {
   const entered = deferred();
   const release = deferred();
-  const inputs: NimiLocalAppTextTurnInput[] = [];
+  const inputs: NimiLocalAppTextTurnSpecInput[] = [];
+  const executeOptions: Array<NimiLocalAppScenarioExecuteOptions | undefined> = [];
   let executed = 0;
   const unused = async (): Promise<never> => { throw new Error('unexpected operation'); };
   const ai = createNimiLocalAppAIConsumptionClient({
     text: { streamTurn: unused },
-    scenario: { execute: async (spec) => {
+    scenario: { execute: async (spec, options) => {
       assert.equal(spec.type, 'text-generate');
-      inputs.push(spec as NimiLocalAppTextTurnInput);
+      inputs.push(spec as NimiLocalAppTextTurnSpecInput);
+      executeOptions.push(options);
       if (inputs.length === 1) {
         entered.resolve();
         await release.promise;
@@ -81,8 +87,7 @@ test('explicit SYNC Vercel tool steps wait for complete Scenario output and repl
     artifacts: { read: unused, upload: unused },
     voiceAssets: { list: unused, delete: unused },
   });
-  const configuration = { configRef: 'main', expectedRevision: '3' };
-  const model = createNimiLocalAppVercelLanguageModel({ ai, executionMode: 'sync', configuration });
+  const model = createNimiLocalAppVercelLanguageModel({ ai, executionMode: 'sync', slotId: 'fast' });
   const pending = generateText({ model, prompt: 'Draw.', tools: { lookup: tool({ inputSchema: schema, execute: async () => { executed++; return 'shapes'; } }) }, stopWhen: isStepCount(2) });
   await entered.promise;
   assert.equal(executed, 0);
@@ -90,7 +95,7 @@ test('explicit SYNC Vercel tool steps wait for complete Scenario output and repl
   const result = await pending;
   assert.equal(result.text, 'Done.');
   assert.equal(executed, 1);
-  assert.deepEqual(inputs.map(input => input.configuration), [configuration, configuration]);
+  assert.deepEqual(executeOptions.map(opt => opt?.selection), [{ slotId: 'fast' }, { slotId: 'fast' }]);
   assert.deepEqual(inputs[1].messages[1].turnItems?.[0], { type: 'output', output: { type: 'reasoning-continuity', carrier } });
   assert.equal(inputs[1].messages[2].turnItems?.[0].type, 'tool-result');
 });
@@ -217,4 +222,25 @@ test('Vercel original PDF files use the existing protected App upload before tex
   }
   assert.equal(f.inputs.length, 1);
   assert.equal(f.uploads.length, 1);
+});
+
+test('Local App Vercel adapter accepts slotId shorthand and rejects plaintext http:// URLs without client download', async () => {
+  const f = fixture(async function* () {
+    yield { type: 'delta', sequence: '1', traceId: 'trace', itemIndex: 0, text: 'ok' };
+    yield { type: 'completed', sequence: '2', traceId: 'trace', finishReason: 'stop' };
+  }, { slotId: 'fast' });
+  await generateText({ model: f.model, prompt: 'ping' });
+  assert.deepEqual(f.inputs[0]?.selection, { slotId: 'fast' });
+
+  await assert.rejects(generateText({
+    model: f.model,
+    maxRetries: 0,
+    messages: [{ role: 'user', content: [{ type: 'file', data: new URL('http://example.invalid/pic.png'), mediaType: 'image/png' }] }],
+    experimental_download: async (files) => files.map((file) => {
+      assert.equal(file.isUrlSupportedByModel, true, 'framework must NOT download plaintext http:// URLs client-side');
+      return null;
+    }),
+  }), /plaintext http:\/\/ URLs are rejected/u);
+  assert.equal(f.inputs.length, 1);
+  assert.equal(f.uploads.length, 0);
 });

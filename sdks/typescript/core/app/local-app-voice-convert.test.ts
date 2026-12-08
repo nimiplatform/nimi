@@ -75,7 +75,6 @@ test('voice convert CapabilityProfile declares source and reference input roles 
         supportsTimestamps: false,
         supportsDiarization: false,
         supportsVoiceCloning: false,
-        supportsLocalOnly: true,
         supportedVoiceRefKinds: ['preset', 'voice_asset'],
         maxReferenceDurationSeconds: 25,
         minSemitoneShift: -12,

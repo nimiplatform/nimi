@@ -126,6 +126,7 @@ test('text-decide round trip keeps submitted ids, order, JSON spelling and call 
   assert.equal(callOptions?.signal?.aborted, false);
   assert.deepEqual(request, {
     timeoutMs: 5_000,
+    routePolicy: 0,
     spec: {
       oneofKind: 'textDecide',
       textDecide: {

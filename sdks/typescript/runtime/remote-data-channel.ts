@@ -4,6 +4,7 @@ import { createNimiError } from '../types/index.js';
 import { getRuntimeWireCodec, type RuntimeWireCodec } from '../core-generated/runtime-wire-codecs.js';
 import { RemoteTransportFrame, RemoteTransportFrameKind as Kind } from '../core-generated/runtime-protobuf/runtime/v1/remote_access.js';
 import { ReasonCode } from '../core-generated/runtime-protobuf/runtime/v1/common.js';
+import { projectRuntimeExecutionDiagnostic } from './execution-diagnostic.js';
 import {
   isImmediateExecutionMethod,
   NIMI_CALLER_MAY_RESUBMIT_ACTION_HINT,
@@ -259,6 +260,7 @@ export class RuntimeDataChannelTransport implements CoreTransport {
         if (!frame.chunkEnd || frame.payload.byteLength || frame.inputCredits) throw protocolError('Invalid direct error.');
         const reasonCode = frame.errorInfo ? ReasonCode[frame.errorInfo.reasonCode] || 'SDK_RUNTIME_REQUEST_FAILED' : 'SDK_RUNTIME_REQUEST_FAILED';
         const actionHint = frame.errorInfo?.actionHint || undefined;
+        const diagnostic = projectRuntimeExecutionDiagnostic(frame.diagnostic);
         let interruption: NimiExecutionInterruption | undefined;
         let retryable: boolean | undefined;
         if (actionHint === NIMI_OUTCOME_UNCERTAIN_ACTION_HINT) {
@@ -277,6 +279,7 @@ export class RuntimeDataChannelTransport implements CoreTransport {
           actionHint,
           retryable,
           interruption,
+          ...(diagnostic ? { diagnostic } : {}),
           source: 'runtime',
           details: {
             grpcCode: frame.grpcCode,
@@ -286,7 +289,7 @@ export class RuntimeDataChannelTransport implements CoreTransport {
         if (pending.input) this.#cancel(pending, error); else this.#finish(pending, error);
         return;
       }
-      if (frame.grpcCode || frame.errorInfo || frame.message) throw protocolError('Unexpected response error fields.');
+      if (frame.grpcCode || frame.errorInfo || frame.message || frame.diagnostic) throw protocolError('Unexpected response error fields.');
       if (frame.kind === Kind.CLIENT_STREAM_CREDIT) {
         if (!pending.input || !frame.chunkEnd || frame.payload.byteLength || !frame.inputCredits || pending.input.credits + frame.inputCredits > INPUT_WINDOW) throw protocolError('Invalid upload input credit.');
         pending.input.credits += frame.inputCredits; pending.input.wake?.(); return;

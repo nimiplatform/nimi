@@ -11,12 +11,20 @@ import {
   projectImmediateExecutionFailure,
 } from '../../runtime/immediate-execution-outcome.js';
 import { withTextStreamCleanupFailure } from '../text-stream-cleanup.js';
+import {
+  mergeSlotSelection,
+  validateRoutePolicyConstraint,
+  type NimiAppAIConfigSelection,
+  type NimiRoutePolicyConstraint,
+} from './capability-configuration.js';
 import { collectNimiTextStream, type NimiAiModel, type NimiGenerateTextRequest } from './index.js';
 
 export type NimiLocalAppTextModelOptions = {
   /** Explicit Runtime mode. SYNC exposes events only after the complete result. */
   readonly executionMode?: 'stream' | 'sync';
-  readonly configuration?: NimiLocalAppTextTurnInput['configuration'];
+  readonly slotId?: string;
+  readonly selection?: NimiAppAIConfigSelection;
+  readonly routePolicy?: NimiRoutePolicyConstraint;
 };
 
 type TextCarrier = Pick<NimiLocalAppAIConsumptionClient, 'text'>;
@@ -26,7 +34,11 @@ function invalid(detail: string): never {
   return localAppError(`Local App text model cannot represent ${detail}.`, 'SDK_LOCAL_APP_INPUT_INVALID', 'use_admitted_local_app_text_fields');
 }
 
-function localInput(request: NimiGenerateTextRequest, configuration?: NimiLocalAppTextTurnInput['configuration']): NimiLocalAppTextTurnInput {
+function localInput(
+  request: NimiGenerateTextRequest,
+  selection?: NimiAppAIConfigSelection,
+  routePolicy?: NimiRoutePolicyConstraint,
+): NimiLocalAppTextTurnInput {
   assertExactKeys(request, ['messages', 'tools', 'toolChoice', 'responseFormat', 'parameters', 'signal'], 'text model request');
   const parameters = request.parameters ?? {};
   assertExactKeys(parameters, ['reasoning', 'temperature', 'topP', 'topK', 'maxTokens', 'presencePenalty', 'frequencyPenalty', 'stop', 'seed'], 'Local App text parameters');
@@ -84,7 +96,9 @@ function localInput(request: NimiGenerateTextRequest, configuration?: NimiLocalA
     return { type: 'function' as const, name: tool.name, description: tool.description, inputSchema: tool.inputSchema };
   });
   return validateLocalAppTextInput({
-    ...(configuration ? {configuration} : {}), messages, tools, toolChoice: request.toolChoice, responseFormat: request.responseFormat,
+    ...(selection ? { selection } : {}),
+    ...(routePolicy && routePolicy !== 'unspecified' ? { routePolicy } : {}),
+    messages, tools, toolChoice: request.toolChoice, responseFormat: request.responseFormat,
     ...parameters, stop: typeof parameters.stop === 'string' ? [parameters.stop] : parameters.stop,
   });
 }
@@ -95,15 +109,22 @@ function localInput(request: NimiGenerateTextRequest, configuration?: NimiLocalA
  * mode. Neither mode executes business tools or owns a multi-step workflow.
  */
 // @nimi-authority: rule.nimi.sdks.feature-clients.local-app-text-behaviors
-export function createNimiLocalAppTextModel(ai: TextCarrier, options?: { readonly executionMode?: 'stream'; readonly configuration?: NimiLocalAppTextTurnInput['configuration'] }): NimiAiModel;
+export function createNimiLocalAppTextModel(ai: TextCarrier, options?: {
+  readonly executionMode?: 'stream';
+  readonly slotId?: string;
+  readonly selection?: NimiAppAIConfigSelection;
+  readonly routePolicy?: NimiRoutePolicyConstraint;
+}): NimiAiModel;
 export function createNimiLocalAppTextModel(ai: SynchronousTextCarrier, options: NimiLocalAppTextModelOptions): NimiAiModel;
 export function createNimiLocalAppTextModel(
   ai: TextCarrier & Partial<Pick<NimiLocalAppAIConsumptionClient, 'scenario'>>,
   options: NimiLocalAppTextModelOptions = {},
 ): NimiAiModel {
-  assertExactKeys(options, ['executionMode','configuration'], 'Local App text model options');
+  assertExactKeys(options, ['executionMode', 'slotId', 'selection', 'routePolicy'], 'Local App text model options');
   if (options.executionMode !== undefined && options.executionMode !== 'sync' && options.executionMode !== 'stream') invalid('execution mode');
   if (options.executionMode === 'sync' && typeof ai.scenario?.execute !== 'function') invalid('synchronous Scenario carrier');
+  const resolvedSelection = mergeSlotSelection(options.slotId, options.selection);
+  const resolvedRoutePolicy = options.routePolicy !== undefined ? validateRoutePolicyConstraint(options.routePolicy) : undefined;
 
   async function* executeText(request: NimiGenerateTextRequest): AsyncGenerator<NimiRunEvent> {
     if (request.signal?.aborted) {
@@ -114,10 +135,18 @@ export function createNimiLocalAppTextModel(
         cancelReason: request.signal.reason,
       });
     }
-    const input = localInput(request, options.configuration);
+    const { selection: _sel, routePolicy: _rp, ...textSpec } = localInput(request, resolvedSelection, resolvedRoutePolicy);
     let result: Awaited<ReturnType<NonNullable<typeof ai.scenario>['execute']>>;
     try {
-      result = await ai.scenario!.execute({ type: 'text-generate', ...input }, request.signal ? { signal: request.signal } : undefined);
+      const executeOptions = {
+        ...(request.signal ? { signal: request.signal } : {}),
+        ...(resolvedSelection ? { selection: resolvedSelection } : {}),
+        ...(resolvedRoutePolicy && resolvedRoutePolicy !== 'unspecified' ? { routePolicy: resolvedRoutePolicy } : {}),
+      };
+      result = await ai.scenario!.execute(
+        { type: 'text-generate', ...textSpec },
+        Object.keys(executeOptions).length > 0 ? executeOptions : undefined,
+      );
     } catch (error) {
       throw projectImmediateExecutionFailure(error, {
         methodId: '/nimi.runtime.v1.RuntimeAiService/ExecuteLocalAppScenario',
@@ -170,7 +199,7 @@ export function createNimiLocalAppTextModel(
         cancelReason: request.signal.reason,
       });
     }
-    const input = localInput(request, options.configuration);
+    const input = localInput(request, resolvedSelection, resolvedRoutePolicy);
     let stream: Awaited<ReturnType<typeof ai.text.streamTurn>> | undefined;
     let close: Promise<void> | undefined;
     let dispatched = false;

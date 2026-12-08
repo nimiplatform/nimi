@@ -1,4 +1,3 @@
-import { createTextCandidateClient } from './local-app-text-candidate.js';
 import {
   NimiHostLocaleParseError,
   parseNimiHostLocale,
@@ -439,24 +438,6 @@ export type NimiCurrentUserDisplay = {
   readonly avatarUrl: string | null;
 };
 
-export type NimiLocalAppTextCandidateMessage = {
-  readonly role: 'system' | 'user';
-  readonly text: string;
-};
-
-export type NimiLocalAppTextCandidateInput = {
-  readonly messages: readonly NimiLocalAppTextCandidateMessage[];
-  readonly temperature?: number;
-  readonly topP?: number;
-  readonly maxTokens?: number;
-};
-
-export type NimiLocalAppTextCandidateResult = {
-  readonly text: string;
-  readonly finishReason: 'stop' | 'length' | 'content-filter';
-  readonly traceId: string;
-};
-
 /**
  * Host-neutral structural contract implemented directly by Kit's local-app
  * shell surface. It exposes session status and exact typed operation carriers.
@@ -468,7 +449,6 @@ export type NimiLocalAppStandardShell = {
   };
   readonly ai: {
     readonly text: {
-      readonly generateCandidate: (input: NimiLocalAppTextCandidateInput) => Promise<unknown>;
       readonly streamTurn: NimiLocalAppAIConsumptionShell['text']['streamTurn'];
     };
     readonly scenario: NimiLocalAppAIConsumptionShell['scenario'];
@@ -522,9 +502,6 @@ export type NimiLocalAppClient = {
   };
   readonly ai: {
     readonly text: {
-      readonly generateCandidate: (
-        input: NimiLocalAppTextCandidateInput,
-      ) => Promise<NimiLocalAppTextCandidateResult>;
       readonly streamTurn: NimiLocalAppAIConsumptionClient['text']['streamTurn'];
     };
     readonly scenario: NimiLocalAppAIConsumptionClient['scenario'];
@@ -605,14 +582,14 @@ export function createNimiLocalAppClient(
       'use_host_injected_standard_shell',
     );
   }
-  assertExactMethodNamespace(ai.text, ['generateCandidate', 'streamTurn'], 'ai.text');
+  assertExactMethodNamespace(ai.text, ['streamTurn'], 'ai.text');
   assertExactMethodNamespace(ai.scenario, ['execute'], 'ai.scenario');
   assertExactMethodNamespace(ai.scenarioJobs, ['submit', 'get', 'subscribe', 'cancel'], 'ai.scenarioJobs');
   assertExactMethodNamespace(ai.artifacts, ['read', 'upload'], 'ai.artifacts');
   assertExactMethodNamespace(ai.voiceAssets, ['list', 'delete'], 'ai.voiceAssets');
   assertExactMethodNamespace(ai.realtime, ['open', 'appendInput', 'submitOwnerControl', 'subscribe', 'interruptOutput', 'close'], 'ai.realtime');
   assertExactMethodNamespace(ai.videoSessions, ['open', 'submitFrame', 'read', 'close'], 'ai.videoSessions');
-  assertExactMethodNamespace(standardShell.aiConfig, ['get', 'overwrite', 'listOptions'], 'aiConfig');
+  assertExactMethodNamespace(standardShell.aiConfig, ['get', 'overwrite', 'listOptions', 'seedFromAccountDefault', 'deleteSlot'], 'aiConfig');
   const storage = asRecord(standardShell.storage);
   if (!storage || Object.keys(storage).sort().join('|') !== ['assets', 'readJson', 'removeJson', 'writeJson'].sort().join('|')) {
     return localAppError('Host-injected local-app standardShell storage namespace is invalid.', 'SDK_LOCAL_APP_CARRIER_REQUIRED', 'use_host_injected_standard_shell');
@@ -707,10 +684,6 @@ function createAIClient(
   const consumption = createNimiLocalAppAIConsumptionClient(shell);
   return Object.freeze({
     ...consumption,
-    text: Object.freeze({
-      generateCandidate: createTextCandidateClient(shell.text).generateCandidate,
-      streamTurn: consumption.text.streamTurn,
-    }),
     realtime: createNimiAiRealtimeClient(shell.realtime),
     videoSessions: createNimiVideoSessionClient(shell.videoSessions),
   });

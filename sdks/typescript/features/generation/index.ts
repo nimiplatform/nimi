@@ -248,7 +248,6 @@ export interface NimiRuntimeSpeechTranscriptionInput {
   readonly runtime: NimiRuntimeSpeechScenarioRuntime;
   readonly head: NimiRuntimeGenerationHeadInput;
   readonly inputs: readonly NimiMediaInputItem[];
-  readonly localOnly?: boolean;
   readonly mimeType: string;
   readonly language?: string;
   readonly timestamps?: boolean;
@@ -456,7 +455,6 @@ export async function runNimiRuntimeSpeechTranscription(
         kind: 'speech-transcribe',
         mimeType: input.mimeType,
         inputs: input.inputs,
-        localOnly: input.localOnly,
         language: input.language,
         timestamps: input.timestamps,
         diarization: input.diarization,

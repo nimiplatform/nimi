@@ -287,21 +287,20 @@ test('MediaInputItem[] multi-ref image generation supports 1, 2, 3+, and 15+ ord
   }
 });
 
-test('SpeechTranscribe maps localOnly cleanly in both generation helpers and LocalApp runtime client', async () => {
+test('SpeechTranscribe maps routePolicy local-only cleanly in both generation helpers and LocalApp runtime client', async () => {
   const scenario = createNimiSpeechTranscriptionScenario({
     kind: 'speech-transcribe',
     mimeType: 'audio/wav',
     language: 'en',
-    localOnly: true,
     inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'audio-art-1' } }],
   });
   const submitReq = buildNimiRuntimeGenerationSubmitRequest(
-    { appId: 'app.unified.test' },
+    { appId: 'app.unified.test', routePolicy: 'local-only' },
     { scenario, requestId: 'req-stt-1', idempotencyKey: 'idem-stt-1' },
   );
+  assert.equal(submitReq.head?.routePolicy, 1);
   assert.equal(submitReq.spec?.spec.oneofKind, 'speechTranscribe');
   if (submitReq.spec?.spec.oneofKind !== 'speechTranscribe') assert.fail('expected speechTranscribe');
-  assert.equal(submitReq.spec.spec.speechTranscribe.localOnly, true);
   assert.equal(submitReq.spec.spec.speechTranscribe.inputs.length, 1);
   assert.equal(submitReq.spec.spec.speechTranscribe.inputs[0]?.role, MediaInputRole.SOURCE);
 
@@ -328,13 +327,12 @@ test('SpeechTranscribe maps localOnly cleanly in both generation helpers and Loc
   const runtimeClient = createNimiLocalAppAIConsumptionRuntimeClient(runtime);
   await runtimeClient.scenarioJobs.submit({
     type: 'speech-transcribe',
-    localOnly: true,
     mimeType: 'audio/wav',
     language: 'en',
     prompt: '',
     responseFormat: '',
     inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'audio-art-1' } }],
-  });
+  }, { routePolicy: 'local-only' });
   await runtimeClient.scenarioJobs.submit({
     type: 'speech-transcribe',
     mimeType: 'audio/wav',
@@ -344,14 +342,14 @@ test('SpeechTranscribe maps localOnly cleanly in both generation helpers and Loc
     inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'audio-art-2' } }],
   });
 
-  const firstSpec = (wireCalls[0] as { spec: { oneofKind: string; speechTranscribe: { localOnly: boolean; inputs: unknown[] } } }).spec;
-  const secondSpec = (wireCalls[1] as { spec: { oneofKind: string; speechTranscribe: { localOnly: boolean; inputs: unknown[] } } }).spec;
-  assert.equal(firstSpec.oneofKind, 'speechTranscribe');
-  assert.equal(firstSpec.speechTranscribe.localOnly, true);
-  assert.equal(firstSpec.speechTranscribe.inputs.length, 1);
-  assert.equal(secondSpec.oneofKind, 'speechTranscribe');
-  assert.equal(secondSpec.speechTranscribe.localOnly, false);
-  assert.equal(secondSpec.speechTranscribe.inputs.length, 1);
+  const firstCall = wireCalls[0] as { routePolicy: number; spec: { oneofKind: string; speechTranscribe: { inputs: unknown[] } } };
+  const secondCall = wireCalls[1] as { routePolicy: number; spec: { oneofKind: string; speechTranscribe: { inputs: unknown[] } } };
+  assert.equal(firstCall.routePolicy, 1);
+  assert.equal(firstCall.spec.oneofKind, 'speechTranscribe');
+  assert.equal(firstCall.spec.speechTranscribe.inputs.length, 1);
+  assert.equal(secondCall.routePolicy, 0);
+  assert.equal(secondCall.spec.oneofKind, 'speechTranscribe');
+  assert.equal(secondCall.spec.speechTranscribe.inputs.length, 1);
 });
 
 test('NimiError.diagnostic projects across createNimiError, gRPC Any & ErrorInfo, Electron IPC, ScenarioJob, and preserves outcome-uncertain retryable=false', async () => {

@@ -1,4 +1,9 @@
 import type { NimiResponseFormat, NimiGenerateTextRequest } from '../ai';
+import {
+  NIMI_AI_CONFIG_SLOT_ID_PATTERN,
+  type NimiAppAIConfigSelection,
+  type NimiRoutePolicyConstraint,
+} from '../ai/capability-configuration.js';
 import { toRuntimeReasoningConfig, type NimiRuntimeAIReasoningOptions } from '../ai/reasoning';
 import type { NimiFunctionTool, NimiJsonValue, NimiTextOutputItem, NimiToolCall, NimiToolResult } from '../contracts';
 import { asRecord, assertExactKeys, assertExactProjectionKeys, localAppError, localAppProjectionError } from './local-app-runtime-platform-validation';
@@ -31,8 +36,7 @@ export type NimiLocalAppTextMessage = {
   readonly turnItems?: readonly NimiLocalAppTextTurnItem[];
   readonly parts?: readonly NimiLocalAppTextPart[];
 };
-export type NimiLocalAppTextTurnInput = {
-  readonly configuration?: {readonly configRef: string; readonly expectedRevision?: string; readonly expectedLocalLoadoutRef?: string; readonly expectedLocalLoadoutRevision?: string};
+export type NimiLocalAppTextTurnSpecInput = {
   readonly reasoning?: NimiRuntimeAIReasoningOptions;
   readonly messages: readonly NimiLocalAppTextMessage[];
   readonly tools?: readonly NimiLocalAppFunctionTool[];
@@ -46,6 +50,10 @@ export type NimiLocalAppTextTurnInput = {
   readonly frequencyPenalty?: number;
   readonly stop?: readonly string[];
   readonly seed?: number;
+};
+export type NimiLocalAppTextTurnInput = NimiLocalAppTextTurnSpecInput & {
+  readonly selection?: NimiAppAIConfigSelection;
+  readonly routePolicy?: NimiRoutePolicyConstraint;
 };
 
 function invalid(detail: string): never {
@@ -78,7 +86,7 @@ function readInputPart(value: unknown): NimiLocalAppTextPart {
     if (typeof part.url !== 'string' || part.url !== part.url.trim()) return invalid('image URL');
     let parsed: URL;
     try { parsed = new URL(part.url); } catch { return invalid('image URL'); }
-    if (!['http:', 'https:'].includes(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password) return invalid('image URL; use artifact upload for local images');
+    if (parsed.protocol !== 'https:' || !parsed.hostname || parsed.username || parsed.password) return invalid('image URL; use https:// or artifact upload for local images');
     return Object.freeze({ type: 'image-url', url: part.url });
   }
   if (part.type !== 'artifact-ref') return invalid('unsupported message part');
@@ -176,20 +184,58 @@ export function projectLocalAppTextItems(value: unknown): readonly NimiLocalAppT
   return Object.freeze(items);
 }
 
+const LOCAL_APP_TEXT_SPEC_KEYS = [
+  'messages',
+  'tools',
+  'toolChoice',
+  'responseFormat',
+  'reasoning',
+  'temperature',
+  'topP',
+  'maxTokens',
+  'topK',
+  'presencePenalty',
+  'frequencyPenalty',
+  'stop',
+  'seed',
+] as const;
+
 // Arbitrary schema and result keys are business JSON, never identity selectors.
 // Only the surrounding exact typed envelopes carry protocol fields.
 // @nimi-authority: rule.nimi.sdks.feature-clients.local-app-text-behaviors
+export function validateLocalAppTextSpecInput(value: unknown): NimiLocalAppTextTurnSpecInput {
+  assertExactKeys(value, LOCAL_APP_TEXT_SPEC_KEYS, 'text-turn spec');
+  return validateLocalAppTextSpecBody(value as NimiLocalAppTextTurnSpecInput);
+}
+
+// @nimi-authority: rule.nimi.sdks.feature-clients.local-app-text-behaviors
 export function validateLocalAppTextInput(value: unknown): NimiLocalAppTextTurnInput {
-  assertExactKeys(value, ['configuration', 'messages', 'tools', 'toolChoice', 'responseFormat', 'reasoning', 'temperature', 'topP', 'maxTokens', 'topK', 'presencePenalty', 'frequencyPenalty', 'stop', 'seed'], 'text-turn input');
+  assertExactKeys(value, ['selection', 'routePolicy', ...LOCAL_APP_TEXT_SPEC_KEYS], 'text-turn input');
   const input = value as unknown as NimiLocalAppTextTurnInput;
-  if (input.configuration !== undefined) {
-    const c=input.configuration;
-    assertExactKeys(c,['configRef','expectedRevision','expectedLocalLoadoutRef','expectedLocalLoadoutRevision'],'AIConfig selection');
-    if (typeof c.configRef!=='string'||!/^(main|[0-9a-f]{32})$/.test(c.configRef)
-      || (c.expectedRevision!==undefined && (typeof c.expectedRevision!=='string'||!/^[1-9][0-9]*$/.test(c.expectedRevision)))
-      || (c.expectedLocalLoadoutRef===undefined)!==(c.expectedLocalLoadoutRevision===undefined)
-      || (c.expectedLocalLoadoutRef!==undefined && (typeof c.expectedLocalLoadoutRef!=='string'||!c.expectedLocalLoadoutRef ||typeof c.expectedLocalLoadoutRevision!=='string'||!c.expectedLocalLoadoutRevision))) invalid('AIConfig selection');
+  if (input.selection !== undefined) {
+    const s = input.selection;
+    assertExactKeys(s, ['slotId', 'expectedRevision', 'expectedLocalLoadoutRef', 'expectedLocalLoadoutRevision'], 'AIConfig selection');
+    if ((s.slotId !== undefined && (typeof s.slotId !== 'string' || !NIMI_AI_CONFIG_SLOT_ID_PATTERN.test(s.slotId)))
+      || (s.expectedRevision !== undefined && (typeof s.expectedRevision !== 'string' || !/^[1-9][0-9]*$/u.test(s.expectedRevision)))
+      || (s.expectedLocalLoadoutRef === undefined) !== (s.expectedLocalLoadoutRevision === undefined)
+      || (s.expectedLocalLoadoutRef !== undefined && (typeof s.expectedLocalLoadoutRef !== 'string' || !s.expectedLocalLoadoutRef || typeof s.expectedLocalLoadoutRevision !== 'string' || !s.expectedLocalLoadoutRevision))) invalid('AIConfig selection');
   }
+  if (input.routePolicy !== undefined && input.routePolicy !== 'unspecified' && input.routePolicy !== 'local-only') {
+    invalid('routePolicy');
+  }
+  const { selection, routePolicy, ...spec } = input;
+  const validatedSpec = validateLocalAppTextSpecBody(spec);
+  const normalized: NimiLocalAppTextTurnInput = {
+    ...(selection !== undefined ? { selection } : {}),
+    ...(routePolicy !== undefined ? { routePolicy } : {}),
+    ...validatedSpec,
+  };
+  const serialized = JSON.stringify(normalized);
+  if (new TextEncoder().encode(serialized).byteLength > 1024 * 1024) invalid('request size');
+  return Object.freeze(JSON.parse(serialized) as NimiLocalAppTextTurnInput);
+}
+
+function validateLocalAppTextSpecBody(input: NimiLocalAppTextTurnSpecInput): NimiLocalAppTextTurnSpecInput {
   toRuntimeReasoningConfig(input.reasoning, invalid);
   if (!Array.isArray(input.messages) || input.messages.length === 0 || input.messages.length > 128) invalid('messages');
   if (input.tools !== undefined && (!Array.isArray(input.tools) || input.tools.length > 64)) invalid('tools');
@@ -283,5 +329,5 @@ export function validateLocalAppTextInput(value: unknown): NimiLocalAppTextTurnI
   const normalized = { ...input, messages };
   const serialized = JSON.stringify(normalized);
   if (new TextEncoder().encode(serialized).byteLength > 1024 * 1024) invalid('request size');
-  return Object.freeze(JSON.parse(serialized) as NimiLocalAppTextTurnInput);
+  return Object.freeze(JSON.parse(serialized) as NimiLocalAppTextTurnSpecInput);
 }

@@ -209,6 +209,7 @@ test('Runtime-backed Nimi AI maps generateText to Runtime Scenario text_generate
     appId: 'app-runtime-ai',
     subjectUserId: '',
     timeoutMs: 0,
+    routePolicy: 0,
   });
   assert.match(client.executeOptions[0]?.metadata?.idempotencyKey ?? '', /^runtime-ai-/);
   assert.equal(request?.spec?.spec.oneofKind, 'textGenerate');
@@ -370,6 +371,7 @@ test('Runtime-backed Nimi AI maps streamScenario to Nimi run events', async () =
     appId: 'app-runtime-ai',
     subjectUserId: '',
     timeoutMs: 0,
+    routePolicy: 0,
   });
   assert.match(client.streamOptions[0]?.metadata?.idempotencyKey ?? '', /^runtime-ai-/);
   assert.equal(collected.text, 'hello ');

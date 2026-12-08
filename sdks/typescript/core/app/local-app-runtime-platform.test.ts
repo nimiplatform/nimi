@@ -32,7 +32,7 @@ import {
 } from './local-app-runtime-platform.js';
 import { createNimiLocalAppAIConsumptionRuntimeClient, createNimiLocalAppVoiceAssetsClient, createNimiLocalAppVoiceAssetsRuntimeClient, type NimiLocalAppAIConsumptionRuntime } from './local-app-runtime-platform-ai.js';
 
-test('local-only transcription reaches Runtime with SpeechTranscribeScenarioSpec.localOnly', async () => {
+test('local-only transcription reaches Runtime with top-level RoutePolicyConstraint.LOCAL_ONLY', async () => {
   const calls: unknown[] = [];
   const terminal = new Error('stop after observing the wire request');
   const runtime = {
@@ -43,14 +43,16 @@ test('local-only transcription reaches Runtime with SpeechTranscribeScenarioSpec
   } as unknown as NimiLocalAppAIConsumptionRuntime;
   const client = createNimiLocalAppAIConsumptionRuntimeClient(runtime);
   await assert.rejects(client.scenarioJobs.submit({
-    type: 'speech-transcribe', localOnly: true, mimeType: 'audio/wav', language: 'zh', timestamps: true,
+    type: 'speech-transcribe', mimeType: 'audio/wav', language: 'zh', timestamps: true,
     prompt: '', responseFormat: '', inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'audio-source-1' } }],
-  }), terminal);
+  }, { routePolicy: 'local-only', selection: { slotId: 'fast' } }), terminal);
   assert.deepEqual(calls, [{
-    configRef: '', clientSubmissionId: '',
+    clientSubmissionId: '',
+    selection: { slotId: 'fast', expectedRevision: '', expectedLocalLoadoutRef: '', expectedLocalLoadoutRevision: '' },
+    routePolicy: 1,
     spec: { oneofKind: 'speechTranscribe', speechTranscribe: {
       mimeType: 'audio/wav', language: 'zh', timestamps: true,
-      prompt: '', responseFormat: '', localOnly: true,
+      prompt: '', responseFormat: '',
       inputs: [{
         role: MediaInputRole.SOURCE,
         mediaKind: MediaKind.AUDIO,
@@ -355,13 +357,12 @@ test('music action identity survives the shell carrier and lookup never submits'
     await assert.rejects(client.ai.scenarioJobs.submit(spec, { timeoutMs } as never));
   }
   assert.equal(calls.length, 3);
-  const namedRef = 'a'.repeat(32);
-  await client.ai.scenarioJobs.submit(spec, { clientSubmissionId: 'song-action-2', configRef: namedRef });
-  assert.deepEqual((calls[3] as unknown[])[2], { clientSubmissionId: 'song-action-2', configRef: namedRef });
-  await client.ai.scenarioJobs.submit(spec, { configRef: 'main' });
-  assert.deepEqual((calls[4] as unknown[])[2], { configRef: 'main' });
-  for (const badRef of ['', 'default', 'A'.repeat(32), 'a'.repeat(31), '../main']) {
-    await assert.rejects(client.ai.scenarioJobs.submit(spec, { configRef: badRef }));
+  await client.ai.scenarioJobs.submit(spec, { clientSubmissionId: 'song-action-2', selection: { slotId: 'fast_slot' }, routePolicy: 'local-only' });
+  assert.deepEqual((calls[3] as unknown[])[2], { clientSubmissionId: 'song-action-2', selection: { slotId: 'fast_slot' }, routePolicy: 'local-only' });
+  await client.ai.scenarioJobs.submit(spec, { selection: { slotId: 'main' } });
+  assert.deepEqual((calls[4] as unknown[])[2], { selection: { slotId: 'main' } });
+  for (const badSlot of ['', '1bad', 'Upper', 'a'.repeat(33), '../main']) {
+    await assert.rejects(client.ai.scenarioJobs.submit(spec, { selection: { slotId: badSlot } }));
   }
   assert.equal(calls.length, 5);
 });
@@ -715,7 +716,6 @@ function standardShell(operationCalls: string[]): NimiLocalAppStandardShell {
     },
     ai: {
       text: {
-        generateCandidate: touched('ai.text.generateCandidate'),
         streamTurn: touched('ai.text.streamTurn'),
       },
       scenario: { execute: touched('ai.scenario.execute') },
@@ -744,6 +744,8 @@ function standardShell(operationCalls: string[]): NimiLocalAppStandardShell {
       get: touched('aiConfig.get'),
       overwrite: touched('aiConfig.overwrite'),
       listOptions: touched('aiConfig.listOptions'),
+      seedFromAccountDefault: touched('aiConfig.seedFromAccountDefault'),
+      deleteSlot: touched('aiConfig.deleteSlot'),
     },
     storage: {
       readJson: touched('storage.readJson'),
@@ -977,7 +979,8 @@ test('local-app client hard-cuts the access workflow namespace', () => {
   assert.equal('permissions' in client, false);
   assert.equal('artifacts' in client, false);
   assert.deepEqual(Object.keys(client.ai).sort(), ['artifacts', 'realtime', 'scenario', 'scenarioJobs', 'text', 'videoSessions', 'voiceAssets']);
-  assert.deepEqual(Object.keys(client.ai.text).sort(), ['generateCandidate', 'streamTurn']);
+  assert.deepEqual(Object.keys(client.ai.text).sort(), ['streamTurn']);
+  assert.deepEqual(Object.keys(client.aiConfig).sort(), ['deleteSlot', 'get', 'listOptions', 'overwrite', 'seedFromAccountDefault']);
   assert.deepEqual(Object.keys(client.ai.artifacts).sort(), ['read', 'upload']);
   assert.deepEqual(Object.keys(client.realm.chat), ['list']);
   assert.deepEqual(Object.keys(client.realm.realtime).sort(), ['ack', 'closeChannel', 'closeSubscription', 'open', 'subscribe']);
@@ -1708,6 +1711,14 @@ test('App AIConfig exposes self-owner CAS and bounded Local/Cloud/preset options
           : query.kind === 'cloud-targets'
             ? ({ kind: query.kind, options: [cloudTarget], truncated: false })
             : ({ kind: query.kind, options: [presetVoice], truncated: false }),
+      seedFromAccountDefault: async (input) => ({
+        seededSlots: input.slots.map((slot) => slot.slotId),
+        missingSlots: [],
+      }),
+      deleteSlot: async (input) => ({
+        outcome: 'deleted' as const,
+        revision: String(Number(input.expectedRevision) + 1),
+      }),
     },
   };
   const client = createNimiLocalAppClient({ standardShell: shell });
@@ -1716,9 +1727,18 @@ test('App AIConfig exposes self-owner CAS and bounded Local/Cloud/preset options
   assert.deepEqual((await client.aiConfig.listOptions({ kind: 'cloud-connectors', capabilityContract: 'text.generate' })).options, [cloudConnector]);
   assert.deepEqual((await client.aiConfig.listOptions({ kind: 'cloud-targets', capabilityContract: 'text.generate', connectorRef: 'connector:work' })).options, [cloudTarget]);
   assert.deepEqual((await client.aiConfig.listOptions({ kind: 'preset-voices' })).options, [presetVoice]);
+  assert.deepEqual((await client.aiConfig.listOptions({ kind: 'preset-voices', slotId: 'fast' })).options, [presetVoice]);
   assert.equal(Object.isFrozen((await client.aiConfig.listOptions({ kind: 'preset-voices' })).options[0]), true);
   assert.equal((await client.aiConfig.overwrite({ expectedRevision: '1', capabilities: portableConfig.capabilities })).outcome, 'committed');
-  assert.deepEqual(Object.keys(client.aiConfig), ['get', 'overwrite', 'listOptions']);
+  assert.deepEqual(
+    await client.aiConfig.seedFromAccountDefault({ slots: [{ slotId: 'fast', capabilityContracts: ['text.generate'], routePolicy: 'local-only' }] }),
+    { seededSlots: ['fast'], missingSlots: [] },
+  );
+  assert.deepEqual(
+    await client.aiConfig.deleteSlot({ slotId: 'fast', expectedRevision: '2' }),
+    { outcome: 'deleted', revision: '3' },
+  );
+  assert.deepEqual(Object.keys(client.aiConfig), ['get', 'overwrite', 'listOptions', 'seedFromAccountDefault', 'deleteSlot']);
 
   const unsafeShell: NimiLocalAppStandardShell = {
     ...base,
@@ -1773,6 +1793,7 @@ test('App AIConfig exposes self-owner CAS and bounded Local/Cloud/preset options
   const externalShell: NimiLocalAppStandardShell = {
     ...base,
     aiConfig: {
+      ...base.aiConfig,
       get: async () => ({ config: externalConfig, revision: '3', effectiveSelections: externalEffective }),
       overwrite: async () => ({ outcome: 'committed', config: externalConfig, revision: '4' }),
       listOptions: async (query) => query.kind === 'external-executors'
@@ -1896,18 +1917,7 @@ test('canonical protected operations reach typed ingress and preserve owner-unav
   const calls: string[] = [];
   const client = createNimiLocalAppClient({ standardShell: standardShell(calls) });
   const handle = 'agent_ref_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' as NimiLocalAppAgentHandle;
-  await assert.rejects(
-    () => client.ai.text.generateCandidate({
-      messages: [{ role: 'user', text: 'hello' }],
-      topK: 0,
-    } as never),
-    (error: unknown) => (error as { reasonCode?: string }).reasonCode === 'SDK_LOCAL_APP_INPUT_INVALID',
-  );
-  assert.deepEqual(calls, []);
   const operations: Array<() => Promise<unknown>> = [
-    () => client.ai.text.generateCandidate({
-      messages: [{ role: 'user', text: 'hello' }], temperature: 0, topP: 0, maxTokens: 0,
-    }),
     () => client.ai.text.streamTurn({
       messages: [{ role: 'user', text: 'hello' }], temperature: 0, topP: 0, maxTokens: 0,
       topK: 0, presencePenalty: 0, frequencyPenalty: 0, stop: ['END'], seed: 0,
@@ -1928,6 +1938,8 @@ test('canonical protected operations reach typed ingress and preserve owner-unav
     () => client.ai.artifacts.upload({ bytes: new Uint8Array([1, 2]), mimeType: 'image/png' }),
     () => client.ai.voiceAssets.list(),
     () => client.aiConfig.get(),
+    () => client.aiConfig.seedFromAccountDefault({ slots: [{ slotId: 'fast', capabilityContracts: ['text.generate'], routePolicy: 'local-only' }] }),
+    () => client.aiConfig.deleteSlot({ slotId: 'fast', expectedRevision: '1' }),
     () => client.storage.readJson('settings.json'),
     () => client.storage.writeJson('settings.json', {}),
     () => client.storage.removeJson('settings.json'),
@@ -1976,7 +1988,6 @@ test('canonical protected operations reach typed ingress and preserve owner-unav
     await assert.rejects(operation, isTypedOwnerUnavailable);
   }
   assert.deepEqual(calls, [
-    'ai.text.generateCandidate',
     'ai.text.streamTurn',
     'ai.scenario.execute',
     'ai.scenarioJobs.submit',
@@ -1987,6 +1998,8 @@ test('canonical protected operations reach typed ingress and preserve owner-unav
     'ai.artifacts.upload',
     'ai.voiceAssets.list',
     'aiConfig.get',
+    'aiConfig.seedFromAccountDefault',
+    'aiConfig.deleteSlot',
     'storage.readJson',
     'storage.writeJson',
     'storage.removeJson',

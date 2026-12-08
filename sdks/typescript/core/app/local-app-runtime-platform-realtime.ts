@@ -1,4 +1,10 @@
 import { validateNimiExecutionDiagnostic, type JsonValue, type NimiExecutionDiagnostic } from '../../types';
+import {
+  validateAppAIConfigSelection,
+  validateRoutePolicyConstraint,
+  type NimiAppAIConfigSelection,
+  type NimiRoutePolicyConstraint,
+} from '../ai/capability-configuration.js';
 import type { NimiLocalAppAgentHandle } from './local-app-agent-selector.js';
 import {
   asRecord,
@@ -43,7 +49,13 @@ export type NimiRealtimeInteractionMode = 'owner-controlled' | 'continuous';
 export type NimiRealtimeSessionUsage = { readonly audioSeconds: number; readonly final: boolean };
 export type NimiRealtimeSessionClosure = { readonly localResourcesReleased: boolean; readonly providerSessionClosed: boolean };
 export type NimiRealtimeCloseResult = NimiRealtimeOperationResult & { readonly usage?: NimiRealtimeSessionUsage; readonly closure: NimiRealtimeSessionClosure };
-export type NimiAiRealtimeOpenInput = { readonly inputAudio: NimiRealtimeAudioFormat; readonly audioOutputEnabled: boolean; readonly initialInstruction: string } & ({ readonly interactionMode: 'continuous'; readonly turnDetection?: never } | { readonly interactionMode?: 'owner-controlled'; readonly turnDetection: 'server-vad' | 'manual' });
+export type NimiAiRealtimeOpenInput = {
+  readonly inputAudio: NimiRealtimeAudioFormat;
+  readonly audioOutputEnabled: boolean;
+  readonly initialInstruction: string;
+  readonly selection?: NimiAppAIConfigSelection;
+  readonly routePolicy?: NimiRoutePolicyConstraint;
+} & ({ readonly interactionMode: 'continuous'; readonly turnDetection?: never } | { readonly interactionMode?: 'owner-controlled'; readonly turnDetection: 'server-vad' | 'manual' });
 
 export type NimiAiRealtimeInput =
   | { readonly type: 'text'; readonly requestId: string; readonly text: string }
@@ -123,15 +135,19 @@ export type NimiAgentRealtimeShell = Omit<NimiAiRealtimeShell, 'submitOwnerContr
 export function createNimiAiRealtimeClient(shell: NimiAiRealtimeShell): NimiAiRealtimeClient {
   return Object.freeze({
     open: async (input) => {
-      assertExactKeys(input, ['inputAudio', 'audioOutputEnabled', 'turnDetection', 'initialInstruction', 'interactionMode'], 'AI Realtime open');
+      assertExactKeys(input, ['inputAudio', 'audioOutputEnabled', 'turnDetection', 'initialInstruction', 'interactionMode', 'selection', 'routePolicy'], 'AI Realtime open');
       const interactionMode = oneOfInput(input.interactionMode ?? 'owner-controlled', ['owner-controlled', 'continuous']);
       if (interactionMode === 'continuous' && input.turnDetection !== undefined) invalidInput('Continuous Realtime turn detection');
+      const selection = input.selection !== undefined ? validateAppAIConfigSelection(input.selection) : undefined;
+      const routePolicy = input.routePolicy !== undefined ? validateRoutePolicyConstraint(input.routePolicy) : undefined;
       const opened = projectOpen(await shell.open({
         interactionMode,
         inputAudio: validateAudioFormat(input.inputAudio),
         audioOutputEnabled: input.audioOutputEnabled,
         turnDetection: interactionMode === 'continuous' ? null : turnDetection(input.turnDetection),
         initialInstruction: inputText(input.initialInstruction, 16 * 1024, true),
+        ...(selection ? { selection } : {}),
+        ...(routePolicy && routePolicy !== 'unspecified' ? { routePolicy } : {}),
       }), false) as NimiRealtimeOpenResult & { readonly interactionMode: NimiRealtimeInteractionMode };
       if (opened.interactionMode !== interactionMode) localAppProjectionError('Realtime interaction mode');
       return opened;

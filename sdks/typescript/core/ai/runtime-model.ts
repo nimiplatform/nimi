@@ -63,8 +63,16 @@ import {
   toRuntimeTools,
 } from './runtime-model-text-projection';
 
+import {
+  mergeSlotSelection,
+  toRuntimeAppAIConfigSelection,
+  toRuntimeRoutePolicyConstraint,
+  type NimiAppAIConfigSelection,
+  type NimiRoutePolicyConstraint,
+} from './capability-configuration.js';
+import type { NimiRuntimeAIReasoningOptions } from './reasoning';
 export type { NimiRuntimeAIReasoningActivation, NimiRuntimeAIReasoningPresentation, NimiRuntimeAIReasoningEffort, NimiRuntimeAIReasoningOptions, NimiReasoningInputCapabilities } from './reasoning';
-import { toRuntimeReasoningConfig, type NimiRuntimeAIReasoningOptions } from './reasoning';
+import { toRuntimeReasoningConfig } from './reasoning';
 
 export interface NimiRuntimeAIScenarioClient {
   executeScenario(request: ExecuteScenarioRequest, options?: RuntimeTypedCallOptions): Promise<ExecuteScenarioResponse>;
@@ -76,6 +84,9 @@ export interface NimiRuntimeAIModelOptions {
   readonly appId: string;
   readonly subjectUserId?: string;
   readonly getSubjectUserId?: () => string | undefined | Promise<string | undefined>;
+  readonly slotId?: string;
+  readonly selection?: NimiAppAIConfigSelection;
+  readonly routePolicy?: NimiRoutePolicyConstraint;
   readonly timeoutMs?: number;
   readonly metadata?: NimiJsonObject;
   readonly reasoning?: NimiRuntimeAIReasoningOptions;
@@ -245,11 +256,17 @@ export function buildRuntimeTextScenarioRequest(input: {
   if (conversation.length === 0) {
     runtimeInputInvalid('Runtime text.generate requires at least one non-system input message');
   }
+  const selection = toRuntimeAppAIConfigSelection(
+    mergeSlotSelection(input.options.slotId, input.options.selection),
+  );
+  const routePolicy = toRuntimeRoutePolicyConstraint(input.options.routePolicy);
   return {
     head: {
       appId: input.appId,
       subjectUserId: normalizeText(input.options.subjectUserId),
       timeoutMs: Number(input.options.timeoutMs ?? 0),
+      ...(selection ? { selection } : {}),
+      routePolicy,
     },
     scenarioType: ScenarioType.TEXT_GENERATE,
     executionMode: input.executionMode,

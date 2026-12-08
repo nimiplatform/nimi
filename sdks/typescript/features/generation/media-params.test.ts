@@ -55,12 +55,10 @@ test('video and transcription generation parameters coerce typed options', () =>
     speakerCount: '2',
     timestamps: true,
     diarization: false,
-    local_only: true,
   });
   assert.equal(transcription.speakerCount, 2);
   assert.equal(transcription.timestamps, true);
   assert.equal(transcription.diarization, false);
-  assert.equal(transcription.localOnly, true);
 });
 
 test('audio URL mime type prefers content type and falls back to file extension', () => {

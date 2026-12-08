@@ -1,5 +1,11 @@
 import { base64decode, base64encode } from '@protobuf-ts/runtime';
 import type { JsonValue } from '../../types';
+import {
+  validateAppAIConfigSelection,
+  validateRoutePolicyConstraint,
+  type NimiAppAIConfigSelection,
+  type NimiRoutePolicyConstraint,
+} from '../ai/capability-configuration.js';
 import { asRecord, assertExactKeys, assertExactProjectionKeys, localAppError, localAppProjectionError } from './local-app-runtime-platform-validation.js';
 
 export type NimiVideoSessionScope = { readonly videoSessionId: string; readonly generation: string };
@@ -11,7 +17,12 @@ export type NimiVideoSessionResult = NimiVideoSessionScope & (
   | { readonly type: 'session-terminal'; readonly reasonCode: string }
 );
 export type NimiVideoSessionClient = {
-  readonly open: (input: { readonly referenceImageArtifactId: string; readonly format: NimiVideoSessionFormat }) => Promise<NimiVideoSessionOpened>;
+  readonly open: (input: {
+    readonly referenceImageArtifactId: string;
+    readonly format: NimiVideoSessionFormat;
+    readonly selection?: NimiAppAIConfigSelection;
+    readonly routePolicy?: NimiRoutePolicyConstraint;
+  }) => Promise<NimiVideoSessionOpened>;
   readonly submitFrame: (input: NimiVideoSessionScope & { readonly sequence: string; readonly timestampUs: string; readonly frame: Uint8Array }) => Promise<{ readonly accepted: true; readonly sequence: string }>;
   readonly read: (input: NimiVideoSessionScope) => Promise<NimiVideoSessionResult | null>;
   readonly close: (input: NimiVideoSessionScope) => Promise<{ readonly closed: true }>;
@@ -73,9 +84,16 @@ export function createNimiVideoSessionClient(shell: NimiVideoSessionShell): Nimi
   };
   return Object.freeze({
     open: async (input) => {
-      assertExactKeys(input, ['referenceImageArtifactId', 'format'], 'video Session open');
+      assertExactKeys(input, ['referenceImageArtifactId', 'format', 'selection', 'routePolicy'], 'video Session open');
       const requested = format(input.format);
-      const value = asRecord(await shell.open({ referenceImageArtifactId: identifier(input.referenceImageArtifactId), ...requested }));
+      const selection = input.selection !== undefined ? validateAppAIConfigSelection(input.selection) : undefined;
+      const routePolicy = input.routePolicy !== undefined ? validateRoutePolicyConstraint(input.routePolicy) : undefined;
+      const value = asRecord(await shell.open({
+        referenceImageArtifactId: identifier(input.referenceImageArtifactId),
+        ...requested,
+        ...(selection ? { selection } : {}),
+        ...(routePolicy && routePolicy !== 'unspecified' ? { routePolicy } : {}),
+      }));
       assertExactProjectionKeys(value, ['videoSessionId', 'generation', 'format', 'maximumInFlightSubmissions'], 'video Session open');
       if (value.maximumInFlightSubmissions !== 2) localAppProjectionError('video Session submission bound');
       const selected = scope(value as NimiVideoSessionScope);

@@ -1,7 +1,8 @@
 import { createNimiError } from '../../types';
-export type { NimiLocalAppTextMessage, NimiLocalAppTextPart, NimiLocalAppTextImageMime, NimiLocalAppTextMediaMime, NimiLocalAppTextTurnItem, NimiLocalAppTextOutputItem, NimiLocalAppFunctionTool, NimiLocalAppToolCall } from './local-app-text.js';
+export type { NimiLocalAppTextMessage, NimiLocalAppTextPart, NimiLocalAppTextImageMime, NimiLocalAppTextMediaMime, NimiLocalAppTextTurnItem, NimiLocalAppTextOutputItem, NimiLocalAppFunctionTool, NimiLocalAppToolCall, NimiLocalAppTextTurnSpecInput } from './local-app-text.js';
 export {
   validateLocalAppTextInput as validateNimiLocalAppTextInput,
+  validateLocalAppTextSpecInput as validateNimiLocalAppTextSpecInput,
   projectLocalAppTextItems as validateNimiLocalAppTextOutputItems,
   projectLocalAppContinuity as validateNimiLocalAppReasoningContinuityCarrier,
 } from './local-app-text.js';
@@ -25,16 +26,16 @@ export {
   type NimiLocalAppVoiceAssetsListResult,
 } from './local-app-runtime-platform-ai.js';
 export {
-  validateNimiLocalAppTextCandidateInput,
-  projectNimiLocalAppTextCandidateResult,
-} from './local-app-text-candidate.js';
-export {
   createNimiLocalAppAIConfigClient,
   validateCapabilityIntents as validateNimiLocalAppAIConfigCapabilities,
   validateOptionsQuery as validateNimiLocalAppAIConfigOptionsQuery,
+  validateSeedInput as validateNimiLocalAppAIConfigSeedInput,
+  validateDeleteSlotInput as validateNimiLocalAppAIConfigDeleteSlotInput,
   projectAppAIConfigSnapshot as projectNimiLocalAppAIConfigSnapshot,
   projectAppAIConfigOverwrite as projectNimiLocalAppAIConfigOverwrite,
   projectAppAIConfigOptions as projectNimiLocalAppAIConfigOptions,
+  projectAppAIConfigSeed as projectNimiLocalAppAIConfigSeed,
+  projectAppAIConfigDeleteSlot as projectNimiLocalAppAIConfigDeleteSlot,
   type NimiLocalAppAIConfigIntentInput,
 } from './local-app-runtime-platform-ai-config.js';
 export {
@@ -49,16 +50,7 @@ export {
 } from './local-app-runtime-platform-conversation.js';
 export { createNimiAppRuntimeStorageClient } from './local-app-runtime-platform-protected-operations.js';
 export { createNimiLocalAppAssetsClient } from './local-app-runtime-platform-assets.js';
-import {
-  validateNimiAppInventoryEntry,
-  validateNimiAppStatus,
-} from './inventory-types.js';
 import type { NimiAppScopeRef } from './app-scope.js';
-import type {
-  NimiAppInventoryEntry,
-  NimiAppStatus,
-  NimiAppTransport,
-} from './inventory-types.js';
 
 export {
   NIMI_HOST_LOCALES,
@@ -376,9 +368,6 @@ export type {
   NimiLocalAppPersonaCharacterShell,
   NimiLocalAppPersonaCharacterVisibility,
   NimiLocalAppPersonaCharacterWritableVisibility,
-  NimiLocalAppTextCandidateInput,
-  NimiLocalAppTextCandidateMessage,
-  NimiLocalAppTextCandidateResult,
   NimiLocalAppTextTurnInput,
   NimiLocalAppArtifactUploadMime,
   NimiLocalAppArtifactUploadInput,
@@ -424,59 +413,6 @@ export type { NimiAppAIProfileFactoryRow } from './ai-profile-factory.generated.
 export * from './inventory-types.js';
 export type { NimiAppScopeKind, NimiAppScopeRef } from './app-scope.js';
 
-// @nimi-authority: rule.nimi.sdks.feature-clients.r020
-export class NimiAppClient {
-  constructor(private readonly transport: NimiAppTransport) {
-    if (!transport || typeof transport.list !== 'function' || typeof transport.get !== 'function' || typeof transport.status !== 'function') {
-      appError('SDK_APP_TRANSPORT_INVALID', 'NimiAppClient requires explicit read-projection transport', 'provide_app_transport');
-    }
-  }
-
-  async list(): Promise<readonly NimiAppInventoryEntry[]> {
-    try {
-      const entries = await this.transport.list();
-      if (!Array.isArray(entries)) {
-        appError('SDK_APP_RESPONSE_INVALID', 'Nimi app list response must be an array', 'fix_app_transport_response');
-      }
-      for (const entry of entries) {
-        validateNimiAppInventoryEntry(entry);
-      }
-      return entries;
-    } catch (error) {
-      throw wrapTransportError(error, 'list Nimi apps');
-    }
-  }
-
-  async get(appId: string): Promise<NimiAppInventoryEntry> {
-    const normalizedAppId = requireText(appId, 'appId is required', 'SDK_APP_ID_REQUIRED', 'set_app_id');
-    try {
-      const entry = await this.transport.get(normalizedAppId);
-      validateNimiAppInventoryEntry(entry);
-      if (entry.appId !== normalizedAppId) {
-        appError('SDK_APP_RESPONSE_INVALID', 'Nimi app inventory entry appId does not match request', 'fix_app_transport_response');
-      }
-      return entry;
-    } catch (error) {
-      throw wrapTransportError(error, 'get Nimi app');
-    }
-  }
-
-  async status(appId: string): Promise<NimiAppStatus> {
-    const normalizedAppId = requireText(appId, 'appId is required', 'SDK_APP_ID_REQUIRED', 'set_app_id');
-    try {
-      const status = await this.transport.status(normalizedAppId);
-      validateNimiAppStatus(status, normalizedAppId);
-      return status;
-    } catch (error) {
-      throw wrapTransportError(error, 'get Nimi app status');
-    }
-  }
-}
-
-export function createNimiAppClient(transport: NimiAppTransport): NimiAppClient {
-  return new NimiAppClient(transport);
-}
-
 export function createAppScopeRef(input: {
   readonly appId: unknown;
   readonly surfaceId?: unknown;
@@ -498,17 +434,6 @@ function requireText(value: unknown, message: string, code: string, actionHint: 
     appError(code, message, actionHint);
   }
   return normalized;
-}
-
-function wrapTransportError(error: unknown, action: string): never {
-  if (isNimiSdkError(error)) {
-    throw error;
-  }
-  appError('SDK_APP_TRANSPORT_FAILED', `failed to ${action}`, 'check_app_transport', error);
-}
-
-function isNimiSdkError(error: unknown): boolean {
-  return Boolean(error && typeof error === 'object' && typeof (error as { reasonCode?: unknown }).reasonCode === 'string');
 }
 
 function appError(code: string, message: string, actionHint: string, cause?: unknown): never {

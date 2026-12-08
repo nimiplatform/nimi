@@ -323,10 +323,23 @@ export * from './config-profile.js';
 export * from './profile-authoring.js';
 export * from './text-generation-params.js';
 export { projectStructuredOutputCapabilities, type NimiStructuredOutputCapabilities } from './capability-configuration.js';
-export {validateAIConfigEdit, validateAIConfigRecord, type NimiAIConfigQuery, type NimiAIConfigRecord, type NimiAIConfigRecordEdit} from './capability-configuration.js';
+export {
+  validateAIConfigRecord,
+  validateAIConfigSlotId,
+  validateAppAIConfigSelection,
+  validateRoutePolicyConstraint,
+  type NimiAIConfigDeleteSlotInput,
+  type NimiAIConfigDeleteSlotResult,
+  type NimiAIConfigQuery,
+  type NimiAIConfigRecord,
+  type NimiAIConfigSeedInput,
+  type NimiAIConfigSeedResult,
+  type NimiAIConfigSeedSlotSpec,
+  type NimiAppAIConfigSelection,
+  type NimiRoutePolicyConstraint,
+} from './capability-configuration.js';
 export * from './embeddings';
 export * from './runtime-model';
-export * from './text-runner';
 export * from './local-app-model';
 
 export { projectReasoningInputCapabilities } from './reasoning.js';

@@ -4,12 +4,22 @@ import {
   type ScenarioRequestHead,
   type SubmitScenarioJobRequest,
 } from '../../core-generated/runtime-typed-client';
+import {
+  mergeSlotSelection,
+  toRuntimeAppAIConfigSelection,
+  toRuntimeRoutePolicyConstraint,
+  type NimiAppAIConfigSelection,
+  type NimiRoutePolicyConstraint,
+} from '../../core/ai/capability-configuration.js';
 import { createNimiError } from '../../types';
 import { toRuntimeScenario, type NimiRuntimeGenerationScenario } from './runtime-scenarios';
 
 export interface NimiRuntimeGenerationHeadInput {
   readonly appId: string;
   readonly subjectUserId?: string;
+  readonly slotId?: string;
+  readonly selection?: NimiAppAIConfigSelection;
+  readonly routePolicy?: NimiRoutePolicyConstraint;
 }
 
 export interface NimiRuntimeGenerationSubmitInput {
@@ -48,10 +58,16 @@ function toRuntimeHead(input: NimiRuntimeGenerationHeadInput): ScenarioRequestHe
   if ('timeoutMs' in input && input.timeoutMs !== 0) {
     throw createNimiError({ message: 'Job business timeout is no longer supported', reasonCode: 'AI_MEDIA_OPTION_UNSUPPORTED', actionHint: 'remove_job_business_timeout', source: 'sdk' });
   }
+  const selection = toRuntimeAppAIConfigSelection(
+    mergeSlotSelection(input.slotId, input.selection),
+  );
+  const routePolicy = toRuntimeRoutePolicyConstraint(input.routePolicy);
   return {
     appId: requireText(input.appId, 'Runtime generation head requires appId', 'provide_generation_app_id'),
     subjectUserId: normalizeText(input.subjectUserId),
     timeoutMs: 0,
+    ...(selection ? { selection } : {}),
+    routePolicy,
   };
 }
 

@@ -8,19 +8,27 @@ import type {
   AIConfigLocalResourceProjection,
   AIConfigOwner,
   AppAIConfigPresetVoiceOption,
+  DeleteAppAIConfigSlotRequest,
+  DeleteAppAIConfigSlotResponse,
   GetAppAIConfigRequest,
   GetAppAIConfigResponse,
   ListAppAIConfigOptionsRequest,
   ListAppAIConfigOptionsResponse,
   OverwriteAppAIConfigRequest,
   OverwriteAppAIConfigResponse,
+  SeedAppAIConfigFromAccountDefaultRequest,
+  SeedAppAIConfigFromAccountDefaultResponse,
 } from '../../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
 import { AIConfigEffectiveState } from '../../core-generated/runtime-protobuf/runtime/v1/capability_configuration';
+import type { AppAIConfigSelection } from '../../core-generated/runtime-protobuf/runtime/v1/ai';
 import {
   ExternalExecutorAdapterKind,
   ExternalExecutorLocality,
 } from '../../core-generated/runtime-protobuf/runtime/v1/external_executor';
-import { ReasonCode as RuntimeReasonCode } from '../../core-generated/runtime-protobuf/runtime/v1/common';
+import {
+  ReasonCode as RuntimeReasonCode,
+  RoutePolicyConstraint,
+} from '../../core-generated/runtime-protobuf/runtime/v1/common';
 import type { RuntimeTypedCallOptions } from '../../core-generated/runtime-typed-client';
 import { withNimiRuntimeIdempotencyMetadata } from '../../runtime/scenario-jobs';
 import { createNimiClientId, createNimiError, ReasonCode } from '../../types';
@@ -77,45 +85,137 @@ export type NimiSharedLocalAgentCapabilityParticipation = {
     | 'image.generate';
 };
 
-export type NimiAIConfigRecord = Readonly<{ configRef: string; name: string; revision: string; isDefault: boolean }>;
-export type NimiAIConfigQuery = Readonly<{ configRef?: string; includeRecords?: boolean }>;
-export type NimiAIConfigRecordEdit = Readonly<
-  | { configRef: string; action: 'save' }
-  | { action: 'create'; name: string }
-  | { configRef: string; action: 'rename'; name: string }
-  | { configRef: string; action: 'make-default' | 'delete' }
->;
+export const NIMI_AI_CONFIG_SLOT_ID_PATTERN = /^[a-z][a-z0-9_-]{0,31}$/u;
+
+export type NimiRoutePolicyConstraint = 'unspecified' | 'local-only';
+
+export type NimiAppAIConfigSelection = Readonly<{
+  slotId?: string;
+  expectedRevision?: string;
+  expectedLocalLoadoutRef?: string;
+  expectedLocalLoadoutRevision?: string;
+}>;
+
+export type NimiAIConfigRecord = Readonly<{ slotId: string; revision: string }>;
+export type NimiAIConfigQuery = Readonly<{ slotId?: string; includeRecords?: boolean }>;
+
+export type NimiAIConfigSeedSlotSpec = Readonly<{
+  slotId: string;
+  capabilityContracts: readonly string[];
+  routePolicy?: NimiRoutePolicyConstraint;
+}>;
+
+export type NimiAIConfigSeedInput = Readonly<{
+  slots: readonly NimiAIConfigSeedSlotSpec[];
+}>;
+
+export type NimiAIConfigSeedResult = Readonly<{
+  seededSlots: readonly string[];
+  missingSlots: readonly string[];
+}>;
+
+export type NimiAIConfigDeleteSlotInput = Readonly<{
+  slotId: string;
+  expectedRevision: string;
+}>;
+
+export type NimiAIConfigDeleteSlotResult =
+  | { readonly outcome: 'deleted'; readonly revision: string }
+  | {
+      readonly outcome: 'conflict';
+      readonly revision: string;
+      readonly reasonCode: 'AI_CONFIG_REVISION_CONFLICT';
+    };
+
+export function validateAIConfigSlotId(value: unknown): string {
+  if (typeof value !== 'string' || !NIMI_AI_CONFIG_SLOT_ID_PATTERN.test(value)) {
+    return invalidConfiguration('Invalid AIConfig slotId.');
+  }
+  return value;
+}
+
+export function validateRoutePolicyConstraint(value: unknown): NimiRoutePolicyConstraint {
+  if (value === undefined || value === 'unspecified') return 'unspecified';
+  if (value === 'local-only') return 'local-only';
+  return invalidConfiguration('Invalid RoutePolicyConstraint.');
+}
+
+export function toRuntimeRoutePolicyConstraint(value?: NimiRoutePolicyConstraint): RoutePolicyConstraint {
+  const normalized = validateRoutePolicyConstraint(value);
+  return normalized === 'local-only'
+    ? RoutePolicyConstraint.LOCAL_ONLY
+    : RoutePolicyConstraint.UNSPECIFIED;
+}
+
+export function validateAppAIConfigSelection(value: unknown): NimiAppAIConfigSelection {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return invalidConfiguration('Invalid AppAIConfigSelection.');
+  }
+  const r = value as Record<string, unknown>;
+  const allowed = new Set(['slotId', 'expectedRevision', 'expectedLocalLoadoutRef', 'expectedLocalLoadoutRevision']);
+  for (const key of Object.keys(r)) {
+    if (!allowed.has(key)) return invalidConfiguration(`Invalid AppAIConfigSelection field ${key}.`);
+  }
+  if (r.slotId !== undefined && (typeof r.slotId !== 'string' || !NIMI_AI_CONFIG_SLOT_ID_PATTERN.test(r.slotId))) {
+    return invalidConfiguration('Invalid AppAIConfigSelection slotId.');
+  }
+  if (r.expectedRevision !== undefined && (typeof r.expectedRevision !== 'string' || !/^[1-9][0-9]*$/u.test(r.expectedRevision))) {
+    return invalidConfiguration('Invalid AppAIConfigSelection expectedRevision.');
+  }
+  if ((r.expectedLocalLoadoutRef === undefined) !== (r.expectedLocalLoadoutRevision === undefined)) {
+    return invalidConfiguration('AppAIConfigSelection expectedLocalLoadoutRef and expectedLocalLoadoutRevision must be paired.');
+  }
+  if (r.expectedLocalLoadoutRef !== undefined && (
+    typeof r.expectedLocalLoadoutRef !== 'string' || !r.expectedLocalLoadoutRef.trim() || r.expectedLocalLoadoutRef !== r.expectedLocalLoadoutRef.trim()
+    || typeof r.expectedLocalLoadoutRevision !== 'string' || !r.expectedLocalLoadoutRevision.trim() || r.expectedLocalLoadoutRevision !== r.expectedLocalLoadoutRevision.trim()
+  )) {
+    return invalidConfiguration('Invalid AppAIConfigSelection local loadout expectation.');
+  }
+  return Object.freeze({
+    ...(r.slotId !== undefined ? { slotId: r.slotId } : {}),
+    ...(r.expectedRevision !== undefined ? { expectedRevision: r.expectedRevision } : {}),
+    ...(r.expectedLocalLoadoutRef !== undefined ? { expectedLocalLoadoutRef: r.expectedLocalLoadoutRef as string, expectedLocalLoadoutRevision: r.expectedLocalLoadoutRevision as string } : {}),
+  });
+}
+
+export function toRuntimeAppAIConfigSelection(selection?: NimiAppAIConfigSelection): AppAIConfigSelection | undefined {
+  if (!selection) return undefined;
+  const validated = validateAppAIConfigSelection(selection);
+  return {
+    slotId: validated.slotId ?? '',
+    expectedRevision: validated.expectedRevision ?? '',
+    expectedLocalLoadoutRef: validated.expectedLocalLoadoutRef ?? '',
+    expectedLocalLoadoutRevision: validated.expectedLocalLoadoutRevision ?? '',
+  };
+}
+
+export function mergeSlotSelection(
+  slotId?: string,
+  selection?: NimiAppAIConfigSelection,
+): NimiAppAIConfigSelection | undefined {
+  if (slotId === undefined) {
+    return selection ? validateAppAIConfigSelection(selection) : undefined;
+  }
+  const validatedSlot = validateAIConfigSlotId(slotId);
+  if (!selection) {
+    return Object.freeze({ slotId: validatedSlot });
+  }
+  const validatedSelection = validateAppAIConfigSelection(selection);
+  if (validatedSelection.slotId !== undefined && validatedSelection.slotId !== validatedSlot) {
+    return invalidConfiguration('Conflicting slotId and selection.slotId.');
+  }
+  return Object.freeze({ ...validatedSelection, slotId: validatedSlot });
+}
 
 export function validateAIConfigRecord(value: unknown): NimiAIConfigRecord {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return invalidConfiguration('Invalid AIConfig record.');
   const r = value as Record<string, unknown>;
-  if (Object.keys(r).sort().join('|') !== 'configRef|isDefault|name|revision' || typeof r.configRef !== 'string'
-    || !/^(main|[a-f0-9]{32})$/.test(r.configRef) || typeof r.name !== 'string' || !r.name.trim()
-    || typeof r.revision !== 'string' || !/^[1-9][0-9]*$/.test(r.revision) || typeof r.isDefault !== 'boolean') {
+  if (Object.keys(r).sort().join('|') !== 'revision|slotId' || typeof r.slotId !== 'string'
+    || !NIMI_AI_CONFIG_SLOT_ID_PATTERN.test(r.slotId)
+    || typeof r.revision !== 'string' || !/^[1-9][0-9]*$/u.test(r.revision)) {
     return invalidConfiguration('Invalid AIConfig record.');
   }
-  return Object.freeze({ configRef: r.configRef, isDefault: r.isDefault, name: r.name, revision: r.revision });
-}
-
-export function validateAIConfigEdit(value: unknown): NimiAIConfigRecordEdit {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return invalidConfiguration('Invalid AIConfig edit.');
-  const r = value as Record<string, unknown>;
-  if (r.action === 'create' || r.action === 'rename') {
-    if (typeof r.name !== 'string' || !r.name.trim() || r.name !== r.name.trim() || [...r.name].length > 128) return invalidConfiguration('Invalid AIConfig name.');
-  } else if (r.action !== 'save' && r.action !== 'make-default' && r.action !== 'delete') return invalidConfiguration('Invalid AIConfig action.');
-  if (r.action !== 'create' && (typeof r.configRef !== 'string' || !/^(main|[a-f0-9]{32})$/.test(r.configRef))) return invalidConfiguration('Invalid AIConfig reference.');
-  const keys = r.action === 'create' ? 'action|name' : r.action === 'rename' ? 'action|configRef|name' : 'action|configRef';
-  if (Object.keys(r).sort().join('|') !== keys) return invalidConfiguration('Invalid AIConfig edit fields.');
-  return value as NimiAIConfigRecordEdit;
-}
-function encodeAppRecord(edit: NimiAIConfigRecordEdit): NonNullable<OverwriteAppAIConfigRequest['record']> {
-  switch (edit.action) {
-    case 'create': return { configRef:'', change:{oneofKind:'createName',createName:edit.name} };
-    case 'rename': return { configRef:edit.configRef,change:{oneofKind:'renameTo',renameTo:edit.name} };
-    case 'make-default': return {configRef:edit.configRef,change:{oneofKind:'makeDefault',makeDefault:true}};
-    case 'delete': return {configRef:edit.configRef,change:{oneofKind:'deleteRecord',deleteRecord:true}};
-    default: return {configRef:edit.configRef,change:{oneofKind:undefined}};
-  }
+  return Object.freeze({ slotId: r.slotId, revision: r.revision });
 }
 
 export type NimiAIConfigSnapshot = {
@@ -147,7 +247,7 @@ export type NimiAIConfigEffectiveSelection = {
 };
 
 export type NimiAIConfigOverwriteInput = {
-  readonly record?: NimiAIConfigRecordEdit;
+  readonly slotId?: string;
   readonly expectedRevision: string;
   readonly capabilities: readonly NimiPortableAppAIConfigIntent[];
 };
@@ -176,7 +276,7 @@ export type NimiAIConfigOptionsQuery =
   | { readonly kind: 'cloud-targets'; readonly capabilityContract: string; readonly connectorRef: string; readonly search?: string }
   | { readonly kind: 'external-executors'; readonly capabilityContract: string; readonly search?: string }
   | { readonly kind: 'external-targets'; readonly capabilityContract: string; readonly executorRef: string; readonly search?: string }
-  | { readonly kind: 'preset-voices' };
+  | { readonly kind: 'preset-voices'; readonly slotId?: string };
 
 export type NimiSharedLocalAgentAIConfigOptionsQuery =
   | NimiAIConfigOptionsQuery
@@ -313,6 +413,14 @@ export interface NimiAppAIConfigRpcClient {
     request: ListAppAIConfigOptionsRequest,
     options?: RuntimeTypedCallOptions,
   ): Promise<ListAppAIConfigOptionsResponse>;
+  seedAppAIConfigFromAccountDefault?(
+    request: SeedAppAIConfigFromAccountDefaultRequest,
+    options?: RuntimeTypedCallOptions,
+  ): Promise<SeedAppAIConfigFromAccountDefaultResponse>;
+  deleteAppAIConfigSlot?(
+    request: DeleteAppAIConfigSlotRequest,
+    options?: RuntimeTypedCallOptions,
+  ): Promise<DeleteAppAIConfigSlotResponse>;
 }
 
 export interface NimiAppAIConfigClient {
@@ -327,11 +435,32 @@ export interface NimiAppAIConfigClient {
     query: NimiAIConfigOptionsQuery,
     options?: RuntimeTypedCallOptions,
   ): Promise<NimiAIConfigOptionsResult>;
+  seedFromAccountDefault(
+    input: NimiAIConfigSeedInput,
+    options?: RuntimeTypedCallOptions,
+  ): Promise<NimiAIConfigSeedResult>;
+  deleteSlot(
+    input: NimiAIConfigDeleteSlotInput,
+    options?: RuntimeTypedCallOptions,
+  ): Promise<NimiAIConfigDeleteSlotResult>;
+}
+
+export interface NimiAccountDefaultAIConfigClient {
+  readonly owner: AIConfigOwner;
+  get(options?: RuntimeTypedCallOptions & NimiAIConfigQuery): Promise<NimiAIConfigSnapshot>;
+  overwrite(
+    input: NimiAIConfigOverwriteInput,
+    options?: RuntimeTypedCallOptions,
+  ): Promise<NimiAIConfigOverwriteResult>;
+  listOptions(
+    query: NimiAIConfigOptionsQuery,
+    options?: RuntimeTypedCallOptions,
+  ): Promise<NimiAIConfigOptionsResult>;
 }
 
 export type NimiLocalAppAIConfigRuntimeClient = Pick<
   NimiAppAIConfigClient,
-  'get' | 'overwrite' | 'listOptions'
+  'get' | 'overwrite' | 'listOptions' | 'seedFromAccountDefault' | 'deleteSlot'
 >;
 
 export function createNimiAppAIConfigOwner(appId: string): AIConfigOwner {
@@ -341,6 +470,28 @@ export function createNimiAppAIConfigOwner(appId: string): AIConfigOwner {
       app: { appId: requireText(appId, 'App AIConfig owner requires appId') },
     },
   };
+}
+
+export function createNimiAccountDefaultAIConfigOwner(): AIConfigOwner {
+  return {
+    owner: {
+      oneofKind: 'accountDefault',
+      accountDefault: {},
+    },
+  };
+}
+
+export function createNimiAccountDefaultAIConfigClient(options: {
+  readonly runtime: { readonly ai: NimiAppAIConfigRpcClient } | NimiAppAIConfigRpcClient;
+}): NimiAccountDefaultAIConfigClient {
+  const owner = createNimiAccountDefaultAIConfigOwner();
+  const operations = createAppAIConfigOperations(options.runtime, null, owner);
+  return Object.freeze({
+    owner,
+    get: operations.get,
+    overwrite: operations.overwrite,
+    listOptions: operations.listOptions,
+  });
 }
 
 // @nimi-authority: rule.nimi.sdks.feature-clients.r009
@@ -375,20 +526,25 @@ export function createNimiLocalAppAIConfigRuntimeClient(options: {
 
 function createAppAIConfigOperations(
 	runtime: { readonly ai: NimiAppAIConfigRpcClient } | NimiAppAIConfigRpcClient,
-	appId: string,
+	appId: string | null,
 	owner?: AIConfigOwner,
 ): NimiLocalAppAIConfigRuntimeClient {
   const client = 'ai' in runtime ? runtime.ai : runtime;
   return Object.freeze({
     async get(options?: RuntimeTypedCallOptions & NimiAIConfigQuery) {
-      const { configRef, includeRecords, ...callOptions } = options ?? {};
-      const response = await client.getAppAIConfig({ ...(owner ? { owner } : {}), ...(configRef === undefined ? {} : {configRef}), ...(includeRecords===undefined?{}:{includeRecords}) }, options ? callOptions : undefined);
+      const { slotId, includeRecords, ...callOptions } = options ?? {};
+      const validatedSlotId = slotId === undefined ? undefined : validateAIConfigSlotId(slotId);
+      const response = await client.getAppAIConfig({
+        ...(owner ? { owner } : {}),
+        ...(validatedSlotId === undefined ? {} : { slotId: validatedSlotId }),
+        ...(includeRecords === undefined ? {} : { includeRecords }),
+      }, options ? callOptions : undefined);
       return Object.freeze({
-        config: response.config ? requireAppConfig(response.config, appId, 'GetAppAIConfig') : null,
+        config: response.config ? requireOwnerConfig(response.config, appId, 'GetAppAIConfig') : null,
         revision: requireRevision(response.revision),
         effectiveSelections: Object.freeze(response.effectiveSelections.map(projectEffectiveSelection)),
-        ...(response.record ? {record: validateAIConfigRecord(response.record)} : {}),
-        ...(response.directory ? {records:Object.freeze(response.directory.records.map(validateAIConfigRecord))} : {}),
+        ...(response.record ? { record: validateAIConfigRecord(response.record) } : {}),
+        ...(response.directory ? { records: Object.freeze(response.directory.records.map(validateAIConfigRecord)) } : {}),
       });
     },
     async overwrite(
@@ -401,6 +557,7 @@ function createAppAIConfigOperations(
       assertRouteOnlyLocalAIConfigIntents(input.capabilities, invalidConfiguration);
       assertCanonicalCloudAIConfigIntents(input.capabilities, invalidConfiguration);
       assertExactExternalAIConfigIntents(input.capabilities, invalidConfiguration);
+      const validatedSlotId = input.slotId === undefined ? undefined : validateAIConfigSlotId(input.slotId);
       const response = await client.overwriteAppAIConfig(
         {
           config: {
@@ -408,7 +565,7 @@ function createAppAIConfigOperations(
             capabilities: [...input.capabilities],
           },
           expectedRevision: requireRevision(input.expectedRevision),
-          ...(input.record ? {record:encodeAppRecord(validateAIConfigEdit(input.record))} : {}),
+          ...(validatedSlotId === undefined ? {} : { slotId: validatedSlotId }),
         },
         withNimiRuntimeIdempotencyMetadata(
           callOptions ?? {},
@@ -417,13 +574,13 @@ function createAppAIConfigOperations(
       );
       const revision = requireRevision(response.revision);
       const config = response.config
-        ? requireAppConfig(response.config, appId, 'OverwriteAppAIConfig')
+        ? requireOwnerConfig(response.config, appId, 'OverwriteAppAIConfig')
         : null;
       if (response.committed) {
         if (!config || response.reasonCode !== RuntimeReasonCode.REASON_CODE_UNSPECIFIED) {
           return invalidConfiguration('OverwriteAppAIConfig returned an invalid commit result');
         }
-        return Object.freeze({ outcome: 'committed' as const, config, revision, ...(response.record ? {record:validateAIConfigRecord(response.record)} : {}) });
+        return Object.freeze({ outcome: 'committed' as const, config, revision, ...(response.record ? { record: validateAIConfigRecord(response.record) } : {}) });
       }
       if (response.reasonCode !== RuntimeReasonCode.AI_CONFIG_REVISION_CONFLICT) {
         return invalidConfiguration('OverwriteAppAIConfig returned an invalid conflict result');
@@ -442,7 +599,8 @@ function createAppAIConfigOperations(
       }
       let wireQuery: ListAppAIConfigOptionsRequest['query'];
       if (query.kind === 'preset-voices') {
-        wireQuery = { oneofKind: 'presetVoices', presetVoices: {} };
+        const validatedSlotId = query.slotId === undefined ? undefined : validateAIConfigSlotId(query.slotId);
+        wireQuery = { oneofKind: 'presetVoices', presetVoices: validatedSlotId === undefined ? {} : { slotId: validatedSlotId } };
       } else {
         const capabilityContract = requireText(query.capabilityContract, 'App AIConfig options require capabilityContract');
         const search = query.search === undefined ? '' : String(query.search);
@@ -521,6 +679,91 @@ function createAppAIConfigOperations(
 	    });
 	  }
 	  return invalidConfiguration('ListAppAIConfigOptions returned a mismatched result');
+    },
+    async seedFromAccountDefault(
+      input: NimiAIConfigSeedInput,
+      callOptions?: RuntimeTypedCallOptions,
+    ): Promise<NimiAIConfigSeedResult> {
+      if (typeof client.seedAppAIConfigFromAccountDefault !== 'function') {
+        throw createNimiError({
+          message: 'SeedAppAIConfigFromAccountDefault is unavailable on this Runtime client.',
+          code: ReasonCode.SDK_RUNTIME_METHOD_UNAVAILABLE,
+          reasonCode: ReasonCode.SDK_RUNTIME_METHOD_UNAVAILABLE,
+          actionHint: 'use_admitted_protected_runtime_carrier',
+          source: 'sdk',
+        });
+      }
+      if (!input || !Array.isArray(input.slots) || input.slots.length === 0 || input.slots.length > 64) {
+        return invalidConfiguration('App AIConfig seed slots must be a non-empty array');
+      }
+      const slots = input.slots.map((slot) => {
+        if (!slot || typeof slot !== 'object' || Array.isArray(slot)) {
+          return invalidConfiguration('App AIConfig seed slot is invalid');
+        }
+        const slotId = validateAIConfigSlotId(slot.slotId);
+        if (!Array.isArray(slot.capabilityContracts) || slot.capabilityContracts.length === 0) {
+          return invalidConfiguration('App AIConfig seed slot capabilityContracts must be a non-empty array');
+        }
+        const capabilityContracts = slot.capabilityContracts.map((contract: unknown) => requireText(contract, 'App AIConfig seed capabilityContract is invalid'));
+        const routePolicy = toRuntimeRoutePolicyConstraint(slot.routePolicy);
+        return { slotId, capabilityContracts, routePolicy };
+      });
+      const response = await client.seedAppAIConfigFromAccountDefault(
+        {
+          slots,
+          ...(owner ? { owner } : {}),
+        },
+        withNimiRuntimeIdempotencyMetadata(
+          callOptions ?? {},
+          createNimiClientId('app-ai-config-seed'),
+        ),
+      );
+      return Object.freeze({
+        seededSlots: Object.freeze(response.seededSlots.map(validateAIConfigSlotId)),
+        missingSlots: Object.freeze(response.missingSlots.map(validateAIConfigSlotId)),
+      });
+    },
+    async deleteSlot(
+      input: NimiAIConfigDeleteSlotInput,
+      callOptions?: RuntimeTypedCallOptions,
+    ): Promise<NimiAIConfigDeleteSlotResult> {
+      if (typeof client.deleteAppAIConfigSlot !== 'function') {
+        throw createNimiError({
+          message: 'DeleteAppAIConfigSlot is unavailable on this Runtime client.',
+          code: ReasonCode.SDK_RUNTIME_METHOD_UNAVAILABLE,
+          reasonCode: ReasonCode.SDK_RUNTIME_METHOD_UNAVAILABLE,
+          actionHint: 'use_admitted_protected_runtime_carrier',
+          source: 'sdk',
+        });
+      }
+      const slotId = validateAIConfigSlotId(input?.slotId);
+      const expectedRevision = requireRevision(input?.expectedRevision);
+      const response = await client.deleteAppAIConfigSlot(
+        {
+          ...(owner ? { owner } : {}),
+          slotId,
+          expectedRevision,
+        },
+        withNimiRuntimeIdempotencyMetadata(
+          callOptions ?? {},
+          createNimiClientId('app-ai-config-delete'),
+        ),
+      );
+      const revision = requireRevision(response.revision);
+      if (response.deleted) {
+        if (response.reasonCode !== RuntimeReasonCode.REASON_CODE_UNSPECIFIED) {
+          return invalidConfiguration('DeleteAppAIConfigSlot returned an invalid delete result');
+        }
+        return Object.freeze({ outcome: 'deleted' as const, revision });
+      }
+      if (response.reasonCode !== RuntimeReasonCode.AI_CONFIG_REVISION_CONFLICT) {
+        return invalidConfiguration('DeleteAppAIConfigSlot returned an invalid conflict result');
+      }
+      return Object.freeze({
+        outcome: 'conflict' as const,
+        revision,
+        reasonCode: 'AI_CONFIG_REVISION_CONFLICT' as const,
+      });
     },
   });
 }
@@ -732,15 +975,21 @@ function requireRevision(value: unknown): string {
   return value;
 }
 
-function requireAppConfig(
+function requireOwnerConfig(
   config: AIConfig | undefined,
-  expectedAppId: string,
+  expectedAppId: string | null,
   operation: string,
 ): NimiPortableAppAIConfig {
   if (!config) {
-    return invalidConfiguration(`${operation} did not return App AIConfig`);
+    return invalidConfiguration(`${operation} did not return AIConfig`);
   }
   const owner = config.owner?.owner;
+  if (expectedAppId === null) {
+    if (owner?.oneofKind !== 'accountDefault') {
+      return invalidConfiguration(`${operation} returned a mismatched Account Default AIConfig owner`);
+    }
+    return config as NimiPortableAppAIConfig;
+  }
   if (owner?.oneofKind !== 'app' || owner.app.appId !== expectedAppId) {
     return invalidConfiguration(`${operation} returned a mismatched App AIConfig owner`);
   }

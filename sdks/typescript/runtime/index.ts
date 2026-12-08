@@ -34,7 +34,6 @@ import {
   RUNTIME_APP_MESSAGE_METHODS,
   RUNTIME_ARTIFACT_METHODS,
   RUNTIME_AUDIT_METHODS,
-  RUNTIME_AUTH_METHODS,
   RUNTIME_CONNECTOR_METHODS,
   RUNTIME_EXTERNAL_AGENT_METHODS,
   RUNTIME_LOCAL_METHODS,
@@ -49,7 +48,6 @@ import {
   type RuntimeAppMessageModule,
   type RuntimeArtifactModule,
   type RuntimeAuditModule,
-  type RuntimeAuthModule,
   type RuntimeConnectorModule,
   type RuntimeExternalAgentModule,
   type RuntimeLocalModule,
@@ -84,7 +82,6 @@ export {
   RUNTIME_APP_MESSAGE_METHODS,
   RUNTIME_ARTIFACT_METHODS,
   RUNTIME_AUDIT_METHODS,
-  RUNTIME_AUTH_METHODS,
   RUNTIME_CONNECTOR_METHODS,
   RUNTIME_EXTERNAL_AGENT_METHODS,
   RUNTIME_LOCAL_METHODS,
@@ -101,7 +98,6 @@ export type {
   RuntimeAppMessageModule,
   RuntimeArtifactModule,
   RuntimeAuditModule,
-  RuntimeAuthModule,
   RuntimeConnectorModule,
   RuntimeExternalAgentModule,
   RuntimeLocalModule,
@@ -143,7 +139,6 @@ export * from './runtime-local-environment-client';
 export * from './runtime-local-app-agent-configure';
 export * from './runtime-local-recommendation';
 export * from './model-catalog';
-export * from './platform-client';
 export * from './proposal-intake';
 export * from './product-control-types';
 export * from './product-control-projection';
@@ -294,7 +289,6 @@ export class Runtime {
   readonly aiRealtime: RuntimeAiRealtimeModule;
   readonly realmRealtime: RuntimeRealmRealtimeModule;
   readonly connectors: RuntimeConnectorModule;
-  readonly auth: RuntimeAuthModule;
   readonly externalAgents: RuntimeExternalAgentModule;
   readonly audit: RuntimeAuditModule;
   readonly local: RuntimeLocalModule;
@@ -336,7 +330,6 @@ export class Runtime {
     this.aiRealtime = bindRuntimeModule(this.generated, RUNTIME_AI_REALTIME_METHODS);
     this.realmRealtime = bindRuntimeModule(this.generated, RUNTIME_REALM_REALTIME_METHODS);
     this.connectors = bindRuntimeModule(generated, RUNTIME_CONNECTOR_METHODS);
-    this.auth = bindRuntimeModule(generated, RUNTIME_AUTH_METHODS);
     this.externalAgents = bindRuntimeModule(generated, RUNTIME_EXTERNAL_AGENT_METHODS);
     this.audit = bindRuntimeModule(this.generated, RUNTIME_AUDIT_METHODS);
     this.local = bindRuntimeModule(this.generated, RUNTIME_LOCAL_METHODS);
@@ -691,6 +684,6 @@ function runtimeHealthStatusLabel(status: GetRuntimeHealthResponse['status'] | u
   return String(status ?? RuntimeHealthStatus.UNSPECIFIED);
 }
 export { SpeechTranscriptStatus } from '../core-generated/runtime-typed-client';
-export { connectRemoteRuntime, createBrowserRuntimePeer, type RuntimePeerConnection, type RuntimePeerFactory, type RemoteRuntimeConnectOptions, type RemoteRuntimeConnection } from './remote.js';
+export { connectRemoteRuntime, createBrowserRuntimePeer, type RuntimePeerConnection, type RuntimePeerFactory, type RemoteRuntimeConnectOptions, type RemoteRuntimeConnectState, type RemoteRuntimeConnection } from './remote.js';
 export type { RuntimeDataChannel } from './remote-data-channel.js';
 export type { SpeechTranscript, SpeechTranscriptWord } from '../core-generated/runtime-typed-client';

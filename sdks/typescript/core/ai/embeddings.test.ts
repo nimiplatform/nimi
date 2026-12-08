@@ -80,6 +80,7 @@ test('Runtime-backed embedding client maps text embedding Scenario requests and 
     appId: 'app-1',
     subjectUserId: 'user-1',
     timeoutMs: 0,
+    routePolicy: 0,
   });
   assert.match(capturedOptions?.metadata?.idempotencyKey ?? '', /^runtime-embed-/);
   assert.equal(capturedRequest?.spec.spec.oneofKind, 'textEmbed');

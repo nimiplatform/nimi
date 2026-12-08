@@ -13,7 +13,7 @@ import { generateObject, generateText, jsonSchema, isStepCount, streamObject, st
 
 import type { NimiAiModel, NimiGenerateTextRequest, NimiGenerateTextResult } from '@nimiplatform/sdk/ai';
 import type { NimiFinishReason, NimiRunEvent, NimiToolCall, NimiUsage } from '@nimiplatform/sdk/contracts';
-import { createNimiVercelLanguageModel, createNimiVercelProvider } from './index';
+import { createNimiVercelLanguageModel } from './index';
 
 const VERCEL_AI_METADATA_KEY = 'x-nimi-vercel-ai-metadata';
 const citySchema = jsonSchema<{ city: string }>({
@@ -494,12 +494,4 @@ test('conformance/generateText: projects top-k sampling into Nimi request parame
   });
 
   assert.equal(calls[0]?.parameters?.topK, 5);
-});
-
-test('conformance/provider: Runtime-style provider drives generateText through the text capability facade', async () => {
-  const { model } = mockNimiModel({ text: 'from provider' });
-  const provider = createNimiVercelProvider({ model });
-  const result = await generateText({ model: provider.languageModel('text.generate'), prompt: 'hi' });
-
-  assert.equal(result.text, 'from provider');
 });

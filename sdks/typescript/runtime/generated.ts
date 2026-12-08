@@ -163,8 +163,6 @@ export {
   DelegatedTransportKind,
   EffectClass,
   ExecutionMode,
-  ExternalPrincipalType,
-  ExternalProofType,
   FinishReason,
   ImageControlType,
   InputCleanupState,
@@ -181,6 +179,7 @@ export {
   RejectionLayer,
   RouteAndSubmitOutcome,
   RoutePolicy,
+  RoutePolicyConstraint,
   RuntimeHealthStatus,
   ScenarioJobEventType,
   ScenarioJobStatus,
@@ -203,3 +202,12 @@ export {
   AudioInstrumentPartKind,
   CanonicalChannelMode,
 } from '../core-generated/runtime-typed-client';
+export {
+  RemoteTunnelFrame,
+  RemoteTunnelFrameKind,
+  RemoteTunnelHeader,
+  RemoteTunnelResetCode,
+  RemoteTunnelRouteRule,
+  RemoteTunnelStreamKind,
+  RemoteTunnelWebSocketOpcode,
+} from '../core-generated/runtime-protobuf/runtime/v1/remote_access';

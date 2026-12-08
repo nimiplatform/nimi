@@ -1,15 +1,23 @@
-import { validateAIConfigRecord } from '../ai/capability-configuration.js';
+import {
+  validateAIConfigRecord,
+  validateAIConfigSlotId,
+  validateRoutePolicyConstraint,
+} from '../ai/capability-configuration.js';
 import {
   parseNimiVerificationState,
   projectPlainCapabilityProfile,
   projectPlainCloudModelTarget,
 } from '../ai/capability-profile.js';
 import type {
+  NimiAIConfigDeleteSlotInput,
+  NimiAIConfigDeleteSlotResult,
   NimiAIConfigQuery,
   NimiAIConfigOptionsQuery,
   NimiAIConfigOptionsResult,
   NimiAIConfigOverwriteInput,
   NimiAIConfigOverwriteResult,
+  NimiAIConfigSeedInput,
+  NimiAIConfigSeedResult,
   NimiAIConfigSnapshot,
   NimiPortableAppAIConfig,
 } from '../ai/capability-configuration.js';
@@ -42,12 +50,16 @@ export type NimiLocalAppAIConfigShell = {
   readonly get: (query?: NimiAIConfigQuery) => Promise<unknown>;
   readonly overwrite: (input: NimiAIConfigOverwriteInput) => Promise<unknown>;
   readonly listOptions: (query: NimiAIConfigOptionsQuery) => Promise<unknown>;
+  readonly seedFromAccountDefault?: (input: NimiAIConfigSeedInput) => Promise<unknown>;
+  readonly deleteSlot?: (input: NimiAIConfigDeleteSlotInput) => Promise<unknown>;
 };
 
 export type NimiLocalAppAIConfigClient = {
   readonly get: (query?: NimiAIConfigQuery) => Promise<NimiAIConfigSnapshot>;
   readonly overwrite: (input: NimiAIConfigOverwriteInput) => Promise<NimiAIConfigOverwriteResult>;
   readonly listOptions: (query: NimiAIConfigOptionsQuery) => Promise<NimiAIConfigOptionsResult>;
+  readonly seedFromAccountDefault: (input: NimiAIConfigSeedInput) => Promise<NimiAIConfigSeedResult>;
+  readonly deleteSlot: (input: NimiAIConfigDeleteSlotInput) => Promise<NimiAIConfigDeleteSlotResult>;
 };
 
 /**
@@ -60,12 +72,24 @@ export function createNimiLocalAppAIConfigClient(
   shell: NimiLocalAppAIConfigShell,
 ): NimiLocalAppAIConfigClient {
   return Object.freeze({
-    get: async (query) => projectAppAIConfigSnapshot(await shell.get(query)),
+    get: async (query) => {
+      if (query !== undefined) {
+        assertExactKeys(query, ['slotId', 'includeRecords'], 'AIConfig query');
+        if (query.slotId !== undefined) validateAIConfigSlotId(query.slotId);
+        if (query.includeRecords !== undefined && typeof query.includeRecords !== 'boolean') {
+          invalidIntent('includeRecords');
+        }
+      }
+      return projectAppAIConfigSnapshot(await shell.get(query));
+    },
     overwrite: async (input) => {
+      assertExactKeys(input, ['slotId', 'expectedRevision', 'capabilities'], 'AIConfig overwrite');
+      if (input.slotId !== undefined) validateAIConfigSlotId(input.slotId);
       const capabilities = validateCapabilityIntents(input.capabilities);
       requireRevision(input.expectedRevision);
       return projectAppAIConfigOverwrite(await shell.overwrite({
-        ...input,
+        ...(input.slotId !== undefined ? { slotId: input.slotId } : {}),
+        expectedRevision: input.expectedRevision,
         capabilities,
       }));
     },
@@ -73,7 +97,92 @@ export function createNimiLocalAppAIConfigClient(
       validateOptionsQuery(query);
       return projectAppAIConfigOptions(await shell.listOptions(query));
     },
+    seedFromAccountDefault: async (input) => {
+      if (typeof shell.seedFromAccountDefault !== 'function') {
+        return localAppError(
+          'App AIConfig seedFromAccountDefault is unavailable on this host shell.',
+          'SDK_LOCAL_APP_OPERATION_UNAVAILABLE',
+          'upgrade_standard_shell_host',
+        );
+      }
+      const validated = validateSeedInput(input);
+      return projectAppAIConfigSeed(await shell.seedFromAccountDefault(validated));
+    },
+    deleteSlot: async (input) => {
+      if (typeof shell.deleteSlot !== 'function') {
+        return localAppError(
+          'App AIConfig deleteSlot is unavailable on this host shell.',
+          'SDK_LOCAL_APP_OPERATION_UNAVAILABLE',
+          'upgrade_standard_shell_host',
+        );
+      }
+      const validated = validateDeleteSlotInput(input);
+      return projectAppAIConfigDeleteSlot(await shell.deleteSlot(validated));
+    },
   });
+}
+
+export function validateSeedInput(value: unknown): NimiAIConfigSeedInput {
+  assertExactKeys(value, ['slots'], 'AIConfig seed input');
+  const input = value as unknown as NimiAIConfigSeedInput;
+  if (!Array.isArray(input.slots) || input.slots.length === 0 || input.slots.length > 64) {
+    invalidIntent('seed slots');
+  }
+  assertNoAuthorityMaterial(input.slots);
+  return Object.freeze({
+    slots: Object.freeze(input.slots.map((slot, index) => {
+      assertExactKeys(slot, ['slotId', 'capabilityContracts', 'routePolicy'], `AIConfig seed slot ${index}`);
+      const slotId = validateAIConfigSlotId(slot.slotId);
+      if (!Array.isArray(slot.capabilityContracts) || slot.capabilityContracts.length === 0) {
+        invalidIntent(`seed slot ${index} capabilityContracts`);
+      }
+      const capabilityContracts = Object.freeze(slot.capabilityContracts.map((contract, cIdx) => requireText(contract, `ai_config_seed_slot_${index}_capability_${cIdx}`)));
+      const routePolicy = slot.routePolicy !== undefined ? validateRoutePolicyConstraint(slot.routePolicy) : undefined;
+      return Object.freeze({
+        slotId,
+        capabilityContracts,
+        ...(routePolicy !== undefined && routePolicy !== 'unspecified' ? { routePolicy } : {}),
+      });
+    })),
+  });
+}
+
+export function validateDeleteSlotInput(value: unknown): NimiAIConfigDeleteSlotInput {
+  assertExactKeys(value, ['slotId', 'expectedRevision'], 'AIConfig delete slot input');
+  const input = value as unknown as NimiAIConfigDeleteSlotInput;
+  return Object.freeze({
+    slotId: validateAIConfigSlotId(input.slotId),
+    expectedRevision: requireRevision(input.expectedRevision),
+  });
+}
+
+export function projectAppAIConfigSeed(value: unknown): NimiAIConfigSeedResult {
+  const result = asRecord(value);
+  assertExactProjectionKeys(result, ['seededSlots', 'missingSlots'], 'App AIConfig seed result');
+  assertSafeProjection(result);
+  if (!Array.isArray(result.seededSlots) || !Array.isArray(result.missingSlots)) {
+    return localAppProjectionError('App AIConfig seed result');
+  }
+  return Object.freeze({
+    seededSlots: Object.freeze(result.seededSlots.map(validateAIConfigSlotId)),
+    missingSlots: Object.freeze(result.missingSlots.map(validateAIConfigSlotId)),
+  });
+}
+
+export function projectAppAIConfigDeleteSlot(value: unknown): NimiAIConfigDeleteSlotResult {
+  const result = asRecord(value);
+  if (!result) return localAppProjectionError('App AIConfig delete slot');
+  assertSafeProjection(result);
+  const revision = requireProjectionRevision(result.revision);
+  if (result.outcome === 'deleted') {
+    assertExactProjectionKeys(result, ['outcome', 'revision'], 'App AIConfig deleted slot');
+    return Object.freeze({ outcome: 'deleted', revision });
+  }
+  if (result.outcome === 'conflict' && result.reasonCode === 'AI_CONFIG_REVISION_CONFLICT') {
+    assertExactProjectionKeys(result, ['outcome', 'revision', 'reasonCode'], 'App AIConfig conflict delete slot');
+    return Object.freeze({ outcome: 'conflict', revision, reasonCode: 'AI_CONFIG_REVISION_CONFLICT' });
+  }
+  return localAppProjectionError('App AIConfig delete slot outcome');
 }
 
 /** Shared intent validator reused by the separately authorized agent.configure surface. */
@@ -161,7 +270,7 @@ export function validateOptionsQuery(query: NimiAIConfigOptionsQuery): void {
   assertExactKeys(
     query,
     query.kind === 'preset-voices'
-      ? ['kind']
+      ? ['kind', 'slotId']
       : query.kind === 'cloud-targets'
         ? ['kind', 'capabilityContract', 'connectorRef', 'search']
         : query.kind === 'external-targets'
@@ -170,7 +279,10 @@ export function validateOptionsQuery(query: NimiAIConfigOptionsQuery): void {
     'AIConfig options query',
   );
   if (!['local-loadouts', 'cloud-connectors', 'cloud-targets', 'external-executors', 'external-targets', 'preset-voices'].includes(query.kind)) invalidIntent('options query kind');
-  if (query.kind === 'preset-voices') return;
+  if (query.kind === 'preset-voices') {
+    if (query.slotId !== undefined) validateAIConfigSlotId(query.slotId);
+    return;
+  }
   requireText(query.capabilityContract, 'ai_config_options_capability_contract');
   if (query.kind === 'cloud-targets') requireText(query.connectorRef, 'ai_config_options_connector_ref');
   if (query.kind === 'external-targets') requireText(query.executorRef, 'ai_config_options_executor_ref');

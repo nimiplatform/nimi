@@ -30,7 +30,9 @@ import {
 } from './machine-loadouts.js';
 import { createNimiClientId, createNimiError, extractNimiErrorFields, ReasonCode } from '../types/index.js';
 import {
+  createNimiAccountDefaultAIConfigClient,
   createNimiAppAIConfigClient,
+  type NimiAccountDefaultAIConfigClient,
   type NimiAppAIConfigClient,
 } from '../core/ai/capability-configuration';
 import {
@@ -125,7 +127,16 @@ export type NimiDesktopMachineProductRuntimeClient = {
 
 export type NimiDesktopAccountProductRuntimeClient = {
   readonly primaryRuntime: Pick<DesktopAccountProductRuntimeMethods, 'getPrimaryRuntimeState' | 'preparePrimaryRuntime'>;
-  readonly remoteAccess: Pick<DesktopAccountProductRuntimeMethods, 'getRemoteAccessState' | 'disconnectRemoteConnection' | 'setRemoteAccessEnabled' | 'confirmRemoteSource' | 'rejectRemoteSource' | 'setRemoteSourcePaused'>;
+  readonly remoteAccess: Pick<DesktopAccountProductRuntimeMethods,
+    | 'getRemoteAccessState'
+    | 'disconnectRemoteConnection'
+    | 'setRemoteAccessEnabled'
+    | 'confirmRemoteSource'
+    | 'rejectRemoteSource'
+    | 'setRemoteSourcePaused'
+    | 'setInstalledAppRemoteWakePolicy'
+    | 'subscribeRemoteAppWakeRequests'
+    | 'reportRemoteAppWakeResult'>;
   readonly audit: Pick<DesktopAccountProductRuntimeMethods,
     | 'getDesktopAIActivitySnapshot'
     | 'subscribeDesktopAIActivity'
@@ -134,6 +145,7 @@ export type NimiDesktopAccountProductRuntimeClient = {
     };
   readonly configurationReferences: Pick<DesktopAccountProductRuntimeMethods, 'listDesktopConnectorReferences'>;
   readonly appAIConfig: (appId: string) => NimiAppAIConfigClient;
+  readonly accountDefaultAIConfig: NimiAccountDefaultAIConfigClient;
   readonly profiles: NimiDesktopPortableAIProfileCatalogClient;
   readonly agents: Pick<DesktopAccountProductRuntimeMethods,
     | 'listAgents'
@@ -418,6 +430,17 @@ export function createNimiDesktopFirstPartyRuntimeClients(
         getAppAIConfig: protectedAI.getAppAIConfig,
         overwriteAppAIConfig: protectedAI.overwriteAppAIConfig,
         listAppAIConfigOptions: protectedAI.listAppAIConfigOptions,
+        seedAppAIConfigFromAccountDefault: protectedAI.seedAppAIConfigFromAccountDefault,
+        deleteAppAIConfigSlot: protectedAI.deleteAppAIConfigSlot,
+      },
+    },
+  });
+  const accountDefaultAIConfig: NimiAccountDefaultAIConfigClient = createNimiAccountDefaultAIConfigClient({
+    runtime: {
+      ai: {
+        getAppAIConfig: protectedAI.getAppAIConfig,
+        overwriteAppAIConfig: protectedAI.overwriteAppAIConfig,
+        listAppAIConfigOptions: protectedAI.listAppAIConfigOptions,
       },
     },
   });
@@ -573,12 +596,16 @@ export function createNimiDesktopFirstPartyRuntimeClients(
         confirmRemoteSource: protectedGenerated.confirmRemoteSource.bind(protectedGenerated),
         rejectRemoteSource: protectedGenerated.rejectRemoteSource.bind(protectedGenerated),
         setRemoteSourcePaused: protectedGenerated.setRemoteSourcePaused.bind(protectedGenerated),
+        setInstalledAppRemoteWakePolicy: protectedGenerated.setInstalledAppRemoteWakePolicy.bind(protectedGenerated),
+        subscribeRemoteAppWakeRequests: protectedGenerated.subscribeRemoteAppWakeRequests.bind(protectedGenerated),
+        reportRemoteAppWakeResult: protectedGenerated.reportRemoteAppWakeResult.bind(protectedGenerated),
       }),
       audit: accountAudit,
       configurationReferences: Object.freeze({
         listDesktopConnectorReferences: (request: Parameters<DesktopAccountProductRuntimeMethods['listDesktopConnectorReferences']>[0], options?: RuntimeTypedCallOptions) => protectedGenerated.listDesktopConnectorReferences(validateConnectorReferencesRequest(request), options),
       }),
       appAIConfig,
+      accountDefaultAIConfig,
       profiles,
       agents: accountAgents,
       sessions: Object.freeze({

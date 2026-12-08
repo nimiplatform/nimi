@@ -219,7 +219,6 @@ export interface NimiSpeechCapabilityProfile {
   readonly supportsTimestamps: boolean;
   readonly supportsDiarization: boolean;
   readonly supportsVoiceCloning: boolean;
-  readonly supportsLocalOnly: boolean;
   readonly supportedVoiceRefKinds: readonly NimiVoiceReferenceKind[];
   readonly maxReferenceBytes?: number;
   readonly maxReferenceDurationSeconds?: number;
@@ -1846,7 +1845,6 @@ function projectProtoSpeechCapabilityProfile(
     supportsTimestamps: Boolean(profile.supportsTimestamps),
     supportsDiarization: Boolean(profile.supportsDiarization),
     supportsVoiceCloning: Boolean(profile.supportsVoiceCloning),
-    supportsLocalOnly: Boolean(profile.supportsLocalOnly),
     supportedVoiceRefKinds: Object.freeze(
       profile.supportedVoiceRefKinds.map((kind) => projectProtoVoiceReferenceKind(kind, fail)),
     ),
@@ -1869,7 +1867,6 @@ const SPEECH_CAPABILITY_PROFILE_KEYS = new Set([
   'supportsTimestamps',
   'supportsDiarization',
   'supportsVoiceCloning',
-  'supportsLocalOnly',
   'supportedVoiceRefKinds',
   'maxReferenceBytes',
   'maxReferenceDurationSeconds',
@@ -1896,7 +1893,6 @@ function projectPlainSpeechCapabilityProfile(
     'supportsTimestamps',
     'supportsDiarization',
     'supportsVoiceCloning',
-    'supportsLocalOnly',
     'supportsSemitoneShift',
     'supportsRange',
   ] as const) {
@@ -1949,7 +1945,6 @@ function projectPlainSpeechCapabilityProfile(
     supportsTimestamps: record.supportsTimestamps as boolean,
     supportsDiarization: record.supportsDiarization as boolean,
     supportsVoiceCloning: record.supportsVoiceCloning as boolean,
-    supportsLocalOnly: record.supportsLocalOnly as boolean,
     supportedVoiceRefKinds: projectTokenEnumArray(
       record.supportedVoiceRefKinds,
       VOICE_REFERENCE_KINDS,

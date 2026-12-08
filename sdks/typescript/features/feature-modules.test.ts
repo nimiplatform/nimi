@@ -519,13 +519,12 @@ test('generation feature builds video speech and transcription Runtime scenarios
   assert.equal(speech.spec.spec.speechSynthesize.timingMode, 2);
 
   const stt = buildNimiRuntimeGenerationSubmitRequest(
-    { appId: 'app-1' },
+    { appId: 'app-1', routePolicy: 'local-only' },
     {
       scenario: createNimiSpeechTranscriptionScenario({
         kind: 'speech-transcribe',
         mimeType: 'audio/wav',
         inputs: [{ role: 'source', mediaKind: 'audio', ref: { artifactId: 'audio-art-2' } }],
-        localOnly: true,
         timestamps: true,
       }),
       requestId: 'req-stt',
@@ -533,8 +532,8 @@ test('generation feature builds video speech and transcription Runtime scenarios
     },
   );
   assert.equal(stt.scenarioType, ScenarioType.SPEECH_TRANSCRIBE);
+  assert.equal(stt.head?.routePolicy, 1);
   assert.equal(stt.spec.spec.oneofKind, 'speechTranscribe');
-  assert.equal(stt.spec.spec.speechTranscribe.localOnly, true);
   assert.equal(stt.spec.spec.speechTranscribe.inputs.length, 1);
   assert.equal(stt.spec.spec.speechTranscribe.inputs[0]?.ref?.source.oneofKind, 'artifactId');
 

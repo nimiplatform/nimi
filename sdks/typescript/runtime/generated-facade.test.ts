@@ -9,6 +9,10 @@ import {
   runtimeRpcAuthPosture,
   DesktopAIExecutionRoute,
   DesktopAIExecutionState,
+  RemoteTunnelFrame,
+  RemoteTunnelFrameKind,
+  RemoteTunnelStreamKind,
+  RemoteTunnelWebSocketOpcode,
 } from './generated';
 import { Runtime } from './index';
 import { ReasonCode } from '../types';
@@ -93,4 +97,23 @@ test('public Runtime.generated.uploadArtifact fails closed with SDK_RUNTIME_METH
   );
   assert.equal(clientStreamCalls, 0);
   assert.equal(sourceIterated, false);
+});
+
+test('public Runtime generated facade exports RemoteTunnelFrame binary codec', () => {
+  const bytes = RemoteTunnelFrame.toBinary(
+    RemoteTunnelFrame.create({
+      kind: RemoteTunnelFrameKind.DATA,
+      streamId: 5,
+      streamKind: RemoteTunnelStreamKind.WEBSOCKET,
+      wsOpcode: RemoteTunnelWebSocketOpcode.TEXT,
+      wsFin: false,
+      payload: new TextEncoder().encode('hello'),
+    }),
+  );
+  const decoded = RemoteTunnelFrame.fromBinary(bytes);
+  assert.equal(decoded.kind, RemoteTunnelFrameKind.DATA);
+  assert.equal(decoded.streamId, 5);
+  assert.equal(decoded.wsOpcode, RemoteTunnelWebSocketOpcode.TEXT);
+  assert.equal(decoded.wsFin, false);
+  assert.equal(new TextDecoder().decode(decoded.payload), 'hello');
 });

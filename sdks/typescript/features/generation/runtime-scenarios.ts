@@ -60,7 +60,6 @@ export type NimiRuntimeGenerationScenario =
     readonly kind: 'speech-transcribe';
     readonly mimeType: string;
     readonly inputs: readonly NimiMediaInputItem[];
-    readonly localOnly?: boolean;
     readonly language?: string;
     readonly timestamps?: boolean;
     readonly diarization?: boolean;
@@ -259,7 +258,6 @@ function toRuntimeSpeechTranscribeSpec(
     speakerCount: input.speakerCount,
     prompt: normalizeScenarioText(input.prompt),
     responseFormat: normalizeScenarioText(input.responseFormat),
-    localOnly: Boolean(input.localOnly),
     inputs,
   };
 }

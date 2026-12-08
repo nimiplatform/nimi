@@ -9,7 +9,7 @@ function fixture() {
   const token = { realmEnvironmentId: 'test-realm', accountId: 'nimi-user-A', displayName: 'A',
     appId: 'publisher.editor', clientId: 'publisher.editor.web', contextId: 'd214aa08-6e81-4a49-af85-d71bed06dcd8',
     expiresAt: new Date(Date.now() + 60000).toISOString(), contextToken: 't'.repeat(43) };
-  const state = { ...token, stunUrls: [], source: { kind: 'web', appId: token.appId, clientId: token.clientId, displayName: 'Editor', origin: 'https://editor.test',
+  const state = { ...token, stunUrls: [], ownerApprovedBindingId: null, source: { kind: 'web', appId: token.appId, clientId: token.clientId, displayName: 'Editor', origin: 'https://editor.test',
     redirectUri: 'https://editor.test/callback', sourceRevision: 1, role: 'app', appAccess: ['runtime.consume'], capabilityContractRefs: ['text.generate'] }, primary: null };
   let respond = (path: string): Promise<Response> => Promise.resolve(Response.json(path.endsWith('/token') ? token : path.endsWith('/end') ? { ended: true } : state,
     { status: path.endsWith('/context') ? 200 : 201 }));
@@ -27,7 +27,7 @@ function hostedFixture() {
   const f = fixture();
   const options = { ...f.options, credentialMode: 'same-origin-cookie' as const, realmBaseUrl: 'https://editor.test' };
   const { contextToken: _credential, ...identity } = f.token;
-  const context = { ...identity, source: f.state.source, primary: null, stunUrls: [] };
+  const context = { ...identity, source: f.state.source, primary: null, stunUrls: [], ownerApprovedBindingId: null };
   return { ...f, options, identity, context };
 }
 

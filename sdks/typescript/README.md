@@ -23,7 +23,7 @@ const client: NimiLocalAppClient = createNimiClient({
 
 - **Host-managed credentials**: No API tokens, account IDs, or private network addresses are embedded in your frontend code.
 - **Dynamic Routing**: The local Runtime resolves whether an action is fulfilled by a selected local model or a supported cloud provider based on user preference.
-- **Fail-Closed Boundaries**: Direct standalone clients (`createNimiClient({ appId, runtime })`) are reserved for external server daemons or test scripts; Runtime strictly rejects app-scoped operations from unverified gRPC origins.
+- **Fail-Closed Boundaries**: `createNimiClient` accepts `{ localApp }` only. For standalone external server daemons or test scripts, construct `Runtime` (`@nimiplatform/sdk/runtime`) or `Realm` (`@nimiplatform/sdk/realm`) directly; Runtime strictly rejects app-scoped operations from unverified gRPC origins.
 
 ---
 
@@ -33,12 +33,19 @@ const client: NimiLocalAppClient = createNimiClient({
 The simplest way to generate text using the user's preferred model:
 
 ```ts
-const { text } = await client.ai.text.generateCandidate({
+const response = await client.ai.scenario.execute({
+  type: 'text-generate',
   messages: [
-    { role: 'user', text: 'Summarize the core tenets of local-first computing.' }
+    { role: 'user', text: 'Summarize the core tenets of local-first computing.' },
   ],
 });
-console.log(text);
+if (response.output.type === 'text-generate') {
+  const text = response.output.items
+    .filter((item) => item.type === 'text')
+    .map((item) => item.text)
+    .join('');
+  console.log(text);
+}
 ```
 
 ### Multi-Step Tool Loops & Structured Output

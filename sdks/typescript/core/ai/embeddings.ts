@@ -11,6 +11,13 @@ import type { RuntimeTypedCallOptions } from '../../core-generated/runtime-typed
 import { withNimiRuntimeIdempotencyMetadata } from '../../runtime/scenario-jobs';
 import type { CoreMetadata } from '../../types';
 import { ReasonCode, createNimiClientId, createNimiError } from '../../types';
+import {
+  mergeSlotSelection,
+  toRuntimeAppAIConfigSelection,
+  toRuntimeRoutePolicyConstraint,
+  type NimiAppAIConfigSelection,
+  type NimiRoutePolicyConstraint,
+} from './capability-configuration.js';
 import type { NimiJsonObject, NimiUsage } from '../contracts';
 
 export interface NimiRuntimeEmbeddingScenarioClient {
@@ -21,6 +28,9 @@ export interface NimiRuntimeEmbeddingClientOptions {
   readonly runtime: { readonly ai: NimiRuntimeEmbeddingScenarioClient } | NimiRuntimeEmbeddingScenarioClient;
   readonly appId: string;
   readonly subjectUserId?: string;
+  readonly slotId?: string;
+  readonly selection?: NimiAppAIConfigSelection;
+  readonly routePolicy?: NimiRoutePolicyConstraint;
   readonly timeoutMs?: number;
   readonly metadata?: NimiJsonObject;
 }
@@ -85,11 +95,17 @@ export function buildRuntimeTextEmbeddingRequest(input: {
   if (input.dimensions !== undefined && (!Number.isSafeInteger(input.dimensions) || input.dimensions < 1 || input.dimensions > 0xffff_ffff)) {
     throw createNimiError({ reasonCode: ReasonCode.SDK_AI_INPUT_INVALID, message: 'Embedding dimensions must be a positive integer.', actionHint: 'provide_supported_embedding_dimensions', source: 'sdk' });
   }
+  const selection = toRuntimeAppAIConfigSelection(
+    mergeSlotSelection(input.options.slotId, input.options.selection),
+  );
+  const routePolicy = toRuntimeRoutePolicyConstraint(input.options.routePolicy);
   return {
     head: {
       appId: input.appId,
       subjectUserId: normalizeText(input.options.subjectUserId),
       timeoutMs: Number(input.options.timeoutMs ?? 0),
+      ...(selection ? { selection } : {}),
+      routePolicy,
     },
     scenarioType: ScenarioType.TEXT_EMBED,
     executionMode: ExecutionMode.SYNC,

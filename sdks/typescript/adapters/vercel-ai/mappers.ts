@@ -252,7 +252,12 @@ function toNimiFileData(
   data: SharedV4FileData,
   throwUnsupported: NimiVercelUnsupportedFeatureThrower,
 ): string {
-  if (data.type === 'url') return data.url.href;
+  if (data.type === 'url') {
+    if (data.url.protocol.toLowerCase() === 'http:') {
+      return throwUnsupported('prompt.file.url', 'plaintext http:// URLs are rejected; use https:// or upload file bytes');
+    }
+    return data.url.href;
+  }
   if (data.type === 'data') {
     return typeof data.data === 'string' ? data.data : uint8ArrayToBase64(data.data);
   }
